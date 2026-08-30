@@ -4,11 +4,12 @@
 
 The current checkout is workspace state, never control-plane authority.
 This launcher always executes Ready resolution from the actual remote main
-inside a disposable external worktree. It also consumes an explicitly
-Owner-authorized admission actuator when the Ready queue is empty.
+inside a disposable external worktree. When the Ready queue is empty it may
+consume an explicitly Owner-authorized admission actuator from the active
+production control carrier.
 
-This file is intentionally tiny and stable. Product/task workspaces may be on
-old task branches; governance/control-plane code is loaded from remote main.
+This remains the stable V2.x production bridge. V3.1 Native-v2 is not enabled
+by this module.
 """
 from __future__ import annotations
 
@@ -24,14 +25,28 @@ from typing import Any
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 ACTUATOR_MARKER = "<!-- huayan-owner-admission-actuator:v1 -->"
-CONTROL_ISSUE = 2274
+# #2274 is closed/not_planned V3 history. New production dispatch lives here.
+CONTROL_ISSUE = 2550
 REPO = "skawu/huayan"
 OWNER = "skawu"
 _PRIORITY = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+_ACTUATOR_STATES = frozenset(
+    {"authorized", "deferred", "consumed", "cancelled", "superseded"}
+)
+_INACTIVE_ACTUATOR_STATES = _ACTUATOR_STATES - {"authorized"}
 
 
 class BootstrapError(RuntimeError):
-    pass
+    """Session-global control-plane failure."""
+
+
+class ActuatorTaskBlocked(RuntimeError):
+    """One actuator is locally blocked; independent actuator work may continue."""
+
+    def __init__(self, issue: int, reason: str):
+        super().__init__(reason)
+        self.issue = issue
+        self.reason = reason
 
 
 def _run(cmd: list[str], *, cwd: Path, capture: bool = True,
@@ -137,8 +152,9 @@ def _validate_actuator(payload: dict[str, Any]) -> dict[str, Any]:
         raise BootstrapError("unsupported Owner admission actuator schema")
     if payload["kind"] != "owner-admission-actuator":
         raise BootstrapError("Owner admission actuator kind mismatch")
-    if payload["state"] != "authorized":
-        raise BootstrapError("Owner admission actuator is not authorized")
+    if payload["state"] not in _ACTUATOR_STATES:
+        raise BootstrapError(
+            f"Owner admission actuator state invalid: {payload['state']!r}")
     if payload["action"] != "prepare-ready-v2":
         raise BootstrapError("unsupported Owner admission actuator action")
     if not isinstance(payload["issue"], int) or isinstance(payload["issue"], bool):
@@ -157,13 +173,25 @@ def _validate_actuator(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def discover_owner_actuators(root: Path) -> list[dict[str, Any]]:
+    """Return unique authorized actuators; inactive lifecycle records are history."""
     records: list[dict[str, Any]] = []
+    seen: set[tuple[int, str]] = set()
     for comment in _paged_issue_comments(root, CONTROL_ISSUE):
         payload = _extract_json_after_marker(
             str(comment.get("body") or ""), ACTUATOR_MARKER)
         if payload is None:
             continue
         record = _validate_actuator(payload)
+        if record["state"] in _INACTIVE_ACTUATOR_STATES:
+            continue
+
+        key = (record["issue"], record["work_goal_id"])
+        if key in seen:
+            raise BootstrapError(
+                "duplicate authorized Owner admission actuator for "
+                f"Issue #{record['issue']} / {record['work_goal_id']}")
+        seen.add(key)
+
         issue_data = _gh_json(root, f"repos/{REPO}/issues/{record['issue']}")
         if not isinstance(issue_data, dict) or issue_data.get("state") != "open":
             continue
@@ -202,7 +230,9 @@ def _probe_ready(control_root: Path, profile: str | None) -> tuple[bool, str]:
     return selected, text
 
 
-def _consume_one_actuator(control_root: Path, actuator: dict[str, Any]) -> None:
+def _consume_one_actuator(control_root: Path,
+                          actuator: dict[str, Any]) -> dict[str, Any]:
+    """Consume one actuator; READY-PREP-BLOCK is task-local, not session-global."""
     cmd = [
         sys.executable,
         str(control_root / "tools/ai-governance/prepare_ready_v2.py"),
@@ -214,21 +244,30 @@ def _consume_one_actuator(control_root: Path, actuator: dict[str, Any]) -> None:
     ]
     proc = _run(cmd, cwd=control_root, capture=True, check=False)
     text = (proc.stdout or "") + (proc.stderr or "")
-    if proc.returncode != 0:
-        raise BootstrapError(
-            f"Owner admission actuator blocked for Issue #{actuator['issue']}: "
-            + text.strip())
     try:
         result = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
         raise BootstrapError(
-            f"Owner admission actuator output invalid JSON: {exc}") from exc
+            f"Owner admission actuator output invalid JSON: {exc}; {text.strip()}") from exc
+
+    if proc.returncode != 0:
+        if (isinstance(result, dict)
+                and result.get("ok") is False
+                and result.get("code") == "READY-PREP-BLOCK"
+                and result.get("issue") == actuator["issue"]):
+            raise ActuatorTaskBlocked(
+                actuator["issue"], str(result.get("reason") or "READY-PREP-BLOCK"))
+        raise BootstrapError(
+            f"Owner admission actuator failed for Issue #{actuator['issue']}: "
+            + text.strip())
+
     if result.get("ok") is not True or result.get("code") != "READY0":
         raise BootstrapError(
             f"Owner admission actuator did not return READY0: {result!r}")
     print(
         f"owner-actuator: READY0 Issue #{actuator['issue']} "
         f"ready_epoch={result.get('ready_epoch')}")
+    return result
 
 
 def run_remote_control_plane(control_root: Path, profile: str | None,
@@ -238,17 +277,34 @@ def run_remote_control_plane(control_root: Path, profile: str | None,
         actuators = discover_owner_actuators(control_root)
         if not actuators:
             sys.stdout.write(probe_text)
-            print("bootstrap clean-exit: no Ready and no Owner admission actuator")
+            print("bootstrap clean-exit: no Ready and no authorized Owner admission actuator")
             return 0
-        actuator = actuators[0]
-        print(
-            f"owner-actuator: consume Issue #{actuator['issue']} "
-            f"priority={actuator['priority']} queue_order={actuator['queue_order']}")
-        _consume_one_actuator(control_root, actuator)
-        selected, probe_text = _probe_ready(control_root, profile)
+
+        local_blocks: list[str] = []
+        for actuator in actuators:
+            print(
+                f"owner-actuator: consume Issue #{actuator['issue']} "
+                f"priority={actuator['priority']} queue_order={actuator['queue_order']}")
+            try:
+                _consume_one_actuator(control_root, actuator)
+            except ActuatorTaskBlocked as exc:
+                diagnostic = f"Issue #{exc.issue}: {exc.reason}"
+                local_blocks.append(diagnostic)
+                print(f"owner-actuator: task-local BLOCK {diagnostic}")
+                continue
+
+            selected, probe_text = _probe_ready(control_root, profile)
+            if not selected:
+                raise BootstrapError(
+                    "Owner actuator returned READY0 but Ready resolver still found no candidate")
+            break
+
         if not selected:
-            raise BootstrapError(
-                "Owner actuator returned READY0 but Ready resolver still found no candidate")
+            sys.stdout.write(probe_text)
+            print("bootstrap clean-exit: no Ready; authorized Owner actuators blocked task-locally")
+            for diagnostic in local_blocks:
+                print(f"bootstrap local-block: {diagnostic}")
+            return 0
 
     if no_claim:
         sys.stdout.write(probe_text)
