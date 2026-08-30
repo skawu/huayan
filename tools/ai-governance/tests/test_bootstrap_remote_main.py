@@ -42,6 +42,39 @@ def comment(payload):
     }
 
 
+def execution_body(work_goal_id="WG-100", state="defined", ready_epoch=None):
+    execution = {
+        "huayan_execution": {
+            "schema_version": 1,
+            "kind": "execution-package",
+            "package_id": "PKG-100",
+            "work_goal_id": work_goal_id,
+            "state": state,
+        }
+    }
+    body = (
+        brm.EXECUTION_MARKER
+        + "\n```json\n"
+        + json.dumps(execution)
+        + "\n```\n"
+    )
+    if ready_epoch is not None:
+        receipt = {
+            "schema_version": 1,
+            "kind": "ready-publication",
+            "issue": 100,
+            "work_goal_id": work_goal_id,
+            "ready_epoch": ready_epoch,
+        }
+        body += (
+            brm.READY_MARKER
+            + "\n```json\n"
+            + json.dumps(receipt)
+            + "\n```\n"
+        )
+    return body
+
+
 def active_carrier():
     return {
         "state": "open",
@@ -120,11 +153,47 @@ class ActuatorConsumptionTest(unittest.TestCase):
         proc = subprocess.CompletedProcess(
             args=["python"], returncode=1,
             stdout=json.dumps(payload), stderr="")
-        with mock.patch.object(brm, "_run", return_value=proc):
+        with mock.patch.object(
+                brm, "_gh_json",
+                return_value={"state": "open", "body": execution_body()}), \
+                mock.patch.object(brm, "_run", return_value=proc):
             with self.assertRaises(brm.ActuatorTaskBlocked) as ctx:
                 brm._consume_one_actuator(Path("."), actuator())
         self.assertEqual(ctx.exception.issue, 100)
         self.assertIn("missing Project option", ctx.exception.reason)
+
+    def test_stale_work_goal_blocks_before_ready_mutation(self):
+        with mock.patch.object(
+                brm, "_gh_json",
+                return_value={
+                    "state": "open",
+                    "body": execution_body(work_goal_id="WG-NEW"),
+                }), \
+                mock.patch.object(brm, "_run") as run:
+            with self.assertRaises(brm.ActuatorTaskBlocked) as ctx:
+                brm._consume_one_actuator(Path("."), actuator())
+        self.assertIn("stale", ctx.exception.reason)
+        run.assert_not_called()
+
+    def test_ready0_requires_same_work_goal_and_receipt_after_mutation(self):
+        ready_epoch = "epoch-100"
+        proc = subprocess.CompletedProcess(
+            args=["python"], returncode=0,
+            stdout=json.dumps({
+                "ok": True,
+                "code": "READY0",
+                "issue": 100,
+                "ready_epoch": ready_epoch,
+            }), stderr="")
+        snapshots = [
+            {"state": "open", "body": execution_body()},
+            {"state": "open", "body": execution_body(
+                state="ready", ready_epoch=ready_epoch)},
+        ]
+        with mock.patch.object(brm, "_gh_json", side_effect=snapshots), \
+                mock.patch.object(brm, "_run", return_value=proc):
+            result = brm._consume_one_actuator(Path("."), actuator())
+        self.assertEqual(result["code"], "READY0")
 
     def test_control_plane_continues_to_next_actuator_after_local_block(self):
         first = actuator(issue=100, work_goal_id="WG-100", priority="P0")
