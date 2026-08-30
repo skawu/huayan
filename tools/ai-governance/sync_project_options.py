@@ -2,9 +2,10 @@
 # -*- coding: utf-8 -*-
 """Synchronize explicitly Owner-approved ProjectV2 single-select options.
 
-The approval source is a canonical machine block on an Owner-authorized GitHub
-Issue. The tool may only ADD the exact approved option names; existing options
-keep their IDs/color/description so current item values are not cleared.
+The approval source is exactly one canonical machine block on an Owner-approved
+GitHub Issue. The tool may only ADD the exact approved option names. Existing
+option IDs/name/color/description are preserved so current Project item values
+are not cleared by ``updateProjectV2Field``.
 
 This is a Project schema-evolution actuator, not a product/version planner.
 """
@@ -56,11 +57,23 @@ def _json_output(proc: subprocess.CompletedProcess, context: str) -> Any:
 
 
 def _read_issue(repo: str, issue: int) -> dict[str, Any]:
-    proc = _run(["gh", "api", f"repos/{repo}/issues/{issue}"])
-    payload = _json_output(proc, "Issue read")
+    payload = _json_output(
+        _run(["gh", "api", f"repos/{repo}/issues/{issue}"]), "Issue read")
     if not isinstance(payload, dict):
         raise ProjectOptionError("Issue payload unreadable")
     return payload
+
+
+def _validate_issue_authority(issue_data: dict[str, Any], issue: int) -> str:
+    if issue_data.get("state") != "open":
+        raise ProjectOptionError(f"approval Issue #{issue} must be OPEN during mutation")
+    if issue_data.get("author_association") != "OWNER":
+        raise ProjectOptionError(
+            f"approval Issue #{issue} is not owned by repository OWNER")
+    body = str(issue_data.get("body") or "")
+    if "Owner Gate: approved" not in body:
+        raise ProjectOptionError(f"approval Issue #{issue} Owner Gate is not approved")
+    return body
 
 
 def _extract_approval(body: str) -> dict[str, Any]:
@@ -133,13 +146,12 @@ def _project_fields(project_owner: str, project_number: int) -> dict[str, Any]:
         "... on ProjectV2Field{id name dataType}"
         "}}}}}"
     )
-    proc = _run([
+    payload = _json_output(_run([
         "gh", "api", "graphql",
         "-f", f"query={query}",
         "-f", f"login={project_owner}",
         "-F", f"project={project_number}",
-    ])
-    payload = _json_output(proc, "Project field read")
+    ]), "Project field read")
     data = payload.get("data") if isinstance(payload, dict) else None
     user = data.get("user") if isinstance(data, dict) else None
     project = user.get("projectV2") if isinstance(user, dict) else None
@@ -212,8 +224,8 @@ def _graphql_with_input(query: str, variables: dict[str, Any],
                 mode="w", encoding="utf-8", suffix=".json", delete=False) as fh:
             json.dump(payload, fh, ensure_ascii=False)
             path = fh.name
-        proc = _run(["gh", "api", "graphql", "--input", path])
-        result = _json_output(proc, context)
+        result = _json_output(
+            _run(["gh", "api", "graphql", "--input", path]), context)
         if not isinstance(result, dict):
             raise ProjectOptionError(f"{context} payload unreadable")
         return result
@@ -235,15 +247,20 @@ def _update_single_select_field(field_id: str,
         "Project single-select option update")
 
 
+def _option_names(options: list[dict[str, str]]) -> set[str]:
+    return {option["name"] for option in options}
+
+
 def sync_project_options(repo: str, issue: int, project_number: int,
                          project_owner: str) -> dict[str, Any]:
     issue_data = _read_issue(repo, issue)
-    body = str(issue_data.get("body") or "")
+    body = _validate_issue_authority(issue_data, issue)
     approval = _validate_approval(
         _extract_approval(body), issue=issue, project_number=project_number)
 
     before = _project_fields(project_owner, project_number)
     snapshots: dict[str, list[dict[str, str]]] = {}
+    expected_names: dict[str, set[str]] = {}
     added: dict[str, list[str]] = {}
 
     for field_name, approved_values in approval.items():
@@ -252,8 +269,18 @@ def sync_project_options(repo: str, issue: int, project_number: int,
             raise ProjectOptionError(f"Project field {field_name!r} not found")
         existing = _validate_current_options(field_name, field)
         snapshots[field_name] = existing
+        expected_names[field_name] = _option_names(existing) | set(approved_values)
         updated, additions = _build_updated_options(existing, approved_values, issue=issue)
         if additions:
+            # Re-read before overwrite-style update. If the field changed since the
+            # initial snapshot, fail before writing rather than erasing a concurrent delta.
+            live_field = _project_fields(project_owner, project_number)["fields"].get(field_name)
+            if not isinstance(live_field, dict):
+                raise ProjectOptionError(f"Project field {field_name!r} disappeared before write")
+            live_options = _validate_current_options(field_name, live_field)
+            if live_options != existing:
+                raise ProjectOptionError(
+                    f"Project field {field_name!r} changed concurrently before write")
             _update_single_select_field(str(field["id"]), updated)
             added[field_name] = additions
 
@@ -264,6 +291,13 @@ def sync_project_options(repo: str, issue: int, project_number: int,
             raise ProjectOptionError(f"Project field {field_name!r} disappeared")
         current = _validate_current_options(field_name, field)
         current_by_name = {option["name"]: option for option in current}
+        actual_names = set(current_by_name)
+        if actual_names != expected_names[field_name]:
+            unexpected = sorted(actual_names - expected_names[field_name])
+            missing = sorted(expected_names[field_name] - actual_names)
+            raise ProjectOptionError(
+                f"Project field {field_name!r} read-back delta mismatch; "
+                f"unexpected={unexpected}, missing={missing}")
         for value in approved_values:
             if value not in current_by_name:
                 raise ProjectOptionError(
