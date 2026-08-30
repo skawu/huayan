@@ -139,6 +139,19 @@ def _extract_json_after_marker(body: str, marker: str) -> dict[str, Any] | None:
     return payload
 
 
+def _validate_control_carrier(root: Path) -> None:
+    carrier = _gh_json(root, f"repos/{REPO}/issues/{CONTROL_ISSUE}")
+    if not isinstance(carrier, dict):
+        raise BootstrapError("Owner dispatch control carrier payload unreadable")
+    if carrier.get("state") != "open":
+        raise BootstrapError(
+            f"Owner dispatch control carrier #{CONTROL_ISSUE} is not OPEN")
+    body = str(carrier.get("body") or "")
+    if "Kind: production-control-carrier" not in body or "State: active" not in body:
+        raise BootstrapError(
+            f"Owner dispatch control carrier #{CONTROL_ISSUE} is not active/typed")
+
+
 def _validate_actuator(payload: dict[str, Any]) -> dict[str, Any]:
     required = {
         "schema_version", "kind", "state", "action", "issue",
@@ -174,6 +187,7 @@ def _validate_actuator(payload: dict[str, Any]) -> dict[str, Any]:
 
 def discover_owner_actuators(root: Path) -> list[dict[str, Any]]:
     """Return unique authorized actuators; inactive lifecycle records are history."""
+    _validate_control_carrier(root)
     records: list[dict[str, Any]] = []
     seen: set[tuple[int, str]] = set()
     for comment in _paged_issue_comments(root, CONTROL_ISSUE):
