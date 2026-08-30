@@ -175,6 +175,19 @@ class ActuatorConsumptionTest(unittest.TestCase):
         self.assertIn("stale", ctx.exception.reason)
         run.assert_not_called()
 
+    def test_malformed_target_contract_is_task_local_before_mutation(self):
+        with mock.patch.object(
+                brm, "_gh_json",
+                return_value={
+                    "state": "open",
+                    "body": brm.EXECUTION_MARKER + "\n```json\n{broken\n```",
+                }), \
+                mock.patch.object(brm, "_run") as run:
+            with self.assertRaises(brm.ActuatorTaskBlocked) as ctx:
+                brm._consume_one_actuator(Path("."), actuator())
+        self.assertIn("target execution contract invalid", ctx.exception.reason)
+        run.assert_not_called()
+
     def test_ready0_requires_same_work_goal_and_receipt_after_mutation(self):
         ready_epoch = "epoch-100"
         proc = subprocess.CompletedProcess(
