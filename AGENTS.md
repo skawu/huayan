@@ -19,6 +19,8 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 - **Explicit Task Mode**：仅当前请求显式含 Issue/PR；本地 branch/history/machine-state/旧 Claim/PR **零任务权威**；
 - **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，**先运行** `tools/ai-governance/self_discovery.py` 解析 GitHub OPEN Ready Queue；CLOSED Issue 的 stale `ready/active` 永不恢复。
 
+Self-discovery 的 production Owner Admission actuator 只从长期 OPEN control carrier **#2550** 读取；closed/not_planned V3 Parent #2274 仅为历史审计源，不再承载新产品调度。合法 actuator lifecycle 为 `authorized | deferred | consumed | cancelled | superseded`，只有 `authorized` 可进入候选；合法非授权状态必须安全忽略，malformed/未知状态 fail-closed。单个 actuator 的 `READY-PREP-BLOCK` 属 task-local blocker，不得冻结其它独立 authorized actuator；仅 GitHub/authority snapshot 不可读或 malformed authority 才是 session-global Gate。
+
 **启动步骤**（按序）：
 
 1. 读取 `AGENTS.md`；
