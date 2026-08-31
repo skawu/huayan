@@ -3,7 +3,7 @@
 > 状态：规范
 > 语言：中文主体
 > 维护人：Project Owner
-> 最后更新：2026-08-04
+> 最后更新：2026-08-31
 
 约束 AI Agent 在业务 / 功能开发任务中的执行节奏，避免"做一步停一步"地频繁打断用户。本规则是项目级协作契约，与运行期护栏同源，以本文件为事实源。
 
@@ -114,27 +114,59 @@ Review 决策只能是：`continue | replan | consolidate | stop-scope-expansion
 
 `completed` 后禁止继续创建属于同一 Work Goal 的 child/correction；后续优化必须成为新的工作并拥有新的 Goal/Scope/DoD。
 
-## E. Runtime Action Gate 引用（#2294）
+## E. Native-v2 Mutation Gate
 
-本文件的 material round / Work Closure / Scope Drift / Convergence 语义由统一机器入口 `tools/ai-governance/check_runtime_action_gate.py` 消费为动作前 `ALLOW`/`BLOCK` 判定（根 `AGENTS.md` 已加短指针）。写动作前必须取得机器 receipt；本文件不重写既有语义，仅作为该 gate 的语义事实源。
+普通 Developer 执行只有一个动态授权入口：当前 Issue 的 exactly-one `huayan-work-control:v2`。`machine-state/v1`、legacy execution block、Claim-v1、历史 Review 推断与本地 workspace 均不得授权 mutation。
 
-## F. Self-discovery Run-Loop（V3-AT04 AUTONOMOUS-RUN-LOOP-01，Issue #2278）
+写动作前必须按同一 Resolver 完成两次判定：
+1. fresh-read Work Control、Structural Admission、dependency、Claim/Result、任意 base 的 open PR、branch 与必要 ancestry facts；
+2. pre-Claim Resolver 仅决定是否尝试 Claim；
+3. append Claim v2 后 exact reread/arbitrate；
+4. 再 fresh-read上述 live facts，并用**同一个 Resolver** post-Claim 判定；
+5. 只有 `EXECUTE(fresh|resume|correction)` 才可进入 workspace/branch/实现 mutation。`WAIT | SKIP | BLOCK` 均为零实现写。
 
-Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected Ready Package 接进真实执行循环。本节约束为治理层规则，代码实现见 `tools/ai-governance/self_discovery.py`（在 `#2275 Resolver + #2276 仲裁` 之上作为结构化 handoff glue，**不复制队列语义**）。
+Claim v2 与 Result v2 只作为 append-only evidence；mutable task execution Authority 始终 exactly one Work Control v2 / one current `dispatch_id` generation。
 
-- **F1 PRIMARY_MODE 默认（#2278-G1）**：Self-discovery Mode 一旦确定即保持该模式；旧任务遗留的干净分支、或用户未给显式 Issue/PR 指针，**不得**把模式翻转为 Explicit，也不得因旧分支而回退到等待下一条人工指令。
-- **F2 同 session 自动续跑（#2278-G2/G3）**：Claim 赢家确认后，selected Ready Package 必须**在同一 Agent session 自动成为当前执行任务**；控制平面不得 `return` 停住。自动继续 `Preflight → workspace/branch → 实现 → 验证 → commit/push → Draft PR / waiting-independent-review`，仅真实 Gate（Runtime Gate `BLOCK` / branch `BLOCK` / PR `BLOCK` / fail-closed）才停止。
-- **F3 open-task 分支安全切换（#2278-G4，B2 fail-closed）**：切换前 workspace 树必须 **tracked + untracked 全干净**（无未提交/未跟踪改动），否则 `BLOCK`——新旧任务**不得混用同一 workspace**。生产 Gate **不得**使用 broad-directory exemption（如整目录 `.agents/**`、`tests/` 豁免）；unknown dirty 状态不得被静默忽略，按 `#2272` 进入带明确 `isolation_reason` 的 `EXTERNAL_WORKTREE_MODE`，否则 `BLOCK`。
-- **F4 禁止第二 Ready Queue（#2278-G5）**：复用同一 `#2275` Ready Queue Resolver 与同一 machine-state carrier；**不得**另建第二 Ready Queue / task DB / scheduler / daemon。续跑逻辑只允许作为 `#2277` resolver 之上的结构化 handoff，不得复制队列语义。
-- **F5 machine-readable handoff（#2278-B3）**：续跑输出的 selected execution context 必须为**稳定机器可读结构**（如 `huayan.selected_execution_context/v1` JSON），不依赖自由 stdout 文本。CANONICAL RULE：LLM Agent session 是真正的 execution engine，**MUST consume 该 context 并继续**（不得把 `exit 0` / `PASS-RESUME` 当作已完成交付回给用户）；真实执行→Draft PR 的证明由 `#2333` 在 merge 后立即做 no-Issue session acceptance，若只停在 selected/claim/handoff 则 AT04 acceptance FAIL。
+## F. Native-v2 Run Loop
 
-## G. Workspace/Branch Entry Gate 引用（TD14-WBS07-01，Issue #2333）
+Self-discovery 与 Explicit Task 两种 writable 入口都从实际 remote `main` 运行 Native-v2，差别仅在是否带 `--issue` 过滤；不得存在第二普通执行路径。
 
-任何会产生 repository tracked mutation / commit / push / PR 的任务，在选定任务分支后、第一个 tracked mutation 前必须经统一机器入口 `tools/ai-governance/check_runtime_action_gate.py --action enter-task` 取得 `ALLOW` receipt。Gate 机械校验 repo identity、fresh remote base、当前分支与 canonical 任务分支绑定、`git status` 分类、同 workspace 任务占用；wrong workspace / wrong branch / shared dirty / stale base / repo 内嵌套 worktree 一律 fail-closed（GATE151..158）。Explicit Task 与 Self-discovery 两入口共消费同一 Gate；本节不复制 #2266/#2272 冻结模型，也不修改 Ready Queue/Claim 语义。
+- **F1 Native Queue**：Self-discovery 直接扫描 OPEN Issues 的 Work Control v2，按 `P0>P1>P2>P3 → queue_order → Issue` 排序；legacy-only Issue 不进入 Queue；queue empty clean-exit，零 v1 fallback。
+- **F2 Claim 与同 session 续跑**：pre-Claim `EXECUTE` 后发布 exact 40-hex `start_sha` 的 Claim v2；post-Claim rere读/仲裁/Resolver 再次 `EXECUTE` 后，必须在同一 Agent session 把该 task 变成当前执行任务，不得停在 selection/context。
+- **F3 实际 handoff**：`tools/ai-governance/bootstrap_remote_main.py` 调用 `native_v2_workspace.py` 物化/复用隔离 task worktree 与 canonical branch；输出 `NATIVE-V2-HANDOFF`、`must_continue=true` 后，Agent 连续执行 `实现 → 验证 → commit/push → Draft PR → Result v2`。本地 workspace 仅为可丢弃执行状态，`authority=false`。
+- **F4 waiting-review**：当前 dispatch 已有 Result v2 且绑定 live PR/exact head 时 Resolver 返回 `WAIT(review)`；不得为了等待 Review 续 Claim 或继续代码 mutation。
+- **F5 correction/resume**：Owner FAIL 只更新同一 Work Control（revision/round/new dispatch/correction binding）并复用同一 PR；restart/reclaim 只凭 GitHub Control/Claim/PR/Result/ancestry 恢复，不以本地状态授权。
+- **F6 Result v2**：Developer 结束实现必须 append immutable、dispatch-bound Result v2，包含 Work Goal/package/PR/exact 40-hex head/round/validation evidence；同 dispatch 相同结果幂等，冲突 fail-closed。
 
-## H. Ready Admission Gate 引用（TD19-WBS08-01，Issue #2338）
+不得另建 Ready Queue、task DB、scheduler、daemon、Developer runtime carrier 或独立 correction store。
 
-`state=ready` 的 execution package 在进入正常执行（首个任务分支 tracked write 前）必须经统一机器入口 `tools/ai-governance/check_ready_admission.py --issue <N>` 取得 admission `PASS` receipt：机械证明该 Issue 在 canonical Project `Huayan 产品开发` (#2) 恰好登记一次（GATE162/163）、WorkType 与 ProductStage 字段匹配（GATE164/165）、Parent WBS Issue 自身已登记于 Project（GATE166）、Owner Gate=approved 且包状态为 ready（GATE167/168）；事实读取失败 fail-closed（GATE161）。期望事实只取自 Issue 正文 Owner 记录，Project 事实只经 `gh api graphql` 只读回读；Developer Agent 仅在 Owner facts 完全显式时执行 matrix-7 机械字段投影（写后必须 full read-back：expected delta == actual delta 且 unrelated delta = 0），任何歧义 → needs-decision 不 mutation。不建第二 Project/task DB，不把 backlog/defined/deferred/blocked 晋升为 ready。
+## G. Workspace / Branch / PR Gate
+
+`tools/ai-governance/native_v2_workspace.py` 是 post-Claim `EXECUTE` 后的隔离 workspace materializer：
+
+- canonical branch 由 Native-v2 route/Issue 唯一推导；
+- fresh：远端/本地均无该 branch 才可从 Claim `start_sha` 创建，且创建后 HEAD 必须 exact 等于该 SHA；
+- resume/correction：必须已有 canonical remote branch；只复用 canonical branch/同一 PR；
+- 已登记 worktree 必须存在且 clean；remote/local 可证明单向祖先关系时仅允许安全 fast-forward/reuse，diverged 或 unregistered path collision 一律 BLOCK；
+- branch/PR inventory、PR head/base 与 ancestry 不可读时 fail-closed；不得把“读取失败”转换成“不存在”；
+- local workspace/branch presence 本身永远不是执行 Authority。
+
+PR 创建/复用必须消费 current Work Control + current Claim + live branch/PR facts；replacement branch、wrong-base PR、duplicate associated PR 均不得继续。
+
+## H. Structural Admission 与 Owner Ready
+
+Structural Admission 是 **Ready-independent** 前置 Gate，由静态 task contract + canonical Project/native hierarchy live facts决定，不读取 legacy Ready 状态。
+
+必须机械证明：
+- Issue 在 canonical Project `Huayan 产品开发` (#2) exactly once；
+- WorkType、Product Stage、Product Version exact match；
+- Parent WBS 自身已 admitted；
+- GitHub native parent exact match且无歧义；
+- Owner Gate 为 `approved` 或明确 `not-required`。
+
+事实不可读、重复 Project item、字段不匹配、Parent drift 或 Owner Gate 不可执行均 fail-closed。只有 Structural Admission PASS 后，Owner 才能通过 `native_v2_owner.py` 首次发布 Work Control `state=ready/revision=1/new dispatch_id` 并 exact read-back；首发 Ready 在已有 Control 时必须 BLOCK，后续只允许 correction/reclaim/completed 等同一-carrier 单调 transition。
+
+Developer 不得写 Work Control，也不得通过修改 task body、legacy execution state 或 Project 字段自行制造 Ready。
 
 ## I. Project Fact Capture-before-dependency（#2369）
 
@@ -150,4 +182,4 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
   - AI Governance 规则。
 - **I3 缺失即停**：无上述 pointer 时不得进入下游 `implement`/`restructure`；须先完成 capture 并回写 pointer，或按 Owner Gate 停止待裁决。
 - **I4 单一事实源**：禁止为承载此类事实新建第二事实源、知识数据库、第二 Project 或知识治理层；只能沿用在用的 GitHub Issue/Decision/formal-doc/Project 体系。
-- **I5 与其他 Gate 的关系**：本约束不替代也不放宽 Atomic Task Gate、Owner Gate、Runtime Gate 与 Ready Admission Gate；它只约束"事实在被依赖之前必须已落库"。§H 的机械投影仅覆盖 Project 字段，不覆盖本节的语义 capture 判定。
+- **I5 与其他 Gate 的关系**：本约束不替代也不放宽 Atomic Task Gate、Owner Gate、Native-v2 Mutation Gate 与 Structural Admission；它只约束"事实在被依赖之前必须已落库"。§H 的机械投影仅覆盖 Project/native hierarchy 事实，不覆盖本节的语义 capture 判定。
