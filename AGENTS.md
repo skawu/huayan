@@ -14,10 +14,10 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 ## 3. Registry 驱动的启动协议
 
-启动分**两种模式**，Registry 资产加载顺序共用：
+启动分**两种模式**，Registry 资产加载顺序共用；两种 writable 模式都必须从实际 remote `main` 进入 Native-v2，不得由本地历史状态决定任务：
 
-- **Explicit Task Mode**：仅当前请求显式含 Issue/PR；本地 branch/history/machine-state/旧 Claim/PR **零任务权威**；
-- **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，**先运行** `tools/ai-governance/self_discovery.py` 解析 GitHub OPEN Ready Queue；CLOSED Issue 的 stale `ready/active` 永不恢复。
+- **Explicit Task Mode**：当前请求显式含 Issue/PR；只允许消费该 OPEN Issue 的 `huayan-work-control:v2` 与 live GitHub/Git 事实；本地 branch/history、`machine-state/v1`、Claim-v1、legacy execution block **零普通执行权威**；
+- **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，**先运行** `tools/ai-governance/self_discovery.py`，由 remote-main Native-v2 直接扫描 OPEN Issues 的 exactly-one `huayan-work-control:v2`；CLOSED Issue、legacy-only task、stale Claim/Result 永不恢复成可执行任务。
 
 **启动步骤**（按序）：
 
@@ -26,7 +26,7 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 3. 在 `.agents/registry.json` 选唯一 `task_routes[].id`；
 4. 读取该 route 必需 Rule/Skill/语义与机器事实源及 validation profile；仅触发条件满足时加载 `conditional_rules`/`conditional_skills` 与 cross-cutting Rule；
 5. 按需读 `.agents/README.md`、`docs/README.md`、受影响组件入口与 memory 主题；
-6. 完成 Preflight 后才改仓库、配置、分支或外部执行状态。
+6. 完成 Preflight、Structural Admission 与 Native-v2 pre/post Claim resolver 后，只有 `EXECUTE` 才可进入隔离 workspace/branch 与后续实现写操作。
 
 若 Owner 请求尚未形成 GitHub Issue，只允许 **intake-only**：建/补 Issue、记 Gate 事实并返回 Issue 指针，不改仓库、不建实现分支、不进产品实现，亦不得误入 Self-discovery 做别任务。
 
@@ -46,7 +46,7 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 Epic/Parent/`needs-splitting`/blocked/事实缺失任务只规划、拆分或回写阻断，不得直接开发；完成 Preflight 后按 Rule 推进实现与自测闭环，命中停止条件/权限/环境阻断/重大歧义即暂停。
 
-写动作前须经 Runtime Gate 得 ALLOW receipt；BLOCK 即停，见 autonomous-execution.md §E。
+写动作前须同时满足 Native-v2 当前 generation 的 Claim winner、post-Claim resolver `EXECUTE` 与 workspace/branch Gate；任一 `BLOCK/WAIT/SKIP` 都不得进行实现 mutation，见 `autonomous-execution.md`。
 
 ## 5. 全局红线
 
@@ -91,6 +91,7 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 - 失败须分类为本回归/既存缺陷/环境或基础设施问题并给证据，不得笼统归因。
 - 无法执行的验证标 `NOT-RUN` 及原因；不得伪造通过。
 - 未完成要求验证时，不得声明完成或 ready-for-merge。
+- Developer 完成实现必须发布 immutable、dispatch-bound 的 Result v2 并绑定当前 PR / exact 40-hex head / validation evidence；Draft PR 或自由文本回执不能替代 Result v2。
 - 正式证据在 GitHub Issue/PR；工具临时目录与 memory 不替代回写。
 
 ## 7. Definition of Done
@@ -103,11 +104,10 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 - 代码/Schema/CMake/测试/文档与共享摘要一致；
 - PR 正文与评论含范围、非范围、变更文件、验证证据、风险与 Owner Gate 状态；
 - 无未裁决 Owner Gate、开放评审阻断与依赖缺口；
-- 合并决定由授权角色作出；合并后分支清理与 Issue 回写完成。
+- 合并决定由授权角色作出；合并后由 Owner 将同一 Work Control 置 `completed`、exact read-back，再完成 Issue/branch/worktree 收口。
 
 ## 8. 详细资产入口
 
 资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
 
-
-Self-discovery 每个 Package 到 waiting-review/completed 后重跑 Ready resolver；queue empty 前若有 Owner admission actuator 则执行并再解析；仅无 actuator/Ready 或真实全局 Gate 才返回。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
+Self-discovery/Explicit execution 都只消费 Native-v2。每个 Package 到 Result v2 `waiting-review` 后由 Owner Control Loop exact-head Review：PASS→merge/completed/close；FAIL→同一 Work Control correction generation；48h 首次超时→同一 Control reclaim，第二次超时→task-health-review/block。Queue empty 时 clean-exit，**不得回退 v1、不得消费 Owner admission actuator**。Closure/Convergence 见 `.agents/rules/autonomous-execution.md`。
