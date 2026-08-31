@@ -29,6 +29,44 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(ws.WorkspaceError):
                 ws.remote_branch_exists("/repo", "chore/task-2552")
 
+    def test_registered_local_ahead_is_not_resume_authority(self):
+        remote = "a" * 40
+        local = "b" * 40
+        def sha(path, ref="HEAD"):
+            return remote if ref.startswith("origin/") else local
+        def run(cmd, cwd=None, check=True):
+            # local HEAD is not ancestor of remote; remote is ancestor of local.
+            if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:
+                if cmd[3] == local:
+                    return mock.Mock(returncode=1, stdout="", stderr="")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(Path, "exists", return_value=True), \
+             mock.patch.object(ws, "_clean", return_value=True), \
+             mock.patch.object(ws, "_sha", side_effect=sha), \
+             mock.patch.object(ws, "_run", side_effect=run):
+            with self.assertRaisesRegex(ws.WorkspaceError, "unpublished commits"):
+                ws._sync_registered_to_remote("/tmp/task", "chore/task-2552")
+
+    def test_registered_local_behind_fast_forwards_to_remote(self):
+        remote = "b" * 40
+        local = "a" * 40
+        heads = [remote, local, remote]
+        def sha(path, ref="HEAD"):
+            return heads.pop(0)
+        def run(cmd, cwd=None, check=True):
+            if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(Path, "exists", return_value=True), \
+             mock.patch.object(ws, "_clean", return_value=True), \
+             mock.patch.object(ws, "_sha", side_effect=sha), \
+             mock.patch.object(ws, "_run", side_effect=run) as runner:
+            ctx = ws._sync_registered_to_remote("/tmp/task", "chore/task-2552")
+        self.assertEqual(remote, ctx.head_sha)
+        self.assertTrue(any(call.args[0][:3] == ["git", "merge", "--ff-only"]
+                            for call in runner.call_args_list))
+
     def test_fresh_new_workspace_requires_claim_start_head(self):
         calls = []
         def run(cmd, cwd=None, check=True):
