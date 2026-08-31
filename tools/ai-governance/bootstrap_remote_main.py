@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Remote-main launcher for the Huayan Native-v2 production control plane.
+"""Remote-default-branch launcher for the Huayan Native-v2 production control plane.
 
 The current checkout is workspace state, never control-plane authority. Ordinary
-Developer execution is resolved from the actual remote ``main`` in a disposable
-external worktree and enters ``native_v2.py`` only.
+Developer execution resolves the actual remote default branch from ``origin
+HEAD``, materializes that exact commit in a disposable external worktree, then
+lets the remote baseline's Registry-backed Native-v2 adapter authorize execution.
 
 Hard-cutover invariant: this launcher has no ordinary legacy Ready queue,
 ``huayan-execution:v1`` authority, admission actuator, Claim-v1, machine-state
@@ -24,6 +25,7 @@ import tempfile
 from pathlib import Path
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 AGENT_ID_ENV = "HUAYAN_AGENT_ID"
 
 
@@ -66,26 +68,82 @@ def repo_root() -> Path:
     return root
 
 
-def remote_main_sha(root: Path) -> str:
-    proc = _run(["git", "ls-remote", "origin", "refs/heads/main"], cwd=root)
-    parts = proc.stdout.strip().split()
-    sha = parts[0].lower() if parts else ""
+def remote_default_branch(root: Path) -> str:
+    """Resolve exactly one remote default branch from origin HEAD, fail-closed."""
+    proc = _run(["git", "ls-remote", "--symref", "origin", "HEAD"], cwd=root)
+    refs: list[str] = []
+    for raw in proc.stdout.splitlines():
+        if not raw.startswith("ref: ") or not raw.endswith("\tHEAD"):
+            continue
+        ref = raw[5:-5]
+        prefix = "refs/heads/"
+        if not ref.startswith(prefix):
+            raise BootstrapError(f"origin HEAD points outside refs/heads: {ref!r}")
+        branch = ref[len(prefix):]
+        if (not branch or not BRANCH_RE.fullmatch(branch) or branch.startswith("-")
+                or ".." in branch or "//" in branch):
+            raise BootstrapError(f"origin HEAD returned unsafe branch: {branch!r}")
+        refs.append(branch)
+    if len(refs) != 1:
+        raise BootstrapError(
+            f"cannot resolve exactly one origin default branch from HEAD: {refs!r}")
+    return refs[0]
+
+
+def remote_main_sha(root: Path, branch: str | None = None) -> str:
+    """Compatibility name: resolve exact SHA of the live remote default branch."""
+    target = branch or remote_default_branch(root)
+    proc = _run(["git", "ls-remote", "origin", f"refs/heads/{target}"], cwd=root)
+    rows = [line.split() for line in proc.stdout.splitlines() if line.strip()]
+    if len(rows) != 1 or len(rows[0]) < 2 or rows[0][1] != f"refs/heads/{target}":
+        raise BootstrapError(f"cannot resolve exact origin/{target} identity")
+    sha = rows[0][0].lower()
     if not SHA_RE.fullmatch(sha):
-        raise BootstrapError("cannot resolve actual origin/main SHA")
+        raise BootstrapError(f"cannot resolve exact origin/{target} SHA")
     return sha
 
 
-def fetch_remote_main(root: Path, sha: str) -> None:
-    _run(["git", "fetch", "--prune", "origin", "main"], cwd=root, capture=False)
+def fetch_remote_main(root: Path, branch: str, sha: str) -> None:
+    """Fetch and reread one immutable remote-default-branch snapshot."""
+    before_branch = remote_default_branch(root)
+    if before_branch != branch:
+        raise BootstrapError(
+            f"origin default branch moved during bootstrap: expected {branch!r}, live {before_branch!r}")
+    _run(["git", "fetch", "--prune", "origin", branch], cwd=root, capture=False)
     probe = _run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=root,
                  check=False)
     if probe.returncode != 0:
         raise BootstrapError(
-            f"fetched origin/main does not contain expected commit {sha}")
-    reread = remote_main_sha(root)
+            f"fetched origin/{branch} does not contain expected commit {sha}")
+    after_branch = remote_default_branch(root)
+    if after_branch != branch:
+        raise BootstrapError(
+            f"origin default branch moved during bootstrap: expected {branch!r}, live {after_branch!r}")
+    reread = remote_main_sha(root, branch)
     if reread != sha:
         raise BootstrapError(
-            f"origin/main moved during bootstrap: expected {sha}, live {reread}")
+            f"origin/{branch} moved during bootstrap: expected {sha}, live {reread}")
+
+
+def verify_remote_profile_default_branch(control_root: Path, live_branch: str) -> None:
+    """Cross-check remote-current Registry profile against origin HEAD.
+
+    This reads only the detached remote baseline, never the caller checkout.
+    """
+    path = control_root / ".agents" / "registry.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise BootstrapError(f"remote Native-v2 Registry unreadable: {exc}") from exc
+    policies = data.get("governance_policies") if isinstance(data, dict) else None
+    profile = policies.get("native_v2_control_plane") if isinstance(policies, dict) else None
+    git_policy = policies.get("git_policy") if isinstance(policies, dict) else None
+    configured = profile.get("default_branch") if isinstance(profile, dict) else None
+    git_default = git_policy.get("default_base") if isinstance(git_policy, dict) else None
+    if configured != live_branch or git_default != live_branch:
+        raise BootstrapError(
+            "remote Registry default branch disagrees with origin HEAD: "
+            f"origin={live_branch!r} profile={configured!r} git_policy={git_default!r}")
 
 
 def resolve_agent_id(explicit: str | None = None) -> str:
@@ -104,7 +162,7 @@ def run_native(control_root: Path, *, agent_id: str, profile: str | None,
     workspace_entry = control_root / "tools/ai-governance/native_v2_workspace.py"
     if not entry.is_file() or not workspace_entry.is_file():
         raise BootstrapError(
-            "remote main does not contain complete Native-v2 production entry; fail-closed")
+            "remote default branch does not contain complete Native-v2 production entry; fail-closed")
     cmd = [sys.executable, str(entry), "--agent-id", agent_id]
     if profile:
         cmd += ["--profile", profile]
@@ -119,7 +177,6 @@ def run_native(control_root: Path, *, agent_id: str, profile: str | None,
         return proc.returncode
     result = _parse_json_output(proc, "Native-v2 resolver")
 
-    # Queue-empty, WAIT/SKIP-only, or dry-run are legitimate zero-mutation exits.
     selected = result.get("selected")
     if no_claim or not isinstance(selected, dict):
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -152,9 +209,6 @@ def run_native(control_root: Path, *, agent_id: str, profile: str | None,
     if workspace.get("ok") is not True or not isinstance(workspace.get("workspace"), dict):
         raise BootstrapError("Native-v2 workspace did not return WORKSPACE-V2-READY")
 
-    # This object is a same-session execution handoff, not completion. The local
-    # workspace is disposable and non-authoritative; GitHub Work Control/Claim/
-    # PR/Result remain the only execution/delivery facts.
     result["code"] = "NATIVE-V2-HANDOFF"
     result["workspace"] = workspace["workspace"]
     result["must_continue"] = True
@@ -165,7 +219,7 @@ def run_native(control_root: Path, *, agent_id: str, profile: str | None,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run Native-v2 Huayan control plane from actual remote main")
+        description="Run Native-v2 Huayan control plane from actual remote default branch")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--issue", type=int, default=None)
     parser.add_argument("--agent-id", default=None)
@@ -175,17 +229,19 @@ def main(argv: list[str] | None = None) -> int:
     try:
         agent_id = resolve_agent_id(args.agent_id)
         root = repo_root()
-        sha = remote_main_sha(root)
-        fetch_remote_main(root, sha)
+        branch = remote_default_branch(root)
+        sha = remote_main_sha(root, branch)
+        fetch_remote_main(root, branch, sha)
 
         parent = Path(tempfile.mkdtemp(prefix="huayan-native-v2-")).resolve()
-        control_root = parent / "main"
+        control_root = parent / "default"
         added = False
         try:
             _run(["git", "worktree", "add", "--detach", "--force",
                   str(control_root), sha], cwd=root, capture=False)
             added = True
-            print(f"control-plane: native-v2 remote-main@{sha}")
+            verify_remote_profile_default_branch(control_root, branch)
+            print(f"control-plane: native-v2 remote-default={branch}@{sha}")
             return run_native(
                 control_root, agent_id=agent_id, profile=args.profile,
                 issue=args.issue, no_claim=args.no_claim)
