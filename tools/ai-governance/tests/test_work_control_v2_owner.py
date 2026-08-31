@@ -90,6 +90,34 @@ class OwnerWorkControlTests(unittest.TestCase):
         self.assertEqual("dispatch-2", value.dispatch_id)
         self.assertEqual(wc.MODE_CORRECTION, value.mode)
         self.assertEqual(3000, value.correction["pr"])
+        self.assertNotEqual("epoch-1", value.ready_epoch)
+        owner.verify_exact_readback(prepared.new_body, prepared)
+
+    def test_first_timeout_reclaim_keeps_round_and_fences_dispatch(self):
+        body = with_control()
+        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 1, "dispatch-1")
+        prepared = owner.prepare_reclaim(
+            body, expected, new_dispatch_id="dispatch-2", ready_epoch="epoch-2")
+        value = prepared.new_control
+        self.assertEqual(wc.STATE_READY, value.state)
+        self.assertEqual(wc.MODE_RESUME, value.mode)
+        self.assertEqual(2, value.revision)
+        self.assertEqual(1, value.round)
+        self.assertEqual("dispatch-2", value.dispatch_id)
+        self.assertEqual("epoch-2", value.ready_epoch)
+        self.assertIsNone(value.correction)
+        owner.verify_exact_readback(prepared.new_body, prepared)
+
+    def test_second_timeout_health_stop_blocks_auto_execution(self):
+        body = with_control(control(mode=wc.MODE_RESUME, revision=2,
+                                    dispatch_id="dispatch-2"))
+        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 2, "dispatch-2")
+        prepared = owner.prepare_health_stop(body, expected)
+        value = prepared.new_control
+        self.assertEqual(wc.STATE_BLOCKED, value.state)
+        self.assertEqual(3, value.revision)
+        self.assertEqual("dispatch-2", value.dispatch_id)
+        self.assertEqual(1, value.round)
         owner.verify_exact_readback(prepared.new_body, prepared)
 
     def test_completion_keeps_dispatch_and_increments_revision(self):
