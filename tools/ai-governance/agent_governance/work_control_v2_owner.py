@@ -144,8 +144,55 @@ def prepare_correction(body: str, expected: ExpectedAuthority, *,
         mode=wc.MODE_CORRECTION,
         revision=current.revision + 1,
         round=current.round + 1,
+        ready_epoch=str(uuid.uuid4()),
         correction={"pr": pr, "reviewed_head": head,
                     "instruction_ref": instruction_ref},
+        completed_at=None,
+    )
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
+def prepare_reclaim(body: str, expected: ExpectedAuthority, *,
+                    new_dispatch_id: str | None = None,
+                    ready_epoch: str | None = None) -> PreparedMutation:
+    """First 48h timeout: fence the old Claim generation and re-ready same task.
+
+    Timeout reclaim is not a review correction, so ``round`` does not change.
+    A new dispatch_id fences all claims/results from the stale generation.
+    """
+    current = assert_expected_authority(body, expected)
+    assert current is not None
+    if current.state != wc.STATE_READY:
+        raise OwnerTransitionError("reclaim requires current state=ready")
+    control = replace(
+        current,
+        dispatch_id=new_dispatch_id or str(uuid.uuid4()),
+        state=wc.STATE_READY,
+        mode=wc.MODE_RESUME,
+        revision=current.revision + 1,
+        ready_epoch=ready_epoch or str(uuid.uuid4()),
+        correction=None,
+        completed_at=None,
+    )
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
+def prepare_health_stop(body: str, expected: ExpectedAuthority) -> PreparedMutation:
+    """Second 48h timeout: stop automatic execution on the same Authority."""
+    current = assert_expected_authority(body, expected)
+    assert current is not None
+    if current.state != wc.STATE_READY:
+        raise OwnerTransitionError("health stop requires current state=ready")
+    control = replace(
+        current,
+        state=wc.STATE_BLOCKED,
+        mode=wc.MODE_RESUME,
+        revision=current.revision + 1,
+        correction=None,
         completed_at=None,
     )
     new_body = replace_control_block(body, control, allow_absent=False)
