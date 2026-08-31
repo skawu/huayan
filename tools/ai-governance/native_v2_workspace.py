@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Materialize/reuse an isolated task worktree after Native-v2 EXECUTE.
+
+Local worktrees are disposable execution state, never control-plane authority.
+This module is called only after post-Claim resolver EXECUTE. It creates no PR,
+Claim, Result or Issue mutation.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+class WorkspaceError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class WorkspaceContext:
+    path: str
+    branch: str
+    head_sha: str
+    reused: bool
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "path": self.path,
+            "branch": self.branch,
+            "head_sha": self.head_sha,
+            "reused": self.reused,
+            "authority": False,
+        }
+
+
+def _run(cmd: Sequence[str], *, cwd: str | Path | None = None,
+         check: bool = True) -> subprocess.CompletedProcess:
+    proc = subprocess.run(
+        list(cmd), cwd=(str(cwd) if cwd is not None else None),
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if check and proc.returncode != 0:
+        raise WorkspaceError((proc.stderr or proc.stdout or "git failed").strip())
+    return proc
+
+
+def _sha(cwd: str | Path, ref: str = "HEAD") -> str:
+    value = _run(["git", "rev-parse", ref], cwd=cwd).stdout.strip().lower()
+    if not _SHA_RE.fullmatch(value):
+        raise WorkspaceError(f"invalid git SHA for {ref!r}")
+    return value
+
+
+def _clean(path: str | Path) -> bool:
+    return not _run(["git", "status", "--porcelain"], cwd=path).stdout.strip()
+
+
+def _worktrees(control_root: str | Path) -> list[tuple[str, str | None]]:
+    raw = _run(["git", "worktree", "list", "--porcelain"], cwd=control_root).stdout
+    out: list[tuple[str, str | None]] = []
+    path: str | None = None
+    branch: str | None = None
+    for line in raw.splitlines() + [""]:
+        if line.startswith("worktree "):
+            if path is not None:
+                out.append((path, branch))
+            path, branch = line[9:].strip(), None
+        elif line.startswith("branch "):
+            branch = line[7:].strip()
+        elif not line.strip() and path is not None:
+            out.append((path, branch))
+            path, branch = None, None
+    return out
+
+
+def _branch_ref(branch: str) -> str:
+    if not branch or branch.startswith("-") or ".." in branch or " " in branch:
+        raise WorkspaceError(f"unsafe canonical branch {branch!r}")
+    return f"refs/heads/{branch}"
+
+
+def _fetch(control_root: str | Path, branch: str, branch_exists: bool) -> None:
+    _run(["git", "fetch", "origin", "main"], cwd=control_root)
+    if branch_exists:
+        _run(["git", "fetch", "origin", f"refs/heads/{branch}:refs/remotes/origin/{branch}"],
+             cwd=control_root)
+
+
+def _reuse_registered(path: str, branch: str, branch_exists: bool) -> WorkspaceContext:
+    if not Path(path).exists() or not _clean(path):
+        raise WorkspaceError(f"registered worktree for {branch} is missing or dirty: {path}")
+    if branch_exists:
+        remote = _sha(path, f"origin/{branch}")
+        head = _sha(path)
+        # Local unique clean commits are safe to retain. If remote advanced and
+        # local is strictly behind, fast-forward. Divergence is fail-closed.
+        local_contains_remote = _run(
+            ["git", "merge-base", "--is-ancestor", remote, head], cwd=path, check=False)
+        if local_contains_remote.returncode != 0:
+            remote_contains_local = _run(
+                ["git", "merge-base", "--is-ancestor", head, remote], cwd=path, check=False)
+            if remote_contains_local.returncode == 0:
+                _run(["git", "merge", "--ff-only", f"origin/{branch}"], cwd=path)
+            else:
+                raise WorkspaceError(f"local/remote canonical branch diverged: {branch}")
+    return WorkspaceContext(path, branch, _sha(path), True)
+
+
+def materialize(control_root: str | Path, *, issue: int, branch: str,
+                start_sha: str, mode: str, branch_exists: bool) -> WorkspaceContext:
+    if issue <= 0 or not _SHA_RE.fullmatch(start_sha.lower()):
+        raise WorkspaceError("workspace requires positive Issue and exact start SHA")
+    ref = _branch_ref(branch)
+    _fetch(control_root, branch, branch_exists)
+
+    for path, registered_ref in _worktrees(control_root):
+        if registered_ref == ref:
+            return _reuse_registered(path, branch, branch_exists)
+
+    target = Path(tempfile.gettempdir()) / f"huayan-task-{issue}"
+    if target.exists():
+        raise WorkspaceError(f"unregistered task workspace path already exists: {target}")
+
+    local_branch = _run(["git", "show-ref", "--verify", "--quiet", ref],
+                        cwd=control_root, check=False).returncode == 0
+    if branch_exists:
+        if local_branch:
+            _run(["git", "worktree", "add", str(target), branch], cwd=control_root)
+        else:
+            _run(["git", "worktree", "add", "-b", branch, str(target), f"origin/{branch}"],
+                 cwd=control_root)
+    else:
+        if mode != "fresh":
+            raise WorkspaceError(f"{mode} execution requires existing canonical branch")
+        if local_branch:
+            raise WorkspaceError(
+                f"canonical local branch exists without remote/worktree evidence: {branch}")
+        _run(["git", "worktree", "add", "-b", branch, str(target), start_sha],
+             cwd=control_root)
+
+    if not _clean(target):
+        raise WorkspaceError("new task worktree is not clean")
+    head = _sha(target)
+    if not branch_exists and head != start_sha.lower():
+        raise WorkspaceError("fresh task worktree head does not match Claim start SHA")
+    return WorkspaceContext(str(target), branch, head, False)
