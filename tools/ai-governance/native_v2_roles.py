@@ -412,41 +412,52 @@ def agent_occupancy(generations: Sequence[GenerationState],
                     agent_id: str) -> AgentOccupancy:
     """Derive agent-global occupancy across ALL current v2 generations.
 
-    Rules (Owner Decision §4):
+    Rules (Owner Decision section 4 / Q13):
       * no live winning claim owned by ``agent_id``             -> ``free``
       * exactly one live winning claim whose generation lacks a valid current
         ``waiting-review`` Result -> ``own``: generic Developer execution MUST
         resume/continue that task and MUST NOT Claim another, even if a
         higher-priority Ready task appears
       * that generation has a valid ``waiting-review`` Result  -> ``released``
-      * more than one live winning claim for the same agent     -> ``breach``
-        (hard BLOCK, fail-closed)
+        (a released generation is NOT active occupancy: the Developer may take
+        another global Ready task)
+      * more than one ACTIVE (non-released) winning claim for the same agent
+        -> ``breach`` (hard BLOCK, fail-closed)
+
+    A generation whose winner is this agent but that already carries a valid
+    ``waiting-review`` Result is not active occupancy: counting it before the
+    breach check would wrongly BLOCK one-active-task agents that legitimately
+    published their Result and moved on (live-acceptance finding, #2552).
     No local branch/worktree/history may be used to infer occupancy.
     """
     if not isinstance(agent_id, str) or not agent_id.strip():
         raise RoleModelError("agent_id must be a non-empty string")
     agent = agent_id.strip()
 
-    live = [g for g in generations
+    mine = [g for g in generations
             if isinstance(g, GenerationState) and g.winner_agent_id == agent]
-    if not live:
+    if not mine:
         return AgentOccupancy("free", (), "no live winning claim for this agent")
 
-    if len(live) > 1:
-        issues = tuple(sorted(g.issue for g in live))
+    active = [g for g in mine if not g.has_waiting_review]
+    released_issues = tuple(sorted(g.issue for g in mine if g.has_waiting_review))
+
+    if len(active) > 1:
+        issues = tuple(sorted(g.issue for g in active))
         return AgentOccupancy(
             "breach", issues,
-            f"agent owns {len(live)} live winning claims; one-active-task invariant violated")
+            f"agent owns {len(active)} active winning claims "
+            f"(released: {list(released_issues)}); "
+            "one-active-task invariant violated")
 
-    only = live[0]
-    if only.has_waiting_review:
+    if active:
+        only = active[0]
         return AgentOccupancy(
-            "released", (only.issue,),
-            "current Result waiting-review releases Developer ownership")
+            "own", (only.issue,),
+            "live winning claim without waiting-review Result; resume/continue only")
     return AgentOccupancy(
-        "own", (only.issue,),
-        "live winning claim without waiting-review Result; resume/continue only")
-
+        "released", released_issues,
+        "current Result waiting-review releases Developer ownership")
 
 def occupancy_allows_new_claim(occupancy: AgentOccupancy) -> bool:
     """A new Claim is allowed only when the agent is free or released."""

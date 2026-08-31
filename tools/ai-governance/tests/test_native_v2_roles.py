@@ -233,6 +233,23 @@ class AgentOccupancyTest(unittest.TestCase):
         self.assertFalse(nvr.occupancy_allows_new_claim(occ))
         self.assertIsNone(nvr.select_for_agent([{"issue": 1}], occ))
 
+    def test_released_generation_does_not_count_as_active(self):
+        # live-acceptance finding (#2552): one released + one active generation
+        # must be OWN of the active task, never breach.
+        gens = [nvr.GenerationState(10, "p10", "agent-a", True),
+                nvr.GenerationState(11, "p11", "agent-a", False)]
+        occ = nvr.agent_occupancy(gens, "agent-a")
+        self.assertEqual(occ.state, "own")
+        self.assertEqual(occ.issues, (11,))
+        self.assertTrue(nvr.occupancy_allows_new_claim(occ) is False)
+
+    def test_only_released_generations_free_the_agent(self):
+        gens = [nvr.GenerationState(10, "p10", "agent-a", True),
+                nvr.GenerationState(11, "p11", "agent-a", True)]
+        occ = nvr.agent_occupancy(gens, "agent-a")
+        self.assertEqual(occ.state, "released")
+        self.assertTrue(nvr.occupancy_allows_new_claim(occ))
+
     def test_other_agent_claim_does_not_occupy_me(self):
         gens = [nvr.GenerationState(10, "p10", "agent-b", False)]
         self.assertEqual(nvr.agent_occupancy(gens, "agent-a").state, "free")

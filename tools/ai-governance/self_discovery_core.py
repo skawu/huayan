@@ -50,7 +50,7 @@ sys.path.insert(0, str(ROOT))
 import check_execution_contract as ec   # noqa: E402  (Ready Queue resolver #2275)
 import check_claim_arbitration as cc    # noqa: E402  (Claim/Lease core #2276)
 import native_v2_roles as nvr           # noqa: E402  (V3 role triggers / occupancy)
-from agent_governance.agent_result import RESULT_MARKER  # noqa: E402  (Result v2 marker)
+import native_v2 as nv  # noqa: E402  (production Result v2 marker)
 from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action Gate)
     ActionRequest, ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
     ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION, ACTION_SWITCH_WORK,
@@ -778,6 +778,8 @@ def claim_occupancy(claims, current_agent_id, expected_package_id, now=None):
 def read_result_comments(owner, repo, issue_number):
     """Read Result v2 records for an Issue (fail-closed on transport failure).
 
+    The production Developer Result marker is ``<!-- huayan-result:v2 -->``
+    (native_v2_result.py), whose JSON body is ``{"huayan_result": {...}}``.
     Only records whose marker is present are returned; unparseable records are
     ignored rather than treated as a release (a release must be proven).
     """
@@ -788,19 +790,19 @@ def read_result_comments(owner, repo, issue_number):
     out = []
     for comment in comments:
         body = comment.get("body") or ""
-        if RESULT_MARKER not in body:
+        if nv.RESULT_MARKER not in body:
             continue
-        parsed = _extract_result_json(body)
+        parsed = _extract_result_json(body, nv.RESULT_MARKER)
         if isinstance(parsed, dict):
             out.append(parsed)
     return out
 
 
-def _extract_result_json(comment_body):
+def _extract_result_json(comment_body, marker):
     """Extract the JSON block that follows the canonical Result v2 marker."""
-    if RESULT_MARKER not in comment_body:
+    if marker not in comment_body:
         return None
-    tail = comment_body.split(RESULT_MARKER, 1)[1]
+    tail = comment_body.split(marker, 1)[1]
     match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", tail, re.DOTALL)
     if not match:
         return None
@@ -808,6 +810,8 @@ def _extract_result_json(comment_body):
         value = json.loads(match.group(1))
     except (ValueError, TypeError):
         return None
+    if isinstance(value, dict) and isinstance(value.get("huayan_result"), dict):
+        return value["huayan_result"]
     return value if isinstance(value, dict) else None
 
 
