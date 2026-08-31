@@ -411,8 +411,6 @@ def claim_health_status(claims: list[dict[str, Any]], dispatch_id: str,
     else:
         epoch1_start = epoch1["_claimed"]
         epoch1_deadline = epoch1_start + HEALTH_SLA
-        # Any persisted third-epoch Claim is evidence that an automatic retry
-        # crossed the frozen health boundary and must fail closed.
         if any(c["_claimed"] >= epoch1_deadline for c in records):
             return ClaimHealth(None, "third automatic health-recovery Claim is forbidden",
                                2, False, original_start, epoch1_start, epoch1_deadline)
@@ -494,9 +492,6 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
     health = claim_health_status(inp.claims, control.dispatch_id)
     if health.conflict:
         return ResolverDecision(BLOCK, code=B_CLAIM_CONFLICT, reason=health.conflict)
-    if health.timeout_count >= 2 and health.winner is None:
-        return ResolverDecision(WAIT, wait_kind=W_OWNER_ACTION, code=B_TASK_HEALTH,
-                                reason="second 48h health epoch expired; Owner action required")
     winner = health.winner
     if winner:
         if (int(winner.get("issue", -1)) != control.issue
@@ -550,6 +545,10 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
                                     reason="Result not bound to exact live PR head")
         return ResolverDecision(WAIT, wait_kind=W_REVIEW,
                                 reason="current Result awaits Owner review")
+
+    if health.timeout_count >= 2 and health.winner is None:
+        return ResolverDecision(WAIT, wait_kind=W_OWNER_ACTION, code=B_TASK_HEALTH,
+                                reason="second 48h health epoch expired; Owner action required")
 
     if pr or inp.canonical_branch_exists:
         if not inp.ancestry_facts_readable or inp.ancestry_proven is None:
