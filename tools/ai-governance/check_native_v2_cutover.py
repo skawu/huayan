@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Static hard-cutover proof for ordinary Huayan production entry.
 
-The proof covers both executable call paths and Registry discoverability. Legacy
-v1 implementation may remain for migration/history tests, but it must not be
-reachable from ordinary execution and the final Native-v2 production profile
-must be mechanically discoverable from current main alone.
+The proof covers executable call paths and Registry discoverability. Legacy v1
+may remain for migration/history only; ordinary execution and its adapter
+profile must be mechanically recoverable from current main alone.
 """
 from __future__ import annotations
 
 import ast
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,8 +32,25 @@ EXPECTED_PROFILE = {
     "owner_scanner": "tools/ai-governance/owner_v2.py",
     "migration_entry": "tools/ai-governance/native_v2_migrate.py",
     "repository": "skawu/huayan",
+    "project_owner": "skawu",
     "project_number": 2,
     "default_branch": "main",
+    "project_field_titles": {
+        "work_type": "WorkType",
+        "product_stage": "ProductStage",
+        "product_version": "产品版本",
+    },
+    "branch_prefix_by_route": {
+        "governance.agent-assets": "chore",
+        "code.cpp": "feat",
+        "ui.qml": "feat",
+        "build.cmake": "build",
+        "docs.formal": "docs",
+        "architecture.design": "design",
+        "review.pr": "chore",
+        "release.delivery": "chore",
+    },
+    "fresh_branch_template": "{prefix}/{issue}-task",
     "work_control_marker": "<!-- huayan-work-control:v2 -->",
     "claim_marker": "<!-- huayan-claim:v2 -->",
     "result_marker": "<!-- huayan-result:v2 -->",
@@ -77,7 +94,8 @@ def _registry() -> dict:
 
 def _check_registry(findings: list[str]) -> None:
     data = _registry()
-    policy = (data.get("governance_policies") or {}).get("native_v2_control_plane")
+    policies = data.get("governance_policies") or {}
+    policy = policies.get("native_v2_control_plane") if isinstance(policies, dict) else None
     if policy != EXPECTED_PROFILE:
         findings.append("Registry native_v2_control_plane profile missing or drifted")
         return
@@ -87,14 +105,46 @@ def _check_registry(findings: list[str]) -> None:
         findings.append("Registry authority.machine_facts does not include tools/ai-governance/")
 
     profiles = data.get("validation_profiles")
-    governance = None
-    if isinstance(profiles, list):
-        governance = next(
-            (item for item in profiles
-             if isinstance(item, dict) and item.get("id") == "governance"), None)
+    profile_ids = {
+        item.get("id") for item in profiles or []
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    } if isinstance(profiles, list) else set()
+    governance = next(
+        (item for item in profiles or []
+         if isinstance(item, dict) and item.get("id") == "governance"), None
+    ) if isinstance(profiles, list) else None
     checks = governance.get("required_checks") if isinstance(governance, dict) else None
     if not isinstance(checks, list) or CHECK_COMMAND not in checks:
         findings.append("governance validation profile does not require Native-v2 cutover proof")
+
+    routes = data.get("task_routes")
+    route_map = {
+        item.get("id"): item for item in routes or []
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    } if isinstance(routes, list) else {}
+    prefixes = policy["branch_prefix_by_route"]
+    if set(prefixes) != set(route_map):
+        findings.append("Native-v2 branch-prefix profile does not exactly cover Registry routes")
+    for route_id, route in route_map.items():
+        validation = route.get("validation_profile")
+        if not isinstance(validation, str) or validation not in profile_ids:
+            findings.append(f"route validation profile unreadable: {route_id}")
+
+    git_policy = policies.get("git_policy") if isinstance(policies, dict) else None
+    if not isinstance(git_policy, dict):
+        findings.append("Registry git_policy missing")
+    else:
+        if policy["default_branch"] != git_policy.get("default_base"):
+            findings.append("Native-v2 default branch drifts from Registry git default_base")
+        pattern = git_policy.get("branch_pattern")
+        if not isinstance(pattern, str) or not pattern:
+            findings.append("Registry branch_pattern missing")
+        else:
+            for route_id, prefix in prefixes.items():
+                candidate = policy["fresh_branch_template"].format(prefix=prefix, issue=123)
+                if re.fullmatch(pattern, candidate) is None:
+                    findings.append(
+                        f"Native-v2 fresh branch violates Registry git policy: {route_id} -> {candidate}")
 
     for key in (
         "generic_entry", "explicit_entry", "remote_main_launcher", "developer_entry",
@@ -123,15 +173,8 @@ def check() -> list[str]:
     if 'result["must_continue"] = True' not in bootstrap:
         findings.append("Native-v2 handoff does not require same-session continuation")
 
-    forbidden_bootstrap = (
-        "prepare_ready_v2.py",
-        "self_discovery_core.py",
-        "machine-state/v1",
-        "huayan-execution:v1",
-        "claim:v1",
-    )
-    for token in forbidden_bootstrap:
-        if token.endswith(".py") and token in bootstrap:
+    for token in ("prepare_ready_v2.py", "self_discovery_core.py"):
+        if token in bootstrap:
             findings.append(f"legacy executable path reachable from bootstrap: {token}")
 
     if "wc.resolve(" not in native:
@@ -152,7 +195,7 @@ def check() -> list[str]:
 def main() -> int:
     try:
         findings = check()
-    except (CutoverError, OSError, SyntaxError) as exc:
+    except (CutoverError, OSError, SyntaxError, KeyError, ValueError) as exc:
         print(f"NATIVE-V2-CUTOVER-BLOCK: {exc}")
         return 2
     if findings:
@@ -160,7 +203,7 @@ def main() -> int:
         for item in findings:
             print(f"- {item}")
         return 1
-    print("NATIVE-V2-CUTOVER0: ordinary executable entry and Registry profile are Native-v2-only")
+    print("NATIVE-V2-CUTOVER0: executable entry, Registry profile and Git policy are Native-v2-only")
     return 0
 
 
