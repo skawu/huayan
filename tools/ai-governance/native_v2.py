@@ -62,6 +62,8 @@ class CandidateFacts:
     branch_exists: bool | None
     ancestry_facts_readable: bool
     ancestry_proven: bool | None
+    delivery_branch: str
+    delivery_branch_head: str | None
 
 
 @dataclass(frozen=True)
@@ -145,8 +147,11 @@ def fetch_open_prs() -> list[dict[str, Any]]:
     for pr in raw:
         head = pr.get("head") or {}
         base = pr.get("base") or {}
-        if not isinstance(pr.get("number"), int) or not head.get("ref") or not head.get("sha"):
-            raise NativeV2Error("open PR snapshot contains incomplete PR identity")
+        head_repo = (head.get("repo") or {}).get("full_name")
+        if (not isinstance(pr.get("number"), int)
+                or not head.get("ref") or not head.get("sha")
+                or head_repo != FULL_REPO):
+            raise NativeV2Error("open PR snapshot contains incomplete/foreign PR identity")
         head_sha = str(head["sha"]).lower()
         if not _SHA_RE.fullmatch(head_sha):
             raise NativeV2Error("open PR snapshot contains invalid head SHA")
@@ -186,26 +191,33 @@ def fetch_comments(issue: int) -> list[dict[str, Any]]:
     return _paged(f"issues/{issue}/comments", f"Issue #{issue} comments")
 
 
-def _line(body: str, key: str) -> str | None:
+def _unique_line(body: str, key: str) -> str | None:
+    values: list[str] = []
     for raw in body.splitlines():
         text = raw.strip().lstrip("-").strip()
         if text.startswith(key):
             value = text[len(key):].strip().strip("`")
-            return value or None
-    return None
+            if value:
+                values.append(value)
+    if len(values) != 1:
+        return None
+    return values[0]
 
 
 def parse_static_contract(body: str) -> dict[str, Any] | None:
-    work_type = _line(body, "Work Type:")
-    stage = _line(body, "Product Stage:")
-    version = _line(body, "Product Version:")
-    owner_gate = _line(body, "Owner Gate:")
-    parent = None
+    work_type = _unique_line(body, "Work Type:")
+    stage = _unique_line(body, "Product Stage:")
+    version = _unique_line(body, "Product Version:")
+    owner_gate = _unique_line(body, "Owner Gate:")
+    parent_values: list[int] = []
     for raw in body.splitlines():
         if raw.strip().startswith("Parent WBS:"):
             found = re.findall(r"#?(\d+)", raw)
-            parent = int(found[0]) if found else None
-            break
+            if len(found) == 1:
+                parent_values.append(int(found[0]))
+            else:
+                return None
+    parent = parent_values[0] if len(parent_values) == 1 else None
     if not all((work_type, stage, version, owner_gate, parent)):
         return None
     return {
@@ -232,6 +244,7 @@ def structural_admission(issue: int, body: str) -> wc.StructuralAdmissionResult:
 
 
 def canonical_branch(issue: int, route: str) -> str:
+    """Default branch for a fresh Native-v2 delivery."""
     prefix = _ROUTE_PREFIX.get(route)
     if prefix is None:
         raise NativeV2Error(f"route has no canonical branch prefix mapping: {route!r}")
@@ -247,6 +260,21 @@ def _associated_prs(issue: int, branch: str,
             if p["branch"] == branch
             or relation.search(p.get("body") or "")
             or suffix.search(p["branch"])]
+
+
+def resolve_delivery_branch(issue: int, route: str,
+                            all_open_prs: list[dict[str, Any]]) -> str:
+    """Use live unique existing delivery branch, else the fresh branch policy.
+
+    This preserves an in-flight pre-cutover PR/branch without moving branch
+    identity into Work Control. Multiple associated PRs remain ambiguous and are
+    deliberately left for the resolver to BLOCK.
+    """
+    default = canonical_branch(issue, route)
+    related = _associated_prs(issue, default, all_open_prs)
+    if len(related) == 1:
+        return str(related[0]["branch"])
+    return default
 
 
 def _extract_blocks(comments: list[dict[str, Any]], marker: str,
@@ -317,7 +345,7 @@ def collect_candidate_facts(issue: dict[str, Any], control: wc.WorkControlV2,
                             ancestry_base_sha: str) -> CandidateFacts:
     number = int(issue["number"])
     body = str(issue.get("body") or "")
-    branch = canonical_branch(number, control.route)
+    branch = resolve_delivery_branch(number, control.route, all_open_prs)
     admission = structural_admission(number, body)
     dep_readable, deps_met = dependency_status(control)
     try:
@@ -328,9 +356,16 @@ def collect_candidate_facts(issue: dict[str, Any], control: wc.WorkControlV2,
         claim_readable, result_readable, claims, results = False, False, [], []
     related = _associated_prs(number, branch, all_open_prs)
     branch_exists = branch in branches
+    branch_head = branches.get(branch)
+    branch_readable = not related or branch_exists
+    if related and branch_exists:
+        if any(p.get("branch") == branch and p.get("head_sha") != branch_head for p in related):
+            branch_readable = False
     ancestry_readable, ancestry = True, True
     if branch_exists:
-        ancestry_readable, ancestry = ancestry_status(ancestry_base_sha, branches[branch])
+        ancestry_readable, ancestry = ancestry_status(ancestry_base_sha, str(branch_head))
+    elif related:
+        ancestry_readable, ancestry = False, None
     return CandidateFacts(
         admission=admission,
         dependency_facts_readable=dep_readable,
@@ -341,10 +376,12 @@ def collect_candidate_facts(issue: dict[str, Any], control: wc.WorkControlV2,
         results=results,
         pr_facts_readable=True,
         open_prs=related,
-        branch_facts_readable=True,
+        branch_facts_readable=branch_readable,
         branch_exists=branch_exists,
         ancestry_facts_readable=ancestry_readable,
         ancestry_proven=ancestry,
+        delivery_branch=branch,
+        delivery_branch_head=str(branch_head) if branch_head else None,
     )
 
 
@@ -367,7 +404,7 @@ def resolver_input(issue: dict[str, Any], control: wc.WorkControlV2,
         canonical_branch_exists=facts.branch_exists,
         ancestry_facts_readable=facts.ancestry_facts_readable,
         ancestry_proven=facts.ancestry_proven,
-        canonical_branch=canonical_branch(int(issue["number"]), control.route),
+        canonical_branch=facts.delivery_branch,
         agent_id=agent_id,
         profile=profile,
     )
@@ -409,6 +446,8 @@ def publish_claim(issue: int, control: wc.WorkControlV2, agent_id: str,
                   start_sha: str, lease_hours: int = 2) -> dict[str, Any]:
     if not _SHA_RE.fullmatch(start_sha):
         raise NativeV2Error("Claim start_sha must be exact 40-hex SHA")
+    if lease_hours <= 0:
+        raise NativeV2Error("Claim lease_hours must be positive")
     now = datetime.now(timezone.utc)
     claim = {
         "schema_version": 2,
@@ -418,7 +457,7 @@ def publish_claim(issue: int, control: wc.WorkControlV2, agent_id: str,
         "dispatch_id": control.dispatch_id,
         "agent_id": agent_id,
         "claimed_at": now.isoformat(),
-        "lease_until": (now + timedelta(hours=2)).isoformat(),
+        "lease_until": (now + timedelta(hours=lease_hours)).isoformat(),
         "round": control.round,
         "start_sha": start_sha,
     }
@@ -428,54 +467,23 @@ def publish_claim(issue: int, control: wc.WorkControlV2, agent_id: str,
     return claim
 
 
-def publish_result(issue: int, control: wc.WorkControlV2, status: str, *,
-                   active_pr: int, head_sha: str, evidence: str = "") -> dict[str, Any]:
-    if not _SHA_RE.fullmatch(head_sha):
-        raise NativeV2Error("Result head_sha must be exact 40-hex SHA")
-    comments = fetch_comments(issue)
-    readable, existing = _extract_blocks(comments, RESULT_MARKER, "huayan_result")
-    if not readable:
-        raise NativeV2Error("existing Result v2 snapshot malformed")
-    current, conflict = wc.current_result(existing, control.dispatch_id)
-    if conflict:
-        raise NativeV2Error(conflict)
-    semantic = {
-        "status": status, "active_pr": active_pr,
-        "head_sha": head_sha, "round": control.round,
-    }
-    if current is not None:
-        if (current.get("issue") == issue
-                and current.get("work_goal_id") == control.work_goal_id
-                and current.get("package_id") == control.package_id
-                and all(current.get(k) == v for k, v in semantic.items())):
-            return dict(current)
-        raise NativeV2Error("conflicting Result v2 already exists for current dispatch")
-    result = {
-        "schema_version": 2,
-        "result_id": str(uuid.uuid4()),
-        "issue": issue,
-        "work_goal_id": control.work_goal_id,
-        "package_id": control.package_id,
-        "dispatch_id": control.dispatch_id,
-        **semantic,
-        "evidence": evidence,
-    }
-    body = RESULT_MARKER + "\n```json\n" + json.dumps(
-        {"huayan_result": result}, ensure_ascii=False, indent=2) + "\n```"
-    _comment(issue, body, f"Issue #{issue} Result v2")
-    readback = fetch_comments(issue)
-    ok, values = _extract_blocks(readback, RESULT_MARKER, "huayan_result")
-    if not ok or not any(v.get("result_id") == result["result_id"] for v in values):
-        raise NativeV2Error("Result v2 exact readback failed")
-    return result
-
-
-def _expected_claim_start(control: wc.WorkControlV2, remote_main_sha: str) -> str:
-    if control.mode == wc.MODE_CORRECTION:
+def _expected_claim_start(control: wc.WorkControlV2, decision_mode: str,
+                         remote_main_sha: str,
+                         delivery_branch_head: str | None) -> str:
+    if decision_mode == wc.MODE_CORRECTION:
         reviewed = str((control.correction or {}).get("reviewed_head") or "").lower()
         if not _SHA_RE.fullmatch(reviewed):
             raise NativeV2Error("correction Work Control lacks exact reviewed_head")
         return reviewed
+    if decision_mode == wc.MODE_RESUME:
+        head = str(delivery_branch_head or "").lower()
+        if not _SHA_RE.fullmatch(head):
+            raise NativeV2Error("resume requires exact current remote delivery branch head")
+        return head
+    if decision_mode != wc.MODE_FRESH:
+        raise NativeV2Error(f"unsupported Claim start mode: {decision_mode!r}")
+    if not _SHA_RE.fullmatch(remote_main_sha):
+        raise NativeV2Error("fresh Claim requires exact remote main SHA")
     return remote_main_sha
 
 
@@ -516,7 +524,14 @@ def select_execution(agent_id: str, profile: str | None = None,
         if pre.kind != wc.EXECUTE:
             continue
 
-        expected_start = _expected_claim_start(control, remote_main)
+        try:
+            expected_start = _expected_claim_start(
+                control, pre.mode or wc.MODE_FRESH, remote_main,
+                facts.delivery_branch_head)
+        except NativeV2Error as exc:
+            decisions[-1].update(decision=wc.BLOCK, code=wc.B_FACTS_UNREADABLE,
+                                 reason=str(exc))
+            continue
         winner, claim_error = wc.active_claim_winner(facts.claims, control.dispatch_id)
         if claim_error:
             decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
@@ -527,13 +542,15 @@ def select_execution(agent_id: str, profile: str | None = None,
                 continue
             if winner.get("start_sha") != expected_start:
                 decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
-                                     reason="own active Claim start_sha does not match generation")
+                                     reason="own active Claim start_sha does not match live generation start")
                 continue
         if no_claim:
             return {"ok": True, "dry_run": True, "issue": number,
                     "decision": pre.kind, "mode": pre.mode,
-                    "dispatch_id": control.dispatch_id, "excluded": excluded,
-                    "decisions": decisions}
+                    "dispatch_id": control.dispatch_id,
+                    "delivery_branch": facts.delivery_branch,
+                    "start_sha": expected_start,
+                    "excluded": excluded, "decisions": decisions}
         if winner is None:
             publish_claim(number, control, agent_id, expected_start)
 
@@ -542,11 +559,11 @@ def select_execution(agent_id: str, profile: str | None = None,
             post_prs = fetch_open_prs()
             post_branches = fetch_branches()
             post_main = fetch_remote_main_sha()
-            if control.mode != wc.MODE_CORRECTION and post_main != expected_start:
+            if (pre.mode or wc.MODE_FRESH) == wc.MODE_FRESH and post_main != expected_start:
                 decisions.append({
                     "issue": number, "pass": "post-claim", "decision": wc.BLOCK,
                     "code": "STALE_BASE_AFTER_CLAIM",
-                    "reason": "remote main moved after Claim",
+                    "reason": "remote main moved after fresh Claim",
                 })
                 continue
             post_issue = _find_open_issue(number, post_issues)
@@ -565,6 +582,17 @@ def select_execution(agent_id: str, profile: str | None = None,
             post_facts = collect_candidate_facts(
                 post_issue, post_control, all_open_prs=post_prs,
                 branches=post_branches, ancestry_base_sha=expected_start)
+            if post_facts.delivery_branch != facts.delivery_branch:
+                decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
+                                  "code": "STALE_DELIVERY_AFTER_CLAIM",
+                                  "reason": "delivery branch identity changed after Claim"})
+                continue
+            if ((pre.mode or wc.MODE_FRESH) == wc.MODE_RESUME
+                    and post_facts.delivery_branch_head != expected_start):
+                decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
+                                  "code": "STALE_DELIVERY_AFTER_CLAIM",
+                                  "reason": "remote delivery branch head moved after resume Claim"})
+                continue
             post = wc.resolve(resolver_input(post_issue, post_control, post_facts,
                                              agent_id=agent_id, profile=profile))
         except NativeV2Error as exc:
@@ -594,7 +622,7 @@ def select_execution(agent_id: str, profile: str | None = None,
             executor_profile=post_control.executor_profile,
             decision=post.kind,
             mode=post.mode or wc.MODE_FRESH,
-            canonical_branch=canonical_branch(number, post_control.route),
+            canonical_branch=post_facts.delivery_branch,
             claim=post_winner,
             control_revision=post_control.revision,
         )
