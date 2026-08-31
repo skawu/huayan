@@ -141,6 +141,13 @@ def fetch_open_issues() -> list[dict[str, Any]]:
             if "pull_request" not in item]
 
 
+def read_issue(issue: int) -> dict[str, Any]:
+    payload = _json(["gh", "api", f"repos/{FULL_REPO}/issues/{issue}"], f"Issue #{issue}")
+    if not isinstance(payload, dict) or payload.get("number") not in (None, issue):
+        raise NativeV2Error(f"Issue #{issue} identity unreadable")
+    return payload
+
+
 def fetch_open_prs() -> list[dict[str, Any]]:
     raw = _paged("pulls?state=open", "open PR snapshot")
     out: list[dict[str, Any]] = []
@@ -264,11 +271,11 @@ def _associated_prs(issue: int, branch: str,
 
 def resolve_delivery_branch(issue: int, route: str,
                             all_open_prs: list[dict[str, Any]]) -> str:
-    """Use live unique existing delivery branch, else the fresh branch policy.
+    """Use live unique existing delivery branch, else fresh branch policy.
 
     This preserves an in-flight pre-cutover PR/branch without moving branch
-    identity into Work Control. Multiple associated PRs remain ambiguous and are
-    deliberately left for the resolver to BLOCK.
+    identity into Work Control. Multiple associated PRs remain visible to the
+    resolver and fail closed.
     """
     default = canonical_branch(issue, route)
     related = _associated_prs(issue, default, all_open_prs)
@@ -304,11 +311,9 @@ def _extract_blocks(comments: list[dict[str, Any]], marker: str,
 
 
 def dependency_status(control: wc.WorkControlV2) -> tuple[bool, bool | None]:
-    deps = control.dependencies or {}
+    deps = control.dependencies
     issues = deps.get("issues") or []
     prs = deps.get("prs") or []
-    if not isinstance(issues, list) or not isinstance(prs, list):
-        return False, None
     satisfied = True
     try:
         for number in issues:
@@ -329,6 +334,8 @@ def dependency_status(control: wc.WorkControlV2) -> tuple[bool, bool | None]:
 
 
 def ancestry_status(base_sha: str, head_sha: str) -> tuple[bool, bool | None]:
+    if not _SHA_RE.fullmatch(base_sha or "") or not _SHA_RE.fullmatch(head_sha or ""):
+        return False, None
     try:
         payload = _json(["gh", "api", f"repos/{FULL_REPO}/compare/{base_sha}...{head_sha}"],
                         "Git ancestry compare")
@@ -338,6 +345,25 @@ def ancestry_status(base_sha: str, head_sha: str) -> tuple[bool, bool | None]:
     if status not in {"ahead", "identical", "behind", "diverged"}:
         return False, None
     return True, status in {"ahead", "identical"}
+
+
+def _ancestry_base(control: wc.WorkControlV2, claims: list[dict[str, Any]],
+                   branch_head: str | None, fallback_main: str) -> tuple[bool, str | None]:
+    health = wc.claim_health_status(claims, control.dispatch_id)
+    if health.conflict:
+        return False, None
+    if health.original_start_sha:
+        return True, health.original_start_sha
+    if control.mode == wc.MODE_CORRECTION:
+        reviewed = str((control.correction or {}).get("reviewed_head") or "").lower()
+        return (_SHA_RE.fullmatch(reviewed) is not None), reviewed
+    if branch_head and _SHA_RE.fullmatch(str(branch_head)):
+        # First v2 Claim for a migrated/in-flight delivery establishes this live
+        # branch head as the dispatch's immutable start_sha.
+        return True, str(branch_head).lower()
+    if _SHA_RE.fullmatch(fallback_main or ""):
+        return True, fallback_main.lower()
+    return False, None
 
 
 def collect_candidate_facts(issue: dict[str, Any], control: wc.WorkControlV2,
@@ -361,11 +387,19 @@ def collect_candidate_facts(issue: dict[str, Any], control: wc.WorkControlV2,
     if related and branch_exists:
         if any(p.get("branch") == branch and p.get("head_sha") != branch_head for p in related):
             branch_readable = False
+
+    base_readable, required_base = _ancestry_base(
+        control, claims if claim_readable else [],
+        str(branch_head) if branch_head else None, ancestry_base_sha)
     ancestry_readable, ancestry = True, True
     if branch_exists:
-        ancestry_readable, ancestry = ancestry_status(ancestry_base_sha, str(branch_head))
+        if not base_readable or not required_base:
+            ancestry_readable, ancestry = False, None
+        else:
+            ancestry_readable, ancestry = ancestry_status(required_base, str(branch_head))
     elif related:
         ancestry_readable, ancestry = False, None
+
     return CandidateFacts(
         admission=admission,
         dependency_facts_readable=dep_readable,
@@ -381,7 +415,7 @@ def collect_candidate_facts(issue: dict[str, Any], control: wc.WorkControlV2,
         ancestry_facts_readable=ancestry_readable,
         ancestry_proven=ancestry,
         delivery_branch=branch,
-        delivery_branch_head=str(branch_head) if branch_head else None,
+        delivery_branch_head=str(branch_head).lower() if branch_head else None,
     )
 
 
@@ -459,7 +493,7 @@ def publish_claim(issue: int, control: wc.WorkControlV2, agent_id: str,
         "claimed_at": now.isoformat(),
         "lease_until": (now + timedelta(hours=lease_hours)).isoformat(),
         "round": control.round,
-        "start_sha": start_sha,
+        "start_sha": start_sha.lower(),
     }
     body = CLAIM_MARKER + "\n```json\n" + json.dumps(
         {"huayan_claim": claim}, ensure_ascii=False, indent=2) + "\n```"
@@ -468,23 +502,29 @@ def publish_claim(issue: int, control: wc.WorkControlV2, agent_id: str,
 
 
 def _expected_claim_start(control: wc.WorkControlV2, decision_mode: str,
-                         remote_main_sha: str,
-                         delivery_branch_head: str | None) -> str:
+                         remote_main_sha: str, delivery_branch_head: str | None,
+                         claims: list[dict[str, Any]]) -> tuple[str, bool]:
+    """Return immutable current-dispatch start SHA and whether this is its first Claim."""
+    health = wc.claim_health_status(claims, control.dispatch_id)
+    if health.conflict:
+        raise NativeV2Error(health.conflict)
+    if health.original_start_sha:
+        return health.original_start_sha, False
     if decision_mode == wc.MODE_CORRECTION:
         reviewed = str((control.correction or {}).get("reviewed_head") or "").lower()
         if not _SHA_RE.fullmatch(reviewed):
             raise NativeV2Error("correction Work Control lacks exact reviewed_head")
-        return reviewed
+        return reviewed, True
     if decision_mode == wc.MODE_RESUME:
         head = str(delivery_branch_head or "").lower()
         if not _SHA_RE.fullmatch(head):
-            raise NativeV2Error("resume requires exact current remote delivery branch head")
-        return head
+            raise NativeV2Error("first resume Claim requires exact live delivery branch head")
+        return head, True
     if decision_mode != wc.MODE_FRESH:
         raise NativeV2Error(f"unsupported Claim start mode: {decision_mode!r}")
     if not _SHA_RE.fullmatch(remote_main_sha):
         raise NativeV2Error("fresh Claim requires exact remote main SHA")
-    return remote_main_sha
+    return remote_main_sha.lower(), True
 
 
 def _find_open_issue(issue_number: int, snapshot: list[dict[str, Any]]) -> dict[str, Any]:
@@ -525,31 +565,39 @@ def select_execution(agent_id: str, profile: str | None = None,
             continue
 
         try:
-            expected_start = _expected_claim_start(
+            expected_start, first_claim = _expected_claim_start(
                 control, pre.mode or wc.MODE_FRESH, remote_main,
-                facts.delivery_branch_head)
+                facts.delivery_branch_head, facts.claims)
         except NativeV2Error as exc:
-            decisions[-1].update(decision=wc.BLOCK, code=wc.B_FACTS_UNREADABLE,
+            decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
                                  reason=str(exc))
             continue
-        winner, claim_error = wc.active_claim_winner(facts.claims, control.dispatch_id)
-        if claim_error:
+        health = wc.claim_health_status(facts.claims, control.dispatch_id)
+        if health.conflict:
             decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
-                                 reason=claim_error)
+                                 reason=health.conflict)
             continue
+        winner = health.winner
         if winner is not None:
             if winner.get("agent_id") != agent_id:
                 continue
-            if winner.get("start_sha") != expected_start:
+            if str(winner.get("start_sha") or "").lower() != expected_start:
                 decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
-                                     reason="own active Claim start_sha does not match live generation start")
+                                     reason="own active Claim start_sha does not match generation start")
                 continue
+        elif not health.recovery_allowed:
+            decisions[-1].update(decision=wc.WAIT, code=wc.B_TASK_HEALTH,
+                                 reason="automatic Claim recovery is fenced by task health")
+            continue
+
         if no_claim:
             return {"ok": True, "dry_run": True, "issue": number,
                     "decision": pre.kind, "mode": pre.mode,
                     "dispatch_id": control.dispatch_id,
                     "delivery_branch": facts.delivery_branch,
                     "start_sha": expected_start,
+                    "first_claim": first_claim,
+                    "health_timeout_count": health.timeout_count,
                     "excluded": excluded, "decisions": decisions}
         if winner is None:
             publish_claim(number, control, agent_id, expected_start)
@@ -559,11 +607,11 @@ def select_execution(agent_id: str, profile: str | None = None,
             post_prs = fetch_open_prs()
             post_branches = fetch_branches()
             post_main = fetch_remote_main_sha()
-            if (pre.mode or wc.MODE_FRESH) == wc.MODE_FRESH and post_main != expected_start:
+            if first_claim and (pre.mode or wc.MODE_FRESH) == wc.MODE_FRESH and post_main != expected_start:
                 decisions.append({
                     "issue": number, "pass": "post-claim", "decision": wc.BLOCK,
                     "code": "STALE_BASE_AFTER_CLAIM",
-                    "reason": "remote main moved after fresh Claim",
+                    "reason": "remote main moved after first fresh Claim",
                 })
                 continue
             post_issue = _find_open_issue(number, post_issues)
@@ -574,10 +622,11 @@ def select_execution(agent_id: str, profile: str | None = None,
                                   "code": post_code, "reason": post_diag})
                 continue
             if (post_control.dispatch_id != control.dispatch_id
-                    or post_control.revision != control.revision):
+                    or post_control.revision != control.revision
+                    or post_control.state != control.state):
                 decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
                                   "code": "STALE_GENERATION",
-                                  "reason": "Work Control revision/dispatch changed after Claim"})
+                                  "reason": "Work Control revision/state/dispatch changed after Claim"})
                 continue
             post_facts = collect_candidate_facts(
                 post_issue, post_control, all_open_prs=post_prs,
@@ -586,12 +635,6 @@ def select_execution(agent_id: str, profile: str | None = None,
                 decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
                                   "code": "STALE_DELIVERY_AFTER_CLAIM",
                                   "reason": "delivery branch identity changed after Claim"})
-                continue
-            if ((pre.mode or wc.MODE_FRESH) == wc.MODE_RESUME
-                    and post_facts.delivery_branch_head != expected_start):
-                decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
-                                  "code": "STALE_DELIVERY_AFTER_CLAIM",
-                                  "reason": "remote delivery branch head moved after resume Claim"})
                 continue
             post = wc.resolve(resolver_input(post_issue, post_control, post_facts,
                                              agent_id=agent_id, profile=profile))
@@ -604,14 +647,16 @@ def select_execution(agent_id: str, profile: str | None = None,
                           "mode": post.mode, "code": post.code, "reason": post.reason})
         if post.kind != wc.EXECUTE:
             continue
-        post_winner, post_claim_error = wc.active_claim_winner(
-            post_facts.claims, post_control.dispatch_id)
-        if post_claim_error or post_winner is None:
+        post_health = wc.claim_health_status(post_facts.claims, post_control.dispatch_id)
+        if post_health.conflict or post_health.winner is None:
             decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
-                                 reason=post_claim_error or "Claim disappeared after write")
+                                 reason=post_health.conflict or "Claim disappeared after write")
             continue
+        post_winner = post_health.winner
         if (post_winner.get("agent_id") != agent_id
-                or post_winner.get("start_sha") != expected_start):
+                or str(post_winner.get("start_sha") or "").lower() != expected_start):
+            decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
+                                 reason="post-Claim winner identity/start_sha mismatch")
             continue
         selected = NativeSelection(
             issue=number,
