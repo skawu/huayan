@@ -2,7 +2,9 @@
 """Fail-closed Native-v2 production adapter.
 
 The adapter supplies live GitHub/Project/Git facts to the IO-free Work Control
-core. It never reads ``huayan-execution:v1`` or ``machine-state/v1`` as ordinary
+core. Repository/Project/default-branch/route facts come from the canonical
+Registry-backed Native-v2 profile; missing/drifting profile data fails closed.
+It never reads ``huayan-execution:v1`` or ``machine-state/v1`` as ordinary
 execution Authority and never mutates a task Issue body from the Developer path.
 """
 from __future__ import annotations
@@ -23,24 +25,19 @@ sys.path.insert(0, str(ROOT))
 
 from agent_governance import ready_admission as ra  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
+from agent_governance.native_v2_profile import (  # noqa: E402
+    PROFILE,
+    NativeV2ProfileError,
+)
 
-FULL_REPO = "skawu/huayan"
-OWNER = "skawu"
-PROJECT_NUMBER = 2
+FULL_REPO = PROFILE.repository
+OWNER = PROFILE.owner
+PROJECT_NUMBER = PROFILE.project_number
+DEFAULT_BRANCH = PROFILE.default_branch
+PROJECT_FIELD_TITLES = PROFILE.project_fields
 CLAIM_MARKER = "<!-- huayan-claim:v2 -->"
 RESULT_MARKER = "<!-- huayan-result:v2 -->"
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-
-_ROUTE_PREFIX = {
-    "governance.agent-assets": "chore",
-    "code.cpp": "feature",
-    "ui.qml": "feature",
-    "build.cmake": "build",
-    "docs.formal": "docs",
-    "architecture.design": "docs",
-    "review.pr": "chore",
-    "release.delivery": "chore",
-}
 
 
 class NativeV2Error(Exception):
@@ -74,6 +71,7 @@ class NativeSelection:
     dispatch_id: str
     route: str
     executor_profile: str
+    validation_profile: str
     decision: str
     mode: str
     canonical_branch: str
@@ -89,12 +87,20 @@ class NativeSelection:
             "dispatch_id": self.dispatch_id,
             "route": self.route,
             "executor_profile": self.executor_profile,
+            "validation_profile": self.validation_profile,
             "decision": self.decision,
             "mode": self.mode,
             "canonical_branch": self.canonical_branch,
             "claim": dict(self.claim),
             "control_revision": self.control_revision,
         }
+
+
+def _route_validation_profile(route: str) -> str:
+    value = PROFILE.validation_profile_by_route.get(route)
+    if not value:
+        raise NativeV2Error(f"route missing Registry validation profile: {route!r}")
+    return value
 
 
 def _gh(cmd: Sequence[str]) -> tuple[int, str, str]:
@@ -187,10 +193,14 @@ def fetch_branches() -> dict[str, str]:
 
 
 def fetch_remote_main_sha() -> str:
-    payload = _json(["gh", "api", f"repos/{FULL_REPO}/commits/main"], "remote main")
+    """Compatibility name: read the configured remote default-branch tip."""
+    payload = _json(
+        ["gh", "api", f"repos/{FULL_REPO}/commits/{DEFAULT_BRANCH}"],
+        f"remote configured default branch {DEFAULT_BRANCH!r}")
     sha = str(payload.get("sha") if isinstance(payload, dict) else "").lower()
     if not _SHA_RE.fullmatch(sha):
-        raise NativeV2Error("remote main SHA unreadable")
+        raise NativeV2Error(
+            f"remote configured default branch {DEFAULT_BRANCH!r} SHA unreadable")
     return sha
 
 
@@ -244,18 +254,19 @@ def structural_admission(issue: int, body: str) -> wc.StructuralAdmissionResult:
     try:
         facts = ra.collect_project_admission(
             issue, PROJECT_NUMBER, parent_issue=int(expected["parent_wbs_number"]),
-            repo=FULL_REPO, gh_cmd=_gh, owner=OWNER, owner_kind="user")
+            repo=FULL_REPO, gh_cmd=_gh, owner=OWNER, owner_kind="user",
+            field_titles=PROJECT_FIELD_TITLES)
     except ra.ReadyAdmissionError as exc:
         return wc.StructuralAdmissionResult(False, wc.GATE_ST_UNREADABLE, str(exc))
     return wc.structural_admission(expected, facts)
 
 
 def canonical_branch(issue: int, route: str) -> str:
-    """Default branch for a fresh Native-v2 delivery."""
-    prefix = _ROUTE_PREFIX.get(route)
-    if prefix is None:
-        raise NativeV2Error(f"route has no canonical branch prefix mapping: {route!r}")
-    return f"{prefix}/task-{issue}"
+    """Registry-derived branch for a fresh Native-v2 delivery."""
+    try:
+        return PROFILE.canonical_branch(route, issue)
+    except NativeV2ProfileError as exc:
+        raise NativeV2Error(str(exc)) from exc
 
 
 def _associated_prs(issue: int, branch: str,
@@ -358,8 +369,6 @@ def _ancestry_base(control: wc.WorkControlV2, claims: list[dict[str, Any]],
         reviewed = str((control.correction or {}).get("reviewed_head") or "").lower()
         return (_SHA_RE.fullmatch(reviewed) is not None), reviewed
     if branch_head and _SHA_RE.fullmatch(str(branch_head)):
-        # First v2 Claim for a migrated/in-flight delivery establishes this live
-        # branch head as the dispatch's immutable start_sha.
         return True, str(branch_head).lower()
     if _SHA_RE.fullmatch(fallback_main or ""):
         return True, fallback_main.lower()
@@ -439,6 +448,7 @@ def resolver_input(issue: dict[str, Any], control: wc.WorkControlV2,
         ancestry_facts_readable=facts.ancestry_facts_readable,
         ancestry_proven=facts.ancestry_proven,
         canonical_branch=facts.delivery_branch,
+        default_branch=DEFAULT_BRANCH,
         agent_id=agent_id,
         profile=profile,
     )
@@ -523,7 +533,7 @@ def _expected_claim_start(control: wc.WorkControlV2, decision_mode: str,
     if decision_mode != wc.MODE_FRESH:
         raise NativeV2Error(f"unsupported Claim start mode: {decision_mode!r}")
     if not _SHA_RE.fullmatch(remote_main_sha):
-        raise NativeV2Error("fresh Claim requires exact remote main SHA")
+        raise NativeV2Error("fresh Claim requires exact remote default-branch SHA")
     return remote_main_sha.lower(), True
 
 
@@ -550,6 +560,7 @@ def select_execution(agent_id: str, profile: str | None = None,
             continue
         control: wc.WorkControlV2 = candidate["control"]
         try:
+            validation_profile = _route_validation_profile(control.route)
             issue = _find_open_issue(number, issues)
             facts = collect_candidate_facts(issue, control, all_open_prs=shared_prs,
                                             branches=branches, ancestry_base_sha=remote_main)
@@ -595,6 +606,7 @@ def select_execution(agent_id: str, profile: str | None = None,
                     "decision": pre.kind, "mode": pre.mode,
                     "dispatch_id": control.dispatch_id,
                     "delivery_branch": facts.delivery_branch,
+                    "validation_profile": validation_profile,
                     "start_sha": expected_start,
                     "first_claim": first_claim,
                     "health_timeout_count": health.timeout_count,
@@ -607,11 +619,12 @@ def select_execution(agent_id: str, profile: str | None = None,
             post_prs = fetch_open_prs()
             post_branches = fetch_branches()
             post_main = fetch_remote_main_sha()
-            if first_claim and (pre.mode or wc.MODE_FRESH) == wc.MODE_FRESH and post_main != expected_start:
+            if (first_claim and (pre.mode or wc.MODE_FRESH) == wc.MODE_FRESH
+                    and post_main != expected_start):
                 decisions.append({
                     "issue": number, "pass": "post-claim", "decision": wc.BLOCK,
                     "code": "STALE_BASE_AFTER_CLAIM",
-                    "reason": "remote main moved after first fresh Claim",
+                    "reason": "remote default branch moved after first fresh Claim",
                 })
                 continue
             post_issue = _find_open_issue(number, post_issues)
@@ -627,6 +640,12 @@ def select_execution(agent_id: str, profile: str | None = None,
                 decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
                                   "code": "STALE_GENERATION",
                                   "reason": "Work Control revision/state/dispatch changed after Claim"})
+                continue
+            post_validation_profile = _route_validation_profile(post_control.route)
+            if post_validation_profile != validation_profile:
+                decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
+                                  "code": "STALE_PROFILE_AFTER_CLAIM",
+                                  "reason": "route validation profile changed after Claim"})
                 continue
             post_facts = collect_candidate_facts(
                 post_issue, post_control, all_open_prs=post_prs,
@@ -665,6 +684,7 @@ def select_execution(agent_id: str, profile: str | None = None,
             dispatch_id=post_control.dispatch_id,
             route=post_control.route,
             executor_profile=post_control.executor_profile,
+            validation_profile=post_validation_profile,
             decision=post.kind,
             mode=post.mode or wc.MODE_FRESH,
             canonical_branch=post_facts.delivery_branch,
@@ -687,7 +707,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         result = select_execution(args.agent_id, args.profile, args.issue, args.no_claim)
-    except NativeV2Error as exc:
+    except (NativeV2Error, NativeV2ProfileError) as exc:
         print(json.dumps({"ok": False, "code": "NATIVE-V2-BLOCK", "reason": str(exc)},
                          ensure_ascii=False, indent=2))
         return 2
