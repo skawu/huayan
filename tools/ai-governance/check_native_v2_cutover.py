@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Static hard-cutover proof for ordinary Huayan production entry.
 
-The proof covers executable call paths and Registry discoverability. Legacy v1
-may remain for migration/history only; ordinary execution and its adapter
-profile must be mechanically recoverable from current main alone.
+The proof covers executable call paths, Registry discoverability and real profile
+consumption. Legacy v1 may remain for migration/history only; ordinary execution
+and repository-specific adapter configuration must be recoverable from current
+remote default branch alone.
 """
 from __future__ import annotations
 
@@ -16,6 +17,12 @@ ROOT = Path(__file__).resolve().parents[2]
 ENTRY = ROOT / "tools/ai-governance/self_discovery.py"
 BOOTSTRAP = ROOT / "tools/ai-governance/bootstrap_remote_main.py"
 NATIVE = ROOT / "tools/ai-governance/native_v2.py"
+PROFILE_MODULE = ROOT / "tools/ai-governance/agent_governance/native_v2_profile.py"
+WORK_CONTROL = ROOT / "tools/ai-governance/agent_governance/work_control_v2.py"
+WORKSPACE = ROOT / "tools/ai-governance/native_v2_workspace.py"
+RESULT = ROOT / "tools/ai-governance/native_v2_result.py"
+OWNER_MUTATION = ROOT / "tools/ai-governance/native_v2_owner.py"
+OWNER_SCANNER = ROOT / "tools/ai-governance/owner_v2.py"
 REGISTRY = ROOT / ".agents/registry.json"
 CHECK_COMMAND = "python tools/ai-governance/check_native_v2_cutover.py"
 
@@ -156,6 +163,55 @@ def _check_registry(findings: list[str]) -> None:
             findings.append(f"Registry Native-v2 profile points to missing file: {policy[key]}")
 
 
+def _check_profile_consumption(findings: list[str]) -> None:
+    native = _text(NATIVE)
+    profile = _text(PROFILE_MODULE)
+    core = _text(WORK_CONTROL)
+    bootstrap = _text(BOOTSTRAP)
+    workspace = _text(WORKSPACE)
+    result = _text(RESULT)
+    owner_mutation = _text(OWNER_MUTATION)
+    owner_scanner = _text(OWNER_SCANNER)
+
+    if "native_v2_control_plane" not in profile or "load_profile" not in profile:
+        findings.append("Native-v2 profile adapter does not consume Registry control-plane profile")
+    if "native_v2_profile" not in native or "PROFILE." not in native:
+        findings.append("Native-v2 production adapter does not consume Registry-backed profile")
+    for token in ('FULL_REPO = "skawu/huayan"', 'OWNER = "skawu"', "PROJECT_NUMBER = 2", "_ROUTE_PREFIX = {"):
+        if token in native:
+            findings.append(f"Native-v2 production adapter retains repository hardcode: {token}")
+    if "commits/main" in native:
+        findings.append("Native-v2 production adapter hardcodes default branch in GitHub commit read")
+    if "field_titles=PROJECT_FIELD_TITLES" not in native:
+        findings.append("Structural Admission does not consume Registry Project field mapping")
+    if "PROFILE.canonical_branch" not in native:
+        findings.append("fresh branch identity is not derived from Registry profile")
+    if "validation_profile_by_route" not in native:
+        findings.append("Native-v2 selection does not consume route validation profile")
+    if "default_branch=DEFAULT_BRANCH" not in native:
+        findings.append("Resolver input does not receive Registry default branch")
+
+    if "refs/heads/main" in bootstrap or "origin/main" in bootstrap:
+        findings.append("remote control-plane bootstrap still hardcodes main")
+    if "ls-remote" not in bootstrap or "--symref" not in bootstrap:
+        findings.append("bootstrap does not discover live remote default branch")
+
+    if "PROFILE.default_branch" not in workspace:
+        findings.append("workspace adapter does not consume Registry default branch")
+    if "nv.DEFAULT_BRANCH" not in result:
+        findings.append("Result v2 adapter does not consume Registry default branch")
+    if "native_v2.DEFAULT_BRANCH" not in owner_mutation:
+        findings.append("Owner mutation adapter does not consume Registry default branch")
+    if "nv.DEFAULT_BRANCH" not in owner_scanner:
+        findings.append("Owner scanner does not consume Registry default branch")
+
+    for token in ("skawu/huayan", "Huayan 产品开发", "Project #2"):
+        if token in core:
+            findings.append(f"IO-free Work Control core contains repository/product hardcode: {token}")
+    if "default_branch: str" not in core or "inp.default_branch" not in core:
+        findings.append("IO-free resolver does not receive default branch as adapter input")
+
+
 def check() -> list[str]:
     entry = _text(ENTRY)
     bootstrap = _text(BOOTSTRAP)
@@ -163,6 +219,7 @@ def check() -> list[str]:
     findings: list[str] = []
 
     _check_registry(findings)
+    _check_profile_consumption(findings)
 
     if "bootstrap_remote_main" not in entry or "bootstrap_main" not in entry:
         findings.append("ordinary entry is not hard-routed to bootstrap_remote_main")
@@ -184,11 +241,11 @@ def check() -> list[str]:
     if "publish_claim" not in native:
         findings.append("Native-v2 Claim v2 production mutation missing")
     if "fetch_remote_main_sha" not in native:
-        findings.append("Native-v2 live remote-main fact missing")
+        findings.append("Native-v2 live remote default-branch fact missing")
 
-    _calls(ENTRY)
-    _calls(BOOTSTRAP)
-    _calls(NATIVE)
+    for path in (ENTRY, BOOTSTRAP, NATIVE, PROFILE_MODULE, WORK_CONTROL, WORKSPACE,
+                 RESULT, OWNER_MUTATION, OWNER_SCANNER):
+        _calls(path)
     return findings
 
 
@@ -203,7 +260,7 @@ def main() -> int:
         for item in findings:
             print(f"- {item}")
         return 1
-    print("NATIVE-V2-CUTOVER0: executable entry, Registry profile and Git policy are Native-v2-only")
+    print("NATIVE-V2-CUTOVER0: executable entry, Registry profile consumption and Git policy are Native-v2-only")
     return 0
 
 
