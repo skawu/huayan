@@ -111,7 +111,8 @@ def parse_ready_static_contract(body: str) -> dict[str, Any]:
     project = _unique_line(body, "Project:")
     project_number = _number(project.replace("Project #", "").replace("#", ""), "Project")
     if project_number != native_v2.PROJECT_NUMBER:
-        raise OwnerAdapterError("static task contract Project must be canonical Project #2")
+        raise OwnerAdapterError(
+            f"static task contract Project must be canonical Project #{native_v2.PROJECT_NUMBER}")
     max_rounds = _number(_unique_line(body, "Max Rounds:"), "Max Rounds")
     if max_rounds > 5:
         raise OwnerAdapterError("Max Rounds must be <= 5")
@@ -139,22 +140,33 @@ def parse_ready_static_contract(body: str) -> dict[str, Any]:
 def require_live_pr_head(pr: int, reviewed_head: str) -> None:
     data = fetch_pr(pr)
     head = str(((data.get("head") or {}).get("sha") or "")).lower()
+    base = str(((data.get("base") or {}).get("ref") or ""))
     expected = reviewed_head.lower()
-    if data.get("state") != "open" or not _SHA_RE.fullmatch(head) or head != expected:
+    if (data.get("state") != "open" or not _SHA_RE.fullmatch(head)
+            or head != expected or base != native_v2.DEFAULT_BRANCH):
         raise OwnerAdapterError(
-            f"correction PR/head drift: pr={pr} state={data.get('state')} head={head!r}")
+            f"correction PR/head/base drift: pr={pr} state={data.get('state')} "
+            f"head={head!r} base={base!r} expected_base={native_v2.DEFAULT_BRANCH!r}")
 
 
 def require_merged_on_main(pr: int) -> str:
     data = fetch_pr(pr)
     merge_sha = str(data.get("merge_commit_sha") or "").lower()
-    if not data.get("merged_at") or not _SHA_RE.fullmatch(merge_sha):
-        raise OwnerAdapterError(f"PR #{pr} is not merged with exact merge SHA")
-    compare = _json(["gh", "api", f"repos/{FULL_REPO}/compare/{merge_sha}...main"])
+    base = str(((data.get("base") or {}).get("ref") or ""))
+    if (not data.get("merged_at") or not _SHA_RE.fullmatch(merge_sha)
+            or base != native_v2.DEFAULT_BRANCH):
+        raise OwnerAdapterError(
+            f"PR #{pr} is not merged on configured base {native_v2.DEFAULT_BRANCH!r} "
+            "with exact merge SHA")
+    compare = _json([
+        "gh", "api",
+        f"repos/{FULL_REPO}/compare/{merge_sha}...{native_v2.DEFAULT_BRANCH}",
+    ])
     status = compare.get("status") if isinstance(compare, dict) else None
     if status not in {"ahead", "identical"}:
         raise OwnerAdapterError(
-            f"merged PR commit is not proven ancestor of main: status={status!r}")
+            f"merged PR commit is not proven ancestor of configured base "
+            f"{native_v2.DEFAULT_BRANCH!r}: status={status!r}")
     return merge_sha
 
 
