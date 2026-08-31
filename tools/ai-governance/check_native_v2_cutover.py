@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,6 +26,13 @@ OWNER_MUTATION = ROOT / "tools/ai-governance/native_v2_owner.py"
 OWNER_SCANNER = ROOT / "tools/ai-governance/owner_v2.py"
 ROLES = ROOT / "tools/ai-governance/native_v2_roles.py"
 SELF_DISCOVERY_CORE = ROOT / "tools/ai-governance/self_discovery_core.py"
+TEMP_GUARD = ROOT / "tools/ai-governance/temp_workspace_guard.py"
+VALIDATION_TIERS = ROOT / "tools/ai-governance/validation_tiers.py"
+VALIDATION_RUNNER = ROOT / "tools/ai-governance/validation_runner.py"
+GITIGNORE = ROOT / ".gitignore"
+VALIDATION_SKILL = ROOT / ".agents/skills/validation/SKILL.md"
+RULES_AUTONOMOUS = ROOT / ".agents/rules/autonomous-execution.md"
+AGENTS_MD = ROOT / "AGENTS.md"
 REGISTRY = ROOT / ".agents/registry.json"
 CHECK_COMMAND = "python tools/ai-governance/check_native_v2_cutover.py"
 
@@ -284,6 +292,114 @@ def _check_v3_operating_model(findings: list[str]) -> None:
             findings.append(f"second mutable role/developer queue store present: {banned}")
 
 
+def _check_temp_workspace_contract(findings: list[str]) -> None:
+    """Q16: the machine contract for the agent temporary workspace."""
+    if not TEMP_GUARD.exists():
+        findings.append("Q16 temp-workspace guard module missing")
+        return
+    guard_text = _text(TEMP_GUARD)
+    for token in ("def safety_gate", "TEMP_ROOT = \"temp/\"",
+                  "def tracked_temp_paths", "def staged_temp_paths",
+                  "def committed_temp_paths", "--gate"):
+        if token not in guard_text:
+            findings.append(f"Q16 guard missing hook/token: {token}")
+
+    policies = (_registry().get("governance_policies") or {})
+    policy = policies.get("agent_temporary_workspace")
+    if not isinstance(policy, dict):
+        findings.append("Registry agent_temporary_workspace policy missing")
+        return
+    if policy.get("root") != "temp/":
+        findings.append("Q16 policy root drift")
+    if policy.get("authority") is not False:
+        findings.append("Q16 policy must pin authority=false")
+    if policy.get("persistent") is not True:
+        findings.append("Q16 policy must allow persistent temp")
+    if policy.get("recovery") != "github-and-remote-branch-only":
+        findings.append("Q16 recovery must be GitHub+remote only")
+    for item in ("tracked", "staged", "force-added", "committed", "pr-diff",
+                 "release-artifact"):
+        if item not in (policy.get("prohibited") or []):
+            findings.append(f"Q16 prohibition missing: {item}")
+    if policy.get("safety_gate") != "tools/ai-governance/temp_workspace_guard.py":
+        findings.append("Q16 policy safety_gate drift")
+
+    if "temp/" not in _text(GITIGNORE):
+        findings.append("Q16 .gitignore temp/ protection missing")
+    agents = _text(AGENTS_MD)
+    if "temp/" not in agents or "authority=false" not in agents:
+        findings.append("Q16 AGENTS.md short rule missing")
+    rules = _text(RULES_AUTONOMOUS)
+    for token in ("J9 Agent 临时工作区", "temp_workspace_guard.py",
+                  "authority=false", "pre-Result"):
+        if token not in rules:
+            findings.append(f"Q16 autonomous-execution token missing: {token}")
+
+    # live repository must be clean of tracked/staged temp right now
+    try:
+        sys.path.insert(0, str(ROOT / "tools/ai-governance"))
+        import temp_workspace_guard as guard
+        tracked = guard.tracked_temp_paths(ROOT)
+        staged = guard.staged_temp_paths(ROOT)
+        if tracked:
+            findings.append(f"Q16 live tracked temp present: {tracked[:3]}")
+        if staged:
+            findings.append(f"Q16 live staged temp present: {staged[:3]}")
+        if not guard.gitignore_protects(ROOT):
+            findings.append("Q16 live .gitignore temp/ protection not effective")
+    except Exception as exc:  # noqa: BLE001 - fail-closed on any guard failure
+        findings.append(f"Q16 live guard check failed: {exc}")
+
+
+def _check_validation_efficiency(findings: list[str]) -> None:
+    """Q17: risk-proportional tiers + observable long-run contract."""
+    if not VALIDATION_TIERS.exists() or not VALIDATION_RUNNER.exists():
+        findings.append("Q17 validation tier/runner module missing")
+        return
+    tiers_text = _text(VALIDATION_TIERS)
+    for token in ("\"focused\"", "\"impacted-profile\"", "\"full-profile\"",
+                  "\"production-acceptance\"", "def select_tiers",
+                  "def correction_scope", "def already_covered_eligible",
+                  "FULL_ESCALATION_TRIGGERS"):
+        if token not in tiers_text:
+            findings.append(f"Q17 tier vocabulary/hook missing: {token}")
+
+    runner_text = _text(VALIDATION_RUNNER)
+    for token in ("START", "HEARTBEAT", "PASS", "FAIL", "BLOCK", "process=running"):
+        if token not in runner_text:
+            findings.append(f"Q17 runner observable token missing: {token}")
+    if "ETA" in runner_text.replace("never an ETA", "").replace(
+            "no ETA", "").replace("forbidden", ""):
+        # any other mention of ETA suggests invented estimates
+        findings.append("Q17 runner mentions ETA outside the ban")
+
+    policies = (_registry().get("governance_policies") or {})
+    vp = policies.get("validation_execution_policy")
+    if not isinstance(vp, dict):
+        findings.append("Registry validation_execution_policy missing")
+        return
+    if vp.get("required_checks_role") != "catalog":
+        findings.append("Q17 required_checks must be a catalog, not always-run")
+    if list(vp.get("default_atomic_path") or []) != ["focused", "impacted-profile"]:
+        findings.append("Q17 default atomic path drift")
+    if (vp.get("long_run_observability") or {}).get("heartbeat_max_seconds", 99) > 30:
+        findings.append("Q17 heartbeat must be <= 30 seconds")
+    if (vp.get("long_run_observability") or {}).get("eta") != "forbidden":
+        findings.append("Q17 ETA must be forbidden")
+
+    skill = _text(VALIDATION_SKILL)
+    for token in ("Execution Tiers & Observability", "focused -> impacted-profile",
+                  "full-profile", "HEARTBEAT", "禁止发明 ETA"):
+        if token not in skill:
+            findings.append(f"Q17 validation SKILL token missing: {token}")
+
+    rules = _text(RULES_AUTONOMOUS)
+    for token in ("J10 风险比例验证与可观测性", "validation_runner.py",
+                  "禁止 ETA", "required_checks` 永远是 catalog"):
+        if token not in rules:
+            findings.append(f"Q17 autonomous-execution token missing: {token}")
+
+
 def check() -> list[str]:
     entry = _text(ENTRY)
     bootstrap = _text(BOOTSTRAP)
@@ -293,6 +409,8 @@ def check() -> list[str]:
     _check_registry(findings)
     _check_profile_consumption(findings)
     _check_v3_operating_model(findings)
+    _check_temp_workspace_contract(findings)
+    _check_validation_efficiency(findings)
 
     if "bootstrap_remote_main" not in entry or "bootstrap_main" not in entry:
         findings.append("ordinary entry is not hard-routed to bootstrap_remote_main")

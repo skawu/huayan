@@ -38,7 +38,7 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 **只有一个规范工作事实池**；角色队列只是其派生只读视图。Developer 池**全局**排序（`P0>..>P3 -> queue_order -> Issue`），角色来源不得分区；一个 Developer 实例至多一个活动执行上下文（由 live GitHub 事实推导占用，禁止用本地状态）；Developer 任务须静态声明 `Developer Closure: Result v2 / waiting-review`。
 
-完整规范与判据见 `.agents/rules/autonomous-execution.md` §J。
+完整规范与判据见 `.agents/rules/autonomous-execution.md` §J。Agent 临时工作区仅为 `<repo>/temp/`（可持久、git-ignored、`authority=false`、可弃；禁止 tracked/staged/committed/PR-diff/发布制品路径；pre-commit/pre-push/pre-Result 必过安全门 `temp_workspace_guard.py`）；验证按风险比例分层（`focused -> impacted-profile` 默认，全量仅经显式 trigger），长时验证必须流式可观测（心跳 ≤30s、禁 ETA）。
 
 ## 4. Atomic Task Gate、Owner Gate 与 Preflight
 

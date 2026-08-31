@@ -53,6 +53,17 @@ Registry `required_checks` 是唯一 check catalog：每项先判 applicability�
 
 任一条件不能证明就不得 `already-covered`。禁止以来源相似、环境近似、语义等价替代 5 条证明。always-on hard gate 不得因成本标记 `not-applicable`。修复后只**精准重跑**受影响 check 与必要依赖链；仅在跨模块/shared contract/Schema/security/release/build toolchain/high-impact 变化或明确 evidence gap 时扩展，并记录 escalation trigger。无具体 risk/evidence gap 不得重复/全量重跑。
 
+## Execution Tiers & Observability（Q17，机器词汇冻结）
+
+执行层词汇恰为四层：`focused` / `impacted-profile` / `full-profile` / `production-acceptance`（Registry `governance_policies.validation_execution_policy`）。
+
+- **普通 Atomic Task 默认路径 = `focused -> impacted-profile`**，不得"为安全"机械全量。
+- **`full-profile` 仅在显式 escalation trigger 下允许/要求**：hard-cutover / production-control-plane change、release 或 HR-05 final gate、shared schema/contract/security/build-toolchain 或不可定界的跨模块影响、任务 DoD 明确要求全量、impacted 验证后仍存在 credible evidence gap。无 trigger 禁止全量。
+- **correction 默认只重跑受影响 check + 必要依赖链**；扩展到 full 仅经显式 trigger。任何语义代码变更后，消费过被改输入的既有 full 证据即失效（等价 evidence gap trigger）。
+- **`already-covered` 复用仍须五条证明全部成立**（同 head、同环境、可信 PASS、无相关输入变更、证据指针可追溯）。
+- **长时验证必须可观测**：使用 `tools/ai-governance/validation_runner.py`（AI Development System 基础设施，非 Huayan 构建系统替代）——流式输出、`[VALIDATION i/N] START/PASS/FAIL/BLOCK`、子进程静默时**至多每 30 秒**一条 HEARTBEAT（liveness-only）；**禁止发明 ETA**；hard timeout 仅当该 check/profile 定义。
+- `required_checks` 永远是 catalog（含 disposition），**不是 always-run 列表**。
+
 ## Steps
 
 1. 读取根契约、Issue/PR、Registry profile、Evidence Rule；先为每个 check 写 Validation Plan。
