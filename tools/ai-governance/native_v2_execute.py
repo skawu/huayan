@@ -13,7 +13,7 @@ or terminates at a REAL canonical BLOCK / needs-decision.  It never terminates
 at a handoff pseudostate and never synthesizes an Owner decision:
 
 * implementation: the engine does not author product code.  A workspace with
-  no deliverable delta terminates at ``EXECUTE-IMPLEMENTATION-PENDING``
+  the continuation entry fails mechanically at ``EXECUTE-IMPLEMENTATION-EMPTY`` when the Agent declared implementation complete without a delta
   (canonical needs-decision) -- a real state, never a fabricated closure.
 * validation: runs the Q17 observable runner over the task's tier plan.
 * commit / push / PR: mechanical boundaries; each is preceded by the SAME
@@ -48,7 +48,9 @@ DEFAULT_BASE_REF = "origin/main"
 
 #: canonical terminal codes (never a handoff pseudostate)
 CODE_WAITING_REVIEW = "RESULT-V2-WAITING-REVIEW"
-CODE_IMPLEMENTATION_PENDING = "EXECUTE-IMPLEMENTATION-PENDING"
+#: S2-B1: no-delta AFTER the coding Agent declared implementation complete is a
+#: mechanical failure -- neither a Human Owner Gate nor a needs-decision.
+CODE_EXECUTION_EMPTY = "EXECUTE-IMPLEMENTATION-EMPTY"
 CODE_Q16_BLOCK = "Q16-GATE-BLOCK"
 CODE_VALIDATION_BLOCK = "EXECUTE-VALIDATION-BLOCK"
 CODE_DUPLICATE_PR = "EXECUTE-DUPLICATE-PR"
@@ -151,6 +153,7 @@ def run_execution_closure(*, issue: int, dispatch_id: str, work_goal_id: str,
                           validation_profile: str = "",
                           base_ref: str = DEFAULT_BASE_REF,
                           tier_facts: dict[str, Any] | None = None,
+                          continuation: bool = False,
                           push_fn: Callable[..., tuple[int, str]] | None = None,
                           gh_fn: Callable[..., tuple[int, str]] | None = None,
                           result_publish_fn: Callable[..., dict[str, Any]] | None = None,
@@ -163,6 +166,13 @@ def run_execution_closure(*, issue: int, dispatch_id: str, work_goal_id: str,
     ws = Path(workspace)
     tier_facts = dict(tier_facts or {})
     started = tier_facts.get("start_sha") or start_sha
+    if not continuation:
+        # S2-B1: the engine is the CONTINUATION entry of the Developer
+        # execution context.  A fresh workspace with no delta is not a closure
+        # input -- implementation happens in the coding Agent session first.
+        raise ExecutionError(
+            "S2-B1: the closure engine is continuation-only; invoke it via "
+            "native_v2_continuation.py after the developer-execution-context")
     push = push_fn or _default_push_fn
     gh = gh_fn or _default_gh_fn
     publish_result = result_publish_fn or (
@@ -195,11 +205,14 @@ def run_execution_closure(*, issue: int, dispatch_id: str, work_goal_id: str,
     ahead = [l for l in _git(ws, ["rev-list", f"{started}..HEAD"]).stdout.splitlines()
              if l.strip()]
     if not changed and not dirty and not ahead:
-        return terminal(CODE_IMPLEMENTATION_PENDING, blocked=True,
-                        needs_decision=True,
-                        reason="no deliverable implementation delta in the "
-                               "disposable workspace; Developer implementation "
-                               "is required before the closure can proceed")
+        # S2-B1: no-delta AFTER the coding Agent declared implementation
+        # complete is a mechanical failure -- neither a Human Owner Gate nor a
+        # needs-decision (never synthesized).
+        return terminal(CODE_EXECUTION_EMPTY, blocked=True,
+                        needs_decision=False,
+                        reason="mechanical failure: implementation was "
+                               "declared complete but the workspace has no "
+                               "deliverable delta")
 
     # --- validation (Q17 observable runner) --------------------------------- #
     tiers = vt.select_tiers_for_task(
@@ -318,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
             route=args.route, branch=args.branch, workspace=args.workspace,
             start_sha=args.start_sha, agent_id=args.agent_id,
             validation_profile=args.validation_profile,
-            base_ref=args.base_ref)
+            base_ref=args.base_ref, continuation=True)
     except (ExecutionError, *tt.TRANSPORT_EXCEPTIONS) as exc:
         report = tt.classify(exc)
         report["issue"] = args.issue

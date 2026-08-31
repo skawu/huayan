@@ -291,6 +291,27 @@ def _check_v3_operating_model(findings: list[str]) -> None:
         if (ROOT / banned).exists():
             findings.append(f"second mutable role/developer queue store present: {banned}")
 
+    # S2-B1 runtime boundary: the production entry must publish the dispatch-
+    # bound developer-execution-context (non-terminal continuation) and must
+    # never again expose a handoff/pending pseudostate.  The continuation entry
+    # must carry the mechanical no-delta failure code.
+    if "build_developer_execution_context" not in _text(
+            ROOT / "tools/ai-governance/bootstrap_remote_main.py"):
+        findings.append("production entry does not publish the "
+                        "developer-execution-context")
+    for token in ("NATIVE-V2-HANDOFF", "EXECUTE-IMPLEMENTATION-PENDING"):
+        if token in _text(ROOT / "tools/ai-governance/bootstrap_remote_main.py"):
+            findings.append(f"production entry still exposes {token}")
+    continuation_text = _text(ROOT / "tools/ai-governance/native_v2_continuation.py")
+    for token in ("def verify_continuation", "CODE_CONTROL_CHANGED",
+                  "CODE_CLAIM_FOREIGN", "CONTINUATION-VERIFIED"):
+        if token not in continuation_text:
+            findings.append(f"continuation entry missing hook: {token}")
+    execute_text = _text(ROOT / "tools/ai-governance/native_v2_execute.py")
+    if "EXECUTE-IMPLEMENTATION-EMPTY" not in execute_text:
+        findings.append("closure engine lacks the mechanical no-delta failure "
+                        "(EXECUTE-IMPLEMENTATION-EMPTY)")
+
 
 def _check_temp_workspace_contract(findings: list[str]) -> None:
     """Q16: the machine contract for the agent temporary workspace."""

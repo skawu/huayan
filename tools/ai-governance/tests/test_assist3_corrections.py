@@ -232,7 +232,8 @@ class Q16LifecycleGateTest(unittest.TestCase):
             report = engine.run_execution_closure(
                 issue=2562, dispatch_id="d", work_goal_id="WG",
                 package_id="PKG", route="r", branch="b", workspace=str(repo),
-                start_sha="0" * 40, agent_id="agent-A", base_ref="main")
+                start_sha="0" * 40, agent_id="agent-A", base_ref="main",
+                continuation=True)
             self.assertEqual(engine.CODE_Q16_BLOCK, report["code"])
             self.assertTrue(report["blocked"])
 
@@ -270,6 +271,7 @@ class Q16LifecycleGateTest(unittest.TestCase):
                     package_id="PKG", route="r", branch="b",
                     workspace=str(repo), start_sha="0" * 40,
                     agent_id="agent-A", base_ref="main",
+                    continuation=True,
                     push_fn=lambda ws, br: pushes.append(br) or (0, ""))
             self.assertEqual(engine.CODE_Q16_BLOCK, report["code"])
             self.assertIn("pre-push", report["reason"])
@@ -281,16 +283,28 @@ class Q16LifecycleGateTest(unittest.TestCase):
 # --------------------------------------------------------------------------- #
 
 class ExecutionClosureEngineTest(unittest.TestCase):
+    def test_engine_is_continuation_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = init_repo(Path(td))
+            with self.assertRaises(engine.ExecutionError) as ctx:
+                engine.run_execution_closure(
+                    issue=2562, dispatch_id="d", work_goal_id="WG",
+                    package_id="PKG", route="r", branch="b",
+                    workspace=str(repo), start_sha="0" * 40,
+                    agent_id="agent-A")
+            self.assertIn("continuation-only", str(ctx.exception))
+
     def test_no_deliverable_delta_is_canonical_needs_decision(self):
         with tempfile.TemporaryDirectory() as td:
             repo = init_repo(Path(td))
             report = engine.run_execution_closure(
                 issue=2562, dispatch_id="d", work_goal_id="WG",
                 package_id="PKG", route="r", branch="b", workspace=str(repo),
-                start_sha="0" * 40, agent_id="agent-A", base_ref="main")
-            self.assertEqual(engine.CODE_IMPLEMENTATION_PENDING, report["code"])
+                start_sha="0" * 40, agent_id="agent-A", base_ref="main",
+                continuation=True)
+            self.assertEqual(engine.CODE_EXECUTION_EMPTY, report["code"])
             self.assertTrue(report["blocked"])
-            self.assertTrue(report["needs_decision"])
+            self.assertFalse(report["needs_decision"])
 
     def test_closes_fully_to_waiting_review(self):
         with tempfile.TemporaryDirectory() as td:
@@ -330,6 +344,7 @@ class ExecutionClosureEngineTest(unittest.TestCase):
                     package_id="PKG", route="r", branch="b",
                     workspace=str(repo), start_sha="0" * 40,
                     agent_id="agent-A", base_ref="main",
+                    continuation=True,
                     push_fn=fake_push, gh_fn=fake_gh,
                     result_publish_fn=fake_result)
             self.assertEqual(engine.CODE_WAITING_REVIEW, report["code"])
@@ -362,7 +377,8 @@ class ExecutionClosureEngineTest(unittest.TestCase):
                     issue=2562, dispatch_id="d", work_goal_id="WG",
                     package_id="PKG", route="r", branch="b",
                     workspace=str(repo), start_sha="0" * 40,
-                    agent_id="agent-A", base_ref="main")
+                    agent_id="agent-A", base_ref="main",
+                    continuation=True)
             self.assertEqual(engine.CODE_VALIDATION_BLOCK, report["code"])
             self.assertTrue(report["blocked"])
             # no commit / no add was performed after the validation failure

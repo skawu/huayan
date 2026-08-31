@@ -210,40 +210,42 @@ def run_native(control_root: Path, *, agent_id: str, profile: str | None,
     if workspace.get("ok") is not True or not isinstance(workspace.get("workspace"), dict):
         raise BootstrapError("Native-v2 workspace did not return WORKSPACE-V2-READY")
 
-    # S2-B1: post-Claim second-pass EXECUTE drives the real authority-neutral
-    # closure (implement delta -> validation -> commit -> push -> exactly-one
-    # Draft PR -> Result v2) in the SAME invocation, terminating only at the
-    # canonical Result v2 / waiting-review terminal or a real canonical
-    # BLOCK / needs-decision.  A context/handoff termination is not the frozen
-    # Developer closure and is no longer produced.
-    ex_cmd = [
-        sys.executable, str(execute_entry),
-        "--issue", str(number),
-        "--dispatch-id", str(selected.get("dispatch_id") or ""),
-        "--work-goal-id", str(selected.get("work_goal_id") or ""),
-        "--package-id", str(selected.get("package_id") or ""),
-        "--route", str(selected.get("route") or ""),
-        "--branch", branch,
-        "--workspace", str((workspace["workspace"] or {}).get("path") or ""),
-        "--start-sha", start_sha,
-        "--agent-id", agent_id,
-        "--validation-profile", str(selected.get("validation_profile") or ""),
-    ]
-    ex_proc = _run(ex_cmd, cwd=control_root, capture=True, check=False)
-    sys.stdout.write(ex_proc.stdout or "")
-    if ex_proc.returncode not in (0, 3):
-        sys.stderr.write(ex_proc.stderr or "")
-        return ex_proc.returncode
-    execution = _parse_json_output(ex_proc, "Native-v2 execution closure")
+    # S2-B1 runtime boundary (HR-04 Owner correction `5477573450`): repository
+    # Python cannot author task code -- the coding Agent session does.  After
+    # workspace materialization the production entry publishes an EXACT
+    # dispatch-bound developer-execution-context (must_continue=true,
+    # continuation command) instead of invoking the closure engine on an empty
+    # workspace; implementation is a NON-terminal continuation boundary, and
+    # the same Agent session continues through native_v2_continuation.py to
+    # Q16 -> Q17 -> commit/push -> exactly-one Draft PR -> Result v2.
+    ws_path = str((workspace["workspace"] or {}).get("path") or "")
+    claim = selected.get("claim") or {}
+    control_root_tools = control_root / "tools/ai-governance"
+    if str(control_root_tools) not in sys.path:
+        sys.path.insert(0, str(control_root_tools))
+    import native_v2_continuation as nvc  # noqa: E402  (context builder)
 
-    result["execution"] = execution
-    result["code"] = execution.get("code")
-    result["blocked"] = bool(execution.get("blocked"))
-    result["needs_decision"] = bool(execution.get("needs_decision"))
-    result["must_continue"] = bool(execution.get("blocked"))
-    result["next"] = ("Owner review of the published Result v2"
-                      if execution.get("code") == "RESULT-V2-WAITING-REVIEW"
-                      else "resolve the canonical BLOCK reported by the execution closure")
+    context = nvc.build_developer_execution_context(
+        issue=number,
+        dispatch_id=str(selected.get("dispatch_id") or ""),
+        work_goal_id=str(selected.get("work_goal_id") or ""),
+        package_id=str(selected.get("package_id") or ""),
+        claim_id=str(claim.get("claim_id") or ""),
+        route=str(selected.get("route") or ""),
+        branch=branch,
+        workspace=ws_path,
+        start_sha=start_sha,
+        agent_id=agent_id,
+        validation_profile=str(selected.get("validation_profile") or ""),
+    )
+    result["code"] = context["code"]
+    result["must_continue"] = True
+    result["terminal"] = False
+    result["blocked"] = False
+    result["needs_decision"] = False
+    result["developer_execution_context"] = context
+    result["workspace"] = workspace["workspace"]
+    result["next"] = context["next"]
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

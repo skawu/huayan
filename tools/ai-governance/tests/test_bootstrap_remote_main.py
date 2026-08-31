@@ -56,14 +56,17 @@ class NativeBootstrapTests(unittest.TestCase):
         self.assertNotIn("self_discovery_core.py", joined)
         self.assertNotIn("prepare_ready_v2.py", joined)
 
-    def test_selected_execution_drives_closure_engine_in_same_invocation(self):
+    def test_selected_execution_publishes_developer_execution_context(self):
+        """S2-B1: post-materialization publishes a dispatch-bound continuation
+        context (must_continue=true) instead of invoking the closure engine on
+        an empty workspace."""
         native = {
             "ok": True,
             "selected": {
                 "issue": 2552,
                 "mode": "fresh",
                 "canonical_branch": "chore/2552-task",
-                "claim": {"start_sha": "a" * 40},
+                "claim": {"start_sha": "a" * 40, "claim_id": "CLAIM-1"},
                 "dispatch_id": "D-1",
                 "work_goal_id": "WG-1",
                 "package_id": "P-1",
@@ -77,13 +80,9 @@ class NativeBootstrapTests(unittest.TestCase):
             "workspace": {"path": "/tmp/huayan-task-2552", "branch": "chore/2552-task",
                           "head_sha": "a" * 40, "reused": False, "authority": False},
         }
-        execution = {"ok": True, "code": "RESULT-V2-WAITING-REVIEW",
-                     "blocked": False, "needs_decision": False,
-                     "active_pr": 3000, "head_sha": "b" * 40}
         procs = [
             mock.Mock(returncode=0, stdout=json.dumps(native), stderr=""),
             mock.Mock(returncode=0, stdout=json.dumps(workspace), stderr=""),
-            mock.Mock(returncode=0, stdout=json.dumps(execution), stderr=""),
         ]
         with mock.patch.object(Path, "is_file", return_value=True), \
              mock.patch.object(brm, "_run", side_effect=procs) as run, \
@@ -91,49 +90,73 @@ class NativeBootstrapTests(unittest.TestCase):
             rc = brm.run_native(Path("/tmp/control"), agent_id="agent-A",
                                 profile=None, issue=2552, no_claim=False)
         self.assertEqual(0, rc)
-        self.assertEqual(3, run.call_count)
-        ex_cmd = " ".join(str(v) for v in run.call_args_list[2].args[0])
-        self.assertIn("native_v2_execute.py", ex_cmd)
-        self.assertIn("--dispatch-id D-1", ex_cmd)
-        self.assertIn("--workspace /tmp/huayan-task-2552", ex_cmd)
+        # exactly two subprocesses: resolver + workspace; NO engine call
+        self.assertEqual(2, run.call_count)
         rendered = "\n".join(str(c.args[0]) for c in printer.call_args_list if c.args)
+        self.assertIn("DEVELOPER-EXECUTION-CONTEXT", rendered)
+        self.assertIn('"must_continue": true', rendered)
+        self.assertNotIn("EXECUTE-IMPLEMENTATION-PENDING", rendered)
         self.assertNotIn("NATIVE-V2-HANDOFF", rendered)
-        self.assertIn("RESULT-V2-WAITING-REVIEW", rendered)
+        # the context is dispatch-bound and carries the continuation command
+        self.assertIn('"claim_id": "CLAIM-1"', rendered)
+        self.assertIn("native_v2_continuation.py", rendered)
+        self.assertIn("--dispatch-id D-1", rendered)
+        self.assertIn("--claim-id CLAIM-1", rendered)
         source = Path(brm.__file__).read_text(encoding="utf-8")
         self.assertNotIn("NATIVE-V2-HANDOFF", source)
+        self.assertNotIn("EXECUTE-IMPLEMENTATION-PENDING", source)
 
-    def test_selected_execution_canonical_block_is_reported(self):
+    def test_selected_execution_context_is_exact_and_dispatch_bound(self):
         native = {
             "ok": True,
             "selected": {
-                "issue": 2552, "mode": "fresh",
-                "canonical_branch": "chore/2552-task",
-                "claim": {"start_sha": "a" * 40},
-                "dispatch_id": "D-1", "work_goal_id": "WG-1",
-                "package_id": "P-1", "route": "docs.formal",
-                "validation_profile": "docs",
+                "issue": 2562, "mode": "resume",
+                "canonical_branch": "chore/2562-task",
+                "claim": {"start_sha": "b" * 40, "claim_id": "CLAIM-9"},
+                "dispatch_id": "DISP-9",
+                "work_goal_id": "WG-9",
+                "package_id": "PKG-9",
+                "route": "docs.formal",
+                "validation_profile": "",
             },
         }
         workspace = {
             "ok": True, "code": "WORKSPACE-V2-READY",
-            "workspace": {"path": "/tmp/huayan-task-2552",
-                          "branch": "chore/2552-task", "head_sha": "a" * 40,
-                          "reused": False, "authority": False},
+            "workspace": {"path": "/tmp/ws-2562", "branch": "chore/2562-task",
+                          "head_sha": "b" * 40, "reused": True,
+                          "authority": False},
         }
-        execution = {"ok": True, "code": "EXECUTE-IMPLEMENTATION-PENDING",
-                     "blocked": True, "needs_decision": True,
-                     "reason": "no deliverable implementation delta"}
         procs = [
             mock.Mock(returncode=0, stdout=json.dumps(native), stderr=""),
             mock.Mock(returncode=0, stdout=json.dumps(workspace), stderr=""),
-            mock.Mock(returncode=3, stdout=json.dumps(execution), stderr=""),
         ]
+        printed = {}
         with mock.patch.object(Path, "is_file", return_value=True), \
              mock.patch.object(brm, "_run", side_effect=procs), \
-             mock.patch("builtins.print"):
+             mock.patch("builtins.print",
+                        side_effect=lambda *a, **k: printed.update(
+                            raw=str(a[0]) if a else "")):
             rc = brm.run_native(Path("/tmp/control"), agent_id="agent-A",
-                                profile=None, issue=2552, no_claim=False)
+                                profile=None, issue=2562, no_claim=False)
         self.assertEqual(0, rc)
+        payload = json.loads(printed["raw"])
+        context = payload["developer_execution_context"]
+        self.assertEqual("DEVELOPER-EXECUTION-CONTEXT", context["code"])
+        self.assertTrue(context["must_continue"])
+        self.assertFalse(context["terminal"])
+        self.assertEqual("DISP-9", context["dispatch_id"])
+        self.assertEqual("CLAIM-9", context["claim_id"])
+        self.assertEqual(2562, context["issue"])
+        self.assertEqual("/tmp/ws-2562", context["workspace"])
+        self.assertEqual("b" * 40, context["start_sha"])
+        self.assertEqual("agent-A", context["agent_id"])
+        self.assertIn("implement", context["next"])
+        cmd = context["continuation_command"]
+        for needle in ("native_v2_continuation.py", "--dispatch-id DISP-9",
+                       "--claim-id CLAIM-9", "--issue 2562",
+                       "--start-sha " + "b" * 40):
+            self.assertIn(needle, cmd)
+        self.assertTrue(payload["must_continue"])
 
     def test_launcher_source_has_no_v1_production_calls(self):
         source = Path(brm.__file__).read_text(encoding="utf-8")
