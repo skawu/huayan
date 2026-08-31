@@ -90,7 +90,13 @@ class LegacyMigrationTests(unittest.TestCase):
             + "\n```\n")
         with self.assertRaises(migration.LegacyMigrationError):
             migration.parse_legacy_execution(bad)
-        bad2 = legacy_body().replace('"planned_exit": "completed",', '')
+
+        # `planned_exit` is the terminal JSON member in legacy_body(); remove the
+        # actual key/value token (no trailing comma assumption) so this is a real
+        # frozen-field-missing negative rather than a no-op string replacement.
+        bad2 = legacy_body().replace('"planned_exit": "completed"',
+                                     '"planned_exit_removed": "completed"', 1)
+        self.assertNotIn('"planned_exit": "completed"', bad2)
         with self.assertRaises(migration.LegacyMigrationError):
             migration.parse_legacy_execution(bad2)
 
