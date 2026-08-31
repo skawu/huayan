@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from agent_governance import work_control_v2 as wc
 
-BRANCH = "chore/task-2552"
+BRANCH = "chore/2552-task"
 NOW = datetime(2026, 8, 31, 0, 0, tzinfo=timezone.utc)
 
 
@@ -109,6 +109,7 @@ def resolver_input(**overrides):
         ancestry_proven=True,
         canonical_branch=BRANCH,
         agent_id="agent-A",
+        default_branch="main",
         profile="local-senior-dev",
     )
     data.update(overrides)
@@ -172,6 +173,10 @@ class WorkControlV2Tests(unittest.TestCase):
     def test_fresh_execute(self):
         value = wc.resolve(resolver_input())
         self.assertEqual((wc.EXECUTE, wc.MODE_FRESH), (value.kind, value.mode))
+
+    def test_missing_default_branch_profile_blocks(self):
+        value = wc.resolve(resolver_input(default_branch=None))
+        self.assertEqual((wc.BLOCK, wc.B_FACTS_UNREADABLE), (value.kind, value.code))
 
     def test_unreadable_or_unmet_dependency(self):
         value = wc.resolve(resolver_input(dependency_facts_readable=False,
