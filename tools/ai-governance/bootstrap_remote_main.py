@@ -14,6 +14,7 @@ this Developer launcher.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -44,6 +45,17 @@ def _run(cmd: list[str], *, cwd: Path, capture: bool = True,
             f"command failed rc={proc.returncode}: {' '.join(cmd)}"
             + (f" :: {detail}" if detail else ""))
     return proc
+
+
+def _parse_json_output(proc: subprocess.CompletedProcess, context: str) -> dict:
+    raw = (proc.stdout or "").strip()
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise BootstrapError(f"{context} returned invalid JSON: {exc}; {raw[:240]!r}") from exc
+    if not isinstance(value, dict):
+        raise BootstrapError(f"{context} returned non-object JSON")
+    return value
 
 
 def repo_root() -> Path:
@@ -89,9 +101,10 @@ def resolve_agent_id(explicit: str | None = None) -> str:
 def run_native(control_root: Path, *, agent_id: str, profile: str | None,
                issue: int | None, no_claim: bool) -> int:
     entry = control_root / "tools/ai-governance/native_v2.py"
-    if not entry.is_file():
+    workspace_entry = control_root / "tools/ai-governance/native_v2_workspace.py"
+    if not entry.is_file() or not workspace_entry.is_file():
         raise BootstrapError(
-            "remote main does not contain Native-v2 production entry; fail-closed")
+            "remote main does not contain complete Native-v2 production entry; fail-closed")
     cmd = [sys.executable, str(entry), "--agent-id", agent_id]
     if profile:
         cmd += ["--profile", profile]
@@ -99,8 +112,55 @@ def run_native(control_root: Path, *, agent_id: str, profile: str | None,
         cmd += ["--issue", str(issue)]
     if no_claim:
         cmd.append("--no-claim")
-    proc = _run(cmd, cwd=control_root, capture=False, check=False)
-    return proc.returncode
+    proc = _run(cmd, cwd=control_root, capture=True, check=False)
+    if proc.returncode != 0:
+        sys.stdout.write(proc.stdout or "")
+        sys.stderr.write(proc.stderr or "")
+        return proc.returncode
+    result = _parse_json_output(proc, "Native-v2 resolver")
+
+    # Queue-empty, WAIT/SKIP-only, or dry-run are legitimate zero-mutation exits.
+    selected = result.get("selected")
+    if no_claim or not isinstance(selected, dict):
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
+    claim = selected.get("claim")
+    if not isinstance(claim, dict):
+        raise BootstrapError("Native-v2 selected context missing winning Claim")
+    start_sha = str(claim.get("start_sha") or "").lower()
+    branch = str(selected.get("canonical_branch") or "")
+    mode = str(selected.get("mode") or "")
+    number = selected.get("issue")
+    if not isinstance(number, int) or not SHA_RE.fullmatch(start_sha) or not branch:
+        raise BootstrapError("Native-v2 selected context incomplete for workspace handoff")
+
+    ws_cmd = [
+        sys.executable, str(workspace_entry),
+        "--issue", str(number),
+        "--branch", branch,
+        "--start-sha", start_sha,
+        "--mode", mode,
+        "--control-root", str(control_root),
+    ]
+    ws_proc = _run(ws_cmd, cwd=control_root, capture=True, check=False)
+    if ws_proc.returncode != 0:
+        sys.stdout.write(ws_proc.stdout or "")
+        sys.stderr.write(ws_proc.stderr or "")
+        return ws_proc.returncode
+    workspace = _parse_json_output(ws_proc, "Native-v2 workspace")
+    if workspace.get("ok") is not True or not isinstance(workspace.get("workspace"), dict):
+        raise BootstrapError("Native-v2 workspace did not return WORKSPACE-V2-READY")
+
+    # This object is a same-session execution handoff, not completion. The local
+    # workspace is disposable and non-authoritative; GitHub Work Control/Claim/
+    # PR/Result remain the only execution/delivery facts.
+    result["code"] = "NATIVE-V2-HANDOFF"
+    result["workspace"] = workspace["workspace"]
+    result["must_continue"] = True
+    result["next"] = "implement -> validate -> commit/push -> Draft PR -> Result v2"
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
