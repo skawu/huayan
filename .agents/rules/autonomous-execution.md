@@ -183,3 +183,16 @@ Developer 不得写 Work Control，也不得通过修改 task body、legacy exec
 - **I3 缺失即停**：无上述 pointer 时不得进入下游 `implement`/`restructure`；须先完成 capture 并回写 pointer，或按 Owner Gate 停止待裁决。
 - **I4 单一事实源**：禁止为承载此类事实新建第二事实源、知识数据库、第二 Project 或知识治理层；只能沿用在用的 GitHub Issue/Decision/formal-doc/Project 体系。
 - **I5 与其他 Gate 的关系**：本约束不替代也不放宽 Atomic Task Gate、Owner Gate、Native-v2 Mutation Gate 与 Structural Admission；它只约束"事实在被依赖之前必须已落库"。§H 的机械投影仅覆盖 Project/native hierarchy 事实，不覆盖本节的语义 capture 判定。
+
+## J. V3 运行模型：一池、角色视图、全局 Developer、单任务占用
+
+机器投影见 Registry `governance_policies.native_v2_role_triggers` 与 `native_v2_operating_model`；纯逻辑实现见 `tools/ai-governance/native_v2_roles.py`。
+
+- **J1 唯一规范触发**：`作为{角色}，执行当前工作`。历史 generic 短语只能作为机器标记 deprecated 的别名归一化到同一 role-aware Native-v2 路径，**不得形成第二队列/resolver/Authority**；HR-00 不是自治 generic 执行角色。
+- **J2 一个规范工作事实池**：GitHub Issue/PR + 静态任务契约 + exactly-one Work Control v2 + append-only Claim/Result + live Project/Git 事实。角色队列只是该池的**派生只读视图**；禁止可变角色队列文件/库/carrier/守护进程。所需 #2434 归属字段缺失或歧义时 fail-closed，动作超出所调用角色 Authority 时 fail-closed。
+- **J3 全局 Developer 池**：Developer generic 触发扫描**全部** OPEN Native-v2 Ready 任务，按 `P0>P1>P2>P3 -> queue_order -> Issue` 全局排序；`Primary Responsible Role`/任务来源不得分区 Developer 队列，`executor_profile` 仅作执行能力匹配。
+- **J4 单任务占用**：新 Claim 前由 live GitHub Claim/Result 事实推导 agent-global 占用。已持有一个 live winning Claim 且该世代无 `waiting-review` Result 时，generic 触发**必须**恢复/继续该任务且**不得** Claim 另一任务（即使出现更高优先级 Ready）；有效 `waiting-review` Result 释放占用；同一 agent >1 live winning Claim 为 invariant breach，fail-closed BLOCK。**禁止用本地 branch/worktree/历史推断占用**；占用判定须在仅凭 GitHub 事实重启后可复现。
+- **J5 Developer-Closable Ready**：Developer 执行任务须为可一次 dispatch 闭合的 Atomic Task，并在静态任务契约显式声明 `Developer Closure: Result v2 / waiting-review`；缺失/非原子/实现中需 Owner 裁决的范围一律 Ready BLOCK/replan/split。这是静态 authoring/admission 事实，**不新增 Work Control 字段**（19 字段面不变）。
+- **J6 执行闭合**：`Claim -> isolated workspace -> implementation -> required validation -> commit -> push -> exactly-one Draft PR create/update -> Result v2 -> waiting-review`。活动 Developer 在 Result 或真实 BLOCK 前不得主动切换任务；generic 重入在被占用时恢复同一任务，仅 selection/context 返回视为 FAIL。
+- **J7 可弃工作区释放**：Result 精确 read-back 成功后，仅当工作区干净且本地 HEAD/分支与已发布远端规范分支 head **完全相等**才允许机械释放（见 `native_v2_workspace.py --release`）；dirty/ahead/diverged/unpublished 一律 fail-closed，绝不删除或覆盖。远端分支与 PR 始终保留供 Review/correction；correction/restart 只从 GitHub + 远端 SAME branch/SAME PR 重建，不依赖原 Developer 会话/工作区。工作区始终 `authority=false`。
+- **J8 纠正纪律**：Owner Review FAIL 使用 SAME Issue + SAME Work Control carrier + 新 dispatch generation + SAME branch/PR；可由任一兼容 Developer 资源从远端事实 Claim。**重复的语义/Authority 失败不得演变为无限 Developer 编辑循环**——STOP 并交回责任 Owner 角色 replan/redefine/split。

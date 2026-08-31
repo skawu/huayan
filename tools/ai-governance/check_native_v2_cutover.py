@@ -23,6 +23,8 @@ WORKSPACE = ROOT / "tools/ai-governance/native_v2_workspace.py"
 RESULT = ROOT / "tools/ai-governance/native_v2_result.py"
 OWNER_MUTATION = ROOT / "tools/ai-governance/native_v2_owner.py"
 OWNER_SCANNER = ROOT / "tools/ai-governance/owner_v2.py"
+ROLES = ROOT / "tools/ai-governance/native_v2_roles.py"
+SELF_DISCOVERY_CORE = ROOT / "tools/ai-governance/self_discovery_core.py"
 REGISTRY = ROOT / ".agents/registry.json"
 CHECK_COMMAND = "python tools/ai-governance/check_native_v2_cutover.py"
 
@@ -212,6 +214,76 @@ def _check_profile_consumption(findings: list[str]) -> None:
         findings.append("IO-free resolver does not receive default branch as adapter input")
 
 
+def _check_v3_operating_model(findings: list[str]) -> None:
+    """B8: mechanically reject dual trigger semantics, a role-partitioned
+    Developer queue, and missing occupancy/closable hooks.
+
+    The Registry must carry BOTH machine projections, the projection must match
+    the frozen module constants (never a second table), and the production
+    self-discovery core must consume the router plus the agent-global occupancy
+    helper. Deprecated aliases must normalize to the same path only.
+    """
+    data = _registry()
+    policies = data.get("governance_policies") or {}
+    if not isinstance(policies, dict):
+        findings.append("Registry governance_policies missing")
+        return
+
+    trigger_projection = policies.get("native_v2_role_triggers")
+    if not isinstance(trigger_projection, dict):
+        findings.append("Registry native_v2_role_triggers projection missing")
+    else:
+        expected = {
+            "作为产品负责人，执行当前工作": "HR-01",
+            "作为架构负责人，执行当前工作": "HR-02",
+            "作为项目交付负责人，执行当前工作": "HR-03",
+            "作为工程体系负责人，执行当前工作": "HR-04",
+            "作为质量与发布负责人，执行当前工作": "HR-05",
+            "作为项目高级开发工程师，执行当前工作": "HR-DEV-01",
+        }
+        if trigger_projection.get("triggers") != expected:
+            findings.append("Registry role-trigger table drifts from canonical V3 mapping")
+        if trigger_projection.get("deprecated_normalization") != \
+                "same-role-aware-native-v2-path":
+            findings.append("deprecated aliases are not pinned to the same Native-v2 path")
+        if not trigger_projection.get("deprecated_generic_triggers"):
+            findings.append("deprecated generic triggers are not machine-identifiable")
+
+    model = policies.get("native_v2_operating_model")
+    if not isinstance(model, dict):
+        findings.append("Registry native_v2_operating_model projection missing")
+    else:
+        if model.get("role_queues_are_views_only") is not True:
+            findings.append("V3 model does not pin role queues to derived views")
+        if model.get("developer_queue_scope") != "global":
+            findings.append("Developer queue is not global (role-partitioned queue rejected)")
+        if model.get("one_active_task_per_agent") is not True:
+            findings.append("V3 model does not enforce one-active-task per agent")
+        if model.get("developer_closure_statement") != "Result v2 / waiting-review":
+            findings.append("V3 model developer-closure statement drifted")
+
+    roles_text = _text(ROLES)
+    for token in ("def route_trigger", "def agent_occupancy",
+                  "def developer_closable", "def global_developer_ready_queue",
+                  "def role_queue_view", "def workspace_release_decision",
+                  "def execution_closure_progress"):
+        if token not in roles_text:
+            findings.append(f"V3 operating-model module missing hook: {token}")
+
+    core = _text(SELF_DISCOVERY_CORE)
+    if "nvr.route_trigger(" not in core:
+        findings.append("self-discovery core does not consume the V3 role router")
+    if "agent_global_occupancy(" not in core:
+        findings.append("self-discovery core lacks agent-global occupancy hook")
+    if 'state == "breach"' not in core:
+        findings.append("self-discovery core does not BLOCK on one-active-task breach")
+
+    # A second mutable role queue store/carrier must never exist.
+    for banned in ("role_queue.json", "role-queue.json", "developer_queue.json"):
+        if (ROOT / banned).exists():
+            findings.append(f"second mutable role/developer queue store present: {banned}")
+
+
 def check() -> list[str]:
     entry = _text(ENTRY)
     bootstrap = _text(BOOTSTRAP)
@@ -220,6 +292,7 @@ def check() -> list[str]:
 
     _check_registry(findings)
     _check_profile_consumption(findings)
+    _check_v3_operating_model(findings)
 
     if "bootstrap_remote_main" not in entry or "bootstrap_main" not in entry:
         findings.append("ordinary entry is not hard-routed to bootstrap_remote_main")

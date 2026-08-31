@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Sequence
 
 from agent_governance.native_v2_profile import PROFILE
+from native_v2_roles import workspace_release_decision
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
@@ -208,14 +209,73 @@ def materialize(control_root: str | Path, *, issue: int, branch: str,
     return WorkspaceContext(str(target), branch, head, False)
 
 
+def release(control_root: str | Path, *, branch: str,
+            result_readback_ok: bool = False) -> dict[str, object]:
+    """B7 disposable workspace release.
+
+    Releases the registered task worktree ONLY when it is clean AND its local
+    branch/HEAD is proven exactly equal to the published canonical remote branch
+    head AND the Result exact read-back succeeded. Dirty / ahead / diverged /
+    unpublished state is fail-closed: never deleted, never overwritten.
+
+    The remote canonical branch and PR always remain for Review/correction, so a
+    restart can be reconstructed from GitHub + remote SAME branch/SAME PR
+    without the original Developer workspace or session.
+    """
+    ref = _branch_ref(branch)
+    path: str | None = None
+    for candidate, registered_ref in _worktrees(control_root):
+        if registered_ref == ref:
+            path = candidate
+            break
+    if path is None:
+        return {"ok": False, "code": "WORKSPACE-V2-RELEASE-BLOCK",
+                "reason": f"no registered task worktree for {branch}"}
+
+    clean = _clean(path)
+    local_head = _sha(path)
+    remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"],
+                  cwd=control_root, check=False)
+    remote_head = ""
+    if remote.returncode == 0 and remote.stdout.strip():
+        rows = [ln for ln in remote.stdout.splitlines() if ln.strip()]
+        if len(rows) == 1:
+            candidate = rows[0].split()[0].lower() if rows[0].split() else ""
+            remote_head = candidate if _SHA_RE.fullmatch(candidate) else ""
+
+    decision = workspace_release_decision(
+        clean=clean, local_head=local_head, remote_head=remote_head or None,
+        result_readback_ok=bool(result_readback_ok))
+    if not decision.allowed:
+        return {"ok": False, "code": "WORKSPACE-V2-RELEASE-BLOCK",
+                "reason": decision.reason, "path": path}
+
+    _run(["git", "worktree", "remove", path], cwd=control_root)
+    return {"ok": True, "code": "WORKSPACE-V2-RELEASED", "path": path,
+            "branch": branch, "head_sha": local_head, "authority": False}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--issue", type=int, required=True)
+    p.add_argument("--release", action="store_true",
+                   help="release the registered task worktree (B7 disposable workspace)")
+    p.add_argument("--result-readback-ok", action="store_true",
+                   help="assert Result v2 exact read-back already succeeded")
+    p.add_argument("--issue", type=int)
     p.add_argument("--branch", required=True)
-    p.add_argument("--start-sha", required=True)
-    p.add_argument("--mode", choices=["fresh", "resume", "correction"], required=True)
+    p.add_argument("--start-sha")
+    p.add_argument("--mode", choices=["fresh", "resume", "correction"])
     p.add_argument("--control-root", default=".")
     args = p.parse_args(argv)
+
+    if args.release:
+        outcome = release(args.control_root, branch=args.branch,
+                          result_readback_ok=args.result_readback_ok)
+        print(json.dumps(outcome, ensure_ascii=False, indent=2))
+        return 0 if outcome.get("ok") else 2
+
+    if args.issue is None or not args.start_sha or not args.mode:
+        p.error("--issue, --start-sha and --mode are required unless --release is used")
     try:
         exists = remote_branch_exists(args.control_root, args.branch)
         ctx = materialize(args.control_root, issue=args.issue, branch=args.branch,

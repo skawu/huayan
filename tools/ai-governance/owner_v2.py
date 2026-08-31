@@ -14,12 +14,13 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 import native_v2 as nv  # noqa: E402
+import native_v2_roles as roles  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -393,16 +394,48 @@ def scan(*, now: datetime | None = None) -> dict[str, Any]:
             "excluded": excluded}
 
 
+def role_view(items: Sequence[Mapping[str, Any]], role: str,
+              *, strict: bool = False) -> list[dict[str, Any]]:
+    """B2 Role Queue View: a derived read-only projection of the SAME pool.
+
+    There is exactly ONE canonical work pool (GitHub Issue/PR + static task
+    contract + Work Control v2 + append-only Claim/Result + live Project/Git
+    facts). A Role Queue View answers only ``given role R, what actions are
+    currently owned/allowed for R?`` -- it is read/derived state and never a
+    second store, carrier or queue.
+    """
+    return [item.as_dict()
+            for item in roles.role_queue_view(items, role, strict=strict)]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true")
-    parser.parse_args(argv)
+    parser.add_argument("--role",
+                        help="B2 derived Role Queue View for this HR role "
+                             "(read-only projection of the same pool)")
+    parser.add_argument("--strict-role", action="store_true",
+                        help="fail-closed on unreadable ownership instead of reporting blocked")
+    args = parser.parse_args(argv)
     try:
         result = scan()
     except (nv.NativeV2Error, OwnerScanError) as exc:
         print(json.dumps({"ok": False, "code": "OWNER-V2-BLOCK", "reason": str(exc)},
                          ensure_ascii=False, indent=2))
         return 2
+    if args.role:
+        try:
+            result = {
+                "ok": True,
+                "role": args.role,
+                "view_only": True,
+                "items": role_view(result.get("items") or [], args.role,
+                                   strict=args.strict_role),
+            }
+        except roles.RoleModelError as exc:
+            print(json.dumps({"ok": False, "code": "OWNER-V2-ROLE-BLOCK",
+                              "reason": str(exc)}, ensure_ascii=False, indent=2))
+            return 2
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

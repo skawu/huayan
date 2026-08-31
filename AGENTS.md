@@ -32,6 +32,14 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 无法唯一选 route 或资产缺失/互斥时，停止并回写事实缺口，不得自行拼装执行流程；条件资产不因目录存在默认加载。
 
+### 3.1 V3 角色触发、全局 Developer 池与单任务占用
+
+规范触发形式唯一为 `作为{角色}，执行当前工作`（HR-01..HR-05、HR-DEV-01，Registry `native_v2_role_triggers`）；HR-00 非自治角色。历史 generic 短语仅为机器标记 deprecated 的别名，只能归一化到同一路径，**不得形成第二队列/Authority**。
+
+**只有一个规范工作事实池**；角色队列只是其派生只读视图。Developer 池**全局**排序（`P0>..>P3 -> queue_order -> Issue`），角色来源不得分区；一个 Developer 实例至多一个活动执行上下文（由 live GitHub 事实推导占用，禁止用本地状态）；Developer 任务须静态声明 `Developer Closure: Result v2 / waiting-review`。
+
+完整规范与判据见 `.agents/rules/autonomous-execution.md` §J。
+
 ## 4. Atomic Task Gate、Owner Gate 与 Preflight
 
 任何仓库文件、配置、外部执行、分支或发布写操作前，须在 Issue/PR 记 Preflight：任务类型、Route ID、Atomic Task Gate、Owner Gate、当前分支、目标与验收标准、允许/禁止修改范围、必读语义与机器事实源、Validation profile、必需 Rule/Skill、命中条件 Rule/Skill、cross-cutting Rule、停止条件、开放 PR/依赖冲突。

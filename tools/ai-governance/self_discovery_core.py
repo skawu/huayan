@@ -49,6 +49,8 @@ sys.path.insert(0, str(ROOT))
 
 import check_execution_contract as ec   # noqa: E402  (Ready Queue resolver #2275)
 import check_claim_arbitration as cc    # noqa: E402  (Claim/Lease core #2276)
+import native_v2_roles as nvr           # noqa: E402  (V3 role triggers / occupancy)
+from agent_governance.agent_result import RESULT_MARKER  # noqa: E402  (Result v2 marker)
 from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action Gate)
     ActionRequest, ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
     ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION, ACTION_SWITCH_WORK,
@@ -120,10 +122,28 @@ def detect_mode(request_text, has_issue_pointer=False, has_owner_new_requirement
     if has_issue_pointer:
         return MODE_EXPLICIT
     lowered = text.lower()
+    # B1: canonical role triggers route to the SAME role-aware Native-v2
+    # self-discovery path. Deprecated historical generic phrases are recognized
+    # only as machine-marked aliases that normalize to this identical path; they
+    # never form an independent resolver, queue or authority.
+    route = nvr.route_trigger(text)
+    if route.canonical or route.deprecated:
+        return MODE_SELF_DISCOVERY
     if any(t.lower() in lowered for t in SELF_DISCOVERY_TRIGGERS):
         return MODE_SELF_DISCOVERY
     # No pointer and no trigger: stay conservative (explicit), never invent work.
     return MODE_EXPLICIT
+
+
+def route_request_role(request_text, role_filter=None):
+    """B1: resolve the invoked HR role for a trigger, or ``None`` when unrouted.
+
+    Deprecated aliases carry no role of their own: they normalize to the same
+    role-aware path and require an explicit role filter (or the caller's role
+    context) to resolve. An explicit filter that contradicts the routed role
+    fails closed with ``None``.
+    """
+    return nvr.resolve_role(request_text, role_filter)
 
 
 # --------------------------------------------------------------------------- #
@@ -721,6 +741,99 @@ def claim_occupancy(claims, current_agent_id, expected_package_id, now=None):
     raise SelfDiscoveryError(
         "expected package %r has claim comments but no reliable lock fact; "
         "fail-closed (never assume free)" % (expected_package_id,))
+
+
+# --------------------------------------------------------------------------- #
+# B4: Agent-global one-active-task occupancy (derived from GitHub facts ONLY)
+# --------------------------------------------------------------------------- #
+
+def read_result_comments(owner, repo, issue_number):
+    """Read Result v2 records for an Issue (fail-closed on transport failure).
+
+    Only records whose marker is present are returned; unparseable records are
+    ignored rather than treated as a release (a release must be proven).
+    """
+    comments = gh_json("repos/%s/%s/issues/%d/comments?per_page=100"
+                       % (owner, repo, issue_number))
+    if not isinstance(comments, list):
+        raise SelfDiscoveryError("result comments fetch returned non-list")
+    out = []
+    for comment in comments:
+        body = comment.get("body") or ""
+        if RESULT_MARKER not in body:
+            continue
+        parsed = _extract_result_json(body)
+        if isinstance(parsed, dict):
+            out.append(parsed)
+    return out
+
+
+def _extract_result_json(comment_body):
+    """Extract the JSON block that follows the canonical Result v2 marker."""
+    if RESULT_MARKER not in comment_body:
+        return None
+    tail = comment_body.split(RESULT_MARKER, 1)[1]
+    match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", tail, re.DOTALL)
+    if not match:
+        return None
+    try:
+        value = json.loads(match.group(1))
+    except (ValueError, TypeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def agent_global_occupancy(owner, repo, candidate_issues, agent_id, now=None):
+    """B4: derive agent-global occupancy across ALL current v2 generations.
+
+    Uses ONLY live GitHub Claim/Result facts. No local branch, worktree or
+    process history may contribute to occupancy -- a restart must reconstruct
+    the same answer from GitHub alone.
+
+    Returns ``nvr.AgentOccupancy``:
+      * ``free``     -- no live winning claim owned by this agent;
+      * ``own``      -- exactly one live winning claim whose generation lacks a
+                        valid current ``waiting-review`` Result: execution MUST
+                        resume/continue that task and MUST NOT Claim another,
+                        even when a higher-priority Ready task exists;
+      * ``released`` -- that generation carries a valid ``waiting-review``
+                        Result, so another global Ready task becomes selectable;
+      * ``breach``   -- more than one live winning claim for this agent: hard
+                        BLOCK, fail-closed.
+    """
+    if now is None:
+        now = datetime.now(timezone.utc)
+    controls = []
+    claims_by_issue = {}
+    results_by_issue = {}
+    for issue in candidate_issues:
+        issue = int(issue)
+        try:
+            claims = read_claim_comments(owner, repo, issue)
+            results = read_result_comments(owner, repo, issue)
+        except SelfDiscoveryError as exc:
+            raise SelfDiscoveryError(
+                "cannot derive agent-global occupancy (facts unreadable for "
+                "#%d): %s" % (issue, exc))
+        claims_by_issue[issue] = claims
+        results_by_issue[issue] = results
+        if claims:
+            package_ids = {str(c.get("package_id") or "") for c in claims
+                           if isinstance(c, dict) and c.get("package_id")}
+            for package_id in sorted(package_ids):
+                controls.append({"issue": issue, "package_id": package_id})
+
+    def _arbitrate(claims):
+        try:
+            winner = cc.arbitrate(claims, now)
+        except cc.ClaimError as exc:
+            raise SelfDiscoveryError("claim arbitration failed: %s" % exc)
+        return winner
+
+    states = nvr.build_generation_states(
+        controls, claims_by_issue=claims_by_issue,
+        results_by_issue=results_by_issue, arbitrate=_arbitrate)
+    return nvr.agent_occupancy(states, agent_id)
 
 
 # --------------------------------------------------------------------------- #
@@ -1601,6 +1714,36 @@ def main(argv=None):
         print("FAIL-CLOSED: %s; cannot establish instance identity; no claim" % exc)
         return 1
     print("agent instance id: %s" % agent_id)
+
+    # --- B4: agent-global one-active-task invariant ------------------------- #
+    # Derived from live GitHub Claim/Result facts ONLY (no local branch/worktree
+    # occupancy).  If this agent already owns a live winning generation without a
+    # waiting-review Result, generic execution MUST resume/continue that task and
+    # MUST NOT Claim another -- even when a higher-priority Ready task appears.
+    # More than one live winning claim for the same agent is a hard BLOCK.
+    try:
+        global_occ = agent_global_occupancy(
+            args.owner, args.repo,
+            sorted({int(c["issue"]) for c in resolved["candidates"]}),
+            agent_id)
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: agent-global occupancy unreadable (%s); no claim" % exc)
+        return 1
+    print("agent-global occupancy: %s %s"
+          % (global_occ.state, list(global_occ.issues)))
+    if global_occ.state == "breach":
+        print("FAIL-CLOSED: one-active-task invariant breach; "
+              "agent owns %d live claims; no claim" % len(global_occ.issues))
+        return 1
+    if global_occ.state == "own" and global_occ.issues \
+            and int(global_occ.issues[0]) != int(nxt["issue"]):
+        print("RESUME-REQUIRED: agent already owns live task #%s; "
+              "must not claim #%s" % (global_occ.issues[0], nxt["issue"]))
+        print(json.dumps({"clean_exit": True, "resume_required": True,
+                          "owned_issue": global_occ.issues[0],
+                          "occupancy": global_occ.as_dict()},
+                         ensure_ascii=False, indent=2))
+        return 0
 
     # --- #2305 C2/F2/F3/B2: multi-candidate Claim Occupancy + uniform mode ---
     # Iterate the ordered Ready candidates.  For each (F2: occupancy is bound to
