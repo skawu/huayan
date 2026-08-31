@@ -30,10 +30,13 @@ def _now() -> str:
 
 
 def _canonical_semantics(result: dict[str, Any]) -> tuple[Any, ...]:
+    evidence = result.get("evidence")
+    evidence_canon = json.dumps(evidence, ensure_ascii=False, sort_keys=True)
     return (
         result.get("issue"), result.get("work_goal_id"), result.get("package_id"),
         result.get("dispatch_id"), result.get("status"), result.get("active_pr"),
         result.get("head_sha"), result.get("round"), result.get("agent_id"),
+        evidence_canon,
     )
 
 
@@ -52,14 +55,27 @@ def _fetch_pr(pr: int) -> dict[str, Any]:
     return payload
 
 
+def _validate_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(evidence, dict) or not evidence:
+        raise ResultV2Error("validation evidence must be a non-empty JSON object")
+    for key, value in evidence.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ResultV2Error("validation evidence keys must be non-empty strings")
+        if value is None:
+            raise ResultV2Error(f"validation evidence {key!r} must not be null")
+    return evidence
+
+
 def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
-                           active_pr: int, head_sha: str) -> dict[str, Any]:
+                           active_pr: int, head_sha: str,
+                           evidence: dict[str, Any]) -> dict[str, Any]:
     if not _SHA_RE.fullmatch(head_sha or ""):
         raise ResultV2Error("head_sha must be exact 40-hex")
     if active_pr <= 0:
         raise ResultV2Error("active_pr must be positive")
     if not dispatch_id or not agent_id:
         raise ResultV2Error("dispatch_id and agent_id are required")
+    evidence = _validate_evidence(evidence)
 
     issue_data = nv.read_issue(issue)
     if issue_data.get("state") != "open":
@@ -97,6 +113,7 @@ def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
         "round": control.round,
         "agent_id": agent_id,
         "published_at": _now(),
+        "evidence": evidence,
     }
 
     comments = nv.fetch_comments(issue)
@@ -107,6 +124,8 @@ def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
     if conflict:
         raise ResultV2Error(conflict)
     if existing is not None:
+        if not isinstance(existing.get("evidence"), dict) or not existing.get("evidence"):
+            raise ResultV2Error("existing current-dispatch Result v2 lacks required evidence")
         probe = dict(intended)
         probe["result_id"] = existing.get("result_id")
         probe["published_at"] = existing.get("published_at")
@@ -142,12 +161,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--agent-id", required=True)
     parser.add_argument("--active-pr", type=int, required=True)
     parser.add_argument("--head-sha", required=True)
+    parser.add_argument("--evidence-json", required=True)
     args = parser.parse_args(argv)
     try:
+        evidence = json.loads(args.evidence_json)
         result = publish_waiting_review(
             args.issue, dispatch_id=args.dispatch_id, agent_id=args.agent_id,
-            active_pr=args.active_pr, head_sha=args.head_sha)
-    except (ResultV2Error, nv.NativeV2Error) as exc:
+            active_pr=args.active_pr, head_sha=args.head_sha, evidence=evidence)
+    except (ResultV2Error, nv.NativeV2Error, json.JSONDecodeError) as exc:
         print(json.dumps({"ok": False, "code": "RESULT-V2-BLOCK", "reason": str(exc)},
                          ensure_ascii=False, indent=2))
         return 2
