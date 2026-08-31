@@ -46,6 +46,7 @@ def result(head="b" * 40, **overrides):
         "work_goal_id": "WG-2552", "package_id": "PKG-2552",
         "dispatch_id": "d2", "status": "waiting-review", "active_pr": 3000,
         "head_sha": head, "round": 1, "agent_id": "agent-A",
+        "published_at": NOW.isoformat(),
         "evidence": {"validation": "PASS"},
     }
     value.update(overrides)
@@ -75,12 +76,21 @@ def result_comment():
 
 
 class OwnerV2Tests(unittest.TestCase):
-    def test_waiting_review_accepts_live_inherited_delivery_pr(self):
-        item = ov.classify(control(), claims=[claim()], results=[result()],
+    def test_waiting_review_accepts_live_inherited_delivery_pr_and_projects_diagnostics(self):
+        current_claim = claim()
+        item = ov.classify(control(), claims=[current_claim], results=[result()],
                            related_prs=[pr()], now=NOW)
         self.assertEqual(ov.OWNER_REVIEW, item.action)
         self.assertEqual(3000, item.active_pr)
         self.assertEqual("b" * 40, item.head_sha)
+        projected = item.as_dict()
+        self.assertEqual(1, projected["current_round"])
+        self.assertEqual(2, projected["max_rounds"])
+        self.assertEqual("review", projected["current_phase"])
+        self.assertEqual(NOW.isoformat(), projected["last_progress_at"])
+        self.assertEqual("result-d2", projected["result_id"])
+        self.assertEqual(current_claim["claimed_at"], projected["claimed_at"])
+        self.assertEqual(current_claim["lease_until"], projected["lease_until"])
 
     def test_stale_waiting_review_head_blocks(self):
         with self.assertRaises(ov.OwnerScanError):
@@ -97,12 +107,16 @@ class OwnerV2Tests(unittest.TestCase):
         item = ov.classify(control(), claims=[old], results=[], related_prs=[], now=NOW)
         self.assertEqual(ov.OWNER_RECLAIM, item.action)
         self.assertEqual(0, item.timeout_count)
+        self.assertEqual("implement", item.current_phase)
+        self.assertEqual(old["claimed_at"], item.last_progress_at)
+        self.assertEqual(old["lease_until"], item.lease_until)
 
     def test_first_48h_health_expiry_requests_one_recovery(self):
         old = claim(NOW - timedelta(hours=49))
         item = ov.classify(control(), claims=[old], results=[], related_prs=[], now=NOW)
         self.assertEqual(ov.OWNER_RECLAIM, item.action)
         self.assertEqual(1, item.timeout_count)
+        self.assertEqual(old["claimed_at"], item.last_progress_at)
 
     def test_second_same_dispatch_48h_epoch_stops_auto_retry(self):
         first = claim(NOW - timedelta(hours=100), claim_id="epoch0")
@@ -111,6 +125,9 @@ class OwnerV2Tests(unittest.TestCase):
                            related_prs=[], now=NOW)
         self.assertEqual(ov.OWNER_HEALTH_REVIEW, item.action)
         self.assertEqual(2, item.timeout_count)
+        self.assertEqual(wc.B_TASK_HEALTH, item.code)
+        self.assertEqual("review", item.current_phase)
+        self.assertEqual(recovery["claimed_at"], item.last_progress_at)
 
     def test_previous_other_dispatch_does_not_increment_current_health(self):
         other = dict(claim(NOW - timedelta(hours=100), claim_id="old-dispatch"))
@@ -122,17 +139,30 @@ class OwnerV2Tests(unittest.TestCase):
         self.assertEqual(1, item.timeout_count)
 
     def test_current_claim_without_result_is_executing(self):
-        item = ov.classify(control(), claims=[claim()], results=[], related_prs=[], now=NOW)
+        current = claim()
+        item = ov.classify(control(), claims=[current], results=[], related_prs=[], now=NOW)
         self.assertEqual(ov.OWNER_EXECUTING, item.action)
+        self.assertEqual("implement", item.current_phase)
+        self.assertEqual(current["claimed_at"], item.last_progress_at)
 
     def test_no_claim_or_result_is_ready(self):
         item = ov.classify(control(), claims=[], results=[], related_prs=[], now=NOW)
         self.assertEqual(ov.OWNER_READY, item.action)
+        self.assertEqual("implement", item.current_phase)
+        self.assertIsNone(item.last_progress_at)
 
     def test_needs_decision_control_requires_owner_health_review(self):
         item = ov.classify(control(state=wc.STATE_NEEDS_DECISION, mode=wc.MODE_RESUME),
                            claims=[], results=[], related_prs=[], now=NOW)
         self.assertEqual(ov.OWNER_HEALTH_REVIEW, item.action)
+        self.assertEqual(wc.STATE_NEEDS_DECISION, item.code)
+        self.assertEqual("review", item.current_phase)
+
+    def test_current_claim_identity_mismatch_blocks_owner_projection(self):
+        bad = claim()
+        bad["issue"] = 999
+        with self.assertRaises(ov.OwnerScanError):
+            ov.classify(control(), claims=[bad], results=[], related_prs=[], now=NOW)
 
     def test_restart_after_reviewed_pr_merge_recovers_complete_action(self):
         merged_pr = {
@@ -155,6 +185,9 @@ class OwnerV2Tests(unittest.TestCase):
         self.assertEqual(ov.OWNER_COMPLETE, item["action"])
         self.assertEqual(3000, item["active_pr"])
         self.assertEqual("b" * 40, item["head_sha"])
+        self.assertEqual("complete", item["current_phase"])
+        self.assertEqual("2026-08-31T01:00:00Z", item["last_progress_at"])
+        self.assertEqual("result-d2", item["result_id"])
 
     def test_legacy_only_has_no_owner_v2_item(self):
         parsed, code, _ = wc.parse_work_control("<!-- huayan-execution:v1 -->")
