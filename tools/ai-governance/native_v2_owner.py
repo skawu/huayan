@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
 """Owner-only production mutation adapter for Native-v2 Work Control.
 
-This is the only ordinary writer of ``huayan-work-control:v2``. It performs:
-- fresh-read and optimistic body/revision/dispatch guarding;
-- Structural Admission before first Ready publication;
-- live PR/head checks for correction;
-- merged-PR + main-ancestry checks before completion;
-- one Issue-body PATCH followed by exact readback.
-
-It never writes Developer Claim/Result records and never reads legacy v1
-execution/machine-state as ordinary authority.
+Owner Ready is derived from explicit static Issue contract fields after Structural
+Admission. CLI/local/chat values cannot invent package/queue/route identity.
+Subsequent transitions mutate the same Work Control with an optimistic
+fingerprint+revision+state+dispatch guard and exact readback.
 """
 from __future__ import annotations
 
@@ -73,8 +68,72 @@ def expected_authority(body: str) -> owner.ExpectedAuthority:
     return owner.ExpectedAuthority(
         owner.body_fingerprint(body),
         ctl.revision if ctl else None,
+        ctl.state if ctl else None,
         ctl.dispatch_id if ctl else None,
     )
+
+
+def _unique_line(body: str, key: str) -> str:
+    values: list[str] = []
+    for raw in body.splitlines():
+        text = raw.strip().lstrip("-").strip()
+        if text.startswith(key):
+            value = text[len(key):].strip().strip("`")
+            if value:
+                values.append(value)
+    if len(values) != 1:
+        raise OwnerAdapterError(f"static task contract requires exactly one {key}")
+    return values[0]
+
+
+def _number(value: str, field: str) -> int:
+    text = value.strip().lstrip("#")
+    if not text.isdigit() or int(text) <= 0:
+        raise OwnerAdapterError(f"{field} must be a positive integer")
+    return int(text)
+
+
+def _number_list(value: str, field: str) -> list[int]:
+    text = value.strip()
+    if text.lower() in {"none", "[]", "-"}:
+        return []
+    tokens = [t.strip().lstrip("#") for t in re.split(r"[,;]", text) if t.strip()]
+    if not tokens or any(not t.isdigit() or int(t) <= 0 for t in tokens):
+        raise OwnerAdapterError(f"{field} must be none/[] or comma-separated positive numbers")
+    values = [int(t) for t in tokens]
+    if len(values) != len(set(values)):
+        raise OwnerAdapterError(f"{field} contains duplicates")
+    return values
+
+
+def parse_ready_static_contract(body: str) -> dict[str, Any]:
+    """Parse post-cutover static task facts; missing/ambiguous facts BLOCK."""
+    project = _unique_line(body, "Project:")
+    project_number = _number(project.replace("Project #", "").replace("#", ""), "Project")
+    if project_number != native_v2.PROJECT_NUMBER:
+        raise OwnerAdapterError("static task contract Project must be canonical Project #2")
+    max_rounds = _number(_unique_line(body, "Max Rounds:"), "Max Rounds")
+    if max_rounds > 5:
+        raise OwnerAdapterError("Max Rounds must be <= 5")
+    contract = {
+        "work_goal_id": _unique_line(body, "Work Goal ID:"),
+        "package_id": _unique_line(body, "Package ID:"),
+        "priority": _unique_line(body, "Priority:"),
+        "queue_order": _number(_unique_line(body, "Queue Order:"), "Queue Order"),
+        "executor_profile": _unique_line(body, "Executor Profile:"),
+        "route": _unique_line(body, "Route:"),
+        "dependencies": {
+            "issues": _number_list(_unique_line(body, "Dependency Issues:"), "Dependency Issues"),
+            "prs": _number_list(_unique_line(body, "Dependency PRs:"), "Dependency PRs"),
+        },
+        "base_policy": _unique_line(body, "Base Policy:"),
+        "owner_gate": _unique_line(body, "Owner Gate:"),
+        "max_rounds": max_rounds,
+        "planned_exit": _unique_line(body, "Planned Exit:"),
+    }
+    if set(contract["dependencies"]["issues"]) & set(contract["dependencies"]["prs"]):
+        raise OwnerAdapterError("dependency number cannot be both Issue and PR")
+    return contract
 
 
 def require_live_pr_head(pr: int, reviewed_head: str) -> None:
@@ -101,40 +160,40 @@ def require_merged_on_main(pr: int) -> str:
 
 def _prepare(args: argparse.Namespace, body: str) -> owner.PreparedMutation:
     exp = expected_authority(body)
-    action = args.action
-    if action == "ready":
+    if args.action == "ready":
         gate = native_v2.structural_admission(args.issue, body)
         if not gate.ok:
             raise OwnerAdapterError(f"Structural Admission BLOCK [{gate.code}]: {gate.reason}")
+        contract = parse_ready_static_contract(body)
         return owner.prepare_ready(
             body, exp,
             issue=args.issue,
-            work_goal_id=args.work_goal_id,
-            package_id=args.package_id,
-            priority=args.priority,
-            queue_order=args.queue_order,
-            route=args.route,
-            executor_profile=args.executor_profile,
-            ordered_children=[args.issue],
-            dependencies={"issues": args.dependency_issue, "prs": args.dependency_pr},
-            owner_gate=args.owner_gate,
+            work_goal_id=contract["work_goal_id"],
+            package_id=contract["package_id"],
+            priority=contract["priority"],
+            queue_order=contract["queue_order"],
+            route=contract["route"],
+            executor_profile=contract["executor_profile"],
+            dependencies=contract["dependencies"],
+            max_rounds=contract["max_rounds"],
+            planned_exit=contract["planned_exit"],
+            base_policy=contract["base_policy"],
+            owner_gate=contract["owner_gate"],
         )
     ctl = owner.current_control(body)
     if ctl is None:
-        raise OwnerAdapterError(f"action={action} requires existing Work Control")
-    if action == "correction":
+        raise OwnerAdapterError(f"action={args.action} requires existing Work Control")
+    if args.action == "correction":
         require_live_pr_head(args.pr, args.reviewed_head)
         return owner.prepare_correction(
             body, exp, pr=args.pr, reviewed_head=args.reviewed_head,
             instruction_ref=args.instruction_ref)
-    if action == "reclaim":
-        return owner.prepare_reclaim(body, exp)
-    if action == "block":
+    if args.action == "block":
         return owner.prepare_health_stop(body, exp)
-    if action == "completed":
+    if args.action == "completed":
         require_merged_on_main(args.pr)
         return owner.prepare_completed(body, exp)
-    raise OwnerAdapterError(f"unsupported action {action!r}")
+    raise OwnerAdapterError(f"unsupported action {args.action!r}")
 
 
 def apply(args: argparse.Namespace) -> dict[str, Any]:
@@ -142,13 +201,10 @@ def apply(args: argparse.Namespace) -> dict[str, Any]:
     body = str(first.get("body") or "")
     prepared = _prepare(args, body)
 
-    # Re-read immediately before mutation. Any concurrent edit/revision/dispatch
-    # change invalidates the prepared write before the PATCH is sent.
     second = fetch_issue(args.issue)
     live_body = str(second.get("body") or "")
     owner.assert_expected_authority(
-        live_body,
-        expected_authority(body),
+        live_body, expected_authority(body),
         allow_absent=(owner.current_control(body) is None),
     )
     if owner.body_fingerprint(live_body) != prepared.before_fingerprint:
@@ -180,17 +236,8 @@ def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--issue", type=int, required=True)
     p.add_argument("--action", required=True,
-                   choices=["ready", "correction", "reclaim", "block", "completed"])
+                   choices=["ready", "correction", "block", "completed"])
     p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--work-goal-id")
-    p.add_argument("--package-id")
-    p.add_argument("--priority", default="P1")
-    p.add_argument("--queue-order", type=int, default=100)
-    p.add_argument("--route")
-    p.add_argument("--executor-profile", default="local-senior-dev")
-    p.add_argument("--owner-gate", default="approved")
-    p.add_argument("--dependency-issue", type=int, action="append", default=[])
-    p.add_argument("--dependency-pr", type=int, action="append", default=[])
     p.add_argument("--pr", type=int)
     p.add_argument("--reviewed-head")
     p.add_argument("--instruction-ref")
@@ -200,15 +247,6 @@ def parser() -> argparse.ArgumentParser:
 def validate_args(args: argparse.Namespace) -> None:
     if args.issue <= 0:
         raise OwnerAdapterError("issue must be positive")
-    if args.action == "ready":
-        required = {
-            "work_goal_id": args.work_goal_id,
-            "package_id": args.package_id,
-            "route": args.route,
-        }
-        missing = [k for k, v in required.items() if not isinstance(v, str) or not v.strip()]
-        if missing:
-            raise OwnerAdapterError("ready missing: " + ", ".join(missing))
     if args.action == "correction":
         if not args.pr or not args.reviewed_head or not args.instruction_ref:
             raise OwnerAdapterError("correction requires --pr --reviewed-head --instruction-ref")
