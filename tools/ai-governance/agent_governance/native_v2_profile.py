@@ -1,8 +1,8 @@
-"""Fail-closed Native-v2 repository/profile projection from the canonical Registry.
+"""Fail-closed Native-v2 adapter profile from the canonical Registry.
 
-This module is adapter configuration, not Work Control Authority. It projects
-repository-specific facts from ``.agents/registry.json`` and rejects missing or
-drifting configuration before ordinary Native-v2 execution can touch GitHub.
+This module is repository-specific adapter configuration, never Work Control
+Authority. Ordinary Native-v2 execution fails closed when the current-main
+Registry does not expose one coherent control-plane profile.
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ class NativeV2Profile:
     branch_prefix_by_route: dict[str, str]
     validation_profile_by_route: dict[str, str]
     branch_pattern: str
+    fresh_branch_template: str
 
     def canonical_branch(self, route: str, issue: int) -> str:
         if issue <= 0:
@@ -34,7 +35,10 @@ class NativeV2Profile:
         prefix = self.branch_prefix_by_route.get(route)
         if prefix is None:
             raise NativeV2ProfileError(f"route missing Native-v2 branch mapping: {route!r}")
-        branch = f"{prefix}/{issue}-task"
+        try:
+            branch = self.fresh_branch_template.format(prefix=prefix, issue=issue)
+        except (KeyError, ValueError) as exc:
+            raise NativeV2ProfileError(f"invalid fresh branch template: {exc}") from exc
         if re.fullmatch(self.branch_pattern, branch) is None:
             raise NativeV2ProfileError(
                 f"generated Native-v2 branch violates Registry git policy: {branch!r}")
@@ -64,33 +68,37 @@ def load_profile(root: Path | None = None) -> NativeV2Profile:
     policies = data.get("governance_policies")
     if not isinstance(policies, dict):
         raise NativeV2ProfileError("Registry governance_policies missing")
-    raw = policies.get("native_v2_profile")
-    expected_keys = {"repository", "project_number", "project_fields", "branch_prefix_by_route"}
-    if not isinstance(raw, dict) or set(raw) != expected_keys:
-        raise NativeV2ProfileError(
-            "Registry native_v2_profile must contain exactly repository/project_number/"
-            "project_fields/branch_prefix_by_route")
+    raw = policies.get("native_v2_control_plane")
+    if not isinstance(raw, dict):
+        raise NativeV2ProfileError("Registry native_v2_control_plane profile missing")
 
-    repository = _nonempty(raw.get("repository"), "native_v2_profile.repository")
+    repository = _nonempty(raw.get("repository"), "native_v2_control_plane.repository")
     if repository.count("/") != 1 or any(not part for part in repository.split("/")):
-        raise NativeV2ProfileError("native_v2_profile.repository must be owner/name")
-    owner = repository.split("/", 1)[0]
+        raise NativeV2ProfileError("native_v2_control_plane.repository must be owner/name")
+    owner = _nonempty(raw.get("project_owner"), "native_v2_control_plane.project_owner")
+    if repository.split("/", 1)[0] != owner:
+        raise NativeV2ProfileError("native_v2 repository owner and project_owner drift")
 
     project_number = raw.get("project_number")
     if isinstance(project_number, bool) or not isinstance(project_number, int) or project_number <= 0:
-        raise NativeV2ProfileError("native_v2_profile.project_number must be positive integer")
+        raise NativeV2ProfileError("native_v2 project_number must be positive integer")
 
-    fields = raw.get("project_fields")
+    fields = raw.get("project_field_titles")
     field_keys = {"work_type", "product_stage", "product_version"}
     if not isinstance(fields, dict) or set(fields) != field_keys:
         raise NativeV2ProfileError(
-            "native_v2_profile.project_fields must contain exactly work_type/product_stage/product_version")
-    project_fields = {key: _nonempty(fields[key], f"project_fields.{key}") for key in sorted(field_keys)}
+            "project_field_titles must contain exactly work_type/product_stage/product_version")
+    project_fields = {key: _nonempty(fields[key], f"project_field_titles.{key}") for key in sorted(field_keys)}
+
+    default_branch = _nonempty(raw.get("default_branch"), "native_v2 default_branch")
+    fresh_branch_template = _nonempty(raw.get("fresh_branch_template"), "fresh_branch_template")
 
     git_policy = policies.get("git_policy")
     if not isinstance(git_policy, dict):
         raise NativeV2ProfileError("Registry git_policy missing")
-    default_branch = _nonempty(git_policy.get("default_base"), "git_policy.default_base")
+    git_default = _nonempty(git_policy.get("default_base"), "git_policy.default_base")
+    if default_branch != git_default:
+        raise NativeV2ProfileError("Native-v2 default_branch drifts from git_policy.default_base")
     branch_pattern = _nonempty(git_policy.get("branch_pattern"), "git_policy.branch_pattern")
     try:
         branch_re = re.compile(branch_pattern)
@@ -131,14 +139,17 @@ def load_profile(root: Path | None = None) -> NativeV2Profile:
     mapping = raw.get("branch_prefix_by_route")
     if not isinstance(mapping, dict) or set(mapping) != route_ids:
         raise NativeV2ProfileError(
-            "native_v2_profile.branch_prefix_by_route keys must exactly equal Registry task route ids")
+            "branch_prefix_by_route keys must exactly equal Registry task route ids")
     branch_by_route: dict[str, str] = {}
     for route_id in sorted(route_ids):
         prefix = _nonempty(mapping.get(route_id), f"branch_prefix_by_route.{route_id}")
         if prefix not in allowed_prefixes:
             raise NativeV2ProfileError(
                 f"branch prefix {prefix!r} for {route_id!r} is not allowed by git_policy.branch_types")
-        sample = f"{prefix}/1-task"
+        try:
+            sample = fresh_branch_template.format(prefix=prefix, issue=123)
+        except (KeyError, ValueError) as exc:
+            raise NativeV2ProfileError(f"invalid fresh_branch_template: {exc}") from exc
         if branch_re.fullmatch(sample) is None:
             raise NativeV2ProfileError(
                 f"branch mapping for {route_id!r} violates git_policy.branch_pattern")
@@ -153,6 +164,7 @@ def load_profile(root: Path | None = None) -> NativeV2Profile:
         branch_prefix_by_route=branch_by_route,
         validation_profile_by_route=validation_by_route,
         branch_pattern=branch_pattern,
+        fresh_branch_template=fresh_branch_template,
     )
 
 
