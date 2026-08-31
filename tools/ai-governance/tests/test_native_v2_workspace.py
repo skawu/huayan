@@ -69,11 +69,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_unregistered_local_ahead_branch_is_not_recovery_authority(self):
         remote = "a" * 40
         local = "b" * 40
-        exists_calls = iter([False, True])
         sha_calls = iter([remote, local])
-
-        def path_exists(_path):
-            return next(exists_calls)
 
         def run(cmd, cwd=None, check=True):
             if cmd[:4] == ["git", "show-ref", "--verify", "--quiet"]:
@@ -86,7 +82,7 @@ class WorkspaceTests(unittest.TestCase):
 
         with mock.patch.object(ws, "_fetch"), \
              mock.patch.object(ws, "_worktrees", return_value=[]), \
-             mock.patch.object(Path, "exists", side_effect=path_exists), \
+             mock.patch.object(Path, "exists", side_effect=[False, True]), \
              mock.patch.object(ws, "_clean", return_value=True), \
              mock.patch.object(ws, "_sha", side_effect=lambda *_args, **_kwargs: next(sha_calls)), \
              mock.patch.object(ws, "_run", side_effect=run) as runner:
