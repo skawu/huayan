@@ -225,6 +225,18 @@ class WorkControlV2Tests(unittest.TestCase):
         self.assertEqual((wc.WAIT, wc.W_OWNER_ACTION, wc.B_TASK_HEALTH),
                          (value.kind, value.wait_kind, value.code))
 
+    def test_waiting_review_result_dominates_second_health_timeout(self):
+        first = claim(claimed_at=NOW - timedelta(hours=100))
+        recovery = claim(claimed_at=NOW - timedelta(hours=49), claim_id="recovery")
+        prs = [{"number": 3000, "branch": BRANCH, "base": "main", "head_sha": "b" * 40}]
+        value = wc.resolve(resolver_input(
+            claims=[first, recovery],
+            open_prs=prs,
+            results=[result()],
+            canonical_branch_exists=True,
+        ))
+        self.assertEqual((wc.WAIT, wc.W_REVIEW), (value.kind, value.wait_kind))
+
     def test_same_dispatch_start_sha_drift_blocks(self):
         first = claim(claimed_at=NOW - timedelta(hours=49))
         recovery = claim(claimed_at=NOW - timedelta(minutes=10),
