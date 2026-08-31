@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+from agent_governance.native_v2_profile import PROFILE
+
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -99,7 +101,7 @@ def remote_branch_exists(control_root: str | Path, branch: str) -> bool:
 
 
 def _fetch(control_root: str | Path, branch: str, branch_exists: bool) -> None:
-    _run(["git", "fetch", "origin", "main"], cwd=control_root)
+    _run(["git", "fetch", "origin", PROFILE.default_branch], cwd=control_root)
     if branch_exists:
         _run(["git", "fetch", "origin", f"refs/heads/{branch}:refs/remotes/origin/{branch}"],
              cwd=control_root)
