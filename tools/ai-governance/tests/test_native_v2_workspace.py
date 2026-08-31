@@ -66,32 +66,60 @@ class WorkspaceTests(unittest.TestCase):
         self.assertTrue(any(call.args[0][:3] == ["git", "merge", "--ff-only"]
                             for call in runner.call_args_list))
 
-    def test_unregistered_local_ahead_branch_is_not_recovery_authority(self):
+    def test_unregistered_local_ahead_branch_blocks_before_worktree_creation(self):
         remote = "a" * 40
         local = "b" * 40
-        sha_calls = iter([remote, local])
+
+        def sha(_path, ref="HEAD"):
+            return remote if str(ref).startswith("origin/") else local
 
         def run(cmd, cwd=None, check=True):
             if cmd[:4] == ["git", "show-ref", "--verify", "--quiet"]:
                 return mock.Mock(returncode=0, stdout="", stderr="")
             if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:
-                if cmd[3] == local:
+                if cmd[3] == local:  # local -> remote: false when local is ahead
                     return mock.Mock(returncode=1, stdout="", stderr="")
-                return mock.Mock(returncode=0, stdout="", stderr="")
+                if cmd[3] == remote:  # remote -> local: true
+                    return mock.Mock(returncode=0, stdout="", stderr="")
             return mock.Mock(returncode=0, stdout="", stderr="")
 
         with mock.patch.object(ws, "_fetch"), \
              mock.patch.object(ws, "_worktrees", return_value=[]), \
-             mock.patch.object(Path, "exists", side_effect=[False, True]), \
-             mock.patch.object(ws, "_clean", return_value=True), \
-             mock.patch.object(ws, "_sha", side_effect=lambda *_args, **_kwargs: next(sha_calls)), \
+             mock.patch.object(Path, "exists", return_value=False), \
+             mock.patch.object(ws, "_sha", side_effect=sha), \
              mock.patch.object(ws, "_run", side_effect=run) as runner:
             with self.assertRaisesRegex(ws.WorkspaceError, "unpublished commits"):
                 ws.materialize(
                     "/repo", issue=2552, branch="chore/task-2552",
                     start_sha=remote, mode="resume", branch_exists=True)
-        self.assertTrue(any(call.args[0][:3] == ["git", "worktree", "add"]
-                            for call in runner.call_args_list))
+        self.assertFalse(any(call.args[0][:3] == ["git", "worktree", "add"]
+                             for call in runner.call_args_list))
+
+    def test_unregistered_local_diverged_branch_blocks_before_worktree_creation(self):
+        remote = "a" * 40
+        local = "b" * 40
+
+        def sha(_path, ref="HEAD"):
+            return remote if str(ref).startswith("origin/") else local
+
+        def run(cmd, cwd=None, check=True):
+            if cmd[:4] == ["git", "show-ref", "--verify", "--quiet"]:
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:
+                return mock.Mock(returncode=1, stdout="", stderr="")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with mock.patch.object(ws, "_fetch"), \
+             mock.patch.object(ws, "_worktrees", return_value=[]), \
+             mock.patch.object(Path, "exists", return_value=False), \
+             mock.patch.object(ws, "_sha", side_effect=sha), \
+             mock.patch.object(ws, "_run", side_effect=run) as runner:
+            with self.assertRaisesRegex(ws.WorkspaceError, "diverged"):
+                ws.materialize(
+                    "/repo", issue=2552, branch="chore/task-2552",
+                    start_sha=remote, mode="resume", branch_exists=True)
+        self.assertFalse(any(call.args[0][:3] == ["git", "worktree", "add"]
+                             for call in runner.call_args_list))
 
     def test_fresh_new_workspace_requires_claim_start_head(self):
         calls = []
