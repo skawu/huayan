@@ -2,8 +2,8 @@
 """Materialize/reuse an isolated task worktree after Native-v2 EXECUTE.
 
 Local worktrees are disposable execution state, never control-plane authority.
-This module is called only after post-Claim resolver EXECUTE. It creates no PR,
-Claim, Result or Issue mutation.
+Restart/resume may reproduce only GitHub-published branch state; unpublished
+local commits never authorize or seed recovered execution.
 """
 from __future__ import annotations
 
@@ -31,13 +31,8 @@ class WorkspaceContext:
     reused: bool
 
     def as_dict(self) -> dict[str, object]:
-        return {
-            "path": self.path,
-            "branch": self.branch,
-            "head_sha": self.head_sha,
-            "reused": self.reused,
-            "authority": False,
-        }
+        return {"path": self.path, "branch": self.branch, "head_sha": self.head_sha,
+                "reused": self.reused, "authority": False}
 
 
 def _run(cmd: Sequence[str], *, cwd: str | Path | None = None,
@@ -111,19 +106,12 @@ def _fetch(control_root: str | Path, branch: str, branch_exists: bool) -> None:
 
 
 def _sync_registered_to_remote(path: str, branch: str) -> WorkspaceContext:
-    """Reuse only state that can be reproduced from the remote branch.
-
-    A clean local branch may be fast-forwarded when it is behind remote. Local
-    unique commits are deliberately BLOCKED: restart/resume must not recover
-    authority or implementation state from unpublished local history.
-    """
     if not Path(path).exists() or not _clean(path):
         raise WorkspaceError(f"registered worktree for {branch} is missing or dirty: {path}")
     remote = _sha(path, f"origin/{branch}")
     head = _sha(path)
     if head == remote:
         return WorkspaceContext(path, branch, head, True)
-
     local_is_ancestor = _run(
         ["git", "merge-base", "--is-ancestor", head, remote], cwd=path, check=False)
     if local_is_ancestor.returncode == 0:
@@ -132,13 +120,40 @@ def _sync_registered_to_remote(path: str, branch: str) -> WorkspaceContext:
         if synced != remote:
             raise WorkspaceError("fast-forward did not reach exact remote branch head")
         return WorkspaceContext(path, branch, synced, True)
-
     remote_is_ancestor = _run(
         ["git", "merge-base", "--is-ancestor", remote, head], cwd=path, check=False)
     if remote_is_ancestor.returncode == 0:
         raise WorkspaceError(
             f"local canonical branch has unpublished commits; GitHub-only resume required: {branch}")
     raise WorkspaceError(f"local/remote canonical branch diverged: {branch}")
+
+
+def _sync_unchecked_local_ref(control_root: str | Path, branch: str) -> None:
+    """Before attaching an unregistered local branch, make it reproducible from origin.
+
+    Behind-only local refs may be advanced to the published remote ref because no
+    worktree currently owns them. Ahead/diverged refs BLOCK before any new
+    worktree path is created, so a failed resume leaves no misleading workspace.
+    """
+    local = _sha(control_root, branch)
+    remote = _sha(control_root, f"origin/{branch}")
+    if local == remote:
+        return
+    local_is_ancestor = _run(
+        ["git", "merge-base", "--is-ancestor", local, remote],
+        cwd=control_root, check=False)
+    if local_is_ancestor.returncode == 0:
+        _run(["git", "branch", "-f", branch, f"origin/{branch}"], cwd=control_root)
+        if _sha(control_root, branch) != remote:
+            raise WorkspaceError("local branch ref did not sync to exact remote head")
+        return
+    remote_is_ancestor = _run(
+        ["git", "merge-base", "--is-ancestor", remote, local],
+        cwd=control_root, check=False)
+    if remote_is_ancestor.returncode == 0:
+        raise WorkspaceError(
+            f"unregistered local branch has unpublished commits; GitHub-only resume required: {branch}")
+    raise WorkspaceError(f"unregistered local/remote branch diverged: {branch}")
 
 
 def materialize(control_root: str | Path, *, issue: int, branch: str,
@@ -169,12 +184,11 @@ def materialize(control_root: str | Path, *, issue: int, branch: str,
                         cwd=control_root, check=False).returncode == 0
     if branch_exists:
         if local_branch:
+            _sync_unchecked_local_ref(control_root, branch)
             _run(["git", "worktree", "add", str(target), branch], cwd=control_root)
         else:
             _run(["git", "worktree", "add", "-b", branch, str(target), f"origin/{branch}"],
                  cwd=control_root)
-        # Even a newly attached local branch must be reconciled to the exact
-        # remote fact before it can become the execution workspace.
         return _sync_registered_to_remote(str(target), branch)
 
     if mode != "fresh":
@@ -202,9 +216,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = p.parse_args(argv)
     try:
         exists = remote_branch_exists(args.control_root, args.branch)
-        ctx = materialize(
-            args.control_root, issue=args.issue, branch=args.branch,
-            start_sha=args.start_sha.lower(), mode=args.mode, branch_exists=exists)
+        ctx = materialize(args.control_root, issue=args.issue, branch=args.branch,
+                          start_sha=args.start_sha.lower(), mode=args.mode,
+                          branch_exists=exists)
     except WorkspaceError as exc:
         print(json.dumps({"ok": False, "code": "WORKSPACE-V2-BLOCK", "reason": str(exc)},
                          ensure_ascii=False, indent=2))
