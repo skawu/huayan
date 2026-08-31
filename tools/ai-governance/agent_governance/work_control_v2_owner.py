@@ -101,7 +101,10 @@ def prepare_ready(body: str, expected: ExpectedAuthority, *,
                   dependencies: dict[str, Any], owner_gate: str = "approved",
                   ready_epoch: str | None = None,
                   dispatch_id: str | None = None) -> PreparedMutation:
-    assert_expected_authority(body, expected, allow_absent=True)
+    existing = assert_expected_authority(body, expected, allow_absent=True)
+    if existing is not None:
+        raise OwnerTransitionError(
+            "first Ready publication requires absent Work Control; use correction/reclaim instead")
     if owner_gate.strip().lower() not in {"approved", "not-required"}:
         raise OwnerTransitionError("Owner Gate is not executable")
     control = wc.WorkControlV2(
