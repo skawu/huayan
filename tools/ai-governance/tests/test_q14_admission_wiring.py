@@ -90,6 +90,10 @@ class Q14AdmissionWiringTest(unittest.TestCase):
         self.assertEqual(len(resolved["excluded"]), 1)
         self.assertIn("not an executable Atomic Task",
                       resolved["excluded"][0]["reason"])
+        # the downstream claim loop iterates resolved["candidates"] -- the
+        # gated-out candidate must be gone from it (regression: a gated-out
+        # Epic was claimed because only the local list was filtered).
+        self.assertEqual([c["issue"] for c in resolved["candidates"]], [13])
 
     def test_wrong_execution_role_excluded(self):
         issues = [_issue(14, execution_role="HR-04")]

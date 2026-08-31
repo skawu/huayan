@@ -441,7 +441,10 @@ def select_next_package(issues, registry, dependency_facts, executor_profile=Non
                     "reason": f"developer-closable gate: {reason}",
                     "diagnosis": "Q14 admission gate (fail-closed)",
                 })
-        result = dict(result, excluded=result.get("excluded", []) + gated_out)
+        # the downstream claim loop iterates result["candidates"] -- the gated
+        # set MUST replace it, otherwise a gated-out candidate is claimed.
+        result = dict(result, excluded=result.get("excluded", []) + gated_out,
+                      candidates=kept)
         cands = kept
     if not cands:
         return None, result
