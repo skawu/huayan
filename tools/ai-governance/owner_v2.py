@@ -2,8 +2,8 @@
 """Read-only Native-v2 Owner control-loop scanner.
 
 Owner actions derive only from Work Control v2, append-only Claim/Result v2 and
-live GitHub PR/main facts. Diagnostic progress fields are projections only: they
-never authorize execution and never reset Task Health.
+live GitHub PR/default-branch facts. Diagnostic progress fields are projections
+only: they never authorize execution and never reset Task Health.
 """
 from __future__ import annotations
 
@@ -103,7 +103,8 @@ def _current_claims(control: wc.WorkControlV2,
                 or claim.get("package_id") != control.package_id
                 or claim.get("round") != control.round):
             raise OwnerScanError("current Claim v2 identity does not match Work Control")
-        if _parse_time(claim.get("claimed_at")) is None or _parse_time(claim.get("lease_until")) is None:
+        if (_parse_time(claim.get("claimed_at")) is None
+                or _parse_time(claim.get("lease_until")) is None):
             raise OwnerScanError("current Claim v2 timestamps unreadable")
     return current
 
@@ -113,7 +114,8 @@ def _latest_claim(control: wc.WorkControlV2,
     current = _current_claims(control, claims)
     if not current:
         return None
-    return max(current, key=lambda c: (_parse_time(c["claimed_at"]), str(c.get("claim_id") or "")))
+    return max(current, key=lambda c: (_parse_time(c["claimed_at"]),
+                                      str(c.get("claim_id") or "")))
 
 
 def _result_progress_at(result: dict[str, Any] | None) -> str | None:
@@ -157,11 +159,14 @@ def _item(control: wc.WorkControlV2, *, action: str, reason: str,
         reason=reason,
         current_phase=phase,
         last_progress_at=_progress_at(result, latest_claim, merged_completion),
-        claimed_at=(str(latest_claim["claimed_at"]) if latest_claim is not None else None),
-        lease_until=(str(latest_claim["lease_until"]) if latest_claim is not None else None),
+        claimed_at=(str(latest_claim["claimed_at"])
+                    if latest_claim is not None else None),
+        lease_until=(str(latest_claim["lease_until"])
+                     if latest_claim is not None else None),
         active_pr=active_pr,
         head_sha=head_sha,
-        result_id=(str(result.get("result_id")) if result and result.get("result_id") else None),
+        result_id=(str(result.get("result_id"))
+                   if result and result.get("result_id") else None),
         timeout_count=timeout_count,
         code=code,
     )
@@ -209,16 +214,19 @@ def _merged_completion_fact(control: wc.WorkControlV2,
     head_sha = str(head.get("sha") or "").lower()
     merge_sha = str(payload.get("merge_commit_sha") or "").lower()
     if (not _SHA_RE.fullmatch(head_sha) or not _SHA_RE.fullmatch(merge_sha)
-            or str(base.get("ref") or "") != "main"):
-        raise OwnerScanError("merged PR identity/head/base/merge SHA unreadable")
+            or str(base.get("ref") or "") != nv.DEFAULT_BRANCH):
+        raise OwnerScanError(
+            "merged PR identity/head/base/merge SHA unreadable or base differs "
+            f"from configured default branch {nv.DEFAULT_BRANCH!r}")
     if head_sha != str(result.get("head_sha") or "").lower():
         raise OwnerScanError("merged PR head differs from reviewed Result v2 head")
-    main = nv.fetch_remote_main_sha()
-    readable, proven = nv.ancestry_status(merge_sha, main)
+    tip = nv.fetch_remote_main_sha()
+    readable, proven = nv.ancestry_status(merge_sha, tip)
     if not readable:
-        raise OwnerScanError("merge->main ancestry unreadable")
+        raise OwnerScanError("merge->configured-default-branch ancestry unreadable")
     if not proven:
-        raise OwnerScanError("merged PR commit is not proven ancestor of main")
+        raise OwnerScanError(
+            "merged PR commit is not proven ancestor of configured default branch")
     return {
         "number": pr_num,
         "head_sha": head_sha,
@@ -240,8 +248,9 @@ def _exact_waiting_review(control: wc.WorkControlV2,
     if len(related_prs) != 1 or len(matches) != 1:
         raise OwnerScanError("waiting-review open delivery PR missing/ambiguous")
     pr = matches[0]
-    if pr.get("base") != "main":
-        raise OwnerScanError("waiting-review PR base mismatch")
+    if pr.get("base") != nv.DEFAULT_BRANCH:
+        raise OwnerScanError(
+            f"waiting-review PR base mismatch; expected {nv.DEFAULT_BRANCH!r}")
     if str(pr.get("head_sha") or "").lower() != head_sha.lower():
         raise OwnerScanError("waiting-review Result head is stale vs live PR")
     return pr_num, head_sha.lower()
@@ -285,7 +294,8 @@ def classify(control: wc.WorkControlV2, *, claims: list[dict[str, Any]],
     if merged_completion is not None:
         return _item(
             control, action=OWNER_COMPLETE, phase="complete",
-            reason="reviewed PR merged and merge SHA proven on main; complete same Work Control",
+            reason=("reviewed PR merged and merge SHA proven on configured default "
+                    "branch; complete same Work Control"),
             result=current_result, latest_claim=latest_claim,
             merged_completion=merged_completion,
             active_pr=merged_completion["number"],
