@@ -1,4 +1,4 @@
-"""Focused tests for the Native-v2 remote-main production bootstrap."""
+"""Focused tests for the Native-v2 remote-default-branch production bootstrap."""
 from __future__ import annotations
 
 import json
@@ -62,14 +62,14 @@ class NativeBootstrapTests(unittest.TestCase):
             "selected": {
                 "issue": 2552,
                 "mode": "fresh",
-                "canonical_branch": "chore/task-2552",
+                "canonical_branch": "chore/2552-task",
                 "claim": {"start_sha": "a" * 40},
             },
         }
         workspace = {
             "ok": True,
             "code": "WORKSPACE-V2-READY",
-            "workspace": {"path": "/tmp/huayan-task-2552", "branch": "chore/task-2552",
+            "workspace": {"path": "/tmp/huayan-task-2552", "branch": "chore/2552-task",
                           "head_sha": "a" * 40, "reused": False, "authority": False},
         }
         procs = [
@@ -97,14 +97,50 @@ class NativeBootstrapTests(unittest.TestCase):
         self.assertNotIn('str(control_root / "tools/ai-governance/self_discovery_core.py")', source)
         self.assertIn("native_v2.py", source)
         self.assertIn("native_v2_workspace.py", source)
+        self.assertIn("remote_default_branch", source)
 
-    def test_remote_main_movement_fails_closed(self):
+    def test_remote_default_branch_is_resolved_from_origin_head(self):
+        proc = mock.Mock(
+            returncode=0,
+            stdout="ref: refs/heads/main\tHEAD\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tHEAD\n",
+            stderr="",
+        )
+        with mock.patch.object(brm, "_run", return_value=proc):
+            self.assertEqual("main", brm.remote_default_branch(Path("/repo")))
+
+    def test_remote_default_branch_ambiguity_fails_closed(self):
+        proc = mock.Mock(
+            returncode=0,
+            stdout="ref: refs/heads/main\tHEAD\nref: refs/heads/release\tHEAD\n",
+            stderr="",
+        )
+        with mock.patch.object(brm, "_run", return_value=proc):
+            with self.assertRaises(brm.BootstrapError):
+                brm.remote_default_branch(Path("/repo"))
+
+    def test_remote_default_branch_movement_fails_closed(self):
         root = Path("/repo")
         completed = mock.Mock(returncode=0, stdout="", stderr="")
         with mock.patch.object(brm, "_run", return_value=completed), \
-             mock.patch.object(brm, "remote_main_sha", side_effect=["b" * 40]):
+             mock.patch.object(brm, "remote_default_branch", side_effect=["main", "main"]), \
+             mock.patch.object(brm, "remote_main_sha", return_value="b" * 40):
             with self.assertRaises(brm.BootstrapError):
-                brm.fetch_remote_main(root, "a" * 40)
+                brm.fetch_remote_main(root, "main", "a" * 40)
+
+    def test_remote_profile_default_branch_must_match_origin_head(self):
+        data = {
+            "governance_policies": {
+                "native_v2_control_plane": {"default_branch": "main"},
+                "git_policy": {"default_base": "main"},
+            }
+        }
+        fake = mock.mock_open(read_data=json.dumps(data))
+        with mock.patch.object(Path, "read_text", fake):
+            brm.verify_remote_profile_default_branch(Path("/tmp/control"), "main")
+        fake_bad = mock.mock_open(read_data=json.dumps(data))
+        with mock.patch.object(Path, "read_text", fake_bad):
+            with self.assertRaises(brm.BootstrapError):
+                brm.verify_remote_profile_default_branch(Path("/tmp/control"), "release")
 
 
 if __name__ == "__main__":
