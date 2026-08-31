@@ -68,9 +68,9 @@ def facts(ctl, *, claims=None, prs=None, branch=False, branch_name=None,
 
 class NativeV2ProductionPathTests(unittest.TestCase):
     def test_fresh_branch_policy(self):
-        self.assertEqual("chore/task-12", nv.canonical_branch(12, "governance.agent-assets"))
-        self.assertEqual("docs/task-13", nv.canonical_branch(13, "docs.formal"))
-        self.assertEqual("feature/task-14", nv.canonical_branch(14, "code.cpp"))
+        self.assertEqual("chore/12-task", nv.canonical_branch(12, "governance.agent-assets"))
+        self.assertEqual("docs/13-task", nv.canonical_branch(13, "docs.formal"))
+        self.assertEqual("feat/14-task", nv.canonical_branch(14, "code.cpp"))
         with self.assertRaises(nv.NativeV2Error):
             nv.canonical_branch(15, "unknown.route")
 
@@ -98,6 +98,7 @@ class NativeV2ProductionPathTests(unittest.TestCase):
         publish.assert_called_once_with(ctl.issue, ctl, "agent-A", MAIN)
         self.assertEqual(ctl.issue, out["selected"]["issue"])
         self.assertEqual(MAIN, out["selected"]["claim"]["start_sha"])
+        self.assertEqual("governance", out["selected"]["validation_profile"])
 
     def test_first_fresh_claim_remote_main_move_blocks_before_second_resolver(self):
         ctl = control()
