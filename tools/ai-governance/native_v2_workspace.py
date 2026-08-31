@@ -110,22 +110,35 @@ def _fetch(control_root: str | Path, branch: str, branch_exists: bool) -> None:
              cwd=control_root)
 
 
-def _reuse_registered(path: str, branch: str, branch_exists: bool) -> WorkspaceContext:
+def _sync_registered_to_remote(path: str, branch: str) -> WorkspaceContext:
+    """Reuse only state that can be reproduced from the remote branch.
+
+    A clean local branch may be fast-forwarded when it is behind remote. Local
+    unique commits are deliberately BLOCKED: restart/resume must not recover
+    authority or implementation state from unpublished local history.
+    """
     if not Path(path).exists() or not _clean(path):
         raise WorkspaceError(f"registered worktree for {branch} is missing or dirty: {path}")
-    if branch_exists:
-        remote = _sha(path, f"origin/{branch}")
-        head = _sha(path)
-        local_contains_remote = _run(
-            ["git", "merge-base", "--is-ancestor", remote, head], cwd=path, check=False)
-        if local_contains_remote.returncode != 0:
-            remote_contains_local = _run(
-                ["git", "merge-base", "--is-ancestor", head, remote], cwd=path, check=False)
-            if remote_contains_local.returncode == 0:
-                _run(["git", "merge", "--ff-only", f"origin/{branch}"], cwd=path)
-            else:
-                raise WorkspaceError(f"local/remote canonical branch diverged: {branch}")
-    return WorkspaceContext(path, branch, _sha(path), True)
+    remote = _sha(path, f"origin/{branch}")
+    head = _sha(path)
+    if head == remote:
+        return WorkspaceContext(path, branch, head, True)
+
+    local_is_ancestor = _run(
+        ["git", "merge-base", "--is-ancestor", head, remote], cwd=path, check=False)
+    if local_is_ancestor.returncode == 0:
+        _run(["git", "merge", "--ff-only", f"origin/{branch}"], cwd=path)
+        synced = _sha(path)
+        if synced != remote:
+            raise WorkspaceError("fast-forward did not reach exact remote branch head")
+        return WorkspaceContext(path, branch, synced, True)
+
+    remote_is_ancestor = _run(
+        ["git", "merge-base", "--is-ancestor", remote, head], cwd=path, check=False)
+    if remote_is_ancestor.returncode == 0:
+        raise WorkspaceError(
+            f"local canonical branch has unpublished commits; GitHub-only resume required: {branch}")
+    raise WorkspaceError(f"local/remote canonical branch diverged: {branch}")
 
 
 def materialize(control_root: str | Path, *, issue: int, branch: str,
@@ -137,7 +150,16 @@ def materialize(control_root: str | Path, *, issue: int, branch: str,
 
     for path, registered_ref in _worktrees(control_root):
         if registered_ref == ref:
-            return _reuse_registered(path, branch, branch_exists)
+            if not branch_exists:
+                if mode != "fresh":
+                    raise WorkspaceError(f"{mode} execution requires existing remote canonical branch")
+                if not Path(path).exists() or not _clean(path):
+                    raise WorkspaceError(f"fresh registered worktree is missing or dirty: {path}")
+                head = _sha(path)
+                if head != start_sha.lower():
+                    raise WorkspaceError("fresh local-only worktree head does not match Claim start SHA")
+                return WorkspaceContext(path, branch, head, True)
+            return _sync_registered_to_remote(path, branch)
 
     target = Path(tempfile.gettempdir()) / f"huayan-task-{issue}"
     if target.exists():
@@ -151,19 +173,21 @@ def materialize(control_root: str | Path, *, issue: int, branch: str,
         else:
             _run(["git", "worktree", "add", "-b", branch, str(target), f"origin/{branch}"],
                  cwd=control_root)
-    else:
-        if mode != "fresh":
-            raise WorkspaceError(f"{mode} execution requires existing canonical branch")
-        if local_branch:
-            raise WorkspaceError(
-                f"canonical local branch exists without remote/worktree evidence: {branch}")
-        _run(["git", "worktree", "add", "-b", branch, str(target), start_sha],
-             cwd=control_root)
+        # Even a newly attached local branch must be reconciled to the exact
+        # remote fact before it can become the execution workspace.
+        return _sync_registered_to_remote(str(target), branch)
 
+    if mode != "fresh":
+        raise WorkspaceError(f"{mode} execution requires existing remote canonical branch")
+    if local_branch:
+        raise WorkspaceError(
+            f"canonical local branch exists without remote/worktree evidence: {branch}")
+    _run(["git", "worktree", "add", "-b", branch, str(target), start_sha],
+         cwd=control_root)
     if not _clean(target):
         raise WorkspaceError("new task worktree is not clean")
     head = _sha(target)
-    if not branch_exists and head != start_sha.lower():
+    if head != start_sha.lower():
         raise WorkspaceError("fresh task worktree head does not match Claim start SHA")
     return WorkspaceContext(str(target), branch, head, False)
 
