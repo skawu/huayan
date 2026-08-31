@@ -1,21 +1,44 @@
 #!/usr/bin/env python3
 """Static hard-cutover proof for ordinary Huayan production entry.
 
-This checker is intentionally narrow: it verifies the ordinary executable call
-surface routes through Native-v2 and that the launcher has no legacy execution
-fallback. Legacy v1 implementation may remain for migration/history tests, but
-must not be reachable from the ordinary production launcher.
+The proof covers both executable call paths and Registry discoverability. Legacy
+v1 implementation may remain for migration/history tests, but it must not be
+reachable from ordinary execution and the final Native-v2 production profile
+must be mechanically discoverable from current main alone.
 """
 from __future__ import annotations
 
 import ast
-import sys
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ENTRY = ROOT / "tools/ai-governance/self_discovery.py"
 BOOTSTRAP = ROOT / "tools/ai-governance/bootstrap_remote_main.py"
 NATIVE = ROOT / "tools/ai-governance/native_v2.py"
+REGISTRY = ROOT / ".agents/registry.json"
+CHECK_COMMAND = "python tools/ai-governance/check_native_v2_cutover.py"
+
+EXPECTED_PROFILE = {
+    "schema_version": 2,
+    "ordinary_execution": "native-v2",
+    "generic_entry": "tools/ai-governance/self_discovery.py",
+    "explicit_entry": "tools/ai-governance/self_discovery.py",
+    "remote_main_launcher": "tools/ai-governance/bootstrap_remote_main.py",
+    "developer_entry": "tools/ai-governance/native_v2.py",
+    "workspace_entry": "tools/ai-governance/native_v2_workspace.py",
+    "result_publisher": "tools/ai-governance/native_v2_result.py",
+    "owner_mutation": "tools/ai-governance/native_v2_owner.py",
+    "owner_scanner": "tools/ai-governance/owner_v2.py",
+    "migration_entry": "tools/ai-governance/native_v2_migrate.py",
+    "repository": "skawu/huayan",
+    "project_number": 2,
+    "default_branch": "main",
+    "work_control_marker": "<!-- huayan-work-control:v2 -->",
+    "claim_marker": "<!-- huayan-claim:v2 -->",
+    "result_marker": "<!-- huayan-result:v2 -->",
+    "legacy_ordinary_fallback": False,
+}
 
 
 class CutoverError(RuntimeError):
@@ -42,11 +65,54 @@ def _calls(path: Path) -> set[str]:
     return calls
 
 
+def _registry() -> dict:
+    try:
+        data = json.loads(_text(REGISTRY))
+    except json.JSONDecodeError as exc:
+        raise CutoverError(f"Registry JSON invalid: {exc}") from exc
+    if not isinstance(data, dict):
+        raise CutoverError("Registry root must be an object")
+    return data
+
+
+def _check_registry(findings: list[str]) -> None:
+    data = _registry()
+    policy = (data.get("governance_policies") or {}).get("native_v2_control_plane")
+    if policy != EXPECTED_PROFILE:
+        findings.append("Registry native_v2_control_plane profile missing or drifted")
+        return
+
+    machine_facts = (data.get("authority") or {}).get("machine_facts")
+    if not isinstance(machine_facts, list) or "tools/ai-governance/" not in machine_facts:
+        findings.append("Registry authority.machine_facts does not include tools/ai-governance/")
+
+    profiles = data.get("validation_profiles")
+    governance = None
+    if isinstance(profiles, list):
+        governance = next(
+            (item for item in profiles
+             if isinstance(item, dict) and item.get("id") == "governance"), None)
+    checks = governance.get("required_checks") if isinstance(governance, dict) else None
+    if not isinstance(checks, list) or CHECK_COMMAND not in checks:
+        findings.append("governance validation profile does not require Native-v2 cutover proof")
+
+    for key in (
+        "generic_entry", "explicit_entry", "remote_main_launcher", "developer_entry",
+        "workspace_entry", "result_publisher", "owner_mutation", "owner_scanner",
+        "migration_entry",
+    ):
+        path = ROOT / str(policy[key])
+        if not path.is_file():
+            findings.append(f"Registry Native-v2 profile points to missing file: {policy[key]}")
+
+
 def check() -> list[str]:
     entry = _text(ENTRY)
     bootstrap = _text(BOOTSTRAP)
     native = _text(NATIVE)
     findings: list[str] = []
+
+    _check_registry(findings)
 
     if "bootstrap_remote_main" not in entry or "bootstrap_main" not in entry:
         findings.append("ordinary entry is not hard-routed to bootstrap_remote_main")
@@ -65,8 +131,6 @@ def check() -> list[str]:
         "claim:v1",
     )
     for token in forbidden_bootstrap:
-        # Descriptive docstring mentions of legacy authority are allowed only when
-        # explicitly negative; executable command/path references are forbidden.
         if token.endswith(".py") and token in bootstrap:
             findings.append(f"legacy executable path reachable from bootstrap: {token}")
 
@@ -79,7 +143,6 @@ def check() -> list[str]:
     if "fetch_remote_main_sha" not in native:
         findings.append("Native-v2 live remote-main fact missing")
 
-    # AST parse is itself part of the proof: syntax errors fail before this point.
     _calls(ENTRY)
     _calls(BOOTSTRAP)
     _calls(NATIVE)
@@ -97,7 +160,7 @@ def main() -> int:
         for item in findings:
             print(f"- {item}")
         return 1
-    print("NATIVE-V2-CUTOVER0: ordinary executable entry is Native-v2-only")
+    print("NATIVE-V2-CUTOVER0: ordinary executable entry and Registry profile are Native-v2-only")
     return 0
 
 
