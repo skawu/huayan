@@ -1,0 +1,626 @@
+#!/usr/bin/env python3
+"""Fail-closed Native-v2 production adapter.
+
+The adapter supplies live GitHub/Project/Git facts to the IO-free Work Control
+core. It never reads ``huayan-execution:v1`` or ``machine-state/v1`` as ordinary
+execution Authority and never mutates a task Issue body from the Developer path.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Sequence
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+from agent_governance import ready_admission as ra  # noqa: E402
+from agent_governance import work_control_v2 as wc  # noqa: E402
+
+FULL_REPO = "skawu/huayan"
+OWNER = "skawu"
+PROJECT_NUMBER = 2
+CLAIM_MARKER = "<!-- huayan-claim:v2 -->"
+RESULT_MARKER = "<!-- huayan-result:v2 -->"
+_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+_ROUTE_PREFIX = {
+    "governance.agent-assets": "chore",
+    "code.cpp": "feature",
+    "ui.qml": "feature",
+    "build.cmake": "build",
+    "docs.formal": "docs",
+    "architecture.design": "docs",
+    "review.pr": "chore",
+    "release.delivery": "chore",
+}
+
+
+class NativeV2Error(Exception):
+    """Shared-snapshot or mutation anomaly; ordinary execution fails closed."""
+
+
+@dataclass(frozen=True)
+class CandidateFacts:
+    admission: wc.StructuralAdmissionResult
+    dependency_facts_readable: bool
+    dependencies_met: bool | None
+    claim_facts_readable: bool
+    claims: list[dict[str, Any]]
+    result_facts_readable: bool
+    results: list[dict[str, Any]]
+    pr_facts_readable: bool
+    open_prs: list[dict[str, Any]]
+    branch_facts_readable: bool
+    branch_exists: bool | None
+    ancestry_facts_readable: bool
+    ancestry_proven: bool | None
+
+
+@dataclass(frozen=True)
+class NativeSelection:
+    issue: int
+    package_id: str
+    work_goal_id: str
+    dispatch_id: str
+    route: str
+    executor_profile: str
+    decision: str
+    mode: str
+    canonical_branch: str
+    claim: dict[str, Any]
+    control_revision: int
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "schema": "huayan.native-selection/v2",
+            "issue": self.issue,
+            "package_id": self.package_id,
+            "work_goal_id": self.work_goal_id,
+            "dispatch_id": self.dispatch_id,
+            "route": self.route,
+            "executor_profile": self.executor_profile,
+            "decision": self.decision,
+            "mode": self.mode,
+            "canonical_branch": self.canonical_branch,
+            "claim": dict(self.claim),
+            "control_revision": self.control_revision,
+        }
+
+
+def _gh(cmd: Sequence[str]) -> tuple[int, str, str]:
+    proc = subprocess.run(list(cmd), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def _run(cmd: Sequence[str], context: str) -> str:
+    rc, out, err = _gh(cmd)
+    if rc != 0:
+        raise NativeV2Error(f"{context}: {(err or out or 'gh failed').strip()}")
+    return out
+
+
+def _json(cmd: Sequence[str], context: str) -> Any:
+    raw = _run(cmd, context)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise NativeV2Error(f"{context}: invalid JSON: {exc}") from exc
+
+
+def _paged(endpoint: str, context: str, per_page: int = 100) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        sep = "&" if "?" in endpoint else "?"
+        payload = _json(
+            ["gh", "api", f"repos/{FULL_REPO}/{endpoint}{sep}per_page={per_page}&page={page}"],
+            f"{context} page={page}")
+        if not isinstance(payload, list):
+            raise NativeV2Error(f"{context} page={page}: payload is not list")
+        out.extend(item for item in payload if isinstance(item, dict))
+        if len(payload) < per_page:
+            return out
+        page += 1
+        if page > 1000:
+            raise NativeV2Error(f"{context}: pagination runaway")
+
+
+def fetch_open_issues() -> list[dict[str, Any]]:
+    return [item for item in _paged("issues?state=open", "open Issue snapshot")
+            if "pull_request" not in item]
+
+
+def fetch_open_prs() -> list[dict[str, Any]]:
+    raw = _paged("pulls?state=open", "open PR snapshot")
+    out: list[dict[str, Any]] = []
+    for pr in raw:
+        head = pr.get("head") or {}
+        base = pr.get("base") or {}
+        if not isinstance(pr.get("number"), int) or not head.get("ref") or not head.get("sha"):
+            raise NativeV2Error("open PR snapshot contains incomplete PR identity")
+        head_sha = str(head["sha"]).lower()
+        if not _SHA_RE.fullmatch(head_sha):
+            raise NativeV2Error("open PR snapshot contains invalid head SHA")
+        out.append({
+            "number": int(pr["number"]),
+            "branch": str(head["ref"]),
+            "head_sha": head_sha,
+            "base": str(base.get("ref") or ""),
+            "body": str(pr.get("body") or ""),
+        })
+    return out
+
+
+def fetch_branches() -> dict[str, str]:
+    raw = _paged("branches", "branch snapshot")
+    out: dict[str, str] = {}
+    for item in raw:
+        name = item.get("name")
+        sha = str((item.get("commit") or {}).get("sha") or "").lower()
+        if not isinstance(name, str) or not name or not _SHA_RE.fullmatch(sha):
+            raise NativeV2Error("branch snapshot contains incomplete branch identity")
+        if name in out and out[name] != sha:
+            raise NativeV2Error(f"branch snapshot duplicate conflict: {name}")
+        out[name] = sha
+    return out
+
+
+def fetch_remote_main_sha() -> str:
+    payload = _json(["gh", "api", f"repos/{FULL_REPO}/commits/main"], "remote main")
+    sha = str(payload.get("sha") if isinstance(payload, dict) else "").lower()
+    if not _SHA_RE.fullmatch(sha):
+        raise NativeV2Error("remote main SHA unreadable")
+    return sha
+
+
+def fetch_comments(issue: int) -> list[dict[str, Any]]:
+    return _paged(f"issues/{issue}/comments", f"Issue #{issue} comments")
+
+
+def _line(body: str, key: str) -> str | None:
+    for raw in body.splitlines():
+        text = raw.strip().lstrip("-").strip()
+        if text.startswith(key):
+            value = text[len(key):].strip().strip("`")
+            return value or None
+    return None
+
+
+def parse_static_contract(body: str) -> dict[str, Any] | None:
+    work_type = _line(body, "Work Type:")
+    stage = _line(body, "Product Stage:")
+    version = _line(body, "Product Version:")
+    owner_gate = _line(body, "Owner Gate:")
+    parent = None
+    for raw in body.splitlines():
+        if raw.strip().startswith("Parent WBS:"):
+            found = re.findall(r"#?(\d+)", raw)
+            parent = int(found[0]) if found else None
+            break
+    if not all((work_type, stage, version, owner_gate, parent)):
+        return None
+    return {
+        "work_type": work_type,
+        "product_stage": stage,
+        "product_version": version,
+        "owner_gate": owner_gate,
+        "parent_wbs_number": parent,
+    }
+
+
+def structural_admission(issue: int, body: str) -> wc.StructuralAdmissionResult:
+    expected = parse_static_contract(body)
+    if expected is None:
+        return wc.StructuralAdmissionResult(False, wc.GATE_ST_UNREADABLE,
+                                            "static Owner contract missing/ambiguous")
+    try:
+        facts = ra.collect_project_admission(
+            issue, PROJECT_NUMBER, parent_issue=int(expected["parent_wbs_number"]),
+            repo=FULL_REPO, gh_cmd=_gh, owner=OWNER, owner_kind="user")
+    except ra.ReadyAdmissionError as exc:
+        return wc.StructuralAdmissionResult(False, wc.GATE_ST_UNREADABLE, str(exc))
+    return wc.structural_admission(expected, facts)
+
+
+def canonical_branch(issue: int, route: str) -> str:
+    prefix = _ROUTE_PREFIX.get(route)
+    if prefix is None:
+        raise NativeV2Error(f"route has no canonical branch prefix mapping: {route!r}")
+    return f"{prefix}/task-{issue}"
+
+
+def _associated_prs(issue: int, branch: str,
+                    all_open_prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    relation = re.compile(
+        rf"(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s*#\s*{issue}\b")
+    suffix = re.compile(rf"(?:^|[-_/]){issue}(?:$|[-_/])")
+    return [p for p in all_open_prs
+            if p["branch"] == branch
+            or relation.search(p.get("body") or "")
+            or suffix.search(p["branch"])]
+
+
+def _extract_blocks(comments: list[dict[str, Any]], marker: str,
+                    object_name: str) -> tuple[bool, list[dict[str, Any]]]:
+    out: list[dict[str, Any]] = []
+    for comment in comments:
+        body = str(comment.get("body") or "")
+        if marker not in body:
+            continue
+        if body.count(marker) != 1:
+            return False, []
+        tail = body.split(marker, 1)[1]
+        match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", tail, re.DOTALL)
+        if not match:
+            return False, []
+        try:
+            wrapper = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            return False, []
+        value = wrapper.get(object_name)
+        if not isinstance(value, dict):
+            return False, []
+        normalized = dict(value)
+        normalized["comment_id"] = comment.get("id")
+        out.append(normalized)
+    return True, out
+
+
+def dependency_status(control: wc.WorkControlV2) -> tuple[bool, bool | None]:
+    deps = control.dependencies or {}
+    issues = deps.get("issues") or []
+    prs = deps.get("prs") or []
+    if not isinstance(issues, list) or not isinstance(prs, list):
+        return False, None
+    satisfied = True
+    try:
+        for number in issues:
+            payload = _json(["gh", "api", f"repos/{FULL_REPO}/issues/{int(number)}"],
+                            f"dependency Issue #{number}")
+            if not isinstance(payload, dict) or "pull_request" in payload:
+                return False, None
+            satisfied = satisfied and payload.get("state") == "closed"
+        for number in prs:
+            payload = _json(["gh", "api", f"repos/{FULL_REPO}/pulls/{int(number)}"],
+                            f"dependency PR #{number}")
+            if not isinstance(payload, dict):
+                return False, None
+            satisfied = satisfied and bool(payload.get("merged_at"))
+    except (NativeV2Error, TypeError, ValueError):
+        return False, None
+    return True, bool(satisfied)
+
+
+def ancestry_status(base_sha: str, head_sha: str) -> tuple[bool, bool | None]:
+    try:
+        payload = _json(["gh", "api", f"repos/{FULL_REPO}/compare/{base_sha}...{head_sha}"],
+                        "Git ancestry compare")
+    except NativeV2Error:
+        return False, None
+    status = payload.get("status") if isinstance(payload, dict) else None
+    if status not in {"ahead", "identical", "behind", "diverged"}:
+        return False, None
+    return True, status in {"ahead", "identical"}
+
+
+def collect_candidate_facts(issue: dict[str, Any], control: wc.WorkControlV2,
+                            *, all_open_prs: list[dict[str, Any]], branches: dict[str, str],
+                            ancestry_base_sha: str) -> CandidateFacts:
+    number = int(issue["number"])
+    body = str(issue.get("body") or "")
+    branch = canonical_branch(number, control.route)
+    admission = structural_admission(number, body)
+    dep_readable, deps_met = dependency_status(control)
+    try:
+        comments = fetch_comments(number)
+        claim_readable, claims = _extract_blocks(comments, CLAIM_MARKER, "huayan_claim")
+        result_readable, results = _extract_blocks(comments, RESULT_MARKER, "huayan_result")
+    except NativeV2Error:
+        claim_readable, result_readable, claims, results = False, False, [], []
+    related = _associated_prs(number, branch, all_open_prs)
+    branch_exists = branch in branches
+    ancestry_readable, ancestry = True, True
+    if branch_exists:
+        ancestry_readable, ancestry = ancestry_status(ancestry_base_sha, branches[branch])
+    return CandidateFacts(
+        admission=admission,
+        dependency_facts_readable=dep_readable,
+        dependencies_met=deps_met,
+        claim_facts_readable=claim_readable,
+        claims=claims,
+        result_facts_readable=result_readable,
+        results=results,
+        pr_facts_readable=True,
+        open_prs=related,
+        branch_facts_readable=True,
+        branch_exists=branch_exists,
+        ancestry_facts_readable=ancestry_readable,
+        ancestry_proven=ancestry,
+    )
+
+
+def resolver_input(issue: dict[str, Any], control: wc.WorkControlV2,
+                   facts: CandidateFacts, *, agent_id: str, profile: str | None) -> wc.ResolverInput:
+    return wc.ResolverInput(
+        control=control,
+        control_code=wc.WC2_OK,
+        control_diagnosis="",
+        admission=facts.admission,
+        dependency_facts_readable=facts.dependency_facts_readable,
+        dependencies_met=facts.dependencies_met,
+        claim_facts_readable=facts.claim_facts_readable,
+        claims=facts.claims,
+        result_facts_readable=facts.result_facts_readable,
+        results=facts.results,
+        pr_facts_readable=facts.pr_facts_readable,
+        open_prs=facts.open_prs,
+        branch_facts_readable=facts.branch_facts_readable,
+        canonical_branch_exists=facts.branch_exists,
+        ancestry_facts_readable=facts.ancestry_facts_readable,
+        ancestry_proven=facts.ancestry_proven,
+        canonical_branch=canonical_branch(int(issue["number"]), control.route),
+        agent_id=agent_id,
+        profile=profile,
+    )
+
+
+def build_native_queue(issues: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    candidates: list[dict[str, Any]] = []
+    excluded: list[dict[str, Any]] = []
+    for issue in issues:
+        number = issue.get("number")
+        body = str(issue.get("body") or "")
+        control, code, diag = wc.parse_work_control(body)
+        if control is None:
+            if wc.V2_MARKER in body:
+                excluded.append({"issue": number, "code": code, "reason": diag})
+            continue
+        if control.issue != number:
+            excluded.append({"issue": number, "code": wc.WC2_MALFORMED,
+                             "reason": "Work Control issue identity mismatch"})
+            continue
+        if control.state != wc.STATE_READY:
+            continue
+        candidates.append({
+            "issue": int(number), "priority": control.priority,
+            "queue_order": control.queue_order, "control": control,
+        })
+    return wc.native_queue(candidates), excluded
+
+
+def _comment(issue: int, body: str, context: str) -> dict[str, Any]:
+    payload = _json(["gh", "api", f"repos/{FULL_REPO}/issues/{issue}/comments",
+                     "-X", "POST", "-f", f"body={body}"], context)
+    if not isinstance(payload, dict) or not payload.get("id"):
+        raise NativeV2Error(f"{context}: comment write/readback missing id")
+    return payload
+
+
+def publish_claim(issue: int, control: wc.WorkControlV2, agent_id: str,
+                  start_sha: str, lease_hours: int = 2) -> dict[str, Any]:
+    if not _SHA_RE.fullmatch(start_sha):
+        raise NativeV2Error("Claim start_sha must be exact 40-hex SHA")
+    now = datetime.now(timezone.utc)
+    claim = {
+        "schema_version": 2,
+        "claim_id": str(uuid.uuid4()),
+        "issue": issue,
+        "package_id": control.package_id,
+        "dispatch_id": control.dispatch_id,
+        "agent_id": agent_id,
+        "claimed_at": now.isoformat(),
+        "lease_until": (now + timedelta(hours=2)).isoformat(),
+        "round": control.round,
+        "start_sha": start_sha,
+    }
+    body = CLAIM_MARKER + "\n```json\n" + json.dumps(
+        {"huayan_claim": claim}, ensure_ascii=False, indent=2) + "\n```"
+    _comment(issue, body, f"Issue #{issue} Claim v2")
+    return claim
+
+
+def publish_result(issue: int, control: wc.WorkControlV2, status: str, *,
+                   active_pr: int, head_sha: str, evidence: str = "") -> dict[str, Any]:
+    if not _SHA_RE.fullmatch(head_sha):
+        raise NativeV2Error("Result head_sha must be exact 40-hex SHA")
+    comments = fetch_comments(issue)
+    readable, existing = _extract_blocks(comments, RESULT_MARKER, "huayan_result")
+    if not readable:
+        raise NativeV2Error("existing Result v2 snapshot malformed")
+    current, conflict = wc.current_result(existing, control.dispatch_id)
+    if conflict:
+        raise NativeV2Error(conflict)
+    semantic = {
+        "status": status, "active_pr": active_pr,
+        "head_sha": head_sha, "round": control.round,
+    }
+    if current is not None:
+        if (current.get("issue") == issue
+                and current.get("work_goal_id") == control.work_goal_id
+                and current.get("package_id") == control.package_id
+                and all(current.get(k) == v for k, v in semantic.items())):
+            return dict(current)
+        raise NativeV2Error("conflicting Result v2 already exists for current dispatch")
+    result = {
+        "schema_version": 2,
+        "result_id": str(uuid.uuid4()),
+        "issue": issue,
+        "work_goal_id": control.work_goal_id,
+        "package_id": control.package_id,
+        "dispatch_id": control.dispatch_id,
+        **semantic,
+        "evidence": evidence,
+    }
+    body = RESULT_MARKER + "\n```json\n" + json.dumps(
+        {"huayan_result": result}, ensure_ascii=False, indent=2) + "\n```"
+    _comment(issue, body, f"Issue #{issue} Result v2")
+    readback = fetch_comments(issue)
+    ok, values = _extract_blocks(readback, RESULT_MARKER, "huayan_result")
+    if not ok or not any(v.get("result_id") == result["result_id"] for v in values):
+        raise NativeV2Error("Result v2 exact readback failed")
+    return result
+
+
+def _expected_claim_start(control: wc.WorkControlV2, remote_main_sha: str) -> str:
+    if control.mode == wc.MODE_CORRECTION:
+        reviewed = str((control.correction or {}).get("reviewed_head") or "").lower()
+        if not _SHA_RE.fullmatch(reviewed):
+            raise NativeV2Error("correction Work Control lacks exact reviewed_head")
+        return reviewed
+    return remote_main_sha
+
+
+def _find_open_issue(issue_number: int, snapshot: list[dict[str, Any]]) -> dict[str, Any]:
+    for issue in snapshot:
+        if issue.get("number") == issue_number:
+            return issue
+    raise NativeV2Error(f"Issue #{issue_number} disappeared from OPEN snapshot")
+
+
+def select_execution(agent_id: str, profile: str | None = None,
+                     issue_filter: int | None = None, no_claim: bool = False) -> dict[str, Any]:
+    """Native Queue -> pre-resolve -> Claim -> full reread -> same resolver."""
+    issues = fetch_open_issues()
+    queue, excluded = build_native_queue(issues)
+    shared_prs = fetch_open_prs()
+    branches = fetch_branches()
+    remote_main = fetch_remote_main_sha()
+    decisions: list[dict[str, Any]] = []
+
+    for candidate in queue:
+        number = candidate["issue"]
+        if issue_filter is not None and number != issue_filter:
+            continue
+        control: wc.WorkControlV2 = candidate["control"]
+        try:
+            issue = _find_open_issue(number, issues)
+            facts = collect_candidate_facts(issue, control, all_open_prs=shared_prs,
+                                            branches=branches, ancestry_base_sha=remote_main)
+            pre = wc.resolve(resolver_input(issue, control, facts,
+                                            agent_id=agent_id, profile=profile))
+        except NativeV2Error as exc:
+            decisions.append({"issue": number, "pass": "pre-claim", "decision": wc.BLOCK,
+                              "code": wc.B_FACTS_UNREADABLE, "reason": str(exc)})
+            continue
+        decisions.append({"issue": number, "pass": "pre-claim", "decision": pre.kind,
+                          "mode": pre.mode, "code": pre.code, "reason": pre.reason})
+        if pre.kind != wc.EXECUTE:
+            continue
+
+        expected_start = _expected_claim_start(control, remote_main)
+        winner, claim_error = wc.active_claim_winner(facts.claims, control.dispatch_id)
+        if claim_error:
+            decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
+                                 reason=claim_error)
+            continue
+        if winner is not None:
+            if winner.get("agent_id") != agent_id:
+                continue
+            if winner.get("start_sha") != expected_start:
+                decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
+                                     reason="own active Claim start_sha does not match generation")
+                continue
+        if no_claim:
+            return {"ok": True, "dry_run": True, "issue": number,
+                    "decision": pre.kind, "mode": pre.mode,
+                    "dispatch_id": control.dispatch_id, "excluded": excluded,
+                    "decisions": decisions}
+        if winner is None:
+            publish_claim(number, control, agent_id, expected_start)
+
+        try:
+            post_issues = fetch_open_issues()
+            post_prs = fetch_open_prs()
+            post_branches = fetch_branches()
+            post_main = fetch_remote_main_sha()
+            if control.mode != wc.MODE_CORRECTION and post_main != expected_start:
+                decisions.append({
+                    "issue": number, "pass": "post-claim", "decision": wc.BLOCK,
+                    "code": "STALE_BASE_AFTER_CLAIM",
+                    "reason": "remote main moved after Claim",
+                })
+                continue
+            post_issue = _find_open_issue(number, post_issues)
+            post_control, post_code, post_diag = wc.parse_work_control(
+                str(post_issue.get("body") or ""))
+            if post_control is None:
+                decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
+                                  "code": post_code, "reason": post_diag})
+                continue
+            if (post_control.dispatch_id != control.dispatch_id
+                    or post_control.revision != control.revision):
+                decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
+                                  "code": "STALE_GENERATION",
+                                  "reason": "Work Control revision/dispatch changed after Claim"})
+                continue
+            post_facts = collect_candidate_facts(
+                post_issue, post_control, all_open_prs=post_prs,
+                branches=post_branches, ancestry_base_sha=expected_start)
+            post = wc.resolve(resolver_input(post_issue, post_control, post_facts,
+                                             agent_id=agent_id, profile=profile))
+        except NativeV2Error as exc:
+            decisions.append({"issue": number, "pass": "post-claim", "decision": wc.BLOCK,
+                              "code": wc.B_FACTS_UNREADABLE, "reason": str(exc)})
+            continue
+
+        decisions.append({"issue": number, "pass": "post-claim", "decision": post.kind,
+                          "mode": post.mode, "code": post.code, "reason": post.reason})
+        if post.kind != wc.EXECUTE:
+            continue
+        post_winner, post_claim_error = wc.active_claim_winner(
+            post_facts.claims, post_control.dispatch_id)
+        if post_claim_error or post_winner is None:
+            decisions[-1].update(decision=wc.BLOCK, code=wc.B_CLAIM_CONFLICT,
+                                 reason=post_claim_error or "Claim disappeared after write")
+            continue
+        if (post_winner.get("agent_id") != agent_id
+                or post_winner.get("start_sha") != expected_start):
+            continue
+        selected = NativeSelection(
+            issue=number,
+            package_id=post_control.package_id,
+            work_goal_id=post_control.work_goal_id,
+            dispatch_id=post_control.dispatch_id,
+            route=post_control.route,
+            executor_profile=post_control.executor_profile,
+            decision=post.kind,
+            mode=post.mode or wc.MODE_FRESH,
+            canonical_branch=canonical_branch(number, post_control.route),
+            claim=post_winner,
+            control_revision=post_control.revision,
+        )
+        return {"ok": True, "selected": selected.as_dict(),
+                "excluded": excluded, "decisions": decisions}
+
+    return {"ok": True, "clean_exit": True, "excluded": excluded,
+            "decisions": decisions}
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--agent-id", required=True)
+    parser.add_argument("--profile", default=None)
+    parser.add_argument("--issue", type=int, default=None)
+    parser.add_argument("--no-claim", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        result = select_execution(args.agent_id, args.profile, args.issue, args.no_claim)
+    except NativeV2Error as exc:
+        print(json.dumps({"ok": False, "code": "NATIVE-V2-BLOCK", "reason": str(exc)},
+                         ensure_ascii=False, indent=2))
+        return 2
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
