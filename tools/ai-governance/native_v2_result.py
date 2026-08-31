@@ -97,7 +97,8 @@ def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
     if len(matching) != 1 or len(related) != 1:
         raise ResultV2Error("Result requires exactly one live associated delivery PR")
     live_summary = matching[0]
-    if live_summary.get("branch") != delivery_branch or live_summary.get("base") != "main":
+    if (live_summary.get("branch") != delivery_branch
+            or live_summary.get("base") != nv.DEFAULT_BRANCH):
         raise ResultV2Error("Result delivery PR branch/base mismatch")
     if str(live_summary.get("head_sha") or "").lower() != head_sha.lower():
         raise ResultV2Error("Result head_sha does not equal live PR snapshot head")
@@ -108,8 +109,8 @@ def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
     if str(head.get("ref") or "") != delivery_branch:
         raise ResultV2Error(
             f"PR #{active_pr} branch mismatch: expected {delivery_branch!r}, got {head.get('ref')!r}")
-    if str(base.get("ref") or "") != "main":
-        raise ResultV2Error(f"PR #{active_pr} base must be main")
+    if str(base.get("ref") or "") != nv.DEFAULT_BRANCH:
+        raise ResultV2Error(f"PR #{active_pr} base must be {nv.DEFAULT_BRANCH}")
     if str(head.get("sha") or "").lower() != head_sha.lower():
         raise ResultV2Error("Result head_sha does not equal live PR head")
 
