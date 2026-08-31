@@ -17,10 +17,8 @@ import argparse
 import json
 import re
 import subprocess
-import sys
 from typing import Any, Sequence
 
-from agent_governance import work_control_v2 as wc
 from agent_governance import work_control_v2_owner as owner
 import native_v2
 
@@ -93,9 +91,7 @@ def require_merged_on_main(pr: int) -> str:
     merge_sha = str(data.get("merge_commit_sha") or "").lower()
     if not data.get("merged_at") or not _SHA_RE.fullmatch(merge_sha):
         raise OwnerAdapterError(f"PR #{pr} is not merged with exact merge SHA")
-    compare = _json([
-        "gh", "api", f"repos/{FULL_REPO}/compare/{merge_sha}...main"
-    ])
+    compare = _json(["gh", "api", f"repos/{FULL_REPO}/compare/{merge_sha}...main"])
     status = compare.get("status") if isinstance(compare, dict) else None
     if status not in {"ahead", "identical"}:
         raise OwnerAdapterError(
@@ -132,9 +128,9 @@ def _prepare(args: argparse.Namespace, body: str) -> owner.PreparedMutation:
             body, exp, pr=args.pr, reviewed_head=args.reviewed_head,
             instruction_ref=args.instruction_ref)
     if action == "reclaim":
-        return owner.prepare_reclaim(body, exp, reason=args.reason)
+        return owner.prepare_reclaim(body, exp)
     if action == "block":
-        return owner.prepare_task_health_block(body, exp, reason=args.reason)
+        return owner.prepare_health_stop(body, exp)
     if action == "completed":
         require_merged_on_main(args.pr)
         return owner.prepare_completed(body, exp)
@@ -186,7 +182,6 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--action", required=True,
                    choices=["ready", "correction", "reclaim", "block", "completed"])
     p.add_argument("--dry-run", action="store_true")
-    # First Ready publication only.
     p.add_argument("--work-goal-id")
     p.add_argument("--package-id")
     p.add_argument("--priority", default="P1")
@@ -196,11 +191,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--owner-gate", default="approved")
     p.add_argument("--dependency-issue", type=int, action="append", default=[])
     p.add_argument("--dependency-pr", type=int, action="append", default=[])
-    # Correction/completion/health actions.
     p.add_argument("--pr", type=int)
     p.add_argument("--reviewed-head")
     p.add_argument("--instruction-ref")
-    p.add_argument("--reason", default="Owner task-health transition")
     return p
 
 
