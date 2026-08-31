@@ -18,6 +18,7 @@ every view is a projection of the same canonical GitHub work pool.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
@@ -478,6 +479,57 @@ def select_for_agent(queue: Sequence[Mapping[str, Any]],
 ATOMIC_TASK_TYPES: frozenset[str] = frozenset({
     "AtomicTask", "FunctionalRevision",
 })
+
+#: Static authoring fact lines in the issue body (ISSUE_TEMPLATE surface).
+BODY_WORK_TYPE_FIELD = "Work Type"
+BODY_EXECUTION_ROLE_FIELD = "Execution Role"
+BODY_DEVELOPER_CLOSURE_FIELD = "Developer Closure"
+
+
+def static_developer_contract(issue: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Compose the Developer-closability contract from LIVE GitHub facts only.
+
+    Sources (both authoritative, both read fresh by the caller):
+      * the issue body's static authoring lines (ISSUE_TEMPLATE surface):
+        ``Work Type:``, ``Execution Role:``, ``Developer Closure:``;
+      * the execution block JSON (work_goal_id / route / owner_gate /
+        max_rounds) via ``check_execution_contract.parse_execution_block``.
+
+    Returns ``{}`` when any part is unreadable -- the caller then fails closed
+    (Q14: missing/ambiguous static facts BLOCK before Ready, never guess).
+    """
+    contract: dict[str, Any] = {}
+    if not isinstance(issue, Mapping):
+        return contract
+    body = issue.get("body") or ""
+
+    def _body_field(name: str) -> str | None:
+        match = re.search(rf"^{re.escape(name)}:\s*(\S[^\r\n]*)\s*$",
+                          body, re.MULTILINE)
+        return match.group(1).strip() if match else None
+
+    work_type = _body_field(BODY_WORK_TYPE_FIELD)
+    if work_type:
+        contract["work_type"] = work_type
+    execution_role = _body_field(BODY_EXECUTION_ROLE_FIELD)
+    if execution_role:
+        contract["execution_role"] = execution_role
+    developer_closure = _body_field(BODY_DEVELOPER_CLOSURE_FIELD)
+    if developer_closure:
+        contract[DEVELOPER_CLOSURE_FIELD] = developer_closure
+
+    # execution-block facts (exact IDs, never guessed)
+    try:
+        import check_execution_contract as ec  # local import: adapter layer
+
+        block = ec.parse_execution_block(dict(issue))
+    except Exception:  # noqa: BLE001 - unreadable facts fail closed
+        return contract
+    if isinstance(block, dict):
+        for key in ("work_goal_id", "route", "owner_gate", "max_rounds"):
+            if block.get(key) is not None:
+                contract[key] = block[key]
+    return contract
 
 
 def developer_closure_of(contract: Mapping[str, Any]) -> str | None:

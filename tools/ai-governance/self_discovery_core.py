@@ -408,16 +408,41 @@ def remote_actual_main_sha():
 # Self-discovery orchestration
 # --------------------------------------------------------------------------- #
 
-def select_next_package(issues, registry, dependency_facts, executor_profile=None):
+def select_next_package(issues, registry, dependency_facts, executor_profile=None,
+                        request_role=None):
     """Resolve the ready queue and pick the next eligible Package.
 
     Returns the single deterministic next candidate, or None for a clean exit
     (no eligible ready Package).  Uses the #2275 resolver core; never promotes
     defined/backlog to ready.
+
+    Q14: when the request role is the Developer role, every candidate must
+    additionally pass the static Developer-Closable admission gate (atomic
+    type + exactly-one Developer execution role + explicit Developer Closure
+    statement + unambiguous static execution facts).  Missing/ambiguous facts
+    exclude the candidate fail-closed with a per-Issue diagnostic; the queue
+    never guesses.
     """
     result = ec.resolve(issues, registry, executor_profile=executor_profile,
                         dependency_facts=dependency_facts)
     cands = result["candidates"]
+    if request_role == nvr.DEVELOPER_ROLE and cands:
+        by_number = {i.get("number"): i for i in issues if i.get("number")}
+        kept, gated_out = [], []
+        for cand in cands:
+            issue = by_number.get(cand.get("issue"))
+            contract = nvr.static_developer_contract(issue)
+            ok, reason = nvr.developer_closable(contract)
+            if ok:
+                kept.append(cand)
+            else:
+                gated_out.append({
+                    "issue": cand.get("issue"),
+                    "reason": f"developer-closable gate: {reason}",
+                    "diagnosis": "Q14 admission gate (fail-closed)",
+                })
+        result = dict(result, excluded=result.get("excluded", []) + gated_out)
+        cands = kept
     if not cands:
         return None, result
     return cands[0], result
@@ -1650,12 +1675,18 @@ def main(argv=None):
                         help="True when the request carries an explicit Issue/PR pointer")
     parser.add_argument("--registry", default=".agents/registry.json")
     parser.add_argument("--profile", default=None)
+    parser.add_argument("--role", default=None,
+                        help="Caller role context/filter (e.g. HR-DEV-01)")
     parser.add_argument("--no-claim", action="store_true",
                         help="Stop after resolution (dry-run; no claim/worktree)")
     args = parser.parse_args(argv)
 
     mode = detect_mode(args.request, has_issue_pointer=args.issue_pointer)
     print("mode: %s" % mode)
+    # B1: route the invoked role once; role-aware admission + occupancy consume
+    # this single routed value (never re-derived from chat or local state).
+    request_role = route_request_role(args.request, args.role)
+    print("request role: %s" % (request_role or "unrouted"))
     if mode in (MODE_INTAKE_ONLY,):
         print("intake-only: owner new requirement without Issue; record fact and "
               "return Issue pointer; no repo mutation")
@@ -1689,7 +1720,8 @@ def main(argv=None):
     dependency_facts.update(fetch_pr_facts(args.owner, args.repo, dep_prs))
 
     nxt, resolved = select_next_package(issues, registry, dependency_facts,
-                                        executor_profile=args.profile)
+                                        executor_profile=args.profile,
+                                        request_role=request_role)
     if nxt is None:
         print("clean-exit: no eligible ready Package")
         print(json.dumps({"clean_exit": True, "excluded": resolved["excluded"]},
@@ -1698,10 +1730,6 @@ def main(argv=None):
 
     print("selected package: #%d %s (priority=%s queue_order=%s)"
           % (nxt["issue"], nxt["package_id"], nxt["priority"], nxt["queue_order"]))
-
-    if args.no_claim:
-        print("dry-run: winner-gated claim not performed; no worktree/branch")
-        return 0
 
     # --- #2305 C2/F1: Agent-instance identity (launcher/runtime-provided) ---
     # F1: host+repo is diagnostic ONLY; a missing instance identity fails closed
@@ -1716,8 +1744,10 @@ def main(argv=None):
     print("agent instance id: %s" % agent_id)
 
     # --- B4: agent-global one-active-task invariant ------------------------- #
-    # Derived from live GitHub Claim/Result facts ONLY (no local branch/worktree
-    # occupancy).  If this agent already owns a live winning generation without a
+    # Read-only (safe before the --no-claim dry-run return): derived from live
+    # GitHub Claim/Result facts ONLY (no local branch/worktree occupancy), so a
+    # process/workspace restart reconstructs the same answer (Q13/Q15).
+    # If this agent already owns a live winning generation without a
     # waiting-review Result, generic execution MUST resume/continue that task and
     # MUST NOT Claim another -- even when a higher-priority Ready task appears.
     # More than one live winning claim for the same agent is a hard BLOCK.
@@ -1743,6 +1773,10 @@ def main(argv=None):
                           "owned_issue": global_occ.issues[0],
                           "occupancy": global_occ.as_dict()},
                          ensure_ascii=False, indent=2))
+        return 0
+
+    if args.no_claim:
+        print("dry-run: winner-gated claim not performed; no worktree/branch")
         return 0
 
     # --- #2305 C2/F2/F3/B2: multi-candidate Claim Occupancy + uniform mode ---
