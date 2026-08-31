@@ -30,8 +30,7 @@ def _now() -> str:
 
 
 def _canonical_semantics(result: dict[str, Any]) -> tuple[Any, ...]:
-    evidence = result.get("evidence")
-    evidence_canon = json.dumps(evidence, ensure_ascii=False, sort_keys=True)
+    evidence_canon = json.dumps(result.get("evidence"), ensure_ascii=False, sort_keys=True)
     return (
         result.get("issue"), result.get("work_goal_id"), result.get("package_id"),
         result.get("dispatch_id"), result.get("status"), result.get("active_pr"),
@@ -52,6 +51,9 @@ def _fetch_pr(pr: int) -> dict[str, Any]:
     payload = nv._json(["gh", "api", f"repos/{nv.FULL_REPO}/pulls/{pr}"], f"PR #{pr}")
     if not isinstance(payload, dict) or payload.get("number") != pr:
         raise ResultV2Error(f"PR #{pr} identity unreadable")
+    head_repo = (((payload.get("head") or {}).get("repo") or {}).get("full_name"))
+    if head_repo not in (None, nv.FULL_REPO):
+        raise ResultV2Error(f"PR #{pr} head repository is foreign")
     return payload
 
 
@@ -88,13 +90,24 @@ def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
     if control.state != wc.STATE_READY:
         raise ResultV2Error(f"Work Control state is not ready: {control.state}")
 
+    open_prs = nv.fetch_open_prs()
+    delivery_branch = nv.resolve_delivery_branch(issue, control.route, open_prs)
+    related = nv._associated_prs(issue, delivery_branch, open_prs)
+    matching = [p for p in related if p.get("number") == active_pr]
+    if len(matching) != 1 or len(related) != 1:
+        raise ResultV2Error("Result requires exactly one live associated delivery PR")
+    live_summary = matching[0]
+    if live_summary.get("branch") != delivery_branch or live_summary.get("base") != "main":
+        raise ResultV2Error("Result delivery PR branch/base mismatch")
+    if str(live_summary.get("head_sha") or "").lower() != head_sha.lower():
+        raise ResultV2Error("Result head_sha does not equal live PR snapshot head")
+
     pr = _fetch_pr(active_pr)
     head = pr.get("head") or {}
     base = pr.get("base") or {}
-    expected_branch = nv.canonical_branch(issue, control.route)
-    if str(head.get("ref") or "") != expected_branch:
+    if str(head.get("ref") or "") != delivery_branch:
         raise ResultV2Error(
-            f"PR #{active_pr} branch mismatch: expected {expected_branch!r}, got {head.get('ref')!r}")
+            f"PR #{active_pr} branch mismatch: expected {delivery_branch!r}, got {head.get('ref')!r}")
     if str(base.get("ref") or "") != "main":
         raise ResultV2Error(f"PR #{active_pr} base must be main")
     if str(head.get("sha") or "").lower() != head_sha.lower():
@@ -124,8 +137,6 @@ def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
     if conflict:
         raise ResultV2Error(conflict)
     if existing is not None:
-        if not isinstance(existing.get("evidence"), dict) or not existing.get("evidence"):
-            raise ResultV2Error("existing current-dispatch Result v2 lacks required evidence")
         probe = dict(intended)
         probe["result_id"] = existing.get("result_id")
         probe["published_at"] = existing.get("published_at")
