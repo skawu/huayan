@@ -2,8 +2,8 @@
 """Read-only Native-v2 Owner control-loop scanner.
 
 Owner actions derive only from Work Control v2, append-only Claim/Result v2 and
-live GitHub PR/main facts. It is restart-safe across waiting-review and the
-merge->Control-completed boundary and owns no second mutable state.
+live GitHub PR/main facts. Diagnostic progress fields are projections only: they
+never authorize execution and never reset Task Health.
 """
 from __future__ import annotations
 
@@ -46,21 +46,125 @@ class OwnerItem:
     dispatch_id: str
     revision: int
     round: int
+    max_rounds: int
     state: str
     action: str
     reason: str
+    current_phase: str
+    last_progress_at: str | None
+    claimed_at: str | None = None
+    lease_until: str | None = None
     active_pr: int | None = None
     head_sha: str | None = None
+    result_id: str | None = None
     timeout_count: int = 0
+    code: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
-            "issue": self.issue, "work_goal_id": self.work_goal_id,
-            "package_id": self.package_id, "dispatch_id": self.dispatch_id,
-            "revision": self.revision, "round": self.round, "state": self.state,
-            "action": self.action, "reason": self.reason, "active_pr": self.active_pr,
-            "head_sha": self.head_sha, "timeout_count": self.timeout_count,
+            "issue": self.issue,
+            "work_goal_id": self.work_goal_id,
+            "package_id": self.package_id,
+            "dispatch_id": self.dispatch_id,
+            "revision": self.revision,
+            "round": self.round,
+            "current_round": self.round,
+            "max_rounds": self.max_rounds,
+            "state": self.state,
+            "action": self.action,
+            "reason": self.reason,
+            "current_phase": self.current_phase,
+            "last_progress_at": self.last_progress_at,
+            "claimed_at": self.claimed_at,
+            "lease_until": self.lease_until,
+            "active_pr": self.active_pr,
+            "head_sha": self.head_sha,
+            "result_id": self.result_id,
+            "timeout_count": self.timeout_count,
+            "code": self.code,
         }
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _current_claims(control: wc.WorkControlV2,
+                    claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    current = [c for c in claims if c.get("dispatch_id") == control.dispatch_id]
+    for claim in current:
+        if (claim.get("issue") != control.issue
+                or claim.get("package_id") != control.package_id
+                or claim.get("round") != control.round):
+            raise OwnerScanError("current Claim v2 identity does not match Work Control")
+        if _parse_time(claim.get("claimed_at")) is None or _parse_time(claim.get("lease_until")) is None:
+            raise OwnerScanError("current Claim v2 timestamps unreadable")
+    return current
+
+
+def _latest_claim(control: wc.WorkControlV2,
+                  claims: list[dict[str, Any]]) -> dict[str, Any] | None:
+    current = _current_claims(control, claims)
+    if not current:
+        return None
+    return max(current, key=lambda c: (_parse_time(c["claimed_at"]), str(c.get("claim_id") or "")))
+
+
+def _result_progress_at(result: dict[str, Any] | None) -> str | None:
+    if result is None:
+        return None
+    value = result.get("published_at")
+    return value if _parse_time(value) is not None else None
+
+
+def _progress_at(result: dict[str, Any] | None,
+                 latest_claim: dict[str, Any] | None,
+                 merged_completion: dict[str, Any] | None = None) -> str | None:
+    if merged_completion is not None:
+        merged_at = merged_completion.get("merged_at")
+        if _parse_time(merged_at) is not None:
+            return str(merged_at)
+    result_at = _result_progress_at(result)
+    if result_at is not None:
+        return result_at
+    if latest_claim is not None:
+        return str(latest_claim["claimed_at"])
+    return None
+
+
+def _item(control: wc.WorkControlV2, *, action: str, reason: str,
+          phase: str, result: dict[str, Any] | None = None,
+          latest_claim: dict[str, Any] | None = None,
+          merged_completion: dict[str, Any] | None = None,
+          active_pr: int | None = None, head_sha: str | None = None,
+          timeout_count: int = 0, code: str | None = None) -> OwnerItem:
+    return OwnerItem(
+        issue=control.issue,
+        work_goal_id=control.work_goal_id,
+        package_id=control.package_id,
+        dispatch_id=control.dispatch_id,
+        revision=control.revision,
+        round=control.round,
+        max_rounds=control.max_rounds,
+        state=control.state,
+        action=action,
+        reason=reason,
+        current_phase=phase,
+        last_progress_at=_progress_at(result, latest_claim, merged_completion),
+        claimed_at=(str(latest_claim["claimed_at"]) if latest_claim is not None else None),
+        lease_until=(str(latest_claim["lease_until"]) if latest_claim is not None else None),
+        active_pr=active_pr,
+        head_sha=head_sha,
+        result_id=(str(result.get("result_id")) if result and result.get("result_id") else None),
+        timeout_count=timeout_count,
+        code=code,
+    )
 
 
 def _current_result(control: wc.WorkControlV2,
@@ -95,8 +199,11 @@ def _merged_completion_fact(control: wc.WorkControlV2,
         raise OwnerScanError(str(exc)) from exc
     if not isinstance(payload, dict):
         raise OwnerScanError("completion PR facts unreadable")
-    if not payload.get("merged_at"):
+    merged_at = payload.get("merged_at")
+    if not merged_at:
         return None
+    if _parse_time(merged_at) is None:
+        raise OwnerScanError("merged PR timestamp unreadable")
     head = payload.get("head") or {}
     base = payload.get("base") or {}
     head_sha = str(head.get("sha") or "").lower()
@@ -112,15 +219,18 @@ def _merged_completion_fact(control: wc.WorkControlV2,
         raise OwnerScanError("merge->main ancestry unreadable")
     if not proven:
         raise OwnerScanError("merged PR commit is not proven ancestor of main")
-    return {"number": pr_num, "head_sha": head_sha, "merge_sha": merge_sha}
+    return {
+        "number": pr_num,
+        "head_sha": head_sha,
+        "merge_sha": merge_sha,
+        "merged_at": str(merged_at),
+    }
 
 
 def _exact_waiting_review(control: wc.WorkControlV2,
                           result: dict[str, Any] | None,
                           related_prs: list[dict[str, Any]]) -> tuple[int, str] | None:
-    if result is None:
-        return None
-    if result.get("status") != "waiting-review":
+    if result is None or result.get("status") != "waiting-review":
         return None
     pr_num = result.get("active_pr")
     head_sha = result.get("head_sha")
@@ -142,78 +252,94 @@ def classify(control: wc.WorkControlV2, *, claims: list[dict[str, Any]],
              now: datetime | None = None,
              merged_completion: dict[str, Any] | None = None) -> OwnerItem:
     now = now or datetime.now(timezone.utc)
-    if control.state == wc.STATE_COMPLETED:
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_COMPLETED, "Work Control completed")
-    if control.state in {wc.STATE_BLOCKED, wc.STATE_NEEDS_DECISION}:
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_HEALTH_REVIEW,
-                         "Work Control requires explicit Owner task-health/decision action")
-    if control.state in {wc.STATE_CANCELLED, wc.STATE_SUPERSEDED}:
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_COMPLETED,
-                         f"Work Control terminal state={control.state}")
-    if control.state != wc.STATE_READY:
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_INVALID, "unsupported Owner-loop state")
-
     current_result = _current_result(control, results)
-    if merged_completion is not None:
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_COMPLETE,
-                         "reviewed PR merged and merge SHA proven on main; complete same Work Control",
-                         active_pr=merged_completion["number"],
-                         head_sha=merged_completion["head_sha"])
+    latest_claim = _latest_claim(control, claims)
 
-    waiting = _exact_waiting_review(control, current_result, related_prs)
-    if waiting is not None:
-        pr, head = waiting
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_REVIEW,
-                         "current Result v2 exactly matches live delivery PR/head",
-                         active_pr=pr, head_sha=head)
-
-    if current_result is not None:
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_BLOCKED,
-                         f"current Result v2 status={current_result.get('status')} requires Owner action")
+    if control.state == wc.STATE_COMPLETED:
+        return _item(control, action=OWNER_COMPLETED, phase="complete",
+                     reason="Work Control completed", result=current_result,
+                     latest_claim=latest_claim)
+    if control.state in {wc.STATE_BLOCKED, wc.STATE_NEEDS_DECISION}:
+        return _item(
+            control, action=OWNER_HEALTH_REVIEW, phase="review",
+            reason="Work Control requires explicit Owner task-health/decision action",
+            result=current_result, latest_claim=latest_claim, code=control.state,
+        )
+    if control.state in {wc.STATE_CANCELLED, wc.STATE_SUPERSEDED}:
+        return _item(
+            control, action=OWNER_COMPLETED, phase="complete",
+            reason=f"Work Control terminal state={control.state}",
+            result=current_result, latest_claim=latest_claim, code=control.state,
+        )
+    if control.state != wc.STATE_READY:
+        return _item(
+            control, action=OWNER_INVALID, phase="review",
+            reason="unsupported Owner-loop state", result=current_result,
+            latest_claim=latest_claim, code="OWNER-V2-INVALID-STATE",
+        )
 
     health = wc.claim_health_status(claims, control.dispatch_id, now=now)
     if health.conflict:
         raise OwnerScanError(health.conflict)
-    if health.timeout_count >= 2 and health.winner is None:
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_HEALTH_REVIEW,
-                         "second 48h health epoch expired; third automatic recovery forbidden",
-                         timeout_count=health.timeout_count)
-    if health.winner is not None:
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_EXECUTING,
-                         "current dispatch has live winning Claim v2 and no Result v2",
-                         timeout_count=health.timeout_count)
 
-    had_current_claim = any(c.get("dispatch_id") == control.dispatch_id for c in claims)
+    if merged_completion is not None:
+        return _item(
+            control, action=OWNER_COMPLETE, phase="complete",
+            reason="reviewed PR merged and merge SHA proven on main; complete same Work Control",
+            result=current_result, latest_claim=latest_claim,
+            merged_completion=merged_completion,
+            active_pr=merged_completion["number"],
+            head_sha=merged_completion["head_sha"],
+            timeout_count=health.timeout_count,
+        )
+
+    waiting = _exact_waiting_review(control, current_result, related_prs)
+    if waiting is not None:
+        pr, head = waiting
+        return _item(
+            control, action=OWNER_REVIEW, phase="review",
+            reason="current Result v2 exactly matches live delivery PR/head",
+            result=current_result, latest_claim=latest_claim,
+            active_pr=pr, head_sha=head, timeout_count=health.timeout_count,
+        )
+
+    if current_result is not None:
+        return _item(
+            control, action=OWNER_BLOCKED, phase="review",
+            reason=f"current Result v2 status={current_result.get('status')} requires Owner action",
+            result=current_result, latest_claim=latest_claim,
+            timeout_count=health.timeout_count, code="RESULT-OWNER-ACTION",
+        )
+
+    if health.timeout_count >= 2 and health.winner is None:
+        return _item(
+            control, action=OWNER_HEALTH_REVIEW, phase="review",
+            reason="second 48h health epoch expired; third automatic recovery forbidden",
+            latest_claim=latest_claim, timeout_count=health.timeout_count,
+            code=wc.B_TASK_HEALTH,
+        )
+    if health.winner is not None:
+        return _item(
+            control, action=OWNER_EXECUTING, phase="implement",
+            reason="current dispatch has live winning Claim v2 and no Result v2",
+            latest_claim=latest_claim, timeout_count=health.timeout_count,
+        )
+
+    had_current_claim = latest_claim is not None
     if had_current_claim and health.recovery_allowed:
         reason = ("first 48h health expiry; one same-dispatch recovery Claim allowed"
                   if health.timeout_count == 1
                   else "lease expired before 48h health deadline; same-dispatch Claim recovery allowed")
-        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                         control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_RECLAIM, reason,
-                         timeout_count=health.timeout_count)
+        return _item(
+            control, action=OWNER_RECLAIM, phase="implement", reason=reason,
+            latest_claim=latest_claim, timeout_count=health.timeout_count,
+        )
 
-    return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                     control.dispatch_id, control.revision, control.round,
-                     control.state, OWNER_READY, "ready generation has no Claim/Result")
+    return _item(
+        control, action=OWNER_READY, phase="implement",
+        reason="ready generation has no Claim/Result",
+        latest_claim=latest_claim, timeout_count=health.timeout_count,
+    )
 
 
 def scan(*, now: datetime | None = None) -> dict[str, Any]:
@@ -246,7 +372,7 @@ def scan(*, now: datetime | None = None) -> dict[str, Any]:
             items.append(classify(control, claims=claims, results=results,
                                   related_prs=related, now=now,
                                   merged_completion=merged))
-        except (nv.NativeV2Error, OwnerScanError, ValueError) as exc:
+        except (nv.NativeV2Error, OwnerScanError, ValueError, TypeError) as exc:
             excluded.append({"issue": number, "code": "OWNER-V2-BLOCK", "reason": str(exc)})
 
     rank = {OWNER_REVIEW: 0, OWNER_COMPLETE: 1, OWNER_RECLAIM: 2,
