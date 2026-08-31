@@ -7,6 +7,8 @@ Claim, Result or Issue mutation.
 """
 from __future__ import annotations
 
+import argparse
+import json
 import re
 import subprocess
 import tempfile
@@ -83,6 +85,24 @@ def _branch_ref(branch: str) -> str:
     return f"refs/heads/{branch}"
 
 
+def remote_branch_exists(control_root: str | Path, branch: str) -> bool:
+    _branch_ref(branch)
+    proc = _run(["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"],
+                cwd=control_root, check=False)
+    if proc.returncode != 0:
+        raise WorkspaceError("cannot read remote branch inventory")
+    text = proc.stdout.strip()
+    if not text:
+        return False
+    rows = [line for line in text.splitlines() if line.strip()]
+    if len(rows) != 1:
+        raise WorkspaceError("remote branch inventory is ambiguous")
+    sha = rows[0].split()[0].lower() if rows[0].split() else ""
+    if not _SHA_RE.fullmatch(sha):
+        raise WorkspaceError("remote branch inventory returned invalid SHA")
+    return True
+
+
 def _fetch(control_root: str | Path, branch: str, branch_exists: bool) -> None:
     _run(["git", "fetch", "origin", "main"], cwd=control_root)
     if branch_exists:
@@ -96,8 +116,6 @@ def _reuse_registered(path: str, branch: str, branch_exists: bool) -> WorkspaceC
     if branch_exists:
         remote = _sha(path, f"origin/{branch}")
         head = _sha(path)
-        # Local unique clean commits are safe to retain. If remote advanced and
-        # local is strictly behind, fast-forward. Divergence is fail-closed.
         local_contains_remote = _run(
             ["git", "merge-base", "--is-ancestor", remote, head], cwd=path, check=False)
         if local_contains_remote.returncode != 0:
@@ -148,3 +166,29 @@ def materialize(control_root: str | Path, *, issue: int, branch: str,
     if not branch_exists and head != start_sha.lower():
         raise WorkspaceError("fresh task worktree head does not match Claim start SHA")
     return WorkspaceContext(str(target), branch, head, False)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--issue", type=int, required=True)
+    p.add_argument("--branch", required=True)
+    p.add_argument("--start-sha", required=True)
+    p.add_argument("--mode", choices=["fresh", "resume", "correction"], required=True)
+    p.add_argument("--control-root", default=".")
+    args = p.parse_args(argv)
+    try:
+        exists = remote_branch_exists(args.control_root, args.branch)
+        ctx = materialize(
+            args.control_root, issue=args.issue, branch=args.branch,
+            start_sha=args.start_sha.lower(), mode=args.mode, branch_exists=exists)
+    except WorkspaceError as exc:
+        print(json.dumps({"ok": False, "code": "WORKSPACE-V2-BLOCK", "reason": str(exc)},
+                         ensure_ascii=False, indent=2))
+        return 2
+    print(json.dumps({"ok": True, "code": "WORKSPACE-V2-READY", "workspace": ctx.as_dict()},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
