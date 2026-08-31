@@ -1,8 +1,9 @@
 """IO-free Native-v2 Work Control core.
 
-The core contains no Huayan repository, Project, Git or network assumptions.
-Ordinary execution has exactly one mutable Owner Authority: one
-``huayan-work-control:v2`` block. Claim/Result records are append-only evidence.
+The core contains no repository, Project, Git or network assumptions. Ordinary
+execution has exactly one mutable Owner Authority: one ``huayan-work-control:v2``
+block. Claim/Result records are append-only evidence; adapter/profile facts are
+supplied through ResolverInput and never become task Authority.
 """
 from __future__ import annotations
 
@@ -168,6 +169,7 @@ class ResolverInput:
     ancestry_proven: bool | None
     canonical_branch: str
     agent_id: str
+    default_branch: str | None = None
     profile: str | None = None
 
 
@@ -380,13 +382,7 @@ def _claim_records(claims: list[dict[str, Any]], dispatch_id: str) -> tuple[list
 
 def claim_health_status(claims: list[dict[str, Any]], dispatch_id: str,
                         now: datetime | None = None) -> ClaimHealth:
-    """Derive lease occupancy and two 48h health epochs from Claim history.
-
-    Health recovery never creates a new dispatch. Epoch 0 starts at the first
-    Claim for the current dispatch. Claims before its 48h deadline are lease
-    renewals/reclaims in the same epoch. The first Claim at/after that deadline
-    starts epoch 1. A second health expiry fences automatic third recovery.
-    """
+    """Derive lease occupancy and two 48h health epochs from Claim history."""
     now = now or datetime.now(timezone.utc)
     records, conflict = _claim_records(claims, dispatch_id)
     if conflict:
@@ -480,6 +476,9 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
         return ResolverDecision(SKIP, code=S_ROUTE, reason="route missing")
     if inp.profile and control.executor_profile != inp.profile:
         return ResolverDecision(SKIP, code=S_PROFILE, reason="executor profile mismatch")
+    if not isinstance(inp.default_branch, str) or not inp.default_branch.strip():
+        return ResolverDecision(BLOCK, code=B_FACTS_UNREADABLE,
+                                reason="adapter default branch profile missing")
     if not inp.dependency_facts_readable or inp.dependencies_met is None:
         return ResolverDecision(BLOCK, code=B_FACTS_UNREADABLE, reason="dependency facts unreadable")
     if not inp.dependencies_met:
@@ -520,9 +519,9 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
         return ResolverDecision(BLOCK, code=B_DUPLICATE_PR,
                                 reason="duplicate/non-canonical open PR")
     pr = canonical[0] if canonical else None
-    if pr and pr.get("base") != "main":
+    if pr and pr.get("base") != inp.default_branch:
         return ResolverDecision(BLOCK, code=B_WRONG_BASE_PR,
-                                reason="canonical PR base is not main")
+                                reason="canonical PR base differs from adapter default branch")
 
     correction = control.correction or {}
     if control.mode == MODE_CORRECTION:
