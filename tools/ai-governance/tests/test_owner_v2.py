@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -52,6 +54,24 @@ def result(head="b" * 40, **overrides):
 
 def pr(head="b" * 40, branch="chore/legacy-2552"):
     return {"number": 3000, "branch": branch, "base": "main", "head_sha": head}
+
+
+def issue_with_control():
+    body = (
+        "Parent WBS: #1449\nProduct Stage: V0.0\nProduct Version: V0.0.0.0\n"
+        "Work Type: AtomicTask\nOwner Gate: approved\n\n"
+        + wc.render_work_control(control())
+    )
+    return {"number": 2552, "state": "open", "body": body}
+
+
+def result_comment():
+    body = (
+        ov.nv.RESULT_MARKER + "\n```json\n"
+        + json.dumps({"huayan_result": result()})
+        + "\n```"
+    )
+    return {"id": 77, "body": body}
 
 
 class OwnerV2Tests(unittest.TestCase):
@@ -113,6 +133,28 @@ class OwnerV2Tests(unittest.TestCase):
         item = ov.classify(control(state=wc.STATE_NEEDS_DECISION, mode=wc.MODE_RESUME),
                            claims=[], results=[], related_prs=[], now=NOW)
         self.assertEqual(ov.OWNER_HEALTH_REVIEW, item.action)
+
+    def test_restart_after_reviewed_pr_merge_recovers_complete_action(self):
+        merged_pr = {
+            "number": 3000,
+            "merged_at": "2026-08-31T01:00:00Z",
+            "merge_commit_sha": "c" * 40,
+            "head": {"ref": "chore/legacy-2552", "sha": "b" * 40},
+            "base": {"ref": "main"},
+        }
+        with mock.patch.object(ov.nv, "fetch_open_issues", return_value=[issue_with_control()]), \
+             mock.patch.object(ov.nv, "fetch_open_prs", return_value=[]), \
+             mock.patch.object(ov.nv, "fetch_comments", return_value=[result_comment()]), \
+             mock.patch.object(ov.nv, "_json", return_value=merged_pr), \
+             mock.patch.object(ov.nv, "fetch_remote_main_sha", return_value="d" * 40), \
+             mock.patch.object(ov.nv, "ancestry_status", return_value=(True, True)):
+            scanned = ov.scan(now=NOW)
+        self.assertEqual([], scanned["excluded"])
+        self.assertEqual(1, len(scanned["items"]))
+        item = scanned["items"][0]
+        self.assertEqual(ov.OWNER_COMPLETE, item["action"])
+        self.assertEqual(3000, item["active_pr"])
+        self.assertEqual("b" * 40, item["head_sha"])
 
     def test_legacy_only_has_no_owner_v2_item(self):
         parsed, code, _ = wc.parse_work_control("<!-- huayan-execution:v1 -->")
