@@ -35,7 +35,6 @@ class WorkspaceTests(unittest.TestCase):
         def sha(path, ref="HEAD"):
             return remote if ref.startswith("origin/") else local
         def run(cmd, cwd=None, check=True):
-            # local HEAD is not ancestor of remote; remote is ancestor of local.
             if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:
                 if cmd[3] == local:
                     return mock.Mock(returncode=1, stdout="", stderr="")
@@ -65,6 +64,37 @@ class WorkspaceTests(unittest.TestCase):
             ctx = ws._sync_registered_to_remote("/tmp/task", "chore/task-2552")
         self.assertEqual(remote, ctx.head_sha)
         self.assertTrue(any(call.args[0][:3] == ["git", "merge", "--ff-only"]
+                            for call in runner.call_args_list))
+
+    def test_unregistered_local_ahead_branch_is_not_recovery_authority(self):
+        remote = "a" * 40
+        local = "b" * 40
+        exists_calls = iter([False, True])
+        sha_calls = iter([remote, local])
+
+        def path_exists(_path):
+            return next(exists_calls)
+
+        def run(cmd, cwd=None, check=True):
+            if cmd[:4] == ["git", "show-ref", "--verify", "--quiet"]:
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            if cmd[:3] == ["git", "merge-base", "--is-ancestor"]:
+                if cmd[3] == local:
+                    return mock.Mock(returncode=1, stdout="", stderr="")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with mock.patch.object(ws, "_fetch"), \
+             mock.patch.object(ws, "_worktrees", return_value=[]), \
+             mock.patch.object(Path, "exists", side_effect=path_exists), \
+             mock.patch.object(ws, "_clean", return_value=True), \
+             mock.patch.object(ws, "_sha", side_effect=lambda *_args, **_kwargs: next(sha_calls)), \
+             mock.patch.object(ws, "_run", side_effect=run) as runner:
+            with self.assertRaisesRegex(ws.WorkspaceError, "unpublished commits"):
+                ws.materialize(
+                    "/repo", issue=2552, branch="chore/task-2552",
+                    start_sha=remote, mode="resume", branch_exists=True)
+        self.assertTrue(any(call.args[0][:3] == ["git", "worktree", "add"]
                             for call in runner.call_args_list))
 
     def test_fresh_new_workspace_requires_claim_start_head(self):
