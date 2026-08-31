@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Read-only Native-v2 Owner control-loop scanner.
 
-This module is not a scheduler and owns no mutable task state. It derives Owner
-actions from canonical GitHub facts only: Work Control v2, append-only Claim v2,
-immutable Result v2 and live PR facts. No machine-state/v1 or legacy Ready block
-is consulted as ordinary Authority.
+This module owns no mutable task state. Owner actions are derived from the one
+Work Control v2, append-only Claim/Result v2 and live PR facts. Task-health
+recovery is derived from Claim epochs on the SAME dispatch; it never creates a
+second timeout counter or dispatch authority.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import argparse
 import json
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -21,8 +21,6 @@ sys.path.insert(0, str(ROOT))
 
 import native_v2 as nv  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
-
-SLA = timedelta(hours=48)
 
 OWNER_REVIEW = "waiting-review"
 OWNER_RECLAIM = "reclaim"
@@ -70,91 +68,32 @@ class OwnerItem:
         }
 
 
-def _time(value: str) -> datetime:
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-
-
-def _valid_claim(claim: dict[str, Any], control: wc.WorkControlV2) -> bool:
-    required = (
-        "claim_id", "issue", "package_id", "dispatch_id", "agent_id",
-        "claimed_at", "lease_until", "round", "start_sha",
-    )
-    if any(claim.get(k) in (None, "") for k in required):
-        return False
-    if claim.get("issue") != control.issue or claim.get("package_id") != control.package_id:
-        return False
-    try:
-        _time(str(claim["claimed_at"]))
-        _time(str(claim["lease_until"]))
-    except (TypeError, ValueError):
-        return False
-    return True
-
-
-def _valid_result(result: dict[str, Any], control: wc.WorkControlV2) -> bool:
-    required = (
-        "result_id", "issue", "work_goal_id", "package_id", "dispatch_id",
-        "status", "round", "agent_id", "evidence",
-    )
-    if any(result.get(k) in (None, "") for k in required):
-        return False
-    if not isinstance(result.get("evidence"), dict) or not result["evidence"]:
-        return False
-    return (
-        result.get("issue") == control.issue
-        and result.get("work_goal_id") == control.work_goal_id
-        and result.get("package_id") == control.package_id
-    )
-
-
-def timeout_generations(control: wc.WorkControlV2, claims: list[dict[str, Any]],
-                        results: list[dict[str, Any]], *,
-                        now: datetime | None = None) -> list[str]:
-    """Derive monotonic timed-out dispatch generations from immutable history."""
-    now = now or datetime.now(timezone.utc)
-    valid_claims = [c for c in claims if _valid_claim(c, control)]
-    valid_results = [r for r in results if _valid_result(r, control)]
-    result_dispatches = {str(r["dispatch_id"]) for r in valid_results}
-    oldest_claim: dict[str, datetime] = {}
-    for claim in valid_claims:
-        dispatch = str(claim["dispatch_id"])
-        claimed = _time(str(claim["claimed_at"]))
-        if dispatch not in oldest_claim or claimed < oldest_claim[dispatch]:
-            oldest_claim[dispatch] = claimed
-    timed_out = [
-        dispatch for dispatch, claimed in oldest_claim.items()
-        if dispatch not in result_dispatches and now - claimed > SLA
-    ]
-    timed_out.sort(key=lambda d: (oldest_claim[d], d))
-    return timed_out
-
-
 def _exact_waiting_review(control: wc.WorkControlV2,
                           results: list[dict[str, Any]],
                           related_prs: list[dict[str, Any]]) -> tuple[int, str] | None:
     current = [r for r in results if r.get("dispatch_id") == control.dispatch_id]
     if not current:
         return None
-    for result in current:
-        if not _valid_result(result, control):
-            raise OwnerScanError("current-dispatch Result v2 is malformed or lacks evidence")
     canonical, conflict = wc.current_result(current, control.dispatch_id)
     if conflict:
         raise OwnerScanError(conflict)
     if canonical is None or canonical.get("status") != "waiting-review":
         return None
+    if (canonical.get("issue") != control.issue
+            or canonical.get("work_goal_id") != control.work_goal_id
+            or canonical.get("package_id") != control.package_id
+            or canonical.get("round") != control.round):
+        raise OwnerScanError("current Result v2 identity does not match Work Control")
     pr_num = canonical.get("active_pr")
     head_sha = canonical.get("head_sha")
     if not isinstance(pr_num, int) or pr_num <= 0 or not isinstance(head_sha, str):
         raise OwnerScanError("waiting-review Result lacks active_pr/head_sha")
     matches = [p for p in related_prs if p.get("number") == pr_num]
-    if len(matches) != 1:
-        raise OwnerScanError("waiting-review PR missing or ambiguous")
+    if len(related_prs) != 1 or len(matches) != 1:
+        raise OwnerScanError("waiting-review delivery PR missing/ambiguous")
     pr = matches[0]
-    expected_branch = nv.canonical_branch(control.issue, control.route)
-    if pr.get("branch") != expected_branch or pr.get("base") != "main":
-        raise OwnerScanError("waiting-review PR branch/base mismatch")
+    if pr.get("base") != "main":
+        raise OwnerScanError("waiting-review PR base mismatch")
     if str(pr.get("head_sha") or "").lower() != head_sha.lower():
         raise OwnerScanError("waiting-review Result head is stale vs live PR")
     return pr_num, head_sha.lower()
@@ -168,69 +107,73 @@ def classify(control: wc.WorkControlV2, *, claims: list[dict[str, Any]],
         return OwnerItem(control.issue, control.work_goal_id, control.package_id,
                          control.dispatch_id, control.revision, control.round,
                          control.state, OWNER_COMPLETED, "Work Control completed")
-    if control.state == wc.STATE_BLOCKED:
+    if control.state in {wc.STATE_BLOCKED, wc.STATE_NEEDS_DECISION}:
         return OwnerItem(control.issue, control.work_goal_id, control.package_id,
                          control.dispatch_id, control.revision, control.round,
                          control.state, OWNER_HEALTH_REVIEW,
-                         "Work Control blocked; Owner task-health review required")
+                         "Work Control requires explicit Owner task-health/decision action")
+    if control.state in {wc.STATE_CANCELLED, wc.STATE_SUPERSEDED}:
+        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
+                         control.dispatch_id, control.revision, control.round,
+                         control.state, OWNER_COMPLETED,
+                         f"Work Control terminal state={control.state}")
     if control.state != wc.STATE_READY:
         return OwnerItem(control.issue, control.work_goal_id, control.package_id,
                          control.dispatch_id, control.revision, control.round,
                          control.state, OWNER_INVALID, "unsupported Owner-loop state")
 
     waiting = _exact_waiting_review(control, results, related_prs)
-    timed_out = timeout_generations(control, claims, results, now=now)
     if waiting is not None:
         pr, head = waiting
         return OwnerItem(control.issue, control.work_goal_id, control.package_id,
                          control.dispatch_id, control.revision, control.round,
                          control.state, OWNER_REVIEW,
-                         "current Result v2 exactly matches live PR/head",
-                         active_pr=pr, head_sha=head, timeout_count=len(timed_out))
+                         "current Result v2 exactly matches live delivery PR/head",
+                         active_pr=pr, head_sha=head, timeout_count=0)
 
-    current_claims = [c for c in claims
-                      if c.get("dispatch_id") == control.dispatch_id
-                      and _valid_claim(c, control)]
-    current_results = [r for r in results
-                       if r.get("dispatch_id") == control.dispatch_id]
-    if any(not _valid_result(r, control) for r in current_results):
-        raise OwnerScanError("current-dispatch Result v2 malformed")
-
-    # Result exists but is not waiting-review: Owner action is explicit, never
-    # inferred from PR presence alone.
+    current_results = [r for r in results if r.get("dispatch_id") == control.dispatch_id]
     if current_results:
+        # current_result above validated any waiting-review set; other statuses are
+        # intentionally explicit Owner work, never inferred from PR presence.
+        canonical, conflict = wc.current_result(current_results, control.dispatch_id)
+        if conflict:
+            raise OwnerScanError(conflict)
         return OwnerItem(control.issue, control.work_goal_id, control.package_id,
                          control.dispatch_id, control.revision, control.round,
                          control.state, OWNER_BLOCKED,
-                         "current Result v2 requires explicit Owner action",
-                         timeout_count=len(timed_out))
+                         f"current Result v2 status={canonical.get('status') if canonical else None} requires Owner action")
 
-    current_timed_out = control.dispatch_id in timed_out
-    if current_timed_out:
-        if len(timed_out) >= 2:
-            return OwnerItem(control.issue, control.work_goal_id, control.package_id,
-                             control.dispatch_id, control.revision, control.round,
-                             control.state, OWNER_HEALTH_REVIEW,
-                             "second-or-later 48h timeout; automatic retry forbidden",
-                             timeout_count=len(timed_out))
+    health = wc.claim_health_status(claims, control.dispatch_id, now=now)
+    if health.conflict:
+        raise OwnerScanError(health.conflict)
+    if health.timeout_count >= 2 and health.winner is None:
         return OwnerItem(control.issue, control.work_goal_id, control.package_id,
                          control.dispatch_id, control.revision, control.round,
-                         control.state, OWNER_RECLAIM,
-                         "first 48h timeout; same task may be safely reclaimed",
-                         timeout_count=1)
-
-    if current_claims:
+                         control.state, OWNER_HEALTH_REVIEW,
+                         "second 48h health epoch expired; third automatic recovery forbidden",
+                         timeout_count=health.timeout_count)
+    if health.winner is not None:
         return OwnerItem(control.issue, control.work_goal_id, control.package_id,
                          control.dispatch_id, control.revision, control.round,
                          control.state, OWNER_EXECUTING,
-                         "current dispatch has Claim v2 and no Result v2",
-                         timeout_count=len(timed_out))
+                         "current dispatch has live winning Claim v2 and no Result v2",
+                         timeout_count=health.timeout_count)
+
+    had_current_claim = any(c.get("dispatch_id") == control.dispatch_id for c in claims)
+    if had_current_claim and health.recovery_allowed:
+        reason = ("first 48h health expiry; one same-dispatch recovery Claim allowed"
+                  if health.timeout_count == 1
+                  else "lease expired before 48h health deadline; same-dispatch Claim recovery allowed")
+        return OwnerItem(control.issue, control.work_goal_id, control.package_id,
+                         control.dispatch_id, control.revision, control.round,
+                         control.state, OWNER_RECLAIM, reason,
+                         timeout_count=health.timeout_count)
 
     return OwnerItem(control.issue, control.work_goal_id, control.package_id,
                      control.dispatch_id, control.revision, control.round,
                      control.state, OWNER_READY,
-                     "ready generation has no current Claim/Result",
-                     timeout_count=len(timed_out))
+                     "ready generation has no Claim/Result",
+                     timeout_count=health.timeout_count)
 
 
 def scan(*, now: datetime | None = None) -> dict[str, Any]:
@@ -256,7 +199,7 @@ def scan(*, now: datetime | None = None) -> dict[str, Any]:
             result_ok, results = nv._extract_blocks(comments, nv.RESULT_MARKER, "huayan_result")
             if not claim_ok or not result_ok:
                 raise OwnerScanError("Claim/Result comment facts unreadable")
-            branch = nv.canonical_branch(int(number), control.route)
+            branch = nv.resolve_delivery_branch(int(number), control.route, all_prs)
             related = nv._associated_prs(int(number), branch, all_prs)
             items.append(classify(control, claims=claims, results=results,
                                   related_prs=related, now=now))
@@ -274,7 +217,7 @@ def scan(*, now: datetime | None = None) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     try:
         result = scan()
     except (nv.NativeV2Error, OwnerScanError) as exc:
