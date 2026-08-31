@@ -13,6 +13,8 @@ import native_v2 as nv
 import native_v2_result as rv
 from agent_governance import work_control_v2 as wc
 
+EVIDENCE = {"validation": "focused-pass", "diff_check": "rc0"}
+
 
 def control():
     return wc.WorkControlV2(
@@ -34,22 +36,29 @@ def pr_data(sha="a" * 40):
             "base": {"ref": "main"}}
 
 
-def result_record(sha="a" * 40):
+def result_record(sha="a" * 40, evidence=None):
     return {
         "schema_version": 2, "result_id": "r1", "issue": 2552,
         "work_goal_id": "WG-2552", "package_id": "PKG-2552",
         "dispatch_id": "dispatch-1", "status": "waiting-review",
         "active_pr": 3000, "head_sha": sha, "round": 1,
         "agent_id": "agent-A", "published_at": "2026-08-31T00:00:00+00:00",
+        "evidence": EVIDENCE if evidence is None else evidence,
     }
 
 
 class ResultV2Tests(unittest.TestCase):
+    def test_evidence_is_required(self):
+        with self.assertRaises(rv.ResultV2Error):
+            rv.publish_waiting_review(
+                2552, dispatch_id="dispatch-1", agent_id="agent-A",
+                active_pr=3000, head_sha="a" * 40, evidence={})
+
     def test_head_must_be_exact_sha(self):
         with self.assertRaises(rv.ResultV2Error):
             rv.publish_waiting_review(2552, dispatch_id="dispatch-1",
                                       agent_id="agent-A", active_pr=3000,
-                                      head_sha="pending")
+                                      head_sha="pending", evidence=EVIDENCE)
 
     def test_live_pr_branch_and_head_are_bound(self):
         with mock.patch.object(nv, "read_issue", return_value=issue_data()), \
@@ -57,7 +66,7 @@ class ResultV2Tests(unittest.TestCase):
             with self.assertRaises(rv.ResultV2Error):
                 rv.publish_waiting_review(2552, dispatch_id="dispatch-1",
                                           agent_id="agent-A", active_pr=3000,
-                                          head_sha="a" * 40)
+                                          head_sha="a" * 40, evidence=EVIDENCE)
 
     def test_identical_existing_result_is_idempotent(self):
         existing = result_record()
@@ -68,9 +77,20 @@ class ResultV2Tests(unittest.TestCase):
              mock.patch.object(nv, "_json") as writer:
             out = rv.publish_waiting_review(
                 2552, dispatch_id="dispatch-1", agent_id="agent-A",
-                active_pr=3000, head_sha="a" * 40)
+                active_pr=3000, head_sha="a" * 40, evidence=EVIDENCE)
         self.assertTrue(out["idempotent"])
         writer.assert_not_called()
+
+    def test_different_evidence_conflicts(self):
+        existing = result_record(evidence={"validation": "old"})
+        comments = [{"body": rv._render(existing), "id": 9}]
+        with mock.patch.object(nv, "read_issue", return_value=issue_data()), \
+             mock.patch.object(rv, "_fetch_pr", return_value=pr_data()), \
+             mock.patch.object(nv, "fetch_comments", return_value=comments):
+            with self.assertRaises(rv.ResultV2Error):
+                rv.publish_waiting_review(
+                    2552, dispatch_id="dispatch-1", agent_id="agent-A",
+                    active_pr=3000, head_sha="a" * 40, evidence=EVIDENCE)
 
     def test_conflicting_existing_result_blocks(self):
         existing = result_record("b" * 40)
@@ -81,7 +101,7 @@ class ResultV2Tests(unittest.TestCase):
             with self.assertRaises(rv.ResultV2Error):
                 rv.publish_waiting_review(
                     2552, dispatch_id="dispatch-1", agent_id="agent-A",
-                    active_pr=3000, head_sha="a" * 40)
+                    active_pr=3000, head_sha="a" * 40, evidence=EVIDENCE)
 
     def test_write_requires_exact_post_readback(self):
         written = []
@@ -102,7 +122,7 @@ class ResultV2Tests(unittest.TestCase):
              mock.patch.object(nv, "_json", side_effect=write):
             out = rv.publish_waiting_review(
                 2552, dispatch_id="dispatch-1", agent_id="agent-A",
-                active_pr=3000, head_sha="a" * 40)
+                active_pr=3000, head_sha="a" * 40, evidence=EVIDENCE)
         self.assertTrue(out["ok"])
         self.assertFalse(out["idempotent"])
         self.assertEqual(77, out["comment_id"])
