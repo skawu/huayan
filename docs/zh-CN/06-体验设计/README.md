@@ -9,14 +9,14 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: ux-owner
 reviewers: [product-owner, architecture-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-07-30
+approved_on: 2026-08-31
+effective_on: 2026-08-31
+last_reviewed: 2026-08-31
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-06 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-06 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | 2026-07-29 | 2026-07-30 |
+| 体验设计负责人 | 项目负责人 | 2026-08-31 | 2026-08-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -59,6 +59,12 @@ generated_from: null
 - [Designer 信息架构与页面基线](Designer信息架构与页面基线.md)（已生效）
 - [Runtime 交互设计入口](Runtime交互设计入口.md)（已生效）
 
+## 已生效 V1.1 工作流与页面架构事实
+
+- [V1.1 Designer/Runtime 产品工作流与页面架构](V1.1产品工作流与页面架构.md)（已生效，适用基线 V1.1.0.0）：Designer「运行设计」域、Runtime Role-aware Operations Workspace、五个跨 Feature 用户旅程、失败与降级 UX、行业模板差异与原型验收清单。
+
+本文件是 V1.1 体验侧的产品级入口，语义来自 GitHub Issue `#2484`，其上溯 `#2457`–`#2474` 与 `#2475`。产品语义以《V1.1 产品详细设计基线》（HY-PROD-DESIGN-001）为准；本文件只定义工作流与页面架构，不新增产品语义，也不覆盖《Designer 信息架构与页面基线》已冻结的七工作区与 23 页面事实。
+
 ## 事实源边界
 
 《Designer 信息架构与页面基线》承载已批准的七工作区、23 页面和稳定导航事实；合入 main 的 token/控件代码是当前精确机器事实；动态任务、Draft PR、原型和截图只作为范围、评审或验证输入。正式文档不复制具体 token 数值或 ProjectDocument 实例。
@@ -78,6 +84,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-08-31 | 增加 V1.1 Designer/Runtime 产品工作流与页面架构入口（HY-UX-WORKFLOW-001）并说明其与既有页面基线的关系 | 体验设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 登记 Designer 七工作区与 23 页面 canonical 基线 | 体验设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 收敛 P0-UX 四项体验事实源 | 体验设计负责人 | 项目负责人 |
 | 0.1 | 2026-07-28 | 建立体验设计类别入口 | 文档治理负责人 | 项目负责人 |

@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.2"
+document_revision: "1.3"
 product_baseline: all
 owner: product-owner
 reviewers:
@@ -17,9 +17,9 @@ reviewers:
   - architecture-owner
   - ux-owner
 approver: project-owner
-approved_on: 2026-08-28
-effective_on: 2026-08-28
-last_reviewed: 2026-08-28
+approved_on: 2026-08-31
+effective_on: 2026-08-31
+last_reviewed: 2026-08-31
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -40,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-02 | 1.2 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-02 | 1.3 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | 2026-08-28 | 2026-08-28 |
+| 产品负责人 | 项目负责人 | 2026-08-31 | 2026-08-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -78,6 +78,13 @@ generated_from: null
 
 行业覆盖的**行业门类/行业细类**是市场分类，不是场景层级；场景抽象层级仍以《场景架构总览》的"平台参考/行业模式/项目实例"为准，二者不可混用。
 
+## 已生效 V1.1 产品详细设计与资产事实
+
+- [V1.1 产品详细设计基线](V1.1产品详细设计基线.md)：V1.1 五个功能需求下 18 个 Feature 的已冻结产品语义、DDG-00~06、事实所有权模型、G-D1/G-D2/G-D3、生命周期与关系总表、实施交接边界。
+- [V1.1 行业资产与可复制交付基线](V1.1行业资产与可复制交付基线.md)：V1.1 六类通用 Kit、通用 UI 资产、三套商业行业模板、聚焦验证资产、Adapter/Plugin 契约基线与 Promotion/兼容性规则。
+
+上述两份文档是 V1.1（V1.1.0.0）版本级产品事实入口，语义来自 GitHub Issue `#2456`、`#2457`–`#2483`（设计侧）与 `#2437`、`#2486`（资产侧）。它们不修改 V1.1 五个功能需求及 V1.1→V1.3/14 的功能需求边界，也不引入任何实现 WBS 或 Atomic Task。
+
 ## 约束与限制
 
 - Huayan 必须定义为模型驱动工业应用平台，不得降格为普通 SCADA/HMI。
@@ -96,6 +103,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.3 | 2026-08-31 | 增加 V1.1 产品详细设计基线与 V1.1 行业资产与可复制交付基线入口（HY-PROD-DESIGN-001、HY-PROD-ASSET-001） | 产品负责人 | 项目负责人 |
 | 1.2 | 2026-08-28 | 增加行业覆盖与场景产品化入口，说明行业覆盖轴与场景抽象轴的正交关系 | 产品负责人 | 项目负责人 |
 | 1.1 | 2026-07-29 | 增加 P0-BIZ 场景与业务架构入口 | 产品负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立四项 P0-PROD 唯一事实入口并隔离后续 P0-BIZ | 产品负责人 | 项目负责人 |
