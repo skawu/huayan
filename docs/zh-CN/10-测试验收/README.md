@@ -14,8 +14,8 @@ product_baseline: all
 owner: qa-owner
 reviewers: [requirements-owner, architecture-owner, security-compliance-owner, release-owner]
 approver: project-owner
-approved_on: 2026-08-31
-effective_on: 2026-08-31
+approved_on: 2026-07-29
+effective_on: 2026-07-29
 last_reviewed: 2026-08-31
 review_due: 2027-01-29
 classification: internal
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 测试负责人 | 项目负责人 | 2026-08-31 | 2026-08-31 |
+| 测试负责人 | 项目负责人 | 2026-07-29 | 2026-08-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的

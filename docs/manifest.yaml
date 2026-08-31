@@ -169,7 +169,7 @@ topics:
   - topic: product-v11-detailed-design
     doc_id: HY-PROD-DESIGN-001
     source_path: docs/zh-CN/02-产品定义/V1.1产品详细设计基线.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
     trace_links:
       - "#2414"
@@ -186,7 +186,7 @@ topics:
   - topic: product-v11-industry-asset-delivery
     doc_id: HY-PROD-ASSET-001
     source_path: docs/zh-CN/02-产品定义/V1.1行业资产与可复制交付基线.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
     trace_links:
       - "#2437"
@@ -510,7 +510,7 @@ topics:
   - topic: verification-v11-acceptance-baseline
     doc_id: HY-VV-ACC-001
     source_path: docs/zh-CN/10-测试验收/V1.1产品验收与行业样板基线.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
     trace_links:
       - "#2414"
@@ -581,7 +581,7 @@ topics:
   - topic: experience-v11-workflow-architecture
     doc_id: HY-UX-WORKFLOW-001
     source_path: docs/zh-CN/06-体验设计/V1.1产品工作流与页面架构.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
     trace_links:
       - "#2414"
