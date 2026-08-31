@@ -56,6 +56,17 @@ class OwnerWorkControlTests(unittest.TestCase):
         self.assertEqual(1, readback.revision)
         self.assertEqual("dispatch-new", readback.dispatch_id)
 
+    def test_ready_cannot_reset_existing_control_revision(self):
+        body = with_control(control(revision=4, dispatch_id="dispatch-4"))
+        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 4, "dispatch-4")
+        with self.assertRaises(owner.OwnerTransitionError):
+            owner.prepare_ready(
+                body, expected,
+                issue=2552, work_goal_id="WG-2552", package_id="PKG-2552",
+                priority="P0", queue_order=10, route="governance.agent-assets",
+                executor_profile="local-senior-dev", ordered_children=[2552],
+                dependencies={"issues": [], "prs": []})
+
     def test_stale_body_fingerprint_blocks_before_prepare(self):
         body = base_body()
         expected = owner.ExpectedAuthority("0" * 64, None, None)
