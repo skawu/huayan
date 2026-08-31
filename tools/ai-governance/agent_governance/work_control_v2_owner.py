@@ -1,14 +1,9 @@
 """Pure Owner-side Native-v2 transition / optimistic revision guard logic.
 
-No network or subprocess side effects live here. A production adapter must:
-1. fresh-read the Issue body;
-2. call these guards/transitions with the expected fingerprint/revision/dispatch;
-3. perform one Owner-only PATCH;
-4. exact-read back the resulting body/control.
-
-GitHub Issue PATCH has no documented atomic conditional-write precondition, so
-this is explicitly optimistic revision guarding rather than pretending a strong
-atomic compare-and-swap exists on the Issue carrier.
+GitHub Issue PATCH has no atomic conditional-write precondition. Production uses
+Owner-only serialized optimistic revision guards: fresh read -> expected
+fingerprint/revision/state/dispatch -> pre-write reread -> one PATCH -> exact
+readback. No second lock/state carrier is introduced.
 """
 from __future__ import annotations
 
@@ -16,7 +11,6 @@ import hashlib
 import re
 import uuid
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
 from typing import Any
 
 from . import work_control_v2 as wc
@@ -36,6 +30,7 @@ class OwnerTransitionError(Exception):
 class ExpectedAuthority:
     body_fingerprint: str
     revision: int | None
+    state: str | None
     dispatch_id: str | None
 
 
@@ -69,13 +64,14 @@ def assert_expected_authority(body: str, expected: ExpectedAuthority,
     if control is None:
         if not allow_absent:
             raise OwnerTransitionError("expected existing Work Control but none is present")
-        if expected.revision is not None or expected.dispatch_id is not None:
-            raise OwnerTransitionError("absent Work Control requires null expected revision/dispatch")
+        if any(v is not None for v in (expected.revision, expected.state, expected.dispatch_id)):
+            raise OwnerTransitionError("absent Work Control requires null expected revision/state/dispatch")
         return None
-    if expected.revision is None or not expected.dispatch_id:
-        raise OwnerTransitionError("existing Work Control requires expected revision+dispatch")
-    if control.revision != expected.revision or control.dispatch_id != expected.dispatch_id:
-        raise OwnerTransitionError("stale Work Control revision/dispatch")
+    if expected.revision is None or expected.state is None or not expected.dispatch_id:
+        raise OwnerTransitionError("existing Work Control requires expected revision/state/dispatch")
+    if (control.revision != expected.revision or control.state != expected.state
+            or control.dispatch_id != expected.dispatch_id):
+        raise OwnerTransitionError("stale Work Control revision/state/dispatch")
     return control
 
 
@@ -97,124 +93,112 @@ def replace_control_block(body: str, new_control: wc.WorkControlV2,
 def prepare_ready(body: str, expected: ExpectedAuthority, *,
                   issue: int, work_goal_id: str, package_id: str,
                   priority: str, queue_order: int, route: str,
-                  executor_profile: str, ordered_children: list[int],
-                  dependencies: dict[str, Any], owner_gate: str = "approved",
-                  ready_epoch: str | None = None,
+                  executor_profile: str, dependencies: dict[str, Any],
+                  max_rounds: int, planned_exit: str,
+                  base_policy: str = "remote-main-at-claim",
+                  owner_gate: str = "approved",
                   dispatch_id: str | None = None) -> PreparedMutation:
     existing = assert_expected_authority(body, expected, allow_absent=True)
     if existing is not None:
         raise OwnerTransitionError(
-            "first Ready publication requires absent Work Control; use correction/reclaim instead")
-    if owner_gate.strip().lower() not in {"approved", "not-required"}:
-        raise OwnerTransitionError("Owner Gate is not executable")
+            "first Ready publication requires absent Work Control; use a same-carrier transition")
     control = wc.WorkControlV2(
-        issue=issue,
-        work_goal_id=work_goal_id,
-        package_id=package_id,
-        dispatch_id=dispatch_id or str(uuid.uuid4()),
-        state=wc.STATE_READY,
-        mode=wc.MODE_FRESH,
         revision=1,
+        work_goal_id=work_goal_id,
+        issue=issue,
+        package_id=package_id,
+        state=wc.STATE_READY,
+        dispatch_id=dispatch_id or str(uuid.uuid4()),
         round=1,
-        owner_gate=owner_gate,
+        max_rounds=max_rounds,
+        mode=wc.MODE_FRESH,
         priority=priority,
         queue_order=queue_order,
-        route=route,
         executor_profile=executor_profile,
-        ready_epoch=ready_epoch or str(uuid.uuid4()),
-        ordered_children=list(ordered_children),
+        route=route,
         dependencies=dict(dependencies),
-        base_policy="remote-main-at-claim",
+        base_policy=base_policy,
+        owner_gate=owner_gate,
+        planned_exit=planned_exit,
+        correction=None,
     )
+    # Render+parse validation proves the desired control satisfies the frozen
+    # exact Authority surface before a production adapter can PATCH it.
+    parsed, code, diagnosis = wc.parse_work_control(wc.render_work_control(control))
+    if parsed != control or code != wc.WC2_OK:
+        raise OwnerTransitionError(f"desired Ready Work Control invalid [{code}]: {diagnosis}")
     new_body = replace_control_block(body, control, allow_absent=True)
     return PreparedMutation(new_body, control, expected.body_fingerprint,
                             body_fingerprint(new_body))
 
 
 def prepare_correction(body: str, expected: ExpectedAuthority, *,
-                       pr: int, reviewed_head: str,
-                       instruction_ref: str,
+                       pr: int, reviewed_head: str, instruction_ref: str,
                        new_dispatch_id: str | None = None) -> PreparedMutation:
     current = assert_expected_authority(body, expected)
     assert current is not None
+    if current.state != wc.STATE_READY:
+        raise OwnerTransitionError("correction requires current state=ready")
+    if current.round >= current.max_rounds:
+        raise OwnerTransitionError("correction would exceed max_rounds")
     head = reviewed_head.lower()
     if pr <= 0 or not _SHA_RE.fullmatch(head) or not instruction_ref.strip():
         raise OwnerTransitionError("correction requires PR, exact reviewed_head and instruction_ref")
     control = replace(
         current,
-        dispatch_id=new_dispatch_id or str(uuid.uuid4()),
-        state=wc.STATE_READY,
-        mode=wc.MODE_CORRECTION,
         revision=current.revision + 1,
+        dispatch_id=new_dispatch_id or str(uuid.uuid4()),
         round=current.round + 1,
-        ready_epoch=str(uuid.uuid4()),
+        mode=wc.MODE_CORRECTION,
         correction={"pr": pr, "reviewed_head": head,
-                    "instruction_ref": instruction_ref},
-        completed_at=None,
+                    "instruction_ref": instruction_ref.strip()},
     )
     new_body = replace_control_block(body, control, allow_absent=False)
     return PreparedMutation(new_body, control, expected.body_fingerprint,
                             body_fingerprint(new_body))
 
 
-def prepare_reclaim(body: str, expected: ExpectedAuthority, *,
-                    new_dispatch_id: str | None = None,
-                    ready_epoch: str | None = None) -> PreparedMutation:
-    """First 48h timeout: fence the old Claim generation and re-ready same task.
+def prepare_reclaim(body: str, expected: ExpectedAuthority) -> PreparedMutation:
+    """Health recovery is deliberately not a Work Control mutation.
 
-    Timeout reclaim is not a review correction, so ``round`` does not change.
-    A new dispatch_id fences all claims/results from the stale generation.
+    The frozen task-health model permits one same-dispatch Claim recovery. A new
+    dispatch/revision here would create a second lifecycle concept and lose the
+    original current-dispatch start_sha, so Owner mutation must fail closed.
     """
-    current = assert_expected_authority(body, expected)
-    assert current is not None
-    if current.state != wc.STATE_READY:
-        raise OwnerTransitionError("reclaim requires current state=ready")
-    control = replace(
-        current,
-        dispatch_id=new_dispatch_id or str(uuid.uuid4()),
-        state=wc.STATE_READY,
-        mode=wc.MODE_RESUME,
-        revision=current.revision + 1,
-        ready_epoch=ready_epoch or str(uuid.uuid4()),
-        correction=None,
-        completed_at=None,
-    )
-    new_body = replace_control_block(body, control, allow_absent=False)
-    return PreparedMutation(new_body, control, expected.body_fingerprint,
-                            body_fingerprint(new_body))
+    assert_expected_authority(body, expected)
+    raise OwnerTransitionError(
+        "health/lease recovery is Claim-level on the same dispatch; no Work Control reclaim mutation")
 
 
 def prepare_health_stop(body: str, expected: ExpectedAuthority) -> PreparedMutation:
-    """Second 48h timeout: stop automatic execution on the same Authority."""
+    """Second 48h health expiry: fence automatic execution for Owner action."""
     current = assert_expected_authority(body, expected)
     assert current is not None
     if current.state != wc.STATE_READY:
         raise OwnerTransitionError("health stop requires current state=ready")
     control = replace(
         current,
-        state=wc.STATE_BLOCKED,
-        mode=wc.MODE_RESUME,
         revision=current.revision + 1,
+        state=wc.STATE_NEEDS_DECISION,
+        mode=wc.MODE_RESUME,
         correction=None,
-        completed_at=None,
     )
     new_body = replace_control_block(body, control, allow_absent=False)
     return PreparedMutation(new_body, control, expected.body_fingerprint,
                             body_fingerprint(new_body))
 
 
-def prepare_completed(body: str, expected: ExpectedAuthority, *,
-                      completed_at: str | None = None) -> PreparedMutation:
+def prepare_completed(body: str, expected: ExpectedAuthority) -> PreparedMutation:
     current = assert_expected_authority(body, expected)
     assert current is not None
     if current.state != wc.STATE_READY:
         raise OwnerTransitionError("completion requires current state=ready")
     control = replace(
         current,
+        revision=current.revision + 1,
         state=wc.STATE_COMPLETED,
         mode=wc.MODE_COMPLETED,
-        revision=current.revision + 1,
-        completed_at=completed_at or datetime.now(timezone.utc).isoformat(),
+        correction=None,
     )
     new_body = replace_control_block(body, control, allow_absent=False)
     return PreparedMutation(new_body, control, expected.body_fingerprint,
