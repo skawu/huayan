@@ -15,23 +15,12 @@ def base_body():
 
 def control(**overrides):
     data = dict(
-        issue=2552,
-        work_goal_id="WG-2552",
-        package_id="PKG-2552",
-        dispatch_id="dispatch-1",
-        state=wc.STATE_READY,
-        mode=wc.MODE_FRESH,
-        revision=1,
-        round=1,
-        owner_gate="approved",
-        priority="P0",
-        queue_order=10,
-        route="governance.agent-assets",
-        executor_profile="local-senior-dev",
-        ready_epoch="epoch-1",
-        ordered_children=[2552],
-        dependencies={"issues": [], "prs": []},
-        base_policy="remote-main-at-claim",
+        revision=1, work_goal_id="WG-2552", issue=2552, package_id="PKG-2552",
+        state=wc.STATE_READY, dispatch_id="dispatch-1", round=1, max_rounds=2,
+        mode=wc.MODE_FRESH, priority="P0", queue_order=10,
+        executor_profile="local-senior-dev", route="governance.agent-assets",
+        dependencies={"issues": [], "prs": []}, base_policy="remote-main-at-claim",
+        owner_gate="approved", planned_exit="completed", correction=None,
     )
     data.update(overrides)
     return wc.WorkControlV2(**data)
@@ -41,57 +30,54 @@ def with_control(ctl=None):
     return base_body() + "\n" + wc.render_work_control(ctl or control()) + "\n"
 
 
+def expected(body, ctl=None):
+    ctl = ctl or owner.current_control(body)
+    return owner.ExpectedAuthority(
+        owner.body_fingerprint(body), ctl.revision if ctl else None,
+        ctl.state if ctl else None, ctl.dispatch_id if ctl else None)
+
+
 class OwnerWorkControlTests(unittest.TestCase):
-    def test_ready_create_requires_exact_absent_body_fingerprint(self):
+    def test_ready_create_requires_absent_authority_and_exact_fields(self):
         body = base_body()
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), None, None)
         prepared = owner.prepare_ready(
-            body, expected,
-            issue=2552, work_goal_id="WG-2552", package_id="PKG-2552",
-            priority="P0", queue_order=10, route="governance.agent-assets",
-            executor_profile="local-senior-dev", ordered_children=[2552],
-            dependencies={"issues": [], "prs": []},
-            ready_epoch="epoch-new", dispatch_id="dispatch-new")
+            body, expected(body), issue=2552, work_goal_id="WG-2552",
+            package_id="PKG-2552", priority="P0", queue_order=10,
+            route="governance.agent-assets", executor_profile="local-senior-dev",
+            dependencies={"issues": [], "prs": []}, max_rounds=2,
+            planned_exit="completed", dispatch_id="dispatch-new")
         readback = owner.verify_exact_readback(prepared.new_body, prepared)
         self.assertEqual(1, readback.revision)
         self.assertEqual("dispatch-new", readback.dispatch_id)
+        self.assertEqual(wc.WORK_CONTROL_FIELDS, set(readback.as_dict()))
 
     def test_ready_cannot_reset_existing_control_revision(self):
-        body = with_control(control(revision=4, dispatch_id="dispatch-4"))
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 4, "dispatch-4")
+        ctl = control(revision=4, dispatch_id="dispatch-4")
+        body = with_control(ctl)
         with self.assertRaises(owner.OwnerTransitionError):
             owner.prepare_ready(
-                body, expected,
-                issue=2552, work_goal_id="WG-2552", package_id="PKG-2552",
-                priority="P0", queue_order=10, route="governance.agent-assets",
-                executor_profile="local-senior-dev", ordered_children=[2552],
-                dependencies={"issues": [], "prs": []})
+                body, expected(body, ctl), issue=2552, work_goal_id="WG-2552",
+                package_id="PKG-2552", priority="P0", queue_order=10,
+                route="governance.agent-assets", executor_profile="local-senior-dev",
+                dependencies={"issues": [], "prs": []}, max_rounds=2,
+                planned_exit="completed")
 
-    def test_stale_body_fingerprint_blocks_before_prepare(self):
-        body = base_body()
-        expected = owner.ExpectedAuthority("0" * 64, None, None)
-        with self.assertRaises(owner.OwnerTransitionError):
-            owner.prepare_ready(
-                body, expected,
-                issue=2552, work_goal_id="WG", package_id="PKG",
-                priority="P0", queue_order=1, route="governance.agent-assets",
-                executor_profile="local-senior-dev", ordered_children=[2552],
-                dependencies={})
-
-    def test_existing_control_requires_exact_revision_and_dispatch(self):
+    def test_stale_fingerprint_revision_state_or_dispatch_blocks(self):
         body = with_control()
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 2, "dispatch-1")
-        with self.assertRaises(owner.OwnerTransitionError):
-            owner.assert_expected_authority(body, expected)
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 1, "wrong")
-        with self.assertRaises(owner.OwnerTransitionError):
-            owner.assert_expected_authority(body, expected)
+        for exp in (
+            owner.ExpectedAuthority("0" * 64, 1, wc.STATE_READY, "dispatch-1"),
+            owner.ExpectedAuthority(owner.body_fingerprint(body), 2, wc.STATE_READY, "dispatch-1"),
+            owner.ExpectedAuthority(owner.body_fingerprint(body), 1, wc.STATE_BLOCKED, "dispatch-1"),
+            owner.ExpectedAuthority(owner.body_fingerprint(body), 1, wc.STATE_READY, "wrong"),
+        ):
+            with self.subTest(exp=exp):
+                with self.assertRaises(owner.OwnerTransitionError):
+                    owner.assert_expected_authority(body, exp)
 
-    def test_correction_updates_same_identity_and_new_generation(self):
+    def test_correction_same_identity_new_generation_and_round(self):
         body = with_control()
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 1, "dispatch-1")
         prepared = owner.prepare_correction(
-            body, expected, pr=3000, reviewed_head="a" * 40,
+            body, expected(body), pr=3000, reviewed_head="a" * 40,
             instruction_ref="review-1", new_dispatch_id="dispatch-2")
         value = prepared.new_control
         self.assertEqual("WG-2552", value.work_goal_id)
@@ -101,60 +87,55 @@ class OwnerWorkControlTests(unittest.TestCase):
         self.assertEqual("dispatch-2", value.dispatch_id)
         self.assertEqual(wc.MODE_CORRECTION, value.mode)
         self.assertEqual(3000, value.correction["pr"])
-        self.assertNotEqual("epoch-1", value.ready_epoch)
         owner.verify_exact_readback(prepared.new_body, prepared)
 
-    def test_first_timeout_reclaim_keeps_round_and_fences_dispatch(self):
+    def test_correction_cannot_exceed_max_rounds(self):
+        ctl = control(round=2, max_rounds=2)
+        body = with_control(ctl)
+        with self.assertRaisesRegex(owner.OwnerTransitionError, "max_rounds"):
+            owner.prepare_correction(body, expected(body, ctl), pr=3000,
+                                     reviewed_head="a" * 40,
+                                     instruction_ref="review-2")
+
+    def test_health_recovery_is_not_owner_control_mutation(self):
         body = with_control()
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 1, "dispatch-1")
-        prepared = owner.prepare_reclaim(
-            body, expected, new_dispatch_id="dispatch-2", ready_epoch="epoch-2")
-        value = prepared.new_control
-        self.assertEqual(wc.STATE_READY, value.state)
-        self.assertEqual(wc.MODE_RESUME, value.mode)
-        self.assertEqual(2, value.revision)
-        self.assertEqual(1, value.round)
-        self.assertEqual("dispatch-2", value.dispatch_id)
-        self.assertEqual("epoch-2", value.ready_epoch)
-        self.assertIsNone(value.correction)
-        owner.verify_exact_readback(prepared.new_body, prepared)
+        with self.assertRaisesRegex(owner.OwnerTransitionError, "Claim-level"):
+            owner.prepare_reclaim(body, expected(body))
 
-    def test_second_timeout_health_stop_blocks_auto_execution(self):
-        body = with_control(control(mode=wc.MODE_RESUME, revision=2,
-                                    dispatch_id="dispatch-2"))
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 2, "dispatch-2")
-        prepared = owner.prepare_health_stop(body, expected)
+    def test_second_health_timeout_sets_needs_decision_same_dispatch(self):
+        ctl = control(mode=wc.MODE_RESUME, revision=2, dispatch_id="dispatch-1")
+        body = with_control(ctl)
+        prepared = owner.prepare_health_stop(body, expected(body, ctl))
         value = prepared.new_control
-        self.assertEqual(wc.STATE_BLOCKED, value.state)
+        self.assertEqual(wc.STATE_NEEDS_DECISION, value.state)
         self.assertEqual(3, value.revision)
-        self.assertEqual("dispatch-2", value.dispatch_id)
+        self.assertEqual("dispatch-1", value.dispatch_id)
         self.assertEqual(1, value.round)
         owner.verify_exact_readback(prepared.new_body, prepared)
 
     def test_completion_keeps_dispatch_and_increments_revision(self):
         body = with_control()
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 1, "dispatch-1")
-        prepared = owner.prepare_completed(
-            body, expected, completed_at="2026-08-31T00:00:00+00:00")
+        prepared = owner.prepare_completed(body, expected(body))
         value = prepared.new_control
         self.assertEqual(wc.STATE_COMPLETED, value.state)
         self.assertEqual(wc.MODE_COMPLETED, value.mode)
         self.assertEqual(2, value.revision)
         self.assertEqual("dispatch-1", value.dispatch_id)
+        self.assertIsNone(value.correction)
         owner.verify_exact_readback(prepared.new_body, prepared)
 
     def test_post_write_readback_fingerprint_drift_fails(self):
         body = with_control()
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 1, "dispatch-1")
-        prepared = owner.prepare_completed(body, expected)
+        prepared = owner.prepare_completed(body, expected(body))
         with self.assertRaises(owner.OwnerTransitionError):
             owner.verify_exact_readback(prepared.new_body + "\nconcurrent edit", prepared)
 
     def test_duplicate_control_marker_blocks_transition(self):
         body = with_control() + "\n" + wc.render_work_control(control())
-        expected = owner.ExpectedAuthority(owner.body_fingerprint(body), 1, "dispatch-1")
+        exp = owner.ExpectedAuthority(owner.body_fingerprint(body), 1,
+                                      wc.STATE_READY, "dispatch-1")
         with self.assertRaises(owner.OwnerTransitionError):
-            owner.assert_expected_authority(body, expected)
+            owner.assert_expected_authority(body, exp)
 
 
 if __name__ == "__main__":
