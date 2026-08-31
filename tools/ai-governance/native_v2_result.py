@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 import native_v2 as nv  # noqa: E402
+import temp_workspace_guard  # noqa: E402  (S2-B4 Q16 pre-Result gate)
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -70,7 +71,9 @@ def _validate_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
 
 def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
                            active_pr: int, head_sha: str,
-                           evidence: dict[str, Any]) -> dict[str, Any]:
+                           evidence: dict[str, Any],
+                           repo_root: str | Path | None = None,
+                           temp_base: str = "origin/main") -> dict[str, Any]:
     if not _SHA_RE.fullmatch(head_sha or ""):
         raise ResultV2Error("head_sha must be exact 40-hex")
     if active_pr <= 0:
@@ -78,6 +81,17 @@ def publish_waiting_review(issue: int, *, dispatch_id: str, agent_id: str,
     if not dispatch_id or not agent_id:
         raise ResultV2Error("dispatch_id and agent_id are required")
     evidence = _validate_evidence(evidence)
+
+    # S2-B4 (Q16): the pre-Result boundary runs the same fail-closed
+    # repository-safety gate used for pre-commit/pre-push.  A tracked / staged
+    # / committed (PR-diff) ``temp/`` violation prevents the Result mutation --
+    # detection by a standalone checker is not sufficient.
+    gate = temp_workspace_guard.safety_gate(
+        Path(repo_root) if repo_root else Path.cwd(), base=temp_base)
+    if not gate.get("ok"):
+        raise ResultV2Error(
+            "Q16 pre-Result repository-safety gate BLOCK: "
+            + "; ".join(gate.get("violations") or []))
 
     issue_data = nv.read_issue(issue)
     if issue_data.get("state") != "open":

@@ -29,7 +29,9 @@ def control(issue=100, **overrides):
 def issue(ctl):
     body = (
         "Parent WBS: #1449\nProduct Stage: V0.0\nProduct Version: V0.0.0.0\n"
-        "Work Type: AtomicTask\nOwner Gate: approved\n\n" + wc.render_work_control(ctl)
+        "Work Type: AtomicTask\nOwner Gate: approved\n"
+        "Execution Role: HR-DEV-01\nDeveloper Closure: Result v2 / waiting-review\n\n"
+        + wc.render_work_control(ctl)
     )
     return {"number": ctl.issue, "state": "open", "body": body}
 

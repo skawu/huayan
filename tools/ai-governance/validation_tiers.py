@@ -95,12 +95,19 @@ def select_tiers_for_task(*, is_hard_cutover: bool = False,
                           dod_requires_full: bool = False,
                           evidence_gap: bool = False,
                           production_acceptance: bool = False) -> tuple[str, ...]:
-    """Convenience mapping from task facts to escalation triggers."""
+    """Convenience mapping from task facts to escalation triggers.
+
+    S2-B5: ``is_production_control_plane=True`` is now actually consumed and
+    escalates to ``production-control-plane-change`` (previously the fact was
+    accepted but silently ignored).
+    """
     triggers: list[str] = []
     if is_hard_cutover:
         triggers += ["hard-cutover", "production-control-plane-change"]
     if is_release_final_gate:
         triggers += ["release-acceptance", "final-hr05-gate"]
+    if is_production_control_plane:
+        triggers.append("production-control-plane-change")
     if shared_schema_or_contract:
         triggers += ["shared-schema-change", "shared-contract-change"]
     if security_or_toolchain:

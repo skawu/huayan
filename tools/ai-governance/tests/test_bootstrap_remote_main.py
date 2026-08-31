@@ -56,7 +56,7 @@ class NativeBootstrapTests(unittest.TestCase):
         self.assertNotIn("self_discovery_core.py", joined)
         self.assertNotIn("prepare_ready_v2.py", joined)
 
-    def test_selected_execution_materializes_workspace_before_handoff(self):
+    def test_selected_execution_drives_closure_engine_in_same_invocation(self):
         native = {
             "ok": True,
             "selected": {
@@ -64,6 +64,11 @@ class NativeBootstrapTests(unittest.TestCase):
                 "mode": "fresh",
                 "canonical_branch": "chore/2552-task",
                 "claim": {"start_sha": "a" * 40},
+                "dispatch_id": "D-1",
+                "work_goal_id": "WG-1",
+                "package_id": "P-1",
+                "route": "docs.formal",
+                "validation_profile": "docs",
             },
         }
         workspace = {
@@ -72,9 +77,13 @@ class NativeBootstrapTests(unittest.TestCase):
             "workspace": {"path": "/tmp/huayan-task-2552", "branch": "chore/2552-task",
                           "head_sha": "a" * 40, "reused": False, "authority": False},
         }
+        execution = {"ok": True, "code": "RESULT-V2-WAITING-REVIEW",
+                     "blocked": False, "needs_decision": False,
+                     "active_pr": 3000, "head_sha": "b" * 40}
         procs = [
             mock.Mock(returncode=0, stdout=json.dumps(native), stderr=""),
             mock.Mock(returncode=0, stdout=json.dumps(workspace), stderr=""),
+            mock.Mock(returncode=0, stdout=json.dumps(execution), stderr=""),
         ]
         with mock.patch.object(Path, "is_file", return_value=True), \
              mock.patch.object(brm, "_run", side_effect=procs) as run, \
@@ -82,13 +91,49 @@ class NativeBootstrapTests(unittest.TestCase):
             rc = brm.run_native(Path("/tmp/control"), agent_id="agent-A",
                                 profile=None, issue=2552, no_claim=False)
         self.assertEqual(0, rc)
-        self.assertEqual(2, run.call_count)
-        ws_cmd = " ".join(str(v) for v in run.call_args_list[1].args[0])
-        self.assertIn("native_v2_workspace.py", ws_cmd)
-        self.assertIn("--mode fresh", ws_cmd)
+        self.assertEqual(3, run.call_count)
+        ex_cmd = " ".join(str(v) for v in run.call_args_list[2].args[0])
+        self.assertIn("native_v2_execute.py", ex_cmd)
+        self.assertIn("--dispatch-id D-1", ex_cmd)
+        self.assertIn("--workspace /tmp/huayan-task-2552", ex_cmd)
         rendered = "\n".join(str(c.args[0]) for c in printer.call_args_list if c.args)
-        self.assertIn("NATIVE-V2-HANDOFF", rendered)
-        self.assertIn('"must_continue": true', rendered)
+        self.assertNotIn("NATIVE-V2-HANDOFF", rendered)
+        self.assertIn("RESULT-V2-WAITING-REVIEW", rendered)
+        source = Path(brm.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("NATIVE-V2-HANDOFF", source)
+
+    def test_selected_execution_canonical_block_is_reported(self):
+        native = {
+            "ok": True,
+            "selected": {
+                "issue": 2552, "mode": "fresh",
+                "canonical_branch": "chore/2552-task",
+                "claim": {"start_sha": "a" * 40},
+                "dispatch_id": "D-1", "work_goal_id": "WG-1",
+                "package_id": "P-1", "route": "docs.formal",
+                "validation_profile": "docs",
+            },
+        }
+        workspace = {
+            "ok": True, "code": "WORKSPACE-V2-READY",
+            "workspace": {"path": "/tmp/huayan-task-2552",
+                          "branch": "chore/2552-task", "head_sha": "a" * 40,
+                          "reused": False, "authority": False},
+        }
+        execution = {"ok": True, "code": "EXECUTE-IMPLEMENTATION-PENDING",
+                     "blocked": True, "needs_decision": True,
+                     "reason": "no deliverable implementation delta"}
+        procs = [
+            mock.Mock(returncode=0, stdout=json.dumps(native), stderr=""),
+            mock.Mock(returncode=0, stdout=json.dumps(workspace), stderr=""),
+            mock.Mock(returncode=3, stdout=json.dumps(execution), stderr=""),
+        ]
+        with mock.patch.object(Path, "is_file", return_value=True), \
+             mock.patch.object(brm, "_run", side_effect=procs), \
+             mock.patch("builtins.print"):
+            rc = brm.run_native(Path("/tmp/control"), agent_id="agent-A",
+                                profile=None, issue=2552, no_claim=False)
+        self.assertEqual(0, rc)
 
     def test_launcher_source_has_no_v1_production_calls(self):
         source = Path(brm.__file__).read_text(encoding="utf-8")

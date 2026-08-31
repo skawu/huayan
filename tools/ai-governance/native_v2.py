@@ -23,6 +23,7 @@ from typing import Any, Sequence
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+import transport_taxonomy as tt  # noqa: E402  (S2-B7 failure taxonomy)
 from agent_governance import ready_admission as ra  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 from agent_governance.native_v2_profile import (  # noqa: E402
@@ -237,13 +238,55 @@ def parse_static_contract(body: str) -> dict[str, Any] | None:
     parent = parent_values[0] if len(parent_values) == 1 else None
     if not all((work_type, stage, version, owner_gate, parent)):
         return None
+    # S2-B3 (Q14) static execution facts: these are plain body lines (NOT the
+    # executable v1 marker), so the gate stays valid after executable-v1
+    # migration removal.  Zero or ambiguous roles fail closed downstream.
+    execution_roles = [value.strip() for value in
+                       (_unique_line(body, "Execution Role:") or "").split(",")
+                       if value.strip()]
+    developer_closure = _unique_line(body, "Developer Closure:")
     return {
         "work_type": work_type,
         "product_stage": stage,
         "product_version": version,
         "owner_gate": owner_gate,
         "parent_wbs_number": parent,
+        "execution_roles": execution_roles,
+        "developer_closure": developer_closure,
     }
+
+
+#: S2-B3 (Q14): the only execution role that may take a Native-v2 candidate
+#: through the ordinary writable closure, and the only accepted closure
+#: statement.  Both are static body facts, valid after executable-v1 removal.
+DEVELOPER_EXECUTION_ROLE = "HR-DEV-01"
+DEVELOPER_CLOSURE_STATEMENT = "Result v2 / waiting-review"
+
+
+def developer_closable_contract(expected: dict[str, Any] | None) -> tuple[bool, str]:
+    """Q14 static admission gate for the actual Native-v2 candidate path.
+
+    Enforces AtomicTask + exactly one Developer execution role + the canonical
+    ``Developer Closure: Result v2 / waiting-review`` statement, using static
+    body facts only (Work Control v2 19-field surface untouched; valid after
+    executable-v1 migration removal).
+    """
+    if not isinstance(expected, dict):
+        return False, "Q14: static contract unreadable"
+    if str(expected.get("work_type", "")).strip() != "AtomicTask":
+        return False, "Q14: work type is not AtomicTask"
+    roles = expected.get("execution_roles") or []
+    if len(roles) != 1:
+        return False, (f"Q14: expected exactly one execution role, found "
+                       f"{len(roles)}")
+    if roles[0] != DEVELOPER_EXECUTION_ROLE:
+        return False, (f"Q14: execution role {roles[0]!r} is not "
+                       f"{DEVELOPER_EXECUTION_ROLE!r}")
+    if str(expected.get("developer_closure") or "").strip() != \
+            DEVELOPER_CLOSURE_STATEMENT:
+        return False, ("Q14: Developer Closure must be "
+                       f"{DEVELOPER_CLOSURE_STATEMENT!r}")
+    return True, "Q14: developer-closable"
 
 
 def structural_admission(issue: int, body: str) -> wc.StructuralAdmissionResult:
@@ -256,9 +299,22 @@ def structural_admission(issue: int, body: str) -> wc.StructuralAdmissionResult:
             issue, PROJECT_NUMBER, parent_issue=int(expected["parent_wbs_number"]),
             repo=FULL_REPO, gh_cmd=_gh, owner=OWNER, owner_kind="user",
             field_titles=PROJECT_FIELD_TITLES)
+    except tt.TRANSPORT_EXCEPTIONS as exc:
+        # S2-B7: decode/codepage/transport/tooling failures fail closed as a
+        # TECHNICAL classification -- never as an Owner Gate verdict.
+        report = tt.classify(exc)
+        return wc.StructuralAdmissionResult(False, report["code"], report["reason"])
     except ra.ReadyAdmissionError as exc:
+        report = tt.classify(exc)
+        if report["class"] in (tt.CLASS_DECODE, tt.CLASS_TRANSPORT):
+            return wc.StructuralAdmissionResult(False, report["code"],
+                                                report["reason"])
         return wc.StructuralAdmissionResult(False, wc.GATE_ST_UNREADABLE, str(exc))
-    return wc.structural_admission(expected, facts)
+    result = wc.structural_admission(expected, facts)
+    if result.code == wc.GATE_ST_OWNER_GATE:
+        # canonical Owner Gate BLOCK: produced only from readable live facts
+        report = tt.canonical_owner_gate_block(result.reason)
+    return result
 
 
 def canonical_branch(issue: int, route: str) -> str:
@@ -321,10 +377,22 @@ def _extract_blocks(comments: list[dict[str, Any]], marker: str,
     return True, out
 
 
+#: S2-B2: the normal success terminal for an Issue dependency is
+#: ``closed`` with ``state_reason == "completed"``.  The Work Control static
+#: contract may explicitly declare additional accepted terminals via the
+#: existing ``dependencies`` map (e.g. ``accepted_issue_terminals``); nothing
+#: else (not_planned / duplicate / missing state_reason / unknown) satisfies a
+#: normal success dependency, and unreadable facts fail closed.
+NORMAL_ISSUE_DEPENDENCY_TERMINAL = "completed"
+
+
 def dependency_status(control: wc.WorkControlV2) -> tuple[bool, bool | None]:
     deps = control.dependencies
     issues = deps.get("issues") or []
     prs = deps.get("prs") or []
+    accepted = {str(t).strip() for t in
+                (deps.get("accepted_issue_terminals") or [])
+                if str(t).strip()}
     satisfied = True
     try:
         for number in issues:
@@ -332,7 +400,13 @@ def dependency_status(control: wc.WorkControlV2) -> tuple[bool, bool | None]:
                             f"dependency Issue #{number}")
             if not isinstance(payload, dict) or "pull_request" in payload:
                 return False, None
-            satisfied = satisfied and payload.get("state") == "closed"
+            if payload.get("state") != "closed":
+                satisfied = False
+                continue
+            state_reason = payload.get("state_reason")
+            terminal = str(state_reason).strip() if state_reason else ""
+            if terminal != NORMAL_ISSUE_DEPENDENCY_TERMINAL and terminal not in accepted:
+                satisfied = False
         for number in prs:
             payload = _json(["gh", "api", f"repos/{FULL_REPO}/pulls/{int(number)}"],
                             f"dependency PR #{number}")
@@ -470,6 +544,17 @@ def build_native_queue(issues: list[dict[str, Any]]) -> tuple[list[dict[str, Any
                              "reason": "Work Control issue identity mismatch"})
             continue
         if control.state != wc.STATE_READY:
+            continue
+        # S2-B3 (Q14): the actual Native-v2 candidate path enforces the
+        # Developer-closable static gate (AtomicTask + exactly one Developer
+        # execution role + canonical closure statement) BEFORE a candidate can
+        # become executable.  Static/v2 facts only; valid after executable-v1
+        # migration removal.  Rejected candidates stay visible as exclusions.
+        closable, q14_reason = developer_closable_contract(
+            parse_static_contract(body))
+        if not closable:
+            excluded.append({"issue": number, "code": "GATE-Q14",
+                             "reason": q14_reason})
             continue
         candidates.append({
             "issue": int(number), "priority": control.priority,

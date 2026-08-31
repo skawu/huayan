@@ -160,7 +160,8 @@ def run_native(control_root: Path, *, agent_id: str, profile: str | None,
                issue: int | None, no_claim: bool) -> int:
     entry = control_root / "tools/ai-governance/native_v2.py"
     workspace_entry = control_root / "tools/ai-governance/native_v2_workspace.py"
-    if not entry.is_file() or not workspace_entry.is_file():
+    execute_entry = control_root / "tools/ai-governance/native_v2_execute.py"
+    if not entry.is_file() or not workspace_entry.is_file() or not execute_entry.is_file():
         raise BootstrapError(
             "remote default branch does not contain complete Native-v2 production entry; fail-closed")
     cmd = [sys.executable, str(entry), "--agent-id", agent_id]
@@ -209,10 +210,40 @@ def run_native(control_root: Path, *, agent_id: str, profile: str | None,
     if workspace.get("ok") is not True or not isinstance(workspace.get("workspace"), dict):
         raise BootstrapError("Native-v2 workspace did not return WORKSPACE-V2-READY")
 
-    result["code"] = "NATIVE-V2-HANDOFF"
-    result["workspace"] = workspace["workspace"]
-    result["must_continue"] = True
-    result["next"] = "implement -> validate -> commit/push -> Draft PR -> Result v2"
+    # S2-B1: post-Claim second-pass EXECUTE drives the real authority-neutral
+    # closure (implement delta -> validation -> commit -> push -> exactly-one
+    # Draft PR -> Result v2) in the SAME invocation, terminating only at the
+    # canonical Result v2 / waiting-review terminal or a real canonical
+    # BLOCK / needs-decision.  A context/handoff termination is not the frozen
+    # Developer closure and is no longer produced.
+    ex_cmd = [
+        sys.executable, str(execute_entry),
+        "--issue", str(number),
+        "--dispatch-id", str(selected.get("dispatch_id") or ""),
+        "--work-goal-id", str(selected.get("work_goal_id") or ""),
+        "--package-id", str(selected.get("package_id") or ""),
+        "--route", str(selected.get("route") or ""),
+        "--branch", branch,
+        "--workspace", str((workspace["workspace"] or {}).get("path") or ""),
+        "--start-sha", start_sha,
+        "--agent-id", agent_id,
+        "--validation-profile", str(selected.get("validation_profile") or ""),
+    ]
+    ex_proc = _run(ex_cmd, cwd=control_root, capture=True, check=False)
+    sys.stdout.write(ex_proc.stdout or "")
+    if ex_proc.returncode not in (0, 3):
+        sys.stderr.write(ex_proc.stderr or "")
+        return ex_proc.returncode
+    execution = _parse_json_output(ex_proc, "Native-v2 execution closure")
+
+    result["execution"] = execution
+    result["code"] = execution.get("code")
+    result["blocked"] = bool(execution.get("blocked"))
+    result["needs_decision"] = bool(execution.get("needs_decision"))
+    result["must_continue"] = bool(execution.get("blocked"))
+    result["next"] = ("Owner review of the published Result v2"
+                      if execution.get("code") == "RESULT-V2-WAITING-REVIEW"
+                      else "resolve the canonical BLOCK reported by the execution closure")
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

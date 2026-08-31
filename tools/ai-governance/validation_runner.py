@@ -82,34 +82,37 @@ def run_check(cmd: list[str], *, check_id: str, index: int = 1, total: int = 1,
     reader.start()
 
     last_signal = time.monotonic()
-    last_heartbeat = 0.0
+    heartbeats = 0
     timed_out = False
     while True:
         if timeout is not None and time.monotonic() - started > timeout:
             timed_out = True
             proc.kill()
-        try:
-            remaining = max(0.25, heartbeat_seconds - (time.monotonic()
-                                                        - last_heartbeat))
-            line = sink.get(timeout=remaining)
-        except queue.Empty:
+        # S2-B5: heartbeat is measured from the last visible signal (child
+        # output or process start), so the first heartbeat can only appear
+        # after an actual silence interval, and the maximum silence between
+        # visible signals is bounded by heartbeat_seconds (<= 30s).
+        silence = time.monotonic() - last_signal
+        if silence >= heartbeat_seconds:
             elapsed = time.monotonic() - started
-            if elapsed - last_heartbeat >= heartbeat_seconds or last_heartbeat == 0.0:
-                # silence for too long: emit liveness heartbeat (observability
-                # only -- never a PASS, never Authority, never an ETA)
-                emit(f"[VALIDATION {index}/{total}] HEARTBEAT check={check_id} "
-                     f"elapsed={elapsed:.0f}s process=running")
-                last_heartbeat = elapsed
+            # liveness heartbeat (observability only -- never a PASS, never
+            # Authority, never an ETA)
+            emit(f"[VALIDATION {index}/{total}] HEARTBEAT check={check_id} "
+                 f"elapsed={elapsed:.0f}s process=running silence={silence:.0f}s")
+            heartbeats += 1
+            last_signal = time.monotonic()
             if timed_out:
                 break
+            continue
+        try:
+            line = sink.get(timeout=max(0.05, heartbeat_seconds - silence))
+        except queue.Empty:
             continue
 
         if line is None:
             break
         emit(line)
         last_signal = time.monotonic()
-        # meaningful child output also counts as a visible signal
-        last_heartbeat = time.monotonic() - started
 
     proc.wait()
     elapsed = time.monotonic() - started
@@ -127,7 +130,8 @@ def run_check(cmd: list[str], *, check_id: str, index: int = 1, total: int = 1,
          + (f" ({reason})" if reason else ""))
     return {"check_id": check_id, "cmd": cmd, "outcome": outcome,
             "elapsed": elapsed, "returncode": proc.returncode,
-            "timed_out": timed_out, "reason": reason}
+            "timed_out": timed_out, "reason": reason,
+            "heartbeats": heartbeats}
 
 
 def run_plan(checks: list[dict], *, cwd: str | Path | None = None,
