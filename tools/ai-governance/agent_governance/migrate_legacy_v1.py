@@ -1,14 +1,13 @@
 """Pure one-time Owner migration from canonical v1 execution package to v2.
 
-Migration is an Owner bootstrap input only. It preserves the canonical legacy
-package/work-goal identity, creates one fresh v2 dispatch generation, and removes
-all executable v1 runtime Authority blocks from the resulting current body.
+Migration is Owner bootstrap input only. It preserves exact legacy execution
+identity/planning facts, removes executable v1 runtime Authority, and emits one
+frozen Work Control v2 Authority in one final body.
 """
 from __future__ import annotations
 
 import json
 import re
-import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -45,10 +44,11 @@ class LegacyExecution:
     queue_order: int
     executor_profile: str
     route: str
-    ordered_children: list[int]
     dependencies: dict[str, Any]
     base_policy: str
     owner_gate: str
+    max_rounds: int
+    planned_exit: str
 
 
 def parse_legacy_execution(body: str) -> LegacyExecution:
@@ -65,30 +65,34 @@ def parse_legacy_execution(body: str) -> LegacyExecution:
         raise LegacyMigrationError("huayan_execution object missing")
     required = (
         "package_id", "work_goal_id", "priority", "queue_order", "executor_profile",
-        "route", "ordered_children", "dependencies", "base_policy", "owner_gate",
+        "route", "dependencies", "base_policy", "owner_gate", "max_rounds",
+        "planned_exit",
     )
     missing = [k for k in required if k not in raw or raw[k] in (None, "")]
     if missing:
         raise LegacyMigrationError("legacy identity/contract missing: " + ", ".join(missing))
     try:
-        return LegacyExecution(
+        legacy = LegacyExecution(
             package_id=str(raw["package_id"]),
             work_goal_id=str(raw["work_goal_id"]),
             priority=str(raw["priority"]),
             queue_order=int(raw["queue_order"]),
             executor_profile=str(raw["executor_profile"]),
             route=str(raw["route"]),
-            ordered_children=[int(v) for v in raw["ordered_children"]],
             dependencies=dict(raw["dependencies"]),
             base_policy=str(raw["base_policy"]),
             owner_gate=str(raw["owner_gate"]),
+            max_rounds=int(raw["max_rounds"]),
+            planned_exit=str(raw["planned_exit"]),
         )
     except (TypeError, ValueError) as exc:
         raise LegacyMigrationError(f"legacy execution field coercion failed: {exc}") from exc
+    if legacy.max_rounds <= 0 or legacy.max_rounds > 5:
+        raise LegacyMigrationError("legacy max_rounds outside [1,5]")
+    return legacy
 
 
 def strip_executable_v1_authority(body: str) -> str:
-    """Remove current executable v1 execution/ready/machine blocks fail-closed."""
     if len(list(_EXEC_RE.finditer(body))) != 1:
         raise LegacyMigrationError("legacy execution block missing/duplicate/malformed")
     for marker, pattern in (
@@ -109,7 +113,6 @@ def strip_executable_v1_authority(body: str) -> str:
 
 def prepare_migration(body: str, *, issue: int,
                       expected_body_fingerprint: str,
-                      ready_epoch: str | None = None,
                       dispatch_id: str | None = None) -> owner.PreparedMutation:
     if wc.V2_MARKER in body:
         raise LegacyMigrationError("migration requires no existing v2 Work Control")
@@ -117,7 +120,8 @@ def prepare_migration(body: str, *, issue: int,
         raise LegacyMigrationError("stale body fingerprint before migration")
     legacy = parse_legacy_execution(body)
     cleaned = strip_executable_v1_authority(body)
-    clean_expected = owner.ExpectedAuthority(owner.body_fingerprint(cleaned), None, None)
+    clean_expected = owner.ExpectedAuthority(
+        owner.body_fingerprint(cleaned), None, None, None)
     prepared = owner.prepare_ready(
         cleaned,
         clean_expected,
@@ -128,13 +132,13 @@ def prepare_migration(body: str, *, issue: int,
         queue_order=legacy.queue_order,
         route=legacy.route,
         executor_profile=legacy.executor_profile,
-        ordered_children=legacy.ordered_children,
         dependencies=legacy.dependencies,
+        max_rounds=legacy.max_rounds,
+        planned_exit=legacy.planned_exit,
+        base_policy=legacy.base_policy,
         owner_gate=legacy.owner_gate,
-        ready_epoch=ready_epoch or ("migration-" + str(uuid.uuid4())),
         dispatch_id=dispatch_id,
     )
-    # The production adapter performs ONE PATCH from original body to this final body.
     return owner.PreparedMutation(
         new_body=prepared.new_body,
         new_control=prepared.new_control,
@@ -148,6 +152,16 @@ def verify_migrated_body(body: str, prepared: owner.PreparedMutation,
     if V1_EXEC_MARKER in body or V1_READY_MARKER in body or V1_MACHINE_MARKER in body:
         raise LegacyMigrationError("executable legacy v1 Authority remains after migration")
     control = owner.verify_exact_readback(body, prepared)
-    if control.package_id != legacy.package_id or control.work_goal_id != legacy.work_goal_id:
-        raise LegacyMigrationError("legacy package/work-goal identity not preserved")
+    if (control.package_id != legacy.package_id
+            or control.work_goal_id != legacy.work_goal_id
+            or control.priority != legacy.priority
+            or control.queue_order != legacy.queue_order
+            or control.executor_profile != legacy.executor_profile
+            or control.route != legacy.route
+            or control.dependencies != legacy.dependencies
+            or control.base_policy != legacy.base_policy
+            or control.owner_gate != legacy.owner_gate
+            or control.max_rounds != legacy.max_rounds
+            or control.planned_exit != legacy.planned_exit):
+        raise LegacyMigrationError("legacy execution identity/planning facts not preserved exactly")
     return control
