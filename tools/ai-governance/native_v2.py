@@ -50,7 +50,8 @@ def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list
     page = 1
     while True:
         batch = gh_json(
-            ["gh", "api", f"repos/{REPO}/issues/{issue}/comments",
+            ["gh", "api", "--method", "GET",
+             f"repos/{REPO}/issues/{issue}/comments",
              "-f", f"page={page}", "-f", "per_page=100"],
             f"comments #{issue} p{page}")
         if not isinstance(batch, list):
@@ -84,7 +85,7 @@ def fetch_open_prs(issue: int,
                    gh_json: Callable[[list[str], str], Any]) -> tuple[bool, list[dict]]:
     try:
         data = gh_json(
-            ["gh", "api", "search/issues",
+            ["gh", "api", "--method", "GET", "search/issues",
              "-f", f"q=repo:{REPO} is:pr is:open {issue} in:body"],
             f"open PR search for #{issue}")
     except (NativeV2Error, ValueError, TypeError):
