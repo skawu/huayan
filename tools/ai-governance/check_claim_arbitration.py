@@ -363,5 +363,143 @@ def main(argv=None):
     return 0
 
 
+# --------------------------------------------------------------------------- #
+# Claim v2 (Native-v2) — appended by RB-02 (#2575 packet 5488115992).
+# v1 historical behavior above is untouched; v2 has its own exact schema.
+# --------------------------------------------------------------------------- #
+
+CLAIM_V2_SCHEMA_VERSION = 2
+#: Append-only GitHub comment wire format for Claim v2 facts.
+CLAIM_V2_MARKER = "<!-- huayan-claim:v2 -->"
+CLAIM_V2_PAYLOAD_KEY = "huayan_claim_v2"
+
+#: Exactly the frozen v2 field surface (#2575 packet).
+CLAIM_V2_FIELDS = {
+    "schema_version": int,   # must be 2
+    "claim_id": str,
+    "issue": int,
+    "package_id": str,
+    "dispatch_id": str,      # exact 32-hex Work Control generation token
+    "agent_id": str,
+    "claimed_at": str,       # UTC ISO8601
+    "lease_until": str,      # UTC ISO8601
+    "round": int,
+    "start_sha": str,        # exact 40-hex remote main at claim time
+}
+
+_DISPATCH32_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def normalize_claim_v2(claim):
+    """Normalize a Claim v2 to its exact frozen field set (fail-closed)."""
+    if not isinstance(claim, dict):
+        raise ClaimError("claim v2 must be a JSON object")
+    unknown = set(claim) - set(CLAIM_V2_FIELDS)
+    if unknown:
+        raise ClaimError(f"unknown claim v2 fields: {sorted(unknown)}")
+    missing = set(CLAIM_V2_FIELDS) - set(claim)
+    if missing:
+        raise ClaimError(f"missing claim v2 fields: {sorted(missing)}")
+    inner = {}
+    for field, expected_type in CLAIM_V2_FIELDS.items():
+        value = claim[field]
+        if expected_type is int:
+            if not _is_int_strict(value):
+                raise ClaimError(f"claim v2 field {field!r} must be an integer")
+            inner[field] = int(value)
+        else:
+            if not isinstance(value, str) or not value.strip():
+                raise ClaimError(f"claim v2 field {field!r} must be a string")
+            inner[field] = value
+    if inner["schema_version"] != CLAIM_V2_SCHEMA_VERSION:
+        raise ClaimError(
+            f"claim v2 schema_version must be {CLAIM_V2_SCHEMA_VERSION}")
+    if not _DISPATCH32_RE.fullmatch(inner["dispatch_id"]):
+        raise ClaimError("claim v2 dispatch_id must be exact 32-hex")
+    if not SHA_RE.fullmatch(inner["start_sha"]):
+        raise ClaimError("claim v2 start_sha must be exact 40-hex")
+    if inner["issue"] <= 0 or inner["round"] <= 0:
+        raise ClaimError("claim v2 issue/round must be positive")
+    _parse_utc(inner["claimed_at"])
+    _parse_utc(inner["lease_until"])
+    return inner
+
+
+def validate_claim_v2(claim):
+    """Full validation; returns the normalized inner dict."""
+    inner = normalize_claim_v2(claim)
+    _validate_temporal(inner)
+    return inner
+
+
+def _is_active_v2_inner(inner, now):
+    """v2 lease activity on the v2 field surface (never v1 validate)."""
+    claimed_at, lease_until = _validate_temporal(inner)
+    now_dt = _coerce_now(now)
+    if now_dt < claimed_at:
+        raise ClaimError("claimed_at is in the future (invalid lock basis)")
+    return now_dt <= lease_until
+
+
+def is_active_v2(claim, now):
+    inner = normalize_claim_v2(claim)
+    return _is_active_v2_inner(inner, now)
+
+
+def arbitrate_v2(claims, now):
+    """Deterministic v2 arbitration over current-dispatch claims.
+
+    Fail-closed: all claims must share package_id AND issue AND dispatch_id
+    (one generation's winner never competes across generations). Winner =
+    earliest claimed_at, ties by claim_id then agent_id. Returns the
+    normalized winner dict or None.
+    """
+    normalized = []
+    for claim in claims:
+        try:
+            inner = normalize_claim_v2(claim)
+            if _is_active_v2_inner(inner, now):
+                normalized.append(inner)
+        except ClaimError:
+            continue
+    if not normalized:
+        return None
+    scopes = {(c["package_id"], c["issue"], c["dispatch_id"])
+              for c in normalized}
+    if len(scopes) > 1:
+        raise ClaimError(
+            "arbitration must be per-generation; mixed "
+            + ", ".join(sorted(str(s) for s in scopes)))
+    normalized.sort(key=lambda c: (
+        _parse_utc(c["claimed_at"]).isoformat(), c["claim_id"], c["agent_id"]))
+    return normalized[0]
+
+
+def parse_claim_v2_comment(comment_body):
+    """Extract the Claim v2 payload from one comment body (read-only).
+
+    Returns the raw dict payload or None when the marker is absent. Raises
+    ClaimError when the marker exists but the payload is unreadable — a
+    present-but-broken claim is a fail-closed fact, not silence.
+    """
+    body = str(comment_body or "")
+    idx = body.find(CLAIM_V2_MARKER)
+    if idx == -1:
+        return None
+    fence = re.search(r"```json\s*(\{.*?\})\s*```", body[idx:], re.DOTALL)
+    if not fence:
+        raise ClaimError("claim v2 comment JSON fence unreadable")
+    try:
+        payload = json.loads(fence.group(1))
+    except json.JSONDecodeError as exc:
+        raise ClaimError(f"claim v2 comment JSON invalid: {exc}") from exc
+    if not isinstance(payload, dict) or CLAIM_V2_PAYLOAD_KEY not in payload:
+        raise ClaimError(f"claim v2 payload key {CLAIM_V2_PAYLOAD_KEY!r} absent")
+    data = payload[CLAIM_V2_PAYLOAD_KEY]
+    if not isinstance(data, dict):
+        raise ClaimError("claim v2 payload must be an object")
+    return data
+
+
 if __name__ == "__main__":
     sys.exit(main())
