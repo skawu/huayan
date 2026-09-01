@@ -13,6 +13,11 @@ Authority. The coding Agent must continue implementation in the same Agent
 session. After publishing a canonical Result that releases occupancy, the
 root AGENTS contract requires self-discovery to run again until queue-empty or
 a true global gate. Python does not pretend to perform AI implementation.
+
+Resolver BLOCK decisions are task-local facts: they are recorded and the
+generic queue keeps scanning. Only an unreadable transport/orchestration
+transport is session-global. This prevents one malformed/stale task from
+starving independent Ready work.
 """
 from __future__ import annotations
 
@@ -70,23 +75,27 @@ def run_native_v2_session(
                 issue, agent_id=args.agent_id,
                 executor_profile=executor_profile, gh_json=transport)
 
-    issues = ([args.issue] if args.issue is not None else
+    explicit = args.issue is not None
+    issues = ([args.issue] if explicit else
               [item["issue"] for item in native_v2_queue_candidates(transport)])
-    stopped = None
+    local_blocks: list[dict[str, Any]] = []
+    session_block = None
 
     for issue in issues:
         try:
             pre = resolver(issue, stage=wc.STAGE_PRE_CLAIM)
         except native_v2.NativeV2Error as exc:
-            stopped = {"issue": issue, "kind": "BLOCK",
-                       "code": "B-TRANSPORT", "reason": str(exc)}
+            session_block = {"issue": issue, "kind": "BLOCK",
+                             "code": "B-TRANSPORT", "reason": str(exc)}
             break
 
         if pre.kind != wc.EXECUTE:
             if pre.kind == wc.BLOCK:
-                stopped = {"issue": issue, "kind": pre.kind,
-                           "code": pre.code, "reason": pre.reason}
-                break
+                block = {"issue": issue, "kind": pre.kind,
+                         "code": pre.code, "reason": pre.reason}
+                local_blocks.append(block)
+                if explicit:
+                    break
             continue
 
         if args.no_claim:
@@ -98,6 +107,7 @@ def run_native_v2_session(
                 "decision": pre.__dict__,
                 "claim_published": False,
                 "read_only": True,
+                "task_local_blocks": local_blocks,
             }, ensure_ascii=False))
             return 0
 
@@ -109,16 +119,26 @@ def run_native_v2_session(
             published = continuation.publish_claim_v2(
                 issue, claim, repo=REPO, gh_json=transport)
             post = resolver(issue, stage=wc.STAGE_POST_CLAIM)
-        except (native_v2.NativeV2Error, continuation.ContinuationError,
-                ValueError, TypeError) as exc:
-            stopped = {"issue": issue, "kind": "BLOCK",
-                       "code": "B-CLAIM-ORCHESTRATION", "reason": str(exc)}
+        except native_v2.NativeV2Error as exc:
+            session_block = {"issue": issue, "kind": "BLOCK",
+                             "code": "B-TRANSPORT", "reason": str(exc)}
             break
+        except (continuation.ContinuationError, ValueError, TypeError) as exc:
+            block = {"issue": issue, "kind": "BLOCK",
+                     "code": "B-CLAIM-ORCHESTRATION", "reason": str(exc)}
+            local_blocks.append(block)
+            if explicit:
+                break
+            continue
 
         if post.kind != wc.EXECUTE:
-            stopped = {"issue": issue, "kind": post.kind,
-                       "code": post.code, "reason": post.reason}
-            break
+            block = {"issue": issue, "kind": post.kind,
+                     "code": post.code, "reason": post.reason}
+            if post.kind == wc.BLOCK:
+                local_blocks.append(block)
+            if explicit:
+                break
+            continue
 
         context = continuation.build_developer_execution_context(
             control, claim=published["claim"], start_sha=start_sha,
@@ -134,6 +154,7 @@ def run_native_v2_session(
             "developer_execution_context": context,
             "terminal": False,
             "continue_required": True,
+            "task_local_blocks": local_blocks,
             "next_action": (
                 "continue implementation in the same Agent session; before "
                 "mechanical closure run native_v2_continuation fresh reread; "
@@ -142,11 +163,23 @@ def run_native_v2_session(
         }, ensure_ascii=False))
         return 0
 
+    if session_block is not None:
+        print(json.dumps({
+            "ok": False,
+            "queue_empty": False,
+            "v1_fallback": False,
+            "session_block": session_block,
+            "task_local_blocks": local_blocks,
+        }, ensure_ascii=False))
+        return 1
+
     print(json.dumps({
         "ok": True,
-        "queue_empty": stopped is None,
+        "queue_empty": not explicit,
         "v1_fallback": False,
-        "stopped": stopped,
+        "selected_issue": args.issue if explicit else None,
+        "task_local_blocks": local_blocks,
+        "stopped": (local_blocks[-1] if explicit and local_blocks else None),
     }, ensure_ascii=False))
     return 0
 
