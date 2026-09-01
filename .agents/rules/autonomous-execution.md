@@ -151,3 +151,6 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
 - **I3 缺失即停**：无上述 pointer 时不得进入下游 `implement`/`restructure`；须先完成 capture 并回写 pointer，或按 Owner Gate 停止待裁决。
 - **I4 单一事实源**：禁止为承载此类事实新建第二事实源、知识数据库、第二 Project 或知识治理层；只能沿用在用的 GitHub Issue/Decision/formal-doc/Project 体系。
 - **I5 与其他 Gate 的关系**：本约束不替代也不放宽 Atomic Task Gate、Owner Gate、Runtime Gate 与 Ready Admission Gate；它只约束"事实在被依赖之前必须已落库"。§H 的机械投影仅覆盖 Project 字段，不覆盖本节的语义 capture 判定。
+
+## 搂K Native-v2 鐢熶骇 hard cutover锛圧B-06 鎺緸鏀舵暃锛?
+- 鏅€?generic Developer 鍏ュ彛浠呰繘鍏ュ敮涓€ Native-v2 鍏ㄥ眬闃熷垪锛歄PEN 浠诲姟 -> 鎭颁竴 Work Control v2 -> Native Queue -> 鍚屼竴 resolver锛坧re/post Claim锛?> Claim v2 -> execution context -> continuation/closure -> canonical Result v2锛泀ueue-empty 鏄湰娆¤繍琛岀殑姝ｅ父缁堢偣锛?*姘镐笉鏄?v1 fallback 淇″彿**銆?- 鍙墽琛?v1 Queue/Claim/machine-state 鏉冨▉璁℃暟 = 0锛沴egacy v1 鎺у埗闈粎瀛樹簬 \ootstrap_remote_main --legacy-audit\ 鏈夌晫瀹¤寮€鍏充箣鍚庯紝淇濈暀鍘嗗彶銆佷笉鏀瑰啓銆佷笉鍙墽琛屻€?- 杩佺Щ锛坴1->v2锛変负 Owner 渚у崟鍚戣緭鍏ワ紙ative_v2_migrate.py\锛夛細淇濈暀 Work Goal/package 韬唤銆乺ender->parse 绮剧‘ readback銆佽縼绉诲悗鎭颁竴 v2 鏉冨▉涓旀棤鍙墽琛?v1 鏍囪銆?- 闈欐€佹敹鏁涜瘉鏄庯細\	ools/ai-governance/check_native_v2_cutover.py\锛堝叆鍙?鏉冨▉/闆跺洖閫€/鎺ョ嚎/32 椤?traceability mapped=32, unmapped=0锛夈€?

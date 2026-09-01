@@ -423,8 +423,20 @@ def run_remote_control_plane(control_root: Path, profile: str | None,
 
 
 def main(argv: list[str] | None = None) -> int:
+    # RB-06 hard cutover: the ORDINARY path is the Native-v2 control plane
+    # (WC/Queue/Claim/Resolver/execution modules).  The legacy v1 actuator
+    # bootstrap is retained ONLY behind the explicit bounded --legacy-audit
+    # switch and is never an ordinary fallback.
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if "--legacy-audit" in args_list:
+        return _legacy_bootstrap_main(args_list)
+    return run_native_v2_session(argv)
+
+
+def _legacy_bootstrap_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run Huayan Developer control plane from actual remote main")
+        description="[LEGACY AUDIT ONLY] v1 actuator control plane")
+    parser.add_argument("--legacy-audit", action="store_true")
     parser.add_argument("--profile", default=None)
     parser.add_argument("--no-claim", action="store_true")
     args = parser.parse_args(argv)
@@ -455,27 +467,93 @@ def main(argv: list[str] | None = None) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# Native-v2 callable entry (RB-03, #2576 packet).
-# Used by tests and the stacked implementation session ONLY. The ordinary
-# production trigger is NOT switched here — hard cutover belongs to RB-06.
+# Native-v2 ordinary path (RB-06 hard cutover, #2579 packet).
+# The ONE global Native-v2 queue is the ONLY ordinary entry: Open tasks ->
+# exactly-one Work Control v2 -> deterministic Native Queue -> resolver ->
+# (claim -> continuation -> execution modules delivered by RB-01..05).
+# Queue empty is a normal terminal for the run, never a v1 fallback signal.
 # --------------------------------------------------------------------------- #
-def native_v2_session_entry(*, issue: int, agent_id: str,
-                            executor_profile: str = "HR-DEV-01",
-                            gh_json=None, now=None) -> dict[str, Any]:
-    """One Native-v2 session step for tests/stacked session (explicit task).
-
-    Resolves pre-claim eligibility through the ONE Native-v2 resolver and
-    returns the machine decision; claim append + continuation stay explicit
-    caller steps so every side effect remains observable in tests.
-    """
+def native_v2_queue_candidates(gh_json=None) -> list[dict[str, Any]]:
+    """Deterministic candidate ordering straight from Work Controls."""
     import native_v2 as _nv2
+    from agent_governance import work_control_v2 as _wc
 
     gh_json = gh_json or _nv2._gh_json
-    decision = _nv2.resolve_pre_claim(
-        issue, agent_id=agent_id, executor_profile=executor_profile,
-        gh_json=gh_json, now=now)
-    return {"ok": True, "decision": decision.__dict__,
-            "entry": "native-v2-session (tests/stacked session only)"}
+    listing = gh_json(["gh", "api",
+                       "repos/skawu/huayan/issues?state=open&per_page=100"],
+                      "open issues")
+    candidates: list[dict[str, Any]] = []
+    for entry in listing or []:
+        if "pull_request" in (entry or {}):
+            continue
+        issue = int(entry.get("number"))
+        try:
+            data = _nv2.read_issue(issue, gh_json)
+        except _nv2.NativeV2Error:
+            continue
+        control, code, diag = _wc.parse_work_control(str(data.get("body") or ""))
+        if code == _wc.WC2_MISSING:
+            continue  # not a Native-v2 task
+        candidates.append({"issue": issue, "control": control,
+                           "control_code": code, "diagnosis": diag})
+    candidates.sort(key=lambda c: (
+        _wc._PRIORITY_ORDER.get(getattr(c["control"], "priority", "P9"), 9)
+        if c["control"] else 9,
+        getattr(c["control"], "queue_order", 1 << 30) if c["control"] else 1 << 30,
+        c["issue"]))
+    return candidates
+
+
+def run_native_v2_session(argv: list[str] | None = None, *,
+                          agent_id: str = "local-senior-dev",
+                          executor_profile: str = "HR-DEV-01",
+                          gh_json=None,
+                          resolver=None) -> int:
+    """Ordinary Native-v2 session: ONE global queue, zero v1 fallback."""
+    import json as _json
+
+    import native_v2 as _nv2
+
+    parser = argparse.ArgumentParser(
+        description="Run the Native-v2 Developer control plane (one global queue)")
+    parser.add_argument("--profile", default=None)
+    parser.add_argument("--agent-id", default=agent_id)
+    parser.add_argument("--issue", type=int, default=None,
+                        help="explicit task pointer (single-issue resolution)")
+    parser.add_argument("--no-claim", action="store_true")
+    args = parser.parse_args(argv)
+
+    if resolver is None:
+        def resolver(issue: int, *, stage: str):
+            return _nv2.resolve_pre_claim(
+                issue, agent_id=args.agent_id,
+                executor_profile=executor_profile, gh_json=gh_json)
+
+    issues = [args.issue] if args.issue else \
+        [c["issue"] for c in native_v2_queue_candidates(gh_json)]
+    stopped = None
+    for issue in issues:
+        try:
+            decision = resolver(issue, stage="pre-claim")
+        except _nv2.NativeV2Error as exc:
+            stopped = {"issue": issue, "kind": "BLOCK",
+                       "code": "B-TRANSPORT", "reason": str(exc)}
+            break
+        if decision.kind == "EXECUTE":
+            print(_json.dumps({
+                "ok": True, "queue_empty": False, "v1_fallback": False,
+                "selected_issue": issue, "decision": decision.__dict__,
+                "next_steps": ("publish Claim v2 -> post-claim resolver -> "
+                               "developer execution context -> continuation")}))
+            return 0
+        if decision.kind == "BLOCK":
+            stopped = {"issue": issue, "kind": decision.kind,
+                       "code": decision.code, "reason": decision.reason}
+            break
+    payload = {"ok": True, "queue_empty": True, "v1_fallback": False,
+               "stopped": stopped}
+    print(_json.dumps(payload))
+    return 0
 
 
 if __name__ == "__main__":

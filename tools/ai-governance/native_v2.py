@@ -56,8 +56,8 @@ def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list
     page = 1
     while True:
         batch = gh_json(
-            ["gh", "api", f"repos/{REPO}/issues/{issue}/comments",
-             "-f", f"page={page}", "-f", "per_page=100"],
+            ["gh", "api",
+             f"repos/{REPO}/issues/{issue}/comments?per_page=100&page={page}"],
             f"comments #{issue} p{page}")
         if not isinstance(batch, list):
             raise NativeV2Error(f"comments payload unreadable for #{issue}")

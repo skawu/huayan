@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Stable Self-discovery entrypoint.
+"""Stable Self-discovery entrypoint (Native-v2 hard cutover, RB-06).
 
-Imported API stays backward-compatible by re-exporting self_discovery_core.
-CLI generic Ready requests are bootstrapped from actual remote main so a stale
-task checkout can never own control-plane authority.
+Imported API stays backward-compatible by re-exporting self_discovery_core
+read-only helpers.  The ordinary generic Developer request enters the ONE
+Native-v2 global queue ONLY:  Ready -> exactly-one Work Control v2 ->
+Native Queue -> resolver -> execution.  Queue empty is a normal terminal for
+the run and NEVER a v1 fallback signal.  The legacy v1 bootstrap survives only
+behind the explicit ``--legacy-audit`` bounded switch (bootstrap_remote_main).
 """
 from __future__ import annotations
 
@@ -45,18 +48,30 @@ def _is_generic_ready(argv):
 
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
-    if not _is_generic_ready(args):
-        return _core.main(args)
-
-    from bootstrap_remote_main import main as bootstrap_main
-
-    bootstrap_args = []
+    # RB-06 hard cutover: the ordinary entry is Native-v2 only. The legacy v1
+    # control plane is reachable ONLY through the explicit bounded audit
+    # switch; it is never an ordinary fallback.
+    if "--legacy-audit" in args:
+        if _is_generic_ready(args):
+            # generic + legacy-audit is still Native-v2 only (zero fallback)
+            args = [a for a in args if a != "--legacy-audit"]
+        else:
+            from bootstrap_remote_main import _legacy_bootstrap_main
+            return _legacy_bootstrap_main(args[args.index("--legacy-audit") + 1:]
+                                          if args.index("--legacy-audit") + 1
+                                          < len(args) else [])
+    from bootstrap_remote_main import run_native_v2_session
+    forward = []
     profile = _arg_value(args, "--profile")
     if profile:
-        bootstrap_args += ["--profile", profile]
-    if "--no-claim" in args:
-        bootstrap_args.append("--no-claim")
-    return bootstrap_main(bootstrap_args)
+        forward += ["--profile", profile]
+    agent_id = _arg_value(args, "--agent-id")
+    issue = _arg_value(args, "--issue-pointer")
+    if agent_id:
+        forward += ["--agent-id", agent_id]
+    if issue:
+        forward += ["--issue", issue]
+    return run_native_v2_session(forward)
 
 
 if __name__ == "__main__":
