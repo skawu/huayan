@@ -454,5 +454,29 @@ def main(argv: list[str] | None = None) -> int:
         shutil.rmtree(parent, ignore_errors=True)
 
 
+# --------------------------------------------------------------------------- #
+# Native-v2 callable entry (RB-03, #2576 packet).
+# Used by tests and the stacked implementation session ONLY. The ordinary
+# production trigger is NOT switched here — hard cutover belongs to RB-06.
+# --------------------------------------------------------------------------- #
+def native_v2_session_entry(*, issue: int, agent_id: str,
+                            executor_profile: str = "HR-DEV-01",
+                            gh_json=None, now=None) -> dict[str, Any]:
+    """One Native-v2 session step for tests/stacked session (explicit task).
+
+    Resolves pre-claim eligibility through the ONE Native-v2 resolver and
+    returns the machine decision; claim append + continuation stay explicit
+    caller steps so every side effect remains observable in tests.
+    """
+    import native_v2 as _nv2
+
+    gh_json = gh_json or _nv2._gh_json
+    decision = _nv2.resolve_pre_claim(
+        issue, agent_id=agent_id, executor_profile=executor_profile,
+        gh_json=gh_json, now=now)
+    return {"ok": True, "decision": decision.__dict__,
+            "entry": "native-v2-session (tests/stacked session only)"}
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
