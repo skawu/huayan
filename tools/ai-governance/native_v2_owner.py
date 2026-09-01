@@ -37,7 +37,7 @@ REPO = "skawu/huayan"
 PROJECT_NUMBER = 2
 
 ACTIONS = ("ready", "block", "needs-decision", "resume", "cancelled",
-           "superseded")
+           "superseded", "correction")
 
 
 class OwnerAdapterError(RuntimeError):
@@ -66,6 +66,12 @@ def _gh_json(cmd: list[str], context: str) -> Any:
 def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
     return gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
                    f"read issue #{issue}")
+
+
+def read_issue_comments(issue: int) -> list[dict]:
+    """Paged Issue comments via the injected gh transport (fail-closed)."""
+    import native_v2 as _nv2
+    return _nv2.fetch_comments(issue, _gh_json)
 
 
 def patch_issue_body(issue: int, body: str,
@@ -192,6 +198,60 @@ def _require_contract_args(args: argparse.Namespace, facts: dict) -> dict:
     }
 
 
+def _require_correction_facts(issue: int, facts: dict[str, Any], body: str,
+                              *, pr: int, reviewed_head: str) -> dict[str, Any]:
+    """RB-04: prove the exact current waiting-review Result + FAIL evidence.
+
+    The CLI PR/head may only ECHO the already-published Result binding — an
+    arbitrary CLI PR/head can never authorize a correction. Evidence of FAIL
+    is the exact Acceptance FAIL decision OR an Owner correction Disposition
+    bound to the same result_id + head.
+    """
+    import acceptance_decision as acc
+    import native_v2_result as nvr
+    import owner_disposition as disp
+
+    control, code, diag = wc.parse_work_control(body)
+    if code != wc.WC2_OK or control is None:
+        raise OwnerAdapterError("correction requires a readable Work Control")
+    comments = read_issue_comments(issue)
+    result_readable, results = nvr.parse_results(comments)
+    if not result_readable:
+        raise OwnerAdapterError("Result facts unreadable at correction boundary")
+    result, conflict = nvr.current_dispatch_result(results, control.dispatch_id)
+    if conflict or result is None:
+        raise OwnerAdapterError(conflict or "no current-dispatch Result")
+    if result.get("status") != wc.RESULT_WAITING_REVIEW:
+        raise OwnerAdapterError(
+            f"correction requires current waiting-review Result; "
+            f"got {result.get('status')!r}")
+    if int(result.get("active_pr") or 0) != int(pr) or \
+            str(result.get("head_sha") or "").lower() != reviewed_head.lower():
+        raise OwnerAdapterError(
+            "CLI PR/head does not equal the exact published Result binding")
+    acc_readable, decisions = acc.parse_decisions(comments)
+    if not acc_readable:
+        raise OwnerAdapterError("acceptance facts unreadable")
+    disp_readable, dispositions = disp.parse_dispositions(comments)
+    if not disp_readable:
+        raise OwnerAdapterError("disposition facts unreadable")
+    rid = str(result.get("result_id"))
+    head = str(result.get("head_sha") or "").lower()
+    fail = any(str(d.get("result_id")) == rid and
+               str(d.get("head_sha")) == head and
+               str(d.get("verdict")).upper() == "FAIL" for d in decisions)
+    corrected = any(str(d.get("result_id")) == rid and
+                    str(d.get("head_sha")) == head and
+                    d.get("action") == "correction" and
+                    d.get("next_stage") == "correction"
+                    for d in dispositions)
+    if not (fail or corrected):
+        raise OwnerAdapterError(
+            "correction requires an exact FAIL acceptance decision or a "
+            "correction disposition bound to the same Result/head")
+    return result
+
+
 def prepare_action(args: argparse.Namespace, body: str,
                    facts: dict[str, Any]) -> owner.PreparedMutation:
     if args.action == "resume" and not args.round_policy:
@@ -202,6 +262,17 @@ def prepare_action(args: argparse.Namespace, body: str,
         raise OwnerAdapterError(
             "superseded requires --successor-issue (explicit successor pointer)")
     expected = owner.expected_authority(args.issue, body)
+    if args.action == "correction":
+        if not args.pr or not args.reviewed_head or not args.instruction_ref:
+            raise OwnerAdapterError(
+                "correction requires --pr --reviewed-head --instruction-ref")
+        _require_correction_facts(args.issue, facts, body,
+                                  pr=args.pr,
+                                  reviewed_head=args.reviewed_head.lower())
+        return owner.prepare_correction(
+            body, expected, pr=args.pr,
+            reviewed_head=args.reviewed_head.lower(),
+            instruction_ref=args.instruction_ref)
     if args.action == "ready":
         contract = _require_contract_args(args, facts)
         gate = structural_admission_for({**facts,
@@ -263,6 +334,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--round-policy", choices=["same-round", "next-round"])
     p.add_argument("--successor-issue", type=int)
+    p.add_argument("--pr", type=int)
+    p.add_argument("--reviewed-head")
+    p.add_argument("--instruction-ref")
     # ready-contract overrides (Issue canonical lines are the primary source)
     p.add_argument("--work-goal-id")
     p.add_argument("--package-id")
