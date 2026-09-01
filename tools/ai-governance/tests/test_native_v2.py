@@ -262,6 +262,81 @@ class ResolverTest(unittest.TestCase):
             self.assertNotIn("machine_state", src.replace(
                 "machine-state", ""), name)
 
+    # ---- #2629: executor capability filter in the ONE resolver ---------- #
+    def test_matching_profile_reaches_execute(self):
+        d = wc.resolve(resolver_input())  # HR-DEV-01 == HR-DEV-01
+        self.assertEqual(wc.EXECUTE, d.kind)
+        self.assertEqual("fresh", d.mode)
+
+    def test_mismatched_profile_skips_not_execute(self):
+        d = wc.resolve(resolver_input(executor_profile="HR-03"))
+        self.assertEqual(wc.SKIP, d.kind)
+        self.assertEqual("S-EXECUTOR-MISMATCH", d.code)
+
+    def test_mismatched_profile_post_claim_still_cannot_execute(self):
+        d = wc.resolve(resolver_input(
+            stage=wc.STAGE_POST_CLAIM, claims=(claim(),),
+            executor_profile="HR-03"))
+        self.assertEqual(wc.SKIP, d.kind)
+        self.assertEqual("S-EXECUTOR-MISMATCH", d.code)
+        self.assertNotEqual(wc.EXECUTE, d.kind)
+
+    def test_empty_session_profile_fails_closed(self):
+        d = wc.resolve(resolver_input(executor_profile=""))
+        self.assertEqual(wc.SKIP, d.kind)
+        self.assertEqual("S-EXECUTOR-MISMATCH", d.code)
+
+    def test_capability_compares_profile_not_agent_id(self):
+        # same executor_profile but different agent_id must still EXECUTE
+        d = wc.resolve(resolver_input(agent_id="local-senior-dev"))
+        self.assertEqual(wc.EXECUTE, d.kind)
+        # different profile but same agent_id must SKIP
+        d2 = wc.resolve(resolver_input(agent_id="local-senior-dev",
+                                       executor_profile="HR-03"))
+        self.assertEqual("S-EXECUTOR-MISMATCH", d2.code)
+
+
+class ExecutorCapabilitySinglePredicateTest(unittest.TestCase):
+    """#2629: resolver and native_queue share ONE capability predicate."""
+
+    def test_single_predicate_is_the_only_comparison(self):
+        from agent_governance import work_control_v2 as mod
+        src = Path(mod.__file__).read_text(encoding="utf-8")
+        # the ONLY profile comparison in both paths must be executor_matches()
+        body_without_comment = "\n".join(
+            ln for ln in src.splitlines()
+            if not ln.lstrip().startswith("#"))
+        self.assertNotIn(
+            "control.executor_profile != executor_profile",
+            body_without_comment,
+            "native_queue must not keep a second inline profile comparison")
+        self.assertIn("executor_matches(", body_without_comment)
+
+    def test_native_queue_mismatch_delegates_to_predicate(self):
+        items = [
+            {"issue": 1, "open": True, "control": control(
+                executor_profile="HR-DEV-01"),
+             "control_code": wc.WC2_OK, "admission": admission(),
+             "dependencies_met": True},
+            {"issue": 2, "open": True, "control": control(
+                executor_profile="HR-03"),
+             "control_code": wc.WC2_OK, "admission": admission(),
+             "dependencies_met": True},
+            {"issue": 3, "open": True, "control": control(
+                executor_profile="HR-DEV-01"),
+             "control_code": wc.WC2_OK, "admission": admission(),
+             "dependencies_met": True},
+        ]
+        eligible, excluded = wc.native_queue(items, "HR-DEV-01")
+        self.assertEqual([1, 3], [it["issue"] for it in eligible])
+        self.assertEqual([{"issue": 2, "code": "EXECUTOR-MISMATCH"}], excluded)
+        # an empty session profile fails everything closed (no silent pass)
+        eligible2, excluded2 = wc.native_queue(items, "")
+        self.assertEqual([], eligible2)
+        self.assertEqual(3, len(excluded2))
+        self.assertTrue(all(e["code"] == "EXECUTOR-MISMATCH"
+                            for e in excluded2))
+
 
 class ReadOnlyExtractionTest(unittest.TestCase):
     def test_self_discovery_v2_helpers_read_only(self):
