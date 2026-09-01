@@ -3,14 +3,15 @@
 
 Proves, with ZERO network:
 1. ordinary self-discovery enters the Native-v2 global queue only;
-2. bootstrap default path is Native-v2; legacy v1 only behind --legacy-audit;
-3. exactly-one mutable Work Control v2 authority (duplicate/malformed fail-closed);
-4. zero executable v1 fallback in the Native-v2 modules;
-5. production entry wiring exists across queue/resolver/claim/continuation/execute;
-6. ordinary resolver derives Structural Admission expectations from the task Issue;
-7. Claim history is scoped to the current dispatch and concurrent claims arbitrate;
-8. branch/ancestry reads preserve transport unreadability as fail-closed;
-9. frozen requirement traceability remains 32 mapped / 0 unmapped.
+2. ordinary global work-pool inventory paginates every OPEN Issue;
+3. bootstrap default path is Native-v2; legacy v1 only behind --legacy-audit;
+4. exactly-one mutable Work Control v2 authority (duplicate/malformed fail-closed);
+5. zero executable v1 fallback in the Native-v2 modules;
+6. production entry wiring exists across queue/resolver/claim/continuation/execute;
+7. ordinary resolver derives Structural Admission expectations from the task Issue;
+8. Claim history is scoped to the current dispatch and concurrent claims arbitrate;
+9. branch/ancestry reads preserve transport unreadability as fail-closed;
+10. frozen requirement traceability remains 32 mapped / 0 unmapped.
 """
 from __future__ import annotations
 
@@ -71,6 +72,19 @@ def check_self_discovery_v2_entry() -> tuple[bool, str]:
     return ok, "generic entry -> native-v2 session only; legacy behind switch"
 
 
+def check_global_inventory_pagination() -> tuple[bool, str]:
+    src = _src("self_discovery.py")
+    required = (
+        "def _paged_native_v2_gh_json" in src
+        and "&page={page}" in src
+        and "if len(batch) < 100:" in src
+        and "return out" in src
+        and "gh_json=_paged_native_v2_gh_json" in src
+        and "pagination exceeded safety cap" in src
+    )
+    return required, "ordinary Native-v2 entry inventories all OPEN Issue pages"
+
+
 def check_bootstrap_native_path() -> tuple[bool, str]:
     src = _src("bootstrap_remote_main.py")
     main_body = src.split("def main(", 1)[1].split("def _legacy_bootstrap_main", 1)[0]
@@ -119,7 +133,7 @@ def check_production_entry_wiring() -> tuple[bool, str]:
 
 
 def check_live_resolver_invariants() -> tuple[bool, str]:
-    """Guard the production-only gaps that synthetic resolver fixtures can miss."""
+    """Guard production-only gaps that synthetic resolver fixtures can miss."""
     src = _src("native_v2.py")
     required = {
         "task-static-admission": (
@@ -157,6 +171,7 @@ def check_traceability() -> tuple[bool, str]:
 
 CHECKS = (
     ("self_discovery_v2_entry", check_self_discovery_v2_entry),
+    ("global_inventory_pagination", check_global_inventory_pagination),
     ("bootstrap_native_path", check_bootstrap_native_path),
     ("exactly_one_wc_authority", check_exactly_one_wc_authority),
     ("zero_v1_fallback", check_zero_v1_fallback),
