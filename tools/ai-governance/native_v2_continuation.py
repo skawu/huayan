@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Developer execution context + fresh continuation + same-session loop (RB-03).
+
+The execution context is dispatch-bound and NON-terminal: it is a resume
+contract derived from canonical GitHub facts, never an Authority of its own.
+After any canonical Result that releases Developer occupancy, the SAME generic
+session re-enters the ONE global resolver and continues the next eligible
+Ready task until the queue is empty — no Human relay between tasks.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import uuid
+from pathlib import Path
+from typing import Any, Callable
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import check_claim_arbitration as cca  # noqa: E402
+import native_v2_result as nvr  # noqa: E402
+from agent_governance import work_control_v2 as wc  # noqa: E402
+
+REPO = "skawu/huayan"
+
+
+class ContinuationError(RuntimeError):
+    pass
+
+
+# --------------------------------------------------------------------------- #
+# Claim v2 append (Design edge 2: READY -> EXECUTING, Developer)
+# --------------------------------------------------------------------------- #
+def build_claim_v2(control: wc.WorkControlV2, *, agent_id: str,
+                   start_sha: str, lease_hours: int = 48) -> dict[str, Any]:
+    import datetime as dt
+    now = dt.datetime.now(dt.timezone.utc)
+    return {
+        "schema_version": 2,
+        "claim_id": str(uuid.uuid4()),
+        "issue": control.issue,
+        "package_id": control.package_id,
+        "dispatch_id": control.dispatch_id,
+        "agent_id": agent_id,
+        "claimed_at": now.isoformat(),
+        "lease_until": (now + dt.timedelta(hours=lease_hours)).isoformat(),
+        "round": control.round,
+        "start_sha": str(start_sha).lower(),
+    }
+
+
+def publish_claim_v2(issue: int, claim: dict[str, Any], *, repo: str,
+                     gh_json: Callable[[list[str], str], Any],
+                     read_comments: Callable[[int], list[dict]] | None = None,
+                     ) -> dict[str, Any]:
+    """Append the Claim v2 comment, then exact reread + arbitration re-proof."""
+    read_comments = read_comments or (lambda i: nvr.fetch_comments(i, gh_json))
+    inner = cca.validate_claim_v2(claim)
+    body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
+            + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: inner},
+                         ensure_ascii=False, indent=2, sort_keys=True)
+            + "\n```")
+    payload = gh_json(["gh", "api", f"repos/{repo}/issues/{issue}/comments",
+                       "-f", f"body={body}"],
+                      f"publish Claim v2 for #{issue}")
+    if not isinstance(payload, dict) or not payload.get("id"):
+        raise ContinuationError("Claim write did not return comment identity")
+    import self_discovery_core as sdc
+    readable, claims = sdc.extract_claim_v2_facts(read_comments(issue))
+    if not readable:
+        raise ContinuationError("post-write Claim facts unreadable")
+    winner = cca.arbitrate_v2(claims, inner["claimed_at"])
+    if winner is None or winner.get("claim_id") != inner["claim_id"]:
+        raise ContinuationError(
+            "post-write arbitration lost (foreign/earlier claim won)")
+    return {"ok": True, "claim": winner, "comment_id": payload.get("id")}
+
+
+# --------------------------------------------------------------------------- #
+# dispatch-bound execution context + fresh continuation reread
+# --------------------------------------------------------------------------- #
+def build_developer_execution_context(control: wc.WorkControlV2, *,
+                                      claim: dict[str, Any],
+                                      start_sha: str,
+                                      agent_id: str) -> dict[str, Any]:
+    """Non-terminal, dispatch-bound resume contract (never an Authority)."""
+    return {
+        "issue": control.issue,
+        "work_goal_id": control.work_goal_id,
+        "package_id": control.package_id,
+        "dispatch_id": control.dispatch_id,
+        "round": control.round,
+        "revision": control.revision,
+        "claim_id": str(claim.get("claim_id")),
+        "agent_id": agent_id,
+        "start_sha": str(start_sha).lower(),
+        "branch": f"governance/{control.issue}-{control.work_goal_id}",
+    }
+
+
+def verify_continuation(context: dict[str, Any], *, control_fresh: wc.WorkControlV2,
+                        claim_readable: bool, claims: list[dict],
+                        result_readable: bool, results: list[dict],
+                        now=None) -> dict[str, Any]:
+    """Fresh reread before mechanical continuation (fail-closed)."""
+    import datetime as _dt
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+
+    def blocked(code: str, reason: str) -> dict[str, Any]:
+        return {"ok": False, "blocked": True, "code": code, "reason": reason}
+
+    if control_fresh is None:
+        return blocked("WC-GONE", "Work Control unreadable at continuation")
+    if control_fresh.dispatch_id != context["dispatch_id"]:
+        return blocked("DISPATCH-STALE",
+                       "Work Control moved to a new generation")
+    if control_fresh.revision != context["revision"]:
+        return blocked("REVISION-DRIFT", "Work Control revision drifted")
+    if control_fresh.state != wc.STATE_READY:
+        return blocked("STATE-DRIFT",
+                       f"Work Control state={control_fresh.state!r}")
+    if not claim_readable:
+        return blocked("CLAIM-UNREADABLE", "Claim facts unreadable")
+    import check_claim_arbitration as _cca
+    winner = _cca.arbitrate_v2(claims, now)
+    if winner is None or winner.get("claim_id") != context["claim_id"]:
+        return blocked("CLAIM-LOST",
+                       "current Claim winner is not this execution context")
+    if not result_readable:
+        return blocked("RESULT-UNREADABLE", "Result facts unreadable")
+    current, conflict = nvr.current_dispatch_result(results,
+                                                    context["dispatch_id"])
+    if conflict:
+        return blocked("RESULT-CONFLICT", "current-dispatch Result conflict")
+    if current is not None:
+        return blocked("RESULT-ALREADY-TERMINAL",
+                       f"Result {current.get('status')!r} already published")
+    return {"ok": True, "code": "CONTINUATION-VERIFIED",
+            "reason": "fresh facts match the dispatch-bound context"}
+
+
+def run_continuation(context: dict[str, Any], *, control_fresh: wc.WorkControlV2,
+                     claim_readable: bool, claims: list[dict],
+                     result_readable: bool, results: list[dict],
+                     closure_runner: Callable[[dict[str, Any]], dict[str, Any]],
+                     now=None) -> dict[str, Any]:
+    """Verify then drive the mechanical closure; blocked = no execution."""
+    verdict = verify_continuation(context, control_fresh=control_fresh,
+                                  claim_readable=claim_readable,
+                                  claims=claims, result_readable=result_readable,
+                                  results=results, now=now)
+    if not verdict.get("ok"):
+        return verdict
+    return closure_runner(context)
+
+
+# --------------------------------------------------------------------------- #
+# same-session global Ready loop (P4: no Human relay between tasks)
+# --------------------------------------------------------------------------- #
+def session_loop(*, resolver: Callable[[], dict],
+                 claim_appender: Callable[[dict], dict],
+                 executor: Callable[[dict], dict],
+                 result_releaser: Callable[[dict], bool],
+                 max_tasks: int = 8) -> dict[str, Any]:
+    """ONE global loop over the ONE global queue (same generic session).
+
+    resolver()      -> {"kind": "EXECUTE", "control": ..., "input": ...} |
+                       {"kind": "WAIT"|"SKIP"|"BLOCK", ...} |
+                       {"kind": "QUEUE-EMPTY"}
+    claim_appender  -> publishes Claim v2 for the resolved generation
+    executor        -> runs the continuation/closure; returns a report whose
+                       terminal Result released occupancy (result_releaser)
+    """
+    executed = []
+    for _ in range(max_tasks):
+        decision = resolver()
+        kind = decision.get("kind")
+        if kind == "QUEUE-EMPTY":
+            return {"ok": True, "queue_empty": True, "executed": executed,
+                    "v1_fallback": False}
+        if kind != "EXECUTE":
+            return {"ok": True, "queue_empty": False, "executed": executed,
+                    "stopped": {"kind": kind, "code": decision.get("code"),
+                                "reason": decision.get("reason")},
+                    "v1_fallback": False}
+        claim_appender(decision)
+        report = executor(decision)
+        executed.append({"issue": decision["control"].issue,
+                         "code": report.get("code")})
+        if not result_releaser(report):
+            return {"ok": True, "queue_empty": False, "executed": executed,
+                    "stopped": {"kind": "BLOCK",
+                                "code": report.get("code"),
+                                "reason": report.get("reason")},
+                    "v1_fallback": False}
+    return {"ok": True, "queue_empty": False, "executed": executed,
+            "stopped": {"kind": "SKIP", "code": "MAX-TASKS",
+                        "reason": f"session loop budget {max_tasks} reached"},
+            "v1_fallback": False}
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--issue", type=int, required=True)
+    p.add_argument("--agent-id", required=True)
+    args = p.parse_args(argv)
+    print(json.dumps({"ok": False,
+                      "error": "CLI closure requires live injected transports; "
+                               "use native_v2.execute.run_execution_closure"},
+                     ensure_ascii=False))
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
