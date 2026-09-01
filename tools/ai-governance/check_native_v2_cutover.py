@@ -9,11 +9,12 @@ Proves, with ZERO network:
 5. zero executable v1 fallback in Native-v2 modules;
 6. ordinary entry is wired pre-Claim -> Claim append/readback -> post-Claim ->
    non-terminal developer-execution-context;
-7. ordinary resolver derives Structural Admission expectations from the task Issue;
-8. Claim history is scoped to the current dispatch and concurrent claims arbitrate;
-9. branch/ancestry reads preserve transport unreadability as fail-closed and use
-   the correct GitHub compare direction;
-10. frozen requirement traceability remains 32 mapped / 0 unmapped.
+7. task-local resolver/Claim blocks cannot starve independent Ready work;
+8. ordinary resolver derives Structural Admission expectations from the task Issue;
+9. Claim history is scoped to the current dispatch both at resolver and publish/readback;
+10. branch/ancestry reads preserve transport unreadability as fail-closed and use
+    the correct GitHub compare direction;
+11. frozen requirement traceability remains 32 mapped / 0 unmapped.
 """
 from __future__ import annotations
 
@@ -143,8 +144,23 @@ def check_production_entry_wiring() -> tuple[bool, str]:
     return not failed, f"failed_wiring={failed}"
 
 
+def check_task_local_block_convergence() -> tuple[bool, str]:
+    src = _src("native_v2_production_session.py")
+    required = (
+        "local_blocks:" in src
+        and "local_blocks.append(block)" in src
+        and "if explicit:" in src
+        and "continue" in src
+        and '"task_local_blocks": local_blocks' in src
+        and '"session_block": session_block' in src
+        and "return 1" in src
+    )
+    return required, "resolver/Claim task blocks continue generic queue; transport is session-global"
+
+
 def check_live_resolver_invariants() -> tuple[bool, str]:
     src = _src("native_v2.py")
+    continuation_src = _src("native_v2_continuation.py")
     required = {
         "task-static-admission": (
             "def _static_expected_from_issue" in src
@@ -153,9 +169,13 @@ def check_live_resolver_invariants() -> tuple[bool, str]:
             and 'line_value("Product Stage:")' in src
             and 'line_value("Product Version:")' in src
             and 'line_value("Parent WBS:")' in src),
-        "current-dispatch-claims": (
+        "current-dispatch-resolver-claims": (
             "def _current_dispatch_claims" in src
             and "claims = _current_dispatch_claims(claims, control)" in src),
+        "current-dispatch-published-claims": (
+            "def _current_dispatch_claims" in continuation_src
+            and 'claims = _current_dispatch_claims(claims, inner["dispatch_id"])' in continuation_src
+            and 'current_claims = _current_dispatch_claims(claims, context["dispatch_id"])' in continuation_src),
         "post-claim-arbitration": (
             "if stage == wc.STAGE_POST_CLAIM:" in src
             and "winner = cca.arbitrate_v2(" in src
@@ -187,6 +207,7 @@ CHECKS = (
     ("exactly_one_wc_authority", check_exactly_one_wc_authority),
     ("zero_v1_fallback", check_zero_v1_fallback),
     ("production_entry_wiring", check_production_entry_wiring),
+    ("task_local_block_convergence", check_task_local_block_convergence),
     ("live_resolver_invariants", check_live_resolver_invariants),
     ("traceability_32_mapped", check_traceability),
 )
