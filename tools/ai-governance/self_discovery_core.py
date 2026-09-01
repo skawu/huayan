@@ -2063,5 +2063,90 @@ def _gh_json(args):
         return {}
 
 
+# --------------------------------------------------------------------------- #
+# Native-v2 read-only fact extraction (RB-02, #2575 packet).
+# These helpers ONLY read; the production v1 entry is switched by RB-06.
+# --------------------------------------------------------------------------- #
+
+#: Append-only Result v2 wire marker (Stage-1 design §4 record matrix).
+RESULT_V2_MARKER = "<!-- huayan-result:v2 -->"
+RESULT_V2_PAYLOAD_KEY = "huayan_result_v2"
+
+
+def extract_work_control_v2(issue_body):
+    """Read-only Work Control v2 extraction from an Issue body.
+
+    Returns ``(readable, control_or_None, code, diagnosis)``. Never raises on
+    malformed facts — malformed/duplicate WC is itself a fact the resolver
+    must BLOCK on.
+    """
+    try:
+        from agent_governance import work_control_v2 as _wc
+    except ImportError as exc:  # pragma: no cover - packaging failure only
+        raise SelfDiscoveryError(f"work_control_v2 unavailable: {exc}") from exc
+    return _wc.parse_work_control(issue_body)
+
+
+def _extract_marker_json(comment_body, marker, payload_key):
+    body = str(comment_body or "")
+    hits = [m.start() for m in re.finditer(re.escape(marker), body)]
+    if not hits:
+        return None
+    if len(hits) > 1:
+        raise ValueError(f"duplicate {marker} blocks in one comment")
+    fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
+    if not fence:
+        raise ValueError(f"{marker} JSON fence unreadable")
+    try:
+        payload = json.loads(fence.group(1))
+    except ValueError as exc:
+        raise ValueError(f"{marker} JSON invalid: {exc}") from exc
+    if not isinstance(payload, dict) or payload_key not in payload:
+        raise ValueError(f"{marker} payload key {payload_key!r} absent")
+    return payload[payload_key]
+
+
+def extract_claim_v2_facts(comments):
+    """Read-only Claim v2 extraction from Issue comments.
+
+    Returns ``(readable, claims)``. ``readable=False`` means at least one
+    present-but-unreadable claim record — a fail-closed fact for the resolver.
+    """
+    import check_claim_arbitration as _cca
+
+    claims = []
+    readable = True
+    for comment in comments or []:
+        body = (comment or {}).get("body") or (comment or {}).get("text") or ""
+        try:
+            data = _cca.parse_claim_v2_comment(body)
+        except _cca.ClaimError:
+            readable = False
+            continue
+        if data is not None:
+            try:
+                claims.append(_cca.normalize_claim_v2(data))
+            except _cca.ClaimError:
+                readable = False
+    return readable, claims
+
+
+def extract_result_v2_facts(comments):
+    """Read-only Result v2 extraction from Issue comments (same contract)."""
+    results = []
+    readable = True
+    for comment in comments or []:
+        body = (comment or {}).get("body") or (comment or {}).get("text") or ""
+        try:
+            data = _extract_marker_json(body, RESULT_V2_MARKER,
+                                        RESULT_V2_PAYLOAD_KEY)
+        except ValueError:
+            readable = False
+            continue
+        if data is not None and isinstance(data, dict):
+            results.append(data)
+    return readable, results
+
+
 if __name__ == "__main__":
     sys.exit(main())

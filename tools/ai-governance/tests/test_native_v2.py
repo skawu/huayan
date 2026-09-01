@@ -1,0 +1,295 @@
+from __future__ import annotations
+
+import datetime as dt
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import check_claim_arbitration as cca  # noqa: E402
+import self_discovery_core as sdc  # noqa: E402
+from agent_governance import work_control_v2 as wc  # noqa: E402
+
+
+def control(**over):
+    base = dict(
+        revision=1, work_goal_id="WG-T", issue=1, package_id="PKG-T",
+        state=wc.STATE_READY, dispatch_id="a" * 32, round=1, max_rounds=3,
+        mode=wc.MODE_FRESH, priority="P1", queue_order=1,
+        executor_profile="HR-DEV-01", route="generic",
+        dependencies={"issues": []}, base_policy="protected-main",
+        owner_gate="not-required", planned_exit="waiting-review",
+        correction=None)
+    base.update(over)
+    return wc.WorkControlV2(**base)
+
+
+def admission(ok=True, code="SA-PASS"):
+    return wc.StructuralAdmissionResult(ok, code, "")
+
+
+def resolver_input(**over):
+    base = dict(
+        control=control(), control_code=wc.WC2_OK, control_diagnosis="",
+        admission=admission(), dependency_facts_readable=True,
+        dependencies_met=True, claim_facts_readable=True, claims=(),
+        result_facts_readable=True, results=(), pr_facts_readable=True,
+        open_prs=(), branch_facts_readable=True, canonical_branch_exists=False,
+        canonical_branch="governance/1-WG-T", ancestry_facts_readable=True,
+        ancestry_proven=False, default_branch="main",
+        agent_id="agent-A", executor_profile="HR-DEV-01",
+        stage=wc.STAGE_PRE_CLAIM, now=dt.datetime(2026, 9, 1, tzinfo=dt.timezone.utc))
+    base.update(over)
+    return wc.ResolverInput(**base)
+
+
+def claim(**over):
+    base = dict(
+        schema_version=2, claim_id="claim-1", issue=1, package_id="PKG-T",
+        dispatch_id="a" * 32, agent_id="agent-A",
+        claimed_at="2026-09-01T00:00:00+00:00",
+        lease_until="2026-09-02T00:00:00+00:00", round=1,
+        start_sha="b" * 40)
+    base.update(over)
+    return base
+
+
+NOW = dt.datetime(2026, 9, 1, 12, tzinfo=dt.timezone.utc)
+
+
+class ClaimV2SchemaTest(unittest.TestCase):
+    def test_validate_exact_fields(self):
+        inner = cca.validate_claim_v2(claim())
+        self.assertEqual(2, inner["schema_version"])
+        self.assertEqual("a" * 32, inner["dispatch_id"])
+
+    def test_unknown_or_missing_field_fails(self):
+        bad = claim(ghost=1)
+        with self.assertRaises(cca.ClaimError):
+            cca.validate_claim_v2(bad)
+        incomplete = {k: v for k, v in claim().items() if k != "start_sha"}
+        with self.assertRaises(cca.ClaimError):
+            cca.validate_claim_v2(incomplete)
+
+    def test_bad_identity_fields_fail(self):
+        for over in ({"dispatch_id": "zz"}, {"start_sha": "zz"},
+                     {"schema_version": 1}, {"issue": 0}, {"round": -1}):
+            with self.subTest(over=over):
+                with self.assertRaises(cca.ClaimError):
+                    cca.validate_claim_v2(claim(**over))
+
+    def test_arbitrate_v2_deterministic_and_scoped(self):
+        winner = cca.arbitrate_v2([claim(claim_id="b"), claim(claim_id="a")], NOW)
+        self.assertEqual("a", winner["claim_id"])
+        with self.assertRaises(cca.ClaimError):
+            cca.arbitrate_v2([claim(), claim(issue=2)], NOW)
+        self.assertIsNone(cca.arbitrate_v2([], NOW))
+        # expired claims never win
+        self.assertIsNone(cca.arbitrate_v2(
+            [claim(lease_until="2026-08-01T00:00:00+00:00")], NOW))
+
+    def test_comment_roundtrip(self):
+        import json
+        body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
+                + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: claim()})
+                + "\n```")
+        data = cca.parse_claim_v2_comment(body)
+        self.assertEqual(claim()["claim_id"], data["claim_id"])
+        self.assertIsNone(cca.parse_claim_v2_comment("no marker"))
+        with self.assertRaises(cca.ClaimError):
+            cca.parse_claim_v2_comment(cca.CLAIM_V2_MARKER + "\n```json\n{}\n```")
+
+
+class NativeQueueTest(unittest.TestCase):
+    def _item(self, issue=1, **over):
+        ctl_over = {k[4:]: v for k, v in over.items() if k.startswith("ctl_")}
+        item_over = {k: v for k, v in over.items() if not k.startswith("ctl_")}
+        item = dict(issue=issue, open=True, control=control(**ctl_over),
+                    control_code=wc.WC2_OK, admission=admission(),
+                    dependencies_met=True)
+        item.update(item_over)
+        return item
+
+    def test_priority_ordering_deterministic(self):
+        items = [self._item(3, ctl_priority="P1", ctl_queue_order=5),
+                 self._item(1, ctl_priority="P0", ctl_queue_order=9),
+                 self._item(2, ctl_priority="P1", ctl_queue_order=1)]
+        eligible, excluded = wc.native_queue(items, "HR-DEV-01")
+        self.assertEqual([1, 2, 3], [it["issue"] for it in eligible])
+        self.assertEqual([], excluded)
+
+    def test_eligibility_gate_fails_closed(self):
+        cases = [
+            (self._item(4, open=False), "ISSUE-NOT-OPEN"),
+            (self._item(5, control_code=wc.WC2_MISSING, control=None),
+             "NO-WORK-CONTROL"),
+            (self._item(6, control_code=wc.WC2_DUPLICATE, control=None),
+             "WC-INVALID:WC2-DUPLICATE"),
+            (self._item(7, ctl_state=wc.STATE_BLOCKED), "STATE:blocked"),
+            (self._item(8, ctl_executor_profile="HR-03"), "EXECUTOR-MISMATCH"),
+            (self._item(9, ctl_route=""), "ROUTE-MISSING"),
+            (self._item(10, ctl_owner_gate="pending"), "OWNER-GATE-NOT-EXECUTABLE"),
+            (self._item(11, dependencies_met=False), "DEPENDENCIES-UNMET"),
+            (self._item(12, admission=admission(False, "SA-PARENT-DRIFT")),
+             "ADMISSION:SA-PARENT-DRIFT"),
+        ]
+        for item, code in cases:
+            with self.subTest(code=code):
+                eligible, excluded = wc.native_queue([item], "HR-DEV-01")
+                self.assertEqual([], eligible)
+                self.assertEqual(code, excluded[0]["code"])
+
+
+class ResolverTest(unittest.TestCase):
+    def test_fresh_execute(self):
+        d = wc.resolve(resolver_input())
+        self.assertEqual(wc.EXECUTE, d.kind)
+        self.assertEqual("fresh", d.mode)
+
+    def test_same_resolver_pre_and_post_claim(self):
+        pre = wc.resolve(resolver_input())
+        post_input = resolver_input(stage=wc.STAGE_POST_CLAIM,
+                                    claims=(claim(),))
+        post = wc.resolve(post_input)
+        self.assertEqual(pre.kind, post.kind)
+        self.assertEqual(pre.mode, post.mode)
+
+    def test_post_claim_requires_own_current_claim(self):
+        with self.subTest(case="missing"):
+            d = wc.resolve(resolver_input(stage=wc.STAGE_POST_CLAIM))
+            self.assertEqual(wc.BLOCK, d.kind)
+            self.assertEqual("B-CLAIM-MISSING", d.code)
+        with self.subTest(case="foreign"):
+            d = wc.resolve(resolver_input(stage=wc.STAGE_POST_CLAIM,
+                                          claims=(claim(agent_id="agent-B"),)))
+            self.assertEqual("B-CLAIM-FOREIGN", d.code)
+        with self.subTest(case="stale round"):
+            d = wc.resolve(resolver_input(stage=wc.STAGE_POST_CLAIM,
+                                          claims=(claim(round=2),)))
+            self.assertEqual("B-CLAIM-STALE-ROUND", d.code)
+
+    def test_must_fail_matrix(self):
+        cases = [
+            (resolver_input(control_code=wc.WC2_MALFORMED, control=None),
+             "B-WC-WC2-MALFORMED"),
+            (resolver_input(control=control(state=wc.STATE_CANCELLED)),
+             "B-FROZEN"),
+            (resolver_input(control=control(state=wc.STATE_NEEDS_DECISION)),
+             "S-STATE:needs-decision"),
+            (resolver_input(admission=admission(False, "SA-ITEM-NOT-EXACTLY-ONCE")),
+             "B-ADMISSION:SA-ITEM-NOT-EXACTLY-ONCE"),
+            (resolver_input(dependency_facts_readable=False), "B-DEP-UNREADABLE"),
+            (resolver_input(dependencies_met=False), "S-DEPS-UNMET"),
+            (resolver_input(result_facts_readable=False), "B-RESULT-UNREADABLE"),
+            (resolver_input(claim_facts_readable=False), "B-CLAIM-UNREADABLE"),
+            (resolver_input(pr_facts_readable=False), "B-PR-UNREADABLE"),
+            (resolver_input(branch_facts_readable=False), "B-BRANCH-UNREADABLE"),
+            (resolver_input(claims=(claim(agent_id="agent-B"),)),
+             "B-CLAIM-FOREIGN"),
+            (resolver_input(open_prs=(
+                {"number": 9, "base": "main", "head": "x", "head_sha": "c" * 40},
+                {"number": 10, "base": "main", "head": "x", "head_sha": "d" * 40})),
+             "B-PR-DUPLICATE"),
+            (resolver_input(open_prs=(
+                {"number": 9, "base": "develop", "head": "x", "head_sha": "c" * 40},)),
+             "B-PR-WRONG-BASE"),
+            (resolver_input(control=control(mode=wc.MODE_CORRECTION,
+                                            correction={"pr": 9,
+                                                        "reviewed_head": "c" * 40,
+                                                        "instruction_ref": "x"}),
+                            canonical_branch_exists=True,
+                            ancestry_proven=True,
+                            open_prs=({"number": 8, "base": "main", "head": "x",
+                                       "head_sha": "c" * 40},)),
+             "B-CORRECTION-STALE"),
+        ]
+        for inp, code in cases:
+            with self.subTest(code=code):
+                d = wc.resolve(inp)
+                self.assertEqual(code, d.code)
+
+    def test_wait_review_and_owner_action(self):
+        d = wc.resolve(resolver_input(results=(
+            {"dispatch_id": "a" * 32, "status": "waiting-review"},)))
+        self.assertEqual(wc.WAIT, d.kind)
+        self.assertEqual(wc.WAIT_REVIEW, d.phase)
+        d = wc.resolve(resolver_input(results=(
+            {"dispatch_id": "a" * 32, "status": "blocked"},)))
+        self.assertEqual(wc.WAIT, d.kind)
+        self.assertEqual(wc.WAIT_OWNER_ACTION, d.phase)
+
+    def test_result_conflict_blocks(self):
+        d = wc.resolve(resolver_input(results=(
+            {"dispatch_id": "a" * 32, "status": "blocked"},
+            {"dispatch_id": "a" * 32, "status": "waiting-review"})))
+        self.assertEqual("B-RESULT-CONFLICT", d.code)
+
+    def test_resume_requires_proven_ancestry(self):
+        ctl = control(mode=wc.MODE_RESUME, revision=2, round=2)
+        d = wc.resolve(resolver_input(control=ctl, canonical_branch_exists=True,
+                                      ancestry_proven=False))
+        self.assertEqual("B-ANCESTRY", d.code)
+        d = wc.resolve(resolver_input(control=ctl, canonical_branch_exists=True,
+                                      ancestry_proven=True))
+        self.assertEqual(wc.EXECUTE, d.kind)
+        d = wc.resolve(resolver_input(control=ctl, canonical_branch_exists=False))
+        self.assertEqual("B-BRANCH-MISSING", d.code)
+
+    def test_fresh_existing_branch_requires_ancestry_proof(self):
+        d = wc.resolve(resolver_input(canonical_branch_exists=True,
+                                      ancestry_proven=False))
+        self.assertEqual("B-ANCESTRY", d.code)
+        d = wc.resolve(resolver_input(canonical_branch_exists=True,
+                                      ancestry_proven=True))
+        self.assertEqual(wc.EXECUTE, d.kind)
+
+    def test_pre_claim_foreign_active_claim_blocks(self):
+        d = wc.resolve(resolver_input(claims=(claim(agent_id="agent-B",
+                                                   claim_id="z"),)))
+        self.assertEqual("B-CLAIM-FOREIGN", d.code)
+        # own active claim does not block a pre-claim re-entry
+        d = wc.resolve(resolver_input(claims=(claim(),)))
+        self.assertEqual(wc.EXECUTE, d.kind)
+
+    def test_static_proof_no_legacy_fallback(self):
+        for name in ("native_v2", "agent_governance.work_control_v2"):
+            src = Path(ROOT / (name.replace(".", "/") + ".py")).read_text(
+                encoding="utf-8")
+            self.assertNotIn("select_next_package", src, name)
+            self.assertNotIn("machine_state", src.replace(
+                "machine-state", ""), name)
+
+
+class ReadOnlyExtractionTest(unittest.TestCase):
+    def test_self_discovery_v2_helpers_read_only(self):
+        import json
+        body = wc.render_work_control(control())
+        ctl, code, diag = sdc.extract_work_control_v2(body)
+        self.assertEqual(wc.WC2_OK, code, diag)
+        self.assertEqual("WG-T", ctl.work_goal_id)
+
+        claim_body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
+                      + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: claim()})
+                      + "\n```")
+        readable, claims = sdc.extract_claim_v2_facts([{"body": claim_body}])
+        self.assertTrue(readable)
+        self.assertEqual(1, len(claims))
+
+        result_body = (f"{sdc.RESULT_V2_MARKER}\n```json\n"
+                       + json.dumps({sdc.RESULT_V2_PAYLOAD_KEY: {
+                           "dispatch_id": "a" * 32, "status": "waiting-review"}})
+                       + "\n```")
+        readable, results = sdc.extract_result_v2_facts([{"body": result_body}])
+        self.assertTrue(readable)
+        self.assertEqual(1, len(results))
+
+        readable, results = sdc.extract_result_v2_facts(
+            [{"body": sdc.RESULT_V2_MARKER + " broken"}])
+        self.assertFalse(readable)
+
+
+if __name__ == "__main__":
+    unittest.main()
