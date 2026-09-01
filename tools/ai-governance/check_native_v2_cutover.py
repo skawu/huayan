@@ -9,7 +9,8 @@ Proves, with ZERO network:
 5. zero executable v1 fallback in Native-v2 modules;
 6. ordinary entry is wired pre-Claim -> Claim append/readback -> post-Claim ->
    non-terminal developer-execution-context;
-7. task-local resolver/Claim blocks cannot starve independent Ready work;
+7. task-local resolver/Claim blocks cannot starve independent Ready work and
+   cannot be misreported as queue-empty/success in explicit mode;
 8. ordinary resolver derives Structural Admission expectations from the task Issue;
 9. Claim history is scoped to the current dispatch both at resolver and publish/readback;
 10. branch/ancestry reads preserve transport unreadability as fail-closed and use
@@ -148,14 +149,17 @@ def check_task_local_block_convergence() -> tuple[bool, str]:
     src = _src("native_v2_production_session.py")
     required = (
         "local_blocks:" in src
+        and "local_blocks.append(stop)" in src
         and "local_blocks.append(block)" in src
         and "if explicit:" in src
         and "continue" in src
         and '"task_local_blocks": local_blocks' in src
         and '"session_block": session_block' in src
-        and "return 1" in src
+        and '"queue_empty": not local_blocks' in src
+        and '"work_remaining": bool(local_blocks)' in src
+        and "return 1 if blocked else 0" in src
     )
-    return required, "resolver/Claim task blocks continue generic queue; transport is session-global"
+    return required, "task-local blocks continue generic queue and remain machine-visible"
 
 
 def check_live_resolver_invariants() -> tuple[bool, str]:
