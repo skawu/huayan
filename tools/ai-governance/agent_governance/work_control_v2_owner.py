@@ -298,3 +298,25 @@ def prepare_correction(body: str, expected: ExpectedAuthority, *,
     new_body = replace_control_block(body, control, allow_absent=False)
     return PreparedMutation(new_body, control, expected.body_fingerprint,
                             body_fingerprint(new_body))
+
+
+def prepare_completed(body: str, expected: ExpectedAuthority) -> PreparedMutation:
+    """RB-05: ready -> completed (terminal), ONLY after the production
+    adapter proves the exact evidence chain (Result + Acceptance PASS +
+    merged PR/head/main ancestry + Task Evaluation). Terminal freeze kept:
+    completed can never reopen."""
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("completion requires an existing Work Control")
+    if current.is_terminal():
+        raise OwnerTransitionError(
+            f"terminal state {current.state!r} is immutable")
+    if current.state != wc.STATE_READY:
+        raise OwnerTransitionError(
+            f"completion requires state=ready; got {current.state!r}")
+    control = _new_control(current, state=wc.STATE_COMPLETED,
+                           mode=wc.MODE_COMPLETED, revision=current.revision + 1,
+                           correction=None)
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))

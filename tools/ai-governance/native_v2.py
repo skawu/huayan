@@ -165,6 +165,13 @@ def fetch_remote_main_sha(gh_json: Callable[[list[str], str], Any]) -> str:
     return str(((data.get("commit") or {}).get("sha")) or "").lower()
 
 
+def read_pr(pr: int, gh_json: Callable[[list[str], str], Any] | None = None) -> dict:
+    """Live PR delivery facts (merged flag, head sha, merge_commit_sha)."""
+    gh_json = gh_json or _gh_json
+    return gh_json(["gh", "api", f"repos/{REPO}/pulls/{int(pr)}"],
+                   f"read PR #{pr}")
+
+
 # --------------------------------------------------------------------------- #
 # resolver input assembly
 # --------------------------------------------------------------------------- #
