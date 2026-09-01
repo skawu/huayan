@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import unittest
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import native_v2 as nv_mod  # noqa: E402
 import native_v2_owner as adapter  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 from agent_governance import work_control_v2_owner as owner  # noqa: E402
@@ -175,6 +177,341 @@ class ActionTransactionTest(unittest.TestCase):
     def test_no_hardcoded_issue_dependency(self):
         source = Path(adapter.__file__).read_text(encoding="utf-8")
         self.assertNotIn("2557", source)
+
+
+def _ready_body(revision=1, deps=None):
+    """A body carrying a ready WC (dispatch/round stable across repairs)."""
+    control = wc.WorkControlV2(
+        revision=revision, work_goal_id="WG-2545", issue=2545,
+        package_id="PKG-2545", state=wc.STATE_READY,
+        dispatch_id="4" * 32, round=1, max_rounds=1, mode=wc.MODE_FRESH,
+        priority="P1", queue_order=71, executor_profile="local-senior-dev",
+        route="docs.formal",
+        dependencies={"issues": [2483]} if deps is None else deps,
+        base_policy="remote-main-at-claim", owner_gate="approved",
+        planned_exit="waiting-review", correction=None)
+    return "body head\n" + wc.render_work_control(control)
+
+
+class DependencyAuthorityTest(unittest.TestCase):
+    """#2628: parent (hierarchy) and execution dependencies are separated."""
+
+    def _args(self, **over):
+        argv = ["--issue", "7", "--action", "ready",
+                "--owner-gate", "not-required", "--package-id", "PKG-7"]
+        ns = adapter.build_parser().parse_args(argv)
+        for k, v in over.items():
+            setattr(ns, k, v)
+        return ns
+
+    def _collected(self, **over):
+        base = dict(issue=7, project_number=2, item_count=1,
+                    work_type="AtomicTask", product_stage="V0.0",
+                    product_version="V0.0.0.0", parent_issue=3,
+                    parent_item_count=1, github_parent_number=3)
+        base.update(over)
+        return adapter.ready_admission.ProjectAdmissionFacts(**base)
+
+    def _run_ready(self, args):
+        collected = self._collected()
+        store = {"body": issue_body()}
+        with mock.patch.object(adapter, "read_issue",
+                               lambda i, g: issue_data(body=store["body"])), \
+                mock.patch.object(adapter, "patch_issue_body",
+                                  lambda i, b, g: store.update(body=b) or
+                                  {"number": i, "body": b}), \
+                mock.patch.object(adapter.ready_admission,
+                                  "collect_project_admission",
+                                  return_value=collected):
+            report = adapter.run(args)
+        return report, store
+
+    def test_future_ready_does_not_inject_parent(self):
+        """parent #3 stays a Structural Admission fact only."""
+        report, store = self._run_ready(self._args())
+        self.assertTrue(report["ok"])
+        control, code, diag = wc.parse_work_control(store["body"])
+        self.assertEqual(wc.WC2_OK, code, diag)
+        self.assertEqual({"issues": [], "prs": []},
+                         control.as_dict()["dependencies"],
+                         "parent must never be injected as dependency")
+
+    def test_explicit_dependency_args_round_trip(self):
+        report, store = self._run_ready(self._args(
+            dependency_issue=[2488, 2487, 2488], dependency_pr=[2627]))
+        self.assertTrue(report["ok"])
+        control, code, diag = wc.parse_work_control(store["body"])
+        self.assertEqual(wc.WC2_OK, code, diag)
+        deps = control.as_dict()["dependencies"]
+        self.assertEqual([2487, 2488], deps["issues"],
+                         "duplicates collapse into sorted unique ints")
+        self.assertEqual([2627], deps["prs"])
+
+    def test_structural_admission_still_enforces_native_parent(self):
+        """The parent fact stays enforced by Structural Admission."""
+        facts = adapter.parse_static_facts(issue_data())
+        facts["owner_gate"] = "not-required"
+        with mock.patch.object(
+                adapter.ready_admission, "collect_project_admission",
+                return_value=self._collected(github_parent_number=9)):
+            gate = adapter.structural_admission_for(facts)
+        self.assertFalse(gate.ok)
+        self.assertEqual("SA-NATIVE-PARENT-DRIFT", gate.code)
+
+
+class RepairDependenciesTransitionTest(unittest.TestCase):
+    """Owner-only audited repair: only revision+1 and dependencies change."""
+
+    def _expected(self, body):
+        return owner.expected_authority(2545, body)
+
+    def test_repair_changes_only_revision_and_dependencies(self):
+        body = _ready_body()
+        prepared = owner.prepare_repair_dependencies(
+            body, self._expected(body),
+            dependencies={"issues": [2487, 2488, 2538, 2539, 2540, 2541,
+                                     2542, 2543, 2544], "prs": []})
+        control = prepared.new_control
+        self.assertEqual(2, control.revision)
+        self.assertEqual([2487, 2488, 2538, 2539, 2540, 2541, 2542, 2543,
+                          2544], control.dependencies["issues"])
+        self.assertEqual([], control.dependencies["prs"])
+        self.assertEqual("4" * 32, control.dispatch_id, "dispatch preserved")
+        self.assertEqual(1, control.round, "round preserved")
+        self.assertEqual(wc.STATE_READY, control.state)
+        self.assertEqual(1, control.max_rounds)
+        self.assertEqual("WG-2545", control.work_goal_id)
+        self.assertEqual("PKG-2545", control.package_id)
+        self.assertEqual("P1", control.priority)
+        self.assertEqual(71, control.queue_order)
+        self.assertEqual("docs.formal", control.route)
+        self.assertEqual("local-senior-dev", control.executor_profile)
+        self.assertEqual("remote-main-at-claim", control.base_policy)
+        self.assertEqual("approved", control.owner_gate)
+        self.assertEqual("waiting-review", control.planned_exit)
+        self.assertIsNone(control.correction)
+        # exact readback round-trip
+        readback = owner.verify_readback(prepared.new_body, prepared)
+        self.assertEqual(control, readback)
+
+    def test_repair_rejects_non_ready_state(self):
+        body = _ready_body().replace('"state": "ready"', '"state": "blocked"')
+        with self.assertRaisesRegex(owner.OwnerTransitionError,
+                                    "state=ready"):
+            owner.prepare_repair_dependencies(
+                body, self._expected(body),
+                dependencies={"issues": [2487], "prs": []})
+
+    def test_repair_rejects_identical_dependencies(self):
+        body = _ready_body(deps={"issues": [2487], "prs": []})
+        with self.assertRaisesRegex(owner.OwnerTransitionError,
+                                    "nothing to repair"):
+            owner.prepare_repair_dependencies(
+                body, self._expected(body),
+                dependencies={"issues": [2487], "prs": []})
+
+    def test_repair_rejects_non_positive_and_non_int(self):
+        body = _ready_body()
+        with self.assertRaisesRegex(owner.OwnerTransitionError, "positive"):
+            owner.prepare_repair_dependencies(
+                body, self._expected(body),
+                dependencies={"issues": [0], "prs": []})
+        with self.assertRaisesRegex(owner.OwnerTransitionError, "integers"):
+            owner.prepare_repair_dependencies(
+                body, self._expected(body),
+                dependencies={"issues": ["2487"], "prs": []})
+        with self.assertRaisesRegex(owner.OwnerTransitionError, "integers"):
+            owner.prepare_repair_dependencies(
+                body, self._expected(body),
+                dependencies={"issues": [True], "prs": []})
+
+    def test_repair_requires_explicit_set_at_cli(self):
+        ns = adapter.build_parser().parse_args(
+            ["--issue", "2545", "--action", "repair-dependencies"])
+        with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                    "explicit replacement"):
+            adapter.prepare_action(ns, _ready_body(), {})
+
+
+class RepairFactsProofTest(unittest.TestCase):
+    """Pre-mutation live-fact proof: any unmet fact => BLOCK before mutation."""
+
+    def _env(self, *, comments=None, open_prs=(True, []), dep_states=None,
+             dep_prs=None, target_error=False, patch_no_effect=False):
+        """Fake live environment for repair preparation AND full run().
+
+        The issue store starts at the ready rev-1 body; ``patch_issue_body``
+        echoes the desired body and (unless ``patch_no_effect``) also updates
+        the store, so the post-PATCH fresh GET reflects what really landed —
+        a lying PATCH response cannot mask drift.  ``calls`` counts PATCH and
+        ``read_issue`` invocations.
+        """
+        pr_args = list(dep_prs or [])
+        cli = ["--issue", "2545", "--action", "repair-dependencies",
+               "--dependency-issue", "2487"]
+        for pr_number in pr_args:
+            cli += ["--dependency-pr", str(pr_number)]
+        ns = adapter.build_parser().parse_args(cli)
+        calls = {"patch": 0, "read_issue": 0}
+        # canonical static lines (parse_static_facts) + ready WC block
+        store = {"body": issue_body() + "\n" + _ready_body()}
+
+        def fake_comments(i):
+            return comments if comments is not None else []
+
+        def fake_read_issue(i, g):
+            calls["read_issue"] += 1
+            if target_error and i == 2545:
+                raise nv_mod.NativeV2Error(f"gh failed: read issue #{i}")
+            state = "open" if i == 2545 else "closed"
+            if dep_states and i in dep_states:
+                state = dep_states[i]
+            return {"number": i, "state": state, "body": store["body"]}
+
+        def fake_read_pr(p, g):
+            return {"number": p, "merged": bool((dep_prs or {}).get(p))}
+
+        def fake_patch(i, b, g):
+            calls["patch"] += 1
+            if not patch_no_effect:
+                store["body"] = b
+            return {"number": i, "body": b}
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(adapter, "read_issue",
+                                              fake_read_issue))
+        stack.enter_context(mock.patch.object(adapter, "read_issue_comments",
+                                              fake_comments))
+        stack.enter_context(mock.patch.object(adapter, "_gh_json",
+                                              lambda c, x: {}))
+        stack.enter_context(mock.patch.object(nv_mod, "fetch_open_prs",
+                                              lambda i, g: open_prs))
+        stack.enter_context(mock.patch.object(nv_mod, "read_pr", fake_read_pr))
+        stack.enter_context(mock.patch.object(adapter, "patch_issue_body",
+                                              fake_patch))
+        return stack, ns, calls
+
+    def _run(self, *, comments=None, open_prs=(True, []), dep_states=None,
+             dep_prs=None):
+        """prepare_action happy path (prepare only, no PATCH expected)."""
+        stack, ns, calls = self._env(comments=comments, open_prs=open_prs,
+                                     dep_states=dep_states, dep_prs=dep_prs)
+        with stack:
+            prepared = adapter.prepare_action(
+                ns, _ready_body(), {"issue": 2545, "parent_issue": 2557})
+        return prepared, calls
+
+    def _run_blocked(self, **kw):
+        """prepare_action that must BLOCK; returns (message, calls)."""
+        stack, ns, calls = self._env(**kw)
+        with stack:
+            with self.assertRaises(adapter.OwnerAdapterError) as caught:
+                adapter.prepare_action(
+                    ns, _ready_body(), {"issue": 2545, "parent_issue": 2557})
+        return str(caught.exception), calls
+
+    def test_happy_path_prepares_without_mutation(self):
+        prepared, calls = self._run()
+        self.assertEqual(2, prepared.new_control.revision)
+        self.assertEqual(0, calls["patch"],
+                         "prepare_action alone must never PATCH")
+
+    def test_active_claim_blocks(self):
+        import check_claim_arbitration as cca
+
+        claim_payload = {
+            "schema_version": 2, "claim_id": "c1", "issue": 2545,
+            "package_id": "PKG-2545", "dispatch_id": "4" * 32,
+            "agent_id": "agent-A",
+            "claimed_at": "2026-09-01T00:00:00+00:00",
+            "lease_until": "2026-09-02T00:00:00+00:00", "round": 1,
+            "start_sha": "b" * 40}
+        body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
+                + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: claim_payload})
+                + "\n```")
+        with self.assertRaisesRegex(adapter.OwnerAdapterError, "Claim"):
+            self._run(comments=[{"body": body}])
+
+    def test_current_result_blocks(self):
+        import self_discovery_core as sdc
+
+        result_payload = {"dispatch_id": "4" * 32, "status": "waiting-review"}
+        body = (f"{sdc.RESULT_V2_MARKER}\n```json\n"
+                + json.dumps({sdc.RESULT_V2_PAYLOAD_KEY: result_payload})
+                + "\n```")
+        with self.assertRaisesRegex(adapter.OwnerAdapterError, "Result"):
+            self._run(comments=[{"body": body}])
+
+    def test_open_delivery_pr_blocks(self):
+        with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                    "open delivery PR"):
+            self._run(open_prs=(True, [{"number": 2627}]))
+
+    def test_unreadable_open_pr_facts_fail_closed(self):
+        with self.assertRaisesRegex(adapter.OwnerAdapterError, "unreadable"):
+            self._run(open_prs=(False, []))
+
+    def test_dependency_issue_not_closed_blocks(self):
+        with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                    "not closed"):
+            self._run(dep_states={2487: "open"})
+
+    def test_dependency_pr_not_merged_blocks(self):
+        with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                    "not merged"):
+            self._run(dep_prs={2627: False})
+
+    def test_unreadable_claim_facts_fail_closed(self):
+        import check_claim_arbitration as cca
+
+        with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                    "Claim facts unreadable"):
+            self._run(comments=[{"body": cca.CLAIM_V2_MARKER + " broken"}])
+
+    def test_unreadable_result_facts_fail_closed(self):
+        import self_discovery_core as sdc
+
+        with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                    "Result facts unreadable"):
+            self._run(comments=[{"body": sdc.RESULT_V2_MARKER + " broken"}])
+
+    # ------------------------------------------------------------------ #
+    # C1 — target Issue liveness (correction packet 5492900750)
+    # ------------------------------------------------------------------ #
+    def test_closed_target_issue_blocks_before_patch(self):
+        message, calls = self._run_blocked(dep_states={2545: "closed"})
+        self.assertIn("not open", message)
+        self.assertEqual(0, calls["patch"], "closed target => no mutation")
+        self.assertEqual(1, calls["read_issue"],
+                         "target liveness must be a fresh GitHub read")
+
+    def test_unreadable_target_issue_fails_closed(self):
+        message, calls = self._run_blocked(target_error=True)
+        self.assertIn("unreadable", message)
+        self.assertEqual(0, calls["patch"], "unreadable target => no mutation")
+
+    # ------------------------------------------------------------------ #
+    # C2 — true post-PATCH fresh read-back (correction packet 5492900750)
+    # ------------------------------------------------------------------ #
+    def test_patch_response_cannot_substitute_fresh_readback(self):
+        stack, ns, calls = self._env(patch_no_effect=True)
+        with stack:
+            with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                        "verification FAILED"):
+                adapter.run(ns)
+        self.assertEqual(1, calls["patch"], "PATCH happened, then drift")
+        self.assertGreaterEqual(
+            calls["read_issue"], 3,
+            "initial read + CAS re-proof + post-PATCH fresh GET required")
+
+    def test_run_repair_happy_path_uses_fresh_readback(self):
+        stack, ns, calls = self._env()
+        with stack:
+            report = adapter.run(ns)
+        self.assertTrue(report["ok"])
+        self.assertEqual(2, report["revision"])
+        self.assertEqual(1, calls["patch"])
+        self.assertGreaterEqual(calls["read_issue"], 3)
 
 
 if __name__ == "__main__":
