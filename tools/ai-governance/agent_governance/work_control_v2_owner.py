@@ -137,6 +137,62 @@ def _require_non_terminal(current: wc.WorkControlV2) -> None:
             f"terminal state {current.state!r} is immutable")
 
 
+def canonical_dependencies(issues: Any = None, prs: Any = None) -> dict:
+    """Canonicalize explicit execution-dependency inputs (Owner-supplied).
+
+    Deterministic policy: entries must be strict positive integers (bools and
+    non-integers are rejected, never coerced); duplicates collapse into a
+    deterministic sorted unique list.  Native-parent facts are NEVER injected
+    here — the caller passes only explicit Owner arguments.
+    """
+    def canon(values: Any, name: str) -> list[int]:
+        out: list[int] = []
+        for value in (values or []):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise OwnerTransitionError(
+                    f"dependency {name} entries must be integers; got {value!r}")
+            if value <= 0:
+                raise OwnerTransitionError(
+                    f"dependency {name} entries must be positive; got {value}")
+            out.append(int(value))
+        return sorted(set(out))
+
+    return {"issues": canon(issues, "issues"), "prs": canon(prs, "prs")}
+
+
+def prepare_repair_dependencies(body: str, expected: ExpectedAuthority, *,
+                                dependencies: dict) -> PreparedMutation:
+    """Owner-only audited metadata repair: ready -> ready.
+
+    Generation identity is dispatch_id + round, so the repair MUST keep both
+    (and every other field) byte/semantic identical; only ``dependencies`` is
+    replaced and ``revision`` increments (+1) as the auditable record
+    revision.  Callers must prove Issue OPEN / zero current-dispatch
+    Claim/Result/delivery PR / live-satisfied predecessors BEFORE calling.
+    """
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("repair requires an existing Work Control")
+    if current.state != wc.STATE_READY:
+        raise OwnerTransitionError(
+            f"repair requires state=ready; got {current.state!r}")
+    deps = canonical_dependencies(
+        issues=(dependencies or {}).get("issues"),
+        prs=(dependencies or {}).get("prs"))
+    if deps == current.dependencies:
+        raise OwnerTransitionError(
+            "repair dependencies equal the current dependencies; nothing to repair")
+    control = _new_control(current, revision=current.revision + 1,
+                           dependencies=deps)
+    if (control.dispatch_id, control.round) != (current.dispatch_id,
+                                                current.round):
+        raise OwnerTransitionError(
+            "repair must never alter dispatch_id/round (generation identity)")
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
 def _require_executable_owner_gate(owner_gate: str) -> None:
     if owner_gate not in _OWNER_GATE_EXECUTABLE:
         raise OwnerTransitionError(

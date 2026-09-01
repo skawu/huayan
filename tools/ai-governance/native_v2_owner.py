@@ -37,7 +37,7 @@ REPO = "skawu/huayan"
 PROJECT_NUMBER = 2
 
 ACTIONS = ("ready", "block", "needs-decision", "resume", "cancelled",
-           "superseded", "correction", "completed")
+           "superseded", "correction", "completed", "repair-dependencies")
 
 
 class OwnerAdapterError(RuntimeError):
@@ -332,6 +332,70 @@ def _require_correction_facts(issue: int, facts: dict[str, Any], body: str,
     return result
 
 
+def _dependency_args(args: argparse.Namespace) -> dict:
+    """Canonicalize explicit Owner dependency CLI inputs (never the parent)."""
+    return owner.canonical_dependencies(
+        issues=list(getattr(args, "dependency_issue", None) or []),
+        prs=list(getattr(args, "dependency_pr", None) or []))
+
+
+def _require_repair_facts(issue: int, control: wc.WorkControlV2,
+                          deps: dict) -> None:
+    """Fail-closed pre-mutation proof for ``repair-dependencies``.
+
+    Mechanically proves, on live facts: Issue OPEN; zero current-dispatch
+    Claim; zero current-dispatch Result; zero open delivery PR; every
+    replacement dependency Issue CLOSED and every dependency PR MERGED.  Any
+    unreadable fact is a hard failure (never a silent downgrade).
+    """
+    import native_v2 as _nv2
+    import self_discovery_core as _sdc
+
+    if str(control.state) != wc.STATE_READY:
+        raise OwnerAdapterError(
+            f"repair requires state=ready; got {control.state!r}")
+    comments = read_issue_comments(issue)
+
+    claim_readable, claims = _sdc.extract_claim_v2_facts(comments)
+    if not claim_readable:
+        raise OwnerAdapterError("Claim facts unreadable; repair fail-closed")
+    for claim in claims:
+        if str(claim.get("dispatch_id")) == str(control.dispatch_id):
+            raise OwnerAdapterError(
+                "repair BLOCK: current dispatch carries an active Claim "
+                f"(claim_id={claim.get('claim_id')!r})")
+
+    result_readable, results = _sdc.extract_result_v2_facts(comments)
+    if not result_readable:
+        raise OwnerAdapterError("Result facts unreadable; repair fail-closed")
+    for result in results:
+        if str(result.get("dispatch_id")) == str(control.dispatch_id):
+            raise OwnerAdapterError(
+                "repair BLOCK: current dispatch carries a Result "
+                f"(status={result.get('status')!r})")
+
+    pr_readable, prs = _nv2.fetch_open_prs(issue, _gh_json)
+    if not pr_readable:
+        raise OwnerAdapterError(
+            "open delivery PR facts unreadable; repair fail-closed")
+    if prs:
+        raise OwnerAdapterError(
+            "repair BLOCK: open delivery PR(s) present: "
+            + ",".join(str(p.get("number")) for p in prs))
+
+    for number in deps.get("issues", []):
+        data = read_issue(int(number), _gh_json)
+        if str(data.get("state")) != "closed":
+            raise OwnerAdapterError(
+                f"repair BLOCK: dependency issue #{number} is "
+                f"{data.get('state')!r}, not closed")
+    for number in deps.get("prs", []):
+        data = _nv2.read_pr(int(number), _gh_json)
+        if data.get("merged") is not True:
+            raise OwnerAdapterError(
+                f"repair BLOCK: dependency PR #{number} is not merged")
+
+
 def prepare_action(args: argparse.Namespace, body: str,
                    facts: dict[str, Any]) -> owner.PreparedMutation:
     if args.action == "resume" and not args.round_policy:
@@ -362,7 +426,7 @@ def prepare_action(args: argparse.Namespace, body: str,
                 f"Structural Admission BLOCK [{gate.code}]: {gate.reason}")
         return owner.prepare_ready(
             body, expected, issue=args.issue,
-            dependencies={"issues": [facts["parent_issue"]]},
+            dependencies=_dependency_args(args),
             **contract)
     control = owner.assert_expected_authority(body, expected)
     if control is None:
@@ -384,6 +448,15 @@ def prepare_action(args: argparse.Namespace, body: str,
             raise OwnerAdapterError("completed requires --pr (echo-only)")
         _require_completion_facts(args.issue, body, pr=args.pr)
         return owner.prepare_completed(body, expected)
+    if args.action == "repair-dependencies":
+        deps = _dependency_args(args)
+        if not deps["issues"] and not deps["prs"]:
+            raise OwnerAdapterError(
+                "repair-dependencies requires an explicit replacement "
+                "dependency set (--dependency-issue/--dependency-pr)")
+        _require_repair_facts(args.issue, control, deps)
+        return owner.prepare_repair_dependencies(body, expected,
+                                                 dependencies=deps)
     raise OwnerAdapterError(f"unsupported action {args.action!r}")
 
 
@@ -433,6 +506,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--planned-exit")
     p.add_argument("--base-policy")
     p.add_argument("--owner-gate")
+    # explicit execution-dependency inputs (Owner authority; never derived
+    # from the native parent).  Repeatable; deterministic unique int lists.
+    p.add_argument("--dependency-issue", type=int, action="append",
+                   default=None,
+                   help="explicit execution predecessor Issue (repeatable)")
+    p.add_argument("--dependency-pr", type=int, action="append", default=None,
+                   help="explicit execution predecessor PR (repeatable)")
     return p
 
 
@@ -449,6 +529,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.action == "superseded" and not args.successor_issue:
         print(json.dumps({"ok": False,
                           "error": "superseded requires --successor-issue"}))
+        return 2
+    if args.action == "repair-dependencies" and not (
+            args.dependency_issue or args.dependency_pr):
+        print(json.dumps({"ok": False,
+                          "error": "repair-dependencies requires an explicit "
+                                   "replacement dependency set "
+                                   "(--dependency-issue/--dependency-pr)"}))
         return 2
     try:
         report = run(args)
