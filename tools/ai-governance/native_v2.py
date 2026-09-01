@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Native-v2 live-fact adapters + pre/post-Claim resolver entry (RB-02).
-
-Every live fact is read fail-closed from canonical GitHub surfaces through an
-injected transport; the pure resolver in ``agent_governance.work_control_v2``
-is the ONLY decision maker. Local workspace state is never an input.
-"""
+"""Native-v2 live-fact adapters + pre/post-Claim resolver entry (RB-02)."""
 from __future__ import annotations
 
 import json
@@ -68,7 +63,6 @@ def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list
 
 def dependency_status(control: wc.WorkControlV2,
                       gh_json: Callable[[list[str], str], Any]) -> tuple[bool, bool]:
-    """(readable, met): dependency issues closed + dependency PRs merged."""
     deps = control.dependencies or {}
     try:
         for number in deps.get("issues", []):
@@ -88,7 +82,6 @@ def dependency_status(control: wc.WorkControlV2,
 
 def fetch_open_prs(issue: int,
                    gh_json: Callable[[list[str], str], Any]) -> tuple[bool, list[dict]]:
-    """(readable, prs): open delivery PRs associated with the Issue."""
     try:
         data = gh_json(
             ["gh", "api", "search/issues",
@@ -117,11 +110,6 @@ def fetch_open_prs(issue: int,
 
 def branch_status(control: wc.WorkControlV2,
                   gh_json: Callable[[list[str], str], Any]) -> tuple[bool, bool]:
-    """(readable, exists) for the canonical delivery branch.
-
-    Absence is proved by the matching-refs collection returning no exact ref;
-    transport failures remain unreadable and therefore fail closed.
-    """
     branch = canonical_branch_for(control)
     try:
         data = gh_json(
@@ -160,6 +148,13 @@ def fetch_remote_main_sha(gh_json: Callable[[list[str], str], Any]) -> str:
     return str(((data.get("commit") or {}).get("sha")) or "").lower()
 
 
+def read_pr(pr: int, gh_json: Callable[[list[str], str], Any] | None = None) -> dict:
+    """Live PR delivery facts (merged flag, head sha, merge_commit_sha)."""
+    gh_json = gh_json or _gh_json
+    return gh_json(["gh", "api", f"repos/{REPO}/pulls/{int(pr)}"],
+                   f"read PR #{pr}")
+
+
 def collect_project_admission_facts(
         control: wc.WorkControlV2, expected: dict[str, Any],
         gh_json: Callable[[list[str], str], Any]) -> wc.StructuralAdmissionResult:
@@ -185,7 +180,6 @@ def collect_project_admission_facts(
 
 def _static_expected_from_issue(issue_data: dict[str, Any],
                                 control: wc.WorkControlV2) -> dict[str, Any]:
-    """Derive Structural Admission expectations from the canonical task Issue."""
     body = str((issue_data or {}).get("body") or "")
     if not body.strip():
         raise NativeV2Error(f"Issue #{control.issue} body unreadable")
@@ -230,15 +224,10 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
                          expected_static: dict[str, Any] | None = None,
                          now=None) -> wc.ResolverInput:
     gh_json = gh_json or _gh_json
-
-    def _readable_issue() -> tuple[wc.WorkControlV2 | None, str, str, dict]:
-        data = gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
-                       f"read issue #{issue}")
-        body = str(data.get("body") or "")
-        control, code, diag = wc.parse_work_control(body)
-        return control, code, diag, data
-
-    control, control_code, control_diag, issue_data = _readable_issue()
+    data = gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
+                   f"read issue #{issue}")
+    body = str(data.get("body") or "")
+    control, control_code, control_diag = wc.parse_work_control(body)
     if control_code != wc.WC2_OK or control is None:
         return wc.ResolverInput(control=control, control_code=control_code,
                                 control_diagnosis=control_diag,
@@ -275,7 +264,7 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
 
     expected = (dict(expected_static)
                 if expected_static is not None
-                else _static_expected_from_issue(issue_data, control))
+                else _static_expected_from_issue(data, control))
     admission = collect_project_admission_facts(control, expected, gh_json)
 
     return wc.ResolverInput(

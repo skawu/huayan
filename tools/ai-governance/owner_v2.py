@@ -154,6 +154,27 @@ def pending_intake(role: str, items: list[OwnerItem]) -> list[OwnerItem]:
     return intake
 
 
+def wbs_closure_projection(parent_issue: int,
+                           children: list[OwnerItem]) -> dict[str, Any]:
+    """Read-only parent/WBS closure projection (RB-05, #2578 packet).
+
+    A parent is closable ONLY when every child is terminal AND the children's
+    pending Owner intake is clear. Read-only: this derives nothing and
+    mutates nothing — closure itself remains an Owner action.
+    """
+    from agent_governance.work_control_v2 import TERMINAL_STATES
+    terminal = bool(children) and all(
+        item.state in TERMINAL_STATES for item in children)
+    pending = [item for item in children if item.pending_action]
+    return {
+        "parent_issue": int(parent_issue),
+        "children": len(children),
+        "all_terminal": terminal,
+        "pending_intake": len(pending),
+        "closable": terminal and not pending,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
     import json

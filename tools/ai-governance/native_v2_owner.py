@@ -37,7 +37,7 @@ REPO = "skawu/huayan"
 PROJECT_NUMBER = 2
 
 ACTIONS = ("ready", "block", "needs-decision", "resume", "cancelled",
-           "superseded", "correction")
+           "superseded", "correction", "completed")
 
 
 class OwnerAdapterError(RuntimeError):
@@ -198,6 +198,86 @@ def _require_contract_args(args: argparse.Namespace, facts: dict) -> dict:
     }
 
 
+def _require_completion_facts(issue: int, body: str, *, pr: int) -> dict[str, Any]:
+    """RB-05: prove the ordered-closure evidence chain BEFORE completion.
+
+    exact current Result (waiting-review, active_pr==pr) -> exact Acceptance
+    PASS bound to the same Result/PR/head -> live merged PR with
+    head==Result.head and a merge_sha that is a proven ancestor of current
+    remote main -> exactly-one Task Evaluation PASS|PASS_WITH_FOLLOWUP bound
+    to the same Result/merge. The CLI PR alone is NEVER authority.
+    """
+    import acceptance_decision as acc
+    import native_v2 as _nv2
+    import native_v2_result as nvr
+    import task_evaluation as tev
+
+    control, code, diag = wc.parse_work_control(body)
+    if code != wc.WC2_OK or control is None:
+        raise OwnerAdapterError("completion requires a readable Work Control")
+    comments = read_issue_comments(issue)
+    result_readable, results = nvr.parse_results(comments)
+    if not result_readable:
+        raise OwnerAdapterError("Result facts unreadable at completion boundary")
+    result, conflict = nvr.current_dispatch_result(results, control.dispatch_id)
+    if conflict or result is None:
+        raise OwnerAdapterError(conflict or "no current-dispatch Result")
+    if result.get("status") != wc.RESULT_WAITING_REVIEW:
+        raise OwnerAdapterError(
+            f"completion requires current waiting-review Result; "
+            f"got {result.get('status')!r}")
+    if int(result.get("active_pr") or 0) != int(pr):
+        raise OwnerAdapterError(
+            "CLI PR does not equal the exact published Result binding")
+    acc_readable, decisions = acc.parse_decisions(comments)
+    if not acc_readable:
+        raise OwnerAdapterError("acceptance facts unreadable")
+    try:
+        decision = acc.decision_for(result, decisions)
+    except acc.AcceptanceError as exc:
+        raise OwnerAdapterError(f"acceptance binding invalid: {exc}") from exc
+    if decision is None:
+        raise OwnerAdapterError("no Acceptance decision for the current Result")
+    if str(decision.get("verdict")).upper() != "PASS":
+        raise OwnerAdapterError(
+            f"completion requires exact Acceptance PASS; got "
+            f"{decision.get('verdict')!r}")
+    pr_detail = _nv2.read_pr(pr)
+    if pr_detail.get("merged") is not True:
+        raise OwnerAdapterError(
+            f"PR #{pr} is not merged (delivery fact, never Acceptance)")
+    merge_sha = str(pr_detail.get("merge_commit_sha") or "").lower()
+    head_sha = str(((pr_detail.get("head") or {}).get("sha")) or "").lower()
+    if head_sha != str(result.get("head_sha") or "").lower():
+        raise OwnerAdapterError("merged PR head drifted from the Result head")
+    if not merge_sha:
+        raise OwnerAdapterError("merged PR carries no merge_sha")
+    main_sha = _nv2.fetch_remote_main_sha(_gh_json)
+    readable, proven = _nv2.ancestry_status(merge_sha, main_sha, _gh_json)
+    if not readable:
+        raise OwnerAdapterError("main ancestry unreadable (fail-closed)")
+    if not proven:
+        raise OwnerAdapterError(
+            "merge_sha is not a proven ancestor of current main")
+    ev_readable, evaluations = tev.parse_evaluations(comments)
+    if not ev_readable:
+        raise OwnerAdapterError("Task Evaluation facts unreadable")
+    evaluation = tev.exact_evaluation(issue, evaluations)
+    if evaluation is None:
+        raise OwnerAdapterError(
+            "exactly-one Task Evaluation is required before completion")
+    if str(evaluation.get("outcome")) not in ("PASS", "PASS_WITH_FOLLOWUP"):
+        raise OwnerAdapterError(
+            f"Task Evaluation outcome {evaluation.get('outcome')!r} does not "
+            "satisfy closure")
+    if str(evaluation.get("result_id")) != str(result.get("result_id")) or \
+            str(evaluation.get("merge_sha")) != merge_sha:
+        raise OwnerAdapterError(
+            "Task Evaluation is not bound to the exact Result/merge_sha")
+    return {"result": result, "decision": decision, "evaluation": evaluation,
+            "merge_sha": merge_sha}
+
+
 def _require_correction_facts(issue: int, facts: dict[str, Any], body: str,
                               *, pr: int, reviewed_head: str) -> dict[str, Any]:
     """RB-04: prove the exact current waiting-review Result + FAIL evidence.
@@ -299,6 +379,11 @@ def prepare_action(args: argparse.Namespace, body: str,
     if args.action == "superseded":
         return owner.prepare_superseded(body, expected,
                                         successor_issue=args.successor_issue)
+    if args.action == "completed":
+        if not args.pr:
+            raise OwnerAdapterError("completed requires --pr (echo-only)")
+        _require_completion_facts(args.issue, body, pr=args.pr)
+        return owner.prepare_completed(body, expected)
     raise OwnerAdapterError(f"unsupported action {args.action!r}")
 
 
