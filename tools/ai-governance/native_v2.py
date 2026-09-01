@@ -8,8 +8,10 @@ is the ONLY decision maker. Local workspace state is never an input.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -91,8 +93,8 @@ def fetch_open_prs(issue: int,
                    gh_json: Callable[[list[str], str], Any]) -> tuple[bool, list[dict]]:
     """(readable, prs): open delivery PRs associated with the Issue.
 
-    Association rule (mechanical): the PR body or title references
-    ``#<issue>``. Each entry carries number/base/head/head_sha exactly.
+    Association rule (mechanical): the PR body references ``#<issue>``.
+    Each entry carries number/base/head/head_sha exactly.
     """
     try:
         data = gh_json(
@@ -101,7 +103,6 @@ def fetch_open_prs(issue: int,
             f"open PR search for #{issue}")
     except (NativeV2Error, ValueError, TypeError):
         return False, []
-    # search API returns {total_count, items:[...]}
     items = (data or {}).get("items") or []
     prs = []
     try:
@@ -123,16 +124,24 @@ def fetch_open_prs(issue: int,
 
 def branch_status(control: wc.WorkControlV2,
                   gh_json: Callable[[list[str], str], Any]) -> tuple[bool, bool]:
-    """(readable, exists) for the canonical delivery branch."""
+    """(readable, exists) for the canonical delivery branch.
+
+    Absence is proved by the matching-refs collection returning no exact ref;
+    transport failures remain unreadable and therefore fail closed.  Never
+    reinterpret an arbitrary ``gh`` failure as a 404/absent branch.
+    """
     branch = canonical_branch_for(control)
     try:
-        data = gh_json(["gh", "api", f"repos/{REPO}/branches/{branch}"],
-                       f"branch {branch}")
-    except NativeV2Error:
-        return True, False  # 404 => definitively absent
-    except (ValueError, TypeError):
+        data = gh_json(
+            ["gh", "api", f"repos/{REPO}/git/matching-refs/heads/{branch}"],
+            f"branch refs {branch}")
+    except (NativeV2Error, ValueError, TypeError):
         return False, False
-    return True, bool((data or {}).get("name") == branch)
+    if not isinstance(data, list):
+        return False, False
+    expected_ref = f"refs/heads/{branch}"
+    return True, any(str((item or {}).get("ref") or "") == expected_ref
+                     for item in data)
 
 
 def canonical_branch_for(control: wc.WorkControlV2) -> str:
@@ -144,17 +153,12 @@ def ancestry_status(start_sha: str, head_sha: str,
                     gh_json: Callable[[list[str], str], Any]) -> tuple[bool, bool]:
     """(readable, proven): is start_sha an ancestor of head_sha (remote)."""
     try:
-        proc = subprocess.run(
+        data = gh_json(
             ["gh", "api", f"repos/{REPO}/compare/{start_sha}...{head_sha}"],
-            capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=120)
-    except (OSError, subprocess.TimeoutExpired):
+            f"ancestry {start_sha[:12]}..{head_sha[:12]}")
+    except (NativeV2Error, ValueError, TypeError):
         return False, False
-    if proc.returncode != 0:
-        return False, False
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
+    if not isinstance(data, dict):
         return False, False
     status = str(data.get("status") or "")
     return True, status in ("behind", "identical")
@@ -191,11 +195,54 @@ def collect_project_admission_facts(
 
     try:
         collected = ready_admission.collect_project_admission(
-            control.issue, 2, gh_cmd=gh_cmd)
+            control.issue, 2, parent_issue=expected.get("parent_issue"),
+            gh_cmd=gh_cmd)
     except ready_admission.ReadyAdmissionError as exc:
         return wc.StructuralAdmissionResult(
             False, "SA-FACTS-UNREADABLE", str(exc), {})
     return wc.structural_admission(expected, collected.as_dict())
+
+
+def _static_expected_from_issue(issue_data: dict[str, Any],
+                                control: wc.WorkControlV2) -> dict[str, Any]:
+    """Derive Structural Admission expectations from the canonical task Issue."""
+    body = str((issue_data or {}).get("body") or "")
+    if not body.strip():
+        raise NativeV2Error(f"Issue #{control.issue} body unreadable")
+
+    def line_value(marker: str) -> str | None:
+        for line in body.splitlines():
+            stripped = line.strip().lstrip("-").strip()
+            if stripped.startswith(marker):
+                value = stripped[len(marker):].strip().strip("`").strip()
+                return value or None
+        return None
+
+    parent_text = line_value("Parent WBS:")
+    parent_match = re.search(r"#(\d+)", parent_text or "")
+    values = {
+        "issue": int((issue_data or {}).get("number") or control.issue),
+        "work_type": line_value("Work Type:"),
+        "product_stage": line_value("Product Stage:"),
+        "product_version": line_value("Product Version:"),
+        "parent_issue": int(parent_match.group(1)) if parent_match else None,
+        "owner_gate": control.owner_gate,
+    }
+    for key in ("work_type", "product_stage", "product_version", "parent_issue"):
+        if values[key] in (None, ""):
+            raise NativeV2Error(
+                f"Issue #{control.issue} static task fact {key!r} missing/unreadable")
+    if values["issue"] != control.issue:
+        raise NativeV2Error(
+            f"Issue identity drift: payload={values['issue']} control={control.issue}")
+    return values
+
+
+def _current_dispatch_claims(claims: list[dict],
+                             control: wc.WorkControlV2) -> list[dict]:
+    """Historical generations never participate in current Claim arbitration."""
+    return [claim for claim in (claims or [])
+            if str((claim or {}).get("dispatch_id") or "") == control.dispatch_id]
 
 
 def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
@@ -213,7 +260,7 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
         control, code, diag = wc.parse_work_control(body)
         return control, code, diag, data
 
-    control, control_code, control_diag, _issue_data = _readable_issue()
+    control, control_code, control_diag, issue_data = _readable_issue()
     if control_code != wc.WC2_OK or control is None:
         return wc.ResolverInput(control=control, control_code=control_code,
                                 control_diagnosis=control_diag,
@@ -223,6 +270,17 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
     comments = fetch_comments(issue, gh_json)
     claim_readable, claims = sdc.extract_claim_v2_facts(comments)
     result_readable, results = sdc.extract_result_v2_facts(comments)
+
+    if claim_readable:
+        claims = _current_dispatch_claims(claims, control)
+        if stage == wc.STAGE_POST_CLAIM:
+            try:
+                winner = cca.arbitrate_v2(
+                    claims, now or datetime.now(timezone.utc))
+            except cca.ClaimError:
+                claim_readable, claims = False, []
+            else:
+                claims = [winner] if winner is not None else []
 
     deps_readable, deps_met = dependency_status(control, gh_json)
     pr_readable, prs = fetch_open_prs(issue, gh_json)
@@ -238,11 +296,9 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
     if head:
         ancestry_readable, ancestry_proven = ancestry_status(start, head, gh_json)
 
-    expected = dict(expected_static or {})
-    if not expected:
-        expected = {"issue": issue, "work_type": "", "product_stage": "",
-                    "product_version": "", "parent_issue": None,
-                    "owner_gate": control.owner_gate}
+    expected = (dict(expected_static)
+                if expected_static is not None
+                else _static_expected_from_issue(issue_data, control))
     admission = collect_project_admission_facts(control, expected, gh_json)
 
     return wc.ResolverInput(
