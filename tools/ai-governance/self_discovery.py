@@ -4,9 +4,9 @@
 
 Imported API stays backward-compatible by re-exporting self_discovery_core
 read-only helpers.  The ordinary generic Developer request enters the ONE
-Native-v2 global queue ONLY:  Ready -> exactly-one Work Control v2 ->
-Native Queue -> resolver -> execution.  Queue empty is a normal terminal for
-the run and NEVER a v1 fallback signal.  The legacy v1 bootstrap survives only
+Native-v2 global queue ONLY: Ready -> exactly-one Work Control v2 ->
+Native Queue -> resolver -> execution. Queue empty is a normal terminal for
+the run and NEVER a v1 fallback signal. The legacy v1 bootstrap survives only
 behind the explicit ``--legacy-audit`` bounded switch (bootstrap_remote_main).
 """
 from __future__ import annotations
@@ -46,6 +46,38 @@ def _is_generic_ready(argv):
             or any(t.lower() in lowered for t in _core.SELF_DISCOVERY_TRIGGERS))
 
 
+def _paged_native_v2_gh_json(cmd, context):
+    """Native-v2 transport with complete OPEN-Issue inventory pagination.
+
+    The Global Developer Ready Queue is derived from *all* OPEN Issues.  GitHub
+    caps a REST page at 100 items, so ordinary self-discovery must never treat a
+    single page as the global work pool.  All other live facts delegate to the
+    canonical Native-v2 transport unchanged.
+    """
+    import native_v2 as _nv2
+
+    inventory = "repos/skawu/huayan/issues?state=open&per_page=100"
+    if not cmd or cmd[-1] != inventory:
+        return _nv2._gh_json(cmd, context)
+
+    out = []
+    page = 1
+    while True:
+        page_cmd = list(cmd)
+        page_cmd[-1] = f"{inventory}&page={page}"
+        batch = _nv2._gh_json(page_cmd, f"{context} page {page}")
+        if not isinstance(batch, list):
+            raise _nv2.NativeV2Error(
+                f"OPEN Issue inventory page {page} is not a list")
+        out.extend(batch)
+        if len(batch) < 100:
+            return out
+        page += 1
+        if page > 1000:
+            raise _nv2.NativeV2Error(
+                "OPEN Issue inventory pagination exceeded safety cap")
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     # RB-06 hard cutover: the ordinary entry is Native-v2 only. The legacy v1
@@ -71,7 +103,7 @@ def main(argv=None):
         forward += ["--agent-id", agent_id]
     if issue:
         forward += ["--issue", issue]
-    return run_native_v2_session(forward)
+    return run_native_v2_session(forward, gh_json=_paged_native_v2_gh_json)
 
 
 if __name__ == "__main__":
