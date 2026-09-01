@@ -4,11 +4,13 @@
 Proves, with ZERO network:
 1. ordinary self-discovery enters the Native-v2 global queue only;
 2. bootstrap default path is Native-v2; legacy v1 only behind --legacy-audit;
-3. exactly-one mutable Work Control v2 authority (duplicate/malformed
-   fail-closed);
+3. exactly-one mutable Work Control v2 authority (duplicate/malformed fail-closed);
 4. zero executable v1 fallback in the Native-v2 modules;
-5. production entry wiring (queue -> resolver -> claim/continuation/execute);
-6. frozen requirement traceability: 32 mapped / 0 unmapped.
+5. production entry wiring exists across queue/resolver/claim/continuation/execute;
+6. ordinary resolver derives Structural Admission expectations from the task Issue;
+7. Claim history is scoped to the current dispatch and concurrent claims arbitrate;
+8. branch/ancestry reads preserve transport unreadability as fail-closed;
+9. frozen requirement traceability remains 32 mapped / 0 unmapped.
 """
 from __future__ import annotations
 
@@ -21,7 +23,6 @@ sys.path.insert(0, str(ROOT))
 
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
-#: Frozen traceability table (Stage-1 design `5487842698` §6): 32 requirements.
 TRACEABILITY = {
     "P1 planning->GitHub work": "mapped",
     "P2 lifecycle scheduling": "mapped",
@@ -113,9 +114,38 @@ def check_production_entry_wiring() -> tuple[bool, str]:
         ("native_v2_execute.py", "run_execution_closure"),
         ("bootstrap_remote_main.py", "native_v2_queue_candidates"),
     ]
-    missing = [f"{f}:{sym}" for f, sym in needed
-               if sym not in _src(f)]
+    missing = [f"{f}:{sym}" for f, sym in needed if sym not in _src(f)]
     return not missing, f"missing wiring={missing}"
+
+
+def check_live_resolver_invariants() -> tuple[bool, str]:
+    """Guard the production-only gaps that synthetic resolver fixtures can miss."""
+    src = _src("native_v2.py")
+    required = {
+        "task-static-admission": (
+            "def _static_expected_from_issue" in src
+            and "else _static_expected_from_issue(issue_data, control)" in src
+            and 'line_value("Work Type:")' in src
+            and 'line_value("Product Stage:")' in src
+            and 'line_value("Product Version:")' in src
+            and 'line_value("Parent WBS:")' in src),
+        "current-dispatch-claims": (
+            "def _current_dispatch_claims" in src
+            and "claims = _current_dispatch_claims(claims, control)" in src),
+        "post-claim-arbitration": (
+            "if stage == wc.STAGE_POST_CLAIM:" in src
+            and "winner = cca.arbitrate_v2(" in src
+            and "claims = [winner] if winner is not None else []" in src),
+        "branch-transport-fail-closed": (
+            "git/matching-refs/heads/{branch}" in src
+            and "return False, False" in src
+            and "404 => definitively absent" not in src),
+        "ancestry-injected-live-read": (
+            'f"repos/{REPO}/compare/{start_sha}...{head_sha}"' in src
+            and "data = gh_json(" in src),
+    }
+    failed = [name for name, passed in required.items() if not passed]
+    return not failed, f"failed_invariants={failed}"
 
 
 def check_traceability() -> tuple[bool, str]:
@@ -131,6 +161,7 @@ CHECKS = (
     ("exactly_one_wc_authority", check_exactly_one_wc_authority),
     ("zero_v1_fallback", check_zero_v1_fallback),
     ("production_entry_wiring", check_production_entry_wiring),
+    ("live_resolver_invariants", check_live_resolver_invariants),
     ("traceability_32_mapped", check_traceability),
 )
 
