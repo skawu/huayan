@@ -45,9 +45,6 @@ def _gh_json(cmd: list[str], context: str) -> Any:
         raise NativeV2Error(f"gh JSON invalid [{context}]: {exc}") from exc
 
 
-# --------------------------------------------------------------------------- #
-# canonical live facts
-# --------------------------------------------------------------------------- #
 def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
     return gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
                    f"read issue #{issue}")
@@ -91,11 +88,7 @@ def dependency_status(control: wc.WorkControlV2,
 
 def fetch_open_prs(issue: int,
                    gh_json: Callable[[list[str], str], Any]) -> tuple[bool, list[dict]]:
-    """(readable, prs): open delivery PRs associated with the Issue.
-
-    Association rule (mechanical): the PR body references ``#<issue>``.
-    Each entry carries number/base/head/head_sha exactly.
-    """
+    """(readable, prs): open delivery PRs associated with the Issue."""
     try:
         data = gh_json(
             ["gh", "api", "search/issues",
@@ -127,8 +120,7 @@ def branch_status(control: wc.WorkControlV2,
     """(readable, exists) for the canonical delivery branch.
 
     Absence is proved by the matching-refs collection returning no exact ref;
-    transport failures remain unreadable and therefore fail closed.  Never
-    reinterpret an arbitrary ``gh`` failure as a 404/absent branch.
+    transport failures remain unreadable and therefore fail closed.
     """
     branch = canonical_branch_for(control)
     try:
@@ -145,7 +137,6 @@ def branch_status(control: wc.WorkControlV2,
 
 
 def canonical_branch_for(control: wc.WorkControlV2) -> str:
-    """Deterministic delivery branch name for a Work Control generation."""
     return f"governance/{control.issue}-{control.work_goal_id}"
 
 
@@ -161,7 +152,7 @@ def ancestry_status(start_sha: str, head_sha: str,
     if not isinstance(data, dict):
         return False, False
     status = str(data.get("status") or "")
-    return True, status in ("behind", "identical")
+    return True, status in ("ahead", "identical")
 
 
 def fetch_remote_main_sha(gh_json: Callable[[list[str], str], Any]) -> str:
@@ -169,13 +160,9 @@ def fetch_remote_main_sha(gh_json: Callable[[list[str], str], Any]) -> str:
     return str(((data.get("commit") or {}).get("sha")) or "").lower()
 
 
-# --------------------------------------------------------------------------- #
-# resolver input assembly
-# --------------------------------------------------------------------------- #
 def collect_project_admission_facts(
         control: wc.WorkControlV2, expected: dict[str, Any],
         gh_json: Callable[[list[str], str], Any]) -> wc.StructuralAdmissionResult:
-    """Fresh structural-admission re-proof from live Project facts."""
     from agent_governance import ready_admission
 
     def gh_cmd(cmd: list[str]) -> tuple[int, str, str]:
@@ -198,13 +185,7 @@ def collect_project_admission_facts(
 
 def _static_expected_from_issue(issue_data: dict[str, Any],
                                 control: wc.WorkControlV2) -> dict[str, Any]:
-    """Derive Structural Admission expectations from the canonical task Issue.
-
-    Ordinary Native-v2 execution must not require an injected test-only
-    ``expected_static`` object.  The task contract is the canonical source for
-    Work Type / Product Stage / Product Version / Parent WBS; owner_gate comes
-    from the current Work Control generation.
-    """
+    """Derive Structural Admission expectations from the canonical task Issue."""
     body = str((issue_data or {}).get("body") or "")
     if not body.strip():
         raise NativeV2Error(f"Issue #{control.issue} body unreadable")
@@ -239,7 +220,6 @@ def _static_expected_from_issue(issue_data: dict[str, Any],
 
 def _current_dispatch_claims(claims: list[dict],
                              control: wc.WorkControlV2) -> list[dict]:
-    """Historical generations never participate in current Claim arbitration."""
     return [claim for claim in (claims or [])
             if str((claim or {}).get("dispatch_id") or "") == control.dispatch_id]
 
@@ -249,7 +229,6 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
                          gh_json: Callable[[list[str], str], Any] | None = None,
                          expected_static: dict[str, Any] | None = None,
                          now=None) -> wc.ResolverInput:
-    """Fresh-read every live fact into one pure ResolverInput (fail-closed)."""
     gh_json = gh_json or _gh_json
 
     def _readable_issue() -> tuple[wc.WorkControlV2 | None, str, str, dict]:
@@ -269,12 +248,6 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
     comments = fetch_comments(issue, gh_json)
     claim_readable, claims = sdc.extract_claim_v2_facts(comments)
     result_readable, results = sdc.extract_result_v2_facts(comments)
-
-    # Claims are append-only history.  Only the current dispatch generation is
-    # eligible to occupy/arbitrate this Work Control; old generations cannot
-    # poison a correction/resume dispatch.  At post-Claim, multiple concurrent
-    # current-generation Claims are *expected* and deterministically arbitrate
-    # to one winner; they are not a schema conflict.
     if claim_readable:
         claims = _current_dispatch_claims(claims, control)
         if stage == wc.STAGE_POST_CLAIM:
