@@ -193,6 +193,55 @@ def prepare_repair_dependencies(body: str, expected: ExpectedAuthority, *,
                             body_fingerprint(new_body))
 
 
+def _canonical_executor_profile(value: Any) -> str:
+    """Canonicalize an explicit replacement executor_profile (Owner-supplied).
+
+    Deterministic policy: must be a non-empty string (blank/malformed/
+    same-as-current are rejected at the transition layer, never silently
+    coerced); no capability registry/DB and no lifecycle state are added.
+    """
+    if value is None or not isinstance(value, str) or not value.strip():
+        raise OwnerTransitionError(
+            "executor_profile replacement must be a non-empty string")
+    return value.strip()
+
+
+def prepare_repair_executor_profile(body: str, expected: ExpectedAuthority, *,
+                                    executor_profile: Any) -> PreparedMutation:
+    """Owner-only audited metadata repair: ready -> ready.
+
+    Generation identity is dispatch_id + round, so the repair MUST keep both
+    (and every other field, including ``dependencies``) byte/semantic
+    identical; only ``executor_profile`` is replaced and ``revision``
+    increments (+1) as the auditable record revision.  Callers must prove
+    Issue OPEN / zero current-dispatch Claim/Result/delivery PR BEFORE
+    calling (the shared safe-ready-repair guard).
+    """
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("repair requires an existing Work Control")
+    if current.state != wc.STATE_READY:
+        raise OwnerTransitionError(
+            f"repair requires state=ready; got {current.state!r}")
+    profile = _canonical_executor_profile(executor_profile)
+    if profile == current.executor_profile:
+        raise OwnerTransitionError(
+            "repair executor_profile equals the current profile; "
+            "nothing to repair")
+    control = _new_control(current, revision=current.revision + 1,
+                           executor_profile=profile)
+    if (control.dispatch_id, control.round) != (current.dispatch_id,
+                                                current.round):
+        raise OwnerTransitionError(
+            "repair must never alter dispatch_id/round (generation identity)")
+    if control.dependencies != current.dependencies:
+        raise OwnerTransitionError(
+            "repair must never alter dependencies")
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
 def _require_executable_owner_gate(owner_gate: str) -> None:
     if owner_gate not in _OWNER_GATE_EXECUTABLE:
         raise OwnerTransitionError(

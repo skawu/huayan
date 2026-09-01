@@ -37,7 +37,8 @@ REPO = "skawu/huayan"
 PROJECT_NUMBER = 2
 
 ACTIONS = ("ready", "block", "needs-decision", "resume", "cancelled",
-           "superseded", "correction", "completed", "repair-dependencies")
+           "superseded", "correction", "completed", "repair-dependencies",
+           "repair-executor-profile")
 
 
 class OwnerAdapterError(RuntimeError):
@@ -339,14 +340,14 @@ def _dependency_args(args: argparse.Namespace) -> dict:
         prs=list(getattr(args, "dependency_pr", None) or []))
 
 
-def _require_repair_facts(issue: int, control: wc.WorkControlV2,
-                          deps: dict) -> None:
-    """Fail-closed pre-mutation proof for ``repair-dependencies``.
+def _require_safe_ready_repair(issue: int, control: wc.WorkControlV2) -> None:
+    """Shared fail-closed guard for every Owner ready->ready metadata repair.
 
-    Mechanically proves, on live facts: Issue OPEN; zero current-dispatch
-    Claim; zero current-dispatch Result; zero open delivery PR; every
-    replacement dependency Issue CLOSED and every dependency PR MERGED.  Any
-    unreadable fact is a hard failure (never a silent downgrade).
+    Mechanically proves, on live facts: control state=ready; target Issue
+    live OPEN (fresh read); zero current-dispatch Claim; zero current-dispatch
+    Result; zero open delivery PR.  Any unreadable fact is a hard failure
+    (never a silent downgrade).  Extracted so dependency/profile/other future
+    safe repairs share ONE guard and cannot drift.
     """
     import native_v2 as _nv2
     import self_discovery_core as _sdc
@@ -354,8 +355,8 @@ def _require_repair_facts(issue: int, control: wc.WorkControlV2,
     if str(control.state) != wc.STATE_READY:
         raise OwnerAdapterError(
             f"repair requires state=ready; got {control.state!r}")
-    # C1: the target Issue itself must be live OPEN (fresh GitHub read).
-    # A closed Issue carrying a stale ready Work Control must never pass.
+    # target Issue must be live OPEN (fresh GitHub read); a closed Issue
+    # carrying a stale ready Work Control must never pass.
     try:
         target = read_issue(issue, _gh_json)
     except _nv2.NativeV2Error as exc:
@@ -395,6 +396,18 @@ def _require_repair_facts(issue: int, control: wc.WorkControlV2,
             "repair BLOCK: open delivery PR(s) present: "
             + ",".join(str(p.get("number")) for p in prs))
 
+
+def _require_repair_facts(issue: int, control: wc.WorkControlV2,
+                          deps: dict) -> None:
+    """Fail-closed pre-mutation proof for ``repair-dependencies``.
+
+    Delegates to the shared safe-ready-repair guard (Issue OPEN / Claim /
+    Result / open PR) and additionally proves every replacement dependency
+    Issue CLOSED and every dependency PR MERGED.
+    """
+    import native_v2 as _nv2
+
+    _require_safe_ready_repair(issue, control)
     for number in deps.get("issues", []):
         data = read_issue(int(number), _gh_json)
         if str(data.get("state")) != "closed":
@@ -406,6 +419,24 @@ def _require_repair_facts(issue: int, control: wc.WorkControlV2,
         if data.get("merged") is not True:
             raise OwnerAdapterError(
                 f"repair BLOCK: dependency PR #{number} is not merged")
+
+
+def _require_repair_profile_facts(issue: int, control: wc.WorkControlV2,
+                                  profile: str) -> None:
+    """Fail-closed pre-mutation proof for ``repair-executor-profile``.
+
+    Delegates to the shared safe-ready-repair guard and additionally rejects
+    a blank or same-as-current replacement before any mutation.
+    """
+    if not profile or not profile.strip():
+        raise OwnerAdapterError(
+            "repair requires an explicit non-empty replacement "
+            "executor_profile")
+    if profile == control.executor_profile:
+        raise OwnerAdapterError(
+            "repair BLOCK: replacement executor_profile equals the current "
+            "profile; nothing to repair")
+    _require_safe_ready_repair(issue, control)
 
 
 def prepare_action(args: argparse.Namespace, body: str,
@@ -469,6 +500,15 @@ def prepare_action(args: argparse.Namespace, body: str,
         _require_repair_facts(args.issue, control, deps)
         return owner.prepare_repair_dependencies(body, expected,
                                                  dependencies=deps)
+    if args.action == "repair-executor-profile":
+        if not args.executor_profile:
+            raise OwnerAdapterError(
+                "repair-executor-profile requires --executor-profile "
+                "(explicit non-empty replacement)")
+        _require_repair_profile_facts(args.issue, control,
+                                      args.executor_profile)
+        return owner.prepare_repair_executor_profile(
+            body, expected, executor_profile=args.executor_profile)
     raise OwnerAdapterError(f"unsupported action {args.action!r}")
 
 
@@ -503,7 +543,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             f"(PATCH response cannot substitute a fresh GET): {exc}") from exc
     return {"ok": True, "action": args.action, "issue": args.issue,
             "state": control.state, "revision": control.revision,
-            "dispatch_id": control.dispatch_id, "round": control.round}
+            "dispatch_id": control.dispatch_id, "round": control.round,
+            "executor_profile": control.executor_profile}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -557,6 +598,12 @@ def main(argv: list[str] | None = None) -> int:
                           "error": "repair-dependencies requires an explicit "
                                    "replacement dependency set "
                                    "(--dependency-issue/--dependency-pr)"}))
+        return 2
+    if args.action == "repair-executor-profile" and not args.executor_profile:
+        print(json.dumps({"ok": False,
+                          "error": "repair-executor-profile requires "
+                                   "--executor-profile (explicit non-empty "
+                                   "replacement)"}))
         return 2
     try:
         report = run(args)

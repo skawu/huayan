@@ -366,6 +366,20 @@ def current_claim(claims: list[dict] | tuple[dict, ...],
     return (matches[0] if matches else None), None
 
 
+def executor_matches(control: WorkControlV2, executor_profile: str) -> bool:
+    """ONE canonical executor-capability predicate (RB-02 frozen semantics).
+
+    Compares ONLY ``control.executor_profile`` against the resolver/session
+    ``executor_profile``; ``agent_id`` is the concrete claimant identity and
+    is never part of this capability match.  An empty/blank ``executor_profile``
+    on either side is a hard mismatch (schema/fact fail-closed), never a pass.
+    Both the pure resolver and :func:`native_queue` delegate to this single
+    predicate so there is exactly one capability rule that cannot drift.
+    """
+    return bool(executor_profile and control.executor_profile
+                == executor_profile)
+
+
 def native_queue(items: list[dict], executor_profile: str) -> tuple[list[dict], list[dict]]:
     """Deterministic Native queue directly from Work Controls.
 
@@ -395,7 +409,7 @@ def native_queue(items: list[dict], executor_profile: str) -> tuple[list[dict], 
         if control.state != STATE_READY:
             exclude(item, f"STATE:{control.state}")
             continue
-        if executor_profile and control.executor_profile != executor_profile:
+        if not executor_matches(control, executor_profile):
             exclude(item, "EXECUTOR-MISMATCH")
             continue
         if not str(control.route or "").strip():
@@ -443,6 +457,15 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
         return ResolverDecision(
             SKIP, code=f"S-STATE:{control.state}",
             reason=f"Work Control state={control.state!r} is not executable")
+
+    # 1b. executor capability (ONE predicate, shared with native_queue).
+    #     Mismatch (or empty session profile) is a deterministic task-local
+    #     SKIP; it is NEVER a session-global BLOCK and NEVER an EXECUTE.
+    if not executor_matches(control, inp.executor_profile):
+        return ResolverDecision(
+            SKIP, code="S-EXECUTOR-MISMATCH",
+            reason=("control.executor_profile does not match session "
+                    f"executor_profile {inp.executor_profile!r}"))
 
     # 2. structural admission must currently PASS
     if inp.admission is None or not inp.admission.ok:

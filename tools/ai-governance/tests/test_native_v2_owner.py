@@ -333,24 +333,98 @@ class RepairDependenciesTransitionTest(unittest.TestCase):
             adapter.prepare_action(ns, _ready_body(), {})
 
 
+class RepairExecutorProfileTransitionTest(unittest.TestCase):
+    """#2629: audited Owner profile repair, only revision+1 + profile change."""
+
+    def _expected(self, body):
+        return owner.expected_authority(2545, body)
+
+    def test_repair_changes_only_revision_and_profile(self):
+        body = _ready_body()  # executor_profile=local-senior-dev
+        prepared = owner.prepare_repair_executor_profile(
+            body, self._expected(body), executor_profile="HR-DEV-01")
+        control = prepared.new_control
+        self.assertEqual(2, control.revision, "#2545-equivalent revision 1->2")
+        self.assertEqual("HR-DEV-01", control.executor_profile)
+        # every other field byte/semantic preserved
+        self.assertEqual("4" * 32, control.dispatch_id, "dispatch preserved")
+        self.assertEqual(1, control.round, "round preserved")
+        self.assertEqual(wc.STATE_READY, control.state)
+        self.assertEqual({"issues": [2483]}, control.dependencies,
+                         "dependencies must be preserved")
+        self.assertEqual(1, control.max_rounds)
+        self.assertEqual("WG-2545", control.work_goal_id)
+        self.assertEqual("PKG-2545", control.package_id)
+        self.assertEqual("P1", control.priority)
+        self.assertEqual(71, control.queue_order)
+        self.assertEqual("docs.formal", control.route)
+        self.assertEqual("remote-main-at-claim", control.base_policy)
+        self.assertEqual("approved", control.owner_gate)
+        self.assertEqual("waiting-review", control.planned_exit)
+        self.assertIsNone(control.correction)
+        # exact readback round-trip
+        readback = owner.verify_readback(prepared.new_body, prepared)
+        self.assertEqual(control, readback)
+
+    def test_repair_rejects_non_ready_state(self):
+        body = _ready_body().replace('"state": "ready"', '"state": "blocked"')
+        with self.assertRaisesRegex(owner.OwnerTransitionError,
+                                    "state=ready"):
+            owner.prepare_repair_executor_profile(
+                body, self._expected(body), executor_profile="HR-DEV-01")
+
+    def test_repair_rejects_blank_and_same_profile(self):
+        body = _ready_body()
+        with self.assertRaisesRegex(owner.OwnerTransitionError, "non-empty"):
+            owner.prepare_repair_executor_profile(
+                body, self._expected(body), executor_profile="   ")
+        with self.assertRaisesRegex(owner.OwnerTransitionError,
+                                    "nothing to repair"):
+            owner.prepare_repair_executor_profile(
+                body, self._expected(body), executor_profile="local-senior-dev")
+
+    def test_repair_rejects_malformed_profile(self):
+        body = _ready_body()
+        with self.assertRaisesRegex(owner.OwnerTransitionError, "non-empty"):
+            owner.prepare_repair_executor_profile(
+                body, self._expected(body), executor_profile=None)
+        with self.assertRaisesRegex(owner.OwnerTransitionError, "non-empty"):
+            owner.prepare_repair_executor_profile(
+                body, self._expected(body), executor_profile=123)
+
+    def test_repair_requires_explicit_profile_at_cli(self):
+        ns = adapter.build_parser().parse_args(
+            ["--issue", "2545", "--action", "repair-executor-profile"])
+        with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                    "--executor-profile"):
+            adapter.prepare_action(ns, _ready_body(), {})
+
+
 class RepairFactsProofTest(unittest.TestCase):
     """Pre-mutation live-fact proof: any unmet fact => BLOCK before mutation."""
 
     def _env(self, *, comments=None, open_prs=(True, []), dep_states=None,
-             dep_prs=None, target_error=False, patch_no_effect=False):
+             dep_prs=None, target_error=False, patch_no_effect=False,
+             action="repair-dependencies", profile=None, profile_same=False):
         """Fake live environment for repair preparation AND full run().
 
         The issue store starts at the ready rev-1 body; ``patch_issue_body``
         echoes the desired body and (unless ``patch_no_effect``) also updates
         the store, so the post-PATCH fresh GET reflects what really landed —
         a lying PATCH response cannot mask drift.  ``calls`` counts PATCH and
-        ``read_issue`` invocations.
+        ``read_issue`` invocations.  ``action`` defaults to the dependency
+        repair; pass ``action="repair-executor-profile"`` to exercise the
+        profile repair (which requires no dependency arguments).
         """
-        pr_args = list(dep_prs or [])
-        cli = ["--issue", "2545", "--action", "repair-dependencies",
-               "--dependency-issue", "2487"]
-        for pr_number in pr_args:
-            cli += ["--dependency-pr", str(pr_number)]
+        cli = ["--issue", "2545", "--action", action]
+        if action == "repair-dependencies":
+            cli += ["--dependency-issue", "2487"]
+            for pr_number in (dep_prs or []):
+                cli += ["--dependency-pr", str(pr_number)]
+        else:
+            cli += ["--executor-profile",
+                    "local-senior-dev" if profile_same
+                    else (profile or "HR-DEV-01")]
         ns = adapter.build_parser().parse_args(cli)
         calls = {"patch": 0, "read_issue": 0}
         # canonical static lines (parse_static_facts) + ready WC block
@@ -392,10 +466,11 @@ class RepairFactsProofTest(unittest.TestCase):
         return stack, ns, calls
 
     def _run(self, *, comments=None, open_prs=(True, []), dep_states=None,
-             dep_prs=None):
+             dep_prs=None, action="repair-dependencies", profile=None):
         """prepare_action happy path (prepare only, no PATCH expected)."""
         stack, ns, calls = self._env(comments=comments, open_prs=open_prs,
-                                     dep_states=dep_states, dep_prs=dep_prs)
+                                     dep_states=dep_states, dep_prs=dep_prs,
+                                     action=action, profile=profile)
         with stack:
             prepared = adapter.prepare_action(
                 ns, _ready_body(), {"issue": 2545, "parent_issue": 2557})
@@ -510,6 +585,93 @@ class RepairFactsProofTest(unittest.TestCase):
             report = adapter.run(ns)
         self.assertTrue(report["ok"])
         self.assertEqual(2, report["revision"])
+        self.assertEqual(1, calls["patch"])
+        self.assertGreaterEqual(calls["read_issue"], 3)
+
+    # ---- #2629: profile-repair shares the guard + fresh read-back --------- #
+    def test_profile_repair_happy_path_prepares_without_mutation(self):
+        prepared, calls = self._run(action="repair-executor-profile")
+        self.assertEqual(2, prepared.new_control.revision)
+        self.assertEqual("HR-DEV-01", prepared.new_control.executor_profile)
+        self.assertEqual(0, calls["patch"],
+                         "prepare_action alone must never PATCH")
+
+    def test_profile_repair_same_value_blocks_before_patch(self):
+        message, calls = self._run_blocked(action="repair-executor-profile",
+                                           profile_same=True)
+        self.assertIn("nothing to repair", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_profile_repair_blank_profile_blocks(self):
+        message, calls = self._run_blocked(action="repair-executor-profile",
+                                           profile="   ")
+        self.assertIn("non-empty", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_profile_repair_closed_target_blocks(self):
+        message, calls = self._run_blocked(
+            action="repair-executor-profile", dep_states={2545: "closed"})
+        self.assertIn("not open", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_profile_repair_active_claim_blocks(self):
+        import check_claim_arbitration as cca
+
+        claim_payload = {
+            "schema_version": 2, "claim_id": "c1", "issue": 2545,
+            "package_id": "PKG-2545", "dispatch_id": "4" * 32,
+            "agent_id": "agent-A",
+            "claimed_at": "2026-09-01T00:00:00+00:00",
+            "lease_until": "2026-09-02T00:00:00+00:00", "round": 1,
+            "start_sha": "b" * 40}
+        body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
+                + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: claim_payload})
+                + "\n```")
+        with self.assertRaisesRegex(adapter.OwnerAdapterError, "Claim"):
+            self._run(action="repair-executor-profile",
+                      comments=[{"body": body}])
+
+    def test_profile_repair_current_result_blocks(self):
+        import self_discovery_core as sdc
+
+        result_payload = {"dispatch_id": "4" * 32, "status": "waiting-review"}
+        body = (f"{sdc.RESULT_V2_MARKER}\n```json\n"
+                + json.dumps({sdc.RESULT_V2_PAYLOAD_KEY: result_payload})
+                + "\n```")
+        with self.assertRaisesRegex(adapter.OwnerAdapterError, "Result"):
+            self._run(action="repair-executor-profile",
+                      comments=[{"body": body}])
+
+    def test_profile_repair_open_delivery_pr_blocks(self):
+        with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                    "open delivery PR"):
+            self._run(action="repair-executor-profile",
+                      open_prs=(True, [{"number": 2627}]))
+
+    def test_profile_repair_unreadable_facts_fail_closed(self):
+        with self.assertRaisesRegex(adapter.OwnerAdapterError, "unreadable"):
+            self._run(action="repair-executor-profile",
+                      open_prs=(False, []))
+
+    def test_profile_repair_patch_cannot_substitute_fresh_readback(self):
+        stack, ns, calls = self._env(action="repair-executor-profile",
+                                     patch_no_effect=True)
+        with stack:
+            with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                        "verification FAILED"):
+                adapter.run(ns)
+        self.assertEqual(1, calls["patch"])
+        self.assertGreaterEqual(
+            calls["read_issue"], 3,
+            "initial read + CAS re-proof + post-PATCH fresh GET required")
+
+    def test_profile_repair_run_happy_path_fresh_readback(self):
+        stack, ns, calls = self._env(action="repair-executor-profile")
+        with stack:
+            report = adapter.run(ns)
+        self.assertTrue(report["ok"])
+        self.assertEqual(2, report["revision"])
+        self.assertEqual("HR-DEV-01", report["executor_profile"])
         self.assertEqual(1, calls["patch"])
         self.assertGreaterEqual(calls["read_issue"], 3)
 
