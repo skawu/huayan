@@ -10,7 +10,7 @@ Proves, with ZERO network:
 6. production entry wiring exists across queue/resolver/claim/continuation/execute;
 7. ordinary resolver derives Structural Admission expectations from the task Issue;
 8. Claim history is scoped to the current dispatch and concurrent claims arbitrate;
-9. branch/ancestry reads preserve transport unreadability as fail-closed;
+9. branch/ancestry reads preserve transport unreadability as fail-closed and use the correct GitHub compare direction;
 10. frozen requirement traceability remains 32 mapped / 0 unmapped.
 """
 from __future__ import annotations
@@ -138,7 +138,7 @@ def check_live_resolver_invariants() -> tuple[bool, str]:
     required = {
         "task-static-admission": (
             "def _static_expected_from_issue" in src
-            and "else _static_expected_from_issue(issue_data, control)" in src
+            and "else _static_expected_from_issue(data, control)" in src
             and 'line_value("Work Type:")' in src
             and 'line_value("Product Stage:")' in src
             and 'line_value("Product Version:")' in src
@@ -156,7 +156,8 @@ def check_live_resolver_invariants() -> tuple[bool, str]:
             and "404 => definitively absent" not in src),
         "ancestry-injected-live-read": (
             'f"repos/{REPO}/compare/{start_sha}...{head_sha}"' in src
-            and "data = gh_json(" in src),
+            and "data = gh_json(" in src
+            and 'status in ("ahead", "identical")' in src),
     }
     failed = [name for name, passed in required.items() if not passed]
     return not failed, f"failed_invariants={failed}"
