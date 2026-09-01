@@ -291,5 +291,175 @@ class ReadOnlyExtractionTest(unittest.TestCase):
         self.assertFalse(readable)
 
 
+class _Recorder:
+    """Record every gh argv and replay canned payloads in order."""
+
+    def __init__(self, payloads):
+        self.payloads = list(payloads)
+        self.calls = []
+
+    def __call__(self, cmd, context):
+        self.calls.append((list(cmd), context))
+        if not self.payloads:
+            raise AssertionError("unexpected gh call: %r" % (cmd,))
+        return self.payloads.pop(0)
+
+
+def _argv_has_get(cmd):
+    return "--method" in cmd and cmd[cmd.index("--method") + 1] == "GET"
+
+
+class _WriteRecorder:
+    """Capture write argv; echo the published body back only after the write.
+
+    ``read_comments`` must look empty before the write (otherwise the
+    publishers short-circuit as exact duplicates) and must contain the exact
+    published body afterwards (otherwise the post-write readback fails).
+    """
+
+    def __init__(self, comment_id=11):
+        self.calls = []
+        self.bodies = []
+        self.comment_id = comment_id
+
+    def __call__(self, cmd, context):
+        self.calls.append((list(cmd), context))
+        for arg in cmd:
+            if isinstance(arg, str) and arg.startswith("body="):
+                self.bodies.append(arg[len("body="):])
+        return {"id": self.comment_id}
+
+    def read_comments(self, issue):
+        if not self.bodies:
+            return []
+        return [{"body": self.bodies[-1]}]
+
+
+class ReadTransportMethodTest(unittest.TestCase):
+    """#2626: read-only REST transport must pin GET explicitly.
+
+    ``gh api`` infers POST when field args are present and no method is
+    pinned; the comments endpoint then answers HTTP 422 and the open-PR
+    search answers HTTP 404. These tests assert the argv shape, which the
+    previous unit mocks (returning canned JSON without executing ``gh``)
+    could never catch.
+    """
+
+    def test_fetch_comments_pins_get_and_paginates(self):
+        import native_v2 as nv
+
+        rec = _Recorder([[{"id": 1}] * 100, [{"id": 2}]])
+        comments = nv.fetch_comments(2545, rec)
+
+        self.assertEqual(101, len(comments))
+        self.assertEqual(2, len(rec.calls))
+        for cmd, _ in rec.calls:
+            self.assertTrue(
+                _argv_has_get(cmd),
+                "read-only comments request must pin GET, got %r" % (cmd,))
+            self.assertIn("-f", cmd)
+        self.assertIn("page=1", rec.calls[0][0])
+        self.assertIn("page=2", rec.calls[1][0])
+        self.assertIn("per_page=100", rec.calls[0][0])
+        # endpoint identity is unchanged by the hotfix
+        self.assertIn("repos/skawu/huayan/issues/2545/comments",
+                      rec.calls[0][0])
+
+    def test_fetch_open_prs_pins_get(self):
+        import native_v2 as nv
+
+        rec = _Recorder([{"items": []}])
+        readable, prs = nv.fetch_open_prs(2545, rec)
+
+        self.assertTrue(readable)
+        self.assertEqual([], prs)
+        self.assertEqual(1, len(rec.calls))
+        cmd = rec.calls[0][0]
+        self.assertTrue(
+            _argv_has_get(cmd),
+            "read-only search request must pin GET, got %r" % (cmd,))
+        self.assertIn("search/issues", cmd)
+        self.assertIn("-f", cmd)
+
+    def test_fetch_comments_non_list_payload_fails_closed(self):
+        import native_v2 as nv
+
+        rec = _Recorder([{"message": "Not Found"}])
+        with self.assertRaises(nv.NativeV2Error):
+            nv.fetch_comments(2545, rec)
+
+    def test_fetch_open_prs_unreadable_fails_closed(self):
+        import native_v2 as nv
+
+        def boom(cmd, context):
+            raise nv.NativeV2Error("gh failed [%s]: HTTP 404" % context)
+
+        readable, prs = nv.fetch_open_prs(2545, boom)
+        self.assertFalse(readable)
+        self.assertEqual([], prs)
+
+    def test_result_claim_disposition_acceptance_writes_stay_writes(self):
+        """Regression: the hotfix must not rewrite production write paths."""
+        import acceptance_decision as acc
+        import native_v2_continuation as cont
+        import native_v2_result as nvr
+        import owner_disposition as disp
+
+        dispatch = "a" * 32
+        result = nvr.build_result(
+            issue=1, work_goal_id="WG-T", package_id="PKG-T",
+            dispatch_id=dispatch, status=nvr.STATUS_WAITING_REVIEW, round=1,
+            agent_id="agent-A", evidence={"k": "v"}, active_pr=7,
+            head_sha="c" * 40)
+        rendered = nvr.render_result(result)
+
+        # Result v2 write
+        rec = _WriteRecorder(11)
+        nvr.publish_result(1, result, repo="skawu/huayan", gh_json=rec,
+                           read_comments=rec.read_comments,
+                           read_issue=lambda i: {"state": "open"})
+        self.assertTrue(rec.calls, "Result publish must issue a write")
+        self.assertTrue(any(not _argv_has_get(c) for c, _ in rec.calls),
+                        "Result write must not be downgraded to GET")
+
+        # Claim v2 write
+        rec = _WriteRecorder(12)
+        cont.publish_claim_v2(1, claim(), repo="skawu/huayan", gh_json=rec,
+                              read_comments=rec.read_comments)
+        self.assertTrue(rec.calls, "Claim publish must issue a write")
+        self.assertTrue(any(not _argv_has_get(c) for c, _ in rec.calls),
+                        "Claim write must not be downgraded to GET")
+
+        # Owner Disposition write
+        rec = _WriteRecorder(13)
+        disp.publish_disposition(
+            1, disp.build_disposition(
+                issue=1, result_id=result["result_id"], dispatch_id=dispatch,
+                head_sha="c" * 40, owner_role="HR-05",
+                action="review", next_stage="review", note="n"),
+            repo="skawu/huayan", gh_json=rec, read_comments=rec.read_comments)
+        self.assertTrue(rec.calls, "Disposition publish must issue a write")
+        self.assertTrue(any(not _argv_has_get(c) for c, _ in rec.calls),
+                        "Disposition write must not be downgraded to GET")
+
+        # Acceptance Decision write
+        rec = _WriteRecorder(14)
+        acc.publish_decision(
+            1,
+            acc.build_decision(issue=1, result_id=result["result_id"],
+                               dispatch_id=dispatch, active_pr=7,
+                               head_sha="c" * 40, acceptance_role="HR-05",
+                               verdict="PASS", note="n"),
+            repo="skawu/huayan", configured_acceptance_role="HR-05",
+            current_result=result, gh_json=rec,
+            read_comments=rec.read_comments)
+        self.assertTrue(rec.calls, "Acceptance publish must issue a write")
+        self.assertTrue(any(not _argv_has_get(c) for c, _ in rec.calls),
+                        "Acceptance write must not be downgraded to GET")
+
+        # the rendered Result payload is untouched by the transport fix
+        self.assertEqual(rendered, nvr.render_result(result))
+
+
 if __name__ == "__main__":
     unittest.main()
