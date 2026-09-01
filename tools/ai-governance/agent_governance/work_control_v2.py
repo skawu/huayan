@@ -60,6 +60,7 @@ B_WRONG_BASE_PR = "WRONG_BASE_PR"
 B_DUPLICATE_PR = "DUPLICATE_PR"
 B_NON_ANCESTOR_RESUME = "NON_ANCESTOR_RESUME"
 B_TASK_HEALTH = "TASK_HEALTH"
+B_FROZEN = "FROZEN_TERMINAL"
 
 S_STATE = "state-not-ready"
 S_PROFILE = "profile-mismatch"
@@ -467,6 +468,12 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
         }.get(inp.control_code, B_CONTROL_MISSING)
         return ResolverDecision(BLOCK, code=code, reason=inp.control_diagnosis)
     control = inp.control
+    if control.state in (STATE_COMPLETED, STATE_CANCELLED, STATE_SUPERSEDED):
+        # P0-B frozen closure: terminal Work Control states are immutable and
+        # may never transition out. BLOCK (not SKIP) signals a hard freeze.
+        return ResolverDecision(
+            BLOCK, code=B_FROZEN,
+            reason=f"terminal frozen state={control.state}; no transition permitted")
     if control.state != STATE_READY:
         return ResolverDecision(SKIP, code=S_STATE, reason=f"state={control.state}")
     if inp.admission is None or not inp.admission.ok:

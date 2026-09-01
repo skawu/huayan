@@ -34,6 +34,13 @@ OWNER_BLOCKED = "blocked"
 OWNER_COMPLETED = "completed"
 OWNER_INVALID = "invalid"
 
+#: P0-F hard freeze: the Owner scanner is a READ-ONLY projection of the same
+#: canonical work pool. It MUST NOT trigger live E2E validation, create or mutate
+#: Work Control state, mark a Work Goal ready-for-merge, or publish any closure.
+#: Any final-acceptance / profile gate is frozen and resolved only through the
+#: fixed evidence set, never by re-running live validation here.
+SCAN_IS_FROZEN_PROJECTION = True
+
 
 class OwnerScanError(RuntimeError):
     pass
@@ -60,6 +67,7 @@ class OwnerItem:
     result_id: str | None = None
     timeout_count: int = 0
     code: str | None = None
+    role: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -170,6 +178,11 @@ def _item(control: wc.WorkControlV2, *, action: str, reason: str,
                    if result and result.get("result_id") else None),
         timeout_count=timeout_count,
         code=code,
+        # P0-C: cargo role is bound strictly from the registered agent_id of the
+        # live Claim/Result v2. Agent self-asserted roles are never trusted.
+        role=roles.autonomous_role_for_agent(
+            (result or {}).get("agent_id")
+            or (latest_claim or {}).get("agent_id")),
     )
 
 

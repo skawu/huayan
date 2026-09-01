@@ -13,7 +13,8 @@ import native_v2 as nv
 import native_v2_result as rv
 from agent_governance import work_control_v2 as wc
 
-EVIDENCE = {"validation": "focused-pass", "diff_check": "rc0"}
+EVIDENCE = {"validation": "focused-pass", "diff_check": "rc0",
+            "active_pr": 3000, "head_sha": "a" * 40}
 BRANCH = "chore/legacy-2552"
 
 

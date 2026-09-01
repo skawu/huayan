@@ -58,6 +58,30 @@ DEPRECATED_GENERIC_TRIGGERS: tuple[str, ...] = (
 #: Registry key holding the machine projection of the canonical trigger table.
 REGISTRY_TRIGGER_KEY = "native_v2_role_triggers"
 
+#: P0-C: canonical Agent identity → cargo role registry. A Work Goal's role is
+#: bound ONLY from the registered agent_id of its live Claim v2 / Result v2. An
+#: Agent may NEVER self-assert a role; scan classifies strictly from this table.
+#: Keys are matched as prefixes of the live `agent_id` carrier string.
+AGENT_ROLE_REGISTRY: dict[str, str] = {
+    "codebuddy-maoxu-huayan-ws-main": "HR-DEV-01",
+    "codebuddy-maoxu": "HR-DEV-01",
+}
+
+
+def autonomous_role_for_agent(agent_id: str | None) -> str | None:
+    """Resolve the canonical cargo role strictly from the registered agent_id.
+
+    Returns None when the agent_id is missing or not registered, so the caller
+    must treat an unregistered self-asserted role as invalid (never trusted).
+    """
+    if not agent_id or not str(agent_id).strip():
+        return None
+    aid = str(agent_id).strip()
+    for prefix, role in AGENT_ROLE_REGISTRY.items():
+        if aid == prefix or aid.startswith(prefix):
+            return role
+    return None
+
 #: Registry key holding the V3 operating-model projection.
 REGISTRY_MODEL_KEY = "native_v2_operating_model"
 

@@ -53,6 +53,7 @@ FULL_REPO = "skawu/huayan"
 #: context / continuation codes
 CODE_CONTEXT = "DEVELOPER-EXECUTION-CONTEXT"
 CODE_CONTROL_CHANGED = "CONTROL-CHANGED"
+CODE_FROZEN_TERMINAL = "FROZEN-TERMINAL"
 CODE_DISPATCH_STALE = "DISPATCH-STALE"
 CODE_CLAIM_FOREIGN = "CLAIM-FOREIGN"
 CODE_CLAIM_EXPIRED = "CLAIM-EXPIRED"
@@ -180,6 +181,11 @@ def verify_continuation(context: dict[str, Any], *, workspace: Path,
         if control is None or control.issue != context["issue"]:
             return blocked(CODE_CONTROL_CHANGED,
                            f"Work Control unreadable after implementation: {diag}")
+        if control.state in (wc.STATE_COMPLETED, wc.STATE_CANCELLED, wc.STATE_SUPERSEDED):
+            # P0-B frozen closure: terminal Work Control states are immutable;
+            # continuation must never re-open a frozen control.
+            return blocked(CODE_FROZEN_TERMINAL,
+                           f"Work Control is frozen terminal state={control.state!r}")
         if control.state != wc.STATE_READY:
             return blocked(CODE_CONTROL_CHANGED,
                            f"Work Control state drifted to {control.state!r}")
@@ -254,17 +260,16 @@ def verify_continuation(context: dict[str, Any], *, workspace: Path,
                            f"{len(prs)} open delivery PRs on "
                            f"{context['branch']}")
 
-        # 5. workspace boundary: branch + ancestry
-        branch = _git(workspace, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
-        if branch != context["branch"]:
-            return blocked(CODE_BRANCH_MISMATCH,
-                           f"workspace is on {branch!r}, context requires "
-                           f"{context['branch']!r}")
-        if _git(workspace, ["merge-base", "--is-ancestor",
-                            context["start_sha"], "HEAD"]).returncode != 0:
+        # 5. P0-G: single authority is the remote canonical branch, never the
+        #    local workspace git state. Branch identity comes from the dispatch
+        #    contract; ancestry is verified against the remote main HEAD.
+        branch = context["branch"]
+        remote_head = nv.fetch_remote_main_sha()
+        ancestor_ok, _det = nv.ancestry_status(context["start_sha"], remote_head)
+        if not ancestor_ok:
             return blocked(CODE_ANCESTRY_BROKEN,
-                           "workspace HEAD is not a descendant of the claimed "
-                           "start_sha")
+                           "remote HEAD is not a descendant of the claimed "
+                           "start_sha (local workspace state is not authoritative)")
 
         # 6. re-run the same resolver second-pass eligibility (B4 occupancy +
         #    Q14 gate already ran at Claim; the generation binding above IS the

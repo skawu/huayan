@@ -29,6 +29,7 @@ REPO = ROOT.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import native_v2 as nv  # noqa: E402
 import native_v2_continuation as nvc  # noqa: E402
 import native_v2_execute as engine  # noqa: E402
 import transport_taxonomy as tt  # noqa: E402
@@ -155,35 +156,36 @@ class ContinuationVerifyTest(unittest.TestCase):
     def _verify(self, ctx=None, *, gh=None, claims=None, deps=(True, True),
                 prs=None, repo_seed=True, now=NOW):
         ctx = {**CTX, **(ctx or {})}
-        with tempfile.TemporaryDirectory() as td:
-            repo = Path(td)
-            if repo_seed:
-                subprocess.run(["git", "init", "-q", "-b", "chore/2562",
-                                str(repo)], check=True)
-                (repo / "f.txt").write_text("seed\n", encoding="utf-8")
-                subprocess.run(["git", "-C", str(repo), "add", "f.txt"],
-                               check=True)
-                subprocess.run(
-                    ["git", "-C", str(repo), "-c", "user.email=a@b",
-                     "-c", "user.name=A", "commit", "-m", "seed"], check=True)
-                seed = subprocess.run(
-                    ["git", "-C", str(repo), "rev-parse", "HEAD"],
-                    capture_output=True, text=True).stdout.strip()
-                if ctx["start_sha"] == "b" * 40:
-                    ctx = {**ctx, "start_sha": seed}
-                # make start_sha an ancestor of HEAD
-                start = ctx["start_sha"]
-                # claim's start_sha is fictional; graft it via replace? Simpler:
-                # pass the real seed as start_sha for the happy paths.
-                if ctx["start_sha"] == "b" * 40:
-                    ctx = {**ctx, "start_sha": seed}
-            return nvc.verify_continuation(
-                ctx, workspace=repo, control_root=ROOT,
-                gh_json_fn=gh or good_gh(),
-                claims_reader=claims or (lambda n: [claim()]),
-                dependency_reader=(lambda control: deps),
-                pr_lister=(lambda: prs if prs is not None else []),
-                now=now)
+        # P0-G: continuation authority is the remote canonical branch HEAD, not
+        # local workspace git state. Mock the remote facts so the happy path has
+        # a well-formed remote ancestry (HEAD descendant of the claimed start).
+        with mock.patch.object(nv, "fetch_remote_main_sha",
+                               return_value=ctx["start_sha"]), \
+                mock.patch.object(nv, "ancestry_status",
+                                  return_value=(True, True)):
+            with tempfile.TemporaryDirectory() as td:
+                repo = Path(td)
+                if repo_seed:
+                    subprocess.run(["git", "init", "-q", "-b", "chore/2562",
+                                    str(repo)], check=True)
+                    (repo / "f.txt").write_text("seed\n", encoding="utf-8")
+                    subprocess.run(["git", "-C", str(repo), "add", "f.txt"],
+                                   check=True)
+                    subprocess.run(
+                        ["git", "-C", str(repo), "-c", "user.email=a@b",
+                         "-c", "user.name=A", "commit", "-m", "seed"], check=True)
+                    seed = subprocess.run(
+                        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+                        capture_output=True, text=True).stdout.strip()
+                    if ctx["start_sha"] == "b" * 40:
+                        ctx = {**ctx, "start_sha": seed}
+                return nvc.verify_continuation(
+                    ctx, workspace=repo, control_root=ROOT,
+                    gh_json_fn=gh or good_gh(),
+                    claims_reader=claims or (lambda n: [claim()]),
+                    dependency_reader=(lambda control: deps),
+                    pr_lister=(lambda: prs if prs is not None else []),
+                    now=now)
 
     def test_current_generation_verifies(self):
         report = self._verify()
@@ -249,26 +251,33 @@ class ContinuationVerifyTest(unittest.TestCase):
         self.assertEqual(nvc.CODE_PR_DUPLICATE, report["code"])
 
     def test_wrong_branch_fails_closed(self):
-        with tempfile.TemporaryDirectory() as td:
-            repo = Path(td)
-            subprocess.run(["git", "init", "-q", "-b", "some-other",
-                            str(repo)], check=True)
-            (repo / "f.txt").write_text("seed\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(repo), "add", "f.txt"], check=True)
-            subprocess.run(
-                ["git", "-C", str(repo), "-c", "user.email=a@b",
-                 "-c", "user.name=A", "commit", "-m", "seed"], check=True)
-            seed = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
-                                  capture_output=True,
-                                  text=True).stdout.strip()
-            report = nvc.verify_continuation(
-                {**CTX, "start_sha": seed}, workspace=repo, control_root=ROOT,
-                gh_json_fn=good_gh(),
-                claims_reader=(lambda n: [claim()]),
-                dependency_reader=(lambda control: (True, True)),
-                pr_lister=(lambda: []), now=NOW)
+        # P0-G: branch identity is taken from the dispatch contract (context),
+        # never local workspace git. The fails-closed path for a non-descendant
+        # remote HEAD is CODE_ANCESTRY_BROKEN.
+        with mock.patch.object(nv, "fetch_remote_main_sha",
+                               return_value="c" * 40), \
+                mock.patch.object(nv, "ancestry_status",
+                                  return_value=(False, None)):
+            with tempfile.TemporaryDirectory() as td:
+                repo = Path(td)
+                subprocess.run(["git", "init", "-q", "-b", "chore/2562",
+                                str(repo)], check=True)
+                (repo / "f.txt").write_text("seed\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(repo), "add", "f.txt"], check=True)
+                subprocess.run(
+                    ["git", "-C", str(repo), "-c", "user.email=a@b",
+                     "-c", "user.name=A", "commit", "-m", "seed"], check=True)
+                seed = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
+                                      capture_output=True,
+                                      text=True).stdout.strip()
+                report = nvc.verify_continuation(
+                    {**CTX, "start_sha": seed}, workspace=repo, control_root=ROOT,
+                    gh_json_fn=good_gh(),
+                    claims_reader=(lambda n: [claim()]),
+                    dependency_reader=(lambda control: (True, True)),
+                    pr_lister=(lambda: []), now=NOW)
         self.assertFalse(report["ok"])
-        self.assertEqual(nvc.CODE_BRANCH_MISMATCH, report["code"])
+        self.assertEqual(nvc.CODE_ANCESTRY_BROKEN, report["code"])
 
     def test_broken_ancestry_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:

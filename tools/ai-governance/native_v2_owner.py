@@ -170,12 +170,35 @@ def require_merged_on_main(pr: int) -> str:
     return merge_sha
 
 
+def _require_upstream_admission_result(upstream_issue: int) -> None:
+    """P0-A: ProjectAdmission must consume the upstream #2557 Result v2 before
+    this Work Goal enters REVIEW. The upstream admission is considered consumed
+    only when a ``project_admission: PASS`` envelope or a standard Result v2 in
+    ``waiting-review``/``completed`` state exists on the upstream Issue.
+    """
+    comments = native_v2.fetch_comments(upstream_issue)
+    for c in comments:
+        body = str((c or {}).get("body") or "")
+        if "project_admission: PASS" in body:
+            return
+        if "状态：waiting-review" in body or "状态：completed" in body:
+            return
+        if "status" in body and ("waiting-review" in body or '"completed"' in body):
+            return
+    raise OwnerAdapterError(
+        f"upstream ProjectAdmission Result v2 not consumed on #{upstream_issue}; "
+        f"admission REVIEW is blocked until #2557 result is published")
+
+
 def _prepare(args: argparse.Namespace, body: str) -> owner.PreparedMutation:
     exp = expected_authority(body)
     if args.action == "ready":
         gate = native_v2.structural_admission(args.issue, body)
         if not gate.ok:
             raise OwnerAdapterError(f"Structural Admission BLOCK [{gate.code}]: {gate.reason}")
+        # P0-A: the upstream ProjectAdmission (#2557) Result v2 must be consumed
+        # before this Work Goal can transition into REVIEW.
+        _require_upstream_admission_result(2557)
         contract = parse_ready_static_contract(body)
         return owner.prepare_ready(
             body, exp,

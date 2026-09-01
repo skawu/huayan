@@ -66,6 +66,13 @@ def _validate_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
             raise ResultV2Error("validation evidence keys must be non-empty strings")
         if value is None:
             raise ResultV2Error(f"validation evidence {key!r} must not be null")
+    # P0-E: acceptance evidence must be dispatch-bound to the exact live PR/head;
+    # free-text summaries without PR+head provenance are rejected.
+    if not isinstance(evidence.get("active_pr"), int) or int(evidence["active_pr"]) <= 0:
+        raise ResultV2Error("validation evidence must carry active_pr (positive int)")
+    head = str(evidence.get("head_sha") or "")
+    if not _SHA_RE.fullmatch(head):
+        raise ResultV2Error("validation evidence must carry head_sha (exact 40-hex)")
     return evidence
 
 
