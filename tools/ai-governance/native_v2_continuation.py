@@ -30,6 +30,12 @@ class ContinuationError(RuntimeError):
     pass
 
 
+def _current_dispatch_claims(claims: list[dict], dispatch_id: str) -> list[dict]:
+    """Historical Claim generations never participate in current arbitration."""
+    return [claim for claim in (claims or [])
+            if str((claim or {}).get("dispatch_id") or "") == str(dispatch_id)]
+
+
 # --------------------------------------------------------------------------- #
 # Claim v2 append (Design edge 2: READY -> EXECUTING, Developer)
 # --------------------------------------------------------------------------- #
@@ -55,7 +61,7 @@ def publish_claim_v2(issue: int, claim: dict[str, Any], *, repo: str,
                      gh_json: Callable[[list[str], str], Any],
                      read_comments: Callable[[int], list[dict]] | None = None,
                      ) -> dict[str, Any]:
-    """Append the Claim v2 comment, then exact reread + arbitration re-proof."""
+    """Append Claim v2, exact reread, then arbitrate only its dispatch."""
     read_comments = read_comments or (lambda i: nvr.fetch_comments(i, gh_json))
     inner = cca.validate_claim_v2(claim)
     body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
@@ -71,10 +77,11 @@ def publish_claim_v2(issue: int, claim: dict[str, Any], *, repo: str,
     readable, claims = sdc.extract_claim_v2_facts(read_comments(issue))
     if not readable:
         raise ContinuationError("post-write Claim facts unreadable")
+    claims = _current_dispatch_claims(claims, inner["dispatch_id"])
     winner = cca.arbitrate_v2(claims, inner["claimed_at"])
     if winner is None or winner.get("claim_id") != inner["claim_id"]:
         raise ContinuationError(
-            "post-write arbitration lost (foreign/earlier claim won)")
+            "post-write arbitration lost (foreign/earlier current-dispatch claim won)")
     return {"ok": True, "claim": winner, "comment_id": payload.get("id")}
 
 
@@ -124,7 +131,8 @@ def verify_continuation(context: dict[str, Any], *, control_fresh: wc.WorkContro
     if not claim_readable:
         return blocked("CLAIM-UNREADABLE", "Claim facts unreadable")
     import check_claim_arbitration as _cca
-    winner = _cca.arbitrate_v2(claims, now)
+    current_claims = _current_dispatch_claims(claims, context["dispatch_id"])
+    winner = _cca.arbitrate_v2(current_claims, now)
     if winner is None or winner.get("claim_id") != context["claim_id"]:
         return blocked("CLAIM-LOST",
                        "current Claim winner is not this execution context")
@@ -164,15 +172,7 @@ def session_loop(*, resolver: Callable[[], dict],
                  executor: Callable[[dict], dict],
                  result_releaser: Callable[[dict], bool],
                  max_tasks: int = 8) -> dict[str, Any]:
-    """ONE global loop over the ONE global queue (same generic session).
-
-    resolver()      -> {"kind": "EXECUTE", "control": ..., "input": ...} |
-                       {"kind": "WAIT"|"SKIP"|"BLOCK", ...} |
-                       {"kind": "QUEUE-EMPTY"}
-    claim_appender  -> publishes Claim v2 for the resolved generation
-    executor        -> runs the continuation/closure; returns a report whose
-                       terminal Result released occupancy (result_releaser)
-    """
+    """ONE global loop over the ONE global queue (same generic session)."""
     executed = []
     for _ in range(max_tasks):
         decision = resolver()
