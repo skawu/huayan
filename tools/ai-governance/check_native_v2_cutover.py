@@ -4,13 +4,15 @@
 Proves, with ZERO network:
 1. ordinary self-discovery enters the Native-v2 global queue only;
 2. ordinary global work-pool inventory paginates every OPEN Issue;
-3. bootstrap default path is Native-v2; legacy v1 only behind --legacy-audit;
+3. legacy v1 is reachable only behind the explicit bounded audit switch;
 4. exactly-one mutable Work Control v2 authority (duplicate/malformed fail-closed);
-5. zero executable v1 fallback in the Native-v2 modules;
-6. production entry wiring exists across queue/resolver/claim/continuation/execute;
+5. zero executable v1 fallback in Native-v2 modules;
+6. ordinary entry is wired pre-Claim -> Claim append/readback -> post-Claim ->
+   non-terminal developer-execution-context;
 7. ordinary resolver derives Structural Admission expectations from the task Issue;
 8. Claim history is scoped to the current dispatch and concurrent claims arbitrate;
-9. branch/ancestry reads preserve transport unreadability as fail-closed and use the correct GitHub compare direction;
+9. branch/ancestry reads preserve transport unreadability as fail-closed and use
+   the correct GitHub compare direction;
 10. frozen requirement traceability remains 32 mapped / 0 unmapped.
 """
 from __future__ import annotations
@@ -66,10 +68,12 @@ def _src(name: str) -> str:
 
 def check_self_discovery_v2_entry() -> tuple[bool, str]:
     src = _src("self_discovery.py")
-    ok = ("run_native_v2_session" in src
+    main_body = src.split("def main", 1)[1]
+    ok = ("from native_v2_production_session import run_native_v2_session" in src
           and "--legacy-audit" in src
-          and "select_next_package" not in src.split("def main")[1])
-    return ok, "generic entry -> native-v2 session only; legacy behind switch"
+          and "select_next_package" not in main_body
+          and "gh_json=_paged_native_v2_gh_json" in main_body)
+    return ok, "generic entry -> production Native-v2 session only"
 
 
 def check_global_inventory_pagination() -> tuple[bool, str]:
@@ -85,13 +89,12 @@ def check_global_inventory_pagination() -> tuple[bool, str]:
     return required, "ordinary Native-v2 entry inventories all OPEN Issue pages"
 
 
-def check_bootstrap_native_path() -> tuple[bool, str]:
-    src = _src("bootstrap_remote_main.py")
-    main_body = src.split("def main(", 1)[1].split("def _legacy_bootstrap_main", 1)[0]
-    ok = ('"--legacy-audit" in args_list' in main_body
-          and "return run_native_v2_session(argv)" in main_body
-          and "def run_native_v2_session" in src)
-    return ok, "bootstrap default=Native-v2; legacy only behind --legacy-audit"
+def check_bounded_legacy_audit_only() -> tuple[bool, str]:
+    src = _src("self_discovery.py")
+    ok = ("--legacy-audit" in src
+          and "_legacy_bootstrap_main" in src
+          and "if _is_generic_ready(args):" in src)
+    return ok, "legacy is explicit audit-only and generic requests stay Native-v2"
 
 
 def check_exactly_one_wc_authority() -> tuple[bool, str]:
@@ -112,7 +115,8 @@ def check_exactly_one_wc_authority() -> tuple[bool, str]:
 def check_zero_v1_fallback() -> tuple[bool, str]:
     offenders = []
     for name in ("native_v2.py", "native_v2_continuation.py",
-                 "native_v2_execute.py", "native_v2_result.py"):
+                 "native_v2_execute.py", "native_v2_result.py",
+                 "native_v2_production_session.py"):
         src = _src(name)
         if "select_next_package" in src or "discover_owner_actuators" in src:
             offenders.append(name)
@@ -120,20 +124,26 @@ def check_zero_v1_fallback() -> tuple[bool, str]:
 
 
 def check_production_entry_wiring() -> tuple[bool, str]:
-    needed = [
-        ("native_v2.py", "resolve_pre_claim"),
-        ("native_v2.py", "resolve_post_claim"),
-        ("native_v2_continuation.py", "publish_claim_v2"),
-        ("native_v2_continuation.py", "run_continuation"),
-        ("native_v2_execute.py", "run_execution_closure"),
-        ("bootstrap_remote_main.py", "native_v2_queue_candidates"),
-    ]
-    missing = [f"{f}:{sym}" for f, sym in needed if sym not in _src(f)]
-    return not missing, f"missing wiring={missing}"
+    src = _src("native_v2_production_session.py")
+    required = {
+        "pre-claim": "resolve_pre_claim(" in src,
+        "claim-build": "build_claim_v2(" in src,
+        "claim-publish-readback": "publish_claim_v2(" in src,
+        "post-claim": "resolve_post_claim(" in src,
+        "execution-context": "build_developer_execution_context(" in src,
+        "non-terminal": '"terminal": False' in src,
+        "same-session-continuation": '"continue_required": True' in src,
+        "result-reresolve": "after canonical Result releases occupancy rerun self_discovery" in src,
+        "continuation-reread": "native_v2_continuation fresh reread" in src,
+    }
+    failed = [name for name, passed in required.items() if not passed]
+    continuation_src = _src("native_v2_continuation.py")
+    if "def run_continuation" not in continuation_src or "def session_loop" not in continuation_src:
+        failed.append("continuation-module")
+    return not failed, f"failed_wiring={failed}"
 
 
 def check_live_resolver_invariants() -> tuple[bool, str]:
-    """Guard production-only gaps that synthetic resolver fixtures can miss."""
     src = _src("native_v2.py")
     required = {
         "task-static-admission": (
@@ -173,7 +183,7 @@ def check_traceability() -> tuple[bool, str]:
 CHECKS = (
     ("self_discovery_v2_entry", check_self_discovery_v2_entry),
     ("global_inventory_pagination", check_global_inventory_pagination),
-    ("bootstrap_native_path", check_bootstrap_native_path),
+    ("bounded_legacy_audit_only", check_bounded_legacy_audit_only),
     ("exactly_one_wc_authority", check_exactly_one_wc_authority),
     ("zero_v1_fallback", check_zero_v1_fallback),
     ("production_entry_wiring", check_production_entry_wiring),
@@ -188,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     for check_id, fn in CHECKS:
         try:
             passed, detail = fn()
-        except Exception as exc:  # noqa: BLE001 - never hide a failure
+        except Exception as exc:  # noqa: BLE001
             passed, detail = False, f"checker-error: {exc}"
         ok = ok and passed
         checks.append({"id": check_id, "pass": bool(passed), "detail": detail})
