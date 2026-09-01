@@ -15,9 +15,8 @@ root AGENTS contract requires self-discovery to run again until queue-empty or
 a true global gate. Python does not pretend to perform AI implementation.
 
 Resolver BLOCK decisions are task-local facts: they are recorded and the
-generic queue keeps scanning. Only an unreadable transport/orchestration
-transport is session-global. This prevents one malformed/stale task from
-starving independent Ready work.
+generic queue keeps scanning. Only unreadable transport is session-global.
+This prevents one malformed/stale task from starving independent Ready work.
 """
 from __future__ import annotations
 
@@ -80,6 +79,7 @@ def run_native_v2_session(
               [item["issue"] for item in native_v2_queue_candidates(transport)])
     local_blocks: list[dict[str, Any]] = []
     session_block = None
+    explicit_stop = None
 
     for issue in issues:
         try:
@@ -90,12 +90,13 @@ def run_native_v2_session(
             break
 
         if pre.kind != wc.EXECUTE:
+            stop = {"issue": issue, "kind": pre.kind,
+                    "code": pre.code, "reason": pre.reason}
             if pre.kind == wc.BLOCK:
-                block = {"issue": issue, "kind": pre.kind,
-                         "code": pre.code, "reason": pre.reason}
-                local_blocks.append(block)
-                if explicit:
-                    break
+                local_blocks.append(stop)
+            if explicit:
+                explicit_stop = stop
+                break
             continue
 
         if args.no_claim:
@@ -128,15 +129,17 @@ def run_native_v2_session(
                      "code": "B-CLAIM-ORCHESTRATION", "reason": str(exc)}
             local_blocks.append(block)
             if explicit:
+                explicit_stop = block
                 break
             continue
 
         if post.kind != wc.EXECUTE:
-            block = {"issue": issue, "kind": post.kind,
-                     "code": post.code, "reason": post.reason}
+            stop = {"issue": issue, "kind": post.kind,
+                    "code": post.code, "reason": post.reason}
             if post.kind == wc.BLOCK:
-                local_blocks.append(block)
+                local_blocks.append(stop)
             if explicit:
+                explicit_stop = stop
                 break
             continue
 
@@ -173,13 +176,25 @@ def run_native_v2_session(
         }, ensure_ascii=False))
         return 1
 
+    if explicit and explicit_stop is not None:
+        blocked = explicit_stop.get("kind") == wc.BLOCK
+        print(json.dumps({
+            "ok": not blocked,
+            "queue_empty": False,
+            "v1_fallback": False,
+            "selected_issue": args.issue,
+            "stopped": explicit_stop,
+            "task_local_blocks": local_blocks,
+        }, ensure_ascii=False))
+        return 1 if blocked else 0
+
     print(json.dumps({
         "ok": True,
-        "queue_empty": not explicit,
+        "queue_empty": not local_blocks,
         "v1_fallback": False,
         "selected_issue": args.issue if explicit else None,
         "task_local_blocks": local_blocks,
-        "stopped": (local_blocks[-1] if explicit and local_blocks else None),
+        "work_remaining": bool(local_blocks),
     }, ensure_ascii=False))
     return 0
 
