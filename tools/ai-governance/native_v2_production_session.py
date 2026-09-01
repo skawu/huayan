@@ -2,17 +2,17 @@
 """Ordinary Native-v2 Developer session orchestration.
 
 This is the production bridge between canonical self-discovery and the coding
-Agent.  It performs only control-plane mechanics that must be canonical before
+Agent. It performs only control-plane mechanics that must be canonical before
 implementation starts:
 
 OPEN work pool -> pre-Claim resolver -> Claim v2 append/readback/arbitration ->
 post-Claim resolver -> dispatch-bound developer-execution-context.
 
 The returned execution context is deliberately NON-terminal and is not a local
-Authority.  The coding Agent must continue implementation in the same Agent
-session.  After publishing a canonical Result that releases occupancy, the
+Authority. The coding Agent must continue implementation in the same Agent
+session. After publishing a canonical Result that releases occupancy, the
 root AGENTS contract requires self-discovery to run again until queue-empty or
-a true global gate.  Python does not pretend to perform AI implementation.
+a true global gate. Python does not pretend to perform AI implementation.
 """
 from __future__ import annotations
 
@@ -45,8 +45,8 @@ def run_native_v2_session(
         resolver: Callable[..., Any] | None = None) -> int:
     """Resolve one executable generation into a canonical execution context.
 
-    Generic mode scans the global Native-v2 work pool.  Explicit ``--issue``
-    limits selection to one task.  ``--no-claim`` is read-only inspection only;
+    Generic mode scans the global Native-v2 work pool. Explicit ``--issue``
+    limits selection to one task. ``--no-claim`` is read-only inspection only;
     ordinary execution publishes Claim v2 before returning any execution
     context.
     """
@@ -87,8 +87,6 @@ def run_native_v2_session(
                 stopped = {"issue": issue, "kind": pre.kind,
                            "code": pre.code, "reason": pre.reason}
                 break
-            # WAIT/SKIP belongs to another phase/Owner or is not executable now;
-            # continue scanning the same global queue.
             continue
 
         if args.no_claim:
@@ -112,7 +110,7 @@ def run_native_v2_session(
                 issue, claim, repo=REPO, gh_json=transport)
             post = resolver(issue, stage=wc.STAGE_POST_CLAIM)
         except (native_v2.NativeV2Error, continuation.ContinuationError,
-                wc.WorkControlV2Error, ValueError, TypeError) as exc:
+                ValueError, TypeError) as exc:
             stopped = {"issue": issue, "kind": "BLOCK",
                        "code": "B-CLAIM-ORCHESTRATION", "reason": str(exc)}
             break
