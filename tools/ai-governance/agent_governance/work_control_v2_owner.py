@@ -263,3 +263,38 @@ def prepare_superseded(body: str, expected: ExpectedAuthority, *,
     new_body = replace_control_block(body, control, allow_absent=False)
     return PreparedMutation(new_body, control, expected.body_fingerprint,
                             body_fingerprint(new_body))
+
+
+def prepare_correction(body: str, expected: ExpectedAuthority, *,
+                       pr: int, reviewed_head: str,
+                       instruction_ref: str) -> PreparedMutation:
+    """RB-04: correction generation (revision+1/round+1<=max, new dispatch,
+    SAME-PR reviewed-head binding).
+
+    Authorization facts (exact waiting-review Result + Review/Disposition
+    FAIL) are proven by the production adapter BEFORE calling this; this
+    method only proves the transition itself is legal.
+    """
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("correction requires an existing Work Control")
+    if current.state != wc.STATE_READY:
+        raise OwnerTransitionError(
+            f"correction requires state=ready; got {current.state!r}")
+    if current.round + 1 > current.max_rounds:
+        raise OwnerTransitionError(
+            f"correction would exceed max_rounds={current.max_rounds}")
+    head = str(reviewed_head or "").lower()
+    if not isinstance(pr, int) or pr <= 0 \
+            or not wc._SHA_RE.fullmatch(head) \
+            or not str(instruction_ref or "").strip():
+        raise OwnerTransitionError(
+            "correction requires exact pr/reviewed_head/instruction_ref")
+    control = _new_control(
+        current, revision=current.revision + 1, round=current.round + 1,
+        dispatch_id=uuid.uuid4().hex, mode=wc.MODE_CORRECTION,
+        correction={"pr": int(pr), "reviewed_head": head,
+                    "instruction_ref": str(instruction_ref).strip()})
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
