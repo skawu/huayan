@@ -1,0 +1,265 @@
+"""Owner-side Work Control v2 transitions (RB-01 frozen surface).
+
+Every mutation is a CAS transaction: fresh read -> expected fingerprint /
+revision / state / dispatch -> prepare -> exact block replacement -> exact
+post-write readback. Terminal states are immutable. `round_policy` is ALWAYS
+Owner-supplied — the Developer can never choose it.
+
+RB-01 intentionally does NOT implement correction/completed authorization;
+those consume Review/Acceptance records delivered by RB-04/RB-05.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import uuid
+from dataclasses import dataclass, replace
+from typing import Any
+
+from agent_governance import work_control_v2 as wc
+
+_OWNER_GATE_EXECUTABLE = {"not-required", "approved"}
+
+
+class OwnerTransitionError(RuntimeError):
+    """Raised when a requested Owner transition is illegal on current facts."""
+
+
+@dataclass(frozen=True)
+class ExpectedAuthority:
+    """What the caller proved by fresh-reading the Issue before preparing."""
+
+    issue: int
+    body_fingerprint: str   # sha256 of the exact body that was read
+    revision: int | None    # None = WC absent (fresh admission)
+    state: str | None
+    dispatch_id: str | None
+
+
+@dataclass(frozen=True)
+class PreparedMutation:
+    new_body: str
+    new_control: wc.WorkControlV2
+    expected_fingerprint: str
+    new_fingerprint: str
+
+
+def body_fingerprint(body: str) -> str:
+    return hashlib.sha256((body or "").encode("utf-8")).hexdigest()
+
+
+def expected_authority(issue: int, body: str) -> ExpectedAuthority:
+    control, code, _diag = wc.parse_work_control(body)
+    return ExpectedAuthority(
+        issue=issue,
+        body_fingerprint=body_fingerprint(body),
+        revision=control.revision if code == wc.WC2_OK else None,
+        state=control.state if code == wc.WC2_OK else None,
+        dispatch_id=control.dispatch_id if code == wc.WC2_OK else None,
+    )
+
+
+def assert_expected_authority(body: str,
+                              expected: ExpectedAuthority) -> wc.WorkControlV2 | None:
+    """Re-prove the CAS basis immediately before block replacement."""
+    if body_fingerprint(body) != expected.body_fingerprint:
+        raise OwnerTransitionError(
+            "body fingerprint drifted since fresh read (CAS basis stale)")
+    control, code, _diag = wc.parse_work_control(body)
+    if expected.revision is None:
+        if code not in (wc.WC2_MISSING, wc.WC2_OK):
+            raise OwnerTransitionError(f"unexpected WC parse state {code}")
+        if code == wc.WC2_OK:
+            raise OwnerTransitionError(
+                "expected absent Work Control but body carries one")
+        return None
+    if code != wc.WC2_OK:
+        raise OwnerTransitionError(f"WC unreadable: {code}")
+    if (control.revision, control.state, control.dispatch_id) != (
+            expected.revision, expected.state, expected.dispatch_id):
+        raise OwnerTransitionError(
+            "revision/state/dispatch drifted since fresh read")
+    return control
+
+
+def replace_control_block(body: str, control: wc.WorkControlV2, *,
+                          allow_absent: bool) -> str:
+    """Replace the exactly-one WC block, or append it when absent (if allowed)."""
+    rendered = wc.render_work_control(control)
+    text = str(body or "")
+    hits = [m.start() for m in re.finditer(re.escape(wc.WC_MARKER), text)]
+    if not hits:
+        if not allow_absent:
+            raise OwnerTransitionError("no WC block to replace")
+        sep = "" if not text or text.endswith("\n") else "\n"
+        return f"{text}{sep}{rendered}\n"
+    if len(hits) > 1:
+        raise OwnerTransitionError("duplicate WC blocks; refuse to mutate")
+    start = hits[0]
+    fence_start = text.find("```json", start)
+    fence_close = text.find("```", fence_start + 7)
+    if fence_start == -1 or fence_close == -1:
+        raise OwnerTransitionError("WC block JSON fence unterminated")
+    line_end = text.find("\n", fence_close)
+    block_end = len(text) if line_end == -1 else line_end
+    head = text[:start]
+    tail = text[block_end:]
+    sep_head = "" if (not head or head.endswith("\n")) else "\n"
+    sep_tail = "" if (not tail or tail.startswith("\n")) else ""
+    return f"{head}{sep_head}{rendered}{sep_tail}{tail}"
+
+
+def verify_readback(new_body: str, prepared: PreparedMutation) -> wc.WorkControlV2:
+    """Exact post-write readback: parse(new_body) == prepared.new_control."""
+    control, code, diagnosis = wc.parse_work_control(new_body)
+    if code != wc.WC2_OK:
+        raise OwnerTransitionError(f"post-write WC unreadable: {code} {diagnosis}")
+    if control != prepared.new_control:
+        raise OwnerTransitionError("post-write WC does not equal prepared control")
+    if body_fingerprint(new_body) != prepared.new_fingerprint:
+        raise OwnerTransitionError("post-write body fingerprint mismatch")
+    return control
+
+
+def _new_control(current: wc.WorkControlV2 | None, **over: Any) -> wc.WorkControlV2:
+    base = dict(current.as_dict()) if current else {}
+    base.update(over)
+    control = wc.WorkControlV2(**base)
+    problem = wc._validate(control)
+    if problem:
+        raise OwnerTransitionError(f"desired WC invalid: {problem}")
+    return control
+
+
+def _require_non_terminal(current: wc.WorkControlV2) -> None:
+    if current.is_terminal():
+        raise OwnerTransitionError(
+            f"terminal state {current.state!r} is immutable")
+
+
+def _require_executable_owner_gate(owner_gate: str) -> None:
+    if owner_gate not in _OWNER_GATE_EXECUTABLE:
+        raise OwnerTransitionError(
+            f"owner_gate={owner_gate!r} is not executable for ready publication")
+
+
+def prepare_ready(body: str, expected: ExpectedAuthority, *, issue: int,
+                  work_goal_id: str, package_id: str, priority: str,
+                  queue_order: int, route: str, executor_profile: str,
+                  dependencies: dict, max_rounds: int, planned_exit: str,
+                  base_policy: str, owner_gate: str) -> PreparedMutation:
+    """absent -> ready: publish WC revision 1 / dispatch 1 (CAS-guarded)."""
+    if assert_expected_authority(body, expected) is not None:
+        raise OwnerTransitionError("ready publication requires an Issue WITHOUT WC")
+    _require_executable_owner_gate(owner_gate)
+    control = _new_control(
+        None,
+        revision=1, work_goal_id=str(work_goal_id), issue=int(issue),
+        package_id=str(package_id), state=wc.STATE_READY,
+        dispatch_id=uuid.uuid4().hex, round=1, max_rounds=int(max_rounds),
+        mode=wc.MODE_FRESH, priority=str(priority), queue_order=int(queue_order),
+        executor_profile=str(executor_profile), route=str(route),
+        dependencies=dict(dependencies or {}), base_policy=str(base_policy),
+        owner_gate=str(owner_gate), planned_exit=str(planned_exit),
+        correction=None)
+    new_body = replace_control_block(body, control, allow_absent=True)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
+def prepare_blocked(body: str, expected: ExpectedAuthority) -> PreparedMutation:
+    """ready -> blocked (health/technical stop; dispatch preserved)."""
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("blocked requires an existing Work Control")
+    if current.state != wc.STATE_READY:
+        raise OwnerTransitionError(
+            f"blocked requires state=ready; got {current.state!r}")
+    control = _new_control(current, state=wc.STATE_BLOCKED,
+                           revision=current.revision + 1)
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
+def prepare_needs_decision(body: str, expected: ExpectedAuthority) -> PreparedMutation:
+    """ready|blocked -> needs-decision (Owner decision required)."""
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("needs-decision requires an existing Work Control")
+    if current.state not in (wc.STATE_READY, wc.STATE_BLOCKED):
+        raise OwnerTransitionError(
+            f"needs-decision requires ready|blocked; got {current.state!r}")
+    control = _new_control(current, state=wc.STATE_NEEDS_DECISION,
+                           revision=current.revision + 1)
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
+def prepare_resume(body: str, expected: ExpectedAuthority, *,
+                   round_policy: str) -> PreparedMutation:
+    """blocked|needs-decision -> ready with OWNER-supplied round policy.
+
+    ``same-round`` re-enters the SAME round without a material implementation
+    retry; ``next-round`` consumes round+1 (obeying max_rounds). Both create a
+    new dispatch generation. The Developer can never choose the policy.
+    """
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("resume requires an existing Work Control")
+    if current.state not in wc.DECISION_SOURCES:
+        raise OwnerTransitionError(
+            f"resume requires blocked|needs-decision; got {current.state!r}")
+    if round_policy == "same-round":
+        new_round = current.round
+    elif round_policy == "next-round":
+        if current.round + 1 > current.max_rounds:
+            raise OwnerTransitionError(
+                f"next-round would exceed max_rounds={current.max_rounds}")
+        new_round = current.round + 1
+    else:
+        raise OwnerTransitionError(
+            f"round_policy must be 'same-round'|'next-round'; got {round_policy!r}")
+    control = _new_control(
+        current, state=wc.STATE_READY, revision=current.revision + 1,
+        round=new_round, dispatch_id=uuid.uuid4().hex, mode=wc.MODE_RESUME,
+        correction=None)
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
+def prepare_cancelled(body: str, expected: ExpectedAuthority) -> PreparedMutation:
+    """any non-terminal -> cancelled (immutable terminal)."""
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("cancel requires an existing Work Control")
+    _require_non_terminal(current)
+    control = _new_control(current, state=wc.STATE_CANCELLED,
+                           revision=current.revision + 1, correction=None)
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
+def prepare_superseded(body: str, expected: ExpectedAuthority, *,
+                       successor_issue: int | None) -> PreparedMutation:
+    """any non-terminal -> superseded with a REQUIRED successor pointer."""
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError("supersede requires an existing Work Control")
+    _require_non_terminal(current)
+    if not isinstance(successor_issue, int) or successor_issue <= 0:
+        raise OwnerTransitionError(
+            "superseded requires an explicit successor_issue pointer")
+    control = _new_control(current, state=wc.STATE_SUPERSEDED,
+                           revision=current.revision + 1, correction=None)
+    control = replace(control, dependencies={
+        **control.dependencies, "successor_issue": [int(successor_issue)]})
+    problem = wc._validate(control)
+    if problem:
+        raise OwnerTransitionError(f"desired WC invalid: {problem}")
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
