@@ -354,6 +354,18 @@ def _require_repair_facts(issue: int, control: wc.WorkControlV2,
     if str(control.state) != wc.STATE_READY:
         raise OwnerAdapterError(
             f"repair requires state=ready; got {control.state!r}")
+    # C1: the target Issue itself must be live OPEN (fresh GitHub read).
+    # A closed Issue carrying a stale ready Work Control must never pass.
+    try:
+        target = read_issue(issue, _gh_json)
+    except _nv2.NativeV2Error as exc:
+        raise OwnerAdapterError(
+            f"repair BLOCK: target issue #{issue} facts unreadable; "
+            "repair fail-closed") from exc
+    if str(target.get("state") or "").lower() != "open":
+        raise OwnerAdapterError(
+            f"repair BLOCK: target issue #{issue} is "
+            f"{target.get('state')!r}, not open")
     comments = read_issue_comments(issue)
 
     claim_readable, claims = _sdc.extract_claim_v2_facts(comments)
@@ -477,9 +489,18 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if owner.body_fingerprint(fresh_body) != prepared.expected_fingerprint:
         raise OwnerAdapterError(
             "body drifted between read and write; aborting without mutation")
-    patched = patch_issue_body(args.issue, prepared.new_body, _gh_json)
-    patched_body = str(patched.get("body") or "")
-    control = owner.verify_readback(patched_body, prepared)
+    patch_issue_body(args.issue, prepared.new_body, _gh_json)
+    # C2: the PATCH response is NOT the canonical read-back.  The frozen
+    # transaction ends with a fresh GitHub GET that must confirm the
+    # mutation landed exactly as prepared.
+    post = read_issue(args.issue, _gh_json)
+    post_body = str(post.get("body") or "")
+    try:
+        control = owner.verify_readback(post_body, prepared)
+    except owner.OwnerTransitionError as exc:
+        raise OwnerAdapterError(
+            "post-write fresh read-back verification FAILED "
+            f"(PATCH response cannot substitute a fresh GET): {exc}") from exc
     return {"ok": True, "action": args.action, "issue": args.issue,
             "state": control.state, "revision": control.revision,
             "dispatch_id": control.dispatch_id, "round": control.round}

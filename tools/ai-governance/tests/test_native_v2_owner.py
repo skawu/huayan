@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import unittest
@@ -335,48 +336,79 @@ class RepairDependenciesTransitionTest(unittest.TestCase):
 class RepairFactsProofTest(unittest.TestCase):
     """Pre-mutation live-fact proof: any unmet fact => BLOCK before mutation."""
 
-    def _control(self):
-        control, code, diag = wc.parse_work_control(_ready_body())
-        assert code == wc.WC2_OK, diag
-        return control
+    def _env(self, *, comments=None, open_prs=(True, []), dep_states=None,
+             dep_prs=None, target_error=False, patch_no_effect=False):
+        """Fake live environment for repair preparation AND full run().
 
-    def _run(self, *, comments=None, open_prs=(True, []),
-             dep_states=None, dep_prs=None):
-        """Run adapter.prepare_action(repair-dependencies) with fake facts."""
+        The issue store starts at the ready rev-1 body; ``patch_issue_body``
+        echoes the desired body and (unless ``patch_no_effect``) also updates
+        the store, so the post-PATCH fresh GET reflects what really landed —
+        a lying PATCH response cannot mask drift.  ``calls`` counts PATCH and
+        ``read_issue`` invocations.
+        """
         pr_args = list(dep_prs or [])
         cli = ["--issue", "2545", "--action", "repair-dependencies",
                "--dependency-issue", "2487"]
         for pr_number in pr_args:
             cli += ["--dependency-pr", str(pr_number)]
         ns = adapter.build_parser().parse_args(cli)
-        calls = {"patch": 0}
+        calls = {"patch": 0, "read_issue": 0}
+        # canonical static lines (parse_static_facts) + ready WC block
+        store = {"body": issue_body() + "\n" + _ready_body()}
 
         def fake_comments(i):
             return comments if comments is not None else []
 
         def fake_read_issue(i, g):
+            calls["read_issue"] += 1
+            if target_error and i == 2545:
+                raise nv_mod.NativeV2Error(f"gh failed: read issue #{i}")
             state = "open" if i == 2545 else "closed"
             if dep_states and i in dep_states:
                 state = dep_states[i]
-            return {"number": i, "state": state, "body": _ready_body()}
+            return {"number": i, "state": state, "body": store["body"]}
 
         def fake_read_pr(p, g):
             return {"number": p, "merged": bool((dep_prs or {}).get(p))}
 
-        with mock.patch.object(adapter, "read_issue", fake_read_issue), \
-                mock.patch.object(adapter, "read_issue_comments",
-                                  fake_comments), \
-                mock.patch.object(adapter, "_gh_json", lambda c, x: {}), \
-                mock.patch.object(nv_mod, "fetch_open_prs",
-                                  lambda i, g: open_prs), \
-                mock.patch.object(nv_mod, "read_pr", fake_read_pr), \
-                mock.patch.object(adapter, "patch_issue_body",
-                                  lambda i, b, g: calls.update(patch=1) or
-                                  {"number": i, "body": b}):
+        def fake_patch(i, b, g):
+            calls["patch"] += 1
+            if not patch_no_effect:
+                store["body"] = b
+            return {"number": i, "body": b}
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(adapter, "read_issue",
+                                              fake_read_issue))
+        stack.enter_context(mock.patch.object(adapter, "read_issue_comments",
+                                              fake_comments))
+        stack.enter_context(mock.patch.object(adapter, "_gh_json",
+                                              lambda c, x: {}))
+        stack.enter_context(mock.patch.object(nv_mod, "fetch_open_prs",
+                                              lambda i, g: open_prs))
+        stack.enter_context(mock.patch.object(nv_mod, "read_pr", fake_read_pr))
+        stack.enter_context(mock.patch.object(adapter, "patch_issue_body",
+                                              fake_patch))
+        return stack, ns, calls
+
+    def _run(self, *, comments=None, open_prs=(True, []), dep_states=None,
+             dep_prs=None):
+        """prepare_action happy path (prepare only, no PATCH expected)."""
+        stack, ns, calls = self._env(comments=comments, open_prs=open_prs,
+                                     dep_states=dep_states, dep_prs=dep_prs)
+        with stack:
             prepared = adapter.prepare_action(
-                ns, _ready_body(),
-                {"issue": 2545, "parent_issue": 2557})
+                ns, _ready_body(), {"issue": 2545, "parent_issue": 2557})
         return prepared, calls
+
+    def _run_blocked(self, **kw):
+        """prepare_action that must BLOCK; returns (message, calls)."""
+        stack, ns, calls = self._env(**kw)
+        with stack:
+            with self.assertRaises(adapter.OwnerAdapterError) as caught:
+                adapter.prepare_action(
+                    ns, _ready_body(), {"issue": 2545, "parent_issue": 2557})
+        return str(caught.exception), calls
 
     def test_happy_path_prepares_without_mutation(self):
         prepared, calls = self._run()
@@ -442,6 +474,44 @@ class RepairFactsProofTest(unittest.TestCase):
         with self.assertRaisesRegex(adapter.OwnerAdapterError,
                                     "Result facts unreadable"):
             self._run(comments=[{"body": sdc.RESULT_V2_MARKER + " broken"}])
+
+    # ------------------------------------------------------------------ #
+    # C1 — target Issue liveness (correction packet 5492900750)
+    # ------------------------------------------------------------------ #
+    def test_closed_target_issue_blocks_before_patch(self):
+        message, calls = self._run_blocked(dep_states={2545: "closed"})
+        self.assertIn("not open", message)
+        self.assertEqual(0, calls["patch"], "closed target => no mutation")
+        self.assertEqual(1, calls["read_issue"],
+                         "target liveness must be a fresh GitHub read")
+
+    def test_unreadable_target_issue_fails_closed(self):
+        message, calls = self._run_blocked(target_error=True)
+        self.assertIn("unreadable", message)
+        self.assertEqual(0, calls["patch"], "unreadable target => no mutation")
+
+    # ------------------------------------------------------------------ #
+    # C2 — true post-PATCH fresh read-back (correction packet 5492900750)
+    # ------------------------------------------------------------------ #
+    def test_patch_response_cannot_substitute_fresh_readback(self):
+        stack, ns, calls = self._env(patch_no_effect=True)
+        with stack:
+            with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                        "verification FAILED"):
+                adapter.run(ns)
+        self.assertEqual(1, calls["patch"], "PATCH happened, then drift")
+        self.assertGreaterEqual(
+            calls["read_issue"], 3,
+            "initial read + CAS re-proof + post-PATCH fresh GET required")
+
+    def test_run_repair_happy_path_uses_fresh_readback(self):
+        stack, ns, calls = self._env()
+        with stack:
+            report = adapter.run(ns)
+        self.assertTrue(report["ok"])
+        self.assertEqual(2, report["revision"])
+        self.assertEqual(1, calls["patch"])
+        self.assertGreaterEqual(calls["read_issue"], 3)
 
 
 if __name__ == "__main__":
