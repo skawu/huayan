@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Native-v2 Owner adapter — authenticated mechanical WC mutations.
+
+RB-01 production adapter (#2574 packet): thin, exact-contract executor for the
+Owner actions ``ready|block|needs-decision|resume|cancelled|superseded``.
+
+Transaction shape (frozen):
+  live read Issue -> expected fingerprint/revision/state/dispatch ->
+  prepare transition -> re-prove CAS basis unchanged -> PATCH body ->
+  exact post-write readback.
+
+Project/native-parent facts are collected mechanically via
+``ready_admission.collect_project_admission`` (fact collection ONLY — the
+legacy ready-dependent evaluator is never the admission decision). The
+admission decision is the ready-independent ``work_control_v2.structural_admission``.
+
+No hardcoded Issue/Project dependency; Owner parameters are explicit CLI args.
+chat/stdout/local workspace are never Authority.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Callable
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent_governance import ready_admission, work_control_v2 as wc  # noqa: E402
+from agent_governance import work_control_v2_owner as owner  # noqa: E402
+
+REPO = "skawu/huayan"
+PROJECT_NUMBER = 2
+
+ACTIONS = ("ready", "block", "needs-decision", "resume", "cancelled",
+           "superseded")
+
+
+class OwnerAdapterError(RuntimeError):
+    """Production adapter failure (transport or contract)."""
+
+
+# --------------------------------------------------------------------------- #
+# transport (injectable for deterministic tests)
+# --------------------------------------------------------------------------- #
+def _gh_json(cmd: list[str], context: str) -> Any:
+    """Run a gh command returning parsed JSON; fail-closed on transport error."""
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OwnerAdapterError(f"gh transport failed [{context}]: {exc}") from exc
+    if proc.returncode != 0:
+        raise OwnerAdapterError(
+            f"gh failed [{context}]: {(proc.stderr or proc.stdout or '').strip()[:300]}")
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise OwnerAdapterError(f"gh JSON invalid [{context}]: {exc}") from exc
+
+
+def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
+    return gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
+                   f"read issue #{issue}")
+
+
+def patch_issue_body(issue: int, body: str,
+                     gh_json: Callable[[list[str], str], Any]) -> dict:
+    return gh_json(["gh", "api", "--method", "PATCH",
+                    f"repos/{REPO}/issues/{issue}", "-F", f"body={body}"],
+                   f"patch issue #{issue}")
+
+
+# --------------------------------------------------------------------------- #
+# static task facts (canonical Issue lines, fail-closed)
+# --------------------------------------------------------------------------- #
+def parse_static_facts(issue_data: dict) -> dict[str, Any]:
+    body = str(issue_data.get("body") or "")
+    if not body.strip():
+        raise OwnerAdapterError("issue body unreadable")
+
+    def line_value(marker: str) -> str | None:
+        for line in body.splitlines():
+            stripped = line.strip().lstrip("-").strip()
+            if stripped.startswith(marker):
+                rest = stripped[len(marker):].strip().strip("`").strip()
+                return rest or None
+        return None
+
+    parent_text = line_value("Parent WBS:")
+    parent = None
+    if parent_text:
+        m = __import__("re").search(r"#(\d+)", parent_text)
+        if not m:
+            raise OwnerAdapterError(f"Parent WBS unparsable: {parent_text!r}")
+        parent = int(m.group(1))
+
+    max_rounds_text = line_value("Max Rounds:")
+    max_rounds = None
+    if max_rounds_text:
+        m = __import__("re").search(r"\d+", max_rounds_text)
+        max_rounds = int(m.group(0)) if m else None
+
+    facts = {
+        "issue": int(issue_data.get("number")),
+        "work_type": line_value("Work Type:"),
+        "product_stage": line_value("Product Stage:"),
+        "product_version": line_value("Product Version:"),
+        "parent_issue": parent,
+        "priority": line_value("Priority:"),
+        "work_goal_id": line_value("Work Goal ID:"),
+        "max_rounds": max_rounds,
+        "primary_responsible_role": line_value("Primary Responsible Role:"),
+        "execution_role": line_value("Execution Role:"),
+        "acceptance_role": line_value("Acceptance Role:"),
+        "queue_order": line_value("Queue Order:"),
+        "package_id": line_value("Package ID:"),
+        "owner_gate": line_value("Owner Gate:"),
+    }
+    for required in ("work_type", "product_stage", "product_version",
+                     "parent_issue", "work_goal_id"):
+        if facts[required] in (None, ""):
+            raise OwnerAdapterError(
+                f"static fact {required!r} missing on #{facts['issue']}")
+    return facts
+
+
+# --------------------------------------------------------------------------- #
+# structural admission via mechanical fact collection
+# --------------------------------------------------------------------------- #
+def _gh_cmd_adapter(cmd: list[str]) -> tuple[int, str, str]:
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 1, "", str(exc)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def structural_admission_for(facts: dict[str, Any]) -> wc.StructuralAdmissionResult:
+    """Collect live Project facts and run the ready-independent admission."""
+    collected = ready_admission.collect_project_admission(
+        int(facts["issue"]), PROJECT_NUMBER,
+        parent_issue=facts.get("parent_issue"),
+        gh_cmd=_gh_cmd_adapter)
+    return wc.structural_admission(
+        {"issue": facts["issue"],
+         "work_type": facts["work_type"],
+         "product_stage": facts["product_stage"],
+         "product_version": facts["product_version"],
+         "parent_issue": facts["parent_issue"],
+         "owner_gate": facts["owner_gate"]},
+        collected.as_dict())
+
+
+# --------------------------------------------------------------------------- #
+# actions
+# --------------------------------------------------------------------------- #
+def _require_contract_args(args: argparse.Namespace, facts: dict) -> dict:
+    """Ready-contract parameters: Issue lines first, CLI overrides, else fail."""
+    def pick(cli_value, fact_value, name, required=True):
+        value = cli_value or fact_value
+        if required and value in (None, ""):
+            raise OwnerAdapterError(f"ready contract missing {name!r}")
+        return value
+
+    def parse_queue_order(raw):
+        if raw in (None, ""):
+            return 0
+        digits = __import__("re").search(r"\d+", str(raw))
+        return int(digits.group(0)) if digits else 0
+
+    return {
+        "work_goal_id": pick(args.work_goal_id, facts["work_goal_id"],
+                             "work_goal_id"),
+        "package_id": pick(args.package_id, facts["package_id"],
+                           "package_id"),
+        "priority": pick(args.priority, facts["priority"], "priority"),
+        "queue_order": parse_queue_order(
+            args.queue_order or facts["queue_order"]),
+        "route": args.route or "governance.native-v2",
+        "executor_profile": pick(args.executor_profile,
+                                 facts["execution_role"], "executor_profile"),
+        "max_rounds": int(args.max_rounds or facts["max_rounds"] or 2),
+        "planned_exit": args.planned_exit or "waiting-review",
+        "base_policy": args.base_policy or "protected-main",
+        "owner_gate": pick(args.owner_gate, facts["owner_gate"], "owner_gate"),
+    }
+
+
+def prepare_action(args: argparse.Namespace, body: str,
+                   facts: dict[str, Any]) -> owner.PreparedMutation:
+    if args.action == "resume" and not args.round_policy:
+        raise OwnerAdapterError(
+            "resume requires --round-policy same-round|next-round "
+            "(Owner-supplied; the Developer can never choose it)")
+    if args.action == "superseded" and not args.successor_issue:
+        raise OwnerAdapterError(
+            "superseded requires --successor-issue (explicit successor pointer)")
+    expected = owner.expected_authority(args.issue, body)
+    if args.action == "ready":
+        contract = _require_contract_args(args, facts)
+        gate = structural_admission_for({**facts,
+                                         "owner_gate": contract["owner_gate"]})
+        if not gate.ok:
+            raise OwnerAdapterError(
+                f"Structural Admission BLOCK [{gate.code}]: {gate.reason}")
+        return owner.prepare_ready(
+            body, expected, issue=args.issue,
+            dependencies={"issues": [facts["parent_issue"]]},
+            **contract)
+    control = owner.assert_expected_authority(body, expected)
+    if control is None:
+        raise OwnerAdapterError(f"action={args.action} requires an existing WC")
+    if args.action == "block":
+        return owner.prepare_blocked(body, expected)
+    if args.action == "needs-decision":
+        return owner.prepare_needs_decision(body, expected)
+    if args.action == "resume":
+        return owner.prepare_resume(body, expected,
+                                    round_policy=args.round_policy)
+    if args.action == "cancelled":
+        return owner.prepare_cancelled(body, expected)
+    if args.action == "superseded":
+        return owner.prepare_superseded(body, expected,
+                                        successor_issue=args.successor_issue)
+    raise OwnerAdapterError(f"unsupported action {args.action!r}")
+
+
+def run(args: argparse.Namespace) -> dict[str, Any]:
+    issue_data = read_issue(args.issue, _gh_json)
+    body = str(issue_data.get("body") or "")
+    facts = parse_static_facts(issue_data)
+    prepared = prepare_action(args, body, facts)
+    if args.dry_run:
+        return {"ok": True, "dry_run": True,
+                "action": args.action,
+                "new_state": prepared.new_control.state,
+                "new_revision": prepared.new_control.revision,
+                "new_dispatch": prepared.new_control.dispatch_id}
+    # CAS re-proof: the PATCHed body must still equal the prepared basis.
+    fresh = read_issue(args.issue, _gh_json)
+    fresh_body = str(fresh.get("body") or "")
+    if owner.body_fingerprint(fresh_body) != prepared.expected_fingerprint:
+        raise OwnerAdapterError(
+            "body drifted between read and write; aborting without mutation")
+    patched = patch_issue_body(args.issue, prepared.new_body, _gh_json)
+    patched_body = str(patched.get("body") or "")
+    control = owner.verify_readback(patched_body, prepared)
+    return {"ok": True, "action": args.action, "issue": args.issue,
+            "state": control.state, "revision": control.revision,
+            "dispatch_id": control.dispatch_id, "round": control.round}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--issue", type=int, required=True)
+    p.add_argument("--action", required=True, choices=ACTIONS)
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--round-policy", choices=["same-round", "next-round"])
+    p.add_argument("--successor-issue", type=int)
+    # ready-contract overrides (Issue canonical lines are the primary source)
+    p.add_argument("--work-goal-id")
+    p.add_argument("--package-id")
+    p.add_argument("--priority")
+    p.add_argument("--queue-order")
+    p.add_argument("--route")
+    p.add_argument("--executor-profile")
+    p.add_argument("--max-rounds", type=int)
+    p.add_argument("--planned-exit")
+    p.add_argument("--base-policy")
+    p.add_argument("--owner-gate")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.issue <= 0:
+        print(json.dumps({"ok": False, "error": "issue must be positive"}))
+        return 2
+    if args.action == "resume" and not args.round_policy:
+        print(json.dumps({"ok": False,
+                          "error": "resume requires --round-policy "
+                                   "same-round|next-round (Owner-supplied)"}))
+        return 2
+    if args.action == "superseded" and not args.successor_issue:
+        print(json.dumps({"ok": False,
+                          "error": "superseded requires --successor-issue"}))
+        return 2
+    try:
+        report = run(args)
+    except OwnerAdapterError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)},
+                         ensure_ascii=False))
+        return 1
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
