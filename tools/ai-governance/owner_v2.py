@@ -59,8 +59,8 @@ def scan(gh_json: Callable[[list[str], str], Any],
          read_issue: Callable[[int], dict],
          read_comments: Callable[[int], list[dict]]) -> list[OwnerItem]:
     """Read-only scan of OPEN task Issues carrying an exactly-one WC."""
-    listing = gh_json(["gh", "api", f"repos/{REPO}/issues",
-                       "-f", "state=open", "-f", "per_page=100"],
+    listing = gh_json(["gh", "api",
+                       f"repos/{REPO}/issues?state=open&per_page=100"],
                       "open issues")
     if not isinstance(listing, list):
         raise OwnerScanError("issue listing unreadable")
