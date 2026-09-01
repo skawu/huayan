@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Native-v2 live-fact adapters + pre/post-Claim resolver entry (RB-02).
-
-Every live fact is read fail-closed from canonical GitHub surfaces through an
-injected transport; the pure resolver in ``agent_governance.work_control_v2``
-is the ONLY decision maker. Local workspace state is never an input.
-"""
+"""Native-v2 live-fact adapters + pre/post-Claim resolver entry (RB-02)."""
 from __future__ import annotations
 
 import json
@@ -45,9 +40,6 @@ def _gh_json(cmd: list[str], context: str) -> Any:
         raise NativeV2Error(f"gh JSON invalid [{context}]: {exc}") from exc
 
 
-# --------------------------------------------------------------------------- #
-# canonical live facts
-# --------------------------------------------------------------------------- #
 def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
     return gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
                    f"read issue #{issue}")
@@ -71,7 +63,6 @@ def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list
 
 def dependency_status(control: wc.WorkControlV2,
                       gh_json: Callable[[list[str], str], Any]) -> tuple[bool, bool]:
-    """(readable, met): dependency issues closed + dependency PRs merged."""
     deps = control.dependencies or {}
     try:
         for number in deps.get("issues", []):
@@ -91,11 +82,6 @@ def dependency_status(control: wc.WorkControlV2,
 
 def fetch_open_prs(issue: int,
                    gh_json: Callable[[list[str], str], Any]) -> tuple[bool, list[dict]]:
-    """(readable, prs): open delivery PRs associated with the Issue.
-
-    Association rule (mechanical): the PR body references ``#<issue>``.
-    Each entry carries number/base/head/head_sha exactly.
-    """
     try:
         data = gh_json(
             ["gh", "api", "search/issues",
@@ -124,12 +110,6 @@ def fetch_open_prs(issue: int,
 
 def branch_status(control: wc.WorkControlV2,
                   gh_json: Callable[[list[str], str], Any]) -> tuple[bool, bool]:
-    """(readable, exists) for the canonical delivery branch.
-
-    Absence is proved by the matching-refs collection returning no exact ref;
-    transport failures remain unreadable and therefore fail closed.  Never
-    reinterpret an arbitrary ``gh`` failure as a 404/absent branch.
-    """
     branch = canonical_branch_for(control)
     try:
         data = gh_json(
@@ -145,7 +125,6 @@ def branch_status(control: wc.WorkControlV2,
 
 
 def canonical_branch_for(control: wc.WorkControlV2) -> str:
-    """Deterministic delivery branch name for a Work Control generation."""
     return f"governance/{control.issue}-{control.work_goal_id}"
 
 
@@ -161,7 +140,7 @@ def ancestry_status(start_sha: str, head_sha: str,
     if not isinstance(data, dict):
         return False, False
     status = str(data.get("status") or "")
-    return True, status in ("behind", "identical")
+    return True, status in ("ahead", "identical")
 
 
 def fetch_remote_main_sha(gh_json: Callable[[list[str], str], Any]) -> str:
@@ -176,13 +155,9 @@ def read_pr(pr: int, gh_json: Callable[[list[str], str], Any] | None = None) -> 
                    f"read PR #{pr}")
 
 
-# --------------------------------------------------------------------------- #
-# resolver input assembly
-# --------------------------------------------------------------------------- #
 def collect_project_admission_facts(
         control: wc.WorkControlV2, expected: dict[str, Any],
         gh_json: Callable[[list[str], str], Any]) -> wc.StructuralAdmissionResult:
-    """Fresh structural-admission re-proof from live Project facts."""
     from agent_governance import ready_admission
 
     def gh_cmd(cmd: list[str]) -> tuple[int, str, str]:
@@ -205,7 +180,6 @@ def collect_project_admission_facts(
 
 def _static_expected_from_issue(issue_data: dict[str, Any],
                                 control: wc.WorkControlV2) -> dict[str, Any]:
-    """Derive Structural Admission expectations from the canonical task Issue."""
     body = str((issue_data or {}).get("body") or "")
     if not body.strip():
         raise NativeV2Error(f"Issue #{control.issue} body unreadable")
@@ -240,7 +214,6 @@ def _static_expected_from_issue(issue_data: dict[str, Any],
 
 def _current_dispatch_claims(claims: list[dict],
                              control: wc.WorkControlV2) -> list[dict]:
-    """Historical generations never participate in current Claim arbitration."""
     return [claim for claim in (claims or [])
             if str((claim or {}).get("dispatch_id") or "") == control.dispatch_id]
 
@@ -250,17 +223,11 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
                          gh_json: Callable[[list[str], str], Any] | None = None,
                          expected_static: dict[str, Any] | None = None,
                          now=None) -> wc.ResolverInput:
-    """Fresh-read every live fact into one pure ResolverInput (fail-closed)."""
     gh_json = gh_json or _gh_json
-
-    def _readable_issue() -> tuple[wc.WorkControlV2 | None, str, str, dict]:
-        data = gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
-                       f"read issue #{issue}")
-        body = str(data.get("body") or "")
-        control, code, diag = wc.parse_work_control(body)
-        return control, code, diag, data
-
-    control, control_code, control_diag, issue_data = _readable_issue()
+    data = gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
+                   f"read issue #{issue}")
+    body = str(data.get("body") or "")
+    control, control_code, control_diag = wc.parse_work_control(body)
     if control_code != wc.WC2_OK or control is None:
         return wc.ResolverInput(control=control, control_code=control_code,
                                 control_diagnosis=control_diag,
@@ -270,7 +237,6 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
     comments = fetch_comments(issue, gh_json)
     claim_readable, claims = sdc.extract_claim_v2_facts(comments)
     result_readable, results = sdc.extract_result_v2_facts(comments)
-
     if claim_readable:
         claims = _current_dispatch_claims(claims, control)
         if stage == wc.STAGE_POST_CLAIM:
@@ -298,7 +264,7 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
 
     expected = (dict(expected_static)
                 if expected_static is not None
-                else _static_expected_from_issue(issue_data, control))
+                else _static_expected_from_issue(data, control))
     admission = collect_project_admission_facts(control, expected, gh_json)
 
     return wc.ResolverInput(
