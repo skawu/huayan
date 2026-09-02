@@ -22,14 +22,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 from typing import Any, Callable
 
 import native_v2
 import native_v2_continuation as continuation
+import self_discovery_core as sdc
 from agent_governance import work_control_v2 as wc
 from bootstrap_remote_main import native_v2_queue_candidates
 
 REPO = "skawu/huayan"
+
+# 40-hex commit SHA, mirrors check_claim_arbitration.SHA_RE
+_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 def _live_control(issue: int, gh_json) -> wc.WorkControlV2:
@@ -57,7 +63,7 @@ def run_native_v2_session(
     parser = argparse.ArgumentParser(
         description="Run Native-v2 production self-discovery/Claim orchestration")
     parser.add_argument("--profile", default=None)
-    parser.add_argument("--agent-id", default=agent_id)
+    parser.add_argument("--agent-id", default=None)
     parser.add_argument("--issue", type=int, default=None)
     parser.add_argument("--no-claim", action="store_true")
     args = parser.parse_args(argv)
@@ -70,16 +76,54 @@ def run_native_v2_session(
     if args.profile is not None:
         executor_profile = args.profile
 
+    # #2639: the Claim identity is the concrete Agent-INSTANCE id (#2305 C2.1
+    # / #2575 RB-02) — never the role-only executor-profile id.  An explicitly
+    # provided identity (``--agent-id`` or ``HUAYAN_AGENT_ID``) is always
+    # validated; a writable ordinary run with NO identity fails closed with
+    # ZERO Claim/branch/PR mutation.  A read-only ``--no-claim`` probe keeps
+    # the legacy display default (a probe never writes), so existing read-only
+    # flows keep working without runtime identity setup.
+    identity_source = "unset"
+    try:
+        if args.agent_id is not None:
+            session_agent_id = sdc.validate_agent_instance_id(args.agent_id)
+            identity_source = "cli"
+        else:
+            env_identity = (os.environ.get(sdc.AGENT_ID_ENV) or "").strip()
+            if env_identity:
+                session_agent_id = sdc.validate_agent_instance_id(env_identity)
+                identity_source = "env"
+            elif args.no_claim:
+                session_agent_id = agent_id
+                identity_source = "readonly-default"
+            else:
+                raise sdc.SelfDiscoveryError(
+                    "no concrete Agent-instance identity for a writable "
+                    f"ordinary run (pass --agent-id or set {sdc.AGENT_ID_ENV});"
+                    " role-only profile ids like 'local-senior-dev' are "
+                    "rejected; zero Claim/branch/PR mutation")
+    except sdc.SelfDiscoveryError as exc:
+        print(json.dumps({
+            "ok": False,
+            "queue_empty": False,
+            "v1_fallback": False,
+            "session_block": {
+                "issue": None, "kind": "BLOCK", "code": "B-CLAIM-IDENTITY",
+                "reason": str(exc),
+            },
+        }, ensure_ascii=False))
+        return 1
+
     transport = gh_json or native_v2._gh_json
 
     if resolver is None:
         def resolver(issue: int, *, stage: str):
             if stage == wc.STAGE_POST_CLAIM:
                 return native_v2.resolve_post_claim(
-                    issue, agent_id=args.agent_id,
+                    issue, agent_id=session_agent_id,
                     executor_profile=executor_profile, gh_json=transport)
             return native_v2.resolve_pre_claim(
-                issue, agent_id=args.agent_id,
+                issue, agent_id=session_agent_id,
                 executor_profile=executor_profile, gh_json=transport)
 
     explicit = args.issue is not None
@@ -123,10 +167,98 @@ def run_native_v2_session(
         try:
             control = _live_control(issue, transport)
             start_sha = native_v2.fetch_remote_main_sha(transport)
-            claim = continuation.build_claim_v2(
-                control, agent_id=args.agent_id, start_sha=start_sha)
-            published = continuation.publish_claim_v2(
-                issue, claim, repo=REPO, gh_json=transport)
+            # #2639: pre-Claim occupancy BEFORE append (RB-02).  The pre-Claim
+            # resolver already blocks on a foreign winner given a concrete
+            # instance identity; this append-side guard guarantees a second
+            # Claim is never appended for the same dispatch:
+            #   - foreign winner  => task-local B-CLAIM-FOREIGN with zero
+            #     append (generic mode keeps scanning; explicit stops here);
+            #   - same-instance winner => NO second append: continue through
+            #     the existing post-Claim resolver (continuation/resume of the
+            #     already-written Claim);
+            #   - conflicting same-dispatch claims => fail-closed before append.
+            # Old-dispatch claims never participate (dispatch-scoped filter).
+            claim_readable, existing_claims = sdc.extract_claim_v2_facts(
+                native_v2.fetch_comments(issue, transport))
+            winner = None
+            claim_conflict = False
+            if not claim_readable:
+                # #2639 second correction (review 5088786860): present-but-
+                # unreadable Claim Authority means occupancy CANNOT be proven.
+                # Appending a fresh Claim on top would treat "Claim Authority
+                # unreadable" as "no Claim" — the exact duplication/pollution
+                # vector the fail-closed design forbids.  Deterministic
+                # task-local block BEFORE any append (explicit stops; generic
+                # keeps scanning the next candidate).  Malformed comments that
+                # the extractor simply ignores do NOT reach this branch, so
+                # they stay non-locking per the frozen C2.2 contract.
+                block = {"issue": issue, "kind": "BLOCK",
+                         "code": "B-CLAIM-UNREADABLE",
+                         "reason": ("Claim Authority facts unreadable before "
+                                    "append; occupancy cannot be proven")}
+                local_blocks.append(block)
+                if explicit:
+                    explicit_stop = block
+                    break
+                continue
+            if claim_readable:
+                scoped = [c for c in existing_claims
+                          if str(c.get("dispatch_id") or "")
+                          == str(control.dispatch_id)]
+                winner, claim_conflict = wc.current_claim(
+                    scoped, control.dispatch_id)
+            if claim_conflict:
+                block = {"issue": issue, "kind": "BLOCK",
+                         "code": "B-CLAIM-CONFLICT",
+                         "reason": ("current-dispatch Claim conflict "
+                                    "before append")}
+                local_blocks.append(block)
+                if explicit:
+                    explicit_stop = block
+                    break
+                continue
+            if winner is not None and (str(winner.get("agent_id"))
+                                       != session_agent_id):
+                block = {"issue": issue, "kind": "BLOCK",
+                         "code": "B-CLAIM-FOREIGN",
+                         "reason": (f"active claim owned by "
+                                    f"{winner.get('agent_id')!r}")}
+                local_blocks.append(block)
+                if explicit:
+                    explicit_stop = block
+                    break
+                continue
+            if winner is not None:
+                # same concrete instance already holds this dispatch: reuse the
+                # existing Claim (append-only; never a second append) and let
+                # the post-Claim resolver run the continuation semantics.
+                # #2639 frozen design: an existing Claim's identity is
+                # (claim_id, start_sha); the execution context MUST bind BOTH to
+                # the existing Claim and must NOT fabricate start_sha from a
+                # fresh remote main.
+                winner_start = winner.get("start_sha")
+                if not (isinstance(winner_start, str)
+                        and _SHA_RE.fullmatch(winner_start)):
+                    block = {"issue": issue, "kind": "BLOCK",
+                             "code": "B-CLAIM-ORCHESTRATION",
+                             "reason": (f"existing Claim "
+                                        f"{winner.get('claim_id')!r} carries no "
+                                        f"valid 40-hex start_sha; refuse to "
+                                        f"fabricate start_sha from fresh remote "
+                                        f"main (fail-closed)")}
+                    local_blocks.append(block)
+                    if explicit:
+                        explicit_stop = block
+                        break
+                    continue
+                effective_start_sha = winner_start
+                published = {"claim": winner, "comment_id": None}
+            else:
+                claim = continuation.build_claim_v2(
+                    control, agent_id=session_agent_id, start_sha=start_sha)
+                published = continuation.publish_claim_v2(
+                    issue, claim, repo=REPO, gh_json=transport)
+                effective_start_sha = start_sha
             post = resolver(issue, stage=wc.STAGE_POST_CLAIM)
         except native_v2.NativeV2Error as exc:
             session_block = {"issue": issue, "kind": "BLOCK",
@@ -152,8 +284,8 @@ def run_native_v2_session(
             continue
 
         context = continuation.build_developer_execution_context(
-            control, claim=published["claim"], start_sha=start_sha,
-            agent_id=args.agent_id)
+            control, claim=published["claim"], start_sha=effective_start_sha,
+            agent_id=session_agent_id)
         print(json.dumps({
             "ok": True,
             "queue_empty": False,
