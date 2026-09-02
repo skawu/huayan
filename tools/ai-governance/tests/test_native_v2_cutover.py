@@ -350,9 +350,11 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         import native_v2 as nv2
         import native_v2_continuation as cont
         import native_v2_production_session as nvps
+        import native_v2_result as nvr
 
         c = self._control()
         built, appended, pre_calls, post_calls = [], [], [], []
+        published_results = []
 
         pre = pre_decision or wc.ResolverDecision(
             wc.EXECUTE, mode="fresh", code="X-FRESH", reason="r")
@@ -414,13 +416,19 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
                 mock.patch.object(nvps, "_live_control",
                                   lambda i, t: c), \
                 mock.patch.object(cont, "build_claim_v2", fake_build), \
-                mock.patch.object(cont, "publish_claim_v2", fake_append):
+                mock.patch.object(cont, "publish_claim_v2", fake_append), \
+                mock.patch.object(nvr, "publish_result",
+                                  lambda issue, result, repo=None,
+                                         gh_json=None, **kw:
+                                  (published_results.append(result) or
+                                   {"comment_id": 1, "result": result})):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
                 rc = nvps.run_native_v2_session(argv)
         return rc, json.loads(buffer.getvalue() or "{}"), {
             "built": built, "appended": appended,
             "pre": pre_calls, "post": post_calls,
+            "published": published_results,
         }
 
     # ---- item 1: explicit concrete --agent-id wins ---------------------- #
@@ -497,6 +505,15 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         self.assertEqual([], caps["built"])
         self.assertEqual([], caps["appended"],
                          "foreign occupancy must block BEFORE the append")
+        # #2644: an EXPLICIT run terminating on a foreign occupancy must leave
+        # a canonical failed-mechanical Result (never stdout-only).
+        self.assertEqual(1, len(caps["published"]))
+        result = caps["published"][0]
+        import native_v2_result as nvr
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual("B-CLAIM-FOREIGN",
+                         result["evidence"]["machine_code"])
+        self.assertFalse(result["evidence"]["claimed"])
 
     # ---- item 7: generic queue keeps scanning past a foreign task ------- #
     def test_generic_queue_skips_foreign_claimed_task(self):
@@ -518,6 +535,10 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         blocked = [b for b in payload["task_local_blocks"]
                    if b.get("code") == "B-CLAIM-FOREIGN"]
         self.assertEqual(1, len(blocked), "foreign task stays task-local")
+        # #2644: generic FOREIGN is frozen normal occupancy contention (SKIP),
+        # so NO failed-mechanical Result is emitted for the skipped task.
+        self.assertEqual([], caps["published"],
+                         "generic FOREIGN SKIP must not emit a Result")
 
     # ---- item 8: same instance never appends a second Claim ------------- #
     def test_same_instance_claim_continues_without_second_append(self):
@@ -582,6 +603,21 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         self.assertEqual([], caps["appended"],
                          "no fresh Claim on top of unreadable Authority")
         self.assertEqual([], caps["built"])
+        # #2644: an explicit unreadable Claim Authority stop must surface
+        # exactly-one failed-mechanical Result with NO fresh Claim/pr/docs.
+        # Here the malformed record belongs to agent-x itself, so the result's
+        # claimed flag reflects that recovered Claim record (claimed=True),
+        # while NO new Claim is appended.
+        self.assertEqual(1, len(caps["published"]))
+        result = caps["published"][0]
+        import native_v2_result as nvr
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual("B-CLAIM-UNREADABLE",
+                         result["evidence"]["machine_code"])
+        # agent-x's own (start_sha-damaged) Claim record is recovered, so the
+        # Result surfaces claimed=True; still ZERO fresh append.
+        self.assertTrue(result["evidence"]["claimed"],
+                        "recovered own Claim record is surfaced")
 
 
 class ClaimUnreadableGuardTest(unittest.TestCase):
@@ -605,9 +641,10 @@ class ClaimUnreadableGuardTest(unittest.TestCase):
         import native_v2 as nv2
         import native_v2_continuation as cont
         import native_v2_production_session as nvps
+        import native_v2_result as nvr
 
         c = self._control()
-        built, appended = [], []
+        built, appended, published = [], [], []
 
         def fake_comments(issue, gh_json=None):
             return [{"id": 900, "body": self.BROKEN_JSON}]
@@ -619,6 +656,10 @@ class ClaimUnreadableGuardTest(unittest.TestCase):
         def fake_append(issue, claim, repo=None, gh_json=None, **kw):
             appended.append(claim)
             return {"claim": dict(claim), "comment_id": 7}
+
+        def fake_publish(issue, result, repo=None, gh_json=None, **kw):
+            published.append(result)
+            return {"comment_id": 1, "result": result}
 
         with mock.patch.object(nvps, "native_v2_queue_candidates",
                                return_value=[{"issue": 2545, "control": c,
@@ -634,7 +675,8 @@ class ClaimUnreadableGuardTest(unittest.TestCase):
                 mock.patch.object(nvps, "_live_control",
                                   lambda i, t: c), \
                 mock.patch.object(cont, "build_claim_v2", fake_build), \
-                mock.patch.object(cont, "publish_claim_v2", fake_append):
+                mock.patch.object(cont, "publish_claim_v2", fake_append), \
+                mock.patch.object(nvr, "publish_result", fake_publish):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
                 rc = nvps.run_native_v2_session(
@@ -646,17 +688,32 @@ class ClaimUnreadableGuardTest(unittest.TestCase):
         self.assertEqual("B-CLAIM-UNREADABLE", stopped["code"])
         self.assertEqual([], built, "zero fresh-Claim construction")
         self.assertEqual([], appended, "zero append before a broken record")
+        # #2644: a pre-append unreadable Claim Authority must surface exactly-one
+        # failed-mechanical Result (explicit STOP) with NO Claim/pr/docs.
+        self.assertEqual(1, len(published), "exactly-one Result must be written")
+        result = published[0]
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual(c.dispatch_id, result["dispatch_id"])
+        self.assertEqual("B-CLAIM-UNREADABLE",
+                         result["evidence"]["machine_code"])
+        self.assertIsNone(result.get("active_pr"))
+        self.assertFalse(result.get("head_sha"))
+        self.assertFalse(result["evidence"]["claimed"])
+        self.assertFalse(result["evidence"]["docs"])
+        self.assertFalse(result["evidence"]["pr"])
+        self.assertTrue(result["owner_action_required"])
         self.assertFalse(payload["v1_fallback"])
 
     def test_generic_unreadable_claim_authority_is_task_local(self):
         import native_v2 as nv2
         import native_v2_continuation as cont
         import native_v2_production_session as nvps
+        import native_v2_result as nvr
 
         c = self._control()
         other = control(issue=2444, work_goal_id="WG-2444",
                         package_id="PKG-2444", dispatch_id="d" * 32, round=1)
-        built, appended = [], []
+        built, appended, published = [], [], []
 
         def fake_comments(issue, gh_json=None):
             if issue == 2545:
@@ -670,6 +727,13 @@ class ClaimUnreadableGuardTest(unittest.TestCase):
         def fake_append(issue, claim, repo=None, gh_json=None, **kw):
             appended.append(claim)
             return {"claim": dict(claim), "comment_id": 7}
+
+        def fake_publish(issue, result, repo=None, gh_json=None, **kw):
+            published.append(result)
+            return {"comment_id": 1, "result": result}
+
+        def fake_live(issue, gh_json):
+            return c if issue == 2545 else other
 
         cands = [{"issue": 2545, "control": c, "control_code": wc.WC2_OK,
                   "diagnosis": ""},
@@ -688,13 +752,10 @@ class ClaimUnreadableGuardTest(unittest.TestCase):
                 mock.patch.object(nv2, "fetch_comments", fake_comments), \
                 mock.patch.object(nv2, "fetch_remote_main_sha",
                                   lambda t: "b" * 40), \
-                mock.patch.object(nvps, "_live_control",
-                                  lambda i, t: control(
-                                      issue=2444, work_goal_id="WG-2444",
-                                      package_id="PKG-2444",
-                                      dispatch_id="d" * 32, round=1)), \
+                mock.patch.object(nvps, "_live_control", fake_live), \
                 mock.patch.object(cont, "build_claim_v2", fake_build), \
-                mock.patch.object(cont, "publish_claim_v2", fake_append):
+                mock.patch.object(cont, "publish_claim_v2", fake_append), \
+                mock.patch.object(nvr, "publish_result", fake_publish):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
                 rc = nvps.run_native_v2_session(["--agent-id", "agent-x"])
@@ -707,9 +768,187 @@ class ClaimUnreadableGuardTest(unittest.TestCase):
                    if b.get("code") == "B-CLAIM-UNREADABLE"]
         self.assertEqual(1, len(blocked))
         self.assertEqual([2545], [b.get("issue") for b in blocked])
+        # #2644: generic mode must ALSO publish a Result for the blocked Issue
+        # (issue 2545) before continuing to the next candidate.
+        self.assertEqual(1, len(published),
+                         "generic blocked Issue must publish exactly-one Result")
+        result = published[0]
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual(c.dispatch_id, result["dispatch_id"])
+        self.assertEqual(2545, result["issue"])
+        self.assertEqual("B-CLAIM-UNREADABLE",
+                         result["evidence"]["machine_code"])
+        self.assertFalse(result["evidence"]["claimed"])
         self.assertEqual(["agent-x"], built)
         self.assertEqual(1, len(appended),
                          "the NEXT candidate is claimed normally")
+
+
+class PreClaimMechanicalResultTest(unittest.TestCase):
+    """#2644: pre-append mechanical STOPS must publish exactly-one Result.
+
+    #2639 added pre-Claim occupancy/fail-closed branches (B-CLAIM-UNREADABLE /
+    B-CLAIM-CONFLICT and the pre-append same-instance start_sha guard) that
+    stopped a Developer session WITHOUT a canonical Result v2, leaving Owner
+    Pending Intake unable to consume the stop fact.  #2644 wires those
+    pre-append stops to `_publish_preclaim_mechanical_result`:
+
+      - explicit CONFLICT  => exactly-one failed-mechanical Result + STOP;
+      - generic  CONFLICT  => Result for the blocked Issue, then continue.
+
+    A conflict is a current-dispatch Claim-arbitration failure
+    (`current_claim` => claim_conflict), NOT a plain occupied/SKIP state.
+    Hermetic: every transport is faked, `publish_result` is mocked.
+    """
+
+    DISPATCH = "a" * 32
+    START_SHA = "b" * 40
+
+    def _control(self):
+        return control(issue=2545, work_goal_id="WG-2545",
+                       package_id="PKG-2545", dispatch_id=self.DISPATCH,
+                       round=1, executor_profile="HR-DEV-01")
+
+    def _drive(self, argv, *, generic_other=None):
+        import native_v2 as nv2
+        import native_v2_continuation as cont
+        import native_v2_production_session as nvps
+        import native_v2_result as nvr
+        import check_claim_arbitration as cc
+
+        c = self._control()
+        published, appended, built = [], [], []
+
+        def fake_publish(issue, result, repo=None, gh_json=None, **kw):
+            published.append(result)
+            return {"comment_id": 1, "result": result}
+
+        def fake_append(issue, claim, repo=None, gh_json=None, **kw):
+            appended.append(claim)
+            return {"claim": dict(claim), "comment_id": 7}
+
+        def fake_build(control_obj, *, agent_id, start_sha):
+            built.append(agent_id)
+            return {"claim_id": "x", "agent_id": agent_id,
+                    "dispatch_id": control_obj.dispatch_id}
+
+        def fake_comments(issue, gh_json=None):
+            # a well-formed existing claim (issue 2545 only) so extract is
+            # readable and the scoped/arbitration branch is reached for the
+            # conflicting candidate; the next candidate (2444) reads an empty
+            # record and is claimed normally.  NOTE: we must NOT call
+            # cont.build_claim_v2 here because that symbol is patched to
+            # fake_build for the production append path; build the full
+            # frozen-field record inline instead.
+            if issue != 2545:
+                return []
+            claim = {
+                "schema_version": 2,
+                "claim_id": "existing-claim-1",
+                "issue": 2545,
+                "package_id": "PKG-2545",
+                "dispatch_id": self.DISPATCH,
+                "agent_id": "other-instance",
+                "claimed_at": "2026-09-02T00:00:00+00:00",
+                "lease_until": "2026-09-04T00:00:00+00:00",
+                "round": 1,
+                "start_sha": self.START_SHA,
+            }
+            body = (cc.CLAIM_V2_MARKER + "\n```json\n"
+                    + json.dumps({cc.CLAIM_V2_PAYLOAD_KEY: claim}) + "\n```")
+            return [{"id": 900, "body": body}]
+
+        def fake_live(issue, gh_json):
+            return c if issue == 2545 else generic_other
+
+        def fake_current_claim(scoped, dispatch_id):
+            # deterministic arbitration failure ONLY on the conflicting
+            # candidate (2545/DISPATCH); the next candidate (2444, different
+            # dispatch) arbitrates cleanly and is claimed normally.
+            if str(dispatch_id) == self.DISPATCH:
+                return (None, True)
+            return (None, False)
+
+        cands = [{"issue": 2545, "control": c, "control_code": wc.WC2_OK,
+                  "diagnosis": ""}]
+        if generic_other is not None:
+            cands.append({"issue": 2444, "control": generic_other,
+                          "control_code": wc.WC2_OK, "diagnosis": ""})
+
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=cands), \
+                mock.patch.object(nv2, "resolve_pre_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="fresh",
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(nv2, "resolve_post_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="resume",
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(nv2, "fetch_comments", fake_comments), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: self.START_SHA), \
+                mock.patch.object(wc, "current_claim", fake_current_claim), \
+                mock.patch.object(nvps, "_live_control", fake_live), \
+                mock.patch.object(cont, "build_claim_v2", fake_build), \
+                mock.patch.object(cont, "publish_claim_v2", fake_append), \
+                mock.patch.object(nvr, "publish_result", fake_publish):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(argv)
+        return rc, json.loads(buffer.getvalue() or "{}"), {
+            "published": published, "appended": appended, "built": built}
+
+    def test_explicit_conflict_publishes_result_and_stops(self):
+        rc, payload, caps = self._drive(
+            ["--issue", "2545", "--agent-id", "agent-x"])
+        self.assertEqual(1, rc)
+        self.assertFalse(payload["ok"])
+        self.assertEqual("B-CLAIM-CONFLICT", payload["stopped"]["code"])
+        self.assertEqual([], caps["built"])
+        self.assertEqual([], caps["appended"],
+                         "conflict must block BEFORE any append")
+        # #2644: exactly-one failed-mechanical Result for the explicit stop.
+        self.assertEqual(1, len(caps["published"]))
+        import native_v2_result as nvr
+        result = caps["published"][0]
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual(self.DISPATCH, result["dispatch_id"])
+        self.assertEqual(2545, result["issue"])
+        self.assertEqual("B-CLAIM-CONFLICT",
+                         result["evidence"]["machine_code"])
+        self.assertIsNone(result.get("active_pr"))
+        self.assertFalse(result.get("head_sha"))
+        self.assertFalse(result["evidence"]["claimed"])
+        self.assertFalse(result["evidence"]["docs"])
+        self.assertFalse(result["evidence"]["pr"])
+        self.assertTrue(result["owner_action_required"])
+        self.assertFalse(payload["v1_fallback"])
+
+    def test_generic_conflict_publishes_then_continues(self):
+        other = control(issue=2444, work_goal_id="WG-2444",
+                        package_id="PKG-2444", dispatch_id="d" * 32, round=1)
+        rc, payload, caps = self._drive(["--agent-id", "agent-x"],
+                                        generic_other=other)
+        self.assertEqual(0, rc)
+        self.assertEqual(2444, payload["selected_issue"],
+                         "generic mode keeps scanning past the conflict")
+        blocked = [b for b in payload["task_local_blocks"]
+                   if b.get("code") == "B-CLAIM-CONFLICT"]
+        self.assertEqual(1, len(blocked))
+        self.assertEqual([2545], [b.get("issue") for b in blocked])
+        # #2644: the generic blocked Issue (2545) still gets a Result.
+        self.assertEqual(1, len(caps["published"]))
+        import native_v2_result as nvr
+        result = caps["published"][0]
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual(2545, result["issue"])
+        self.assertEqual("B-CLAIM-CONFLICT",
+                         result["evidence"]["machine_code"])
+        self.assertFalse(result["evidence"]["claimed"])
+        # the next candidate is claimed normally
+        self.assertEqual(["agent-x"], caps["built"])
+        self.assertEqual(1, len(caps["appended"]))
 
 
 class MechanicalStopResultLoopTest(unittest.TestCase):
