@@ -170,5 +170,131 @@ class CutoverCheckerTest(unittest.TestCase):
         self.assertIn("unmapped=0", detail)
 
 
+class ProfileCliWiringTest(unittest.TestCase):
+    """#2635: explicit ``--profile`` must actually drive the resolver.
+
+    Regression guard: before this fix ``--profile`` was parsed but never
+    consumed, so the session silently kept the ``HR-DEV-01`` function default
+    and a mismatched profile could never produce ``S-EXECUTOR-MISMATCH``.
+
+    Patching targets ``native_v2_production_session`` (the defining module),
+    because ``run_native_v2_session`` resolves ``native_v2_queue_candidates``
+    via its own module globals, not through the ``bootstrap_remote_main``
+    re-export.
+    """
+
+    def _session(self, argv, *, profile=None, pre=None, post=None):
+        """Run the real session with queue + resolvers faked.
+
+        Returns ``(rc, stdout, pre_calls, post_calls)`` where the call records
+        capture the exact kwargs each resolver stage received.
+        """
+        import native_v2 as nv2
+        import native_v2_production_session as nvps
+
+        decision = wc.ResolverDecision(wc.EXECUTE, mode="fresh",
+                                       code="X-FRESH", reason="r")
+        candidate = {"issue": 2545, "control": control(issue=2545),
+                     "control_code": wc.WC2_OK, "diagnosis": ""}
+        pre_calls, post_calls = [], []
+
+        def fake_pre(issue, *, agent_id, executor_profile, gh_json):
+            pre_calls.append({"agent_id": agent_id,
+                              "executor_profile": executor_profile})
+            return pre or decision
+
+        def fake_post(issue, *, agent_id, executor_profile, gh_json):
+            post_calls.append({"agent_id": agent_id,
+                               "executor_profile": executor_profile})
+            return post or decision
+
+        kw = {}
+        if profile is not None:
+            kw["executor_profile"] = profile
+        buffer = io.StringIO()
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=[candidate]), \
+                mock.patch.object(nv2, "resolve_pre_claim", fake_pre), \
+                mock.patch.object(nv2, "resolve_post_claim", fake_post):
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(argv, **kw)
+        return rc, buffer.getvalue(), pre_calls, post_calls
+
+    def test_explicit_profile_reaches_the_resolver(self):
+        rc, out, pre_calls, _ = self._session(
+            ["--profile", "HR-03", "--no-claim"])
+        self.assertEqual(0, rc)
+        self.assertEqual(1, len(pre_calls), "resolver must be invoked once")
+        self.assertEqual("HR-03", pre_calls[0]["executor_profile"],
+                         "explicit --profile must be the effective profile")
+        payload = json.loads(out)
+        self.assertFalse(payload["v1_fallback"])
+        self.assertFalse(payload["claim_published"])
+
+    def test_default_profile_stays_canonical(self):
+        rc, out, pre_calls, _ = self._session(["--no-claim"])
+        self.assertEqual(0, rc)
+        self.assertEqual("HR-DEV-01", pre_calls[0]["executor_profile"],
+                         "unset --profile must keep the canonical default")
+
+    def test_explicit_profile_overrides_function_default(self):
+        _, _, pre_calls, _ = self._session(
+            ["--profile", "HR-03", "--no-claim"], profile="HR-DEV-01")
+        self.assertEqual("HR-03", pre_calls[0]["executor_profile"],
+                         "CLI --profile must win over the function default")
+
+    def test_agent_id_never_used_as_capability_profile(self):
+        _, _, pre_calls, _ = self._session(
+            ["--agent-id", "some-agent", "--no-claim"])
+        self.assertEqual("HR-DEV-01", pre_calls[0]["executor_profile"])
+        self.assertEqual("some-agent", pre_calls[0]["agent_id"],
+                         "agent_id stays the claimant identity, not a profile")
+
+    def test_pre_and_post_claim_share_one_effective_profile(self):
+        """Pre/Post Claim must consume the SAME effective profile.
+
+        The Claim publication is mocked, so this case never touches live
+        GitHub / Claim transport; only the fully mocked Claim path runs.
+        """
+        import native_v2_continuation as cont
+
+        def _publish(issue, claim, repo=None, gh_json=None, **kw):
+            return {"claim": dict(claim), "comment_id": 1}
+
+        with mock.patch.object(cont, "publish_claim_v2", _publish), \
+                mock.patch("native_v2.fetch_remote_main_sha",
+                           lambda t: "a" * 40):
+            self._run_claim_path(["--profile", "HR-03"])
+
+    def _run_claim_path(self, argv):
+        """Full Claim path (no --no-claim) so post-Claim resolver runs."""
+        import native_v2 as nv2
+        import native_v2_production_session as nvps
+
+        decision = wc.ResolverDecision(wc.EXECUTE, mode="fresh",
+                                       code="X-FRESH", reason="r")
+        candidate = {"issue": 2545, "control": control(issue=2545),
+                     "control_code": wc.WC2_OK, "diagnosis": ""}
+        calls = []
+
+        def fake(issue, *, agent_id, executor_profile, gh_json):
+            calls.append(executor_profile)
+            return decision
+
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=[candidate]), \
+                mock.patch.object(nv2, "resolve_pre_claim", fake), \
+                mock.patch.object(nv2, "resolve_post_claim", fake), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: "a" * 40), \
+                mock.patch.object(nvps, "_live_control",
+                                  lambda i, t: control(issue=2545)):
+            with redirect_stdout(io.StringIO()):
+                nvps.run_native_v2_session(argv)
+        self.assertEqual(["HR-03", "HR-03"], calls,
+                         "pre and post Claim must use the same effective "
+                         "profile")
+
+
 if __name__ == "__main__":
     unittest.main()

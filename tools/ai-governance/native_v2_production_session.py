@@ -62,6 +62,14 @@ def run_native_v2_session(
     parser.add_argument("--no-claim", action="store_true")
     args = parser.parse_args(argv)
 
+    # #2635: the session must expose ONE effective executor profile.  The
+    # explicit ``--profile`` CLI value (when given) is authoritative; the
+    # function default stays the canonical fallback so callers that never pass
+    # ``--profile`` keep behaving exactly as before.  ``agent_id`` is the
+    # concrete claimant identity and is NEVER used as a capability profile.
+    if args.profile is not None:
+        executor_profile = args.profile
+
     transport = gh_json or native_v2._gh_json
 
     if resolver is None:
