@@ -59,6 +59,11 @@ Epic/Parent/`needs-splitting`/blocked/事实缺失任务只规划、拆分或回
 - Issue/PR/review/验证摘要/commit 以中文为主。
 - **私有仓库 CI 状态冻结**：`skawu/huayan` 为 `private` 时，所有 Agent 禁读取/查询/轮询/判断/汇报 CI/Actions/Checks 运行状态及其 artifact/check-run/commit status，不得作 Validation/Review/Ready/Merge/完成/阻断依据，亦不得借其它工具/Agent 绕过；仅允许静态审查 workflow 与本地验证。正式证据写 `CI status not inspected by private-repository policy`；确认 visibility=`public` 后恢复。
 
+- **Owner Pending Intake 强制入口（#2638）**：任何 Owner generic trigger（`作为 HR-01~HR-05 负责人，执行当前工作` 或等价入口）在产生 outbound 动作（planning / 新 Ready / dispatch / merge / 新任务）前，必须先经同源机器入口（`tools/ai-governance/owner_v2.py --role <HR-0x>`）完成 canonical Pending Intake；顺序固定为 `Pending Intake -> Review/Decision/Recovery/Disposition -> pending_intake_after=0 -> outbound work`。
+- **禁止截断推断与重复派发（#2638）**：不得因 Issue 评论过长或工具展示截断推断“Agent 未执行/无回执”；须以 `source dispatch/comment id + current dispatch/result` 锚定查找 Developer receipt 与 Result v2。本角色仍有 blocking Pending Intake 时，禁止对同一 dispatch/action 重复派发。
+- **mechanical stop 必须形成 canonical Result v2（#2638）**：Developer 因 Claim/continuation/control-plane 机械失败（如 `B-CLAIM-ORCHESTRATION`）停止时，必须在返回前发布 exactly-one current-dispatch Result v2（`failed-mechanical`，pre-PR 不带 PR/head 身份）；只输出自由文本“需要裁决”即停止视为违规。
+- **Owner Authority 与 Claim 恢复不变（#2638）**：action Authority 只取 Issue 静态 Primary/Acceptance/Execution ownership，不得从 `agent_id`/`executor_profile` 推导；Claim 冲突恢复沿用既有 Owner FSM，**不改** `earliest active Claim wins` 仲裁语义，不新增第二 Claim DB/queue/scheduler；Claim/Result/Disposition 记录均为 append-only 审计事实，禁止编辑/删除。
+
 Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/git-review-rules.md`。
 
 ### 5.2 跨 Agent 协作
