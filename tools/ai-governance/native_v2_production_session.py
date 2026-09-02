@@ -182,6 +182,25 @@ def run_native_v2_session(
                 native_v2.fetch_comments(issue, transport))
             winner = None
             claim_conflict = False
+            if not claim_readable:
+                # #2639 second correction (review 5088786860): present-but-
+                # unreadable Claim Authority means occupancy CANNOT be proven.
+                # Appending a fresh Claim on top would treat "Claim Authority
+                # unreadable" as "no Claim" — the exact duplication/pollution
+                # vector the fail-closed design forbids.  Deterministic
+                # task-local block BEFORE any append (explicit stops; generic
+                # keeps scanning the next candidate).  Malformed comments that
+                # the extractor simply ignores do NOT reach this branch, so
+                # they stay non-locking per the frozen C2.2 contract.
+                block = {"issue": issue, "kind": "BLOCK",
+                         "code": "B-CLAIM-UNREADABLE",
+                         "reason": ("Claim Authority facts unreadable before "
+                                    "append; occupancy cannot be proven")}
+                local_blocks.append(block)
+                if explicit:
+                    explicit_stop = block
+                    break
+                continue
             if claim_readable:
                 scoped = [c for c in existing_claims
                           if str(c.get("dispatch_id") or "")

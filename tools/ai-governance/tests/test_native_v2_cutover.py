@@ -344,7 +344,8 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
                                    start_sha=start_sha or self.START_SHA)
 
     def _run(self, argv, *, env_agent=None, claim_comments=(),
-             candidates=None, pre_decision=None, post_decision=None):
+             candidates=None, pre_decision=None, post_decision=None,
+             raw_comments=()):
         import check_claim_arbitration as cc
         import native_v2 as nv2
         import native_v2_continuation as cont
@@ -393,6 +394,8 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
                         + json.dumps({cc.CLAIM_V2_PAYLOAD_KEY: claim})
                         + "\n```")
                 out.append({"id": 500 + len(out), "body": body})
+            for body in raw_comments:
+                out.append({"id": 900 + len(out), "body": body})
             return out
 
         cands = candidates if candidates is not None else [
@@ -556,29 +559,157 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         self.assertEqual(1, rc)
         self.assertFalse(payload["v1_fallback"])
 
-    # ---- item 11: a malformed existing Claim is dropped, not fabricated -- #
+    # ---- item 11: a malformed existing Claim is unreadable, not a lock --- #
     def test_malformed_existing_claim_is_dropped_not_fabricated(self):
-        # A malformed existing Claim (missing start_sha) is rejected by the
-        # claim-facts extractor, so no winner exists. The session must create a
-        # FRESH Claim with the fresh remote-main start_sha and must NOT reuse or
-        # fabricate the malformed claim's identity (#2639 frozen design: an
-        # existing Claim's identity is (claim_id, start_sha); a partial one is
-        # never trusted, and the same-instance reuse path never fabricates
-        # start_sha from fresh main for a non-winner).
+        # A malformed existing Claim (missing start_sha) is REJECTED by the
+        # claim-facts extractor => readable=False (self_discovery_core.py:
+        # 2109-2131: both parse and normalize failures set readable=False).
+        # Per the #2639 second correction (review 5088786860) that is exactly
+        # the present-but-unreadable Claim Authority case: the session must
+        # fail closed with ZERO fresh-Claim append (a partial identity is
+        # never trusted, and a fresh Claim must never be appended on top of
+        # an unprovable occupancy), never "drop and fabricate".
         own = self._claim(agent_id="agent-x")
         bad = dict(own)
         del bad["start_sha"]
         rc, payload, caps = self._run(
             ["--issue", "2545", "--agent-id", "agent-x"],
             claim_comments=[bad])
+        self.assertEqual(1, rc)
+        self.assertFalse(payload["ok"])
+        self.assertEqual("B-CLAIM-UNREADABLE",
+                         payload["stopped"]["code"])
+        self.assertEqual([], caps["appended"],
+                         "no fresh Claim on top of unreadable Authority")
+        self.assertEqual([], caps["built"])
+
+
+class ClaimUnreadableGuardTest(unittest.TestCase):
+    """#2639 second correction (review 5088786860): present-but-unreadable
+    Claim Authority must fail closed BEFORE any fresh-Claim append.
+
+    Malformed comments the extractor simply ignores stay non-locking (frozen
+    C2.2); only extractor-reported unreadability blocks.  Explicit mode STOPs;
+    generic mode keeps scanning the next candidate.  Hermetic.
+    """
+
+    BROKEN_JSON = ("<!-- huayan-claim:v2 -->\n```json\n"
+                   "{not valid json}\n```")
+
+    def _control(self):
+        return control(issue=2545, work_goal_id="WG-2545",
+                       package_id="PKG-2545", dispatch_id="a" * 32, round=1,
+                       executor_profile="HR-DEV-01")
+
+    def test_explicit_unreadable_claim_authority_stops_before_append(self):
+        import native_v2 as nv2
+        import native_v2_continuation as cont
+        import native_v2_production_session as nvps
+
+        c = self._control()
+        built, appended = [], []
+
+        def fake_comments(issue, gh_json=None):
+            return [{"id": 900, "body": self.BROKEN_JSON}]
+
+        def fake_build(control_obj, *, agent_id, start_sha):
+            built.append(agent_id)
+            return {"claim_id": "x", "agent_id": agent_id}
+
+        def fake_append(issue, claim, repo=None, gh_json=None, **kw):
+            appended.append(claim)
+            return {"claim": dict(claim), "comment_id": 7}
+
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=[{"issue": 2545, "control": c,
+                                             "control_code": wc.WC2_OK,
+                                             "diagnosis": ""}]), \
+                mock.patch.object(nv2, "resolve_pre_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="fresh",
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(nv2, "fetch_comments", fake_comments), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: "b" * 40), \
+                mock.patch.object(nvps, "_live_control",
+                                  lambda i, t: c), \
+                mock.patch.object(cont, "build_claim_v2", fake_build), \
+                mock.patch.object(cont, "publish_claim_v2", fake_append):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(
+                    ["--issue", "2545", "--agent-id", "agent-x"])
+        self.assertEqual(1, rc)
+        payload = json.loads(buffer.getvalue())
+        self.assertFalse(payload["ok"])
+        stopped = payload["stopped"]
+        self.assertEqual("B-CLAIM-UNREADABLE", stopped["code"])
+        self.assertEqual([], built, "zero fresh-Claim construction")
+        self.assertEqual([], appended, "zero append before a broken record")
+        self.assertFalse(payload["v1_fallback"])
+
+    def test_generic_unreadable_claim_authority_is_task_local(self):
+        import native_v2 as nv2
+        import native_v2_continuation as cont
+        import native_v2_production_session as nvps
+
+        c = self._control()
+        other = control(issue=2444, work_goal_id="WG-2444",
+                        package_id="PKG-2444", dispatch_id="d" * 32, round=1)
+        built, appended = [], []
+
+        def fake_comments(issue, gh_json=None):
+            if issue == 2545:
+                return [{"id": 900, "body": self.BROKEN_JSON}]
+            return []
+
+        def fake_build(control_obj, *, agent_id, start_sha):
+            built.append(agent_id)
+            return {"claim_id": "x", "agent_id": agent_id}
+
+        def fake_append(issue, claim, repo=None, gh_json=None, **kw):
+            appended.append(claim)
+            return {"claim": dict(claim), "comment_id": 7}
+
+        cands = [{"issue": 2545, "control": c, "control_code": wc.WC2_OK,
+                  "diagnosis": ""},
+                 {"issue": 2444, "control": other,
+                  "control_code": wc.WC2_OK, "diagnosis": ""}]
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=cands), \
+                mock.patch.object(nv2, "resolve_pre_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="fresh",
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(nv2, "resolve_post_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="resume",
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(nv2, "fetch_comments", fake_comments), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: "b" * 40), \
+                mock.patch.object(nvps, "_live_control",
+                                  lambda i, t: control(
+                                      issue=2444, work_goal_id="WG-2444",
+                                      package_id="PKG-2444",
+                                      dispatch_id="d" * 32, round=1)), \
+                mock.patch.object(cont, "build_claim_v2", fake_build), \
+                mock.patch.object(cont, "publish_claim_v2", fake_append):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(["--agent-id", "agent-x"])
         self.assertEqual(0, rc)
-        self.assertEqual(1, len(caps["appended"]),
-                         "malformed existing claim must not block a fresh Claim")
-        self.assertEqual(["agent-x"], caps["built"])
-        self.assertEqual("b" * 40,
-                         payload["developer_execution_context"]["start_sha"],
-                         "fresh Claim uses the fresh remote-main start_sha, "
-                         "never the malformed claim's partial identity")
+        payload = json.loads(buffer.getvalue())
+        self.assertEqual(2444, payload["selected_issue"],
+                         "generic mode keeps scanning past the unreadable "
+                         "task")
+        blocked = [b for b in payload["task_local_blocks"]
+                   if b.get("code") == "B-CLAIM-UNREADABLE"]
+        self.assertEqual(1, len(blocked))
+        self.assertEqual([2545], [b.get("issue") for b in blocked])
+        self.assertEqual(["agent-x"], built)
+        self.assertEqual(1, len(appended),
+                         "the NEXT candidate is claimed normally")
 
 
 if __name__ == "__main__":
