@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -41,7 +42,11 @@ class SelfDiscoveryV2EntryTest(unittest.TestCase):
         session.assert_called_once()
 
     def test_explicit_issue_pointer_also_native_v2(self):
-        with mock.patch.object(brm, "run_native_v2_session",
+        # self_discovery.main imports run_native_v2_session from
+        # native_v2_production_session at call time; patch that binding.
+        import native_v2_production_session as nvps
+
+        with mock.patch.object(nvps, "run_native_v2_session",
                                return_value=0) as session:
             rc = self_discovery.main(["--issue-pointer", "2574"])
         self.assertEqual(0, rc)
@@ -75,8 +80,15 @@ class BootstrapNativePathTest(unittest.TestCase):
         legacy.assert_called_once()
 
     def test_session_queue_empty_zero_v1_fallback(self):
-        with mock.patch.object(brm, "native_v2_queue_candidates",
-                               return_value=[]):
+        # #2639: a writable generic run needs a concrete instance identity,
+        # and the session resolves queue candidates via its own module
+        # binding, so the patch must target native_v2_production_session.
+        import native_v2_production_session as nvps
+
+        with mock.patch.dict(os.environ,
+                             {"HUAYAN_AGENT_ID": "instance-2639"}), \
+                mock.patch.object(nvps, "native_v2_queue_candidates",
+                                  return_value=[]):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
                 rc = brm.run_native_v2_session([])
@@ -264,7 +276,8 @@ class ProfileCliWiringTest(unittest.TestCase):
         with mock.patch.object(cont, "publish_claim_v2", _publish), \
                 mock.patch("native_v2.fetch_remote_main_sha",
                            lambda t: "a" * 40):
-            self._run_claim_path(["--profile", "HR-03"])
+            self._run_claim_path(["--profile", "HR-03", "--agent-id",
+                                  "instance-2639"])
 
     def _run_claim_path(self, argv):
         """Full Claim path (no --no-claim) so post-Claim resolver runs."""
@@ -287,6 +300,8 @@ class ProfileCliWiringTest(unittest.TestCase):
                 mock.patch.object(nv2, "resolve_post_claim", fake), \
                 mock.patch.object(nv2, "fetch_remote_main_sha",
                                   lambda t: "a" * 40), \
+                mock.patch.object(nv2, "fetch_comments",
+                                  lambda i, g=None: []), \
                 mock.patch.object(nvps, "_live_control",
                                   lambda i, t: control(issue=2545)):
             with redirect_stdout(io.StringIO()):
@@ -294,6 +309,407 @@ class ProfileCliWiringTest(unittest.TestCase):
         self.assertEqual(["HR-03", "HR-03"], calls,
                          "pre and post Claim must use the same effective "
                          "profile")
+
+
+class ClaimInstanceIdentityTest(unittest.TestCase):
+    """#2639: Claim identity is a concrete Agent-instance id (#2305 C2.1).
+
+    The production session must validate an explicitly provided identity
+    (``--agent-id`` or ``HUAYAN_AGENT_ID``), fail closed with ZERO
+    Claim/branch/PR mutation when a writable run has no (or a role-only)
+    identity, and never append a second Claim for an occupied dispatch:
+    foreign => B-CLAIM-FOREIGN before append; same-instance => continuation
+    through the existing post-Claim resolver.  Old-dispatch claims never
+    participate.  All cases are hermetic: every transport is faked.
+    """
+
+    DISPATCH = "a" * 32
+    START_SHA = "b" * 40
+
+    def _control(self, **over):
+        base = dict(issue=2545, work_goal_id="WG-2545",
+                    package_id="PKG-2545", dispatch_id=self.DISPATCH,
+                    round=1, executor_profile="HR-DEV-01")
+        base.update(over)
+        return control(**base)
+
+    def _claim(self, *, agent_id, dispatch=None, start_sha=None):
+        import native_v2_continuation as cont
+
+        if dispatch is None:
+            c = self._control()
+        else:
+            c = self._control(dispatch_id=dispatch)
+        return cont.build_claim_v2(c, agent_id=agent_id,
+                                   start_sha=start_sha or self.START_SHA)
+
+    def _run(self, argv, *, env_agent=None, claim_comments=(),
+             candidates=None, pre_decision=None, post_decision=None,
+             raw_comments=()):
+        import check_claim_arbitration as cc
+        import native_v2 as nv2
+        import native_v2_continuation as cont
+        import native_v2_production_session as nvps
+
+        c = self._control()
+        built, appended, pre_calls, post_calls = [], [], [], []
+
+        pre = pre_decision or wc.ResolverDecision(
+            wc.EXECUTE, mode="fresh", code="X-FRESH", reason="r")
+        post = post_decision or wc.ResolverDecision(
+            wc.EXECUTE, mode="resume", code="X-FRESH", reason="r")
+
+        def fake_pre(issue, *, agent_id, executor_profile, gh_json):
+            pre_calls.append({"agent_id": agent_id,
+                              "executor_profile": executor_profile})
+            return pre
+
+        def fake_post(issue, *, agent_id, executor_profile, gh_json):
+            post_calls.append({"agent_id": agent_id,
+                               "executor_profile": executor_profile})
+            return post
+
+        def fake_build(control_obj, *, agent_id, start_sha):
+            built.append(agent_id)
+            return {"claim_id": "new-claim-id", "agent_id": agent_id,
+                    "dispatch_id": control_obj.dispatch_id,
+                    "claimed_at": "2026-09-02T00:00:00+00:00",
+                    "lease_until": "2026-09-03T00:00:00+00:00",
+                    "start_sha": start_sha, "round": 1,
+                    "package_id": control_obj.package_id,
+                    "issue": control_obj.issue, "schema_version": 2}
+
+        def fake_append(issue, claim, repo=None, gh_json=None, **kw):
+            appended.append(claim)
+            return {"claim": dict(claim), "comment_id": 7}
+
+        def fake_comments(issue, gh_json=None):
+            # the fixtures bind their claims to issue 2545 (the first
+            # candidate); any other issue reads an empty record
+            if issue != 2545:
+                return []
+            out = []
+            for claim in claim_comments:
+                body = (cc.CLAIM_V2_MARKER + "\n```json\n"
+                        + json.dumps({cc.CLAIM_V2_PAYLOAD_KEY: claim})
+                        + "\n```")
+                out.append({"id": 500 + len(out), "body": body})
+            for body in raw_comments:
+                out.append({"id": 900 + len(out), "body": body})
+            return out
+
+        cands = candidates if candidates is not None else [
+            {"issue": 2545, "control": c, "control_code": wc.WC2_OK,
+             "diagnosis": ""}]
+
+        with mock.patch.dict(os.environ,
+                             {"HUAYAN_AGENT_ID": env_agent or ""}), \
+                mock.patch.object(nvps, "native_v2_queue_candidates",
+                                  return_value=cands), \
+                mock.patch.object(nv2, "resolve_pre_claim", fake_pre), \
+                mock.patch.object(nv2, "resolve_post_claim", fake_post), \
+                mock.patch.object(nv2, "fetch_comments", fake_comments), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: self.START_SHA), \
+                mock.patch.object(nvps, "_live_control",
+                                  lambda i, t: c), \
+                mock.patch.object(cont, "build_claim_v2", fake_build), \
+                mock.patch.object(cont, "publish_claim_v2", fake_append):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(argv)
+        return rc, json.loads(buffer.getvalue() or "{}"), {
+            "built": built, "appended": appended,
+            "pre": pre_calls, "post": post_calls,
+        }
+
+    # ---- item 1: explicit concrete --agent-id wins ---------------------- #
+    def test_explicit_concrete_agent_id_reaches_resolver_and_claim(self):
+        rc, payload, caps = self._run(
+            ["--issue", "2545", "--agent-id", "agent-x"])
+        self.assertEqual(0, rc)
+        self.assertTrue(payload["ok"])
+        self.assertEqual("agent-x", caps["pre"][0]["agent_id"])
+        self.assertEqual("agent-x", caps["post"][0]["agent_id"])
+        self.assertEqual(["agent-x"], caps["built"])
+        self.assertEqual(1, len(caps["appended"]))
+        self.assertEqual("new-claim-id", payload["claim_id"])
+        self.assertFalse(payload["v1_fallback"])
+
+    # ---- item 2: env identity used when CLI absent ---------------------- #
+    def test_env_identity_used_when_cli_absent(self):
+        rc, payload, caps = self._run(["--issue", "2545"],
+                                      env_agent="agent-from-env")
+        self.assertEqual(0, rc)
+        self.assertEqual("agent-from-env", caps["pre"][0]["agent_id"])
+        self.assertEqual("agent-from-env", caps["post"][0]["agent_id"])
+        self.assertEqual(["agent-from-env"], caps["built"])
+
+    # ---- item 3: writable without identity => fail-closed, zero mutation #
+    def test_writable_without_identity_fails_closed(self):
+        rc, payload, caps = self._run(["--issue", "2545"])
+        self.assertEqual(1, rc)
+        self.assertFalse(payload["ok"])
+        self.assertEqual("B-CLAIM-IDENTITY",
+                         payload["session_block"]["code"])
+        self.assertEqual([], caps["built"])
+        self.assertEqual([], caps["appended"])
+        self.assertEqual([], caps["pre"])
+        self.assertFalse(payload["v1_fallback"])
+
+    # ---- item 4: role-only identity (CLI or env) => fail-closed --------- #
+    def test_role_only_cli_identity_fails_closed(self):
+        rc, payload, caps = self._run(
+            ["--issue", "2545", "--agent-id", "local-senior-dev"])
+        self.assertEqual(1, rc)
+        self.assertEqual("B-CLAIM-IDENTITY",
+                         payload["session_block"]["code"])
+        self.assertEqual([], caps["built"])
+        self.assertEqual([], caps["appended"])
+
+    def test_role_only_env_identity_fails_closed(self):
+        rc, payload, caps = self._run(["--issue", "2545"],
+                                      env_agent="local-assistant")
+        self.assertEqual(1, rc)
+        self.assertEqual("B-CLAIM-IDENTITY",
+                         payload["session_block"]["code"])
+        self.assertEqual([], caps["appended"])
+
+    # ---- item 5: capability profile and identity are independent -------- #
+    def test_profile_and_identity_are_independent_axes(self):
+        rc, payload, caps = self._run(
+            ["--issue", "2545", "--profile", "HR-03",
+             "--agent-id", "agent-x"])
+        self.assertEqual(0, rc)
+        self.assertEqual("HR-03", caps["pre"][0]["executor_profile"])
+        self.assertEqual("agent-x", caps["pre"][0]["agent_id"])
+        self.assertEqual(["agent-x"], caps["built"])
+
+    # ---- item 6: foreign occupancy blocks BEFORE append ----------------- #
+    def test_foreign_current_dispatch_claim_blocks_before_append(self):
+        foreign = self._claim(agent_id="other-instance")
+        rc, payload, caps = self._run(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            claim_comments=[foreign])
+        self.assertEqual(1, rc)
+        self.assertFalse(payload["ok"])
+        self.assertEqual("B-CLAIM-FOREIGN", payload["stopped"]["code"])
+        self.assertEqual([], caps["built"])
+        self.assertEqual([], caps["appended"],
+                         "foreign occupancy must block BEFORE the append")
+
+    # ---- item 7: generic queue keeps scanning past a foreign task ------- #
+    def test_generic_queue_skips_foreign_claimed_task(self):
+        foreign = self._claim(agent_id="other-instance")
+        other = control(issue=2444, work_goal_id="WG-2444",
+                        package_id="PKG-2444", dispatch_id="d" * 32,
+                        round=1)
+        cands = [{"issue": 2545, "control": self._control(),
+                  "control_code": wc.WC2_OK, "diagnosis": ""},
+                 {"issue": 2444, "control": other,
+                  "control_code": wc.WC2_OK, "diagnosis": ""}]
+        rc, payload, caps = self._run(
+            ["--agent-id", "agent-x"], claim_comments=[foreign],
+            candidates=cands)
+        self.assertEqual(0, rc)
+        self.assertEqual(2444, payload["selected_issue"])
+        self.assertEqual(1, len(caps["appended"]))
+        self.assertEqual(["agent-x"], caps["built"])
+        blocked = [b for b in payload["task_local_blocks"]
+                   if b.get("code") == "B-CLAIM-FOREIGN"]
+        self.assertEqual(1, len(blocked), "foreign task stays task-local")
+
+    # ---- item 8: same instance never appends a second Claim ------------- #
+    def test_same_instance_claim_continues_without_second_append(self):
+        # The existing Claim's start_sha is deliberately DIFFERENT from the
+        # fresh remote-main SHA that fetch_remote_main_sha() returns. The
+        # execution context must bind to the existing Claim's start_sha, never
+        # to a fresh remote main (#2639 frozen-design regression guard).
+        own = self._claim(agent_id="agent-x", start_sha="c" * 40)
+        post = wc.ResolverDecision(wc.EXECUTE, mode="resume",
+                                   code="X-FRESH", reason="r")
+        rc, payload, caps = self._run(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            claim_comments=[own], post_decision=post)
+        self.assertEqual(0, rc)
+        self.assertEqual([], caps["appended"],
+                         "same-instance must never append a second Claim")
+        self.assertEqual([], caps["built"])
+        self.assertEqual("resume", payload["post_claim"]["mode"])
+        self.assertEqual(own["claim_id"], payload["claim_id"])
+        self.assertEqual("c" * 40,
+                         payload["developer_execution_context"]["start_sha"],
+                         "execution context must reuse the existing Claim "
+                         "start_sha, not the fresh remote-main SHA")
+
+    # ---- item 9: old-dispatch claims never participate ------------------ #
+    def test_old_dispatch_claims_do_not_participate(self):
+        old = self._claim(agent_id="other-instance", dispatch="e" * 32)
+        rc, payload, caps = self._run(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            claim_comments=[old])
+        self.assertEqual(0, rc)
+        self.assertEqual(1, len(caps["appended"]),
+                         "old-dispatch claims never block the current one")
+        self.assertEqual(["agent-x"], caps["built"])
+
+    # ---- item 10 (part): every surfaced payload keeps v1 fallback off --- #
+    def test_identity_block_reports_no_v1_fallback(self):
+        rc, payload, caps = self._run(["--issue", "2545"])
+        self.assertEqual(1, rc)
+        self.assertFalse(payload["v1_fallback"])
+
+    # ---- item 11: a malformed existing Claim is unreadable, not a lock --- #
+    def test_malformed_existing_claim_is_dropped_not_fabricated(self):
+        # A malformed existing Claim (missing start_sha) is REJECTED by the
+        # claim-facts extractor => readable=False (self_discovery_core.py:
+        # 2109-2131: both parse and normalize failures set readable=False).
+        # Per the #2639 second correction (review 5088786860) that is exactly
+        # the present-but-unreadable Claim Authority case: the session must
+        # fail closed with ZERO fresh-Claim append (a partial identity is
+        # never trusted, and a fresh Claim must never be appended on top of
+        # an unprovable occupancy), never "drop and fabricate".
+        own = self._claim(agent_id="agent-x")
+        bad = dict(own)
+        del bad["start_sha"]
+        rc, payload, caps = self._run(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            claim_comments=[bad])
+        self.assertEqual(1, rc)
+        self.assertFalse(payload["ok"])
+        self.assertEqual("B-CLAIM-UNREADABLE",
+                         payload["stopped"]["code"])
+        self.assertEqual([], caps["appended"],
+                         "no fresh Claim on top of unreadable Authority")
+        self.assertEqual([], caps["built"])
+
+
+class ClaimUnreadableGuardTest(unittest.TestCase):
+    """#2639 second correction (review 5088786860): present-but-unreadable
+    Claim Authority must fail closed BEFORE any fresh-Claim append.
+
+    Malformed comments the extractor simply ignores stay non-locking (frozen
+    C2.2); only extractor-reported unreadability blocks.  Explicit mode STOPs;
+    generic mode keeps scanning the next candidate.  Hermetic.
+    """
+
+    BROKEN_JSON = ("<!-- huayan-claim:v2 -->\n```json\n"
+                   "{not valid json}\n```")
+
+    def _control(self):
+        return control(issue=2545, work_goal_id="WG-2545",
+                       package_id="PKG-2545", dispatch_id="a" * 32, round=1,
+                       executor_profile="HR-DEV-01")
+
+    def test_explicit_unreadable_claim_authority_stops_before_append(self):
+        import native_v2 as nv2
+        import native_v2_continuation as cont
+        import native_v2_production_session as nvps
+
+        c = self._control()
+        built, appended = [], []
+
+        def fake_comments(issue, gh_json=None):
+            return [{"id": 900, "body": self.BROKEN_JSON}]
+
+        def fake_build(control_obj, *, agent_id, start_sha):
+            built.append(agent_id)
+            return {"claim_id": "x", "agent_id": agent_id}
+
+        def fake_append(issue, claim, repo=None, gh_json=None, **kw):
+            appended.append(claim)
+            return {"claim": dict(claim), "comment_id": 7}
+
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=[{"issue": 2545, "control": c,
+                                             "control_code": wc.WC2_OK,
+                                             "diagnosis": ""}]), \
+                mock.patch.object(nv2, "resolve_pre_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="fresh",
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(nv2, "fetch_comments", fake_comments), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: "b" * 40), \
+                mock.patch.object(nvps, "_live_control",
+                                  lambda i, t: c), \
+                mock.patch.object(cont, "build_claim_v2", fake_build), \
+                mock.patch.object(cont, "publish_claim_v2", fake_append):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(
+                    ["--issue", "2545", "--agent-id", "agent-x"])
+        self.assertEqual(1, rc)
+        payload = json.loads(buffer.getvalue())
+        self.assertFalse(payload["ok"])
+        stopped = payload["stopped"]
+        self.assertEqual("B-CLAIM-UNREADABLE", stopped["code"])
+        self.assertEqual([], built, "zero fresh-Claim construction")
+        self.assertEqual([], appended, "zero append before a broken record")
+        self.assertFalse(payload["v1_fallback"])
+
+    def test_generic_unreadable_claim_authority_is_task_local(self):
+        import native_v2 as nv2
+        import native_v2_continuation as cont
+        import native_v2_production_session as nvps
+
+        c = self._control()
+        other = control(issue=2444, work_goal_id="WG-2444",
+                        package_id="PKG-2444", dispatch_id="d" * 32, round=1)
+        built, appended = [], []
+
+        def fake_comments(issue, gh_json=None):
+            if issue == 2545:
+                return [{"id": 900, "body": self.BROKEN_JSON}]
+            return []
+
+        def fake_build(control_obj, *, agent_id, start_sha):
+            built.append(agent_id)
+            return {"claim_id": "x", "agent_id": agent_id}
+
+        def fake_append(issue, claim, repo=None, gh_json=None, **kw):
+            appended.append(claim)
+            return {"claim": dict(claim), "comment_id": 7}
+
+        cands = [{"issue": 2545, "control": c, "control_code": wc.WC2_OK,
+                  "diagnosis": ""},
+                 {"issue": 2444, "control": other,
+                  "control_code": wc.WC2_OK, "diagnosis": ""}]
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=cands), \
+                mock.patch.object(nv2, "resolve_pre_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="fresh",
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(nv2, "resolve_post_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="resume",
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(nv2, "fetch_comments", fake_comments), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: "b" * 40), \
+                mock.patch.object(nvps, "_live_control",
+                                  lambda i, t: control(
+                                      issue=2444, work_goal_id="WG-2444",
+                                      package_id="PKG-2444",
+                                      dispatch_id="d" * 32, round=1)), \
+                mock.patch.object(cont, "build_claim_v2", fake_build), \
+                mock.patch.object(cont, "publish_claim_v2", fake_append):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(["--agent-id", "agent-x"])
+        self.assertEqual(0, rc)
+        payload = json.loads(buffer.getvalue())
+        self.assertEqual(2444, payload["selected_issue"],
+                         "generic mode keeps scanning past the unreadable "
+                         "task")
+        blocked = [b for b in payload["task_local_blocks"]
+                   if b.get("code") == "B-CLAIM-UNREADABLE"]
+        self.assertEqual(1, len(blocked))
+        self.assertEqual([2545], [b.get("issue") for b in blocked])
+        self.assertEqual(["agent-x"], built)
+        self.assertEqual(1, len(appended),
+                         "the NEXT candidate is claimed normally")
 
 
 class MechanicalStopResultLoopTest(unittest.TestCase):
@@ -337,7 +753,9 @@ class MechanicalStopResultLoopTest(unittest.TestCase):
                                              "diagnosis": ""}]),                 mock.patch.object(nv2, "resolve_pre_claim",
                                   return_value=wc.ResolverDecision(
                                       wc.EXECUTE, mode="fresh",
-                                      code="X-FRESH", reason="r")),                 mock.patch.object(nvr, "publish_result", fake_publish),                 mock.patch.object(nvr, "fetch_comments", fake_read_comments),                 mock.patch.object(nv2, "fetch_remote_main_sha",
+                                      code="X-FRESH", reason="r")),                 mock.patch.object(nvr, "publish_result", fake_publish),                 mock.patch.object(nvr, "fetch_comments", fake_read_comments), \
+                mock.patch.object(nv2, "fetch_comments",
+                                  fake_read_comments),                 mock.patch.object(nv2, "fetch_remote_main_sha",
                                   lambda t: self.START_SHA),                 mock.patch.object(nvps, "_live_control", lambda i, t: c):
             if resolver_side_effect is not None:
                 import native_v2_continuation as cont
@@ -350,11 +768,13 @@ class MechanicalStopResultLoopTest(unittest.TestCase):
                 with mock.patch.object(cont, "publish_claim_v2", boom):
                     buffer = io.StringIO()
                     with redirect_stdout(buffer):
-                        rc = nvps.run_native_v2_session(["--issue", "2638"])
+                        rc = nvps.run_native_v2_session(
+                    ["--issue", "2638", "--agent-id", "agent-x"])
             else:
                 buffer = io.StringIO()
                 with redirect_stdout(buffer):
-                    rc = nvps.run_native_v2_session(["--issue", "2638"])
+                    rc = nvps.run_native_v2_session(
+                    ["--issue", "2638", "--agent-id", "agent-x"])
         return rc, json.loads(buffer.getvalue()), published
 
     def test_claim_arbitration_loss_publishes_failed_mechanical_result(self):
@@ -452,11 +872,18 @@ class MechanicalStopResultLoopTest(unittest.TestCase):
                                              "diagnosis": ""}]),                 mock.patch.object(nv2, "resolve_pre_claim",
                                   return_value=wc.ResolverDecision(
                                       wc.EXECUTE, mode="fresh",
-                                      code="X-FRESH", reason="r")),                 mock.patch.object(cont, "publish_claim_v2", boom_claim),                 mock.patch.object(nvr, "publish_result", boom_publish),                 mock.patch.object(nv2, "fetch_remote_main_sha",
-                                  lambda t: self.START_SHA),                 mock.patch.object(nvps, "_live_control", lambda i, t: c):
+                                      code="X-FRESH", reason="r")), \
+                mock.patch.object(cont, "publish_claim_v2", boom_claim), \
+                mock.patch.object(nvr, "publish_result", boom_publish), \
+                mock.patch.object(nv2, "fetch_comments",
+                                  lambda i, g=None: []), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: self.START_SHA), \
+                mock.patch.object(nvps, "_live_control", lambda i, t: c):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
-                rc = nvps.run_native_v2_session(["--issue", "2638"])
+                rc = nvps.run_native_v2_session(
+                    ["--issue", "2638", "--agent-id", "agent-x"])
         payload = json.loads(buffer.getvalue())
         stopped = payload["stopped"]
         self.assertEqual("B-CLAIM-ORCHESTRATION", stopped["code"])
@@ -606,7 +1033,8 @@ class GenericModeMechanicalStopTest(unittest.TestCase):
                            fake_publish_claim):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
-                rc = nvps.run_native_v2_session([])   # GENERIC: no --issue
+                rc = nvps.run_native_v2_session(
+                ["--agent-id", "agent-x"])  # GENERIC
         payload = json.loads(buffer.getvalue())
         return rc, payload, published_results
 
@@ -635,7 +1063,7 @@ class GenericModeMechanicalStopTest(unittest.TestCase):
         self.assertFalse(ev["docs"])
         self.assertFalse(ev["pr"])
         # the agent identity is the concrete claimant, not the profile
-        self.assertEqual("local-senior-dev", result["agent_id"])
+        self.assertEqual("agent-x", result["agent_id"])
         self.assertNotEqual("HR-DEV-01", result["agent_id"],
                             "review 5085780832 fix 1: agent_id and "
                             "executor_profile must stay separable")
@@ -695,6 +1123,7 @@ class GenericModeMechanicalStopTest(unittest.TestCase):
                          pre.call_args.kwargs["agent_id"],
                          "agent identity and capability profile are "
                          "different axes")
+
 
 if __name__ == "__main__":
     unittest.main()
