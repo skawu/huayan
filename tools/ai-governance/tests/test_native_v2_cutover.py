@@ -251,11 +251,12 @@ class ProfileCliWiringTest(unittest.TestCase):
                          "agent_id stays the claimant identity, not a profile")
 
     def test_pre_and_post_claim_share_one_effective_profile(self):
-        """Pre/Post Claim must consume the SAME effective profile."""
-        import native_v2_continuation as cont
+        """Pre/Post Claim must consume the SAME effective profile.
 
-        _, _, pre_calls, post_calls = self._session(
-            ["--profile", "HR-03"], profile="HR-DEV-01")
+        The Claim publication is mocked, so this case never touches live
+        GitHub / Claim transport; only the fully mocked Claim path runs.
+        """
+        import native_v2_continuation as cont
 
         def _publish(issue, claim, repo=None, gh_json=None, **kw):
             return {"claim": dict(claim), "comment_id": 1}
