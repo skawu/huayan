@@ -333,7 +333,7 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         base.update(over)
         return control(**base)
 
-    def _claim(self, *, agent_id, dispatch=None):
+    def _claim(self, *, agent_id, dispatch=None, start_sha=None):
         import native_v2_continuation as cont
 
         if dispatch is None:
@@ -341,7 +341,7 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         else:
             c = self._control(dispatch_id=dispatch)
         return cont.build_claim_v2(c, agent_id=agent_id,
-                                   start_sha=self.START_SHA)
+                                   start_sha=start_sha or self.START_SHA)
 
     def _run(self, argv, *, env_agent=None, claim_comments=(),
              candidates=None, pre_decision=None, post_decision=None):
@@ -518,7 +518,11 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
 
     # ---- item 8: same instance never appends a second Claim ------------- #
     def test_same_instance_claim_continues_without_second_append(self):
-        own = self._claim(agent_id="agent-x")
+        # The existing Claim's start_sha is deliberately DIFFERENT from the
+        # fresh remote-main SHA that fetch_remote_main_sha() returns. The
+        # execution context must bind to the existing Claim's start_sha, never
+        # to a fresh remote main (#2639 frozen-design regression guard).
+        own = self._claim(agent_id="agent-x", start_sha="c" * 40)
         post = wc.ResolverDecision(wc.EXECUTE, mode="resume",
                                    code="X-FRESH", reason="r")
         rc, payload, caps = self._run(
@@ -530,6 +534,10 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         self.assertEqual([], caps["built"])
         self.assertEqual("resume", payload["post_claim"]["mode"])
         self.assertEqual(own["claim_id"], payload["claim_id"])
+        self.assertEqual("c" * 40,
+                         payload["developer_execution_context"]["start_sha"],
+                         "execution context must reuse the existing Claim "
+                         "start_sha, not the fresh remote-main SHA")
 
     # ---- item 9: old-dispatch claims never participate ------------------ #
     def test_old_dispatch_claims_do_not_participate(self):
@@ -547,6 +555,30 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         rc, payload, caps = self._run(["--issue", "2545"])
         self.assertEqual(1, rc)
         self.assertFalse(payload["v1_fallback"])
+
+    # ---- item 11: a malformed existing Claim is dropped, not fabricated -- #
+    def test_malformed_existing_claim_is_dropped_not_fabricated(self):
+        # A malformed existing Claim (missing start_sha) is rejected by the
+        # claim-facts extractor, so no winner exists. The session must create a
+        # FRESH Claim with the fresh remote-main start_sha and must NOT reuse or
+        # fabricate the malformed claim's identity (#2639 frozen design: an
+        # existing Claim's identity is (claim_id, start_sha); a partial one is
+        # never trusted, and the same-instance reuse path never fabricates
+        # start_sha from fresh main for a non-winner).
+        own = self._claim(agent_id="agent-x")
+        bad = dict(own)
+        del bad["start_sha"]
+        rc, payload, caps = self._run(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            claim_comments=[bad])
+        self.assertEqual(0, rc)
+        self.assertEqual(1, len(caps["appended"]),
+                         "malformed existing claim must not block a fresh Claim")
+        self.assertEqual(["agent-x"], caps["built"])
+        self.assertEqual("b" * 40,
+                         payload["developer_execution_context"]["start_sha"],
+                         "fresh Claim uses the fresh remote-main start_sha, "
+                         "never the malformed claim's partial identity")
 
 
 if __name__ == "__main__":

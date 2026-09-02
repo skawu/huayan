@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from typing import Any, Callable
 
 import native_v2
@@ -32,6 +33,9 @@ from agent_governance import work_control_v2 as wc
 from bootstrap_remote_main import native_v2_queue_candidates
 
 REPO = "skawu/huayan"
+
+# 40-hex commit SHA, mirrors check_claim_arbitration.SHA_RE
+_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 def _live_control(issue: int, gh_json) -> wc.WorkControlV2:
@@ -209,12 +213,33 @@ def run_native_v2_session(
                 # same concrete instance already holds this dispatch: reuse the
                 # existing Claim (append-only; never a second append) and let
                 # the post-Claim resolver run the continuation semantics.
+                # #2639 frozen design: an existing Claim's identity is
+                # (claim_id, start_sha); the execution context MUST bind BOTH to
+                # the existing Claim and must NOT fabricate start_sha from a
+                # fresh remote main.
+                winner_start = winner.get("start_sha")
+                if not (isinstance(winner_start, str)
+                        and _SHA_RE.fullmatch(winner_start)):
+                    block = {"issue": issue, "kind": "BLOCK",
+                             "code": "B-CLAIM-ORCHESTRATION",
+                             "reason": (f"existing Claim "
+                                        f"{winner.get('claim_id')!r} carries no "
+                                        f"valid 40-hex start_sha; refuse to "
+                                        f"fabricate start_sha from fresh remote "
+                                        f"main (fail-closed)")}
+                    local_blocks.append(block)
+                    if explicit:
+                        explicit_stop = block
+                        break
+                    continue
+                effective_start_sha = winner_start
                 published = {"claim": winner, "comment_id": None}
             else:
                 claim = continuation.build_claim_v2(
                     control, agent_id=session_agent_id, start_sha=start_sha)
                 published = continuation.publish_claim_v2(
                     issue, claim, repo=REPO, gh_json=transport)
+                effective_start_sha = start_sha
             post = resolver(issue, stage=wc.STAGE_POST_CLAIM)
         except native_v2.NativeV2Error as exc:
             session_block = {"issue": issue, "kind": "BLOCK",
@@ -240,7 +265,7 @@ def run_native_v2_session(
             continue
 
         context = continuation.build_developer_execution_context(
-            control, claim=published["claim"], start_sha=start_sha,
+            control, claim=published["claim"], start_sha=effective_start_sha,
             agent_id=session_agent_id)
         print(json.dumps({
             "ok": True,
