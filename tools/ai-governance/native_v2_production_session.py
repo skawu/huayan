@@ -180,42 +180,6 @@ def _stop_result_v2(issue: int, block: dict, gh_json,
     return report
 
 
-def _publish_preclaim_mechanical_result(issue: int, block: dict, *,
-                                        gh_json, agent_id: str,
-                                        explicit: bool) -> dict[str, Any]:
-    """Publish a canonical Result for a pre-append mechanical stop (#2644).
-
-    #2639 added pre-append occupancy/fail-closed branches that can stop a
-    Developer session WITHOUT a canonical Result v2, leaving the Owner Pending
-    Intake unable to consume the stop fact.  A current-dispatch pre-append
-    mechanical STOP is never a delivered artifact: publish exactly-one
-    ``failed-mechanical`` Result bound to issue/work-goal/package/dispatch/round
-    with the concrete session ``agent_id`` and NO PR/head identity.
-
-    - ``B-CLAIM-UNREADABLE`` / ``B-CLAIM-CONFLICT`` (and the pre-append
-      ``B-CLAIM-ORCHESTRATION`` guard) are mechanical stops: publish in BOTH
-      explicit and generic mode (generic keeps scanning the next candidate).
-    - ``B-CLAIM-FOREIGN`` keeps its frozen occupancy semantics: generic mode
-      treats it as normal task-local contention (no Result); an EXPLICIT run
-      that terminates on it must still leave a canonical consumable fact.
-    - A plain SKIP / non-mechanical task-local block never emits a Result.
-    Publication failures are reported (never swallowed) by ``_stop_result_v2``.
-    """
-    code = str(block.get("code") or "")
-    if code in ("B-CLAIM-UNREADABLE", "B-CLAIM-CONFLICT",
-                "B-CLAIM-ORCHESTRATION"):
-        required = True
-    elif code == "B-CLAIM-FOREIGN":
-        required = explicit
-    else:
-        required = code in RESULT_REQUIRED_STOP_CODES
-    if not required:
-        return block
-    block["result_v2"] = _stop_result_v2(
-        issue, block, gh_json, claim_published=None, agent_id=agent_id)
-    return block
-
-
 # 40-hex commit SHA, mirrors check_claim_arbitration.SHA_RE
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
@@ -379,12 +343,12 @@ def run_native_v2_session(
                          "reason": ("Claim Authority facts unreadable before "
                                     "append; occupancy cannot be proven")}
                 local_blocks.append(block)
-                # #2644: a pre-append unreadable Claim Authority is a
-                # mechanical STOP — publish exactly-one failed-mechanical
-                # Result so Owner Pending Intake can consume it (no human).
-                _publish_preclaim_mechanical_result(
-                    issue, block, gh_json=transport,
-                    agent_id=session_agent_id, explicit=explicit)
+                # #2644: a pre-Claim mechanical STOP must leave a canonical
+                # Result v2 for Owner Pending Intake (no human relay).  No Claim
+                # was appended, so claim_published stays None (claimed=false).
+                block["result_v2"] = _stop_result_v2(
+                    issue, block, transport, claim_published={},
+                    agent_id=session_agent_id)
                 if explicit:
                     explicit_stop = block
                     break
@@ -401,12 +365,11 @@ def run_native_v2_session(
                          "reason": ("current-dispatch Claim conflict "
                                     "before append")}
                 local_blocks.append(block)
-                # #2644: a pre-append current-dispatch Claim conflict is a
-                # mechanical STOP — publish exactly-one failed-mechanical
-                # Result so Owner Pending Intake can consume it (no human).
-                _publish_preclaim_mechanical_result(
-                    issue, block, gh_json=transport,
-                    agent_id=session_agent_id, explicit=explicit)
+                # #2644: pre-Claim mechanical STOP -> exactly-one canonical
+                # Result v2 (claimed=false; no Claim appended).
+                block["result_v2"] = _stop_result_v2(
+                    issue, block, transport, claim_published={},
+                    agent_id=session_agent_id)
                 if explicit:
                     explicit_stop = block
                     break
@@ -418,13 +381,15 @@ def run_native_v2_session(
                          "reason": (f"active claim owned by "
                                     f"{winner.get('agent_id')!r}")}
                 local_blocks.append(block)
-                # #2644: B-CLAIM-FOREIGN keeps frozen occupancy semantics in
-                # generic mode (normal task-local contention, SKIP); only an
-                # EXPLICIT run terminating on it must leave a canonical fact.
-                _publish_preclaim_mechanical_result(
-                    issue, block, gh_json=transport,
-                    agent_id=session_agent_id, explicit=explicit)
+                # #2644 rule 5: explicit termination on foreign occupancy must
+                # leave a canonical consumable fact (frozen SKIP in generic mode
+                # keeps scanning the next candidate, so no Result is emitted
+                # there — this preserves "no duplicate Claim" and avoids
+                # session-global starvation).
                 if explicit:
+                    block["result_v2"] = _stop_result_v2(
+                        issue, block, transport, claim_published={},
+                        agent_id=session_agent_id)
                     explicit_stop = block
                     break
                 continue
@@ -447,12 +412,11 @@ def run_native_v2_session(
                                         f"fabricate start_sha from fresh remote "
                                         f"main (fail-closed)")}
                     local_blocks.append(block)
-                    # #2644: the pre-append same-instance start_sha guard is a
-                    # mechanical STOP — publish exactly-one failed-mechanical
-                    # Result (never a fabricated start_sha).
-                    _publish_preclaim_mechanical_result(
-                        issue, block, gh_json=transport,
-                        agent_id=session_agent_id, explicit=explicit)
+                    # #2644: a pre-Claim mechanical STOP (missing valid
+                    # start_sha) must leave a canonical Result v2 too.
+                    block["result_v2"] = _stop_result_v2(
+                        issue, block, transport, claim_published={},
+                        agent_id=session_agent_id)
                     if explicit:
                         explicit_stop = block
                         break
