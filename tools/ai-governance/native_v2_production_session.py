@@ -44,13 +44,17 @@ RESULT_REQUIRED_STOP_CODES = frozenset({
 
 def _publish_mechanical_result(issue: int, control, *, block: dict,
                                agent_id: str, start_sha: str,
-                               gh_json) -> dict[str, Any]:
+                               gh_json,
+                               claim_published: dict | None = None
+                               ) -> dict[str, Any]:
     """Publish exactly-one current-dispatch Result v2 for a mechanical stop.
 
     Idempotent (exact semantic duplicate is a no-op) and fail-closed on
     conflict.  Returns a small report; a failure to publish raises so the
     caller can surface it rather than silently losing the control-plane fact.
     """
+    claim = (claim_published or {}).get("claim") or {}
+    claim_comment = str((claim_published or {}).get("comment_id") or "")
     result = result_v2.build_result(
         issue=issue,
         work_goal_id=control.work_goal_id,
@@ -63,6 +67,9 @@ def _publish_mechanical_result(issue: int, control, *, block: dict,
             "machine_code": str(block.get("code") or ""),
             "machine_reason": str(block.get("reason") or ""),
             "start_sha": str(start_sha or ""),
+            "claimed": bool(claim),
+            "claim_id": str(claim.get("claim_id") or ""),
+            "claim_comment_id": claim_comment,
             "docs": False,
             "pr": False,
         },
@@ -82,28 +89,85 @@ def _publish_mechanical_result(issue: int, control, *, block: dict,
     return {"result_id": result["result_id"], "published": published}
 
 
+def _recover_written_claim(comments: list, *, agent_id: str,
+                           dispatch_id: str) -> dict | None:
+    """Recover a Claim that was written before a post-write arbitration loss.
+
+    ``publish_claim_v2`` writes the Claim comment first and raises
+    ContinuationError afterwards when arbitration is lost, so the claim id is
+    not available on the return path.  The live record is authoritative and
+    append-only, so the evidence for the mechanical-stop Result is recovered
+    from it: the newest claim comment matching BOTH the session agent_id and
+    the current dispatch wins.  Returns ``{"claim": {...}, "comment_id": ...}``
+    or None.
+    """
+    best = None
+    best_key = None
+    for comment in comments:
+        body = str(comment.get("body") or "")
+        if "huayan-claim:v2" not in body:
+            continue
+        try:
+            start = body.index("```json")
+            end = body.index("```", start + 7)
+            payload = json.loads(body[start + 7:end]).get(
+                "huayan_claim_v2", {})
+        except (ValueError, json.JSONDecodeError):
+            continue
+        if (str(payload.get("dispatch_id")) != str(dispatch_id)
+                or str(payload.get("agent_id")) != str(agent_id)):
+            continue
+        key = (str(payload.get("claimed_at") or ""), str(comment.get("id")))
+        if best_key is None or key > best_key:
+            best_key = key
+            best = {"claim": payload, "comment_id": str(comment.get("id"))}
+    return best
+
+
 def _stop_result_v2(issue: int, block: dict, gh_json,
-                    claim_published: dict | None = None) -> dict[str, Any]:
+                    claim_published: dict | None = None,
+                    agent_id: str | None = None) -> dict[str, Any]:
     """Publish the mechanical-stop Result v2, reporting failures honestly.
 
     Never swallows the underlying stop: if the Result cannot be published the
     failure is returned as ``{"published": False, "error": ...}`` so the caller
     still surfaces the original control-plane block.  Publication is idempotent
     and fail-closed on a conflicting immutable Result.
+
+    ``agent_id`` is the concrete claimant identity of the CURRENT session
+    (e.g. ``local-senior-dev``) and is intentionally distinct from
+    ``control.executor_profile`` (the capability profile, e.g. ``HR-DEV-01``);
+    review 5085780832 requires both to stay separable in the Result.  When the
+    claim result is not on the return path (post-write arbitration loss), the
+    written Claim is recovered from the live record so the evidence stays
+    truthful.
     """
-    claimed = bool(claim_published)
-    report: dict[str, Any] = {"claimed": claimed}
-    if claimed:
-        claim = (claim_published or {}).get("claim") or {}
-        report["claim_id"] = str(claim.get("claim_id") or "")
-        report["claim_comment_id"] = str(
-            (claim_published or {}).get("comment_id") or "")
+    effective_agent = agent_id or "local-senior-dev"
+    report: dict[str, Any] = {"claimed": False,
+                              "agent_id_source": "session-claimant"}
     try:
         control = _live_control(issue, gh_json)
         start_sha = native_v2.fetch_remote_main_sha(gh_json)
+        claim_evidence = claim_published
+        if claim_evidence is None:
+            # post-write arbitration loss: recover the written Claim from the
+            # live record (dispatch + agent match, newest wins)
+            claim_evidence = _recover_written_claim(
+                native_v2.fetch_comments(issue, gh_json),
+                agent_id=effective_agent,
+                dispatch_id=str(control.dispatch_id))
+        claimed = bool(claim_evidence)
+        report["claimed"] = claimed
+        if claimed:
+            claim = (claim_evidence or {}).get("claim") or {}
+            report["claim_id"] = str(claim.get("claim_id") or "")
+            report["claim_comment_id"] = str(
+                (claim_evidence or {}).get("comment_id") or "")
         published = _publish_mechanical_result(
-            issue, control, block=block, agent_id=control.executor_profile,
-            start_sha=start_sha, gh_json=gh_json)
+            issue, control, block=block,
+            agent_id=effective_agent,
+            start_sha=start_sha, gh_json=gh_json,
+            claim_published=claim_evidence)
         report.update({"published": True,
                        "result_id": published["result_id"],
                        "status": result_v2.STATUS_FAILED_MECHANICAL})
@@ -220,9 +284,18 @@ def run_native_v2_session(
             if explicit:
                 block["result_v2"] = _stop_result_v2(
                     issue, block, transport,
-                    claim_published=locals().get("published"))
+                    claim_published=locals().get("published"),
+                    agent_id=args.agent_id)
                 explicit_stop = block
                 break
+            # #2638 (review 5085780832 fix 2): generic mode must close the
+            # Owner loop too -- publish exactly-one canonical Result v2 for
+            # this current-dispatch stop before moving on, so the next Owner
+            # Pending Intake can find it without any human relay.
+            block["result_v2"] = _stop_result_v2(
+                issue, block, transport,
+                claim_published=locals().get("published"),
+                agent_id=args.agent_id)
             continue
 
         if post.kind != wc.EXECUTE:
@@ -230,9 +303,14 @@ def run_native_v2_session(
                     "code": post.code, "reason": post.reason}
             if post.kind == wc.BLOCK:
                 local_blocks.append(stop)
+                if not explicit:
+                    stop["result_v2"] = _stop_result_v2(
+                        issue, stop, transport, claim_published=published,
+                        agent_id=args.agent_id)
             if explicit:
                 stop["result_v2"] = _stop_result_v2(
-                    issue, stop, transport, claim_published=published)
+                    issue, stop, transport, claim_published=published,
+                    agent_id=args.agent_id)
                 explicit_stop = stop
                 break
             continue

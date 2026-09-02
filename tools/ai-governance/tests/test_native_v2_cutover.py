@@ -328,7 +328,7 @@ class MechanicalStopResultLoopTest(unittest.TestCase):
             published.append(result)
             return {"comment_id": 1, "result": result}
 
-        def fake_read_comments(issue):
+        def fake_read_comments(issue, gh_json=None):
             return [{"body": nvr.render_result(r)} for r in results_after]
 
         with mock.patch.object(nvps, "native_v2_queue_candidates",
@@ -377,6 +377,9 @@ class MechanicalStopResultLoopTest(unittest.TestCase):
         ev = result["evidence"]
         self.assertEqual("B-CLAIM-ORCHESTRATION", ev["machine_code"])
         self.assertEqual(self.START_SHA, ev["start_sha"])
+        self.assertFalse(
+            ev["claimed"],
+            "stub raised before any Claim write, so evidence stays honest")
         self.assertFalse(ev["docs"])
         self.assertFalse(ev["pr"])
         self.assertTrue(result["owner_action_required"])
@@ -522,6 +525,176 @@ class OwnerIntakeGateAndGenerationIsolationTest(unittest.TestCase):
                 {"result_id": old_result_id, "dispatch_id": old_dispatch,
                  "head_sha": old_head}, [disp]))
 
+
+class GenericModeMechanicalStopTest(unittest.TestCase):
+    """#2638 review 5085780832 fix 2: generic mode closes the Owner loop too.
+
+    Before this fix only explicit ``--issue`` sessions published the
+    mechanical-stop Result v2; a generic self-discovery run that hit a Claim
+    arbitration loss or a post-Claim BLOCK skipped the task silently and the
+    Owner Pending Intake could not discover the failure without a human
+    relay.
+    """
+
+    DISPATCH = "a" * 32
+    START_SHA = "b" * 40
+
+    def _control(self):
+        return control(issue=2638, executor_profile="HR-DEV-01",
+                       work_goal_id="WG-2638", package_id="PKG-2638",
+                       dispatch_id=self.DISPATCH, round=1)
+
+    def _run_generic(self, *, claim_error=None, post_decision=None,
+                     results_after=()):
+        """Run a generic (no --issue) session with faked resolvers."""
+        import native_v2 as nv2
+        import native_v2_production_session as nvps
+        import native_v2_result as nvr
+
+        c = self._control()
+        published_results = []
+        published_claims = []
+        # the live comment record: the post-write arbitration fixture appends
+        # the written Claim here BEFORE raising, mirroring the production
+        # behaviour (write first, arbitrate afterwards)
+        comments_db = [{"body": nvr.render_result(r)} for r in results_after]
+
+        def fake_publish_result(issue, result, repo=None, gh_json=None,
+                                **kw):
+            published_results.append(result)
+            return {"comment_id": 1, "result": result}
+
+        def fake_read_comments(issue, gh_json=None):
+            return list(comments_db)
+
+        def fake_publish_claim(issue, claim, repo=None, gh_json=None, **kw):
+            published_claims.append(claim)
+            if claim_error is not None:
+                # post-write arbitration loss: the Claim comment IS on the
+                # record before the error surfaces
+                payload = json.dumps(
+                    {"huayan_claim_v2": dict(claim)}, sort_keys=True)
+                comments_db.append({
+                    "id": 99,
+                    "body": ("<!-- huayan-claim:v2 -->\n```json\n"
+                             + payload + "\n```")})
+                raise claim_error
+            return {"claim": dict(claim), "comment_id": 99}
+
+        def fake_pre(issue, *, agent_id, executor_profile, gh_json):
+            return wc.ResolverDecision(wc.EXECUTE, mode="fresh",
+                                       code="X-FRESH", reason="r")
+
+        def fake_post(issue, *, agent_id, executor_profile, gh_json):
+            return post_decision or wc.ResolverDecision(
+                wc.EXECUTE, mode="fresh", code="X-FRESH", reason="r")
+
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=[{"issue": 2638, "control": c,
+                                             "control_code": wc.WC2_OK,
+                                             "diagnosis": ""}]), \
+                mock.patch.object(nv2, "resolve_pre_claim", fake_pre), \
+                mock.patch.object(nv2, "resolve_post_claim", fake_post), \
+                mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: self.START_SHA), \
+                mock.patch.object(nv2, "fetch_comments",
+                                  fake_read_comments), \
+                mock.patch.object(nvr, "publish_result",
+                                  fake_publish_result), \
+                mock.patch.object(nvps, "_live_control", lambda i, t: c), \
+                mock.patch("native_v2_continuation.publish_claim_v2",
+                           fake_publish_claim):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session([])   # GENERIC: no --issue
+        payload = json.loads(buffer.getvalue())
+        return rc, payload, published_results
+
+    def test_generic_claim_arbitration_loss_publishes_result(self):
+        import native_v2_continuation as cont
+        import native_v2_result as nvr
+
+        err = cont.ContinuationError(
+            "post-write arbitration lost (foreign/earlier current-dispatch "
+            "claim won)")
+        rc, payload, published = self._run_generic(claim_error=err)
+
+        self.assertEqual(0, rc, "generic mode continues, never aborts")
+        self.assertEqual(1, len(published),
+                         "exactly-one mechanical-stop Result in generic mode")
+        result = published[0]
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual(self.DISPATCH, result["dispatch_id"])
+        self.assertIsNone(result.get("active_pr"))
+        self.assertFalse(result.get("head_sha"))
+        ev = result["evidence"]
+        self.assertEqual("B-CLAIM-ORCHESTRATION", ev["machine_code"])
+        self.assertTrue(ev["claimed"])
+        self.assertTrue(ev["claim_id"])
+        self.assertEqual(ev["claim_comment_id"], "99")
+        self.assertFalse(ev["docs"])
+        self.assertFalse(ev["pr"])
+        # the agent identity is the concrete claimant, not the profile
+        self.assertEqual("local-senior-dev", result["agent_id"])
+        self.assertNotEqual("HR-DEV-01", result["agent_id"],
+                            "review 5085780832 fix 1: agent_id and "
+                            "executor_profile must stay separable")
+
+    def test_generic_post_claim_block_publishes_result(self):
+        import native_v2_result as nvr
+
+        post = wc.ResolverDecision(wc.BLOCK, code="B-DEPS-UNMET",
+                                   reason="deps not met")
+        rc, payload, published = self._run_generic(post_decision=post)
+
+        self.assertEqual(0, rc)
+        self.assertEqual(1, len(published))
+        result = published[0]
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual("B-DEPS-UNMET",
+                         result["evidence"]["machine_code"])
+        self.assertEqual(self.DISPATCH, result["dispatch_id"])
+        self.assertIsNone(result.get("active_pr"))
+        self.assertFalse(result.get("head_sha"))
+        self.assertFalse(result["evidence"]["docs"])
+        self.assertFalse(result["evidence"]["pr"])
+
+    def test_generic_happy_path_publishes_no_mechanical_result(self):
+        skip = wc.ResolverDecision(wc.SKIP, code="S-STATE:test",
+                                   reason="not ready in fixture")
+        rc, payload, published = self._run_generic(
+            post_decision=skip)
+        self.assertEqual(0, rc)
+        self.assertEqual(0, len(published),
+                         "a plain SKIP must not emit mechanical "
+                         "results")
+
+    def test_session_agent_id_stays_distinct_from_profile(self):
+        """Review fix 1 at the session level: two different axes."""
+        import native_v2 as nv2
+        import native_v2_production_session as nvps
+
+        c = self._control()
+        decision = wc.ResolverDecision(wc.EXECUTE, mode="fresh",
+                                       code="X-FRESH", reason="r")
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=[{"issue": 2638,
+                                             "control": c,
+                                             "control_code": wc.WC2_OK,
+                                             "diagnosis": ""}]), \
+                mock.patch.object(nv2, "resolve_pre_claim",
+                                  return_value=decision) as pre:
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(
+                    ["--profile", "HR-03", "--no-claim"])
+        self.assertEqual(0, rc)
+        self.assertEqual("HR-03",
+                         pre.call_args.kwargs["executor_profile"])
+        self.assertEqual("local-senior-dev",
+                         pre.call_args.kwargs["agent_id"],
+                         "agent identity and capability profile are "
+                         "different axes")
 
 if __name__ == "__main__":
     unittest.main()
