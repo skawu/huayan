@@ -26,10 +26,91 @@ from typing import Any, Callable
 
 import native_v2
 import native_v2_continuation as continuation
+import native_v2_result as result_v2
 from agent_governance import work_control_v2 as wc
 from bootstrap_remote_main import native_v2_queue_candidates
 
 REPO = "skawu/huayan"
+
+# Control-plane stops that must surface as a canonical Result v2 (#2638 B).
+# A mechanical stop is never a delivered artifact: active_pr/head_sha stay
+# empty, and the Result is bound to the current dispatch so Owner intake can
+# consume it without any human forwarding.
+RESULT_REQUIRED_STOP_CODES = frozenset({
+    "B-CLAIM-ORCHESTRATION", "B-TRANSPORT", "B-STATE", "B-DEPS-UNMET",
+    "B-GATE", "B-CONTROL-PLANE",
+})
+
+
+def _publish_mechanical_result(issue: int, control, *, block: dict,
+                               agent_id: str, start_sha: str,
+                               gh_json) -> dict[str, Any]:
+    """Publish exactly-one current-dispatch Result v2 for a mechanical stop.
+
+    Idempotent (exact semantic duplicate is a no-op) and fail-closed on
+    conflict.  Returns a small report; a failure to publish raises so the
+    caller can surface it rather than silently losing the control-plane fact.
+    """
+    result = result_v2.build_result(
+        issue=issue,
+        work_goal_id=control.work_goal_id,
+        package_id=control.package_id,
+        dispatch_id=control.dispatch_id,
+        status=result_v2.STATUS_FAILED_MECHANICAL,
+        round=control.round,
+        agent_id=agent_id,
+        evidence={
+            "machine_code": str(block.get("code") or ""),
+            "machine_reason": str(block.get("reason") or ""),
+            "start_sha": str(start_sha or ""),
+            "docs": False,
+            "pr": False,
+        },
+        # pre-PR terminal: NO PR/head identity may be carried
+        active_pr=None, head_sha=None,
+        owner_role="HR-03",
+        question_or_action=("control-plane mechanical stop; no docs/PR "
+                            "produced; resume via Owner FSM (no manual Claim, "
+                            "no v1 fallback)"),
+        recommended_next_action=(
+            "Owner consumes this Result via Pending Intake; recover the same "
+            "Work Goal with the existing Owner FSM (blocked -> resume/new "
+            "dispatch, same round)"),
+    )
+    published = result_v2.publish_result(
+        issue, result, repo=REPO, gh_json=gh_json)
+    return {"result_id": result["result_id"], "published": published}
+
+
+def _stop_result_v2(issue: int, block: dict, gh_json,
+                    claim_published: dict | None = None) -> dict[str, Any]:
+    """Publish the mechanical-stop Result v2, reporting failures honestly.
+
+    Never swallows the underlying stop: if the Result cannot be published the
+    failure is returned as ``{"published": False, "error": ...}`` so the caller
+    still surfaces the original control-plane block.  Publication is idempotent
+    and fail-closed on a conflicting immutable Result.
+    """
+    claimed = bool(claim_published)
+    report: dict[str, Any] = {"claimed": claimed}
+    if claimed:
+        claim = (claim_published or {}).get("claim") or {}
+        report["claim_id"] = str(claim.get("claim_id") or "")
+        report["claim_comment_id"] = str(
+            (claim_published or {}).get("comment_id") or "")
+    try:
+        control = _live_control(issue, gh_json)
+        start_sha = native_v2.fetch_remote_main_sha(gh_json)
+        published = _publish_mechanical_result(
+            issue, control, block=block, agent_id=control.executor_profile,
+            start_sha=start_sha, gh_json=gh_json)
+        report.update({"published": True,
+                       "result_id": published["result_id"],
+                       "status": result_v2.STATUS_FAILED_MECHANICAL})
+    except Exception as exc:  # noqa: BLE001 - reported, never swallowed
+        report.update({"published": False,
+                       "error": f"{type(exc).__name__}: {exc}"})
+    return report
 
 
 def _live_control(issue: int, gh_json) -> wc.WorkControlV2:
@@ -137,6 +218,9 @@ def run_native_v2_session(
                      "code": "B-CLAIM-ORCHESTRATION", "reason": str(exc)}
             local_blocks.append(block)
             if explicit:
+                block["result_v2"] = _stop_result_v2(
+                    issue, block, transport,
+                    claim_published=locals().get("published"))
                 explicit_stop = block
                 break
             continue
@@ -147,6 +231,8 @@ def run_native_v2_session(
             if post.kind == wc.BLOCK:
                 local_blocks.append(stop)
             if explicit:
+                stop["result_v2"] = _stop_result_v2(
+                    issue, stop, transport, claim_published=published)
                 explicit_stop = stop
                 break
             continue

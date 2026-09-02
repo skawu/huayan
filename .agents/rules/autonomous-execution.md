@@ -152,5 +152,18 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
 - **I4 单一事实源**：禁止为承载此类事实新建第二事实源、知识数据库、第二 Project 或知识治理层；只能沿用在用的 GitHub Issue/Decision/formal-doc/Project 体系。
 - **I5 与其他 Gate 的关系**：本约束不替代也不放宽 Atomic Task Gate、Owner Gate、Runtime Gate 与 Ready Admission Gate；它只约束"事实在被依赖之前必须已落库"。§H 的机械投影仅覆盖 Project 字段，不覆盖本节的语义 capture 判定。
 
+## J. Owner Pending Intake 强制入口（#2638）
+
+Owner generic trigger（`作为 HR-01~HR-05 负责人，执行当前工作` 或等价 Owner 入口）在产生任何 outbound 动作前，必须先消费 canonical Owner Pending Intake。
+
+- **J1 顺序固定**：`Pending Intake -> Review/Decision/Recovery/Disposition -> pending_intake_after=0 -> outbound work`。outbound work 包括：planning、新 Ready、dispatch、merge、新任务创建。顺序不得颠倒或省略。
+- **J2 单一入口**：Pending Intake 只经同源机器入口（现有 `tools/ai-governance/owner_v2.py --role <HR-0x>`）取得；不得用聊天印象、Issue 评论摘要或工具展示窗口替代机械读取。
+- **J3 禁止截断推断**：不得因 Issue 评论过长、工具输出被截断就推断"Agent 未执行/无回执"。若上一轮存在 Owner dispatch/action comment，必须以 `source dispatch/comment id + current dispatch/result` 锚定查找对应 Developer receipt 与 Result v2；读不到即按 fail-closed 处理，不得据此重复派发。
+- **J4 blocking 禁重发**：本角色仍有 blocking Pending Intake 时，禁止对同一 dispatch/action 重复派发；必须先完成该 intake 的 disposition（含 mechanical failure 的 recovery 决策）。
+- **J5 mechanical stop 必须形成 canonical Result**：Developer 侧因 Claim/continuation/control-plane 机械失败（如 `B-CLAIM-ORCHESTRATION`）停止时，必须在返回前发布 exactly-one current-dispatch Result v2（`failed-mechanical`，pre-PR 不带 PR/head 身份，含 machine code/reason、start_sha、是否写入 Claim 及 claim_id/comment_id、`docs=false/pr=false`）；不允许只输出自由文本"需要裁决"后停止。该 Result 必须能被 J2 的 Pending Intake 无人工转发发现。
+- **J6 Authority 来源不变**：action Authority 继续取自 Issue 静态 Primary/Acceptance/Execution ownership（含 §H 的机器投影），**不得**从 `agent_id` / `executor_profile` 推导 Owner 角色。
+- **J7 恢复不改 Claim 语义**：Claim 冲突恢复沿用既有 Owner FSM（`ready -> blocked` 后按合法 resume/new dispatch 回到 `ready`，同一语义 round）；**不改** `earliest active Claim wins` 仲裁语义，不新增第二 Claim DB/queue/scheduler；**禁止**把"编辑/删除 Claim 评论"作为长期恢复协议（Claim/Result/Disposition 记录均为 append-only 审计事实）。
+- **J8 旧 generation 不污染新 dispatch**：Owner disposition 与 Result 只消费其自身 dispatch；recovery 到新 dispatch 后，旧 Result/Disposition 不得被新 generation 消费。
+
 ## 搂K Native-v2 鐢熶骇 hard cutover锛圧B-06 鎺緸鏀舵暃锛?
 - 鏅€?generic Developer 鍏ュ彛浠呰繘鍏ュ敮涓€ Native-v2 鍏ㄥ眬闃熷垪锛歄PEN 浠诲姟 -> 鎭颁竴 Work Control v2 -> Native Queue -> 鍚屼竴 resolver锛坧re/post Claim锛?> Claim v2 -> execution context -> continuation/closure -> canonical Result v2锛泀ueue-empty 鏄湰娆¤繍琛岀殑姝ｅ父缁堢偣锛?*姘镐笉鏄?v1 fallback 淇″彿**銆?- 鍙墽琛?v1 Queue/Claim/machine-state 鏉冨▉璁℃暟 = 0锛沴egacy v1 鎺у埗闈粎瀛樹簬 \ootstrap_remote_main --legacy-audit\ 鏈夌晫瀹¤寮€鍏充箣鍚庯紝淇濈暀鍘嗗彶銆佷笉鏀瑰啓銆佷笉鍙墽琛屻€?- 杩佺Щ锛坴1->v2锛変负 Owner 渚у崟鍚戣緭鍏ワ紙ative_v2_migrate.py\锛夛細淇濈暀 Work Goal/package 韬唤銆乺ender->parse 绮剧‘ readback銆佽縼绉诲悗鎭颁竴 v2 鏉冨▉涓旀棤鍙墽琛?v1 鏍囪銆?- 闈欐€佹敹鏁涜瘉鏄庯細\	ools/ai-governance/check_native_v2_cutover.py\锛堝叆鍙?鏉冨▉/闆跺洖閫€/鎺ョ嚎/32 椤?traceability mapped=32, unmapped=0锛夈€?

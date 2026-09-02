@@ -296,5 +296,232 @@ class ProfileCliWiringTest(unittest.TestCase):
                          "profile")
 
 
+class MechanicalStopResultLoopTest(unittest.TestCase):
+    """#2638: control-plane mechanical stops must close the Owner loop.
+
+    Before this fix a Developer session that lost Claim arbitration printed a
+    free-text block and stopped; the Owner generic trigger could not see any
+    canonical Result v2 and re-dispatched the same action (#2545 incident).
+    These cases are hermetic: every transport is faked, no live GitHub/Claim
+    call is ever made.
+    """
+
+    DISPATCH = "a" * 32
+    START_SHA = "b" * 40
+
+    def _control(self):
+        return control(issue=2638, executor_profile="HR-DEV-01",
+                       work_goal_id="WG-2638", package_id="PKG-2638",
+                       dispatch_id=self.DISPATCH, round=1)
+
+    def _run_stop(self, *, session_cls, resolver_side_effect=None,
+                  results_after=()):
+        """Drive one explicit session that stops on a mechanical block."""
+        import native_v2 as nv2
+        import native_v2_production_session as nvps
+        import native_v2_result as nvr
+
+        c = self._control()
+        published = []
+
+        def fake_publish(issue, result, repo=None, gh_json=None, **kw):
+            published.append(result)
+            return {"comment_id": 1, "result": result}
+
+        def fake_read_comments(issue):
+            return [{"body": nvr.render_result(r)} for r in results_after]
+
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=[{"issue": 2638, "control": c,
+                                             "control_code": wc.WC2_OK,
+                                             "diagnosis": ""}]),                 mock.patch.object(nv2, "resolve_pre_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="fresh",
+                                      code="X-FRESH", reason="r")),                 mock.patch.object(nvr, "publish_result", fake_publish),                 mock.patch.object(nvr, "fetch_comments", fake_read_comments),                 mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: self.START_SHA),                 mock.patch.object(nvps, "_live_control", lambda i, t: c):
+            if resolver_side_effect is not None:
+                import native_v2_continuation as cont
+
+                def boom(*args, **kwargs):
+                    raise cont.ContinuationError(
+                        "post-write arbitration lost (foreign/earlier "
+                        "current-dispatch claim won)")
+
+                with mock.patch.object(cont, "publish_claim_v2", boom):
+                    buffer = io.StringIO()
+                    with redirect_stdout(buffer):
+                        rc = nvps.run_native_v2_session(["--issue", "2638"])
+            else:
+                buffer = io.StringIO()
+                with redirect_stdout(buffer):
+                    rc = nvps.run_native_v2_session(["--issue", "2638"])
+        return rc, json.loads(buffer.getvalue()), published
+
+    def test_claim_arbitration_loss_publishes_failed_mechanical_result(self):
+        """Acceptance 1: mechanical stop => exactly-one Result v2, no PR/docs."""
+        import native_v2_result as nvr
+
+        rc, payload, published = self._run_stop(
+            session_cls=None, resolver_side_effect=True)
+
+        self.assertEqual(1, rc)
+        stopped = payload["stopped"]
+        self.assertEqual("B-CLAIM-ORCHESTRATION", stopped["code"])
+        self.assertEqual(1, len(published), "exactly-one Result must be written")
+        result = published[0]
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertEqual(self.DISPATCH, result["dispatch_id"])
+        # pre-PR terminal: no PR/head identity
+        self.assertIsNone(result.get("active_pr"))
+        self.assertFalse(result.get("head_sha"))
+        ev = result["evidence"]
+        self.assertEqual("B-CLAIM-ORCHESTRATION", ev["machine_code"])
+        self.assertEqual(self.START_SHA, ev["start_sha"])
+        self.assertFalse(ev["docs"])
+        self.assertFalse(ev["pr"])
+        self.assertTrue(result["owner_action_required"])
+
+    def test_owner_pending_intake_discovers_the_mechanical_result(self):
+        """Acceptance 2: Owner intake sees it with no human forwarding."""
+        import native_v2_result as nvr
+        import owner_v2
+
+        rc, payload, published = self._run_stop(
+            session_cls=None, resolver_side_effect=True)
+        result = published[0]
+        rendered = nvr.render_result(result)
+
+        comments = [{"body": rendered}]
+        readable, results = owner_v2._extract_results(comments)
+        self.assertTrue(readable, "Result facts must be machine-readable")
+        self.assertEqual(1, len(results))
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL,
+                         results[0].get("status"))
+        self.assertEqual(self.DISPATCH, results[0].get("dispatch_id"))
+
+    def test_owner_intake_finds_result_among_dense_comment_history(self):
+        """Acceptance 5: anchoring by current dispatch, not by truncation."""
+        import native_v2_result as nvr
+        import owner_v2
+
+        other = "f" * 32
+        noise = [{"body": "unrelated discussion %d" % i} for i in range(200)]
+        older = nvr.render_result(nvr.build_result(
+            issue=2638, work_goal_id="WG-2638", package_id="PKG-2638",
+            dispatch_id=other, status=nvr.STATUS_FAILED_MECHANICAL,
+            round=1, agent_id="local-senior-dev",
+            evidence={"machine_code": "B-OLD", "docs": False, "pr": False}))
+        current = nvr.render_result(nvr.build_result(
+            issue=2638, work_goal_id="WG-2638", package_id="PKG-2638",
+            dispatch_id=self.DISPATCH, status=nvr.STATUS_FAILED_MECHANICAL,
+            round=1, agent_id="local-senior-dev",
+            evidence={"machine_code": "B-CLAIM-ORCHESTRATION",
+                      "docs": False, "pr": False}))
+        comments = noise + [{"body": older}, {"body": current}]
+
+        readable, results = owner_v2._extract_results(comments)
+        self.assertTrue(readable)
+        mine = [r for r in results if r.get("dispatch_id") == self.DISPATCH]
+        self.assertEqual(1, len(mine),
+                         "current-dispatch Result found despite dense history")
+        self.assertEqual("B-CLAIM-ORCHESTRATION", mine[0]["evidence"][
+            "machine_code"])
+
+    def test_result_publication_failure_is_reported_not_swallowed(self):
+        """A failed Result write must surface, never vanish silently."""
+        import native_v2_production_session as nvps
+        import native_v2_result as nvr
+
+        c = self._control()
+        import native_v2 as nv2
+        import native_v2_continuation as cont
+
+        def boom_publish(*args, **kwargs):
+            raise nvr.ResultV2Error("Result write did not return comment id")
+
+        def boom_claim(*args, **kwargs):
+            raise cont.ContinuationError(
+                "post-write arbitration lost (foreign/earlier won)")
+
+        with mock.patch.object(nvps, "native_v2_queue_candidates",
+                               return_value=[{"issue": 2638, "control": c,
+                                             "control_code": wc.WC2_OK,
+                                             "diagnosis": ""}]),                 mock.patch.object(nv2, "resolve_pre_claim",
+                                  return_value=wc.ResolverDecision(
+                                      wc.EXECUTE, mode="fresh",
+                                      code="X-FRESH", reason="r")),                 mock.patch.object(cont, "publish_claim_v2", boom_claim),                 mock.patch.object(nvr, "publish_result", boom_publish),                 mock.patch.object(nv2, "fetch_remote_main_sha",
+                                  lambda t: self.START_SHA),                 mock.patch.object(nvps, "_live_control", lambda i, t: c):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = nvps.run_native_v2_session(["--issue", "2638"])
+        payload = json.loads(buffer.getvalue())
+        stopped = payload["stopped"]
+        self.assertEqual("B-CLAIM-ORCHESTRATION", stopped["code"])
+        self.assertFalse(stopped["result_v2"]["published"])
+        self.assertIn("error", stopped["result_v2"])
+
+
+class OwnerIntakeGateAndGenerationIsolationTest(unittest.TestCase):
+    """#2638 acceptance 3 and 4: the intake gate text and dispatch isolation."""
+
+    def _repo_file(self, *parts):
+        return Path(ROOT.parent.parent, *parts)
+
+    def test_owner_pending_intake_gate_is_frozen_in_root_contract(self):
+        """Acceptance 3: the forced intake order is part of the frozen rules."""
+        agents = self._repo_file("AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("Owner Pending Intake 强制入口（#2638）", agents)
+        self.assertIn("pending_intake_after=0", agents)
+        self.assertIn("禁止对同一 dispatch/action 重复派发", agents)
+
+        rules = self._repo_file(".agents", "rules",
+                                "autonomous-execution.md").read_text(
+            encoding="utf-8")
+        self.assertIn("## J. Owner Pending Intake 强制入口（#2638）", rules)
+        for clause in ("J1 顺序固定", "J2 单一入口", "J3 禁止截断推断",
+                       "J4 blocking 禁重发", "J5 mechanical stop",
+                       "J6 Authority 来源不变", "J7 恢复不改 Claim 语义",
+                       "J8 旧 generation 不污染新 dispatch"):
+            self.assertIn(clause, rules, clause)
+        # the frozen Claim arbitration semantics must stay untouched
+        self.assertIn("earliest active Claim wins", rules)
+
+    def test_recovery_to_new_dispatch_does_not_consume_old_generation(self):
+        """Acceptance 4: dispositions/results stay bound to their dispatch."""
+        import owner_disposition
+        import native_v2_result as nvr
+
+        old_dispatch = "1" * 32
+        new_dispatch = "2" * 32
+        old_result_id = "r-old"
+        old_head = "c" * 40
+
+        result_old = nvr.build_result(
+            issue=2638, work_goal_id="WG", package_id="PKG",
+            dispatch_id=old_dispatch, status=nvr.STATUS_FAILED_MECHANICAL,
+            round=1, agent_id="local-senior-dev",
+            evidence={"machine_code": "B-CLAIM-ORCHESTRATION",
+                      "docs": False, "pr": False})
+
+        # a disposition recorded against the OLD generation
+        disp = owner_disposition.build_disposition(
+            issue=2638, result_id=old_result_id, dispatch_id=old_dispatch,
+            head_sha=old_head, owner_role="HR-03", action="review",
+            next_stage="review", note="n")
+
+        # the NEW generation must not be consumed by the old disposition
+        consumed = owner_disposition.consume_generation(
+            {"result_id": result_old["result_id"],
+             "dispatch_id": new_dispatch,
+             "head_sha": old_head}, [disp])
+        self.assertIsNone(consumed,
+                          "old disposition must not consume a new dispatch")
+        # and the old generation is still consumed by its own disposition
+        self.assertIsNotNone(
+            owner_disposition.consume_generation(
+                {"result_id": old_result_id, "dispatch_id": old_dispatch,
+                 "head_sha": old_head}, [disp]))
+
+
 if __name__ == "__main__":
     unittest.main()
