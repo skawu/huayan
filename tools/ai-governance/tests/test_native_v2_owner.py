@@ -676,5 +676,353 @@ class RepairFactsProofTest(unittest.TestCase):
         self.assertGreaterEqual(calls["read_issue"], 3)
 
 
+def _failed_mechanical_comment(*, dispatch="4" * 32, status=None,
+                               claimed=None, active_pr=None, head_sha=None,
+                               docs=None, pr=None, raw=False):
+    """Hermetic Result-v2 comment (canonical build for the happy shape).
+
+    ``raw=True`` hand-renders the payload instead of going through
+    ``build_result`` so guard branches that valid production records cannot
+    reach through the builder (claimed=true / delivery identity) stay
+    testable against the exact parser path.
+    """
+    import native_v2_result as nvr
+    import self_discovery_core as sdc
+    evidence = {
+        "claimed": False if claimed is None else claimed,
+        "claim_id": "", "claim_comment_id": "",
+        "docs": False if docs is None else docs,
+        "pr": False if pr is None else pr,
+        "machine_code": "B-BRANCH-MISSING",
+        "machine_reason": "resume requires the delivery branch to exist",
+        "start_sha": "b" * 40,
+    }
+    if raw:
+        payload = {
+            "schema_version": 2, "result_id": "r-1", "issue": 2545,
+            "work_goal_id": "WG-2545", "package_id": "PKG-2545",
+            "dispatch_id": dispatch,
+            "status": status or nvr.STATUS_FAILED_MECHANICAL,
+            "round": 1, "agent_id": "agent-A", "published_at": "t",
+            "evidence": evidence, "active_pr": active_pr,
+            "head_sha": head_sha,
+        }
+        body = (f"{sdc.RESULT_V2_MARKER}\n```json\n"
+                + json.dumps({sdc.RESULT_V2_PAYLOAD_KEY: payload}) + "\n```")
+        return {"body": body}
+    result = nvr.build_result(
+        issue=2545, work_goal_id="WG-2545", package_id="PKG-2545",
+        dispatch_id=dispatch, status=status or nvr.STATUS_FAILED_MECHANICAL,
+        round=1, agent_id="agent-A", evidence=evidence,
+        active_pr=active_pr, head_sha=head_sha)
+    return {"body": nvr.render_result(result)}
+
+
+class FreshRecoveryTransitionTest(unittest.TestCase):
+    """#2649: pre-delivery failed-mechanical -> same-round fresh restart."""
+
+    def _blocked_body(self, *, dispatch="4" * 32, mode=None, state="blocked"):
+        control = wc.WorkControlV2(
+            revision=1, work_goal_id="WG-2545", issue=2545,
+            package_id="PKG-2545", state=state, dispatch_id=dispatch,
+            round=1, max_rounds=1, mode=mode or wc.MODE_RESUME,
+            priority="P1", queue_order=71, executor_profile="HR-DEV-01",
+            route="docs.formal", dependencies={"issues": [], "prs": []},
+            base_policy="remote-main-at-claim", owner_gate="approved",
+            planned_exit="waiting-review", correction=None)
+        return "body head\n" + wc.render_work_control(control)
+
+    def _expected(self, body):
+        return owner.expected_authority(2545, body)
+
+    def _prepare(self, body):
+        return owner.prepare_fresh_recovery(body, self._expected(body))
+
+    def _assert_restarted(self, prepared, old_dispatch):
+        c = prepared.new_control
+        self.assertEqual(wc.STATE_READY, c.state)
+        self.assertEqual(2, c.revision)
+        self.assertEqual(1, c.round, "same semantic round")
+        self.assertEqual(wc.MODE_FRESH, c.mode)
+        self.assertNotEqual(old_dispatch, c.dispatch_id)
+        self.assertEqual(32, len(c.dispatch_id))
+        self.assertIsNone(c.correction)
+        self.assertEqual("WG-2545", c.work_goal_id)
+        self.assertEqual("PKG-2545", c.package_id)
+        self.assertEqual(2545, c.issue)
+        self.assertEqual("HR-DEV-01", c.executor_profile)
+        self.assertEqual("docs.formal", c.route)
+        self.assertEqual({"issues": [], "prs": []}, c.dependencies)
+        self.assertEqual("remote-main-at-claim", c.base_policy)
+        self.assertEqual("approved", c.owner_gate)
+        self.assertEqual("waiting-review", c.planned_exit)
+        self.assertEqual(1, c.max_rounds)
+        parsed, code, diag = wc.parse_work_control(prepared.new_body)
+        self.assertEqual(wc.WC2_OK, code, diag)
+        self.assertEqual(prepared.new_control.as_dict(), parsed.as_dict())
+
+    def test_blocked_ready_restarts_same_round_fresh(self):
+        import native_v2_result as nvr
+
+        old_dispatch = "4" * 32
+        prepared = self._prepare(self._blocked_body(dispatch=old_dispatch))
+        self._assert_restarted(prepared, old_dispatch)
+        old_result = _failed_mechanical_comment(dispatch=old_dispatch)
+        readable, results = nvr.parse_results([old_result])
+        self.assertTrue(readable)
+        bound, conflict = nvr.current_dispatch_result(
+            results, prepared.new_control.dispatch_id)
+        self.assertIsNone(bound, "old Result never binds the new dispatch")
+        self.assertIsNone(conflict)
+
+    def test_fresh_source_state_also_recovers(self):
+        prepared = self._prepare(
+            self._blocked_body(dispatch="4" * 32, mode=wc.MODE_FRESH))
+        self._assert_restarted(prepared, "4" * 32)
+
+    def test_rejects_non_decision_state(self):
+        with self.assertRaisesRegex(owner.OwnerTransitionError,
+                                    "blocked\\|needs-decision"):
+            self._prepare(self._blocked_body(state=wc.STATE_READY))
+
+    def test_recovered_generation_resolves_x_fresh(self):
+        old = wc.parse_work_control(self._blocked_body())[0]
+        prepared = self._prepare(self._blocked_body())
+        admission = wc.StructuralAdmissionResult(True, wc.WC2_OK, "")
+        new_inp = wc.ResolverInput(
+            control=prepared.new_control, control_code=wc.WC2_OK,
+            control_diagnosis="", admission=admission,
+            executor_profile="HR-DEV-01",
+            dependencies_met=True, canonical_branch_exists=False)
+        decision = wc.resolve(new_inp)
+        self.assertEqual("EXECUTE", decision.kind)
+        self.assertEqual("X-FRESH", decision.code)
+        # the pre-delivery resume generation could never resolve (frozen
+        # invariant) — exactly the gap this transition exists to close.
+        stale_inp = wc.ResolverInput(
+            control=wc.WorkControlV2(**{**old.as_dict(), "state": "ready"}),
+            control_code=wc.WC2_OK, control_diagnosis="", admission=admission,
+            executor_profile="HR-DEV-01", dependencies_met=True,
+            canonical_branch_exists=False)
+        stale = wc.resolve(stale_inp)
+        self.assertEqual("BLOCK", stale.kind)
+        self.assertEqual("B-BRANCH-MISSING", stale.code)
+
+
+class FreshRecoveryFactsProofTest(unittest.TestCase):
+    """Adapter-level fail-closed proof for ``fresh-recovery`` (#2649)."""
+
+    def _env(self, *, comments=None, open_prs=(True, []), branch=(True, False),
+             target_state="open", target_error=False, patch_no_effect=False):
+        cli = ["--issue", "2545", "--action", "fresh-recovery"]
+        ns = adapter.build_parser().parse_args(cli)
+        calls = {"patch": 0, "read_issue": 0}
+        store = {"body": issue_body() + "\n"
+                 + FreshRecoveryTransitionTest()._blocked_body()}
+
+        def fake_comments(i):
+            return comments if comments is not None else []
+
+        def fake_read_issue(i, g):
+            calls["read_issue"] += 1
+            if target_error and i == 2545:
+                raise nv_mod.NativeV2Error(f"gh failed: read issue #{i}")
+            state = target_state if i == 2545 else "closed"
+            return {"number": i, "state": state, "body": store["body"]}
+
+        def fake_patch(i, b, g):
+            calls["patch"] += 1
+            if not patch_no_effect:
+                store["body"] = b
+            return {"number": i, "body": b}
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(adapter, "read_issue",
+                                              fake_read_issue))
+        stack.enter_context(mock.patch.object(adapter, "read_issue_comments",
+                                              fake_comments))
+        stack.enter_context(mock.patch.object(adapter, "_gh_json",
+                                              lambda c, x: {}))
+        stack.enter_context(mock.patch.object(nv_mod, "fetch_open_prs",
+                                              lambda i, g: open_prs))
+        stack.enter_context(mock.patch.object(nv_mod, "branch_status",
+                                              lambda c, g: branch))
+        stack.enter_context(mock.patch.object(adapter, "patch_issue_body",
+                                              fake_patch))
+        return stack, ns, calls
+
+    def _prepare(self, **kw):
+        stack, ns, calls = self._env(**kw)
+        with stack:
+            prepared = adapter.prepare_action(
+                ns, issue_body() + "\n"
+                + FreshRecoveryTransitionTest()._blocked_body(),
+                {"issue": 2545, "parent_issue": 2557})
+        return prepared, calls
+
+    def _prepare_blocked(self, **kw):
+        stack, ns, calls = self._env(**kw)
+        with stack:
+            with self.assertRaises(adapter.OwnerAdapterError) as caught:
+                adapter.prepare_action(
+                    ns, issue_body() + "\n"
+                    + FreshRecoveryTransitionTest()._blocked_body(),
+                    {"issue": 2545, "parent_issue": 2557})
+        return str(caught.exception), calls
+
+    # ---- happy paths ----------------------------------------------------- #
+    def test_happy_path_prepares_without_mutation(self):
+        comments = [_failed_mechanical_comment()]
+        prepared, calls = self._prepare(comments=comments)
+        self.assertEqual(2, prepared.new_control.revision)
+        self.assertEqual(wc.MODE_FRESH, prepared.new_control.mode)
+        self.assertEqual(1, prepared.new_control.round)
+        self.assertNotEqual("4" * 32, prepared.new_control.dispatch_id)
+        self.assertEqual(0, calls["patch"],
+                         "prepare_action alone must never PATCH")
+
+    def test_run_happy_path_uses_fresh_readback(self):
+        comments = [_failed_mechanical_comment()]
+        stack, ns, calls = self._env(comments=comments)
+        with stack:
+            report = adapter.run(ns)
+        self.assertTrue(report["ok"])
+        self.assertEqual(2, report["revision"])
+        self.assertNotEqual("4" * 32, report["dispatch_id"])
+        self.assertEqual(1, calls["patch"])
+        self.assertGreaterEqual(
+            calls["read_issue"], 3,
+            "initial read + CAS re-proof + post-PATCH fresh GET required")
+
+    def test_run_patch_response_cannot_substitute_fresh_readback(self):
+        comments = [_failed_mechanical_comment()]
+        stack, ns, calls = self._env(comments=comments, patch_no_effect=True)
+        with stack:
+            with self.assertRaisesRegex(adapter.OwnerAdapterError,
+                                        "verification FAILED"):
+                adapter.run(ns)
+        self.assertEqual(1, calls["patch"])
+
+    # ---- hard BLOCKs (each with 0 mutation) ------------------------------- #
+    def test_existing_branch_blocks(self):
+        comments = [_failed_mechanical_comment()]
+        message, calls = self._prepare_blocked(comments=comments,
+                                               branch=(True, True))
+        self.assertIn("already exists", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_unreadable_branch_facts_fail_closed(self):
+        comments = [_failed_mechanical_comment()]
+        message, calls = self._prepare_blocked(comments=comments,
+                                               branch=(False, False))
+        self.assertIn("branch facts unreadable", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_claimed_true_blocks(self):
+        comments = [_failed_mechanical_comment(claimed=True, raw=True)]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("claimed=false", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_delivery_identity_blocks(self):
+        comments = [_failed_mechanical_comment(active_pr=2645,
+                                               head_sha="a" * 40, raw=True)]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("delivery identity", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_docs_true_blocks(self):
+        comments = [_failed_mechanical_comment(docs=True)]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("docs/pr", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_no_current_result_blocks(self):
+        message, calls = self._prepare_blocked(comments=[])
+        self.assertIn("no current-dispatch Result", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_other_dispatch_result_blocks(self):
+        comments = [_failed_mechanical_comment(dispatch="5" * 32)]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("no current-dispatch Result", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_wrong_status_blocks(self):
+        comments = [_failed_mechanical_comment(status="waiting-review",
+                                               active_pr=2645,
+                                               head_sha="a" * 40)]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("failed-mechanical", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_current_dispatch_claim_blocks(self):
+        import check_claim_arbitration as cca
+
+        claim_payload = {
+            "schema_version": 2, "claim_id": "c1", "issue": 2545,
+            "package_id": "PKG-2545", "dispatch_id": "4" * 32,
+            "agent_id": "agent-A",
+            "claimed_at": "2026-09-01T00:00:00+00:00",
+            "lease_until": "2026-09-02T00:00:00+00:00", "round": 1,
+            "start_sha": "b" * 40,
+        }
+        body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
+                + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: claim_payload})
+                + "\n```")
+        comments = [_failed_mechanical_comment(), {"body": body}]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("Claim", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_unreadable_result_facts_fail_closed(self):
+        import self_discovery_core as sdc
+
+        comments = [_failed_mechanical_comment(),
+                    {"body": sdc.RESULT_V2_MARKER + " broken"}]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("Result facts unreadable", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_unreadable_claim_facts_fail_closed(self):
+        import check_claim_arbitration as cca
+
+        comments = [_failed_mechanical_comment(),
+                    {"body": cca.CLAIM_V2_MARKER + " broken"}]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("Claim facts unreadable", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_open_delivery_pr_blocks(self):
+        comments = [_failed_mechanical_comment()]
+        message, calls = self._prepare_blocked(
+            comments=comments, open_prs=(True, [{"number": 2645}]))
+        self.assertIn("open delivery PR", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_unreadable_open_pr_facts_fail_closed(self):
+        comments = [_failed_mechanical_comment()]
+        message, calls = self._prepare_blocked(comments=comments,
+                                               open_prs=(False, []))
+        self.assertIn("open PR facts unreadable", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_closed_target_issue_blocks(self):
+        comments = [_failed_mechanical_comment()]
+        message, calls = self._prepare_blocked(comments=comments,
+                                               target_state="closed")
+        self.assertIn("not open", message)
+        self.assertEqual(0, calls["patch"], "closed target => no mutation")
+        self.assertEqual(1, calls["read_issue"],
+                         "target liveness must be a fresh GitHub read")
+
+    def test_unreadable_target_issue_fails_closed(self):
+        comments = [_failed_mechanical_comment()]
+        message, calls = self._prepare_blocked(comments=comments,
+                                               target_error=True)
+        self.assertIn("unreadable", message)
+        self.assertEqual(0, calls["patch"])
+
+
 if __name__ == "__main__":
     unittest.main()
