@@ -345,7 +345,7 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
 
     def _run(self, argv, *, env_agent=None, claim_comments=(),
              candidates=None, pre_decision=None, post_decision=None,
-             raw_comments=()):
+             raw_comments=(), pre_by_issue=None):
         import check_claim_arbitration as cc
         import native_v2 as nv2
         import native_v2_continuation as cont
@@ -363,6 +363,12 @@ class ClaimInstanceIdentityTest(unittest.TestCase):
         def fake_pre(issue, *, agent_id, executor_profile, gh_json):
             pre_calls.append({"agent_id": agent_id,
                               "executor_profile": executor_profile})
+            # #2644: allow a pure pre-resolver BLOCK/SKIP/WAIT on ONE issue
+            # (e.g. the first candidate) while every OTHER candidate resolves
+            # to EXECUTE — proves the top-level ``pre.kind != EXECUTE`` exit
+            # continues to the next eligible candidate in generic mode.
+            if pre_by_issue and issue in pre_by_issue:
+                return pre_by_issue[issue]
             return pre
 
         def fake_post(issue, *, agent_id, executor_profile, gh_json):
@@ -1267,6 +1273,162 @@ class PreClaimMechanicalResultVisibilityTest(ClaimInstanceIdentityTest):
                          "generic FOREIGN emits no Result (frozen SKIP)")
         self.assertEqual(1, len(caps["appended"]),
                          "next candidate still claimed normally")
+
+
+class PurePreResolverBlockResultTest(ClaimInstanceIdentityTest):
+    """#2644 exact-head correction: a PURE pre-resolver ``resolve_pre_claim``
+    BLOCK (returned BEFORE the append-side guard) must also leave exactly-one
+    canonical Result v2, so the top-level ``pre.kind != EXECUTE`` exit is closed.
+
+    These tests mock ``resolve_pre_claim`` itself to return BLOCK/WAIT/SKIP
+    (via ``pre_by_issue`` / ``pre_decision``) and prove the mechanical Result is
+    published before the append-side re-check is ever reached.  Frozen
+    classification: B-CLAIM-FOREIGN in generic mode stays task-local (no
+    Result, keep scanning); every other BLOCK publishes in both modes; plain
+    SKIP/WAIT never publish a mechanical Result.
+    """
+
+    def _block(self, code, issue=2545, reason="r"):
+        return wc.ResolverDecision(wc.BLOCK, code=code, reason=reason)
+
+    def _other_issue(self):
+        return {"issue": 2444, "control": control(
+            issue=2444, work_goal_id="WG-2444", package_id="PKG-2444",
+            dispatch_id="d" * 32, round=1),
+            "control_code": wc.WC2_OK, "diagnosis": ""}
+
+    def _run_vis(self, argv, *, claim_comments=(), candidates=None,
+                 pre_decision=None, pre_by_issue=None):
+        rc, payload, caps = self._run(
+            argv, claim_comments=claim_comments, candidates=candidates,
+            pre_decision=pre_decision, pre_by_issue=pre_by_issue)
+        return rc, payload, caps.get("published", []), caps
+
+    # ---- explicit pure pre-resolver BLOCK -> Result + STOP --------------- #
+    def test_explicit_pure_unreadable_block_result_then_stop(self):
+        import native_v2_result as nvr
+        rc, payload, published, caps = self._run_vis(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            pre_decision=self._block("B-CLAIM-UNREADABLE"))
+        self.assertEqual(1, rc)
+        self.assertEqual("B-CLAIM-UNREADABLE", payload["stopped"]["code"])
+        self.assertEqual(1, len(published), "exactly-one Result required")
+        result = published[0]
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, result["status"])
+        self.assertFalse(result["evidence"]["claimed"])
+        self.assertIsNone(result.get("active_pr"))
+        self.assertFalse(result.get("head_sha"))
+        self.assertFalse(result["evidence"]["docs"])
+        self.assertFalse(result["evidence"]["pr"])
+        self.assertEqual([], caps["appended"],
+                         "explicit pre-resolver BLOCK appends no Claim")
+
+    def test_explicit_pure_conflict_block_result_then_stop(self):
+        import native_v2_result as nvr
+        rc, payload, published, caps = self._run_vis(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            pre_decision=self._block("B-CLAIM-CONFLICT"))
+        self.assertEqual(1, rc)
+        self.assertEqual("B-CLAIM-CONFLICT", payload["stopped"]["code"])
+        self.assertEqual(1, len(published))
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, published[0]["status"])
+        self.assertFalse(published[0]["evidence"]["claimed"])
+        self.assertEqual([], caps["appended"])
+
+    def test_explicit_pure_foreign_block_result_then_stop(self):
+        import native_v2_result as nvr
+        rc, payload, published, caps = self._run_vis(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            pre_decision=self._block("B-CLAIM-FOREIGN"))
+        self.assertEqual(1, rc)
+        self.assertEqual("B-CLAIM-FOREIGN", payload["stopped"]["code"])
+        self.assertEqual(1, len(published),
+                         "explicit foreign pre-resolver termination must leave "
+                         "a canonical consumable Result")
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, published[0]["status"])
+        self.assertFalse(published[0]["evidence"]["claimed"])
+        self.assertEqual([], caps["appended"])
+
+    def test_explicit_pure_other_mechanical_block_result_then_stop(self):
+        # a non-claim control-plane BLOCK (e.g. PR facts) must also close.
+        import native_v2_result as nvr
+        rc, payload, published, _ = self._run_vis(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            pre_decision=self._block("B-PR-WRONG-BASE"))
+        self.assertEqual(1, rc)
+        self.assertEqual("B-PR-WRONG-BASE", payload["stopped"]["code"])
+        self.assertEqual(1, len(published))
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, published[0]["status"])
+
+    # ---- generic pure pre-resolver BLOCK -> Result + continue ------------ #
+    def test_generic_pure_unreadable_result_then_continue(self):
+        import native_v2_result as nvr
+        cands = [{"issue": 2545, "control": self._control(),
+                  "control_code": wc.WC2_OK, "diagnosis": ""},
+                 self._other_issue()]
+        rc, payload, published, caps = self._run_vis(
+            ["--agent-id", "agent-x"], candidates=cands,
+            pre_by_issue={2545: self._block("B-CLAIM-UNREADABLE")})
+        self.assertEqual(0, rc)
+        self.assertEqual(2444, payload["selected_issue"],
+                         "generic keeps scanning the next candidate")
+        blocked = [b for b in payload["task_local_blocks"]
+                   if b.get("code") == "B-CLAIM-UNREADABLE"]
+        self.assertEqual(1, len(blocked))
+        self.assertEqual(1, len(published),
+                         "blocked Issue gets exactly-one Result")
+        self.assertEqual(nvr.STATUS_FAILED_MECHANICAL, published[0]["status"])
+        self.assertEqual(1, len(caps["appended"]),
+                         "next eligible candidate is claimed normally")
+
+    def test_generic_pure_conflict_result_then_continue(self):
+        cands = [{"issue": 2545, "control": self._control(),
+                  "control_code": wc.WC2_OK, "diagnosis": ""},
+                 self._other_issue()]
+        rc, payload, published, caps = self._run_vis(
+            ["--agent-id", "agent-x"], candidates=cands,
+            pre_by_issue={2545: self._block("B-CLAIM-CONFLICT")})
+        self.assertEqual(0, rc)
+        self.assertEqual(2444, payload["selected_issue"])
+        self.assertEqual(1, len(published))
+        self.assertEqual(1, len(caps["appended"]))
+
+    def test_generic_pure_foreign_no_result_then_continue(self):
+        cands = [{"issue": 2545, "control": self._control(),
+                  "control_code": wc.WC2_OK, "diagnosis": ""},
+                 self._other_issue()]
+        rc, payload, published, caps = self._run_vis(
+            ["--agent-id", "agent-x"], candidates=cands,
+            pre_by_issue={2545: self._block("B-CLAIM-FOREIGN")})
+        self.assertEqual(0, rc)
+        self.assertEqual(2444, payload["selected_issue"])
+        blocked = [b for b in payload["task_local_blocks"]
+                   if b.get("code") == "B-CLAIM-FOREIGN"]
+        self.assertEqual(1, len(blocked))
+        self.assertEqual([], published,
+                         "generic FOREIGN emits no Result (frozen occupied/skip)")
+        self.assertEqual(1, len(caps["appended"]))
+
+    # ---- plain SKIP / WAIT never publish a mechanical Result ------------- #
+    def test_explicit_pure_skip_no_mechanical_result(self):
+        rc, payload, published, caps = self._run_vis(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            pre_decision=wc.ResolverDecision(wc.SKIP, code="S-NO-WC",
+                                             reason="no WC"))
+        self.assertEqual(0, rc)
+        self.assertEqual([], published,
+                         "plain SKIP never publishes a mechanical Result")
+        self.assertEqual([], caps["appended"])
+
+    def test_explicit_pure_wait_no_mechanical_result(self):
+        rc, payload, published, caps = self._run_vis(
+            ["--issue", "2545", "--agent-id", "agent-x"],
+            pre_decision=wc.ResolverDecision(wc.WAIT, code="W-REVIEW",
+                                             reason="waiting review"))
+        self.assertEqual(0, rc)
+        self.assertEqual([], published,
+                         "plain WAIT never publishes a mechanical Result")
+        self.assertEqual([], caps["appended"])
 
 
 if __name__ == "__main__":

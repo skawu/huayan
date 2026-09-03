@@ -292,6 +292,31 @@ def run_native_v2_session(
                     "code": pre.code, "reason": pre.reason}
             if pre.kind == wc.BLOCK:
                 local_blocks.append(stop)
+                # #2644 exact-head correction: a PURE resolver BLOCK that stops
+                # the current dispatch BEFORE the append-side guard must leave
+                # exactly-one canonical Result v2 for Owner Pending Intake (no
+                # human relay).  This is the top-level exit the frozen resolver
+                # can reach directly (B-CLAIM-UNREADABLE / B-CLAIM-CONFLICT /
+                # B-CLAIM-FOREIGN and every other control-plane fact BLOCK);
+                # wiring only the append-side re-check left this gap.
+                #
+                # Frozen classification mirrors the append-side guard:
+                #   - B-CLAIM-FOREIGN in generic mode stays task-local occupied/
+                #     skip: NO Result, keep scanning the next candidate (avoids
+                #     duplicate-claim / session-global starvation);
+                #   - every other mechanical/control-plane BLOCK publishes
+                #     exactly-one failed-mechanical Result (claimed=false, no
+                #     PR/head); generic publishes then continues, explicit
+                #     publishes then stops.
+                # No Claim was appended here, so claim_published stays {} so the
+                # Result is never mis-bound to an existing/foreign Claim.
+                foreign_generic_skip = (
+                    explicit is False
+                    and str(stop.get("code") or "") == "B-CLAIM-FOREIGN")
+                if not foreign_generic_skip:
+                    stop["result_v2"] = _stop_result_v2(
+                        issue, stop, transport, claim_published={},
+                        agent_id=session_agent_id)
             if explicit:
                 explicit_stop = stop
                 break
