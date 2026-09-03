@@ -36,7 +36,8 @@ from agent_governance import work_control_v2_owner as owner  # noqa: E402
 REPO = "skawu/huayan"
 PROJECT_NUMBER = 2
 
-ACTIONS = ("ready", "block", "needs-decision", "resume", "cancelled",
+ACTIONS = ("ready", "block", "needs-decision", "resume", "fresh-recovery",
+           "cancelled",
            "superseded", "correction", "completed", "repair-dependencies",
            "repair-executor-profile")
 
@@ -439,6 +440,106 @@ def _require_repair_profile_facts(issue: int, control: wc.WorkControlV2,
     _require_safe_ready_repair(issue, control)
 
 
+def _require_fresh_recovery_facts(issue: int,
+                                  control: wc.WorkControlV2) -> dict:
+    """#2649: fail-closed pre-delivery evidence for ``fresh-recovery``.
+
+    Runs BEFORE any mutation; every fact is a live GitHub read and any
+    unreadable fact is a hard BLOCK.  ALL must hold:
+
+    - target Issue OPEN;
+    - state ``blocked|needs-decision`` (re-proved here on the fresh body);
+    - exactly-one current-dispatch Result with status ``failed-mechanical``;
+    - that Result claims nothing: ``evidence.claimed=false``, no
+      ``active_pr`` / ``head_sha``, ``evidence.docs=false`` / ``pr=false``;
+    - zero current-dispatch Claim;
+    - zero open delivery PR;
+    - canonical delivery branch does NOT exist (branch facts readable).
+
+    Old dispatch Results/Claims/dispositions stay append-only; they can
+    never satisfy (nor block) the new dispatch generation.
+    """
+    import native_v2 as _nv2
+    import native_v2_result as nvr
+    import self_discovery_core as _sdc
+
+    if control.state not in wc.DECISION_SOURCES:
+        raise OwnerAdapterError(
+            f"fresh-recovery requires state blocked|needs-decision; "
+            f"got {control.state!r}")
+    try:
+        target = read_issue(issue, _gh_json)
+    except _nv2.NativeV2Error as exc:
+        raise OwnerAdapterError(
+            f"fresh-recovery BLOCK: issue #{issue} facts unreadable") from exc
+    if str(target.get("state") or "").lower() != "open":
+        raise OwnerAdapterError(
+            f"fresh-recovery BLOCK: issue #{issue} is "
+            f"{target.get('state')!r}, not open")
+
+    comments = read_issue_comments(issue)
+
+    claim_readable, claims = _sdc.extract_claim_v2_facts(comments)
+    if not claim_readable:
+        raise OwnerAdapterError(
+            "Claim facts unreadable; fresh-recovery fail-closed")
+    current_claims = [c for c in claims
+                      if str(c.get("dispatch_id")) == str(control.dispatch_id)]
+    if current_claims:
+        raise OwnerAdapterError(
+            "fresh-recovery BLOCK: current dispatch already carries a Claim "
+            f"(claim_id={current_claims[0].get('claim_id')!r})")
+
+    result_readable, results = nvr.parse_results(comments)
+    if not result_readable:
+        raise OwnerAdapterError(
+            "Result facts unreadable; fresh-recovery fail-closed")
+    result, conflict = nvr.current_dispatch_result(results, control.dispatch_id)
+    if conflict:
+        raise OwnerAdapterError(f"fresh-recovery BLOCK: {conflict}")
+    if result is None:
+        raise OwnerAdapterError(
+            "fresh-recovery BLOCK: no current-dispatch Result; a pre-delivery "
+            "failed generation must have published exactly-one "
+            "failed-mechanical Result on THIS dispatch")
+    if result.get("status") != nvr.STATUS_FAILED_MECHANICAL:
+        raise OwnerAdapterError(
+            f"fresh-recovery requires current-dispatch Result status="
+            f"{nvr.STATUS_FAILED_MECHANICAL!r}; got {result.get('status')!r}")
+    evidence = result.get("evidence") or {}
+    if evidence.get("claimed") is not False:
+        raise OwnerAdapterError(
+            "fresh-recovery BLOCK: Result must carry evidence.claimed=false")
+    if result.get("active_pr") or result.get("head_sha"):
+        raise OwnerAdapterError(
+            "fresh-recovery BLOCK: Result carries delivery identity "
+            "(active_pr/head_sha)")
+    if evidence.get("docs") is not False or evidence.get("pr") is not False:
+        raise OwnerAdapterError(
+            "fresh-recovery BLOCK: Result evidence docs/pr must be false")
+
+    pr_readable, prs = _nv2.fetch_open_prs(issue, _gh_json)
+    if not pr_readable:
+        raise OwnerAdapterError(
+            "open PR facts unreadable; fresh-recovery fail-closed")
+    if prs:
+        raise OwnerAdapterError(
+            "fresh-recovery BLOCK: open delivery PR(s) present: "
+            + ",".join(str(p.get("number")) for p in prs))
+
+    branch_readable, branch_exists = _nv2.branch_status(control, _gh_json)
+    if not branch_readable:
+        raise OwnerAdapterError(
+            "branch facts unreadable; fresh-recovery fail-closed")
+    if branch_exists:
+        raise OwnerAdapterError(
+            "fresh-recovery BLOCK: canonical delivery branch "
+            f"{_nv2.canonical_branch_for(control)!r} already exists; a "
+            "pre-delivery generation must have no delivery carrier")
+
+    return {"result": result}
+
+
 def prepare_action(args: argparse.Namespace, body: str,
                    facts: dict[str, Any]) -> owner.PreparedMutation:
     if args.action == "resume" and not args.round_policy:
@@ -481,6 +582,9 @@ def prepare_action(args: argparse.Namespace, body: str,
     if args.action == "resume":
         return owner.prepare_resume(body, expected,
                                     round_policy=args.round_policy)
+    if args.action == "fresh-recovery":
+        _require_fresh_recovery_facts(args.issue, control)
+        return owner.prepare_fresh_recovery(body, expected)
     if args.action == "cancelled":
         return owner.prepare_cancelled(body, expected)
     if args.action == "superseded":

@@ -335,6 +335,48 @@ def prepare_resume(body: str, expected: ExpectedAuthority, *,
                             body_fingerprint(new_body))
 
 
+def prepare_fresh_recovery(body: str,
+                           expected: ExpectedAuthority) -> PreparedMutation:
+    """#2649: ``blocked|needs-decision`` pre-delivery failure -> ready/fresh.
+
+    A generation whose latest current-dispatch Result is ``failed-mechanical``
+    from BEFORE any delivery carrier existed (no canonical branch, no Claim,
+    no open PR, no docs mutation) can never be recovered by ordinary
+    ``resume``: the frozen resolver requires ``mode!=fresh`` generations to
+    carry a proven delivery branch.  This transition restarts the SAME
+    semantic round as a brand-new fresh generation::
+
+        ready / SAME round / NEW dispatch / mode=fresh / correction=None
+
+    Body-level eligibility (state blocked|needs-decision) is proven here;
+    the live pre-delivery evidence (exactly-one current-dispatch
+    ``failed-mechanical`` Result with claimed=false / no PR / no docs, zero
+    current-dispatch Claim, zero open delivery PR, absent canonical branch)
+    is proven by the adapter BEFORE this prepare runs.  Old Results, Claims
+    and dispositions stay append-only and never bind the new dispatch.
+    ``work_goal_id``, ``package_id``, ``dependencies``, ``executor_profile``
+    and ``owner_gate`` are carried over unchanged (no recovery overrides).
+    """
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError(
+            "fresh-recovery requires an existing Work Control")
+    if current.state not in wc.DECISION_SOURCES:
+        raise OwnerTransitionError(
+            f"fresh-recovery requires blocked|needs-decision; "
+            f"got {current.state!r}")
+    control = _new_control(
+        current, state=wc.STATE_READY, revision=current.revision + 1,
+        round=current.round, dispatch_id=uuid.uuid4().hex,
+        mode=wc.MODE_FRESH, correction=None)
+    if control.round != current.round:
+        raise OwnerTransitionError(
+            "fresh-recovery must keep the same semantic round")
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
 def prepare_cancelled(body: str, expected: ExpectedAuthority) -> PreparedMutation:
     """any non-terminal -> cancelled (immutable terminal)."""
     current = assert_expected_authority(body, expected)
