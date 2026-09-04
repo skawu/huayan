@@ -70,6 +70,8 @@ Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/
 
 需其他 AI、子 Agent、Plugin 或外部服务 Agent 协助时，须在对方执行上下文中给显式任务指令。Issue/PR 是正式任务与审计事实源，但“写入 Issue/PR”不等于已派发任务；显式指令须含目标、输入、上下文、范围、红线、交付与验收，结果仍回写。见 `.agents/rules/ai-collaboration.md`。
 
+- **Owner Direct Execution First / Delegation Necessity（#2568）**：HR-01~HR-05 不是只负责派单。Owner Authority 内的决策、设计、规划、Review、验收，以及当前 Owner 工具已经能够直接完成的 GitHub/管理动作，必须由 Owner 自己执行；HR-DEV-01 仅承担有明确本地/工具 capability gap 的有界 mechanical implementation。任何 Developer Ready/dispatch 前必须读取 `.agents/rules/owner-execution-delegation.md` 并取得 `python tools/ai-governance/check_owner_delegation_gate.py ...` 的 `ALLOW [ODG0]` receipt；`work_nature=authority`、`owner_capability=available`、无 evidence 或非 canonical delegation reason 一律 BLOCK。委托 mechanical execution 不转移 Authority，也不得把混合 Authority+implementation 包整体下放给 Developer。
+
 ### 5.3 安全、权限与依赖
 
 - 禁止提交 API 密钥、Token、证书、密码、生产配置、客户数据或现场专有拓扑。
