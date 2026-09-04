@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: target
-document_revision: "0.1"
+document_revision: "0.2"
 product_baseline: V1.1.0.0
 owner: product-owner
 reviewers:
@@ -42,7 +42,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-PROD-ADAPTER-001 | 0.1 | 评审中 | V1.1.0.0 |
+| HY-PROD-ADAPTER-001 | 0.2 | 评审中 | V1.1.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -152,6 +152,123 @@ source / authority / version / time / quality / context / evidence
 5. 迟到结果的关联与追溯；
 6. 七要素完整性校验。
 
+### 3.2 Tier A 契约逐类实例化（第 2 节 14 项强制定义）
+
+下列小节将第 2 节的 14 项强制定义逐契约实例化。实例化只冻结**产品契约语义**，实现方式由架构负责人决定；vendor 字段一律留 Adapter / Plugin。
+
+#### 3.2.1 契约 1：PLC/DCS/专控 Gateway
+
+| 定义项 | 契约实例化 |
+|---|---|
+| 1 provider / system identity & authority | 现场控制系统（PLC / DCS / 专控装置）及其集成商；运行状态、方式与执行结果的**现场权威** |
+| 2 ProfessionalCapabilityDescriptor | `OperatingStateReading`、`OperatingModeReading`、`AlarmReading`、`ExecutionResultReading`、`ModeControlCoordination`（V1.2，仅许可链内） |
+| 3 Context envelope profiles | 运行对象 + 工位 / 区域 + 班次 + 当前模式（G-D1 上下文） |
+| 4 Task request / response profiles | 状态 / 方式查询 → 快照结果；控制协同请求仅在受控执行许可链内（`#2500`–`#2503`） |
+| 5 Result / Recommendation / Diagnosis profiles | 状态 / 方式 / 报警 / 执行结果事实流；无建议类结果 |
+| 6 source / version / time / quality / freshness | 系统标识 + 点位组版本 + 采集时戳 + 观测时戳 + 质量码 + 新鲜度阈值 |
+| 7 五态语义 | `Accepted`=点位 / 结果有效；`Rejected`=读取被拒或方式不被接受；`Unknown`=点位质量坏；`Unavailable`=链路中断；`Stale`=超新鲜度 |
+| 8 correlation / idempotency / late-result | 对象 + 点位 + 时戳幂等；迟到结果按 correlation 关联，不覆盖已确认事实 |
+| 9 raw payload reference | 原始报文 / 点位快照引用，可回放追溯 |
+| 10 Designer mapping / configuration surface | 点位 ↔ 运行对象映射、方式字典、读写权限与许可边界（G-D2 校验） |
+| 11 Runtime failure / degraded behavior | `Unavailable` 标记事实不可用并降级；`Stale` 不作执行依据（第 8 节） |
+| 12 vendor-specific mapping | 协议、地址、点位表、寄存器语义全部留 Adapter |
+| 13 acceptance fixture | A1 DDG §9 步骤 2–4（扰动 → 调度 → 反馈）；A2 步骤 3；A3 步骤 4 |
+| 14 不可越界声明 | 硬实时控制、联锁与保护、最终执行命令由专业系统权威保持 |
+
+#### 3.2.2 契约 2：PHM/EAM
+
+| 定义项 | 契约实例化 |
+|---|---|
+| 1 identity & authority | 设备健康管理 / 检修管理系统及其厂商；设备健康与检修建议的**专业权威** |
+| 2 CapabilityDescriptor | `HealthDiagnosisReading`、`RulEstimateReading`、`MaintenanceAdviceReading`、`MaintenanceWindowReading` |
+| 3 Context envelope | 设备 / 部位 + 检修窗口 + 运行上下文（G-D1） |
+| 4 Task request / response | 诊断查询 → 诊断结果；检修建议作为 Recommendation（Huayan 不直接执行检修） |
+| 5 Result profiles | 诊断 / 剩余寿命 / 检修建议作为 Recommendation / Diagnosis，进入 `HealthRiskCase` |
+| 6 source / version / time / quality / freshness | 系统标识 + 模型版本 + 诊断生效时戳 + 观测时戳 + 置信度 + 新鲜度阈值 |
+| 7 五态语义 | `Accepted`=诊断有效；`Rejected`=请求被拒；`Unknown`=置信度不足；`Unavailable`=系统不可达；`Stale`=超期不作执行依据 |
+| 8 correlation / idempotency / late-result | 诊断按设备 + 时戳幂等；迟到的复诊结果关联原请求，不覆盖已关闭 Case |
+| 9 raw payload reference | 诊断报告 / 模型输出引用 |
+| 10 Designer surface | 设备对象映射、诊断结果映射、`HealthRiskCase` 触发规则 |
+| 11 Runtime failure / degraded | 不可用时健康事实标记不可用；不得以旧诊断触发新 Case |
+| 12 vendor mapping | PHM 模型输出格式、EAM 工单字段留 Adapter |
+| 13 acceptance fixture | A1 DDG §9 步骤 4、A3 步骤 3（`HealthRiskCase` 触发） |
+| 14 不可越界声明 | 设备控制与检修执行系统本身保持外部权威 |
+
+#### 3.2.3 契约 3：GIS/定位/动态区域
+
+| 定义项 | 契约实例化 |
+|---|---|
+| 1 identity & authority | 定位 / GIS 系统及其厂商；位置与时空事实的**观测权威** |
+| 2 CapabilityDescriptor | `PositionReading`、`AreaPresenceReading`、`TrajectoryReading`、`DynamicRegionUpdate` |
+| 3 Context envelope | 移动资源 + 区域 + 时段上下文（G-D1 动态成员关系） |
+| 4 Task request / response | 区域占用 / 位置查询 → 时空快照；无控制类请求 |
+| 5 Result profiles | 位置 / 区域占用 / 轨迹事实 |
+| 6 source / version / time / quality / freshness | 系统标识 + 定位源版本 + 观测时戳 + 定位精度（quality）+ 新鲜度阈值 |
+| 7 五态语义 | `Accepted`=定位有效；`Rejected`=资源未注册；`Unknown`=精度不足；`Unavailable`=定位盲区 / 断链；`Stale`=超期位置不作协同依据 |
+| 8 correlation / idempotency / late-result | 资源 + 时戳幂等；迟到的轨迹点只补轨迹，不改已确认的时空占用结论 |
+| 9 raw payload reference | 原始定位报文引用 |
+| 10 Designer surface | 运行区域映射、移动资源绑定、动态成员关系（G-D1）配置 |
+| 11 Runtime failure / degraded | 盲区 / 断链时时空事实降级为不可用；不得以旧位置推断当前占用 |
+| 12 vendor mapping | 定位协议、坐标系转换留 Adapter |
+| 13 acceptance fixture | A1 DDG §9 步骤 2（辅助运输时空协同）；Track-B 非煤混行运输夹具 |
+| 14 不可越界声明 | 定位解算、路径规划与导航算法保持外部权威 |
+
+#### 3.2.4 契约 4：水力 / 水动力 / 网络模型
+
+| 定义项 | 契约实例化 |
+|---|---|
+| 1 identity & authority | 水力 / 水动力 / 调度模型系统及其厂商；水力与调度方案结果的**专业权威** |
+| 2 CapabilityDescriptor | `HydraulicResultReading`、`ScheduleAdviceReading`、`ModelRunStatusReading` |
+| 3 Context envelope | 管网对象 + 分区 / 受水区 + 调度时段上下文 |
+| 4 Task request / response | 模型结果查询 → 结果快照；调度建议作为 Recommendation（采纳决策在 Huayan 运行侧，执行许可外部） |
+| 5 Result profiles | 水力 / 水量 / 调度建议事实，进入运行协同与 Case |
+| 6 source / version / time / quality / freshness | 模型标识 + 模型版本 + 方案生效时戳 + 计算时戳 + 精度等级 + 新鲜度阈值 |
+| 7 五态语义 | `Accepted`=结果有效；`Rejected`=方案被否；`Unknown`=收敛失败；`Unavailable`=模型服务不可达；`Stale`=超期方案不作执行依据 |
+| 8 correlation / idempotency / late-result | 方案按模型 + 运行时点幂等；迟到的复算结果关联原方案版本，不覆盖已执行指令 |
+| 9 raw payload reference | 模型输入输出文件 / 结果集引用 |
+| 10 Designer surface | 模型节点 ↔ 管网对象映射、结果类型映射、新鲜度阈值 |
+| 11 Runtime failure / degraded | 模型不可达时建议类事实降级；过期方案触发人工确认或重算 |
+| 12 vendor mapping | 模型接口与格式留 Adapter |
+| 13 acceptance fixture | A2 DDG §9 步骤 4（七要素与新鲜度，跳回源事实） |
+| 14 不可越界声明 | 水力与水质计算本身保持外部权威，Huayan 不复制算法 |
+
+#### 3.2.5 契约 5：TOS/ECS
+
+| 定义项 | 契约实例化 |
+|---|---|
+| 1 identity & authority | 港口 TOS 与 ECS 及其厂商；作业计划与设备执行的**专业权威** |
+| 2 CapabilityDescriptor | `OperationPlanReading`、`OperationInstructionReading`、`EquipmentExecutionResultReading`、`PlanProgressReading` |
+| 3 Context envelope | 船 / 车 / 泊位 / 垛位 / 作业线 + 班次上下文 |
+| 4 Task request / response | 计划与指令读取 → 运行组织协同；实绩回传按 `#2532` 保留来源 |
+| 5 Result profiles | 作业计划 / 指令 / 设备执行结果 / 计划进度事实，进入 Plan-vs-Actual 与 Case |
+| 6 source / version / time / quality / freshness | 系统标识 + 计划版本 + 生效时戳 + 观测时戳 + 状态质量 + 新鲜度阈值 |
+| 7 五态语义 | `Accepted`=计划 / 结果有效；`Rejected`=指令被 TOS/ECS 否决；`Unknown`=执行结果不明（不推断成功）；`Unavailable`=接口中断；`Stale`=过期计划不作执行依据 |
+| 8 correlation / idempotency / late-result | 指令按 TOS 指令号幂等；迟到执行结果关联原指令，不覆盖已确认实绩 |
+| 9 raw payload reference | 计划 / 指令 / 回执报文引用 |
+| 10 Designer surface | 船 / 车 / 垛位 / 作业线映射、作业结果映射 |
+| 11 Runtime failure / degraded | 接口中断时计划实绩视图降级；不得把协议 ACK 当业务成功 |
+| 12 vendor mapping | TOS/ECS 报文格式与接口留 Adapter |
+| 13 acceptance fixture | A3 DDG §9 步骤 4、6（作业协同与计划实绩） |
+| 14 不可越界声明 | TOS 计划核心、ECS 设备控制、堆场与路径优化保持外部权威 |
+
+#### 3.2.6 契约 6：QMS/LIMS
+
+| 定义项 | 契约实例化 |
+|---|---|
+| 1 identity & authority | 质量管理 / 实验室信息系统及其厂商；质量检验与批次判定的**专业权威** |
+| 2 CapabilityDescriptor | `QualityResultReading`、`BatchVerdictReading`、`SpecConformanceReading` |
+| 3 Context envelope | 批次 / 检验项 + 对象 / 区域上下文 |
+| 4 Task request / response | 检验结果查询 → 判定结果；偏差结论进入 Case，不自动处置 |
+| 5 Result profiles | 检验结果 / 批次判定 / 偏差结论，进入 `QualityDeviationCase` |
+| 6 source / version / time / quality / freshness | 系统标识 + 标准版本 + 判定生效时戳 + 检验时戳 + 数据完整性 + 新鲜度阈值 |
+| 7 五态语义 | `Accepted`=判定有效；`Rejected`=样品作废 / 复检；`Unknown`=结果待定；`Unavailable`=系统不可达；`Stale`=超期判定不作放行依据 |
+| 8 correlation / idempotency / late-result | 判定按批次 + 检验项幂等；迟到复检结果关联原批次，不覆盖已隔离结论 |
+| 9 raw payload reference | 检验报告 / 谱图引用 |
+| 10 Designer surface | 批次与检验项映射、判定结果映射、`QualityDeviationCase` 触发 |
+| 11 Runtime failure / degraded | 系统不可达时质量事实降级；待定结果不得当作合格 |
+| 12 vendor mapping | LIMS 报告格式与编码留 Adapter |
+| 13 acceptance fixture | A2 DDG §9 步骤 5、A3 步骤 5（质量偏差触发 Case） |
+| 14 不可越界声明 | 质量判定专业权威与法定检验保持外部 |
 ## 4. Tier B — Track B / 邻近扩张（5 类标准 profile）
 
 Tier B 不重复 Tier A 的完整契约，只冻结**标准 profile**：能力描述、上下文信封、结果 profile、七要素与降级行为沿用第 1 节通用模型，行业差异以 profile 参数表达。
@@ -232,4 +349,5 @@ Tier C 只提供**进入模板**：进入条件、最小能力集、权威边界
 
 | 版本 | 日期 | 修订内容 | 修订人 |
 |---|---|---|---|
-| 0.1 | 2026-09-04 | 首次落库：通用契约模型与七要素、结果五态语义、每类契约 14 项强制定义、Tier A 6 类完整契约与验收夹具要求、Tier B 5 类标准 profile、Tier C 4 类进入模板、煤/水/港三商业样板 Adapter 矩阵、7 条护栏、Runtime 失败与降级行为表。Authority 溯源 `#2540`、`#2538`、`#2539`、`#2541`–`#2543`、`#2523`–`#2527`。 | 产品负责人 |
+| 0.1 | 2026-09-04 | 首次落库：通用契约模型与七要素、结果五态语义、每类契约 14 项强制定义、Tier A 6 类完整契约与验收夹具要求、Tier B 5 类标准 profile、Tier C 4 类进入模板、煤/水/港三商业样板 Adapter 矩阵、7 条护栏、Runtime 失败与降级行为表。Authority 溯源 `#2540`、`#2538`、`#2539`、`#2541`–`#2543`、`#2523`–`#2527`。 | 产品负责人 |
+| 0.2 | 2026-09-04 | `#2652` C3 修正：新增 §3.2，Tier A 6 类契约按第 2 节 14 项强制定义逐项实例化（identity / Capability / envelope / Task / Result / 七要素 / 五态 / correlation / raw payload / Designer / Runtime 降级 / vendor mapping / 夹具 / 不可越界）。Authority 溯源 `#2652`、`#2540`。 | 产品负责人 |

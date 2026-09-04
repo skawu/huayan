@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: target
-document_revision: "0.1"
+document_revision: "0.2"
 product_baseline: V1.1.0.0
 owner: product-owner
 reviewers:
@@ -43,7 +43,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-PROD-ASSET-002 | 0.1 | 评审中 | V1.1.0.0 |
+| HY-PROD-ASSET-002 | 0.2 | 评审中 | V1.1.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -109,6 +109,219 @@ generated_from: null
 
 **第 14 项说明**：`DynamicOperatingContextKit` 承载 G-D1 动态运行上下文能力。V1.1 中 G-D1 已作为全 Feature 的强制约束落地（见 `HY-PROD-DESIGN-001`），本 Kit 将其沉淀为可复用资产，不改变 G-D1 语义。
 
+### 2.1 各 Kit 强制定义（第 6.1 节 10 项逐项实例化）
+
+下列 14 个小节按第 6.1 节强制定义项（purpose / 包含内容 / required Core Features / dependencies / Designer install-config flow / Runtime behavior / version-compatibility / industry extension points / acceptance fixtures / promotion level）逐 Kit 实例化。**Core Feature 引用只指向既有 Feature 实体**（V1.1 见 `HY-PROD-DESIGN-001` 与本文 §7.2；V1.2 / V1.3 见本文 §7.3），不新增 Core 语义。
+
+#### 2.1.1 `OperationsCenterKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 组装运行中心工作台（岗位 / 调度 / 处置 / 交接 / 日志 / 台账视图组合）；不拥有下层事实，不做行业页面发明 |
+| included objects / relations / rules / pages / workflows | 对象：工作台组合与席位布局；关系：视图 ↔ 下层 Kit 视图槽位；规则：组合装配与角色可见性规则；页面：Role-aware Operations Workspace 及其槽位；工作流：工作台聚合呈现 |
+| required Core Features | V1.1：F01–F18 的视图承载（DDG-00~06 视图语义，`#2476`–`#2482`） |
+| dependencies | `DutyAndHandoverKit`、`DispatchOperationsKit`、`OperationalCaseKit`、`OperationsLogLedgerKit`、`ProfessionalFactCollaborationKit`（≥V1.1）、`DynamicOperatingContextKit`（V1.2 起引用） |
+| Designer install / config flow | 安装 AssetPackage → 选择岗位 / 席位布局 → 绑定下层 Kit 视图槽位 → 发布前依赖解析 |
+| Runtime behavior | 按装配组合呈现各槽位视图；下层 Kit 不可用时对应槽位降级为不可用占位，不影响其余槽位 |
+| version / compatibility | 兼容 V1.1.0.0+；组合语义变化须保持 Designer / Runtime 同源消费 |
+| industry extension points | 岗位 / 席位布局、槽位组合、行业页签（由行业 Template 注入） |
+| acceptance fixtures | A1/A2/A3 DDG §9 步骤 1（岗位与交接） |
+| promotion level | `reference`（V1.1 冻结，`#2486`） |
+
+#### 2.1.2 `DutyAndHandoverKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 承载岗位 / 席位 / Duty / 责任接替 / 班次快照 / 交接包；不做排班系统 |
+| included | 对象：Seat、DutyInstance、ShiftSnapshot、HandoverPackage、ResponsibilityScope；关系：席位 ↔ 岗位 ↔ 运行域；规则：交接强制项、责任接替规则；页面：`CurrentDutyBar`、`HandoverWorkspace`；工作流：当班绑定、快照生成、交接包聚合、接替 |
+| required Core Features | V1.1：F01–F04（DDG-01 `#2477`、DDG-02 `#2478`） |
+| dependencies | `ProfessionalFactCollaborationKit`（底层引用）、`DynamicOperatingContextKit`（V1.2 起） |
+| Designer install / config flow | 安装 → 配置班制与席位 → 绑定运行域责任范围 → 配置交接强制项 |
+| Runtime behavior | 快照自动生成；交接包自动聚合未结事项；拒绝 / 延迟交接可追溯；快照不可篡改 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 班制（班次数 / 时长）、交接强制项清单、责任范围模板 |
+| acceptance fixtures | A1/A2/A3 DDG §9 步骤 1 |
+| promotion level | `reference`（V1.1 冻结） |
+
+#### 2.1.3 `DispatchOperationsKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 承载 Dispatch Definition / 指令实例 / 生命周期 / 执行映射 / 反馈；不替代专业系统控制命令 |
+| included | 对象：DispatchDefinition、DispatchInstance、ExecutionMapping、反馈事实；关系：指令 ↔ 对象能力 ↔ 执行绑定；规则：G-D2 边界规则、过期指令规则；页面：`DispatchQueue` / `DispatchDetail` / `DispatchTimeline`；工作流：定义 → 签发 → 接受 / 拒绝 → 执行 → 反馈 → 确认 |
+| required Core Features | V1.1：F05–F08（DDG-03 `#2479`）；V1.2：`#2495`–`#2503`（执行绑定与许可联动）；V1.3：`#2515`（中心协同指令） |
+| dependencies | `DutyAndHandoverKit`（签发责任）、`ProfessionalFactCollaborationKit`、`DynamicOperatingContextKit`（V1.2 起） |
+| Designer install / config flow | 安装 → 定义 Dispatch 字典（行业 Template 注入）→ 配置执行映射与 G-D2 边界校验 |
+| Runtime behavior | 指令生命周期状态机；过期指令不可执行；执行映射不得越 G-D2 边界 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 行业 Dispatch 字典、指令模板、执行映射（行业 Template / Adapter 注入） |
+| acceptance fixtures | A1 DDG §9 步骤 3–4、A2 步骤 3、A3 步骤 4 |
+| promotion level | `reference`（V1.1 冻结） |
+
+#### 2.1.4 `OperationalCaseKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 承载 Case 核心 / 生命周期 / ResponsePlan / 关系 / 验证 / 模板；不进入控制链 |
+| included | 对象：Case、ResponsePlan、CaseTask/Resource 关联、验证记录；关系：Case ↔ 事件源 ↔ 责任 ↔ 任务；规则：缓解 ≠ 关闭、验证留痕、升级时限；页面：`CaseQueue` / `CaseWorkspace` / `CaseTimeline`；工作流：创建 → 分诊认领 → 响应计划 → 缓解 → 验证 → 关闭复盘 |
+| required Core Features | V1.1：F13–F18（DDG-05 `#2481`） |
+| dependencies | `DutyAndHandoverKit`（责任路由）、`DispatchOperationsKit`（任务关联）、`ProfessionalFactCollaborationKit`（事件源引用） |
+| Designer install / config flow | 安装 → 装配行业 Case 模板 → 配置分级 / 路由 / 升级时限 |
+| Runtime behavior | Case 状态机；缓解 ≠ 关闭；验证记录验证者 / 依据 / 时间 / 残余风险 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 10 类公共 Case 模板（§4.2）的行业字段 / 流程 / 风险分级 |
+| acceptance fixtures | DDG-05 夹具（`#2481`）、A1/A2/A3 DDG §9 Case 相关步骤 |
+| promotion level | `reference`（V1.1 冻结） |
+
+#### 2.1.5 `OperationsLogLedgerKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 承载自动日志投影 / 人工记录 / 班次台账与溯源；不做 BI 报表 |
+| included | 对象：运行日志事实、人工记录、签认、班次台账；关系：日志 ↔ 运行事实 ↔ 班次；规则：自动投影规则、人工修订不可无痕覆盖；页面：OperationsLog / `OperationsLogTimeline` / `ShiftLedgerView`；工作流：投影 → 补录 → 签认 → 台账 |
+| required Core Features | V1.1：F09–F12（DDG-04 `#2480`） |
+| dependencies | `ProfessionalFactCollaborationKit`、`DutyAndHandoverKit`（班次归属） |
+| Designer install / config flow | 安装 → 配置投影规则 → 配置台账口径 |
+| Runtime behavior | 运行事实自动投影；人工记录可修订不可无痕覆盖；台账可溯源 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 投影规则、台账口径、行业日志字段 |
+| acceptance fixtures | A1/A2/A3 DDG §9 步骤 7 |
+| promotion level | `reference`（V1.1 冻结） |
+
+#### 2.1.6 `ProfessionalFactCollaborationKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | G-D3 最小能力：专业事实引用 / 展示 / 外部请求与结果关联；不复制专业事实为 Huayan 自有事实 |
+| included | 对象：`SourceReference`、`ExternalResult`、外部请求实例；关系：结果 ↔ 请求 ↔ 运行对象；规则：七要素完整性与新鲜度规则；页面：`SourceAuthorityBadge`、`FreshnessQualityIndicator`、Professional Result Context Panel；工作流：引用 → 展示 → 请求 → 关联 |
+| required Core Features | V1.1：G-D3 最小能力（DDG-00 `#2476`）；V1.3：`#2523`–`#2527`（完整协同契约载体） |
+| dependencies | `DynamicOperatingContextKit`（引用锚定上下文） |
+| Designer install / config flow | 安装 → 绑定 Adapter 契约 → 配置权威 / 新鲜度展示规则 |
+| Runtime behavior | 七要素缺失 fail-closed；`Stale` 标记不可作执行依据；结果只引用不拥有 |
+| version / compatibility | 兼容 V1.1.0.0+（V1.1 最小能力，V1.3 扩展不破坏最小能力） |
+| industry extension points | 权威源映射、新鲜度阈值、结果上下文面板组合 |
+| acceptance fixtures | A2 DDG §9 步骤 4（七要素与跳回源事实） |
+| promotion level | `reference`（V1.1 冻结，最小能力范围） |
+
+#### 2.1.7 `ContinuousChainKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 连续链式工艺与长距离输送链的运行表达；不做流程优化算法 |
+| included | 对象：链段、输送路径、流程；关系：链段顺序与联动（动态成员 G-D1）；规则：链路均衡与联锁联动规则；页面：连续链 / 流程运行视图；工作流：链路状态投影与切换事实 |
+| required Core Features | V1.1：对象 / 拓扑与运行事实（DDG-00）；V1.2：`#2495`–`#2498`（流程受控执行） |
+| dependencies | `DynamicOperatingContextKit`（必需） |
+| Designer install / config flow | 安装 → 建模链段 / 路径 → 配置联动规则 |
+| Runtime behavior | 链路状态作为运行事实进入调度与 Case 链；流程切换留痕 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 链段类型、行业流程字典（A3 / B2 / 离散输送） |
+| acceptance fixtures | A3 DDG §9 步骤 2（流程切换作为正式运行事实） |
+| promotion level | `candidate`（跨 A3 / B2 / #11 复用后可晋升） |
+
+#### 2.1.8 `FluidNetworkKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 管网 / 厂站网流体网络运行表达；不做水力计算 |
+| included | 对象：管网、厂站、分区（DMA）、水源 / 受水区；关系：网络拓扑与供需关联（动态成员 G-D1）；规则：压力 / 液位 / 水量联动规则；页面：管网与厂站网视图；工作流：网络状态投影与调度联动 |
+| required Core Features | V1.1：对象 / 拓扑与运行事实；V1.2：`#2495`–`#2498`；V1.3：`#2510`–`#2513`（区域网络） |
+| dependencies | `DynamicOperatingContextKit`（必需） |
+| Designer install / config flow | 安装 → 建模厂站网 → 配置分区与联动规则 |
+| Runtime behavior | 网络状态事实进入调度与 Case；专业模型结果只引用（经 `ProfessionalFactCollaborationKit`） |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 网络对象类型、分区模型（A2 / B3 / #9 燃气供热） |
+| acceptance fixtures | A2 DDG §9 步骤 3、6 |
+| promotion level | `candidate` |
+
+#### 2.1.9 `MobileOperationsKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 移动资源、动态区域与时空任务调度；不做路径规划 / 导航算法 |
+| included | 对象：移动资源、时空任务、区域；关系：资源 ↔ 区域 ↔ 任务（动态成员 G-D1）；规则：区域冲突与时段限制规则；页面：DynamicAreaRoute / Resource Board；工作流：移动资源任务生命周期 |
+| required Core Features | V1.1：任务与上下文（DDG-00/03）；V1.2：`#2495`–`#2498`；V1.3：`#2514`–`#2517`（跨站任务） |
+| dependencies | `DynamicOperatingContextKit`（必需）、`DispatchOperationsKit`（任务承载） |
+| Designer install / config flow | 安装 → 绑定定位 / 车辆系统 → 配置区域与时段规则 |
+| Runtime behavior | 时空占用作为运行事实；区域冲突触发协调 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 移动资源类型、区域模型（B1 / B5 / #10） |
+| acceptance fixtures | Track-B `NonCoalMineOperationsTemplate` 夹具（混行运输） |
+| promotion level | `candidate` |
+
+#### 2.1.10 `UtilitiesOperationsKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 多能流公辅供给与需求协同；不做能流优化算法 |
+| included | 对象：能源站、机组、能流网络、负荷；关系：供需关联（动态成员 G-D1）；规则：供给保障与互济规则；页面：能源总览与站所视图；工作流：供需协同与异常处置 |
+| required Core Features | V1.1：F01–F18 承载 + 对象 / 拓扑；V1.2：`#2504`–`#2508`（互济降级） |
+| dependencies | `DynamicOperatingContextKit`（必需） |
+| Designer install / config flow | 安装 → 建模能流网络 → 配置供给 / 互济规则 |
+| Runtime behavior | 能流事实进入调度与 Case；优化建议只引用 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 能流类型（电 / 汽 / 风 / 水 / 气）、站所模型（B3 / A1 公辅 / #12） |
+| acceptance fixtures | A1 DDG §9 步骤 3（公辅场景）、Track-B `IntegratedUtilitiesOperationsTemplate` 夹具 |
+| promotion level | `candidate` |
+
+#### 2.1.11 `DiscreteOperationsCoordinationKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 离散工位 / 产线 / 线边物流协同；不做排产与调度核心 |
+| included | 对象：工位、产线、工单 / 序列、线边库位；关系：工序流转与物流关联（动态成员 G-D1）；规则：节拍与补给触发规则；页面：产线 / 工位视图；工作流：序列执行协同与扰动处置 |
+| required Core Features | V1.1：F01–F18 承载；V1.2：`#2495`–`#2498`；V1.3：`#2528`–`#2532`（工单计划桥） |
+| dependencies | `DynamicOperatingContextKit`（必需）、`DispatchOperationsKit`、`PlanExecutionBridgeKit`（V1.3 起可选） |
+| Designer install / config flow | 安装 → 建模工位 / 产线 / 线边 → 配置节拍与补给规则 |
+| Runtime behavior | 工序与补给事实进入调度与 Case；MES/APS 结果只引用 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 工位 / 工序模型、序列与批次语义（B5 / #11 / #12） |
+| acceptance fixtures | Track-B `DiscreteOperationsCoordinationTemplate` 夹具 |
+| promotion level | `candidate` |
+
+#### 2.1.12 `MultiSiteOperationsKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 多站点 / 多码头 / 多基地中心级运行聚合；不拥有站点本地事实 |
+| included | 对象：运行域、站点、中心业务视图；关系：中心 ↔ 站点成员关系（动态成员 G-D1）；规则：中心 / 本地责任边界规则；页面：站点群 / 多码头运行视图；工作流：中心协同指令与多站反馈聚合 |
+| required Core Features | V1.3：`#2510`–`#2522`（运行域 / 协同 / 断链自治） |
+| dependencies | `OperationsCenterKit`（组合）、`DispatchOperationsKit`、`ProfessionalFactCollaborationKit` |
+| Designer install / config flow | 安装 → 配置站点成员 → 配置中心 / 本地责任边界 |
+| Runtime behavior | 中心只引用站点事实；断链时按本地自治策略降级并留恢复时间线 |
+| version / compatibility | 兼容 V1.3.0.0+（V1.1 不进入强制交付） |
+| industry extension points | 站点类型、中心 / 本地责任模板（A2 / A3 / B3 / #12） |
+| acceptance fixtures | A2 DDG §9 步骤 6、A3 DDG §9 步骤 6 |
+| promotion level | `candidate`（V1.3 交付批次） |
+
+#### 2.1.13 `PlanExecutionBridgeKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | 计划系统与现场执行之间的桥接与实绩回传；不替代计划核心 |
+| included | 对象：外部计划引用、计划项、实绩、偏差；关系：计划项 ↔ 任务 / 指令 ↔ 实绩；规则：受控分解与对账规则；页面：Plan-vs-Actual / Deviation View；工作流：计划引用 → 受控分解 → 对账 → 回传 |
+| required Core Features | V1.3：`#2528`–`#2532` |
+| dependencies | `DispatchOperationsKit`（任务承载）、`ProfessionalFactCollaborationKit`（计划事实引用） |
+| Designer install / config flow | 安装 → 绑定计划系统 Adapter → 配置分解与对账规则 |
+| Runtime behavior | 计划变更 / 取消的影响对账；实绩回传保留来源 |
+| version / compatibility | 兼容 V1.3.0.0+（V1.1 不进入强制交付） |
+| industry extension points | 计划对象模型（TOS / MES / 生产计划 / 销售发运计划） |
+| acceptance fixtures | A3 DDG §9 步骤 6 |
+| promotion level | `candidate`（V1.3 交付批次） |
+
+#### 2.1.14 `DynamicOperatingContextKit`
+
+| 定义项 | 实例化 |
+|---|---|
+| purpose | G-D1 动态运行上下文的资产化沉淀：运行域 / 区域 / 路径 / 资源成员关系动态变化；不改变 G-D1 语义 |
+| included | 对象：运行域、区域、路径、资源及其成员关系；关系：动态成员关系（G-D1 本体）；规则：成员关系变更作为运行事实的规则；页面：DynamicAreaRoute / Resource Board 底座；工作流：成员关系变更投影 |
+| required Core Features | G-D1 约束下的对象 / 关系 / 上下文语义（DDG-00/06）；V1.2：`#2495`–`#2498`（执行上下文快照） |
+| dependencies | 无（底层，被全部 Kit 引用，不反向依赖） |
+| Designer install / config flow | 安装 → 无行业配置（由上层 Kit 消费） |
+| Runtime behavior | 成员关系动态变化留痕并作为运行事实；跨 Kit 上下文一致性由 G-D1 保证 |
+| version / compatibility | 兼容 V1.1.0.0+ |
+| industry extension points | 行业成员关系类型（由行业 Template 扩展） |
+| acceptance fixtures | DDG-06 跨 Feature 一致性验证（`#2482`）、A3 DDG §9 步骤 2 |
+| promotion level | `candidate`（V1.2 批次沉淀，`#2413`） |
 ## 3. 依赖主轴与依赖图
 
 ### 3.1 V1.1 依赖主轴（`HY-PROD-ASSET-001` 已冻结）
@@ -296,4 +509,5 @@ Project Instance
 
 | 版本 | 日期 | 修订内容 | 修订人 |
 |---|---|---|---|
-| 0.1 | 2026-09-04 | 首次落库：与 `HY-PROD-ASSET-001` 的关系、14 个跨行业参考资产候选、V1.1 依赖主轴与扩展依赖图、公共 UI/组件资产与 10 类公共 Case 模板、3 套商业模板与 5 套 Track-B 模板装配关系、资产强制定义 10 项、晋升链与护栏、V1.1/V1.2/V1.3 交付批次、Asset identity/compatibility 规则。Authority 溯源 `#2539`、`#2437`、`#2486`、`#2538`、`#2541`–`#2543`。 | 产品负责人 |
+| 0.1 | 2026-09-04 | 首次落库：与 `HY-PROD-ASSET-001` 的关系、14 个跨行业参考资产候选、V1.1 依赖主轴与扩展依赖图、公共 UI/组件资产与 10 类公共 Case 模板、3 套商业模板与 5 套 Track-B 模板装配关系、资产强制定义 10 项、晋升链与护栏、V1.1/V1.2/V1.3 交付批次、Asset identity/compatibility 规则。Authority 溯源 `#2539`、`#2437`、`#2486`、`#2538`、`#2541`–`#2543`。 | 产品负责人 |
+| 0.2 | 2026-09-04 | `#2652` C2 修正：新增 §2.1，14 个 Kit 按第 6.1 节 10 项强制定义逐项实例化（purpose / 包含内容 / Core Feature / dependencies / Designer / Runtime / 兼容 / 扩展点 / 夹具 / 晋升级别）；Core Feature 引用全部指向既有 Feature 实体。Authority 溯源 `#2652`、`#2539`。 | 产品负责人 |
