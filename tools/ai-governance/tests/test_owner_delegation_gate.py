@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import importlib.util
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location(
-    "owner_delegation_gate", ROOT / "check_owner_delegation_gate.py")
-MOD = importlib.util.module_from_spec(SPEC)
-assert SPEC and SPEC.loader
-SPEC.loader.exec_module(MOD)
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import check_owner_delegation_gate as MOD
 
 
 def decide(**overrides):
