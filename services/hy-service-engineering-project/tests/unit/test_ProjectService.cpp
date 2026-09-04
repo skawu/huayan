@@ -237,69 +237,121 @@ int main()
         std::filesystem::remove_all(tmpDir);
     }
 
-    // ── 8. archiveProject 持久化 ──────────────────────────
+    // ── 8. archiveProject：canonical 无 status frozen owner → fail-closed ──
     {
-        std::cout << "\n[Test 8] archiveProject 后重建 Repository 工程仍为 Archived\n";
+        std::cout << "\n[Test 8] archiveProject AUTHORITY_GAP fail-closed（#2659 C2.4）\n";
         const auto tmpDir = createTempDir("t8");
+
+        auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+        huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+        const auto meta = svc.createProject("归档收敛", "", "tester");
+
+        bool gapCaught = false;
+        try {
+            svc.archiveProject(meta.id.value);
+        } catch (const std::runtime_error& ex) {
+            if (std::string(ex.what()).find("AUTHORITY_GAP") != std::string::npos) {
+                gapCaught = true;
+            }
+        }
+        check(gapCaught, "archiveProject 抛 AUTHORITY_GAP（metadata.status 无 frozen canonical owner）");
+
+        // mutation 前 fail-closed：工程仍可读取且未被标 Archived
+        const auto doc = svc.getProject(meta.id.value);
+        check(doc.has_value(), "fail-closed 后工程仍可读取");
+        check(doc->metadata.status == huayan::domain::engineering::ProjectStatus::Draft,
+              "fail-closed 未发生 mutation（状态仍为 Draft）");
+
+        std::filesystem::remove_all(tmpDir);
+    }
+
+    // ── 9. addAssetReference / removeAssetReference：legacy 输入无 canonical 映射 ──
+    {
+        std::cout << "\n[Test 9] addAssetReference / removeAssetReference AUTHORITY_GAP（#2659 C3）\n";
+        const auto tmpDir = createTempDir("t9");
+
+        auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+        huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+        const auto meta = svc.createProject("资产引用收敛", "", "tester");
+        const auto projId = meta.id.value;
+
+        bool addGap = false;
+        try {
+            svc.addAssetReference(projId, "asset_001", "1.0", "pkg_std");
+        } catch (const std::runtime_error& ex) {
+            if (std::string(ex.what()).find("AUTHORITY_GAP") != std::string::npos) addGap = true;
+        }
+        check(addGap, "addAssetReference(legacy assetId/packageId) 抛 AUTHORITY_GAP");
+
+        bool removeGap = false;
+        try {
+            svc.removeAssetReference(projId, "asset_001");
+        } catch (const std::runtime_error& ex) {
+            if (std::string(ex.what()).find("AUTHORITY_GAP") != std::string::npos) removeGap = true;
+        }
+        check(removeGap, "removeAssetReference(legacy assetId) 抛 AUTHORITY_GAP");
+
+        // mutation 前 fail-closed：无引用被写入
+        const auto doc = svc.getProject(projId);
+        check(doc.has_value(), "工程仍可读取");
+        check(doc->references.empty() && doc->assetReferences.empty(),
+              "fail-closed 未产生任何引用 mutation");
+
+        std::filesystem::remove_all(tmpDir);
+    }
+
+    // ── 11. updateProjectModel 经 M1~M6 canonical content 落盘，重建后可观察 ──
+    {
+        std::cout << "\n[Test 11] updateProjectModel M1~M6 canonical 收敛：重建后 model 无 hidden loss\n";
+        const auto tmpDir = createTempDir("t11");
 
         std::string projId;
         {
             auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
             huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
-            const auto meta = svc.createProject("归档持久化", "", "tester");
+            const auto meta = svc.createProject("M1M6 收敛", "", "tester");
             projId = meta.id.value;
 
-            const auto archived = svc.archiveProject(projId);
-            check(archived.status == huayan::domain::engineering::ProjectStatus::Archived, "归档成功");
+            huayan::domain::engineering::ProjectModel model;
+            model.objects.push_back({"obj_001", "控制器", "Controller", ""});
+            model.tagBindings.push_back({"tag_001", "obj_001", "value", "adapter_1"});
+            huayan::domain::engineering::ModelPage page;
+            page.id = "pg_1"; page.title = "总览"; page.layoutPath = "l/main.qml";
+            model.pages.push_back(std::move(page));
+            model.actions.push_back({"act_1", "启动", "start", "obj_001"});
+            model.rules.push_back({"rule_1", "联锁", "interlock", "a and b"});
+            model.alarms.push_back({"alm_1", "高限", "tag_001", "> 80", "high"});
+            huayan::domain::engineering::ModelTrendConfig trend;
+            trend.id = "tr_1"; trend.tagId = "tag_001";
+            model.trendConfigs.push_back(std::move(trend));
+            huayan::domain::engineering::AdapterMapping am;
+            am.adapterId = "adapter_1"; am.protocol = "modbus";
+            am.mappedTagIds.push_back("tag_001");
+            model.adapterMappings.push_back(std::move(am));
+
+            const auto updated = svc.updateProjectModel(
+                projId, model, 0, "dev", "M1-M6 收敛更新");
+            check(updated.id.value == projId, "update 返回正确 metadata");
         }
 
+        // 重建 repository → getProject：model 从 canonical content 反投影，无 hidden loss
         {
             auto repo2 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
             huayan::service::engineeringproject::ProjectServiceImpl svc2(std::move(repo2));
             const auto doc2 = svc2.getProject(projId);
             check(doc2.has_value(), "重建后工程可读取");
-            check(doc2->metadata.status == huayan::domain::engineering::ProjectStatus::Archived,
-                  "状态仍为 Archived");
-        }
-
-        std::filesystem::remove_all(tmpDir);
-    }
-
-    // ── 9. addAssetReference / removeAssetReference 后落盘 ──
-    {
-        std::cout << "\n[Test 9] addAssetReference / removeAssetReference 落盘\n";
-        const auto tmpDir = createTempDir("t9");
-
-        std::string projId;
-        {
-            auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
-            huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
-            const auto meta = svc.createProject("资产引用持久化", "", "tester");
-            projId = meta.id.value;
-
-            check(svc.addAssetReference(projId, "asset_001", "1.0", "pkg_std"), "添加引用成功");
-
-            const auto doc = svc.getProject(projId);
-            check(doc->assetReferences.size() == 1, "有一条引用");
-            check(doc->metadata.updatedAt > 0, "updatedAt 已更新");
-        }
-
-        {
-            auto repo2 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
-            huayan::service::engineeringproject::ProjectServiceImpl svc2(std::move(repo2));
-            const auto doc2 = svc2.getProject(projId);
-            check(doc2.has_value(), "重建后可读取");
-            check(doc2->assetReferences.size() == 1, "引用已持久化");
-            check(doc2->assetReferences[0].assetId == "asset_001", "引用 ID 正确");
-
-            check(svc2.removeAssetReference(projId, "asset_001"), "移除引用成功");
-        }
-
-        {
-            auto repo3 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
-            huayan::service::engineeringproject::ProjectServiceImpl svc3(std::move(repo3));
-            const auto doc3 = svc3.getProject(projId);
-            check(doc3->assetReferences.empty(), "引用移除已持久化");
+            check(doc2->model.objects.size() == 1, "M1 objects 重建可观察");
+            check(doc2->model.objects[0].id == "obj_001", "M1 object 内容一致");
+            check(doc2->model.tagBindings.size() == 1, "M2 tagBindings 重建可观察");
+            check(doc2->model.adapterMappings.size() == 1, "M6 adapterMappings 重建可观察");
+            check(doc2->model.pages.size() == 1 && doc2->model.pages[0].id == "pg_1",
+                  "M3 pages 重建可观察");
+            check(doc2->model.actions.size() == 1 && doc2->model.rules.size() == 1,
+                  "M4 actions+rules 重建可观察");
+            check(doc2->model.alarms.size() == 1 && doc2->model.trendConfigs.size() == 1,
+                  "M5 alarms+trendConfigs 重建可观察");
+            check(doc2->revisionNumber == 1, "revision derived projection 一致");
+            check(doc2->metadata.name == "M1M6 收敛", "canonical metadata.name 一致");
         }
 
         std::filesystem::remove_all(tmpDir);

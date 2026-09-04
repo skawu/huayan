@@ -1,5 +1,13 @@
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 
+#include <huayan/domain/engineering/CanonicalId.h>
+
+// 复用仓库既有 RapidJSON 依赖（R4：canonical reader/writer 用 RapidJSON，不自研 parser）
+#include <rapidjson/document.h>
+#include <rapidjson/writer.h>
+#include <rapidjson/stringbuffer.h>
+
+
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -7,12 +15,16 @@
 #include <ctime>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 
 namespace huayan::infrastructure::engineering {
+
+using huayan::domain::engineering::generateCanonicalId;
+using huayan::domain::engineering::isCanonicalId;
 
 // ═══════════════════════════════════════════════════════════════════
 //  JSON 序列化（最小实现，只覆盖本服务所需字段）
@@ -460,39 +472,72 @@ static huayan::domain::engineering::AdapterMapping deserializeAdapterMapping(con
 //  序列化: ProjectMetadata
 // ═══════════════════════════════════════════════════════════════════
 
-static std::string serializeMetadata(const huayan::domain::engineering::ProjectMetadata& m)
+static std::string projectStatusToString(huayan::domain::engineering::ProjectStatus s)
 {
-    std::ostringstream oss;
-    oss << "{"
-        << "\"id\":\"" << ProjectRepository::escapeJson(m.id.value) << "\","
-        << "\"name\":\"" << ProjectRepository::escapeJson(m.name) << "\","
-        << "\"description\":\"" << ProjectRepository::escapeJson(m.description) << "\","
-        << "\"version\":\"" << ProjectRepository::escapeJson(m.version) << "\","
-        << "\"status\":" << static_cast<int>(m.status) << ","
-        << "\"createdBy\":\"" << ProjectRepository::escapeJson(m.createdBy) << "\","
-        << "\"createdAt\":" << m.createdAt << ","
-        << "\"updatedBy\":\"" << ProjectRepository::escapeJson(m.updatedBy) << "\","
-        << "\"updatedAt\":" << m.updatedAt << ","
-        << "\"industry\":\"" << ProjectRepository::escapeJson(m.industry) << "\","
-        << "\"scenario\":\"" << ProjectRepository::escapeJson(m.scenario) << "\""
-        << "}";
-    return oss.str();
+    using namespace huayan::domain::engineering;
+    switch (s) {
+        case ProjectStatus::Active:   return "\"active\"";
+        case ProjectStatus::Frozen:   return "\"frozen\"";
+        case ProjectStatus::Archived: return "\"archived\"";
+        case ProjectStatus::Draft:
+        default:                      return "\"draft\"";
+    }
 }
 
-static huayan::domain::engineering::ProjectMetadata deserializeMetadata(const std::string& json)
+static huayan::domain::engineering::ProjectStatus projectStatusFromString(std::string_view v)
+{
+    using namespace huayan::domain::engineering;
+    if (v == "active")   return ProjectStatus::Active;
+    if (v == "frozen")   return ProjectStatus::Frozen;
+    if (v == "archived") return ProjectStatus::Archived;
+    return ProjectStatus::Draft;
+}
+
+// RapidJSON 辅助（匿名 namespace 外，供前方 serializeMetadataRj 等使用）
+using RJValue = rapidjson::Value;
+using RJAlloc = rapidjson::Document::AllocatorType;
+
+static void rjAddStr(RJValue& obj, RJAlloc& a, const char* key, const std::string& v)
+{
+    obj.AddMember(rapidjson::StringRef(key), RJValue(v.c_str(), a), a);
+}
+static void rjAddOptStr(RJValue& obj, RJAlloc& a, const char* key, const std::string& v)
+{
+    if (v.empty()) return;
+    rjAddStr(obj, a, key, v);
+}
+
+// canonical metadata（R3）：只持久化 #2199 / TD-03 冻结拥有的字段
+//   id / name / description / industry / scenario
+// 其余 legacy 内存字段（version/status/createdAt/updatedAt/createdBy/updatedBy）
+// 不构成 canonical persisted metadata 的第二事实源。
+static RJValue serializeMetadataRj(const huayan::domain::engineering::ProjectMetadata& m, RJAlloc& a)
+{
+    RJValue d(rapidjson::kObjectType);
+    rjAddStr(d, a, "id", m.id.value);
+    rjAddStr(d, a, "name", m.name);
+    rjAddStr(d, a, "description", m.description);
+    rjAddOptStr(d, a, "industry", m.industry);
+    rjAddOptStr(d, a, "scenario", m.scenario);
+    return d;
+}
+
+static huayan::domain::engineering::ProjectMetadata deserializeMetadataRj(const std::string& json)
 {
     huayan::domain::engineering::ProjectMetadata m;
-    m.id.value = findStringField(json, "id");
-    m.name = findStringField(json, "name");
-    m.description = findStringField(json, "description");
-    m.version = findStringField(json, "version");
-    m.status = static_cast<huayan::domain::engineering::ProjectStatus>(findIntField(json, "status"));
-    m.createdBy = findStringField(json, "createdBy");
-    m.createdAt = findIntField(json, "createdAt");
-    m.updatedBy = findStringField(json, "updatedBy");
-    m.updatedAt = findIntField(json, "updatedAt");
-    m.industry = findStringField(json, "industry");
-    m.scenario = findStringField(json, "scenario");
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) return m;
+    auto getStr = [&](const char* k) -> std::string {
+        if (d.HasMember(k) && d[k].IsString()) return std::string(d[k].GetString(), d[k].GetStringLength());
+        return std::string{};
+    };
+    m.id.value = getStr("id");
+    m.name = getStr("name");
+    m.description = getStr("description");
+    m.industry = getStr("industry");
+    m.scenario = getStr("scenario");
+    // 注意：version/status/createdAt/updatedAt/createdBy/updatedBy 不进入 canonical metadata；
+    // 这些 legacy 事实源归 revision / 后续兼容边界（#960 bridge），此处不持久化。
     return m;
 }
 
@@ -669,6 +714,166 @@ static huayan::domain::engineering::ProjectModel deserializeModel(const std::str
 }
 
 // ═══════════════════════════════════════════════════════════════════
+//  M1~M6：ProjectModel ↔ canonical content slots（#2659 C2 canonical ownership）
+//
+//  canonical writer 只持久化 7 envelopes；ProjectModel 是 C++ 内存 compat 结构，
+//  **不是** canonical 第二事实源。为让 updateProjectModel 这类成功操作在
+//  save/reopen 后可观察（#2659 C2.3 / Acceptance 4），M1~M6 既有归属映射把
+//  ProjectModel 的 8 个 vector 事实分派进 canonical content 的 5 个 opaque slot：
+//
+//    content.objects       = { "objects": [ModelObject...] }          (M1)
+//    content.data          = { "tagBindings": [...],                  (M2+M6)
+//                              "adapterMappings": [...] }
+//    content.presentation  = { "pages": [...] }                       (M3)
+//    content.behavior      = { "actions": [...], "rules": [...] }     (M4)
+//    content.monitoring    = { "alarms": [...], "trendConfigs": [...] } (M5)
+//
+//  slot 值保持 JSON object（满足 opaque 契约）；内部 key 即 ProjectModel 既有
+//  vector 字段名，是对既有结构的忠实机器表达，**不新增产品语义/判别器**。
+//  读回（decode）只作为 derived in-memory projection 重建 ProjectModel，
+//  绝不把 model root 写回 canonical（R2/#2659 C2.2）。
+//
+//  WBS-02 §9 未冻结 slot 内部 item schema：本 writer 写入的 slot 由本 reader
+//  自洽 round-trip；对来自未来/其它 writer 的 slot 内容，decode 采用宽容策略
+//  （能读则读，读不到的部分保持空），derived projection 失败不影响 canonical 事实。
+// ═══════════════════════════════════════════════════════════════════
+
+static std::string joinSlotItems(const std::vector<std::string>& parts)
+{
+    std::string body;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (i > 0) body += ",";
+        body += parts[i];
+    }
+    return body;
+}
+
+/// 组装单 key 数组 slot 文本：{"<key>":[items]}
+static std::string singleKeySlot(const char* key, const std::vector<std::string>& items)
+{
+    return std::string("{\"") + key + "\":[" + joinSlotItems(items) + "]}";
+}
+
+/// 组装双 key 数组 slot 文本：{"<key1>":[..],"<key2>":[..]}
+static std::string twoKeySlot(const char* key1, const std::vector<std::string>& items1,
+                              const char* key2, const std::vector<std::string>& items2)
+{
+    std::string body;
+    body += std::string("\"") + key1 + "\":[" + joinSlotItems(items1) + "]";
+    body += ",";
+    body += std::string("\"") + key2 + "\":[" + joinSlotItems(items2) + "]";
+    return "{" + body + "}";
+}
+
+/// 把 ProjectModel 全量编码进 doc.content 的 M1~M6 五个 slot。
+/// 覆盖相关 slot；其余 7 个 slot（settings/definitions/applications/semantics/
+/// resources/releaseConfig/provenance）不属于 M1~M6，保持原值不被抹除。
+static void encodeModelToContent(domain::engineering::ProjectDocument& doc)
+{
+    const auto& model = doc.model;
+    std::vector<std::string> objects;      // M1
+    for (const auto& o : model.objects) objects.push_back(serializeModelObject(o));
+    std::vector<std::string> tagBindings;  // M2
+    for (const auto& b : model.tagBindings) tagBindings.push_back(serializeTagBinding(b));
+    std::vector<std::string> pages;        // M3
+    for (const auto& p : model.pages) pages.push_back(serializeModelPage(p));
+    std::vector<std::string> actions;      // M4
+    for (const auto& a : model.actions) actions.push_back(serializeModelAction(a));
+    std::vector<std::string> rules;        // M4
+    for (const auto& r : model.rules) rules.push_back(serializeModelRule(r));
+    std::vector<std::string> alarms;       // M5
+    for (const auto& a : model.alarms) alarms.push_back(serializeModelAlarm(a));
+    std::vector<std::string> trendConfigs; // M5
+    for (const auto& t : model.trendConfigs) trendConfigs.push_back(serializeTrendConfig(t));
+    std::vector<std::string> adapterMappings;  // M6
+    for (const auto& m : model.adapterMappings)
+        adapterMappings.push_back(serializeAdapterMapping(m));
+
+    doc.content.objects = singleKeySlot("objects", objects);
+    doc.content.data = twoKeySlot("tagBindings", tagBindings,
+                                  "adapterMappings", adapterMappings);
+    doc.content.presentation = singleKeySlot("pages", pages);
+    doc.content.behavior = twoKeySlot("actions", actions, "rules", rules);
+    doc.content.monitoring = twoKeySlot("alarms", alarms, "trendConfigs", trendConfigs);
+}
+
+/// 从 canonical content 的 M1~M6 slots 反向解码出 ProjectModel（derived
+/// in-memory projection）。宽容：slot 为空/不可解析则对应部分保持空。
+static domain::engineering::ProjectModel decodeModelFromContent(
+    const domain::engineering::EngineeringContent& content)
+{
+    domain::engineering::ProjectModel model;
+    // 每 slot 是独立 JSON object；deserializeModel 本就按已知 key 读取、未知 key 跳过，
+    // 天然可解析仅含部分 keys 的 slot object。
+    if (!content.objects.empty())
+        model = deserializeModel(content.objects);
+    // data / presentation / behavior / monitoring 与 objects 的 key 不相交，
+    // 逐 slot 增量合并。
+    if (!content.data.empty()) {
+        auto d = deserializeModel(content.data);
+        model.tagBindings = std::move(d.tagBindings);
+        model.adapterMappings = std::move(d.adapterMappings);
+    }
+    if (!content.presentation.empty()) {
+        auto p = deserializeModel(content.presentation);
+        model.pages = std::move(p.pages);
+    }
+    if (!content.behavior.empty()) {
+        auto b = deserializeModel(content.behavior);
+        model.actions = std::move(b.actions);
+        model.rules = std::move(b.rules);
+    }
+    if (!content.monitoring.empty()) {
+        auto mn = deserializeModel(content.monitoring);
+        model.alarms = std::move(mn.alarms);
+        model.trendConfigs = std::move(mn.trendConfigs);
+    }
+    return model;
+}
+
+/// 在从磁盘重建（deserialize）后为内存 doc 补齐 derived compat projection：
+///   revisionNumber ← revision.sequence；revisions ← revision envelope（当前 head）
+///   model ← content M1~M6 decode；assetReferences ← references（EXTERNAL asset）
+/// 仅在对应 mirror 字段为空时派生（不覆盖本会话已写入的内存状态）。
+/// canonical 事实源保持 7 envelopes 不变；mirror 永不写回磁盘（R2）。
+static void applyCompatProjection(domain::engineering::ProjectDocument& doc)
+{
+    if (doc.revisionNumber == 0 && doc.revision.sequence > 0) {
+        doc.revisionNumber = doc.revision.sequence;
+    }
+    if (doc.revisions.empty() && doc.revision.sequence >= 0) {
+        domain::engineering::ProjectRevision rev;
+        rev.revision = doc.revision.sequence;
+        rev.createdBy = doc.revision.committedBy;
+        rev.createdAt = 0;  // committedAt 为 ISO-8601 文本；数值时间戳非 canonical 事实
+        rev.changeSummary = doc.revision.changeSummary;
+        rev.preChangeRevision = doc.revision.sequence > 0
+            ? doc.revision.sequence - 1 : -1;
+        doc.revisions.push_back(std::move(rev));
+    }
+    const bool modelMirrorEmpty = doc.model.objects.empty()
+        && doc.model.tagBindings.empty() && doc.model.pages.empty()
+        && doc.model.actions.empty() && doc.model.rules.empty()
+        && doc.model.alarms.empty() && doc.model.trendConfigs.empty()
+        && doc.model.adapterMappings.empty();
+    if (modelMirrorEmpty) {
+        doc.model = decodeModelFromContent(doc.content);
+    }
+    if (doc.assetReferences.empty() && !doc.references.empty()) {
+        for (const auto& r : doc.references) {
+            if (r.scope != domain::engineering::ReferenceScope::External) continue;
+            // derived 兼容投影：仅能表达 ReferenceSpec 中已冻结的字段；
+            // AssetReferenceItem.packageId 无 canonical owner，投影为空。
+            domain::engineering::AssetReferenceItem item;
+            item.assetId = r.targetIdentity.value;
+            if (r.versionRequirement.isExact())
+                item.assetVersion = r.versionRequirement.exactVersion;
+            doc.assetReferences.push_back(std::move(item));
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════
 //  序列化: AssetReferenceItem / DeploymentProfileRef / Revision
 // ═══════════════════════════════════════════════════════════════════
 
@@ -710,92 +915,469 @@ static std::string serializeDeployRef(const huayan::domain::engineering::Deploym
 //  序列化顶层: ProjectDocument
 // ═══════════════════════════════════════════════════════════════════
 
-std::string ProjectRepository::serializeProject(const domain::engineering::ProjectDocument& doc)
+// ═══════════════════════════════════════════════════════════════════
+//  canonical ProjectDocument 1.0.0 reader/writer（RapidJSON）
+//
+//  - 严格输出/解析 7-envelope root（R2）。
+//  - 不输出任何 legacy/compat 扁平字段（model/assetReferences/
+//    deploymentProfileRef/revisions/revisionNumber）作为 canonical 第二事实源（R2）。
+//  - 不引入任何 _kind discriminator 等未冻结内部 schema 协议（R5）。
+//  - extensions 以 JSON 文本保存任意 value 类型，经 RapidJSON DOM
+//    round-trip 保持类型不丢失（R6）。
+//  - 复用仓库既有 RapidJSON，不使用自研手工 parser（R4）。
+// ═══════════════════════════════════════════════════════════════════
+
+namespace {
+
+using RJValue = rapidjson::Value;
+using RJAlloc = rapidjson::Document::AllocatorType;
+
+// ── RevisionEnvelope ──
+RJValue serializeRevisionRj(const domain::engineering::RevisionEnvelope& r, RJAlloc& a)
 {
-    std::ostringstream oss;
-    oss << "{"
-        << "\"metadata\":" << serializeMetadata(doc.metadata) << ","
-        << "\"model\":" << serializeModel(doc.model) << ","
-        << "\"assetReferences\":[";
-    for (size_t i = 0; i < doc.assetReferences.size(); ++i) {
-        if (i > 0) oss << ",";
-        oss << serializeAssetRef(doc.assetReferences[i]);
+    RJValue o(rapidjson::kObjectType);
+    rjAddStr(o, a, "revisionId", r.revisionId.value);
+    o.AddMember("sequence", r.sequence, a);
+    if (r.parentRevision.empty())
+        o.AddMember("parentRevision", rapidjson::Value(rapidjson::kNullType), a);
+    else
+        rjAddStr(o, a, "parentRevision", r.parentRevision.value);
+    if (r.sourceRevision.empty())
+        o.AddMember("sourceRevision", rapidjson::Value(rapidjson::kNullType), a);
+    else
+        rjAddStr(o, a, "sourceRevision", r.sourceRevision.value);
+    rjAddStr(o, a, "committedAt", r.committedAt);
+    rjAddStr(o, a, "committedBy", r.committedBy);
+    rjAddStr(o, a, "changeSummary", r.changeSummary);
+    return o;
+}
+
+// ── VersionRequirement（ADR-HY-015 EXACT|RANGE）──
+RJValue serializeVersionReqRj(const domain::engineering::VersionRequirement& v, RJAlloc& a)
+{
+    RJValue o(rapidjson::kObjectType);
+    rjAddStr(o, a, "kind",
+        v.kind == domain::engineering::VersionRequirementKind::Exact ? "EXACT" : "RANGE");
+    if (v.isExact()) {
+        rjAddStr(o, a, "exactVersion", v.exactVersion);
+    } else {
+        rjAddOptStr(o, a, "minInclusive", v.minInclusive);
+        rjAddOptStr(o, a, "maxExclusive", v.maxExclusive);
     }
-    oss << "],"
-        << "\"deploymentProfileRef\":" << serializeDeployRef(doc.deploymentProfileRef) << ","
-        << "\"revisions\":[";
-    for (size_t i = 0; i < doc.revisions.size(); ++i) {
-        if (i > 0) oss << ",";
-        oss << serializeRevision(doc.revisions[i]);
+    return o;
+}
+
+// ── ReferenceSpec（WBS-03；root references 只承载 EXTERNAL 版本化依赖）──
+RJValue serializeReferenceRj(const domain::engineering::ReferenceSpec& r, RJAlloc& a)
+{
+    RJValue o(rapidjson::kObjectType);
+    rjAddStr(o, a, "scope",
+        r.scope == domain::engineering::ReferenceScope::External ? "EXTERNAL" : "INTRA_PROJECT");
+    rjAddStr(o, a, "requirement",
+        r.requirement == domain::engineering::ReferenceRequirement::Required ? "REQUIRED" : "OPTIONAL");
+    rjAddStr(o, a, "targetKind", r.targetKind);
+    rjAddStr(o, a, "targetIdentity", r.targetIdentity.value);
+    o.AddMember("versionRequirement", serializeVersionReqRj(r.versionRequirement, a), a);
+    rjAddOptStr(o, a, "resolvedVersion", r.resolvedVersion);
+    rjAddOptStr(o, a, "dependencyRef", r.dependencyRef);
+    if (!r.locatorHints.empty()) {
+        RJValue hints(rapidjson::kArrayType);
+        for (const auto& h : r.locatorHints) hints.PushBack(RJValue(h.c_str(), a), a);
+        o.AddMember("locatorHints", std::move(hints), a);
     }
-    oss << "],"
-        << "\"revisionNumber\":" << doc.revisionNumber
-        << "}";
-    return oss.str();
+    rjAddOptStr(o, a, "integrity", r.integrity);
+    return o;
+}
+
+// ── EngineeringContent（WBS-02 exactly 12 domain slots，每 slot 独立 opaque object）──
+// 每个 canonical 一级 slot 值是 opaque JSON object：值为合法 JSON object 文本，经
+// RapidJSON DOM 解析后原样写入，内容与类型无损（R5）。空对象/空文本时合法省略。
+RJValue serializeContentRj(const domain::engineering::EngineeringContent& c, RJAlloc& a)
+{
+    RJValue o(rapidjson::kObjectType);
+
+    auto opaque = [&](const char* key, const std::string& blob) {
+        if (blob.empty()) return;                      // 空 → 可选省略
+        rapidjson::Document d(&a);
+        // fail-closed（#2199 Round 4/5 Finding 2）：非空 opaque slot 必须是合法 JSON object；
+        // 非法/非 object 不得 silent omit，canonical write 必须 throw。
+        if (d.Parse(blob.c_str()).HasParseError() || !d.IsObject())
+            throw std::runtime_error(
+                std::string("canonical content opaque slot is not a JSON object: ") + key);
+        o.AddMember(rapidjson::StringRef(key), RJValue().CopyFrom(d, a), a);
+    };
+
+    // exactly 12 slots：settings/definitions/objects/applications/presentation/data/
+    // behavior/monitoring/semantics/resources/releaseConfig/provenance
+    opaque("settings", c.settings);
+    opaque("definitions", c.definitions);
+    opaque("objects", c.objects);
+    opaque("applications", c.applications);
+    opaque("presentation", c.presentation);
+    opaque("data", c.data);
+    opaque("behavior", c.behavior);
+    opaque("monitoring", c.monitoring);
+    opaque("semantics", c.semantics);
+    opaque("resources", c.resources);
+    opaque("releaseConfig", c.releaseConfig);
+    opaque("provenance", c.provenance);
+    return o;
+}
+
+}  // namespace
+
+std::string ProjectRepository::serializeProject(const domain::engineering::ProjectDocument& inDoc)
+{
+    // canonical writer 不修改入参：在局部副本上规整
+    domain::engineering::ProjectDocument doc = inDoc;
+    // canonical writer 保证 schemaVersion 严格为 1.0.0（R2）
+    doc.schemaVersion = "1.0.0";
+
+    rapidjson::Document d(rapidjson::kObjectType);
+    auto& a = d.GetAllocator();
+
+    // root additionalProperties=false 严格 7 envelopes（R2）
+    rjAddStr(d, a, "schemaVersion", doc.schemaVersion);
+    d.AddMember("metadata", serializeMetadataRj(doc.metadata, a), a);
+    d.AddMember("revision", serializeRevisionRj(doc.revision, a), a);
+    d.AddMember("content", serializeContentRj(doc.content, a), a);
+
+    if (!doc.references.empty()) {
+        // root references 只承载 EXTERNAL versioned dependency owner（WBS-03）。
+        // INTRA_PROJECT 不重复登记进 root references。
+        RJValue refs(rapidjson::kArrayType);
+        for (const auto& r : doc.references) {
+            if (r.scope != domain::engineering::ReferenceScope::External) continue;
+            refs.PushBack(serializeReferenceRj(r, a), a);
+        }
+        if (!refs.Empty()) d.AddMember("references", std::move(refs), a);
+    }
+    if (doc.validation.has_value()) {
+        // 复用既有 serializeValidation（projectId/revision/blockers/errors/warnings/suggestions/summary），
+        // 解析为 RapidJSON Value 并入 canonical root（R4：canonical path 用 RapidJSON 输出）。
+        std::string vtxt = serializeValidation(doc.validation.value());
+        rapidjson::Document vd(&a);
+        vd.Parse(vtxt.c_str());
+        if (!vd.HasParseError() && vd.IsObject())
+            d.AddMember("validation", RJValue().CopyFrom(vd, a), a);
+    }
+    if (!doc.extensions.empty()) {
+        // extensions：namespaced opaque。value 以 JSON 文本保存，解析回 DOM 写入。
+        // R6：malformed extension 不得静默字符串化（opaque-preserve 要求任意 JSON
+        // value 的 JSON 类型与内容不被错误字符串化）——非法文本直接 fail-closed。
+        RJValue ext(rapidjson::kObjectType);
+        for (const auto& [k, v] : doc.extensions) {
+            rapidjson::Document vd(&a);
+            if (vd.Parse(v.c_str()).HasParseError()) {
+                throw std::runtime_error(
+                    "extensions opaque value must be valid JSON; cannot preserve malformed "
+                    "text for key: " + k);
+            }
+            ext.AddMember(RJValue(k.c_str(), a), RJValue().CopyFrom(vd, a), a);
+        }
+        d.AddMember("extensions", std::move(ext), a);
+    }
+
+    // 注意：legacy/compat 镜像（model/assetReferences/deploymentProfileRef/
+    // revisions/revisionNumber）不进入 canonical persisted root（R2）。
+
+    rapidjson::StringBuffer buf;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
+    d.Accept(writer);
+    return std::string(buf.GetString(), buf.GetSize());
 }
 
 // ═══════════════════════════════════════════════════════════════════
 //  反序列化顶层: ProjectDocument（完整双向）
 // ═══════════════════════════════════════════════════════════════════
 
+// ── deserializeRevisionEnvelope（WBS-04）──
+static huayan::domain::engineering::RevisionEnvelope deserializeRevisionEnvelopeRj(
+    const rapidjson::Value& v)
+{
+    huayan::domain::engineering::RevisionEnvelope r;
+    auto getStr = [&](const char* k) -> std::string {
+        if (v.HasMember(k) && v[k].IsString())
+            return std::string(v[k].GetString(), v[k].GetStringLength());
+        return std::string{};
+    };
+    auto getInt = [&](const char* k, int32_t def) -> int32_t {
+        if (v.HasMember(k) && v[k].IsInt()) return v[k].GetInt();
+        return def;
+    };
+    r.revisionId.value = getStr("revisionId");
+    r.sequence = getInt("sequence", 0);
+    auto parent = getStr("parentRevision");   if (!parent.empty()) r.parentRevision.value = parent;
+    auto source = getStr("sourceRevision");   if (!source.empty()) r.sourceRevision.value = source;
+    r.committedAt = getStr("committedAt");
+    r.committedBy = getStr("committedBy");
+    r.changeSummary = getStr("changeSummary");
+    return r;
+}
+
+// ── deserializeVersionRequirement（ADR-HY-015 EXACT|RANGE）──
+static huayan::domain::engineering::VersionRequirement deserializeVersionRequirementRj(
+    const rapidjson::Value& v)
+{
+    huayan::domain::engineering::VersionRequirement vr;
+    if (v.HasMember("kind") && v["kind"].IsString()) {
+        std::string kind(v["kind"].GetString(), v["kind"].GetStringLength());
+        // 冻结 grammar 严格枚举：EXACT / RANGE。禁止 latest/current/newest/
+        // wildcard / implicit latest（R7）。未知 kind 视为契约违反，fail-closed。
+        if (kind == "EXACT") {
+            vr.kind = huayan::domain::engineering::VersionRequirementKind::Exact;
+        } else if (kind == "RANGE") {
+            vr.kind = huayan::domain::engineering::VersionRequirementKind::Range;
+        } else {
+            throw std::runtime_error(
+                "VersionRequirement kind not in frozen grammar {EXACT,RANGE}: " + kind);
+        }
+    } else {
+        throw std::runtime_error(
+            "VersionRequirement requires explicit kind (EXACT|RANGE); implicit latest forbidden");
+    }
+    auto getStr = [&](const char* k) -> std::string {
+        if (v.HasMember(k) && v[k].IsString())
+            return std::string(v[k].GetString(), v[k].GetStringLength());
+        return std::string{};
+    };
+    // 冻结 grammar 的取值约束（R7）：与 schema oneOf 同形。
+    // EXACT 必须携带 exactVersion；RANGE 必须携带 minInclusive 与/或 maxExclusive。
+    // 缺失即 fail-closed，不得构造空版本需求。
+    if (vr.kind == huayan::domain::engineering::VersionRequirementKind::Exact) {
+        vr.exactVersion = getStr("exactVersion");
+        if (vr.exactVersion.empty())
+            throw std::runtime_error(
+                "VersionRequirement EXACT requires exactVersion (pattern MAJOR.MINOR.PATCH)");
+    } else {
+        vr.minInclusive = getStr("minInclusive");
+        vr.maxExclusive = getStr("maxExclusive");
+        if (vr.minInclusive.empty() && vr.maxExclusive.empty())
+            throw std::runtime_error(
+                "VersionRequirement RANGE requires minInclusive and/or maxExclusive");
+    }
+    return vr;
+}
+
+// ── deserializeReferences（WBS-03）──
+static std::vector<huayan::domain::engineering::ReferenceSpec> deserializeReferencesRj(
+    const rapidjson::Value& arr)
+{
+    std::vector<huayan::domain::engineering::ReferenceSpec> out;
+    if (!arr.IsArray()) return out;
+    for (const auto& v : arr.GetArray()) {
+        if (!v.IsObject()) continue;
+        huayan::domain::engineering::ReferenceSpec r;
+        auto getStr = [&](const char* k) -> std::string {
+            if (v.HasMember(k) && v[k].IsString())
+                return std::string(v[k].GetString(), v[k].GetStringLength());
+            return std::string{};
+        };
+        // fail-closed（R7）：scope/requirement 必须显式、合法，不得隐式默认。
+        // root references 只承载 EXTERNAL（WBS-03）；INTRA_PROJECT 不得登记进 root
+        // references，schema enum 亦仅 EXTERNAL。
+        auto scope = getStr("scope");
+        if (scope == "EXTERNAL") {
+            r.scope = huayan::domain::engineering::ReferenceScope::External;
+        } else if (scope == "INTRA_PROJECT") {
+            throw std::runtime_error(
+                "root references must be EXTERNAL; INTRA_PROJECT not allowed in root references (WBS-03)");
+        } else {
+            throw std::runtime_error(
+                "ReferenceSpec scope must be EXTERNAL (got: " + scope + ")");
+        }
+        auto req = getStr("requirement");
+        if (req == "REQUIRED") {
+            r.requirement = huayan::domain::engineering::ReferenceRequirement::Required;
+        } else if (req == "OPTIONAL") {
+            r.requirement = huayan::domain::engineering::ReferenceRequirement::Optional;
+        } else {
+            throw std::runtime_error(
+                "ReferenceSpec requirement must be REQUIRED|OPTIONAL (got: " + req + ")");
+        }
+        r.targetKind = getStr("targetKind");
+        r.targetIdentity.value = getStr("targetIdentity");
+        if (v.HasMember("versionRequirement") && v["versionRequirement"].IsObject())
+            r.versionRequirement = deserializeVersionRequirementRj(v["versionRequirement"]);
+        else
+            throw std::runtime_error(
+                "ReferenceSpec requires explicit versionRequirement (EXACT|RANGE); implicit latest forbidden");
+        r.resolvedVersion = getStr("resolvedVersion");
+        r.dependencyRef = getStr("dependencyRef");
+        r.integrity = getStr("integrity");
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
+// ── deserializeContent（WBS-02 exactly 12 domains；每 domain 独立 opaque object）──
+static const char* kContentSlots[] = {
+    "settings", "definitions", "objects", "applications", "presentation",
+    "data", "behavior", "monitoring", "semantics", "resources",
+    "releaseConfig", "provenance"};
+
+static huayan::domain::engineering::EngineeringContent deserializeContentRj(const rapidjson::Value& content)
+{
+    huayan::domain::engineering::EngineeringContent c;
+    // fail-closed（#2199 Round 4/5 Finding 2）：content 必须是 object。
+    if (!content.IsObject())
+        throw std::runtime_error("canonical ProjectDocument content must be an object");
+
+    // opaque-preserve：把任意 slot 值序列化为 JSON 文本存入对应 std::string 字段，
+    // round-trip 经 RapidJSON DOM 重新解析，类型与内容无损（R4/R6）。
+    auto toStr = [&](const rapidjson::Value& v) -> std::string {
+        rapidjson::StringBuffer buf;
+        rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+        v.Accept(w);
+        return std::string(buf.GetString(), buf.GetSize());
+    };
+    // fail-closed（#2199 Round 4/5 Finding 2 / Round 5/5 F2）：任一已存在 canonical slot
+    // 若 value 非 object，包括 JSON null，canonical reader 必须 throw，
+    // 不得 silent omit / silent accept（null 同样视为非法非 object）。
+    auto readSlot = [&](const char* key, std::string& dst) {
+        if (!content.HasMember(key)) return;
+        const auto& v = content[key];
+        if (!v.IsObject())
+            throw std::runtime_error(
+                std::string("canonical content slot must be an object: ") + key);
+        dst = toStr(v);
+    };
+
+    readSlot("settings", c.settings);
+    readSlot("definitions", c.definitions);
+    readSlot("objects", c.objects);
+    readSlot("applications", c.applications);
+    readSlot("presentation", c.presentation);
+    readSlot("data", c.data);
+    readSlot("behavior", c.behavior);
+    readSlot("monitoring", c.monitoring);
+    readSlot("semantics", c.semantics);
+    readSlot("resources", c.resources);
+    readSlot("releaseConfig", c.releaseConfig);
+    readSlot("provenance", c.provenance);
+
+    // closed core：允许的 content 一级键已穷举于 kContentSlots（exactly 12）。
+    // 其余未知 content domain：fail-closed（R5：不得发明第二层协议/拆子一级 domain）。
+    for (auto it = content.MemberBegin(); it != content.MemberEnd(); ++it) {
+        std::string k(it->name.GetString(), it->name.GetStringLength());
+        bool allowed = false;
+        for (const char* s : kContentSlots)
+            if (k == s) { allowed = true; break; }
+        if (!allowed)
+            throw std::runtime_error("canonical content unknown domain not allowed: " + k);
+    }
+    return c;
+}
+
+namespace {
+// canonical 1.0.0 persisted root 严格 7 envelopes（WBS-01 / R2）：
+//   schemaVersion / metadata / revision / content（REQUIRED）
+//   references / validation / extensions（OPTIONAL）
+// legacy/compat 镜像字段（model/assetReferences/deploymentProfileRef/revisions/
+// revisionNumber）不属于 canonical root；reader 遇到即 fail-closed（R2），
+// 其兼容迁移由 #960 bridge 承担，不得在 canonical reader 内回填（第二事实源）。
+const char* kCanonicalRootKeys[] = {
+    "schemaVersion", "metadata", "revision", "content",
+    "references", "validation", "extensions"};
+bool isCanonicalRootKey(const std::string& k)
+{
+    for (const auto* p : kCanonicalRootKeys)
+        if (k == p) return true;
+    return false;
+}
+}  // namespace
+
 domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const std::string& json)
 {
     domain::engineering::ProjectDocument doc;
-    size_t pos = 0;
-    skipWs(json, pos);
-    if (pos >= json.size() || json[pos] != '{') return doc;
-    ++pos;
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject())
+        throw std::runtime_error("canonical ProjectDocument must be a JSON object");
 
-    while (pos < json.size()) {
-        skipWs(json, pos);
-        if (pos >= json.size() || json[pos] == '}') break;
-        auto key = parseString(json, pos);
-        skipWs(json, pos);
-        if (pos < json.size() && json[pos] == ':') ++pos;
-        skipWs(json, pos);
+    std::string seenSchemaVersion;
+    bool hasSchemaVersion = false;
+    bool hasMetadata = false;
+    bool hasRevision = false;
+    bool hasContent = false;
 
-        if (key == "metadata") {
-            auto sub = readObject(json, pos);
-            if (!sub.empty()) doc.metadata = deserializeMetadata(sub);
-        } else if (key == "model") {
-            auto sub = readObject(json, pos);
-            if (!sub.empty()) doc.model = deserializeModel(sub);
-        } else if (key == "assetReferences") {
-            auto items = parseObjectArray(json, pos);
-            for (auto& sub : items) {
-                huayan::domain::engineering::AssetReferenceItem ref;
-                ref.assetId = findStringField(sub, "assetId");
-                ref.assetVersion = findStringField(sub, "assetVersion");
-                ref.packageId = findStringField(sub, "packageId");
-                doc.assetReferences.push_back(std::move(ref));
+    for (auto it = d.MemberBegin(); it != d.MemberEnd(); ++it) {
+    std::string key(it->name.GetString(), it->name.GetStringLength());
+    const auto& v = it->value;
+
+    // fail-closed：canonical persisted root 严格 7 envelopes（R2）。
+    // 未知 root 字段，含 legacy/compat 镜像（model/assetReferences/
+    // deploymentProfileRef/revisions/revisionNumber），一律拒绝，不得回填。
+    if (!isCanonicalRootKey(key))
+        throw std::runtime_error(
+            "canonical ProjectDocument root must be one of 7 envelopes, found: " + key);
+
+    auto toJson = [&](const rapidjson::Value& val) -> std::string {
+        rapidjson::StringBuffer buf;
+        rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+        val.Accept(w);
+        return std::string(buf.GetString(), buf.GetSize());
+    };
+
+    if (key == "schemaVersion") {
+        if (v.IsString()) { seenSchemaVersion = std::string(v.GetString(), v.GetStringLength()); hasSchemaVersion = true; }
+    } else if (key == "metadata") {
+        // fail-closed（#2199 Round 4/5 Finding 1）：metadata REQUIRED 且必须是 object。
+        if (!v.IsObject())
+            throw std::runtime_error("canonical ProjectDocument metadata must be an object");
+        hasMetadata = true;
+        doc.metadata = deserializeMetadataRj(toJson(v));
+    } else if (key == "revision") {
+        // fail-closed（#2199 Round 4/5 Finding 1）：revision REQUIRED 且必须是 object。
+        if (!v.IsObject())
+            throw std::runtime_error("canonical ProjectDocument revision must be an object");
+        hasRevision = true;
+        doc.revision = deserializeRevisionEnvelopeRj(v);
+    } else if (key == "content") {
+        // fail-closed（#2199 Round 4/5 Finding 1）：content REQUIRED 且必须是 object。
+        if (!v.IsObject())
+            throw std::runtime_error("canonical ProjectDocument content must be an object");
+        hasContent = true;
+        doc.content = deserializeContentRj(v);
+    } else if (key == "references") {
+            doc.references = deserializeReferencesRj(v);
+        } else if (key == "validation") {
+            if (v.IsObject()) doc.validation = deserializeValidation(toJson(v));
+        } else if (key == "extensions") {
+            if (v.IsObject()) {
+                for (auto eit = v.MemberBegin(); eit != v.MemberEnd(); ++eit) {
+                    std::string ek(eit->name.GetString(), eit->name.GetStringLength());
+                    // R6：opaque-preserve。把任意 JSON value 序列化为 JSON 文本保存，
+                    // round-trip 经 RapidJSON DOM 重新解析，保持类型不丢失。
+                    doc.extensions[ek] = toJson(eit->value);
+                }
             }
-        } else if (key == "deploymentProfileRef") {
-            auto sub = readObject(json, pos);
-            if (!sub.empty()) {
-                doc.deploymentProfileRef.profileId = findStringField(sub, "profileId");
-                doc.deploymentProfileRef.profileVersion = findStringField(sub, "profileVersion");
-            }
-        } else if (key == "revisions") {
-            auto items = parseObjectArray(json, pos);
-            for (auto& sub : items) {
-                huayan::domain::engineering::ProjectRevision rev;
-                rev.revision = findIntField(sub, "revision");
-                rev.createdBy = findStringField(sub, "createdBy");
-                rev.createdAt = findIntField(sub, "createdAt");
-                rev.changeSummary = findStringField(sub, "changeSummary");
-                rev.preChangeRevision = findIntField(sub, "preChangeRevision");
-                doc.revisions.push_back(std::move(rev));
-            }
-        } else if (key == "revisionNumber") {
-            doc.revisionNumber = parseInt(json, pos);
-        } else {
-            skipValue(json, pos);
         }
-
-        skipWs(json, pos);
-        if (pos < json.size() && json[pos] == ',') ++pos;
+        // 注意：legacy/compat root 镜像字段（model/assetReferences/deploymentProfileRef/
+        // revisions/revisionNumber）在 isCanonicalRootKey 处已 fail-closed（R2），
+        // 不会在这里回填成 canonical 第二事实源；其兼容迁移由 #960 bridge 承担。
     }
 
+    // fail-closed：缺 schemaVersion 的 Existing/Legacy 输入不得默认补成 1.0.0
+    if (!hasSchemaVersion) {
+        throw std::runtime_error(
+            "canonical ProjectDocument missing required schemaVersion; "
+            "pre-canonical/legacy input must not be coerced to 1.0.0");
+    }
+    // fail-closed：unsupported / future schema 不得 writable-open
+    if (seenSchemaVersion != "1.0.0") {
+        throw std::runtime_error(
+            "unsupported ProjectDocument schemaVersion: " + seenSchemaVersion
+            + "; canonical writer supports exactly 1.0.0");
+    }
+    // fail-closed（#2199 Round 4/5 Finding 1）：4 个 REQUIRED root envelopes 必须齐备，
+    // 缺失任一即 throw，不得 silent-default。
+    if (!hasMetadata)
+        throw std::runtime_error("canonical ProjectDocument missing required envelope: metadata");
+    if (!hasRevision)
+        throw std::runtime_error("canonical ProjectDocument missing required envelope: revision");
+    if (!hasContent)
+        throw std::runtime_error("canonical ProjectDocument missing required envelope: content");
+    doc.schemaVersion = seenSchemaVersion;
     return doc;
 }
 
@@ -1017,9 +1599,16 @@ void ProjectRepository::loadFromDisk()
         auto content = readFile(projJson);
         if (content.empty()) continue;
 
-        auto doc = deserializeProject(content);
-        if (!doc.metadata.id.value.empty()) {
-            m_projects[doc.metadata.id.value] = std::move(doc);
+        try {
+            auto doc = deserializeProject(content);
+            if (!doc.metadata.id.value.empty()) {
+                m_projects[doc.metadata.id.value] = std::move(doc);
+            }
+        } catch (const std::exception& e) {
+            // fail-closed：legacy/corrupt 单工程不静默吞掉，记录并跳过该目录，
+            // 不污染已加载的 canonical 工程集合。
+            std::cerr << "[ProjectRepository] skip unloadable project "
+                      << projJson.string() << ": " << e.what() << '\n';
         }
 
         // 加载 validation
@@ -1126,18 +1715,36 @@ domain::engineering::ProjectMetadata ProjectRepository::createProject(
     domain::engineering::ProjectDocument stored = doc;
     const auto now = nowSec();
 
+    // canonical writer：metadata.id 必须是合法 CanonicalId（lowercase RFC 9562 UUIDv4）
+    if (!isCanonicalId(stored.metadata.id.value)) {
+        stored.metadata.id.value = generateCanonicalId().value;
+    }
+    stored.schemaVersion = "1.0.0";
     stored.metadata.createdAt = now;
     stored.metadata.updatedAt = now;
     stored.metadata.status = domain::engineering::ProjectStatus::Draft;
-    stored.revisionNumber = 0;
 
-    domain::engineering::ProjectRevision initialRev;
-    initialRev.revision = 0;
-    initialRev.createdBy = stored.metadata.createdBy;
-    initialRev.createdAt = now;
-    initialRev.changeSummary = "工程创建";
-    initialRev.preChangeRevision = -1;
-    stored.revisions.push_back(std::move(initialRev));
+    // WBS-04 RevisionEnvelope：initial committed revision sequence=0，parentRevision=Absent
+    stored.revision.revisionId = generateCanonicalId();
+    stored.revision.sequence = 0;
+    stored.revision.parentRevision = {};       // Absent
+    stored.revision.sourceRevision = {};        // Absent
+    stored.revision.committedAt = std::to_string(now);
+    stored.revision.committedBy = stored.metadata.createdBy;
+    stored.revision.changeSummary = "工程创建";
+
+    stored.revisionNumber = 0;
+    // 兼容镜像：保留扁平 revisions 记录（创建作为第 1 条），与 canonical revision envelope 并存
+    stored.revisions.clear();
+    {
+        domain::engineering::ProjectRevision initialRev;
+        initialRev.revision = 0;
+        initialRev.createdBy = stored.metadata.createdBy;
+        initialRev.createdAt = now;
+        initialRev.changeSummary = "工程创建";
+        initialRev.preChangeRevision = -1;
+        stored.revisions.push_back(std::move(initialRev));
+    }
 
     const auto id = stored.metadata.id.value;
     auto dir = projectDir(id);
@@ -1157,7 +1764,12 @@ std::optional<domain::engineering::ProjectDocument> ProjectRepository::getProjec
     if (it == m_projects.end()) {
         return std::nullopt;
     }
-    return it->second;
+    // #2659 C2：重建后（loadFromDisk/deserialize）内存 doc 只含 canonical facts；
+    // 返回给 service 前补齐 derived compat projection（mirror 为空时从 canonical 派生），
+    // 使成功操作在 reopen 后可观察。canonical 7-envelope 事实源不变。
+    auto doc = it->second;
+    applyCompatProjection(doc);
+    return doc;
 }
 
 std::vector<domain::engineering::ProjectMetadata> ProjectRepository::listProjects() const
@@ -1189,29 +1801,49 @@ int64_t ProjectRepository::saveProjectModel(
 
     auto& doc = it->second;
 
-    if (doc.revisionNumber != baseRevision) {
+    // WBS-04：expected-base conditional commit invariant（保留既有乐观锁语义）
+    if (doc.revision.sequence != baseRevision) {
         throw std::runtime_error(
             "PROJECT_VERSION_CONFLICT: project=" + key
             + " expected=" + std::to_string(baseRevision)
-            + " actual=" + std::to_string(doc.revisionNumber));
+            + " actual=" + std::to_string(doc.revision.sequence));
     }
 
     const auto now = nowSec();
-    const int64_t newRev = doc.revisionNumber + 1;
+    const int64_t newRev = doc.revision.sequence + 1;
+
+    // WBS-04 §5.4：parentRevision exactly 指向本事务 expectedBase（上一 committed head 身份）
+    const auto parentRevisionId = doc.revision.revisionId;
+    const auto sourceRevisionId = doc.revision.sourceRevision;
 
     doc.model = model;
     doc.revisionNumber = newRev;
+    doc.revision.revisionId = generateCanonicalId();   // 新 committed revision 身份
+    doc.revision.sequence = newRev;
+    doc.revision.parentRevision = parentRevisionId;     // 指向 expectedBase 的修订身份
+    doc.revision.sourceRevision = sourceRevisionId;
+    doc.revision.committedAt = std::to_string(now);
+    doc.revision.committedBy = std::string(changedBy);
+    doc.revision.changeSummary = std::string(changeSummary);
+
     doc.metadata.updatedAt = now;
     doc.metadata.updatedBy = std::string(changedBy);
     doc.metadata.status = domain::engineering::ProjectStatus::Active;
 
-    domain::engineering::ProjectRevision rev;
-    rev.revision = newRev;
-    rev.createdBy = std::string(changedBy);
-    rev.createdAt = now;
-    rev.changeSummary = std::string(changeSummary);
-    rev.preChangeRevision = baseRevision;
-    doc.revisions.push_back(std::move(rev));
+    // #2659 C2.1（M1~M6）：model 事实经既有归属映射落入 canonical content slots，
+    // 由 canonical writer（7 envelopes）持久化；model root 永不写回（R2）。
+    encodeModelToContent(doc);
+
+    // 兼容镜像：追加一条扁平 revision 记录（与 canonical revision envelope 并存）
+    {
+        domain::engineering::ProjectRevision rev;
+        rev.revision = newRev;
+        rev.createdBy = std::string(changedBy);
+        rev.createdAt = now;
+        rev.changeSummary = std::string(changeSummary);
+        rev.preChangeRevision = newRev - 1;
+        doc.revisions.push_back(std::move(rev));
+    }
 
     flushProject(doc);
 
@@ -1303,14 +1935,23 @@ bool ProjectRepository::archiveProject(std::string_view projectId)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     const auto key = std::string(projectId);
-    auto it = m_projects.find(key);
+    const auto it = m_projects.find(key);
     if (it == m_projects.end()) {
         return false;
     }
-    it->second.metadata.status = domain::engineering::ProjectStatus::Archived;
-    it->second.metadata.updatedAt = nowSec();
-    flushProject(it->second);
-    return true;
+    // #2659 C2.4 fail-closed：metadata.status 不是 #2199 冻结 canonical metadata
+    // 字段（仅 id/name/description/industry/scenario），且 #2659 明确禁止把
+    // status 重新加回 canonical metadata。归档生命周期事实没有已冻结的 canonical
+    // owner —— 若在此原地标 Archived 后 flush，canonical writer 会丢弃 status，
+    // reopen 后静默回到 Draft（silent success→reload loss）。因此 mutation 前
+    // fail-closed，返回可诊断 AUTHORITY_GAP；不得发明字段或第二事实源来"通过"。
+    throw std::runtime_error(
+        "AUTHORITY_GAP: archiveProject cannot be represented under frozen canonical "
+        "Authority — ProjectMetadata.status has no frozen canonical owner "
+        "(#2199 metadata envelope owns id/name/description/industry/scenario only) and "
+        "#2659 forbids re-adding status to canonical metadata. Engineering lifecycle/"
+        "archive state needs a frozen canonical owner before this legacy API can succeed "
+        "without silent reload loss.");
 }
 
 bool ProjectRepository::deleteProject(std::string_view projectId)

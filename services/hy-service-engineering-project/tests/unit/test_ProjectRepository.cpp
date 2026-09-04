@@ -35,14 +35,13 @@ int main()
         std::cout << "[Domain] 工程元数据\n";
 
         huayan::domain::engineering::ProjectMetadata meta;
-        meta.id.value = "proj_test_001";
+        meta.id.value = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";  // 合法 lowercase RFC 9562 UUIDv4
         meta.name = "测试工程";
-        meta.version = "1.0.0";
         meta.status = huayan::domain::engineering::ProjectStatus::Draft;
         meta.createdBy = "tester";
         meta.createdAt = 1000;
 
-        check(meta.id.value == "proj_test_001", "ID 设置");
+        check(meta.id.value == "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "ID 设置");
         check(meta.name == "测试工程", "名称设置");
         check(!meta.id.empty(), "ID 非空检查");
         check(meta.id.operator bool(), "ID bool 转换");
@@ -54,9 +53,10 @@ int main()
         std::cout << "\n[Domain] 工程文档\n";
 
         huayan::domain::engineering::ProjectDocument doc;
-        doc.metadata.id.value = "proj_002";
+        doc.metadata.id.value = "4f2504e0-4f89-41d3-9a0c-0305e82c3302";  // 合法 UUID
         doc.metadata.name = "测试工程 2";
-        doc.revisionNumber = 0;
+        doc.schemaVersion = "1.0.0";
+        doc.revision.sequence = 0;
 
         check(huayan::domain::engineering::isValidProjectDocument(doc), "有效工程文档检查");
 
