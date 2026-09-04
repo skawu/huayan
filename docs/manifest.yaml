@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "1.3"
+manifest_revision: "1.4"
 baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -193,6 +193,59 @@ topics:
       - "#2484"
       - "#2485"
       - "#2486"
+  - topic: product-industry-scene-capability-mapping
+    doc_id: HY-PROD-INDMAP-001
+    source_path: docs/zh-CN/02-产品定义/目标行业场景与Huayan产品能力映射.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#2538"
+      - "#2533"
+      - "#2439"
+      - "#2413"
+      - "#2456"
+  - topic: product-industry-asset-product-baseline
+    doc_id: HY-PROD-ASSET-002
+    source_path: docs/zh-CN/02-产品定义/Huayan行业Asset产品基线.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#2539"
+      - "#2437"
+      - "#2486"
+  - topic: product-professional-adapter-constraint
+    doc_id: HY-PROD-ADAPTER-001
+    source_path: docs/zh-CN/02-产品定义/HuayanProfessionalAdapterPlugin产品约束.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#2540"
+      - "#2538"
+      - "#2539"
+  - topic: product-solution-coal-mine-operations
+    doc_id: HY-PROD-SOL-COAL-001
+    source_path: docs/zh-CN/02-产品定义/煤矿生产运行与调度中心SolutionProductDDG.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#2541"
+      - "#2440"
+  - topic: product-solution-water-network-operations
+    doc_id: HY-PROD-SOL-WATER-001
+    source_path: docs/zh-CN/02-产品定义/水务厂站网联合运行与调度SolutionProductDDG.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#2542"
+      - "#2441"
+  - topic: product-solution-dry-bulk-port-operations
+    doc_id: HY-PROD-SOL-PORT-001
+    source_path: docs/zh-CN/02-产品定义/港口干散货生产运行协同SolutionProductDDG.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#2543"
+      - "#2442"
   - topic: requirements-stakeholder
     doc_id: HY-REQ-STK-001
     source_path: docs/zh-CN/03-需求规格/利益相关方需求.md
