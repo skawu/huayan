@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: target
-document_revision: "0.1"
+document_revision: "0.2"
 product_baseline: V1.1.0.0
 owner: product-owner
 reviewers:
@@ -42,7 +42,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-PROD-SOL-WATER-001 | 0.1 | 评审中 | V1.1.0.0 |
+| HY-PROD-SOL-WATER-001 | 0.2 | 评审中 | V1.1.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -191,7 +191,7 @@ generated_from: null
 
 ## 10. Non-scope
 
-**非目标**（`#2442` 同源护栏，`#2441` 明确）：
+**非目标**（`#2441` 同源护栏）：
 
 - 不做水力算法与水量计算；
 - 不做 PLC 联锁、泵站保护与现场闭环控制；
@@ -223,4 +223,5 @@ generated_from: null
 
 | 版本 | 日期 | 修订内容 | 修订人 |
 |---|---|---|---|
-| 0.1 | 2026-09-04 | 首次落库：目标用户与值班形态、10 类场景与对象拓扑、Designer 配置、Runtime 七类工作流、V1.1/V1.2/V1.3 版本边界、六类专业系统边界、Asset manifest 与页面组合、专业事实权威表、A2 端到端验收剧本 8 步、Non-scope。Authority 溯源 `#2542`、`#2441`、`#2538`、`#2539`、`#2540`、`#2485`。 | 产品负责人 |
+| 0.1 | 2026-09-04 | 首次落库：目标用户与值班形态、10 类场景与对象拓扑、Designer 配置、Runtime 七类工作流、V1.1/V1.2/V1.3 版本边界、六类专业系统边界、Asset manifest 与页面组合、专业事实权威表、A2 端到端验收剧本 8 步、Non-scope。Authority 溯源 `#2542`、`#2441`、`#2538`、`#2539`、`#2540`、`#2485`。 | 产品负责人 |
+| 0.2 | 2026-09-04 | `#2652` C6 修正：Non-scope 权威引用笔误更正（`#2442` 为港口研究，本节水务护栏应引 `#2441`）。 | 产品负责人 |
