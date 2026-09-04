@@ -22,7 +22,8 @@ set(HUAYAN_SCRIPT_TESTS
     test_scope_target_truth
     test_single_build_entry
     test_cmake_322_baseline
-    test_development_kit)
+    test_development_kit
+    test_unattended_ctest)
 
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
     set(_name "script-${_t}")

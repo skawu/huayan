@@ -50,6 +50,13 @@ from typing import Any
 from .projection import resolve_agent_projection
 from .registry import Registry
 from .repository import read_text, resolve_repo_path
+from .runtime_gate import (
+    ActionRequest,
+    GateReceipt,
+    WorkStateResolver,
+    require_gate_receipt,
+    resolve_runtime_gate,
+)
 
 
 ADAPTER_SCHEMA_VERSION = 1
@@ -146,6 +153,7 @@ class AdapterRenderResult:
     rendered_sha256: str = ""
     rendered_bytes: int = 0
     receipt: dict[str, Any] | None = None
+    runtime_gate_receipt: dict[str, Any] | None = None
     _rendered_text: str = ""
 
     def rendered_text(self) -> str:
@@ -176,6 +184,7 @@ class AdapterRenderResult:
             "rendered_sha256": self.rendered_sha256,
             "rendered_bytes": self.rendered_bytes,
             "receipt": self.receipt,
+            "runtime_gate_receipt": self.runtime_gate_receipt,
         }
 
 
@@ -482,13 +491,58 @@ def render_agent_adapter(
     selected_conditional_rule_ids: list[str] | None = None,
     selected_conditional_skill_ids: list[str] | None = None,
     selected_cross_cutting_rule_ids: list[str] | None = None,
+    gate_receipt: GateReceipt | None = None,
+    require_gate: bool = False,
+    # #2297 Mutation Boundary Recompute: when both are supplied, the gate is
+    # re-evaluated from the live resolver here (the receipt, if any, is only a
+    # freshness hint) instead of trusting caller input.
+    resolver: WorkStateResolver | None = None,
+    req: ActionRequest | None = None,
 ) -> AdapterRenderResult:
     """Resolve a Projection and render it through a registered adapter template.
 
     Calls ``resolve_agent_projection()`` for all Route/Scope/asset/hash/selector
     logic. A blocked Projection (or any render-local fail-closed condition)
     produces a blocked result with no writable rendered bytes.
+
+    F4 / #2297 (Runtime Action Gate): mutation / progression callers MUST pass
+    ``require_gate=True``. When ``resolver`` + ``req`` are supplied the gate is
+    RE-EVALUATED from the live resolver (mutation-boundary recompute) and the
+    optional ``gate_receipt`` only adds freshness; a stale/mismatched receipt
+    still fails closed. A receipt without resolver/request/selector context is
+    never authorization. Pure read-only queries keep ``require_gate=False``
+    (default); in that case all mutation authority inputs are ignored.
     """
+    runtime_gate_evidence: dict[str, Any] | None = None
+    if require_gate:
+        if resolver is not None and req is not None and (req.issue is not None or req.pr is not None):
+            # #2297: re-derive canonical state and re-evaluate the gate.
+            try:
+                ws = resolver.resolve(issue=req.issue, pr=req.pr)
+                live_receipt = resolve_runtime_gate(req, ws)
+                if not live_receipt.ok:
+                    return AdapterRenderResult(
+                        blocked=True,
+                        diagnostics=(f"runtime-gate: [{live_receipt.code}] "
+                                     f"{live_receipt.decision.reason}",),
+                        adapter_id=adapter_id,
+                    )
+                runtime_gate_evidence = live_receipt.as_dict()
+                # Freshness: a supplied receipt must match the live state.
+                require_gate_receipt(gate_receipt, context="render_agent_adapter",
+                                     current=ws, request=req)
+            except Exception as exc:  # fail-closed: surface as a blocked render
+                return AdapterRenderResult(
+                    blocked=True, diagnostics=(f"runtime-gate: {exc}",),
+                    adapter_id=adapter_id,
+                )
+        else:
+            return AdapterRenderResult(
+                blocked=True,
+                diagnostics=("runtime-gate: mutation requires resolver, request, "
+                             "and canonical issue/pr selector",),
+                adapter_id=adapter_id,
+            )
     try:
         adapter = load_projection_adapter_by_id(registry, adapter_id)
     except AdapterError as exc:
@@ -616,6 +670,7 @@ def render_agent_adapter(
         rendered_sha256=rendered_sha256,
         rendered_bytes=len(rendered_bytes_out),
         receipt=receipt,
+        runtime_gate_receipt=runtime_gate_evidence,
         _rendered_text=rendered_text,
     )
 
@@ -695,7 +750,14 @@ def classify_target(registry: Registry, result: AdapterRenderResult) -> tuple[st
     return "stale", f"source={result.rendered_sha256} target={_sha256(actual)}"
 
 
-def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tuple[bool, str]:
+def atomic_write_target(
+    registry: Registry,
+    result: AdapterRenderResult,
+    *,
+    resolver: "WorkStateResolver",
+    req: "ActionRequest",
+    gate_receipt: GateReceipt | None = None,
+) -> tuple[bool, str]:
     """Write the rendered target atomically via same-directory temp + os.replace().
 
     B5 semantics:
@@ -706,7 +768,38 @@ def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tupl
       overwrites a foreign-owned target;
     - on ``current`` reports ``CURRENT`` (no change) instead of ``WRITTEN``;
     - never leaves a temp file on failure.
+
+    #2297 Mutation Boundary Recompute: this is the TRUE file-mutation entry and
+    it NEVER trusts a caller-supplied ``gate_receipt`` as authorization. Instead
+    it re-derives the canonical Work State from ``resolver`` and re-evaluates the
+    gate for ``req`` *before* any write. A hand-crafted ``GateReceipt(ok=True)``
+    is useless here: the decision comes from the live resolver, and even a legit
+    receipt is rejected by :func:`require_gate_receipt` freshness if its bound
+    ``state_fingerprint`` / ``active_branch`` no longer matches the re-derived
+    canonical state (stale / replayed). read-only paths must NOT call this entry.
     """
+    # 1) Re-derive canonical state from the resolver (single source of truth).
+    try:
+        # Re-resolve with the selector frozen into the pre-action request.
+        if req.issue is None and req.pr is None:
+            return False, "blocked: runtime-gate canonical issue/pr selector required"
+        ws = resolver.resolve(issue=req.issue, pr=req.pr)
+    except Exception as exc:  # pragma: no cover - defensive
+        return False, f"blocked: runtime-gate resolver error: {exc}"
+    # 2) Re-evaluate the gate for the requested action on the live state.
+    live_receipt = resolve_runtime_gate(req, ws)
+    if not live_receipt.ok:
+        return False, f"blocked: runtime-gate: [{live_receipt.code}] {live_receipt.decision.reason}"
+    gate_trace = json.dumps(live_receipt.as_dict(), ensure_ascii=False, sort_keys=True)
+    # 3) Freshness: even a legit caller receipt must match the live fingerprint.
+    try:
+        require_gate_receipt(gate_receipt, context="atomic_write_target",
+                             current=ws, request=req)
+    except Exception as exc:  # fail-closed: stale/mismatched receipt
+        # A missing caller receipt is acceptable (the live recompute already
+        # authorized the write); only a MISMATCHED receipt is fatal.
+        if gate_receipt is not None:
+            return False, f"blocked: runtime-gate: {exc}"
     if result.blocked:
         return False, "blocked: " + "; ".join(result.diagnostics)
     if result.allow_unmanaged_overwrite is not False:
@@ -750,7 +843,8 @@ def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tupl
         if not own_present:
             return False, "blocked: target has no exact managed marker (unmanaged; not overwriting)"
         if actual == expected:
-            return True, "CURRENT: target already current (no change)"
+            return True, ("CURRENT: target already current (no change); "
+                          f"runtime_gate_receipt={gate_trace}")
 
     fd = None
     tmp_name = None
@@ -761,7 +855,8 @@ def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tupl
             handle.write(expected)
         os.replace(tmp_name, str(target_path))
         tmp_name = None
-        return True, f"WRITTEN: sha256={result.rendered_sha256}"
+        return True, (f"WRITTEN: sha256={result.rendered_sha256}; "
+                      f"runtime_gate_receipt={gate_trace}")
     except OSError as exc:
         return False, f"blocked: atomic write failed: {exc}"
     finally:
@@ -775,3 +870,46 @@ def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tupl
                 os.unlink(tmp_name)
             except OSError:
                 pass
+
+
+def mutate_adapter_target(
+    registry: Registry,
+    *,
+    adapter_id: str,
+    route_id: str,
+    phase: str,
+    changed_paths: list[str],
+    resolver: WorkStateResolver,
+    req: ActionRequest,
+    gate_receipt: GateReceipt | None = None,
+    **render_kwargs: Any,
+) -> tuple[bool, str, AdapterRenderResult | None]:
+    """#2297 controlled writable closure for a Projection Adapter.
+
+    Single authorized write path:
+      1. render with mutation-boundary recompute (live resolver re-evaluation);
+      2. if the render is not blocked, call ``atomic_write_target`` which
+         RE-DERIVES canonical state from ``resolver`` and re-evaluates the gate
+         before touching disk — a caller-supplied receipt is never trusted as
+         authorization;
+      3. returns ``(ok, message, result)``; on success ``result`` is the
+         traceable render produced inside the authorized closure.
+    """
+    result = render_agent_adapter(
+        registry,
+        adapter_id=adapter_id,
+        route_id=route_id,
+        phase=phase,
+        changed_paths=changed_paths,
+        require_gate=True,
+        resolver=resolver,
+        req=req,
+        gate_receipt=gate_receipt,
+        **render_kwargs,
+    )
+    if result.blocked:
+        return False, "blocked: " + "; ".join(result.diagnostics), result
+    ok, msg = atomic_write_target(
+        registry, result, resolver=resolver, req=req, gate_receipt=gate_receipt
+    )
+    return ok, msg, result

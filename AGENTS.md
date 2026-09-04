@@ -16,8 +16,8 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 启动分**两种模式**，Registry 资产加载顺序共用：
 
-- **Explicit Task Mode**（默认）：用户提供明确 Issue/PR 指针，按下列步骤启动，行为不回退；
-- **Self-discovery Mode**：用户只要求“执行当前 Ready 工作”且不提供 Issue 编号时，Agent 依 `AGENTS.md` + `tools/ai-governance/self_discovery.py`（Ready Queue Resolver #2275 + Claim/Lease 仲裁 #2276）机械取唯一 Package，先 Claim 赢家确认再建 worktree/branch；Entry Gate 细节见该脚本与 comment 合约。
+- **Explicit Task Mode**：仅当前请求显式含 Issue/PR；本地 branch/history/machine-state/旧 Claim/PR **零任务权威**；
+- **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，**先运行** `tools/ai-governance/self_discovery.py` 解析 GitHub OPEN Ready Queue；CLOSED Issue 的 stale `ready/active` 永不恢复。
 
 **启动步骤**（按序）：
 
@@ -46,6 +46,8 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 Epic/Parent/`needs-splitting`/blocked/事实缺失任务只规划、拆分或回写阻断，不得直接开发；完成 Preflight 后按 Rule 推进实现与自测闭环，命中停止条件/权限/环境阻断/重大歧义即暂停。
 
+写动作前须经 Runtime Gate 得 ALLOW receipt；BLOCK 即停，见 autonomous-execution.md §E。
+
 ## 5. 全局红线
 
 ### 5.1 GitHub 与任务
@@ -56,6 +58,11 @@ Epic/Parent/`needs-splitting`/blocked/事实缺失任务只规划、拆分或回
 - 合并后必须删源分支；无法安全删除时建 branch-cleanup Atomic Task。
 - Issue/PR/review/验证摘要/commit 以中文为主。
 - **私有仓库 CI 状态冻结**：`skawu/huayan` 为 `private` 时，所有 Agent 禁读取/查询/轮询/判断/汇报 CI/Actions/Checks 运行状态及其 artifact/check-run/commit status，不得作 Validation/Review/Ready/Merge/完成/阻断依据，亦不得借其它工具/Agent 绕过；仅允许静态审查 workflow 与本地验证。正式证据写 `CI status not inspected by private-repository policy`；确认 visibility=`public` 后恢复。
+
+- **Owner Pending Intake 强制入口（#2638）**：任何 Owner generic trigger（`作为 HR-01~HR-05 负责人，执行当前工作` 或等价入口）在产生 outbound 动作（planning / 新 Ready / dispatch / merge / 新任务）前，必须先经同源机器入口（`tools/ai-governance/owner_v2.py --role <HR-0x>`）完成 canonical Pending Intake；顺序固定为 `Pending Intake -> Review/Decision/Recovery/Disposition -> pending_intake_after=0 -> outbound work`。
+- **禁止截断推断与重复派发（#2638）**：不得因 Issue 评论过长或工具展示截断推断“Agent 未执行/无回执”；须以 `source dispatch/comment id + current dispatch/result` 锚定查找 Developer receipt 与 Result v2。本角色仍有 blocking Pending Intake 时，禁止对同一 dispatch/action 重复派发。
+- **mechanical stop 必须形成 canonical Result v2（#2638）**：Developer 因 Claim/continuation/control-plane 机械失败（如 `B-CLAIM-ORCHESTRATION`）停止时，必须在返回前发布 exactly-one current-dispatch Result v2（`failed-mechanical`，pre-PR 不带 PR/head 身份）；只输出自由文本“需要裁决”即停止视为违规。
+- **Owner Authority 与 Claim 恢复不变（#2638）**：action Authority 只取 Issue 静态 Primary/Acceptance/Execution ownership，不得从 `agent_id`/`executor_profile` 推导；Claim 冲突恢复沿用既有 Owner FSM，**不改** `earliest active Claim wins` 仲裁语义，不新增第二 Claim DB/queue/scheduler；Claim/Result/Disposition 记录均为 append-only 审计事实，禁止编辑/删除。
 
 Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/git-review-rules.md`。
 
@@ -108,4 +115,4 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
 
 
-工作收口是 Atomic Task 硬约束，见 `.agents/rules/autonomous-execution.md` A~D：收敛单一可验证 Round（Max Rounds<=5），命中 DoD hard-stop 即停；范围漂移/越权须回写并停止。
+Self-discovery 每个 Package 到 waiting-review/completed 后重跑 Ready resolver；queue empty 前若有 Owner admission actuator 则执行并再解析；仅无 actuator/Ready 或真实全局 Gate 才返回。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
