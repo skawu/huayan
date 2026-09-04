@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: target
-document_revision: "0.2"
+document_revision: "0.3"
 product_baseline: V1.1.0.0
 owner: product-owner
 reviewers:
@@ -43,7 +43,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-PROD-INDMAP-001 | 0.2 | 评审中 | V1.1.0.0 |
+| HY-PROD-INDMAP-001 | 0.3 | 评审中 | V1.1.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -544,7 +544,7 @@ Track B 五个簇提供与 Track A **结构不同**的问题原型，防止用�
 | B13 Designer configuration | 基于 `OperationalCaseValidationTemplateSet` 创建；Case 模板与责任路由为核心配置 | `HY-PROD-ASSET-002` §5.2 |
 | B14 Runtime behavior | Case 全生命周期工作流（创建 → 分诊 → 响应 → 缓解 → 验证 → 关闭复盘） | `#2475` DDG-05 |
 | B16 七要素保留 | 事件证据 + 七要素 | G-D3 |
-| B17 Feature trace | V1.1 Case 族 F13–F18（§7.2）为必需，运行组织类 r（§7.4 矩阵 B4 列） | 本文 §7.3 / §7.4 |
+| B17 Feature trace | V1.1 Case 族 F14–F18（§7.2）为必需，运行组织类 r（§7.4 矩阵 B4 列） | 本文 §7.3 / §7.4 |
 
 #### 场景矩阵 · A（A1 / A4）
 
@@ -830,7 +830,7 @@ V1.2 / V1.3 的 42 个 Feature 均为 Owner 已创建的正式实体，本文按
 - 本文不修改 V1.0 及更早的已冻结 Authority。
 - 本文的行业分组 Track A / Track B / Expansion 不构成行业覆盖轴或场景抽象轴的层级。
 - Huayan 仍是**模型驱动工业应用平台**，不因任何行业映射降格为 SCADA/HMI。
-- 本文的 V1.2 / V1.3 追踪为预留结构，在 Feature 实体创建前不具备验收效力。
+- 本文的 V1.2 / V1.3 追踪（第 7.3 节）逐条引用既有 Feature 实体 `#2490`–`#2508`、`#2510`–`#2532`；本文只引用、不创建或改写任何实体，其验收效力随各 Feature 实体的正式验收生效。
 
 ## 相关文档与追踪
 
@@ -853,3 +853,4 @@ V1.2 / V1.3 的 42 个 Feature 均为 Owner 已创建的正式实体，本文按
 | 0.1 | 2026-09-04 | 首次落库：13 行业场景簇与分组口径、A 类 9 项技术事实与 B 类 17 项产品映射框架、Track A 三行业 34 个场景映射表、Track B 五簇映射、Expansion 五簇 Solution-entry 判断、跨行业复用清单、技术特征→60 Feature 追踪矩阵（V1.1 18/18 + V1.2/V1.3 pending-entity）、Gap 分类规则。Authority 溯源 `#2538`、`#2533`、`#2439`、`#2413`、`#2456`、`#2457`–`#2474`。 | 产品负责人 |
 
 | 0.2 | 2026-09-04 | `#2652` C1/C4 修正：新增 §3.0 规范化映射口径，Track A/B 改为行业（簇）基线表 + 场景矩阵（A1–A9 / B1–B17 全字段可恢复）；§7.1 更正 60 Feature 全部为既有实体（18+19+23），§7.3 落实 V1.2/V1.3 42 个 Feature（`#2490`–`#2508`、`#2510`–`#2532`）逐条追踪，新增 §7.4 8 解决方案包 × 60 Feature 装配矩阵（`#2533`）。Authority 溯源 `#2652`、`#2533`、`#2538`。 | 产品负责人 |
+| 0.3 | 2026-09-04 | `#2655` F2 修正：删除“V1.2/V1.3 追踪为预留结构、Feature 实体创建前无验收效力”的过时约束，改为与第 7.1–7.4 节一致的事实（42 个 V1.2/V1.3 Feature 实体 `#2490`–`#2508`、`#2510`–`#2532` 已存在，本文只引用）；B4 簇基线 Case 族区间同步为 canonical F14–F18。 | 产品负责人 |

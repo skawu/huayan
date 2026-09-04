@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: target
-document_revision: "0.2"
+document_revision: "0.3"
 product_baseline: V1.1.0.0
 owner: product-owner
 reviewers:
@@ -43,7 +43,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-PROD-ASSET-002 | 0.2 | 评审中 | V1.1.0.0 |
+| HY-PROD-ASSET-002 | 0.3 | 评审中 | V1.1.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -134,7 +134,7 @@ generated_from: null
 |---|---|
 | purpose | 承载岗位 / 席位 / Duty / 责任接替 / 班次快照 / 交接包；不做排班系统 |
 | included | 对象：Seat、DutyInstance、ShiftSnapshot、HandoverPackage、ResponsibilityScope；关系：席位 ↔ 岗位 ↔ 运行域；规则：交接强制项、责任接替规则；页面：`CurrentDutyBar`、`HandoverWorkspace`；工作流：当班绑定、快照生成、交接包聚合、接替 |
-| required Core Features | V1.1：F01–F04（DDG-01 `#2477`、DDG-02 `#2478`） |
+| required Core Features | V1.1：F01–F06（`#2457`–`#2462`；岗位 / 交接视图语义见 DDG-01 `#2477`、DDG-02 `#2478`） |
 | dependencies | `ProfessionalFactCollaborationKit`（底层引用）、`DynamicOperatingContextKit`（V1.2 起） |
 | Designer install / config flow | 安装 → 配置班制与席位 → 绑定运行域责任范围 → 配置交接强制项 |
 | Runtime behavior | 快照自动生成；交接包自动聚合未结事项；拒绝 / 延迟交接可追溯；快照不可篡改 |
@@ -149,7 +149,7 @@ generated_from: null
 |---|---|
 | purpose | 承载 Dispatch Definition / 指令实例 / 生命周期 / 执行映射 / 反馈；不替代专业系统控制命令 |
 | included | 对象：DispatchDefinition、DispatchInstance、ExecutionMapping、反馈事实；关系：指令 ↔ 对象能力 ↔ 执行绑定；规则：G-D2 边界规则、过期指令规则；页面：`DispatchQueue` / `DispatchDetail` / `DispatchTimeline`；工作流：定义 → 签发 → 接受 / 拒绝 → 执行 → 反馈 → 确认 |
-| required Core Features | V1.1：F05–F08（DDG-03 `#2479`）；V1.2：`#2495`–`#2503`（执行绑定与许可联动）；V1.3：`#2515`（中心协同指令） |
+| required Core Features | V1.1：F07–F10（`#2463`–`#2466`；调度指令视图语义见 DDG-03 `#2479`）；V1.2：`#2495`–`#2503`（执行绑定与许可联动）；V1.3：`#2515`（中心协同指令） |
 | dependencies | `DutyAndHandoverKit`（签发责任）、`ProfessionalFactCollaborationKit`、`DynamicOperatingContextKit`（V1.2 起） |
 | Designer install / config flow | 安装 → 定义 Dispatch 字典（行业 Template 注入）→ 配置执行映射与 G-D2 边界校验 |
 | Runtime behavior | 指令生命周期状态机；过期指令不可执行；执行映射不得越 G-D2 边界 |
@@ -164,7 +164,7 @@ generated_from: null
 |---|---|
 | purpose | 承载 Case 核心 / 生命周期 / ResponsePlan / 关系 / 验证 / 模板；不进入控制链 |
 | included | 对象：Case、ResponsePlan、CaseTask/Resource 关联、验证记录；关系：Case ↔ 事件源 ↔ 责任 ↔ 任务；规则：缓解 ≠ 关闭、验证留痕、升级时限；页面：`CaseQueue` / `CaseWorkspace` / `CaseTimeline`；工作流：创建 → 分诊认领 → 响应计划 → 缓解 → 验证 → 关闭复盘 |
-| required Core Features | V1.1：F13–F18（DDG-05 `#2481`） |
+| required Core Features | V1.1：F14–F18（`#2470`–`#2474`；Case 视图语义见 DDG-05 `#2481`） |
 | dependencies | `DutyAndHandoverKit`（责任路由）、`DispatchOperationsKit`（任务关联）、`ProfessionalFactCollaborationKit`（事件源引用） |
 | Designer install / config flow | 安装 → 装配行业 Case 模板 → 配置分级 / 路由 / 升级时限 |
 | Runtime behavior | Case 状态机；缓解 ≠ 关闭；验证记录验证者 / 依据 / 时间 / 残余风险 |
@@ -179,7 +179,7 @@ generated_from: null
 |---|---|
 | purpose | 承载自动日志投影 / 人工记录 / 班次台账与溯源；不做 BI 报表 |
 | included | 对象：运行日志事实、人工记录、签认、班次台账；关系：日志 ↔ 运行事实 ↔ 班次；规则：自动投影规则、人工修订不可无痕覆盖；页面：OperationsLog / `OperationsLogTimeline` / `ShiftLedgerView`；工作流：投影 → 补录 → 签认 → 台账 |
-| required Core Features | V1.1：F09–F12（DDG-04 `#2480`） |
+| required Core Features | V1.1：F11–F13（`#2467`–`#2469`；日志台账视图语义见 DDG-04 `#2480`） |
 | dependencies | `ProfessionalFactCollaborationKit`、`DutyAndHandoverKit`（班次归属） |
 | Designer install / config flow | 安装 → 配置投影规则 → 配置台账口径 |
 | Runtime behavior | 运行事实自动投影；人工记录可修订不可无痕覆盖；台账可溯源 |
@@ -466,7 +466,7 @@ Project Instance
 | V1.3.0.0 | 多站点集中运行与专业系统协同相关资产（含 `MultiSiteOperationsKit`、`PlanExecutionBridgeKit`） | `#2413`（FR = 5） |
 | 按需 | 其余扩展 Kit 与 Track-B 模板 | `#2539` / `#2533` 装配矩阵 |
 
-**约束**：本表是**交付批次**，不是版本实体定义；V1.2 / V1.3 的 Feature 与版本实体由 Owner 另行创建（见 `HY-PROD-INDMAP-001` 第 7.3 节）。
+**约束**：本表是**交付批次**，不是版本实体定义；V1.2 / V1.3 对应的 Feature 实体（`#2490`–`#2508`、`#2510`–`#2532`，逐条见 `HY-PROD-INDMAP-001` 第 7.3 节）**已由产品负责人创建并存在**，本文只表达资产交付批次与承载关系，不创建或改写任何 Product Version / FR / Feature 实体。
 
 ## 8. Asset identity / compatibility 规则
 
@@ -512,3 +512,4 @@ Project Instance
 | 0.1 | 2026-09-04 | 首次落库：与 `HY-PROD-ASSET-001` 的关系、14 个跨行业参考资产候选、V1.1 依赖主轴与扩展依赖图、公共 UI/组件资产与 10 类公共 Case 模板、3 套商业模板与 5 套 Track-B 模板装配关系、资产强制定义 10 项、晋升链与护栏、V1.1/V1.2/V1.3 交付批次、Asset identity/compatibility 规则。Authority 溯源 `#2539`、`#2437`、`#2486`、`#2538`、`#2541`–`#2543`。 | 产品负责人 |
 
 | 0.2 | 2026-09-04 | `#2652` C2 修正：新增 §2.1，14 个 Kit 按第 6.1 节 10 项强制定义逐项实例化（purpose / 包含内容 / Core Feature / dependencies / Designer / Runtime / 兼容 / 扩展点 / 夹具 / 晋升级别）；Core Feature 引用全部指向既有 Feature 实体。Authority 溯源 `#2652`、`#2539`。 | 产品负责人 |
+| 0.3 | 2026-09-04 | `#2655` F1/F2 修正：按 Five-Owner exact-head review 5111468046 更正 4 个 V1.1 Kit 的 Core Feature 绑定区间（F01–F06/F07–F10/F11–F13/F14–F18，`#2457`–`#2474` canonical 序列）；§7 后残留的“V1.2/V1.3 Feature 与版本实体由 Owner 另行创建”矛盾句改为“既有 Feature 实体已存在（`#2490`–`#2508`、`#2510`–`#2532`），本文只引用、不创建/改写”。 | 产品负责人 |
