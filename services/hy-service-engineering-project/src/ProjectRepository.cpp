@@ -831,8 +831,32 @@ static domain::engineering::ProjectModel decodeModelFromContent(
     return model;
 }
 
+/// H4-04（Round-2 correction）：revisions[] 仅是 canonical current revision
+/// envelope 的确定性派生投影。canonical ProjectDocument 不存储历史 revision
+/// list；同一 canonical head 在任何生命周期（same-process / destroy→reopen）
+/// 都派生完全一致的输出（≤ 当前 head 一条）。超出 current head 的历史枚举无
+/// canonical owner —— 调用方需如实面对 AUTHORITY_GAP，不得把该投影当作持久化
+/// 历史修订日志，也不得在本文件内累积第二事实源。
+static std::vector<domain::engineering::ProjectRevision> deriveRevisionProjection(
+    const domain::engineering::ProjectDocument& doc)
+{
+    std::vector<domain::engineering::ProjectRevision> out;
+    if (doc.revision.sequence < 0) {
+        return out;
+    }
+    domain::engineering::ProjectRevision rev;
+    rev.revision = doc.revision.sequence;
+    rev.createdBy = doc.revision.committedBy;
+    rev.createdAt = 0;  // committedAt 为 ISO-8601 文本；数值时间戳非 canonical 事实
+    rev.changeSummary = doc.revision.changeSummary;
+    rev.preChangeRevision = doc.revision.sequence > 0
+        ? doc.revision.sequence - 1 : -1;
+    out.push_back(std::move(rev));
+    return out;
+}
+
 /// 在从磁盘重建（deserialize）后为内存 doc 补齐 derived compat projection：
-///   revisionNumber ← revision.sequence；revisions ← revision envelope（当前 head）
+///   revisionNumber ← revision.sequence；revisions ← deriveRevisionProjection（当前 head）
 ///   model ← content M1~M6 decode；assetReferences ← references（EXTERNAL asset）
 /// 仅在对应 mirror 字段为空时派生（不覆盖本会话已写入的内存状态）。
 /// canonical 事实源保持 7 envelopes 不变；mirror 永不写回磁盘（R2）。
@@ -841,15 +865,8 @@ static void applyCompatProjection(domain::engineering::ProjectDocument& doc)
     if (doc.revisionNumber == 0 && doc.revision.sequence > 0) {
         doc.revisionNumber = doc.revision.sequence;
     }
-    if (doc.revisions.empty() && doc.revision.sequence >= 0) {
-        domain::engineering::ProjectRevision rev;
-        rev.revision = doc.revision.sequence;
-        rev.createdBy = doc.revision.committedBy;
-        rev.createdAt = 0;  // committedAt 为 ISO-8601 文本；数值时间戳非 canonical 事实
-        rev.changeSummary = doc.revision.changeSummary;
-        rev.preChangeRevision = doc.revision.sequence > 0
-            ? doc.revision.sequence - 1 : -1;
-        doc.revisions.push_back(std::move(rev));
+    if (doc.revisions.empty()) {
+        doc.revisions = deriveRevisionProjection(doc);
     }
     const bool modelMirrorEmpty = doc.model.objects.empty()
         && doc.model.tagBindings.empty() && doc.model.pages.empty()
@@ -1734,17 +1751,11 @@ domain::engineering::ProjectMetadata ProjectRepository::createProject(
     stored.revision.changeSummary = "工程创建";
 
     stored.revisionNumber = 0;
-    // 兼容镜像：保留扁平 revisions 记录（创建作为第 1 条），与 canonical revision envelope 并存
-    stored.revisions.clear();
-    {
-        domain::engineering::ProjectRevision initialRev;
-        initialRev.revision = 0;
-        initialRev.createdBy = stored.metadata.createdBy;
-        initialRev.createdAt = now;
-        initialRev.changeSummary = "工程创建";
-        initialRev.preChangeRevision = -1;
-        stored.revisions.push_back(std::move(initialRev));
-    }
+    // H4-04（Round-2 correction）：revisions[] 只是 canonical current revision
+    // envelope 的确定性派生投影（创建后 = 当前 head 单条），不再作为独立可变
+    // 第二历史维护。与 reopen 后 projection 输出完全一致（createdAt 无 canonical
+    // 数值事实 → 0），杜绝"进程内多条历史、reopen 坍缩"的假象。
+    stored.revisions = deriveRevisionProjection(stored);
 
     const auto id = stored.metadata.id.value;
     auto dir = projectDir(id);
@@ -1828,22 +1839,22 @@ int64_t ProjectRepository::saveProjectModel(
 
     doc.metadata.updatedAt = now;
     doc.metadata.updatedBy = std::string(changedBy);
-    doc.metadata.status = domain::engineering::ProjectStatus::Active;
+    // H4-01（Round-2 correction）：不再把非 canonical 的 metadata.status 伪造成
+    // "已持久化"。frozen canonical metadata 不含 status（#2199 冻结仅
+    // id/name/description/industry/scenario）；successful model-save 若在此标
+    // Active 后 flush，canonical writer 会丢弃 status，进程内暴露 Active 而
+    // reopen 后 deserialize 默认 Draft —— 形成"成功即消失的状态转换"。因此
+    // save 不再 mutate status（保持 create 的默认 Draft），same-process 与 reopen
+    // 语义一致；也绝不把 status 重新加入 canonical metadata 或其它载体。
 
     // #2659 C2.1（M1~M6）：model 事实经既有归属映射落入 canonical content slots，
     // 由 canonical writer（7 envelopes）持久化；model root 永不写回（R2）。
     encodeModelToContent(doc);
 
-    // 兼容镜像：追加一条扁平 revision 记录（与 canonical revision envelope 并存）
-    {
-        domain::engineering::ProjectRevision rev;
-        rev.revision = newRev;
-        rev.createdBy = std::string(changedBy);
-        rev.createdAt = now;
-        rev.changeSummary = std::string(changeSummary);
-        rev.preChangeRevision = newRev - 1;
-        doc.revisions.push_back(std::move(rev));
-    }
+    // H4-04（Round-2 correction）：同步当前 canonical head 的确定性派生投影
+    // （单条 current head）。canonical 不存 revision list；历史修订枚举无 owner，
+    // 不得在进程内累积第二历史后于 reopen 坍缩。
+    doc.revisions = deriveRevisionProjection(doc);
 
     flushProject(doc);
 
@@ -1865,7 +1876,13 @@ std::vector<domain::engineering::ProjectRevision> ProjectRepository::getRevision
     if (it == m_projects.end()) {
         return {};
     }
-    return it->second.revisions;
+    // H4-04（Round-2 correction）：返回 canonical current head 的确定性派生投影
+    // （与 getProject 的 applyCompatProjection 同一派生路径，≤ 当前 head 一条）。
+    // reopen 后 raw mirrors 为空，若直接返回会造成 same-process/reopen 不一致；
+    // 且该 API 不承载持久化历史修订列表语义（canonical 不存 revision list）。
+    auto doc = it->second;
+    applyCompatProjection(doc);
+    return doc.revisions;
 }
 
 void ProjectRepository::saveValidationResult(
@@ -1901,7 +1918,13 @@ domain::engineering::ProjectSnapshot ProjectRepository::generateSnapshot(
         throw std::runtime_error("project not found: " + key);
     }
 
-    const auto& doc = it->second;
+    // H4-03（Round-2 correction）：snapshot 必须消费 canonical facts 的派生投影，
+    // 不能直接读 raw compat mirrors —— reopen 后内存 doc 只含 canonical 事实
+    // （revision envelope + content），raw mirrors 为空，直接读会产生 revision 0 /
+    // 空 model / 空 assetReferences 的假象（success → reload loss）。在构造 legacy
+    // snapshot payload 前先对本地副本做 applyCompatProjection（派生不落盘）。
+    auto doc = it->second;
+    applyCompatProjection(doc);
     const auto now = nowSec();
 
     domain::engineering::ProjectSnapshot snapshot;

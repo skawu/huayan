@@ -100,13 +100,20 @@ int main()
 
         const auto updated = svc.updateProjectModel(
             meta.id.value, model, 0, "dev", "添加控制器");
-        check(updated.status == huayan::domain::engineering::ProjectStatus::Active, "状态变为 Active");
+        // H4-01（Round-2 correction）：update 不再虚构非 canonical 的 Active——
+        // metadata.status 无 frozen canonical owner；进程内与 reopen 后都保持
+        // create 的默认 Draft（杜绝"成功即消失的状态转换"）。
+        check(updated.status == huayan::domain::engineering::ProjectStatus::Draft,
+              "update 不虚构 Active（status 保持 Draft）");
 
         const auto doc = svc.getProject(meta.id.value);
         check(doc.has_value(), "getProject 成功");
         check(doc->revisionNumber == 1, "revision 为 1");
         check(doc->model.objects.size() == 1, "模型包含 1 个对象");
-        check(doc->revisions.size() == 2, "修订记录为 2 条（创建+更新）");
+        // H4-04（Round-2 correction）：revisions[] 是 canonical current head 的
+        // 确定性派生投影（单条 rev1），不再是"创建+更新"累积的第二历史。
+        check(doc->revisions.size() == 1 && doc->revisions[0].revision == 1,
+              "revisions 派生投影为当前 head 单条（rev=1）");
 
         std::filesystem::remove_all(tmpDir);
     }
@@ -352,6 +359,65 @@ int main()
                   "M5 alarms+trendConfigs 重建可观察");
             check(doc2->revisionNumber == 1, "revision derived projection 一致");
             check(doc2->metadata.name == "M1M6 收敛", "canonical metadata.name 一致");
+        }
+
+        std::filesystem::remove_all(tmpDir);
+    }
+
+    // ── 12. Round-2 H4：update→destroy/reopen 后 status/revisions/snapshot 语义一致 ──
+    {
+        std::cout << "\n[Test 12] H4-01/03/04：update→reopen 无消失转换；snapshot 消费 canonical 派生\n";
+        const auto tmpDir = createTempDir("t12");
+
+        std::string projId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+            const auto meta = svc.createProject("H4 收敛", "", "tester");
+            projId = meta.id.value;
+
+            huayan::domain::engineering::ProjectModel model;
+            model.objects.push_back({"obj_001", "控制器", "Controller", ""});
+
+            const auto updated = svc.updateProjectModel(projId, model, 0, "dev", "H4 更新");
+            check(updated.status == huayan::domain::engineering::ProjectStatus::Draft,
+                  "same-process：update 后 status 保持 Draft（不虚构 Active）");
+
+            const auto doc = svc.getProject(projId);
+            check(doc.has_value(), "same-process：getProject 成功");
+            check(doc->metadata.status == huayan::domain::engineering::ProjectStatus::Draft,
+                  "same-process：内存 status 为 Draft");
+            check(doc->revisions.size() == 1 && doc->revisions[0].revision == 1,
+                  "same-process：revisions 派生当前 head 单条（rev=1）");
+
+            const auto snap = svc.generateSnapshot(projId);
+            check(snap.revision == 1, "same-process：snapshot.revision == 1");
+            check(snap.model.objects.size() == 1, "same-process：snapshot.model 含对象");
+        }
+
+        // destroy → reopen：canonical 事实重建；compat mirrors 经派生恢复且语义一致
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            // repo 级 H4-04：getRevisions 在 reopen 后与 same-process 一致（派生 current head）
+            const auto revs = repo2->getRevisions(projId);
+            check(revs.size() == 1 && revs[0].revision == 1,
+                  "reopen：repo.getRevisions 派生一致（rev=1）");
+            huayan::service::engineeringproject::ProjectServiceImpl svc2(std::move(repo2));
+            const auto doc2 = svc2.getProject(projId);
+            check(doc2.has_value(), "reopen：工程可读取");
+            check(doc2->metadata.status == huayan::domain::engineering::ProjectStatus::Draft,
+                  "reopen：status 仍为 Draft（无 Active→Draft 消失转换）");
+            check(doc2->revisionNumber == 1, "reopen：revisionNumber 派生一致（1）");
+            check(doc2->revisions.size() == 1 && doc2->revisions[0].revision == 1,
+                  "reopen：revisions 派生当前 head 单条（rev=1），与 same-process 一致");
+            check(doc2->model.objects.size() == 1 && doc2->model.objects[0].id == "obj_001",
+                  "reopen：model 经 content 反投影无 hidden loss");
+
+            // H4-03：reopen 后 generateSnapshot 必须消费 canonical 派生，而非 raw mirrors
+            const auto snap2 = svc2.generateSnapshot(projId);
+            check(snap2.revision == 1, "reopen：snapshot.revision == 1（派生，非 0）");
+            check(snap2.model.objects.size() == 1,
+                  "reopen：snapshot.model 含对象（派生，非空）");
         }
 
         std::filesystem::remove_all(tmpDir);
