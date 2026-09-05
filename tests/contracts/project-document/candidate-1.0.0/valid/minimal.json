@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "id": "prj-fictional-sample-0001",
+    "id": "7d90abcd-6a89-4185-82a8-347700701951",
     "name": "Fictional Sample Project Alpha",
     "description": "Minimal Draft-persistable candidate fixture (test-only, not current machine-supported)."
   },
   "revision": {
-    "revisionId": "rev-fictional-initial-0001",
+    "revisionId": "a7d1a452-355a-43bd-8088-d85c88c71369",
     "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-08-20T00:00:00Z",

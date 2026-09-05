@@ -1,11 +1,11 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "id": "prj-fictional-invalid-0007",
+    "id": "f63d20f1-3afa-4209-b823-acdd7f84b3b6",
     "name": "Fictional Invalid Recovery Metadata"
   },
   "revision": {
-    "revisionId": "rev-fictional-recov-0001",
+    "revisionId": "29e0567d-5aa2-4275-9397-89d63cb664fc",
     "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-08-20T00:00:00Z",
