@@ -93,56 +93,38 @@ bool ProjectServiceImpl::addAssetReference(
     std::string_view assetVersion,
     std::string_view packageId)
 {
-    auto doc = m_repository->getProject(projectId);
-    if (!doc.has_value()) {
-        return false;
-    }
-
-    const auto& refs = doc->assetReferences;
-    const auto it = std::find_if(refs.begin(), refs.end(),
-        [&](const domain::engineering::AssetReferenceItem& item) {
-            return item.assetId == assetId;
-        });
-    if (it != refs.end()) {
-        // 更新 updatedAt
-        doc->metadata.updatedAt = std::chrono::duration_cast<std::chrono::seconds>(
-            std::chrono::system_clock::now().time_since_epoch()).count();
-        return m_repository->saveProjectDocument(doc.value());
-    }
-
-    domain::engineering::AssetReferenceItem ref;
-    ref.assetId = std::string(assetId);
-    ref.assetVersion = std::string(assetVersion);
-    ref.packageId = std::string(packageId);
-    doc->assetReferences.push_back(std::move(ref));
-    doc->metadata.updatedAt = std::chrono::duration_cast<std::chrono::seconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count();
-
-    return m_repository->saveProjectDocument(doc.value());
+    // #2659 C3 fail-closed（mutation 前）：既有 addAssetReference 输入形状是
+    // legacy AssetReferenceItem（assetId/packageId 任意字符串），在 frozen
+    // ADR-HY-015 / WBS-03 ReferenceSpec Authority 下无法无损映射：
+    //   - ReferenceSpec.targetIdentity 必须是 CanonicalId（RFC 9562 UUIDv4），
+    //     且无已授权的 legacy-任意资产 ID 兼容映射；
+    //   - packageId 在 ReferenceSpec 中没有 frozen owner（dependencyRef 是依赖图
+    //     引用键，语义不同）。
+    // 因此不得"静默接受后落盘时丢弃"（silent accept→reload loss = 0 硬约束），
+    // 在触碰任何持久化前抛可诊断 AUTHORITY_GAP。canonical 引用路径（调用方直接
+    // 构造 ReferenceSpec 写入 doc.references）由 repository canonical reader/writer
+    // 支持（WBS-03 root references）。
+    (void)projectId; (void)assetId; (void)assetVersion; (void)packageId;
+    throw std::runtime_error(
+        "AUTHORITY_GAP: addAssetReference(legacy AssetReferenceItem input) cannot be "
+        "losslessly represented under frozen canonical Authority — ReferenceSpec."
+        "targetIdentity requires a CanonicalId and no compatibility mapping for legacy "
+        "arbitrary asset/package IDs is authorized (#2659 C3); refer to WBS-03 root "
+        "references via canonical ReferenceSpec instead.");
 }
 
 bool ProjectServiceImpl::removeAssetReference(
     std::string_view projectId,
     std::string_view assetId)
 {
-    auto doc = m_repository->getProject(projectId);
-    if (!doc.has_value()) {
-        return false;
-    }
-
-    auto& refs = doc->assetReferences;
-    const auto it = std::remove_if(refs.begin(), refs.end(),
-        [&](const domain::engineering::AssetReferenceItem& item) {
-            return item.assetId == assetId;
-        });
-    if (it == refs.end()) {
-        return m_repository->saveProjectDocument(doc.value());
-    }
-
-    refs.erase(it, refs.end());
-    doc->metadata.updatedAt = std::chrono::duration_cast<std::chrono::seconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count();
-    return m_repository->saveProjectDocument(doc.value());
+    // #2659 C3 fail-closed：与 addAssetReference 同因（legacy 任意 assetId 无可授权
+    // 兼容映射）；remove 亦不得在无法 canonical 表达时假装成功。
+    (void)projectId; (void)assetId;
+    throw std::runtime_error(
+        "AUTHORITY_GAP: removeAssetReference(legacy AssetReferenceItem input) cannot be "
+        "losslessly represented under frozen canonical Authority (#2659 C3); no authorized "
+        "compatibility mapping for legacy arbitrary asset IDs — manage references via "
+        "canonical WBS-03 ReferenceSpec instead.");
 }
 
 domain::engineering::ProjectSnapshot ProjectServiceImpl::generateSnapshot(

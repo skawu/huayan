@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "id": "prj-fictional-sample-0002",
+    "id": "8f19146e-3bf7-4807-9422-2cc76f6db924",
     "name": "Fictional Sample Project Beta",
     "description": "All 12 engineering content domains present (test-only candidate)."
   },
   "revision": {
-    "revisionId": "rev-fictional-alldomains-0001",
+    "revisionId": "ee6287ed-b0f0-4329-974d-83bf8ed15ec6",
     "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-08-20T00:00:00Z",

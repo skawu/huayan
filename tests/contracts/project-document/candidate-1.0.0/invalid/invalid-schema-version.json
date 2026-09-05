@@ -1,11 +1,11 @@
 {
   "schemaVersion": "1.0",
   "metadata": {
-    "id": "prj-fictional-invalid-0004",
+    "id": "672e98f2-9bfc-4b5c-9795-0537a90bcb79",
     "name": "Fictional Invalid Schema Version"
   },
   "revision": {
-    "revisionId": "rev-fictional-badsv-0001",
+    "revisionId": "18a911ca-8434-436d-a3c9-c86017638f55",
     "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-08-20T00:00:00Z",
