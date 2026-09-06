@@ -180,6 +180,33 @@ def _stop_result_v2(issue: int, block: dict, gh_json,
     return report
 
 
+def _refuse_claim_after_terminal(issue: int, dispatch_id: str,
+                                 transport) -> None:
+    """AER-08 (#2667) R5: fail-closed re-check before appending a fresh Claim.
+
+    Immediately before a new Claim is published, re-read the current-dispatch
+    Result state through the same bounded fact-read policy.  If the generation
+    already carries ANY current-dispatch Result (i.e. it terminalized after the
+    pre-Claim resolver returned EXECUTE), refuse to append a new active Claim:
+    a Claim must never become an active execution authority on an
+    already-terminal generation.  If GitHub comment atomicity still lets a late
+    comment land, downstream classification (R2) keeps it stale/inactive.
+    """
+    readable, results = result_v2.parse_results(
+        native_v2.fetch_comments(issue, transport))
+    if not readable:
+        raise native_v2.NativeV2Error(
+            "Result facts unreadable before Claim append; fail-closed")
+    current, conflict = result_v2.current_dispatch_result(results, dispatch_id)
+    if conflict:
+        raise native_v2.NativeV2Error(
+            f"Result conflict before Claim append: {conflict}")
+    if current is not None:
+        raise continuation.ContinuationError(
+            "B-CLAIM-AFTER-TERMINAL: current dispatch already has a Result; "
+            "refuse to append an active Claim after terminalization")
+
+
 # 40-hex commit SHA, mirrors check_claim_arbitration.SHA_RE
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
@@ -449,6 +476,12 @@ def run_native_v2_session(
                 effective_start_sha = winner_start
                 published = {"claim": winner, "comment_id": None}
             else:
+                # AER-08 (#2667) R5: before appending a fresh Claim, fail-closed
+                # re-check that the generation has not terminalized since the
+                # pre-Claim resolver returned EXECUTE.  A Claim must never become
+                # an active execution authority after a terminal Result.
+                _refuse_claim_after_terminal(
+                    issue, str(control.dispatch_id), transport)
                 claim = continuation.build_claim_v2(
                     control, agent_id=session_agent_id, start_sha=start_sha)
                 published = continuation.publish_claim_v2(

@@ -678,7 +678,8 @@ class RepairFactsProofTest(unittest.TestCase):
 
 def _failed_mechanical_comment(*, dispatch="4" * 32, status=None,
                                claimed=None, active_pr=None, head_sha=None,
-                               docs=None, pr=None, raw=False):
+                               docs=None, pr=None, raw=False,
+                               machine_code="B-BRANCH-MISSING"):
     """Hermetic Result-v2 comment (canonical build for the happy shape).
 
     ``raw=True`` hand-renders the payload instead of going through
@@ -693,7 +694,7 @@ def _failed_mechanical_comment(*, dispatch="4" * 32, status=None,
         "claim_id": "", "claim_comment_id": "",
         "docs": False if docs is None else docs,
         "pr": False if pr is None else pr,
-        "machine_code": "B-BRANCH-MISSING",
+        "machine_code": machine_code,
         "machine_reason": "resume requires the delivery branch to exist",
         "start_sha": "b" * 40,
     }
@@ -973,6 +974,77 @@ class FreshRecoveryFactsProofTest(unittest.TestCase):
         comments = [_failed_mechanical_comment(), {"body": body}]
         message, calls = self._prepare_blocked(comments=comments)
         self.assertIn("Claim", message)
+        self.assertEqual(0, calls["patch"])
+
+    def _claim_comment(self, *, dispatch="4" * 32, claimed_at="2026-09-01T00:00:00+00:00"):
+        import check_claim_arbitration as cca
+        claim_payload = {
+            "schema_version": 2, "claim_id": "c-r3", "issue": 2545,
+            "package_id": "PKG-2545", "dispatch_id": dispatch,
+            "agent_id": "agent-A", "claimed_at": claimed_at,
+            "lease_until": "2026-09-02T00:00:00+00:00", "round": 1,
+            "start_sha": "b" * 40,
+        }
+        body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
+                + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: claim_payload})
+                + "\n```")
+        return {"body": body}
+
+    def test_transport_class_claimed_claim_zero_carrier_recovers(self):
+        """R6 case 5 / AER-08 R3: transport/readability-only failed-mechanical
+        Result with claimed=true plus a current-dispatch Claim and zero delivery
+        carrier -> same-round fresh recovery PASS (Claim isolated to old dispatch)."""
+        result = _failed_mechanical_comment(
+            claimed=True, machine_code="B-PR-UNREADABLE", raw=True)
+        comments = [result, self._claim_comment()]
+        prepared, calls = self._prepare(comments=comments)
+        self.assertEqual(wc.STATE_READY, prepared.new_control.state)
+        self.assertEqual(2, prepared.new_control.revision)
+        self.assertEqual(wc.MODE_FRESH, prepared.new_control.mode)
+        self.assertEqual(1, prepared.new_control.round)
+        self.assertNotEqual("4" * 32, prepared.new_control.dispatch_id)
+        self.assertEqual(0, calls["patch"],
+                         "prepare_action alone must never PATCH")
+
+    def test_transport_class_late_claim_does_not_block(self):
+        """R6 case 4 / AER-08 R2: terminal transport Result first, later
+        same-dispatch Claim is stale/late-invalid and must not block recovery."""
+        result = _failed_mechanical_comment(
+            claimed=False, machine_code="B-BRANCH-UNREADABLE", raw=True)
+        comments = [result, self._claim_comment()]
+        prepared, calls = self._prepare(comments=comments)
+        self.assertEqual(wc.MODE_FRESH, prepared.new_control.mode)
+        self.assertEqual(0, calls["patch"])
+
+    def test_transport_class_claim_with_branch_blocks(self):
+        """R6 case 6: transport Result + Claim but a delivery branch exists
+        -> special recovery must BLOCK (R4 hard stop after delivery begins)."""
+        result = _failed_mechanical_comment(
+            claimed=True, machine_code="B-PR-UNREADABLE", raw=True)
+        comments = [result, self._claim_comment()]
+        message, calls = self._prepare_blocked(comments=comments,
+                                               branch=(True, True))
+        self.assertIn("already exists", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_transport_class_claim_with_open_pr_blocks(self):
+        """R6 case 7: transport Result + Claim but an open delivery PR exists
+        -> special recovery BLOCK."""
+        result = _failed_mechanical_comment(
+            claimed=True, machine_code="B-PR-UNREADABLE", raw=True)
+        comments = [result, self._claim_comment()]
+        message, calls = self._prepare_blocked(
+            comments=comments, open_prs=(True, [{"number": 2645}]))
+        self.assertIn("open delivery PR", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_non_transport_claimed_true_still_blocks(self):
+        """R6 case 9: semantic/authority failure (non-transport machine code)
+        with claimed=true must still BLOCK — never transport-masked."""
+        result = _failed_mechanical_comment(claimed=True, raw=True)  # B-BRANCH-MISSING
+        comments = [result, self._claim_comment()]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("claimed=false", message)
         self.assertEqual(0, calls["patch"])
 
     def test_unreadable_result_facts_fail_closed(self):

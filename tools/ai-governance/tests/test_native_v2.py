@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -534,6 +535,89 @@ class ReadTransportMethodTest(unittest.TestCase):
 
         # the rendered Result payload is untouched by the transport fix
         self.assertEqual(rendered, nvr.render_result(result))
+
+
+class TestTransportBoundedRetry(unittest.TestCase):
+    """AER-08 (#2667) R1: bounded transport retry in native_v2._gh_json.
+
+    Deterministic fake transport only; zero live GitHub network.
+    """
+
+    def _proc(self, returncode=0, stdout="{}", stderr=""):
+        return type("P", (), {"returncode": returncode,
+                              "stdout": stdout, "stderr": stderr})()
+
+    def test_transient_failure_then_success_no_terminal(self):
+        import native_v2 as nv
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            if len(calls) == 1:
+                raise OSError("boom")
+            return self._proc(0, '{"ok": 1}')
+
+        with unittest.mock.patch.object(nv, "time", _FakeTime()), \
+                unittest.mock.patch.object(nv.subprocess, "run",
+                                           side_effect=fake_run):
+            out = nv._gh_json(["gh", "api", "x"], "ctx")
+        self.assertEqual(out, {"ok": 1})
+        self.assertEqual(len(calls), 2, "one retry after transient transport")
+
+    def test_retry_exhaustion_raises_fail_closed(self):
+        import native_v2 as nv
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return self._proc(1, "", "conn refused")
+
+        with unittest.mock.patch.object(nv, "time", _FakeTime()), \
+                unittest.mock.patch.object(nv.subprocess, "run",
+                                           side_effect=fake_run):
+            with self.assertRaises(nv.NativeV2Error):
+                nv._gh_json(["gh", "api", "x"], "ctx")
+        self.assertEqual(len(calls), nv._TRANSPORT_RETRY_ATTEMPTS,
+                         "exhausted budget -> exactly attempts gh calls")
+
+    def test_json_decode_error_not_transport_masked(self):
+        import native_v2 as nv
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return self._proc(0, "not-json", "")
+
+        with unittest.mock.patch.object(nv, "time", _FakeTime()), \
+                unittest.mock.patch.object(nv.subprocess, "run",
+                                           side_effect=fake_run):
+            with self.assertRaises(nv.NativeV2Error):
+                nv._gh_json(["gh", "api", "x"], "ctx")
+        self.assertEqual(len(calls), 1,
+                         "semantic/authority failure must not be retried")
+
+    def test_success_single_call(self):
+        import native_v2 as nv
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            return self._proc(0, "[1, 2]")
+
+        with unittest.mock.patch.object(nv, "time", _FakeTime()), \
+                unittest.mock.patch.object(nv.subprocess, "run",
+                                           side_effect=fake_run):
+            out = nv._gh_json(["gh", "api", "x"], "ctx")
+        self.assertEqual(out, [1, 2])
+        self.assertEqual(len(calls), 1)
+
+
+class _FakeTime:
+    """No-op time shim so retry backoff never sleeps in hermetic tests."""
+
+    @staticmethod
+    def sleep(_seconds):
+        return None
 
 
 if __name__ == "__main__":

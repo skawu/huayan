@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -25,19 +26,55 @@ class NativeV2Error(RuntimeError):
     """Raised when live-fact reading is impossible (transport/shape)."""
 
 
+# AER-08 (#2667) R1: bounded retry for transport-class fact reads only.
+# 3 total attempts, cumulative inter-attempt backoff <= 2s. A non-zero gh exit
+# or an OSError/Timeout is transport-class (retryable); a successful exit whose
+# stdout is not JSON is a semantic/authority failure and must never be masked by
+# a retry. Callers that need to observe failures fast still see the single
+# NativeV2Error only after the bounded budget is exhausted.
+_TRANSPORT_RETRY_ATTEMPTS = 3
+# backoff after 1-based attempt k (sleep before attempt k+1); last entry is
+# never used because the final attempt raises.  cumulative <= 2s.
+_TRANSPORT_RETRY_BACKOFFS = (0.5, 1.0, 0.0)
+
+
+def _retry_backoff(attempt: int) -> float:
+    """Return sleep seconds before the next attempt (0 when none)."""
+    idx = attempt - 1
+    if 0 <= idx < len(_TRANSPORT_RETRY_BACKOFFS):
+        return float(_TRANSPORT_RETRY_BACKOFFS[idx])
+    return 0.0
+
+
 def _gh_json(cmd: list[str], context: str) -> Any:
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise NativeV2Error(f"gh transport failed [{context}]: {exc}") from exc
-    if proc.returncode != 0:
-        raise NativeV2Error(
-            f"gh failed [{context}]: {(proc.stderr or proc.stdout or '').strip()[:300]}")
-    try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
-        raise NativeV2Error(f"gh JSON invalid [{context}]: {exc}") from exc
+    """Run a gh command returning parsed JSON; bounded retry on transport.
+
+    Only transport-class failures (gh process start error / subprocess timeout /
+    non-zero gh exit) are retried, up to ``_TRANSPORT_RETRY_ATTEMPTS`` with a
+    cumulative backoff capped well under 2 seconds. The final attempt raises.
+    A zero-exit process whose output is not JSON is a semantic/authority
+    failure and is raised immediately (never transport-masked, never retried).
+    """
+    for attempt in range(1, _TRANSPORT_RETRY_ATTEMPTS + 1):
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
+                time.sleep(_retry_backoff(attempt))
+                continue
+            raise NativeV2Error(f"gh transport failed [{context}]: {exc}") from exc
+        if proc.returncode != 0:
+            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
+                time.sleep(_retry_backoff(attempt))
+                continue
+            raise NativeV2Error(
+                f"gh failed [{context}]: {(proc.stderr or proc.stdout or '').strip()[:300]}")
+        try:
+            return json.loads(proc.stdout)
+        except json.JSONDecodeError as exc:
+            raise NativeV2Error(f"gh JSON invalid [{context}]: {exc}") from exc
+    raise NativeV2Error(f"gh transport failed [{context}]")
 
 
 def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:

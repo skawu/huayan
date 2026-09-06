@@ -23,6 +23,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -49,20 +50,51 @@ class OwnerAdapterError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # transport (injectable for deterministic tests)
 # --------------------------------------------------------------------------- #
+# AER-08 (#2667) R1: bounded retry for transport-class fact reads only.
+# Mirrors native_v2._gh_json semantics but raises OwnerAdapterError.
+_TRANSPORT_RETRY_ATTEMPTS = 3
+# backoff after 1-based attempt k (sleep before attempt k+1); last entry is
+# never used because the final attempt raises.  cumulative <= 2s.
+_TRANSPORT_RETRY_BACKOFFS = (0.5, 1.0, 0.0)
+
+
+def _retry_backoff(attempt: int) -> float:
+    """Return sleep seconds before the next attempt (0 when none)."""
+    idx = attempt - 1
+    if 0 <= idx < len(_TRANSPORT_RETRY_BACKOFFS):
+        return float(_TRANSPORT_RETRY_BACKOFFS[idx])
+    return 0.0
+
+
 def _gh_json(cmd: list[str], context: str) -> Any:
-    """Run a gh command returning parsed JSON; fail-closed on transport error."""
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise OwnerAdapterError(f"gh transport failed [{context}]: {exc}") from exc
-    if proc.returncode != 0:
-        raise OwnerAdapterError(
-            f"gh failed [{context}]: {(proc.stderr or proc.stdout or '').strip()[:300]}")
-    try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
-        raise OwnerAdapterError(f"gh JSON invalid [{context}]: {exc}") from exc
+    """Run a gh command returning parsed JSON; fail-closed on transport error.
+
+    Transport-class failures (gh process start error / subprocess timeout /
+    non-zero gh exit) are retried up to ``_TRANSPORT_RETRY_ATTEMPTS`` with a
+    cumulative backoff capped well under 2 seconds. The final attempt raises.
+    A zero-exit process whose stdout is not JSON is a semantic/authority
+    failure and is raised immediately (never transport-masked, never retried).
+    """
+    for attempt in range(1, _TRANSPORT_RETRY_ATTEMPTS + 1):
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
+                time.sleep(_retry_backoff(attempt))
+                continue
+            raise OwnerAdapterError(f"gh transport failed [{context}]: {exc}") from exc
+        if proc.returncode != 0:
+            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
+                time.sleep(_retry_backoff(attempt))
+                continue
+            raise OwnerAdapterError(
+                f"gh failed [{context}]: {(proc.stderr or proc.stdout or '').strip()[:300]}")
+        try:
+            return json.loads(proc.stdout)
+        except json.JSONDecodeError as exc:
+            raise OwnerAdapterError(f"gh JSON invalid [{context}]: {exc}") from exc
+    raise OwnerAdapterError(f"gh transport failed [{context}]")
 
 
 def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
@@ -440,6 +472,22 @@ def _require_repair_profile_facts(issue: int, control: wc.WorkControlV2,
     _require_safe_ready_repair(issue, control)
 
 
+def _is_transport_class_result(result: dict[str, Any]) -> bool:
+    """AER-08 (#2667) R2/R3: is this Result a transport/readability-only failure?
+
+    Only transport/readability machine codes qualify for the narrow
+    same-round pre-delivery recovery that tolerates a current-dispatch Claim.
+    Semantic/authority failures and every delivery-backed Result keep the
+    legacy strict BLOCK path (zero Claim / claimed=false).  ``UNREADABLE`` and
+    ``B-TRANSPORT`` mark live-fact read failures (branch/PR/Claim/main-sha/…);
+    everything else is treated as non-transport (fail-closed on recovery).
+    """
+    evidence = result.get("evidence") or {}
+    code = str(evidence.get("machine_code") or "")
+    up = code.upper()
+    return up == "B-TRANSPORT" or "UNREADABLE" in up
+
+
 def _require_fresh_recovery_facts(issue: int,
                                   control: wc.WorkControlV2) -> dict:
     """#2649: fail-closed pre-delivery evidence for ``fresh-recovery``.
@@ -479,17 +527,8 @@ def _require_fresh_recovery_facts(issue: int,
 
     comments = read_issue_comments(issue)
 
-    claim_readable, claims = _sdc.extract_claim_v2_facts(comments)
-    if not claim_readable:
-        raise OwnerAdapterError(
-            "Claim facts unreadable; fresh-recovery fail-closed")
-    current_claims = [c for c in claims
-                      if str(c.get("dispatch_id")) == str(control.dispatch_id)]
-    if current_claims:
-        raise OwnerAdapterError(
-            "fresh-recovery BLOCK: current dispatch already carries a Claim "
-            f"(claim_id={current_claims[0].get('claim_id')!r})")
-
+    # Result facts first: whether a current-dispatch Claim is tolerated depends
+    # on the failure class of the current Result.
     result_readable, results = nvr.parse_results(comments)
     if not result_readable:
         raise OwnerAdapterError(
@@ -507,9 +546,32 @@ def _require_fresh_recovery_facts(issue: int,
             f"fresh-recovery requires current-dispatch Result status="
             f"{nvr.STATUS_FAILED_MECHANICAL!r}; got {result.get('status')!r}")
     evidence = result.get("evidence") or {}
-    if evidence.get("claimed") is not False:
+    claim_readable, claims = _sdc.extract_claim_v2_facts(comments)
+    if not claim_readable:
         raise OwnerAdapterError(
-            "fresh-recovery BLOCK: Result must carry evidence.claimed=false")
+            "Claim facts unreadable; fresh-recovery fail-closed")
+    current_claims = [c for c in claims
+                      if str(c.get("dispatch_id")) == str(control.dispatch_id)]
+
+    transport_class = _is_transport_class_result(result)
+    if not transport_class:
+        # Legacy #2649 strict path: only an unclaimed pre-delivery transport
+        # failure (claimed=false, zero current-dispatch Claim) may recover.
+        if evidence.get("claimed") is not False:
+            raise OwnerAdapterError(
+                "fresh-recovery BLOCK: Result must carry evidence.claimed=false")
+        if current_claims:
+            raise OwnerAdapterError(
+                "fresh-recovery BLOCK: current dispatch already carries a Claim "
+                f"(claim_id={current_claims[0].get('claim_id')!r})")
+    # AER-08 (#2667) R3: a transport/readability-only pre-delivery
+    # ``failed-mechanical`` Result may coexist with a current-dispatch Claim.
+    # That Claim is a valid pre-terminal Claim (Claim before Result) or a stale
+    # late Claim (Claim after Result); in either case it authorized NO delivery
+    # carrier on this generation, so it is isolated to the old dispatch and
+    # must not strand the same-round fresh recovery.  Every genuinely claimed
+    # delivery (branch / open PR / head / docs present) still BLOCKs below.
+
     if result.get("active_pr") or result.get("head_sha"):
         raise OwnerAdapterError(
             "fresh-recovery BLOCK: Result carries delivery identity "
