@@ -1047,6 +1047,27 @@ class FreshRecoveryFactsProofTest(unittest.TestCase):
         self.assertIn("claimed=false", message)
         self.assertEqual(0, calls["patch"])
 
+    def test_transport_class_docs_evidence_blocks(self):
+        """R6 case 8: even a transport-class Result must BLOCK once delivery
+        evidence (docs/head/active_pr) is present — R4 never weakened."""
+        result = _failed_mechanical_comment(
+            claimed=True, machine_code="B-PR-UNREADABLE", raw=True, docs=True)
+        comments = [result, self._claim_comment()]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("docs/pr", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_wrong_dispatch_binding_blocks(self):
+        """R6 case 10: semantic binding mismatch (dispatch differs from the
+        recovery target) must BLOCK and must never trigger a recovery write."""
+        result = _failed_mechanical_comment(
+            dispatch="9" * 32, claimed=True,
+            machine_code="B-PR-UNREADABLE", raw=True)
+        comments = [result, self._claim_comment(dispatch="9" * 32)]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("fresh-recovery BLOCK", message)
+        self.assertEqual(0, calls["patch"])
+
     def test_unreadable_result_facts_fail_closed(self):
         import self_discovery_core as sdc
 
