@@ -1812,5 +1812,56 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                         msg=stdout[:200])
 
 
+class TestRefuseClaimAfterTerminal(unittest.TestCase):
+    """AER-08 (#2667) R5: fail-closed re-check before appending a fresh Claim.
+
+    A fresh Claim must never be appended once the generation already carries a
+    current-dispatch Result (it has terminalized after the pre-Claim resolver
+    returned EXECUTE).  Uses a deterministic fake transport only.
+    """
+
+    def _imports(self):
+        import native_v2_production_session as ns
+        import native_v2_result as nvr
+        return ns, nvr
+
+    def test_no_current_result_allows_claim_append(self):
+        ns, nvr = self._imports()
+        dispatch = "d" * 32
+        with mock.patch.object(ns.native_v2, "fetch_comments",
+                               return_value=[]):
+            # must not raise
+            ns._refuse_claim_after_terminal(9999, dispatch, "fake-transport")
+
+    def test_terminal_result_blocks_active_claim(self):
+        ns, nvr = self._imports()
+        dispatch = "e" * 32
+        result = nvr.build_result(
+            issue=9999, work_goal_id="W", package_id="P", dispatch_id=dispatch,
+            status=nvr.STATUS_FAILED_MECHANICAL, round=1, agent_id="agent-x",
+            evidence={"claimed": False, "claim_id": "", "claim_comment_id": "",
+                      "docs": False, "pr": False,
+                      "machine_code": "B-PR-UNREADABLE",
+                      "machine_reason": "transport"},
+        )
+        comment = {"body": nvr.render_result(result)}
+        with mock.patch.object(ns.native_v2, "fetch_comments",
+                               return_value=[comment]):
+            with self.assertRaises(ns.continuation.ContinuationError):
+                ns._refuse_claim_after_terminal(9999, dispatch, "fake-transport")
+
+    def test_unreadable_result_facts_fail_closed(self):
+        ns, nvr = self._imports()
+        dispatch = "f" * 32
+
+        def _bad(issue, transport):
+            raise ns.native_v2.NativeV2Error("transport read failed")
+
+        with mock.patch.object(ns.native_v2, "fetch_comments",
+                               side_effect=_bad):
+            with self.assertRaises(ns.native_v2.NativeV2Error):
+                ns._refuse_claim_after_terminal(9999, dispatch, "fake-transport")
+
+
 if __name__ == "__main__":
     unittest.main()
