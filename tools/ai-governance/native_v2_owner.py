@@ -566,11 +566,24 @@ def _require_fresh_recovery_facts(issue: int,
                 f"(claim_id={current_claims[0].get('claim_id')!r})")
     # AER-08 (#2667) R3: a transport/readability-only pre-delivery
     # ``failed-mechanical`` Result may coexist with a current-dispatch Claim.
-    # That Claim is a valid pre-terminal Claim (Claim before Result) or a stale
-    # late Claim (Claim after Result); in either case it authorized NO delivery
-    # carrier on this generation, so it is isolated to the old dispatch and
-    # must not strand the same-round fresh recovery.  Every genuinely claimed
-    # delivery (branch / open PR / head / docs present) still BLOCKs below.
+    #
+    # #2669 C3: that tolerance is NOT "any current Claim is equivalent" — the
+    # transport class alone never bypasses ORDERING PROOF.  Each current-
+    # dispatch Claim is classified with the one canonical rule:
+    #   - pre-terminal (Claim before Result) => valid old-dispatch history;
+    #   - late-stale (Result before Claim)   => eligible only when the Result
+    #     evidence and zero-carrier requirements below still pass;
+    #   - ambiguous ordering                 => BLOCK (fail closed).
+    # A non-transport/semantic Result never reaches this branch (legacy strict
+    # path above).  Every genuinely claimed delivery (branch / open PR / head /
+    # docs present) still BLOCKs below.
+    if transport_class:
+        for claim in current_claims:
+            ordering, reason = nvr.classify_claim_result_ordering(claim, result)
+            if ordering == nvr.CLAIM_ORDERING_AMBIGUOUS:
+                raise OwnerAdapterError(
+                    "fresh-recovery BLOCK: ambiguous Claim/Result ordering for "
+                    f"claim_id={claim.get('claim_id')!r}: {reason}")
 
     if result.get("active_pr") or result.get("head_sha"):
         raise OwnerAdapterError(

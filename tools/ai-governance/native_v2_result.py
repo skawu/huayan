@@ -9,6 +9,7 @@ prose string may never override the machine fields.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import re
 import sys
@@ -166,6 +167,73 @@ def current_dispatch_result(results: list[dict],
     if len(matches) > 1:
         return None, "RESULT-CONFLICT"
     return (matches[0] if matches else None), None
+
+
+# --------------------------------------------------------------------------- #
+# #2669 C1: ONE canonical deterministic Claim/Result ordering classification,
+# shared by the production session path and the Owner pre-delivery recovery
+# path so the two can never drift apart.
+# --------------------------------------------------------------------------- #
+#: Claim predates the terminal Result: valid history of the OLD dispatch.
+CLAIM_PRE_TERMINAL = "pre-terminal-valid-history"
+#: Claim postdates the terminal Result: late/stale, never execution authority.
+CLAIM_LATE_STALE = "late-stale-inactive"
+#: Ordering cannot be proven deterministically; callers must fail closed.
+CLAIM_ORDERING_AMBIGUOUS = "ambiguous-ordering"
+
+
+def _parse_utc_iso(value: Any):
+    """Normalize an ISO-8601 timestamp to an aware UTC datetime.
+
+    Returns ``None`` for missing, blank, unparsable or timezone-naive input so
+    every caller fails closed instead of guessing an ordering from prose or
+    from GitHub comment ordering.
+    """
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.datetime.fromisoformat(text)
+    except (ValueError, TypeError):
+        return None
+    if parsed.tzinfo is None or parsed.tzinfo.utcoffset(parsed) is None:
+        return None
+    return parsed.astimezone(datetime.timezone.utc)
+
+
+def classify_claim_result_ordering(claim: dict[str, Any] | None,
+                                   result: dict[str, Any] | None,
+                                   ) -> tuple[str, str]:
+    """Classify one Claim against one terminal Result (#2669 C1).
+
+    Returns ``(classification, reason)`` where classification is one of
+    :data:`CLAIM_PRE_TERMINAL`, :data:`CLAIM_LATE_STALE` or
+    :data:`CLAIM_ORDERING_AMBIGUOUS`.
+
+    ``claimed_at < published_at``  -> ``pre-terminal-valid-history``
+    ``claimed_at > published_at``  -> ``late-stale-inactive``
+    equal / missing / unparsable / timezone-ambiguous -> ``ambiguous-ordering``
+    (fail closed; never guessed).
+    """
+    claimed_at = _parse_utc_iso((claim or {}).get("claimed_at"))
+    published_at = _parse_utc_iso((result or {}).get("published_at"))
+    if claimed_at is None or published_at is None:
+        return (CLAIM_ORDERING_AMBIGUOUS,
+                "Claim/Result timestamps missing, unparsable or "
+                "timezone-ambiguous; ordering cannot be proven")
+    if claimed_at < published_at:
+        return (CLAIM_PRE_TERMINAL,
+                "Claim predates the terminal Result "
+                "(valid history of the old dispatch)")
+    if claimed_at > published_at:
+        return (CLAIM_LATE_STALE,
+                "Claim postdates the terminal Result (late/stale)")
+    return (CLAIM_ORDERING_AMBIGUOUS,
+            "Claim and Result timestamps are exactly equal; ordering ambiguous")
 
 
 def _semantics(result: dict[str, Any]) -> dict[str, Any]:

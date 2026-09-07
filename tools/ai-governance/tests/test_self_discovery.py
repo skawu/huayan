@@ -1863,5 +1863,175 @@ class TestRefuseClaimAfterTerminal(unittest.TestCase):
                 ns._refuse_claim_after_terminal(9999, dispatch, "fake-transport")
 
 
+class TestExistingWinnerOrdering(unittest.TestCase):
+    """#2669 C1/C2: an EXISTING same-dispatch winner Claim must be classified
+    against the terminal Result BEFORE it is accepted/reused as ``winner`` or
+    allowed to reach post-Claim source/docs/PR mutation.
+
+    This is the exact path flagged by review ``5125188431``: the append-side
+    R5 guard never covered the existing-winner reuse branch.
+    """
+
+    DISPATCH = "a" * 32
+    AGENT = "codebuddy-maoxu-huayan-ws-main"
+    SHA = "8" * 40
+    #: real #2665 production instants (Result first, late Claim afterwards).
+    RESULT_PUBLISHED_AT = "2026-09-05T23:58:45.844896Z"
+    LATE_CLAIMED_AT = "2026-09-05T23:58:50.933426Z"
+    PRE_TERMINAL_CLAIMED_AT = "2026-09-05T23:58:40.000000Z"
+
+    def _imports(self):
+        import native_v2_production_session as ns
+        import native_v2_result as nvr
+        return ns, nvr
+
+    def _result_comment(self, nvr, published_at, dispatch=None):
+        payload = {
+            "schema_version": 2, "result_id": "r-1", "issue": 9999,
+            "work_goal_id": "WG-T", "package_id": "PKG-T",
+            "dispatch_id": dispatch or self.DISPATCH,
+            "status": nvr.STATUS_FAILED_MECHANICAL, "round": 1,
+            "agent_id": self.AGENT, "published_at": published_at,
+            "evidence": {"claimed": True, "claim_id": "c1",
+                         "claim_comment_id": "2", "docs": False, "pr": False,
+                         "machine_code": "B-PR-UNREADABLE",
+                         "machine_reason": "PR facts unreadable"},
+            "active_pr": None, "head_sha": None,
+        }
+        return {"id": 1, "body": (nvr.RESULT_V2_MARKER + "\n```json\n"
+                                  + json.dumps({nvr.RESULT_V2_PAYLOAD_KEY: payload})
+                                  + "\n```")}
+
+    def _claim_comment(self, claimed_at, dispatch=None):
+        import check_claim_arbitration as cca
+        payload = {
+            "schema_version": 2, "claim_id": "c1", "issue": 9999,
+            "package_id": "PKG-T", "dispatch_id": dispatch or self.DISPATCH,
+            "agent_id": self.AGENT, "claimed_at": claimed_at,
+            "lease_until": "2026-09-10T00:00:00+00:00", "round": 1,
+            "start_sha": self.SHA,
+        }
+        return {"id": 2, "body": (cca.CLAIM_V2_MARKER + "\n```json\n"
+                                  + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: payload})
+                                  + "\n```")}
+
+    def _classify(self, comments=None, claimed_at=LATE_CLAIMED_AT,
+                  published_at=RESULT_PUBLISHED_AT, comments_error=False):
+        ns, nvr = self._imports()
+        if comments is None:
+            comments = [self._result_comment(nvr, published_at),
+                        self._claim_comment(claimed_at)]
+        if comments_error:
+            def _bad(issue, transport):
+                raise ns.native_v2.NativeV2Error("transport read failed")
+            fetch = _bad
+        else:
+            fetch = lambda issue, transport: comments  # noqa: E731
+        with mock.patch.object(ns.native_v2, "fetch_comments", fetch):
+            return ns._existing_winner_ordering_block(
+                9999, self.DISPATCH,
+                {"claim_id": "c1", "claimed_at": claimed_at},
+                "fake-transport")
+
+    def test_no_current_result_keeps_existing_winner(self):
+        self.assertIsNone(self._classify(comments=[]))
+
+    def test_pre_terminal_winner_is_valid_history(self):
+        """Claim strictly before the terminal Result is NOT reclassified."""
+        self.assertIsNone(self._classify(claimed_at=self.PRE_TERMINAL_CLAIMED_AT))
+
+    def test_late_stale_winner_is_blocked(self):
+        code, reason = self._classify(claimed_at=self.LATE_CLAIMED_AT)
+        self.assertEqual("B-CLAIM-LATE-STALE", code)
+        self.assertIn("late-stale-inactive", reason)
+        self.assertIn("must not authorize mutation", reason)
+
+    def test_equal_timestamps_fail_closed(self):
+        code, _reason = self._classify(
+            claimed_at="2026-09-05T23:58:45.844896Z",
+            published_at="2026-09-05T23:58:45.844896Z")
+        self.assertEqual("B-CLAIM-ORDERING-AMBIGUOUS", code)
+
+    def test_unparsable_result_instant_fails_closed(self):
+        code, _reason = self._classify(published_at="t")
+        self.assertEqual("B-CLAIM-ORDERING-AMBIGUOUS", code)
+
+    def test_missing_claim_instant_fails_closed(self):
+        code, _reason = self._classify(claimed_at=None)
+        self.assertEqual("B-CLAIM-ORDERING-AMBIGUOUS", code)
+
+    def test_transport_failure_propagates_without_terminal_result(self):
+        """A GitHub read failure is a session-global B-TRANSPORT, never a
+        terminal Result: a transient flake must not burn the round."""
+        ns, _nvr = self._imports()
+        with self.assertRaises(ns.native_v2.NativeV2Error):
+            self._classify(comments_error=True)
+
+    def test_broken_result_record_fails_closed(self):
+        import self_discovery_core as sdc
+
+        code, reason = self._classify(
+            comments=[{"id": 1, "body": sdc.RESULT_V2_MARKER + " broken"}])
+        self.assertEqual("B-RESULT-UNREADABLE", code)
+        self.assertIn("fail-closed", reason)
+
+    def test_result_conflict_fail_closed(self):
+        ns, nvr = self._imports()
+        comments = [self._result_comment(nvr, self.RESULT_PUBLISHED_AT),
+                    self._result_comment(nvr, self.RESULT_PUBLISHED_AT)]
+        code, _reason = self._classify(comments=comments)
+        self.assertEqual("RESULT-CONFLICT", code)
+
+    def test_session_refuses_late_stale_existing_winner(self):
+        """#2669 C2 end-to-end: a late-stale existing winner must produce a
+        BLOCK, must never be returned as the execution context (no mutation
+        authority) and must never append another Claim."""
+        import contextlib
+        import io
+
+        from agent_governance import work_control_v2 as wc
+
+        ns, nvr = self._imports()
+        control = wc.WorkControlV2(
+            revision=1, work_goal_id="WG-T", issue=9999, package_id="PKG-T",
+            state=wc.STATE_READY, dispatch_id=self.DISPATCH, round=1,
+            max_rounds=1, mode=wc.MODE_FRESH, priority="P0", queue_order=1,
+            executor_profile="HR-DEV-01", route="governance.python",
+            dependencies={"issues": [], "prs": []},
+            base_policy="protected-main", owner_gate="approved",
+            planned_exit="waiting-review", correction=None)
+        body = "head\n" + wc.render_work_control(control)
+        decision = wc.ResolverDecision(kind=wc.EXECUTE, mode=wc.MODE_FRESH,
+                                       code="X-FRESH", reason="may execute")
+        comments = [self._result_comment(nvr, self.RESULT_PUBLISHED_AT),
+                    self._claim_comment(self.LATE_CLAIMED_AT)]
+        append = mock.Mock(return_value={"claim": {}, "comment_id": 1})
+        with mock.patch.object(ns.native_v2, "read_issue",
+                               lambda i, g: {"number": 9999, "state": "open",
+                                             "body": body}), \
+                mock.patch.object(ns.native_v2, "fetch_comments",
+                                  lambda i, g: comments), \
+                mock.patch.object(ns.native_v2, "fetch_remote_main_sha",
+                                  lambda g: self.SHA), \
+                mock.patch.object(ns, "_stop_result_v2",
+                                  lambda *a, **k: {"published": False,
+                                                   "error": "stub"}), \
+                mock.patch.object(ns.continuation, "publish_claim_v2", append):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = ns.run_native_v2_session(
+                    ["--issue", "9999", "--agent-id", self.AGENT],
+                    agent_id=self.AGENT,
+                    resolver=lambda issue, *, stage: decision)
+        payload = json.loads(buf.getvalue())
+        self.assertEqual(1, rc)
+        self.assertEqual("BLOCK", payload["stopped"]["kind"])
+        self.assertEqual("B-CLAIM-LATE-STALE", payload["stopped"]["code"])
+        self.assertNotIn("developer_execution_context", payload,
+                         "a late-stale Claim must never authorize mutation")
+        self.assertIsNone(payload.get("claim_id"))
+        append.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

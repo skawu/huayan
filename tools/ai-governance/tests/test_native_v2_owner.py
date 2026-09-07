@@ -676,10 +676,23 @@ class RepairFactsProofTest(unittest.TestCase):
         self.assertGreaterEqual(calls["read_issue"], 3)
 
 
+# #2669 C4: hermetic fixtures must carry REAL comparable UTC timestamps.  A
+# placeholder such as ``"t"`` cannot prove any Claim/Result ordering invariant,
+# so every raw Result now publishes a concrete ISO-8601 instant.
+#: default raw Result instant: strictly AFTER the default Claim instant below
+#: => the valid pre-terminal (Claim-before-Result) production shape.
+_RAW_RESULT_PUBLISHED_AT = "2026-09-01T00:00:05+00:00"
+_CLAIM_CLAIMED_AT_PRE_TERMINAL = "2026-09-01T00:00:00+00:00"
+#: real #2665 production shape: terminal Result FIRST, late Claim afterwards.
+_RESULT_PUBLISHED_AT_2665 = "2026-09-05T23:58:45.844896Z"
+_CLAIM_CLAIMED_AT_2665 = "2026-09-05T23:58:50.933426Z"
+
+
 def _failed_mechanical_comment(*, dispatch="4" * 32, status=None,
                                claimed=None, active_pr=None, head_sha=None,
                                docs=None, pr=None, raw=False,
-                               machine_code="B-BRANCH-MISSING"):
+                               machine_code="B-BRANCH-MISSING",
+                               published_at=_RAW_RESULT_PUBLISHED_AT):
     """Hermetic Result-v2 comment (canonical build for the happy shape).
 
     ``raw=True`` hand-renders the payload instead of going through
@@ -704,7 +717,8 @@ def _failed_mechanical_comment(*, dispatch="4" * 32, status=None,
             "work_goal_id": "WG-2545", "package_id": "PKG-2545",
             "dispatch_id": dispatch,
             "status": status or nvr.STATUS_FAILED_MECHANICAL,
-            "round": 1, "agent_id": "agent-A", "published_at": "t",
+            "round": 1, "agent_id": "agent-A",
+            "published_at": published_at,
             "evidence": evidence, "active_pr": active_pr,
             "head_sha": head_sha,
         }
@@ -976,13 +990,15 @@ class FreshRecoveryFactsProofTest(unittest.TestCase):
         self.assertIn("Claim", message)
         self.assertEqual(0, calls["patch"])
 
-    def _claim_comment(self, *, dispatch="4" * 32, claimed_at="2026-09-01T00:00:00+00:00"):
+    def _claim_comment(self, *, dispatch="4" * 32,
+                       claimed_at=_CLAIM_CLAIMED_AT_PRE_TERMINAL,
+                       lease_until="2026-09-02T00:00:00+00:00"):
         import check_claim_arbitration as cca
         claim_payload = {
             "schema_version": 2, "claim_id": "c-r3", "issue": 2545,
             "package_id": "PKG-2545", "dispatch_id": dispatch,
             "agent_id": "agent-A", "claimed_at": claimed_at,
-            "lease_until": "2026-09-02T00:00:00+00:00", "round": 1,
+            "lease_until": lease_until, "round": 1,
             "start_sha": "b" * 40,
         }
         body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
@@ -1007,11 +1023,22 @@ class FreshRecoveryFactsProofTest(unittest.TestCase):
                          "prepare_action alone must never PATCH")
 
     def test_transport_class_late_claim_does_not_block(self):
-        """R6 case 4 / AER-08 R2: terminal transport Result first, later
-        same-dispatch Claim is stale/late-invalid and must not block recovery."""
+        """R6 case 4 / AER-08 R2 / #2669 C4: terminal transport Result first,
+        later same-dispatch Claim is stale/late-invalid and must not block
+        recovery.  Uses the REAL #2665 production instants (comparable UTC)."""
+        import native_v2_result as nvr
+
         result = _failed_mechanical_comment(
-            claimed=False, machine_code="B-BRANCH-UNREADABLE", raw=True)
-        comments = [result, self._claim_comment()]
+            claimed=False, machine_code="B-BRANCH-UNREADABLE", raw=True,
+            published_at=_RESULT_PUBLISHED_AT_2665)
+        claim = self._claim_comment(claimed_at=_CLAIM_CLAIMED_AT_2665,
+                                    lease_until="2026-09-06T23:58:50+00:00")
+        # the frozen invariant is now PROVEN, not asserted by a placeholder
+        ordering, _reason = nvr.classify_claim_result_ordering(
+            {"claimed_at": _CLAIM_CLAIMED_AT_2665},
+            {"published_at": _RESULT_PUBLISHED_AT_2665})
+        self.assertEqual(nvr.CLAIM_LATE_STALE, ordering)
+        comments = [result, claim]
         prepared, calls = self._prepare(comments=comments)
         self.assertEqual(wc.MODE_FRESH, prepared.new_control.mode)
         self.assertEqual(0, calls["patch"])
@@ -1115,6 +1142,122 @@ class FreshRecoveryFactsProofTest(unittest.TestCase):
                                                target_error=True)
         self.assertIn("unreadable", message)
         self.assertEqual(0, calls["patch"])
+
+    # ---- #2669 C3: ordering proof inside Owner fresh recovery ------------- #
+    def test_pre_terminal_claim_keeps_recovery_eligible(self):
+        """C3/C4: a Claim strictly BEFORE the terminal Result is valid
+        old-dispatch history and stays eligible (never reclassified stale)."""
+        import native_v2_result as nvr
+
+        result = _failed_mechanical_comment(
+            claimed=True, machine_code="B-PR-UNREADABLE", raw=True,
+            published_at=_RAW_RESULT_PUBLISHED_AT)
+        claim = self._claim_comment()
+        ordering, _reason = nvr.classify_claim_result_ordering(
+            {"claimed_at": _CLAIM_CLAIMED_AT_PRE_TERMINAL},
+            {"published_at": _RAW_RESULT_PUBLISHED_AT})
+        self.assertEqual(nvr.CLAIM_PRE_TERMINAL, ordering)
+        prepared, calls = self._prepare(comments=[result, claim])
+        self.assertEqual(wc.STATE_READY, prepared.new_control.state)
+        self.assertEqual(0, calls["patch"])
+
+    def test_ambiguous_ordering_blocks_recovery(self):
+        """C3: a transport-class Result alone never bypasses ordering proof —
+        an unparsable Result instant is fail-closed."""
+        result = _failed_mechanical_comment(
+            claimed=True, machine_code="B-PR-UNREADABLE", raw=True,
+            published_at="t")
+        comments = [result, self._claim_comment()]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("ambiguous", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_equal_timestamps_block_recovery(self):
+        """C3: exactly equal Claim/Result instants are ambiguous => BLOCK."""
+        result = _failed_mechanical_comment(
+            claimed=True, machine_code="B-PR-UNREADABLE", raw=True,
+            published_at=_CLAIM_CLAIMED_AT_PRE_TERMINAL)
+        comments = [result, self._claim_comment()]
+        message, calls = self._prepare_blocked(comments=comments)
+        self.assertIn("ambiguous", message)
+        self.assertEqual(0, calls["patch"])
+
+    def test_late_stale_claim_with_carrier_still_blocks(self):
+        """C3/C4: late-stale eligibility never weakens the carrier hard stop."""
+        result = _failed_mechanical_comment(
+            claimed=False, machine_code="B-BRANCH-UNREADABLE", raw=True,
+            published_at=_RESULT_PUBLISHED_AT_2665)
+        claim = self._claim_comment(claimed_at=_CLAIM_CLAIMED_AT_2665,
+                                    lease_until="2026-09-06T23:58:50+00:00")
+        message, calls = self._prepare_blocked(comments=[result, claim],
+                                               branch=(True, True))
+        self.assertIn("already exists", message)
+        self.assertEqual(0, calls["patch"])
+
+
+class ClaimResultOrderingTest(unittest.TestCase):
+    """#2669 C1/C4: ONE canonical Claim/Result ordering classification."""
+
+    def _classify(self, claimed_at, published_at):
+        import native_v2_result as nvr
+        return nvr.classify_claim_result_ordering(
+            {"claimed_at": claimed_at}, {"published_at": published_at})[0]
+
+    def test_pre_terminal_claim_before_result(self):
+        import native_v2_result as nvr
+
+        self.assertEqual(nvr.CLAIM_PRE_TERMINAL,
+                         self._classify("2026-09-01T00:00:00+00:00",
+                                        "2026-09-01T00:00:05+00:00"))
+
+    def test_late_stale_real_production_shape_2665(self):
+        """Exact #2665 production instants => late/stale."""
+        import native_v2_result as nvr
+
+        self.assertEqual(
+            nvr.CLAIM_LATE_STALE,
+            self._classify(_CLAIM_CLAIMED_AT_2665, _RESULT_PUBLISHED_AT_2665))
+
+    def test_equal_timestamps_are_ambiguous(self):
+        import native_v2_result as nvr
+
+        self.assertEqual(nvr.CLAIM_ORDERING_AMBIGUOUS,
+                         self._classify("2026-09-01T00:00:00+00:00",
+                                        "2026-09-01T00:00:00+00:00"))
+
+    def test_missing_timestamps_are_ambiguous(self):
+        import native_v2_result as nvr
+
+        self.assertEqual(nvr.CLAIM_ORDERING_AMBIGUOUS,
+                         self._classify(None, "2026-09-01T00:00:05+00:00"))
+        self.assertEqual(nvr.CLAIM_ORDERING_AMBIGUOUS,
+                         self._classify("2026-09-01T00:00:00+00:00", None))
+
+    def test_unparsable_timestamps_are_ambiguous(self):
+        import native_v2_result as nvr
+
+        self.assertEqual(nvr.CLAIM_ORDERING_AMBIGUOUS,
+                         self._classify("t", "2026-09-01T00:00:05+00:00"))
+        self.assertEqual(nvr.CLAIM_ORDERING_AMBIGUOUS,
+                         self._classify("2026-09-01T00:00:00+00:00", ""))
+
+    def test_timezone_naive_timestamps_are_ambiguous(self):
+        import native_v2_result as nvr
+
+        self.assertEqual(nvr.CLAIM_ORDERING_AMBIGUOUS,
+                         self._classify("2026-09-01T00:00:00",
+                                        "2026-09-01T00:00:05+00:00"))
+
+    def test_mixed_offsets_and_z_suffix_compare_chronologically(self):
+        """A 'Z' suffix and a non-UTC offset must compare as true UTC order."""
+        import native_v2_result as nvr
+
+        self.assertEqual(nvr.CLAIM_LATE_STALE,
+                         self._classify("2026-09-06T07:58:50.933426+08:00",
+                                        "2026-09-05T23:58:45.844896Z"))
+        self.assertEqual(nvr.CLAIM_PRE_TERMINAL,
+                         self._classify("2026-09-05T23:58:45.844896Z",
+                                        "2026-09-06T07:58:50.933426+08:00"))
 
 
 if __name__ == "__main__":
