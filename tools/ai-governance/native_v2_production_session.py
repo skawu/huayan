@@ -180,6 +180,83 @@ def _stop_result_v2(issue: int, block: dict, gh_json,
     return report
 
 
+def _refuse_claim_after_terminal(issue: int, dispatch_id: str,
+                                 transport) -> None:
+    """AER-08 (#2667) R5: fail-closed re-check before appending a fresh Claim.
+
+    Immediately before a new Claim is published, re-read the current-dispatch
+    Result state through the same bounded fact-read policy.  If the generation
+    already carries ANY current-dispatch Result (i.e. it terminalized after the
+    pre-Claim resolver returned EXECUTE), refuse to append a new active Claim:
+    a Claim must never become an active execution authority on an
+    already-terminal generation.  If GitHub comment atomicity still lets a late
+    comment land, downstream classification (R2) keeps it stale/inactive.
+    """
+    readable, results = result_v2.parse_results(
+        native_v2.fetch_comments(issue, transport))
+    if not readable:
+        raise native_v2.NativeV2Error(
+            "Result facts unreadable before Claim append; fail-closed")
+    current, conflict = result_v2.current_dispatch_result(results, dispatch_id)
+    if conflict:
+        raise native_v2.NativeV2Error(
+            f"Result conflict before Claim append: {conflict}")
+    if current is not None:
+        raise continuation.ContinuationError(
+            "B-CLAIM-AFTER-TERMINAL: current dispatch already has a Result; "
+            "refuse to append an active Claim after terminalization")
+
+
+def _existing_winner_ordering_block(issue: int, dispatch_id: str,
+                                    winner: dict[str, Any],
+                                    transport) -> tuple[str, str] | None:
+    """#2669 C1/C2: classify an EXISTING winner Claim before it is reused.
+
+    ``_refuse_claim_after_terminal`` only guards the fresh-append branch, so an
+    already-written same-dispatch Claim could still be reused as the active
+    winner even when it landed AFTER the generation terminalized (the exact
+    blocker from review ``5125188431``).  This closes that path: the Claim is
+    classified against the current-dispatch terminal Result and
+
+    - ``pre-terminal-valid-history`` -> may still be reused (valid history);
+    - ``late-stale-inactive``        -> immutable audit evidence only; it must
+      not authorize mutation, must not be returned as the active winner, and
+      must not block otherwise eligible pre-delivery fresh recovery;
+    - ``ambiguous-ordering``         -> fail closed.
+
+    Returns ``None`` when reuse is still legal, otherwise ``(code, reason)``.
+    A GitHub transport failure propagates as ``NativeV2Error`` (session-global
+    ``B-TRANSPORT``) exactly like the append-side guard: it is never converted
+    into a terminal Result, so a transient read failure cannot burn the round.
+    """
+    readable, results = result_v2.parse_results(
+        native_v2.fetch_comments(issue, transport))
+    if not readable:
+        # Present-but-broken Result record: ordering cannot be proven.
+        return ("B-RESULT-UNREADABLE",
+                "Result facts unreadable before existing-winner reuse; "
+                "occupancy/ordering cannot be proven (fail-closed)")
+    current, conflict = result_v2.current_dispatch_result(results, dispatch_id)
+    if conflict:
+        return ("RESULT-CONFLICT",
+                f"current-dispatch Result conflict: {conflict}")
+    if current is None:
+        # generation not terminalized: nothing to classify against.
+        return None
+    ordering, reason = result_v2.classify_claim_result_ordering(winner, current)
+    if ordering == result_v2.CLAIM_LATE_STALE:
+        return ("B-CLAIM-LATE-STALE",
+                f"existing Claim {str(winner.get('claim_id'))!r} is "
+                f"late-stale-inactive ({reason}); it remains immutable audit "
+                "evidence, must not authorize mutation and must not be reused "
+                "as the active winner")
+    if ordering == result_v2.CLAIM_ORDERING_AMBIGUOUS:
+        return ("B-CLAIM-ORDERING-AMBIGUOUS",
+                f"Claim/Result ordering ambiguous for existing Claim "
+                f"{str(winner.get('claim_id'))!r}: {reason}")
+    return None
+
+
 # 40-hex commit SHA, mirrors check_claim_arbitration.SHA_RE
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
@@ -399,6 +476,31 @@ def run_native_v2_session(
                     explicit_stop = block
                     break
                 continue
+            if winner is not None:
+                # #2669 C2: an already-existing same-dispatch Claim MUST be
+                # classified against any terminal Result BEFORE it is accepted
+                # or reused as winner and before it can reach post-Claim
+                # source/docs/PR mutation.  The append-side R5 guard never
+                # covered this existing-winner reuse path.
+                ordering_block = _existing_winner_ordering_block(
+                    issue, str(control.dispatch_id), winner, transport)
+                if ordering_block is not None:
+                    code, reason = ordering_block
+                    block = {"issue": issue, "kind": "BLOCK",
+                             "code": code, "reason": reason}
+                    local_blocks.append(block)
+                    # #2644: a pre-Claim mechanical STOP must leave a canonical
+                    # Result v2 for Owner Pending Intake.  The generation is
+                    # already terminal here, so the append is refused as
+                    # conflicting/idempotent: no second Result is fabricated and
+                    # eligible pre-delivery fresh recovery stays unblocked.
+                    block["result_v2"] = _stop_result_v2(
+                        issue, block, transport, claim_published={},
+                        agent_id=session_agent_id)
+                    if explicit:
+                        explicit_stop = block
+                        break
+                    continue
             if winner is not None and (str(winner.get("agent_id"))
                                        != session_agent_id):
                 block = {"issue": issue, "kind": "BLOCK",
@@ -449,6 +551,12 @@ def run_native_v2_session(
                 effective_start_sha = winner_start
                 published = {"claim": winner, "comment_id": None}
             else:
+                # AER-08 (#2667) R5: before appending a fresh Claim, fail-closed
+                # re-check that the generation has not terminalized since the
+                # pre-Claim resolver returned EXECUTE.  A Claim must never become
+                # an active execution authority after a terminal Result.
+                _refuse_claim_after_terminal(
+                    issue, str(control.dispatch_id), transport)
                 claim = continuation.build_claim_v2(
                     control, agent_id=session_agent_id, start_sha=start_sha)
                 published = continuation.publish_claim_v2(
