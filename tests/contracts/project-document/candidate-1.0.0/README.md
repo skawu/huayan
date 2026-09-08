@@ -1,11 +1,15 @@
 # TD-03 WBS-06 — ProjectDocument Candidate Contract Fixtures (`candidate-1.0.0`)
 
-> **Test-only target-contract candidate fixtures.** 本目录实例化 TD-03 WBS-01~05 已冻结的
-> ProjectDocument target-contract candidate `1.0.0` 样本、正/反契约 case、compatibility oracle 与
-> WBS-04 recovery six-case oracle，供 **TD-16 WBS-04** (#1421) 与 **TD-18 PoC-1** (#1436) 直接消费。
+> **Canonical 1.0.0 contract fixtures (test-only).** 本目录实例化 TD-03 WBS-01~05 已冻结的
+> ProjectDocument canonical `1.0.0` 样本、正/反契约 case、compatibility oracle 与
+> WBS-04 recovery six-case oracle。自 TD-03 Parent #1314 first unified machine landing
+> （#2199，canonical `1.0.0` 已 landing 到 `schemas/project-document.schema.json` 与
+> `ProjectRepository`）起，本目录为 canonical `1.0.0` 的收敛测试资产：身份 token 已收敛为合法
+> 虚构 lowercase RFC 9562 UUIDv4，VersionRequirement 按 ADR-HY-015 `EXACT|RANGE` grammar 表达。
+> 供 **TD-16 WBS-04** (#1421) 与 **TD-18 PoC-1** (#1436) 直接消费。
 >
-> **不是当前 production / example 文件格式。** 当前 `schemas/project-document.schema.json`、
-> `tests/unit/test_projectfilereader*`、legacy `project.schema.json` 与 `examples/**/*.hy` 仅为
+> **仍是 test-only，不复制进正式文档/Schema examples。** 当前 `schemas/project-document.schema.json`
+> 即 canonical `1.0.0` machine contract；legacy `project.schema.json` 与 `examples/**/*.hy` 仅为
 > Existing/legacy evidence，不得反向定义本目录 fixture。
 
 ## 边界（#1346 comment `5355221486`）
