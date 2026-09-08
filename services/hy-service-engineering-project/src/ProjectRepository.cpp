@@ -2226,3 +2226,20 @@ int64_t ProjectRepository::nowSec()
 }
 
 }  // namespace huayan::infrastructure::engineering
+
+// ───────────────────────────────────────────────────────────────────
+//  #2665 Phase D 最小 seam 实现（minimum repository seam）
+//
+//  仅把 canonical opaque content 的兼容推导路径转发给有界回归测试
+//  （tests/unit/test_ProjectRepositoryCompat.cpp）。定义在全局作用域，
+//  类型与被调用的内部实现均使用全限定名（当前文件主体位于
+//  huayan::infrastructure::engineering，嵌套写 huayan:: 会被解析为内层名）。
+//  不改变任何产品语义、不参与产品调用链。
+// ───────────────────────────────────────────────────────────────────
+
+::huayan::domain::engineering::ProjectModel
+huayan_compat_probe_decode_canonical_slots_bounded(
+    const ::huayan::domain::engineering::EngineeringContent& content)
+{
+    return ::huayan::infrastructure::engineering::decodeModelFromContent(content);
+}
