@@ -60,9 +60,13 @@ public:
 
     bool deleteProject(std::string_view projectId) override;
 
-    // ── JSON 序列化公开方法（供内部 free function 调用）────
+    // ── JSON 序列化公开方法（canonical ProjectDocument 1.0.0 公共读写契约）──
     static std::string escapeJson(const std::string& s);
     static std::string unescapeJson(const std::string& s, size_t& pos);
+
+    // canonical ProjectDocument 1.0.0 reader/writer（#2199 机器契约公共 API）
+    static std::string serializeProject(const domain::engineering::ProjectDocument& doc);
+    static domain::engineering::ProjectDocument deserializeProject(const std::string& json);
 
 private:
     std::filesystem::path m_storageRoot;
@@ -92,8 +96,6 @@ private:
                         domain::engineering::ProjectDocument doc);
 
     // ── JSON 序列化（仅覆盖当前服务所需字段）──────────────
-    static std::string serializeProject(const domain::engineering::ProjectDocument& doc);
-    static domain::engineering::ProjectDocument deserializeProject(const std::string& json);
     static std::string serializeValidation(const domain::engineering::ModelValidationResult& r);
     static domain::engineering::ModelValidationResult deserializeValidation(const std::string& json);
     static std::string serializeSnapshot(const domain::engineering::ProjectSnapshot& s);

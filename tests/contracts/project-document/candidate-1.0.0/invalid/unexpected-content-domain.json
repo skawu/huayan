@@ -1,11 +1,11 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "id": "prj-fictional-invalid-0003",
+    "id": "5f6f2856-e17c-42ed-8eca-ce4ca90efd52",
     "name": "Fictional Invalid Unexpected Domain"
   },
   "revision": {
-    "revisionId": "rev-fictional-baddomain-0001",
+    "revisionId": "dd3f675a-3d3b-48d1-8bf2-b921ee0da84e",
     "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-08-20T00:00:00Z",

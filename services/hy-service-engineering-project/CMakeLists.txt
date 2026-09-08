@@ -59,6 +59,31 @@ if(HUAYAN_BUILD_TESTS)
         COMMAND test_engineering_project_domain
     )
 
+    # ── #2665 Phase D：canonical opaque content 兼容推导的有界回归 ────────
+    # 终止性由 ctest TIMEOUT 机械保证：若实现退化为非前进（游标不前进的
+    # 旋转），该测试不会返回，TIMEOUT 判定失败 —— 无需人工/结构性推理。
+    add_executable(test_engineering_project_compat
+        tests/unit/test_ProjectRepositoryCompat.cpp
+        src/ProjectRepository.cpp
+    )
+    target_include_directories(test_engineering_project_compat PRIVATE
+        src
+        ${CMAKE_SOURCE_DIR}/src/application/include
+        ${CMAKE_SOURCE_DIR}/src/domain/include
+        ${CMAKE_SOURCE_DIR}/src/foundation/include
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/include
+    )
+    target_link_libraries(test_engineering_project_compat PRIVATE
+        hy_application
+        hy_domain
+        hy_infrastructure
+    )
+    target_compile_features(test_engineering_project_compat PRIVATE cxx_std_20)
+    add_test(NAME test_engineering_project_compat
+        COMMAND test_engineering_project_compat
+    )
+    set_tests_properties(test_engineering_project_compat PROPERTIES TIMEOUT 60)
+
     # ── schema 接线自检（T6-4）─────────────────────────────
     add_executable(test_engineering_project_schema_wiring
         tests/unit/test_schema_wiring.cpp
@@ -100,8 +125,10 @@ if(HUAYAN_BUILD_TESTS)
     )
     target_compile_features(test_engineering_project_document_schema PRIVATE cxx_std_20)
     target_compile_definitions(test_engineering_project_document_schema PRIVATE
-        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
+        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas"
+        FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/project-document/candidate-1.0.0")
     add_test(NAME test_engineering_project_document_schema
         COMMAND test_engineering_project_document_schema
     )
+
 endif()
