@@ -242,6 +242,24 @@ def _semantics(result: dict[str, Any]) -> dict[str, Any]:
             if k not in ("result_id", "published_at")}
 
 
+def is_result_rebind_generation(control) -> bool:
+    """#2672: True only for an Owner ``result-rebind`` generation.
+
+    A result-rebind generation is a correction-mode generation whose
+    ``correction.instruction_ref`` carries the reserved marker
+    ``result-rebind:<exact-pass-review-id>`` (written by
+    ``prepare_result_rebind``). Ordinary correction generations (same
+    ``mode=correction`` with ``{pr, reviewed_head, instruction_ref}`` but
+    WITHOUT the marker) must never be treated as rebind, so their legitimate
+    changed-head waiting-review publications stay legal (review 5140233339).
+    """
+    if control is None:
+        return False
+    corr = getattr(control, "correction", None) or {}
+    ref = str(corr.get("instruction_ref") or "")
+    return ref.startswith("result-rebind:")
+
+
 def _require_rebind_binding(issue_data: dict, result: dict[str, Any], *,
                             repo: str,
                             gh_json: Callable[[list[str], str], Any]) -> None:
@@ -253,11 +271,11 @@ def _require_rebind_binding(issue_data: dict, result: dict[str, Any], *,
     from agent_governance import work_control_v2 as _wc
 
     control, _code, _diag = _wc.parse_work_control(str(issue_data.get("body") or ""))
-    if control is None or control.mode != _wc.MODE_CORRECTION or not control.correction:
+    if not is_result_rebind_generation(control):
         return
     if str(result.get("status")) != _wc.RESULT_WAITING_REVIEW:
         return
-    corr = control.correction
+    corr = control.correction or {}
     if int(result.get("active_pr") or 0) != int(corr.get("pr") or 0):
         raise ResultV2Error(
             "rebind Result must bind the authorized correction PR "

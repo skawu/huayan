@@ -195,7 +195,7 @@ class TestPrepareResultRebind(unittest.TestCase):
         self.assertEqual(nc.mode, wc.MODE_CORRECTION)      # bounded provenance
         self.assertEqual(nc.correction,
                          {"pr": 2671, "reviewed_head": HEAD_NEW,
-                          "instruction_ref": PASS_REVIEW_ID})
+                          "instruction_ref": "result-rebind:" + PASS_REVIEW_ID})
         self.assertEqual(nc.work_goal_id, "WG")
         self.assertEqual(nc.package_id, "PKG")
         self.assertEqual(nc.max_rounds, 1)
@@ -276,7 +276,7 @@ class TestRebindPublication(unittest.TestCase):
         control = _control(state=wc.STATE_READY, revision=5,
                            dispatch_id=NEW_DISPATCH, mode=wc.MODE_CORRECTION,
                            correction={"pr": 2671, "reviewed_head": HEAD_NEW,
-                                       "instruction_ref": PASS_REVIEW_ID})
+                                       "instruction_ref": "result-rebind:" + PASS_REVIEW_ID})
         result = _waiting_review_result(dispatch_id=NEW_DISPATCH,
                                         head_sha=HEAD_NEW)
         out = self._publish(control, result, [_result_comment()])
@@ -287,7 +287,7 @@ class TestRebindPublication(unittest.TestCase):
         control = _control(state=wc.STATE_READY, revision=5,
                            dispatch_id=NEW_DISPATCH, mode=wc.MODE_CORRECTION,
                            correction={"pr": 2671, "reviewed_head": HEAD_NEW,
-                                       "instruction_ref": PASS_REVIEW_ID})
+                                       "instruction_ref": "result-rebind:" + PASS_REVIEW_ID})
         result = _waiting_review_result(dispatch_id=NEW_DISPATCH,
                                         head_sha=HEAD_OLD)
         with self.assertRaises(nvr.ResultV2Error) as ctx:
@@ -298,7 +298,7 @@ class TestRebindPublication(unittest.TestCase):
         control = _control(state=wc.STATE_READY, revision=5,
                            dispatch_id=NEW_DISPATCH, mode=wc.MODE_CORRECTION,
                            correction={"pr": 2671, "reviewed_head": HEAD_NEW,
-                                       "instruction_ref": PASS_REVIEW_ID})
+                                       "instruction_ref": "result-rebind:" + PASS_REVIEW_ID})
         result = _waiting_review_result(dispatch_id=NEW_DISPATCH,
                                         head_sha=HEAD_NEW, active_pr=999)
         with self.assertRaises(nvr.ResultV2Error) as ctx:
@@ -309,7 +309,7 @@ class TestRebindPublication(unittest.TestCase):
         control = _control(state=wc.STATE_READY, revision=5,
                            dispatch_id=NEW_DISPATCH, mode=wc.MODE_CORRECTION,
                            correction={"pr": 2671, "reviewed_head": HEAD_NEW,
-                                       "instruction_ref": PASS_REVIEW_ID})
+                                       "instruction_ref": "result-rebind:" + PASS_REVIEW_ID})
         result = _waiting_review_result(dispatch_id=OLD_DISPATCH,
                                         head_sha=HEAD_NEW)
         with self.assertRaises(nvr.ResultV2Error) as ctx:
@@ -345,7 +345,7 @@ class TestResumeFailClosed(unittest.TestCase):
     def test_helper_allows_correction_generation(self):
         control = _control(mode=wc.MODE_CORRECTION,
                            correction={"pr": 2671, "reviewed_head": HEAD_NEW,
-                                       "instruction_ref": PASS_REVIEW_ID})
+                                       "instruction_ref": "result-rebind:" + PASS_REVIEW_ID})
         self.assertIsNone(
             wo.require_correction_dispatch_before_mutation(
                 control, [_waiting_review_result()]))
@@ -362,3 +362,62 @@ class TestResumeFailClosed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+class TestOrdinaryCorrectionPublication(unittest.TestCase):
+    """R3/5140233339: ordinary correction generations (no reserved marker)
+    must keep legal changed-head waiting-review publication; they must never
+    be misclassified as rebind."""
+
+    def _publish(self, control, result):
+        posted = {"v": False}
+
+        def read_comments(issue):
+            if posted["v"]:
+                return [_result_comment(), {"id": 555,
+                    "body": nvr.render_result(json.loads(json.dumps(result)))}]
+            return [_result_comment()]
+
+        def fake_gh(cmd, ctx):
+            target = cmd[2] if len(cmd) > 2 else ""
+            if "/comments" in target and "-f" in cmd:
+                posted["v"] = True
+                return {"id": 555}
+            if target.endswith("/pulls/2671"):
+                return {"state": "open", "head": {"sha": "c" * 40}}
+            raise AssertionError("unexpected gh call: %r" % (cmd,))
+
+        return nvr.publish_result(
+            2665, result, repo="skawu/huayan", gh_json=fake_gh,
+            read_comments=read_comments,
+            read_issue=lambda i: {"state": "open", "body": _body(control)})
+
+    def test_ordinary_correction_changed_head_publication_passes(self):
+        # ordinary correction: mode=correction WITHOUT result-rebind marker,
+        # delivered head B differs from old reviewed head A -> must publish.
+        control = _control(state=wc.STATE_READY, revision=5,
+                           dispatch_id="0" * 32, mode=wc.MODE_CORRECTION,
+                           correction={"pr": 2671, "reviewed_head": "a" * 40,
+                                       "instruction_ref": PASS_REVIEW_ID})
+        result = _waiting_review_result(dispatch_id="0" * 32,
+                                        head_sha="c" * 40)  # legitimately changed
+        out = self._publish(control, result)
+        self.assertTrue(out.get("ok"))
+        self.assertFalse(nvr.is_result_rebind_generation(control))
+
+    def test_ordinary_correction_not_misclassified_as_rebind(self):
+        control = _control(mode=wc.MODE_CORRECTION,
+                           correction={"pr": 2671,
+                                       "reviewed_head": "a" * 40,
+                                       "instruction_ref": PASS_REVIEW_ID})
+        self.assertFalse(nvr.is_result_rebind_generation(control))
+
+    def test_rebind_generation_recognized_by_marker(self):
+        control = _control(mode=wc.MODE_CORRECTION,
+                           correction={"pr": 2671,
+                                       "reviewed_head": "b" * 40,
+                                       "instruction_ref":
+                                           "result-rebind:" + PASS_REVIEW_ID})
+        self.assertTrue(nvr.is_result_rebind_generation(control))
+
+    def test_plain_wc_is_not_rebind(self):
+        self.assertFalse(nvr.is_result_rebind_generation(_control()))
+

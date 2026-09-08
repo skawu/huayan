@@ -438,7 +438,8 @@ def prepare_result_rebind(body: str, expected: ExpectedAuthority, *,
         round=current.round, dispatch_id=uuid.uuid4().hex,
         mode=wc.MODE_CORRECTION,
         correction={"pr": int(pr), "reviewed_head": head,
-                    "instruction_ref": str(instruction_ref).strip()})
+                    "instruction_ref": "result-rebind:" +
+                    str(instruction_ref).strip()})
     if control.round != current.round:
         raise OwnerTransitionError(
             "result-rebind must keep the same semantic round")
