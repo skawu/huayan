@@ -39,7 +39,8 @@ PROJECT_NUMBER = 2
 
 ACTIONS = ("ready", "block", "needs-decision", "resume", "fresh-recovery",
            "cancelled",
-           "superseded", "correction", "completed", "repair-dependencies",
+           "superseded", "correction", "result-rebind", "completed",
+           "repair-dependencies",
            "repair-executor-profile")
 
 
@@ -615,6 +616,130 @@ def _require_fresh_recovery_facts(issue: int,
     return {"result": result}
 
 
+def _require_result_rebind_facts(issue: int, control: wc.WorkControlV2, *,
+                                 pr: int, reviewed_head: str,
+                                 instruction_ref: str) -> dict:
+    """#2672 R1: fail-closed pre-transition evidence for ``result-rebind``.
+
+    Bounded mechanical proof, all live GitHub reads (any unreadable fact is a
+    hard BLOCK):
+
+    - target Issue OPEN;
+    - the current dispatch carries exactly one immutable ``waiting-review``
+      Result bound to the same Issue/work_goal/package/round and to the
+      authorized PR, and it is the newest authoritative Result on the Issue;
+    - no acceptance decision / Owner disposition bound to the same
+      result_id+head contradicts the rebind;
+    - the live PR is OPEN and its head equals ``--reviewed-head`` (zero source
+      mutation after the reviewed head);
+    - a technical review bound to that exact head is ``technical_outcome=PASS``
+      and ``--instruction-ref`` names that review.
+    """
+    import native_v2_result as nvr
+    import acceptance_decision as acc
+    import owner_disposition as disp
+
+    if control.state not in wc.DECISION_SOURCES:
+        raise OwnerAdapterError(
+            f"result-rebind requires state blocked|needs-decision; "
+            f"got {control.state!r}")
+    target = read_issue(issue, _gh_json)
+    if str(target.get("state") or "").lower() != "open":
+        raise OwnerAdapterError(
+            f"result-rebind BLOCK: issue #{issue} is "
+            f"{target.get('state')!r}, not open")
+    comments = read_issue_comments(issue)
+    result_readable, results = nvr.parse_results(comments)
+    if not result_readable:
+        raise OwnerAdapterError("result-rebind BLOCK: Result facts unreadable")
+    result, conflict = nvr.current_dispatch_result(results, control.dispatch_id)
+    if conflict:
+        raise OwnerAdapterError(f"result-rebind BLOCK: {conflict}")
+    if result is None:
+        raise OwnerAdapterError(
+            "result-rebind BLOCK: no current-dispatch Result")
+    if str(result.get("status")) != wc.RESULT_WAITING_REVIEW:
+        raise OwnerAdapterError(
+            "result-rebind BLOCK: current-dispatch Result status must be "
+            f"waiting-review; got {result.get('status')!r}")
+    if results and results[-1] is not result:
+        raise OwnerAdapterError(
+            "result-rebind BLOCK: the waiting-review Result is not the newest "
+            "authoritative Result on the Issue")
+    for key, expected_value in (("issue", issue),
+                                ("work_goal_id", control.work_goal_id),
+                                ("package_id", control.package_id),
+                                ("round", control.round)):
+        if result.get(key) != expected_value:
+            raise OwnerAdapterError(
+                f"result-rebind BLOCK: waiting-review Result must bind the "
+                f"same {key}={expected_value!r}; got {result.get(key)!r}")
+    if int(result.get("active_pr") or 0) != int(pr):
+        raise OwnerAdapterError(
+            f"result-rebind BLOCK: waiting-review Result must bind PR #{pr}; "
+            f"got {result.get('active_pr')!r}")
+    acc_readable, decisions = acc.parse_decisions(comments)
+    disp_readable, dispositions = disp.parse_dispositions(comments)
+    if not acc_readable or not disp_readable:
+        raise OwnerAdapterError(
+            "result-rebind BLOCK: decision/disposition facts unreadable")
+    result_id = str(result.get("result_id") or "")
+    for fact in list(decisions or []) + list(dispositions or []):
+        same_result = str(fact.get("result_id") or "") == result_id
+        same_head = str(fact.get("head_sha") or "").strip().lower() == reviewed_head
+        verdict = str(fact.get("verdict") or fact.get("decision")
+                      or fact.get("action") or "").upper()
+        if same_result and same_head and verdict in {"FAIL", "REJECT", "BLOCK"}:
+            raise OwnerAdapterError(
+                "result-rebind BLOCK: an authoritative decision/disposition "
+                "bound to the same result+head contradicts the rebind")
+    live = _gh_json(["gh", "api", f"repos/{REPO}/pulls/{int(pr)}"],
+                    f"result-rebind read PR #{pr}")
+    if str(live.get("state")) != "open":
+        raise OwnerAdapterError(
+            f"result-rebind BLOCK: PR #{pr} is {live.get('state')!r}, not open")
+    live_head = str((live.get("head") or {}).get("sha") or "").strip().lower()
+    if live_head != reviewed_head:
+        raise OwnerAdapterError(
+            "result-rebind BLOCK: live PR head drifted from the reviewed head "
+            f"({reviewed_head[:12]}); got {live_head[:12] or 'none'}")
+    reviews = _gh_json(
+        ["gh", "api", f"repos/{REPO}/pulls/{int(pr)}/reviews?per_page=100"],
+        f"result-rebind read reviews for PR #{pr}")
+    matching = [r for r in (reviews if isinstance(reviews, list) else [])
+                if f"head={reviewed_head}" in str(r.get("body") or "")
+                and "technical_outcome=PASS" in str(r.get("body") or "")]
+    if not matching:
+        raise OwnerAdapterError(
+            "result-rebind BLOCK: no technical review bound to the exact "
+            "reviewed head with technical_outcome=PASS")
+    ref = str(instruction_ref or "").strip()
+    if not any(str(r.get("id")) and str(r.get("id")) in ref for r in matching):
+        raise OwnerAdapterError(
+            "result-rebind BLOCK: --instruction-ref must name the PASS review "
+            "of the exact head (candidates: "
+            f"{[str(r.get('id')) for r in matching]})")
+    return {"result": result, "pr": int(pr), "reviewed_head": reviewed_head,
+            "review_id": str(matching[-1].get("id"))}
+
+
+def _require_no_mutation_on_consumed_review(issue: int,
+                                            control: wc.WorkControlV2) -> None:
+    """#2672 R3: ``resume`` must never re-grant a generation consumed by an
+    immutable waiting-review Result without legal correction/rebind
+    provenance (deterministic ``B-CORRECTION-DISPATCH-REQUIRED``)."""
+    import native_v2_result as nvr
+
+    comments = read_issue_comments(issue)
+    readable, results = nvr.parse_results(comments)
+    if not readable:
+        raise OwnerAdapterError("resume BLOCK: Result facts unreadable")
+    try:
+        owner.require_correction_dispatch_before_mutation(control, results)
+    except owner.OwnerTransitionError as exc:
+        raise OwnerAdapterError(str(exc)) from exc
+
+
 def prepare_action(args: argparse.Namespace, body: str,
                    facts: dict[str, Any]) -> owner.PreparedMutation:
     if args.action == "resume" and not args.round_policy:
@@ -624,6 +749,10 @@ def prepare_action(args: argparse.Namespace, body: str,
     if args.action == "superseded" and not args.successor_issue:
         raise OwnerAdapterError(
             "superseded requires --successor-issue (explicit successor pointer)")
+    if args.action == "result-rebind" and not (
+            args.pr and args.reviewed_head and args.instruction_ref):
+        raise OwnerAdapterError(
+            "result-rebind requires --pr --reviewed-head --instruction-ref")
     expected = owner.expected_authority(args.issue, body)
     if args.action == "correction":
         if not args.pr or not args.reviewed_head or not args.instruction_ref:
@@ -655,11 +784,20 @@ def prepare_action(args: argparse.Namespace, body: str,
     if args.action == "needs-decision":
         return owner.prepare_needs_decision(body, expected)
     if args.action == "resume":
+        _require_no_mutation_on_consumed_review(args.issue, control)
         return owner.prepare_resume(body, expected,
                                     round_policy=args.round_policy)
     if args.action == "fresh-recovery":
         _require_fresh_recovery_facts(args.issue, control)
         return owner.prepare_fresh_recovery(body, expected)
+    if args.action == "result-rebind":
+        _require_result_rebind_facts(args.issue, control, pr=args.pr,
+                                     reviewed_head=args.reviewed_head.lower(),
+                                     instruction_ref=args.instruction_ref)
+        return owner.prepare_result_rebind(
+            body, expected, pr=args.pr,
+            reviewed_head=args.reviewed_head.lower(),
+            instruction_ref=args.instruction_ref)
     if args.action == "cancelled":
         return owner.prepare_cancelled(body, expected)
     if args.action == "superseded":

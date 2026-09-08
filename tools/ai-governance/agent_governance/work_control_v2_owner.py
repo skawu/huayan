@@ -377,6 +377,77 @@ def prepare_fresh_recovery(body: str,
                             body_fingerprint(new_body))
 
 
+def require_correction_dispatch_before_mutation(
+        control: wc.WorkControlV2, results: list[dict] | None) -> None:
+    """#2672 R3: fail-closed BEFORE granting further source mutation.
+
+    A generation already consumed by an immutable ``waiting-review`` Result
+    must never be re-granted for source mutation through an Owner transition
+    (e.g. ``resume``) without the legal correction/rebind provenance
+    (``mode=correction`` + exact binding). Deterministic machine reason:
+    ``B-CORRECTION-DISPATCH-REQUIRED``. Failed-mechanical generations keep
+    their existing legal paths (fresh-recovery / resume with branch facts).
+    """
+    if control.mode == wc.MODE_CORRECTION and control.correction:
+        return
+    if not results:
+        return
+    import native_v2_result as nvr  # local: keeps the owner import surface frozen
+
+    result, _conflict = nvr.current_dispatch_result(results, control.dispatch_id)
+    if result is not None and str(result.get("status")) == wc.RESULT_WAITING_REVIEW:
+        raise OwnerTransitionError(
+            "B-CORRECTION-DISPATCH-REQUIRED: current dispatch already carries "
+            "an immutable waiting-review Result; source mutation requires the "
+            "legal correction/new-dispatch transition first")
+
+
+def prepare_result_rebind(body: str, expected: ExpectedAuthority, *,
+                          pr: int, reviewed_head: str,
+                          instruction_ref: str) -> PreparedMutation:
+    """#2672 R1: Owner-only exact-head evidence rebind (lifecycle closure).
+
+    blocked|needs-decision + a consumed immutable waiting-review Result on the
+    current dispatch -> ready with EXACTLY ONE new dispatch generation while
+    preserving the same semantic round and every bounded field
+    (work_goal/package/dependencies/executor/priority/route/owner_gate/
+    base_policy/max_rounds). The rebind provenance rides the existing
+    ``correction`` metadata with ``mode=correction`` so the new generation is
+    mechanically distinguishable from implementation execution without adding
+    any Work Control state/field. Unlike prepare_correction this never
+    increments the material round and never relaxes its max-rounds semantics;
+    it never creates a Claim.
+    """
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError(
+            "result-rebind requires an existing Work Control")
+    if current.state not in wc.DECISION_SOURCES:
+        raise OwnerTransitionError(
+            f"result-rebind requires blocked|needs-decision; "
+            f"got {current.state!r}")
+    head = str(reviewed_head or "").strip().lower()
+    if (not isinstance(pr, int) or pr <= 0
+            or len(head) != 40
+            or any(ch not in "0123456789abcdef" for ch in head)
+            or not str(instruction_ref or "").strip()):
+        raise OwnerTransitionError(
+            "result-rebind requires exact pr/reviewed_head/instruction_ref")
+    control = _new_control(
+        current, state=wc.STATE_READY, revision=current.revision + 1,
+        round=current.round, dispatch_id=uuid.uuid4().hex,
+        mode=wc.MODE_CORRECTION,
+        correction={"pr": int(pr), "reviewed_head": head,
+                    "instruction_ref": "result-rebind:" +
+                    str(instruction_ref).strip()})
+    if control.round != current.round:
+        raise OwnerTransitionError(
+            "result-rebind must keep the same semantic round")
+    new_body = replace_control_block(body, control, allow_absent=False)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
 def prepare_cancelled(body: str, expected: ExpectedAuthority) -> PreparedMutation:
     """any non-terminal -> cancelled (immutable terminal)."""
     current = assert_expected_authority(body, expected)

@@ -242,6 +242,59 @@ def _semantics(result: dict[str, Any]) -> dict[str, Any]:
             if k not in ("result_id", "published_at")}
 
 
+def is_result_rebind_generation(control) -> bool:
+    """#2672: True only for an Owner ``result-rebind`` generation.
+
+    A result-rebind generation is a correction-mode generation whose
+    ``correction.instruction_ref`` carries the reserved marker
+    ``result-rebind:<exact-pass-review-id>`` (written by
+    ``prepare_result_rebind``). Ordinary correction generations (same
+    ``mode=correction`` with ``{pr, reviewed_head, instruction_ref}`` but
+    WITHOUT the marker) must never be treated as rebind, so their legitimate
+    changed-head waiting-review publications stay legal (review 5140233339).
+    """
+    if control is None:
+        return False
+    corr = getattr(control, "correction", None) or {}
+    ref = str(corr.get("instruction_ref") or "")
+    return ref.startswith("result-rebind:")
+
+
+def _require_rebind_binding(issue_data: dict, result: dict[str, Any], *,
+                            repo: str,
+                            gh_json: Callable[[list[str], str], Any]) -> None:
+    """#2672 R2: a waiting-review Result published under a correction/rebind
+    generation must bind exactly the authorized PR/head with zero source
+    mutation after the reviewed head. Frozen Result schema/status unchanged;
+    fresh/resume generations and non-waiting-review Results are unaffected.
+    """
+    from agent_governance import work_control_v2 as _wc
+
+    control, _code, _diag = _wc.parse_work_control(str(issue_data.get("body") or ""))
+    if not is_result_rebind_generation(control):
+        return
+    if str(result.get("status")) != _wc.RESULT_WAITING_REVIEW:
+        return
+    corr = control.correction or {}
+    if int(result.get("active_pr") or 0) != int(corr.get("pr") or 0):
+        raise ResultV2Error(
+            "rebind Result must bind the authorized correction PR "
+            f"#{corr.get('pr')}; got {result.get('active_pr')!r}")
+    head = str(result.get("head_sha") or "").strip().lower()
+    reviewed = str(corr.get("reviewed_head") or "").strip().lower()
+    if head != reviewed:
+        raise ResultV2Error(
+            "rebind Result must bind the reviewed head "
+            f"{reviewed[:12]}; got {head[:12] or 'none'}")
+    live = gh_json(["gh", "api", f"repos/{repo}/pulls/{int(corr.get('pr'))}"],
+                   "rebind live PR read")
+    live_head = str((live.get("head") or {}).get("sha") or "").strip().lower()
+    if live_head != reviewed:
+        raise ResultV2Error(
+            "rebind live PR head drifted from the reviewed head; source "
+            "mutation after the reviewed head is forbidden")
+
+
 def publish_result(issue: int, result: dict[str, Any], *, repo: str,
                    gh_json: Callable[[list[str], str], Any],
                    read_comments: Callable[[int], list[dict]] | None = None,
@@ -256,6 +309,7 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
     issue_data = read_issue(issue)
     if str(issue_data.get("state")) != "open":
         raise ResultV2Error("task Issue must remain OPEN to publish a Result")
+    _require_rebind_binding(issue_data, result, repo=repo, gh_json=gh_json)
     existing_readable, existing = parse_results(read_comments(issue))
     if not existing_readable:
         raise ResultV2Error("existing Result facts unreadable; refuse to append")
