@@ -79,26 +79,43 @@ def evaluate_packet_executable(*, static_readable: bool, static_ok: bool,
     if state not in EXECUTABLE_STATES:
         return fail(CODE_WC_STATE, "work-control.state", ACTION_OWNER_RECOVERY)
 
-    # R4: a pre-Claim failed-mechanical Result is append-only evidence and
-    # routes Owner-side; it must never be treated as a material retry.
+    # R4/R1-2: an immutable Result already bound to the current dispatch is
+    # append-only evidence.  A pre-Claim failed-mechanical (claimed=false)
+    # routes Owner-side recovery; an immutable waiting-review/different Result
+    # with no legal correction/new generation is a deterministic
+    # CODE_RESULT_IMMUTABLE rejection.  Neither may be treated as a material
+    # retry, overwritten or rebound.
     current = [r for r in (results or ())
                if str((r or {}).get("dispatch_id") or "")
                == str(getattr(control, "dispatch_id", "") or "")]
     for r in current:
         status = str((r or {}).get("status") or "")
         if status == "failed-mechanical":
-            claimed = (r.get("evidence") or {}).get("claimed")
-            if claimed is False:
-                return fail(CODE_FAILED_MECHANICAL, "result.status",
-                            ACTION_OWNER_RECOVERY)
+            # Append-only failed-mechanical evidence routes Owner-side recovery
+            # and must never be treated as a material retry (R4).
+            return fail(CODE_FAILED_MECHANICAL, "result.status",
+                        ACTION_OWNER_RECOVERY)
+        # Any other immutable Result already bound to the current dispatch
+        # (e.g. a waiting-review Result awaiting Owner acceptance) with no
+        # legal correction/new generation is a deterministic immutable
+        # conflict: Developer may not overwrite, retry or bind a second
+        # Result generation (R1-2, CODE_RESULT_IMMUTABLE).
+        return fail(CODE_RESULT_IMMUTABLE, "result.status",
+                    ACTION_OWNER_RECOVERY)
 
-    # R2: exact PR discovery must be unambiguous before ancestry is trusted.
+    # R2 / blocker 3: exact PR facts must be readable, but duplicate delivery
+    # PRs are NOT collapsed here.  The full readable set is passed through so
+    # ``work_control_v2.resolve()`` owns ``B-PR-DUPLICATE`` deterministically.
     if not pr_facts_readable:
         return fail(CODE_PR_CONFLICT, "open_prs", ACTION_OWNER_RECOVERY)
     open_prs = tuple(open_prs or ())
     if len(open_prs) > 1:
-        return fail(CODE_PR_CONFLICT, "open_prs(count>1)",
-                    ACTION_OWNER_RECOVERY)
+        # >1 readable exact PR => the session path must route to the resolver's
+        # own B-PR-DUPLICATE (below), not a pre-empting precheck BLOCK.  Do not
+        # hide the semantic duplicate as a discovery/unreadable conflict.
+        return {"packet_executable": True, "machine_code": CODE_OK,
+                "failed_field": "", "allowed_next_action": ACTION_EXECUTE,
+                "note": "multiple exact delivery PRs; resolver owns B-PR-DUPLICATE"}
 
     # R3: correction generation exact-bound to reviewed head R while main is
     # no longer an ancestor of R is a pre-Claim contradiction.

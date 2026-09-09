@@ -112,10 +112,16 @@ class TestPrecheckMatrix(unittest.TestCase):
                 ancestry_proven=False)
         self.assertEqual(v["machine_code"], pp.CODE_ANCESTRY)
 
-    def test_12_duplicate_exact_pr_is_conflict(self):
+    def test_12_duplicate_exact_pr_passes_to_resolver(self):
+        """Blocker 3: >1 readable exact PR is NOT collapsed into a precheck
+        conflict; the full set passes through so ``work_control_v2.resolve()``
+        owns ``B-PR-DUPLICATE`` deterministically."""
         v = _ok(open_prs=[{"number": 2676, "canonical": True},
-                          {"number": 2677, "canonical": True}])
-        self.assertEqual(v["machine_code"], pp.CODE_PR_CONFLICT)
+                          {"number": 2677, "canonical": True}],
+                ancestry_proven=False)
+        self.assertTrue(v["packet_executable"])
+        self.assertEqual(v["machine_code"], pp.CODE_OK)
+        self.assertIn("B-PR-DUPLICATE", v.get("note", ""))
 
     def test_11_single_exact_pr_passes(self):
         v = _ok(open_prs=[{"number": 2676, "head_sha": HEAD, "canonical": True}],
@@ -174,14 +180,19 @@ class TestExactTaskPrDiscovery(unittest.TestCase):
         self.assertTrue(readable)
         self.assertEqual(prs, [])
 
-    def test_duplicate_exact_pr_is_deterministic_conflict(self):
+    def test_duplicate_exact_pr_returned_in_full(self):
+        """Blocker 3: >1 readable exact PR is returned in full (readable=True)
+        so ``work_control_v2.resolve()`` owns ``B-PR-DUPLICATE``; it is NOT
+        collapsed into ``readable=False``."""
         with mock.patch.object(native_v2.sdc, "fetch_open_prs_for_branch",
                                return_value=[{"number": 2676, "head_sha": HEAD},
                                              {"number": 2677, "head_sha": HEAD}]):
             readable, prs = native_v2.fetch_open_task_prs(
-                self._control(), lambda c, x: {})
-        self.assertFalse(readable)
-        self.assertEqual(prs, [])
+                self._control(), lambda c, x: {"base": {"ref": "main"},
+                                               "head": {"ref": "b", "sha": HEAD},
+                                               "merged": False})
+        self.assertTrue(readable)
+        self.assertEqual({p["number"] for p in prs}, {2676, 2677})
 
     def test_transport_failure_fails_closed(self):
         def boom(*a, **k):

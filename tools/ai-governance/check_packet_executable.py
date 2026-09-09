@@ -25,15 +25,68 @@ from agent_governance import work_control_v2 as wc  # noqa: E402
 
 
 def _static_ok(data: dict, control) -> tuple[bool, str]:
+    """#2673 blocker 4: one canonical parser compares all execution-relevant
+    Issue static facts against the current Work Control.  Any drift yields
+    ``PACKET-STATIC-MISMATCH`` with the exact field.
+    """
+    body = str((data or {}).get("body") or "")
+
+    def line_value(marker: str) -> str | None:
+        for line in body.splitlines():
+            stripped = line.strip().lstrip("-").strip()
+            if stripped.startswith(marker):
+                value = stripped[len(marker):].strip().strip("`").strip()
+                return value or None
+        return None
+
     try:
         expected = native_v2._static_expected_from_issue(data, control)
     except Exception:
-        return False, "static-contract"
-    for key in ("work_type", "product_stage", "product_version", "owner_gate",
-                "parent_issue"):
-        value = expected.get(key)
-        if value in (None, ""):
-            return False, key
+        return False, "static-contract-unreadable"
+
+    # --- execution-relevant markers (normalized) -------------------------
+    def norm(s):
+        return " ".join(str(s or "").strip().split()).lower()
+
+    static_owner_gate = norm(line_value("Owner Gate:"))
+
+    checks = {
+        "work_type": (expected.get("work_type"),
+                      {"existence": True}),
+        "product_stage": (expected.get("product_stage"),
+                          {"existence": True}),
+        "product_version": (expected.get("product_version"),
+                            {"existence": True}),
+        "parent_issue": (expected.get("parent_issue"),
+                         {"existence": True}),
+        "owner_gate": (static_owner_gate,
+                       {"eq": norm(control.owner_gate),
+                        "exists_in": ("not-required", "approved")}),
+        "work_goal_id": (norm(line_value("Work Goal ID:") or
+                              line_value("Work Goal Id:") or
+                              line_value("Work Goal:")),
+                         {"eq": norm(control.work_goal_id)}),
+        "package_id": (norm(line_value("Package ID:") or
+                            line_value("Package:")),
+                       {"eq": norm(control.package_id)}),
+        "priority": (norm(line_value("Priority:")),
+                     {"eq": norm(control.priority)}),
+        "max_rounds": (str(line_value("Max Rounds:") or "").strip(),
+                       {"eq": str(int(control.max_rounds))}),
+        "execution_role": (norm(line_value("Execution Role:")),
+                           {"contains": norm(control.executor_profile)}),
+    }
+
+    for field, (value, rule) in checks.items():
+        if rule.get("existence") and value in (None, ""):
+            return False, field
+        if rule.get("eq") and norm(value) != rule["eq"]:
+            return False, field
+        if rule.get("contains") and rule["contains"] not in norm(value):
+            return False, field
+    if checks["owner_gate"][1]["exists_in"] and \
+            norm(checks["owner_gate"][0]) not in ("not-required", "approved"):
+        return False, "owner_gate"
     return True, ""
 
 

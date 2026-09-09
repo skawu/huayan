@@ -285,8 +285,10 @@ def fetch_open_task_prs(control: wc.WorkControlV2,
         exact = sdc.fetch_open_prs_for_branch(owner, repo, branch)
     except Exception:
         return False, []
-    if len(exact) > 1:
-        return False, []
+    # #2673 blocker 3: >1 readable exact PR is returned in full so the existing
+    # ``work_control_v2.resolve()`` owns ``B-PR-DUPLICATE``.  It is NOT
+    # collapsed into ``pr_facts_readable=false`` (that would hide a semantic
+    # duplicate as B-PR-UNREADABLE).
     prs: list[dict] = []
     try:
         for item in exact:
