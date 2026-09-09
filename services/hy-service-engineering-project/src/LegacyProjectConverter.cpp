@@ -58,7 +58,7 @@ constexpr const char* kRCanonicalWrite = "canonical-serialization-failed";
 constexpr const char* kRRoundTrip = "canonical-roundtrip-mismatch";
 
 // ── 受支持的 legacy producer schemaVersion（冻结集合，见 5594749325 §1）──
-constexpr std::array<const char*, 3> kSupportedLegacySchemaVersions{"1.0.0", "1.1", "1.2"};
+constexpr std::array<const char*, 4> kSupportedLegacySchemaVersions{"1.0", "1.0.0", "1.1", "1.2"};
 
 // ── 兼容矩阵（exhaustive：source path → 分类 → 落点 → 重写规则）────────
 constexpr std::array<LegacyFieldRule, 26> kMatrix{{
@@ -116,7 +116,8 @@ constexpr std::array<LegacyFieldRule, 26> kMatrix{{
     {"deployment", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
      "content.provenance (normalized)", "historical alias; dual alias -> ambiguity failure", false},
     {"metadata", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
-     "content.provenance (normalized)", "empty-object only; non-empty -> fail-closed", false},
+     "content.provenance.source.wrapperMetadata (non-authoritative)",
+     "object only; lossless preservation; empty -> structural default", false},
     {"fbTypes", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
      "content.provenance (normalized)", "absent/empty only; non-empty -> fail-closed", false},
     {"deviceModel", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
@@ -254,6 +255,7 @@ LegacyConversionResult LegacyProjectConverter::convert(
     //    不能使历史 wrapper 不可转换；但任何非结构性默认值仍无授权落点。
     std::vector<std::pair<std::string, std::string>> wrapperProvenance;
     std::vector<std::pair<std::string, std::string>> normalizedFacts;  // {source path, rule}
+    const RJValue* wrapperMetadata = nullptr;  // 非权威来源 provenance 保留（R3-4）
     if (request.shape == LegacySourceShape::HistoricalQtWrapper) {
         // 3a. deployment 别名互斥检查（先于归一化）
         if (d.HasMember("deployment") && d.HasMember("deploymentProfile")) {
@@ -309,7 +311,24 @@ LegacyConversionResult LegacyProjectConverter::convert(
                 continue;
             }
 
-            // metadata / fbTypes / deviceModel：仅空（或缺失）为中性
+            // wrapper metadata：完整 JSON 无损保留到非权威来源 provenance（R3-4）
+            if (key == "metadata") {
+                if (!it->value.IsObject()) {
+                    reject("metadata", kRFieldType,
+                           "wrapper metadata must be a JSON object to be preserved as "
+                           "non-authoritative source provenance");
+                    return result;
+                }
+                if (it->value.ObjectEmpty()) {
+                    normalizedFacts.emplace_back(key, "empty-structural-default");
+                } else {
+                    wrapperMetadata = &it->value;
+                    normalizedFacts.emplace_back(key, "preserved-non-authoritative");
+                }
+                continue;
+            }
+
+            // fbTypes / deviceModel：仅缺失/空为中性，非空仍 fail-closed
             if (!it->value.IsObject() && !it->value.IsArray()) {
                 reject(key.c_str(), kRFieldType,
                        std::string("wrapper fact must be an object or array: ") + key);
@@ -339,6 +358,8 @@ LegacyConversionResult LegacyProjectConverter::convert(
     }
     for (const auto& rule : kMatrix) {
         if (rule.shape != LegacySourceShape::BareLegacyProjectV0 || !rule.required) continue;
+        // theme 的必填性是版本相关的（R3-2：1.0 允许缺失并归一化），在 §5 按版本判定。
+        if (std::string_view(rule.path) == "theme") continue;
         if (!root->HasMember(rule.path)) {
             reject(rule.path, kRMissingField,
                    "legacy root missing required field: " + std::string(rule.path));
@@ -380,7 +401,12 @@ LegacyConversionResult LegacyProjectConverter::convert(
                "designResolution must be an object with positive integer width/height");
         return result;
     }
-    if (!root->HasMember("theme") || !(*root)["theme"].IsObject()) {
+    // R3-2：仅对已证明的 legacy 1.0 形态（无 theme，Qt ProjectModel 归一为空 map）
+    // 做确定性归一化并入 provenance；不得推广为任意缺失字段豁免。
+    const bool themeDefaulted = legacySchemaVersion == "1.0" && !root->HasMember("theme");
+    if (themeDefaulted) {
+        normalizedFacts.emplace_back("theme", "legacy-1.0-default-empty-theme");
+    } else if (!root->HasMember("theme") || !(*root)["theme"].IsObject()) {
         reject("theme", kRFieldType, "theme must be an object");
         return result;
     }
@@ -460,7 +486,18 @@ LegacyConversionResult LegacyProjectConverter::convert(
         }
         const std::string pageId = asString(page["id"]);
         std::string finalPageId = pageId;
-        if (const LegacyIdentityMapping* m = findMapping(request.identityMap, pageId, "page")) {
+        if (isCanonicalId(pageId)) {
+            // canonical page id 可直接保留（TD-04 project-owned Instance Identity）
+        } else {
+            const LegacyIdentityMapping* m =
+                findMapping(request.identityMap, pageId, "page");
+            if (m == nullptr) {
+                reject("pages[].id", kRRemapRequired,
+                       "page id is not a canonical id and no explicit page IdentityMap entry "
+                       "was supplied; name/path/string-presence fallback is forbidden",
+                       pageId);
+                return result;
+            }
             if (!isCanonicalId(m->targetId)) {
                 reject("pages[].id", kRRemapTarget,
                        "IdentityMap target for page id is not a canonical id", pageId);
@@ -477,8 +514,16 @@ LegacyConversionResult LegacyProjectConverter::convert(
     }
 
     std::string entryPageId = asString((*root)["entryPageId"]);
-    if (const LegacyIdentityMapping* m = findMapping(request.identityMap, entryPageId, "page")) {
+    if (isCanonicalId(entryPageId)) {
+        // 已是 canonical：直接经 owned pages 校验
+    } else if (const LegacyIdentityMapping* m =
+                   findMapping(request.identityMap, entryPageId, "page")) {
         entryPageId = m->targetId;
+    } else {
+        reject("entryPageId", kRUnmappedRef,
+               "entryPageId is neither canonical nor resolvable through the page IdentityMap",
+               entryPageId);
+        return result;
     }
     if (std::find(mappedPageIds.begin(), mappedPageIds.end(), entryPageId)
         == mappedPageIds.end()) {
@@ -511,7 +556,12 @@ LegacyConversionResult LegacyProjectConverter::convert(
         pres.AddMember("designResolution",
                        RJValue().CopyFrom((*root)["designResolution"], a), a);
         pres.AddMember("pages", RJValue().CopyFrom(pagesCopy, a), a);
-        pres.AddMember("theme", RJValue().CopyFrom((*root)["theme"], a), a);
+        if (themeDefaulted) {
+            RJValue emptyTheme(rapidjson::kObjectType);
+            pres.AddMember("theme", emptyTheme, a);
+        } else {
+            pres.AddMember("theme", RJValue().CopyFrom((*root)["theme"], a), a);
+        }
         doc.content.presentation = toText(pres);
     }
     {
@@ -555,6 +605,12 @@ LegacyConversionResult LegacyProjectConverter::convert(
                 nonAuth.AddMember(RJValue(key, a), RJValue(asString((*root)[key]).c_str(), a), a);
         }
         src.AddMember("nonAuthoritative", std::move(nonAuth), a);
+
+        // R3-4：wrapper metadata 完整无损保留为来源/导入 provenance（非权威，
+        // 绝不进入 canonical metadata/revision/releaseConfig/部署域/引用）
+        if (wrapperMetadata != nullptr) {
+            src.AddMember("wrapperMetadata", RJValue().CopyFrom(*wrapperMetadata, a), a);
+        }
 
         // 结构性默认归一化留痕（非静默丢失）
         RJValue normArr(rapidjson::kArrayType);

@@ -54,18 +54,33 @@ const char* kBareUuid = "7f1c2f9e-3a4b-4c5d-8e6f-1a2b3c4d5e6f";
 const char* kRemapUuid = "3f8a1b4c-7d2e-4f9a-b1c3-9d8e7f6a5b4c";
 const char* kPageUuid = "1c9d5e2a-6b7f-4c8d-9e0a-2b3c4d5e6f70";
 
-/// 最小合法 bare legacy root（schemaVersion 1.1，字段齐备）。
-std::string bareRoot(const std::string& projectId, const std::string& entryPageId = "overview",
-                     const std::string& schemaVersion = "1.1")
+/// 最小合法 bare legacy root（字段齐备；page id 默认已是 canonical，见 R3-3）。
+std::string bareRoot(const std::string& projectId,
+                     const std::string& entryPageId = kPageUuid,
+                     const std::string& schemaVersion = "1.1",
+                     const std::string& pageId = kPageUuid)
 {
     return R"({"schemaVersion":")" + schemaVersion + R"(","projectId":")" + projectId + R"(",)"
            R"("name":"Legacy Demo","entryPageId":")" + entryPageId + R"(",)"
            R"("designResolution":{"width":1024,"height":768},"theme":{"mode":"dark"},)"
-           R"("pages":[{"id":"overview","title":"Overview","items":[]}],)"
+           R"("pages":[{"id":")" + pageId + R"(","title":"Overview","items":[]}],)"
            R"("tags":[{"name":"line.speed","dataType":"double"}],)"
            R"("dataSources":[{"type":"mock","id":"ds1","label":"Mock"}],)"
            R"("alarmRules":[{"id":"a1","tagName":"line.speed","condition":">"}],)"
            R"("trendConfig":[{"id":"t1","tagName":"line.speed"}]})";
+}
+
+/// 已证明的 legacy 1.0 形态（legacy_project.json 语义：无 theme，page/project id 均为自由字符串）。
+std::string legacy10Root(const std::string& projectId, const std::string& pageId,
+                         bool withTheme = false)
+{
+    std::string theme = withTheme ? R"(,"theme":{"mode":"dark"})" : "";
+    return R"({"schemaVersion":"1.0","projectId":")" + projectId + R"(",)"
+           R"("name":"Legacy 1.0 Demo","entryPageId":")" + pageId + R"(",)"
+           R"("designResolution":{"width":1024,"height":768})" + theme + R"(,)"
+           R"("pages":[{"id":")" + pageId + R"(","title":"Overview","items":[]}],)"
+           R"("tags":[{"name":"legacy.tag","dataType":"double"}],)"
+           R"("dataSources":[],"alarmRules":[],"trendConfig":[]})";
 }
 
 LegacyConversionRequest baseRequest(LegacySourceShape shape = LegacySourceShape::BareLegacyProjectV0)
@@ -143,7 +158,8 @@ int main()
         req.identityMap.push_back(LegacyIdentityMapping{"legacy-project", kRemapUuid, "project"});
         req.identityMap.push_back(LegacyIdentityMapping{"overview", kPageUuid, "page"});
         LegacyConversionResult r =
-            LegacyProjectConverter::convert(bareRoot("legacy-project", "overview"), req);
+            LegacyProjectConverter::convert(
+                bareRoot("legacy-project", "overview", "1.1", "overview"), req);
         check(r.ok(), "case5 mapped owned reference converts");
         check(contains(r.document.content.presentation, kPageUuid),
               "case5 page id rewritten through IdentityMap");
@@ -248,7 +264,7 @@ int main()
               "case13 wrong field type fails");
 
         LegacyConversionResult r3 =
-            LegacyProjectConverter::convert(bareRoot(kBareUuid, "overview", "9.9"), baseRequest());
+            LegacyProjectConverter::convert(bareRoot(kBareUuid, kPageUuid, "9.9"), baseRequest());
         check(!r3.ok() && hasReason(r3, "schemaVersion", "unsupported-legacy-schema-version"),
               "case13 unsupported legacy schemaVersion fails");
 
@@ -303,7 +319,7 @@ int main()
     {
         const std::string producerWrapper =
             R"({"documentVersion":"1.0.0","documentType":"huayan-project","storageFormat":"json",)"
-            R"("project":)" + bareRoot(kBareUuid, "overview", "1.0.0") + R"(,)"
+            R"("project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0") + R"(,)"
             R"("deploymentProfile":{"mode":"single","mqtt_broker":"","backend_image":"",)"
             R"("data_dir":"","log_dir":""},"metadata":{}})";
         LegacyConversionResult r = LegacyProjectConverter::convert(
@@ -323,8 +339,10 @@ int main()
             R"("name":"Producer Shaped Demo","description":"fictional legacy description",)"
             R"("author":"fictional-author","createdAt":"2026-01-02T03:04:05Z",)"
             R"("modifiedAt":"2026-02-03T04:05:06Z","version":"0.9.9",)"
-            R"("entryPageId":"overview","designResolution":{"width":1280,"height":720},)"
-            R"("theme":{"mode":"light"},"pages":[{"id":"overview","title":"Overview","items":[]}],)"
+            R"("entryPageId":")" + std::string(kPageUuid) + R"(",)"
+            R"("designResolution":{"width":1280,"height":720},)"
+            R"("theme":{"mode":"light"},"pages":[{"id":")" + std::string(kPageUuid)
+                + R"(","title":"Overview","items":[]}],)"
             R"("trendConfigs":[{"id":"t1","tagName":"fictional.tag"}]})";
         const std::string producerWrapper =
             R"({"documentVersion":"1.0.0","documentType":"huayan-project","storageFormat":"json",)"
@@ -350,7 +368,7 @@ int main()
     // ── case 18（round-2）：非默认 deployment -> FAIL ─────────────────────
     {
         const std::string wrapper =
-            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
             + R"(,"deploymentProfile":{"mode":"separated","mqtt_broker":"","backend_image":"",)"
               R"("data_dir":"","log_dir":""},"metadata":{}})";
         LegacyConversionResult r = LegacyProjectConverter::convert(
@@ -360,7 +378,7 @@ int main()
               "case18 fail reason non-default-deployment-fact with source path");
 
         const std::string wrapper2 =
-            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
             + R"(,"deploymentProfile":{"mode":"single","mqtt_broker":"tcp://fictional:1883",)"
               R"("backend_image":"","data_dir":"","log_dir":""},"metadata":{}})";
         LegacyConversionResult r2 = LegacyProjectConverter::convert(
@@ -369,22 +387,41 @@ int main()
               "case18 non-empty broker also fails closed");
     }
 
-    // ── case 19（round-2）：非空 wrapper metadata -> FAIL ─────────────────
+    // ── case 19（round-3 调整）：非空 wrapper metadata 无损保留为来源 provenance
     {
         const std::string wrapper =
-            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
-            + R"(,"metadata":{"owner":"fictional-owner"}})";
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
+            + R"(,"metadata":{"sample":true,"productVersion":"0.9.9","sampleRole":"fictional"}})";
         LegacyConversionResult r = LegacyProjectConverter::convert(
             wrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
-        check(!r.ok(), "case19 non-empty wrapper metadata fails closed");
-        check(hasReason(r, "metadata", "non-empty-wrapper-fact"),
-              "case19 fail reason non-empty-wrapper-fact with source path");
+        check(r.ok(), "case19 non-empty wrapper metadata converts as source provenance");
+        const std::string& prov = r.document.content.provenance;
+        check(contains(prov, "wrapperMetadata"), "case19 wrapperMetadata kept in provenance");
+        check(contains(prov, "productVersion") && contains(prov, "fictional"),
+              "case19 wrapper metadata preserved losslessly");
+        check(contains(prov, "preserved-non-authoritative"),
+              "case19 preservation recorded as non-authoritative");
+        check(r.document.metadata.description.empty()
+                  && r.document.metadata.industry.empty()
+                  && r.document.metadata.scenario.empty(),
+              "case19 wrapper metadata must not populate canonical metadata");
+        check(r.document.revision.committedBy == "hr-dev-01"
+                  && r.document.revision.changeSummary.find("legacy migration") == 0,
+              "case19 wrapper metadata must not populate revision authority");
+
+        const std::string malformed =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
+            + R"(,"metadata":"not-an-object"})";
+        LegacyConversionResult r2 = LegacyProjectConverter::convert(
+            malformed, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r2.ok() && hasReason(r2, "metadata", "invalid-field-type"),
+              "case19 malformed wrapper metadata fails deterministically");
     }
 
     // ── case 20（round-2）：非空 fbTypes / deviceModel -> FAIL ────────────
     {
         const std::string wrapper =
-            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
             + R"(,"metadata":{},"fbTypes":{"FB_TOF":true}})";
         LegacyConversionResult r = LegacyProjectConverter::convert(
             wrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
@@ -392,7 +429,7 @@ int main()
               "case20 non-empty fbTypes fails closed");
 
         const std::string wrapper2 =
-            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
             + R"(,"metadata":{},"deviceModel":{"PLC1":{}}})";
         LegacyConversionResult r2 = LegacyProjectConverter::convert(
             wrapper2, baseRequest(LegacySourceShape::HistoricalQtWrapper));
@@ -414,29 +451,24 @@ int main()
               "case21 fail reason ambiguous-trend-config-alias with source path");
     }
 
-    // ── case 22（round-2）：producer 版本集合 ─────────────────────────────
+    // ── case 22（round-3）：legacy 版本集合 1.0/1.0.0/1.1/1.2 ─────────────
     {
-        for (const char* v : {"1.0.0", "1.1", "1.2"}) {
+        for (const char* v : {"1.0", "1.0.0", "1.1", "1.2"}) {
             LegacyConversionResult r =
-                LegacyProjectConverter::convert(bareRoot(kBareUuid, "overview", v), baseRequest());
-            check(r.ok(), (std::string("case22 supported producer version ") + v + " converts").c_str());
+                LegacyProjectConverter::convert(bareRoot(kBareUuid, kPageUuid, v), baseRequest());
+            check(r.ok(), (std::string("case22 supported legacy version ") + v + " converts").c_str());
         }
         LegacyConversionResult rFuture =
-            LegacyProjectConverter::convert(bareRoot(kBareUuid, "overview", "2.0"), baseRequest());
+            LegacyProjectConverter::convert(bareRoot(kBareUuid, kPageUuid, "2.0"), baseRequest());
         check(!rFuture.ok()
                   && hasReason(rFuture, "schemaVersion", "unsupported-legacy-schema-version"),
-              "case22 future producer version fails closed");
-        LegacyConversionResult rLegacy10 =
-            LegacyProjectConverter::convert(bareRoot(kBareUuid, "overview", "1.0"), baseRequest());
-        check(!rLegacy10.ok()
-                  && hasReason(rLegacy10, "schemaVersion", "unsupported-legacy-schema-version"),
-              "case22 '1.0' outside frozen producer set fails closed");
+              "case22 future/unknown version fails closed");
     }
 
     // ── case 23（round-2）：deployment 历史别名 ───────────────────────────
     {
         const std::string aliasOnly =
-            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
             + R"(,"deployment":{"mode":"single","mqtt_broker":"","backend_image":"",)"
               R"("data_dir":"","log_dir":""},"metadata":{}})";
         LegacyConversionResult r = LegacyProjectConverter::convert(
@@ -444,13 +476,94 @@ int main()
         check(r.ok(), "case23 default historical 'deployment' alias converts");
 
         const std::string both =
-            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
             + R"(,"deployment":{"mode":"single"},"deploymentProfile":{"mode":"single"},)"
               R"("metadata":{}})";
         LegacyConversionResult r2 = LegacyProjectConverter::convert(
             both, baseRequest(LegacySourceShape::HistoricalQtWrapper));
         check(!r2.ok() && hasReason(r2, "deployment", "ambiguous-deployment-alias"),
               "case23 dual deployment alias fails closed");
+    }
+
+    // ── case 24（round-3）：legacy 1.0 形态（无 theme + 自由字符串 id）─────
+    {
+        LegacyConversionRequest req = baseRequest();
+        req.identityMap.push_back(LegacyIdentityMapping{"legacy-project", kRemapUuid, "project"});
+        req.identityMap.push_back(LegacyIdentityMapping{"overview", kPageUuid, "page"});
+        LegacyConversionResult r =
+            LegacyProjectConverter::convert(legacy10Root("legacy-project", "overview"), req);
+        check(r.ok(), "case24 proven legacy 1.0 shape converts with project+page IdentityMap");
+        check(contains(r.document.content.presentation, "\"theme\":{}"),
+              "case24 missing 1.0 theme normalized to {}");
+        check(contains(r.document.content.provenance, "legacy-1.0-default-empty-theme"),
+              "case24 theme default recorded in provenance");
+        check(contains(r.document.content.presentation, kPageUuid),
+              "case24 page id remapped through page IdentityMap");
+        check(r.document.metadata.id.value == kRemapUuid, "case24 project id remapped");
+
+        // 同一 1.0 输入缺 page IdentityMap -> FAIL
+        LegacyConversionRequest noMap = baseRequest();
+        noMap.identityMap.push_back(LegacyIdentityMapping{"legacy-project", kRemapUuid, "project"});
+        LegacyConversionResult r2 =
+            LegacyProjectConverter::convert(legacy10Root("legacy-project", "overview"), noMap);
+        check(!r2.ok(), "case24 missing page IdentityMap fails closed");
+        check(hasReason(r2, "pages[].id", "identity-remap-required"),
+              "case24 fail reason identity-remap-required on pages[].id");
+
+        // 1.0 缺 theme 归一化不得推广：缺 designResolution 仍失败
+        std::string noResolution = "{\"schemaVersion\":\"1.0\",\"projectId\":\"";
+        noResolution += kBareUuid;
+        noResolution += "\",\"name\":\"x\",\"entryPageId\":\"";
+        noResolution += kPageUuid;
+        noResolution += "\",\"pages\":[{\"id\":\"";
+        noResolution += kPageUuid;
+        noResolution += "\"}]}";
+        LegacyConversionResult r3 = LegacyProjectConverter::convert(noResolution, baseRequest());
+        check(!r3.ok() && hasReason(r3, "designResolution", "missing-required-legacy-field"),
+              "case24 missing designResolution still fails (no generalized forgiveness)");
+    }
+
+    // ── case 25（round-3）：无字符串 fallback ─────────────────────────────
+    {
+        // entryPageId 与 pages[].id 字面一致但均非 canonical 且无映射 -> FAIL
+        LegacyConversionResult r =
+            LegacyProjectConverter::convert(bareRoot(kBareUuid, "overview", "1.1", "overview"),
+                                            baseRequest());
+        check(!r.ok(), "case25 matching free-string page/entry ids without map fail");
+        check(hasReason(r, "pages[].id", "identity-remap-required"),
+              "case25 no string-presence fallback for page identity");
+
+        // canonical page id 可无映射直接保留
+        LegacyConversionResult r2 = LegacyProjectConverter::convert(
+            bareRoot(kBareUuid, kPageUuid, "1.1", kPageUuid), baseRequest());
+        check(r2.ok(), "case25 canonical page id preserved without remap");
+        check(contains(r2.document.content.presentation, kPageUuid),
+              "case25 canonical page id kept in presentation");
+
+        // entryPageId 非 canonical 且无映射 -> FAIL（即使 page 已 canonical）
+        LegacyConversionResult r3 = LegacyProjectConverter::convert(
+            bareRoot(kBareUuid, "overview", "1.1", kPageUuid), baseRequest());
+        check(!r3.ok() && hasReason(r3, "entryPageId", "unmapped-owned-reference"),
+              "case25 entryPageId without page mapping fails");
+    }
+
+    // ── case 26（round-3）：round-2 边界保持不变 ─────────────────────────
+    {
+        const std::string nonDefault =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
+            + R"(,"deploymentProfile":{"mode":"separated"},"metadata":{}})";
+        LegacyConversionResult r = LegacyProjectConverter::convert(
+            nonDefault, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r.ok() && hasReason(r, "deploymentProfile", "non-default-deployment-fact"),
+              "case26 non-default deployment still fail-closed");
+
+        const std::string fb =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
+            + R"(,"metadata":{},"fbTypes":{"FB_TOF":true}})";
+        LegacyConversionResult r2 = LegacyProjectConverter::convert(
+            fb, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r2.ok() && hasReason(r2, "fbTypes", "non-empty-wrapper-fact"),
+              "case26 non-empty fbTypes still fail-closed");
     }
 
     std::cout << "\n=== " << g_pass << "/" << g_tests << " passed ===\n";
