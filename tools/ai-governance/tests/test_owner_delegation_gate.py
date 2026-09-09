@@ -40,6 +40,24 @@ def test_projectv2_tooling_gap_allows_mechanical_delegation():
     assert d.ok is True
 
 
+def test_hr06_is_canonical_owner_for_bounded_local_execution():
+    d = decide(authority_role="HR-06")
+    assert d.ok is True
+    assert d.code == "ODG0"
+
+
+def test_hr06_ux_authority_never_delegates():
+    d = decide(
+        authority_role="HR-06",
+        work_nature="authority",
+        required_capability="local-file-mutation",
+        delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
+        evidence="Prototype/UI authority belongs to HR-06",
+    )
+    assert d.ok is False
+    assert d.code == "ODG102"
+
+
 def test_authority_work_never_delegates():
     d = decide(work_nature="authority")
     assert d.ok is False
