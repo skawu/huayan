@@ -103,19 +103,20 @@ def evaluate_packet_executable(*, static_readable: bool, static_ok: bool,
         return fail(CODE_RESULT_IMMUTABLE, "result.status",
                     ACTION_OWNER_RECOVERY)
 
-    # R2 / blocker 3: exact PR facts must be readable, but duplicate delivery
-    # PRs are NOT collapsed here.  The full readable set is passed through so
-    # ``work_control_v2.resolve()`` owns ``B-PR-DUPLICATE`` deterministically.
+    # R2 / blocker 3 (review 5603181888): the EXACT delivery PR collector keeps
+    # the complete duplicate set so ``work_control_v2.resolve()`` remains the
+    # semantic owner of ``B-PR-DUPLICATE``, but the PACKET_EXECUTABLE_PRECHECK
+    # must CONSUME that composition and report the packet NON-executable.  It
+    # must never issue positive ``packet_executable=true`` evidence for a packet
+    # the canonical resolver deterministically blocks.
     if not pr_facts_readable:
         return fail(CODE_PR_CONFLICT, "open_prs", ACTION_OWNER_RECOVERY)
     open_prs = tuple(open_prs or ())
     if len(open_prs) > 1:
-        # >1 readable exact PR => the session path must route to the resolver's
-        # own B-PR-DUPLICATE (below), not a pre-empting precheck BLOCK.  Do not
-        # hide the semantic duplicate as a discovery/unreadable conflict.
-        return {"packet_executable": True, "machine_code": CODE_OK,
-                "failed_field": "", "allowed_next_action": ACTION_EXECUTE,
-                "note": "multiple exact delivery PRs; resolver owns B-PR-DUPLICATE"}
+        # Duplicate exact delivery PRs => the packet is not executable; the
+        # resolver owns the canonical ``B-PR-DUPLICATE`` code/evidence.
+        return fail(CODE_PR_CONFLICT, "open_prs(duplicate exact)",
+                    ACTION_OWNER_RECOVERY)
 
     # R3: correction generation exact-bound to reviewed head R while main is
     # no longer an ancestor of R is a pre-Claim contradiction.

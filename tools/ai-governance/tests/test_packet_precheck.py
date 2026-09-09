@@ -112,16 +112,17 @@ class TestPrecheckMatrix(unittest.TestCase):
                 ancestry_proven=False)
         self.assertEqual(v["machine_code"], pp.CODE_ANCESTRY)
 
-    def test_12_duplicate_exact_pr_passes_to_resolver(self):
-        """Blocker 3: >1 readable exact PR is NOT collapsed into a precheck
-        conflict; the full set passes through so ``work_control_v2.resolve()``
-        owns ``B-PR-DUPLICATE`` deterministically."""
+    def test_12_duplicate_exact_pr_makes_packet_non_executable(self):
+        """Review 5603181888 blocker 2: >1 readable exact PR makes the packet
+        NON-executable (CODE_PR_CONFLICT) — the precheck must not issue positive
+        executable evidence for a packet the resolver deterministically blocks
+        with B-PR-DUPLICATE (the resolver remains the semantic owner)."""
         v = _ok(open_prs=[{"number": 2676, "canonical": True},
                           {"number": 2677, "canonical": True}],
                 ancestry_proven=False)
-        self.assertTrue(v["packet_executable"])
-        self.assertEqual(v["machine_code"], pp.CODE_OK)
-        self.assertIn("B-PR-DUPLICATE", v.get("note", ""))
+        self.assertFalse(v["packet_executable"])
+        self.assertEqual(v["machine_code"], pp.CODE_PR_CONFLICT)
+        self.assertIn("duplicate exact", v["failed_field"])
 
     def test_11_single_exact_pr_passes(self):
         v = _ok(open_prs=[{"number": 2676, "head_sha": HEAD, "canonical": True}],

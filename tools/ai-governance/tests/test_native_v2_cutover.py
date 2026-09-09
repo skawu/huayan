@@ -224,10 +224,21 @@ class ProfileCliWiringTest(unittest.TestCase):
         if profile is not None:
             kw["executor_profile"] = profile
         buffer = io.StringIO()
+        # #2673: these profile-wiring tests fake the resolvers to model a
+        # post-precheck-PASS state (canonical static/admission facts satisfied).
+        # The PACKET_EXECUTABLE_PRECHECK gate itself is exercised by
+        # tests.test_packet_precheck; here we inject a PASS verdict through the
+        # seam so the real gate never needs the network.
         with mock.patch.object(nvps, "native_v2_queue_candidates",
                                return_value=[candidate]), \
                 mock.patch.object(nv2, "resolve_pre_claim", fake_pre), \
-                mock.patch.object(nv2, "resolve_post_claim", fake_post):
+                mock.patch.object(nv2, "resolve_post_claim", fake_post), \
+                mock.patch.object(
+                    nvps, "_packet_precheck",
+                    return_value={"packet_executable": True,
+                                  "machine_code": "PACKET-OK",
+                                  "failed_field": "",
+                                  "allowed_next_action": "developer: ordinary Claim"}):
             with redirect_stdout(buffer):
                 rc = nvps.run_native_v2_session(argv, **kw)
         return rc, buffer.getvalue(), pre_calls, post_calls
