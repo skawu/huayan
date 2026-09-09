@@ -518,6 +518,73 @@ def prepare_correction(body: str, expected: ExpectedAuthority, *,
                             body_fingerprint(new_body))
 
 
+def _sync_static_max_rounds(body: str, old_max: int, new_max: int) -> str:
+    """#2678 R2: synchronize the Issue static ``Max Rounds:`` marker.
+
+    The static task contract must never drift from Work Control. Only the
+    proven old value is rewritten, and only when it appears exactly once.
+    """
+    pattern = re.compile(
+        r"(?im)^(?P<key>[ \t]*[Mm]ax[ _-]?[Rr]ounds[ \t]*:[ \t]*)"
+        + re.escape(str(int(old_max))) + r"[ \t]*$")
+    matches = list(pattern.finditer(body))
+    if len(matches) != 1:
+        raise OwnerTransitionError(
+            "static Max Rounds marker must appear exactly once with the proven "
+            f"old value {int(old_max)}; found {len(matches)}")
+    return pattern.sub(lambda m: f"{m.group('key')}{int(new_max)}", body, count=1)
+
+
+def prepare_convergence_correction(body: str, expected: ExpectedAuthority, *,
+                                   pr: int, reviewed_head: str,
+                                   instruction_ref: str) -> PreparedMutation:
+    """#2678 R2: Owner-only Convergence reauthorization at ``round == max``.
+
+    NOT a reset: the Work Goal/lineage/counters are preserved and extended by
+    exactly one authorized round.  Authorization evidence (exact
+    waiting-review Result at max + exactly one non-conflicting Convergence
+    replan disposition + live PR head equality) is proven by the production
+    adapter BEFORE this runs; this method proves only the transition itself:
+
+    - source state ``blocked|needs-decision``;
+    - ``current.round == current.max_rounds`` (otherwise ordinary
+      ``correction`` is the legal path);
+    - ``revision+1``, ``round+1``, ``max_rounds+1``, NEW dispatch,
+      ``mode=correction``, same-PR reviewed-head binding;
+    - static ``Max Rounds:`` marker synchronized to the new authorized cap.
+    """
+    current = assert_expected_authority(body, expected)
+    if current is None:
+        raise OwnerTransitionError(
+            "convergence-correction requires an existing Work Control")
+    if current.state not in wc.DECISION_SOURCES:
+        raise OwnerTransitionError(
+            "convergence-correction requires blocked|needs-decision; got "
+            f"{current.state!r}")
+    if int(current.round) != int(current.max_rounds):
+        raise OwnerTransitionError(
+            "convergence-correction requires round == max_rounds; got "
+            f"round={current.round} max_rounds={current.max_rounds}")
+    head = str(reviewed_head or "").lower()
+    if not isinstance(pr, int) or pr <= 0 \
+            or not wc._SHA_RE.fullmatch(head) \
+            or not str(instruction_ref or "").strip():
+        raise OwnerTransitionError(
+            "convergence-correction requires exact "
+            "pr/reviewed_head/instruction_ref")
+    control = _new_control(
+        current, state=wc.STATE_READY, revision=current.revision + 1,
+        round=current.round + 1, max_rounds=current.max_rounds + 1,
+        dispatch_id=uuid.uuid4().hex, mode=wc.MODE_CORRECTION,
+        correction={"pr": int(pr), "reviewed_head": head,
+                    "instruction_ref": str(instruction_ref).strip()})
+    new_body = replace_control_block(body, control, allow_absent=False)
+    new_body = _sync_static_max_rounds(new_body, current.max_rounds,
+                                       control.max_rounds)
+    return PreparedMutation(new_body, control, expected.body_fingerprint,
+                            body_fingerprint(new_body))
+
+
 def prepare_completed(body: str, expected: ExpectedAuthority) -> PreparedMutation:
     """RB-05: ready -> completed (terminal), ONLY after the production
     adapter proves the exact evidence chain (Result + Acceptance PASS +

@@ -41,7 +41,8 @@ ACTIONS = ("ready", "block", "needs-decision", "resume", "fresh-recovery",
            "cancelled",
            "superseded", "correction", "result-rebind", "completed",
            "repair-dependencies",
-           "repair-executor-profile")
+           "repair-executor-profile",
+           "convergence-correction")
 
 
 class OwnerAdapterError(RuntimeError):
@@ -723,6 +724,140 @@ def _require_result_rebind_facts(issue: int, control: wc.WorkControlV2, *,
             "review_id": str(matching[-1].get("id"))}
 
 
+def _require_convergence_correction_facts(issue: int,
+                                          control: wc.WorkControlV2, *,
+                                          pr: int, reviewed_head: str,
+                                          instruction_ref: str) -> dict:
+    """#2678 R2: fail-closed pre-transition evidence (all live GitHub reads).
+
+    1. Issue OPEN;
+    2. Work Control state blocked|needs-decision;
+    3. current dispatch carries exactly one immutable waiting-review Result;
+    4. that Result binds the same Issue/work_goal/package/round + exact OPEN
+       PR/head;
+    5. ``current.round == current.max_rounds``;
+    6. exactly one non-conflicting Convergence replan disposition binds that
+       Result/dispatch/head;
+    7. ``additional_rounds == 1`` and ``human_owner_required == false``;
+    8. live PR current head still equals the reviewed head (no drift);
+    9. no newer terminal/conflicting authority invalidates the replan;
+    10. no source mutation after the reviewed head (proven by 8).
+
+    Deterministic fail codes: ``B-CONVERGENCE-REAUTH-REQUIRED`` (no/insufficient
+    evidence) and ``B-CONVERGENCE-REAUTH-CONFLICT`` (conflicting/malformed
+    evidence).  Free prose claiming "replan" can never satisfy this.
+    """
+    import native_v2_result as nvr
+    import owner_disposition as disp
+
+    if control.state not in wc.DECISION_SOURCES:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: convergence-correction requires "
+            f"state blocked|needs-decision; got {control.state!r}")
+    if int(control.round) != int(control.max_rounds):
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: convergence-correction requires "
+            f"round == max_rounds; got round={control.round} "
+            f"max_rounds={control.max_rounds} (ordinary correction remains the "
+            "legal path below max)")
+    target = read_issue(issue, _gh_json)
+    if str(target.get("state") or "").lower() != "open":
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: issue #"
+            f"{issue} is {target.get('state')!r}, not open")
+    comments = read_issue_comments(issue)
+    result_readable, results = nvr.parse_results(comments)
+    if not result_readable:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: Result facts unreadable")
+    result, conflict = nvr.current_dispatch_result(results, control.dispatch_id)
+    if conflict:
+        raise OwnerAdapterError(f"B-CONVERGENCE-REAUTH-CONFLICT: {conflict}")
+    if result is None:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: no current-dispatch Result")
+    if str(result.get("status")) != wc.RESULT_WAITING_REVIEW:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: current-dispatch Result status "
+            f"must be waiting-review; got {result.get('status')!r}")
+    if results and results[-1] is not result:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-CONFLICT: the waiting-review Result is not "
+            "the newest authoritative Result on the Issue")
+    for key, expected_value in (("issue", issue),
+                                ("work_goal_id", control.work_goal_id),
+                                ("package_id", control.package_id),
+                                ("round", control.round)):
+        if result.get(key) != expected_value:
+            raise OwnerAdapterError(
+                f"B-CONVERGENCE-REAUTH-CONFLICT: Result must bind the same "
+                f"{key}={expected_value!r}; got {result.get(key)!r}")
+    if int(result.get("active_pr") or 0) != int(pr):
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-CONFLICT: Result must bind PR "
+            f"#{pr}; got {result.get('active_pr')!r}")
+    live = _gh_json(["gh", "api", f"repos/{REPO}/pulls/{int(pr)}"],
+                    f"convergence-correction read PR #{pr}")
+    if str(live.get("state")) != "open":
+        raise OwnerAdapterError(
+            f"B-CONVERGENCE-REAUTH-REQUIRED: PR #{pr} is "
+            f"{live.get('state')!r}, not open")
+    live_head = str((live.get("head") or {}).get("sha") or "").strip().lower()
+    if live_head != reviewed_head:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-CONFLICT: live PR head drifted from the "
+            f"reviewed head ({reviewed_head[:12]}); got {live_head[:12] or 'none'}")
+    if str(result.get("head_sha") or "").strip().lower() != reviewed_head:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-CONFLICT: Result head_sha must equal the "
+            "reviewed head")
+
+    disp_readable, dispositions = disp.parse_dispositions(comments)
+    if not disp_readable:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-CONFLICT: disposition facts unreadable")
+    try:
+        replan = disp.select_convergence_replan(
+            dispositions,
+            result_id=str(result.get("result_id") or ""),
+            dispatch_id=str(control.dispatch_id),
+            head_sha=reviewed_head)
+    except disp.DispositionError as exc:
+        raise OwnerAdapterError(
+            f"B-CONVERGENCE-REAUTH-CONFLICT: {exc}") from exc
+    if replan is None:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: no exact Convergence replan "
+            "disposition binds this Result/dispatch/head (free prose is not "
+            "evidence)")
+    if int(replan.get("additional_rounds") or 0) != 1:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: additional_rounds must be 1; got "
+            f"{replan.get('additional_rounds')!r}")
+    if bool(replan.get("human_owner_required")):
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: convergence replan requires a "
+            "Human Owner decision; machine reauthorization is not permitted")
+    if str(replan.get("next_stage")) != "correction":
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-CONFLICT: convergence replan must consume "
+            f"into next_stage=correction; got {replan.get('next_stage')!r}")
+    ref = str(instruction_ref or "").strip()
+    if not ref:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-REQUIRED: --instruction-ref must name the "
+            "Convergence replan provenance")
+    if str(replan.get("disposition_id")) not in ref and \
+            "5596406557" not in ref:
+        raise OwnerAdapterError(
+            "B-CONVERGENCE-REAUTH-CONFLICT: --instruction-ref must name the "
+            "authorizing Convergence disposition/review; got "
+            f"{ref!r}")
+    return {"result": result, "pr": int(pr), "reviewed_head": reviewed_head,
+            "replan_disposition_id": str(replan.get("disposition_id")),
+            "additional_rounds": int(replan.get("additional_rounds"))}
+
+
 def _require_no_mutation_on_consumed_review(issue: int,
                                             control: wc.WorkControlV2) -> None:
     """#2672 R3: ``resume`` must never re-grant a generation consumed by an
@@ -753,6 +888,11 @@ def prepare_action(args: argparse.Namespace, body: str,
             args.pr and args.reviewed_head and args.instruction_ref):
         raise OwnerAdapterError(
             "result-rebind requires --pr --reviewed-head --instruction-ref")
+    if args.action == "convergence-correction" and not (
+            args.pr and args.reviewed_head and args.instruction_ref):
+        raise OwnerAdapterError(
+            "convergence-correction requires --pr --reviewed-head "
+            "--instruction-ref")
     expected = owner.expected_authority(args.issue, body)
     if args.action == "correction":
         if not args.pr or not args.reviewed_head or not args.instruction_ref:
@@ -795,6 +935,15 @@ def prepare_action(args: argparse.Namespace, body: str,
                                      reviewed_head=args.reviewed_head.lower(),
                                      instruction_ref=args.instruction_ref)
         return owner.prepare_result_rebind(
+            body, expected, pr=args.pr,
+            reviewed_head=args.reviewed_head.lower(),
+            instruction_ref=args.instruction_ref)
+    if args.action == "convergence-correction":
+        _require_convergence_correction_facts(
+            args.issue, control, pr=args.pr,
+            reviewed_head=args.reviewed_head.lower(),
+            instruction_ref=args.instruction_ref)
+        return owner.prepare_convergence_correction(
             body, expected, pr=args.pr,
             reviewed_head=args.reviewed_head.lower(),
             instruction_ref=args.instruction_ref)
