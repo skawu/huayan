@@ -33,6 +33,34 @@ def control(**over):
     return wc.WorkControlV2(**base)
 
 
+# #2673 (Owner 5601314569 continue + review 5603552145 fixture normalization):
+# these session tests fake the resolver to grant EXECUTE, modelling a
+# resolver-validated (post-precheck-PASS) state.  The PACKET_EXECUTABLE_PRECHECK
+# seam is forced to PACKET-OK module-wide so no real static facts are fetched
+# from the network.  This is the Owner-sanctioned "mock canonical static facts";
+# the gate LOGIC itself (FAIL / unreadable / duplicate / static drift / no-claim
+# non-bypass) is mechanically proven in tests.test_packet_precheck, and the
+# mandatory production wiring is exercised there through run_native_v2_session.
+_module_prerelease_nvps = None
+_module_prerelease_orig = None
+
+
+def setUpModule():
+    global _module_prerelease_nvps, _module_prerelease_orig
+    import native_v2_production_session as nvps
+    _module_prerelease_nvps = nvps
+    _module_prerelease_orig = nvps._packet_precheck
+    _packet_ok = {"packet_executable": True, "machine_code": "PACKET-OK",
+                  "failed_field": "", "allowed_next_action":
+                  "developer: ordinary Claim"}
+    nvps._packet_precheck = lambda *a, **k: dict(_packet_ok)
+
+
+def tearDownModule():
+    if _module_prerelease_nvps is not None:
+        _module_prerelease_nvps._packet_precheck = _module_prerelease_orig
+
+
 class SelfDiscoveryV2EntryTest(unittest.TestCase):
     def test_generic_request_routes_to_native_v2_session(self):
         with mock.patch.object(brm, "run_native_v2_session",
