@@ -34,7 +34,10 @@ ACTION_OWNERSHIP_FIELD: dict[str, str] = {
     "implement": "execution_role",
 }
 
-_ROLE_CODE_RE = re.compile(r"HR-(?:0[0-5]|DEV-01)")
+# #2434 canonical project roles: HR-00 Human Owner, HR-01..HR-06 AI Owners,
+# HR-DEV-01 Developer executor.  Historical HR-01/HR-02 display names do not
+# affect the stable role codes.
+_ROLE_CODE_RE = re.compile(r"HR-(?:0[0-6]|DEV-01)")
 
 _LINES = {
     "primary_responsible_role": re.compile(
