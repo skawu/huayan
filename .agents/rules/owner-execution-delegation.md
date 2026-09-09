@@ -1,14 +1,14 @@
 # Owner Direct Execution First / Delegation Necessity
 
 > 状态：规范
-> 适用角色：HR-01 ~ HR-05、HR-DEV-01
-> Authority：#2568 / #2557
+> 适用角色：HR-01 ~ HR-06、HR-DEV-01
+> Authority：#2434 / #2568 / #2557
 
 ## 1. 核心原则
 
-负责人不是“派单员”。HR-01~HR-05 对其 Authority 范围内的工作承担两类责任：
+负责人不是“派单员”。HR-01~HR-06 对其 Authority 范围内的工作承担两类责任：
 
-1. 决策责任：产品、架构、计划、工程治理、质量/发布等语义与 Gate 由对应 Owner 自己完成，Authority 不得委托给 Developer；
+1. 决策责任：产品/需求、架构/软件设计、项目交付、工程治理、质量/发布、体验设计等语义与 Gate 由对应 Owner 自己完成，Authority 不得委托给 Developer；
 2. 直接执行责任：Owner 当前工具已经能够完成的分析、设计、规划、GitHub 操作、Review、验收、普通 merge/closure、Issue/PR 维护等工作，Owner 必须直接执行，不得仅因为 HR-DEV-01 也能做就转交 Developer。
 
 HR-DEV-01 是本地实现执行资源，不是所有 Owner 的公共秘书或万能执行器。
@@ -39,14 +39,15 @@ Owner 必须直接执行。
 
 以下工作即使 Developer 具备文本生成、GitHub 或代码能力，也不得把决策责任委托给 HR-DEV-01：
 
-- HR-01：产品定位、Product Version / FR / Feature、产品边界、产品详细设计、产品语义验收；
-- HR-02：架构设计、ADR、Authority/Schema/服务边界裁决、Implementation Readiness、架构 Review；
-- HR-03：WBS/DAG/依赖/优先级、Project 状态判断、Ready/调度/收口计划；
-- HR-04：AI Development System、构建/Git/Validation/Agent 工程规则设计、工程 Review、工程治理决策；
-- HR-05：Acceptance 设计、质量 Review、Go/No-Go、发布判定；
+- HR-01：产品定位、Product Version / FR / Feature、产品边界、产品详细设计、需求工程、产品语义验收；
+- HR-02：架构设计、ADR、Authority/Schema/服务边界裁决、软件详细设计、Implementation Readiness、架构 Review；
+- HR-03：WBS/DAG/依赖/优先级、Project 状态判断、Ready/调度/收口计划、文档治理 Authority；
+- HR-04：AI Development System、构建/Git/Validation/Agent 工程规则设计、开发/部署运维工程规则、工程 Review、工程治理决策；
+- HR-05：Acceptance 设计、质量 Review、安全合规验证判定、Go/No-Go、发布判定；
+- HR-06：信息架构、UX/UI、页面/交互设计、低/高保真原型、设计系统、图标/图元/视觉资产、Experience Review / Experience Acceptance；
 - 任意 Owner 的 Review/Decision/Disposition/Acceptance/merge authorization 等 Authority 动作。
 
-若一个工作同时包含 Authority 决策和本地实现，必须先由 Owner 完成并冻结 Authority/Implementation Readiness，再只把有界机械实现部分委托 Developer；禁止把混合包整体下放并让 Developer自行补语义。
+若一个工作同时包含 Authority 决策和本地实现，必须先由 Owner 完成并冻结 Authority/Implementation Readiness，再只把有界机械实现部分委托 Developer；禁止把混合包整体下放并让 Developer 自行补语义。
 
 ## 4. 允许委托 Developer 的能力缺口
 
@@ -67,7 +68,7 @@ Owner 必须直接执行。
 
 任何 HR-DEV-01 dispatch 前必须形成机器可判定记录：
 
-- `authority_role`：HR-01~HR-05；
+- `authority_role`：HR-01~HR-06；
 - `work_nature`：`authority | owner-executable | local-execution`；
 - `required_capability`；
 - `owner_capability`：`available | unavailable`；
@@ -107,20 +108,22 @@ BLOCK 时 Owner 必须选择：
 ## 7. 与 Native-v2 的关系
 
 - 本 Gate 不建立第二 Queue/DB/Authority；
-- Global Ready Queue / Claim / Result / Disposition / Acceptance 继续唯一由 Native-v2/GitHub canonical facts负责；
+- Global Ready Queue / Claim / Result / Disposition / Acceptance 继续唯一由 Native-v2/GitHub canonical facts 负责；
 - 本 Gate 只判断“是否有必要把 Owner 工作委托给 HR-DEV-01”；
 - Developer Claim 成功也不能反向证明 delegation 合法；Delegation Necessity 必须先于 Developer Ready/dispatch；
-- Owner Pending Intake 仍优先于所有 outbound dispatch。
+- Owner Pending Intake 仍优先于所有 outbound dispatch；
+- HR-06 与 HR-01~HR-05 使用同一 Pending Intake、Authority parser 和 Delegation Gate，不建立体验侧第二控制面。
 
 ## 8. 负向场景
 
 以下必须 FAIL：
 
-- HR-01 将产品设计直接交 HR-DEV-01；
-- HR-02 将架构/ADR/Implementation Readiness 决策交 HR-DEV-01；
-- HR-03 当前可直接做 WBS/Ready planning 却派 Developer；
+- HR-01 将产品/需求设计直接交 HR-DEV-01；
+- HR-02 将架构/软件详细设计/ADR/Implementation Readiness 决策交 HR-DEV-01；
+- HR-03 当前可直接做 WBS/Ready planning/文档治理却派 Developer；
 - HR-04 当前 connector 可直接 Review/merge/close 却派 Developer；
-- HR-05 把质量验收结论交 Developer 自证；
+- HR-05 把质量/安全合规/发布验收结论交 Developer 自证；
+- HR-06 将 UX/UI/原型/设计系统/视觉资产/体验验收 Authority 整包交 HR-DEV-01；
 - `owner_capability=available` 仍委托；
 - capability/reason 不匹配；
 - 无 evidence；
@@ -129,6 +132,7 @@ BLOCK 时 Owner 必须选择：
 
 以下允许：
 
-- Owner 无本地 checkout/Qt/C++ 工具链，代码实现+`build.cmd` 验证委托 HR-DEV-01；
+- Owner 无本地 checkout/Qt/C++ 工具链，已经冻结设计后的代码实现+`build.cmd` 验证委托 HR-DEV-01；
+- HR-06 已冻结页面/交互/视觉规格后，将需要本地 Qt/QML 工程修改和运行验证的实现部分委托 HR-DEV-01；
 - Owner connector 无 ProjectV2/native hierarchy mutation，而任务只要求已冻结字段的机械投影与 exact readback；
 - 本地运行/硬件/现场验证。
