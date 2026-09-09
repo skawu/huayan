@@ -12,6 +12,8 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 执行指令优先级不等于产品事实源优先级。产品/工程事实按类型归属正式所有者：产品定义、需求规格、模型体系设计、架构与 ADR、体验设计与冻结基线、Schema/代码/CMake/部署/测试、当前 GitHub Issue/PR。`.agents/memory/` 仅存上述派生的稳定跨 Agent 摘要，非独立权威源；与正式事实或当前 GitHub 冲突时以上位为准并修正 memory；两份已生效事实互斥则列冲突并停设计。
 
+**项目组织与角色 Authority**：GitHub #2434 是上位项目组织事实源；正式人类可读入口为 `docs/zh-CN/01-工程管理/项目组织与角色职责.md`。Huayan 当前 Owner 体系为 HR-01～HR-06；需要判断角色 Authority、专业 Owner 映射、任务 ownership 或跨角色 handoff 时必须读取该入口，不得由 AI Development System 自造第二套 Owner 角色定义。
+
 ## 3. Registry 驱动的启动协议
 
 启动分**两种模式**，Registry 资产加载顺序共用：
@@ -25,7 +27,7 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 2. 读取当前 GitHub Issue/PR 确认正式任务源：首选 connector/MCP；失败改本环境**已认证** `gh api`，两条通道都失败才判环境阻断；禁索取 PAT/Token 或以聊天粘贴替代正式事实源；fallback 只换读写通道，不放宽 Owner Gate、权限、安全、Route、Atomic Gate 与 private-CI 约束；
 3. 在 `.agents/registry.json` 选唯一 `task_routes[].id`；
 4. 读取该 route 必需 Rule/Skill/语义与机器事实源及 validation profile；仅触发条件满足时加载 `conditional_rules`/`conditional_skills` 与 cross-cutting Rule；
-5. 按需读 `.agents/README.md`、`docs/README.md`、受影响组件入口与 memory 主题；
+5. 按需读 `.agents/README.md`、`docs/README.md`、受影响组件入口与 memory 主题；涉及角色 Authority/ownership/handoff 时加读 `docs/zh-CN/01-工程管理/项目组织与角色职责.md`；
 6. 完成 Preflight 后才改仓库、配置、分支或外部执行状态。
 
 若 Owner 请求尚未形成 GitHub Issue，只允许 **intake-only**：建/补 Issue、记 Gate 事实并返回 Issue 指针，不改仓库、不建实现分支、不进产品实现，亦不得误入 Self-discovery 做别任务。
@@ -59,7 +61,7 @@ Epic/Parent/`needs-splitting`/blocked/事实缺失任务只规划、拆分或回
 - Issue/PR/review/验证摘要/commit 以中文为主。
 - **私有仓库 CI 状态冻结**：`skawu/huayan` 为 `private` 时，所有 Agent 禁读取/查询/轮询/判断/汇报 CI/Actions/Checks 运行状态及其 artifact/check-run/commit status，不得作 Validation/Review/Ready/Merge/完成/阻断依据，亦不得借其它工具/Agent 绕过；仅允许静态审查 workflow 与本地验证。正式证据写 `CI status not inspected by private-repository policy`；确认 visibility=`public` 后恢复。
 
-- **Owner Pending Intake 强制入口（#2638）**：任何 Owner generic trigger（`作为 HR-01~HR-05 负责人，执行当前工作` 或等价入口）在产生 outbound 动作（planning / 新 Ready / dispatch / merge / 新任务）前，必须先经同源机器入口（`tools/ai-governance/owner_v2.py --role <HR-0x>`）完成 canonical Pending Intake；顺序固定为 `Pending Intake -> Review/Decision/Recovery/Disposition -> pending_intake_after=0 -> outbound work`。
+- **Owner Pending Intake 强制入口（#2638）**：任何 Owner generic trigger（`作为 HR-01~HR-06 负责人，执行当前工作` 或等价入口）在产生 outbound 动作（planning / 新 Ready / dispatch / merge / 新任务）前，必须先经同源机器入口（`tools/ai-governance/owner_v2.py --role <HR-0x>`）完成 canonical Pending Intake；顺序固定为 `Pending Intake -> Review/Decision/Recovery/Disposition -> pending_intake_after=0 -> outbound work`。
 - **禁止截断推断与重复派发（#2638）**：不得因 Issue 评论过长或工具展示截断推断“Agent 未执行/无回执”；须以 `source dispatch/comment id + current dispatch/result` 锚定查找 Developer receipt 与 Result v2。本角色仍有 blocking Pending Intake 时，禁止对同一 dispatch/action 重复派发。
 - **mechanical stop 必须形成 canonical Result v2（#2638）**：Developer 因 Claim/continuation/control-plane 机械失败（如 `B-CLAIM-ORCHESTRATION`）停止时，必须在返回前发布 exactly-one current-dispatch Result v2（`failed-mechanical`，pre-PR 不带 PR/head 身份）；只输出自由文本“需要裁决”即停止视为违规。
 - **Owner Authority 与 Claim 恢复不变（#2638）**：action Authority 只取 Issue 静态 Primary/Acceptance/Execution ownership，不得从 `agent_id`/`executor_profile` 推导；Claim 冲突恢复沿用既有 Owner FSM，**不改** `earliest active Claim wins` 仲裁语义，不新增第二 Claim DB/queue/scheduler；Claim/Result/Disposition 记录均为 append-only 审计事实，禁止编辑/删除。
@@ -70,7 +72,7 @@ Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/
 
 需其他 AI、子 Agent、Plugin 或外部服务 Agent 协助时，须在对方执行上下文中给显式任务指令。Issue/PR 是正式任务与审计事实源，但“写入 Issue/PR”不等于已派发任务；显式指令须含目标、输入、上下文、范围、红线、交付与验收，结果仍回写。见 `.agents/rules/ai-collaboration.md`。
 
-- **Owner Direct Execution First / Delegation Necessity（#2568）**：HR-01~HR-05 不是只负责派单。Owner Authority 内的决策、设计、规划、Review、验收，以及当前 Owner 工具已经能够直接完成的 GitHub/管理动作，必须由 Owner 自己执行；HR-DEV-01 仅承担有明确本地/工具 capability gap 的有界 mechanical implementation。任何 Developer Ready/dispatch 前必须读取 `.agents/rules/owner-execution-delegation.md` 并取得 `python tools/ai-governance/check_owner_delegation_gate.py ...` 的 `ALLOW [ODG0]` receipt；`work_nature=authority`、`owner_capability=available`、无 evidence 或非 canonical delegation reason 一律 BLOCK。委托 mechanical execution 不转移 Authority，也不得把混合 Authority+implementation 包整体下放给 Developer。
+- **Owner Direct Execution First / Delegation Necessity（#2568/#2434）**：HR-01~HR-06 不是只负责派单。Owner Authority 内的决策、设计、规划、Review、验收，以及当前 Owner 工具已经能够直接完成的 GitHub/管理动作，必须由 Owner 自己执行；HR-DEV-01 仅承担有明确本地/工具 capability gap 的有界 mechanical implementation。任何 Developer Ready/dispatch 前必须读取 `.agents/rules/owner-execution-delegation.md` 并取得 `python tools/ai-governance/check_owner_delegation_gate.py ...` 的 `ALLOW [ODG0]` receipt；`work_nature=authority`、`owner_capability=available`、无 evidence 或非 canonical delegation reason 一律 BLOCK。委托 mechanical execution 不转移 Authority，也不得把混合 Authority+implementation 包整体下放给 Developer。HR-06 的 UX/UI/原型/设计系统/视觉资产/Experience Review Authority 与其它 Owner Authority 一样不可整体委托 Developer。
 
 ### 5.3 安全、权限与依赖
 
@@ -114,7 +116,8 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 
 ## 8. 详细资产入口
 
-资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
+项目组织/角色 Authority：GitHub #2434；正式入口：`docs/zh-CN/01-工程管理/项目组织与角色职责.md`。
 
+其它资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
 
 Self-discovery 每个 Package 到 waiting-review/completed 后重跑 Ready resolver；queue empty 前若有 Owner admission actuator 则执行并再解析；仅无 actuator/Ready 或真实全局 Gate 才返回。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
