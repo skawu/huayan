@@ -3,7 +3,7 @@
 > 状态：规范
 > 语言：中文主体
 > 维护人：Project Owner
-> 最后更新：2026-08-04
+> 最后更新：2026-09-09
 
 约束 AI Agent 在业务 / 功能开发任务中的执行节奏，避免"做一步停一步"地频繁打断用户。本规则是项目级协作契约，与运行期护栏同源，以本文件为事实源。
 
@@ -154,7 +154,7 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
 
 ## J. Owner Pending Intake 强制入口（#2638）
 
-Owner generic trigger（`作为 HR-01~HR-05 负责人，执行当前工作` 或等价 Owner 入口）在产生任何 outbound 动作前，必须先消费 canonical Owner Pending Intake。
+Owner generic trigger（`作为 HR-01~HR-06 负责人，执行当前工作` 或等价 Owner 入口）在产生任何 outbound 动作前，必须先消费 canonical Owner Pending Intake。
 
 - **J1 顺序固定**：`Pending Intake -> Review/Decision/Recovery/Disposition -> pending_intake_after=0 -> outbound work`。outbound work 包括：planning、新 Ready、dispatch、merge、新任务创建。顺序不得颠倒或省略。
 - **J2 单一入口**：Pending Intake 只经同源机器入口（现有 `tools/ai-governance/owner_v2.py --role <HR-0x>`）取得；不得用聊天印象、Issue 评论摘要或工具展示窗口替代机械读取。
