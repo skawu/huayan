@@ -1,0 +1,489 @@
+// #960：LegacyProjectV0 / 历史 Qt wrapper → canonical ProjectDocument 单向转换器实现。
+//
+// 冻结依据见 LegacyProjectConverter.h 文件头。实现约束：
+//   * 标准 C++ + 仓库既有 RapidJSON，零 Qt 依赖；
+//   * 每个 legacy 事实要么落到已授权 canonical 落点，要么以稳定 path+reason 失败；
+//   * 身份/引用迁移严格走 IdentityMap，无 slug/hash/静默替换；
+//   * 输出经 canonical writer/reader（ProjectRepository）往返验证后才算转换成功。
+
+#include <huayan/infrastructure/engineering/LegacyProjectConverter.h>
+
+#include <huayan/domain/engineering/CanonicalId.h>
+#include <huayan/infrastructure/engineering/ProjectRepository.h>
+
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <exception>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace huayan::infrastructure::engineering {
+namespace {
+
+using ::huayan::domain::engineering::generateCanonicalId;
+using ::huayan::domain::engineering::isCanonicalId;
+
+using RJValue = rapidjson::Value;
+using RJAlloc = rapidjson::Document::AllocatorType;
+
+// ── 稳定失败分类（机器判别用，禁止自由文本化）──────────────────────────
+constexpr const char* kRJson = "malformed-json";
+constexpr const char* kRRoot = "root-not-object";
+constexpr const char* kRShape = "shape-mismatch";
+constexpr const char* kRMissingProject = "missing-legacy-project";
+constexpr const char* kRWrapperField = "unsupported-wrapper-field";
+constexpr const char* kRLegacyField = "unsupported-legacy-field";
+constexpr const char* kRMissingField = "missing-required-legacy-field";
+constexpr const char* kRFieldType = "invalid-field-type";
+constexpr const char* kRIdentity = "invalid-identity";
+constexpr const char* kRRemapRequired = "identity-remap-required";
+constexpr const char* kRRemapTarget = "invalid-identity-remap-target";
+constexpr const char* kRUnmappedRef = "unmapped-owned-reference";
+constexpr const char* kRPageId = "page-missing-id";
+constexpr const char* kRSchemaVersion = "unsupported-legacy-schema-version";
+constexpr const char* kRCommitFacts = "missing-migration-commit-facts";
+constexpr const char* kRCanonical = "canonical-validation-failed";
+constexpr const char* kRCanonicalWrite = "canonical-serialization-failed";
+constexpr const char* kRRoundTrip = "canonical-roundtrip-mismatch";
+
+// ── 受支持的 legacy schemaVersion（只读兼容契约范围内的既有版本）────────
+constexpr std::array<const char*, 3> kSupportedLegacySchemaVersions{"1.0", "1.1", "1.2"};
+
+// ── 兼容矩阵（exhaustive：source path → 分类 → 落点 → 重写规则）────────
+constexpr std::array<LegacyFieldRule, 19> kMatrix{{
+    // bare LegacyProjectV0 根字段（映射冻结于 5584296063 §1）
+    {"schemaVersion", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Provenance,
+     "content.provenance", "none", true},
+    {"projectId", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Identity,
+     "metadata.id", "REMAP_WITH_IDENTITY_MAP | IDENTITY_PRESERVED", true},
+    {"name", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::MetadataName,
+     "metadata.name", "none", true},
+    {"entryPageId", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Presentation,
+     "content.presentation", "IdentityMap(page) rewrite; unmapped -> fail-closed", true},
+    {"designResolution", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Presentation,
+     "content.presentation", "none", true},
+    {"pages", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Presentation,
+     "content.presentation", "IdentityMap(page) rewrite per item id", true},
+    {"theme", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Presentation,
+     "content.presentation", "none", true},
+    {"tags", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Data,
+     "content.data", "none", false},
+    {"dataSources", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Data,
+     "content.data", "none", false},
+    {"alarmRules", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Monitoring,
+     "content.monitoring", "none", false},
+    {"trendConfig", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Monitoring,
+     "content.monitoring", "none", false},
+
+    // 历史 Qt wrapper 字段（嵌套 project 递归按 bare 规则处理）
+    {"project", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::NestedProject,
+     "content.* (nested legacy root)", "recurse bare rules", true},
+    {"documentVersion", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Provenance,
+     "content.provenance", "none", false},
+    {"documentType", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Provenance,
+     "content.provenance", "none", false},
+    {"storageFormat", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Provenance,
+     "content.provenance", "none", false},
+
+    // wrapper 其余已知事实：无已授权无损落点 → 确定性失败（绝不静默丢弃）
+    {"deploymentProfile", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Unsupported,
+     "", "none (no authorized canonical owner)", false},
+    {"metadata", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Unsupported,
+     "", "none (must not be inferred as canonical metadata)", false},
+    {"fbTypes", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Unsupported,
+     "", "none (no authorized canonical owner)", false},
+    {"deviceModel", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Unsupported,
+     "", "none (no authorized canonical owner)", false},
+}};
+
+std::string toText(const RJValue& v)
+{
+    rapidjson::StringBuffer buf;
+    rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+    v.Accept(w);
+    return std::string(buf.GetString(), buf.GetSize());
+}
+
+const LegacyFieldRule* findRule(LegacySourceShape shape, const std::string& path)
+{
+    for (const auto& rule : kMatrix) {
+        if (rule.shape == shape && path == rule.path) return &rule;
+    }
+    return nullptr;
+}
+
+const LegacyIdentityMapping* findMapping(
+    const std::vector<LegacyIdentityMapping>& map,
+    const std::string& sourceId,
+    const std::string& kind)
+{
+    for (const auto& m : map) {
+        if (m.targetKind == kind && m.sourceId == sourceId) return &m;
+    }
+    return nullptr;
+}
+
+bool isNonEmptyString(const RJValue& parent, const char* key)
+{
+    return parent.HasMember(key) && parent[key].IsString()
+        && parent[key].GetStringLength() > 0;
+}
+
+std::string asString(const RJValue& v)
+{
+    return std::string(v.GetString(), v.GetStringLength());
+}
+
+}  // namespace
+
+std::span<const LegacyFieldRule> legacyCompatibilityMatrix() noexcept
+{
+    return std::span<const LegacyFieldRule>(kMatrix.data(), kMatrix.size());
+}
+
+std::string_view LegacyProjectConverter::shapeName(LegacySourceShape shape) noexcept
+{
+    return shape == LegacySourceShape::HistoricalQtWrapper
+        ? "historical-qt-wrapper"
+        : "bare-legacy-project-v0";
+}
+
+LegacyConversionResult LegacyProjectConverter::convert(
+    std::string_view legacyJson, const LegacyConversionRequest& request)
+{
+    LegacyConversionResult result;
+    auto reject = [&result](const char* path, const char* reason,
+                            std::string detail, std::string sourceId = std::string{}) {
+        result.status = LegacyConversionStatus::Rejected;
+        result.diagnostics.push_back(
+            LegacyConversionDiagnostic{path, reason, std::move(detail), std::move(sourceId)});
+    };
+
+    // ── 0. 迁移修订事实（REQUIRED；不得隐式补默认值）───────────────────
+    if (request.committedAt.empty() || request.committedBy.empty()) {
+        reject("revision", kRCommitFacts,
+               "migration revision requires explicit committedAt and committedBy");
+        return result;
+    }
+
+    // ── 1. 有界解析（RapidJSON；malformed → 稳定失败）──────────────────
+    rapidjson::Document d;
+    d.Parse(legacyJson.data(), legacyJson.size());
+    if (d.HasParseError() || !d.IsObject()) {
+        reject("$", d.HasParseError() ? kRJson : kRRoot,
+               "legacy input must be a well-formed JSON object");
+        return result;
+    }
+
+    // ── 2. 来源形状必须与显式分类一致（转换器不猜测）────────────────────
+    const bool hasNestedProject = d.HasMember("project");
+    if (request.shape == LegacySourceShape::BareLegacyProjectV0 && hasNestedProject) {
+        reject("$", kRShape,
+               "root carries historical wrapper key 'project' but request classified it as "
+               "bare LegacyProjectV0");
+        return result;
+    }
+    if (request.shape == LegacySourceShape::HistoricalQtWrapper && !hasNestedProject) {
+        reject("project", kRMissingProject,
+               "historical Qt wrapper requires an object member 'project'");
+        return result;
+    }
+
+    const RJValue* root = &d;
+    if (request.shape == LegacySourceShape::HistoricalQtWrapper) {
+        if (!d["project"].IsObject()) {
+            reject("project", kRFieldType, "wrapper member 'project' must be an object");
+            return result;
+        }
+        root = &d["project"];
+    }
+
+    // ── 3. wrapper 额外事实逐项分类（无授权落点 → 失败，不静默丢弃）──────
+    std::vector<std::pair<std::string, std::string>> wrapperProvenance;
+    if (request.shape == LegacySourceShape::HistoricalQtWrapper) {
+        for (auto it = d.MemberBegin(); it != d.MemberEnd(); ++it) {
+            const std::string key = asString(it->name);
+            if (key == "project") continue;
+            const LegacyFieldRule* rule =
+                findRule(LegacySourceShape::HistoricalQtWrapper, key);
+            if (rule == nullptr) {
+                reject(key.c_str(), kRWrapperField,
+                       "historical wrapper field has no authorized lossless canonical target");
+                return result;
+            }
+            if (rule->klass == LegacyFieldClass::Unsupported) {
+                reject(key.c_str(), kRWrapperField,
+                       std::string("historical wrapper field classified unsupported: ") + key);
+                return result;
+            }
+            if (!it->value.IsString()) {
+                reject(key.c_str(), kRFieldType,
+                       std::string("historical wrapper field must be a string: ") + key);
+                return result;
+            }
+            wrapperProvenance.emplace_back(key, asString(it->value));
+        }
+    }
+
+    // ── 4. legacy 根字段逐项分类（未知字段 → 失败，不静默丢弃）───────────
+    for (auto it = root->MemberBegin(); it != root->MemberEnd(); ++it) {
+        const std::string key = asString(it->name);
+        const LegacyFieldRule* rule = findRule(LegacySourceShape::BareLegacyProjectV0, key);
+        if (rule == nullptr) {
+            reject(key.c_str(), kRLegacyField,
+                   "legacy root field has no authorized canonical owner: " + key);
+            return result;
+        }
+    }
+    for (const auto& rule : kMatrix) {
+        if (rule.shape != LegacySourceShape::BareLegacyProjectV0 || !rule.required) continue;
+        if (!root->HasMember(rule.path)) {
+            reject(rule.path, kRMissingField,
+                   "legacy root missing required field: " + std::string(rule.path));
+            return result;
+        }
+    }
+
+    // ── 5. 字段类型与取值约束（确定性）──────────────────────────────────
+    if (!isNonEmptyString(*root, "schemaVersion")) {
+        reject("schemaVersion", kRFieldType, "schemaVersion must be a non-empty string");
+        return result;
+    }
+    const std::string legacySchemaVersion = asString((*root)["schemaVersion"]);
+    bool supportedVersion = false;
+    for (const char* v : kSupportedLegacySchemaVersions) {
+        if (legacySchemaVersion == v) { supportedVersion = true; break; }
+    }
+    if (!supportedVersion) {
+        reject("schemaVersion", kRSchemaVersion,
+               "unsupported legacy schemaVersion: " + legacySchemaVersion);
+        return result;
+    }
+    if (!isNonEmptyString(*root, "name")) {
+        reject("name", kRFieldType, "name must be a non-empty string");
+        return result;
+    }
+    if (!isNonEmptyString(*root, "entryPageId")) {
+        reject("entryPageId", kRFieldType, "entryPageId must be a non-empty string");
+        return result;
+    }
+    if (!root->HasMember("designResolution") || !(*root)["designResolution"].IsObject()
+        || !(*root)["designResolution"].HasMember("width")
+        || !(*root)["designResolution"]["width"].IsInt()
+        || !(*root)["designResolution"].HasMember("height")
+        || !(*root)["designResolution"]["height"].IsInt()
+        || (*root)["designResolution"]["width"].GetInt() < 1
+        || (*root)["designResolution"]["height"].GetInt() < 1) {
+        reject("designResolution", kRFieldType,
+               "designResolution must be an object with positive integer width/height");
+        return result;
+    }
+    if (!root->HasMember("theme") || !(*root)["theme"].IsObject()) {
+        reject("theme", kRFieldType, "theme must be an object");
+        return result;
+    }
+    if (!root->HasMember("pages") || !(*root)["pages"].IsArray()) {
+        reject("pages", kRFieldType, "pages must be an array");
+        return result;
+    }
+    for (const char* key : {"tags", "dataSources", "alarmRules", "trendConfig"}) {
+        if (root->HasMember(key) && !(*root)[key].IsArray()) {
+            reject(key, kRFieldType, std::string("legacy field must be an array: ") + key);
+            return result;
+        }
+    }
+
+    // ── 6. 身份迁移（fail-closed；无 slug/hash/静默替换）────────────────
+    if (!(*root).HasMember("projectId") || !(*root)["projectId"].IsString()) {
+        reject("projectId", kRIdentity, "projectId must be a string");
+        return result;
+    }
+    const std::string legacyProjectId = asString((*root)["projectId"]);
+    if (legacyProjectId.empty()) {
+        reject("projectId", kRIdentity, "projectId must not be empty", legacyProjectId);
+        return result;
+    }
+
+    std::string targetProjectId;
+    std::string identityPolicy;
+    if (isCanonicalId(legacyProjectId)) {
+        // 已是 canonical CanonicalId：仅在无冲突/无所有权违反时保留。
+        targetProjectId = legacyProjectId;
+        identityPolicy = "IDENTITY_PRESERVED";
+        result.appliedIdentityMap.push_back(
+            LegacyIdentityMapping{legacyProjectId, targetProjectId, "project"});
+    } else {
+        const LegacyIdentityMapping* m =
+            findMapping(request.identityMap, legacyProjectId, "project");
+        if (m == nullptr) {
+            reject("projectId", kRRemapRequired,
+                   "legacy projectId is not a canonical id and no authorized "
+                   "REMAP_WITH_IDENTITY_MAP entry was supplied; refusing to slug/hash/coerce",
+                   legacyProjectId);
+            return result;
+        }
+        if (!isCanonicalId(m->targetId)) {
+            reject("projectId", kRRemapTarget,
+                   "IdentityMap target for legacy projectId is not a canonical id",
+                   legacyProjectId);
+            return result;
+        }
+        targetProjectId = m->targetId;
+        identityPolicy = "REMAP_WITH_IDENTITY_MAP";
+        result.appliedIdentityMap.push_back(*m);
+    }
+
+    // ── 7. owned reference（page id / entryPageId）经同一 IdentityMap 重写 ──
+    RJValue pagesCopy(rapidjson::kArrayType);
+    std::vector<std::string> mappedPageIds;
+    for (const auto& page : (*root)["pages"].GetArray()) {
+        if (!page.IsObject() || !page.HasMember("id") || !page["id"].IsString()
+            || page["id"].GetStringLength() == 0) {
+            reject("pages[]", kRPageId, "each page must carry a non-empty string id");
+            return result;
+        }
+        const std::string pageId = asString(page["id"]);
+        std::string finalPageId = pageId;
+        if (const LegacyIdentityMapping* m = findMapping(request.identityMap, pageId, "page")) {
+            if (!isCanonicalId(m->targetId)) {
+                reject("pages[].id", kRRemapTarget,
+                       "IdentityMap target for page id is not a canonical id", pageId);
+                return result;
+            }
+            finalPageId = m->targetId;
+            result.appliedIdentityMap.push_back(*m);
+        }
+        RJValue pageCopy(rapidjson::kObjectType);
+        pageCopy.CopyFrom(page, d.GetAllocator());
+        pageCopy["id"] = RJValue(finalPageId.c_str(), d.GetAllocator());
+        pagesCopy.PushBack(std::move(pageCopy), d.GetAllocator());
+        mappedPageIds.push_back(finalPageId);
+    }
+
+    std::string entryPageId = asString((*root)["entryPageId"]);
+    if (const LegacyIdentityMapping* m = findMapping(request.identityMap, entryPageId, "page")) {
+        entryPageId = m->targetId;
+    }
+    if (std::find(mappedPageIds.begin(), mappedPageIds.end(), entryPageId)
+        == mappedPageIds.end()) {
+        reject("entryPageId", kRUnmappedRef,
+               "entryPageId has no deterministic IdentityMap target among owned pages",
+               entryPageId);
+        return result;
+    }
+
+    // ── 8. 组装 canonical ProjectDocument（无第二根、无双写）─────────────
+    ::huayan::domain::engineering::ProjectDocument doc;
+    doc.schemaVersion = "1.0.0";
+    doc.metadata.id.value = targetProjectId;
+    doc.metadata.name = asString((*root)["name"]);
+
+    doc.revision.revisionId = generateCanonicalId();
+    doc.revision.sequence = 0;
+    doc.revision.committedAt = request.committedAt;
+    doc.revision.committedBy = request.committedBy;
+    doc.revision.changeSummary =
+        std::string("legacy migration: ") + std::string(shapeName(request.shape))
+        + " -> canonical ProjectDocument 1.0.0";
+
+    {
+        rapidjson::Document pres(rapidjson::kObjectType);
+        RJAlloc& a = pres.GetAllocator();
+        pres.AddMember("entryPageId", RJValue(entryPageId.c_str(), a), a);
+        pres.AddMember("designResolution",
+                       RJValue().CopyFrom((*root)["designResolution"], a), a);
+        pres.AddMember("pages", RJValue().CopyFrom(pagesCopy, a), a);
+        pres.AddMember("theme", RJValue().CopyFrom((*root)["theme"], a), a);
+        doc.content.presentation = toText(pres);
+    }
+    {
+        rapidjson::Document dat(rapidjson::kObjectType);
+        RJAlloc& a = dat.GetAllocator();
+        if (root->HasMember("tags"))
+            dat.AddMember("tags", RJValue().CopyFrom((*root)["tags"], a), a);
+        if (root->HasMember("dataSources"))
+            dat.AddMember("dataSources", RJValue().CopyFrom((*root)["dataSources"], a), a);
+        doc.content.data = toText(dat);
+    }
+    {
+        rapidjson::Document mon(rapidjson::kObjectType);
+        RJAlloc& a = mon.GetAllocator();
+        if (root->HasMember("alarmRules"))
+            mon.AddMember("alarmRules", RJValue().CopyFrom((*root)["alarmRules"], a), a);
+        if (root->HasMember("trendConfig"))
+            mon.AddMember("trendConfig", RJValue().CopyFrom((*root)["trendConfig"], a), a);
+        doc.content.monitoring = toText(mon);
+    }
+    {
+        // provenance：来源/迁移追踪唯一落点（不得新增 ad-hoc schema 字段/根）。
+        rapidjson::Document prov(rapidjson::kObjectType);
+        RJAlloc& a = prov.GetAllocator();
+
+        RJValue src(rapidjson::kObjectType);
+        const std::string shape = std::string(shapeName(request.shape));
+        src.AddMember("shape", RJValue(shape.c_str(), a), a);
+        src.AddMember("legacySchemaVersion", RJValue(legacySchemaVersion.c_str(), a), a);
+        for (const auto& [key, value] : wrapperProvenance)
+            src.AddMember(RJValue(key.c_str(), a), RJValue(value.c_str(), a), a);
+        prov.AddMember("source", std::move(src), a);
+
+        RJValue ident(rapidjson::kObjectType);
+        ident.AddMember("policy", RJValue(identityPolicy.c_str(), a), a);
+        ident.AddMember("sourceProjectId", RJValue(legacyProjectId.c_str(), a), a);
+        ident.AddMember("targetProjectId", RJValue(targetProjectId.c_str(), a), a);
+        prov.AddMember("identity", std::move(ident), a);
+
+        RJValue mapArr(rapidjson::kArrayType);
+        for (const auto& m : result.appliedIdentityMap) {
+            RJValue item(rapidjson::kObjectType);
+            item.AddMember("sourceId", RJValue(m.sourceId.c_str(), a), a);
+            item.AddMember("targetId", RJValue(m.targetId.c_str(), a), a);
+            item.AddMember("targetKind", RJValue(m.targetKind.c_str(), a), a);
+            mapArr.PushBack(std::move(item), a);
+        }
+        prov.AddMember("identityMap", std::move(mapArr), a);
+
+        doc.content.provenance = toText(prov);
+    }
+
+    // ── 9. canonical 校验 + writer/reader 往返（无 legacy writer）────────
+    if (!::huayan::domain::engineering::isValidProjectDocument(doc)) {
+        reject("$", kRCanonical, "converted document failed canonical ProjectDocument validation");
+        return result;
+    }
+
+    std::string canonicalText;
+    ::huayan::domain::engineering::ProjectDocument reopened;
+    try {
+        canonicalText = ProjectRepository::serializeProject(doc);
+        reopened = ProjectRepository::deserializeProject(canonicalText);
+    } catch (const std::exception& exc) {
+        reject("$", kRCanonicalWrite,
+               std::string("canonical writer/reader rejected the converted document: ")
+                   + exc.what());
+        return result;
+    }
+
+    if (reopened.metadata.id.value != doc.metadata.id.value
+        || reopened.metadata.name != doc.metadata.name
+        || reopened.content.presentation != doc.content.presentation
+        || reopened.content.data != doc.content.data
+        || reopened.content.monitoring != doc.content.monitoring
+        || reopened.content.provenance != doc.content.provenance) {
+        reject("$", kRRoundTrip, "canonical save/reopen round-trip is not lossless");
+        return result;
+    }
+
+    result.status = LegacyConversionStatus::Converted;
+    result.document = std::move(doc);
+    return result;
+}
+
+}  // namespace huayan::infrastructure::engineering
