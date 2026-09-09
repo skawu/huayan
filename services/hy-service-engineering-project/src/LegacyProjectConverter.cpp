@@ -48,16 +48,20 @@ constexpr const char* kRRemapTarget = "invalid-identity-remap-target";
 constexpr const char* kRUnmappedRef = "unmapped-owned-reference";
 constexpr const char* kRPageId = "page-missing-id";
 constexpr const char* kRSchemaVersion = "unsupported-legacy-schema-version";
+constexpr const char* kRDeploymentFact = "non-default-deployment-fact";
+constexpr const char* kRWrapperFact = "non-empty-wrapper-fact";
+constexpr const char* kRAmbiguousDeployment = "ambiguous-deployment-alias";
+constexpr const char* kRAmbiguousTrend = "ambiguous-trend-config-alias";
 constexpr const char* kRCommitFacts = "missing-migration-commit-facts";
 constexpr const char* kRCanonical = "canonical-validation-failed";
 constexpr const char* kRCanonicalWrite = "canonical-serialization-failed";
 constexpr const char* kRRoundTrip = "canonical-roundtrip-mismatch";
 
-// ── 受支持的 legacy schemaVersion（只读兼容契约范围内的既有版本）────────
-constexpr std::array<const char*, 3> kSupportedLegacySchemaVersions{"1.0", "1.1", "1.2"};
+// ── 受支持的 legacy producer schemaVersion（冻结集合，见 5594749325 §1）──
+constexpr std::array<const char*, 3> kSupportedLegacySchemaVersions{"1.0.0", "1.1", "1.2"};
 
 // ── 兼容矩阵（exhaustive：source path → 分类 → 落点 → 重写规则）────────
-constexpr std::array<LegacyFieldRule, 19> kMatrix{{
+constexpr std::array<LegacyFieldRule, 26> kMatrix{{
     // bare LegacyProjectV0 根字段（映射冻结于 5584296063 §1）
     {"schemaVersion", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Provenance,
      "content.provenance", "none", true},
@@ -80,7 +84,20 @@ constexpr std::array<LegacyFieldRule, 19> kMatrix{{
     {"alarmRules", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Monitoring,
      "content.monitoring", "none", false},
     {"trendConfig", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Monitoring,
-     "content.monitoring", "none", false},
+     "content.monitoring", "normalized as trendConfigs; trendConfig+trendConfigs -> ambiguity", false},
+    // 真实 producer 兼容字段（冻结于 5594749325 §2）
+    {"description", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::MetadataDescription,
+     "metadata.description", "none", false},
+    {"author", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Provenance,
+     "content.provenance (non-authoritative)", "never metadata.createdBy", false},
+    {"createdAt", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Provenance,
+     "content.provenance (non-authoritative)", "never metadata.createdAt", false},
+    {"modifiedAt", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Provenance,
+     "content.provenance (non-authoritative)", "never metadata.updatedAt", false},
+    {"version", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Provenance,
+     "content.provenance (non-authoritative)", "never metadata.version", false},
+    {"trendConfigs", LegacySourceShape::BareLegacyProjectV0, LegacyFieldClass::Monitoring,
+     "content.monitoring", "historical Designer alias of trendConfig; dual -> ambiguity", false},
 
     // 历史 Qt wrapper 字段（嵌套 project 递归按 bare 规则处理）
     {"project", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::NestedProject,
@@ -93,14 +110,17 @@ constexpr std::array<LegacyFieldRule, 19> kMatrix{{
      "content.provenance", "none", false},
 
     // wrapper 其余已知事实：无已授权无损落点 → 确定性失败（绝不静默丢弃）
-    {"deploymentProfile", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Unsupported,
-     "", "none (no authorized canonical owner)", false},
-    {"metadata", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Unsupported,
-     "", "none (must not be inferred as canonical metadata)", false},
-    {"fbTypes", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Unsupported,
-     "", "none (no authorized canonical owner)", false},
-    {"deviceModel", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Unsupported,
-     "", "none (no authorized canonical owner)", false},
+    {"deploymentProfile", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
+     "content.provenance (normalized)", "default-only; non-default -> non-default-deployment-fact",
+     false},
+    {"deployment", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
+     "content.provenance (normalized)", "historical alias; dual alias -> ambiguity failure", false},
+    {"metadata", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
+     "content.provenance (normalized)", "empty-object only; non-empty -> fail-closed", false},
+    {"fbTypes", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
+     "content.provenance (normalized)", "absent/empty only; non-empty -> fail-closed", false},
+    {"deviceModel", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
+     "content.provenance (normalized)", "absent/empty only; non-empty -> fail-closed", false},
 }};
 
 std::string toText(const RJValue& v)
@@ -141,11 +161,35 @@ std::string asString(const RJValue& v)
     return std::string(v.GetString(), v.GetStringLength());
 }
 
+/// 结构性默认 deployment：mode=single 且所有环境/部署字段为空（C++ writer 默认写出形态）。
+bool isStructuralDefaultDeployment(const RJValue& v)
+{
+    const char* kFields[] = {"mqtt_broker", "backend_image", "data_dir", "log_dir"};
+    const char* mode = nullptr;
+    if (v.HasMember("mode")) {
+        if (!v["mode"].IsString()) return false;
+        mode = v["mode"].GetString();
+    }
+    if (mode != nullptr && std::string_view(mode) != "single") return false;
+    for (const char* field : kFields) {
+        if (!v.HasMember(field)) continue;
+        if (!v[field].IsString()) return false;
+        if (v[field].GetStringLength() != 0) return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 std::span<const LegacyFieldRule> legacyCompatibilityMatrix() noexcept
 {
     return std::span<const LegacyFieldRule>(kMatrix.data(), kMatrix.size());
+}
+
+std::span<const char* const> LegacyProjectConverter::supportedSchemaVersions() noexcept
+{
+    return std::span<const char* const>(kSupportedLegacySchemaVersions.data(),
+                                        kSupportedLegacySchemaVersions.size());
 }
 
 std::string_view LegacyProjectConverter::shapeName(LegacySourceShape shape) noexcept
@@ -205,9 +249,20 @@ LegacyConversionResult LegacyProjectConverter::convert(
         root = &d["project"];
     }
 
-    // ── 3. wrapper 额外事实逐项分类（无授权落点 → 失败，不静默丢弃）──────
+    // ── 3. wrapper 事实分类：结构性默认可归一化，非默认事实 fail-closed ───
+    //    真实 C++ writer 恒定写出 deploymentProfile + metadata，故“仅存在”
+    //    不能使历史 wrapper 不可转换；但任何非结构性默认值仍无授权落点。
     std::vector<std::pair<std::string, std::string>> wrapperProvenance;
+    std::vector<std::pair<std::string, std::string>> normalizedFacts;  // {source path, rule}
     if (request.shape == LegacySourceShape::HistoricalQtWrapper) {
+        // 3a. deployment 别名互斥检查（先于归一化）
+        if (d.HasMember("deployment") && d.HasMember("deploymentProfile")) {
+            reject("deployment", kRAmbiguousDeployment,
+                   "historical alias 'deployment' and 'deploymentProfile' both present; "
+                   "ambiguous deployment fact");
+            return result;
+        }
+
         for (auto it = d.MemberBegin(); it != d.MemberEnd(); ++it) {
             const std::string key = asString(it->name);
             if (key == "project") continue;
@@ -218,17 +273,57 @@ LegacyConversionResult LegacyProjectConverter::convert(
                        "historical wrapper field has no authorized lossless canonical target");
                 return result;
             }
-            if (rule->klass == LegacyFieldClass::Unsupported) {
+
+            if (rule->klass == LegacyFieldClass::Provenance) {
+                if (!it->value.IsString()) {
+                    reject(key.c_str(), kRFieldType,
+                           std::string("historical wrapper field must be a string: ") + key);
+                    return result;
+                }
+                wrapperProvenance.emplace_back(key, asString(it->value));
+                continue;
+            }
+
+            if (rule->klass != LegacyFieldClass::Normalized) {
                 reject(key.c_str(), kRWrapperField,
                        std::string("historical wrapper field classified unsupported: ") + key);
                 return result;
             }
-            if (!it->value.IsString()) {
+
+            // 结构性默认归一化（provenance 留痕，非静默丢失）
+            if (key == "deploymentProfile" || key == "deployment") {
+                if (!it->value.IsObject()) {
+                    reject(key.c_str(), kRFieldType,
+                           std::string("deployment fact must be an object: ") + key);
+                    return result;
+                }
+                if (!isStructuralDefaultDeployment(it->value)) {
+                    reject(key.c_str(), kRDeploymentFact,
+                           "non-default deployment fact is environment/deployment-domain owned; "
+                           "a separate deployment migration is required and it must not be "
+                           "placed into ProjectDocument releaseConfig/provenance as "
+                           "authoritative behavior");
+                    return result;
+                }
+                normalizedFacts.emplace_back(key, "structural-default-deployment-profile");
+                continue;
+            }
+
+            // metadata / fbTypes / deviceModel：仅空（或缺失）为中性
+            if (!it->value.IsObject() && !it->value.IsArray()) {
                 reject(key.c_str(), kRFieldType,
-                       std::string("historical wrapper field must be a string: ") + key);
+                       std::string("wrapper fact must be an object or array: ") + key);
                 return result;
             }
-            wrapperProvenance.emplace_back(key, asString(it->value));
+            const bool neutral = (it->value.IsObject() && it->value.ObjectEmpty())
+                || (it->value.IsArray() && it->value.Empty());
+            if (!neutral) {
+                reject(key.c_str(), kRWrapperFact,
+                       std::string("non-empty wrapper fact has no authorized lossless "
+                                   "canonical owner: ") + key);
+                return result;
+            }
+            normalizedFacts.emplace_back(key, "empty-structural-default");
         }
     }
 
@@ -293,9 +388,23 @@ LegacyConversionResult LegacyProjectConverter::convert(
         reject("pages", kRFieldType, "pages must be an array");
         return result;
     }
-    for (const char* key : {"tags", "dataSources", "alarmRules", "trendConfig"}) {
+    for (const char* key : {"tags", "dataSources", "alarmRules", "trendConfig", "trendConfigs"}) {
         if (root->HasMember(key) && !(*root)[key].IsArray()) {
             reject(key, kRFieldType, std::string("legacy field must be an array: ") + key);
+            return result;
+        }
+    }
+    // 历史 Designer 别名 trendConfigs 与 trendConfig 互斥（不得合并/猜测）
+    if (root->HasMember("trendConfig") && root->HasMember("trendConfigs")) {
+        reject("trendConfig", kRAmbiguousTrend,
+               "both 'trendConfig' and historical alias 'trendConfigs' present; "
+               "ambiguous monitoring trend list");
+        return result;
+    }
+    // 真实 producer 可选字段（描述进入 metadata；其余仅作非权威来源事实）
+    for (const char* key : {"description", "author", "createdAt", "modifiedAt", "version"}) {
+        if (root->HasMember(key) && !(*root)[key].IsString()) {
+            reject(key, kRFieldType, std::string("legacy field must be a string: ") + key);
             return result;
         }
     }
@@ -384,6 +493,8 @@ LegacyConversionResult LegacyProjectConverter::convert(
     doc.schemaVersion = "1.0.0";
     doc.metadata.id.value = targetProjectId;
     doc.metadata.name = asString((*root)["name"]);
+    if (root->HasMember("description"))
+        doc.metadata.description = asString((*root)["description"]);
 
     doc.revision.revisionId = generateCanonicalId();
     doc.revision.sequence = 0;
@@ -417,8 +528,11 @@ LegacyConversionResult LegacyProjectConverter::convert(
         RJAlloc& a = mon.GetAllocator();
         if (root->HasMember("alarmRules"))
             mon.AddMember("alarmRules", RJValue().CopyFrom((*root)["alarmRules"], a), a);
+        // canonical 监测趋势列表统一为单一归一化表示（trendConfig 或历史别名 trendConfigs）
         if (root->HasMember("trendConfig"))
-            mon.AddMember("trendConfig", RJValue().CopyFrom((*root)["trendConfig"], a), a);
+            mon.AddMember("trendConfigs", RJValue().CopyFrom((*root)["trendConfig"], a), a);
+        else if (root->HasMember("trendConfigs"))
+            mon.AddMember("trendConfigs", RJValue().CopyFrom((*root)["trendConfigs"], a), a);
         doc.content.monitoring = toText(mon);
     }
     {
@@ -432,6 +546,26 @@ LegacyConversionResult LegacyProjectConverter::convert(
         src.AddMember("legacySchemaVersion", RJValue(legacySchemaVersion.c_str(), a), a);
         for (const auto& [key, value] : wrapperProvenance)
             src.AddMember(RJValue(key.c_str(), a), RJValue(value.c_str(), a), a);
+
+        // 非权威 legacy 来源事实（不得成为 canonical metadata.createdBy/createdAt/
+        // updatedAt/version；迁移 revision.committed* 独立提供）
+        RJValue nonAuth(rapidjson::kObjectType);
+        for (const char* key : {"author", "createdAt", "modifiedAt", "version"}) {
+            if (root->HasMember(key))
+                nonAuth.AddMember(RJValue(key, a), RJValue(asString((*root)[key]).c_str(), a), a);
+        }
+        src.AddMember("nonAuthoritative", std::move(nonAuth), a);
+
+        // 结构性默认归一化留痕（非静默丢失）
+        RJValue normArr(rapidjson::kArrayType);
+        for (const auto& [path, rule] : normalizedFacts) {
+            RJValue item(rapidjson::kObjectType);
+            item.AddMember("path", RJValue(path.c_str(), a), a);
+            item.AddMember("rule", RJValue(rule.c_str(), a), a);
+            normArr.PushBack(std::move(item), a);
+        }
+        src.AddMember("normalized", std::move(normArr), a);
+
         prov.AddMember("source", std::move(src), a);
 
         RJValue ident(rapidjson::kObjectType);

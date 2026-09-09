@@ -81,11 +81,13 @@ struct LegacyConversionResult {
 enum class LegacyFieldClass {
     Identity,       ///< → metadata.id（须经 identity policy）
     MetadataName,   ///< → metadata.name
+    MetadataDescription,  ///< → metadata.description
     Presentation,   ///< → content.presentation
     Data,           ///< → content.data
     Monitoring,     ///< → content.monitoring
-    Provenance,     ///< → content.provenance（来源/迁移追踪唯一落点）
+    Provenance,     ///< → content.provenance（来源/迁移追踪唯一落点，非权威事实）
     NestedProject,  ///< wrapper 嵌套 legacy root（递归按 bare 规则处理）
+    Normalized,     ///< 结构性默认值：归一化为“无语义事实”，并在 provenance 留痕
     Unsupported,    ///< 无已授权无损落点 → 确定性失败，绝不静默丢弃
 };
 
@@ -105,6 +107,9 @@ struct LegacyFieldRule {
 class LegacyProjectConverter {
 public:
     LegacyProjectConverter() = delete;
+
+    /// 受支持的 legacy producer schemaVersion（冻结集合：`1.0.0` / `1.1` / `1.2`）。
+    [[nodiscard]] static std::span<const char* const> supportedSchemaVersions() noexcept;
 
     /// 单向转换；不抛异常，所有失败以 diagnostics 表达（确定性、可定位）。
     [[nodiscard]] static LegacyConversionResult convert(

@@ -192,8 +192,8 @@ int main()
         check(r.ok(), "case9 bare root converts");
         check(contains(r.document.content.monitoring, "\"alarmRules\""),
               "case9 alarmRules in monitoring");
-        check(contains(r.document.content.monitoring, "\"trendConfig\""),
-              "case9 trendConfig in monitoring");
+        check(contains(r.document.content.monitoring, "\"trendConfigs\""),
+              "case9 trend list normalized as trendConfigs in monitoring");
     }
 
     // ── case 10: 历史 Qt wrapper 受支持字段 -> PASS ────────────────────────
@@ -210,15 +210,15 @@ int main()
               "case10 wrapper documentVersion kept as provenance");
     }
 
-    // ── case 11: wrapper 无授权落点字段 -> FAIL（不静默丢弃）───────────────
+    // ── case 11: wrapper 未知字段 -> FAIL（不静默丢弃）────────────────────
     {
         const std::string wrapper =
-            R"({"documentVersion":"1.1.0","deploymentProfile":{"mode":"separated"},)"
+            R"({"documentVersion":"1.1.0","someUnknownWrapperFact":{"a":1},)"
             R"("project":)" + bareRoot(kBareUuid) + R"(})";
         LegacyConversionResult r = LegacyProjectConverter::convert(
             wrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
-        check(!r.ok(), "case11 unsupported wrapper field fails");
-        check(hasReason(r, "deploymentProfile", "unsupported-wrapper-field"),
+        check(!r.ok(), "case11 unknown wrapper field fails");
+        check(hasReason(r, "someUnknownWrapperFact", "unsupported-wrapper-field"),
               "case11 fail reason unsupported-wrapper-field with source path");
     }
 
@@ -288,14 +288,169 @@ int main()
 
         const auto matrix = huayan::infrastructure::engineering::legacyCompatibilityMatrix();
         check(matrix.size() >= 15, "case15 compatibility matrix is populated");
-        bool hasUnsupportedEntry = false;
+        int normalizedEntries = 0;
         for (const auto& rule : matrix) {
             if (rule.klass
-                == huayan::infrastructure::engineering::LegacyFieldClass::Unsupported) {
-                hasUnsupportedEntry = true;
+                == huayan::infrastructure::engineering::LegacyFieldClass::Normalized) {
+                ++normalizedEntries;
             }
         }
-        check(hasUnsupportedEntry, "case15 matrix classifies unsupported wrapper facts");
+        check(normalizedEntries >= 5,
+              "case15 matrix classifies structural-default wrapper facts as Normalized");
+    }
+
+    // ── case 16（round-2）：C++ ProjectDocument::toJson() 真实形态 -> PASS ──
+    {
+        const std::string producerWrapper =
+            R"({"documentVersion":"1.0.0","documentType":"huayan-project","storageFormat":"json",)"
+            R"("project":)" + bareRoot(kBareUuid, "overview", "1.0.0") + R"(,)"
+            R"("deploymentProfile":{"mode":"single","mqtt_broker":"","backend_image":"",)"
+            R"("data_dir":"","log_dir":""},"metadata":{}})";
+        LegacyConversionResult r = LegacyProjectConverter::convert(
+            producerWrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(r.ok(), "case16 real C++ producer wrapper converts");
+        check(contains(r.document.content.provenance, "structural-default-deployment-profile"),
+              "case16 default deploymentProfile normalized with provenance");
+        check(contains(r.document.content.provenance, "empty-structural-default"),
+              "case16 empty wrapper metadata normalized with provenance");
+        check(r.document.metadata.id.value == kBareUuid, "case16 identity preserved");
+    }
+
+    // ── case 17（round-2）：DesignerProjectIO 形态 -> PASS 且归属正确 ──────
+    {
+        const std::string project =
+            R"({"schemaVersion":"1.0.0","projectId":")" + std::string(kBareUuid) + R"(",)"
+            R"("name":"Producer Shaped Demo","description":"fictional legacy description",)"
+            R"("author":"fictional-author","createdAt":"2026-01-02T03:04:05Z",)"
+            R"("modifiedAt":"2026-02-03T04:05:06Z","version":"0.9.9",)"
+            R"("entryPageId":"overview","designResolution":{"width":1280,"height":720},)"
+            R"("theme":{"mode":"light"},"pages":[{"id":"overview","title":"Overview","items":[]}],)"
+            R"("trendConfigs":[{"id":"t1","tagName":"fictional.tag"}]})";
+        const std::string producerWrapper =
+            R"({"documentVersion":"1.0.0","documentType":"huayan-project","storageFormat":"json",)"
+            R"("project":)" + project + R"(,"metadata":{}})";
+        LegacyConversionResult r = LegacyProjectConverter::convert(
+            producerWrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(r.ok(), "case17 DesignerProjectIO shaped input converts");
+        check(r.document.metadata.description == "fictional legacy description",
+              "case17 description -> metadata.description");
+        check(contains(r.document.content.monitoring, "\"trendConfigs\""),
+              "case17 trendConfigs alias normalized into monitoring");
+        const std::string& prov = r.document.content.provenance;
+        check(contains(prov, "fictional-author") && contains(prov, "0.9.9"),
+              "case17 author/version kept as non-authoritative provenance");
+        check(r.document.metadata.version == "1.0.0",
+              "case17 legacy version must not become metadata.version");
+        check(r.document.metadata.createdBy.empty() && r.document.metadata.createdAt == 0,
+              "case17 legacy author/createdAt must not become metadata.created*");
+        check(r.document.revision.committedBy == "hr-dev-01",
+              "case17 migration revision remains independently supplied");
+    }
+
+    // ── case 18（round-2）：非默认 deployment -> FAIL ─────────────────────
+    {
+        const std::string wrapper =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            + R"(,"deploymentProfile":{"mode":"separated","mqtt_broker":"","backend_image":"",)"
+              R"("data_dir":"","log_dir":""},"metadata":{}})";
+        LegacyConversionResult r = LegacyProjectConverter::convert(
+            wrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r.ok(), "case18 non-default deployment fails closed");
+        check(hasReason(r, "deploymentProfile", "non-default-deployment-fact"),
+              "case18 fail reason non-default-deployment-fact with source path");
+
+        const std::string wrapper2 =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            + R"(,"deploymentProfile":{"mode":"single","mqtt_broker":"tcp://fictional:1883",)"
+              R"("backend_image":"","data_dir":"","log_dir":""},"metadata":{}})";
+        LegacyConversionResult r2 = LegacyProjectConverter::convert(
+            wrapper2, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r2.ok() && hasReason(r2, "deploymentProfile", "non-default-deployment-fact"),
+              "case18 non-empty broker also fails closed");
+    }
+
+    // ── case 19（round-2）：非空 wrapper metadata -> FAIL ─────────────────
+    {
+        const std::string wrapper =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            + R"(,"metadata":{"owner":"fictional-owner"}})";
+        LegacyConversionResult r = LegacyProjectConverter::convert(
+            wrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r.ok(), "case19 non-empty wrapper metadata fails closed");
+        check(hasReason(r, "metadata", "non-empty-wrapper-fact"),
+              "case19 fail reason non-empty-wrapper-fact with source path");
+    }
+
+    // ── case 20（round-2）：非空 fbTypes / deviceModel -> FAIL ────────────
+    {
+        const std::string wrapper =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            + R"(,"metadata":{},"fbTypes":{"FB_TOF":true}})";
+        LegacyConversionResult r = LegacyProjectConverter::convert(
+            wrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r.ok() && hasReason(r, "fbTypes", "non-empty-wrapper-fact"),
+              "case20 non-empty fbTypes fails closed");
+
+        const std::string wrapper2 =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            + R"(,"metadata":{},"deviceModel":{"PLC1":{}}})";
+        LegacyConversionResult r2 = LegacyProjectConverter::convert(
+            wrapper2, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r2.ok() && hasReason(r2, "deviceModel", "non-empty-wrapper-fact"),
+              "case20 non-empty deviceModel fails closed");
+    }
+
+    // ── case 21（round-2）：trendConfig + trendConfigs 同时出现 -> FAIL ────
+    {
+        const std::string project =
+            R"({"schemaVersion":"1.0.0","projectId":")" + std::string(kBareUuid) + R"(",)"
+            R"("name":"Ambiguous Trend Demo","entryPageId":"overview",)"
+            R"("designResolution":{"width":800,"height":600},"theme":{},)"
+            R"("pages":[{"id":"overview"}],"trendConfig":[{"id":"t1"}],)"
+            R"("trendConfigs":[{"id":"t2"}]})";
+        LegacyConversionResult r = LegacyProjectConverter::convert(project, baseRequest());
+        check(!r.ok(), "case21 dual trend alias fails closed");
+        check(hasReason(r, "trendConfig", "ambiguous-trend-config-alias"),
+              "case21 fail reason ambiguous-trend-config-alias with source path");
+    }
+
+    // ── case 22（round-2）：producer 版本集合 ─────────────────────────────
+    {
+        for (const char* v : {"1.0.0", "1.1", "1.2"}) {
+            LegacyConversionResult r =
+                LegacyProjectConverter::convert(bareRoot(kBareUuid, "overview", v), baseRequest());
+            check(r.ok(), (std::string("case22 supported producer version ") + v + " converts").c_str());
+        }
+        LegacyConversionResult rFuture =
+            LegacyProjectConverter::convert(bareRoot(kBareUuid, "overview", "2.0"), baseRequest());
+        check(!rFuture.ok()
+                  && hasReason(rFuture, "schemaVersion", "unsupported-legacy-schema-version"),
+              "case22 future producer version fails closed");
+        LegacyConversionResult rLegacy10 =
+            LegacyProjectConverter::convert(bareRoot(kBareUuid, "overview", "1.0"), baseRequest());
+        check(!rLegacy10.ok()
+                  && hasReason(rLegacy10, "schemaVersion", "unsupported-legacy-schema-version"),
+              "case22 '1.0' outside frozen producer set fails closed");
+    }
+
+    // ── case 23（round-2）：deployment 历史别名 ───────────────────────────
+    {
+        const std::string aliasOnly =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            + R"(,"deployment":{"mode":"single","mqtt_broker":"","backend_image":"",)"
+              R"("data_dir":"","log_dir":""},"metadata":{}})";
+        LegacyConversionResult r = LegacyProjectConverter::convert(
+            aliasOnly, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(r.ok(), "case23 default historical 'deployment' alias converts");
+
+        const std::string both =
+            R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, "overview", "1.0.0")
+            + R"(,"deployment":{"mode":"single"},"deploymentProfile":{"mode":"single"},)"
+              R"("metadata":{}})";
+        LegacyConversionResult r2 = LegacyProjectConverter::convert(
+            both, baseRequest(LegacySourceShape::HistoricalQtWrapper));
+        check(!r2.ok() && hasReason(r2, "deployment", "ambiguous-deployment-alias"),
+              "case23 dual deployment alias fails closed");
     }
 
     std::cout << "\n=== " << g_pass << "/" << g_tests << " passed ===\n";
