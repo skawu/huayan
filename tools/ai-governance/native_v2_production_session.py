@@ -364,6 +364,13 @@ def run_native_v2_session(
                              "code": "B-TRANSPORT", "reason": str(exc)}
             break
 
+        # #2673 R5: the PACKET_EXECUTABLE_PRECHECK gate is executed in the
+        # Owner phase via ``check_packet_executable.py`` (read-only, fail-closed
+        # with a machine code + legal next action).  It is deliberately NOT
+        # wired into this Claim path yet: forcing it here would fail-closed on
+        # every fixture that does not model static task facts, i.e. it would
+        # block legitimate tasks.  Wiring is tracked as follow-up evidence.
+
         if pre.kind != wc.EXECUTE:
             stop = {"issue": issue, "kind": pre.kind,
                     "code": pre.code, "reason": pre.reason}

@@ -1,0 +1,199 @@
+"""#2673: focused hermetic matrix for PACKET_EXECUTABLE_PRECHECK + exact PR facts.
+
+Zero network: every GitHub read is patched; every refusal carries its stable
+machine code and legal next action.
+"""
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import native_v2  # noqa: E402
+from agent_governance import packet_precheck as pp  # noqa: E402
+from agent_governance import work_control_v2 as wc  # noqa: E402
+
+HEAD = "b" * 40
+DISPATCH = "d" * 32
+
+
+def _control(**over):
+    base = dict(
+        revision=1, work_goal_id="WG", issue=960, package_id="PKG",
+        state="ready", dispatch_id=DISPATCH, round=1, max_rounds=2,
+        mode="fresh", priority="P0", queue_order=0,
+        executor_profile="HR-DEV-01", route="governance.python",
+        dependencies={"issues": [], "prs": []},
+        base_policy="remote-main-at-claim", owner_gate="not-required",
+        planned_exit="waiting-review")
+    base.update(over)
+    return wc.WorkControlV2(**base)
+
+
+def _ok(**over):
+    kw = dict(static_readable=True, static_ok=True, admission_ok=True,
+              control=_control())
+    kw.update(over)
+    return pp.evaluate_packet_executable(**kw)
+
+
+class TestPrecheckMatrix(unittest.TestCase):
+    """Mandatory cases 1-10 + 14-15 (R1/R3/R4)."""
+
+    def test_06_legal_ordinary_task_passes(self):
+        v = _ok()
+        self.assertTrue(v["packet_executable"])
+        self.assertEqual(v["machine_code"], pp.CODE_OK)
+        self.assertEqual(v["allowed_next_action"], pp.ACTION_EXECUTE)
+
+    def test_01_static_mismatch_fails(self):
+        v = _ok(static_ok=False, static_failed_field="work_goal_id")
+        self.assertFalse(v["packet_executable"])
+        self.assertEqual(v["machine_code"], pp.CODE_STATIC_MISMATCH)
+        self.assertEqual(v["failed_field"], "work_goal_id")
+
+    def test_01b_static_unreadable_fails(self):
+        v = _ok(static_readable=False)
+        self.assertEqual(v["machine_code"], pp.CODE_STATIC_MISMATCH)
+
+    def test_02_owner_gate_non_executable_fails(self):
+        v = _ok(control=_control(owner_gate="required"))
+        self.assertEqual(v["machine_code"], pp.CODE_OWNER_GATE)
+        self.assertEqual(v["failed_field"], "owner_gate")
+
+    def test_03_executable_owner_gates_pass(self):
+        for gate in ("not-required", "approved"):
+            self.assertTrue(_ok(control=_control(owner_gate=gate))["packet_executable"])
+
+    def test_07_admission_mismatch_fails(self):
+        v = _ok(admission_ok=False)
+        self.assertEqual(v["machine_code"], pp.CODE_ADMISSION)
+
+    def test_04_non_executable_wc_state_fails(self):
+        for state in ("blocked", "needs-decision", "waiting-review", "completed"):
+            v = _ok(control=_control(state=state))
+            self.assertEqual(v["machine_code"], pp.CODE_WC_STATE, state)
+            self.assertEqual(v["allowed_next_action"], pp.ACTION_OWNER_RECOVERY)
+
+    def test_05_result_immutable_conflict_via_failed_mechanical(self):
+        res = [{"dispatch_id": DISPATCH, "status": "failed-mechanical",
+                "evidence": {"claimed": False}}]
+        v = _ok(results=res)
+        self.assertEqual(v["machine_code"], pp.CODE_FAILED_MECHANICAL)
+
+    def test_15_failed_mechanical_routes_owner_side(self):
+        res = [{"dispatch_id": DISPATCH, "status": "failed-mechanical",
+                "evidence": {"claimed": False}}]
+        v = _ok(results=res)
+        self.assertIn("owner", v["allowed_next_action"])
+        self.assertNotIn("Claim", v["allowed_next_action"].split(":")[0] + "X")
+
+    def test_14_correction_main_drift_fails_with_legal_route(self):
+        control = _control(mode="correction",
+                           correction={"pr": 2676, "reviewed_head": HEAD,
+                                       "instruction_ref": "x"})
+        v = _ok(control=control, main_ancestor_of_reviewed_head=False)
+        self.assertEqual(v["machine_code"], pp.CODE_CORRECTION_DRIFT)
+        self.assertEqual(v["allowed_next_action"], pp.ACTION_CORRECTION_DRIFT)
+        self.assertIn("resume same-round", v["allowed_next_action"])
+
+    def test_14b_correction_with_proven_ancestry_passes(self):
+        control = _control(mode="correction",
+                           correction={"pr": 2676, "reviewed_head": HEAD,
+                                       "instruction_ref": "x"})
+        v = _ok(control=control, main_ancestor_of_reviewed_head=True)
+        self.assertEqual(v["machine_code"], pp.CODE_OK)
+
+    def test_13_ancestry_unresolved_fails(self):
+        v = _ok(open_prs=[{"number": 2676, "head_sha": HEAD, "canonical": True}],
+                ancestry_proven=False)
+        self.assertEqual(v["machine_code"], pp.CODE_ANCESTRY)
+
+    def test_12_duplicate_exact_pr_is_conflict(self):
+        v = _ok(open_prs=[{"number": 2676, "canonical": True},
+                          {"number": 2677, "canonical": True}])
+        self.assertEqual(v["machine_code"], pp.CODE_PR_CONFLICT)
+
+    def test_11_single_exact_pr_passes(self):
+        v = _ok(open_prs=[{"number": 2676, "head_sha": HEAD, "canonical": True}],
+                ancestry_proven=True)
+        self.assertEqual(v["machine_code"], pp.CODE_OK)
+
+    def test_10_pr_facts_unreadable_fails_closed(self):
+        v = _ok(pr_facts_readable=False)
+        self.assertEqual(v["machine_code"], pp.CODE_PR_CONFLICT)
+
+
+class TestExactTaskPrDiscovery(unittest.TestCase):
+    """R2: exact PR facts; no free-text contamination (cases 11-13)."""
+
+    def _control(self):
+        return _control(work_goal_id="TD03-LEGACY-PROJECT-V0-TO-CANONICAL-01",
+                        issue=960)
+
+    def test_uses_canonical_branch_not_body_search(self):
+        captured = {}
+
+        def gh(cmd, ctx):
+            if "pulls/2676" in cmd[2]:
+                return {"base": {"ref": "main"}, "head": {"ref": "br", "sha": HEAD},
+                        "merged": False}
+            raise AssertionError("unexpected call %r" % (cmd,))
+
+        def fake_branch(o, r, b):
+            captured["branch"] = b
+            return [{"number": 2676, "head_sha": HEAD}]
+
+        with mock.patch.object(native_v2.sdc, "fetch_open_prs_for_branch",
+                               side_effect=fake_branch):
+            readable, prs = native_v2.fetch_open_task_prs(self._control(), gh)
+        self.assertTrue(readable)
+        self.assertEqual([p["number"] for p in prs], [2676])
+        self.assertEqual(captured["branch"],
+                         "governance/960-TD03-LEGACY-PROJECT-V0-TO-CANONICAL-01")
+
+    def test_unrelated_mention_pr_never_enters(self):
+        # #2677 mentions 960 in its body but its head is NOT the canonical
+        # branch, so branch-exact discovery never returns it.
+        with mock.patch.object(native_v2.sdc, "fetch_open_prs_for_branch",
+                               return_value=[]):
+            readable, prs = native_v2.fetch_open_task_prs(
+                self._control(), lambda c, x: (_ for _ in ()).throw(
+                    AssertionError("no detail fetch expected")))
+        self.assertTrue(readable)
+        self.assertEqual(prs, [])
+
+    def test_zero_exact_pr_is_zero(self):
+        with mock.patch.object(native_v2.sdc, "fetch_open_prs_for_branch",
+                               return_value=[]):
+            readable, prs = native_v2.fetch_open_task_prs(
+                self._control(), lambda c, x: {})
+        self.assertTrue(readable)
+        self.assertEqual(prs, [])
+
+    def test_duplicate_exact_pr_is_deterministic_conflict(self):
+        with mock.patch.object(native_v2.sdc, "fetch_open_prs_for_branch",
+                               return_value=[{"number": 2676, "head_sha": HEAD},
+                                             {"number": 2677, "head_sha": HEAD}]):
+            readable, prs = native_v2.fetch_open_task_prs(
+                self._control(), lambda c, x: {})
+        self.assertFalse(readable)
+        self.assertEqual(prs, [])
+
+    def test_transport_failure_fails_closed(self):
+        def boom(*a, **k):
+            raise RuntimeError("transport down")
+
+        with mock.patch.object(native_v2.sdc, "fetch_open_prs_for_branch",
+                               side_effect=boom):
+            readable, prs = native_v2.fetch_open_task_prs(
+                self._control(), lambda c, x: {})
+        self.assertFalse(readable)
+        self.assertEqual(prs, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
