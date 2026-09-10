@@ -566,6 +566,54 @@ int main()
               "case26 non-empty fbTypes still fail-closed");
     }
 
+    // ── case 27（Round-4）：IdentityMap 完整性三项 fail-closed ───────────
+    {
+        // (a) 同一 (sourceId, targetKind) 重复 → duplicate-identity-map-source
+        LegacyConversionRequest dup = baseRequest();
+        dup.identityMap.push_back(LegacyIdentityMapping{"legacy-project", kRemapUuid, "project"});
+        dup.identityMap.push_back(LegacyIdentityMapping{"legacy-project", kBareUuid, "project"});
+        LegacyConversionResult r1 =
+            LegacyProjectConverter::convert(bareRoot("legacy-project"), dup);
+        check(!r1.ok(), "case27a duplicate (sourceId,targetKind) fails");
+        check(hasReason(r1, "identityMap", "duplicate-identity-map-source"),
+              "case27a reason duplicate-identity-map-source");
+
+        // 即使重复条目的 target 完全相同也必须失败（不得静默取首个匹配）
+        LegacyConversionRequest dupSame = baseRequest();
+        dupSame.identityMap.push_back(
+            LegacyIdentityMapping{"legacy-project", kRemapUuid, "project"});
+        dupSame.identityMap.push_back(
+            LegacyIdentityMapping{"legacy-project", kRemapUuid, "project"});
+        LegacyConversionResult r1b =
+            LegacyProjectConverter::convert(bareRoot("legacy-project"), dupSame);
+        check(!r1b.ok() && hasReason(r1b, "identityMap", "duplicate-identity-map-source"),
+              "case27a identical duplicate also fails");
+
+        // (b) 最终页面身份碰撞 → page-identity-collision
+        std::string twoPagesSameId =
+            R"({"schemaVersion":"1.1","projectId":")" + std::string(kBareUuid) + R"(",)"
+            R"("name":"Duplicate Page Demo","entryPageId":"overview",)"
+            R"("designResolution":{"width":1024,"height":768},"theme":{"mode":"dark"},)"
+            R"("pages":[{"id":"overview","title":"A","items":[]},)"
+            R"({"id":"overview","title":"B","items":[]}]})";
+        LegacyConversionRequest pageReq = baseRequest();
+        pageReq.identityMap.push_back(LegacyIdentityMapping{"overview", kPageUuid, "page"});
+        LegacyConversionResult r2 =
+            LegacyProjectConverter::convert(twoPagesSameId, pageReq);
+        check(!r2.ok(), "case27b final page identity collision fails");
+        check(hasReason(r2, "pages[].id", "page-identity-collision"),
+              "case27b reason page-identity-collision");
+
+        // (c) project 映射单源/单目标完整性 → identity-map-target-collision
+        LegacyConversionRequest projReq = baseRequest();
+        projReq.identityMap.push_back(LegacyIdentityMapping{"p1", kRemapUuid, "project"});
+        projReq.identityMap.push_back(LegacyIdentityMapping{"p2", kRemapUuid, "project"});
+        LegacyConversionResult r3 = LegacyProjectConverter::convert(bareRoot("p1"), projReq);
+        check(!r3.ok(), "case27c project target collision fails");
+        check(hasReason(r3, "identityMap", "identity-map-target-collision"),
+              "case27c reason identity-map-target-collision");
+    }
+
     std::cout << "\n=== " << g_pass << "/" << g_tests << " passed ===\n";
     return g_pass == g_tests ? 0 : 1;
 }

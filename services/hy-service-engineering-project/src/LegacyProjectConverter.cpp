@@ -45,6 +45,11 @@ constexpr const char* kRFieldType = "invalid-field-type";
 constexpr const char* kRIdentity = "invalid-identity";
 constexpr const char* kRRemapRequired = "identity-remap-required";
 constexpr const char* kRRemapTarget = "invalid-identity-remap-target";
+// #960 Round-4（5597901515）：IdentityMap 完整性 —— 单值 source、单源 target、
+// 页面身份闭包内不得出现最终身份碰撞。三者均确定性失败，绝不静默取首个匹配。
+constexpr const char* kRIdentityMapDuplicate = "duplicate-identity-map-source";
+constexpr const char* kRIdentityMapTargetCollision = "identity-map-target-collision";
+constexpr const char* kRPageIdentityCollision = "page-identity-collision";
 constexpr const char* kRUnmappedRef = "unmapped-owned-reference";
 constexpr const char* kRPageId = "page-missing-id";
 constexpr const char* kRSchemaVersion = "unsupported-legacy-schema-version";
@@ -140,6 +145,40 @@ const LegacyFieldRule* findRule(LegacySourceShape shape, const std::string& path
     return nullptr;
 }
 
+/// #960 Round-4（5597901515）：IdentityMap 完整性校验（fail-closed）。
+///
+/// * 同一 `(sourceId, targetKind)` 出现多条 → `duplicate-identity-map-source`
+///   （映射必须单值，绝不"取首个匹配"）；
+/// * 同一 `targetId` 被多个源条目声明 → `identity-map-target-collision`
+///   （canonical 目标必须单源，含 project 映射的单源/单目标完整性）。
+[[nodiscard]] bool validateIdentityMap(const std::vector<LegacyIdentityMapping>& map,
+                                      LegacyConversionDiagnostic& out)
+{
+    for (std::size_t i = 0; i < map.size(); ++i) {
+        for (std::size_t j = i + 1; j < map.size(); ++j) {
+            const LegacyIdentityMapping& a = map[i];
+            const LegacyIdentityMapping& b = map[j];
+            if (a.sourceId == b.sourceId && a.targetKind == b.targetKind) {
+                out = LegacyConversionDiagnostic{
+                    "identityMap", kRIdentityMapDuplicate,
+                    "duplicate IdentityMap entry for the same (sourceId, targetKind); "
+                    "mapping must be single-valued and must not be resolved by first match",
+                    a.sourceId};
+                return false;
+            }
+            if (a.targetId == b.targetId) {
+                out = LegacyConversionDiagnostic{
+                    "identityMap", kRIdentityMapTargetCollision,
+                    "the same canonical target is claimed by more than one source entry; "
+                    "targets must be single-source (project mapping integrity)",
+                    a.targetId};
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 const LegacyIdentityMapping* findMapping(
     const std::vector<LegacyIdentityMapping>& map,
     const std::string& sourceId,
@@ -216,6 +255,16 @@ LegacyConversionResult LegacyProjectConverter::convert(
         reject("revision", kRCommitFacts,
                "migration revision requires explicit committedAt and committedBy");
         return result;
+    }
+
+    // ── 0b. IdentityMap 完整性（#960 Round-4，fail-closed）──────────────
+    {
+        LegacyConversionDiagnostic integrityDiag;
+        if (!validateIdentityMap(request.identityMap, integrityDiag)) {
+            reject(integrityDiag.path.c_str(), integrityDiag.reason.c_str(),
+                   integrityDiag.detail, integrityDiag.sourceIdentity);
+            return result;
+        }
     }
 
     // ── 1. 有界解析（RapidJSON；malformed → 稳定失败）──────────────────
@@ -505,6 +554,15 @@ LegacyConversionResult LegacyProjectConverter::convert(
             }
             finalPageId = m->targetId;
             result.appliedIdentityMap.push_back(*m);
+        }
+        // Round-4：最终页面身份闭包内不得碰撞（两个 source 映射到同一 page 身份，
+        // 或 legacy page id 本身重复且已 canonical）。确定性失败，不静默去重。
+        if (std::find(mappedPageIds.begin(), mappedPageIds.end(), finalPageId)
+            != mappedPageIds.end()) {
+            reject("pages[].id", kRPageIdentityCollision,
+                   "two owned pages resolve to the same canonical page identity",
+                   finalPageId);
+            return result;
         }
         RJValue pageCopy(rapidjson::kObjectType);
         pageCopy.CopyFrom(page, d.GetAllocator());
