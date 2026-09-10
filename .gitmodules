@@ -13,3 +13,6 @@
 [submodule "dependence/rapidjson"]
 	path = dependence/rapidjson
 	url = https://github.com/Tencent/rapidjson.git
+[submodule "dependence/paho.mqtt.cpp"]
+	path = dependence/paho.mqtt.cpp
+	url = https://github.com/eclipse/paho.mqtt.cpp.git
