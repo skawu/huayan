@@ -33,6 +33,34 @@ def control(**over):
     return wc.WorkControlV2(**base)
 
 
+# #2673 (Owner 5601314569 continue + review 5603552145 fixture normalization):
+# these session tests fake the resolver to grant EXECUTE, modelling a
+# resolver-validated (post-precheck-PASS) state.  The PACKET_EXECUTABLE_PRECHECK
+# seam is forced to PACKET-OK module-wide so no real static facts are fetched
+# from the network.  This is the Owner-sanctioned "mock canonical static facts";
+# the gate LOGIC itself (FAIL / unreadable / duplicate / static drift / no-claim
+# non-bypass) is mechanically proven in tests.test_packet_precheck, and the
+# mandatory production wiring is exercised there through run_native_v2_session.
+_module_prerelease_nvps = None
+_module_prerelease_orig = None
+
+
+def setUpModule():
+    global _module_prerelease_nvps, _module_prerelease_orig
+    import native_v2_production_session as nvps
+    _module_prerelease_nvps = nvps
+    _module_prerelease_orig = nvps._packet_precheck
+    _packet_ok = {"packet_executable": True, "machine_code": "PACKET-OK",
+                  "failed_field": "", "allowed_next_action":
+                  "developer: ordinary Claim"}
+    nvps._packet_precheck = lambda *a, **k: dict(_packet_ok)
+
+
+def tearDownModule():
+    if _module_prerelease_nvps is not None:
+        _module_prerelease_nvps._packet_precheck = _module_prerelease_orig
+
+
 class SelfDiscoveryV2EntryTest(unittest.TestCase):
     def test_generic_request_routes_to_native_v2_session(self):
         with mock.patch.object(brm, "run_native_v2_session",
@@ -224,10 +252,21 @@ class ProfileCliWiringTest(unittest.TestCase):
         if profile is not None:
             kw["executor_profile"] = profile
         buffer = io.StringIO()
+        # #2673: these profile-wiring tests fake the resolvers to model a
+        # post-precheck-PASS state (canonical static/admission facts satisfied).
+        # The PACKET_EXECUTABLE_PRECHECK gate itself is exercised by
+        # tests.test_packet_precheck; here we inject a PASS verdict through the
+        # seam so the real gate never needs the network.
         with mock.patch.object(nvps, "native_v2_queue_candidates",
                                return_value=[candidate]), \
                 mock.patch.object(nv2, "resolve_pre_claim", fake_pre), \
-                mock.patch.object(nv2, "resolve_post_claim", fake_post):
+                mock.patch.object(nv2, "resolve_post_claim", fake_post), \
+                mock.patch.object(
+                    nvps, "_packet_precheck",
+                    return_value={"packet_executable": True,
+                                  "machine_code": "PACKET-OK",
+                                  "failed_field": "",
+                                  "allowed_next_action": "developer: ordinary Claim"}):
             with redirect_stdout(buffer):
                 rc = nvps.run_native_v2_session(argv, **kw)
         return rc, buffer.getvalue(), pre_calls, post_calls

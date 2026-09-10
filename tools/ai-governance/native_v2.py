@@ -119,7 +119,16 @@ def dependency_status(control: wc.WorkControlV2,
 
 
 def fetch_open_prs(issue: int,
-                   gh_json: Callable[[list[str], str], Any]) -> tuple[bool, list[dict]]:
+                   gh_json: Callable[[list[str], str], Any],
+                   control: wc.WorkControlV2 | None = None) -> tuple[bool, list[dict]]:
+    """Open PR facts for ``issue``.
+
+    #2673 R2: when the current Work Control is supplied, discovery is EXACT
+    (canonical branch) and free-text ``<issue> in:body`` search is never used.
+    The legacy signature is preserved so existing callers/tests keep working.
+    """
+    if control is not None:
+        return fetch_open_task_prs(control, gh_json)
     try:
         data = gh_json(
             ["gh", "api", "--method", "GET", "search/issues",
@@ -256,6 +265,49 @@ def _current_dispatch_claims(claims: list[dict],
             if str((claim or {}).get("dispatch_id") or "") == control.dispatch_id]
 
 
+def fetch_open_task_prs(control: wc.WorkControlV2,
+                        gh_json: Callable[[list[str], str], Any]
+                        ) -> tuple[bool, list[dict]]:
+    """#2673 R2: EXACT open delivery PR facts for one Work Control.
+
+    Discovery is bound to ``canonical_branch_for(control)`` (branch-exact,
+    paginated, fail-closed) instead of the previous free-text
+    ``<issue> in:body`` search: an unrelated open PR that merely mentions the
+    issue number must never enter ``open_prs``, ancestry selection, Claim
+    eligibility or delivery facts.
+
+    Zero matches is represented as zero.  More than one open PR for the same
+    canonical branch is a deterministic conflict, never "take first".
+    """
+    branch = canonical_branch_for(control)
+    owner, _, repo = REPO.partition("/")
+    try:
+        exact = sdc.fetch_open_prs_for_branch(owner, repo, branch)
+    except Exception:
+        return False, []
+    # #2673 blocker 3: >1 readable exact PR is returned in full so the existing
+    # ``work_control_v2.resolve()`` owns ``B-PR-DUPLICATE``.  It is NOT
+    # collapsed into ``pr_facts_readable=false`` (that would hide a semantic
+    # duplicate as B-PR-UNREADABLE).
+    prs: list[dict] = []
+    try:
+        for item in exact:
+            number = int(item.get("number"))
+            detail = gh_json(["gh", "api", f"repos/{REPO}/pulls/{number}"],
+                             f"PR #{number} detail")
+            prs.append({
+                "number": number,
+                "base": str(((detail.get("base") or {}).get("ref")) or ""),
+                "head": str(((detail.get("head") or {}).get("ref")) or ""),
+                "head_sha": str(((detail.get("head") or {}).get("sha")) or "").lower(),
+                "merged": detail.get("merged") is True,
+                "canonical": True,
+            })
+    except (NativeV2Error, ValueError, TypeError):
+        return False, []
+    return True, prs
+
+
 def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
                          stage: str,
                          gh_json: Callable[[list[str], str], Any] | None = None,
@@ -287,13 +339,15 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
                 claims = [winner] if winner is not None else []
 
     deps_readable, deps_met = dependency_status(control, gh_json)
-    pr_readable, prs = fetch_open_prs(issue, gh_json)
+    # #2673 R2/R3: PR facts are exact (canonical branch) and ancestry is
+    # computed from that very same selected PR, not an unordered first match.
+    pr_readable, prs = fetch_open_prs(issue, gh_json, control=control)
     branch_readable, branch_exists = branch_status(control, gh_json)
     default_branch = "main"
     start = fetch_remote_main_sha(gh_json)
     head = ""
     for pr in prs:
-        if pr["base"] == default_branch:
+        if pr.get("canonical") is True or pr["base"] == default_branch:
             head = pr["head_sha"]
             break
     ancestry_readable, ancestry_proven = (True, False)
