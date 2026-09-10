@@ -1,6 +1,7 @@
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 
 #include <huayan/domain/engineering/CanonicalId.h>
+#include <huayan/infrastructure/storage/PhysicalFileCommit.h>  // #2684 R1
 
 // 复用仓库既有 RapidJSON 依赖（R4：canonical reader/writer 用 RapidJSON，不自研 parser）
 #include <rapidjson/document.h>
@@ -1897,22 +1898,26 @@ std::filesystem::path ProjectRepository::snapshotJsonPath(std::string_view proje
 }
 
 // ═══════════════════════════════════════════════════════════════════
-//  原子写入
+//  原子写入（#2684：唯一物理提交原语，见 PhysicalFileCommit.h）
 // ═══════════════════════════════════════════════════════════════════
 
+/// 唯一物理原子提交（R1/R4）：委托 infrastructure 原语，禁止任何第二套
+/// `.tmp + rename` 或 delete-then-rename 回退。
 static void atomicWrite(const std::filesystem::path& path, const std::string& content)
 {
-    auto tmpPath = path;
-    tmpPath += ".tmp";
-
-    std::ofstream ofs(tmpPath, std::ios::binary | std::ios::trunc);
-    if (!ofs.is_open()) {
-        throw std::runtime_error("cannot write: " + tmpPath.string());
+    const auto outcome =
+        huayan::infrastructure::storage::commitFileAtomically(path, content);
+    if (!outcome.committed()) {
+        throw std::runtime_error(
+            "atomic commit failed (" + outcome.detail + "): " + path.string());
     }
-    ofs.write(content.data(), static_cast<std::streamsize>(content.size()));
-    ofs.close();
+}
 
-    std::filesystem::rename(tmpPath, path);
+/// R1 稳定结果版本（不抛异常；供 saveProjectDocument 返回真实成功/失败）。
+static huayan::infrastructure::storage::PhysicalCommitResult tryAtomicWrite(
+    const std::filesystem::path& path, const std::string& content)
+{
+    return huayan::infrastructure::storage::commitFileAtomically(path, content);
 }
 
 void ProjectRepository::flushProject(const domain::engineering::ProjectDocument& doc)
@@ -1922,11 +1927,34 @@ void ProjectRepository::flushProject(const domain::engineering::ProjectDocument&
     atomicWrite(projectJsonPath(doc.metadata.id.value), serializeProject(doc));
 }
 
+/// R6：物理提交成功**之后**才更新权威内存态（绝不反向）。
 void ProjectRepository::updateAndFlush(const std::string& projectId,
                                         domain::engineering::ProjectDocument doc)
 {
-    m_projects[projectId] = doc;
-    flushProject(doc);
+    auto dir = projectDir(projectId);
+    std::filesystem::create_directories(dir);
+    atomicWrite(projectJsonPath(projectId), serializeProject(doc));
+    m_projects[projectId] = std::move(doc);
+}
+
+/// R6 稳定结果版本：仅当物理提交 committed 时才更新 m_projects。
+/// 已知 pre-commit 失败 → 保留 last-good（文件与内存都不变）并返回 false；
+/// 结果未知 → 不更新内存、返回 false（不盲目当新 revision 重试）。
+bool ProjectRepository::updateAndFlushStable(const std::string& projectId,
+                                             domain::engineering::ProjectDocument doc)
+{
+    auto dir = projectDir(projectId);
+    std::filesystem::create_directories(dir);
+    const auto outcome =
+        tryAtomicWrite(projectJsonPath(projectId), serializeProject(doc));
+    if (outcome.status
+        != huayan::infrastructure::storage::PhysicalCommitStatus::Committed) {
+        // last-good 保留：内存不变；磁盘 target 由原语保证字节不变（pre-commit）
+        // 或因结果未知而保持既有内容，均不得冒充新 revision。
+        return false;
+    }
+    m_projects[projectId] = std::move(doc);
+    return true;
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -2073,8 +2101,8 @@ int64_t ProjectRepository::saveProjectModel(
 bool ProjectRepository::saveProjectDocument(const domain::engineering::ProjectDocument& doc)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    updateAndFlush(doc.metadata.id.value, doc);
-    return true;
+    // R6：返回真实物理提交结果；失败/未知不得伪装成功。
+    return updateAndFlushStable(doc.metadata.id.value, doc);
 }
 
 std::vector<domain::engineering::ProjectRevision> ProjectRepository::getRevisions(

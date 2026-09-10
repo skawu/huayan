@@ -4,6 +4,7 @@ add_executable(hy-service-engineering-project
     src/ProjectRepository.cpp
     src/LegacyProjectConverter.cpp
     src/schema_wiring.cpp
+    ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
 )
 
 target_include_directories(hy-service-engineering-project PRIVATE src)
@@ -33,6 +34,7 @@ if(HUAYAN_BUILD_TESTS)
         tests/unit/test_ProjectService.cpp
         src/ProjectServiceImpl.cpp
         src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(test_engineering_project_service PRIVATE src)
     target_link_libraries(test_engineering_project_service PRIVATE
@@ -66,6 +68,7 @@ if(HUAYAN_BUILD_TESTS)
     add_executable(test_engineering_project_compat
         tests/unit/test_ProjectRepositoryCompat.cpp
         src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(test_engineering_project_compat PRIVATE
         src
@@ -90,6 +93,7 @@ if(HUAYAN_BUILD_TESTS)
         tests/unit/test_LegacyProjectConverter.cpp
         src/LegacyProjectConverter.cpp
         src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(test_engineering_project_legacy_converter PRIVATE
         src
@@ -111,6 +115,27 @@ if(HUAYAN_BUILD_TESTS)
     # 有界执行护栏：转换必须在 deadline 内返回（非前进实现由 ctest 机械捕获）
     set_tests_properties(test_engineering_project_legacy_converter PROPERTIES TIMEOUT 60)
 
+    # ── #2684：物理原子提交聚焦回归矩阵（TD-11 WBS-04）────────────────────
+    add_executable(test_engineering_project_physical_commit
+        tests/unit/test_PhysicalFileCommit.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
+    )
+    target_include_directories(test_engineering_project_physical_commit PRIVATE
+        src
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/include
+        ${CMAKE_SOURCE_DIR}/src/foundation/include
+    )
+    target_link_libraries(test_engineering_project_physical_commit PRIVATE
+        hy_infrastructure
+        hy_foundation
+        Threads::Threads
+    )
+    target_compile_features(test_engineering_project_physical_commit PRIVATE cxx_std_20)
+    add_test(NAME test_engineering_project_physical_commit
+        COMMAND test_engineering_project_physical_commit
+    )
+    set_tests_properties(test_engineering_project_physical_commit PROPERTIES TIMEOUT 60)
+
     # ── schema 接线自检（T6-4）─────────────────────────────
     add_executable(test_engineering_project_schema_wiring
         tests/unit/test_schema_wiring.cpp
@@ -131,6 +156,7 @@ if(HUAYAN_BUILD_TESTS)
     add_executable(test_engineering_project_document_schema
         tests/unit/test_project_document_schema.cpp
         src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(test_engineering_project_document_schema PRIVATE
         src
