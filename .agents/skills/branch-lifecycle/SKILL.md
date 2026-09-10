@@ -12,115 +12,89 @@ handoff_to: coding|git-commit|pr|branch-cleanup|owner-gate
 
 ## Purpose
 
-管理 Huayan / OpenHuayan Git 分支生命周期中的安全边界：按 `git_policy` 创建或识别任务分支，读取并输出 `branch-state`，判断 protected / main / release / active-PR / behind / diverged / conflict / remote-only 状态，并在合并后验证源分支是否已删除。本 Skill 不拥有 Commit、PR、Review、Validation、Owner 决定或合并授权。
-
-任何可能影响远端分支历史、活动 PR、受保护/release/main 分支或他人工作成果的操作，都必须先停止并回写 Issue/PR，等待明确授权。
+管理 Huayan / OpenHuayan task branch 的完整生命周期：按 Registry `git_policy` 创建/识别唯一任务分支，输出 `branch-state`，判断 main/protected/active-PR/behind/diverged/conflict/remote-only 状态，并在 merge、abandon、supersede 后给出唯一 closure disposition。本 Skill 不拥有 Commit、PR、Review、Validation、Owner 决定或 merge 授权。
 
 ## When to use
 
-- 开始新的 Atomic Task，需按 `git_policy` 创建合规任务分支。
-- 需检查任务分支是否落后 main、冲突或非快进风险。
-- 需判断分支状态并输出 `branch-state`。
-- 合并后需验证源分支是否已由 GitHub 自动删除。
+- 新 Atomic Task / Work Goal 需要进入 task branch。
+- correction / resume 需要确认是否继续原 branch。
+- 需要判断 behind、diverged、conflict、非快进风险。
+- PR merge、close-unmerged、abandon、supersede 后需要收口 branch。
 
 ## Inputs
 
-- `gate-record`：Atomic Task Gate 对分支是否需要存在的裁决。
-- `git-policy`：Registry 冻结的分支命名与保护规则。
-- `repository-state`：本地/远端分支、当前分支、base 分支、PR 状态、mergeability、冲突状态。
-- `pr-state`：开放 PR 的 head 分支、base、状态与关联 Issue。
+- `gate-record`：Atomic Task Gate 结果。
+- `git-policy`：Registry 冻结的 branch/PR/merge 规则。
+- `repository-state`：远端 main、当前/local/remote branch、HEAD、dirty/worktree 状态。
+- `pr-state`：OPEN/CLOSED/MERGED PR、head/base、关联 Issue/Work Goal。
 
 ## Outputs
 
-Default output `branch-state`：分支类别（main/release/protected/active-PR/task）、是否落后 main、diverged/conflict/remote-only、阻塞原因与建议、回写摘要。Authorized output：仅在明确授权且无停止条件时执行受限安全分支写操作并回写。
+`branch-state`：task identity、branch 名、是否匹配 policy、是否 grandfathered、active PR、behind/diverged/conflict、唯一性、closure disposition（`safe-delete|needs-recovery|retain|owner-only`）及证据摘要。实际删除动作仍交 restricted `branch-cleanup`。
 
 ## Contract
 
-本 Skill 是 `branch-state-lifecycle` 的唯一 Owner，只产生 `branch-state`。它按 `git_policy` 创建/识别任务分支，判断 protected/main/release/active-PR/behind/diverged/conflict/remote-only 状态，输出 `branch-state`，并在合并后验证源分支是否已删除；需实际删除已合并源分支时只移交 restricted `branch-cleanup`。本 Skill 不负责：实现、形成 Commit、创建/更新 PR、Code Review、Validation、Owner 决定或合并授权。
+本 Skill 是 `branch-state-lifecycle` 的唯一 Owner，只产生 `branch-state`。它按 `git_policy` 创建/识别任务分支，判断 protected/main/release/active-PR/behind/diverged/conflict/remote-only 状态并决定 branch lifecycle disposition；需实际删除远端 source branch 时移交 `branch-cleanup`。本 Skill 不负责实现、形成 Commit、创建/更新 PR、Code Review、Validation、Owner 决定或合并授权。
 
 ## Steps
 
-1. **确认范围**：读取 Issue/PR 与 `git_policy`，确认目标分支、base 分支、范围和授权边界。无 GitHub 事实源则只输出检查清单。
-2. **读取分支状态**：检查本地/远端分支、base 分支、PR 状态和关联 Issue，识别是否为 main、release、受保护或活动 PR 分支。
-3. **判断同步风险**：判断是否落后 main、冲突、rebase/merge、非快进更新。有冲突或非快进风险则停止并回写。
-4. **输出 branch-state**：低风险输出安全 `branch-state` 与建议；高风险说明为何停止及所需授权。
-5. **执行前确认**：仅在明确授权、无停止条件、目标清晰时执行写操作，且不触碰 main/release/受保护或他人活动 PR 分支。
-6. **回写结果**：将检查结果、风险判断、停止条件或执行结果回写 Issue/PR；Chat reply 仅简短摘要。
+1. **读取事实**：从当前 Issue/PR、Registry git_policy、remote actual main、branch/ref/PR 读取真实状态；不可读即 fail-closed。
+2. **确认唯一 carrier**：同一 Issue/Work Goal 同时最多一个 active task branch、一个 OPEN delivery PR。correction / resume 必须继续原 branch/PR。
+3. **确认命名**：新 branch 必须匹配 `git_policy.branch_pattern`。历史不匹配分支仅在 `existing_branches_grandfathered=true` 且 ref 已存在时允许继续收口，绝不作为新分支模板。
+4. **确认同步安全**：检查 main ancestry、behind/diverged/conflict、非快进与共享 branch 风险；冲突、历史重写或 force 需求立即停止。
+5. **输出 active 状态**：活动任务输出可继续/阻断原因；默认分支只允许 plan/read，第一笔 tracked write 前必须切到 canonical task branch。
+6. **输出 closure disposition**：merged、closed-unmerged、abandoned、superseded 均按 Closure Matrix 分类，不允许无限悬挂。
+7. **回写**：把 branch-state、证据、disposition 与 handoff 写回 Issue/PR。
+
+## Closure Matrix
+
+- **merged**：main 已承接且无 OPEN PR 使用 → `safe-delete`；交 `branch-cleanup` 删除 remote+local 并 read-back。
+- **closed-unmerged / abandoned / superseded**：
+  - 无 unique-unmerged value，或完整 delta 已由 main/后继 PR 承接 → `safe-delete`；
+  - 存在 unique-unmerged value → `needs-recovery`，必须绑定 canonical Issue/PR 再评审；
+  - 仍被 OPEN PR / active Work Goal 合法占用 → `retain`；
+  - 用户分支、release/archive、归属不明、证据冲突 → `owner-only`。
+- **禁止 preservation-by-default**：closed-unmerged 不是自动长期保留理由。
+- **禁止 task preservation tag**：不得创建 Tag 只是为了保留 abandoned/superseded branch；release/archive tag 必须有独立明确语义。
 
 ## Validation
 
-- `git_policy` 与分支命名一致，分支合法。
-- 已确认目标分支不是 main、release 或受保护分支。
-- 已确认开放 PR 是否使用该分支。
-- 已确认非快进、冲突、强制更新、覆盖远端分支风险。
-- 已确认 branch-cleanup 与 branch-lifecycle 职责边界。
-- 执行写操作时记录授权来源与操作结果。
+- 新 branch 匹配 Registry `branch_pattern`；历史例外有 grandfathered 证据。
+- one-Issue-one-active-branch、one-Issue-one-open-PR 成立。
+- current branch 不是 main/release/protected，且与当前 task identity 一致。
+- correction/resume 没有创建 replacement carrier。
+- behind/diverged/conflict/非快进/force 风险已分类。
+- terminal task branch 已得到四态 disposition，未留下无归属 orphan ref。
 
 ## GitHub write-back
 
-- 将 `branch-state`、风险判断、停止条件或执行结果回写 Issue/PR。
-- Chat reply 仅简短摘要与 GitHub 记录位置。
+- 回写 `branch-state`、closure disposition、风险与所需 handoff。
+- Chat 仅提供状态摘要和 GitHub 指针。
 
 ## Forbidden
 
-- Push directly to `main`.
-- Merge directly into `main` outside PR workflow.
-- Rewrite protected branches.
-- Force-push unless Owner Gate explicitly authorizes the exact branch and reason.
-- Continue after merge/rebase conflict without human resolution.
-- Delete a branch before confirming all related PRs are closed/merged, or delete/rewrite a branch used by an open PR.
-- Treat branch-lifecycle as permission to perform branch-cleanup deletion.
-- Hide non-fast-forward, conflict, or divergence risk.
+- Push directly to `main`；Merge directly into `main` outside PR workflow。
+- Force-push 或非快进覆盖已发布 history。
+- 因 Draft→Ready、Connector/UI 故障创建 replacement branch/PR。
+- correction/resume 绕开原 branch/PR。
+- 删除仍被 OPEN PR 使用的 branch。
+- 把 closed-unmerged 自动等同于永久 preservation。
+- 用 Tag 代替 task branch cleanup。
 
 ## Stop conditions
 
-Stop and write back to Issue / PR when:
-
-- Target branch is `main`, release, stable, protected, or long-lived.
-- Target branch ownership is ambiguous.
-- The branch is used by an open PR and the operation could affect that PR.
-- Rebase or merge has conflicts, or the operation requires force-push.
-- Push would be non-fast-forward, or remote branch has commits not present locally.
-- Local branch has uncommitted changes that could be overwritten.
-- Deleting a branch is requested but PR merge/closure cannot be verified.
-- The request would bypass PR review, Owner Gate, or Atomic Task Gate, or exceeds the linked Issue/PR scope.
+- Target 是 main/release/stable/protected/long-lived。
+- branch ownership / Issue / Work Goal / PR 绑定不清。
+- 同 Issue 存在第二 active branch 或第二 OPEN PR。
+- merge/rebase 冲突、非快进、force/history rewrite 才能继续。
+- 删除前无法证明 merged-main、superseded carry-forward 或 unique-delta 状态。
+- 请求会绕过 PR Review、Owner Gate、Atomic Task Gate 或超出 Issue 范围。
 
 ## Handoff
 
-- `branch-state` 安全且可继续 → `coding`。
-- 任务分支上可形成 Commit → `git-commit`。
-- PR 状态已存在或需创建/更新 → `pr`。
-- 需实际删除已合并源分支 → restricted `branch-cleanup`。
-- 受保护/release/历史重写/权限决策 → `owner-gate`。
-
-## Closure & Cleanup Gate
-
-本 Skill 输出的 `branch-state` 必须包含 Closure 维度，供执行环境与 `branch-cleanup` 在任务收口时校验。以下为冻结契约（不得绕过，即使任务标记 completed）：
-
-### Entry Gate（清洁隔离）
-- 执行多 Child / 多 PR 任务前，先 `git fetch --prune`，从 remote actual `main` 读取并机械校验 base/head SHA。
-- 治理/批量清理类任务必须在**新 isolated disposable worktree**（从 remote actual `main` 建独立 task branch）执行，不得 dirty primary 工作区或误改治理文件于 primary。
-- 未知 pre-existing untracked 文件 / local tag / user branch 一律标记 HOLD，禁止自动删除或改写。
-
-### Child-transition isolation
-- 每个 Ordered Child 在独立 worktree 或独立分支完成；Child 间仅通过已回写的 PR / Issue 事实传递，不得在本地偷偷复用未提交改动。
-- 每次 Child 完成 / canonical result 发布前，临时文件与临时 worktree 必须清零。
-
-### Exit Closure（收口）
-- disposable worktree 必须移除；local task branch 删除（remote PR branch 保留供 review）。
-- `git fetch --prune` 清理 stale tracking ref；工作区 temp 计数 = 0。
-- 未知 user data 保持 HOLD；task 创建的 temp tag 计数 = 0。
-- `completed` 状态不得用于绕过上述任一 closure 检查。
-
-### Branch & tag taxonomy
-- merged 源分支：PR 合并后由 `branch-cleanup` 删除 remote + local。
-- closed-unmerged 分支：保留（preservation），不删，等 Owner 归档或显式裁决。
-- release tag（`v*`）：唯一、受保护，不得移动或删除。
-- archive tag（`archive/branch/<name>/<date>`）：已批准保全，不得删除或改写。
-- task temp tag（如 `tmp/<agent>/<task>`）：禁止创建；若发现必须清除并追责。
-- 未知/外部 tag：HOLD，不自动删除。
-
-### PR lifecycle
-- PR 不自动合并；由授权角色裁决。
-- 合并后源分支清理（见 `branch-cleanup`）；无法安全删除时建 branch-cleanup Atomic Task。
-- 分支删除前必须确认所有关联 PR 已 closed/merged，且分支未被任何 open PR 使用。
+- `branch-state` 可安全进入实现 → `coding`。
+- 任务分支可形成 Commit → `git-commit`。
+- PR 需创建/更新/状态变化 → `pr`。
+- `safe-delete` 且需实际删除 → restricted `branch-cleanup`。
+- `needs-recovery` → `pr` / `owner-gate` 按事实恢复。
+- `owner-only`、保护分支或历史重写 → `owner-gate`。

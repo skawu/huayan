@@ -12,71 +12,86 @@ handoff_to: code-review|owner-gate|branch-lifecycle|branch-cleanup
 
 ## Purpose
 
-管理 Huayan Pull Request 交付生命周期：推送安全任务分支并创建 Draft PR，维护标题、body、base/head、Issue 链接和证据指针；按已有事实执行 Draft→Ready/Ready→Draft；仅在明确授权下按 expected head 执行 squash merge，输出 `pr-record`。不生成 Validation/Review 结论，不自行批准 Owner Gate，未授权不合并。
+管理 Huayan 唯一 delivery PR 生命周期：从安全 task branch 创建 Draft PR，维护 base/head、Issue/Work Goal、验证/Review/Owner evidence，并在授权下按 exact head 执行 squash merge。Correction / resume 必须继续原 PR；工具/UI/Connector 故障不得制造 replacement PR。本 Skill 不生成 Validation/Review 结论，不自行批准 Owner Gate。
 
 ## When to use
 
-- 变更已形成 `commit-record` 且需创建 PR。
-- 需将验证证据、变更说明回写 PR。
-- 需根据已有事实检查并维护 PR 状态。
+- task branch 已有 `commit-record`，需要创建第一份 Draft PR。
+- 现有 PR 需要更新正文、证据或 Draft/Ready 状态。
+- Review FAIL / correction / resume 后需要更新同一 PR head/evidence。
+- 已有明确 merge authorization，需要按 expected head squash merge。
 
 ## Inputs
 
-- `commit-record`：提交 SHA、message、changed files、关联 Issue 与分支事实。
-- `validation-evidence`：最新 head 的验证结果与证据指针。
-- `review-record`：`code-review` 输出。
-- `owner-gate-record`：Owner/PO 决定或 standing authorization。
-- `git-policy`：Registry 冻结的分支、PR、merge 规则。
+- `commit-record`：SHA、changed files、Issue/Work Goal、task branch。
+- `validation-evidence`：绑定当前 exact head 的验证证据。
+- `review-record`：绑定当前 exact head 的 Review 结果。
+- `owner-gate-record`：Owner merge/边界授权。
+- `git-policy`：Registry branch/PR/merge 规则。
 
 ## Outputs
 
-`pr-record`：PR 编号、状态、base/head、merge 授权来源与 expected head SHA、merge SHA、Issue 关闭状态、源分支状态、回写摘要。
+`pr-record`：PR 编号、Draft/Ready/Merged 状态、base/head、Issue/Work Goal、验证/Review/Owner evidence 指针、merge SHA、source branch closure 状态。
 
 ## Contract
 
-本 Skill 是 `pr-delivery-lifecycle` 的唯一 Owner，只产生 `pr-record`。它推送安全任务分支并创建 Draft PR，维护标题、body、base/head、Issue 链接和证据指针；按已有事实执行 Draft→Ready/Ready→Draft；在明确授权下按 expected head 执行 squash merge。本 Skill 不自行生成 Validation/Review 结论，不自行批准 Owner Gate，未授权不合并。
+本 Skill 是 `pr-delivery-lifecycle` 的唯一 Owner，只产生 `pr-record`。它创建/维护唯一 Draft PR，按已有事实执行 Draft→Ready/Ready→Draft，并在明确授权下按 expected head 执行 squash merge。本 Skill 不自行生成 Validation/Review 结论，不自行批准 Owner Gate，未授权不合并。
 
 ## Ready gate
 
-Ready 仅当：最新 head 有有效 `validation-evidence` 与 `NO-BLOCKING-FINDINGS` `review-record`、无未决 Owner Gate/依赖/范围/阻断、PR 事实完整时执行。创建 Draft PR 不要求所有验证 PASS；Ready 与 merge 必须满足冻结条件。
+Ready 仅当：
+- 当前 Issue/Work Goal 只有一个 OPEN delivery PR；
+- 当前 head 与 validation-evidence、NO-BLOCKING-FINDINGS review-record 精确一致；
+- 无未决 Owner Gate、依赖、范围、branch/ancestry/duplicate carrier 阻断。
+
+Draft PR 可以在验证未完成时存在；Ready/merge 不可提前。
 
 ## Steps
 
-1. **确认提交与分支**：使用 `commit-record` 中已记录的分支名、changed files、提交 SHA 与关联 Issue，并核对 `git-policy` 的分支命名与保护规则，确认分支安全、变更已提交（本 Skill 不直接读取 `branch-state`）。
-2. **推送并创建 Draft PR**：推送安全任务分支，创建 base=main 的 Draft PR 并关联 Issue；PR body 含 `Closes #<issue>`、Route/Validation profile、Owner Gate 状态、base/head、changed files 与范围、validation-evidence、review-record、known limitations。
-3. **维护 PR 事实**：随 head 更新回写验证证据、范围摘要和证据指针，保持与 Issue 交叉引用完整。
-4. **按证据执行状态变化**：仅当 Ready gate 满足时 Draft→Ready；出现新阻断或 head 变化则 Ready→Draft 或保持现状。
-5. **授权合并**：仅在明确授权下按固定 expected head SHA 执行 squash merge；合并后验证 Issue 关闭和源分支删除状态。
-6. **输出 pr-record 并回写**：输出 PR 编号、状态、base/head、merge 授权、merge SHA、Issue 关闭和源分支状态；Chat reply 仅 PR URL 与状态摘要。
+1. **确认唯一 carrier**：读取 Issue、task branch、所有 OPEN PR。若同 Issue/Work Goal 已有 OPEN delivery PR，更新原 PR；禁止创建第二份。
+2. **创建 Draft PR**：仅首次 carrier 不存在时创建 base=main Draft PR；body 含 Issue/Work Goal、Route、Owner Gate、base/head、范围、changed files、validation/review evidence 与 known limitations。
+3. **Correction / resume**：Review FAIL 后继续原 branch + 原 PR，正常追加提交并刷新 exact-head evidence；不得换 PR 来逃避旧 Review/Result。
+4. **状态变化**：Ready gate 满足才 Draft→Ready；新 head、新 blocker 或 evidence 失效时保持/转回 Draft。
+5. **工具故障处理**：Draft→Ready/Ready→Draft/PR API 失败时保持当前 PR 状态并记录 BLOCK/HOLD，可切换等价 API/CLI 通道；不得创建“同代码 replacement PR”。
+6. **Successor 例外**：只有明确 successor Work Goal、旧 PR 已 CLOSED、supersedes/carry-forward 事实完整且 machine one-open-PR 重新成立时，才允许创建新 carrier。
+7. **授权合并**：只执行 `squash`，且必须提供与 live current head 相同的 `expected_head_sha` 及有效 Owner authorization；禁止 merge/rebase merge。
+8. **Post-merge**：read-back MERGED/main ancestry，交 `branch-lifecycle` / `branch-cleanup` 收口 source branch，再完成 Issue closure。
 
 ## Validation
 
-按阶段验收：
-
-- **Draft/Ready**：PR 为 `OPEN`；body 含 `#<issue>` 与冻结字段；最新 head 有验证证据与 review-record 或已记录缺口；Ready 只在 gate 满足时发生。
-- **post-merge**：PR 为 `MERGED`/`CLOSED`；`pr-record` 含 merge SHA、Issue 关闭与源分支状态；合并只在授权与 expected head 下执行。
-- 全程未在未授权时 Ready/merge/close。
+- one-Issue-one-active-branch、one-Issue-one-open-PR 成立。
+- PR base=main，head=当前 task branch；correction/resume 未换 carrier。
+- Ready 时 validation/review 均绑定 live exact head。
+- merge method=`squash`，`expected_head_sha == live head`，Owner authorization 有效。
+- post-merge 有 merge SHA、Issue/Work Goal 状态和 source branch closure/read-back。
 
 ## GitHub write-back
 
-- PR URL 回写 Issue comment；验证证据、review-record、owner-gate 状态写入 PR body 或 comment；Chat reply 仅 PR URL 与状态摘要。
+- PR URL、head、validation/review/owner evidence、Ready/merge/closure 状态回写 Issue/PR。
+- Chat 仅摘要，不替代 canonical GitHub 记录。
 
 ## Forbidden
 
-- 不可引用不存在的 Issue。
-- 不可自行生成 Validation/Review 结论，不可自行批准 Owner Gate 或未授权合并。
-- 不可 force-push 修改已推送分支，不可在 Ready gate 未满足时宣称 Ready。
+- 引用不存在的 Issue/Work Goal。
+- 同一 Issue/Work Goal 同时创建第二 OPEN delivery PR。
+- 因 Draft→Ready、Connector、UI 或 API 故障创建 replacement PR。
+- correction/resume 改用新 branch/PR，除非已形成明确 successor Work Goal 且旧 carrier 关闭。
+- force-push 修改已发布 branch。
+- 未满足 Ready gate 时宣称 Ready。
+- 未授权 merge，或使用 merge/rebase 方法进入 main。
 
 ## Stop conditions
 
-- 无关联 Issue。
-- 最新 head 缺有效验证证据或 review-record：只阻断 Ready/merge，不阻断创建或维护 Draft PR。
-- 存在未决 Owner Gate、依赖、范围或开放 review 阻断。
-- 合并授权缺失或 expected head 无法固定。
+- 无关联 Issue/Work Goal，或 branch identity 不清。
+- 同 Issue/Work Goal 存在第二 OPEN PR / 第二 active branch。
+- 当前 head 与 validation/review evidence 不一致。
+- Owner Gate、依赖、范围、Review blocker 未闭合。
+- merge authorization 缺失、expected head 无法固定或 live head 已漂移。
+- 继续需要 force/history rewrite、冲突解决或 bypass policy。
 
 ## Handoff
 
 - 需只读 pre-merge 审查 → `code-review`。
 - 授权/依赖/范围/阻断决策 → `owner-gate`。
-- 合并后验证源分支状态 → `branch-lifecycle`。
-- 源分支未自动删除 → `branch-cleanup`。
+- 合并后 branch disposition → `branch-lifecycle`。
+- `safe-delete` source branch 需实际删除 → `branch-cleanup`。
