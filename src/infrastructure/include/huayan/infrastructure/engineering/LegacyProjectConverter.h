@@ -108,7 +108,7 @@ class LegacyProjectConverter {
 public:
     LegacyProjectConverter() = delete;
 
-    /// 受支持的 legacy producer schemaVersion（冻结集合：`1.0.0` / `1.1` / `1.2`）。
+    /// 受支持的 legacy producer schemaVersion（冻结集合：`1.0` / `1.0.0` / `1.1` / `1.2`）。
     [[nodiscard]] static std::span<const char* const> supportedSchemaVersions() noexcept;
 
     /// 单向转换；不抛异常，所有失败以 diagnostics 表达（确定性、可定位）。

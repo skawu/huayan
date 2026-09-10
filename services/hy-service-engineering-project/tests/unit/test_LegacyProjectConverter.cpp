@@ -614,6 +614,71 @@ int main()
               "case27c reason identity-map-target-collision");
     }
 
+    // ── case 28（Round-5）：三种独立 page 碰撞形状（既有诊断，无新语义）──
+    {
+        constexpr const char* kOtherUuid = "2b1f0e3d-4c5a-4b6d-9e7f-8a9b0c1d2e3f";
+
+        // (a) 两个页面已是**同一 canonical id**（无映射）→ page-identity-collision
+        std::string bothCanonical =
+            R"({"schemaVersion":"1.1","projectId":")" + std::string(kBareUuid) + R"(",)"
+            R"("name":"Duplicate Canonical Pages","entryPageId":")" + std::string(kPageUuid)
+            + R"(",)"
+            R"("designResolution":{"width":1024,"height":768},"theme":{},)"
+            R"("pages":[{"id":")" + std::string(kPageUuid) + R"(","title":"A","items":[]},)"
+            R"({"id":")" + std::string(kPageUuid) + R"(","title":"B","items":[]}]})";
+        LegacyConversionResult ra =
+            LegacyProjectConverter::convert(bothCanonical, baseRequest());
+        check(!ra.ok(), "case28a duplicate already-canonical page ids fail");
+        check(hasReason(ra, "pages[].id", "page-identity-collision"),
+              "case28a reason page-identity-collision");
+
+        // (b) 一个 canonical page id 与某个 legacy 页映射后的 target 相同 → 碰撞
+        std::string canonicalPlusMapped =
+            R"({"schemaVersion":"1.1","projectId":")" + std::string(kBareUuid) + R"(",)"
+            R"("name":"Canonical Plus Mapped","entryPageId":")" + std::string(kPageUuid)
+            + R"(",)"
+            R"("designResolution":{"width":1024,"height":768},"theme":{},)"
+            R"("pages":[{"id":")" + std::string(kPageUuid) + R"(","title":"A","items":[]},)"
+            R"({"id":"overview","title":"B","items":[]}]})";
+        LegacyConversionRequest rbReq = baseRequest();
+        rbReq.identityMap.push_back(LegacyIdentityMapping{"overview", kPageUuid, "page"});
+        LegacyConversionResult rb =
+            LegacyProjectConverter::convert(canonicalPlusMapped, rbReq);
+        check(!rb.ok(), "case28b canonical id colliding with mapped target fails");
+        check(hasReason(rb, "pages[].id", "page-identity-collision"),
+              "case28b reason page-identity-collision");
+
+        // (c) 两个**不同** legacy 页映射到同一 target → 碰撞
+        std::string twoSourcesOneTarget =
+            R"({"schemaVersion":"1.1","projectId":")" + std::string(kBareUuid) + R"(",)"
+            R"("name":"Two Sources One Target","entryPageId":"alpha",)"
+            R"("designResolution":{"width":1024,"height":768},"theme":{},)"
+            R"("pages":[{"id":"alpha","title":"A","items":[]},)"
+            R"({"id":"beta","title":"B","items":[]}]})";
+        LegacyConversionRequest rcReq = baseRequest();
+        rcReq.identityMap.push_back(LegacyIdentityMapping{"alpha", kPageUuid, "page"});
+        rcReq.identityMap.push_back(LegacyIdentityMapping{"beta", kPageUuid, "page"});
+        LegacyConversionResult rc =
+            LegacyProjectConverter::convert(twoSourcesOneTarget, rcReq);
+        check(!rc.ok(), "case28c two distinct legacy pages mapping to one target fail");
+        // 两条源指向同一 target 先触发 target 唯一性，或最终身份闭包碰撞；两者均确定性失败
+        const bool blocked = hasReason(rc, "identityMap", "identity-map-target-collision")
+            || hasReason(rc, "pages[].id", "page-identity-collision");
+        check(blocked, "case28c deterministic collision failure");
+
+        // 无碰撞的对照：两个不同 canonical 页面 + entryPageId 合法 → PASS
+        std::string distinctCanonical =
+            R"({"schemaVersion":"1.1","projectId":")" + std::string(kBareUuid) + R"(",)"
+            R"("name":"Distinct Canonical Pages","entryPageId":")" + std::string(kPageUuid)
+            + R"(",)"
+            R"("designResolution":{"width":1024,"height":768},"theme":{},)"
+            R"("pages":[{"id":")" + std::string(kPageUuid) + R"(","title":"A","items":[]},)"
+            R"({"id":")" + std::string(kOtherUuid) + R"(","title":"B","items":[]}]})";
+        LegacyConversionResult rOk =
+            LegacyProjectConverter::convert(distinctCanonical, baseRequest());
+        check(rOk.ok(), "case28 control: distinct canonical page ids convert");
+    }
+
     std::cout << "\n=== " << g_pass << "/" << g_tests << " passed ===\n";
     return g_pass == g_tests ? 0 : 1;
 }
