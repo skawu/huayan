@@ -129,6 +129,67 @@ int main()
         check(e.has_value() && e->metadata.name == "E", "memory advances to E on success");
     }
 
+    // R5/R6 legacy façade (Round-3 blocker 2): OutcomeUnknown must NOT be
+    // flattened to false / -1 / not-found; it must surface as the typed
+    // recovery-required error.
+    {
+        ProjectRepository repo(root);
+        setPhysicalCommitFaultMask(
+            static_cast<unsigned>(PhysicalCommitFault::PostCommitConfirmation));
+        bool threwTyped = false;
+        bool returnedFalse = false;
+        try {
+            const bool ok = repo.saveProjectDocument(makeDoc(pid, "F-UNKNOWN"));
+            returnedFalse = !ok;
+        } catch (const huayan::application::engineering::ProjectRecoveryRequiredError&) {
+            threwTyped = true;
+        } catch (...) {
+        }
+        setPhysicalCommitFaultMask(0);
+        check(threwTyped && !returnedFalse,
+              "legacy saveProjectDocument: OutcomeUnknown => typed recovery, not false");
+    }
+
+    // createProject (Round-3 blocker 1): OutcomeUnknown must NOT downgrade to a
+    // generic creation failure; it must be the typed recovery-required error.
+    {
+        ProjectRepository repo(root);
+        const std::string otherId = "1c9d5e2a-6b7f-4c8d-9e0a-2b3c4d5e6f70";
+        setPhysicalCommitFaultMask(
+            static_cast<unsigned>(PhysicalCommitFault::PostCommitConfirmation));
+        bool typed = false;
+        bool generic = false;
+        try {
+            repo.createProject(makeDoc(otherId, "NEW-UNKNOWN"));
+        } catch (const huayan::application::engineering::ProjectRecoveryRequiredError&) {
+            typed = true;
+        } catch (const std::exception&) {
+            generic = true;
+        }
+        setPhysicalCommitFaultMask(0);
+        check(typed && !generic,
+              "createProject: OutcomeUnknown => typed recovery, not generic failure");
+    }
+
+    // createProject pre-commit failure: deterministic non-committed failure,
+    // not the typed recovery error.
+    {
+        ProjectRepository repo(root);
+        const std::string otherId = "2d0e6f3b-7c8a-4d9e-bf1c-3d4e5f6a7b8c";
+        setPhysicalCommitFaultMask(static_cast<unsigned>(PhysicalCommitFault::Replace));
+        bool typed = false;
+        try {
+            repo.createProject(makeDoc(otherId, "NEW-PRECOMMIT"));
+        } catch (const huayan::application::engineering::ProjectRecoveryRequiredError&) {
+            typed = true;
+        } catch (const std::exception&) {
+        }
+        setPhysicalCommitFaultMask(0);
+        check(!typed, "createProject pre-commit failure is not recovery-typed");
+        check(!repo.getProject(otherId).has_value(),
+              "createProject pre-commit failure does not enter memory");
+    }
+
     std::error_code ec;
     fs::remove_all(root, ec);
 

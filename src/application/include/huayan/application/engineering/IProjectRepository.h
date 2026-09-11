@@ -5,6 +5,8 @@
 #include <huayan/domain/engineering/ProjectSnapshot.h>
 
 #include <optional>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -20,6 +22,18 @@ enum class ProjectWriteOutcome {
     Committed,                      ///< 物理提交成功且已更新权威内存态
     PreCommitFailure,              ///< 确定未提交；last-good（文件+内存）不变，可安全重试
     OutcomeUnknownRecoveryRequired,///< 提交点可能已越过；不得按普通失败重试，需恢复流程
+};
+
+/// #2684 R5（Round-3 blocker 2）：**typed recovery-required error**。
+///
+/// 当写路径只能以异常/错误码退出（如 `createProject()` 无稳定返回通道，或 legacy
+/// bool/int64 façade）时，`OutcomeUnknownRecoveryRequired` 绝不得被降级为普通
+/// failure（`std::runtime_error`/`false`/`-1`/not-found）；必须以本类型向上传播，
+/// 使调用方能区分"确定未提交（可安全重试）"与"提交点可能已越过（须恢复流程）"。
+struct ProjectRecoveryRequiredError : std::runtime_error {
+    explicit ProjectRecoveryRequiredError(std::string_view detail)
+        : std::runtime_error("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED: "
+                             + std::string(detail)) {}
 };
 
 /// 工程数据存储抽象
