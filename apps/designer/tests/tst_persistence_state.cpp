@@ -138,6 +138,100 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // 6) F1（P0 数据正确性）：saveProjectModelCanonical 必须持久化**真实**模型，
+    //    而不是 Round-1 那样写入空 ProjectModel{}。
+    {
+        const auto root = makeTempRoot("f1-model");
+        auto repository =
+            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+
+        huayan::domain::engineering::ProjectDocument doc;
+        doc.metadata.name = "f1-model-persistence";
+        const auto created = repository->createProject(doc);
+
+        ProjectDocumentController controller;
+        controller.setRepositoryForTesting(repository);
+
+        // 6a) 传入非空 model：必须成功，且不得是「空模型拒绝」。
+        QVariantMap model;
+        QVariantList objects;
+        {
+            QVariantMap o;
+            o["id"] = QStringLiteral("obj-1");
+            o["name"] = QStringLiteral("Tank");
+            o["type"] = QStringLiteral("device");
+            o["parentId"] = QString();
+            objects.append(o);
+        }
+        model["objects"] = objects;
+        QVariantList pages;
+        {
+            QVariantMap p;
+            p["id"] = QStringLiteral("page-1");
+            p["title"] = QStringLiteral("Main");
+            p["layoutPath"] = QStringLiteral("qrc:/main.qml");
+            p["componentIds"] = QVariantList{QStringLiteral("obj-1")};
+            pages.append(p);
+        }
+        model["pages"] = pages;
+
+        const QVariantMap saved = controller.saveProjectModelCanonical(
+            QString::fromStdString(created.id.value), model, 0,
+            QStringLiteral("tester"), QStringLiteral("F1 model round-trip"));
+        check(controller.lastError().isEmpty(),
+              "non-empty model accepted by saveProjectModelCanonical");
+        check(saved.value("persistenceState").toString()
+                  == QStringLiteral("canonical-opened"),
+              "committed save reports canonical-opened");
+        check(controller.recoveryRequired() == false,
+              "committed save is not recovery-required");
+
+        // 6b) 关键断言：重新读取工程，模型内容必须仍然存在（非空）。
+        //     这正是 Round-1 会 FAIL 的地方——空 ProjectModel 会被写进去。
+        //     通过**新建 repository 实例**读取，确保验证的是持久化事实源
+        //     （canonical content envelope），而非同进程内存镜像。
+        auto reopened =
+            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+        const auto after = reopened->getProject(created.id.value);
+        check(after.has_value(), "project readable after model save (reopen)");
+        if (after.has_value()) {
+            const auto& m = after->model;
+            check(m.objects.size() == 1,
+                  "F1: persisted model retains 1 object (not dropped)");
+            check(m.pages.size() == 1,
+                  "F1: persisted model retains 1 page (not dropped)");
+            if (!m.objects.empty()) {
+                check(m.objects.front().id == "obj-1"
+                          && m.objects.front().type == "device",
+                      "F1: object id/type round-trip intact");
+            }
+            // content envelope 也必须承载 objects（canonical 唯一事实源）
+            check(after->content.objects.find("obj-1") != std::string::npos,
+                  "F1: canonical content.objects envelope carries the object");
+        }
+
+        // 6c) 空模型必须被显式拒绝（防 fake-success 覆盖既有内容）。
+        ProjectDocumentController controller2;
+        controller2.setRepositoryForTesting(reopened);
+        const QVariantMap emptyOutcome = controller2.saveProjectModelCanonical(
+            QString::fromStdString(created.id.value), QVariantMap{}, 1,
+            QStringLiteral("tester"), QStringLiteral("empty"));
+        check(emptyOutcome.isEmpty(),
+              "F1: empty model is rejected (no fake-success write)");
+        check(controller2.lastError()
+                  == QStringLiteral("PROJECT_SAVE_EMPTY_MODEL_REJECTED"),
+              "F1: empty model rejection exposes stable token");
+
+        // 6d) 拒绝后既有内容未被破坏（再次 reopen 验证持久化事实源）。
+        auto reopened2 =
+            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+        const auto stillThere = reopened2->getProject(created.id.value);
+        check(stillThere.has_value() && stillThere->model.objects.size() == 1,
+              "F1: rejected empty save leaves existing content intact");
+
+        std::filesystem::remove_all(root);
+    }
+
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;

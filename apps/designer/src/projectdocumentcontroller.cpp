@@ -39,6 +39,131 @@ constexpr bool isCommitOutcomeUnknown(ProjectWriteOutcome outcome) noexcept
     return outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired;
 }
 
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F1（P0 数据正确性）：QML QVariantMap → canonical ProjectModel
+//
+//  Round-1 缺陷：`saveProjectModelCanonical` 接收 `model` 却传
+//  `ProjectModel{}` 给 `saveProjectModelStable`，而该 API **确实**使用传入
+//  model（`doc.model = model; encodeModelToContent(doc)`）——因此会把空模型
+//  持久化到 canonical content，造成用户编辑的静默数据丢失（HR-01
+//  「fake-success empty project」）。
+//
+//  本段是 ONE 显式映射：按与 `encodeModelToContent`（M1~M6）一致的字段名做
+//  **有界**读取；缺失字段保持默认空值，**不推断、不发明**工程事实。仅做
+//  QML 值 → domain 结构的机械搬运，不承担语义决策。
+// ───────────────────────────────────────────────────────────────────
+std::string qs(const QVariant& v)
+{
+    return v.toString().toStdString();
+}
+
+std::vector<std::string> stringList(const QVariant& v)
+{
+    std::vector<std::string> out;
+    const QVariantList list = v.toList();
+    out.reserve(static_cast<std::size_t>(list.size()));
+    for (const QVariant& item : list) {
+        out.push_back(qs(item));
+    }
+    return out;
+}
+
+std::vector<QVariantMap> mapList(const QVariant& v)
+{
+    std::vector<QVariantMap> out;
+    const QVariantList list = v.toList();
+    out.reserve(static_cast<std::size_t>(list.size()));
+    for (const QVariant& item : list) {
+        out.push_back(item.toMap());
+    }
+    return out;
+}
+
+huayan::domain::engineering::ProjectModel toCanonicalModel(const QVariantMap& model)
+{
+    // 注意：全局作用域存在同名 legacy Qt 类型 `ProjectModel`（core/project），
+    // 因此此处一律显式限定 `huayan::domain::engineering::`。
+    namespace de = huayan::domain::engineering;
+
+    de::ProjectModel out;
+
+    for (const QVariantMap& m : mapList(model.value("objects"))) {
+        de::ModelObject o;
+        o.id       = qs(m.value("id"));
+        o.name     = qs(m.value("name"));
+        o.type     = qs(m.value("type"));
+        o.parentId = qs(m.value("parentId"));
+        out.objects.push_back(std::move(o));
+    }
+    for (const QVariantMap& m : mapList(model.value("tagBindings"))) {
+        de::ModelTagBinding b;
+        b.tagId        = qs(m.value("tagId"));
+        b.objectId     = qs(m.value("objectId"));
+        b.propertyName = qs(m.value("propertyName"));
+        b.adapterId    = qs(m.value("adapterId"));
+        out.tagBindings.push_back(std::move(b));
+    }
+    for (const QVariantMap& m : mapList(model.value("pages"))) {
+        de::ModelPage p;
+        p.id           = qs(m.value("id"));
+        p.title        = qs(m.value("title"));
+        p.layoutPath   = qs(m.value("layoutPath"));
+        p.componentIds = stringList(m.value("componentIds"));
+        out.pages.push_back(std::move(p));
+    }
+    for (const QVariantMap& m : mapList(model.value("actions"))) {
+        de::ModelAction a;
+        a.id         = qs(m.value("id"));
+        a.name       = qs(m.value("name"));
+        a.actionType = qs(m.value("actionType"));
+        a.targetId   = qs(m.value("targetId"));
+        out.actions.push_back(std::move(a));
+    }
+    for (const QVariantMap& m : mapList(model.value("rules"))) {
+        de::ModelRule r;
+        r.id         = qs(m.value("id"));
+        r.name       = qs(m.value("name"));
+        r.ruleType   = qs(m.value("ruleType"));
+        r.expression = qs(m.value("expression"));
+        out.rules.push_back(std::move(r));
+    }
+    for (const QVariantMap& m : mapList(model.value("alarms"))) {
+        de::ModelAlarm a;
+        a.id          = qs(m.value("id"));
+        a.name        = qs(m.value("name"));
+        a.sourceTagId = qs(m.value("sourceTagId"));
+        a.condition   = qs(m.value("condition"));
+        a.severity    = qs(m.value("severity"));
+        out.alarms.push_back(std::move(a));
+    }
+    for (const QVariantMap& m : mapList(model.value("trendConfigs"))) {
+        de::ModelTrendConfig t;
+        t.id                 = qs(m.value("id"));
+        t.tagId              = qs(m.value("tagId"));
+        t.sampleIntervalMs   = m.value("sampleIntervalMs", 1000).toInt();
+        t.retentionPeriodSec = m.value("retentionPeriodSec", 3600).toInt();
+        out.trendConfigs.push_back(std::move(t));
+    }
+    for (const QVariantMap& m : mapList(model.value("adapterMappings"))) {
+        de::AdapterMapping a;
+        a.adapterId    = qs(m.value("adapterId"));
+        a.protocol     = qs(m.value("protocol"));
+        a.mappedTagIds = stringList(m.value("mappedTagIds"));
+        out.adapterMappings.push_back(std::move(a));
+    }
+
+    return out;
+}
+
+/// 用于 F1 的「是否为空模型」判定：空模型提交属数据丢失风险，
+/// 需显式拒绝而非静默写入空 content。
+bool isEmptyModel(const huayan::domain::engineering::ProjectModel& m) noexcept
+{
+    return m.objects.empty() && m.tagBindings.empty() && m.pages.empty()
+        && m.actions.empty() && m.rules.empty() && m.alarms.empty()
+        && m.trendConfigs.empty() && m.adapterMappings.empty();
+}
+
 }  // namespace
 
 QString persistenceStateToken(PersistenceState state)
@@ -70,7 +195,17 @@ ProjectDocumentController::~ProjectDocumentController() = default;
 
 void ProjectDocumentController::ensureService()
 {
+    // 已注入测试 repository 时不再初始化生产存储根。
+    if (m_repository) {
+        return;
+    }
     if (!m_projectService) initService();
+}
+
+void ProjectDocumentController::setRepositoryForTesting(
+    std::shared_ptr<huayan::infrastructure::engineering::ProjectRepository> repository)
+{
+    m_repository = std::move(repository);
 }
 
 void ProjectDocumentController::initService()
@@ -368,12 +503,25 @@ QVariantMap ProjectDocumentController::saveProjectModelCanonical(
     // 本方法不做 blanket catch：OutcomeUnknown 必须以 recovery-required 浮出。
     ensureService();
 
+    // #1222 F1（P0）：必须把 QML 传入的 model 真正映射为 canonical ProjectModel。
+    // Round-1 传 `ProjectModel{}` 会把空 content 持久化，静默丢失用户编辑。
+    const ::huayan::domain::engineering::ProjectModel canonicalModel =
+        toCanonicalModel(model);
+    if (isEmptyModel(canonicalModel)) {
+        // 空模型不具备「保存用户编辑」语义；明确拒绝而非写入空工程（防 fake-success）。
+        setLastError(QStringLiteral("PROJECT_SAVE_EMPTY_MODEL_REJECTED"));
+        setPersistenceState(
+            PersistenceState::IoOrPrecommitFailure,
+            QStringLiteral("refusing to persist an empty model over existing content"));
+        return {};
+    }
+
     int64_t newRevision = 0;
     ProjectWriteOutcome outcome = ProjectWriteOutcome::PreCommitFailure;
     try {
         outcome = m_repository->saveProjectModelStable(
             toStd(projectId),
-            ::huayan::domain::engineering::ProjectModel{},
+            canonicalModel,
             static_cast<int64_t>(baseRevision),
             toStd(changedBy), toStd(changeSummary),
             newRevision);

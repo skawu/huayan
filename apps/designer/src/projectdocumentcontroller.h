@@ -84,6 +84,11 @@ public:
     bool recoveryRequired() const;
     bool canRetrySafely() const;
 
+    /// #1222 test-only seam：注入已构造的 ProjectRepository，使持久化契约
+    /// 可在不启动完整 Designer service 的情况下被验证。生产路径不使用。
+    void setRepositoryForTesting(
+        std::shared_ptr<huayan::infrastructure::engineering::ProjectRepository> repository);
+
 signals:
     void lastErrorChanged();
     void persistenceStateChanged();
