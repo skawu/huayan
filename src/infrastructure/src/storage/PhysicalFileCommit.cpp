@@ -27,6 +27,16 @@ namespace {
 
 std::atomic<unsigned long long> g_stageCounter{0};
 
+/// #2684（Round-2 blocker 4）：infrastructure-local test-only fault-injection seam。
+/// 仅用于 deterministic 回归证明，不暴露产品 API；默认 all-false。
+std::atomic<unsigned> g_faultMask{0};
+
+bool faultInjected(PhysicalCommitFault fault)
+{
+    return (g_faultMask.load(std::memory_order_relaxed)
+            & static_cast<unsigned>(fault)) != 0;
+}
+
 std::string errnoText(const char* what)
 {
     return std::string(what) + ": " + std::strerror(errno);
@@ -131,6 +141,11 @@ void bestEffortRemove(const std::filesystem::path& path)
 
 }  // namespace
 
+unsigned setPhysicalCommitFaultMask(unsigned mask) noexcept
+{
+    return g_faultMask.exchange(mask, std::memory_order_relaxed);
+}
+
 PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
                                           const std::string& content)
 {
@@ -157,7 +172,13 @@ PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
         result.stagePath = stage.string();
     }
 
-    // R3：完整写入 + 短写检测。
+    // R3：完整写入 + 短写检测 + close/writeback 失败检测（Round-2 blocker 3）。
+    if (faultInjected(PhysicalCommitFault::StageWrite)) {
+        bestEffortRemove(stage);
+        result.status = PhysicalCommitStatus::PreCommitFailure;
+        result.detail = "fault-injected: stage write failure";
+        return result;
+    }
     {
         std::ofstream ofs(stage, std::ios::binary | std::ios::trunc);
         if (!ofs.is_open()) {
@@ -182,11 +203,18 @@ PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
             result.detail = "stage flush failed";
             return result;
         }
+        // #2684 R3（Round-2 blocker 3）：close/writeback 失败也必须可判定。
         ofs.close();
+        if (ofs.fail()) {
+            bestEffortRemove(stage);
+            result.status = PhysicalCommitStatus::PreCommitFailure;
+            result.detail = "stage close/writeback failed";
+            return result;
+        }
     }
 
     // R3：stage 持久化屏障。
-    if (!barrierFile(stage)) {
+    if (faultInjected(PhysicalCommitFault::StageDurability) || !barrierFile(stage)) {
         bestEffortRemove(stage);
         result.status = PhysicalCommitStatus::PreCommitFailure;
         result.detail = "stage durability barrier failed";
@@ -195,6 +223,12 @@ PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
 
     // ── R4：原子替换提交点 ──────────────────────────────────────────
     std::string replaceDetail;
+    if (faultInjected(PhysicalCommitFault::Replace)) {
+        bestEffortRemove(stage);
+        result.status = PhysicalCommitStatus::PreCommitFailure;
+        result.detail = "fault-injected: atomic replace failure";
+        return result;
+    }
     if (!atomicReplace(stage, target, replaceDetail)) {
         // 已知 pre-commit 失败：target 字节不变（未 delete-then-rename）。
         bestEffortRemove(stage);
@@ -206,6 +240,11 @@ PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
     // ── R5：提交后 durability 证据 ──────────────────────────────────
     // 提交点已过：此后任何"无法确证"必须是 OutcomeUnknown/RecoveryRequired，
     // 绝不报普通成功、绝不盲目重试。
+    if (faultInjected(PhysicalCommitFault::PostCommitConfirmation)) {
+        result.status = PhysicalCommitStatus::OutcomeUnknownRecoveryRequired;
+        result.detail = "fault-injected: post-commit confirmation ambiguity";
+        return result;
+    }
     if (!barrierFile(target)) {
         result.status = PhysicalCommitStatus::OutcomeUnknownRecoveryRequired;
         result.detail = "post-commit file durability could not be proven";

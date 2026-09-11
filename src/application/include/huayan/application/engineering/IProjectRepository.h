@@ -10,6 +10,18 @@
 
 namespace huayan::application::engineering {
 
+/// #2684 R5（Round-2 blocker 2）：ProjectDocument 写路径的稳定提交结果。
+///
+/// 三态语义**不得**在 repository/application 边界被压成 bool 或普通 failure ——
+/// 调用方必须能区分"确定未提交"与"提交点可能已越过、必须 RecoveryRequired"，
+/// 从而满足"OutcomeUnknown 不得按 ordinary failure 盲目重试"。
+/// 不暴露任何平台细节；不改变 ProjectDocument schema/字段。
+enum class ProjectWriteOutcome {
+    Committed,                      ///< 物理提交成功且已更新权威内存态
+    PreCommitFailure,              ///< 确定未提交；last-good（文件+内存）不变，可安全重试
+    OutcomeUnknownRecoveryRequired,///< 提交点可能已越过；不得按普通失败重试，需恢复流程
+};
+
 /// 工程数据存储抽象
 class IProjectRepository {
 public:
@@ -35,6 +47,21 @@ public:
 
     [[nodiscard]] virtual bool saveProjectDocument(
         const domain::engineering::ProjectDocument& doc) = 0;
+
+    /// #2684 R5：稳定三态版本（ProjectDocument 写路径）。
+    /// 保留原 bool 版本用于既有调用方；新调用方应消费三态以正确处置 OutcomeUnknown。
+    [[nodiscard]] virtual ProjectWriteOutcome saveProjectDocumentStable(
+        const domain::engineering::ProjectDocument& doc) = 0;
+
+    /// #2684 R5：模型写路径的稳定三态版本（candidate-before-commit）。
+    /// 返回 Committed 时 outNewRevision 为新修订号；另两态 last-good 保留。
+    [[nodiscard]] virtual ProjectWriteOutcome saveProjectModelStable(
+        std::string_view projectId,
+        const domain::engineering::ProjectModel& model,
+        int64_t baseRevision,
+        std::string_view changedBy,
+        std::string_view changeSummary,
+        int64_t& outNewRevision) = 0;
 
     [[nodiscard]] virtual std::vector<domain::engineering::ProjectRevision> getRevisions(
         std::string_view projectId) const = 0;

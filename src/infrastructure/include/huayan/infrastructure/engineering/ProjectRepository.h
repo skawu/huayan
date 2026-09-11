@@ -43,6 +43,21 @@ public:
     bool saveProjectDocument(
         const domain::engineering::ProjectDocument& doc) override;
 
+    /// #2684 R5/R6（Round-2 blocker 1/2）：ProjectDocument 写路径的稳定三态版本
+    /// （candidate-before-commit；不把 PreCommitFailure 与 OutcomeUnknown 压成 bool）。
+    [[nodiscard]] application::engineering::ProjectWriteOutcome
+    saveProjectDocumentStable(
+        const domain::engineering::ProjectDocument& doc) override;
+
+    [[nodiscard]] application::engineering::ProjectWriteOutcome
+    saveProjectModelStable(
+        std::string_view projectId,
+        const domain::engineering::ProjectModel& model,
+        int64_t baseRevision,
+        std::string_view changedBy,
+        std::string_view changeSummary,
+        int64_t& outNewRevision) override;
+
     std::vector<domain::engineering::ProjectRevision> getRevisions(
         std::string_view projectId) const override;
 
@@ -102,6 +117,11 @@ private:
     /// pre-commit 失败或结果未知返回 false 且不改变内存/既有文件（last-good）。
     bool updateAndFlushStable(const std::string& projectId,
                               domain::engineering::ProjectDocument doc);
+
+    /// #2684 R5（Round-2 blocker 2）：三态稳定结果版本（不压成 bool）。
+    [[nodiscard]] application::engineering::ProjectWriteOutcome
+    updateAndFlushOutcome(const std::string& projectId,
+                          domain::engineering::ProjectDocument doc);
 
     // ── JSON 序列化（仅覆盖当前服务所需字段）──────────────
     static std::string serializeValidation(const domain::engineering::ModelValidationResult& r);

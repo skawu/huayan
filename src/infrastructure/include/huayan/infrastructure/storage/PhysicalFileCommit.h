@@ -21,6 +21,21 @@
 
 namespace huayan::infrastructure::storage {
 
+/// #2684（Round-2 blocker 4）：infrastructure-local test-only fault-injection。
+/// 仅用于 deterministic 回归证明（stage write / stage durability / replace /
+/// post-commit confirmation ambiguity）；不暴露任何产品 API、不影响生产默认行为
+/// （默认 mask=0）。
+enum class PhysicalCommitFault : unsigned {
+    None = 0,
+    StageWrite = 1u << 0,
+    StageDurability = 1u << 1,
+    Replace = 1u << 2,
+    PostCommitConfirmation = 1u << 3,
+};
+
+/// 设置/清除 fault mask（仅测试使用；返回旧值）。
+unsigned setPhysicalCommitFaultMask(unsigned mask) noexcept;
+
 /// 物理提交结果（stable machine outcome；无部分成功）。
 enum class PhysicalCommitStatus {
     Committed,                 ///< target 已原子发布且 durable

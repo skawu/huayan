@@ -1943,18 +1943,32 @@ void ProjectRepository::updateAndFlush(const std::string& projectId,
 bool ProjectRepository::updateAndFlushStable(const std::string& projectId,
                                              domain::engineering::ProjectDocument doc)
 {
+    return updateAndFlushOutcome(projectId, std::move(doc))
+        == application::engineering::ProjectWriteOutcome::Committed;
+}
+
+/// #2684 R5（Round-2 blocker 2）：三态稳定结果（不压成 bool/generic failure）。
+application::engineering::ProjectWriteOutcome ProjectRepository::updateAndFlushOutcome(
+    const std::string& projectId, domain::engineering::ProjectDocument doc)
+{
     auto dir = projectDir(projectId);
     std::filesystem::create_directories(dir);
     const auto outcome =
         tryAtomicWrite(projectJsonPath(projectId), serializeProject(doc));
-    if (outcome.status
-        != huayan::infrastructure::storage::PhysicalCommitStatus::Committed) {
-        // last-good 保留：内存不变；磁盘 target 由原语保证字节不变（pre-commit）
-        // 或因结果未知而保持既有内容，均不得冒充新 revision。
-        return false;
+    switch (outcome.status) {
+    case huayan::infrastructure::storage::PhysicalCommitStatus::Committed:
+        m_projects[projectId] = std::move(doc);
+        return application::engineering::ProjectWriteOutcome::Committed;
+    case huayan::infrastructure::storage::PhysicalCommitStatus::PreCommitFailure:
+        // last-good 保留（内存+磁盘）；可安全重试。
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    case huayan::infrastructure::storage::PhysicalCommitStatus::
+        OutcomeUnknownRecoveryRequired:
+    default:
+        // 提交点可能已越过；不得按普通失败重试，需 RecoveryRequired 流程。
+        return application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired;
     }
-    m_projects[projectId] = std::move(doc);
-    return true;
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -2047,23 +2061,28 @@ int64_t ProjectRepository::saveProjectModel(
         return -1;
     }
 
-    auto& doc = it->second;
+    // #2684 R6（Round-2 blocker 1）：candidate-before-commit。绝不原地前移
+    // 权威 A；从 last committed A 复制 candidate B，完成全部派生后先物理提交，
+    // 仅 `Committed` 才替换 m_projects。PreCommitFailure / OutcomeUnknown 均
+    // 保持内存为 A（last-good），不得先改内存再落盘。
+    const domain::engineering::ProjectDocument committed = it->second;
 
     // WBS-04：expected-base conditional commit invariant（保留既有乐观锁语义）
-    if (doc.revision.sequence != baseRevision) {
+    if (committed.revision.sequence != baseRevision) {
         throw std::runtime_error(
             "PROJECT_VERSION_CONFLICT: project=" + key
             + " expected=" + std::to_string(baseRevision)
-            + " actual=" + std::to_string(doc.revision.sequence));
+            + " actual=" + std::to_string(committed.revision.sequence));
     }
 
     const auto now = nowSec();
-    const int64_t newRev = doc.revision.sequence + 1;
+    const int64_t newRev = committed.revision.sequence + 1;
 
     // WBS-04 §5.4：parentRevision exactly 指向本事务 expectedBase（上一 committed head 身份）
-    const auto parentRevisionId = doc.revision.revisionId;
-    const auto sourceRevisionId = doc.revision.sourceRevision;
+    const auto parentRevisionId = committed.revision.revisionId;
+    const auto sourceRevisionId = committed.revision.sourceRevision;
 
+    domain::engineering::ProjectDocument doc = committed;   // candidate B
     doc.model = model;
     doc.revisionNumber = newRev;
     doc.revision.revisionId = generateCanonicalId();   // 新 committed revision 身份
@@ -2093,7 +2112,17 @@ int64_t ProjectRepository::saveProjectModel(
     // 不得在进程内累积第二历史后于 reopen 坍缩。
     doc.revisions = deriveRevisionProjection(doc);
 
-    flushProject(doc);
+    // #2684 R6（Round-2 blocker 1/2）：先物理提交；只有 Committed 才替换内存。
+    auto dir = projectDir(key);
+    std::filesystem::create_directories(dir);
+    const auto outcome =
+        tryAtomicWrite(projectJsonPath(key), serializeProject(doc));
+    if (outcome.status
+        != huayan::infrastructure::storage::PhysicalCommitStatus::Committed) {
+        // last-good A 保留（内存与磁盘均不变）；不冒充成功、不盲目重试。
+        return -1;
+    }
+    it->second = std::move(doc);
 
     return newRev;
 }
@@ -2103,6 +2132,82 @@ bool ProjectRepository::saveProjectDocument(const domain::engineering::ProjectDo
     std::lock_guard<std::mutex> lock(m_mutex);
     // R6：返回真实物理提交结果；失败/未知不得伪装成功。
     return updateAndFlushStable(doc.metadata.id.value, doc);
+}
+
+/// #2684 R5（Round-2 blocker 2）：三态版本（不压成 bool）。
+application::engineering::ProjectWriteOutcome
+ProjectRepository::saveProjectDocumentStable(
+    const domain::engineering::ProjectDocument& doc)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return updateAndFlushOutcome(doc.metadata.id.value, doc);
+}
+
+/// #2684 R5/R6（Round-2 blocker 1/2）：模型写路径的三态稳定版本。
+/// candidate-before-commit：从 last committed A 复制 candidate B，先物理提交，
+/// 仅 Committed 才替换 m_projects；PreCommitFailure / OutcomeUnknown 均保持内存 A。
+application::engineering::ProjectWriteOutcome
+ProjectRepository::saveProjectModelStable(
+    std::string_view projectId,
+    const domain::engineering::ProjectModel& model,
+    int64_t baseRevision,
+    std::string_view changedBy,
+    std::string_view changeSummary,
+    int64_t& outNewRevision)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto key = std::string(projectId);
+    auto it = m_projects.find(key);
+    if (it == m_projects.end()) {
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
+    const domain::engineering::ProjectDocument committed = it->second;
+    if (committed.revision.sequence != baseRevision) {
+        throw std::runtime_error(
+            "PROJECT_VERSION_CONFLICT: project=" + key
+            + " expected=" + std::to_string(baseRevision)
+            + " actual=" + std::to_string(committed.revision.sequence));
+    }
+    const auto now = nowSec();
+    const int64_t newRev = committed.revision.sequence + 1;
+    const auto parentRevisionId = committed.revision.revisionId;
+    const auto sourceRevisionId = committed.revision.sourceRevision;
+
+    domain::engineering::ProjectDocument doc = committed;
+    doc.model = model;
+    doc.revisionNumber = newRev;
+    doc.revision.revisionId = generateCanonicalId();
+    doc.revision.sequence = newRev;
+    doc.revision.parentRevision = parentRevisionId;
+    doc.revision.sourceRevision = sourceRevisionId;
+    doc.revision.committedAt = std::to_string(now);
+    doc.revision.committedBy = std::string(changedBy);
+    doc.revision.changeSummary = std::string(changeSummary);
+    doc.metadata.updatedAt = now;
+    doc.metadata.updatedBy = std::string(changedBy);
+    encodeModelToContent(doc);
+    doc.revisions = deriveRevisionProjection(doc);
+
+    auto dir = projectDir(key);
+    std::filesystem::create_directories(dir);
+    const auto outcome =
+        tryAtomicWrite(projectJsonPath(key), serializeProject(doc));
+    switch (outcome.status) {
+    case huayan::infrastructure::storage::PhysicalCommitStatus::Committed:
+        it->second = std::move(doc);
+        outNewRevision = newRev;
+        return application::engineering::ProjectWriteOutcome::Committed;
+    case huayan::infrastructure::storage::PhysicalCommitStatus::PreCommitFailure:
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    case huayan::infrastructure::storage::PhysicalCommitStatus::
+        OutcomeUnknownRecoveryRequired:
+    default:
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired;
+    }
 }
 
 std::vector<domain::engineering::ProjectRevision> ProjectRepository::getRevisions(
