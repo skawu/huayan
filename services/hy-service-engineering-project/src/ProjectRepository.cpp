@@ -1330,6 +1330,66 @@ std::string ProjectRepository::serializeProjectWithModel(
     return serializeProject(encoded);
 }
 
+// ── #1222 F2 / D2：path-targeted canonical production seam（exactly one）──
+//
+// 复用本类唯一 serializer 与 #2684 唯一物理提交原语；Designer 只消费该 seam，
+// 不再自行编排 serialize + commit + decode（否则构成第二 persistence owner）。
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitDocumentToPath(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target)
+{
+    // 1) 唯一编码路径：model → canonical content，再交唯一 serializer。
+    const std::string payload = serializeProjectWithModel(doc);
+
+    // 2) 唯一物理提交原语（#2684）：三态原样透传，调用方不得压扁。
+    const storage::PhysicalCommitResult commit =
+        storage::commitFileAtomically(target, payload);
+
+    switch (commit.status) {
+    case storage::PhysicalCommitStatus::Committed:
+        return application::engineering::ProjectWriteOutcome::Committed;
+    case storage::PhysicalCommitStatus::PreCommitFailure:
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    case storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired:
+        return application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired;
+    }
+    return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+}
+
+std::optional<domain::engineering::ProjectDocument>
+ProjectRepository::readDocumentFromPath(const std::filesystem::path& target)
+{
+    std::ifstream in(target, std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    std::string json((std::istreambuf_iterator<char>(in)),
+                     std::istreambuf_iterator<char>());
+    if (json.empty()) {
+        return std::nullopt;
+    }
+
+    // 唯一反序列化路径；失败即 nullopt（调用方据此判定「非 canonical」）。
+    domain::engineering::ProjectDocument doc;
+    try {
+        doc = deserializeProject(json);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+
+    // 本类唯一解码：canonical reader 只还原 7 envelopes，compat 镜像需在此派生。
+    // 生产调用方（含 Designer）**不得**再持有第二份 decode 逻辑。
+    if (doc.model.objects.empty() && doc.model.pages.empty()
+        && doc.model.tagBindings.empty() && doc.model.actions.empty()
+        && doc.model.rules.empty() && doc.model.alarms.empty()
+        && doc.model.trendConfigs.empty() && doc.model.adapterMappings.empty()) {
+        doc.model = decodeModelFromContent(doc.content);
+    }
+    return doc;
+}
+
 // ═══════════════════════════════════════════════════════════════════
 //  反序列化顶层: ProjectDocument（完整双向）
 // ═══════════════════════════════════════════════════════════════════

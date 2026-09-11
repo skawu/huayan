@@ -9,9 +9,9 @@
 #include <huayan/application/engineering/IProjectService.h>
 #include <huayan/infrastructure/engineering/LegacyProjectConverter.h>
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
-#include <huayan/infrastructure/storage/PhysicalFileCommit.h>
-// repository 既有的 canonical content → ProjectModel 解码桥（复用它，不自造）
-#include "../services/hy-service-engineering-project/src/ProjectRepositoryCompatProbe.h"
+// #1222 D2/D5：Designer 只消费 ProjectRepository 的正式 path-targeted seam。
+// 不再 include test-only `ProjectRepositoryCompatProbe.h`，也不再自行编排
+// serialize + physical commit（避免第二 persistence orchestration owner）。
 
 // F4 的确定性形状分类 / IdentityMap 构造需要读取 legacy JSON DOM
 #include <rapidjson/document.h>
@@ -175,6 +175,23 @@ bool isEmptyModel(const huayan::domain::engineering::ProjectModel& m) noexcept
     return m.objects.empty() && m.tagBindings.empty() && m.pages.empty()
         && m.actions.empty() && m.rules.empty() && m.alarms.empty()
         && m.trendConfigs.empty() && m.adapterMappings.empty();
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F4：canonical 形状的**确定性**判据（不试错、不靠异常回退）
+//
+//  canonical ProjectDocument 1.0.0 的顶层标志为 `documentVersion` /
+//  `documentType` / `content`。凡出现这些标志即视为 canonical-shaped：
+//  其后的解析/校验失败必须在 canonical 错误态 fail-closed，**不得**回落 legacy。
+// ───────────────────────────────────────────────────────────────────
+bool looksLikeCanonicalDocument(const std::string& json)
+{
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return false;
+    }
+    return d.HasMember("documentVersion") || d.HasMember("documentType")
+        || d.HasMember("content");
 }
 
 // ───────────────────────────────────────────────────────────────────
@@ -431,32 +448,24 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
             projectMap.value(QStringLiteral("schemaVersion")));
     }
 
-    // 2) 组装完成后进入提交（见步骤 3）。ordinary save 的目标是用户选定路径，
-    //    不依赖 storage-root 索引，因此无需 ensureService()。
-
-    // 3) 序列化为 canonical JSON 后，经 #2684 **唯一**物理提交原语原子落盘。
-    //    ordinary save 写入用户选定路径，故直接消费 commitFileAtomically，
-    //    而非旧的 Qt writer。三态结果完整保留，不压扁为 bool。
-    // 用 repository 的**唯一**编码入口把 model 编进 canonical content
-    // （serializeProject 本身不写 model；直接用它会导致模型丢失）。
-    const std::string payload =
+    // 2) 经 ProjectRepository 的**唯一** path-targeted seam 原子提交。
+    //    Designer 不再自行编排 serialize+commit+decode（D2/D5）。
+    const auto outcome =
         ::huayan::infrastructure::engineering::ProjectRepository::
-            serializeProjectWithModel(canonical);
+            commitDocumentToPath(canonical, std::filesystem::path(toStd(filePath)));
 
-    const huayan::infrastructure::storage::PhysicalCommitResult commit =
-        huayan::infrastructure::storage::commitFileAtomically(
-            std::filesystem::path(toStd(filePath)), payload);
-
-    if (commit.status
-        == huayan::infrastructure::storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired) {
+    if (outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
         setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
-        setPersistenceState(PersistenceState::RecoveryRequired, qf(commit.detail));
+        setPersistenceState(
+            PersistenceState::RecoveryRequired,
+            QStringLiteral("path-targeted canonical commit outcome unknown"));
         return false;
     }
-    if (commit.status
-        == huayan::infrastructure::storage::PhysicalCommitStatus::PreCommitFailure) {
+    if (outcome == ProjectWriteOutcome::PreCommitFailure) {
         setLastError(QStringLiteral("PROJECT_COMMIT_PRECOMMIT_FAILURE"));
-        setPersistenceState(PersistenceState::IoOrPrecommitFailure, qf(commit.detail));
+        setPersistenceState(
+            PersistenceState::IoOrPrecommitFailure,
+            QStringLiteral("path-targeted canonical commit pre-commit failure"));
         return false;
     }
 
@@ -504,36 +513,42 @@ bool ProjectDocumentController::exportProject(const QString &filePath, const QVa
 
 QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
 {
-    // #1222 F2：ordinary open 收敛到 canonical reader。
-    // 先按 canonical ProjectDocument 1.0.0 直读（唯一 canonical reader 是
-    // repository 的机器契约 API）；成功即 canonical-opened。
+    // #1222 F2/F4：ordinary open 收敛到 canonical seam，且**确定性分类**——
+    // canonical-shaped 但无效/未来版本/损坏的输入必须在其 canonical 错误态
+    // fail-closed，**绝不**回落 legacy 重解释（HR-02 冻结红线）。
     QFile source(filePath);
-    if (source.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        const std::string json = source.readAll().toStdString();
-        source.close();
-        if (!json.empty()) {
-            try {
-                ::huayan::domain::engineering::ProjectDocument canonical =
-                    ::huayan::infrastructure::engineering::ProjectRepository::deserializeProject(json);
-                // canonical reader 只还原 7 envelopes，**不**派生 compat 镜像；
-                // 经 repository 既有 compat bridge 解码 M1~M6 得到 ProjectModel
-                // （不新增解码逻辑，复用其唯一实现）。
-                if (isEmptyModel(canonical.model)) {
-                    canonical.model =
-                        huayan_compat_probe_decode_canonical_slots_bounded(canonical.content);
-                }
-                if (!isEmptyModel(canonical.model)) {
-                    setLastError(QString());
-                    setPersistenceState(PersistenceState::CanonicalOpened);
-                    return canonicalDocumentToQt(canonical);
-                }
-            } catch (const std::exception &) {
-                // 非 canonical 输入：继续按 legacy 兼容路径解析（下）。
-            }
-        }
+    if (!source.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        setLastError(QStringLiteral("cannot open project file"));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        return {};
+    }
+    const std::string json = source.readAll().toStdString();
+    source.close();
+
+    // 1) 确定性形状判定：canonical-shaped（含 canonical 顶层标志）⇒ 只走 canonical 语义。
+    const bool canonicalShaped = looksLikeCanonicalDocument(json);
+
+    // 2) canonical seam 读取（唯一 reader + 唯一 model 解码）。
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(std::filesystem::path(toStd(filePath)));
+    if (canonical.has_value() && !isEmptyModel(canonical->model)) {
+        setLastError(QString());
+        setPersistenceState(PersistenceState::CanonicalOpened);
+        return canonicalDocumentToQt(*canonical);
     }
 
-    // legacy 兼容读入（仅供读旧文件；ordinary save 已不再产出该格式）。
+    // 3) canonical-shaped 但不可用 ⇒ 必须在 canonical 错误态 fail-closed，
+    //    不得回落 legacy 把无效 canonical 当旧格式重解释。
+    if (canonicalShaped) {
+        setLastError(QStringLiteral("PROJECT_CANONICAL_INVALID"));
+        setPersistenceState(
+            PersistenceState::InvalidOrCorruptProject,
+            QStringLiteral("canonical-shaped input failed canonical validation; "
+                           "refusing legacy reinterpretation"));
+        return {};
+    }
+
+    // 4) 非 canonical 形状 ⇒ legacy 兼容读入（仅供读旧文件；ordinary save 已不产出该格式）。
     ProjectDocument document;
     QString errorMessage;
     if (ProjectFileReader::readProjectDocument(filePath, &document, &errorMessage)) {
@@ -823,32 +838,32 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
     const std::string sourceJson = sourceFile.readAll().toStdString();
     sourceFile.close();
 
-    // ── 1) canonical 判别：唯一 canonical reader 是 repository 的机器契约 API ──
-    //    （旧 Qt ProjectFileReader 只服务 legacy 输入，已退出 canonical 路径）
-    bool canonicalReadable = false;
-    ::huayan::domain::engineering::ProjectDocument canonicalDocument;
-    if (!sourceJson.empty()) {
-        try {
-            canonicalDocument =
-                ::huayan::infrastructure::engineering::ProjectRepository::deserializeProject(sourceJson);
-            canonicalReadable = true;
-        } catch (const std::exception &) {
-            canonicalReadable = false;
-        }
-    }
+    // ── 1) 确定性 canonical 判别（不靠异常试错）──────────────────────────
+    const bool canonicalShaped = looksLikeCanonicalDocument(sourceJson);
 
-    if (canonicalReadable) {
+    // canonical seam 读取（唯一 reader + 唯一 model 解码）。
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(std::filesystem::path(toStd(filePath)));
+    if (canonical.has_value() && !isEmptyModel(canonical->model)) {
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
-        QVariantMap result;
-        result["projectId"] = fromStd(canonicalDocument.metadata.id.value);
-        result["name"] = fromStd(canonicalDocument.metadata.name);
-        result["description"] = fromStd(canonicalDocument.metadata.description);
-        result["schemaVersion"] = fromStd(canonicalDocument.schemaVersion);
+        QVariantMap result = canonicalDocumentToQt(*canonical);
         result["persistenceState"] =
             persistenceStateToken(PersistenceState::CanonicalOpened);
-        emit projectLoaded(fromStd(canonicalDocument.metadata.id.value));
+        // second-open-no-migration：已是 canonical 的文件再次打开不得再次迁移。
+        result["migrated"] = false;
+        emit projectLoaded(fromStd(canonical->metadata.id.value));
         return result;
+    }
+
+    // ── 1b) canonical-shaped 但不可用 ⇒ canonical 错误态 fail-closed ─────
+    if (canonicalShaped) {
+        setLastError(QStringLiteral("PROJECT_CANONICAL_INVALID"));
+        setPersistenceState(
+            PersistenceState::InvalidOrCorruptProject,
+            QStringLiteral("canonical-shaped input failed canonical validation; "
+                           "refusing legacy reinterpretation"));
+        return {};
     }
 
     // ── 2) legacy 输入：确定性分类 → 显式 IdentityMap → #960 一次 → 原子提交 → reopen/verify ──
@@ -874,48 +889,33 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
         LegacyProjectConverter::convert(legacyJson, request);
 
     if (conversion.status == LegacyConversionStatus::Converted) {
-        // 2d) 原子提交：把迁移产物写入同一 canonical 目标（同目录 canonical 文件），
-        //     经 #2684 唯一物理提交原语，三态完整保留。
+        // 2d) 原子提交：经 ProjectRepository **唯一** path-targeted seam 写入
+        //     同一 canonical 目标（同目录 canonical 文件），三态完整保留。
         const QString canonicalTarget =
             filePath + QStringLiteral(".canonical.json");
-        const std::string payload =
+
+        const auto outcome =
             ::huayan::infrastructure::engineering::ProjectRepository::
-                serializeProjectWithModel(conversion.document);
-        const huayan::infrastructure::storage::PhysicalCommitResult commit =
-            huayan::infrastructure::storage::commitFileAtomically(
-                std::filesystem::path(toStd(canonicalTarget)), payload);
+                commitDocumentToPath(
+                    conversion.document,
+                    std::filesystem::path(toStd(canonicalTarget)));
 
-        if (commit.status
-            == huayan::infrastructure::storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired) {
+        if (outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
             setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
-            setPersistenceState(PersistenceState::RecoveryRequired, qf(commit.detail));
+            setPersistenceState(PersistenceState::RecoveryRequired);
             return {};
         }
-        if (commit.status
-            == huayan::infrastructure::storage::PhysicalCommitStatus::PreCommitFailure) {
+        if (outcome == ProjectWriteOutcome::PreCommitFailure) {
             setLastError(QStringLiteral("PROJECT_COMMIT_PRECOMMIT_FAILURE"));
-            setPersistenceState(PersistenceState::IoOrPrecommitFailure, qf(commit.detail));
+            setPersistenceState(PersistenceState::IoOrPrecommitFailure);
             return {};
         }
 
-        // 2e) reopen/verify：提交后必须重新读取并校验，验证通过才允许进入可编辑态。
-        bool verified = false;
-        try {
-            QFile reopened(canonicalTarget);
-            if (reopened.open(QIODevice::ReadOnly | QIODevice::Text)) {
-                const std::string back = reopened.readAll().toStdString();
-                reopened.close();
-                const ::huayan::domain::engineering::ProjectDocument check =
-                    ::huayan::infrastructure::engineering::ProjectRepository::
-                        deserializeProject(back);
-                verified = check.metadata.id.value
-                    == conversion.document.metadata.id.value;
-            }
-        } catch (const std::exception &) {
-            verified = false;
-        }
-
-        if (!verified) {
+        // 2e) reopen/verify：经同一 seam 重新读取并校验，验证通过才允许进入可编辑态。
+        const auto verified = ::huayan::infrastructure::engineering::ProjectRepository::
+            readDocumentFromPath(std::filesystem::path(toStd(canonicalTarget)));
+        if (!verified.has_value()
+            || verified->metadata.id.value != conversion.document.metadata.id.value) {
             // 提交已完成但无法验证：不得进入可编辑态，交由恢复流程。
             setLastError(QStringLiteral("PROJECT_MIGRATION_VERIFY_FAILED"));
             setPersistenceState(
@@ -934,31 +934,49 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
         result["canonicalPath"] = canonicalTarget;
         result["identityMapApplied"] =
             static_cast<int>(conversion.appliedIdentityMap.size());
+        result["migrated"] = true;
         result["persistenceState"] =
             persistenceStateToken(PersistenceState::LegacyMigrationRequired);
         return result;
     }
 
-    // 确定性失败：按诊断分类映射到 HR-06 状态。
+    // 确定性失败：按 #960 诊断 reason 映射到 HR-06 状态，并保留稳定的
+    // `path + reason + sourceIdentity + detail`（Primary UX 只消费状态 token）。
     PersistenceState failureState = PersistenceState::InvalidOrCorruptProject;
     QString failureDetail;
+    QString sourceIdentity;
     for (const auto &d : conversion.diagnostics) {
         if (failureDetail.isEmpty()) {
-            failureDetail = fromStd(d.path + ": " + d.reason);
+            failureDetail = fromStd(d.path + ": " + d.reason + " | " + d.detail);
+            sourceIdentity = fromStd(d.sourceIdentity);
         }
-        if (d.reason.find("identity-map") != std::string::npos) {
+        const bool identityRelated =
+            d.reason.find("identity") != std::string::npos;
+        if (identityRelated && d.reason.find("conflict") != std::string::npos) {
+            // duplicate / target / page mapping collision
             failureState = PersistenceState::IdentityMappingConflict;
-        } else if (d.reason.find("unsupported-schema") != std::string::npos
-                   || d.reason.find("unsupported-version") != std::string::npos) {
-            failureState = PersistenceState::UnsupportedVersion;
+        } else if (identityRelated
+                   && d.reason.find("remap-required") != std::string::npos) {
+            // #960 `identity-remap-required` ⇒ HR-06 identity-mapping-required
+            failureState = PersistenceState::IdentityMappingRequired;
+        } else if (identityRelated
+                   && d.reason.find("required") != std::string::npos) {
+            failureState = PersistenceState::IdentityMappingRequired;
         } else if (d.reason.find("deployment") != std::string::npos) {
             failureState = PersistenceState::DeploymentMigrationRequired;
+        } else if (d.reason.find("unsupported") != std::string::npos
+                   || d.reason.find("future") != std::string::npos) {
+            failureState = PersistenceState::UnsupportedVersion;
         } else if (d.reason.find("missing-migration-commit-facts") != std::string::npos) {
             failureState = PersistenceState::IdentityMappingRequired;
         }
     }
     setLastError(QStringLiteral("LEGACY_MIGRATION_REJECTED"));
     setPersistenceState(failureState, failureDetail);
+    if (!sourceIdentity.isEmpty()) {
+        // 技术细节层保留来源身份，不向 Primary UX 暴露内部 token。
+        m_lastErrorDetail += QStringLiteral(" | sourceIdentity=") + sourceIdentity;
+    }
     return {};
 }
 
