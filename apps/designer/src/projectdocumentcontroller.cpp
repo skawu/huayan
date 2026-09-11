@@ -442,10 +442,16 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         projectMap.value(QStringLiteral("createdAt")).toLongLong();
     canonical.metadata.updatedAt =
         projectMap.value(QStringLiteral("modifiedAt")).toLongLong();
+    // #1222 F5：canonical schemaVersion 由 **C++ 权威**决定，不再依赖 QML 提供
+    // （QML persisted-root 权威已退役）。若 QML 仍传入则尊重其值，否则用 canonical 默认。
     canonical.schemaVersion = qs(document.value(QStringLiteral("documentVersion")));
     if (canonical.schemaVersion.empty()) {
         canonical.schemaVersion = qs(
             projectMap.value(QStringLiteral("schemaVersion")));
+    }
+    if (canonical.schemaVersion.empty()) {
+        // canonical 默认版本：QML 不再声明持久化版本，缺失时由 C++ 权威补齐。
+        canonical.schemaVersion = "1.0.0";
     }
 
     // 2) 经 ProjectRepository 的**唯一** path-targeted seam 原子提交。

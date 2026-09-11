@@ -413,6 +413,54 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // 9) F5：QML persisted-root 权威退役后，C++ 必须独立拥有 canonical 持久化
+    //    schema —— 即使输入**完全没有** documentVersion/schemaVersion，
+    //    ordinary save 仍须成功并产出带 canonical 版本的合法文档。
+    {
+        const auto root = makeTempRoot("f5-authority");
+        const auto target = root / "no-qml-schema.hyp";
+
+        ProjectDocumentController controller;
+
+        // QML 形状的 UI 状态投影（无 documentVersion / schemaVersion —— 已退役）。
+        QVariantMap project;
+        project["name"] = QStringLiteral("F5 authority");
+        QVariantList objects;
+        {
+            QVariantMap o;
+            o["id"] = QStringLiteral("obj-f5");
+            o["name"] = QStringLiteral("Valve");
+            o["type"] = QStringLiteral("device");
+            objects.append(o);
+        }
+        project["objects"] = objects;
+        QVariantMap document;
+        document["project"] = project;
+        // 刻意不提供 documentVersion / project.schemaVersion
+
+        const bool saved = controller.saveProject(
+            QString::fromStdString(target.string()), document);
+        check(saved, "F5: ordinary save succeeds without QML-declared schema");
+        check(controller.persistenceState() == QStringLiteral("canonical-opened"),
+              "F5: save reports canonical-opened (C++ owns the shape)");
+
+        // 产出的 canonical 文档必须携带 C++ 权威版本，且模型完好。
+        auto repo =
+            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+        const auto reopened = repo->readDocumentFromPath(
+            std::filesystem::path(target.string()));
+        check(reopened.has_value(), "F5: produced file reopens via canonical seam");
+        if (reopened.has_value()) {
+            check(!reopened->schemaVersion.empty(),
+                  "F5: canonical schemaVersion supplied by C++ authority");
+            check(reopened->model.objects.size() == 1
+                      && reopened->model.objects.front().id == "obj-f5",
+                  "F5: model preserved through C++-owned shape");
+        }
+
+        std::filesystem::remove_all(root);
+    }
+
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;

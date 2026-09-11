@@ -1,10 +1,22 @@
 .pragma library
 
-// 设计器项目文档序列化纯函数，从 HyDesignerWindow.qml 主壳抽离（T6-1 第六刀）。
+// 设计器项目文档装配纯函数，从 HyDesignerWindow.qml 主壳抽离（T6-1 第六刀）。
+//
+// #1222 F5 —— QML persisted-root 权威退役：
+//   本模块**不再**是持久化文档 schema 的权威。canonical 持久化形状
+//   （documentVersion / documentType / storageFormat / schemaVersion 及
+//   canonical content 结构）唯一由 C++ `ProjectRepository` 的
+//   path-targeted canonical seam 决定；QML 只提供 UI 侧编辑状态（页列表、
+//   名称、作者、主题等），经 ordinary Save 交给该 seam 落盘。
+//
+//   因此 `projectDocumentModel` 只产出「UI 状态投影」，不再声明任何
+//   canonical 版本/格式常量；`project.schemaVersion` 等字段一律不再由
+//   QML 写入（避免与 C++ 权威产生第二份 schema 声明）。
+//
 // 仅保留不依赖 UI/对话框/C++ 桥接的纯逻辑：
 //   - normalizeFilePath(fileUrl)        纯字符串转换
 //   - collectReferencedResources(doc)   纯资源引用扫描
-//   - projectDocumentModel(pageList, ctx) 文档装配，窗口级字段经 ctx 注入，保持模块无状态
+//   - projectDocumentModel(pageList, ctx) UI 状态投影，窗口级字段经 ctx 注入
 //
 // ctx 约定（projectDocumentModel）：
 //   cloneData(value)
@@ -60,12 +72,10 @@ function projectDocumentModel(pageList, ctx) {
 
     var prevProject = ctx.currentProjectDocument && ctx.currentProjectDocument.project ? ctx.currentProjectDocument.project : ({})
 
+    // 只产出 UI 状态投影：不含 documentVersion/documentType/storageFormat/
+    // schemaVersion —— 这些 canonical 持久化形状由 C++ ProjectRepository 权威决定。
     return {
-        documentVersion: "1.0.0",
-        documentType: "huayan-project",
-        storageFormat: "json",
         project: {
-            schemaVersion: "1.0.0",
             projectId: projectId,
             name: ctx.currentProjectName,
             author: ctx.currentProjectAuthor || "",
