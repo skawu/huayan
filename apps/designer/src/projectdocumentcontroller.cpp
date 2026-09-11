@@ -12,6 +12,9 @@
 #include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 // repository 既有的 canonical content → ProjectModel 解码桥（复用它，不自造）
 #include "../services/hy-service-engineering-project/src/ProjectRepositoryCompatProbe.h"
+
+// F4 的确定性形状分类 / IdentityMap 构造需要读取 legacy JSON DOM
+#include <rapidjson/document.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
@@ -172,6 +175,85 @@ bool isEmptyModel(const huayan::domain::engineering::ProjectModel& m) noexcept
     return m.objects.empty() && m.tagBindings.empty() && m.pages.empty()
         && m.actions.empty() && m.rules.empty() && m.alarms.empty()
         && m.trendConfigs.empty() && m.adapterMappings.empty();
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F4：确定性 legacy 形状分类（不试错、不猜测）
+//
+//  HR-02 冻结：「canonical-shaped invalid input never falls back to legacy;
+//  distinguish HistoricalQtWrapper vs BareLegacyProjectV0」。
+//  调用方向已先尝试 canonical 解析；本函数只在 canonical 解析**失败**后运行，
+//  因此只需区分两种 legacy 形状。
+// ───────────────────────────────────────────────────────────────────
+huayan::infrastructure::engineering::LegacySourceShape
+classifyLegacyShape(const std::string& json)
+{
+    using huayan::infrastructure::engineering::LegacySourceShape;
+    // 单一确定性判据：根对象是否含嵌套 `"project"` 键（历史 Qt wrapper 特征）。
+    // 使用不受格式影响的扫描：解析失败或不可判定时按 BareLegacyProjectV0，
+    // 由其后的 converter 做确定性拒绝（而非在此发明第三种形状）。
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return LegacySourceShape::BareLegacyProjectV0;
+    }
+    if (d.HasMember("project") && d["project"].IsObject()) {
+        return LegacySourceShape::HistoricalQtWrapper;
+    }
+    return LegacySourceShape::BareLegacyProjectV0;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F4：构造显式 IdentityMap
+//
+//  HR-02：「build one explicit Project/Page IdentityMap for the migration
+//  attempt」。target 必须是 **canonical CanonicalId**（小写 RFC 9562 UUID）——
+//  故此处仅对**非 canonical** 的 legacy id 生成 canonical 目标（使用 domain
+//  自身的 `generateCanonicalId`，不发明 id 规则）；已是 canonical 的 id 保持
+//  identity-preserving，由 converter 自行判定 IDENTITY_PRESERVED。
+//  不 slug、不 hash、不静默替换。
+// ───────────────────────────────────────────────────────────────────
+std::vector<huayan::infrastructure::engineering::LegacyIdentityMapping>
+buildExplicitIdentityMap(const std::string& json,
+                         huayan::infrastructure::engineering::LegacySourceShape shape)
+{
+    using huayan::infrastructure::engineering::LegacyIdentityMapping;
+    using huayan::infrastructure::engineering::LegacySourceShape;
+    using huayan::domain::engineering::generateCanonicalId;
+    using huayan::domain::engineering::isCanonicalId;
+
+    std::vector<LegacyIdentityMapping> map;
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return map;
+    }
+
+    // 定位 legacy project 主体（wrapper 形状下位于嵌套 `project`）。
+    const rapidjson::Value* root = &d;
+    if (shape == LegacySourceShape::HistoricalQtWrapper
+        && d.HasMember("project") && d["project"].IsObject()) {
+        root = &d["project"];
+    }
+
+    // project 身份：legacy `projectId` → canonical UUID（非 canonical 时）。
+    if (root->HasMember("projectId") && (*root)["projectId"].IsString()) {
+        const std::string legacyId = (*root)["projectId"].GetString();
+        if (!legacyId.empty() && !isCanonicalId(legacyId)) {
+            map.push_back({legacyId, generateCanonicalId().value, "project"});
+        }
+    }
+    // page 身份：逐页复用既有 id；非 canonical 时映射到新 canonical UUID
+    // （IdentityMap(page) rewrite per item id）。
+    if (root->HasMember("pages") && (*root)["pages"].IsArray()) {
+        for (const auto& p : (*root)["pages"].GetArray()) {
+            if (p.IsObject() && p.HasMember("id") && p["id"].IsString()) {
+                const std::string pageId = p["id"].GetString();
+                if (!pageId.empty() && !isCanonicalId(pageId)) {
+                    map.push_back({pageId, generateCanonicalId().value, "page"});
+                }
+            }
+        }
+    }
+    return map;
 }
 
 // ───────────────────────────────────────────────────────────────────
@@ -769,19 +851,79 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
         return result;
     }
 
-    // ── 2) legacy 输入：必须经 #960 converter 显式迁移（不复制 IdentityMap 算法）──
+    // ── 2) legacy 输入：确定性分类 → 显式 IdentityMap → #960 一次 → 原子提交 → reopen/verify ──
+    //    注意：`canonicalReadable == false` 已排除「canonical-shaped 且可解析」的输入，
+    //    因此这里**不会**让 canonical-shaped invalid 输入回落 legacy（HR-02 冻结要求）。
     LegacyConversionRequest request;
-    request.shape = LegacySourceShape::BareLegacyProjectV0;
-    request.committedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toStdString();
+
+    // 2a) 确定性形状分类（不猜、不试错）：根含嵌套 `project` 即历史 Qt wrapper。
+    request.shape = classifyLegacyShape(sourceJson);
+    request.committedAt =
+        QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toStdString();
     request.committedBy = toStd(migratedBy);
+
+    // 2b) 显式 IdentityMap：从 legacy 源中提取既有 page/project 身份构造映射
+    //     （只复用既有 id，**不发明** id 规则）。无法构造时留空，
+    //     由 converter fail-closed 到 identity-mapping-required。
+    request.identityMap = buildExplicitIdentityMap(sourceJson, request.shape);
 
     const std::string legacyJson = sourceJson;
 
+    // 2c) 调用 #960 converter **一次**。
     const LegacyConversionResult conversion =
         LegacyProjectConverter::convert(legacyJson, request);
 
     if (conversion.status == LegacyConversionStatus::Converted) {
-        // 迁移成功即 canonical：后续保存走 canonical 提交原语。
+        // 2d) 原子提交：把迁移产物写入同一 canonical 目标（同目录 canonical 文件），
+        //     经 #2684 唯一物理提交原语，三态完整保留。
+        const QString canonicalTarget =
+            filePath + QStringLiteral(".canonical.json");
+        const std::string payload =
+            ::huayan::infrastructure::engineering::ProjectRepository::
+                serializeProjectWithModel(conversion.document);
+        const huayan::infrastructure::storage::PhysicalCommitResult commit =
+            huayan::infrastructure::storage::commitFileAtomically(
+                std::filesystem::path(toStd(canonicalTarget)), payload);
+
+        if (commit.status
+            == huayan::infrastructure::storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired) {
+            setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
+            setPersistenceState(PersistenceState::RecoveryRequired, qf(commit.detail));
+            return {};
+        }
+        if (commit.status
+            == huayan::infrastructure::storage::PhysicalCommitStatus::PreCommitFailure) {
+            setLastError(QStringLiteral("PROJECT_COMMIT_PRECOMMIT_FAILURE"));
+            setPersistenceState(PersistenceState::IoOrPrecommitFailure, qf(commit.detail));
+            return {};
+        }
+
+        // 2e) reopen/verify：提交后必须重新读取并校验，验证通过才允许进入可编辑态。
+        bool verified = false;
+        try {
+            QFile reopened(canonicalTarget);
+            if (reopened.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                const std::string back = reopened.readAll().toStdString();
+                reopened.close();
+                const ::huayan::domain::engineering::ProjectDocument check =
+                    ::huayan::infrastructure::engineering::ProjectRepository::
+                        deserializeProject(back);
+                verified = check.metadata.id.value
+                    == conversion.document.metadata.id.value;
+            }
+        } catch (const std::exception &) {
+            verified = false;
+        }
+
+        if (!verified) {
+            // 提交已完成但无法验证：不得进入可编辑态，交由恢复流程。
+            setLastError(QStringLiteral("PROJECT_MIGRATION_VERIFY_FAILED"));
+            setPersistenceState(
+                PersistenceState::RecoveryRequired,
+                QStringLiteral("migrated canonical target could not be reopened/verified"));
+            return {};
+        }
+
         setLastError(QString());
         setPersistenceState(PersistenceState::LegacyMigrationRequired);
         QVariantMap result;
@@ -789,6 +931,9 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
         result["name"] = fromStd(conversion.document.metadata.name);
         result["description"] = fromStd(conversion.document.metadata.description);
         result["schemaVersion"] = fromStd(conversion.document.schemaVersion);
+        result["canonicalPath"] = canonicalTarget;
+        result["identityMapApplied"] =
+            static_cast<int>(conversion.appliedIdentityMap.size());
         result["persistenceState"] =
             persistenceStateToken(PersistenceState::LegacyMigrationRequired);
         return result;

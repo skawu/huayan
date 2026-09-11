@@ -338,6 +338,81 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // 8) F3+F4：legacy 迁移必须「确定性分类 + 显式 IdentityMap + #960 一次
+    //    + 原子提交 + reopen/verify」，且 canonical-shaped invalid 输入
+    //    **永不**回落 legacy。
+    {
+        const auto root = makeTempRoot("f3f4-migration");
+
+        // 8a) 确定性分类：bare legacy（根即 legacy project）走 BareLegacyProjectV0。
+        const auto barePath = root / "bare-legacy.hyp";
+        {
+            QFile f(QString::fromStdString(barePath.string()));
+            f.open(QIODevice::WriteOnly | QIODevice::Text);
+            // legacy 形状：含 #960 矩阵 REQUIRED 字段
+            // （schemaVersion/projectId/name/entryPageId/designResolution/pages；
+            //  theme 在 schemaVersion 1.0 下允许缺失并被归一化）
+            f.write("{\"schemaVersion\":\"1.0\",\"projectId\":\"legacy-proj-1\","
+                    "\"name\":\"Legacy Bare\",\"entryPageId\":\"legacy-page-1\","
+                    "\"designResolution\":{\"width\":1920,\"height\":1080},"
+                    "\"pages\":[{\"id\":\"legacy-page-1\",\"title\":\"P1\"}]}");
+            f.close();
+        }
+        ProjectDocumentController c1;
+        const QVariantMap r1 = c1.openProjectCanonical(
+            QString::fromStdString(barePath.string()), QStringLiteral("tester"));
+        // 迁移成功后应处于 legacy-migration-required 或 canonical-opened；
+        // 无论如何必须是「已完成原子提交 + 验证」的可判定状态。
+        const QString s1 = c1.persistenceState();
+        check(!r1.isEmpty() && s1 == QStringLiteral("legacy-migration-required"),
+              "F3/F4: bare legacy classification migrates to a decidable state");
+        // 迁移产物必须经原子提交 + reopen/verify（verified 后才允许可编辑态）
+        check(r1.value("canonicalPath").toString().isEmpty() == false,
+              "F3: migration committed one canonical target");
+        check(r1.value("identityMapApplied").toInt() >= 1,
+              "F4: explicit IdentityMap was applied by #960 converter");
+        check(s1 != QStringLiteral("invalid-or-corrupt-project"),
+              "F3/F4: bare legacy not misclassified as corrupt");
+
+        // 8b) canonical-shaped invalid 输入**不得**回落 legacy 而被接受。
+        const auto invalidPath = root / "canonical-invalid.hyp";
+        {
+            QFile f(QString::fromStdString(invalidPath.string()));
+            f.open(QIODevice::WriteOnly | QIODevice::Text);
+            // 具 canonical 顶层形状（documentVersion/documentType）但内容无效
+            f.write("{\"documentVersion\":\"1.0.0\","
+                    "\"documentType\":\"huayan-project\","
+                    "\"content\":\"not-an-object\"}");
+            f.close();
+        }
+        ProjectDocumentController c2;
+        const QVariantMap r2 = c2.openProjectCanonical(
+            QString::fromStdString(invalidPath.string()), QStringLiteral("tester"));
+        const QString s2 = c2.persistenceState();
+        check(r2.isEmpty() || s2 != QStringLiteral("canonical-opened"),
+              "F3/F4: canonical-shaped invalid never yields canonical-opened");
+
+        // 8c) 确定性分类不依赖试错：无 id/pages 的 legacy 输入仍可判定
+        //     （要么迁移成功，要么落到明确失败态，不得静默成功）。
+        const auto noIdPath = root / "no-id-legacy.hyp";
+        {
+            QFile f(QString::fromStdString(noIdPath.string()));
+            f.open(QIODevice::WriteOnly | QIODevice::Text);
+            f.write("{\"name\":\"no identity\"}");
+            f.close();
+        }
+        ProjectDocumentController c3;
+        const QVariantMap r3 = c3.openProjectCanonical(
+            QString::fromStdString(noIdPath.string()), QStringLiteral("tester"));
+        const QString s3 = c3.persistenceState();
+        check(r3.isEmpty() || s3 == QStringLiteral("legacy-migration-required")
+                  || s3 == QStringLiteral("identity-mapping-required")
+                  || s3 == QStringLiteral("recovery-required"),
+              "F3/F4: identity-less legacy fails closed to a declared state");
+
+        std::filesystem::remove_all(root);
+    }
+
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;
