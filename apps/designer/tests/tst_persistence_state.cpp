@@ -11,9 +11,17 @@
 
 #include "projectdocumentcontroller.h"
 
+#include <QFile>
+#include <QString>
+#include <QVariantList>
+#include <QVariantMap>
+
 #include <huayan/application/engineering/IProjectRepository.h>
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 #include <huayan/infrastructure/storage/PhysicalFileCommit.h>
+
+// repository 既有的 canonical content → ProjectModel 解码桥
+#include "../../../services/hy-service-engineering-project/src/ProjectRepositoryCompatProbe.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -228,6 +236,104 @@ int main()
         const auto stillThere = reopened2->getProject(created.id.value);
         check(stillThere.has_value() && stillThere->model.objects.size() == 1,
               "F1: rejected empty save leaves existing content intact");
+
+        std::filesystem::remove_all(root);
+    }
+
+    // 7) F2：ordinary save/open 必须真正走 canonical 路径
+    //    （Round-1 的 ordinary save 仍走旧 Qt writer ProjectFileReader）。
+    {
+        const auto root = makeTempRoot("f2-ordinary");
+        auto repository =
+            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+        const auto target = root / "ordinary-save.hyp";
+
+        ProjectDocumentController controller;
+
+        // 7a) ordinary save 接受 QML 形状的 document（{project: {...}}）。
+        QVariantMap project;
+        project["name"] = QStringLiteral("F2 ordinary");
+        project["schemaVersion"] = QStringLiteral("1.0.0");
+        QVariantList objects;
+        {
+            QVariantMap o;
+            o["id"] = QStringLiteral("obj-f2");
+            o["name"] = QStringLiteral("Pump");
+            o["type"] = QStringLiteral("device");
+            objects.append(o);
+        }
+        project["objects"] = objects;
+        QVariantList pages;
+        {
+            QVariantMap pg;
+            pg["id"] = QStringLiteral("page-f2");
+            pg["title"] = QStringLiteral("Overview");
+            pages.append(pg);
+        }
+        project["pages"] = pages;
+
+        QVariantMap document;
+        document["project"] = project;
+        document["documentVersion"] = QStringLiteral("1.0.0");
+
+        const bool saved = controller.saveProject(
+            QString::fromStdString(target.string()), document);
+        check(saved, "F2: ordinary saveProject succeeds");
+        check(controller.persistenceState() == QStringLiteral("canonical-opened"),
+              "F2: ordinary save reports canonical-opened");
+        check(QFile::exists(QString::fromStdString(target.string())),
+              "F2: ordinary save produced the target file");
+
+        // 7b) 关键断言：产物必须是 **canonical JSON**（可被 canonical reader 解析），
+        //     而不是旧 Qt writer 的 wrapper 格式。这正是 Round-1 会 FAIL 的地方。
+        QFile produced(QString::fromStdString(target.string()));
+        check(produced.open(QIODevice::ReadOnly | QIODevice::Text),
+              "F2: produced file readable");
+        const std::string raw = produced.readAll().toStdString();
+        produced.close();
+
+        bool canonicalReadable = false;
+        ::huayan::domain::engineering::ProjectDocument parsed;
+        try {
+            parsed = huayan::infrastructure::engineering::ProjectRepository::
+                deserializeProject(raw);
+            canonicalReadable = true;
+        } catch (const std::exception &) {
+            canonicalReadable = false;
+        }
+        check(canonicalReadable,
+              "F2: ordinary save output is canonical-deserializable");
+
+        if (canonicalReadable) {
+            // canonical reader 只还原 7 envelopes；compat 镜像需经既有 bridge 派生
+            // （与 controller 的载入路径一致，非测试自造逻辑）。
+            auto derived = parsed.model;
+            if (derived.objects.empty() && derived.pages.empty()) {
+                derived = huayan_compat_probe_decode_canonical_slots_bounded(
+                    parsed.content);
+            }
+            check(derived.objects.size() == 1
+                      && derived.objects.front().id == "obj-f2",
+                  "F2: canonical round-trip preserves the object");
+            check(derived.pages.size() == 1,
+                  "F2: canonical round-trip preserves the page");
+            // canonical 唯一事实源：content envelope 也必须承载
+            check(parsed.content.objects.find("obj-f2") != std::string::npos,
+                  "F2: canonical content envelope carries the object");
+        }
+
+        // 7c) ordinary load 必须能读回刚写出的 canonical 文件。
+        ProjectDocumentController reader;
+        const QVariantMap loaded = reader.loadProject(
+            QString::fromStdString(target.string()));
+        check(!loaded.isEmpty(), "F2: ordinary loadProject reads canonical file");
+        check(reader.persistenceState() == QStringLiteral("canonical-opened"),
+              "F2: ordinary load reports canonical-opened (not legacy)");
+        const QVariantMap loadedProject = loaded.value("project").toMap();
+        check(loadedProject.value("objects").toList().size() == 1,
+              "F2: loaded project carries the object through the QML shape");
+        check(loadedProject.value("pages").toList().size() == 1,
+              "F2: loaded project carries the page through the QML shape");
 
         std::filesystem::remove_all(root);
     }

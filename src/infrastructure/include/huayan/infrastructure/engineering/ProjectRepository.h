@@ -86,6 +86,17 @@ public:
     static std::string serializeProject(const domain::engineering::ProjectDocument& doc);
     static domain::engineering::ProjectDocument deserializeProject(const std::string& json);
 
+    /// #1222 F2：把 `doc.model`（compatibility mirror）经**本类唯一**的
+    /// `encodeModelToContent` 编码进 canonical `content` envelope 后再序列化。
+    ///
+    /// 存在的理由：`serializeProject` 只输出 canonical `content`，不写
+    /// `doc.model`；而 Designer 的 ordinary save 持有的是 `ProjectModel`。
+    /// 若在 Designer 侧重造编码逻辑即构成 HR-02 禁止的「第二个 serializer」，
+    /// 故由本类（encoding 的既有唯一所有者）提供这一个薄入口。
+    /// 不新增 schema、不改 canonical 业务字段、不复制 M1~M6 编码。
+    static std::string serializeProjectWithModel(
+        const domain::engineering::ProjectDocument& doc);
+
 private:
     std::filesystem::path m_storageRoot;
     mutable std::mutex m_mutex;

@@ -1314,6 +1314,22 @@ std::string ProjectRepository::serializeProject(const domain::engineering::Proje
     return std::string(buf.GetString(), buf.GetSize());
 }
 
+// #1222 F2：模型承载序列化入口（供 Designer ordinary save 使用）。
+//
+// `serializeProject` 只输出 canonical `content`，**不写** `doc.model`
+// （见上方 R2 注释：compat 镜像不进 canonical root）。因此持有
+// `ProjectModel` 的调用方必须先经 `encodeModelToContent` 编码。
+// 该方法在本文件内是唯一 encoding 所有者，故由本类提供这一个薄入口，
+// 避免 Designer 侧重造编码逻辑（HR-02：不得新增第二个 serializer）。
+// 不新增 schema、不改 canonical 业务字段、不复制 M1~M6 编码。
+std::string ProjectRepository::serializeProjectWithModel(
+    const domain::engineering::ProjectDocument& doc)
+{
+    domain::engineering::ProjectDocument encoded = doc;
+    encodeModelToContent(encoded);
+    return serializeProject(encoded);
+}
+
 // ═══════════════════════════════════════════════════════════════════
 //  反序列化顶层: ProjectDocument（完整双向）
 // ═══════════════════════════════════════════════════════════════════

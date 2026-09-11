@@ -9,6 +9,9 @@
 #include <huayan/application/engineering/IProjectService.h>
 #include <huayan/infrastructure/engineering/LegacyProjectConverter.h>
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
+#include <huayan/infrastructure/storage/PhysicalFileCommit.h>
+// repository 既有的 canonical content → ProjectModel 解码桥（复用它，不自造）
+#include "../services/hy-service-engineering-project/src/ProjectRepositoryCompatProbe.h"
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
@@ -55,6 +58,13 @@ constexpr bool isCommitOutcomeUnknown(ProjectWriteOutcome outcome) noexcept
 std::string qs(const QVariant& v)
 {
     return v.toString().toStdString();
+}
+
+/// std::string → QString（canonical → QML 方向）。
+/// 不能复用 controller 的 private static `fromStd`（匿名命名空间不可见）。
+QString qf(const std::string& s)
+{
+    return QString::fromStdString(s);
 }
 
 std::vector<std::string> stringList(const QVariant& v)
@@ -155,13 +165,74 @@ huayan::domain::engineering::ProjectModel toCanonicalModel(const QVariantMap& mo
     return out;
 }
 
-/// 用于 F1 的「是否为空模型」判定：空模型提交属数据丢失风险，
+/// 用于 F1/F2 的「是否为空模型」判定：空模型提交属数据丢失风险，
 /// 需显式拒绝而非静默写入空 content。
 bool isEmptyModel(const huayan::domain::engineering::ProjectModel& m) noexcept
 {
     return m.objects.empty() && m.tagBindings.empty() && m.pages.empty()
         && m.actions.empty() && m.rules.empty() && m.alarms.empty()
         && m.trendConfigs.empty() && m.adapterMappings.empty();
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F2：canonical ProjectDocument → QML QVariantMap（载入方向）
+//
+//  与 `toCanonicalModel` 严格互逆：使 ordinary open 读到的 canonical 文档
+//  能在 QML 侧得到与既有 legacy 读取一致的形状（project.pages / objects /
+//  schemaVersion / metadata 等），从而无需改动 QML 消费代码。
+// ───────────────────────────────────────────────────────────────────
+QVariantMap canonicalDocumentToQt(
+    const huayan::domain::engineering::ProjectDocument& doc)
+{
+    QVariantMap project;
+    project["schemaVersion"] = qf(doc.schemaVersion);
+    project["name"] = qf(doc.metadata.name);
+    project["description"] = qf(doc.metadata.description);
+    // QML 侧消费字符串时间戳；canonical 存 int64 epoch 秒，此处转换。
+    project["createdAt"] = QString::number(doc.metadata.createdAt);
+    project["modifiedAt"] = QString::number(doc.metadata.updatedAt);
+    project["version"] = qf(doc.metadata.version);
+
+    QVariantList objects;
+    for (const auto& o : doc.model.objects) {
+        QVariantMap m;
+        m["id"] = qf(o.id);
+        m["name"] = qf(o.name);
+        m["type"] = qf(o.type);
+        m["parentId"] = qf(o.parentId);
+        objects.append(m);
+    }
+    project["objects"] = objects;
+
+    QVariantList pages;
+    for (const auto& p : doc.model.pages) {
+        QVariantMap m;
+        m["id"] = qf(p.id);
+        m["title"] = qf(p.title);
+        m["layoutPath"] = qf(p.layoutPath);
+        QVariantList ids;
+        for (const auto& c : p.componentIds) ids.append(qf(c));
+        m["componentIds"] = ids;
+        pages.append(m);
+    }
+    project["pages"] = pages;
+
+    QVariantList tagBindings;
+    for (const auto& b : doc.model.tagBindings) {
+        QVariantMap m;
+        m["tagId"] = qf(b.tagId);
+        m["objectId"] = qf(b.objectId);
+        m["propertyName"] = qf(b.propertyName);
+        m["adapterId"] = qf(b.adapterId);
+        tagBindings.append(m);
+    }
+    project["tagBindings"] = tagBindings;
+
+    QVariantMap out;
+    out["project"] = project;
+    out["documentVersion"] = qf(doc.schemaVersion);
+    out["documentType"] = QStringLiteral("huayan-project");
+    return out;
 }
 
 }  // namespace
@@ -231,25 +302,84 @@ void ProjectDocumentController::initService()
 }
 
 // ───────────────────────────────────────────────────────────
-//  兼容 V0.1：文件读写方法（保持不变）
+//  兼容 V0.1：文件读写方法
+//
+//  #1222 F2：ordinary save/load 收敛到 canonical 路径。
+//  Round-1 只有新增的 `saveProjectModelCanonical` 走 canonical，而 QML
+//  ordinary 路径（DesignerLogic.saveProjectToPath → saveProject）仍走旧 Qt
+//  writer `ProjectFileReader::writeProjectDocument`，即「新增平行方法 ≠ 收敛」。
+//  现在 ordinary save 直接经 canonical 提交原语落盘；legacy 解析仅用于
+//  **读入 legacy 输入**，不再作为 ordinary save 的写入权威。
 // ───────────────────────────────────────────────────────────
 
 bool ProjectDocumentController::saveProject(const QString &filePath, const QVariantMap &document)
 {
-    ProjectDocument projectDocument;
-    if (document.contains(QStringLiteral("project"))) {
-        projectDocument = ProjectDocument::fromVariantMap(document);
-    } else {
-        projectDocument.project = ProjectModel::fromVariantMap(document);
+    // QML 传入的 document 形如 { project: { pages: [...], ... }, metadata: {...} }。
+    const QVariantMap projectMap =
+        document.contains(QStringLiteral("project"))
+            ? document.value(QStringLiteral("project")).toMap()
+            : document;
+
+    // 1) 组装 canonical 文档：从 QML project 映射出 canonical model + 身份元数据。
+    ::huayan::domain::engineering::ProjectDocument canonical;
+    canonical.model = toCanonicalModel(projectMap);
+
+    if (isEmptyModel(canonical.model)) {
+        setLastError(QStringLiteral("PROJECT_SAVE_EMPTY_MODEL_REJECTED"));
+        setPersistenceState(
+            PersistenceState::IoOrPrecommitFailure,
+            QStringLiteral("refusing to persist an empty model"));
+        return false;
     }
 
-    QString errorMessage;
-    if (!ProjectFileReader::writeProjectDocument(filePath, projectDocument, &errorMessage)) {
-        setLastError(errorMessage);
+    const QVariantMap meta = document.value(QStringLiteral("metadata")).toMap();
+    canonical.metadata.name =
+        qs(projectMap.contains(QStringLiteral("name"))
+               ? projectMap.value(QStringLiteral("name"))
+               : meta.value(QStringLiteral("name")));
+    canonical.metadata.description = qs(projectMap.value(QStringLiteral("description")));
+    // createdAt/updatedAt 是 canonical 的 int64 epoch 秒（非字符串）。
+    canonical.metadata.createdAt =
+        projectMap.value(QStringLiteral("createdAt")).toLongLong();
+    canonical.metadata.updatedAt =
+        projectMap.value(QStringLiteral("modifiedAt")).toLongLong();
+    canonical.schemaVersion = qs(document.value(QStringLiteral("documentVersion")));
+    if (canonical.schemaVersion.empty()) {
+        canonical.schemaVersion = qs(
+            projectMap.value(QStringLiteral("schemaVersion")));
+    }
+
+    // 2) 组装完成后进入提交（见步骤 3）。ordinary save 的目标是用户选定路径，
+    //    不依赖 storage-root 索引，因此无需 ensureService()。
+
+    // 3) 序列化为 canonical JSON 后，经 #2684 **唯一**物理提交原语原子落盘。
+    //    ordinary save 写入用户选定路径，故直接消费 commitFileAtomically，
+    //    而非旧的 Qt writer。三态结果完整保留，不压扁为 bool。
+    // 用 repository 的**唯一**编码入口把 model 编进 canonical content
+    // （serializeProject 本身不写 model；直接用它会导致模型丢失）。
+    const std::string payload =
+        ::huayan::infrastructure::engineering::ProjectRepository::
+            serializeProjectWithModel(canonical);
+
+    const huayan::infrastructure::storage::PhysicalCommitResult commit =
+        huayan::infrastructure::storage::commitFileAtomically(
+            std::filesystem::path(toStd(filePath)), payload);
+
+    if (commit.status
+        == huayan::infrastructure::storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired) {
+        setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
+        setPersistenceState(PersistenceState::RecoveryRequired, qf(commit.detail));
+        return false;
+    }
+    if (commit.status
+        == huayan::infrastructure::storage::PhysicalCommitStatus::PreCommitFailure) {
+        setLastError(QStringLiteral("PROJECT_COMMIT_PRECOMMIT_FAILURE"));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure, qf(commit.detail));
         return false;
     }
 
     setLastError(QString());
+    setPersistenceState(PersistenceState::CanonicalOpened);
     return true;
 }
 
@@ -292,10 +422,41 @@ bool ProjectDocumentController::exportProject(const QString &filePath, const QVa
 
 QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
 {
+    // #1222 F2：ordinary open 收敛到 canonical reader。
+    // 先按 canonical ProjectDocument 1.0.0 直读（唯一 canonical reader 是
+    // repository 的机器契约 API）；成功即 canonical-opened。
+    QFile source(filePath);
+    if (source.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const std::string json = source.readAll().toStdString();
+        source.close();
+        if (!json.empty()) {
+            try {
+                ::huayan::domain::engineering::ProjectDocument canonical =
+                    ::huayan::infrastructure::engineering::ProjectRepository::deserializeProject(json);
+                // canonical reader 只还原 7 envelopes，**不**派生 compat 镜像；
+                // 经 repository 既有 compat bridge 解码 M1~M6 得到 ProjectModel
+                // （不新增解码逻辑，复用其唯一实现）。
+                if (isEmptyModel(canonical.model)) {
+                    canonical.model =
+                        huayan_compat_probe_decode_canonical_slots_bounded(canonical.content);
+                }
+                if (!isEmptyModel(canonical.model)) {
+                    setLastError(QString());
+                    setPersistenceState(PersistenceState::CanonicalOpened);
+                    return canonicalDocumentToQt(canonical);
+                }
+            } catch (const std::exception &) {
+                // 非 canonical 输入：继续按 legacy 兼容路径解析（下）。
+            }
+        }
+    }
+
+    // legacy 兼容读入（仅供读旧文件；ordinary save 已不再产出该格式）。
     ProjectDocument document;
     QString errorMessage;
     if (ProjectFileReader::readProjectDocument(filePath, &document, &errorMessage)) {
         setLastError(QString());
+        setPersistenceState(PersistenceState::LegacyMigrationRequired);
         return document.toVariantMap();
     }
 
@@ -303,10 +464,12 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
     if (ProjectFileReader::readProject(filePath, &project, &errorMessage)) {
         document.project = project;
         setLastError(QString());
+        setPersistenceState(PersistenceState::LegacyMigrationRequired);
         return document.toVariantMap();
     }
 
     setLastError(errorMessage);
+    setPersistenceState(PersistenceState::InvalidOrCorruptProject, errorMessage);
     return {};
 }
 
