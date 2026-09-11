@@ -24,12 +24,14 @@ import re
 import sys
 from datetime import datetime, timezone
 
+from agent_governance import domain_v2 as dom
+
 CLAIM_SCHEMA_VERSION = 1
 # Canonical result states that end a claim (work exit states).
 TERMINAL_RESULTS = {"completed", "partial", "blocked", "needs-decision",
                     "superseded", "deferred"}
-# Exactly 40 lowercase/uppercase hex characters.
-SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+# Exactly 40 lowercase/uppercase hex characters (ONE owner: domain_v2).
+SHA_RE = dom.SHA_LOOSE_RE
 
 CLAIM_FIELDS = {
     "schema_version": int,
@@ -387,7 +389,8 @@ CLAIM_V2_FIELDS = {
     "start_sha": str,        # exact 40-hex remote main at claim time
 }
 
-_DISPATCH32_RE = re.compile(r"^[0-9a-f]{32}$")
+#: Exact dispatch generation token (ONE owner: agent_governance.domain_v2).
+_DISPATCH32_RE = dom.DISPATCH_RE
 
 
 def normalize_claim_v2(claim):

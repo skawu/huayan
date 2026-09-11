@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from agent_governance import domain_v2 as dom
+
 # Stable machine codes (frozen evidence surface; append-only).
 CODE_OK = "PACKET-OK"
 CODE_STATIC_MISMATCH = "PACKET-STATIC-MISMATCH"
@@ -29,9 +31,9 @@ ACTION_CORRECTION_DRIFT = (
     "resume same-round (new dispatch) -> ordinary Claim"
 )
 
-EXECUTABLE_STATES = frozenset({"ready"})
-DECISION_SOURCES = frozenset({"blocked", "needs-decision"})
-EXECUTABLE_OWNER_GATES = frozenset({"not-required", "approved"})
+EXECUTABLE_STATES = frozenset({dom.STATE_READY})
+DECISION_SOURCES = frozenset(dom.DECISION_SOURCE_STATES)
+EXECUTABLE_OWNER_GATES = frozenset(dom.EXECUTABLE_OWNER_GATES)
 
 
 class PacketPrecheckResult(dict):
@@ -90,7 +92,7 @@ def evaluate_packet_executable(*, static_readable: bool, static_ok: bool,
                == str(getattr(control, "dispatch_id", "") or "")]
     for r in current:
         status = str((r or {}).get("status") or "")
-        if status == "failed-mechanical":
+        if status == dom.RESULT_FAILED_MECHANICAL:
             # Append-only failed-mechanical evidence routes Owner-side recovery
             # and must never be treated as a material retry (R4).
             return fail(CODE_FAILED_MECHANICAL, "result.status",

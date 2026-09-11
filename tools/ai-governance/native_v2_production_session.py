@@ -309,8 +309,10 @@ def _existing_winner_ordering_block(issue: int, dispatch_id: str,
     return None
 
 
-# 40-hex commit SHA, mirrors check_claim_arbitration.SHA_RE
-_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+# 40-hex commit SHA (ONE owner: agent_governance.domain_v2).
+from agent_governance import domain_v2 as _dom  # noqa: E402
+
+_SHA_RE = _dom.SHA_LOOSE_RE
 
 
 def _live_control(issue: int, gh_json) -> wc.WorkControlV2:

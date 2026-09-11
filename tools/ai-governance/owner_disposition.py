@@ -20,21 +20,21 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from agent_governance import domain_v2 as dom  # noqa: E402
+
 DISPOSITION_MARKER = "<!-- huayan-owner-disposition:v2 -->"
 DISPOSITION_PAYLOAD_KEY = "huayan_owner_disposition_v2"
 
-ACTIONS = ("review", "decision", "correction", "cancel", "supersede",
-           "acknowledge", "replan")
-NEXT_STAGES = ("review", "owner-action", "correction", "cancelled",
-               "superseded", "unblocked")
-_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+ACTIONS = dom.DISPOSITION_ACTIONS
+NEXT_STAGES = dom.DISPOSITION_NEXT_STAGES
+_SHA_RE = dom.SHA_RE
 
 # #2678 R1: a Convergence ``replan`` disposition carries a bounded integer
 # ``additional_rounds``. V0.0 implementation authorizes exactly ONE additional
 # material round per Convergence Review; no generic budget is expressible.
-CONVERGENCE_REPLAN_ACTION = "replan"
-CONVERGENCE_REPLAN_NEXT_STAGE = "correction"
-ALLOWED_ADDITIONAL_ROUNDS = (1,)
+CONVERGENCE_REPLAN_ACTION = dom.CONVERGENCE_REPLAN_ACTION
+CONVERGENCE_REPLAN_NEXT_STAGE = dom.CONVERGENCE_REPLAN_NEXT_STAGE
+ALLOWED_ADDITIONAL_ROUNDS = dom.ALLOWED_ADDITIONAL_ROUNDS
 
 
 class DispositionError(RuntimeError):
@@ -77,12 +77,11 @@ def build_disposition(*, issue: int, result_id: str, dispatch_id: str,
     elif additional_rounds is not None:
         raise DispositionError(
             "additional_rounds is only valid for action=replan")
-    import datetime as dt
     extra: dict[str, Any] = {}
     if action == CONVERGENCE_REPLAN_ACTION:
         extra["additional_rounds"] = int(additional_rounds)
     return {
-        "schema_version": 2,
+        "schema_version": dom.RECORD_SCHEMA_VERSION,
         "disposition_id": str(uuid.uuid4()),
         "issue": int(issue),
         "result_id": str(result_id),
@@ -94,22 +93,21 @@ def build_disposition(*, issue: int, result_id: str, dispatch_id: str,
         "human_owner_required": bool(human_owner_required),
         "note": str(note),
         **extra,
-        "published_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "published_at": dom.utcnow_iso(),
     }
 
 
 def validate_disposition(disposition: dict[str, Any]) -> dict[str, Any]:
-    if disposition.get("schema_version") != 2:
-        raise DispositionError("schema_version must be 2")
-    for key in ("disposition_id", "result_id", "dispatch_id", "owner_role"):
-        if not str(disposition.get(key) or "").strip():
-            raise DispositionError(f"{key} required")
+    dom.require_schema_version(disposition, error=DispositionError)
+    dom.require_non_empty_fields(
+        disposition,
+        ("disposition_id", "result_id", "dispatch_id", "owner_role"),
+        error=DispositionError)
     if disposition.get("action") not in ACTIONS:
         raise DispositionError("action outside frozen surface")
     if disposition.get("next_stage") not in NEXT_STAGES:
         raise DispositionError("next_stage outside frozen surface")
-    if not _SHA_RE.fullmatch(str(disposition.get("head_sha") or "")):
-        raise DispositionError("head_sha must be exact 40-hex")
+    dom.require_sha_field(disposition, "head_sha", error=DispositionError)
     # #2678 R1: replan evidence is malformed (=> fail-closed) unless it carries
     # the exact bounded budget; non-replan records must not smuggle one.
     if disposition.get("action") == CONVERGENCE_REPLAN_ACTION:
@@ -129,10 +127,8 @@ def validate_disposition(disposition: dict[str, Any]) -> dict[str, Any]:
 
 def render_disposition(disposition: dict[str, Any]) -> str:
     validate_disposition(disposition)
-    payload = {DISPOSITION_PAYLOAD_KEY: disposition}
-    return (f"{DISPOSITION_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return dom.marker_block_text(
+        DISPOSITION_MARKER, DISPOSITION_PAYLOAD_KEY, disposition)
 
 
 def parse_dispositions(comments: list[dict]) -> tuple[bool, list[dict]]:
@@ -141,21 +137,20 @@ def parse_dispositions(comments: list[dict]) -> tuple[bool, list[dict]]:
     readable = True
     for comment in comments or []:
         body = str((comment or {}).get("body") or "")
-        hits = [m.start() for m in re.finditer(re.escape(DISPOSITION_MARKER), body)]
-        if not hits:
+        start, code = dom.find_exactly_one_marker(body, DISPOSITION_MARKER)
+        if code == "missing":
             continue
-        if len(hits) > 1:
+        if code != "ok":
             readable = False
             continue
-        fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-        if not fence:
+        data, payload_code = dom.parse_fenced_payload(
+            body, DISPOSITION_MARKER, DISPOSITION_PAYLOAD_KEY, start=start)
+        if payload_code != "ok":
             readable = False
             continue
         try:
-            payload = json.loads(fence.group(1))
-            data = payload[DISPOSITION_PAYLOAD_KEY]
             validate_disposition(data)
-        except (json.JSONDecodeError, KeyError, DispositionError, TypeError):
+        except (DispositionError, TypeError, AttributeError):
             readable = False
             continue
         out.append(data)

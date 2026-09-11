@@ -9,9 +9,6 @@ prose string may never override the machine fields.
 """
 from __future__ import annotations
 
-import datetime
-import json
-import re
 import sys
 import uuid
 from pathlib import Path
@@ -21,32 +18,22 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from agent_governance import work_control_v2 as wc  # noqa: E402
+from agent_governance import domain_v2 as dom  # noqa: E402
 
 #: Append-only Result v2 wire format (mirrors self_discovery_core extraction).
 RESULT_V2_MARKER = "<!-- huayan-result:v2 -->"
 RESULT_V2_PAYLOAD_KEY = "huayan_result_v2"
 
-STATUS_WAITING_REVIEW = wc.RESULT_WAITING_REVIEW
-STATUS_BLOCKED = wc.RESULT_BLOCKED
-STATUS_NEEDS_DECISION = wc.RESULT_NEEDS_DECISION
-STATUS_FAILED_MECHANICAL = wc.RESULT_FAILED_MECHANICAL
-RESULT_STATUSES = wc.RESULT_STATUSES
+STATUS_WAITING_REVIEW = dom.RESULT_WAITING_REVIEW
+STATUS_BLOCKED = dom.RESULT_BLOCKED
+STATUS_NEEDS_DECISION = dom.RESULT_NEEDS_DECISION
+STATUS_FAILED_MECHANICAL = dom.RESULT_FAILED_MECHANICAL
+RESULT_STATUSES = dom.RESULT_STATUSES
 
-_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_SHA_RE = dom.SHA_RE
 
-#: Frozen owner-action routing per status (packet §Result contract).
-STATUS_ROUTING = {
-    STATUS_WAITING_REVIEW: {"owner_action_required": True,
-                            "action_type": "review", "blocking": False},
-    STATUS_NEEDS_DECISION: {"owner_action_required": True,
-                            "action_type": "decision", "blocking": True},
-    STATUS_BLOCKED: {"owner_action_required": True,
-                     "action_type": "technical-block", "blocking": True},
-    STATUS_FAILED_MECHANICAL: {"owner_action_required": True,
-                               "action_type": "mechanical-recovery",
-                               "blocking": True},
-}
+#: Frozen owner-action routing per status (ONE owner: domain_v2).
+STATUS_ROUTING = dict(dom.RESULT_STATUS_ROUTING)
 
 
 class ResultV2Error(RuntimeError):
@@ -103,8 +90,7 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
 
 
 def _utcnow_iso() -> str:
-    import datetime as dt
-    return dt.datetime.now(dt.timezone.utc).isoformat()
+    return dom.utcnow_iso()
 
 
 def validate_result(result: dict[str, Any]) -> dict[str, Any]:
@@ -112,12 +98,10 @@ def validate_result(result: dict[str, Any]) -> dict[str, Any]:
     rebuilt = dict(result)
     if rebuilt.get("status") not in RESULT_STATUSES:
         raise ResultV2Error("status outside frozen surface")
-    if rebuilt.get("schema_version") != 2:
-        raise ResultV2Error("schema_version must be 2")
-    for key in ("result_id", "work_goal_id", "package_id", "dispatch_id",
-                "agent_id"):
-        if not str(rebuilt.get(key) or "").strip():
-            raise ResultV2Error(f"{key} required")
+    dom.require_schema_version(rebuilt, error=ResultV2Error)
+    dom.require_non_empty_fields(
+        rebuilt, ("result_id", "work_goal_id", "package_id", "dispatch_id",
+                  "agent_id"), error=ResultV2Error)
     if not isinstance(rebuilt.get("issue"), int) or rebuilt["issue"] <= 0:
         raise ResultV2Error("issue must be positive")
     if not isinstance(rebuilt.get("round"), int) or rebuilt["round"] <= 0:
@@ -127,10 +111,7 @@ def validate_result(result: dict[str, Any]) -> dict[str, Any]:
 
 def render_result(result: dict[str, Any]) -> str:
     validate_result(result)
-    payload = {RESULT_V2_PAYLOAD_KEY: result}
-    return (f"{RESULT_V2_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return dom.marker_block_text(RESULT_V2_MARKER, RESULT_V2_PAYLOAD_KEY, result)
 
 
 def parse_results(comments: list[dict]) -> tuple[bool, list[dict]]:
@@ -139,21 +120,20 @@ def parse_results(comments: list[dict]) -> tuple[bool, list[dict]]:
     readable = True
     for comment in comments or []:
         body = str((comment or {}).get("body") or "")
-        hits = [m.start() for m in re.finditer(re.escape(RESULT_V2_MARKER), body)]
-        if not hits:
+        start, code = dom.find_exactly_one_marker(body, RESULT_V2_MARKER)
+        if code == "missing":
             continue
-        if len(hits) > 1:
+        if code != "ok":
             readable = False
             continue
-        fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-        if not fence:
+        data, payload_code = dom.parse_fenced_payload(
+            body, RESULT_V2_MARKER, RESULT_V2_PAYLOAD_KEY, start=start)
+        if payload_code != "ok":
             readable = False
             continue
         try:
-            payload = json.loads(fence.group(1))
-            data = payload[RESULT_V2_PAYLOAD_KEY]
             validate_result(data)
-        except (json.JSONDecodeError, KeyError, ResultV2Error, TypeError):
+        except (ResultV2Error, TypeError, AttributeError):
             readable = False
             continue
         results.append(data)
@@ -175,34 +155,21 @@ def current_dispatch_result(results: list[dict],
 # path so the two can never drift apart.
 # --------------------------------------------------------------------------- #
 #: Claim predates the terminal Result: valid history of the OLD dispatch.
-CLAIM_PRE_TERMINAL = "pre-terminal-valid-history"
+CLAIM_PRE_TERMINAL = dom.CLAIM_PRE_TERMINAL
 #: Claim postdates the terminal Result: late/stale, never execution authority.
-CLAIM_LATE_STALE = "late-stale-inactive"
+CLAIM_LATE_STALE = dom.CLAIM_LATE_STALE
 #: Ordering cannot be proven deterministically; callers must fail closed.
-CLAIM_ORDERING_AMBIGUOUS = "ambiguous-ordering"
+CLAIM_ORDERING_AMBIGUOUS = dom.CLAIM_ORDERING_AMBIGUOUS
 
 
 def _parse_utc_iso(value: Any):
     """Normalize an ISO-8601 timestamp to an aware UTC datetime.
 
-    Returns ``None`` for missing, blank, unparsable or timezone-naive input so
-    every caller fails closed instead of guessing an ordering from prose or
-    from GitHub comment ordering.
+    Delegates to the ONE canonical timestamp parser in ``domain_v2``, which
+    fails closed for missing, blank, unparsable or timezone-naive input so no
+    caller guesses an ordering from prose or comment ordering.
     """
-    if not isinstance(value, str):
-        return None
-    text = value.strip()
-    if not text:
-        return None
-    if text.endswith(("Z", "z")):
-        text = text[:-1] + "+00:00"
-    try:
-        parsed = datetime.datetime.fromisoformat(text)
-    except (ValueError, TypeError):
-        return None
-    if parsed.tzinfo is None or parsed.tzinfo.utcoffset(parsed) is None:
-        return None
-    return parsed.astimezone(datetime.timezone.utc)
+    return dom.parse_utc_iso(value)
 
 
 def classify_claim_result_ordering(claim: dict[str, Any] | None,
@@ -238,8 +205,7 @@ def classify_claim_result_ordering(claim: dict[str, Any] | None,
 
 def _semantics(result: dict[str, Any]) -> dict[str, Any]:
     """Semantic projection for exact-duplicate/readback comparison."""
-    return {k: v for k, v in result.items()
-            if k not in ("result_id", "published_at")}
+    return dom.semantic_projection(result, volatile=("result_id", "published_at"))
 
 
 def is_result_rebind_generation(control) -> bool:

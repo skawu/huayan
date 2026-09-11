@@ -19,10 +19,12 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from agent_governance import domain_v2 as dom  # noqa: E402
+
 ACCEPTANCE_MARKER = "<!-- huayan-acceptance:v2 -->"
 ACCEPTANCE_PAYLOAD_KEY = "huayan_acceptance_v2"
-VERDICTS = ("PASS", "FAIL")
-_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+VERDICTS = dom.ACCEPTANCE_VERDICTS
+_SHA_RE = dom.SHA_RE
 
 
 class AcceptanceError(RuntimeError):
@@ -42,9 +44,8 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
         raise AcceptanceError("acceptance must bind exact head_sha (40-hex)")
     if not str(acceptance_role or "").strip():
         raise AcceptanceError("acceptance_role required")
-    import datetime as dt
     return {
-        "schema_version": 2,
+        "schema_version": dom.RECORD_SCHEMA_VERSION,
         "decision_id": str(uuid.uuid4()),
         "issue": int(issue),
         "result_id": str(result_id),
@@ -55,31 +56,27 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
         "verdict": verdict,
         "evidence_refs": [str(r) for r in (evidence_refs or [])],
         "note": str(note),
-        "decided_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "decided_at": dom.utcnow_iso(),
     }
 
 
 def validate_decision(decision: dict[str, Any]) -> dict[str, Any]:
-    if decision.get("schema_version") != 2:
-        raise AcceptanceError("schema_version must be 2")
+    dom.require_schema_version(decision, error=AcceptanceError)
     if decision.get("verdict") not in VERDICTS:
         raise AcceptanceError("verdict must be PASS|FAIL")
-    for key in ("decision_id", "result_id", "dispatch_id", "acceptance_role"):
-        if not str(decision.get(key) or "").strip():
-            raise AcceptanceError(f"{key} required")
+    dom.require_non_empty_fields(
+        decision, ("decision_id", "result_id", "dispatch_id", "acceptance_role"),
+        error=AcceptanceError)
     if not isinstance(decision.get("active_pr"), int) or decision["active_pr"] <= 0:
         raise AcceptanceError("active_pr must bind exact PR")
-    if not _SHA_RE.fullmatch(str(decision.get("head_sha") or "")):
-        raise AcceptanceError("head_sha must be exact 40-hex")
+    dom.require_sha_field(decision, "head_sha", error=AcceptanceError)
     return decision
 
 
 def render_decision(decision: dict[str, Any]) -> str:
     validate_decision(decision)
-    payload = {ACCEPTANCE_PAYLOAD_KEY: decision}
-    return (f"{ACCEPTANCE_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return dom.marker_block_text(
+        ACCEPTANCE_MARKER, ACCEPTANCE_PAYLOAD_KEY, decision)
 
 
 def parse_decisions(comments: list[dict]) -> tuple[bool, list[dict]]:
@@ -87,21 +84,20 @@ def parse_decisions(comments: list[dict]) -> tuple[bool, list[dict]]:
     readable = True
     for comment in comments or []:
         body = str((comment or {}).get("body") or "")
-        hits = [m.start() for m in re.finditer(re.escape(ACCEPTANCE_MARKER), body)]
-        if not hits:
+        start, code = dom.find_exactly_one_marker(body, ACCEPTANCE_MARKER)
+        if code == "missing":
             continue
-        if len(hits) > 1:
+        if code != "ok":
             readable = False
             continue
-        fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-        if not fence:
+        data, payload_code = dom.parse_fenced_payload(
+            body, ACCEPTANCE_MARKER, ACCEPTANCE_PAYLOAD_KEY, start=start)
+        if payload_code != "ok":
             readable = False
             continue
         try:
-            payload = json.loads(fence.group(1))
-            data = payload[ACCEPTANCE_PAYLOAD_KEY]
             validate_decision(data)
-        except (json.JSONDecodeError, KeyError, AcceptanceError, TypeError):
+        except (AcceptanceError, TypeError, AttributeError):
             readable = False
             continue
         out.append(data)

@@ -18,33 +18,30 @@ import re
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
+from agent_governance import domain_v2 as _dom
+
 #: Exact canonical marker + payload key for the Work Control v2 block.
 WC_MARKER = "<!-- huayan-work-control:v2 -->"
 PAYLOAD_KEY = "huayan_work_control_v2"
 
-# --- mutable Work Control states -------------------------------------------
-STATE_READY = "ready"
-STATE_BLOCKED = "blocked"
-STATE_NEEDS_DECISION = "needs-decision"
-STATE_COMPLETED = "completed"
-STATE_CANCELLED = "cancelled"
-STATE_SUPERSEDED = "superseded"
+# --- canonical domain vocabulary (V3-REF R1: ONE owner in domain_v2) --------
+STATE_READY = _dom.STATE_READY
+STATE_BLOCKED = _dom.STATE_BLOCKED
+STATE_NEEDS_DECISION = _dom.STATE_NEEDS_DECISION
+STATE_COMPLETED = _dom.STATE_COMPLETED
+STATE_CANCELLED = _dom.STATE_CANCELLED
+STATE_SUPERSEDED = _dom.STATE_SUPERSEDED
 
-#: Frozen states: immutable, can never transition back to executable.
-TERMINAL_STATES = (STATE_COMPLETED, STATE_CANCELLED, STATE_SUPERSEDED)
-#: States that still allow Owner decision transitions.
-DECISION_SOURCES = (STATE_BLOCKED, STATE_NEEDS_DECISION)
-#: Every state the WC block may legally carry.
-STATES = (STATE_READY, STATE_BLOCKED, STATE_NEEDS_DECISION,
-          STATE_COMPLETED, STATE_CANCELLED, STATE_SUPERSEDED)
+TERMINAL_STATES = _dom.TERMINAL_STATES
+DECISION_SOURCES = _dom.DECISION_SOURCE_STATES
+STATES = _dom.STATES
 
-# --- Work Control modes ------------------------------------------------------
-MODE_FRESH = "fresh"          # first execution generation
-MODE_RESUME = "resume"        # new generation without material retry semantics
-MODE_CORRECTION = "correction"  # same-PR bounded fix generation
-MODE_COMPLETED = "completed"  # closure bookkeeping
+MODE_FRESH = _dom.MODE_FRESH
+MODE_RESUME = _dom.MODE_RESUME
+MODE_CORRECTION = _dom.MODE_CORRECTION
+MODE_COMPLETED = _dom.MODE_COMPLETED
 
-MODES = (MODE_FRESH, MODE_RESUME, MODE_CORRECTION, MODE_COMPLETED)
+MODES = _dom.MODES
 
 # --- parse / render diagnostics ---------------------------------------------
 WC2_OK = "WC2-OK"
@@ -52,10 +49,10 @@ WC2_MISSING = "WC2-MISSING"
 WC2_MALFORMED = "WC2-MALFORMED"
 WC2_DUPLICATE = "WC2-DUPLICATE"
 
-_DISPATCH_RE = re.compile(r"^[0-9a-f]{32}$")
-_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-_MAX_REVISION = 1_000_000
-_MAX_ROUNDS_LIMIT = 64
+_DISPATCH_RE = _dom.DISPATCH_RE
+_SHA_RE = _dom.SHA_RE
+_MAX_REVISION = _dom.MAX_REVISION
+_MAX_ROUNDS_LIMIT = _dom.MAX_ROUNDS_LIMIT
 
 
 @dataclass(frozen=True)
@@ -104,10 +101,7 @@ class StructuralAdmissionResult:
 
 def render_work_control(control: WorkControlV2) -> str:
     """Render the exact canonical WC block (marker + fenced JSON payload)."""
-    payload = {PAYLOAD_KEY: control.as_dict()}
-    return (f"{WC_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return _dom.marker_block_text(WC_MARKER, PAYLOAD_KEY, control.as_dict())
 
 
 def _validate(control: WorkControlV2) -> str | None:
@@ -171,22 +165,22 @@ def parse_work_control(body: str) -> tuple[WorkControlV2 | None, str, str]:
     or duplicate markers. Never guesses a partial control.
     """
     text = str(body or "")
-    hits = [m.start() for m in re.finditer(re.escape(WC_MARKER), text)]
-    if not hits:
+    start, marker_code = _dom.find_exactly_one_marker(text, WC_MARKER)
+    if marker_code == "missing":
         return None, WC2_MISSING, "no Work Control v2 block"
-    if len(hits) > 1:
-        return None, WC2_DUPLICATE, f"{len(hits)} WC v2 blocks found"
-    block = text[hits[0]:]
-    fence = re.search(r"```json\s*(\{.*?\})\s*```", block, re.DOTALL)
-    if not fence:
-        return None, WC2_MALFORMED, "WC block JSON fence unreadable"
-    try:
-        payload = json.loads(fence.group(1))
-    except json.JSONDecodeError as exc:
-        return None, WC2_MALFORMED, f"WC JSON invalid: {exc}"
-    if not isinstance(payload, dict) or PAYLOAD_KEY not in payload:
-        return None, WC2_MALFORMED, f"payload key {PAYLOAD_KEY!r} absent"
-    data = payload[PAYLOAD_KEY]
+    if marker_code == "duplicate":
+        hits = len(re.findall(re.escape(WC_MARKER), text))
+        return None, WC2_DUPLICATE, f"{hits} WC v2 blocks found"
+    data, payload_code = _dom.parse_fenced_payload(
+        text, WC_MARKER, PAYLOAD_KEY, start=start)
+    if payload_code != "ok":
+        detail = {
+            "unreadable-fence": "WC block JSON fence unreadable",
+            "invalid-json": "WC JSON invalid",
+            "not-object": "WC payload must be an object",
+            "payload-key-absent": f"payload key {PAYLOAD_KEY!r} absent",
+        }.get(payload_code, payload_code)
+        return None, WC2_MALFORMED, detail
     known = {f for f in WorkControlV2.__dataclass_fields__}
     unknown = set(data) - known
     if unknown:
@@ -267,7 +261,7 @@ def structural_admission(expected_static: dict[str, Any],
             False, "SA-NATIVE-PARENT-DRIFT",
             f"native hierarchy parent={github_parent!r} != expected {parent!r}",
             evidence)
-    if owner_gate not in ("not-required", "approved"):
+    if owner_gate not in _EXECUTABLE_GATES:
         return StructuralAdmissionResult(
             False, "SA-OWNER-GATE-UNSET",
             f"owner_gate={owner_gate!r} is not executable", evidence)
@@ -283,25 +277,21 @@ EXECUTE = "EXECUTE"
 WAIT = "WAIT"
 SKIP = "SKIP"
 BLOCK = "BLOCK"
-WAIT_REVIEW = "review"
-WAIT_OWNER_ACTION = "owner-action"
+WAIT_REVIEW = _dom.WAIT_REVIEW
+WAIT_OWNER_ACTION = _dom.WAIT_OWNER_ACTION
 STAGE_PRE_CLAIM = "pre-claim"
 STAGE_POST_CLAIM = "post-claim"
 
-#: Canonical Result v2 status surface (Stage-1 design §1; RB-03 publishes it).
-RESULT_WAITING_REVIEW = "waiting-review"
-RESULT_BLOCKED = "blocked"
-RESULT_NEEDS_DECISION = "needs-decision"
-RESULT_FAILED_MECHANICAL = "failed-mechanical"
-RESULT_STATUSES = (RESULT_WAITING_REVIEW, RESULT_BLOCKED,
-                   RESULT_NEEDS_DECISION, RESULT_FAILED_MECHANICAL)
-RESULT_WAITING_PHASE = {RESULT_WAITING_REVIEW: WAIT_REVIEW,
-                        RESULT_BLOCKED: WAIT_OWNER_ACTION,
-                        RESULT_NEEDS_DECISION: WAIT_OWNER_ACTION,
-                        RESULT_FAILED_MECHANICAL: WAIT_OWNER_ACTION}
+#: Canonical Result v2 status surface (ONE owner: agent_governance.domain_v2).
+RESULT_WAITING_REVIEW = _dom.RESULT_WAITING_REVIEW
+RESULT_BLOCKED = _dom.RESULT_BLOCKED
+RESULT_NEEDS_DECISION = _dom.RESULT_NEEDS_DECISION
+RESULT_FAILED_MECHANICAL = _dom.RESULT_FAILED_MECHANICAL
+RESULT_STATUSES = _dom.RESULT_STATUSES
+RESULT_WAITING_PHASE = dict(_dom.RESULT_STATUS_PHASE)
 
-_PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
-_EXECUTABLE_GATES = ("not-required", "approved")
+_PRIORITY_ORDER = _dom.PRIORITY_ORDER
+_EXECUTABLE_GATES = _dom.EXECUTABLE_OWNER_GATES
 
 
 @dataclass(frozen=True)
