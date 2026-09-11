@@ -36,6 +36,9 @@ qt_add_executable(HuayanDesigner
     ../../services/hy-service-engineering-project/src/ProjectServiceImpl.cpp
     ../../services/hy-service-engineering-project/src/ProjectServiceImpl.h
     ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+    # #1222：canonical 持久化依赖 —— #2684 唯一物理提交原语 + #960 legacy 迁移转换器
+    ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+    ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
     ../../services/hy-service-engineering-asset/src/AssetServiceImpl.cpp
     ../../services/hy-service-engineering-asset/src/AssetServiceImpl.h
     ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
@@ -51,6 +54,8 @@ target_include_directories(HuayanDesigner
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        # #1222：LegacyProjectConverter（#960）经 RapidJSON DOM 解析 legacy 输入
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
 )
 
 set_target_properties(HuayanDesigner PROPERTIES
@@ -232,4 +237,41 @@ if(HUAYAN_BUILD_TESTS)
     endif()
     set_tests_properties(Designer.Shell.Evidence PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT02_EVIDENCE_HEAD=${_at02_evidence_head}")
+
+    # 6) #1222 TD-05：canonical 持久化三态 / recovery-required 状态契约。
+    #    验证 HR-02 blocker 1/2 与 HR-06 八态在 Designer 边界不被压平。
+    add_executable(HuayanDesignerPersistenceState
+        tests/tst_persistence_state.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerPersistenceState PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        # controller 依赖旧 Qt 兼容层（core/project/*、core/metadata/*）
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        # 旧 Qt 兼容层的生成导出头（HuayanShared 的 generate_export_header 产物）
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerPersistenceState PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerPersistenceState PRIVATE cxx_std_20)
+    add_test(NAME Designer.Persistence.StateContract
+        COMMAND HuayanDesignerPersistenceState)
+    set_tests_properties(Designer.Persistence.StateContract PROPERTIES TIMEOUT 60)
 endif()

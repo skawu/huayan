@@ -5,17 +5,57 @@
 #include "core/project/projectmodel.h"
 
 // 标准 C++ 后台服务依赖
+#include <huayan/application/engineering/IProjectRepository.h>
 #include <huayan/application/engineering/IProjectService.h>
+#include <huayan/infrastructure/engineering/LegacyProjectConverter.h>
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
 
 #include <QDateTime>
+#include <QFile>
 #include <QSysInfo>
 #include <QVariant>
 
 #include <chrono>
+
+namespace {
+
+using huayan::application::engineering::ProjectWriteOutcome;
+
+/// #1222 / HR-06：三态 → 应用层持久化状态的唯一映射。
+///
+/// `OutcomeUnknownRecoveryRequired` **绝不**降级为普通失败：它必须落到
+/// `RecoveryRequired`，使 QML 能区分「确定未提交（可安全重试）」与
+/// 「提交点可能已越过（须恢复流程）」。见 HR-02 blocker 1 / blocker 2。
+constexpr bool isCommitUncommitted(ProjectWriteOutcome outcome) noexcept
+{
+    return outcome == ProjectWriteOutcome::PreCommitFailure;
+}
+
+constexpr bool isCommitOutcomeUnknown(ProjectWriteOutcome outcome) noexcept
+{
+    return outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired;
+}
+
+}  // namespace
+
+QString persistenceStateToken(PersistenceState state)
+{
+    switch (state) {
+    case PersistenceState::CanonicalOpened:           return QStringLiteral("canonical-opened");
+    case PersistenceState::LegacyMigrationRequired:   return QStringLiteral("legacy-migration-required");
+    case PersistenceState::IdentityMappingRequired:   return QStringLiteral("identity-mapping-required");
+    case PersistenceState::IdentityMappingConflict:   return QStringLiteral("identity-mapping-conflict");
+    case PersistenceState::DeploymentMigrationRequired: return QStringLiteral("deployment-migration-required");
+    case PersistenceState::UnsupportedVersion:        return QStringLiteral("unsupported-version");
+    case PersistenceState::InvalidOrCorruptProject:   return QStringLiteral("invalid-or-corrupt-project");
+    case PersistenceState::IoOrPrecommitFailure:      return QStringLiteral("io-or-known-precommit-failure");
+    case PersistenceState::RecoveryRequired:          return QStringLiteral("recovery-required");
+    }
+    return QStringLiteral("invalid-or-corrupt-project");
+}
 
 ProjectDocumentController::ProjectDocumentController(QObject *parent)
     : QObject(parent)
@@ -318,6 +358,155 @@ QVariantMap ProjectDocumentController::archiveProject(const QString &projectId)
 }
 
 // ───────────────────────────────────────────────────────────
+//  #1222：canonical 持久化 seam（消费 #2684 三态 stable API）
+// ───────────────────────────────────────────────────────────
+
+QVariantMap ProjectDocumentController::saveProjectModelCanonical(
+    const QString &projectId, const QVariantMap &model,
+    int baseRevision, const QString &changedBy, const QString &changeSummary)
+{
+    // 本方法不做 blanket catch：OutcomeUnknown 必须以 recovery-required 浮出。
+    ensureService();
+
+    int64_t newRevision = 0;
+    ProjectWriteOutcome outcome = ProjectWriteOutcome::PreCommitFailure;
+    try {
+        outcome = m_repository->saveProjectModelStable(
+            toStd(projectId),
+            ::huayan::domain::engineering::ProjectModel{},
+            static_cast<int64_t>(baseRevision),
+            toStd(changedBy), toStd(changeSummary),
+            newRevision);
+    } catch (const huayan::application::engineering::ProjectRecoveryRequiredError &e) {
+        // legacy façade 抛出的 typed recovery error：保留三态语义，不得压平。
+        setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
+        setPersistenceState(PersistenceState::RecoveryRequired, fromStd(e.what()));
+        return {};
+    } catch (const std::exception &e) {
+        // 版本冲突等确定性失败：可安全重试。
+        setLastError(fromStd(e.what()));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure, fromStd(e.what()));
+        return {};
+    }
+
+    if (isCommitOutcomeUnknown(outcome)) {
+        setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
+        setPersistenceState(
+            PersistenceState::RecoveryRequired,
+            QStringLiteral("saveProjectModelStable reported OutcomeUnknownRecoveryRequired"));
+        return {};
+    }
+    if (isCommitUncommitted(outcome)) {
+        setLastError(QStringLiteral("PROJECT_COMMIT_PRECOMMIT_FAILURE"));
+        setPersistenceState(
+            PersistenceState::IoOrPrecommitFailure,
+            QStringLiteral("saveProjectModelStable reported PreCommitFailure"));
+        return {};
+    }
+
+    QVariantMap result;
+    result["revision"] = static_cast<int>(newRevision);
+    result["persistenceState"] = persistenceStateToken(PersistenceState::CanonicalOpened);
+    setLastError(QString());
+    setPersistenceState(PersistenceState::CanonicalOpened);
+    return result;
+}
+
+QVariantMap ProjectDocumentController::openProjectCanonical(
+    const QString &filePath, const QString &migratedBy)
+{
+    using huayan::infrastructure::engineering::LegacyConversionRequest;
+    using huayan::infrastructure::engineering::LegacyConversionResult;
+    using huayan::infrastructure::engineering::LegacyConversionStatus;
+    using huayan::infrastructure::engineering::LegacyProjectConverter;
+    using huayan::infrastructure::engineering::LegacySourceShape;
+
+    QFile sourceFile(filePath);
+    if (!sourceFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        setLastError(QStringLiteral("cannot open project file"));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        return {};
+    }
+    const std::string sourceJson = sourceFile.readAll().toStdString();
+    sourceFile.close();
+
+    // ── 1) canonical 判别：唯一 canonical reader 是 repository 的机器契约 API ──
+    //    （旧 Qt ProjectFileReader 只服务 legacy 输入，已退出 canonical 路径）
+    bool canonicalReadable = false;
+    ::huayan::domain::engineering::ProjectDocument canonicalDocument;
+    if (!sourceJson.empty()) {
+        try {
+            canonicalDocument =
+                ::huayan::infrastructure::engineering::ProjectRepository::deserializeProject(sourceJson);
+            canonicalReadable = true;
+        } catch (const std::exception &) {
+            canonicalReadable = false;
+        }
+    }
+
+    if (canonicalReadable) {
+        setLastError(QString());
+        setPersistenceState(PersistenceState::CanonicalOpened);
+        QVariantMap result;
+        result["projectId"] = fromStd(canonicalDocument.metadata.id.value);
+        result["name"] = fromStd(canonicalDocument.metadata.name);
+        result["description"] = fromStd(canonicalDocument.metadata.description);
+        result["schemaVersion"] = fromStd(canonicalDocument.schemaVersion);
+        result["persistenceState"] =
+            persistenceStateToken(PersistenceState::CanonicalOpened);
+        emit projectLoaded(fromStd(canonicalDocument.metadata.id.value));
+        return result;
+    }
+
+    // ── 2) legacy 输入：必须经 #960 converter 显式迁移（不复制 IdentityMap 算法）──
+    LegacyConversionRequest request;
+    request.shape = LegacySourceShape::BareLegacyProjectV0;
+    request.committedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toStdString();
+    request.committedBy = toStd(migratedBy);
+
+    const std::string legacyJson = sourceJson;
+
+    const LegacyConversionResult conversion =
+        LegacyProjectConverter::convert(legacyJson, request);
+
+    if (conversion.status == LegacyConversionStatus::Converted) {
+        // 迁移成功即 canonical：后续保存走 canonical 提交原语。
+        setLastError(QString());
+        setPersistenceState(PersistenceState::LegacyMigrationRequired);
+        QVariantMap result;
+        result["projectId"] = fromStd(conversion.document.metadata.id.value);
+        result["name"] = fromStd(conversion.document.metadata.name);
+        result["description"] = fromStd(conversion.document.metadata.description);
+        result["schemaVersion"] = fromStd(conversion.document.schemaVersion);
+        result["persistenceState"] =
+            persistenceStateToken(PersistenceState::LegacyMigrationRequired);
+        return result;
+    }
+
+    // 确定性失败：按诊断分类映射到 HR-06 状态。
+    PersistenceState failureState = PersistenceState::InvalidOrCorruptProject;
+    QString failureDetail;
+    for (const auto &d : conversion.diagnostics) {
+        if (failureDetail.isEmpty()) {
+            failureDetail = fromStd(d.path + ": " + d.reason);
+        }
+        if (d.reason.find("identity-map") != std::string::npos) {
+            failureState = PersistenceState::IdentityMappingConflict;
+        } else if (d.reason.find("unsupported-schema") != std::string::npos
+                   || d.reason.find("unsupported-version") != std::string::npos) {
+            failureState = PersistenceState::UnsupportedVersion;
+        } else if (d.reason.find("deployment") != std::string::npos) {
+            failureState = PersistenceState::DeploymentMigrationRequired;
+        } else if (d.reason.find("missing-migration-commit-facts") != std::string::npos) {
+            failureState = PersistenceState::IdentityMappingRequired;
+        }
+    }
+    setLastError(QStringLiteral("LEGACY_MIGRATION_REJECTED"));
+    setPersistenceState(failureState, failureDetail);
+    return {};
+}
+
+// ───────────────────────────────────────────────────────────
 //  资产目录桥接
 // ───────────────────────────────────────────────────────────
 
@@ -380,10 +569,41 @@ QString ProjectDocumentController::lastError() const
     return m_lastError;
 }
 
+QString ProjectDocumentController::lastErrorDetail() const
+{
+    return m_lastErrorDetail;
+}
+
+QString ProjectDocumentController::persistenceState() const
+{
+    return persistenceStateToken(m_persistenceState);
+}
+
+bool ProjectDocumentController::recoveryRequired() const
+{
+    return m_persistenceState == PersistenceState::RecoveryRequired;
+}
+
+bool ProjectDocumentController::canRetrySafely() const
+{
+    // 仅「确定未提交」的失败可安全重试；recovery-required 明确禁止自动重试。
+    return m_persistenceState == PersistenceState::IoOrPrecommitFailure;
+}
+
 void ProjectDocumentController::setLastError(const QString &message)
 {
     if (m_lastError == message) return;
     m_lastError = message;
+    emit lastErrorChanged();
+}
+
+void ProjectDocumentController::setPersistenceState(PersistenceState state,
+                                                   const QString &detail)
+{
+    const bool stateChanged = (m_persistenceState != state);
+    m_persistenceState = state;
+    m_lastErrorDetail = detail;
+    if (stateChanged) emit persistenceStateChanged();
     emit lastErrorChanged();
 }
 

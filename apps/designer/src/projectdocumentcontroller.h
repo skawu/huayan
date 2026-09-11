@@ -15,9 +15,33 @@ namespace huayan::infrastructure::engineering { class ProjectRepository; class A
 /// V0.2 重构：由纯文件读写改为调用 IProjectService 接口（嵌入 ProjectServiceImpl）。
 /// 内部持有 shared_ptr<IProjectService> 和 shared_ptr<ProjectRepository>，
 /// 通过 Qt ↔ std 适配层将 QVariantMap 转换为领域模型后调用服务方法。
+/// #1222 / HR-06：Designer 持久化 8 态 UX 契约的 canonical 枚举。
+///
+/// 应用层唯一状态面，Primary UX 只消费本枚举的稳定 token；技术细节
+/// （path/reason/sourceIdentity/detail）在 `lastError` + `lastErrorDetail` 承载，
+/// 不向 Primary UX 暴露内部实现 token。
+enum class PersistenceState {
+    CanonicalOpened,              ///< canonical-opened：canonical 文档已干净打开
+    LegacyMigrationRequired,      ///< legacy-migration-required：需 legacy→canonical 迁移
+    IdentityMappingRequired,      ///< identity-mapping-required：需授权 IdentityMap
+    IdentityMappingConflict,      ///< identity-mapping-conflict：IdentityMap 冲突
+    DeploymentMigrationRequired,  ///< deployment-migration-required
+    UnsupportedVersion,           ///< unsupported-version
+    InvalidOrCorruptProject,      ///< invalid|corrupt-project
+    IoOrPrecommitFailure,         ///< io|known-precommit-failure：确定未提交，可安全重试
+    RecoveryRequired,             ///< recovery-required：提交点可能已越过，禁止自动重试
+};
+
+/// 持久化状态 → 稳定 token（与 HR-06 冻结字面量一一对应）。
+QString persistenceStateToken(PersistenceState state);
+
 class ProjectDocumentController : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    Q_PROPERTY(QString lastErrorDetail READ lastErrorDetail NOTIFY lastErrorChanged)
+    Q_PROPERTY(QString persistenceState READ persistenceState NOTIFY persistenceStateChanged)
+    Q_PROPERTY(bool recoveryRequired READ recoveryRequired NOTIFY persistenceStateChanged)
+    Q_PROPERTY(bool canRetrySafely READ canRetrySafely NOTIFY persistenceStateChanged)
 
 public:
     explicit ProjectDocumentController(QObject *parent = nullptr);
@@ -39,20 +63,37 @@ public:
     Q_INVOKABLE QVariantMap generateSnapshot(const QString &projectId);
     Q_INVOKABLE QVariantMap archiveProject(const QString &projectId);
 
+    // ── #1222：canonical 持久化 seam（消费 #2684 三态 stable API）──
+    /// canonical 保存：走 `saveProjectModelStable` 三态，不压扁 OutcomeUnknown。
+    Q_INVOKABLE QVariantMap saveProjectModelCanonical(
+        const QString &projectId, const QVariantMap &model, int baseRevision,
+        const QString &changedBy, const QString &changeSummary);
+
+    /// canonical 载入：legacy 输入 → 显式迁移（消费 #960 converter），
+    /// canonical 输入 → 直接打开。返回包含 persistenceState 的结果。
+    Q_INVOKABLE QVariantMap openProjectCanonical(
+        const QString &filePath, const QString &migratedBy);
+
     // ── 资产目录桥接 ──
     Q_INVOKABLE QVariantList listAssets();
     Q_INVOKABLE QVariantMap getAsset(const QString &assetId);
 
     QString lastError() const;
+    QString lastErrorDetail() const;
+    QString persistenceState() const;
+    bool recoveryRequired() const;
+    bool canRetrySafely() const;
 
 signals:
     void lastErrorChanged();
+    void persistenceStateChanged();
     void projectSaved(const QString &projectId);
     void projectLoaded(const QString &projectId);
     void validationCompleted(const QString &projectId, const QVariantMap &result);
 
 private:
     void setLastError(const QString &message);
+    void setPersistenceState(PersistenceState state, const QString &detail = QString());
     void ensureService();
     void initService();
 
@@ -61,6 +102,8 @@ private:
     static QString fromStd(const std::string &s);
 
     QString m_lastError;
+    QString m_lastErrorDetail;
+    PersistenceState m_persistenceState = PersistenceState::CanonicalOpened;
     std::shared_ptr<huayan::application::engineering::IProjectService> m_projectService;
     std::shared_ptr<huayan::infrastructure::engineering::ProjectRepository> m_repository;
     std::shared_ptr<huayan::infrastructure::engineering::AssetRepository> m_assetRepository;
