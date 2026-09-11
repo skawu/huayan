@@ -11,7 +11,10 @@ namespace huayan::infrastructure::engineering {
 
 /// 基于文件系统的工程数据存储实现
 /// 每工程一个目录，包含 project.json、snapshots/、validation.json
-/// 写入采用原子策略：先写 .tmp，再 rename
+/// #2684（TD-11 WBS-04）：写入采用唯一物理原子提交原语
+/// （见 huayan/infrastructure/storage/PhysicalFileCommit.h）：唯一隔离 stage +
+/// 完整写入/持久化屏障 + 同文件系统原子 replace + 提交后 durability 证据；
+/// 禁止固定 `.tmp`、delete-then-rename 与就地 truncate 回退。
 class ProjectRepository final : public application::engineering::IProjectRepository {
 public:
     explicit ProjectRepository(std::filesystem::path storageRoot);
@@ -39,6 +42,21 @@ public:
 
     bool saveProjectDocument(
         const domain::engineering::ProjectDocument& doc) override;
+
+    /// #2684 R5/R6（Round-2 blocker 1/2）：ProjectDocument 写路径的稳定三态版本
+    /// （candidate-before-commit；不把 PreCommitFailure 与 OutcomeUnknown 压成 bool）。
+    [[nodiscard]] application::engineering::ProjectWriteOutcome
+    saveProjectDocumentStable(
+        const domain::engineering::ProjectDocument& doc) override;
+
+    [[nodiscard]] application::engineering::ProjectWriteOutcome
+    saveProjectModelStable(
+        std::string_view projectId,
+        const domain::engineering::ProjectModel& model,
+        int64_t baseRevision,
+        std::string_view changedBy,
+        std::string_view changeSummary,
+        int64_t& outNewRevision) override;
 
     std::vector<domain::engineering::ProjectRevision> getRevisions(
         std::string_view projectId) const override;
@@ -91,9 +109,19 @@ private:
     /// 将 ProjectDocument 写入磁盘（原子写入）
     void flushProject(const domain::engineering::ProjectDocument& doc);
 
-    /// 更新内存索引中的工程，然后落盘
+    /// 更新内存索引中的工程，然后落盘（#2684 R6：物理提交成功后才更新内存）
     void updateAndFlush(const std::string& projectId,
                         domain::engineering::ProjectDocument doc);
+
+    /// #2684 R6：稳定结果版本。仅当物理提交 committed 时更新权威内存态并返回 true；
+    /// pre-commit 失败或结果未知返回 false 且不改变内存/既有文件（last-good）。
+    bool updateAndFlushStable(const std::string& projectId,
+                              domain::engineering::ProjectDocument doc);
+
+    /// #2684 R5（Round-2 blocker 2）：三态稳定结果版本（不压成 bool）。
+    [[nodiscard]] application::engineering::ProjectWriteOutcome
+    updateAndFlushOutcome(const std::string& projectId,
+                          domain::engineering::ProjectDocument doc);
 
     // ── JSON 序列化（仅覆盖当前服务所需字段）──────────────
     static std::string serializeValidation(const domain::engineering::ModelValidationResult& r);
