@@ -298,6 +298,12 @@ ApplicationWindow {
     property alias messageDialog: standardDialogs.messageDialog
     property alias confirmRemoveDialog: standardDialogs.confirmRemoveDialog
 
+    // #1222 Round-3 finding 1/5：HR-06 冻结迁移 UX。
+    // 待迁移的 legacy 路径（ordinary open 检出 legacy 时设置；转换成功后清空）。
+    property string pendingMigrationPath: ""
+    // 迁移确认对话框：先呈现「转换并打开 / 取消」，绝不自动迁移。
+    property alias migrationDialog: standardDialogs.migrationDialog
+
     Component {
         id: canvasNodeComponent
         DesignerComponents.DesignerCanvasNode { }
@@ -732,6 +738,9 @@ ApplicationWindow {
 
 
     function openProjectFromPath(fileUrl) { return Logic.openProjectFromPath(fileUrl) }
+    // #1222 Round-3 finding 1：迁移 UX 入口（供 migrationDialog 调用）。
+    function confirmMigrationFromPath() { return Logic.confirmMigrationFromPath() }
+    function cancelMigration() { return Logic.cancelMigration() }
 
 
     function automationArgumentValue(flagName) { return Logic.automationArgumentValue(flagName) }

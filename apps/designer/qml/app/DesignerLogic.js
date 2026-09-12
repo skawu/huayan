@@ -2124,7 +2124,40 @@ function openProjectFromPath(fileUrl) {
             return
         }
 
-        var document = projectDocumentControllerRef.loadProject(filePath)
+        // #1222 Round-3 finding 1：走 canonical gate（见下）——保留原入口名，
+        // 使既有 QML 调用点无需改动即可获得 gate 语义。
+
+        // #1222 Round-3 finding 1/2：ordinary open 走 **canonical gate**，
+        // 不再直接 loadProject 暴露 legacy 内容。
+        //   canonical 输入 -> 直接 canonical 可编辑；
+        //   legacy 输入    -> 只呈现 legacy-migration-required（无工程内容、
+        //                     无可编辑会话），由用户显式「转换并打开」。
+        var document = projectDocumentControllerRef.openProjectCanonical(filePath)
+        var state = projectDocumentControllerRef.persistenceState
+
+        if (state === "recovery-required") {
+            messageDialog.text = projectDocumentControllerRef.lastError.length > 0 ? projectDocumentControllerRef.lastError : "This project requires recovery before it can be opened."
+            messageDialog.open()
+            statusMessage = "Open blocked (recovery required)"
+            return
+        }
+
+        if (state === "legacy-migration-required") {
+            // 冻结 UX：先呈现迁移要求 + 转换并打开 / 取消；绝不自动迁移。
+            pendingMigrationPath = filePath
+            migrationDialog.text = "This project uses a legacy format. Convert it to the canonical format and open?"
+            migrationDialog.open()
+            statusMessage = "Legacy project requires conversion"
+            return
+        }
+
+        if (state !== "canonical-opened") {
+            messageDialog.text = projectDocumentControllerRef.lastError.length > 0 ? projectDocumentControllerRef.lastError : "The selected file is not a Huayan project."
+            messageDialog.open()
+            statusMessage = "Open failed"
+            return
+        }
+
         var projectData = document && document.project ? document.project : document
         if (!projectData.schemaVersion) {
             messageDialog.text = projectDocumentControllerRef.lastError.length > 0 ? projectDocumentControllerRef.lastError : "The selected file is not a Huayan project."
@@ -2180,6 +2213,83 @@ function openProjectFromPath(fileUrl) {
         projectDirty = false
         statusMessage = "Opened " + filePath
         }
+}
+
+// #1222 Round-3 finding 1/3：显式「转换并打开」。仅在用户确认后执行
+// #960 转换 + 原子提交 + reopen/verify；成功后进入 canonical 可编辑态。
+function confirmMigrationFromPath() {
+    with (_win) {
+        var filePath = pendingMigrationPath
+        if (!filePath || filePath.length === 0) {
+            statusMessage = "No pending migration"
+            return
+        }
+
+        var verified = projectDocumentControllerRef.confirmLegacyMigration(
+            filePath, currentProjectAuthor || "designer")
+        var state = projectDocumentControllerRef.persistenceState
+
+        if (state !== "canonical-opened") {
+            // 转换失败/需恢复：不得进入可编辑态。
+            messageDialog.text = projectDocumentControllerRef.lastError.length > 0 ? projectDocumentControllerRef.lastError : "Legacy conversion failed."
+            messageDialog.open()
+            statusMessage = "Conversion failed"
+            pendingMigrationPath = ""
+            return
+        }
+
+        // 转换 + 提交 + reopen/verify 成功：经同一 canonical 投影进入可编辑态。
+        pendingMigrationPath = ""
+        applyCanonicalDocument(filePath, verified)
+    }
+}
+
+function cancelMigration() {
+    with (_win) {
+        pendingMigrationPath = ""
+        statusMessage = "Conversion cancelled"
+    }
+}
+
+// 把已验证的 canonical 文档装配到窗口状态（与 ordinary open 同一路径）。
+function applyCanonicalDocument(filePath, document) {
+    with (_win) {
+        var projectData = document && document.project ? document.project : document
+        resetProject()
+        currentProjectFile = filePath
+        currentProjectName = projectData.name || "Untitled Project"
+        currentProjectAuthor = projectData.author || ""
+        currentProjectDescription = projectData.description || ""
+        currentProjectCreated = projectData.createdAt || ""
+        currentProjectModified = projectData.modifiedAt || ""
+        currentProjectVersion = projectData.version || "1.0.0"
+        setProjectTags(projectData.tags || [])
+        pages = projectData.pages && projectData.pages.length > 0 ? projectData.pages : [
+            makeDefaultPage(0, "overview")
+        ]
+        for (var i = 0; i < pages.length; ++i) {
+            if (!pages[i].templateType) {
+                pages[i].templateType = "overview"
+            }
+        }
+        syncPageModel()
+        currentPageIndex = 0
+        if (projectData.entryPageId) {
+            for (var pageIndex = 0; pageIndex < pages.length; ++pageIndex) {
+                if (pages[pageIndex].id === projectData.entryPageId) {
+                    currentPageIndex = pageIndex
+                    break
+                }
+            }
+        }
+        currentPageIndex = Math.min(currentPageIndex, pages.length - 1)
+        selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
+        loadComponents(pages[currentPageIndex].items || [])
+        fitCanvasToViewport()
+        syncProjectDocumentFromPages(pages)
+        projectDirty = false
+        statusMessage = "Opened " + filePath
+    }
 }
 
 function automationArgumentValue(flagName) {

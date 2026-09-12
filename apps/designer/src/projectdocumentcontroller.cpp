@@ -197,9 +197,44 @@ bool looksLikeCanonicalDocument(const std::string& json)
     if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
         return false;
     }
-    // canonical root 标志：schemaVersion + content 必须同时出现。
-    // （`schemaVersion` 单独出现不足以判定，避免把 legacy 的同名字段当 canonical）
-    return d.HasMember("schemaVersion") && d.HasMember("content");
+    // #1222 Round-3 finding 4：canonical 判据**不得过窄**，但也**不得过宽**。
+    //
+    // 判据以 **canonical 专属 envelope** 为准：`metadata` / `revision` / `content`
+    // 三者是 canonical root 独有（legacy bare/wrapper 都不使用这些键）。
+    // 只要出现其中**任一**即视为 canonical-shaped ⇒ 其后校验失败必须在
+    // canonical 错误态 fail-closed，**绝不**回落 legacy 重解释（否则缺一个
+    // envelope 的损坏 canonical 会被当旧格式接受）。
+    //
+    // 注意：**不能**用 `schemaVersion` 作判据——legacy 文档同样带
+    // `schemaVersion`（#960 矩阵的 required legacy 字段），单独使用会把合法
+    // legacy 误判为 canonical（Round-2 曾犯的镜像错误）。
+    if (d.HasMember("metadata") || d.HasMember("revision")
+        || d.HasMember("content")) {
+        return true;
+    }
+    // `schemaVersion` 仅在**同时**具备另一 canonical 特征时才作为佐证：
+    // 缺 `projectId`/`pages`（legacy 主体字段）而带 `schemaVersion` 的输入
+    // 更可能是损坏 canonical，仍按 canonical-shaped fail-closed。
+    const bool hasLegacyBody = d.HasMember("projectId") || d.HasMember("pages")
+        || d.HasMember("project") || d.HasMember("documentVersion")
+        || d.HasMember("documentType");
+    return d.HasMember("schemaVersion") && !hasLegacyBody;
+}
+
+/// 支持的 legacy 输入形状（bare / historical Qt wrapper）。
+bool looksLikeLegacyProject(const std::string& json)
+{
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return false;
+    }
+    // bare legacy：顶层直接是 legacy project（`projectId` + `pages`）。
+    const bool bare = d.HasMember("projectId")
+        && d.HasMember("pages");
+    // historical Qt wrapper：`project` 嵌套 + `documentVersion`/`documentType`。
+    const bool wrapper = d.HasMember("project")
+        || d.HasMember("documentVersion") || d.HasMember("documentType");
+    return bare || wrapper;
 }
 
 /// 历史 Qt wrapper 标志（`documentVersion` / `documentType` / `project`）。
@@ -656,25 +691,33 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
         return {};
     }
 
-    // 4) 非 canonical 形状 ⇒ legacy 兼容读入（仅供读旧文件；ordinary save 已不产出该格式）。
-    ProjectDocument document;
-    QString errorMessage;
-    if (ProjectFileReader::readProjectDocument(filePath, &document, &errorMessage)) {
+    // 4) 非 canonical 形状 ⇒ legacy 输入。
+    //    #1222 Round-3 finding 2：ordinary open **不得**经历史 Qt reader 读入并
+    //    把 legacy 内容交给 QML —— 那会让 legacy 工程在未经
+    //    `convert -> atomic commit -> reopen/verify` 前变为可编辑，违反 HR-06
+    //    红线「blocked migration writable session = 0」。
+    //    因此这里**只做 legacy 形状检测**（形状分类，供 UX 提示），
+    //    只返回待迁移状态，**不返回任何工程内容**。
+    if (looksLikeLegacyProject(json)) {
         setLastError(QString());
         setPersistenceState(PersistenceState::LegacyMigrationRequired);
-        return document.toVariantMap();
+        QVariantMap pending;
+        pending["persistenceState"] =
+            persistenceStateToken(PersistenceState::LegacyMigrationRequired);
+        pending["migrated"] = false;
+        pending["migrationPending"] = true;
+        pending["legacyPath"] = filePath;
+        pending["migrationSourceKind"] = (looksLikeHistoricalQtWrapper(json)
+                                              ? QStringLiteral("historical-qt-wrapper")
+                                              : QStringLiteral("bare-legacy-project"));
+        // 显式无工程内容：调用方据此进入「转换并打开 / 取消」UX。
+        return pending;
     }
 
-    ProjectModel project;
-    if (ProjectFileReader::readProject(filePath, &project, &errorMessage)) {
-        document.project = project;
-        setLastError(QString());
-        setPersistenceState(PersistenceState::LegacyMigrationRequired);
-        return document.toVariantMap();
-    }
-
-    setLastError(errorMessage);
-    setPersistenceState(PersistenceState::InvalidOrCorruptProject, errorMessage);
+    setLastError(QStringLiteral("PROJECT_UNRECOGNIZED_INPUT"));
+    setPersistenceState(
+        PersistenceState::InvalidOrCorruptProject,
+        QStringLiteral("input is neither canonical nor supported legacy"));
     return {};
 }
 
@@ -1063,19 +1106,20 @@ QVariantMap ProjectDocumentController::confirmLegacyMigration(
             return {};
         }
 
+        // #1222 Round-3 finding 3：转换 + 原子提交 + reopen/verify 成功后必须
+        // **进入 canonical 可编辑态**（canonical-opened），并经**同一 canonical
+        // 投影**返回已验证文档——不得再报 legacy-migration-required（那会让
+        // 调用方以为仍在等待转换）。
         setLastError(QString());
-        setPersistenceState(PersistenceState::LegacyMigrationRequired);
-        QVariantMap result;
-        result["projectId"] = fromStd(conversion.document.metadata.id.value);
-        result["name"] = fromStd(conversion.document.metadata.name);
-        result["description"] = fromStd(conversion.document.metadata.description);
-        result["schemaVersion"] = fromStd(conversion.document.schemaVersion);
+        setPersistenceState(PersistenceState::CanonicalOpened);
+        QVariantMap result = canonicalDocumentToQt(*verified);
         result["canonicalPath"] = canonicalTarget;
         result["identityMapApplied"] =
             static_cast<int>(conversion.appliedIdentityMap.size());
         result["migrated"] = true;
+        result["migrationPending"] = false;
         result["persistenceState"] =
-            persistenceStateToken(PersistenceState::LegacyMigrationRequired);
+            persistenceStateToken(PersistenceState::CanonicalOpened);
         return result;
     }
 
