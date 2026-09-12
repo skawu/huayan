@@ -292,6 +292,8 @@ int main()
             firstSaved = readAll(target);
         }
         // close/reset：新建 repository 实例（无内存镜像）。
+        std::string firstRevisionId;
+        std::string firstProjectId;
         {
             auto repo =
                 std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
@@ -309,6 +311,46 @@ int main()
                       "m12: trendConfigs survive round-trip");
                 check(reopened->model.adapterMappings.size() == 1,
                       "m12: adapterMappings survive round-trip");
+
+                // Round-3 blocker：首次提交 revision 链语义
+                check(reopened->revision.sequence == 0,
+                      "m12: first save has revision.sequence == 0");
+                check(reopened->revision.parentRevision.value.empty(),
+                      "m12: first save has no parentRevision");
+                firstRevisionId = reopened->revision.revisionId.value;
+                firstProjectId = reopened->metadata.id.value;
+            }
+        }
+
+        // ── Round-3 blocker：reopen → edit/save 必须推进 revision 链 ──
+        {
+            ProjectDocumentController c2;
+            QVariantMap model2 = uiModel();
+            // 带上次 projectId 打开后重存（模拟 ordinary edit/save）
+            QVariantMap proj = model2.value("project").toMap();
+            proj["projectId"] = QString::fromStdString(firstProjectId);
+            model2["project"] = proj;
+            const bool ok2 = c2.saveProject(
+                QString::fromStdString(target.string()), model2);
+            check(ok2, "m12(r3): second ordinary save succeeds");
+
+            auto repo =
+                std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+            const auto second = repo->readDocumentFromPath(target);
+            check(second.has_value(), "m12(r3): reopen after second save");
+            if (second.has_value()) {
+                check(second->metadata.id.value == firstProjectId,
+                      "m12(r3): Project identity preserved across saves");
+                check(second->revision.sequence == 1,
+                      "m12(r3): revision.sequence advances exactly once (0 -> 1)");
+                check(second->revision.parentRevision.value == firstRevisionId,
+                      "m12(r3): parentRevision points to previous revisionId");
+                check(second->revision.revisionId.value != firstRevisionId,
+                      "m12(r3): new revisionId minted for the new revision");
+                // content 仍完好
+                check(second->model.objects.size() == 1
+                          && second->model.actions.size() == 1,
+                      "m12(r3): content preserved across revision advance");
             }
         }
 

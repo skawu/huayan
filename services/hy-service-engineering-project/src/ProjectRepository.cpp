@@ -1339,8 +1339,62 @@ ProjectRepository::commitDocumentToPath(
     const domain::engineering::ProjectDocument& doc,
     const std::filesystem::path& target)
 {
+    // ── #1222 Round-3（HR-02 blocker @ 1e96df8f）：revision 链推进 ──────
+    //
+    // ordinary save 不能每次无脑铸新 revisionId + sequence=0 + 无 parent
+    // （那只对**首次提交**成立）。对已是 canonical 的目标，必须在
+    // candidate-before-commit 语义下推进 revision 链：
+    //   new revisionId, sequence = previous+1, parentRevision = previous revisionId,
+    //   sourceRevision 策略保留.
+    // 前序事实唯一来源是**目标文件本身**（path-targeted，不同进程/无内存镜像亦成立）。
+    domain::engineering::ProjectDocument candidate = doc;
+
+    const auto previous = readDocumentFromPath(target);
+    if (previous.has_value()) {
+        // 已存在 canonical 目标 ⇒ 视为既有工程：保留身份，推进链。
+        if (!isCanonicalId(candidate.metadata.id.value)) {
+            candidate.metadata.id = previous->metadata.id;   // 保留 Project 身份
+        }
+        const int64_t nextSeq = previous->revision.sequence + 1;
+        candidate.revision.revisionId = generateCanonicalId();
+        candidate.revision.sequence = nextSeq;
+        candidate.revision.parentRevision = previous->revision.revisionId;
+        candidate.revision.sourceRevision = previous->revision.sourceRevision;
+        if (candidate.revision.committedAt.empty()) {
+            candidate.revision.committedAt = std::to_string(nowSec());
+        }
+        if (candidate.revision.changeSummary.empty()) {
+            candidate.revision.changeSummary = "Designer ordinary save";
+        }
+        candidate.revisionNumber = nextSeq;
+        candidate.metadata.createdAt = previous->metadata.createdAt;
+    } else {
+        // 首次提交：sequence 0、无 parent、无 sourceRevision。
+        if (!isCanonicalId(candidate.metadata.id.value)) {
+            candidate.metadata.id.value = generateCanonicalId().value;
+        }
+        candidate.revision.revisionId = generateCanonicalId();
+        candidate.revision.sequence = 0;
+        candidate.revision.parentRevision = {};
+        candidate.revision.sourceRevision = {};
+        if (candidate.revision.committedAt.empty()) {
+            candidate.revision.committedAt = std::to_string(nowSec());
+        }
+        candidate.revisionNumber = 0;
+    }
+    candidate.metadata.updatedAt = nowSec();
+    // revisions[] 仅是当前 revision envelope 的确定性派生投影（不建第二历史根）。
+    candidate.revisions = deriveRevisionProjection(candidate);
+
+    // Round-3：身份/修订链建立后，按 canonical 契约做**最终**校验
+    // （唯一判定点；失败不落盘，既有文件保持 last-good）。
+    if (!isValidProjectDocument(candidate)) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
+
     // 1) 唯一编码路径：model → canonical content，再交唯一 serializer。
-    const std::string payload = serializeProjectWithModel(doc);
+    //    注意用 candidate（已推进 revision 链），而非调用方原始 doc。
+    const std::string payload = serializeProjectWithModel(candidate);
 
     // 2) 唯一物理提交原语（#2684）：三态原样透传，调用方不得压扁。
     const storage::PhysicalCommitResult commit =
@@ -1352,6 +1406,8 @@ ProjectRepository::commitDocumentToPath(
     case storage::PhysicalCommitStatus::PreCommitFailure:
         return application::engineering::ProjectWriteOutcome::PreCommitFailure;
     case storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired:
+        // outcome-unknown 不得盲目再铸 revision：本函数**不**重试；
+        // 由调用方进入 recovery-required，前序文件保持 last-good。
         return application::engineering::ProjectWriteOutcome::
             OutcomeUnknownRecoveryRequired;
     }

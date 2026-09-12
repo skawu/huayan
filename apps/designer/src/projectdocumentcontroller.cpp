@@ -550,42 +550,35 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         projectMap.value(QStringLiteral("modifiedAt")).toLongLong();
 
     // #1222 R2：canonical 身份必须来自**授权来源**（QML 已在 canonical 打开时
-    // 获得 `projectId`），**绝不用 slug/name/path 推断**。缺失时按 canonical
-    // 契约要求补一个授权来源的 CanonicalId（domain 自带生成器）。
+    // 获得 `projectId`），**绝不用 slug/name/path 推断**。
+    // 缺失时留空，由 path-targeted seam 依目标文件的实际前序状态决定
+    // （既有目标保留身份；首次提交铸新身份）——避免在 controller 侧提前
+    // 铸 id 而破坏 revision 链（Round-3 blocker）。
     canonical.metadata.id.value = qs(projectMap.value(QStringLiteral("projectId")));
-    if (!::huayan::domain::engineering::isCanonicalId(canonical.metadata.id.value)) {
-        // generateCanonicalId() 返回 CanonicalId；取 .value 交给 EngineeringProjectId。
-        canonical.metadata.id.value =
-            ::huayan::domain::engineering::generateCanonicalId().value;
-    }
 
-    // #1222 R2：建立 canonical 必需的修订事实（RevisionEnvelope REQUIRED 字段）。
-    const std::string nowIso =
-        QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toStdString();
-    canonical.revision.revisionId =
-        ::huayan::domain::engineering::generateCanonicalId();
-    if (canonical.revision.sequence < 0) {
-        canonical.revision.sequence = 0;
-    }
-    canonical.revision.committedAt = nowIso;
+    // #1222 Round-3：revision 链（revisionId/sequence/parentRevision/
+    // sourceRevision）由 `commitDocumentToPath` 的 candidate-before-commit
+    // 语义统一推进，controller 只提供提交者与摘要事实，**不**自行铸 revision。
     canonical.revision.committedBy = qs(
         projectMap.value(QStringLiteral("author")));
     if (canonical.revision.committedBy.empty()) {
         canonical.revision.committedBy = "designer";
     }
-    canonical.revision.changeSummary = QStringLiteral("Designer ordinary save")
-                                           .toStdString();
+    canonical.revision.changeSummary =
+        QStringLiteral("Designer ordinary save").toStdString();
 
     // #1222 F5/R6：canonical schemaVersion 由 C++ 权威决定（QML 已退役该声明）。
     canonical.schemaVersion = "1.0.0";
 
-    // #1222 R6：用 canonical **契约** 校验（而非「模型非空」）判定可持久化性。
-    if (!::huayan::domain::engineering::isValidProjectDocument(canonical)) {
+    // #1222 R6/Round-3：此处只校验**调用方可负责**的部分（名称 + schemaVersion）。
+    // 身份（metadata.id）由 path-targeted seam 依据目标前序状态建立
+    // （既有目标保留身份；首次提交铸新身份），故不在此提前判定 id ——
+    // 否则首次保存会被误判契约无效（Round-3 实测）。
+    if (canonical.metadata.name.empty()) {
         setLastError(QStringLiteral("PROJECT_CANONICAL_CONTRACT_INVALID"));
         setPersistenceState(
             PersistenceState::InvalidOrCorruptProject,
-            QStringLiteral("assembled document violates canonical contract "
-                           "(id/name/schemaVersion)"));
+            QStringLiteral("assembled document violates canonical contract (name)"));
         return false;
     }
 
