@@ -924,14 +924,8 @@ QVariantMap ProjectDocumentController::saveProjectModelCanonical(
 }
 
 QVariantMap ProjectDocumentController::openProjectCanonical(
-    const QString &filePath, const QString &migratedBy)
+    const QString &filePath)
 {
-    using huayan::infrastructure::engineering::LegacyConversionRequest;
-    using huayan::infrastructure::engineering::LegacyConversionResult;
-    using huayan::infrastructure::engineering::LegacyConversionStatus;
-    using huayan::infrastructure::engineering::LegacyProjectConverter;
-    using huayan::infrastructure::engineering::LegacySourceShape;
-
     QFile sourceFile(filePath);
     if (!sourceFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         setLastError(QStringLiteral("cannot open project file"));
@@ -970,12 +964,53 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
         return {};
     }
 
-    // ── 2) legacy 输入：确定性分类 → 显式 IdentityMap → #960 一次 → 原子提交 → reopen/verify ──
-    //    注意：`canonicalReadable == false` 已排除「canonical-shaped 且可解析」的输入，
-    //    因此这里**不会**让 canonical-shaped invalid 输入回落 legacy（HR-02 冻结要求）。
+    // ── 2) legacy 输入（HR-06 R5）：**先呈现状态，不自动迁移** ──────────
+    //    ordinary open 只报告 `legacy-migration-required`，等待用户显式
+    //    「转换并打开」；转换动作由 `confirmLegacyMigration()` 单独执行。
+    //    此处不做任何写盘/转换/提交。
+    setLastError(QString());
+    setPersistenceState(PersistenceState::LegacyMigrationRequired);
+    QVariantMap pending;
+    pending["persistenceState"] =
+        persistenceStateToken(PersistenceState::LegacyMigrationRequired);
+    pending["migrated"] = false;
+    pending["migrationPending"] = true;
+    pending["legacyPath"] = filePath;
+    pending["migrationSourceKind"] = (looksLikeHistoricalQtWrapper(sourceJson)
+                                          ? QStringLiteral("historical-qt-wrapper")
+                                          : QStringLiteral("bare-legacy-project"));
+    // 不返回工程内容：迁移未确认前不得进入可编辑态。
+    return pending;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 R5：显式迁移确认（「转换并打开」）
+//
+//  仅在用户确认后调用：确定性分类 → 显式 IdentityMap → #960 调用一次 →
+//  经唯一 seam 原子提交 → reopen/verify → 才允许进入可编辑态。
+//  失败按 HR-06 映射到稳定状态，绝不静默成功。
+// ───────────────────────────────────────────────────────────────────
+QVariantMap ProjectDocumentController::confirmLegacyMigration(
+    const QString &filePath, const QString &migratedBy)
+{
+    using huayan::infrastructure::engineering::LegacyConversionRequest;
+    using huayan::infrastructure::engineering::LegacyConversionResult;
+    using huayan::infrastructure::engineering::LegacyConversionStatus;
+    using huayan::infrastructure::engineering::LegacyProjectConverter;
+    using huayan::infrastructure::engineering::LegacySourceShape;
+
+    QFile sourceFile(filePath);
+    if (!sourceFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        setLastError(QStringLiteral("cannot open project file"));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        return {};
+    }
+    const std::string sourceJson = sourceFile.readAll().toStdString();
+    sourceFile.close();
+
     LegacyConversionRequest request;
 
-    // 2a) 确定性形状分类（不猜、不试错）：根含嵌套 `project` 即历史 Qt wrapper。
+    // 2a) 确定性形状分类（不猜、不试错）。
     request.shape = classifyLegacyShape(sourceJson);
     request.committedAt =
         QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toStdString();

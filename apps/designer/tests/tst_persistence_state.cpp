@@ -350,19 +350,28 @@ int main()
             f.close();
         }
         ProjectDocumentController c1;
-        const QVariantMap r1 = c1.openProjectCanonical(
+        // 8a-1) HR-06 R5：ordinary open 只**呈现** legacy-migration-required，
+        //       不自动迁移、不写盘。
+        const QVariantMap pending = c1.openProjectCanonical(
+            QString::fromStdString(barePath.string()));
+        check(c1.persistenceState() == QStringLiteral("legacy-migration-required"),
+              "R5: ordinary open presents legacy-migration-required");
+        check(pending.value("migrationPending").toBool() == true,
+              "R5: migration is pending (no auto-migration)");
+        check(!QFile::exists(QString::fromStdString(
+                  (root / "bare-legacy.hyp.canonical.json").string())),
+              "R5: ordinary open performs no write");
+
+        // 8a-2) 用户显式确认「转换并打开」后才执行迁移事务。
+        const QVariantMap r1 = c1.confirmLegacyMigration(
             QString::fromStdString(barePath.string()), QStringLiteral("tester"));
-        // 迁移成功后应处于 legacy-migration-required 或 canonical-opened；
-        // 无论如何必须是「已完成原子提交 + 验证」的可判定状态。
-        const QString s1 = c1.persistenceState();
-        check(!r1.isEmpty() && s1 == QStringLiteral("legacy-migration-required"),
-              "F3/F4: bare legacy classification migrates to a decidable state");
-        // 迁移产物必须经原子提交 + reopen/verify（verified 后才允许可编辑态）
+        check(!r1.isEmpty(),
+              "F3/F4: confirmed migration produces a decidable result");
         check(r1.value("canonicalPath").toString().isEmpty() == false,
               "F3: migration committed one canonical target");
         check(r1.value("identityMapApplied").toInt() >= 1,
               "F4: explicit IdentityMap was applied by #960 converter");
-        check(s1 != QStringLiteral("invalid-or-corrupt-project"),
+        check(c1.persistenceState() != QStringLiteral("invalid-or-corrupt-project"),
               "F3/F4: bare legacy not misclassified as corrupt");
 
         // 8b) canonical-shaped invalid 输入**不得**回落 legacy 而被接受。
@@ -370,18 +379,43 @@ int main()
         {
             QFile f(QString::fromStdString(invalidPath.string()));
             f.open(QIODevice::WriteOnly | QIODevice::Text);
-            // 具 canonical 顶层形状（documentVersion/documentType）但内容无效
-            f.write("{\"documentVersion\":\"1.0.0\","
-                    "\"documentType\":\"huayan-project\","
+            // 具 canonical 顶层标志（schemaVersion + content）但 content 非对象
+            f.write("{\"schemaVersion\":\"1.0.0\","
+                    "\"metadata\":{\"id\":\"x\"},\"revision\":{},"
                     "\"content\":\"not-an-object\"}");
             f.close();
         }
         ProjectDocumentController c2;
         const QVariantMap r2 = c2.openProjectCanonical(
-            QString::fromStdString(invalidPath.string()), QStringLiteral("tester"));
+            QString::fromStdString(invalidPath.string()));
         const QString s2 = c2.persistenceState();
         check(r2.isEmpty() || s2 != QStringLiteral("canonical-opened"),
               "F3/F4: canonical-shaped invalid never yields canonical-opened");
+
+        // 8b-2) R1：历史 Qt wrapper（documentVersion/documentType/project）必须
+        //       被分类为 legacy（而非 canonical-shaped），并进入迁移确认流程。
+        const auto wrapperPath = root / "wrapper-legacy.hyp";
+        {
+            QFile f(QString::fromStdString(wrapperPath.string()));
+            f.open(QIODevice::WriteOnly | QIODevice::Text);
+            f.write("{\"documentVersion\":\"1.0.0\","
+                    "\"documentType\":\"huayan-project\","
+                    "\"storageFormat\":\"json\","
+                    "\"project\":{\"schemaVersion\":\"1.0\","
+                    "\"projectId\":\"wrapper-proj-1\",\"name\":\"Wrapper\","
+                    "\"entryPageId\":\"wrapper-page-1\","
+                    "\"designResolution\":{\"width\":1920,\"height\":1080},"
+                    "\"pages\":[{\"id\":\"wrapper-page-1\",\"title\":\"W1\"}]}}");
+            f.close();
+        }
+        ProjectDocumentController c4;
+        const QVariantMap wrapperPending = c4.openProjectCanonical(
+            QString::fromStdString(wrapperPath.string()));
+        check(c4.persistenceState() == QStringLiteral("legacy-migration-required"),
+              "R1: historical Qt wrapper classified as legacy (not canonical)");
+        check(wrapperPending.value("migrationSourceKind").toString()
+                  == QStringLiteral("historical-qt-wrapper"),
+              "R1: wrapper source kind reported deterministically");
 
         // 8c) 确定性分类不依赖试错：无 id/pages 的 legacy 输入仍可判定
         //     （要么迁移成功，要么落到明确失败态，不得静默成功）。
@@ -393,7 +427,7 @@ int main()
             f.close();
         }
         ProjectDocumentController c3;
-        const QVariantMap r3 = c3.openProjectCanonical(
+        const QVariantMap r3 = c3.confirmLegacyMigration(
             QString::fromStdString(noIdPath.string()), QStringLiteral("tester"));
         const QString s3 = c3.persistenceState();
         check(r3.isEmpty() || s3 == QStringLiteral("legacy-migration-required")

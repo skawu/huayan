@@ -69,9 +69,13 @@ public:
         const QString &projectId, const QVariantMap &model, int baseRevision,
         const QString &changedBy, const QString &changeSummary);
 
-    /// canonical 载入：legacy 输入 → 显式迁移（消费 #960 converter），
-    /// canonical 输入 → 直接打开。返回包含 persistenceState 的结果。
-    Q_INVOKABLE QVariantMap openProjectCanonical(
+    /// canonical 载入：canonical 输入 → 直接打开；legacy 输入 → **只报告**
+    /// `legacy-migration-required`（不自动迁移、不写盘）。
+    Q_INVOKABLE QVariantMap openProjectCanonical(const QString &filePath);
+
+    /// #1222 R5：显式迁移确认（「转换并打开」）。仅在用户确认后调用，
+    /// 执行 #960 转换 + 显式 IdentityMap + 原子提交 + reopen/verify。
+    Q_INVOKABLE QVariantMap confirmLegacyMigration(
         const QString &filePath, const QString &migratedBy);
 
     // ── 资产目录桥接 ──
