@@ -274,4 +274,40 @@ if(HUAYAN_BUILD_TESTS)
     add_test(NAME Designer.Persistence.StateContract
         COMMAND HuayanDesignerPersistenceState)
     set_tests_properties(Designer.Persistence.StateContract PROPERTIES TIMEOUT 60)
+
+    # 7) #1222 R7：17 项 mandatory regression matrix 的可执行证据
+    #    （矩阵 7/8/9/10/12：提交失败保 SHA、原子替换、无孤儿 temp、
+    #     迁移不覆盖源、round-trip 一致）。
+    add_executable(HuayanDesignerMatrixEvidence
+        tests/tst_matrix_evidence.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerMatrixEvidence PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerMatrixEvidence PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerMatrixEvidence PRIVATE cxx_std_20)
+    add_test(NAME Designer.Persistence.MatrixEvidence
+        COMMAND HuayanDesignerMatrixEvidence)
+    set_tests_properties(Designer.Persistence.MatrixEvidence PROPERTIES TIMEOUT 60)
 endif()
