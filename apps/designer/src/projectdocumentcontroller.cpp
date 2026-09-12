@@ -178,11 +178,18 @@ bool isEmptyModel(const huayan::domain::engineering::ProjectModel& m) noexcept
 }
 
 // ───────────────────────────────────────────────────────────────────
-//  #1222 F4：canonical 形状的**确定性**判据（不试错、不靠异常回退）
+//  #1222 F4（修正）：canonical 形状的**确定性**判据（不试错、不靠异常回退）
 //
-//  canonical ProjectDocument 1.0.0 的顶层标志为 `documentVersion` /
-//  `documentType` / `content`。凡出现这些标志即视为 canonical-shaped：
-//  其后的解析/校验失败必须在 canonical 错误态 fail-closed，**不得**回落 legacy。
+//  canonical ProjectDocument 1.0.0 root 是严格 7 envelopes 中的
+//  `schemaVersion + metadata + revision + content`（见
+//  `ProjectRepository::serializeProject`）。而历史 Qt wrapper 使用
+//  `documentVersion` / `documentType` / `project`。
+//
+//  Round-2 check 曾把 `documentVersion`/`documentType` 当作 canonical 标志，
+//  属**判据反转**：合法 wrapper 会被误判为 canonical-shaped、canonical 读取
+//  失败后被提前拒绝而到不了 #960。现改为：
+//    * canonicalShaped  := 含 `schemaVersion` 且含 `content`
+//    * historicalWrapper := 含 `documentVersion` 或 `documentType` 或 `project`
 // ───────────────────────────────────────────────────────────────────
 bool looksLikeCanonicalDocument(const std::string& json)
 {
@@ -190,8 +197,20 @@ bool looksLikeCanonicalDocument(const std::string& json)
     if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
         return false;
     }
+    // canonical root 标志：schemaVersion + content 必须同时出现。
+    // （`schemaVersion` 单独出现不足以判定，避免把 legacy 的同名字段当 canonical）
+    return d.HasMember("schemaVersion") && d.HasMember("content");
+}
+
+/// 历史 Qt wrapper 标志（`documentVersion` / `documentType` / `project`）。
+bool looksLikeHistoricalQtWrapper(const std::string& json)
+{
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return false;
+    }
     return d.HasMember("documentVersion") || d.HasMember("documentType")
-        || d.HasMember("content");
+        || d.HasMember("project");
 }
 
 // ───────────────────────────────────────────────────────────────────
@@ -327,6 +346,65 @@ QVariantMap canonicalDocumentToQt(
     }
     project["tagBindings"] = tagBindings;
 
+    // #1222 R3：必须投影**全部**已映射的 ProjectModel 域，否则 open→edit→save
+    // 会因下一轮 toCanonicalModel 读到空值而**擦除**这些 canonical 域。
+    QVariantList actions;
+    for (const auto& a : doc.model.actions) {
+        QVariantMap m;
+        m["id"] = qf(a.id);
+        m["name"] = qf(a.name);
+        m["actionType"] = qf(a.actionType);
+        m["targetId"] = qf(a.targetId);
+        actions.append(m);
+    }
+    project["actions"] = actions;
+
+    QVariantList rules;
+    for (const auto& r : doc.model.rules) {
+        QVariantMap m;
+        m["id"] = qf(r.id);
+        m["name"] = qf(r.name);
+        m["ruleType"] = qf(r.ruleType);
+        m["expression"] = qf(r.expression);
+        rules.append(m);
+    }
+    project["rules"] = rules;
+
+    QVariantList alarms;
+    for (const auto& a : doc.model.alarms) {
+        QVariantMap m;
+        m["id"] = qf(a.id);
+        m["name"] = qf(a.name);
+        m["sourceTagId"] = qf(a.sourceTagId);
+        m["condition"] = qf(a.condition);
+        m["severity"] = qf(a.severity);
+        alarms.append(m);
+    }
+    project["alarms"] = alarms;
+
+    QVariantList trendConfigs;
+    for (const auto& t : doc.model.trendConfigs) {
+        QVariantMap m;
+        m["id"] = qf(t.id);
+        m["tagId"] = qf(t.tagId);
+        m["sampleIntervalMs"] = t.sampleIntervalMs;
+        m["retentionPeriodSec"] = t.retentionPeriodSec;
+        trendConfigs.append(m);
+    }
+    project["trendConfigs"] = trendConfigs;
+
+    QVariantList adapterMappings;
+    for (const auto& a : doc.model.adapterMappings) {
+        QVariantMap m;
+        m["adapterId"] = qf(a.adapterId);
+        m["protocol"] = qf(a.protocol);
+        QVariantList ids;
+        for (const auto& t : a.mappedTagIds) ids.append(qf(t));
+        m["mappedTagIds"] = ids;
+        adapterMappings.append(m);
+    }
+    project["adapterMappings"] = adapterMappings;
+
     QVariantMap out;
     out["project"] = project;
     out["documentVersion"] = qf(doc.schemaVersion);
@@ -420,16 +498,9 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
             : document;
 
     // 1) 组装 canonical 文档：从 QML project 映射出 canonical model + 身份元数据。
+    //    #1222 R6：空工程合法，不再以「模型非空」拒绝保存。
     ::huayan::domain::engineering::ProjectDocument canonical;
     canonical.model = toCanonicalModel(projectMap);
-
-    if (isEmptyModel(canonical.model)) {
-        setLastError(QStringLiteral("PROJECT_SAVE_EMPTY_MODEL_REJECTED"));
-        setPersistenceState(
-            PersistenceState::IoOrPrecommitFailure,
-            QStringLiteral("refusing to persist an empty model"));
-        return false;
-    }
 
     const QVariantMap meta = document.value(QStringLiteral("metadata")).toMap();
     canonical.metadata.name =
@@ -442,16 +513,45 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         projectMap.value(QStringLiteral("createdAt")).toLongLong();
     canonical.metadata.updatedAt =
         projectMap.value(QStringLiteral("modifiedAt")).toLongLong();
-    // #1222 F5：canonical schemaVersion 由 **C++ 权威**决定，不再依赖 QML 提供
-    // （QML persisted-root 权威已退役）。若 QML 仍传入则尊重其值，否则用 canonical 默认。
-    canonical.schemaVersion = qs(document.value(QStringLiteral("documentVersion")));
-    if (canonical.schemaVersion.empty()) {
-        canonical.schemaVersion = qs(
-            projectMap.value(QStringLiteral("schemaVersion")));
+
+    // #1222 R2：canonical 身份必须来自**授权来源**（QML 已在 canonical 打开时
+    // 获得 `projectId`），**绝不用 slug/name/path 推断**。缺失时按 canonical
+    // 契约要求补一个授权来源的 CanonicalId（domain 自带生成器）。
+    canonical.metadata.id.value = qs(projectMap.value(QStringLiteral("projectId")));
+    if (!::huayan::domain::engineering::isCanonicalId(canonical.metadata.id.value)) {
+        // generateCanonicalId() 返回 CanonicalId；取 .value 交给 EngineeringProjectId。
+        canonical.metadata.id.value =
+            ::huayan::domain::engineering::generateCanonicalId().value;
     }
-    if (canonical.schemaVersion.empty()) {
-        // canonical 默认版本：QML 不再声明持久化版本，缺失时由 C++ 权威补齐。
-        canonical.schemaVersion = "1.0.0";
+
+    // #1222 R2：建立 canonical 必需的修订事实（RevisionEnvelope REQUIRED 字段）。
+    const std::string nowIso =
+        QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toStdString();
+    canonical.revision.revisionId =
+        ::huayan::domain::engineering::generateCanonicalId();
+    if (canonical.revision.sequence < 0) {
+        canonical.revision.sequence = 0;
+    }
+    canonical.revision.committedAt = nowIso;
+    canonical.revision.committedBy = qs(
+        projectMap.value(QStringLiteral("author")));
+    if (canonical.revision.committedBy.empty()) {
+        canonical.revision.committedBy = "designer";
+    }
+    canonical.revision.changeSummary = QStringLiteral("Designer ordinary save")
+                                           .toStdString();
+
+    // #1222 F5/R6：canonical schemaVersion 由 C++ 权威决定（QML 已退役该声明）。
+    canonical.schemaVersion = "1.0.0";
+
+    // #1222 R6：用 canonical **契约** 校验（而非「模型非空」）判定可持久化性。
+    if (!::huayan::domain::engineering::isValidProjectDocument(canonical)) {
+        setLastError(QStringLiteral("PROJECT_CANONICAL_CONTRACT_INVALID"));
+        setPersistenceState(
+            PersistenceState::InvalidOrCorruptProject,
+            QStringLiteral("assembled document violates canonical contract "
+                           "(id/name/schemaVersion)"));
+        return false;
     }
 
     // 2) 经 ProjectRepository 的**唯一** path-targeted seam 原子提交。
@@ -535,9 +635,11 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
     const bool canonicalShaped = looksLikeCanonicalDocument(json);
 
     // 2) canonical seam 读取（唯一 reader + 唯一 model 解码）。
+    //    #1222 R6：canonical 有效性由 **contract（schemaVersion/revision/metadata）
+    //    判定**，**不再**用「模型非空」当有效性或防丢失代理——空工程是合法项目。
     const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
         readDocumentFromPath(std::filesystem::path(toStd(filePath)));
-    if (canonical.has_value() && !isEmptyModel(canonical->model)) {
+    if (canonical.has_value()) {
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
         return canonicalDocumentToQt(*canonical);
@@ -771,16 +873,11 @@ QVariantMap ProjectDocumentController::saveProjectModelCanonical(
 
     // #1222 F1（P0）：必须把 QML 传入的 model 真正映射为 canonical ProjectModel。
     // Round-1 传 `ProjectModel{}` 会把空 content 持久化，静默丢失用户编辑。
+    //
+    // #1222 R6：**不**再把「模型非空」当作合法性/防丢失代理——空工程是合法项目。
+    // 防丢失由 F1 的「真实映射」+ 契约校验（identity/revision）保证，而非拒绝空值。
     const ::huayan::domain::engineering::ProjectModel canonicalModel =
         toCanonicalModel(model);
-    if (isEmptyModel(canonicalModel)) {
-        // 空模型不具备「保存用户编辑」语义；明确拒绝而非写入空工程（防 fake-success）。
-        setLastError(QStringLiteral("PROJECT_SAVE_EMPTY_MODEL_REJECTED"));
-        setPersistenceState(
-            PersistenceState::IoOrPrecommitFailure,
-            QStringLiteral("refusing to persist an empty model over existing content"));
-        return {};
-    }
 
     int64_t newRevision = 0;
     ProjectWriteOutcome outcome = ProjectWriteOutcome::PreCommitFailure;
@@ -848,9 +945,10 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
     const bool canonicalShaped = looksLikeCanonicalDocument(sourceJson);
 
     // canonical seam 读取（唯一 reader + 唯一 model 解码）。
+    // #1222 R6：canonical 有效性由 contract 判定，空工程合法，不看模型非空。
     const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
         readDocumentFromPath(std::filesystem::path(toStd(filePath)));
-    if (canonical.has_value() && !isEmptyModel(canonical->model)) {
+    if (canonical.has_value()) {
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
         QVariantMap result = canonicalDocumentToQt(*canonical);

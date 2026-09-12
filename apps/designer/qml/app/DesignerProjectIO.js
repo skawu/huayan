@@ -65,9 +65,14 @@ function collectReferencedResources(doc) {
 
 function projectDocumentModel(pageList, ctx) {
     var normalizedPages = ctx.cloneData(pageList || [])
-    var projectId = ctx.slugify(ctx.currentProjectName)
-    if (projectId.length === 0) {
-        projectId = "untitled-project"
+
+    // #1222 R4/F5：projectId **不再**由 slugify(name) / "untitled-project" 推断
+    // —— 身份是 canonical 概念，只能来自授权来源。QML 仅透传它在 canonical
+    // 打开时收到的 projectId（缺失则由 C++ 授权来源建立），QML 不生成身份。
+    var projectId = ""
+    if (ctx.currentProjectDocument && ctx.currentProjectDocument.project
+            && ctx.currentProjectDocument.project.projectId) {
+        projectId = ctx.currentProjectDocument.project.projectId
     }
 
     var prevProject = ctx.currentProjectDocument && ctx.currentProjectDocument.project ? ctx.currentProjectDocument.project : ({})

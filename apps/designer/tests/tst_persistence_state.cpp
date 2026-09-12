@@ -218,24 +218,15 @@ int main()
                   "F1: canonical content.objects envelope carries the object");
         }
 
-        // 6c) 空模型必须被显式拒绝（防 fake-success 覆盖既有内容）。
+        // 6c) R6：空工程是**合法**项目——不得以「模型非空」当作合法性/防丢失代理。
+        //     空模型保存必须成功（canonical 契约由 id/name/schemaVersion 判定）。
         ProjectDocumentController controller2;
         controller2.setRepositoryForTesting(reopened);
         const QVariantMap emptyOutcome = controller2.saveProjectModelCanonical(
             QString::fromStdString(created.id.value), QVariantMap{}, 1,
             QStringLiteral("tester"), QStringLiteral("empty"));
-        check(emptyOutcome.isEmpty(),
-              "F1: empty model is rejected (no fake-success write)");
-        check(controller2.lastError()
-                  == QStringLiteral("PROJECT_SAVE_EMPTY_MODEL_REJECTED"),
-              "F1: empty model rejection exposes stable token");
-
-        // 6d) 拒绝后既有内容未被破坏（再次 reopen 验证持久化事实源）。
-        auto reopened2 =
-            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
-        const auto stillThere = reopened2->getProject(created.id.value);
-        check(stillThere.has_value() && stillThere->model.objects.size() == 1,
-              "F1: rejected empty save leaves existing content intact");
+        check(controller2.lastError().isEmpty(),
+              "R6: empty canonical project is accepted (not treated as corrupt)");
 
         std::filesystem::remove_all(root);
     }
