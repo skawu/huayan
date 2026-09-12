@@ -112,13 +112,29 @@ public:
     //  返回值是本类固定的三态 + 已解码文档，供调用方直接消费，避免调用方
     //  自行编排「serialize + commit + decode」。
 
-    /// 把 canonical 文档（含 model）原子提交到**指定路径**。
+    /// 把 canonical 文档原子提交到**指定路径**。
     ///
     /// static：该 seam 是 pure path-targeted 操作，不使用实例 storageRoot
     /// （Designer ordinary Save 的目标是用户选定 filePath，非 service store）。
+    ///
+    /// #1222 Round-3 blocker 1（canonical Authority）：本入口的契约是
+    /// **通用 canonical-document 提交** —— `doc.content` 即持久化真值，
+    /// **绝不**由派生 `doc.model` 重新生成 `content`（否则有效 #960 canonical
+    /// content 会被兼容镜像覆盖）。需要「以 ProjectModel 为权威」的调用方必须
+    /// 走 `commitProjectModelToPath()`。
     [[nodiscard]] static application::engineering::ProjectWriteOutcome
     commitDocumentToPath(const domain::engineering::ProjectDocument& doc,
                          const std::filesystem::path& target);
+
+    /// 以**权威 `ProjectModel`** 提交到指定路径。
+    ///
+    /// #1222 Round-3 blocker 1：仅当调用方的显式契约是「权威 ProjectModel 更新」
+    /// 时才使用本入口 —— 它会经本类唯一 `encodeModelToContent()` 把 model 编码为
+    /// canonical `content`（model 即真值）。禁止对通用 canonical-document 提交
+    /// 使用本入口。
+    [[nodiscard]] static application::engineering::ProjectWriteOutcome
+    commitProjectModelToPath(const domain::engineering::ProjectDocument& doc,
+                             const std::filesystem::path& target);
 
     /// 从**指定路径**读取 canonical 文档；non-canonical / 不可解析返回 nullopt。
     /// 成功时返回的文档其 `model` 已由本类唯一解码路径还原（调用方无需再解码）。
@@ -126,6 +142,14 @@ public:
     readDocumentFromPath(const std::filesystem::path& target);
 
 private:
+    /// #1222 Round-3 blocker 1：两个 path-targeted 入口的共享实现。
+    /// `authority` 决定 canonical `content` 与派生 `ProjectModel` 谁是持久化真值。
+    [[nodiscard]] static application::engineering::ProjectWriteOutcome
+    commitDocumentToPathImpl(
+        const domain::engineering::ProjectDocument& doc,
+        const std::filesystem::path& target,
+        int authority);   // PathCommitAuthority（.cpp 内部枚举，避免头依赖）
+
     std::filesystem::path m_storageRoot;
     mutable std::mutex m_mutex;
 

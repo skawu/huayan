@@ -338,6 +338,9 @@ QVariantMap canonicalDocumentToQt(
     const huayan::domain::engineering::ProjectDocument& doc)
 {
     QVariantMap project;
+    // #1222 Round-3 blocker 3：Project 身份必须投影出去，否则 QML 的下一次保存
+    // 拿不到 projectId ⇒ 身份丢失（并触发普通保存铸新身份）。
+    project["projectId"] = qf(doc.metadata.id.value);
     project["schemaVersion"] = qf(doc.schemaVersion);
     project["name"] = qf(doc.metadata.name);
     project["description"] = qf(doc.metadata.description);
@@ -444,6 +447,16 @@ QVariantMap canonicalDocumentToQt(
     out["project"] = project;
     out["documentVersion"] = qf(doc.schemaVersion);
     out["documentType"] = QStringLiteral("huayan-project");
+    // #1222 Round-3 blocker 3：把 canonical `content` 的权威 envelopes 原样投影，
+    // 使真实 presentation/data/monitoring 事实（含完整 pages/items）经
+    // C++→QML→save 流不丢失——canonical content 是权威真值，兼容镜像
+    // （derived ProjectModel）只作补充。普通保存时该 content 会被原样回写。
+    QVariantMap content;
+    content["objects"] = qf(doc.content.objects);
+    content["presentation"] = qf(doc.content.presentation);
+    content["data"] = qf(doc.content.data);
+    content["monitoring"] = qf(doc.content.monitoring);
+    out["canonicalContent"] = content;
     return out;
 }
 
@@ -537,6 +550,22 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     ::huayan::domain::engineering::ProjectDocument canonical;
     canonical.model = toCanonicalModel(projectMap);
 
+    // #1222 Round-3 blocker 1/3：若 QML 携带上一次读取到的 canonical `content`
+    // （`canonicalContent`），则 canonical content 是权威真值——原样保留并提交，
+    // 不由派生 model 重新生成（避免覆盖真实 presentation/data/monitoring 事实）。
+    // 仅在**没有** canonicalContent 时，才把 model 视作权威（新建工程路径）。
+    bool canonicalContentAuthoritative = false;
+    const QVariantMap canonicalContent =
+        document.value(QStringLiteral("canonicalContent")).toMap();
+    if (!canonicalContent.isEmpty()) {
+        canonical.content.objects = qs(canonicalContent.value(QStringLiteral("objects")));
+        canonical.content.presentation = qs(canonicalContent.value(QStringLiteral("presentation")));
+        canonical.content.data = qs(canonicalContent.value(QStringLiteral("data")));
+        canonical.content.monitoring = qs(canonicalContent.value(QStringLiteral("monitoring")));
+        // 其余 canonical envelopes（identity/lifecycle/...）由 seam 从目标前序状态继承。
+        canonicalContentAuthoritative = true;
+    }
+
     const QVariantMap meta = document.value(QStringLiteral("metadata")).toMap();
     canonical.metadata.name =
         qs(projectMap.contains(QStringLiteral("name"))
@@ -584,9 +613,15 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
 
     // 2) 经 ProjectRepository 的**唯一** path-targeted seam 原子提交。
     //    Designer 不再自行编排 serialize+commit+decode（D2/D5）。
-    const auto outcome =
-        ::huayan::infrastructure::engineering::ProjectRepository::
-            commitDocumentToPath(canonical, std::filesystem::path(toStd(filePath)));
+    //    #1222 Round-3 blocker 1：按真值来源选择入口——
+    //      * 有 canonicalContent ⇒ canonical content 是权威（commitDocumentToPath）；
+    //      * 无 canonicalContent ⇒ 本次是权威 ProjectModel 更新
+    //        （commitProjectModelToPath，经唯一 encodeModelToContent）。
+    using huayan::infrastructure::engineering::ProjectRepository;
+    const auto targetPath = std::filesystem::path(toStd(filePath));
+    const auto outcome = canonicalContentAuthoritative
+        ? ProjectRepository::commitDocumentToPath(canonical, targetPath)
+        : ProjectRepository::commitProjectModelToPath(canonical, targetPath);
 
     if (outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
         setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));

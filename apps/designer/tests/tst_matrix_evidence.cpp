@@ -357,6 +357,45 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // ── Round-3 blocker 1：canonical Authority 不得被派生 model 覆盖 ──
+    {
+        const auto root = makeRoot("r3-authority");
+        const auto target = root / "authority.hyp";
+
+        // 构造一份 canonical 文档，其 content 含**权威** presentation 事实。
+        huayan::domain::engineering::ProjectDocument doc;
+        doc.metadata.id.value = "abcdefab-1234-4abc-8def-abcdefabcdef";
+        doc.metadata.name = "authority";
+        doc.schemaVersion = "1.0.0";
+        doc.content.objects = "{\"authoritative\":\"objects-payload\"}";
+        doc.content.presentation = "{\"authoritative\":\"pages-payload\"}";
+        doc.revision.revisionId.value = "11111111-1111-4111-8111-111111111111";
+        doc.revision.committedAt = "1";
+        // 故意让派生 model 为空且与 content 不一致。
+        doc.model = {};
+
+        const auto outcome = huayan::infrastructure::engineering::ProjectRepository::
+            commitDocumentToPath(doc, target);
+        check(outcome == huayan::application::engineering::ProjectWriteOutcome::Committed,
+              "r3-1: canonical-document commit succeeds");
+
+        auto repo =
+            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+        const auto back = repo->readDocumentFromPath(target);
+        check(back.has_value(), "r3-1: reopen committed canonical target");
+        if (back.has_value()) {
+            // 关键：权威 content 必须**原样保留**，不得被空 model 重新生成覆盖。
+            check(back->content.objects
+                      == "{\"authoritative\":\"objects-payload\"}",
+                  "r3-1: canonical content.objects preserved verbatim");
+            check(back->content.presentation
+                      == "{\"authoritative\":\"pages-payload\"}",
+                  "r3-1: canonical content.presentation preserved verbatim");
+        }
+
+        std::filesystem::remove_all(root);
+    }
+
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;

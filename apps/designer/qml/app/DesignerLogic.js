@@ -2011,6 +2011,15 @@ function buildProjectDocument() {
         doc.metadata.description = currentProjectDescription
         doc.metadata.created = currentProjectCreated
         doc.metadata.modified = currentProjectModified
+        // #1222 Round-3 blocker 3：把权威 canonical content 与 Project 身份随
+        // 保存文档回传 C++，使 canonical content 保持为真值、身份不丢失。
+        if (canonicalContentCache && Object.keys(canonicalContentCache).length > 0) {
+            doc.canonicalContent = cloneData(canonicalContentCache)
+        }
+        if (currentProjectId && currentProjectId.length > 0) {
+            doc.project = doc.project || {}
+            doc.project.projectId = currentProjectId
+        }
         return doc
         }
 }
@@ -2166,6 +2175,12 @@ function openProjectFromPath(fileUrl) {
             return
         }
 
+        // #1222 Round-3 blocker 3：缓存权威 canonical content 与 Project 身份，
+        // 使其跨编辑态存活并在保存时回写（防止真实事实与身份丢失）。
+        canonicalContentCache = document && document.canonicalContent
+            ? document.canonicalContent : ({})
+        currentProjectId = projectData.projectId || ""
+
         resetProject()
         currentProjectFile = filePath
         currentProjectName = projectData.name || "Untitled Project"
@@ -2239,8 +2254,12 @@ function confirmMigrationFromPath() {
         }
 
         // 转换 + 提交 + reopen/verify 成功：经同一 canonical 投影进入可编辑态。
+        // #1222 Round-3 blocker 2：可编辑会话必须绑定返回的 **canonicalPath**，
+        // 绝不绑定 legacy 源路径——否则后续 Save/Autosave 会覆盖 legacy 源。
+        var canonicalPath = verified && verified.canonicalPath
+            ? verified.canonicalPath : filePath
         pendingMigrationPath = ""
-        applyCanonicalDocument(filePath, verified)
+        applyCanonicalDocument(canonicalPath, verified)
     }
 }
 
@@ -2255,6 +2274,10 @@ function cancelMigration() {
 function applyCanonicalDocument(filePath, document) {
     with (_win) {
         var projectData = document && document.project ? document.project : document
+        // #1222 Round-3 blocker 3：缓存权威 canonical content 与身份（同 ordinary open）。
+        canonicalContentCache = document && document.canonicalContent
+            ? document.canonicalContent : ({})
+        currentProjectId = projectData.projectId || ""
         resetProject()
         currentProjectFile = filePath
         currentProjectName = projectData.name || "Untitled Project"

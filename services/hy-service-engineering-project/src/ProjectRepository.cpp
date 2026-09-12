@@ -1334,10 +1334,39 @@ std::string ProjectRepository::serializeProjectWithModel(
 //
 // 复用本类唯一 serializer 与 #2684 唯一物理提交原语；Designer 只消费该 seam，
 // 不再自行编排 serialize + commit + decode（否则构成第二 persistence owner）。
+namespace {
+
+/// #1222 Round-3 blocker 1：两种**明确区分**的提交真值语义。
+///   CanonicalContent(0) —— `doc.content` 是持久化真值（通用 canonical 文档提交）；
+///                           **不得**由派生 model 重新生成 content。
+///   AuthoritativeModel(1) —— `doc.model` 是权威输入（显式 ProjectModel 更新契约）；
+///                             经唯一 encodeModelToContent 编码为 canonical content。
+constexpr int kPathAuthorityCanonicalContent = 0;
+constexpr int kPathAuthorityAuthoritativeModel = 1;
+
+}  // namespace
+
 application::engineering::ProjectWriteOutcome
 ProjectRepository::commitDocumentToPath(
     const domain::engineering::ProjectDocument& doc,
     const std::filesystem::path& target)
+{
+    return commitDocumentToPathImpl(doc, target, kPathAuthorityCanonicalContent);
+}
+
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitProjectModelToPath(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target)
+{
+    return commitDocumentToPathImpl(doc, target, kPathAuthorityAuthoritativeModel);
+}
+
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitDocumentToPathImpl(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target,
+    int authority)
 {
     // ── #1222 Round-3（HR-02 blocker @ 1e96df8f）：revision 链推进 ──────
     //
@@ -1392,9 +1421,17 @@ ProjectRepository::commitDocumentToPath(
         return application::engineering::ProjectWriteOutcome::PreCommitFailure;
     }
 
-    // 1) 唯一编码路径：model → canonical content，再交唯一 serializer。
-    //    注意用 candidate（已推进 revision 链），而非调用方原始 doc。
-    const std::string payload = serializeProjectWithModel(candidate);
+    // 1) 唯一序列化路径。注意用 candidate（已推进 revision 链），而非原始 doc。
+    //    #1222 Round-3 blocker 1：**由 authority 决定真值来源**：
+    //      * CanonicalContent  —— canonical `content` 即真值，直接交唯一
+    //        serializer（**绝不**跑 encodeModelToContent，否则 valid #960
+    //        canonical content 会被派生 model 覆盖）；
+    //      * AuthoritativeModel —— 显式 ProjectModel 更新契约，经唯一
+    //        encodeModelToContent 把 model 编码为 canonical content。
+    const std::string payload =
+        (authority == kPathAuthorityAuthoritativeModel)
+            ? serializeProjectWithModel(candidate)   // model 即真值
+            : serializeProject(candidate);           // content 即真值
 
     // 2) 唯一物理提交原语（#2684）：三态原样透传，调用方不得压扁。
     const storage::PhysicalCommitResult commit =
