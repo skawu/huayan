@@ -15,6 +15,14 @@ Frozen semantics (see Issue #2692 §3/§5):
   infinite run either).
 * **evidence preservation** — child output is streamed while a bounded tail is
   retained for Result/Validation evidence (no loss of the failure tail).
+* **Python child unbuffered** (§3.9, review F1) — when the child is detected as a
+  Python interpreter, ``PYTHONUNBUFFERED=1`` is injected into the child
+  environment only (bounded, cross-platform, caller env untouched, non-Python
+  commands unaffected), so real build/test/check output does not sit in the
+  child's stdio buffer.
+* **serialized sink** (review F4) — every write to the shared output sink
+  (child bytes + START/HEARTBEAT/END control lines) is serialized, so control
+  lines and child output can never interleave mid-line.
 
 Cross-platform, ``shell=False``, UTF-8 safe (``errors="replace"``), no new
 runtime dependency: this module deliberately shares nothing with the transport
@@ -42,6 +50,12 @@ CLASSIFICATION_PASS = "PASS"
 CLASSIFICATION_FAIL = "FAIL"
 CLASSIFICATION_TIMEOUT = "TIMEOUT"
 
+#: Interpreter basenames that are treated as Python children (F1).
+_PYTHON_BASENAMES = frozenset(
+    {"python", "python3", "python.exe", "python3.exe", "py", "py.exe"})
+#: Environment variable used to request unbuffered Python child stdio (F1).
+PYTHON_UNBUFFERED_ENV = "PYTHONUNBUFFERED"
+
 
 @dataclass
 class ObservableResult:
@@ -55,6 +69,7 @@ class ObservableResult:
     elapsed: float
     timed_out: bool
     heartbeat_count: int
+    unbuffered_injected: bool = False
 
 
 def _utcnow_iso() -> str:
@@ -67,27 +82,62 @@ def _bounded_append(buffer: bytearray, chunk: bytes, limit: int) -> None:
         del buffer[: len(buffer) - limit]
 
 
+def is_python_interpreter(executable: str | os.PathLike[str]) -> bool:
+    """True only for Python interpreter executables (F1 bounded detection)."""
+    text = os.fspath(executable)
+    if not text:
+        return False
+    if os.path.basename(text).lower() in _PYTHON_BASENAMES:
+        return True
+    try:
+        return (os.path.normcase(os.path.abspath(text))
+                == os.path.normcase(os.path.abspath(sys.executable)))
+    except (OSError, ValueError):  # pragma: no cover - exotic argv[0]
+        return False
+
+
+def child_environment(cmd: Sequence[str], env: dict | None) -> tuple[dict | None, bool]:
+    """Return ``(env_for_child, unbuffered_injected)`` for one command (F1).
+
+    Non-Python commands keep the caller's ``env`` object unchanged (``None``
+    means "inherit"), so their semantics are untouched.  For Python children a
+    private copy is used and ``PYTHONUNBUFFERED=1`` is set unless the caller
+    already requested unbuffered behaviour.
+    """
+    if not cmd or not is_python_interpreter(cmd[0]):
+        return env, False
+    base = dict(os.environ if env is None else env)
+    current = base.get(PYTHON_UNBUFFERED_ENV)
+    if current not in (None, "", "0"):
+        return base, False
+    base[PYTHON_UNBUFFERED_ENV] = "1"
+    return base, True
+
+
 class _LineWriter:
-    """Stream writer that keeps heartbeat lines from gluing onto child output."""
+    """Serialized writer: child bytes and control lines never interleave (F4)."""
 
     def __init__(self, stream: IO[str]) -> None:
         self._stream = stream
         self._at_line_start = True
+        self._lock = threading.Lock()
 
     def write_child(self, text: str) -> None:
         if not text:
             return
-        self._stream.write(text)
-        self._at_line_start = text.endswith("\n")
-        self.flush()
+        with self._lock:
+            self._stream.write(text)
+            self._at_line_start = text.endswith("\n")
+            self._flush_locked()
 
     def write_line(self, line: str) -> None:
-        prefix = "" if self._at_line_start else "\n"
-        self._stream.write(prefix + line + "\n")
-        self._at_line_start = True
-        self.flush()
+        with self._lock:
+            prefix = "" if self._at_line_start else "\n"
+            self._stream.write(prefix + line + "\n")
+            self._at_line_start = True
+            self._flush_locked()
 
-    def flush(self) -> None:
+    def _flush_locked(self) -> None:
         try:
             self._stream.flush()
         except Exception:  # pragma: no cover - stream without flush support
@@ -117,6 +167,7 @@ def run_observable(
     heartbeat_interval = float(heartbeat_interval or 0.0)
     hard_limit = float(timeout) if timeout else None
     writer = _LineWriter(stream if stream is not None else sys.stdout)
+    child_env, unbuffered_injected = child_environment(cmd, env)
 
     started = time.monotonic()
     writer.write_line(
@@ -132,7 +183,7 @@ def run_observable(
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,
-        env=env,
+        env=child_env,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -218,6 +269,7 @@ def run_observable(
         elapsed=elapsed,
         timed_out=timed_out,
         heartbeat_count=heartbeats,
+        unbuffered_injected=unbuffered_injected,
     )
 
 
@@ -227,6 +279,9 @@ __all__ = [
     "CLASSIFICATION_TIMEOUT",
     "DEFAULT_HEARTBEAT_SECONDS",
     "DEFAULT_TAIL_LIMIT",
+    "PYTHON_UNBUFFERED_ENV",
     "ObservableResult",
+    "child_environment",
+    "is_python_interpreter",
     "run_observable",
 ]
