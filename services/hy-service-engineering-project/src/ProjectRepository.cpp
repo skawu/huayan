@@ -1380,10 +1380,21 @@ ProjectRepository::commitDocumentToPathImpl(
 
     const auto previous = readDocumentFromPath(target);
     if (previous.has_value()) {
-        // 已存在 canonical 目标 ⇒ 视为既有工程：保留身份，推进链。
-        if (!isCanonicalId(candidate.metadata.id.value)) {
-            candidate.metadata.id = previous->metadata.id;   // 保留 Project 身份
+        // 已存在 canonical 目标 ⇒ 视为既有工程。
+        //
+        // #1222 Round-3 P0-1（frozen D1）：**既有目标身份不可变**。
+        //   * 输入为空/非 canonical ⇒ 继承既有身份；
+        //   * 输入是**不同但语法有效**的 canonical id ⇒ **fail closed**
+        //     （绝不改既有工程身份后落盘）。
+        const std::string incomingId = candidate.metadata.id.value;
+        const std::string existingId = previous->metadata.id.value;
+        if (isCanonicalId(incomingId)) {
+            if (incomingId != existingId) {
+                return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+            }
         }
+        candidate.metadata.id = previous->metadata.id;
+
         const int64_t nextSeq = previous->revision.sequence + 1;
         candidate.revision.revisionId = generateCanonicalId();
         candidate.revision.sequence = nextSeq;
@@ -1398,18 +1409,29 @@ ProjectRepository::commitDocumentToPathImpl(
         candidate.revisionNumber = nextSeq;
         candidate.metadata.createdAt = previous->metadata.createdAt;
     } else {
-        // 首次提交：sequence 0、无 parent、无 sourceRevision。
+        // 首次提交。
         if (!isCanonicalId(candidate.metadata.id.value)) {
             candidate.metadata.id.value = generateCanonicalId().value;
         }
-        candidate.revision.revisionId = generateCanonicalId();
-        candidate.revision.sequence = 0;
-        candidate.revision.parentRevision = {};
-        candidate.revision.sourceRevision = {};
+        // #1222 Round-3 P0-2：若调用方携带的是**已建立的** #960 迁移
+        // revision/provenance 事实（例如迁移产物），首次目标提交必须**保留**
+        // 这些既有事实，不得清空重铸。只有真正的新 Designer 文档（无初始
+        // revision）才在本处建立 sequence 0 / 无 parent 的初始 revision。
+        const bool hasEstablishedRevision =
+            isCanonicalId(candidate.revision.revisionId.value);
+        if (hasEstablishedRevision) {
+            // 保留 revisionId/sequence/parentRevision/sourceRevision 原样。
+            candidate.revisionNumber = candidate.revision.sequence;
+        } else {
+            candidate.revision.revisionId = generateCanonicalId();
+            candidate.revision.sequence = 0;
+            candidate.revision.parentRevision = {};
+            candidate.revision.sourceRevision = {};
+            candidate.revisionNumber = 0;
+        }
         if (candidate.revision.committedAt.empty()) {
             candidate.revision.committedAt = std::to_string(nowSec());
         }
-        candidate.revisionNumber = 0;
     }
     candidate.metadata.updatedAt = nowSec();
     // revisions[] 仅是当前 revision envelope 的确定性派生投影（不建第二历史根）。

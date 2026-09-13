@@ -310,4 +310,38 @@ if(HUAYAN_BUILD_TESTS)
     add_test(NAME Designer.Persistence.MatrixEvidence
         COMMAND HuayanDesignerMatrixEvidence)
     set_tests_properties(Designer.Persistence.MatrixEvidence PROPERTIES TIMEOUT 60)
+
+    # 8) #1222 Round-3 production-flow 证据（Owner review 5185695230）
+    add_executable(HuayanDesignerProductionFlow
+        tests/tst_production_flow.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerProductionFlow PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerProductionFlow PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerProductionFlow PRIVATE cxx_std_20)
+    add_test(NAME Designer.Persistence.ProductionFlow
+        COMMAND HuayanDesignerProductionFlow)
+    set_tests_properties(Designer.Persistence.ProductionFlow PROPERTIES TIMEOUT 60)
 endif()
