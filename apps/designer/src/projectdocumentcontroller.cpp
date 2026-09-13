@@ -15,6 +15,9 @@
 
 // F4 的确定性形状分类 / IdentityMap 构造需要读取 legacy JSON DOM
 #include <rapidjson/document.h>
+// P0-4：权威 content.presentation 解析需原样保留数组/对象子结构
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
@@ -334,6 +337,10 @@ buildExplicitIdentityMap(const std::string& json,
 //  能在 QML 侧得到与既有 legacy 读取一致的形状（project.pages / objects /
 //  schemaVersion / metadata 等），从而无需改动 QML 消费代码。
 // ───────────────────────────────────────────────────────────────────
+// #1222 Round-3 P0-4 前向声明（定义见文件末尾匿名命名空间内）。
+QVariantList parsePresentationPages(const QString& presentationJson);
+QVariantMap parsePresentationFacts(const QString& presentationJson);
+
 QVariantMap canonicalDocumentToQt(
     const huayan::domain::engineering::ProjectDocument& doc)
 {
@@ -360,18 +367,48 @@ QVariantMap canonicalDocumentToQt(
     }
     project["objects"] = objects;
 
+    // #1222 Round-3 P0-4：pages **优先取自权威 `content.presentation`**
+    // （真实 QML canvas 事实），仅在无法解析时才回落到兼容镜像 `doc.model.pages`
+    // （lossy：只有 id/title/layoutPath/componentIds，不含完整 items）。
     QVariantList pages;
-    for (const auto& p : doc.model.pages) {
-        QVariantMap m;
-        m["id"] = qf(p.id);
-        m["title"] = qf(p.title);
-        m["layoutPath"] = qf(p.layoutPath);
-        QVariantList ids;
-        for (const auto& c : p.componentIds) ids.append(qf(c));
-        m["componentIds"] = ids;
-        pages.append(m);
+    const QVariantList authoritativePages =
+        parsePresentationPages(qf(doc.content.presentation));
+    if (!authoritativePages.isEmpty()) {
+        pages = authoritativePages;
+    } else {
+        for (const auto& p : doc.model.pages) {
+            QVariantMap m;
+            m["id"] = qf(p.id);
+            m["title"] = qf(p.title);
+            m["layoutPath"] = qf(p.layoutPath);
+            QVariantList ids;
+            for (const auto& c : p.componentIds) ids.append(qf(c));
+            m["componentIds"] = ids;
+            pages.append(m);
+        }
     }
     project["pages"] = pages;
+
+    // #1222 Round-3 P0-4：从权威 presentation 提取 entryPageId / designResolution /
+    // theme，供真实 QML canvas 使用（不再只依赖 lossy 派生 model）。
+    {
+        const QVariantMap presentationFacts =
+            parsePresentationFacts(qf(doc.content.presentation));
+        if (presentationFacts.contains(QStringLiteral("entryPageId"))) {
+            project["entryPageId"] =
+                presentationFacts.value(QStringLiteral("entryPageId"));
+        } else if (!pages.isEmpty()) {
+            project["entryPageId"] =
+                pages.first().toMap().value(QStringLiteral("id"));
+        }
+        if (presentationFacts.contains(QStringLiteral("designResolution"))) {
+            project["designResolution"] =
+                presentationFacts.value(QStringLiteral("designResolution"));
+        }
+        if (presentationFacts.contains(QStringLiteral("theme"))) {
+            project["theme"] = presentationFacts.value(QStringLiteral("theme"));
+        }
+    }
 
     QVariantList tagBindings;
     for (const auto& b : doc.model.tagBindings) {
@@ -457,6 +494,105 @@ QVariantMap canonicalDocumentToQt(
     content["data"] = qf(doc.content.data);
     content["monitoring"] = qf(doc.content.monitoring);
     out["canonicalContent"] = content;
+    return out;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 P0-4：权威 `content.presentation` 解析
+//
+//  canonical slot 形如 `{"pages":[{"id":..,"title":..,"layoutPath":..,
+//  "items":[..],"componentIds":[..]}]}`（见 #960/#2684 encodeModelToContent
+//  的 singleKeySlot）。本段只做**忠实投影**：把权威 JSON 原样转为 QVariant，
+//  不发明/不推断，使真实 widget/page/theme/resolution 事实抵达 QML canvas。
+// ───────────────────────────────────────────────────────────────────
+QVariantList parsePresentationPages(const QString& presentationJson)
+{
+    QVariantList out;
+    if (presentationJson.isEmpty()) {
+        return out;
+    }
+    rapidjson::Document d;
+    const QByteArray utf8 = presentationJson.toUtf8();
+    if (d.Parse(utf8.constData()).HasParseError() || !d.IsObject()) {
+        return out;
+    }
+    if (!d.HasMember("pages") || !d["pages"].IsArray()) {
+        return out;
+    }
+    for (const auto& p : d["pages"].GetArray()) {
+        if (!p.IsObject()) {
+            continue;
+        }
+        QVariantMap m;
+        for (auto it = p.MemberBegin(); it != p.MemberEnd(); ++it) {
+            const QString key = QString::fromUtf8(it->name.GetString(),
+                                                  static_cast<int>(it->name.GetStringLength()));
+            if (it->value.IsString()) {
+                m[key] = QString::fromUtf8(it->value.GetString(),
+                                           static_cast<int>(it->value.GetStringLength()));
+            } else if (it->value.IsInt64()) {
+                m[key] = QVariant::fromValue(it->value.GetInt64());
+            } else if (it->value.IsInt()) {
+                m[key] = it->value.GetInt();
+            } else if (it->value.IsBool()) {
+                m[key] = it->value.GetBool();
+            } else if (it->value.IsDouble()) {
+                m[key] = it->value.GetDouble();
+            } else if (it->value.IsArray() || it->value.IsObject()) {
+                // 数组/对象（含 items）：原样保留其 JSON 文本，供 QML/后续保存
+                // 往返而不丢失。
+                rapidjson::StringBuffer buf;
+                rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+                it->value.Accept(w);
+                m[key] = QString::fromUtf8(buf.GetString(),
+                                           static_cast<int>(buf.GetSize()));
+            }
+        }
+        if (!m.isEmpty()) {
+            out.append(m);
+        }
+    }
+    return out;
+}
+
+/// 提取 presentation 层的项目级事实：entryPageId / designResolution / theme。
+/// 这些键与 `pages` 并列位于同一 slot；缺失则不出现在返回 map 中（不发明默认值）。
+QVariantMap parsePresentationFacts(const QString& presentationJson)
+{
+    QVariantMap out;
+    if (presentationJson.isEmpty()) {
+        return out;
+    }
+    rapidjson::Document d;
+    const QByteArray utf8 = presentationJson.toUtf8();
+    if (d.Parse(utf8.constData()).HasParseError() || !d.IsObject()) {
+        return out;
+    }
+    if (d.HasMember("entryPageId") && d["entryPageId"].IsString()) {
+        out["entryPageId"] = QString::fromUtf8(
+            d["entryPageId"].GetString(),
+            static_cast<int>(d["entryPageId"].GetStringLength()));
+    }
+    if (d.HasMember("designResolution") && d["designResolution"].IsObject()) {
+        QVariantMap res;
+        const auto& r = d["designResolution"];
+        if (r.HasMember("width") && r["width"].IsInt()) {
+            res["width"] = r["width"].GetInt();
+        }
+        if (r.HasMember("height") && r["height"].IsInt()) {
+            res["height"] = r["height"].GetInt();
+        }
+        if (!res.isEmpty()) {
+            out["designResolution"] = res;
+        }
+    }
+    if (d.HasMember("theme")) {
+        rapidjson::StringBuffer buf;
+        rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+        d["theme"].Accept(w);
+        out["theme"] = QString::fromUtf8(buf.GetString(),
+                                         static_cast<int>(buf.GetSize()));
+    }
     return out;
 }
 

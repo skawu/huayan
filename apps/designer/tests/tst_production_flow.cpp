@@ -150,6 +150,58 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // ── 证据 4（P0-4）：真实 content.presentation 驱动实际 QML pages/items ──
+    {
+        const auto root = makeRoot("e4");
+        const auto target = root / "presentation.hyp";
+
+        huayan::domain::engineering::ProjectDocument doc;
+        doc.metadata.id.value = "cccccccc-3333-4333-8333-333333333333";
+        doc.metadata.name = "presentation-rich";
+        doc.schemaVersion = "1.0.0";
+        // 权威 presentation：含完整 items、entryPageId、designResolution、theme
+        doc.content.presentation = QString::fromUtf8(
+            R"({"pages":[{"id":"page-A","title":"Overview","layoutPath":"qrc:/pA.qml","items":[{"id":"w1","type":"button","geometry":{"x":10,"y":20,"w":80,"h":30}}]},{"id":"page-B","title":"Detail","items":[{"id":"w2","type":"chart"}]}],"entryPageId":"page-B","designResolution":{"width":1600,"height":900},"theme":"dark"})")
+            .toStdString();
+        doc.content.objects = "{\"objects\":[]}";
+
+        const auto oc = huayan::infrastructure::engineering::ProjectRepository::
+            commitDocumentToPath(doc, target);
+        check(oc == huayan::application::engineering::ProjectWriteOutcome::Committed,
+              "e4: presentation-rich canonical commits");
+
+        ProjectDocumentController controller;
+        const QVariantMap loaded = controller.openProjectCanonical(
+            QString::fromStdString(target.string()));
+        check(!loaded.isEmpty(), "e4: canonical open returns a document");
+        const QVariantMap proj = loaded.value("project").toMap();
+
+        const QVariantList pages = proj.value("pages").toList();
+        check(pages.size() == 2,
+              "e4(P0-4): authoritative pages drive QML (2 pages, not lossy model)");
+        if (pages.size() == 2) {
+            const QVariantMap pA = pages.at(0).toMap();
+            const QVariantMap pB = pages.at(1).toMap();
+            check(pA.value("id").toString() == QStringLiteral("page-A")
+                      && pB.value("id").toString() == QStringLiteral("page-B"),
+                  "e4(P0-4): page ids preserved from presentation");
+            // 完整 items 必须抵达（派生 model 只有 componentIds，无 items）
+            check(!pA.value("items").toString().isEmpty()
+                      || !pA.value("items").toList().isEmpty(),
+                  "e4(P0-4): full page items reach QML canvas");
+        }
+        check(proj.value("entryPageId").toString() == QStringLiteral("page-B"),
+              "e4(P0-4): entryPageId honored (not defaulted to first page)");
+        const QVariantMap res = proj.value("designResolution").toMap();
+        check(res.value("width").toInt() == 1600
+                  && res.value("height").toInt() == 900,
+              "e4(P0-4): designResolution reaches QML");
+        check(!proj.value("theme").toString().isEmpty(),
+              "e4(P0-4): theme reaches QML");
+
+        std::filesystem::remove_all(root);
+    }
+
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;
