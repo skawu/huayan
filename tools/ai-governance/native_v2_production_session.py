@@ -26,6 +26,7 @@ import os
 import re
 from typing import Any, Callable
 
+import check_claim_arbitration as cca
 import native_v2
 import native_v2_continuation as continuation
 import self_discovery_core as sdc
@@ -160,14 +161,20 @@ def _recover_written_claim(comments: list, *, agent_id: str,
     best_key = None
     for comment in comments:
         body = str(comment.get("body") or "")
-        if "huayan-claim:v2" not in body:
+        # #2686: Claim v2 has ONE canonical definition.  This recovery path used
+        # to hand-split the ```json fence with zero validation — a second,
+        # drifting parser.  It now consumes the canonical parse + normalize
+        # helpers, so a present-but-broken claim record can never be recovered
+        # as evidence.
+        try:
+            data = cca.parse_claim_v2_comment(body)
+        except cca.ClaimError:
+            continue
+        if data is None:
             continue
         try:
-            start = body.index("```json")
-            end = body.index("```", start + 7)
-            payload = json.loads(body[start + 7:end]).get(
-                "huayan_claim_v2", {})
-        except (ValueError, json.JSONDecodeError):
+            payload = cca.normalize_claim_v2(data)
+        except cca.ClaimError:
             continue
         if (str(payload.get("dispatch_id")) != str(dispatch_id)
                 or str(payload.get("agent_id")) != str(agent_id)):
