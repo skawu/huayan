@@ -280,10 +280,11 @@ int main()
             check(pres.find("edited-label") != std::string::npos
                       && pres.find("navigate(page-B)") != std::string::npos,
                   "e3(P0-3): edits landed in the authoritative presentation");
-            check(stored->content.data == seed.content.data,
-                  "e3(P0-3): data slot untouched by the ordinary save");
-            check(stored->content.monitoring == seed.content.monitoring,
-                  "e3(P0-3): monitoring slot untouched by the ordinary save");
+            check(stored->content.data.find("keep-data") != std::string::npos,
+                  "e3(P0-3): data slot unknown keys preserved by the ordinary save");
+            check(stored->content.monitoring.find("keep-monitoring") != std::string::npos
+                      && stored->content.monitoring.find("a1") != std::string::npos,
+                  "e3(P0-3): monitoring slot unknown keys and existing rules preserved");
             check(stored->content.objects == seed.content.objects,
                   "e3(P0-3): objects slot untouched by the ordinary save");
             check(stored->metadata.name == seed.metadata.name
@@ -432,6 +433,228 @@ int main()
         check(r5.isEmpty()
                   && c5.persistenceState() == QStringLiteral("unsupported-version"),
               "e5(P0-5): openProjectCanonical agrees on unsupported-version");
+
+        std::filesystem::remove_all(root);
+    }
+
+    // ── 证据 6（Convergence F1/F2/F3）：既有目标 = 全量 canonical 基线 + owning-domain
+    //    key-level 合并；canonical owning domain 驱动真实 UI ──
+    {
+        const auto root = makeRoot("e6");
+        const auto target = root / "baseline.hyp";
+        writeText(target, std::string(R"JSON({
+            "schemaVersion":"1.0.0",
+            "metadata":{"id":"11112222-3333-4444-8555-666677778888","name":"baseline"},
+            "revision":{"revisionId":"22223333-4444-4555-8666-777788889999","sequence":2,
+                        "committedAt":"1700000000","committedBy":"seed","changeSummary":"seed"},
+            "content":{
+              "settings":{"opaque":"keep-settings"},
+              "definitions":{"opaque":"keep-definitions"},
+              "objects":{"opaque":"keep-objects"},
+              "applications":{"opaque":"keep-applications"},
+              "presentation":{"pages":[{"id":"page-A","title":"A","items":[{"id":"w1","type":"button","x":1,"y":1,"width":2,"height":2}]}],"entryPageId":"page-A","theme":"dark","opaqueTop":"keep-presentation"},
+              "data":{"tags":[{"id":"t-old"}],"dataSources":[{"id":"ds-old"}],"opaque":"keep-data"},
+              "behavior":{"opaque":"keep-behavior"},
+              "monitoring":{"alarmRules":[{"id":"a-old"}],"trendConfigs":[{"id":"tc-old"}],"opaque":"keep-monitoring"},
+              "semantics":{"opaque":"keep-semantics"},
+              "resources":{"opaque":"keep-resources"},
+              "releaseConfig":{"opaque":"keep-release"},
+              "provenance":{"origin":"keep-provenance"}
+            },
+            "references":[{"scope":"EXTERNAL","requirement":"REQUIRED","targetKind":"asset-package",
+                           "targetIdentity":"33334444-5555-4666-8777-888899990000",
+                           "versionRequirement":{"kind":"EXACT","exactVersion":"1.0.0"},
+                           "integrity":"keep-references"}],
+            "extensions":{"huayan.test":"{\"marker\":\"keep-extensions\"}"}
+        })JSON"));
+
+        ProjectDocumentController controller;
+        QVariantMap opened =
+            controller.openProjectCanonical(QString::fromStdString(target.string()));
+        check(!opened.isEmpty(), "e6: existing canonical target opens");
+        QVariantMap project = opened.value("project").toMap();
+
+        // e7（F3）：canonical owning domain 必须驱动真实 UI 状态（非兼容镜像）
+        check(project.value("tags").toList().size() == 1
+                  && project.value("tags").toList().at(0).toMap().value("id").toString()
+                         == QStringLiteral("t-old"),
+              "e7(F3): data.tags projected from canonical owning slot into UI");
+        check(project.value("dataSources").toList().size() == 1,
+              "e7(F3): data.dataSources projected from canonical owning slot into UI");
+        check(project.value("alarmRules").toList().size() == 1,
+              "e7(F3): monitoring.alarmRules projected from canonical owning slot into UI");
+        check(project.value("trendConfigs").toList().size() == 1,
+              "e7(F3): monitoring.trendConfigs projected from canonical owning slot into UI");
+
+        // Designer 编辑：presentation + data/monitoring owning keys
+        QVariantList pages = project.value("pages").toList();
+        QVariantMap pageA = pages.at(0).toMap();
+        QVariantList items = pageA.value("items").toList();
+        QVariantMap w = items.at(0).toMap();
+        w["x"] = 500;
+        w["properties"] = QVariantMap{{QStringLiteral("text"), QStringLiteral("edited")}};
+        items[0] = w;
+        pageA["items"] = items;
+        pages[0] = pageA;
+        project["pages"] = pages;
+        project["tags"] = QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("t-new")}}};
+        project["dataSources"] =
+            QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("ds-new")}}};
+        project["alarmRules"] =
+            QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("a-new")}}};
+        project["trendConfigs"] =
+            QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("tc-new")}}};
+        opened["project"] = project;
+
+        check(controller.saveProject(QString::fromStdString(target.string()), opened),
+              "e6: ordinary save on an existing target commits");
+
+        auto repo =
+            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+        const auto stored = repo->readDocumentFromPath(target);
+        check(stored.has_value(), "e6: target rereads as canonical after ordinary save");
+        if (stored.has_value()) {
+            const auto& c = stored->content;
+            check(c.settings.find("keep-settings") != std::string::npos
+                      && c.definitions.find("keep-definitions") != std::string::npos
+                      && c.objects.find("keep-objects") != std::string::npos
+                      && c.applications.find("keep-applications") != std::string::npos
+                      && c.behavior.find("keep-behavior") != std::string::npos
+                      && c.semantics.find("keep-semantics") != std::string::npos
+                      && c.resources.find("keep-resources") != std::string::npos
+                      && c.releaseConfig.find("keep-release") != std::string::npos
+                      && c.provenance.find("keep-provenance") != std::string::npos,
+                  "e6(F1): every non-owned canonical slot preserved by ordinary save");
+            check(c.presentation.find("500") != std::string::npos
+                      && c.presentation.find("keep-presentation") != std::string::npos,
+                  "e6(F1/F2): presentation edits merged while opaque presentation key preserved");
+            check(c.data.find("t-new") != std::string::npos
+                      && c.data.find("ds-new") != std::string::npos,
+                  "e6(F2): Designer data.{tags,dataSources} committed into canonical authority");
+            check(c.monitoring.find("a-new") != std::string::npos
+                      && c.monitoring.find("tc-new") != std::string::npos,
+                  "e6(F2): Designer monitoring.{alarmRules,trendConfigs} committed");
+            check(c.data.find("keep-data") != std::string::npos
+                      && c.monitoring.find("keep-monitoring") != std::string::npos,
+                  "e6(F2): unknown keys inside data/monitoring slots preserved");
+            const std::string raw = readAll(target);
+            check(raw.find("keep-extensions") != std::string::npos
+                      && raw.find("keep-references") != std::string::npos,
+                  "e6(F1): root references/extensions survive ordinary save");
+            check(stored->revision.sequence == 3,
+                  "e6: ordinary save advances the canonical revision chain");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── 证据 8（Convergence F4）：新工程首次保存保留富 Designer-owned 事实 ──
+    {
+        const auto root = makeRoot("e8");
+        const auto target = root / "new-project.hyp";
+
+        QVariantMap w;
+        w["id"] = QStringLiteral("w1");
+        w["type"] = QStringLiteral("gauge");
+        w["x"] = 7; w["y"] = 8; w["width"] = 9; w["height"] = 10;
+        w["properties"] = QVariantMap{{QStringLiteral("unit"), QStringLiteral("kPa")}};
+        w["bindings"] = QVariantMap{{QStringLiteral("value"), QStringLiteral("tag(p).v")}};
+        w["actions"] = QVariantMap{{QStringLiteral("onClick"), QStringLiteral("open(page-2)")}};
+        QVariantMap page;
+        page["id"] = QStringLiteral("page-1");
+        page["title"] = QStringLiteral("Overview");
+        page["items"] = QVariantList{w};
+        QVariantMap project;
+        project["name"] = QStringLiteral("brand-new");
+        project["pages"] = QVariantList{page};
+        project["entryPageId"] = QStringLiteral("page-1");
+        project["designResolution"] =
+            QVariantMap{{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 720}};
+        project["theme"] = QStringLiteral("light");
+        project["tags"] = QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("t0")}}};
+        project["dataSources"] =
+            QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("ds0")}}};
+        project["alarmRules"] =
+            QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("a0")}}};
+        project["trendConfigs"] =
+            QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("tc0")}}};
+        QVariantMap doc;
+        doc["project"] = project;
+        doc["metadata"] = QVariantMap{{QStringLiteral("name"), QStringLiteral("brand-new")}};
+
+        ProjectDocumentController controller;
+        check(controller.saveProject(QString::fromStdString(target.string()), doc),
+              "e8(F4): first save of a brand-new project commits through the canonical seam");
+
+        auto repo =
+            std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
+        const auto stored = repo->readDocumentFromPath(target);
+        check(stored.has_value(), "e8(F4): new project rereads as canonical");
+        if (stored.has_value()) {
+            const auto& p = stored->content.presentation;
+            check(p.find("gauge") != std::string::npos
+                      && p.find("kPa") != std::string::npos
+                      && p.find("tag(p).v") != std::string::npos
+                      && p.find("open(page-2)") != std::string::npos,
+                  "e8(F4): first save keeps widget type/geometry/properties/bindings/actions");
+            check(p.find("1280") != std::string::npos && p.find("light") != std::string::npos,
+                  "e8(F4): first save keeps designResolution/theme");
+            check(stored->content.data.find("ds0") != std::string::npos
+                      && stored->content.monitoring.find("a0") != std::string::npos
+                      && stored->content.monitoring.find("tc0") != std::string::npos,
+                  "e8(F4): first save keeps data/monitoring owning facts");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── 证据 9（Review 5192911897 F1）：open 路径与 load 共享同一 fail-closed 分类 ──
+    {
+        const auto root = makeRoot("e9");
+
+        const auto truncated = root / "truncated.hyp";
+        writeText(truncated, std::string("{\"schemaVersion\":\"1.0.0\",\"metadata\":{\"id\":\""));
+        ProjectDocumentController c1;
+        const QVariantMap r1 =
+            c1.openProjectCanonical(QString::fromStdString(truncated.string()));
+        check(r1.isEmpty()
+                  && c1.persistenceState() == QStringLiteral("invalid-or-corrupt-project"),
+              "e9(F1): openProjectCanonical(truncated canonical) => invalid-or-corrupt-project");
+        check(!r1.contains(QStringLiteral("migrationPending")),
+              "e9(F1): truncated canonical never enters legacy migration");
+
+        const auto missing = root / "missing-envelope.hyp";
+        writeText(missing, std::string(R"JSON({"schemaVersion":"1.0.0",
+            "metadata":{"id":"44445555-6666-4777-8888-999900001111","name":"x"},
+            "content":{"presentation":"{}"}})JSON"));
+        ProjectDocumentController c2;
+        const QVariantMap r2 =
+            c2.openProjectCanonical(QString::fromStdString(missing.string()));
+        check(r2.isEmpty()
+                  && c2.persistenceState() == QStringLiteral("invalid-or-corrupt-project")
+                  && !r2.contains(QStringLiteral("migrationPending")),
+              "e9(F1): missing canonical envelope on open => invalid-or-corrupt-project");
+
+        const auto wrongType = root / "wrong-type.hyp";
+        writeText(wrongType, std::string(R"JSON({"schemaVersion":"1.0.0",
+            "metadata":{"id":"55556666-7777-4888-8999-000011112222","name":"y"},
+            "revision":{"revisionId":"66667777-8888-4999-8000-111122223333","sequence":0,
+                        "committedAt":"1","committedBy":"x","changeSummary":"y"},
+            "content":"not-an-object"})JSON"));
+        ProjectDocumentController c3;
+        const QVariantMap r3 =
+            c3.openProjectCanonical(QString::fromStdString(wrongType.string()));
+        check(r3.isEmpty()
+                  && c3.persistenceState() == QStringLiteral("invalid-or-corrupt-project"),
+              "e9(F1): wrong-type canonical content on open => invalid-or-corrupt-project");
+
+        // 合法 legacy 形状必须仍进入迁移待办（不得过度阻塞）
+        const auto legacy = root / "legacy.hyp";
+        writeText(legacy, std::string(R"JSON({"projectId":"p","pages":[]})JSON"));
+        ProjectDocumentController c4;
+        const QVariantMap r4 =
+            c4.openProjectCanonical(QString::fromStdString(legacy.string()));
+        check(c4.persistenceState() == QStringLiteral("legacy-migration-required")
+                  && r4.value(QStringLiteral("migrationPending")).toBool(),
+              "e9(F1): genuine legacy shape still enters migration pending");
 
         std::filesystem::remove_all(root);
     }
