@@ -252,6 +252,54 @@ bool looksLikeHistoricalQtWrapper(const std::string& json)
 }
 
 // ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 P0-5：canonical 输入的**确定性**失败分类（UX 稳定）
+//
+//  canonical-shaped 输入在 canonical 校验失败后必须落到**确定**的错误态：
+//    * `unsupportedVersion` —— 携带可识别的 `schemaVersion` 且 != "1.0.0"
+//      （未来/不支持版本；既不当作损坏，也绝不回落 legacy 重解释）；
+//    * `invalidOrCorrupt`  —— 损坏 / 缺 envelope / 字段类型错误，或无法解析但
+//      文本仍携带 canonical 专属标志（同属 canonical 错误态）；
+//    * `notCanonical`      —— 不携带任何 canonical 专属标志（交 legacy 形状分类）。
+// ───────────────────────────────────────────────────────────────────
+enum class CanonicalInputClass { NotCanonical, UnsupportedVersion, InvalidOrCorrupt };
+
+CanonicalInputClass classifyCanonicalInput(const std::string& json, QString* versionOut)
+{
+    rapidjson::Document d;
+    if (d.Parse(json.c_str(), json.size()).HasParseError() || !d.IsObject()) {
+        // 无法解析（或根不是对象）：文本仍携带 canonical 专属 envelope ⇒
+        // 损坏 canonical，必须在 canonical 错误态 fail-closed。
+        if (json.find("\"metadata\"") != std::string::npos
+            || json.find("\"revision\"") != std::string::npos
+            || json.find("\"content\"") != std::string::npos) {
+            return CanonicalInputClass::InvalidOrCorrupt;
+        }
+        return CanonicalInputClass::NotCanonical;
+    }
+    const bool canonicalShaped = d.HasMember("metadata") || d.HasMember("revision")
+        || d.HasMember("content");
+    if (!canonicalShaped) {
+        return CanonicalInputClass::NotCanonical;
+    }
+    // canonical-shaped ⇒ `schemaVersion` 必须存在且为字符串，否则损坏。
+    if (!d.HasMember("schemaVersion") || !d["schemaVersion"].IsString()) {
+        return CanonicalInputClass::InvalidOrCorrupt;
+    }
+    const std::string version(d["schemaVersion"].GetString(),
+                              d["schemaVersion"].GetStringLength());
+    if (version != "1.0.0") {
+        if (versionOut != nullptr) {
+            *versionOut = QString::fromUtf8(version.c_str(),
+                                            static_cast<int>(version.size()));
+        }
+        return CanonicalInputClass::UnsupportedVersion;
+    }
+    // schemaVersion=1.0.0 仍无法通过 canonical 校验 ⇒ 缺 envelope / 类型错误 /
+    // 语义无效：确定性归为损坏，不回落 legacy。
+    return CanonicalInputClass::InvalidOrCorrupt;
+}
+
+// ───────────────────────────────────────────────────────────────────
 //  #1222 F4：确定性 legacy 形状分类（不试错、不猜测）
 //
 //  HR-02 冻结：「canonical-shaped invalid input never falls back to legacy;
@@ -498,6 +546,232 @@ QVariantMap canonicalDocumentToQt(
 }
 
 // ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 P0-4/P0-3：canonical JSON ↔ QVariant **忠实**互转
+//
+//  QML canvas 消费的是结构化 pages/items（`loadComponents(page.items)` 逐项
+//  读取 geometry/properties/bindings/actions），因此权威 presentation 必须以
+//  **结构化 QVariant** 抵达 QML，而不能只是 JSON 文本；反向（保存）同样需要把
+//  UI 的结构化编辑序列化回 canonical JSON。两侧都只做忠实转换：不发明、不推断、
+//  不丢字段（未知/opaque key 原样往返）。
+// ───────────────────────────────────────────────────────────────────
+QVariant jsonValueToVariant(const rapidjson::Value& v)
+{
+    if (v.IsString()) {
+        return QString::fromUtf8(v.GetString(),
+                                 static_cast<int>(v.GetStringLength()));
+    }
+    if (v.IsBool()) {
+        return v.GetBool();
+    }
+    if (v.IsInt()) {
+        return v.GetInt();
+    }
+    if (v.IsInt64()) {
+        return QVariant::fromValue(v.GetInt64());
+    }
+    if (v.IsUint()) {
+        return static_cast<uint>(v.GetUint());
+    }
+    if (v.IsUint64()) {
+        return QVariant::fromValue(v.GetUint64());
+    }
+    if (v.IsDouble()) {
+        return v.GetDouble();
+    }
+    if (v.IsArray()) {
+        QVariantList list;
+        for (const auto& e : v.GetArray()) {
+            list.append(jsonValueToVariant(e));
+        }
+        return list;
+    }
+    if (v.IsObject()) {
+        QVariantMap map;
+        for (auto it = v.MemberBegin(); it != v.MemberEnd(); ++it) {
+            map[QString::fromUtf8(it->name.GetString(),
+                                  static_cast<int>(it->name.GetStringLength()))]
+                = jsonValueToVariant(it->value);
+        }
+        return map;
+    }
+    return QVariant();
+}
+
+void variantToJsonValue(const QVariant& value, rapidjson::Value& out,
+                        rapidjson::Document::AllocatorType& alloc)
+{
+    switch (value.typeId()) {
+    case QMetaType::Bool:
+        out.SetBool(value.toBool());
+        return;
+    case QMetaType::Int:
+        out.SetInt(value.toInt());
+        return;
+    case QMetaType::UInt:
+        out.SetUint(value.toUInt());
+        return;
+    case QMetaType::LongLong:
+        out.SetInt64(static_cast<int64_t>(value.toLongLong()));
+        return;
+    case QMetaType::ULongLong:
+        out.SetUint64(static_cast<uint64_t>(value.toULongLong()));
+        return;
+    case QMetaType::Double:
+        out.SetDouble(value.toDouble());
+        return;
+    case QMetaType::QString: {
+        const QByteArray b = value.toString().toUtf8();
+        out.SetString(b.constData(), static_cast<rapidjson::SizeType>(b.size()),
+                      alloc);
+        return;
+    }
+    case QMetaType::QVariantList: {
+        out.SetArray();
+        const QVariantList list = value.toList();
+        for (const QVariant& e : list) {
+            rapidjson::Value item;
+            variantToJsonValue(e, item, alloc);
+            out.PushBack(item, alloc);
+        }
+        return;
+    }
+    case QMetaType::QVariantMap: {
+        out.SetObject();
+        const QVariantMap map = value.toMap();
+        for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
+            const QByteArray k = it.key().toUtf8();
+            rapidjson::Value key(k.constData(),
+                                 static_cast<rapidjson::SizeType>(k.size()), alloc);
+            rapidjson::Value member;
+            variantToJsonValue(it.value(), member, alloc);
+            out.AddMember(key, member, alloc);
+        }
+        return;
+    }
+    default:
+        break;
+    }
+    if (value.isNull()) {
+        out.SetNull();
+        return;
+    }
+    // 其它类型一律按字符串忠实落盘（绝不为未知类型静默丢字段）。
+    const QByteArray b = value.toString().toUtf8();
+    out.SetString(b.constData(), static_cast<rapidjson::SizeType>(b.size()), alloc);
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 P0-3：从 canonical Authority 出发合并 Designer-owned 编辑
+//
+//  既有 canonical 目标的 `presentation` 是**权威基底**；这里只把 QML 当前状态
+//  中 Designer 拥有的事实合并进去（page 级 key 以 UI 为准，`items` 整组由 UI
+//  拥有），并**完整保留** canonical 中未被 UI 表示的部分：`data`/`monitoring`/
+//  `objects` 等无关 slot、opaque/未知 key、以及本次未被编辑的 page 及其 items。
+//  既**不**采用「陈旧 canonical 快照」（丢弃用户编辑），也**不**用 lossy 派生
+//  ProjectModel 覆盖 canonical。
+// ───────────────────────────────────────────────────────────────────
+void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
+                                  const QVariantMap& uiPage,
+                                  rapidjson::Document::AllocatorType& alloc)
+{
+    for (auto it = uiPage.constBegin(); it != uiPage.constEnd(); ++it) {
+        const QByteArray k = it.key().toUtf8();
+        rapidjson::Value member;
+        variantToJsonValue(it.value(), member, alloc);
+        if (page.HasMember(k.constData())) {
+            page[k.constData()] = member;   // Designer 拥有该 key ⇒ 以 UI 为准
+        } else {
+            rapidjson::Value key(k.constData(),
+                                 static_cast<rapidjson::SizeType>(k.size()), alloc);
+            page.AddMember(key, member, alloc);
+        }
+    }
+}
+
+std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJson,
+                                                  const QVariantMap& projectMap)
+{
+    rapidjson::Document base;
+    if (base.Parse(canonicalJson.c_str(), canonicalJson.size()).HasParseError()
+        || !base.IsObject()) {
+        // canonical 基底不可解析 ⇒ 原样返回（fail-safe：绝不发明/覆盖权威事实）。
+        return canonicalJson;
+    }
+    rapidjson::Document::AllocatorType& alloc = base.GetAllocator();
+
+    // 1) 项目级 Designer-owned 事实：仅当 UI 显式携带且非空时才覆盖。
+    static const char* kProjectFacts[] = {"entryPageId", "designResolution", "theme"};
+    const QVariantList uiPages = projectMap.value(QStringLiteral("pages")).toList();
+
+    // 2) page 级合并：以 canonical 基底为准；同 id 的 UI page 合并进去，
+    //    UI 新增 page 追加；canonical 有而 UI 没有的 page 原样保留。
+    if (!base.HasMember("pages") || !base["pages"].IsArray()) {
+        base.AddMember("pages", rapidjson::Value(rapidjson::kArrayType), alloc);
+    }
+    rapidjson::Value& pages = base["pages"];
+    if (!uiPages.isEmpty()) {
+        for (const QVariant& entry : uiPages) {
+            const QVariantMap uiPage = entry.toMap();
+            if (uiPage.isEmpty()) {
+                continue;
+            }
+            const QString uiId = uiPage.value(QStringLiteral("id")).toString();
+            bool merged = false;
+            for (auto& page : pages.GetArray()) {
+                if (!page.IsObject()) {
+                    continue;
+                }
+                const bool sameId =
+                    !uiId.isEmpty() && page.HasMember("id") && page["id"].IsString()
+                    && uiId == QString::fromUtf8(
+                           page["id"].GetString(),
+                           static_cast<int>(page["id"].GetStringLength()));
+                if (sameId) {
+                    mergeUiPageIntoCanonicalPage(page, uiPage, alloc);
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) {
+                rapidjson::Value page(rapidjson::kObjectType);
+                mergeUiPageIntoCanonicalPage(page, uiPage, alloc);
+                pages.PushBack(page, alloc);
+            }
+        }
+    }
+
+    for (const char* fact : kProjectFacts) {
+        const QString key = QString::fromLatin1(fact);
+        if (!projectMap.contains(key)) {
+            continue;   // UI 未表示该事实 ⇒ 保留 canonical（不发明默认值）
+        }
+        const QVariant uiValue = projectMap.value(key);
+        if (!uiValue.isValid() || uiValue.isNull()) {
+            continue;
+        }
+        if (uiValue.metaType().id() == QMetaType::QString
+            && uiValue.toString().isEmpty()) {
+            continue;   // 空串不构成 UI 事实 ⇒ 保留 canonical
+        }
+        rapidjson::Value member;
+        variantToJsonValue(uiValue, member, alloc);
+        if (base.HasMember(fact)) {
+            base[fact] = member;
+        } else {
+            const QByteArray keyBytes(fact);
+            rapidjson::Value k(keyBytes.constData(),
+                               static_cast<rapidjson::SizeType>(keyBytes.size()), alloc);
+            base.AddMember(k, member, alloc);
+        }
+    }
+
+    rapidjson::StringBuffer buf;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
+    base.Accept(writer);
+    return std::string(buf.GetString(), buf.GetSize());
+}
+
+// ───────────────────────────────────────────────────────────────────
 //  #1222 Round-3 P0-4：权威 `content.presentation` 解析
 //
 //  canonical slot 形如 `{"pages":[{"id":..,"title":..,"layoutPath":..,
@@ -539,13 +813,11 @@ QVariantList parsePresentationPages(const QString& presentationJson)
             } else if (it->value.IsDouble()) {
                 m[key] = it->value.GetDouble();
             } else if (it->value.IsArray() || it->value.IsObject()) {
-                // 数组/对象（含 items）：原样保留其 JSON 文本，供 QML/后续保存
-                // 往返而不丢失。
-                rapidjson::StringBuffer buf;
-                rapidjson::Writer<rapidjson::StringBuffer> w(buf);
-                it->value.Accept(w);
-                m[key] = QString::fromUtf8(buf.GetString(),
-                                           static_cast<int>(buf.GetSize()));
+                // #1222 Round-3 P0-4（真实 canvas 要求）：复合值（含 `items`、
+                // 每个 widget 的 geometry/properties/bindings/actions）必须
+                // **结构化**抵达 QML —— 真实 canvas 以 `loadComponents(page.items)`
+                // 逐项读取 widget 事实，JSON 文本会让 canvas 拿不到任何 item。
+                m[key] = jsonValueToVariant(it->value);
             }
         }
         if (!m.isEmpty()) {
@@ -587,11 +859,9 @@ QVariantMap parsePresentationFacts(const QString& presentationJson)
         }
     }
     if (d.HasMember("theme")) {
-        rapidjson::StringBuffer buf;
-        rapidjson::Writer<rapidjson::StringBuffer> w(buf);
-        d["theme"].Accept(w);
-        out["theme"] = QString::fromUtf8(buf.GetString(),
-                                         static_cast<int>(buf.GetSize()));
+        // 忠实投影：字符串主题名保持字符串，结构化主题（对象/数组）保持结构化，
+        // 使真实 QML canvas 拿到与权威 presentation 同形的主题事实。
+        out["theme"] = jsonValueToVariant(d["theme"]);
     }
     return out;
 }
@@ -700,6 +970,16 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         canonical.content.monitoring = qs(canonicalContent.value(QStringLiteral("monitoring")));
         // 其余 canonical envelopes（identity/lifecycle/...）由 seam 从目标前序状态继承。
         canonicalContentAuthoritative = true;
+
+        // #1222 Round-3 P0-3：**从 canonical Authority 出发合并当前 Designer-owned
+        // 编辑**。canonical `presentation` 是基底（权威），但 QML 当前的画布事实
+        // （page/items 的 geometry/properties/bindings/actions 等）是本次编辑的
+        // 真值来源，必须合并进去；同时完整保留 canonical 中未被 UI 表示的内容
+        // （data/monitoring/objects、opaque/未知 key、未编辑 page）。
+        // 旧实现把打开时的 canonical 快照整体回写，会静默丢弃本次编辑 ⇒ 既不选
+        // 「陈旧快照」也不选「lossy ProjectModel 覆盖」。
+        canonical.content.presentation = mergeUiEditsIntoCanonicalPresentation(
+            canonical.content.presentation, projectMap);
     }
 
     const QVariantMap meta = document.value(QStringLiteral("metadata")).toMap();
@@ -846,7 +1126,21 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
 
     // 3) canonical-shaped 但不可用 ⇒ 必须在 canonical 错误态 fail-closed，
     //    不得回落 legacy 把无效 canonical 当旧格式重解释。
+    //    #1222 Round-3 P0-5：失败还必须**确定性分类**——未来/不支持版本
+    //    （schemaVersion != 1.0.0）报 `unsupported-version`，损坏/缺 envelope/
+    //    类型错误报 `invalid-or-corrupt-project`，两者都不 legacy fallback。
     if (canonicalShaped) {
+        QString version;
+        if (classifyCanonicalInput(json, &version)
+            == CanonicalInputClass::UnsupportedVersion) {
+            setLastError(QStringLiteral("PROJECT_CANONICAL_UNSUPPORTED_VERSION"));
+            setPersistenceState(
+                PersistenceState::UnsupportedVersion,
+                QStringLiteral("canonical schemaVersion %1 is not supported by this "
+                               "Designer; refusing legacy reinterpretation")
+                    .arg(version));
+            return {};
+        }
         setLastError(QStringLiteral("PROJECT_CANONICAL_INVALID"));
         setPersistenceState(
             PersistenceState::InvalidOrCorruptProject,
@@ -1162,7 +1456,20 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
     }
 
     // ── 1b) canonical-shaped 但不可用 ⇒ canonical 错误态 fail-closed ─────
+    //     #1222 Round-3 P0-5：确定性分类（unsupported-version vs
+    //     invalid-or-corrupt-project），两者都绝不回落 legacy。
     if (canonicalShaped) {
+        QString version;
+        if (classifyCanonicalInput(sourceJson, &version)
+            == CanonicalInputClass::UnsupportedVersion) {
+            setLastError(QStringLiteral("PROJECT_CANONICAL_UNSUPPORTED_VERSION"));
+            setPersistenceState(
+                PersistenceState::UnsupportedVersion,
+                QStringLiteral("canonical schemaVersion %1 is not supported by this "
+                               "Designer; refusing legacy reinterpretation")
+                    .arg(version));
+            return {};
+        }
         setLastError(QStringLiteral("PROJECT_CANONICAL_INVALID"));
         setPersistenceState(
             PersistenceState::InvalidOrCorruptProject,
