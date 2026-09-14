@@ -50,12 +50,40 @@ struct CommandResult {
     std::string detail;
 };
 
+/// A control write-back request (e.g. operator action).  The Runtime supplies
+/// only controlled fields; topic construction/serialization/acknowledgement are
+/// the adapter boundary's transport authority (#1187 frozen requirement 4).
+struct ActionCommand {
+    std::string actionId;
+    std::string actionType;   // "toggle" | "ramp" | "pulse" | "setpoint"
+    std::string area;
+    std::string device;
+    std::string tag;
+    std::string payloadJson;  // controlled JSON body, encoded by the adapter
+};
+
+/// Explicit execution mode.  Mock is NEVER inferred from a missing transport or
+/// an unavailable broker (#1187 frozen requirement 3): it must be selected.
+enum class CommandMode { Real, Mock };
+
+/// Completion projected back through the controlled adapter path.  A result is
+/// only honoured for the session generation that submitted it, so a stale or
+/// externally injected `_sys/*` message cannot complete a pending command
+/// (#1187 frozen requirement 5).
+struct ActionOutcome {
+    std::string actionId;
+    bool        success{false};
+    std::string message;
+    std::int64_t generation{0};
+};
+
 /// The Qt-free port the Runtime consumes.  The adapter boundary implements it.
 class IRuntimeMessagingPort {
 public:
     using TagSink    = std::function<void(const TagUpdate &)>;
     using SourceSink = std::function<void(const SourceUpdate &)>;
     using StateSink  = std::function<void(ConnectionState)>;
+    using ActionOutcomeSink = std::function<void(const ActionOutcome &)>;
 
     virtual ~IRuntimeMessagingPort() = default;
 
@@ -77,6 +105,25 @@ public:
     virtual void setTagSink(TagSink sink) = 0;
     virtual void setSourceSink(SourceSink sink) = 0;
     virtual void setStateSink(StateSink sink) = 0;
+
+    // ── Control write-back port (#1187 frozen requirements 1/3/4/5) ──────
+
+    /// Submit a control action.  Returns an explicit failure when no real
+    /// session exists and the mode is `Real` (fail closed) — the caller must
+    /// NOT record a successful history entry in that case.
+    virtual CommandResult submitAction(const ActionCommand &command,
+                                       CommandMode mode) = 0;
+
+    /// True only when an explicit Mock adapter is selected.  Default
+    /// construction must never silently turn mock on.
+    virtual bool isMockSelected() const = 0;
+
+    /// Session generation that submitted commands must be bound to.  Outcomes
+    /// carrying a different generation are stale and must be ignored.
+    virtual std::int64_t sessionGeneration() const = 0;
+
+    /// Register the controlled completion projection.
+    virtual void setActionOutcomeSink(ActionOutcomeSink sink) = 0;
 };
 
 }  // namespace huayan::runtime::messaging

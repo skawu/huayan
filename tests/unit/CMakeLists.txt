@@ -34,6 +34,8 @@ add_executable(test_mqtt_boundary
     test_mqtt_boundary.cpp
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.h
 )
 target_link_libraries(test_mqtt_boundary
     PRIVATE

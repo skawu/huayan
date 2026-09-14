@@ -12,6 +12,7 @@
 
 #include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -38,8 +39,23 @@ public:
     void setSourceSink(SourceSink sink) override;
     void setStateSink(StateSink sink) override;
 
+    // ── control write-back (#1187) ──
+    runtime::messaging::CommandResult submitAction(
+        const runtime::messaging::ActionCommand &command,
+        runtime::messaging::CommandMode mode) override;
+    bool isMockSelected() const override;
+    std::int64_t sessionGeneration() const override;
+    void setActionOutcomeSink(ActionOutcomeSink sink) override;
+
+    /// Test seam: select the explicit mock adapter (dev/test only).
+    void setMockSelected(bool mock);
+
+    /// Test seam: deliver a completion outcome, honouring stale-generation
+    /// filtering (#1187 frozen requirement 5).
+    void deliverActionOutcome(const runtime::messaging::ActionOutcome &outcome);
+
     /// Test seam: count of session generations started (never exposed to UI).
-    int sessionGeneration() const;
+    int sessionGenerationCount() const;
 
     /// Callback trampolines (file-local in the .cpp) need access to Impl.
     struct Impl;

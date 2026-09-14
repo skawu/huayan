@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "control/ActionExecutor.h"
 #include "dashboard/MqttDataBridge.h"
 #include "huayan/runtime/messaging/IRuntimeMessagingPort.h"
 
@@ -62,6 +63,74 @@ public:
     void setSourceSink(SourceSink sink) override { sourceSink_ = std::move(sink); }
     void setStateSink(StateSink sink) override { stateSink_ = std::move(sink); }
 
+    // ── control write-back (#1187) ──
+    msg::CommandResult submitAction(const msg::ActionCommand &command,
+                                   msg::CommandMode mode) override
+    {
+        submitted.push_back(command);
+        msg::CommandResult r;
+        if (mode == msg::CommandMode::Mock) {
+            if (!mockSelected) {
+                r.accepted = false;
+                r.detail = "mock not selected";
+                return r;
+            }
+            r.accepted = true;
+            r.detail = "simulated";
+            if (outcomeSink_) {
+                msg::ActionOutcome o;
+                o.actionId = command.actionId;
+                o.success = true;
+                o.message = "Simulated: " + command.actionType;
+                o.generation = generation_;
+                outcomeSink_(o);
+            }
+            return r;
+        }
+        if (!connected_) {
+            r.accepted = false;
+            r.detail = "no active session";
+            return r;
+        }
+        r.accepted = true;
+        r.detail = "submitted";
+        return r;
+    }
+
+    bool isMockSelected() const override { return mockSelected; }
+    std::int64_t sessionGeneration() const override { return generation_; }
+    void setActionOutcomeSink(ActionOutcomeSink sink) override
+    {
+        outcomeSink_ = std::move(sink);
+    }
+
+    /// Deterministic completion for a real-mode submission.
+    void completeReal(const std::string &actionId, bool success,
+                      const std::string &message)
+    {
+        if (!outcomeSink_)
+            return;
+        msg::ActionOutcome o;
+        o.actionId = actionId;
+        o.success = success;
+        o.message = message;
+        o.generation = generation_;
+        outcomeSink_(o);
+    }
+
+    /// Deliver an outcome bound to a *different* (stale) generation.
+    void completeStale(const std::string &actionId)
+    {
+        if (!outcomeSink_)
+            return;
+        msg::ActionOutcome o;
+        o.actionId = actionId;
+        o.success = true;
+        o.message = "stale";
+        o.generation = generation_ - 1;
+        outcomeSink_(o);
+    }
+
     // test drivers — a real adapter only projects while a session is live.
     void pushTag(const std::string &path, double value, int quality)
     {
@@ -77,14 +146,18 @@ public:
 
     std::vector<std::string> connectCalls;
     std::vector<msg::PublishCommand> published;
+    std::vector<msg::ActionCommand> submitted;
     bool acceptConnect{true};
     bool acceptPublish{true};
+    bool mockSelected{false};
+    std::int64_t generation_{7};
 
 private:
     bool connected_{false};
     TagSink tagSink_;
     SourceSink sourceSink_;
     StateSink stateSink_;
+    ActionOutcomeSink outcomeSink_;
 };
 
 }  // namespace
@@ -253,6 +326,107 @@ private slots:
         // silently swallowed into a fake success.
         QVERIFY(spy.count() >= 1);
         QVERIFY(!bridge.isConnected());
+    }
+
+    // ── #1187 frozen requirement 6: negative tests for the command path ──
+
+    void cmd_no_port_is_deterministic_failure()
+    {
+        huayan::control::ActionExecutor ex;
+        QSignalSpy failed(&ex, &huayan::control::ActionExecutor::actionFailed);
+        QSignalSpy completed(&ex,
+                             &huayan::control::ActionExecutor::actionCompleted);
+
+        ex.executeAction(QStringLiteral("setpoint"), QStringLiteral("a"),
+                         QStringLiteral("b"), QStringLiteral("c"), 1.0);
+
+        QCOMPARE(failed.count(), 1);      // explicit failure
+        QCOMPARE(completed.count(), 0);   // NOT a simulated success
+        // no successful history entry may exist
+        const QVariantList hist = ex.actionHistoryAsVariant();
+        for (const QVariant &v : hist)
+            QVERIFY(!v.toMap().value(QStringLiteral("success")).toBool());
+    }
+
+    void cmd_broker_unavailable_is_failure_not_simulation()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->acceptConnect = false;
+        huayan::control::ActionExecutor ex;
+        ex.setMessagingPort(port);
+
+        QSignalSpy failed(&ex, &huayan::control::ActionExecutor::actionFailed);
+        ex.executeAction(QStringLiteral("toggle"), QStringLiteral("a"),
+                         QStringLiteral("b"), QStringLiteral("c"), 1.0);
+
+        // Real mode (mock not selected) + no session => deterministic failure.
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(port->submitted.size(), std::size_t(1));
+    }
+
+    void cmd_stale_session_result_is_ignored()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->connect("tcp://localhost:1883");   // real live session
+        huayan::control::ActionExecutor ex;
+        ex.setMessagingPort(port);
+
+        const QString id = ex.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 1.0);
+        QVERIFY(!id.isEmpty());
+        QVERIFY(ex.isActionPending(id));
+
+        // An outcome from an older generation must not complete it.
+        port->completeStale(id.toStdString());
+        QVERIFY(ex.isActionPending(id));
+    }
+
+    void cmd_explicit_mock_yields_deterministic_success()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->mockSelected = true;          // explicit selection only
+        huayan::control::ActionExecutor ex;
+        ex.setMessagingPort(port);
+
+        QSignalSpy completed(
+            &ex, &huayan::control::ActionExecutor::actionCompleted);
+        ex.executeAction(QStringLiteral("toggle"), QStringLiteral("a"),
+                         QStringLiteral("b"), QStringLiteral("c"), 1.0);
+
+        QCOMPARE(completed.count(), 1);
+        QCOMPARE(port->submitted.size(), std::size_t(1));
+    }
+
+    void cmd_executor_has_no_protocol_or_bridge_dependency()
+    {
+        const QString src = readSource(QStringLiteral(
+            "apps/runtime/src/control/ActionExecutor.cpp"));
+        QVERIFY2(!src.contains(QStringLiteral("MqttDataBridge")),
+                 "executor must not depend on MqttDataBridge");
+        QVERIFY2(!src.contains(QStringLiteral("mqtt/async_client")),
+                 "executor must not include protocol headers");
+        QVERIFY2(!src.contains(QStringLiteral("huayan/v1/action")),
+                 "topic construction belongs to the adapter boundary");
+        // missing transport must not be treated as simulated success
+        QVERIFY2(!src.contains(QStringLiteral("Simulated (no bridge)")),
+                 "a missing transport must fail closed, not simulate");
+    }
+
+    void cmd_real_completion_returns_through_controlled_path()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->connect("tcp://localhost:1883");   // real live session
+        huayan::control::ActionExecutor ex;
+        ex.setMessagingPort(port);
+
+        const QString id = ex.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 2.0);
+        QVERIFY(ex.isActionPending(id));
+
+        port->completeReal(id.toStdString(), true, "confirmed");
+        QVERIFY(!ex.isActionPending(id));
     }
 
 private:

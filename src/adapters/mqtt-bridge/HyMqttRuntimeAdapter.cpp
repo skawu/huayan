@@ -64,8 +64,12 @@ struct HyMqttRuntimeAdapter::Impl {
     IRuntimeMessagingPort::TagSink tagSink;
     IRuntimeMessagingPort::SourceSink sourceSink;
     IRuntimeMessagingPort::StateSink stateSink;
+    IRuntimeMessagingPort::ActionOutcomeSink actionOutcomeSink;
     std::atomic<bool> connected{false};
     std::atomic<int> generation{0};
+    /// Explicit dev/test mock selection.  Default false: mock is NEVER inferred
+    /// from a missing transport or an unavailable broker (#1187 req. 3).
+    std::atomic<bool> mockSelected{false};
     std::string brokerUrl;
 
     void emitState(msg::ConnectionState s) const
@@ -273,7 +277,109 @@ void HyMqttRuntimeAdapter::setStateSink(StateSink sink)
     impl_->stateSink = std::move(sink);
 }
 
-int HyMqttRuntimeAdapter::sessionGeneration() const
+void HyMqttRuntimeAdapter::setActionOutcomeSink(ActionOutcomeSink sink)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    impl_->actionOutcomeSink = std::move(sink);
+}
+
+// ── control write-back (#1187) ──────────────────────────────────────────────
+//
+// The adapter is the transport authority: it builds the action topic, encodes
+// the payload and owns acknowledgement.  The Runtime supplies only controlled
+// fields.
+runtime::messaging::CommandResult HyMqttRuntimeAdapter::submitAction(
+    const runtime::messaging::ActionCommand &command,
+    runtime::messaging::CommandMode mode)
+{
+    msg::CommandResult result;
+
+    if (mode == msg::CommandMode::Mock) {
+        // Simulated success is legal ONLY here — an explicit mock selection.
+        if (!impl_->mockSelected.load()) {
+            result.accepted = false;
+            result.detail = "mock requested but mock adapter is not selected";
+            return result;
+        }
+        result.accepted = true;
+        result.detail = "simulated by explicit mock adapter";
+        // Deterministic completion, tagged with the current generation so it
+        // passes the same staleness filter as a real result.
+        msg::ActionOutcome outcome;
+        outcome.actionId = command.actionId;
+        outcome.success = true;
+        outcome.message = "Simulated: " + command.actionType;
+        outcome.generation = impl_->generation.load();
+        deliverActionOutcome(outcome);
+        return result;
+    }
+
+    // Real mode: fail closed when no live session exists.  Never fabricate.
+    if (!impl_->connected.load() || impl_->client == nullptr) {
+        result.accepted = false;
+        result.detail = "no active broker session; action refused";
+        return result;
+    }
+
+    // Topic construction + payload encoding belong to the adapter boundary.
+    const std::string topic = "huayan/v1/action/" + command.area + "/"
+        + command.device + "/" + command.tag;
+    const std::string &payload = command.payloadJson;
+
+    MQTTAsync_message message = MQTTAsync_message_initializer;
+    message.payload = const_cast<char *>(payload.c_str());
+    message.payloadlen = static_cast<int>(payload.size());
+    message.qos = kQos;
+    message.retained = 0;
+
+    const int rc = MQTTAsync_sendMessage(impl_->client, topic.c_str(), &message,
+                                         nullptr);
+    if (rc != MQTTASYNC_SUCCESS) {
+        result.accepted = false;
+        result.detail = std::string("publish failed: ")
+            + MQTTAsync_strerror(rc);
+        return result;
+    }
+
+    result.accepted = true;
+    result.detail = "submitted to broker";
+    return result;
+}
+
+bool HyMqttRuntimeAdapter::isMockSelected() const
+{
+    return impl_ && impl_->mockSelected.load();
+}
+
+void HyMqttRuntimeAdapter::setMockSelected(bool mock)
+{
+    if (impl_)
+        impl_->mockSelected.store(mock);
+}
+
+std::int64_t HyMqttRuntimeAdapter::sessionGeneration() const
+{
+    return impl_ ? static_cast<std::int64_t>(impl_->generation.load()) : 0;
+}
+
+void HyMqttRuntimeAdapter::deliverActionOutcome(
+    const runtime::messaging::ActionOutcome &outcome)
+{
+    ActionOutcomeSink sink;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        sink = impl_->actionOutcomeSink;
+    }
+    // Stale/old-session results are ignored, so an external or outdated message
+    // cannot complete a pending command (#1187 frozen requirement 5).
+    if (outcome.generation != sessionGeneration()) {
+        return;
+    }
+    if (sink)
+        sink(outcome);
+}
+
+int HyMqttRuntimeAdapter::sessionGenerationCount() const
 {
     return impl_ ? impl_->generation.load() : 0;
 }

@@ -2,13 +2,11 @@
 /// Huayan V0.5.2.0 — Action Executor for Device Control.
 ///
 /// QObject that dispatches device control actions (toggle, ramp, pulse, setpoint)
-/// via MQTT write-back to the protocol gateway:
-///   huayan/v1/action/{area}/{device}/{tag}
-///
-/// Action confirmation is received via MQTT subscription to:
-///   huayan/v1/action/result/{area}/{device}/{tag}
-///
-/// Integrates with MqttDataBridge for MQTT publish access.
+/// through the protocol-neutral runtime command port.  It owns no MQTT topic,
+/// payload or session: the MQTT Adapter boundary is the transport authority and
+/// returns the controlled completion outcome (#1187).
+
+#include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
 #include <QObject>
 #include <QString>
@@ -20,6 +18,7 @@
 #include <QMutex>
 #include <QVector>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string_view>
 
@@ -79,10 +78,9 @@ struct ActionResult {
 } // namespace control
 } // namespace huayan
 
-/// Forward declaration
-namespace huayan {
-namespace dashboard { class MqttDataBridge; }
-} // namespace huayan
+/// #1187: the executor talks to the protocol-neutral runtime command port, not
+/// to a protocol/transport object.  The MQTT Adapter implements this port.
+namespace huayan::runtime::messaging { class IRuntimeMessagingPort; }
 
 namespace huayan {
 namespace control {
@@ -99,8 +97,10 @@ public:
     ActionExecutor(const ActionExecutor&) = delete;
     ActionExecutor& operator=(const ActionExecutor&) = delete;
 
-    /// Set the MQTT bridge for publishing actions
-    void setMqttBridge(huayan::dashboard::MqttDataBridge *bridge);
+    /// #1187: inject the protocol-neutral command port.  No protocol/transport
+    /// type is referenced here; the adapter boundary owns the session.
+    void setMessagingPort(
+        std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port);
 
     /// ── QML-accessible methods ──────────────────────────────────
 
@@ -176,6 +176,11 @@ private:
         QString source;
         qint64 submittedAt = 0;
         int retryCount = 0;
+        /// Session generation that submitted this action (#1187 req. 5): an
+        /// outcome from another generation is stale and must not complete it.
+        qint64 generation = 0;
+        /// True when this action was submitted through the explicit mock path.
+        bool mock = false;
     };
 
     struct HistoryEntry {
@@ -194,17 +199,27 @@ private:
     void addHistory(const QString &actionId, ActionType type, const QString &tagPath,
                     double value, bool success, const QString &message);
 
+    /// Complete a pending action (removes from pending, emits signals, records
+    /// history) — shared by failure and confirmed paths.
+    void completeAction(const QString &actionId, ActionType type,
+                        const QString &tagPath, double value, bool success,
+                        const QString &message);
+
+    /// Controlled completion from the adapter boundary: only a result bound to
+    /// the session that submitted the action may complete it (#1187 req. 5).
+    void onActionOutcome(const huayan::runtime::messaging::ActionOutcome &outcome);
+
     // ── State ───────────────────────────────────────────────────
-    huayan::dashboard::MqttDataBridge *mqttBridge_ = nullptr;
+    std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port_;
 
     mutable QMutex mutex_;
     QVector<PendingAction> pendingActions_;
     QVector<HistoryEntry> actionHistory_;
     int historyMax_ = 100;
 
-    // Default MQTT topic prefix for actions
-    QString actionTopicPrefix_ = "huayan/v1/action";
-    QString actionResultPrefix_ = "huayan/v1/action/result";
+    // NOTE (#1187): MQTT action/result topic construction is transport
+    // authority and now lives in the adapter boundary — no topic prefix is
+    // kept here.
 };
 
 } // namespace control
