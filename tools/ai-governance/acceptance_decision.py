@@ -24,7 +24,34 @@ ACCEPTANCE_PAYLOAD_KEY = "huayan_acceptance_v2"
 VERDICTS = ("PASS", "FAIL")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
+from agent_governance import markdown as md  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
+
+import native_v2_roles as nvr_roles  # noqa: E402
+
+MANDATORY_EVIDENCE = wc.MANDATORY_EVIDENCE_KEY
+
+
+def required_evidence_verdict(result: dict[str, Any], *, control: Any = None,
+                              authority_facts: Any = None, ownership: Any = None,
+                              issue: int = 0) -> dict[str, Any]:
+    """Re-evaluate a binding Result's required evidence (fail-closed).
+
+    The recorded requirements must equal the canonical task-fact projection
+    (when the canonical control is supplied) and every recorded N/A waiver must
+    resolve to an existing Owner/Acceptance authority fact.
+    """
+    verdict = wc.verify_mandatory_evidence(result.get("evidence"), control)
+    if not verdict["ok"]:
+        raise AcceptanceError(f"{verdict['verdict']}: {verdict['reason']}")
+    if verdict["waived"]:
+        block = (result.get("evidence") or {}).get(MANDATORY_EVIDENCE) or {}
+        ok, why = nvr_roles.verify_na_authority(
+            block.get("requirements") or (), block.get("authorized_na") or {},
+            authority_facts, ownership=ownership, issue=issue)
+        if not ok:
+            raise AcceptanceError(why)
+    return verdict
 
 
 class AcceptanceError(RuntimeError):
@@ -35,7 +62,8 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
                    active_pr: int, head_sha: str, acceptance_role: str,
                    verdict: str, evidence_refs: list[str] | None = None,
                    note: str = "", result: dict[str, Any] | None = None,
-                   ) -> dict[str, Any]:
+                   control: Any = None, authority_facts: Any = None,
+                   ownership: Any = None) -> dict[str, Any]:
     verdict = str(verdict or "").upper()
     if verdict not in VERDICTS:
         raise AcceptanceError("verdict must be PASS|FAIL")
@@ -45,16 +73,14 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
         raise AcceptanceError("acceptance must bind exact head_sha (40-hex)")
     if not str(acceptance_role or "").strip():
         raise AcceptanceError("acceptance_role required")
-    # #2686: Acceptance CONSUMES the same canonical mandatory-evidence evaluator
-    # as Result publication; a failing verdict can never be signed.
+    # #2686: Acceptance CONSUMES the same canonical evaluator as publication;
+    # a failing verdict (or an N/A waiver without canonical Authority) can never
+    # be signed.
     refs = [str(r) for r in (evidence_refs or [])]
     if result is not None:
-        verdict_facts = wc.evaluate_recorded_mandatory_evidence(
-            result.get("evidence"))
-        if not verdict_facts.ok:
-            raise AcceptanceError(
-                f"{verdict_facts.code}: {verdict_facts.reason}")
-        refs.append("mandatory-evidence=" + verdict_facts.code)
+        refs.append("mandatory-evidence=" + required_evidence_verdict(
+            result, control=control, authority_facts=authority_facts,
+            ownership=ownership, issue=issue)["verdict"])
     import datetime as dt
     return {
         "schema_version": 2,
@@ -89,36 +115,14 @@ def validate_decision(decision: dict[str, Any]) -> dict[str, Any]:
 
 def render_decision(decision: dict[str, Any]) -> str:
     validate_decision(decision)
-    payload = {ACCEPTANCE_PAYLOAD_KEY: decision}
-    return (f"{ACCEPTANCE_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return md.render_canonical_record(ACCEPTANCE_MARKER,
+                                      ACCEPTANCE_PAYLOAD_KEY, decision)
 
 
 def parse_decisions(comments: list[dict]) -> tuple[bool, list[dict]]:
-    out: list[dict] = []
-    readable = True
-    for comment in comments or []:
-        body = str((comment or {}).get("body") or "")
-        hits = [m.start() for m in re.finditer(re.escape(ACCEPTANCE_MARKER), body)]
-        if not hits:
-            continue
-        if len(hits) > 1:
-            readable = False
-            continue
-        fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-        if not fence:
-            readable = False
-            continue
-        try:
-            payload = json.loads(fence.group(1))
-            data = payload[ACCEPTANCE_PAYLOAD_KEY]
-            validate_decision(data)
-        except (json.JSONDecodeError, KeyError, AcceptanceError, TypeError):
-            readable = False
-            continue
-        out.append(data)
-    return readable, out
+    return md.read_canonical_records(comments, marker=ACCEPTANCE_MARKER,
+                                     payload_key=ACCEPTANCE_PAYLOAD_KEY,
+                                     validate=validate_decision)
 
 
 def decision_for(result: dict[str, Any],
@@ -144,7 +148,9 @@ def publish_decision(issue: int, decision: dict[str, Any], *, repo: str,
                      configured_acceptance_role: str,
                      current_result: dict[str, Any],
                      gh_json: Callable[[list[str], str], Any],
-                     read_comments: Callable[[int], list[dict]]) -> dict[str, Any]:
+                     read_comments: Callable[[int], list[dict]],
+                     control: Any = None, authority_facts: Any = None,
+                     ownership: Any = None) -> dict[str, Any]:
     """Publish with full Authority + binding + conflict proof.
 
     - only the configured Acceptance Role may author;
@@ -163,12 +169,12 @@ def publish_decision(issue: int, decision: dict[str, Any], *, repo: str,
             or str(decision.get("head_sha")) != str(current_result.get("head_sha") or "").lower():
         raise AcceptanceError(
             "acceptance decision does not bind the exact current Result")
-    # #2686: the binding Result's mandatory evidence is re-evaluated with the
-    # ONE canonical evaluator BEFORE signing (fail-closed on tamper/omission).
-    verdict_facts = wc.evaluate_recorded_mandatory_evidence(
-        current_result.get("evidence"))
-    if not verdict_facts.ok:
-        raise AcceptanceError(f"{verdict_facts.code}: {verdict_facts.reason}")
+    # #2686: the binding Result's required evidence is re-evaluated BEFORE
+    # signing (fail-closed on tamper/omission, requirement drift, or an N/A
+    # waiver without a canonical Authority fact).
+    required_evidence_verdict(current_result, control=control,
+                              authority_facts=authority_facts,
+                              ownership=ownership, issue=issue)
     readable, existing = parse_decisions(read_comments(issue))
     if not readable:
         raise AcceptanceError("existing acceptance facts unreadable")

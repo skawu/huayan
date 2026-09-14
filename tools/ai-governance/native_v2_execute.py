@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import native_v2_result as nvr  # noqa: E402
+import native_v2_roles as nvr_roles  # noqa: E402
 import native_v2_workspace  # noqa: E402
 import temp_workspace_guard  # noqa: E402
 import validation_runner  # noqa: E402
@@ -46,6 +47,8 @@ def run_execution_closure(*, control: wc.WorkControlV2, agent_id: str,
                           result_publisher: Callable[[int, dict], dict],
                           validation_runner_fn: Callable[
                               [dict, str], dict] | None = None,
+                          authority_facts: dict[str, dict] | None = None,
+                          ownership: dict[str, Any] | None = None,
                           base_branch: str = "main") -> dict[str, Any]:
     """Drive one implementation attempt to its canonical terminal Result."""
     ws = str(workspace)
@@ -54,7 +57,7 @@ def run_execution_closure(*, control: wc.WorkControlV2, agent_id: str,
 
     def publish(status: str, code: str, reason: str,
                 *, active_pr: int | None = None, head_sha: str | None = None,
-                mandatory_evidence: Any = None,
+                required_evidence: Any = None, authorized_na: Any = None,
                 extra: dict[str, Any] | None = None,
                 **evidence: Any) -> dict[str, Any]:
         payload = {"stage": code, "reason": reason}
@@ -65,7 +68,7 @@ def run_execution_closure(*, control: wc.WorkControlV2, agent_id: str,
             package_id=control.package_id, dispatch_id=control.dispatch_id,
             status=status, round=control.round, agent_id=agent_id,
             evidence=payload, active_pr=active_pr, head_sha=head_sha,
-            mandatory_evidence=mandatory_evidence,
+            required_evidence=required_evidence, authorized_na=authorized_na,
             question_or_action=reason,
             recommended_next_action=("review" if status == nvr.STATUS_WAITING_REVIEW
                                      else "owner action per routing"))
@@ -129,23 +132,45 @@ def run_execution_closure(*, control: wc.WorkControlV2, agent_id: str,
         report["blocked"] = True
         return report
 
-    # 5. canonical waiting-review Result bound to exact PR/head
-    # #2686: the mandatory focused-validation evidence is the EXECUTED plan
-    # outcome (machine proof: command + assertion + exit_code), never prose.
-    assertion = str(plan.get("assertion_id") or "focused-validation")
-    focused_proof = wc.runtime_proof(
-        assertion,
-        command="; ".join(f"{c.get('id')} rc={c.get('rc')}"
-                          for c in validation.get("checks", [])) or "focused-plan",
-        exit_code=0 if validation.get("ok") else 1)
+    # 5. canonical waiting-review Result bound to exact PR/head.
+    # #2686 / #2674 R1-R3: the requirement manifest is a CANONICAL TASK FACT
+    # (Work Control contract, Owner/authority side) — never a caller/plan
+    # parameter — and each required id is evidenced by the ACTUALLY EXECUTED
+    # validation check (real argv + check identity + exit code).  A publication
+    # can neither define/widen/downgrade a requirement nor reconstruct
+    # provenance; unsatisfied requirements reject waiting-review.
+    requirements = wc.required_evidence_projection(control)
+    authorized_na = nvr_roles.resolve_na_authority(
+        requirements, authority_facts, ownership=ownership, issue=issue)
+    executed = {str(c.get("id")): c for c in validation.get("checks", ())}
+    executed_evidence: dict[str, Any] = {}
+    for req in requirements:
+        check = executed.get(str(req.get("assertion_id") or "")) \
+            or executed.get(str(req.get("evidence_id")))
+        if check is not None:
+            executed_evidence[req["evidence_id"]] = {
+                "kind": wc.RUNTIME_PROOF, "evidence_id": req["evidence_id"],
+                "assertion": str(check.get("id") or ""),
+                "command": " ".join(str(a) for a in (check.get("command") or ())),
+                "exit_code": int(check.get("rc") or 0)}
+    verdict = wc.evaluate_required_evidence(requirements, executed_evidence,
+                                            authorized_na=authorized_na)
+    if not verdict["ok"]:
+        report = publish(
+            nvr.STATUS_BLOCKED, "B-MANDATORY-EVIDENCE-INCOMPLETE",
+            f"{verdict['verdict']}: {verdict['reason']}",
+            validation=validation.get("summary"), head=head, pr=pr_number,
+            required_evidence=verdict, extra=executed_evidence)
+        report["blocked"] = True
+        report.update({"pr": pr_number, "head": head})
+        return report
     report = publish(
         nvr.STATUS_WAITING_REVIEW, "WAITING-REVIEW-PUBLISHED",
         "implementation delivered; waiting for configured review/acceptance",
         active_pr=pr_number, head_sha=head,
         validation=validation.get("summary"), pr=pr_number,
-        mandatory_evidence=[wc.EvidenceRequirement("focused-validation",
-                                                   assertion_id=assertion)],
-        extra={"focused-validation": focused_proof})
+        required_evidence=requirements, authorized_na=authorized_na,
+        extra=executed_evidence)
     report.update({"pr": pr_number, "head": head})
     return report
 

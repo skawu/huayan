@@ -151,18 +151,44 @@ class SingleDefinitionTest(unittest.TestCase):
         self.assertNotIn('not in ("not-required", "approved")', source)
         self.assertIn("if owner_gate not in EXECUTABLE_GATES:", source)
 
-    def test_11_mandatory_evidence_evaluator_defined_once_and_shared(self):
-        self.assertEqual(_definition_count("evaluate_mandatory_evidence"), 1)
-        self.assertEqual(_definition_count("evaluate_recorded_mandatory_evidence"), 1)
-        definers = _definers("def evaluate_mandatory_evidence(")
-        self.assertEqual(definers, ["agent_governance/work_control_v2.py"])
-        # both sides consume it
-        self.assertIn("evaluate_mandatory_evidence",
+    def test_11_required_evidence_evaluator_defined_once_and_shared(self):
+        """#2686 R1c: ONE evaluator, consumed by publication AND acceptance."""
+        self.assertEqual(_definition_count("evaluate_required_evidence"), 1)
+        self.assertEqual(_definition_count("verify_mandatory_evidence"), 1)
+        self.assertEqual(_definers("def evaluate_required_evidence("),
+                         ["agent_governance/work_control_v2.py"])
+        self.assertIn("evaluate_required_evidence",
                       SOURCES["native_v2_result.py"])
-        self.assertIn("evaluate_recorded_mandatory_evidence",
-                      SOURCES["acceptance_decision.py"])
-        self.assertIn("evaluate_recorded_mandatory_evidence",
-                      SOURCES["native_v2_result.py"])
+        for consumer in ("acceptance_decision.py", "native_v2_result.py"):
+            self.assertIn("verify_mandatory_evidence", SOURCES[consumer])
+
+    def test_12_requirements_are_canonical_task_facts_not_caller_input(self):
+        """The manifest is a Work Control fact; the Developer only submits
+        evidence for it (R1c blocker 1)."""
+        canonical = SOURCES["agent_governance/work_control_v2.py"]
+        self.assertIn("required_evidence: tuple = ()", canonical)
+        self.assertIn("def required_evidence_projection(", canonical)
+        self.assertIn("required_evidence_projection", SOURCES["native_v2_execute.py"])
+
+    def test_13_no_project_role_allow_list_in_the_domain(self):
+        """R1c blocker 2: Authority resolution lives in the authority layer."""
+        canonical = SOURCES["agent_governance/work_control_v2.py"]
+        self.assertNotIn("HR-", canonical)
+        self.assertNotIn("owner_role", canonical)
+        for stale in ("EvidenceRequirement", "MANDATORY_EVIDENCE_OWNER_ROLES",
+                      "evaluate_mandatory_evidence",
+                      "evaluate_recorded_mandatory_evidence", "runtime_proof("):
+            for name, source in SOURCES.items():
+                self.assertNotIn(stale, source, f"{stale} still in {name}")
+        self.assertIn("def resolve_na_authority(", SOURCES["native_v2_roles.py"])
+
+    def test_14_runtime_proof_provenance_is_actually_executed(self):
+        """R1c blocker 3: evidence carries the executed argv, never a rebuild."""
+        self.assertIn('"command": argv,',
+                      SOURCES["validation_runner.py"])
+        self.assertIn('check.get("command")',
+                      SOURCES["native_v2_execute.py"])
+        self.assertNotIn('command="; ".join(', SOURCES["native_v2_execute.py"])
 
 
 class ResultProjectionEquivalenceTest(unittest.TestCase):
@@ -228,7 +254,7 @@ class MandatoryEvidenceFailClosedTest(unittest.TestCase):
                   round=1, agent_id="agent-x", evidence={"machine_code": "B-TEST"})
         kw.update(over)
         if kw.get("status") == result_v2.STATUS_WAITING_REVIEW:
-            kw.setdefault("mandatory_evidence", ())
+            kw.setdefault("required_evidence", ())
         return result_v2.build_result(**kw)
 
     def test_01_evidence_missing_fails_closed(self):

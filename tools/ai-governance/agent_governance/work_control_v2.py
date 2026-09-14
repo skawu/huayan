@@ -80,6 +80,9 @@ class WorkControlV2:
     owner_gate: str           # not-required | approved | ...
     planned_exit: str         # waiting-review | completed | ...
     correction: dict | None = None  # {pr, reviewed_head, instruction_ref}
+    #: #2686 canonical REQUIRED-EVIDENCE manifest: a task fact authored by the
+    #: Owner/authority side, consumed read-only by Result publication.
+    required_evidence: tuple = ()  # ((evidence_id, kind, assertion_id, waiver), ...)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -161,6 +164,17 @@ def _validate(control: WorkControlV2) -> str | None:
             return "bad:correction-not-correction-mode"
     if control.mode == MODE_CORRECTION and control.correction is None:
         return "bad:correction-mode-without-binding"
+    # #2686: the canonical required-evidence manifest is part of the task
+    # contract, so it is schema-validated exactly like every other field.
+    for entry in (control.required_evidence or ()):
+        if not isinstance(entry, dict) \
+                or not str(entry.get("evidence_id") or "").strip():
+            return "bad:required_evidence"
+        if str(entry.get("kind") or RUNTIME_PROOF) not in REQUIRED_EVIDENCE_KINDS:
+            return "bad:required_evidence.kind"
+        if entry.get("waiver") is not None \
+                and not isinstance(entry.get("waiver"), dict):
+            return "bad:required_evidence.waiver"
     return None
 
 
@@ -192,8 +206,14 @@ def parse_work_control(body: str) -> tuple[WorkControlV2 | None, str, str]:
     if unknown:
         return None, WC2_MALFORMED, f"unknown WC fields {sorted(unknown)}"
     missing = known - set(data)
-    if missing - {"correction"}:
+    if missing - {"correction", REQUIRED_EVIDENCE_KEY}:
         return None, WC2_MALFORMED, f"missing WC fields {sorted(missing)}"
+    data = dict(data)
+    # A body without the manifest is the explicit compatibility shape
+    # (#2674 fixture 10): absent means "no required evidence declared".
+    data[REQUIRED_EVIDENCE_KEY] = tuple(
+        dict(entry) if isinstance(entry, dict) else entry
+        for entry in (data.get(REQUIRED_EVIDENCE_KEY) or ()))
     try:
         control = WorkControlV2(**data)
     except TypeError as exc:
@@ -594,20 +614,21 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
 
 
 # --------------------------------------------------------------------------- #
-# Mandatory evidence contract (#2686 Required end-state #3): ONE evaluator,
-# consumed by Result publication (native_v2_result) and Acceptance
-# (acceptance_decision).  Frozen incident semantics only:
-#   #2661 required focused assertion must be present and exact;
-#   #2663 an easier/other fixture may never substitute the required evidence id;
-#   #2665 a required machine runtime proof may never be replaced by prose;
-#   Owner-authorized N/A must be traceable (owner role + authority ref).
-# The verdict is recorded inside the existing Result ``evidence`` object, so no
-# new record family / lifecycle state / policy framework is introduced.
+# Required evidence — #2686 Required end-state #3 / #2674 R1-R5.
+#
+# The manifest is a CANONICAL TASK FACT (Work Control ``required_evidence``,
+# Owner side); publication and acceptance only CONSUME its projection, so a
+# Developer reports PASS/BLOCKED evidence but can never define, widen or
+# downgrade a requirement.  An N/A waiver must resolve to an EXISTING
+# Owner/Acceptance authority fact via the authority layer (``native_v2_roles``)
+# — no role allow-list and no project role ID exists here (#2661 assertion
+# swapped -> ASSERTION-MISMATCH, #2663 other evidence id -> SUBSTITUTED,
+# #2665 prose/non-executed proof -> NOT-RUNTIME-PROOF).
 # --------------------------------------------------------------------------- #
-EVIDENCE_RUNTIME_PROOF = "runtime-proof"
-EVIDENCE_NA = "owner-authorized-na"
+RUNTIME_PROOF = "runtime-proof"
+REQUIRED_EVIDENCE_KINDS = (RUNTIME_PROOF, "test", "readback", "diff")
+REQUIRED_EVIDENCE_KEY = "required_evidence"
 MANDATORY_EVIDENCE_KEY = "mandatory-evidence"
-MANDATORY_EVIDENCE_OWNER_ROLES = ("HR-03", "HR-04", "HR-05")
 
 EVIDENCE_OK = "EVIDENCE-OK"
 EVIDENCE_NO_REQUIREMENTS = "EVIDENCE-NO-REQUIREMENTS"
@@ -616,153 +637,96 @@ EVIDENCE_SUBSTITUTED = "EVIDENCE-SUBSTITUTED"
 EVIDENCE_NOT_RUNTIME_PROOF = "EVIDENCE-NOT-RUNTIME-PROOF"
 EVIDENCE_ASSERTION_MISMATCH = "EVIDENCE-ASSERTION-MISMATCH"
 EVIDENCE_NA_UNAUTHORIZED = "EVIDENCE-NA-UNAUTHORIZED"
-EVIDENCE_DECLARATION_INVALID = "EVIDENCE-DECLARATION-INVALID"
-EVIDENCE_RECORD_MISMATCH = "EVIDENCE-RECORD-MISMATCH"
+EVIDENCE_SOURCE_MISMATCH = "EVIDENCE-SOURCE-MISMATCH"
 
 
-@dataclass(frozen=True)
-class EvidenceRequirement:
-    """ONE required evidence slot of a bounded task contract."""
-
-    evidence_id: str
-    proof: str = EVIDENCE_RUNTIME_PROOF
-    assertion_id: str = ""
-    forbidden_substitutes: tuple = ()
-
-    def as_dict(self) -> dict:
-        return {"evidence_id": self.evidence_id, "proof": self.proof,
-                "assertion_id": self.assertion_id,
-                "forbidden_substitutes": list(self.forbidden_substitutes)}
+def required_evidence_projection(control) -> tuple[dict[str, Any], ...]:
+    """The ONE projection of the canonical manifest (never a caller input)."""
+    return tuple({"evidence_id": str(e.get("evidence_id") or ""),
+                  "kind": str(e.get("kind") or RUNTIME_PROOF),
+                  "assertion_id": str(e.get("assertion_id") or ""),
+                  "waiver": dict(e.get("waiver") or {})}
+                 for e in (getattr(control, REQUIRED_EVIDENCE_KEY, ()) or ())
+                 if isinstance(e, dict))
 
 
-@dataclass(frozen=True)
-class MandatoryEvidenceVerdict:
-    ok: bool
-    code: str
-    reason: str
-    satisfied: tuple = ()
-    waived: tuple = ()
+def evaluate_required_evidence(requirements, evidence, *,
+                               authorized_na=None) -> dict[str, Any]:
+    """The ONE pure evaluator; the returned record IS the append-only verdict."""
+    reqs = [dict(r) for r in (requirements or ()) if isinstance(r, dict)]
+    facts = {k: dict(v) for k, v in (authorized_na or {}).items()}
 
+    def record(ok, code, reason, satisfied=(), waived=()) -> dict[str, Any]:
+        return {"ok": ok, "verdict": code, "reason": reason,
+                "requirements": reqs, "satisfied": list(satisfied),
+                "waived": list(waived), "authorized_na": facts}
 
-def runtime_proof(assertion_id: str, *, command: str, exit_code: int = 0,
-                  fixture: str = "", evidence_id: str = "") -> dict:
-    """Build the ONE machine runtime-proof evidence shape (never prose)."""
-    return {"kind": EVIDENCE_RUNTIME_PROOF,
-            "evidence_id": evidence_id or assertion_id,
-            "assertion": assertion_id, "command": command,
-            "exit_code": int(exit_code), "fixture": fixture}
-
-
-def evaluate_mandatory_evidence(requirements, evidence, *,
-                                owner_authorized_na=None,
-                                ) -> MandatoryEvidenceVerdict:
-    """The ONE mandatory-evidence evaluator (pure, fail-closed, no I/O)."""
-    def blocked(code: str, reason: str) -> MandatoryEvidenceVerdict:
-        return MandatoryEvidenceVerdict(False, code, reason)
-
-    try:
-        reqs = tuple(r if isinstance(r, EvidenceRequirement)
-                     else EvidenceRequirement(
-                         evidence_id=str((r or {}).get("evidence_id") or ""),
-                         proof=str((r or {}).get("proof") or EVIDENCE_RUNTIME_PROOF),
-                         assertion_id=str((r or {}).get("assertion_id") or ""),
-                         forbidden_substitutes=tuple(
-                             (r or {}).get("forbidden_substitutes") or ()))
-                     for r in (requirements or ()))
-    except AttributeError as exc:
-        return blocked(EVIDENCE_DECLARATION_INVALID,
-                       f"evidence requirement unreadable: {exc}")
-    if any(not r.evidence_id.strip() for r in reqs):
-        return blocked(EVIDENCE_DECLARATION_INVALID,
-                       "requirement evidence_id required")
     if not reqs:
-        return MandatoryEvidenceVerdict(True, EVIDENCE_NO_REQUIREMENTS,
-                                        "no mandatory evidence declared")
-
-    ev = dict(evidence or {})
-    na = dict(owner_authorized_na or {})
+        return record(True, EVIDENCE_NO_REQUIREMENTS,
+                      "no required evidence declared")
     satisfied: list = []
     waived: list = []
     for req in reqs:
-        waiver = na.get(req.evidence_id)
-        if waiver is not None:
-            if str((waiver or {}).get("owner_role") or "") \
-                    not in MANDATORY_EVIDENCE_OWNER_ROLES \
-                    or not str((waiver or {}).get("authority_ref") or "").strip():
-                return blocked(
-                    EVIDENCE_NA_UNAUTHORIZED,
-                    f"{req.evidence_id!r} N/A needs a traceable owner "
-                    "authorization (owner_role + authority_ref)")
-            waived.append(req.evidence_id)
+        eid = str(req.get("evidence_id") or "")
+        if not eid:
+            return record(False, EVIDENCE_SOURCE_MISMATCH,
+                          "canonical requirement lacks evidence_id")
+        if req.get("waiver"):
+            # NOT_APPLICABLE only with an EXISTING Owner/Acceptance authority
+            # fact resolved by the authority layer (native_v2_roles).
+            if not str((facts.get(eid) or {}).get("authority_id") or ""):
+                return record(False, EVIDENCE_NA_UNAUTHORIZED,
+                              f"{eid!r} N/A needs an existing Owner/Acceptance "
+                              "authority fact", satisfied, waived)
+            waived.append(eid)
             continue
-        entry = ev.get(req.evidence_id)
+        entry = (evidence or {}).get(eid)
         if entry is None:
-            return blocked(EVIDENCE_MISSING,
-                           f"required evidence {req.evidence_id!r} absent")
+            return record(False, EVIDENCE_MISSING,
+                          f"required evidence {eid!r} absent", satisfied, waived)
         if not isinstance(entry, dict):
-            return blocked(EVIDENCE_NOT_RUNTIME_PROOF,
-                           f"{req.evidence_id!r} is prose, not machine proof")
-        if req.proof == EVIDENCE_RUNTIME_PROOF and (
-                str(entry.get("kind") or "") != EVIDENCE_RUNTIME_PROOF
-                or not str(entry.get("command") or "").strip()
-                or not str(entry.get("assertion") or "").strip()
-                or entry.get("exit_code") != 0):
-            return blocked(EVIDENCE_NOT_RUNTIME_PROOF,
-                           f"{req.evidence_id!r} must be an executed, passing "
-                           "runtime proof (kind/command/assertion/exit_code=0)")
-        if str(entry.get("evidence_id") or req.evidence_id) != req.evidence_id:
-            return blocked(
-                EVIDENCE_SUBSTITUTED,
-                f"{req.evidence_id!r} substituted by "
-                f"{entry.get('evidence_id')!r}")
-        fixture = str(entry.get("fixture") or "")
-        if fixture and fixture in tuple(req.forbidden_substitutes or ()):
-            return blocked(EVIDENCE_SUBSTITUTED,
-                           f"{req.evidence_id!r} substituted by easier fixture "
-                           f"{fixture!r}")
-        if req.assertion_id and str(entry.get("assertion") or "") \
-                != req.assertion_id:
-            return blocked(
-                EVIDENCE_ASSERTION_MISMATCH,
-                f"required focused assertion {req.assertion_id!r} absent "
-                f"(got {entry.get('assertion')!r})")
-        satisfied.append(req.evidence_id)
-    return MandatoryEvidenceVerdict(True, EVIDENCE_OK,
-                                    "mandatory evidence satisfied",
-                                    tuple(satisfied), tuple(waived))
+            return record(False, EVIDENCE_NOT_RUNTIME_PROOF,
+                          f"{eid!r} is prose, not machine proof",
+                          satisfied, waived)
+        executed = (entry.get("kind") == RUNTIME_PROOF
+                    and str(entry.get("command") or "").strip()
+                    and str(entry.get("assertion") or "").strip()
+                    and entry.get("exit_code") == 0)
+        if str(req.get("kind") or RUNTIME_PROOF) == RUNTIME_PROOF and not executed:
+            return record(False, EVIDENCE_NOT_RUNTIME_PROOF,
+                          f"{eid!r} must be an executed passing runtime proof",
+                          satisfied, waived)
+        if str(entry.get("evidence_id") or eid) != eid:
+            return record(False, EVIDENCE_SUBSTITUTED,
+                          f"{eid!r} substituted by {entry.get('evidence_id')!r}",
+                          satisfied, waived)
+        if str(req.get("assertion_id") or "") \
+                and entry.get("assertion") != req["assertion_id"]:
+            return record(False, EVIDENCE_ASSERTION_MISMATCH,
+                          f"required assertion {req['assertion_id']!r} absent",
+                          satisfied, waived)
+        satisfied.append(eid)
+    return record(True, EVIDENCE_OK, "required evidence satisfied",
+                  satisfied, waived)
 
 
-def mandatory_evidence_block(requirements, evidence, *,
-                             owner_authorized_na=None) -> dict:
-    """The append-only verdict record stored inside Result ``evidence``."""
-    reqs = tuple((r.as_dict() if isinstance(r, EvidenceRequirement) else dict(r))
-                 for r in (requirements or ()))
-    verdict = evaluate_mandatory_evidence(reqs, evidence,
-                                          owner_authorized_na=owner_authorized_na)
-    return {"verdict": verdict.code, "ok": verdict.ok,
-            "satisfied": list(verdict.satisfied),
-            "waived": list(verdict.waived), "requirements": list(reqs),
-            "owner_authorized_na": dict(owner_authorized_na or {})}
+def verify_mandatory_evidence(evidence, control=None) -> dict[str, Any]:
+    """Re-evaluate a recorded verdict with the SAME evaluator (Acceptance side).
 
-
-def evaluate_recorded_mandatory_evidence(evidence) -> MandatoryEvidenceVerdict:
-    """Re-evaluate the recorded block with the SAME evaluator (Acceptance side).
-
-    Historical records carry no block: that is a compatible, explicit
-    ``EVIDENCE-NO-REQUIREMENTS`` — never a silent pass of an unevaluated slot.
+    With canonical facts supplied, the recorded requirements must equal their
+    projection (a publication that redefined them fails closed with
+    ``EVIDENCE-SOURCE-MISMATCH``); a historical record without a block stays an
+    explicit ``EVIDENCE-NO-REQUIREMENTS``.
     """
     block = (evidence or {}).get(MANDATORY_EVIDENCE_KEY)
     if not isinstance(block, dict):
-        return MandatoryEvidenceVerdict(True, EVIDENCE_NO_REQUIREMENTS,
-                                        "no mandatory evidence declared")
-    verdict = evaluate_mandatory_evidence(
-        block.get("requirements") or (), evidence,
-        owner_authorized_na=block.get("owner_authorized_na"))
-    if not verdict.ok:
-        return verdict
-    if str(block.get("verdict") or "") != verdict.code:
-        return MandatoryEvidenceVerdict(
-            False, EVIDENCE_RECORD_MISMATCH,
-            f"recorded verdict {block.get('verdict')!r} != re-evaluated "
-            f"{verdict.code!r}")
-    return verdict
+        return evaluate_required_evidence((), {})
+    recorded = [dict(r) for r in (block.get("requirements") or ())]
+    if control is not None \
+            and recorded != list(required_evidence_projection(control)):
+        return {"ok": False, "verdict": EVIDENCE_SOURCE_MISMATCH,
+                "reason": "recorded requirements differ from canonical facts",
+                "requirements": recorded, "satisfied": [], "waived": [],
+                "authorized_na": dict(block.get("authorized_na") or {})}
+    return evaluate_required_evidence(recorded, evidence,
+                                      authorized_na=block.get("authorized_na"))

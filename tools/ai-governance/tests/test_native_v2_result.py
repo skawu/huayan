@@ -48,20 +48,20 @@ class ResultV2Test(unittest.TestCase):
                              dispatch_id="a" * 32, status="waiting-review",
                              round=1, agent_id="agent-A",
                              evidence={"validation": "ok"},
-                             mandatory_evidence=(),
+                             required_evidence=(),
                              active_pr=9, head_sha="b" * 40)
         self.assertEqual(9, r["active_pr"])
         with self.assertRaises(nvr.ResultV2Error):
             nvr.build_result(issue=1, work_goal_id="W", package_id="P",
                              dispatch_id="a" * 32, status="waiting-review",
                              round=1, agent_id="agent-A", evidence={"v": 1},
-                             mandatory_evidence=(),
+                             required_evidence=(),
                              head_sha="b" * 40)
         with self.assertRaises(nvr.ResultV2Error):
             nvr.build_result(issue=1, work_goal_id="W", package_id="P",
                              dispatch_id="a" * 32, status="waiting-review",
                              round=1, agent_id="agent-A", evidence={"v": 1},
-                             mandatory_evidence=(),
+                             required_evidence=(),
                              active_pr=9, head_sha="short")
 
     def test_pre_pr_terminal_must_not_carry_pr_head(self):

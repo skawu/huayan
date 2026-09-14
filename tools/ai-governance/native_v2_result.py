@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from agent_governance import markdown as md  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 #: Append-only Result v2 wire format (mirrors self_discovery_core extraction).
@@ -59,16 +60,15 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
                  active_pr: int | None = None, head_sha: str | None = None,
                  owner_role: str = "", question_or_action: str = "",
                  recommended_next_action: str = "",
-                 mandatory_evidence: Any = None,
-                 owner_authorized_na: dict | None = None) -> dict[str, Any]:
+                 required_evidence: Any = None,
+                 authorized_na: dict | None = None) -> dict[str, Any]:
     """Assemble a schema-exact Result v2 (routing fields frozen by status).
 
-    #2686 Required end-state #3: publication CONSUMES the ONE canonical
-    mandatory-evidence evaluator (``work_control_v2``).  The bounded task
-    contract declares its required evidence ids; a declaration is evaluated
-    fail-closed and recorded inside ``evidence``, while an undeclared
-    publication stays explicitly ``EVIDENCE-NO-REQUIREMENTS`` (compatible with
-    historical records, never a silent pass of an evaluated slot).
+    #2686 Required end-state #3: publication CONSUMES the canonical
+    required-evidence projection (a Work Control task fact) through the ONE
+    evaluator; the Developer submits PASS/BLOCKED evidence only, and the verdict
+    is recorded inside the existing ``evidence`` object.  A publication without
+    any canonical manifest stays explicitly ``EVIDENCE-NO-REQUIREMENTS``.
     """
     if status not in RESULT_STATUSES:
         raise ResultV2Error(f"status {status!r} outside frozen surface")
@@ -80,17 +80,12 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
         if value is None:
             raise ResultV2Error(f"evidence {key!r} must not be null")
     evidence = dict(evidence)
-    if mandatory_evidence is not None and not isinstance(
-            mandatory_evidence, (list, tuple, set)):
-        mandatory_evidence = (mandatory_evidence,)
-    verdict = wc.evaluate_mandatory_evidence(
-        mandatory_evidence or (), evidence,
-        owner_authorized_na=owner_authorized_na)
-    if not verdict.ok:
-        raise ResultV2Error(f"{verdict.code}: {verdict.reason}")
-    if mandatory_evidence is not None:
-        evidence[wc.MANDATORY_EVIDENCE_KEY] = wc.mandatory_evidence_block(
-            mandatory_evidence, evidence, owner_authorized_na=owner_authorized_na)
+    verdict = wc.evaluate_required_evidence(required_evidence or (), evidence,
+                                            authorized_na=authorized_na)
+    if required_evidence is not None:
+        evidence[wc.MANDATORY_EVIDENCE_KEY] = verdict
+    if status == STATUS_WAITING_REVIEW and not verdict["ok"]:
+        raise ResultV2Error(f"{verdict['verdict']}: {verdict['reason']}")
     if status == STATUS_WAITING_REVIEW:
         if not isinstance(active_pr, int) or active_pr <= 0:
             raise ResultV2Error("waiting-review requires exact active_pr")
@@ -144,50 +139,28 @@ def validate_result(result: dict[str, Any]) -> dict[str, Any]:
         raise ResultV2Error("issue must be positive")
     if not isinstance(rebuilt.get("round"), int) or rebuilt["round"] <= 0:
         raise ResultV2Error("round must be positive")
-    # #2686: when the record carries a mandatory-evidence block it must
-    # re-evaluate with the SAME canonical evaluator (tamper detection).
-    # Historical records without the block stay compatible.
+    # #2686: a recorded required-evidence block re-evaluates with the SAME
+    # canonical evaluator (tamper/omission detection); historical records
+    # without a block stay compatible.
     evidence = rebuilt.get("evidence")
     if isinstance(evidence, dict) and wc.MANDATORY_EVIDENCE_KEY in evidence:
-        verdict = wc.evaluate_recorded_mandatory_evidence(evidence)
-        if not verdict.ok:
-            raise ResultV2Error(f"{verdict.code}: {verdict.reason}")
+        verdict = wc.verify_mandatory_evidence(evidence)
+        if not verdict["ok"]:
+            raise ResultV2Error(f"{verdict['verdict']}: {verdict['reason']}")
     return rebuilt
 
 
 def render_result(result: dict[str, Any]) -> str:
     validate_result(result)
-    payload = {RESULT_V2_PAYLOAD_KEY: result}
-    return (f"{RESULT_V2_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return md.render_canonical_record(RESULT_V2_MARKER, RESULT_V2_PAYLOAD_KEY,
+                                      result)
 
 
 def parse_results(comments: list[dict]) -> tuple[bool, list[dict]]:
     """(readable, results) — present-but-broken records fail closed."""
-    results: list[dict] = []
-    readable = True
-    for comment in comments or []:
-        body = str((comment or {}).get("body") or "")
-        hits = [m.start() for m in re.finditer(re.escape(RESULT_V2_MARKER), body)]
-        if not hits:
-            continue
-        if len(hits) > 1:
-            readable = False
-            continue
-        fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-        if not fence:
-            readable = False
-            continue
-        try:
-            payload = json.loads(fence.group(1))
-            data = payload[RESULT_V2_PAYLOAD_KEY]
-            validate_result(data)
-        except (json.JSONDecodeError, KeyError, ResultV2Error, TypeError):
-            readable = False
-            continue
-        results.append(data)
-    return readable, results
+    return md.read_canonical_records(comments, marker=RESULT_V2_MARKER,
+                                     payload_key=RESULT_V2_PAYLOAD_KEY,
+                                     validate=validate_result)
 
 
 def current_dispatch_result(results: list[dict],
