@@ -2068,10 +2068,8 @@ def _gh_json(args):
 # These helpers ONLY read; the production v1 entry is switched by RB-06.
 # --------------------------------------------------------------------------- #
 
-#: #2686: Result v2 has ONE canonical definition (``native_v2_result``); this
-#: module only PROJECTS it.  The historical attribute names stay importable for
-#: existing callers/tests via PEP 562 module ``__getattr__`` below — a projection
-#: is not a second definition and can never drift from the owner.
+#: #2686: Result v2 has ONE owner (``native_v2_result``); the historical names
+#: stay importable as projections via PEP 562 ``__getattr__`` (below).
 _RESULT_V2_ALIASES = ("RESULT_V2_MARKER", "RESULT_V2_PAYLOAD_KEY")
 
 
@@ -2123,12 +2121,9 @@ def extract_claim_v2_facts(comments):
 
 def extract_result_v2_facts(comments):
     """Read-only Result v2 extraction — thin projection onto the ONE canonical
-    parser (``native_v2_result.parse_results``, #2686).
-
-    Same ``(readable, results)`` contract as before; present-but-broken records
-    stay fail-closed.  The previous private re-implementation (marker constants
-    + unvalidated fence extraction) was a second, drifting definition and is
-    deleted, not merely bypassed.
+    parser (``native_v2_result.parse_results``, #2686).  Same
+    ``(readable, results)`` contract; the deleted private re-implementation
+    (marker constants + unvalidated fence extraction) was a second definition.
     """
     import native_v2_result as _result_v2
     return _result_v2.parse_results(list(comments or []))

@@ -31,9 +31,7 @@ ACTION_CORRECTION_DRIFT = (
     "resume same-round (new dispatch) -> ordinary Claim"
 )
 
-#: #2686: these predicates consume the ONE canonical state/gate surface from
-#: ``agent_governance.work_control_v2``; the precheck must never restate the
-#: legal state values (adapters may not redefine state legality).
+#: #2686: consume the ONE canonical state/gate surface (never restate it).
 EXECUTABLE_STATES = frozenset({wc.STATE_READY})
 DECISION_SOURCES = frozenset(wc.DECISION_SOURCES)
 EXECUTABLE_OWNER_GATES = frozenset(wc.EXECUTABLE_GATES)

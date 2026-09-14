@@ -18,8 +18,7 @@ from typing import Any
 
 from agent_governance import work_control_v2 as wc
 
-#: #2686: the Owner-gate surface has ONE definition (``wc.EXECUTABLE_GATES``);
-#: this adapter consumes it instead of restating the legal values.
+#: #2686: consumes the ONE canonical owner-gate surface (never restated).
 _OWNER_GATE_EXECUTABLE = frozenset(wc.EXECUTABLE_GATES)
 
 

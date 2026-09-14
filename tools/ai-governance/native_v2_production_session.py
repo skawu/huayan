@@ -161,11 +161,8 @@ def _recover_written_claim(comments: list, *, agent_id: str,
     best_key = None
     for comment in comments:
         body = str(comment.get("body") or "")
-        # #2686: Claim v2 has ONE canonical definition.  This recovery path used
-        # to hand-split the ```json fence with zero validation — a second,
-        # drifting parser.  It now consumes the canonical parse + normalize
-        # helpers, so a present-but-broken claim record can never be recovered
-        # as evidence.
+        # #2686: consume the ONE canonical Claim v2 parser (this path used to
+        # hand-split the fence with zero validation — a second, drifting parser).
         try:
             data = cca.parse_claim_v2_comment(body)
         except cca.ClaimError:

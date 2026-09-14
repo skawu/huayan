@@ -301,10 +301,8 @@ RESULT_WAITING_PHASE = {RESULT_WAITING_REVIEW: WAIT_REVIEW,
                         RESULT_FAILED_MECHANICAL: WAIT_OWNER_ACTION}
 
 _PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
-#: #2686: canonical owner-gate surface; every consumer imports THIS tuple
-#: instead of restating the values (adapters may not redefine state legality).
+#: #2686: the ONE owner-gate surface; adapters import it, never restate it.
 EXECUTABLE_GATES = ("not-required", "approved")
-#: Backwards-compatible private alias for the same tuple object.
 _EXECUTABLE_GATES = EXECUTABLE_GATES
 
 
