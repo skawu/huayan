@@ -515,6 +515,20 @@ ApplicationWindow {
     function resetProject() { return Logic.resetProject() }
 
 
+    /// @brief #1222 Round-5：纯会话清除（无对话框副作用），供 canonical 应用路径使用。
+    function clearProjectSession() { return Logic.clearProjectSession() }
+
+
+    /// @brief #1222 Round-5：唯一 canonical 会话安装器（ordinary open 与迁移共用）。
+    function installCanonicalProjectSession(filePath, document) { return Logic.installCanonicalProjectSession(filePath, document) }
+
+
+    /// @brief #1222 Round-5：New Project 用户动作处理器（清除 canonical 会话权威）。
+    function applyNewProjectCreatedPublic(name, author, description, version, templateKey) {
+        return Logic.applyNewProjectCreated(designerWindow, name, author, description, version, templateKey)
+    }
+
+
     /// @brief Create a new project from NewProjectDialog data.
     function createNewProject(name, author, description, version, templateKey) { return Logic.createNewProject(name, author, description, version, templateKey) }
 

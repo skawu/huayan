@@ -984,7 +984,14 @@ function selectCanvasItem(item, message) {
         }
 }
 
-function resetProject() {
+// #1222 Round-5 P0-C：**纯**会话状态清除，无任何对话框/创建副作用。
+//
+// 此前 `resetProject()` 被 ordinary canonical open 与迁移成功路径当作「纯重置」
+// 调用，但它结尾会 `newProjectDialog.open()` —— 打开既有/迁移项目时会弹出
+// New Project 对话框，属错误副作用。现拆为：
+//   - clearProjectSession()  纯清除（本函数）
+//   - resetProject()         用户动作 = 纯清除 + 打开 New Project 对话框
+function clearProjectSession() {
     with (_win) {
         while (canvasItemsLayerRef.children.length > 0) {
             canvasItemsLayerRef.children[0].destroy()
@@ -1005,16 +1012,35 @@ function resetProject() {
         selectedProjectTagIndex = -1
         selectedTemplateKey = "overview"
         pages = []
+        // #1222 Round-5 P0-A：canonical 会话权威必须随纯清除一并复位，
+        // 否则 New Project 会继承上一个已打开工程的 id/content/data/monitoring。
+        currentProjectDocument = ({})
+        canonicalContentCache = ({})
+        currentProjectId = ""
         syncPageModel()
         resetCanvasViewport()
         Qt.callLater(fitCanvasToViewport)
-        newProjectDialog.open()
         statusMessage = "Started a new project"
+        }
+}
+
+function resetProject() {
+    with (_win) {
+        clearProjectSession()
+        newProjectDialog.open()
         }
 }
 
 function createNewProject(name, author, description, version, templateKey) {
     with (_win) {
+        // #1222 Round-5 P0-A：显式清除 canonical 会话权威（document / cache /
+        // projectId）。`resetProject()` 是本动作的用户入口且已清除，但
+        // `createNewProject` 亦可能被直接调用（如 NewProjectDialog 处理器），
+        // 因此在此再保证一次：新建工程绝不继承上一个工程的 id/content/
+        // data/monitoring，避免跨工程权威状态污染。
+        currentProjectDocument = ({})
+        canonicalContentCache = ({})
+        currentProjectId = ""
         currentProjectName = name || "Untitled Project"
         currentProjectAuthor = author || ""
         currentProjectDescription = description || ""
@@ -2133,9 +2159,6 @@ function openProjectFromPath(fileUrl) {
             return
         }
 
-        // #1222 Round-3 finding 1：走 canonical gate（见下）——保留原入口名，
-        // 使既有 QML 调用点无需改动即可获得 gate 语义。
-
         // #1222 Round-3 finding 1/2：ordinary open 走 **canonical gate**，
         // 不再直接 loadProject 暴露 legacy 内容。
         //   canonical 输入 -> 直接 canonical 可编辑；
@@ -2175,13 +2198,37 @@ function openProjectFromPath(fileUrl) {
             return
         }
 
+        // #1222 Round-5 P0-B/P0-C：与迁移成功路径共用**同一** canonical 状态安装器。
+        installCanonicalProjectSession(filePath, document)
+        }
+}
+
+// #1222 Round-5 P0-B/P0-C：**唯一** canonical 会话安装器。
+//
+// ordinary canonical open 与迁移成功路径此前各自复制一份装配代码，导致：
+//   - ordinary open 安装 theme，`applyCanonicalDocument()` 不安装 ⇒ 行为分叉；
+//   - 两条路径都未在 `syncProjectDocumentFromPages()` 之前种入
+//     `currentProjectDocument`，而 `projectDocumentModel()` 会从**上一个**
+//     `currentProjectDocument` 继承 dataSources/alarmRules/trendConfigs
+//     ⇒ 首次打开丢失新工程事实、切换工程时复用前一工程事实；
+//   - 两条路径都调用 `resetProject()`（含 `newProjectDialog.open()` 副作用）。
+//
+// 本函数是两者唯一权威：纯清除会话 → 种入本工程投影（含 represented
+// dataSources/alarmRules/trendConfigs、projectId、canonical 缓存、presentation
+// 事实与 theme）→ 再 resync 页面 → 最后刷新 currentProjectDocument。
+function installCanonicalProjectSession(filePath, document) {
+    with (_win) {
+        var projectData = document && document.project ? document.project : document
+
+        // 纯清除（无对话框副作用），确保不残留上一工程的权威状态。
+        clearProjectSession()
+
         // #1222 Round-3 blocker 3：缓存权威 canonical content 与 Project 身份，
         // 使其跨编辑态存活并在保存时回写（防止真实事实与身份丢失）。
         canonicalContentCache = document && document.canonicalContent
             ? document.canonicalContent : ({})
         currentProjectId = projectData.projectId || ""
 
-        resetProject()
         currentProjectFile = filePath
         currentProjectName = projectData.name || "Untitled Project"
         currentProjectAuthor = projectData.author || ""
@@ -2191,6 +2238,7 @@ function openProjectFromPath(fileUrl) {
         currentProjectVersion = projectData.version || "1.0.0"
         setProjectTags(projectData.tags || [])
 
+        // theme 必须在两条路径上一致安装（P0-C：此前迁移路径遗漏 theme）。
         if (projectData.theme && projectData.theme.designerTarget) {
             var idx = targetComboBox.find(projectData.theme.designerTarget)
             if (idx >= 0) {
@@ -2221,6 +2269,21 @@ function openProjectFromPath(fileUrl) {
         }
         currentPageIndex = Math.min(currentPageIndex, pages.length - 1)
         selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
+
+        // P0-B：**先**种入本次打开的工程投影，再 resync 页面。
+        // `projectDocumentModel()` 会从 currentProjectDocument 继承
+        // dataSources/alarmRules/trendConfigs，若不先种入，就会继承上一工程
+        // 或（首次打开时）为空 —— 前者是跨工程污染，后者是工程事实丢失。
+        //
+        // 关键：种入的必须是**本次打开的 canonical 工程事实**（`projectData`
+        // 来自 canonical 文档投影），而不是由页面派生的空投影；否则
+        // dataSources/alarmRules/trendConfigs 会在第一次 resync 时被擦成空。
+        currentProjectDocument = {
+            project: cloneData(projectData),
+            metadata: document && document.metadata
+                ? cloneData(document.metadata) : ({})
+        }
+
         loadComponents(pages[currentPageIndex].items || [])
         fitCanvasToViewport()
         syncProjectDocumentFromPages(pages)
@@ -2270,48 +2333,14 @@ function cancelMigration() {
     }
 }
 
-// 把已验证的 canonical 文档装配到窗口状态（与 ordinary open 同一路径）。
+// 把已验证的 canonical 文档装配到窗口状态。
+// #1222 Round-5 P0-B/P0-C：迁移成功与 ordinary canonical open 现在共用
+// **同一个** `installCanonicalProjectSession()`，因此两条路径的 theme、
+// projectId、canonical 缓存、presentation 事实、data/monitoring 投影与
+// 页面 resync 行为完全一致，且都不会弹出 New Project 对话框。
 function applyCanonicalDocument(filePath, document) {
     with (_win) {
-        var projectData = document && document.project ? document.project : document
-        // #1222 Round-3 blocker 3：缓存权威 canonical content 与身份（同 ordinary open）。
-        canonicalContentCache = document && document.canonicalContent
-            ? document.canonicalContent : ({})
-        currentProjectId = projectData.projectId || ""
-        resetProject()
-        currentProjectFile = filePath
-        currentProjectName = projectData.name || "Untitled Project"
-        currentProjectAuthor = projectData.author || ""
-        currentProjectDescription = projectData.description || ""
-        currentProjectCreated = projectData.createdAt || ""
-        currentProjectModified = projectData.modifiedAt || ""
-        currentProjectVersion = projectData.version || "1.0.0"
-        setProjectTags(projectData.tags || [])
-        pages = projectData.pages && projectData.pages.length > 0 ? projectData.pages : [
-            makeDefaultPage(0, "overview")
-        ]
-        for (var i = 0; i < pages.length; ++i) {
-            if (!pages[i].templateType) {
-                pages[i].templateType = "overview"
-            }
-        }
-        syncPageModel()
-        currentPageIndex = 0
-        if (projectData.entryPageId) {
-            for (var pageIndex = 0; pageIndex < pages.length; ++pageIndex) {
-                if (pages[pageIndex].id === projectData.entryPageId) {
-                    currentPageIndex = pageIndex
-                    break
-                }
-            }
-        }
-        currentPageIndex = Math.min(currentPageIndex, pages.length - 1)
-        selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
-        loadComponents(pages[currentPageIndex].items || [])
-        fitCanvasToViewport()
-        syncProjectDocumentFromPages(pages)
-        projectDirty = false
-        statusMessage = "Opened " + filePath
+        installCanonicalProjectSession(filePath, document)
     }
 }
 
@@ -2419,6 +2448,11 @@ function metadataDisplayLabel(fieldName) {
 // ── T6-1 迁移：原 HyDesignerWindow.qml 内的 NewProjectDialog / Mqtt Connections 处理器 ──
 
 function applyNewProjectCreated(win, name, author, description, version, templateKey) {
+    // #1222 Round-5 P0-A：New Project 用户动作必须清除 canonical 会话权威，
+    // 否则新建工程会继承上一个已打开工程的 id / content / data / monitoring。
+    win.currentProjectDocument = ({})
+    win.canonicalContentCache = ({})
+    win.currentProjectId = ""
     win.currentProjectName = name
     win.currentProjectAuthor = author
     win.currentProjectDescription = description

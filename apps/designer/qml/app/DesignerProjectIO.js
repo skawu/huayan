@@ -77,6 +77,17 @@ function projectDocumentModel(pageList, ctx) {
 
     var prevProject = ctx.currentProjectDocument && ctx.currentProjectDocument.project ? ctx.currentProjectDocument.project : ({})
 
+    // #1222 Round-5 P0-A：`currentProjectDocument` 的 owning-domain 事实
+    // （dataSources/alarmRules/trendConfigs）**只允许**来自当前工程的已安装
+    // 会话。若当前工程尚未安装（如 New Project 之后），权威来源 `projectId`
+    // 为空，此时绝不能从遗留缓存继承上一工程的 facts —— 那正是
+    // 「open A -> New B -> save B」污染 A 事实的路径。
+    // 因此：仅当存在当前权威 projectId 时才透传这些 facts，否则一律为空数组。
+    var hasInstalledIdentity = projectId.length > 0
+    var carriedAlarmRules = hasInstalledIdentity && prevProject.alarmRules ? ctx.cloneData(prevProject.alarmRules) : []
+    var carriedTrendConfigs = hasInstalledIdentity && prevProject.trendConfigs ? ctx.cloneData(prevProject.trendConfigs) : []
+    var carriedDataSources = hasInstalledIdentity && prevProject.dataSources ? ctx.cloneData(prevProject.dataSources) : []
+
     // 只产出 UI 状态投影：不含 documentVersion/documentType/storageFormat/
     // schemaVersion —— 这些 canonical 持久化形状由 C++ ProjectRepository 权威决定。
     return {
@@ -95,9 +106,9 @@ function projectDocumentModel(pageList, ctx) {
             },
             tags: ctx.normalizedProjectTags(ctx.projectTags),
             pages: normalizedPages,
-            alarmRules: prevProject.alarmRules ? ctx.cloneData(prevProject.alarmRules) : [],
-            trendConfigs: prevProject.trendConfigs ? ctx.cloneData(prevProject.trendConfigs) : [],
-            dataSources: prevProject.dataSources ? ctx.cloneData(prevProject.dataSources) : [],
+            alarmRules: carriedAlarmRules,
+            trendConfigs: carriedTrendConfigs,
+            dataSources: carriedDataSources,
             theme: {
                 designerTarget: ctx.targetText,
                 designerThemeIndex: ctx.themeIndex
