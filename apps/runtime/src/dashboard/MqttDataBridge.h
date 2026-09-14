@@ -1,13 +1,16 @@
 #pragma once
-/// Huayan V0.5.1.0 — MQTT Data Bridge for Runtime Dashboard.
+/// Huayan — Runtime dashboard data bridge (protocol-free).
 ///
-/// QObject wrapper around paho-mqtt-cpp async_client.
-/// - Connects to MQTT broker (default: tcp://localhost:1883)
-/// - Subscribes to huayan/v1/tags/# for real-time tag data
-/// - Parses JSON payloads with {value, quality, timestamp} schema
-/// - Exposes tag values + quality to QML via Q_PROPERTY + signals
-/// - Supports mock/real data toggle
-/// - Emits connection status changes for diagnostic panel
+/// #1187: this QML-facing bridge no longer owns an MQTT session.  It consumes
+/// the Qt-free `IRuntimeMessagingPort`, whose concrete implementation lives
+/// behind the approved adapter boundary (`src/adapters/mqtt-bridge`) and uses
+/// the bundled paho.mqtt.**c** API.  The Runtime therefore links no protocol
+/// client and performs no wire-format parsing.
+///
+/// - Projects tag values + quality to QML via Q_PROPERTY + signals
+/// - Exposes connection/source diagnostics
+/// - Mock mode is an explicit, user-visible development aid; a real
+///   connection is never silently replaced by mock data.
 
 #include <QObject>
 #include <QString>
@@ -19,15 +22,11 @@
 #include <QQmlEngine>
 #include <QJSEngine>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 
-// Forward declarations
-namespace mqtt {
-    class async_client;
-    class callback;
-    class connect_options;
-}
+#include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
 namespace huayan {
 namespace dashboard {
@@ -72,6 +71,11 @@ class MqttDataBridge : public QObject {
 
 public:
     explicit MqttDataBridge(QObject *parent = nullptr);
+    /// #1187: injected with the adapter-backed messaging port.  When null, a
+    /// real connection fails closed (no fabricated data).
+    explicit MqttDataBridge(
+        std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port,
+        QObject *parent = nullptr);
     ~MqttDataBridge() override;
 
     MqttDataBridge(const MqttDataBridge&) = delete;
@@ -143,14 +147,11 @@ private slots:
     void onMockTimerTick();
 
 private:
-    friend class MqttCallbackAdapter;
-
-    // ── MQTT internals ──────────────────────────────────────────
-    void setupPahoClient();
-    void onMqttConnected();
-    void onMqttConnectionLost(const std::string &cause);
-    void onMqttMessageArrived(const std::string &topic, const std::string &payload);
-    void parseTagPayload(const std::string &topic, const QJsonObject &json);
+    // ── Port projections (#1187) ────────────────────────────────
+    void wirePortSinks();
+    void onPortTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
+    void onPortSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
+    void onPortStateChange(huayan::runtime::messaging::ConnectionState state);
     void updateSourceDiagnostic(const QString &sourceName, const QString &type,
                                  SourceStatus status);
 
@@ -160,14 +161,11 @@ private:
 
     // ── State ───────────────────────────────────────────────────
     std::string brokerUri_;
-    std::string clientId_;
     bool mockMode_ = true;      // Start in mock mode by default
     bool connected_ = false;
 
-    // paho objects (declared in order that ensures proper destruction)
-    std::shared_ptr<mqtt::callback> callback_;
-    std::unique_ptr<mqtt::async_client> client_;
-    std::unique_ptr<mqtt::connect_options> connectOpts_;
+    /// Adapter-backed messaging port; the Runtime owns no protocol session.
+    std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port_;
 
     // Tag data store: tagPath -> TagDataPoint
     mutable QMutex dataMutex_;

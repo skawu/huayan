@@ -28,6 +28,35 @@ endfunction()
 
 huayan_add_unit_test(test_runtimedatabridge test_runtimedatabridge.cpp)
 huayan_add_unit_test(test_bindingengine test_bindingengine.cpp)
+
+# #1187 — Runtime/Adapter MQTT boundary (unit + contract + integration + boundary).
+add_executable(test_mqtt_boundary
+    test_mqtt_boundary.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
+)
+target_link_libraries(test_mqtt_boundary
+    PRIVATE
+    HuayanShared
+    Qt6::Test
+    Qt6::Quick
+    Qt6::Qml
+    hy_messaging
+)
+target_include_directories(test_mqtt_boundary
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
+    ${CMAKE_SOURCE_DIR}/src/common
+)
+target_compile_definitions(test_mqtt_boundary
+    PRIVATE
+    HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"
+)
+set_target_properties(test_mqtt_boundary PROPERTIES AUTOMOC ON)
+add_test(NAME test_mqtt_boundary COMMAND test_mqtt_boundary)
+set_tests_properties(test_mqtt_boundary PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
 huayan_add_unit_test(test_projectfilereader test_projectfilereader.cpp)
 target_compile_definitions(test_projectfilereader PRIVATE TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test_projectfilereader_data")
 huayan_add_unit_test(test_statictagservice test_statictagservice.cpp)

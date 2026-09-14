@@ -1,10 +1,18 @@
 include_guard(GLOBAL)
 
 # huayan_resolve_paho_mqtt(<out-target>)
-# Returns the name of the built Paho MQTT C target so callers (e.g.
-# apps/runtime) can link it without hard-coding the static/shared variant.
+# Returns the name of the built Paho MQTT C target so callers can link it
+# without hard-coding the static/shared variant.
+#
+# 注意：#1187 起 MQTT 会话边界使用 **Async (MQTTAsync_*)** C API，其符号在
+# `paho-mqtt3a*` 目标中；`paho-mqtt3c*` 只提供同步 API。此处优先返回 async
+# 目标，只有不存在时才回退到同步目标（保持既有调用者行为可预期）。
 function(huayan_resolve_paho_mqtt out_target)
-    if(TARGET paho-mqtt3c-static)
+    if(TARGET paho-mqtt3a-static)
+        set(${out_target} paho-mqtt3a-static PARENT_SCOPE)
+    elseif(TARGET paho-mqtt3a)
+        set(${out_target} paho-mqtt3a PARENT_SCOPE)
+    elseif(TARGET paho-mqtt3c-static)
         set(${out_target} paho-mqtt3c-static PARENT_SCOPE)
     else()
         set(${out_target} paho-mqtt3c PARENT_SCOPE)
