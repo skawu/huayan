@@ -1314,6 +1314,197 @@ std::string ProjectRepository::serializeProject(const domain::engineering::Proje
     return std::string(buf.GetString(), buf.GetSize());
 }
 
+// #1222 F2：模型承载序列化入口（供 Designer ordinary save 使用）。
+//
+// `serializeProject` 只输出 canonical `content`，**不写** `doc.model`
+// （见上方 R2 注释：compat 镜像不进 canonical root）。因此持有
+// `ProjectModel` 的调用方必须先经 `encodeModelToContent` 编码。
+// 该方法在本文件内是唯一 encoding 所有者，故由本类提供这一个薄入口，
+// 避免 Designer 侧重造编码逻辑（HR-02：不得新增第二个 serializer）。
+// 不新增 schema、不改 canonical 业务字段、不复制 M1~M6 编码。
+std::string ProjectRepository::serializeProjectWithModel(
+    const domain::engineering::ProjectDocument& doc)
+{
+    domain::engineering::ProjectDocument encoded = doc;
+    encodeModelToContent(encoded);
+    return serializeProject(encoded);
+}
+
+// ── #1222 F2 / D2：path-targeted canonical production seam（exactly one）──
+//
+// 复用本类唯一 serializer 与 #2684 唯一物理提交原语；Designer 只消费该 seam，
+// 不再自行编排 serialize + commit + decode（否则构成第二 persistence owner）。
+namespace {
+
+/// #1222 Round-3 blocker 1：两种**明确区分**的提交真值语义。
+///   CanonicalContent(0) —— `doc.content` 是持久化真值（通用 canonical 文档提交）；
+///                           **不得**由派生 model 重新生成 content。
+///   AuthoritativeModel(1) —— `doc.model` 是权威输入（显式 ProjectModel 更新契约）；
+///                             经唯一 encodeModelToContent 编码为 canonical content。
+constexpr int kPathAuthorityCanonicalContent = 0;
+constexpr int kPathAuthorityAuthoritativeModel = 1;
+
+}  // namespace
+
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitDocumentToPath(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target)
+{
+    return commitDocumentToPathImpl(doc, target, kPathAuthorityCanonicalContent);
+}
+
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitProjectModelToPath(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target)
+{
+    return commitDocumentToPathImpl(doc, target, kPathAuthorityAuthoritativeModel);
+}
+
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitDocumentToPathImpl(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target,
+    int authority)
+{
+    // ── #1222 Round-3（HR-02 blocker @ 1e96df8f）：revision 链推进 ──────
+    //
+    // ordinary save 不能每次无脑铸新 revisionId + sequence=0 + 无 parent
+    // （那只对**首次提交**成立）。对已是 canonical 的目标，必须在
+    // candidate-before-commit 语义下推进 revision 链：
+    //   new revisionId, sequence = previous+1, parentRevision = previous revisionId,
+    //   sourceRevision 策略保留.
+    // 前序事实唯一来源是**目标文件本身**（path-targeted，不同进程/无内存镜像亦成立）。
+    domain::engineering::ProjectDocument candidate = doc;
+
+    const auto previous = readDocumentFromPath(target);
+    if (previous.has_value()) {
+        // 已存在 canonical 目标 ⇒ 视为既有工程。
+        //
+        // #1222 Round-3 P0-1（frozen D1）：**既有目标身份不可变**。
+        //   * 输入为空/非 canonical ⇒ 继承既有身份；
+        //   * 输入是**不同但语法有效**的 canonical id ⇒ **fail closed**
+        //     （绝不改既有工程身份后落盘）。
+        const std::string incomingId = candidate.metadata.id.value;
+        const std::string existingId = previous->metadata.id.value;
+        if (isCanonicalId(incomingId)) {
+            if (incomingId != existingId) {
+                return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+            }
+        }
+        candidate.metadata.id = previous->metadata.id;
+
+        const int64_t nextSeq = previous->revision.sequence + 1;
+        candidate.revision.revisionId = generateCanonicalId();
+        candidate.revision.sequence = nextSeq;
+        candidate.revision.parentRevision = previous->revision.revisionId;
+        candidate.revision.sourceRevision = previous->revision.sourceRevision;
+        if (candidate.revision.committedAt.empty()) {
+            candidate.revision.committedAt = std::to_string(nowSec());
+        }
+        if (candidate.revision.changeSummary.empty()) {
+            candidate.revision.changeSummary = "Designer ordinary save";
+        }
+        candidate.revisionNumber = nextSeq;
+        candidate.metadata.createdAt = previous->metadata.createdAt;
+    } else {
+        // 首次提交。
+        if (!isCanonicalId(candidate.metadata.id.value)) {
+            candidate.metadata.id.value = generateCanonicalId().value;
+        }
+        // #1222 Round-3 P0-2：若调用方携带的是**已建立的** #960 迁移
+        // revision/provenance 事实（例如迁移产物），首次目标提交必须**保留**
+        // 这些既有事实，不得清空重铸。只有真正的新 Designer 文档（无初始
+        // revision）才在本处建立 sequence 0 / 无 parent 的初始 revision。
+        const bool hasEstablishedRevision =
+            isCanonicalId(candidate.revision.revisionId.value);
+        if (hasEstablishedRevision) {
+            // 保留 revisionId/sequence/parentRevision/sourceRevision 原样。
+            candidate.revisionNumber = candidate.revision.sequence;
+        } else {
+            candidate.revision.revisionId = generateCanonicalId();
+            candidate.revision.sequence = 0;
+            candidate.revision.parentRevision = {};
+            candidate.revision.sourceRevision = {};
+            candidate.revisionNumber = 0;
+        }
+        if (candidate.revision.committedAt.empty()) {
+            candidate.revision.committedAt = std::to_string(nowSec());
+        }
+    }
+    candidate.metadata.updatedAt = nowSec();
+    // revisions[] 仅是当前 revision envelope 的确定性派生投影（不建第二历史根）。
+    candidate.revisions = deriveRevisionProjection(candidate);
+
+    // Round-3：身份/修订链建立后，按 canonical 契约做**最终**校验
+    // （唯一判定点；失败不落盘，既有文件保持 last-good）。
+    if (!isValidProjectDocument(candidate)) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
+
+    // 1) 唯一序列化路径。注意用 candidate（已推进 revision 链），而非原始 doc。
+    //    #1222 Round-3 blocker 1：**由 authority 决定真值来源**：
+    //      * CanonicalContent  —— canonical `content` 即真值，直接交唯一
+    //        serializer（**绝不**跑 encodeModelToContent，否则 valid #960
+    //        canonical content 会被派生 model 覆盖）；
+    //      * AuthoritativeModel —— 显式 ProjectModel 更新契约，经唯一
+    //        encodeModelToContent 把 model 编码为 canonical content。
+    const std::string payload =
+        (authority == kPathAuthorityAuthoritativeModel)
+            ? serializeProjectWithModel(candidate)   // model 即真值
+            : serializeProject(candidate);           // content 即真值
+
+    // 2) 唯一物理提交原语（#2684）：三态原样透传，调用方不得压扁。
+    const storage::PhysicalCommitResult commit =
+        storage::commitFileAtomically(target, payload);
+
+    switch (commit.status) {
+    case storage::PhysicalCommitStatus::Committed:
+        return application::engineering::ProjectWriteOutcome::Committed;
+    case storage::PhysicalCommitStatus::PreCommitFailure:
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    case storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired:
+        // outcome-unknown 不得盲目再铸 revision：本函数**不**重试；
+        // 由调用方进入 recovery-required，前序文件保持 last-good。
+        return application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired;
+    }
+    return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+}
+
+std::optional<domain::engineering::ProjectDocument>
+ProjectRepository::readDocumentFromPath(const std::filesystem::path& target)
+{
+    std::ifstream in(target, std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    std::string json((std::istreambuf_iterator<char>(in)),
+                     std::istreambuf_iterator<char>());
+    if (json.empty()) {
+        return std::nullopt;
+    }
+
+    // 唯一反序列化路径；失败即 nullopt（调用方据此判定「非 canonical」）。
+    domain::engineering::ProjectDocument doc;
+    try {
+        doc = deserializeProject(json);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+
+    // 本类唯一解码：canonical reader 只还原 7 envelopes，compat 镜像需在此派生。
+    // 生产调用方（含 Designer）**不得**再持有第二份 decode 逻辑。
+    if (doc.model.objects.empty() && doc.model.pages.empty()
+        && doc.model.tagBindings.empty() && doc.model.actions.empty()
+        && doc.model.rules.empty() && doc.model.alarms.empty()
+        && doc.model.trendConfigs.empty() && doc.model.adapterMappings.empty()) {
+        doc.model = decodeModelFromContent(doc.content);
+    }
+    return doc;
+}
+
 // ═══════════════════════════════════════════════════════════════════
 //  反序列化顶层: ProjectDocument（完整双向）
 // ═══════════════════════════════════════════════════════════════════

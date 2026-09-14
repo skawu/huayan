@@ -36,6 +36,9 @@ qt_add_executable(HuayanDesigner
     ../../services/hy-service-engineering-project/src/ProjectServiceImpl.cpp
     ../../services/hy-service-engineering-project/src/ProjectServiceImpl.h
     ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+    # #1222：canonical 持久化依赖 —— #2684 唯一物理提交原语 + #960 legacy 迁移转换器
+    ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+    ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
     ../../services/hy-service-engineering-asset/src/AssetServiceImpl.cpp
     ../../services/hy-service-engineering-asset/src/AssetServiceImpl.h
     ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
@@ -51,6 +54,8 @@ target_include_directories(HuayanDesigner
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        # #1222：LegacyProjectConverter（#960）经 RapidJSON DOM 解析 legacy 输入
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
 )
 
 set_target_properties(HuayanDesigner PROPERTIES
@@ -232,4 +237,153 @@ if(HUAYAN_BUILD_TESTS)
     endif()
     set_tests_properties(Designer.Shell.Evidence PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT02_EVIDENCE_HEAD=${_at02_evidence_head}")
+
+    # 6) #1222 TD-05：canonical 持久化三态 / recovery-required 状态契约。
+    #    验证 HR-02 blocker 1/2 与 HR-06 八态在 Designer 边界不被压平。
+    add_executable(HuayanDesignerPersistenceState
+        tests/tst_persistence_state.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerPersistenceState PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        # controller 依赖旧 Qt 兼容层（core/project/*、core/metadata/*）
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        # 旧 Qt 兼容层的生成导出头（HuayanShared 的 generate_export_header 产物）
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerPersistenceState PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerPersistenceState PRIVATE cxx_std_20)
+    add_test(NAME Designer.Persistence.StateContract
+        COMMAND HuayanDesignerPersistenceState)
+    set_tests_properties(Designer.Persistence.StateContract PROPERTIES TIMEOUT 60)
+
+    # 7) #1222 R7：17 项 mandatory regression matrix 的可执行证据
+    #    （矩阵 7/8/9/10/12：提交失败保 SHA、原子替换、无孤儿 temp、
+    #     迁移不覆盖源、round-trip 一致）。
+    add_executable(HuayanDesignerMatrixEvidence
+        tests/tst_matrix_evidence.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerMatrixEvidence PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerMatrixEvidence PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerMatrixEvidence PRIVATE cxx_std_20)
+    add_test(NAME Designer.Persistence.MatrixEvidence
+        COMMAND HuayanDesignerMatrixEvidence)
+    set_tests_properties(Designer.Persistence.MatrixEvidence PROPERTIES TIMEOUT 60)
+
+    # 8) #1222 Round-3 production-flow 证据（Owner review 5185695230）
+    add_executable(HuayanDesignerProductionFlow
+        tests/tst_production_flow.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerProductionFlow PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerProductionFlow PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerProductionFlow PRIVATE cxx_std_20)
+    add_test(NAME Designer.Persistence.ProductionFlow
+        COMMAND HuayanDesignerProductionFlow)
+    set_tests_properties(Designer.Persistence.ProductionFlow PROPERTIES TIMEOUT 60)
+
+    # 9) #1222 Round-5 生产级会话污染回归（Owner review 5193175002 P0-A/P0-B/P0-C）
+    #    加载**真实** HyDesignerWindow.qml，走真实 JS/QML 会话路径，
+    #    覆盖 open A -> New B、open A -> open B、ordinary vs migration 等价。
+    add_executable(HuayanDesignerSessionContamination
+        tests/tst_session_contamination.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerSessionContamination PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerSessionContamination PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerSessionContamination PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanDesignerSessionContamination PRIVATE
+        DS_DESIGNER_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/app"
+        DS_DESIGNER_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/app"
+    )
+    add_test(NAME Designer.Persistence.SessionContamination
+        COMMAND HuayanDesignerSessionContamination)
+    set_tests_properties(Designer.Persistence.SessionContamination PROPERTIES
+        TIMEOUT 90
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

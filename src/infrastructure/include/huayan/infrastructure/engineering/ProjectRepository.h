@@ -86,7 +86,70 @@ public:
     static std::string serializeProject(const domain::engineering::ProjectDocument& doc);
     static domain::engineering::ProjectDocument deserializeProject(const std::string& json);
 
+    /// #1222 F2 / D2：把 `doc.model`（compatibility mirror）经**本类唯一**的
+    /// `encodeModelToContent` 编码进 canonical `content` envelope 后再序列化。
+    ///
+    /// 存在的理由：`serializeProject` 只输出 canonical `content`，不写
+    /// `doc.model`；而 Designer 的 ordinary save 持有的是 `ProjectModel`。
+    /// 若在 Designer 侧重造编码逻辑即构成 HR-02 禁止的「第二个 serializer」，
+    /// 故由本类（encoding 的既有唯一所有者）提供这一个薄入口。
+    /// 不新增 schema、不改 canonical 业务字段、不复制 M1~M6 编码。
+    static std::string serializeProjectWithModel(
+        const domain::engineering::ProjectDocument& doc);
+
+    // ── #1222 F2 / D2：path-targeted canonical production seam（exactly one）──
+    //
+    //  Designer 的 ordinary Save/Open 语义是「用户选定 filePath」，不能改为
+    //  service-managed storageRoot store；同时 physical commit 与 canonical
+    //  (de)serialize 的唯一所有者必须仍是本类（不得出现第二个 persistence
+    //  orchestration owner）。因此本类提供**唯一**一对 path-targeted seam：
+    //
+    //    * 复用本类唯一 serializer/deserializer（含 canonical content→model 解码）
+    //    * 复用 #2684 唯一物理提交原语
+    //    * 不改变 `IProjectRepository` 的 projectId / service-store contract
+    //      （path 语义属 concrete infrastructure adapter 职责，不下沉 application）
+    //
+    //  返回值是本类固定的三态 + 已解码文档，供调用方直接消费，避免调用方
+    //  自行编排「serialize + commit + decode」。
+
+    /// 把 canonical 文档原子提交到**指定路径**。
+    ///
+    /// static：该 seam 是 pure path-targeted 操作，不使用实例 storageRoot
+    /// （Designer ordinary Save 的目标是用户选定 filePath，非 service store）。
+    ///
+    /// #1222 Round-3 blocker 1（canonical Authority）：本入口的契约是
+    /// **通用 canonical-document 提交** —— `doc.content` 即持久化真值，
+    /// **绝不**由派生 `doc.model` 重新生成 `content`（否则有效 #960 canonical
+    /// content 会被兼容镜像覆盖）。需要「以 ProjectModel 为权威」的调用方必须
+    /// 走 `commitProjectModelToPath()`。
+    [[nodiscard]] static application::engineering::ProjectWriteOutcome
+    commitDocumentToPath(const domain::engineering::ProjectDocument& doc,
+                         const std::filesystem::path& target);
+
+    /// 以**权威 `ProjectModel`** 提交到指定路径。
+    ///
+    /// #1222 Round-3 blocker 1：仅当调用方的显式契约是「权威 ProjectModel 更新」
+    /// 时才使用本入口 —— 它会经本类唯一 `encodeModelToContent()` 把 model 编码为
+    /// canonical `content`（model 即真值）。禁止对通用 canonical-document 提交
+    /// 使用本入口。
+    [[nodiscard]] static application::engineering::ProjectWriteOutcome
+    commitProjectModelToPath(const domain::engineering::ProjectDocument& doc,
+                             const std::filesystem::path& target);
+
+    /// 从**指定路径**读取 canonical 文档；non-canonical / 不可解析返回 nullopt。
+    /// 成功时返回的文档其 `model` 已由本类唯一解码路径还原（调用方无需再解码）。
+    [[nodiscard]] static std::optional<domain::engineering::ProjectDocument>
+    readDocumentFromPath(const std::filesystem::path& target);
+
 private:
+    /// #1222 Round-3 blocker 1：两个 path-targeted 入口的共享实现。
+    /// `authority` 决定 canonical `content` 与派生 `ProjectModel` 谁是持久化真值。
+    [[nodiscard]] static application::engineering::ProjectWriteOutcome
+    commitDocumentToPathImpl(
+        const domain::engineering::ProjectDocument& doc,
+        const std::filesystem::path& target,
+        int authority);   // PathCommitAuthority（.cpp 内部枚举，避免头依赖）
+
     std::filesystem::path m_storageRoot;
     mutable std::mutex m_mutex;
 
