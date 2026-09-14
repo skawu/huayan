@@ -12,7 +12,6 @@ bounded switch.
 """
 from __future__ import annotations
 
-import re
 import sys
 
 import self_discovery_core as _core
@@ -20,57 +19,6 @@ import self_discovery_core as _core
 for _name in dir(_core):
     if not _name.startswith("__"):
         globals()[_name] = getattr(_core, _name)
-
-
-_DEVELOPER_ROLE_MARKERS = (
-    "项目高级开发工程师",
-    "高级开发工程师",
-    "hr-dev-01",
-    "local-senior-dev",
-)
-
-
-def _normalized_request(text):
-    """Normalize only spacing/case for generic-entry intent detection."""
-    return re.sub(r"\s+", "", (text or "").strip().lower())
-
-
-def _is_developer_current_work_request(request_text):
-    """Recognize the canonical generic Developer entry without absorbing Owners.
-
-    The role marker is mandatory.  Therefore generic Owner prompts such as
-    ``作为产品负责人，执行当前工作`` never become Developer Self-discovery work.
-    """
-    normalized = _normalized_request(request_text)
-    if not normalized:
-        return False
-    has_developer_role = any(marker.replace(" ", "") in normalized
-                             for marker in _DEVELOPER_ROLE_MARKERS)
-    if not has_developer_role:
-        return False
-    return ("执行当前工作" in normalized
-            or "执行当前ready工作" in normalized
-            or "执行当前ready队列" in normalized)
-
-
-def detect_mode(request_text, has_issue_pointer=False,
-                has_owner_new_requirement=False):
-    """Compatibility-aware startup mode detection for the stable entrypoint.
-
-    Preserve the core fail-closed ordering, but restore the long-standing
-    HR-DEV-01 natural-language entry used by project operation.
-    """
-    if has_owner_new_requirement:
-        return MODE_INTAKE_ONLY
-    if has_issue_pointer:
-        return MODE_EXPLICIT
-    if _is_developer_current_work_request(request_text):
-        return MODE_SELF_DISCOVERY
-    return _core.detect_mode(
-        request_text,
-        has_issue_pointer=has_issue_pointer,
-        has_owner_new_requirement=has_owner_new_requirement,
-    )
 
 
 def _arg_value(argv, flag):
@@ -89,7 +37,9 @@ def _is_generic_ready(argv):
     request = _arg_value(argv, "--request")
     if request is None:
         return False
-    return detect_mode(request) == MODE_SELF_DISCOVERY
+    lowered = request.strip().lower()
+    return ("ready" in lowered
+            or any(t.lower() in lowered for t in _core.SELF_DISCOVERY_TRIGGERS))
 
 
 def _paged_native_v2_gh_json(cmd, context):
