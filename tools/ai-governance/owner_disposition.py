@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import agent_governance.markdown as md  # noqa: E402
+
 DISPOSITION_MARKER = "<!-- huayan-owner-disposition:v2 -->"
 DISPOSITION_PAYLOAD_KEY = "huayan_owner_disposition_v2"
 
@@ -129,37 +131,15 @@ def validate_disposition(disposition: dict[str, Any]) -> dict[str, Any]:
 
 def render_disposition(disposition: dict[str, Any]) -> str:
     validate_disposition(disposition)
-    payload = {DISPOSITION_PAYLOAD_KEY: disposition}
-    return (f"{DISPOSITION_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return md.render_canonical_record(DISPOSITION_MARKER,
+                                      DISPOSITION_PAYLOAD_KEY, disposition)
 
 
 def parse_dispositions(comments: list[dict]) -> tuple[bool, list[dict]]:
     """(readable, dispositions) — broken records fail closed."""
-    out: list[dict] = []
-    readable = True
-    for comment in comments or []:
-        body = str((comment or {}).get("body") or "")
-        hits = [m.start() for m in re.finditer(re.escape(DISPOSITION_MARKER), body)]
-        if not hits:
-            continue
-        if len(hits) > 1:
-            readable = False
-            continue
-        fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-        if not fence:
-            readable = False
-            continue
-        try:
-            payload = json.loads(fence.group(1))
-            data = payload[DISPOSITION_PAYLOAD_KEY]
-            validate_disposition(data)
-        except (json.JSONDecodeError, KeyError, DispositionError, TypeError):
-            readable = False
-            continue
-        out.append(data)
-    return readable, out
+    return md.read_canonical_records(comments, marker=DISPOSITION_MARKER,
+                                     payload_key=DISPOSITION_PAYLOAD_KEY,
+                                     validate=validate_disposition)
 
 
 def _binding(disposition: dict[str, Any]) -> tuple:
