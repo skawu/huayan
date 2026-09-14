@@ -54,14 +54,18 @@ def run_execution_closure(*, control: wc.WorkControlV2, agent_id: str,
 
     def publish(status: str, code: str, reason: str,
                 *, active_pr: int | None = None, head_sha: str | None = None,
+                mandatory_evidence: Any = None,
+                extra: dict[str, Any] | None = None,
                 **evidence: Any) -> dict[str, Any]:
         payload = {"stage": code, "reason": reason}
+        payload.update(extra or {})
         payload.update(evidence)
         result = nvr.build_result(
             issue=issue, work_goal_id=control.work_goal_id,
             package_id=control.package_id, dispatch_id=control.dispatch_id,
             status=status, round=control.round, agent_id=agent_id,
             evidence=payload, active_pr=active_pr, head_sha=head_sha,
+            mandatory_evidence=mandatory_evidence,
             question_or_action=reason,
             recommended_next_action=("review" if status == nvr.STATUS_WAITING_REVIEW
                                      else "owner action per routing"))
@@ -126,11 +130,22 @@ def run_execution_closure(*, control: wc.WorkControlV2, agent_id: str,
         return report
 
     # 5. canonical waiting-review Result bound to exact PR/head
+    # #2686: the mandatory focused-validation evidence is the EXECUTED plan
+    # outcome (machine proof: command + assertion + exit_code), never prose.
+    assertion = str(plan.get("assertion_id") or "focused-validation")
+    focused_proof = wc.runtime_proof(
+        assertion,
+        command="; ".join(f"{c.get('id')} rc={c.get('rc')}"
+                          for c in validation.get("checks", [])) or "focused-plan",
+        exit_code=0 if validation.get("ok") else 1)
     report = publish(
         nvr.STATUS_WAITING_REVIEW, "WAITING-REVIEW-PUBLISHED",
         "implementation delivered; waiting for configured review/acceptance",
         active_pr=pr_number, head_sha=head,
-        validation=validation.get("summary"), pr=pr_number)
+        validation=validation.get("summary"), pr=pr_number,
+        mandatory_evidence=[wc.EvidenceRequirement("focused-validation",
+                                                   assertion_id=assertion)],
+        extra={"focused-validation": focused_proof})
     report.update({"pr": pr_number, "head": head})
     return report
 

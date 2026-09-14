@@ -24,6 +24,8 @@ ACCEPTANCE_PAYLOAD_KEY = "huayan_acceptance_v2"
 VERDICTS = ("PASS", "FAIL")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
+from agent_governance import work_control_v2 as wc  # noqa: E402
+
 
 class AcceptanceError(RuntimeError):
     pass
@@ -32,7 +34,8 @@ class AcceptanceError(RuntimeError):
 def build_decision(*, issue: int, result_id: str, dispatch_id: str,
                    active_pr: int, head_sha: str, acceptance_role: str,
                    verdict: str, evidence_refs: list[str] | None = None,
-                   note: str = "") -> dict[str, Any]:
+                   note: str = "", result: dict[str, Any] | None = None,
+                   ) -> dict[str, Any]:
     verdict = str(verdict or "").upper()
     if verdict not in VERDICTS:
         raise AcceptanceError("verdict must be PASS|FAIL")
@@ -42,6 +45,16 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
         raise AcceptanceError("acceptance must bind exact head_sha (40-hex)")
     if not str(acceptance_role or "").strip():
         raise AcceptanceError("acceptance_role required")
+    # #2686: Acceptance CONSUMES the same canonical mandatory-evidence evaluator
+    # as Result publication; a failing verdict can never be signed.
+    refs = [str(r) for r in (evidence_refs or [])]
+    if result is not None:
+        verdict_facts = wc.evaluate_recorded_mandatory_evidence(
+            result.get("evidence"))
+        if not verdict_facts.ok:
+            raise AcceptanceError(
+                f"{verdict_facts.code}: {verdict_facts.reason}")
+        refs.append("mandatory-evidence=" + verdict_facts.code)
     import datetime as dt
     return {
         "schema_version": 2,
@@ -53,7 +66,7 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
         "head_sha": str(head_sha).lower(),
         "acceptance_role": str(acceptance_role),
         "verdict": verdict,
-        "evidence_refs": [str(r) for r in (evidence_refs or [])],
+        "evidence_refs": refs,
         "note": str(note),
         "decided_at": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
@@ -150,6 +163,12 @@ def publish_decision(issue: int, decision: dict[str, Any], *, repo: str,
             or str(decision.get("head_sha")) != str(current_result.get("head_sha") or "").lower():
         raise AcceptanceError(
             "acceptance decision does not bind the exact current Result")
+    # #2686: the binding Result's mandatory evidence is re-evaluated with the
+    # ONE canonical evaluator BEFORE signing (fail-closed on tamper/omission).
+    verdict_facts = wc.evaluate_recorded_mandatory_evidence(
+        current_result.get("evidence"))
+    if not verdict_facts.ok:
+        raise AcceptanceError(f"{verdict_facts.code}: {verdict_facts.reason}")
     readable, existing = parse_decisions(read_comments(issue))
     if not readable:
         raise AcceptanceError("existing acceptance facts unreadable")

@@ -363,6 +363,7 @@ class ReadOnlyExtractionTest(unittest.TestCase):
             dispatch_id="a" * 32, status=nvr.STATUS_WAITING_REVIEW, round=1,
             agent_id="agent-read-only-test",
             evidence={"machine_code": "B-READ-ONLY-TEST"},
+            mandatory_evidence=(),
             active_pr=42, head_sha="b" * 40))
         readable, results = sdc.extract_result_v2_facts([{"body": result_body}])
         self.assertTrue(readable)
@@ -492,8 +493,8 @@ class ReadTransportMethodTest(unittest.TestCase):
         result = nvr.build_result(
             issue=1, work_goal_id="WG-T", package_id="PKG-T",
             dispatch_id=dispatch, status=nvr.STATUS_WAITING_REVIEW, round=1,
-            agent_id="agent-A", evidence={"k": "v"}, active_pr=7,
-            head_sha="c" * 40)
+            agent_id="agent-A", evidence={"k": "v"}, mandatory_evidence=(),
+            active_pr=7, head_sha="c" * 40)
         rendered = nvr.render_result(result)
 
         # Result v2 write

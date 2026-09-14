@@ -145,6 +145,25 @@ class SingleDefinitionTest(unittest.TestCase):
         self.assertEqual(owner._OWNER_GATE_EXECUTABLE, frozenset(wc.EXECUTABLE_GATES))
         self.assertIs(wc._EXECUTABLE_GATES, wc.EXECUTABLE_GATES)
 
+    def test_10_structural_admission_consumes_the_same_gate_surface(self):
+        """#2686 R1 correction blocker 2: no driftable literal gate copy."""
+        source = SOURCES["agent_governance/work_control_v2.py"]
+        self.assertNotIn('not in ("not-required", "approved")', source)
+        self.assertIn("if owner_gate not in EXECUTABLE_GATES:", source)
+
+    def test_11_mandatory_evidence_evaluator_defined_once_and_shared(self):
+        self.assertEqual(_definition_count("evaluate_mandatory_evidence"), 1)
+        self.assertEqual(_definition_count("evaluate_recorded_mandatory_evidence"), 1)
+        definers = _definers("def evaluate_mandatory_evidence(")
+        self.assertEqual(definers, ["agent_governance/work_control_v2.py"])
+        # both sides consume it
+        self.assertIn("evaluate_mandatory_evidence",
+                      SOURCES["native_v2_result.py"])
+        self.assertIn("evaluate_recorded_mandatory_evidence",
+                      SOURCES["acceptance_decision.py"])
+        self.assertIn("evaluate_recorded_mandatory_evidence",
+                      SOURCES["native_v2_result.py"])
+
 
 class ResultProjectionEquivalenceTest(unittest.TestCase):
     """Projection == canonical parser, on the frozen record shapes."""
@@ -208,6 +227,8 @@ class MandatoryEvidenceFailClosedTest(unittest.TestCase):
                   dispatch_id=DISPATCH, status=result_v2.STATUS_FAILED_MECHANICAL,
                   round=1, agent_id="agent-x", evidence={"machine_code": "B-TEST"})
         kw.update(over)
+        if kw.get("status") == result_v2.STATUS_WAITING_REVIEW:
+            kw.setdefault("mandatory_evidence", ())
         return result_v2.build_result(**kw)
 
     def test_01_evidence_missing_fails_closed(self):

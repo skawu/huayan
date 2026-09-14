@@ -58,8 +58,18 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
                  evidence: dict[str, Any],
                  active_pr: int | None = None, head_sha: str | None = None,
                  owner_role: str = "", question_or_action: str = "",
-                 recommended_next_action: str = "") -> dict[str, Any]:
-    """Assemble a schema-exact Result v2 (routing fields frozen by status)."""
+                 recommended_next_action: str = "",
+                 mandatory_evidence: Any = None,
+                 owner_authorized_na: dict | None = None) -> dict[str, Any]:
+    """Assemble a schema-exact Result v2 (routing fields frozen by status).
+
+    #2686 Required end-state #3: publication CONSUMES the ONE canonical
+    mandatory-evidence evaluator (``work_control_v2``).  The bounded task
+    contract declares its required evidence ids; a declaration is evaluated
+    fail-closed and recorded inside ``evidence``, while an undeclared
+    publication stays explicitly ``EVIDENCE-NO-REQUIREMENTS`` (compatible with
+    historical records, never a silent pass of an evaluated slot).
+    """
     if status not in RESULT_STATUSES:
         raise ResultV2Error(f"status {status!r} outside frozen surface")
     if not isinstance(evidence, dict) or not evidence:
@@ -69,6 +79,18 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
             raise ResultV2Error("evidence keys must be non-empty strings")
         if value is None:
             raise ResultV2Error(f"evidence {key!r} must not be null")
+    evidence = dict(evidence)
+    if mandatory_evidence is not None and not isinstance(
+            mandatory_evidence, (list, tuple, set)):
+        mandatory_evidence = (mandatory_evidence,)
+    verdict = wc.evaluate_mandatory_evidence(
+        mandatory_evidence or (), evidence,
+        owner_authorized_na=owner_authorized_na)
+    if not verdict.ok:
+        raise ResultV2Error(f"{verdict.code}: {verdict.reason}")
+    if mandatory_evidence is not None:
+        evidence[wc.MANDATORY_EVIDENCE_KEY] = wc.mandatory_evidence_block(
+            mandatory_evidence, evidence, owner_authorized_na=owner_authorized_na)
     if status == STATUS_WAITING_REVIEW:
         if not isinstance(active_pr, int) or active_pr <= 0:
             raise ResultV2Error("waiting-review requires exact active_pr")
@@ -122,6 +144,14 @@ def validate_result(result: dict[str, Any]) -> dict[str, Any]:
         raise ResultV2Error("issue must be positive")
     if not isinstance(rebuilt.get("round"), int) or rebuilt["round"] <= 0:
         raise ResultV2Error("round must be positive")
+    # #2686: when the record carries a mandatory-evidence block it must
+    # re-evaluate with the SAME canonical evaluator (tamper detection).
+    # Historical records without the block stay compatible.
+    evidence = rebuilt.get("evidence")
+    if isinstance(evidence, dict) and wc.MANDATORY_EVIDENCE_KEY in evidence:
+        verdict = wc.evaluate_recorded_mandatory_evidence(evidence)
+        if not verdict.ok:
+            raise ResultV2Error(f"{verdict.code}: {verdict.reason}")
     return rebuilt
 
 
