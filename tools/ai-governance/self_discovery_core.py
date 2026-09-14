@@ -71,6 +71,44 @@ SELF_DISCOVERY_TRIGGERS = (
     "from agents.md 开始执行当前 ready 工作",
 )
 
+#: #2703: the canonical generic Developer entry.  The role marker is MANDATORY,
+#: so generic Owner prompts (e.g. ``作为产品负责人，执行当前工作``) are never
+#: captured as Developer Self-discovery work.
+DEVELOPER_ROLE_MARKERS = (
+    "项目高级开发工程师",
+    "高级开发工程师",
+    "hr-dev-01",
+    "local-senior-dev",
+)
+
+#: The generic current-work phrases that follow the Developer role marker.
+DEVELOPER_CURRENT_WORK_PHRASES = (
+    "执行当前工作",
+    "执行当前ready工作",
+    "执行当前ready队列",
+)
+
+
+def _normalized_request(text):
+    """Normalize only spacing/case for generic-entry intent detection."""
+    return re.sub(r"\s+", "", (text or "").strip().lower())
+
+
+def is_developer_generic_request(request_text):
+    """Recognize the canonical generic Developer entry without absorbing Owners.
+
+    Both a Developer role marker AND a generic current-work phrase are required;
+    this keeps Owner/other-role prompts out of Developer Self-discovery.
+    """
+    normalized = _normalized_request(request_text)
+    if not normalized:
+        return False
+    if not any(marker.replace(" ", "") in normalized
+               for marker in DEVELOPER_ROLE_MARKERS):
+        return False
+    return any(phrase.replace(" ", "") in normalized
+               for phrase in DEVELOPER_CURRENT_WORK_PHRASES)
+
 # Strict decimal positive integer dependency-fact key.
 _DEP_KEY_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")
 
@@ -121,6 +159,12 @@ def detect_mode(request_text, has_issue_pointer=False, has_owner_new_requirement
         return MODE_EXPLICIT
     lowered = text.lower()
     if any(t.lower() in lowered for t in SELF_DISCOVERY_TRIGGERS):
+        return MODE_SELF_DISCOVERY
+    # #2703: the canonical generic Developer entry (role marker + current-work
+    # phrase) enters Self-discovery.  Checked AFTER the explicit pointer and the
+    # Owner-intake branches above, so fail-closed precedence is unchanged, and
+    # the mandatory role marker keeps Owner prompts out of Developer work.
+    if is_developer_generic_request(text):
         return MODE_SELF_DISCOVERY
     # No pointer and no trigger: stay conservative (explicit), never invent work.
     return MODE_EXPLICIT

@@ -38,8 +38,12 @@ def _is_generic_ready(argv):
     if request is None:
         return False
     lowered = request.strip().lower()
+    # #2703: consume the canonical detection surface rather than restating the
+    # trigger rule here (a second driftable copy); the Developer generic entry
+    # must be recognized by the same detection as detect_mode.
     return ("ready" in lowered
-            or any(t.lower() in lowered for t in _core.SELF_DISCOVERY_TRIGGERS))
+            or any(t.lower() in lowered for t in _core.SELF_DISCOVERY_TRIGGERS)
+            or _core.is_developer_generic_request(request))
 
 
 def _paged_native_v2_gh_json(cmd, context):
