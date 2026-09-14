@@ -18,6 +18,7 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 - **Explicit Task Mode**：仅当前请求显式含 Issue/PR；本地 branch/history/machine-state/旧 Claim/PR **零任务权威**；
 - **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，**先运行** `tools/ai-governance/self_discovery.py` 解析 GitHub OPEN Ready Queue；CLOSED Issue 的 stale `ready/active` 永不恢复。
+- **Developer generic trigger 兼容入口（#2703）**：`作为项目高级开发工程师，执行当前工作`、`作为 HR-DEV-01，执行当前工作` 及仅含空白/标点差异的等价开发者入口，均视为 Self-discovery Mode；不得要求用户改写为带 `Ready` 的固定口令。该兼容仅适用于 HR-DEV-01/高级开发工程师角色，Owner generic trigger 继续走 Owner Pending Intake，不得误入 Developer Self-discovery。
 
 **启动步骤**（按序）：
 
