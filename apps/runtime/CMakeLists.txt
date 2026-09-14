@@ -49,11 +49,28 @@ qt_add_executable(HuayanRuntime
     src/alarm/AlarmRule.h
     src/alarm/AlarmManager.h
     src/alarm/AlarmManager.cpp
+
+    # #983：Runtime 唯一 canonical 工程加载链（加载/分类 + derived Qt 视图）
+    src/project/runtimecanonicalload.h
+    src/project/runtimecanonicalload.cpp
+    src/project/runtimeprojectview.h
+    src/project/runtimeprojectview.cpp
+
+    # #983：canonical codec 的唯一所有者（canonical read seam）。与 Designer 相同
+    # 的离线内嵌方式：直接编入二进制，不新增第二个 reader/serializer。
+    ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+    ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
 )
 
 target_include_directories(HuayanRuntime
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
 )
 
 set_target_properties(HuayanRuntime PROPERTIES
@@ -78,6 +95,11 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_tags
     hy_binding
     HuayanUiBridge
+    # #983：canonical codec 依赖（与 Designer 相同集合）
+    hy_application
+    hy_domain
+    hy_infrastructure
+    hy_foundation
     ${PAHO_CPP_TARGET}
 )
 
@@ -94,6 +116,81 @@ install(
     PATTERN "*.qml" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     PATTERN "qmldir" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
 )
+
+# ── #983：canonical 加载链确定性回归（无 Qt 依赖，直接由 CTest 驱动）──────────
+#
+# 覆盖：canonical 成功 / legacy（bare + 历史 Qt wrapper）migration-required /
+# unsupported canonical version / invalid-corrupt / canonical 校验阻断 / I-O 失败 /
+# 非工程文件，以及「Runtime 生产加载链不存在旧 fallback 入口」的机械扫描。
+if(HUAYAN_BUILD_TESTS)
+    enable_testing()
+
+    add_executable(HuayanRuntimeCanonicalLoad
+        tests/tst_canonical_load.cpp
+        src/project/runtimecanonicalload.cpp
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+    )
+    target_include_directories(HuayanRuntimeCanonicalLoad PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+    )
+    target_link_libraries(HuayanRuntimeCanonicalLoad PRIVATE
+        hy_application
+        hy_domain
+        hy_infrastructure
+        hy_foundation
+    )
+    target_compile_features(HuayanRuntimeCanonicalLoad PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanRuntimeCanonicalLoad PRIVATE
+        HUAYAN_RUNTIME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        HUAYAN_RUNTIME_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+    )
+    add_test(NAME test_runtime_canonical_load COMMAND HuayanRuntimeCanonicalLoad)
+    set_tests_properties(test_runtime_canonical_load PROPERTIES TIMEOUT 120)
+
+    # 真实 Qt 6.8 Kit + QML 应用壳：canonical ⇒ Running / legacy ⇒ Error / 无工程 ⇒ Welcome
+    qt_add_executable(HuayanRuntimeCanonicalStartup
+        tests/tst_canonical_startup.cpp
+        ../../resources.qrc
+        src/project/runtimecanonicalload.cpp
+        src/project/runtimeprojectview.cpp
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+    )
+    target_include_directories(HuayanRuntimeCanonicalStartup PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+    )
+    target_link_libraries(HuayanRuntimeCanonicalStartup PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        hy_application
+        hy_domain
+        hy_infrastructure
+        hy_foundation
+    )
+    target_compile_features(HuayanRuntimeCanonicalStartup PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanRuntimeCanonicalStartup PRIVATE
+        HUAYAN_RUNTIME_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+        HUAYAN_RUNTIME_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+    )
+    add_test(NAME test_runtime_canonical_startup COMMAND HuayanRuntimeCanonicalStartup)
+    set_tests_properties(test_runtime_canonical_startup PROPERTIES TIMEOUT 300)
+endif()
 
 # Official Qt 6 deploy: copies the Qt runtime, plugins and QML imports into the
 # install tree via windeployqt / macdeployqt. Implemented in cmake/package/QtDeploy.cmake.

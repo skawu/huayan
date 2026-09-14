@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0.0",
+  "projectId": "prj-fictional-legacy-bare-0001",
+  "name": "Fictional Legacy Bare Project",
+  "entryPageId": "page-fictional-legacy",
+  "designResolution": { "width": 800, "height": 600 },
+  "pages": [
+    {
+      "id": "page-fictional-legacy",
+      "title": "Fictional Legacy Page",
+      "items": []
+    }
+  ],
+  "theme": {},
+  "tags": [],
+  "dataSources": []
+}
