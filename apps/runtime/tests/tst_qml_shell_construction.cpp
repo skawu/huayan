@@ -118,10 +118,43 @@ int main(int argc, char** argv)
               "shared display HyPageHeader compiles via /apps/common qrc path");
     }
 
-    // ── 证据 4：显式记录完整 shell 实例化的诚实边界 ──
-    // 不做 HyRuntimeApp.qml 实例化：它需要 main.cpp 的 11 个 C++ context
-    // property + MockTagService/StaticTagService 注册 + flowRuntime 等，
-    // 其构建链依赖仓库中缺失的 paho.mqtt.cpp（#1187 域）。此处以注释记录，
+    // ── 证据 4：shell 根文件已**越过** qrc import 失败（Owner 验收第 2 条）──
+    // 编译 HyRuntimeApp.qml 并检查其错误集合：
+    //   - 该文件引用的 shared 组件（已修 import）若解析失败，会报
+    //     "no such directory" / "is not a type" 指向 components/*；
+    //   - 越过 import 阶段后，剩余错误应只与 **运行期 C++ 上下文**（context
+    //     property / 注册类型）或普通属性绑定有关，而非 qrc 资源路径。
+    // 因此断言：不得存在指向 Runtime/修后路径的 "no such directory" 错误。
+    {
+        QQmlComponent shellComp(&engine, QUrl(QStringLiteral(
+            "qrc:/runtime/qml/app/HyRuntimeApp.qml")));
+        const QString errs = errorsToString(shellComp.errors());
+
+        const bool hasNoSuchDir =
+            errs.contains(QStringLiteral("no such directory"),
+                          Qt::CaseInsensitive);
+        check(!hasNoSuchDir,
+              "HyRuntimeApp.qml has no 'no such directory' qrc import error"
+              + (hasNoSuchDir ? (" -> " + errs.toStdString()) : std::string()));
+
+        // 缺陷特征文本：修复前的原始错误包含该 shared 路径片段。
+        const bool hasBrokenSharedPath =
+            errs.contains(QStringLiteral("common/qml/components"));
+        check(!hasBrokenSharedPath,
+              "HyRuntimeApp.qml reports no missing common/qml/components path"
+              + (hasBrokenSharedPath ? (" -> " + errs.toStdString())
+                                     : std::string()));
+
+        std::cout << "  [INFO] shell compile status="
+                  << (shellComp.isReady() ? "Ready" : "Error (non-import)")
+                  << "\n";
+        std::cout.flush();
+    }
+
+    // ── 证据 5：显式记录完整 shell 实例化的诚实边界 ──
+    // 不做 HyRuntimeApp.qml 的**实例化**：它需要 main.cpp 的 11 个 C++ context
+    // property + MockTagService/StaticTagService 注册 + flowRuntime 等，其构建链
+    // 依赖仓库中缺失的 paho.mqtt.cpp（#1187 域）。此处以 NOTE 记录，
     // 不产生伪造的 PASS。
     std::cout << "  [NOTE] full HyRuntimeApp instantiation NOT-RUN: requires\n"
                  "         main.cpp C++ context properties (11) + registered\n"
