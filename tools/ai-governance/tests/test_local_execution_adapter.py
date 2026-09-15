@@ -558,6 +558,62 @@ class ConsumedTerminalTest(unittest.TestCase):
         self.assertNotEqual("consumed", payload["packet_state"])
         runner.assert_not_called()
 
+    def test_remote_only_fast_forward_advance_is_fail_closed(self):
+        """Packet 003: a remote-only advance is never this packet's terminal.
+
+        Canonical rule: consumed requires ``remote == local HEAD``.  A branch
+        that advanced to a fast-forward descendant while the local checkout sits
+        somewhere else is external/concurrent movement and must fail closed with
+        zero child execution and zero mutation.
+        """
+        runner = mock.Mock(side_effect=AssertionError("child executed"))
+        rc, payload, _ = self._run(["--stage", "entry"], remote="c" * 40,
+                                   head="d" * 40, advance=True, runner=runner)
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
+        self.assertEqual("diverged", payload["packet_state"])
+        self.assertFalse(payload["mutation_authority"])
+        self.assertEqual({}, payload["child"])
+        runner.assert_not_called()
+
+    def test_remote_only_advance_is_not_consumed_after_a_local_commit(self):
+        """Remote-only advance while a local commit is ahead of it: fail closed."""
+        runner = mock.Mock(side_effect=AssertionError("child executed"))
+        rc, payload, _ = self._run(
+            ["--stage", "pre-push", "--fence-token", "t-x",
+             "--run", "git", "status", "--short"],
+            remote="c" * 40, head="d" * 40, advance=True, runner=runner)
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
+        self.assertEqual("diverged", payload["packet_state"])
+        runner.assert_not_called()
+
+    def test_local_only_mismatch_against_the_starting_head_is_fail_closed(self):
+        """Aligned remote + a local HEAD off the packet head is not consumed."""
+        rc, payload, _ = self._run(["--stage", "entry"], remote=HEAD,
+                                   head="d" * 40, advance=True)
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
+
+    def test_consumed_requires_local_head_on_the_advanced_commit(self):
+        """The canonical consumed case keeps working (local == remote, FF)."""
+        runner = mock.Mock(side_effect=AssertionError("child executed"))
+        rc, payload, _ = self._run(["--stage", "entry"], remote="c" * 40,
+                                   head="c" * 40, advance=True, runner=runner)
+        self.assertEqual(lea.EXIT_PACKET_CONSUMED, rc)
+        self.assertEqual(lea.PACKET_CONSUMED, payload["code"])
+        self.assertEqual("consumed", payload["packet_state"])
+        self.assertFalse(payload["mutation_authority"])
+        runner.assert_not_called()
+
+    def test_consumed_requires_a_fast_forward_ancestor(self):
+        """local == remote but NOT a fast-forward descendant => fail closed."""
+        rc, payload, _ = self._run(["--stage", "entry"], remote="c" * 40,
+                                   head="c" * 40, advance=False)
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
+        self.assertEqual("diverged", payload["packet_state"])
+
     def test_unreadable_remote_head_is_not_a_terminal_state(self):
         rc, payload, _ = self._run(["--stage", "entry"], remote=None)
         self.assertEqual(lea.EXIT_MISMATCH, rc)

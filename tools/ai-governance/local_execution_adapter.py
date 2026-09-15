@@ -248,12 +248,20 @@ def classify_branch_movement(packet: dict, *, repo: Path,
                              remote_head_resolver=None) -> str:
     """Classify the packet branch as ``aligned`` / ``consumed`` / ``diverged``.
 
+    Canonical rule (Owner packet ``R3-OWNER-LOCAL-ADAPTER-003``)::
+
+        PACKET_CONSUMED <=> remote_head == local_HEAD
+                            AND expected_remote_head is an ancestor of that
+                                common head
+                            AND common head != expected_remote_head
+
     * ``aligned``  — the remote branch still sits on ``expected_remote_head``;
-    * ``consumed`` — the branch advanced past the packet starting head along a
-      fast-forward (the packet's own authorized push landed, or the branch was
-      advanced elsewhere): the packet is terminal, zero authority;
-    * ``diverged`` — rewrite / rewind / unreadable movement: fail closed and
-      never treated as a benign terminal state.
+    * ``consumed`` — this packet's own authorized push landed: branch and local
+      checkout agree on a fast-forward descendant of the starting head, so the
+      packet is terminal with zero authority;
+    * ``diverged`` — everything else: remote-only advance, local-only mismatch at
+      entry, rewrite, rewind, divergence or an unreadable remote.  None of these
+      may ever be mistaken for the packet's own terminal state (fail closed).
     """
     resolver = remote_head_resolver or remote_branch_head
     expected = packet["expected_remote_head"]
@@ -266,8 +274,6 @@ def classify_branch_movement(packet: dict, *, repo: Path,
     head = current_head(repo)
     if head and remote == head.lower() \
             and is_fast_forward_advance(repo, expected, remote):
-        return PACKET_STATE_CONSUMED
-    if is_fast_forward_advance(repo, expected, remote):
         return PACKET_STATE_CONSUMED
     return PACKET_STATE_DIVERGED
 
