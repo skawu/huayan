@@ -38,7 +38,10 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
-from agent_governance import repository_profile
+try:  # canonical package form (production consumers)
+    from agent_governance import repository_profile
+except ImportError:  # bare-module form (existing test harness)
+    import repository_profile  # type: ignore[no-redef]
 
 GATE_OK = "GATE0"
 GATE161 = "GATE161"

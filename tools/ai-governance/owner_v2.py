@@ -59,25 +59,51 @@ class OwnerItem:
 
 def scan(gh_json: Callable[[list[str], str], Any],
          read_issue: Callable[[int], dict],
-         read_comments: Callable[[int], list[dict]]) -> list[OwnerItem]:
-    """Read-only scan of OPEN task Issues carrying an exactly-one WC."""
-    listing = gh_json(["gh", "api",
-                       f"repos/{REPO}/issues?state=open&per_page=100"],
-                      "open issues")
-    if not isinstance(listing, list):
-        raise OwnerScanError("issue listing unreadable")
+         read_comments: Callable[[int], list[dict]],
+         *,
+         max_comment_reads: int | None = None) -> list[OwnerItem]:
+    """Read-only scan of OPEN task Issues carrying an exactly-one WC.
+
+    #2687 R2: the scan is **page-bounded in both phases** rather than
+    Issue-count bounded.
+
+    Phase 1 reads one page-bounded OPEN-Issue snapshot; the list payload already
+    carries ``body``, so Work Control state, dispatch identity and static
+    ownership are derived WITHOUT any per-Issue detail GET.  (The previous
+    implementation issued one ``read_issue`` per open Issue.)
+
+    Phase 2 reads task comments ONLY for Issues that can actually produce a
+    pending action, i.e. Issues whose Work Control is a real Native-v2 control.
+    Issues that merely have no Work Control -- typically most of the open
+    queue -- are settled in phase 1 and never cost a comment read.
+
+    ``max_comment_reads`` optionally caps phase 2; exceeding it fails closed
+    rather than silently returning a partial pool.
+    """
     items: list[OwnerItem] = []
-    for entry in listing:
-        if "pull_request" in (entry or {}):
+    actionable: list[tuple[int, Any, Any, dict]] = []
+
+    # ---- phase 1: batched facts, zero per-Issue detail GETs -------------- #
+    snapshot = _open_issue_pages(gh_json)
+    for entry in snapshot:
+        if not isinstance(entry, dict) or "pull_request" in entry:
             continue  # PRs are not tasks
         issue = int(entry.get("number"))
-        issue_data = read_issue(issue)
-        body = str(issue_data.get("body") or "")
+        body = str(entry.get("body") or "")
         control, code, _diag = wc.parse_work_control(body)
         if code != wc.WC2_OK or control is None:
             continue  # not a Native-v2 task (or fail-closed at resolver time)
         ownership = roles.parse_static_ownership(body)
-        readable, comments = True, read_comments(issue)
+        actionable.append((issue, control, ownership, entry))
+
+    # ---- phase 2: staged exact reads, only for actionable tasks ---------- #
+    if (max_comment_reads is not None
+            and len(actionable) > int(max_comment_reads)):
+        raise OwnerScanError(
+            f"owner intake comment reads {len(actionable)} exceed the bound "
+            f"{int(max_comment_reads)}")
+    for issue, control, ownership, _entry in actionable:
+        comments = read_comments(issue)
         claim_readable, claims = _extract_claims(comments)
         result_readable, results = _extract_results(comments)
         disp_readable, dispositions = owner_disposition.parse_dispositions(comments)
@@ -132,6 +158,44 @@ def scan(gh_json: Callable[[list[str], str], Any],
     return items
 
 
+#: Hard page cap for the bounded OPEN-Issue walk (shared with the queue reader).
+MAX_INVENTORY_PAGES = 200
+
+
+def _open_issue_pages(gh_json, *, per_page: int = 100) -> list[dict]:
+    """Read every OPEN Issue page, refusing a partial snapshot.
+
+    Bounded by ``MAX_INVENTORY_PAGES`` and by monotonic cursor advance; a
+    repeated page means the cursor is not moving and fails closed rather than
+    looping forever or returning a truncated pool as if it were complete.
+    """
+    import native_v2 as nv2
+    out: list[dict] = []
+    seen: set[str] = set()
+    page = 1
+    while True:
+        if page > MAX_INVENTORY_PAGES:
+            raise OwnerScanError(
+                f"open issue enumeration exceeded {MAX_INVENTORY_PAGES} pages")
+        batch = gh_json(
+            ["gh", "api", "--method", "GET",
+             f"{nv2.open_issue_inventory_endpoint()}&page={page}"],
+            f"open issues p{page}")
+        if not isinstance(batch, list):
+            raise OwnerScanError(f"open issue page {page} unreadable")
+        if not batch:
+            return out
+        signature = "|".join(str((item or {}).get("number")) for item in batch)
+        if signature in seen:
+            raise OwnerScanError(
+                f"open issue page {page} repeated; cursor not advancing")
+        seen.add(signature)
+        out.extend(item for item in batch if isinstance(item, dict))
+        if len(batch) < per_page:
+            return out
+        page += 1
+
+
 def _extract_claims(comments):
     import self_discovery_core as sdc
     return sdc.extract_claim_v2_facts(comments)
@@ -182,11 +246,14 @@ def main(argv: list[str] | None = None) -> int:
     import json
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--role", required=True)
+    p.add_argument("--max-comment-reads", type=int, default=None,
+                   help="fail closed if more actionable tasks than this")
     args = p.parse_args(argv)
     import native_v2 as nv2
     items = scan(nv2._gh_json,
                  lambda i: nv2.read_issue(i, nv2._gh_json),
-                 lambda i: nv2.fetch_comments(i, nv2._gh_json))
+                 lambda i: nv2.fetch_comments(i, nv2._gh_json),
+                 max_comment_reads=args.max_comment_reads)
     intake = pending_intake(args.role, items)
     print(json.dumps({"ok": True, "pending_intake": [i.as_dict() for i in intake],
                       "pool_size": len(items)}, ensure_ascii=False))
