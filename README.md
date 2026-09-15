@@ -71,17 +71,17 @@ git clone --recursive https://github.com/skawu/huayan.git
 cd huayan
 
 # Windows
-build.cmd doctor      # 环境体检
-build.cmd dev         # 构建 + 单元测试
-build.cmd verify      # 提交前完整验证（含契约/集成/边界测试）
+build.cmd doctor
+build.cmd dev --scope designer
+build.cmd dev --scope runtime-minimal
 
-# Linux / macOS（同一个 build.cmd 的 POSIX 分支）
-./build.cmd doctor && ./build.cmd dev && ./build.cmd verify
-
-# 运行
-./build/bin/HuayanDesigner
-./build/bin/HuayanRuntime --project examples/runtime-minimal/minimal-demo.hy
+# Linux
+./build.cmd doctor
+./build.cmd dev --scope designer
+./build.cmd dev --scope runtime-minimal
 ```
+
+Designer/Runtime 的实际产物目录取决于所选平台、配置与构建 preset；**不要假定固定 `build/bin` 路径**。以 `build.cmd` 本次输出和[统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md)中的受支持产物/运行说明为准。
 
 > `HuayanRuntime --project` 是当前的开发/兼容入口；生产链路固定为 `Release Baseline → RuntimeSnapshot → RuntimePackage → Admission / Activation`，生产 Runtime 只装载已接纳的 RuntimePackage。
 
@@ -126,8 +126,8 @@ build.cmd verify      # 提交前完整验证（含契约/集成/边界测试）
 
 1. 先建 Issue（原子任务），再开独立分支与 PR。
 2. 遵守架构边界与 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)，不绕过门禁。
-3. 提交前跑通 `build.cmd verify`；本地结果只证明当前宿主环境。
-4. 按改动范围补充契约、集成、QML 启动、安装树 smoke 等专项验证。
+3. 按改动范围选择对应的受支持验证 route/profile/Scope，执行**最窄且充分**的验证；文档、治理或窄范围改动不以裸 `build.cmd verify` 作为一刀切最低要求，涉及产品/构建链时再按适用 Scope 执行 `build.cmd verify`。
+4. 按改动范围补充契约、集成、QML 启动、安装树 smoke 等专项验证；本地结果只证明当前宿主环境。
 5. 由 `.github/CODEOWNERS` 指定责任人评审，CI 必须通过。
 
 AI 工具可以参与研发，但必须从根 [AGENTS.md](AGENTS.md) 进入，并遵守 `.agents/` 规则（该文件是唯一 AI Agent 根入口）。
