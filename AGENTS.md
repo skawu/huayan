@@ -120,7 +120,7 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 - 连续消费多个 Issue；
 - 为了不空闲而切换到其它任务。
 
-generic trigger 的规范本地入口是 `tools/ai-governance/local_execution_adapter.py`（`bootstrap_remote_main.py` 的普通 `main()` 也路由到它）。该入口**不得**再进入自治 Self-discovery / Native-v2 queue-Claim / Result / continuation 路径；旧自治模块只保留显式 `--legacy-audit` 兼容/R4 退役用途。
+generic trigger 的规范本地入口是 `tools/ai-governance/local_execution_adapter.py`（`bootstrap_remote_main.py` 的普通 `main()` 也路由到它）。该入口**不得**再进入自治 Self-discovery / Native-v2 queue-Claim / Result / continuation 路径；这些自治模块已在 R4 物理退役（`self_discovery.py`、`_bootstrap_remote_main_impl.py`、`native_v2_production_session.py`、`native_v2_continuation.py`、`native_v2_execute.py`、`native_v2_workspace.py`），并且不再存在任何可执行的 legacy/v1 fallback 入口。
 
 ## 4. 本地 Agent 明确禁止能力
 

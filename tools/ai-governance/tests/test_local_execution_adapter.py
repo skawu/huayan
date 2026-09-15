@@ -22,7 +22,6 @@ if str(ROOT) not in sys.path:
 
 import bootstrap_remote_main as brm  # noqa: E402
 import local_execution_adapter as lea  # noqa: E402
-import self_discovery  # noqa: E402
 from agent_governance import observable_process as obs  # noqa: E402
 
 HEAD = "a" * 40
@@ -728,6 +727,20 @@ class CommandClassificationTest(unittest.TestCase):
 class OrdinaryCallPathTest(unittest.TestCase):
     """D7/D8: the ordinary entry reaches neither queue, Claim nor continuation."""
 
+    #: R4 physically retired the autonomous Local-Agent subsystem; no
+    #: compatibility module may be reintroduced to keep a stale test green.
+    RETIRED_MODULES = (
+        "self_discovery.py",
+        "_bootstrap_remote_main_impl.py",
+        "native_v2_production_session.py",
+        "native_v2_continuation.py",
+        "native_v2_execute.py",
+        "native_v2_workspace.py",
+        "temp_workspace_guard.py",
+        "validation_runner.py",
+        "check_native_v2_cutover.py",
+    )
+
     def test_adapter_module_owns_no_queue_claim_or_lifecycle_authority(self):
         source = (ROOT / "local_execution_adapter.py").read_text("utf-8")
         for forbidden in ("select_next_package", "publish_claim_v2",
@@ -737,55 +750,22 @@ class OrdinaryCallPathTest(unittest.TestCase):
             with self.subTest(symbol=forbidden):
                 self.assertNotIn(forbidden, source)
 
+    def test_retired_autonomous_modules_are_physically_absent(self):
+        for module in self.RETIRED_MODULES:
+            with self.subTest(module=module):
+                self.assertFalse((ROOT / module).exists(), module)
+
     def test_ordinary_bootstrap_enters_adapter_only(self):
         with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter, \
-                mock.patch.object(brm, "run_native_v2_session",
-                                  side_effect=AssertionError("session entered")) \
-                as session:
+                               return_value=lea.EXIT_NO_PACKET) as adapter:
             rc = brm.main([])
         self.assertEqual(lea.EXIT_NO_PACKET, rc)
         adapter.assert_called_once()
-        session.assert_not_called()
-
-    def test_generic_trigger_enters_adapter_only(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter, \
-                mock.patch.object(brm, "run_native_v2_session",
-                                  side_effect=AssertionError("session entered")) \
-                as session:
-            buffer = io.StringIO()
-            with redirect_stdout(buffer):
-                rc = self_discovery.main(
-                    ["--request", "作为项目高级开发工程师，执行当前工作"])
-        self.assertEqual(lea.EXIT_NO_PACKET, rc)
-        adapter.assert_called_once()
-        session.assert_not_called()
-
-    def test_adapter_receives_only_adapter_flags_from_a_generic_request(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter:
-            with redirect_stdout(io.StringIO()):
-                self_discovery.main(
-                    ["--request", "执行当前工作", "--issue-pointer", "33",
-                     "--stage", "entry"])
-        self.assertEqual(["--stage", "entry"], adapter.call_args[0][0])
-
-    def test_legacy_autonomous_path_requires_explicit_opt_in(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter, \
-                mock.patch.object(brm, "_legacy_bootstrap_main",
-                                  return_value=0) as legacy, \
-                mock.patch("native_v2_production_session.run_native_v2_session",
-                           return_value=0) as session:
-            with redirect_stdout(io.StringIO()):
-                self_discovery.main(["--legacy-audit", "--ready"])
-                self.assertEqual(0, self_discovery.main(
-                    ["--legacy-audit", "--issue-pointer", "2574"]))
-                self_discovery.main(["--legacy-audit"])
-        adapter.assert_called_once()
-        session.assert_called_once()
-        legacy.assert_called_once()
+        # The bootstrap facade exposes no autonomous session entry any more.
+        for name in ("run_native_v2_session", "_legacy_bootstrap_main",
+                     "run_continuation"):
+            with self.subTest(attribute=name):
+                self.assertFalse(hasattr(brm, name), name)
 
     def test_no_packet_evidence_declares_zero_authority(self):
         with tempfile.TemporaryDirectory() as tmp:

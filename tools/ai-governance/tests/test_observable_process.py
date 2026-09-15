@@ -24,14 +24,13 @@ GOV = Path(__file__).resolve().parents[1]
 if str(GOV) not in sys.path:
     sys.path.insert(0, str(GOV))
 
-import validation_runner  # noqa: E402
 from agent_governance import observable_process as op  # noqa: E402
 
 PY = sys.executable
 CONTROL_RE = re.compile(
     r"^(START step=.*|HEARTBEAT/LIVENESS step=.* elapsed=[0-9.]+s alive=(True|False) "
     r"last_child_output_age=[0-9.]+s|END step=.* rc=-?[0-9]+ duration=[0-9.]+s "
-    r"classification=(PASS|FAIL|TIMEOUT))$")
+    r"classification=(PASS|FAIL|TIMEOUT)( stalled=(True|False))?)$")
 
 
 def run(script: str, **kwargs):
@@ -308,49 +307,6 @@ class ConcurrentSinkTest(unittest.TestCase):
         bad = [l for l in lines if not body.match(l)]
         self.assertEqual([], bad[:5])
         self.assertEqual(5 * 120 + 60, len(lines))
-
-
-class ValidationRunnerConsumptionTest(unittest.TestCase):
-    def test_run_plan_uses_observable_primitive_with_heartbeat(self):
-        plan = {"checks": [{"id": "silent-check",
-                            "cmd": [PY, "-c", "import time; time.sleep(0.8)"]}]}
-        buf = io.StringIO()
-        with tempfile.TemporaryDirectory() as ws:
-            report = validation_runner.run_plan(plan, ws, heartbeat_interval=0.15,
-                                                stream=buf)
-        logged = buf.getvalue()
-        self.assertTrue(report["ok"], report)
-        self.assertIn("START step=", logged)
-        self.assertIn("HEARTBEAT/LIVENESS", logged)
-        self.assertIn("END step=", logged)
-
-    def test_injected_runner_contract_unchanged(self):
-        calls = []
-
-        def fake(cmd, cwd):
-            calls.append((cmd, cwd))
-            return 0, "ok", ""
-
-        plan = {"checks": [{"id": "c1", "cmd": ["true"]}]}
-        with tempfile.TemporaryDirectory() as ws:
-            report = validation_runner.run_plan(plan, ws, fake)
-        self.assertEqual(1, len(calls))
-        self.assertTrue(report["ok"])
-
-    def test_cli_heartbeat_flag_is_effective(self):
-        plan = {"checks": [{"id": "cli-check",
-                            "cmd": [PY, "-c", "import time; time.sleep(2.2)"]}]}
-        with tempfile.TemporaryDirectory() as ws:
-            plan_path = Path(ws) / "plan.json"
-            plan_path.write_text(json.dumps(plan), encoding="utf-8")
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                rc = validation_runner.main(["--plan", str(plan_path),
-                                             "--workspace", ws, "--heartbeat", "1"])
-        logged = buf.getvalue()
-        self.assertEqual(0, rc)
-        self.assertIn("HEARTBEAT/LIVENESS", logged)
-        self.assertIn("CHECK cli-check PASS", logged)
 
 
 if __name__ == "__main__":
