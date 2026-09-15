@@ -418,6 +418,25 @@ class TestTransportPolicy(unittest.TestCase):
         self.assertEqual(len(captured), 1)
         self.assertEqual(3.0, captured[0].get("no_progress_limit"))
 
+    def test_default_policy_does_not_arm_the_no_progress_predicate(self):
+        """An atomic ``gh api`` call is legitimately silent while it runs.
+
+        Arming a seconds-scale no-progress predicate by default killed healthy
+        reads (measured 1.98s / 3.22s / 3.38s for a single comments page), so
+        the predicate must be opt-in and default to off.
+        """
+        captured = []
+        runner = _FakeRunner(0, "{}", captured=captured)
+        from unittest import mock
+
+        from agent_governance import github_store as gs
+
+        store = GitHubStore("demo/other", policy=TransportPolicy())
+        with mock.patch.object(gs.obs, "run_observable", runner):
+            store.json(["gh", "api", "x"], "ctx")
+        self.assertEqual(len(captured), 1)
+        self.assertIsNone(captured[0].get("no_progress_limit"))
+
     def test_stall_detection_reads_the_progress_contract(self):
         transcript = (
             "HEARTBEAT/LIVENESS step=s elapsed=1.0s alive=True "

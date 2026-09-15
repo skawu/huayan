@@ -86,7 +86,14 @@ class TransportPolicy:
     #: consecutive seconds with no real child output/semantic progress => the
     #: child is killed *during execution* and the attempt fails closed.  This is
     #: a runtime stop predicate, never a post-hoc transcript judgement.
-    stall_timeout_s: float = 3.0
+    #:
+    #: Disabled by default: ``gh api`` is an **atomic** call that writes its
+    #: payload only on completion, so child silence is normal API latency rather
+    #: than a stall.  Measured for one comments page: 1.98s / 3.22s / 3.38s, i.e.
+    #: a 3-second gate killed roughly two of three healthy reads and converted
+    #: them into terminal transport failures.  Set an explicit value only for
+    #: streaming commands whose silence is meaningful.
+    stall_timeout_s: float | None = None
     max_pages: int = DEFAULT_MAX_PAGES
     max_items: int = DEFAULT_MAX_ITEMS
     per_page: int = DEFAULT_PER_PAGE
@@ -201,6 +208,10 @@ class GhTransport:
         stop predicate**: the child is killed *during execution* once real child
         output has been silent past ``stall_timeout_s``.  The ``timeout_s`` wall
         remains only a hard outer bound and is never the no-progress detector.
+
+        The predicate is armed only when a caller explicitly opts in: an atomic
+        ``gh api`` call is legitimately silent for its whole duration, so the
+        default policy disables the predicate instead of killing healthy reads.
 
         Synthetic heartbeats appear in the transcript for audit, but they can
         never extend a silent child's life, so a stall cannot be masked.
