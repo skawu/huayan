@@ -80,6 +80,9 @@ class WorkControlV2:
     owner_gate: str           # not-required | approved | ...
     planned_exit: str         # waiting-review | completed | ...
     correction: dict | None = None  # {pr, reviewed_head, instruction_ref}
+    #: #2686 canonical REQUIRED-EVIDENCE manifest: a task fact authored by the
+    #: Owner/authority side, consumed read-only by Result publication.
+    required_evidence: tuple = ()  # ((evidence_id, kind, assertion_id, waiver), ...)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -161,6 +164,17 @@ def _validate(control: WorkControlV2) -> str | None:
             return "bad:correction-not-correction-mode"
     if control.mode == MODE_CORRECTION and control.correction is None:
         return "bad:correction-mode-without-binding"
+    # #2686: the canonical required-evidence manifest is part of the task
+    # contract, so it is schema-validated exactly like every other field.
+    for entry in (control.required_evidence or ()):
+        if not isinstance(entry, dict) \
+                or not str(entry.get("evidence_id") or "").strip():
+            return "bad:required_evidence"
+        if str(entry.get("kind") or RUNTIME_PROOF) not in REQUIRED_EVIDENCE_KINDS:
+            return "bad:required_evidence.kind"
+        if entry.get("waiver") is not None \
+                and not isinstance(entry.get("waiver"), dict):
+            return "bad:required_evidence.waiver"
     return None
 
 
@@ -192,8 +206,14 @@ def parse_work_control(body: str) -> tuple[WorkControlV2 | None, str, str]:
     if unknown:
         return None, WC2_MALFORMED, f"unknown WC fields {sorted(unknown)}"
     missing = known - set(data)
-    if missing - {"correction"}:
+    if missing - {"correction", REQUIRED_EVIDENCE_KEY}:
         return None, WC2_MALFORMED, f"missing WC fields {sorted(missing)}"
+    data = dict(data)
+    # A body without the manifest is the explicit compatibility shape
+    # (#2674 fixture 10): absent means "no required evidence declared".
+    data[REQUIRED_EVIDENCE_KEY] = tuple(
+        dict(entry) if isinstance(entry, dict) else entry
+        for entry in (data.get(REQUIRED_EVIDENCE_KEY) or ()))
     try:
         control = WorkControlV2(**data)
     except TypeError as exc:
@@ -267,7 +287,7 @@ def structural_admission(expected_static: dict[str, Any],
             False, "SA-NATIVE-PARENT-DRIFT",
             f"native hierarchy parent={github_parent!r} != expected {parent!r}",
             evidence)
-    if owner_gate not in ("not-required", "approved"):
+    if owner_gate not in EXECUTABLE_GATES:
         return StructuralAdmissionResult(
             False, "SA-OWNER-GATE-UNSET",
             f"owner_gate={owner_gate!r} is not executable", evidence)
@@ -301,7 +321,9 @@ RESULT_WAITING_PHASE = {RESULT_WAITING_REVIEW: WAIT_REVIEW,
                         RESULT_FAILED_MECHANICAL: WAIT_OWNER_ACTION}
 
 _PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
-_EXECUTABLE_GATES = ("not-required", "approved")
+#: #2686: the ONE owner-gate surface; adapters import it, never restate it.
+EXECUTABLE_GATES = ("not-required", "approved")
+_EXECUTABLE_GATES = EXECUTABLE_GATES
 
 
 @dataclass(frozen=True)
@@ -415,7 +437,7 @@ def native_queue(items: list[dict], executor_profile: str) -> tuple[list[dict], 
         if not str(control.route or "").strip():
             exclude(item, "ROUTE-MISSING")
             continue
-        if control.owner_gate not in _EXECUTABLE_GATES:
+        if control.owner_gate not in EXECUTABLE_GATES:
             exclude(item, "OWNER-GATE-NOT-EXECUTABLE")
             continue
         if not item.get("dependencies_met", False):
@@ -589,3 +611,122 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
     return ResolverDecision(EXECUTE, mode=control.mode,
                             code=f"X-{control.mode.upper()}",
                             reason=f"generation {control.dispatch_id} may execute")
+
+
+# --------------------------------------------------------------------------- #
+# Required evidence — #2686 Required end-state #3 / #2674 R1-R5.
+#
+# The manifest is a CANONICAL TASK FACT (Work Control ``required_evidence``,
+# Owner side); publication and acceptance only CONSUME its projection, so a
+# Developer reports PASS/BLOCKED evidence but can never define, widen or
+# downgrade a requirement.  An N/A waiver must resolve to an EXISTING
+# Owner/Acceptance authority fact via the authority layer (``native_v2_roles``)
+# — no role allow-list and no project role ID exists here (#2661 assertion
+# swapped -> ASSERTION-MISMATCH, #2663 other evidence id -> SUBSTITUTED,
+# #2665 prose/non-executed proof -> NOT-RUNTIME-PROOF).
+# --------------------------------------------------------------------------- #
+RUNTIME_PROOF = "runtime-proof"
+REQUIRED_EVIDENCE_KINDS = (RUNTIME_PROOF, "test", "readback", "diff")
+REQUIRED_EVIDENCE_KEY = "required_evidence"
+MANDATORY_EVIDENCE_KEY = "mandatory-evidence"
+
+EVIDENCE_OK = "EVIDENCE-OK"
+EVIDENCE_NO_REQUIREMENTS = "EVIDENCE-NO-REQUIREMENTS"
+EVIDENCE_MISSING = "EVIDENCE-MISSING"
+EVIDENCE_SUBSTITUTED = "EVIDENCE-SUBSTITUTED"
+EVIDENCE_NOT_RUNTIME_PROOF = "EVIDENCE-NOT-RUNTIME-PROOF"
+EVIDENCE_ASSERTION_MISMATCH = "EVIDENCE-ASSERTION-MISMATCH"
+EVIDENCE_NA_UNAUTHORIZED = "EVIDENCE-NA-UNAUTHORIZED"
+EVIDENCE_SOURCE_MISMATCH = "EVIDENCE-SOURCE-MISMATCH"
+
+
+def required_evidence_projection(control) -> tuple[dict[str, Any], ...]:
+    """The ONE projection of the canonical manifest (never a caller input)."""
+    return tuple({"evidence_id": str(e.get("evidence_id") or ""),
+                  "kind": str(e.get("kind") or RUNTIME_PROOF),
+                  "assertion_id": str(e.get("assertion_id") or ""),
+                  "waiver": dict(e.get("waiver") or {})}
+                 for e in (getattr(control, REQUIRED_EVIDENCE_KEY, ()) or ())
+                 if isinstance(e, dict))
+
+
+def evaluate_required_evidence(requirements, evidence, *,
+                               authorized_na=None) -> dict[str, Any]:
+    """The ONE pure evaluator; the returned record IS the append-only verdict."""
+    reqs = [dict(r) for r in (requirements or ()) if isinstance(r, dict)]
+    facts = {k: dict(v) for k, v in (authorized_na or {}).items()}
+
+    def record(ok, code, reason, satisfied=(), waived=()) -> dict[str, Any]:
+        return {"ok": ok, "verdict": code, "reason": reason,
+                "requirements": reqs, "satisfied": list(satisfied),
+                "waived": list(waived), "authorized_na": facts}
+
+    if not reqs:
+        return record(True, EVIDENCE_NO_REQUIREMENTS,
+                      "no required evidence declared")
+    satisfied: list = []
+    waived: list = []
+    for req in reqs:
+        eid = str(req.get("evidence_id") or "")
+        if not eid:
+            return record(False, EVIDENCE_SOURCE_MISMATCH,
+                          "canonical requirement lacks evidence_id")
+        if req.get("waiver"):
+            # NOT_APPLICABLE only with an EXISTING Owner/Acceptance authority
+            # fact resolved by the authority layer (native_v2_roles).
+            if not str((facts.get(eid) or {}).get("authority_id") or ""):
+                return record(False, EVIDENCE_NA_UNAUTHORIZED,
+                              f"{eid!r} N/A needs an existing Owner/Acceptance "
+                              "authority fact", satisfied, waived)
+            waived.append(eid)
+            continue
+        entry = (evidence or {}).get(eid)
+        if entry is None:
+            return record(False, EVIDENCE_MISSING,
+                          f"required evidence {eid!r} absent", satisfied, waived)
+        if not isinstance(entry, dict):
+            return record(False, EVIDENCE_NOT_RUNTIME_PROOF,
+                          f"{eid!r} is prose, not machine proof",
+                          satisfied, waived)
+        executed = (entry.get("kind") == RUNTIME_PROOF
+                    and str(entry.get("command") or "").strip()
+                    and str(entry.get("assertion") or "").strip()
+                    and entry.get("exit_code") == 0)
+        if str(req.get("kind") or RUNTIME_PROOF) == RUNTIME_PROOF and not executed:
+            return record(False, EVIDENCE_NOT_RUNTIME_PROOF,
+                          f"{eid!r} must be an executed passing runtime proof",
+                          satisfied, waived)
+        if str(entry.get("evidence_id") or eid) != eid:
+            return record(False, EVIDENCE_SUBSTITUTED,
+                          f"{eid!r} substituted by {entry.get('evidence_id')!r}",
+                          satisfied, waived)
+        if str(req.get("assertion_id") or "") \
+                and entry.get("assertion") != req["assertion_id"]:
+            return record(False, EVIDENCE_ASSERTION_MISMATCH,
+                          f"required assertion {req['assertion_id']!r} absent",
+                          satisfied, waived)
+        satisfied.append(eid)
+    return record(True, EVIDENCE_OK, "required evidence satisfied",
+                  satisfied, waived)
+
+
+def verify_mandatory_evidence(evidence, control=None) -> dict[str, Any]:
+    """Re-evaluate a recorded verdict with the SAME evaluator (Acceptance side).
+
+    With canonical facts supplied, the recorded requirements must equal their
+    projection (a publication that redefined them fails closed with
+    ``EVIDENCE-SOURCE-MISMATCH``); a historical record without a block stays an
+    explicit ``EVIDENCE-NO-REQUIREMENTS``.
+    """
+    block = (evidence or {}).get(MANDATORY_EVIDENCE_KEY)
+    if not isinstance(block, dict):
+        return evaluate_required_evidence((), {})
+    recorded = [dict(r) for r in (block.get("requirements") or ())]
+    if control is not None \
+            and recorded != list(required_evidence_projection(control)):
+        return {"ok": False, "verdict": EVIDENCE_SOURCE_MISMATCH,
+                "reason": "recorded requirements differ from canonical facts",
+                "requirements": recorded, "satisfied": [], "waived": [],
+                "authorized_na": dict(block.get("authorized_na") or {})}
+    return evaluate_required_evidence(recorded, evidence,
+                                      authorized_na=block.get("authorized_na"))

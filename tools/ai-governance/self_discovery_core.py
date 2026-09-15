@@ -71,6 +71,44 @@ SELF_DISCOVERY_TRIGGERS = (
     "from agents.md 开始执行当前 ready 工作",
 )
 
+#: #2703: the canonical generic Developer entry.  The role marker is MANDATORY,
+#: so generic Owner prompts (e.g. ``作为产品负责人，执行当前工作``) are never
+#: captured as Developer Self-discovery work.
+DEVELOPER_ROLE_MARKERS = (
+    "项目高级开发工程师",
+    "高级开发工程师",
+    "hr-dev-01",
+    "local-senior-dev",
+)
+
+#: The generic current-work phrases that follow the Developer role marker.
+DEVELOPER_CURRENT_WORK_PHRASES = (
+    "执行当前工作",
+    "执行当前ready工作",
+    "执行当前ready队列",
+)
+
+
+def _normalized_request(text):
+    """Normalize only spacing/case for generic-entry intent detection."""
+    return re.sub(r"\s+", "", (text or "").strip().lower())
+
+
+def is_developer_generic_request(request_text):
+    """Recognize the canonical generic Developer entry without absorbing Owners.
+
+    Both a Developer role marker AND a generic current-work phrase are required;
+    this keeps Owner/other-role prompts out of Developer Self-discovery.
+    """
+    normalized = _normalized_request(request_text)
+    if not normalized:
+        return False
+    if not any(marker.replace(" ", "") in normalized
+               for marker in DEVELOPER_ROLE_MARKERS):
+        return False
+    return any(phrase.replace(" ", "") in normalized
+               for phrase in DEVELOPER_CURRENT_WORK_PHRASES)
+
 # Strict decimal positive integer dependency-fact key.
 _DEP_KEY_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")
 
@@ -121,6 +159,12 @@ def detect_mode(request_text, has_issue_pointer=False, has_owner_new_requirement
         return MODE_EXPLICIT
     lowered = text.lower()
     if any(t.lower() in lowered for t in SELF_DISCOVERY_TRIGGERS):
+        return MODE_SELF_DISCOVERY
+    # #2703: the canonical generic Developer entry (role marker + current-work
+    # phrase) enters Self-discovery.  Checked AFTER the explicit pointer and the
+    # Owner-intake branches above, so fail-closed precedence is unchanged, and
+    # the mandatory role marker keeps Owner prompts out of Developer work.
+    if is_developer_generic_request(text):
         return MODE_SELF_DISCOVERY
     # No pointer and no trigger: stay conservative (explicit), never invent work.
     return MODE_EXPLICIT
@@ -2068,9 +2112,16 @@ def _gh_json(args):
 # These helpers ONLY read; the production v1 entry is switched by RB-06.
 # --------------------------------------------------------------------------- #
 
-#: Append-only Result v2 wire marker (Stage-1 design §4 record matrix).
-RESULT_V2_MARKER = "<!-- huayan-result:v2 -->"
-RESULT_V2_PAYLOAD_KEY = "huayan_result_v2"
+#: #2686: Result v2 has ONE owner (``native_v2_result``); the historical names
+#: stay importable as projections via PEP 562 ``__getattr__`` (below).
+_RESULT_V2_ALIASES = ("RESULT_V2_MARKER", "RESULT_V2_PAYLOAD_KEY")
+
+
+def __getattr__(name):
+    if name in _RESULT_V2_ALIASES:
+        import native_v2_result as _result_v2
+        return getattr(_result_v2, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def extract_work_control_v2(issue_body):
@@ -2085,25 +2136,6 @@ def extract_work_control_v2(issue_body):
     except ImportError as exc:  # pragma: no cover - packaging failure only
         raise SelfDiscoveryError(f"work_control_v2 unavailable: {exc}") from exc
     return _wc.parse_work_control(issue_body)
-
-
-def _extract_marker_json(comment_body, marker, payload_key):
-    body = str(comment_body or "")
-    hits = [m.start() for m in re.finditer(re.escape(marker), body)]
-    if not hits:
-        return None
-    if len(hits) > 1:
-        raise ValueError(f"duplicate {marker} blocks in one comment")
-    fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-    if not fence:
-        raise ValueError(f"{marker} JSON fence unreadable")
-    try:
-        payload = json.loads(fence.group(1))
-    except ValueError as exc:
-        raise ValueError(f"{marker} JSON invalid: {exc}") from exc
-    if not isinstance(payload, dict) or payload_key not in payload:
-        raise ValueError(f"{marker} payload key {payload_key!r} absent")
-    return payload[payload_key]
 
 
 def extract_claim_v2_facts(comments):
@@ -2132,20 +2164,13 @@ def extract_claim_v2_facts(comments):
 
 
 def extract_result_v2_facts(comments):
-    """Read-only Result v2 extraction from Issue comments (same contract)."""
-    results = []
-    readable = True
-    for comment in comments or []:
-        body = (comment or {}).get("body") or (comment or {}).get("text") or ""
-        try:
-            data = _extract_marker_json(body, RESULT_V2_MARKER,
-                                        RESULT_V2_PAYLOAD_KEY)
-        except ValueError:
-            readable = False
-            continue
-        if data is not None and isinstance(data, dict):
-            results.append(data)
-    return readable, results
+    """Read-only Result v2 extraction — thin projection onto the ONE canonical
+    parser (``native_v2_result.parse_results``, #2686).  Same
+    ``(readable, results)`` contract; the deleted private re-implementation
+    (marker constants + unvalidated fence extraction) was a second definition.
+    """
+    import native_v2_result as _result_v2
+    return _result_v2.parse_results(list(comments or []))
 
 
 if __name__ == "__main__":

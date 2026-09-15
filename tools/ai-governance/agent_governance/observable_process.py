@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""ONE observable long-running subprocess primitive (V3-RUNTIME #2692).
+
+Current production semantics combine #2692 with the Human Owner 2026-09-15
+progress contract absorbed by #2688:
+
+* **START** — emitted immediately, carrying step id, command summary, cwd, wall clock.
+* **live stream** — child stdout/stderr are forwarded live (never buffered until
+  exit) and flushed, so a long silent-looking run stays observable.
+* **HEARTBEAT/LIVENESS** — while a legitimate long-running build/test/validation
+  child is silent, a liveness line is emitted every ``heartbeat_interval``
+  seconds carrying step id, elapsed, process-alive state and
+  ``last_child_output_age``.  It never claims business progress or PASS.
+* **END** — emitted on exit with rc, duration and PASS/FAIL/TIMEOUT classification.
+* **progress contract** — the default heartbeat is below 3 seconds.  A non-zero
+  heartbeat interval at or above 3 seconds is rejected fail-closed.  This
+  primitive is for legitimate long-running local build/test/check work; it MUST
+  NOT be used to mask a stalled resolver/self-discovery/Claim/Owner-transition
+  control-plane stage with synthetic liveness.
+* **timeout semantics** — for a child using this long-running primitive, liveness
+  heartbeat keeps the execution observable but does not stop or pass the child;
+  the explicit wall-time ``timeout`` remains the execution timeout classifier.
+* **evidence preservation** — child output is streamed while a bounded tail is
+  retained for Result/Validation evidence (no loss of the failure tail).
+* **Python child unbuffered** — when the child is detected as a Python
+  interpreter, ``PYTHONUNBUFFERED=1`` is injected into the child environment
+  only (bounded, cross-platform, caller env untouched, non-Python commands
+  unaffected), so real build/test/check output does not sit in stdio buffers.
+* **serialized sink** — every write to the shared output sink (child bytes +
+  START/HEARTBEAT/END control lines) is serialized, so control lines and child
+  output can never interleave mid-line.
+
+Cross-platform, ``shell=False``, UTF-8 safe (``errors="replace"``), no new
+runtime dependency: this module deliberately shares nothing with transport
+helpers and is the single process primitive consumed by ``validation_runner``.
+"""
+from __future__ import annotations
+
+import datetime
+import math
+import os
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass
+from typing import IO, Sequence
+
+#: Current Human Owner runtime contract requires observable output/heartbeat <3s.
+#: 2s leaves scheduling margin while avoiding noisy sub-second liveness output.
+DEFAULT_HEARTBEAT_SECONDS = 2.0
+MAX_HEARTBEAT_SECONDS = 3.0
+#: Bounded evidence tail retained per stream (bytes).
+DEFAULT_TAIL_LIMIT = 8192
+_POLL_SLICE_SECONDS = 0.05
+_READ_CHUNK = 4096
+
+CLASSIFICATION_PASS = "PASS"
+CLASSIFICATION_FAIL = "FAIL"
+CLASSIFICATION_TIMEOUT = "TIMEOUT"
+
+#: Interpreter basenames that are treated as Python children.
+_PYTHON_BASENAMES = frozenset(
+    {"python", "python3", "python.exe", "python3.exe", "py", "py.exe"})
+#: Environment variable used to request unbuffered Python child stdio.
+PYTHON_UNBUFFERED_ENV = "PYTHONUNBUFFERED"
+
+
+@dataclass
+class ObservableResult:
+    """Outcome of one observable child execution."""
+
+    rc: int
+    classification: str
+    stdout: str
+    stderr: str
+    output_tail: str
+    elapsed: float
+    timed_out: bool
+    heartbeat_count: int
+    unbuffered_injected: bool = False
+
+
+def _utcnow_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _bounded_append(buffer: bytearray, chunk: bytes, limit: int) -> None:
+    buffer.extend(chunk)
+    if len(buffer) > limit:
+        del buffer[: len(buffer) - limit]
+
+
+def is_python_interpreter(executable: str | os.PathLike[str]) -> bool:
+    """True only for Python interpreter executables."""
+    text = os.fspath(executable)
+    if not text:
+        return False
+    if os.path.basename(text).lower() in _PYTHON_BASENAMES:
+        return True
+    try:
+        return (os.path.normcase(os.path.abspath(text))
+                == os.path.normcase(os.path.abspath(sys.executable)))
+    except (OSError, ValueError):  # pragma: no cover - exotic argv[0]
+        return False
+
+
+def child_environment(cmd: Sequence[str], env: dict | None) -> tuple[dict | None, bool]:
+    """Return ``(env_for_child, unbuffered_injected)`` for one command.
+
+    Non-Python commands keep the caller's ``env`` object unchanged (``None``
+    means "inherit"), so their semantics are untouched.  For Python children a
+    private copy is used and ``PYTHONUNBUFFERED=1`` is set unless the caller
+    already requested unbuffered behaviour.
+    """
+    if not cmd or not is_python_interpreter(cmd[0]):
+        return env, False
+    base = dict(os.environ if env is None else env)
+    current = base.get(PYTHON_UNBUFFERED_ENV)
+    if current not in (None, "", "0"):
+        return base, False
+    base[PYTHON_UNBUFFERED_ENV] = "1"
+    return base, True
+
+
+class _LineWriter:
+    """Serialized writer: child bytes and control lines never interleave."""
+
+    def __init__(self, stream: IO[str]) -> None:
+        self._stream = stream
+        self._at_line_start = True
+        self._lock = threading.Lock()
+
+    def write_child(self, text: str) -> None:
+        if not text:
+            return
+        with self._lock:
+            self._stream.write(text)
+            self._at_line_start = text.endswith("\n")
+            self._flush_locked()
+
+    def write_line(self, line: str) -> None:
+        with self._lock:
+            prefix = "" if self._at_line_start else "\n"
+            self._stream.write(prefix + line + "\n")
+            self._at_line_start = True
+            self._flush_locked()
+
+    def _flush_locked(self) -> None:
+        try:
+            self._stream.flush()
+        except Exception:  # pragma: no cover - stream without flush support
+            pass
+
+
+def run_observable(
+    argv: Sequence[str],
+    *,
+    step_id: str,
+    cwd: str | os.PathLike[str] | None = None,
+    timeout: float | None = None,
+    heartbeat_interval: float = DEFAULT_HEARTBEAT_SECONDS,
+    stream: IO[str] | None = None,
+    env: dict | None = None,
+    tail_limit: int = DEFAULT_TAIL_LIMIT,
+    command_summary: str | None = None,
+) -> ObservableResult:
+    """Run one legitimate long-running child observably.
+
+    ``timeout`` remains the wall-time execution timeout.  ``heartbeat_interval``
+    may be zero only when a caller deliberately disables heartbeat for a short
+    or continuously-outputting child; any non-zero interval must be finite and
+    below 3s.
+    """
+    cmd = [str(part) for part in argv]
+    if not cmd:
+        raise ValueError("argv must be a non-empty sequence")
+    heartbeat_interval = float(heartbeat_interval or 0.0)
+    if not math.isfinite(heartbeat_interval):
+        raise ValueError("heartbeat_interval must be finite")
+    if heartbeat_interval < 0:
+        raise ValueError("heartbeat_interval must be >= 0")
+    if heartbeat_interval >= MAX_HEARTBEAT_SECONDS:
+        raise ValueError("heartbeat_interval must be < 3 seconds")
+    hard_limit = float(timeout) if timeout else None
+    writer = _LineWriter(stream if stream is not None else sys.stdout)
+    child_env, unbuffered_injected = child_environment(cmd, env)
+
+    started = time.monotonic()
+    writer.write_line(
+        "START step=%s cmd=%s cwd=%s at=%s"
+        % (step_id, command_summary or " ".join(cmd), cwd or os.getcwd(), _utcnow_iso())
+    )
+
+    stdout_tail, stderr_tail = bytearray(), bytearray()
+    stdout_all, stderr_all = bytearray(), bytearray()
+    last_child_output = [started]
+    lock = threading.Lock()
+
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        env=child_env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        shell=False,
+    )
+
+    def _pump(pipe: IO[bytes], tail: bytearray, whole: bytearray) -> None:
+        fd = pipe.fileno()
+        while True:
+            try:
+                chunk = os.read(fd, _READ_CHUNK)
+            except OSError:  # pragma: no cover - closed pipe
+                break
+            if not chunk:
+                break
+            with lock:
+                last_child_output[0] = time.monotonic()
+                _bounded_append(tail, chunk, tail_limit)
+                whole.extend(chunk)
+            writer.write_child(chunk.decode("utf-8", "replace"))
+
+    readers = [
+        threading.Thread(target=_pump, args=(proc.stdout, stdout_tail, stdout_all), daemon=True),
+        threading.Thread(target=_pump, args=(proc.stderr, stderr_tail, stderr_all), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+
+    heartbeats = 0
+    next_heartbeat = started + heartbeat_interval if heartbeat_interval > 0 else None
+    timed_out = False
+    while True:
+        rc = proc.poll()
+        if rc is not None:
+            break
+        now = time.monotonic()
+        if hard_limit is not None and (now - started) >= hard_limit:
+            timed_out = True
+            proc.kill()
+            break
+        if next_heartbeat is not None and now >= next_heartbeat:
+            heartbeats += 1
+            with lock:
+                age = now - last_child_output[0]
+            writer.write_line(
+                "HEARTBEAT/LIVENESS step=%s elapsed=%.1fs alive=%s last_child_output_age=%.1fs"
+                % (step_id, now - started, proc.poll() is None, age)
+            )
+            next_heartbeat = now + heartbeat_interval
+        time.sleep(_POLL_SLICE_SECONDS)
+
+    try:
+        rc = proc.wait()
+    except Exception:  # pragma: no cover - wait after kill
+        rc = proc.returncode if proc.returncode is not None else 1
+    for reader in readers:
+        reader.join(timeout=5)
+    for pipe in (proc.stdout, proc.stderr):
+        try:
+            pipe.close()
+        except Exception:  # pragma: no cover
+            pass
+
+    elapsed = time.monotonic() - started
+    if timed_out:
+        classification = CLASSIFICATION_TIMEOUT
+    else:
+        classification = CLASSIFICATION_PASS if rc == 0 else CLASSIFICATION_FAIL
+    writer.write_line(
+        "END step=%s rc=%s duration=%.1fs classification=%s"
+        % (step_id, rc, elapsed, classification)
+    )
+
+    stdout_text = stdout_all.decode("utf-8", "replace")
+    stderr_text = stderr_all.decode("utf-8", "replace")
+    tail_text = (stdout_tail + (b"\n" if stdout_tail and stderr_tail else b"") + stderr_tail)
+    return ObservableResult(
+        rc=int(rc),
+        classification=classification,
+        stdout=stdout_text,
+        stderr=stderr_text,
+        output_tail=tail_text.decode("utf-8", "replace"),
+        elapsed=elapsed,
+        timed_out=timed_out,
+        heartbeat_count=heartbeats,
+        unbuffered_injected=unbuffered_injected,
+    )
+
+
+__all__ = [
+    "CLASSIFICATION_FAIL",
+    "CLASSIFICATION_PASS",
+    "CLASSIFICATION_TIMEOUT",
+    "DEFAULT_HEARTBEAT_SECONDS",
+    "MAX_HEARTBEAT_SECONDS",
+    "DEFAULT_TAIL_LIMIT",
+    "PYTHON_UNBUFFERED_ENV",
+    "ObservableResult",
+    "child_environment",
+    "is_python_interpreter",
+    "run_observable",
+]

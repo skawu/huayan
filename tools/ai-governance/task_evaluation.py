@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import agent_governance.markdown as md  # noqa: E402
+
 EVALUATION_MARKER = "<!-- huayan-task-evaluation:v2 -->"
 EVALUATION_PAYLOAD_KEY = "huayan_task_evaluation_v2"
 
@@ -87,36 +89,14 @@ def validate_evaluation(evaluation: dict[str, Any]) -> dict[str, Any]:
 
 def render_evaluation(evaluation: dict[str, Any]) -> str:
     validate_evaluation(evaluation)
-    payload = {EVALUATION_PAYLOAD_KEY: evaluation}
-    return (f"{EVALUATION_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return md.render_canonical_record(EVALUATION_MARKER,
+                                      EVALUATION_PAYLOAD_KEY, evaluation)
 
 
 def parse_evaluations(comments: list[dict]) -> tuple[bool, list[dict]]:
-    out: list[dict] = []
-    readable = True
-    for comment in comments or []:
-        body = str((comment or {}).get("body") or "")
-        hits = [m.start() for m in re.finditer(re.escape(EVALUATION_MARKER), body)]
-        if not hits:
-            continue
-        if len(hits) > 1:
-            readable = False
-            continue
-        fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-        if not fence:
-            readable = False
-            continue
-        try:
-            payload = json.loads(fence.group(1))
-            data = payload[EVALUATION_PAYLOAD_KEY]
-            validate_evaluation(data)
-        except (json.JSONDecodeError, KeyError, EvaluationError, TypeError):
-            readable = False
-            continue
-        out.append(data)
-    return readable, out
+    return md.read_canonical_records(comments, marker=EVALUATION_MARKER,
+                                     payload_key=EVALUATION_PAYLOAD_KEY,
+                                     validate=validate_evaluation)
 
 
 def exact_evaluation(issue: int, evaluations: list[dict]) -> dict | None:

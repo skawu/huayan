@@ -1,6 +1,7 @@
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 
 #include <huayan/domain/engineering/CanonicalId.h>
+#include <huayan/infrastructure/storage/PhysicalFileCommit.h>  // #2684 R1
 
 // 复用仓库既有 RapidJSON 依赖（R4：canonical reader/writer 用 RapidJSON，不自研 parser）
 #include <rapidjson/document.h>
@@ -1313,6 +1314,197 @@ std::string ProjectRepository::serializeProject(const domain::engineering::Proje
     return std::string(buf.GetString(), buf.GetSize());
 }
 
+// #1222 F2：模型承载序列化入口（供 Designer ordinary save 使用）。
+//
+// `serializeProject` 只输出 canonical `content`，**不写** `doc.model`
+// （见上方 R2 注释：compat 镜像不进 canonical root）。因此持有
+// `ProjectModel` 的调用方必须先经 `encodeModelToContent` 编码。
+// 该方法在本文件内是唯一 encoding 所有者，故由本类提供这一个薄入口，
+// 避免 Designer 侧重造编码逻辑（HR-02：不得新增第二个 serializer）。
+// 不新增 schema、不改 canonical 业务字段、不复制 M1~M6 编码。
+std::string ProjectRepository::serializeProjectWithModel(
+    const domain::engineering::ProjectDocument& doc)
+{
+    domain::engineering::ProjectDocument encoded = doc;
+    encodeModelToContent(encoded);
+    return serializeProject(encoded);
+}
+
+// ── #1222 F2 / D2：path-targeted canonical production seam（exactly one）──
+//
+// 复用本类唯一 serializer 与 #2684 唯一物理提交原语；Designer 只消费该 seam，
+// 不再自行编排 serialize + commit + decode（否则构成第二 persistence owner）。
+namespace {
+
+/// #1222 Round-3 blocker 1：两种**明确区分**的提交真值语义。
+///   CanonicalContent(0) —— `doc.content` 是持久化真值（通用 canonical 文档提交）；
+///                           **不得**由派生 model 重新生成 content。
+///   AuthoritativeModel(1) —— `doc.model` 是权威输入（显式 ProjectModel 更新契约）；
+///                             经唯一 encodeModelToContent 编码为 canonical content。
+constexpr int kPathAuthorityCanonicalContent = 0;
+constexpr int kPathAuthorityAuthoritativeModel = 1;
+
+}  // namespace
+
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitDocumentToPath(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target)
+{
+    return commitDocumentToPathImpl(doc, target, kPathAuthorityCanonicalContent);
+}
+
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitProjectModelToPath(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target)
+{
+    return commitDocumentToPathImpl(doc, target, kPathAuthorityAuthoritativeModel);
+}
+
+application::engineering::ProjectWriteOutcome
+ProjectRepository::commitDocumentToPathImpl(
+    const domain::engineering::ProjectDocument& doc,
+    const std::filesystem::path& target,
+    int authority)
+{
+    // ── #1222 Round-3（HR-02 blocker @ 1e96df8f）：revision 链推进 ──────
+    //
+    // ordinary save 不能每次无脑铸新 revisionId + sequence=0 + 无 parent
+    // （那只对**首次提交**成立）。对已是 canonical 的目标，必须在
+    // candidate-before-commit 语义下推进 revision 链：
+    //   new revisionId, sequence = previous+1, parentRevision = previous revisionId,
+    //   sourceRevision 策略保留.
+    // 前序事实唯一来源是**目标文件本身**（path-targeted，不同进程/无内存镜像亦成立）。
+    domain::engineering::ProjectDocument candidate = doc;
+
+    const auto previous = readDocumentFromPath(target);
+    if (previous.has_value()) {
+        // 已存在 canonical 目标 ⇒ 视为既有工程。
+        //
+        // #1222 Round-3 P0-1（frozen D1）：**既有目标身份不可变**。
+        //   * 输入为空/非 canonical ⇒ 继承既有身份；
+        //   * 输入是**不同但语法有效**的 canonical id ⇒ **fail closed**
+        //     （绝不改既有工程身份后落盘）。
+        const std::string incomingId = candidate.metadata.id.value;
+        const std::string existingId = previous->metadata.id.value;
+        if (isCanonicalId(incomingId)) {
+            if (incomingId != existingId) {
+                return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+            }
+        }
+        candidate.metadata.id = previous->metadata.id;
+
+        const int64_t nextSeq = previous->revision.sequence + 1;
+        candidate.revision.revisionId = generateCanonicalId();
+        candidate.revision.sequence = nextSeq;
+        candidate.revision.parentRevision = previous->revision.revisionId;
+        candidate.revision.sourceRevision = previous->revision.sourceRevision;
+        if (candidate.revision.committedAt.empty()) {
+            candidate.revision.committedAt = std::to_string(nowSec());
+        }
+        if (candidate.revision.changeSummary.empty()) {
+            candidate.revision.changeSummary = "Designer ordinary save";
+        }
+        candidate.revisionNumber = nextSeq;
+        candidate.metadata.createdAt = previous->metadata.createdAt;
+    } else {
+        // 首次提交。
+        if (!isCanonicalId(candidate.metadata.id.value)) {
+            candidate.metadata.id.value = generateCanonicalId().value;
+        }
+        // #1222 Round-3 P0-2：若调用方携带的是**已建立的** #960 迁移
+        // revision/provenance 事实（例如迁移产物），首次目标提交必须**保留**
+        // 这些既有事实，不得清空重铸。只有真正的新 Designer 文档（无初始
+        // revision）才在本处建立 sequence 0 / 无 parent 的初始 revision。
+        const bool hasEstablishedRevision =
+            isCanonicalId(candidate.revision.revisionId.value);
+        if (hasEstablishedRevision) {
+            // 保留 revisionId/sequence/parentRevision/sourceRevision 原样。
+            candidate.revisionNumber = candidate.revision.sequence;
+        } else {
+            candidate.revision.revisionId = generateCanonicalId();
+            candidate.revision.sequence = 0;
+            candidate.revision.parentRevision = {};
+            candidate.revision.sourceRevision = {};
+            candidate.revisionNumber = 0;
+        }
+        if (candidate.revision.committedAt.empty()) {
+            candidate.revision.committedAt = std::to_string(nowSec());
+        }
+    }
+    candidate.metadata.updatedAt = nowSec();
+    // revisions[] 仅是当前 revision envelope 的确定性派生投影（不建第二历史根）。
+    candidate.revisions = deriveRevisionProjection(candidate);
+
+    // Round-3：身份/修订链建立后，按 canonical 契约做**最终**校验
+    // （唯一判定点；失败不落盘，既有文件保持 last-good）。
+    if (!isValidProjectDocument(candidate)) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
+
+    // 1) 唯一序列化路径。注意用 candidate（已推进 revision 链），而非原始 doc。
+    //    #1222 Round-3 blocker 1：**由 authority 决定真值来源**：
+    //      * CanonicalContent  —— canonical `content` 即真值，直接交唯一
+    //        serializer（**绝不**跑 encodeModelToContent，否则 valid #960
+    //        canonical content 会被派生 model 覆盖）；
+    //      * AuthoritativeModel —— 显式 ProjectModel 更新契约，经唯一
+    //        encodeModelToContent 把 model 编码为 canonical content。
+    const std::string payload =
+        (authority == kPathAuthorityAuthoritativeModel)
+            ? serializeProjectWithModel(candidate)   // model 即真值
+            : serializeProject(candidate);           // content 即真值
+
+    // 2) 唯一物理提交原语（#2684）：三态原样透传，调用方不得压扁。
+    const storage::PhysicalCommitResult commit =
+        storage::commitFileAtomically(target, payload);
+
+    switch (commit.status) {
+    case storage::PhysicalCommitStatus::Committed:
+        return application::engineering::ProjectWriteOutcome::Committed;
+    case storage::PhysicalCommitStatus::PreCommitFailure:
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    case storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired:
+        // outcome-unknown 不得盲目再铸 revision：本函数**不**重试；
+        // 由调用方进入 recovery-required，前序文件保持 last-good。
+        return application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired;
+    }
+    return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+}
+
+std::optional<domain::engineering::ProjectDocument>
+ProjectRepository::readDocumentFromPath(const std::filesystem::path& target)
+{
+    std::ifstream in(target, std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    std::string json((std::istreambuf_iterator<char>(in)),
+                     std::istreambuf_iterator<char>());
+    if (json.empty()) {
+        return std::nullopt;
+    }
+
+    // 唯一反序列化路径；失败即 nullopt（调用方据此判定「非 canonical」）。
+    domain::engineering::ProjectDocument doc;
+    try {
+        doc = deserializeProject(json);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+
+    // 本类唯一解码：canonical reader 只还原 7 envelopes，compat 镜像需在此派生。
+    // 生产调用方（含 Designer）**不得**再持有第二份 decode 逻辑。
+    if (doc.model.objects.empty() && doc.model.pages.empty()
+        && doc.model.tagBindings.empty() && doc.model.actions.empty()
+        && doc.model.rules.empty() && doc.model.alarms.empty()
+        && doc.model.trendConfigs.empty() && doc.model.adapterMappings.empty()) {
+        doc.model = decodeModelFromContent(doc.content);
+    }
+    return doc;
+}
+
 // ═══════════════════════════════════════════════════════════════════
 //  反序列化顶层: ProjectDocument（完整双向）
 // ═══════════════════════════════════════════════════════════════════
@@ -1897,36 +2089,100 @@ std::filesystem::path ProjectRepository::snapshotJsonPath(std::string_view proje
 }
 
 // ═══════════════════════════════════════════════════════════════════
-//  原子写入
+//  原子写入（#2684：唯一物理提交原语，见 PhysicalFileCommit.h）
 // ═══════════════════════════════════════════════════════════════════
 
-static void atomicWrite(const std::filesystem::path& path, const std::string& content)
+/// 唯一物理原子提交（R1/R4）：委托 infrastructure 原语，禁止任何第二套
+/// `.tmp + rename` 或 delete-then-rename 回退。
+///
+/// #2684 R5（Round-3 blocker 2）：这是**异常 façade**，只允许把结果映射为
+/// 抛错/成功；OutcomeUnknown 必须以 typed recovery-required error 退出，绝不
+/// 降级为普通 `std::runtime_error`。
+static void commitOrThrow(const std::filesystem::path& path, const std::string& content)
 {
-    auto tmpPath = path;
-    tmpPath += ".tmp";
-
-    std::ofstream ofs(tmpPath, std::ios::binary | std::ios::trunc);
-    if (!ofs.is_open()) {
-        throw std::runtime_error("cannot write: " + tmpPath.string());
+    const auto outcome =
+        huayan::infrastructure::storage::commitFileAtomically(path, content);
+    if (outcome.committed()) return;
+    if (outcome.status
+        == huayan::infrastructure::storage::PhysicalCommitStatus::
+            OutcomeUnknownRecoveryRequired) {
+        throw application::engineering::ProjectRecoveryRequiredError(
+            path.string() + ": " + outcome.detail);
     }
-    ofs.write(content.data(), static_cast<std::streamsize>(content.size()));
-    ofs.close();
+    throw std::runtime_error(
+        "atomic commit failed (" + outcome.detail + "): " + path.string());
+}
 
-    std::filesystem::rename(tmpPath, path);
+/// 仅委托唯一原语（不复制任何事务/提交逻辑）。
+static huayan::infrastructure::storage::PhysicalCommitResult tryAtomicWrite(
+    const std::filesystem::path& path, const std::string& content)
+{
+    return huayan::infrastructure::storage::commitFileAtomically(path, content);
 }
 
 void ProjectRepository::flushProject(const domain::engineering::ProjectDocument& doc)
 {
     auto dir = projectDir(doc.metadata.id.value);
     std::filesystem::create_directories(dir);
-    atomicWrite(projectJsonPath(doc.metadata.id.value), serializeProject(doc));
+    commitOrThrow(projectJsonPath(doc.metadata.id.value), serializeProject(doc));
 }
 
+/// R6：物理提交成功**之后**才更新权威内存态（绝不反向）。
+/// Round-3 blocker 2：作为 `updateAndFlushOutcome` 的**代理**；OutcomeUnknown
+/// 以 typed recovery error 传播，不再被静默吞掉。
 void ProjectRepository::updateAndFlush(const std::string& projectId,
                                         domain::engineering::ProjectDocument doc)
 {
-    m_projects[projectId] = doc;
-    flushProject(doc);
+    const auto outcome = updateAndFlushOutcome(projectId, std::move(doc));
+    if (outcome == application::engineering::ProjectWriteOutcome::Committed) return;
+    if (outcome
+        == application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired) {
+        throw application::engineering::ProjectRecoveryRequiredError(
+            "updateAndFlush " + projectId);
+    }
+    throw std::runtime_error("updateAndFlush pre-commit failure: " + projectId);
+}
+
+/// R6 稳定结果版本（代理）：仅 Committed 为 true；OutcomeUnknown 以 typed
+/// recovery error 传播（禁止 false）。
+bool ProjectRepository::updateAndFlushStable(const std::string& projectId,
+                                             domain::engineering::ProjectDocument doc)
+{
+    const auto outcome = updateAndFlushOutcome(projectId, std::move(doc));
+    if (outcome
+        == application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired) {
+        throw application::engineering::ProjectRecoveryRequiredError(
+            "updateAndFlushStable " + projectId);
+    }
+    return outcome == application::engineering::ProjectWriteOutcome::Committed;
+}
+
+/// #2684 R5/R6（Round-3 blocker 1/2）：**唯一 ProjectDocument 事务实现**
+/// （candidate-before-commit 语义；三态结果）。其余写路径只能代理本方法，
+/// 不得复制其事务逻辑。
+application::engineering::ProjectWriteOutcome ProjectRepository::updateAndFlushOutcome(
+    const std::string& projectId, domain::engineering::ProjectDocument doc)
+{
+    auto dir = projectDir(projectId);
+    std::filesystem::create_directories(dir);
+    const auto outcome =
+        tryAtomicWrite(projectJsonPath(projectId), serializeProject(doc));
+    switch (outcome.status) {
+    case huayan::infrastructure::storage::PhysicalCommitStatus::Committed:
+        m_projects[projectId] = std::move(doc);
+        return application::engineering::ProjectWriteOutcome::Committed;
+    case huayan::infrastructure::storage::PhysicalCommitStatus::PreCommitFailure:
+        // last-good 保留（内存+磁盘）；可安全重试。
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    case huayan::infrastructure::storage::PhysicalCommitStatus::
+        OutcomeUnknownRecoveryRequired:
+    default:
+        // 提交点可能已越过；不得按普通失败重试，需 RecoveryRequired 流程。
+        return application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired;
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1969,7 +2225,25 @@ domain::engineering::ProjectMetadata ProjectRepository::createProject(
     const auto id = stored.metadata.id.value;
     auto dir = projectDir(id);
     std::filesystem::create_directories(dir);
-    atomicWrite(projectJsonPath(id), serializeProject(stored));
+
+    // #2684 R5/R6（Round-3 blocker 1）：保留三态，绝不把 OutcomeUnknown 降级为
+    // 普通创建失败。
+    //   * Committed  → 物理提交成功，才进入权威内存态；
+    //   * PreCommitFailure → 确定未提交（last-good/磁盘不变），抛普通失败；
+    //   * OutcomeUnknownRecoveryRequired → 提交点可能已越过，抛 **typed
+    //     recovery-required error**（不得表现为普通创建失败，也不得写入内存）。
+    const auto outcome = tryAtomicWrite(projectJsonPath(id), serializeProject(stored));
+    if (outcome.status
+        == huayan::infrastructure::storage::PhysicalCommitStatus::
+            OutcomeUnknownRecoveryRequired) {
+        throw application::engineering::ProjectRecoveryRequiredError(
+            "createProject " + id + ": " + outcome.detail);
+    }
+    if (outcome.status
+        != huayan::infrastructure::storage::PhysicalCommitStatus::Committed) {
+        throw std::runtime_error("cannot create project (pre-commit failure): "
+                                 + outcome.detail);
+    }
 
     m_projects[id] = std::move(stored);
 
@@ -2012,69 +2286,116 @@ int64_t ProjectRepository::saveProjectModel(
     std::string_view changedBy,
     std::string_view changeSummary)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    // #2684 R5/R6（Round-3 blocker 2）：legacy int64 façade 仅**代理**唯一事务
+    // 实现 `saveProjectModelStable`（由它持有互斥并判定项目是否存在），绝不复制
+    // 事务逻辑、也不重复加锁。OutcomeUnknown 禁止返回 `-1`，必须以 typed
+    // recovery-required error 退出。
     const auto key = std::string(projectId);
-    auto it = m_projects.find(key);
-    if (it == m_projects.end()) {
-        return -1;
+    int64_t newRev = -1;
+    const auto outcome = saveProjectModelStable(key, model, baseRevision,
+                                                changedBy, changeSummary, newRev);
+    if (outcome == application::engineering::ProjectWriteOutcome::Committed) {
+        return newRev;
     }
-
-    auto& doc = it->second;
-
-    // WBS-04：expected-base conditional commit invariant（保留既有乐观锁语义）
-    if (doc.revision.sequence != baseRevision) {
-        throw std::runtime_error(
-            "PROJECT_VERSION_CONFLICT: project=" + key
-            + " expected=" + std::to_string(baseRevision)
-            + " actual=" + std::to_string(doc.revision.sequence));
+    if (outcome
+        == application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired) {
+        throw application::engineering::ProjectRecoveryRequiredError(
+            "saveProjectModel " + key);
     }
-
-    const auto now = nowSec();
-    const int64_t newRev = doc.revision.sequence + 1;
-
-    // WBS-04 §5.4：parentRevision exactly 指向本事务 expectedBase（上一 committed head 身份）
-    const auto parentRevisionId = doc.revision.revisionId;
-    const auto sourceRevisionId = doc.revision.sourceRevision;
-
-    doc.model = model;
-    doc.revisionNumber = newRev;
-    doc.revision.revisionId = generateCanonicalId();   // 新 committed revision 身份
-    doc.revision.sequence = newRev;
-    doc.revision.parentRevision = parentRevisionId;     // 指向 expectedBase 的修订身份
-    doc.revision.sourceRevision = sourceRevisionId;
-    doc.revision.committedAt = std::to_string(now);
-    doc.revision.committedBy = std::string(changedBy);
-    doc.revision.changeSummary = std::string(changeSummary);
-
-    doc.metadata.updatedAt = now;
-    doc.metadata.updatedBy = std::string(changedBy);
-    // H4-01（Round-2 correction）：不再把非 canonical 的 metadata.status 伪造成
-    // "已持久化"。frozen canonical metadata 不含 status（#2199 冻结仅
-    // id/name/description/industry/scenario）；successful model-save 若在此标
-    // Active 后 flush，canonical writer 会丢弃 status，进程内暴露 Active 而
-    // reopen 后 deserialize 默认 Draft —— 形成"成功即消失的状态转换"。因此
-    // save 不再 mutate status（保持 create 的默认 Draft），same-process 与 reopen
-    // 语义一致；也绝不把 status 重新加入 canonical metadata 或其它载体。
-
-    // #2659 C2.1（M1~M6）：model 事实经既有归属映射落入 canonical content slots，
-    // 由 canonical writer（7 envelopes）持久化；model root 永不写回（R2）。
-    encodeModelToContent(doc);
-
-    // H4-04（Round-2 correction）：同步当前 canonical head 的确定性派生投影
-    // （单条 current head）。canonical 不存 revision list；历史修订枚举无 owner，
-    // 不得在进程内累积第二历史后于 reopen 坍缩。
-    doc.revisions = deriveRevisionProjection(doc);
-
-    flushProject(doc);
-
-    return newRev;
+    // PreCommitFailure：确定未提交（last-good 保留）。legacy 契约用 -1 表达
+    // "未提交"，此处保持既有语义（该分支可安全重试）。
+    return -1;
 }
 
 bool ProjectRepository::saveProjectDocument(const domain::engineering::ProjectDocument& doc)
 {
+    // #2684 R5（Round-3 blocker 2）：legacy bool façade 仅代理唯一事务实现；
+    // OutcomeUnknown 以 typed recovery-required error 传播（禁止返回 false）。
+    const auto outcome = saveProjectDocumentStable(doc);
+    if (outcome
+        == application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired) {
+        throw application::engineering::ProjectRecoveryRequiredError(
+            "saveProjectDocument " + doc.metadata.id.value);
+    }
+    return outcome == application::engineering::ProjectWriteOutcome::Committed;
+}
+
+/// #2684 R5（Round-2 blocker 2）：三态版本（不压成 bool）。
+application::engineering::ProjectWriteOutcome
+ProjectRepository::saveProjectDocumentStable(
+    const domain::engineering::ProjectDocument& doc)
+{
     std::lock_guard<std::mutex> lock(m_mutex);
-    updateAndFlush(doc.metadata.id.value, doc);
-    return true;
+    return updateAndFlushOutcome(doc.metadata.id.value, doc);
+}
+
+/// #2684 R5/R6（Round-2 blocker 1/2）：模型写路径的三态稳定版本。
+/// candidate-before-commit：从 last committed A 复制 candidate B，先物理提交，
+/// 仅 Committed 才替换 m_projects；PreCommitFailure / OutcomeUnknown 均保持内存 A。
+application::engineering::ProjectWriteOutcome
+ProjectRepository::saveProjectModelStable(
+    std::string_view projectId,
+    const domain::engineering::ProjectModel& model,
+    int64_t baseRevision,
+    std::string_view changedBy,
+    std::string_view changeSummary,
+    int64_t& outNewRevision)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto key = std::string(projectId);
+    auto it = m_projects.find(key);
+    if (it == m_projects.end()) {
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
+    const domain::engineering::ProjectDocument committed = it->second;
+    if (committed.revision.sequence != baseRevision) {
+        throw std::runtime_error(
+            "PROJECT_VERSION_CONFLICT: project=" + key
+            + " expected=" + std::to_string(baseRevision)
+            + " actual=" + std::to_string(committed.revision.sequence));
+    }
+    const auto now = nowSec();
+    const int64_t newRev = committed.revision.sequence + 1;
+    const auto parentRevisionId = committed.revision.revisionId;
+    const auto sourceRevisionId = committed.revision.sourceRevision;
+
+    domain::engineering::ProjectDocument doc = committed;
+    doc.model = model;
+    doc.revisionNumber = newRev;
+    doc.revision.revisionId = generateCanonicalId();
+    doc.revision.sequence = newRev;
+    doc.revision.parentRevision = parentRevisionId;
+    doc.revision.sourceRevision = sourceRevisionId;
+    doc.revision.committedAt = std::to_string(now);
+    doc.revision.committedBy = std::string(changedBy);
+    doc.revision.changeSummary = std::string(changeSummary);
+    doc.metadata.updatedAt = now;
+    doc.metadata.updatedBy = std::string(changedBy);
+    encodeModelToContent(doc);
+    doc.revisions = deriveRevisionProjection(doc);
+
+    auto dir = projectDir(key);
+    std::filesystem::create_directories(dir);
+    const auto outcome =
+        tryAtomicWrite(projectJsonPath(key), serializeProject(doc));
+    switch (outcome.status) {
+    case huayan::infrastructure::storage::PhysicalCommitStatus::Committed:
+        it->second = std::move(doc);
+        outNewRevision = newRev;
+        return application::engineering::ProjectWriteOutcome::Committed;
+    case huayan::infrastructure::storage::PhysicalCommitStatus::PreCommitFailure:
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    case huayan::infrastructure::storage::PhysicalCommitStatus::
+        OutcomeUnknownRecoveryRequired:
+    default:
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::
+            OutcomeUnknownRecoveryRequired;
+    }
 }
 
 std::vector<domain::engineering::ProjectRevision> ProjectRepository::getRevisions(
@@ -2103,7 +2424,7 @@ void ProjectRepository::saveValidationResult(
 
     auto dir = projectDir(projectId);
     std::filesystem::create_directories(dir);
-    atomicWrite(validationJsonPath(projectId), serializeValidation(result));
+    commitOrThrow(validationJsonPath(projectId), serializeValidation(result));
 }
 
 std::optional<domain::engineering::ModelValidationResult> ProjectRepository::getValidationResult(
@@ -2149,7 +2470,7 @@ domain::engineering::ProjectSnapshot ProjectRepository::generateSnapshot(
 
     auto snapDir = snapshotsDir(key);
     std::filesystem::create_directories(snapDir);
-    atomicWrite(snapshotJsonPath(key, snapshot.snapshotId), serializeSnapshot(snapshot));
+    commitOrThrow(snapshotJsonPath(key, snapshot.snapshotId), serializeSnapshot(snapshot));
 
     m_snapshots[snapshot.snapshotId] = snapshot;
     return snapshot;

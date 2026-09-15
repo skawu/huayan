@@ -26,10 +26,12 @@ import os
 import re
 from typing import Any, Callable
 
+import check_claim_arbitration as cca
 import native_v2
 import native_v2_continuation as continuation
 import self_discovery_core as sdc
 import native_v2_result as result_v2
+from agent_governance import packet_precheck as pp
 from agent_governance import work_control_v2 as wc
 from bootstrap_remote_main import native_v2_queue_candidates
 
@@ -92,6 +94,57 @@ def _publish_mechanical_result(issue: int, control, *, block: dict,
     return {"result_id": result["result_id"], "published": published}
 
 
+def _packet_precheck(issue: int, stage: str, transport,
+                     agent_id: str, executor_profile: str) -> dict | None:
+    """#2673: exact-current PACKET_EXECUTABLE_PRECHECK (read-only).
+
+    Returns the PACKET_EXECUTABLE_PRECHECK verdict; ``None`` means the precheck
+    itself is unreadable, which the session treats as fail-closed (it must not
+    release mutation authority on an unverified packet).  Hermetic session
+    tests inject a deterministic verdict into this seam instead of hitting the
+    network; the gate logic itself (``agent_governance.packet_precheck`` and the
+    check_packet_executable CLI) is independently exercised by
+    ``tests.test_packet_precheck``.
+    """
+    try:
+        import check_packet_executable as cpe
+    except Exception:
+        return None
+    try:
+        data = transport(["gh", "api",
+                          f"repos/{native_v2.REPO}/issues/{issue}"],
+                         f"read issue #{issue}")
+        control, code, _diag = wc.parse_work_control(str(data.get("body") or ""))
+        if code != wc.WC2_OK or control is None:
+            return None
+        static_ok, failed_field = cpe._static_ok(data, control)
+        inp = native_v2.build_resolver_input(
+            issue, agent_id=agent_id, executor_profile=executor_profile,
+            stage=stage, gh_json=transport)
+        main_ancestor: bool | None = None
+        correction = getattr(control, "correction", None) or {}
+        reviewed = str(correction.get("reviewed_head") or "").lower()
+        if str(getattr(control, "mode", "") or "") == "correction" and reviewed:
+            try:
+                _readable, main_ancestor = native_v2.ancestry_status(
+                    native_v2.fetch_remote_main_sha(transport), reviewed,
+                    transport)
+            except Exception:
+                main_ancestor = None
+        return pp.evaluate_packet_executable(
+            static_readable=True, static_ok=static_ok,
+            static_failed_field=failed_field,
+            admission_ok=bool(getattr(inp.admission, "admission_ok", True)),
+            control=control, results=inp.results,
+            pr_facts_readable=inp.pr_facts_readable, open_prs=inp.open_prs,
+            canonical_branch=inp.canonical_branch,
+            ancestry_readable=inp.ancestry_facts_readable,
+            ancestry_proven=inp.ancestry_proven,
+            main_ancestor_of_reviewed_head=main_ancestor)
+    except Exception:
+        return None
+
+
 def _recover_written_claim(comments: list, *, agent_id: str,
                            dispatch_id: str) -> dict | None:
     """Recover a Claim that was written before a post-write arbitration loss.
@@ -108,14 +161,17 @@ def _recover_written_claim(comments: list, *, agent_id: str,
     best_key = None
     for comment in comments:
         body = str(comment.get("body") or "")
-        if "huayan-claim:v2" not in body:
+        # #2686: consume the ONE canonical Claim v2 parser (this path used to
+        # hand-split the fence with zero validation — a second, drifting parser).
+        try:
+            data = cca.parse_claim_v2_comment(body)
+        except cca.ClaimError:
+            continue
+        if data is None:
             continue
         try:
-            start = body.index("```json")
-            end = body.index("```", start + 7)
-            payload = json.loads(body[start + 7:end]).get(
-                "huayan_claim_v2", {})
-        except (ValueError, json.JSONDecodeError):
+            payload = cca.normalize_claim_v2(data)
+        except cca.ClaimError:
             continue
         if (str(payload.get("dispatch_id")) != str(dispatch_id)
                 or str(payload.get("agent_id")) != str(agent_id)):
@@ -341,13 +397,47 @@ def run_native_v2_session(
 
     if resolver is None:
         def resolver(issue: int, *, stage: str):
+            decision = None
             if stage == wc.STAGE_POST_CLAIM:
-                return native_v2.resolve_post_claim(
+                decision = native_v2.resolve_post_claim(
                     issue, agent_id=session_agent_id,
                     executor_profile=executor_profile, gh_json=transport)
-            return native_v2.resolve_pre_claim(
-                issue, agent_id=session_agent_id,
-                executor_profile=executor_profile, gh_json=transport)
+            else:
+                decision = native_v2.resolve_pre_claim(
+                    issue, agent_id=session_agent_id,
+                    executor_profile=executor_profile, gh_json=transport)
+            # #2673 (review 5603181888 / 5603204544): the PACKET_EXECUTABLE_PRECHECK
+            # is a MANDATORY release guard in the canonical session path.
+            # Developer mutation authority cannot be reached unless the resolver
+            # returns EXECUTE AND an exact-current PACKET-OK was consumed.  When
+            # the resolver would grant EXECUTE, the precheck composes the same
+            # exact facts (static equality, Owner gate, admission, WC state,
+            # immutable Result, exact delivery PRs, ancestry, correction drift)
+            # and downgrades to a control-plane BLOCK unless executable.  An
+            # unreadable precheck is fail-closed.  The seam ``_packet_precheck``
+            # is a module-level callable; hermetic fixtures inject a
+            # deterministic verdict (modelling canonical static/admission facts)
+            # instead of reaching the network — the gate itself is never skipped.
+            if decision is not None and decision.kind == wc.EXECUTE:
+                verdict = _packet_precheck(issue, stage, transport,
+                                           session_agent_id,
+                                           executor_profile)
+                if verdict is None:
+                    decision = wc.ResolverDecision(
+                        kind=wc.BLOCK, mode=decision.mode,
+                        phase=decision.phase,
+                        code="PACKET-PRECHECK-UNREADABLE",
+                        reason="packet precheck could not be read; fail-closed")
+                elif not verdict.get("packet_executable"):
+                    decision = wc.ResolverDecision(
+                        kind=wc.BLOCK, mode=decision.mode,
+                        phase=decision.phase,
+                        code=str(verdict.get("machine_code")),
+                        reason="packet not executable (%s); allowed next "
+                               "action: %s"
+                               % (verdict.get("failed_field") or "n/a",
+                                  verdict.get("allowed_next_action")))
+            return decision
 
     explicit = args.issue is not None
     issues = ([args.issue] if explicit else

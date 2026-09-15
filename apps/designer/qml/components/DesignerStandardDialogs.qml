@@ -10,6 +10,7 @@ Item {
     property alias exportPackageDialog: exportPackageDialog
     property alias messageDialog: messageDialog
     property alias confirmRemoveDialog: confirmRemoveDialog
+    property alias migrationDialog: migrationDialog
 
     FileDialog {
         id: openProjectDialog
@@ -50,5 +51,16 @@ Item {
         onAccepted: {
             designerWindow.doRemoveCurrentPage()
         }
+    }
+
+    // #1222 Round-3 finding 1/5：HR-06 冻结迁移 UX ——
+    // 先呈现 legacy-migration-required 与「转换并打开 / 取消」，绝不自动迁移。
+    MessageDialog {
+        id: migrationDialog
+        title: "Legacy Project Conversion"
+        text: "This project uses a legacy format. Convert it to the canonical format and open?"
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onAccepted: designerWindow.confirmMigrationFromPath()
+        onRejected: designerWindow.cancelMigration()
     }
 }
