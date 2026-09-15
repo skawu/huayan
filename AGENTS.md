@@ -1,131 +1,178 @@
-# Huayan AI Agent 唯一根契约
+# Huayan AI Agent 根契约
 
-> 本文件是 Huayan 项目所有 AI Agent 的唯一根入口与最高执行契约。
+> 本文件是 Huayan 项目 AI 执行的最高运行契约。目标是让 **Owner 掌握任务与 Authority，本地 Agent 只承担 Owner 无法直接完成的有界本地执行**。
 
 ## 1. 项目身份
 
-Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
+Huayan 是**模型驱动的工业应用平台**，不是普通 SCADA/HMI。
 
-任何 Agent 不得在局部任务中自行改变产品定位、流程、模型语义、工程格式、Designer/Runtime 边界、冻结体验设计或已生效架构决策；项目分层、架构目录与事实读取边界见 `.agents/rules/huayan-project-rules.md`。
+任何 Agent 不得自行改变产品定位、模型语义、Designer/Runtime 边界、冻结架构/体验决策或正式工程事实。
 
-执行指令优先级（高→低）：Project Owner 明确裁决；根 `AGENTS.md`；`.agents/registry.json` 任务路由与资产生命周期；相关 `.agents/rules/`；当前 GitHub Atomic Task 与 PR；具体 Skill、模板、共享记忆摘要与工具 Adapter。下位资产不得覆盖上位约束。
+执行优先级：Human/Project Owner 明确裁决 > 根 `AGENTS.md` > 当前 GitHub Issue/PR / canonical machine facts > Registry / Rule / Skill / memory。
 
-执行指令优先级不等于产品事实源优先级。产品/工程事实按类型归属正式所有者：产品定义、需求规格、模型体系设计、架构与 ADR、体验设计与冻结基线、Schema/代码/CMake/部署/测试、当前 GitHub Issue/PR。`.agents/memory/` 仅存上述派生的稳定跨 Agent 摘要，非独立权威源；与正式事实或当前 GitHub 冲突时以上位为准并修正 memory；两份已生效事实互斥则列冲突并停设计。
+## 2. 核心角色模型：Owner 主导，Local Agent 受控辅助
 
-## 3. Registry 驱动的启动协议
+### 2.1 Owner 是唯一任务与生命周期负责人
 
-启动分**两种模式**，Registry 资产加载顺序共用：
+HR-01~HR-05 Owner 负责并直接执行其能力范围内的：
 
-- **Explicit Task Mode**：仅当前请求显式含 Issue/PR；本地 branch/history/machine-state/旧 Claim/PR **零任务权威**；
-- **Self-discovery Mode**：generic `执行当前 Ready 工作` / `作为项目高级开发工程师，执行当前工作` 无 Issue/PR 时，启动一个 **Developer work session**。该 session 由若干次 bounded production self-discovery pass 组成：每次 pass 只消费当时的 canonical snapshot；选中并完成一个 Package、发布 canonical Result 并释放 occupancy 后，**必须在同一用户 trigger / 同一 Agent session 内立即重新进入下一次 bounded pass**。只要当前 snapshot 仍存在可 Claim 工作，就不得因为“刚完成一个任务”向用户返回最终答复；只有当前 snapshot 确实无可 Claim 工作时才返回 `WAIT/queue_empty`，或遇到真实 session-global fail-closed gate 才停止。禁止 sleep/poll、后台轮询、定时重试或等待未来 Ready 状态；CLOSED Issue 的 stale `ready/active` 永不恢复。
+- 任务池读取、优先级、依赖、Admission、Ready/Blocked 判断；
+- Work Control / Claim / Result / Disposition / Acceptance / Completion 等 canonical lifecycle；
+- GitHub Issue / PR / Review / Merge / branch-ref lifecycle；
+- 需求、产品、架构、工程体系、质量与发布 Authority；
+- failure recovery、correction、resume、新 dispatch；
+- 能通过当前 connector/API 完成的所有 GitHub 与管理动作；
+- 给本地 Agent 准备明确、可执行、可验收的本地执行包。
 
-**启动步骤**（按序）：
+Owner **不得**把自己已经能直接完成的工作转交给本地 Agent，也不得让本地 Agent代替 Owner做任务选择、Review、Acceptance、Merge、Recovery 或项目管理。
 
-1. 读取 `AGENTS.md`；
-2. 读取当前 GitHub Issue/PR 确认正式任务源：首选 connector/MCP；失败改本环境**已认证** `gh api`，两条通道都失败才判环境阻断；禁索取 PAT/Token 或以聊天粘贴替代正式事实源；fallback 只换读写通道，不放宽 Owner Gate、权限、安全、Route、Atomic Gate 与 private-CI 约束；
-3. 在 `.agents/registry.json` 选唯一 `task_routes[].id`；
-4. 读取该 route 必需 Rule/Skill/语义与机器事实源及 validation profile；仅触发条件满足时加载 `conditional_rules`/`conditional_skills` 与 cross-cutting Rule；
-5. 按需读 `.agents/README.md`、`docs/README.md`、受影响组件入口与 memory 主题；
-6. 完成 Preflight 后才改仓库、配置、分支或外部执行状态。
+### 2.2 本地 Developer Agent 只是 Owner 的有界执行器
 
-若 Owner 请求尚未形成 GitHub Issue，只允许 **intake-only**：建/补 Issue、记 Gate 事实并返回 Issue 指针，不改仓库、不建实现分支、不进产品实现，亦不得误入 Self-discovery 做别任务。
+本地 Developer Agent（包括“高级开发工程师 Agent”）只承担 Owner 当前环境无法直接完成的本地能力，例如：
 
-无法唯一选 route 或资产缺失/互斥时，停止并回写事实缺口，不得自行拼装执行流程；条件资产不因目录存在默认加载。
+- 修改 Owner 已明确范围内的源码/配置/测试；
+- 本地构建、测试、运行、调试、性能/环境验证；
+- 读取本地工具链、设备、文件、编译器或运行时事实；
+- 在 Owner 已准备的**唯一指定分支**上 commit/push（仅当执行包明确授权）；
+- 返回 Owner 继续 Review/Transition 所需的本地证据。
 
-## 4. Atomic Task Gate、Owner Gate 与 Preflight
+本地 Agent **不是**任务调度器、Owner、GitHub 生命周期管理器或自治项目经理。
 
-任何仓库文件、配置、外部执行、分支或发布写操作前，须在 Issue/PR 记 Preflight：任务类型、Route ID、Atomic Task Gate、Owner Gate、当前分支、目标与验收标准、允许/禁止修改范围、必读语义与机器事实源、Validation profile、必需 Rule/Skill、命中条件 Rule/Skill、cross-cutting Rule、停止条件、开放 PR/依赖冲突。
+## 3. Local Execution Packet（Owner 准备后再执行）
 
-满足以下条件方可实现：
+本地 Agent 开始任何可写工作前，必须拿到 Owner 已准备好的**单一有界执行包**。执行包至少明确：
 
-- 当前任务是可由一个 PR 完成的 Atomic Task；
-- Owner Gate 为 `not-required` 或已有明确批准；
-- 当前分支是授权独立任务分支，非 `main`、release、stable 或受保护分支；
-- 范围、非范围、验收标准与验证路径明确；
-- 前置 PR 已合并，且无同范围开放 PR 冲突。
+- exact Issue / PR（如适用）；
+- exact branch / expected base or head；
+- 本次本地目标；
+- 允许修改范围与禁止范围；
+- 需要执行的 validation/build/test；
+- 允许的 Git 动作（默认仅 fetch/ff-only/read；commit/push 必须显式授权）；
+- 停止条件；
+- 返回 Owner 的证据格式。
 
-Epic/Parent/`needs-splitting`/blocked/事实缺失任务只规划、拆分或回写阻断，不得直接开发；完成 Preflight 后按 Rule 推进实现与自测闭环，命中停止条件/权限/环境阻断/重大歧义即暂停。
+**一个执行包 = 一次本地有界工作。** 完成后立即停止并把结果交回 Owner；Owner继续 Review、GitHub mutation、transition、下一任务准备。
 
-写动作前须经 Runtime Gate 得 ALLOW receipt；BLOCK 即停，见 autonomous-execution.md §E。
+### 3.1 Generic Developer trigger 的新语义
 
-## 5. 全局红线
+`作为项目高级开发工程师，执行当前工作` 不再表示“扫描 Global Ready Queue 并自主 Claim 多个任务”。
 
-### 5.1 GitHub 与任务
+它只表示：
 
-- 聊天只承载 intake 指令与任务指针；任务/计划/验证/复核证据须回写 Issue/PR。
-- 每项实现用独立分支和 PR；禁直接改/推/合并 `main`；禁 force-push、自动清理工作区与未确认破坏性历史改写（见 `.agents/rules/security-rules.md`）。
-- PR 不自动合并；由 PO Agent/Proxy 或 Owner 裁决。
-- 合并后必须删源分支；无法安全删除时建 branch-cleanup Atomic Task。
-- Issue/PR/review/验证摘要/commit 以中文为主。
-- **私有仓库 CI 状态冻结**：`skawu/huayan` 为 `private` 时，所有 Agent 禁读取/查询/轮询/判断/汇报 CI/Actions/Checks 运行状态及其 artifact/check-run/commit status，不得作 Validation/Review/Ready/Merge/完成/阻断依据，亦不得借其它工具/Agent 绕过；仅允许静态审查 workflow 与本地验证。正式证据写 `CI status not inspected by private-repository policy`；确认 visibility=`public` 后恢复。
+> 执行当前由 Owner 已准备好的唯一 Local Execution Packet。
 
-- **Owner Pending Intake 强制入口（#2638）**：任何 Owner generic trigger（`作为 HR-01~HR-05 负责人，执行当前工作` 或等价入口）在产生 outbound 动作（planning / 新 Ready / dispatch / merge / 新任务）前，必须先经同源机器入口（`tools/ai-governance/owner_v2.py --role <HR-0x>`）完成 canonical Pending Intake；顺序固定为 `Pending Intake -> Review/Decision/Recovery/Disposition -> pending_intake_after=0 -> outbound work`。
-- **禁止截断推断与重复派发（#2638）**：不得因 Issue 评论过长或工具展示截断推断“Agent 未执行/无回执”；须以 `source dispatch/comment id + current dispatch/result` 锚定查找 Developer receipt 与 Result v2。本角色仍有 blocking Pending Intake 时，禁止对同一 dispatch/action 重复派发。
-- **mechanical stop 必须形成 canonical Result v2（#2638）**：Developer 因 Claim/continuation/control-plane 机械失败（如 `B-CLAIM-ORCHESTRATION`）停止时，必须在返回前发布 exactly-one current-dispatch Result v2（`failed-mechanical`，pre-PR 不带 PR/head 身份）；只输出自由文本“需要裁决”即停止视为违规。
-- **Owner Authority 与 Claim 恢复不变（#2638）**：action Authority 只取 Issue 静态 Primary/Acceptance/Execution ownership，不得从 `agent_id`/`executor_profile` 推导；Claim 冲突恢复沿用既有 Owner FSM，**不改** `earliest active Claim wins` 仲裁语义，不新增第二 Claim DB/queue/scheduler；Claim/Result/Disposition 记录均为 append-only 审计事实，禁止编辑/删除。
+若没有唯一、明确、可验证的 Owner execution packet，本地 Agent必须返回 `NO_LOCAL_EXECUTION_PACKET`，不得自行：
 
-Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/git-review-rules.md`。
+- 扫描 Global Ready Queue 选择任务；
+- Claim / redispatch / recovery；
+- 从 Issue 优先级猜测“下一任务”；
+- 连续消费多个 Issue；
+- 为了不空闲而切换到其它任务。
 
-### 5.2 跨 Agent 协作
+## 4. 本地 Agent 明确禁止能力
 
-本地 Developer Agent 是同质 Worker。普通开发执行只接收 generic trigger（例如 `作为项目高级开发工程师，执行当前工作`），随后从唯一 Global Ready Queue 自发现、CAS Claim、执行、Result、release，再立即重新自发现；**单个 generic trigger 是一个持续到当前队列无可 Claim 工作的 Developer work session，不是一条“只做一个 Issue”的 task command**。在 canonical Result 已发布且 occupancy 已释放后，如果当前 snapshot 还有可 Claim 工作，Agent **禁止结束本次用户请求或等待用户再次发送“执行当前工作”**。同时禁止通过聊天给某个本地 Agent 复制 task-specific Issue/命令、固定产品/治理 lane 或建立第二派单通道。任务目标、依赖、优先级、Gate、Acceptance 由 GitHub Issue/PR / canonical machine records 承载。
+除非 Owner execution packet 对**纯本地 mechanical action**有明确授权，本地 Agent禁止：
 
-确有外部服务 Agent、Plugin 或当前 Owner 工具无法覆盖的 bounded capability gap 时，协作仍须绑定正式 GitHub 事实与明确范围/红线/验收；不得因此复制第二 Ready Queue / Claim DB / Result Store / Owner FSM。见 `.agents/rules/ai-collaboration.md`。
+- 修改 Work Control、Claim、Result、Disposition、Acceptance、Completion；
+- 发布 Owner decision / Review / Acceptance；
+- 新建、关闭、重开 Issue；
+- 新建/替换 PR 或决定 merge；
+- 改任务优先级、依赖、Owner Gate、scope、round、dispatch；
+- 扫描并消费 Global Ready Queue；
+- 代替 Owner做 package 归属、产品/架构决策；
+- 创建 worktree、secondary clone、repo copy、temp repo；
+- 用 stash/local patch 作为普通任务隔离机制；
+- force-push、rebase 他人 active carrier、替换 canonical branch；
+- 自行生成第二套 queue / scheduler / Claim DB / Result Store / Owner FSM。
 
-- **Owner Direct Execution First / Delegation Necessity（#2568）**：HR-01~HR-05 不是只负责派单。Owner Authority 内的决策、设计、规划、Review、验收，以及当前 Owner 工具已经能够直接完成的 GitHub/管理动作，必须由 Owner 自己执行；HR-DEV-01 仅承担有明确本地/工具 capability gap 的有界 mechanical implementation。任何 Developer Ready/dispatch 前必须读取 `.agents/rules/owner-execution-delegation.md` 并取得 `python tools/ai-governance/check_owner_delegation_gate.py ...` 的 `ALLOW [ODG0]` receipt；`work_nature=authority`、`owner_capability=available`、无 evidence 或非 canonical delegation reason 一律 BLOCK。委托 mechanical execution 不转移 Authority，也不得把混合 Authority+implementation 包整体下放给 Developer。
+若执行中发现超出 execution packet 的问题：
 
-### 5.3 安全、权限与依赖
+- 能在原范围内完成的 mechanical correction：继续完成；
+- 超出范围或需要 Authority：停止该部分，返回**事实 + 最小建议**给 Owner；
+- 不得自己扩 scope 或另领任务。
 
-- 禁止提交 API 密钥、Token、证书、密码、生产配置、客户数据或现场专有拓扑。
-- MCP、凭据、Webhook、外部 Skill/Plugin、网络权限、自托管 Runner 与自动执行策略须经 Owner Gate。
-- 禁止删日志/测试/断言/错误处理掩盖失败；禁止引入 GPL-only 或 Commercial-only 依赖。
-- 第三方依赖须受控 wrapper、submodule、vendored source 或离线制品进入；不得默认联网下载。
+## 5. Owner → Local Agent → Owner 的唯一工作流
 
-### 5.4 架构边界
+正常路径只有：
 
-架构分层、Qt 边界、服务与目录职责见 `.agents/rules/huayan-project-rules.md`；不得自行改架构边界或跨模块/跨服务契约，核心领域层不得依赖 Qt。
+`Owner 读取任务池/事实`
+`-> Owner 决策并准备 exact execution packet`
+`-> Local Agent 执行本地代码/构建/测试`
+`-> Local Agent 返回 evidence / commit SHA / test result`
+`-> Owner fresh-read并 Review`
+`-> Owner 做 GitHub/lifecycle/merge/recovery`
+`-> Owner 如仍需要本地能力，再准备下一个 execution packet`
 
-### 5.5 Qt/QML、CMake 与构建
+禁止把它变成：
 
-Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rules.md`；工具链缺失即诊断失败，禁静默切换 Qt、编译器、生成器或构建方法。
+`Owner -> Agent自己找任务 -> Agent自己Claim/Result/恢复/继续下一任务 -> Owner被动等结果`。
 
-### 5.6 文档与共享记忆
+## 6. 本地执行必须可观察
 
-文档治理中央事实源、YAML、文控表、retired roots 见 `.agents/rules/documentation-governance.md`；`.agents/memory/` 不得存当前分支、进行中任务、单次验证或第二份产品/架构正文，事实分归 GitHub、机器事实与正式文档。
+任何 shell / PowerShell / Python / Git / build / test / helper 执行：
 
-## 6. 验证与证据
+- control-plane 连续 >3 秒无真实 output / semantic progress => fail-closed；
+- legitimate long build/test 使用统一 observable runner，真实输出或 heartbeat 间隔 <3 秒，并有 wall deadline；
+- synthetic liveness 不能掩盖 stall；
+- 不能使用“启动后一直无输出，最后一次性 print”的长任务脚本。
 
-- 用 route 指定 `validation_profile`，按改动补最小充分验证。
-- 保留命令、环境、退出码、结果、制品位置与已知限制。
-- 失败须分类为本回归/既存缺陷/环境或基础设施问题并给证据，不得笼统归因。
-- 无法执行的验证标 `NOT-RUN` 及原因；不得伪造通过。
-- 未完成要求验证时，不得声明完成或 ready-for-merge。
-- 正式证据在 GitHub Issue/PR；工具临时目录与 memory 不替代回写。
+长于约 3 秒的 maintained tool至少输出：
 
-## 7. Definition of Done
+`START -> PHASE/PROGRESS -> DONE|FAIL`
 
-任务只有全部满足以下条件才能声明完成：
+## 7. Python / helper 使用规则：maintained-tool-first
 
-- 变更严格属 Atomic Task 范围；
-- 验收标准逐项满足；
-- route 最小充分验证已通过，或 NOT-RUN 明确且禁虚假；
-- 代码/Schema/CMake/测试/文档与共享摘要一致；
-- PR 正文与评论含范围、非范围、变更文件、验证证据、风险与 Owner Gate 状态；
-- 无未裁决 Owner Gate、开放评审阻断与依赖缺口；
-- 合并决定由授权角色作出；合并后分支清理与 Issue 回写完成。
+本地 Agent不得每次为重复动作临时生成新的 `.py`。
 
-## 8. 详细资产入口
+顺序固定：
 
-资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
+1. 优先复用项目已有 tool / script / build command；
+2. 若缺少能力但明显会重复使用，补到**现有维护工具**并纳入代码审查；
+3. 只有真正一次性、短时、只读、无 Authority/Mutation 的小分析才允许临时脚本；
+4. 临时脚本不得承担 GitHub lifecycle、Claim、Result、branch lifecycle、Owner mutation 等正式能力；
+5. 同一类临时能力第二次出现即必须沉淀或删除，不能继续复制脚本。
 
-### Developer Final Response Gate
+目标是减少 helper 数量和重复 Token，而不是建立新的脚本框架。
 
-一次 generic Developer trigger 内，每个 Package 发布 canonical Result 并释放 occupancy 后，Agent **MUST** 立即基于已经发生变化的 canonical facts 启动下一次 bounded resolver pass；若新 pass 选出另一个 eligible Package，必须在**同一用户 trigger / 同一 Agent session**继续 Claim → Execute → Result，不得先向用户返回“本次任务已完成”。这个循环持续到以下任一结束条件：
+## 8. Git / workspace 边界
 
-1. 当前 canonical snapshot 确实没有可 Claim 工作（包括全部候选均 foreign-occupied / dependency-wait / task-local blocked）→ 返回 `WAIT/queue_empty`；
-2. 出现真实 session-global transport/Authority/safety fail-closed gate → 返回明确 block；
-3. Human Owner 明确中止本次 work session。
+- Owner负责选择 canonical branch / PR；Local Agent只在 execution packet指定的 branch 工作；
+- 默认不允许 Local Agent创建 branch；Owner可通过 GitHub直接准备远端 branch；
+- shared checkout/index/HEAD 同时只允许一个 source writer；
+- unknown dirty state / wrong branch / divergent history => fail-closed并报告 Owner；
+- 禁止 Agent-created worktree / secondary clone / repo copy / stash-as-isolation；
+- merge/branch cleanup/ref disposition由 Owner执行或明确授权的 mechanical executor执行后回归 Owner readback。
 
-**只有上述结束条件成立，才允许本地 Developer 向用户发送最终答复。** “刚完成一个 Issue / 已发布一个 Result / 已创建一个 PR”本身不是 work-session terminal condition。
+## 9. GitHub 与 private CI
 
-这里的重复 bounded pass 只发生在**前一个任务已经产生 canonical state change**之后，不是 polling：禁止 `Start-Sleep`/`sleep`、后台轮询、日志轮询、固定延迟重试、驻留等待未来 Ready，或在当前无可 Claim 工作时继续循环。未来发生的新 Ready/Owner transition 仍由下一次合法 generic trigger处理。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
+- GitHub Issue / PR / canonical machine records是任务与 lifecycle事实源；本地 stdout/chat不是 Authority；
+- 私有仓库 `skawu/huayan` 不读取/查询/轮询 CI/Actions/Checks 状态，也不以其作为验收证据；正式证据写：`CI status not inspected by private-repository policy.`
+- PR merge、Acceptance、Completion 只能由授权 Owner完成。
+
+## 10. Validation 与证据回传
+
+Local Agent完成 execution packet 时只返回 Owner需要的最小充分证据：
+
+- exact branch / head SHA；
+- 修改文件；
+- 执行命令；
+- exit code / PASS / FAIL / NOT-RUN；
+- 必要日志摘要与制品路径；
+- 未完成项或真实阻断。
+
+Local Agent不得把“建议 Owner下一步做什么”扩展成新的项目计划；Owner fresh-read后自行继续。
+
+## 11. ADS 收敛目标
+
+最终 ADS 不是“让本地 Agent拥有更多自治能力”，而是：
+
+> **Owner 能做的全部由 Owner完成；Owner不能做的本地动作，准备好后交给最小能力 Local Agent快速执行；完成即回到 Owner。**
+
+因此后续 R3/R4/R5 的验收方向统一为：
+
+- Owner orchestration = 1；
+- Local execution adapter = 1，且能力最小；
+- Local Agent global task discovery / Claim / lifecycle mutation = 0；
+- duplicate helper / self-discovery / legacy autonomous execution = 删除或只读历史兼容；
+- branch/workspace/global queue Authority始终留在 Owner侧；
+- 两个本地 Agent如果存在，也只是两个独立 bounded executors，不自行竞争项目任务池。
