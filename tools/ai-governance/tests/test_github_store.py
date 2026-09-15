@@ -1,8 +1,9 @@
 """#2687 R2: the ONE GitHub Store boundary (deterministic fake transport only).
 
 Zero live GitHub network: every case injects a fake transport and asserts the
-canonical Store mechanics (page-bounded reads, fail-closed pagination, CAS,
-read-only test capability, injected repository identity).
+canonical Store mechanics (page-bounded reads, page+item caps, fail-closed
+pagination, CAS, default-deny write capability, injected repository/default-
+branch identity, slash-safe refs, exact-id readback).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from agent_governance.github_store import (  # noqa: E402
     GitHubStore,
     GitHubStoreError,
     TransportPolicy,
+    WriteCapability,
     max_stall_seconds,
 )
 
@@ -60,8 +62,7 @@ class TestStoreReads(unittest.TestCase):
             return chunk
 
         transport = _FakeTransport(handler)
-        store = GitHubStore("demo/other-project", transport=transport,
-                            allow_write=False)
+        store = GitHubStore("demo/other-project", transport=transport)
         got = store.list_open_issues()
         self.assertEqual(len(got), 250)
         self.assertTrue(all("pull_request" not in item for item in got))
@@ -74,7 +75,7 @@ class TestStoreReads(unittest.TestCase):
             return [{"number": i} for i in range(100)]
 
         store = GitHubStore(
-            "demo/other", transport=_FakeTransport(handler), allow_write=False,
+            "demo/other", transport=_FakeTransport(handler),
             policy=TransportPolicy(max_pages=3))
         with self.assertRaises(GitHubStoreError):
             store.list_open_issues()
@@ -83,8 +84,7 @@ class TestStoreReads(unittest.TestCase):
         def handler(cmd, context):
             return [{"number": 1} for _ in range(100)]
 
-        store = GitHubStore("demo/other", transport=_FakeTransport(handler),
-                            allow_write=False)
+        store = GitHubStore("demo/other", transport=_FakeTransport(handler))
         with self.assertRaises(GitHubStoreError) as ctx:
             store.list_open_issues()
         self.assertIn("not advancing", str(ctx.exception))
@@ -98,8 +98,7 @@ class TestStoreReads(unittest.TestCase):
                 seen.append(cmd[2])
                 return []
 
-            store = GitHubStore(repo, transport=_FakeTransport(handler),
-                                allow_write=False)
+            store = GitHubStore(repo, transport=_FakeTransport(handler))
             store.list_open_issues()
             self.assertTrue(all(repo in endpoint for endpoint in seen),
                             seen)
@@ -109,57 +108,161 @@ class TestStoreReads(unittest.TestCase):
         with self.assertRaises(GitHubStoreError):
             GitHubStore("", transport=_FakeTransport(lambda c, x: []))
 
+    def test_item_cap_fails_closed_independently_of_page_cap(self):
+        """A page cap alone is insufficient; exceeding total items must fail.
+
+        Each page is distinct (so the cursor keeps advancing) but the walk keeps
+        yielding full pages, so the item cap is the only thing that can stop it
+        before the page cap would.
+        """
+        counter = {"n": 0}
+
+        def handler(cmd, context):
+            counter["n"] += 1
+            base = counter["n"] * 2
+            return [{"number": base + i} for i in range(2)]
+
+        store = GitHubStore(
+            "demo/other", transport=_FakeTransport(handler),
+            policy=TransportPolicy(per_page=2, max_items=4, max_pages=100))
+        with self.assertRaises(GitHubStoreError) as ctx:
+            store.list_open_issues(per_page=2)
+        self.assertIn("item cap", str(ctx.exception))
+
+    def test_item_cap_allows_a_complete_snapshot(self):
+        """A snapshot within the item cap still returns complete."""
+        counter = {"n": 0}
+
+        def handler(cmd, context):
+            counter["n"] += 1
+            # page 1 -> 2 items (full page), page 2 -> 1 item (short => stop)
+            if counter["n"] == 1:
+                return [{"number": 1}, {"number": 2}]
+            return [{"number": 3}]
+
+        store = GitHubStore(
+            "demo/other", transport=_FakeTransport(handler),
+            policy=TransportPolicy(per_page=2, max_items=100, max_pages=100))
+        got = store.list_open_issues(per_page=2)
+        self.assertEqual([1, 2, 3], [item["number"] for item in got])
+
+    def test_default_branch_must_be_injected(self):
+        """The Store must never embed a Huayan ``main`` assumption."""
+        store = GitHubStore("demo/other",
+                            transport=_FakeTransport(lambda c, x: []))
+        with self.assertRaises(GitHubStoreError) as ctx:
+            store.fetch_open_prs_for_branch("governance/x")
+        self.assertIn("default branch", str(ctx.exception))
+
+    def test_default_branch_is_consumed_from_injection(self):
+        seen = []
+
+        def handler(cmd, context):
+            seen.append(cmd[2])
+            return []
+
+        store = GitHubStore("demo/other", transport=_FakeTransport(handler),
+                            default_branch="trunk")
+        store.fetch_open_prs_for_branch("governance/x")
+        self.assertTrue(all("base=trunk" in endpoint for endpoint in seen), seen)
+        self.assertNotIn("base=main", " ".join(seen))
+
+    def test_slash_containing_branch_head_is_read_safely(self):
+        """``governance/2687-...`` must not break the ref endpoint."""
+        branch = "governance/2687-V3REF-R2-GITHUB-STORE-CONSOLIDATION"
+        committed = "a" * 40
+        seen = []
+
+        def handler(cmd, context):
+            seen.append(cmd[2])
+            return [{"ref": f"refs/heads/{branch}",
+                     "object": {"sha": committed}}]
+
+        store = GitHubStore("demo/other", transport=_FakeTransport(handler))
+        self.assertEqual(committed, store.read_branch_head(branch))
+        endpoint = seen[0]
+        # The slash must not be interpolated as a path separator.
+        self.assertNotIn(f"/branches/{branch}", endpoint)
+        self.assertIn("matching-refs/heads/", endpoint)
+
 
 class TestStoreWrites(unittest.TestCase):
-    def test_read_only_capability_refuses_real_writes(self):
+    def test_default_store_is_read_only(self):
+        """A default-constructed (test/fake) Store must never be writable."""
         store = GitHubStore("demo/other",
-                            transport=_FakeTransport(lambda c, x: {"id": 1}),
-                            allow_write=False)
+                            transport=_FakeTransport(lambda c, x: {"id": 1}))
+        self.assertFalse(store.allow_write)
         with self.assertRaises(GitHubStoreError) as ctx:
             store.create_comment(1, "body")
         self.assertIn("read-only", str(ctx.exception))
         with self.assertRaises(GitHubStoreError):
             store.patch_issue_body(1, "body", expected_basis="x")
 
-    def test_comment_append_reads_back_exactly(self):
+    def test_explicit_write_capability_is_required_to_write(self):
+        store = GitHubStore(
+            "demo/other", transport=_FakeTransport(lambda c, x: {"id": 1}),
+            write_capability=WriteCapability("production owner write"))
+        self.assertTrue(store.allow_write)
+
+    def test_comment_append_reads_back_exactly_by_id(self):
+        """Readback must use the exact comment endpoint, not a full rescan."""
         state = {"comments": []}
+        endpoints = []
 
         def handler(cmd, context):
+            endpoints.append(cmd[2])
             if "-f" in cmd and any(str(part).startswith("body=") for part in cmd):
                 comment = {"id": 77, "body": "record"}
                 state["comments"].append(comment)
                 return comment
+            if "/issues/comments/" in cmd[2]:
+                cid = int(cmd[2].rsplit("/", 1)[-1])
+                for comment in state["comments"]:
+                    if comment["id"] == cid:
+                        return comment
+                raise AssertionError("exact readback missed the comment")
             return list(state["comments"])
 
-        store = GitHubStore("demo/other", transport=_FakeTransport(handler))
+        store = GitHubStore(
+            "demo/other", transport=_FakeTransport(handler),
+            write_capability=WriteCapability("production owner write"))
         readback = store.create_comment(
             5, "record", verifier=lambda c: c.get("body") == "record")
         self.assertEqual(readback.payload["id"], 77)
+        self.assertTrue(any("/issues/comments/77" in e for e in endpoints),
+                        f"expected an exact-id readback endpoint, saw {endpoints}")
 
     def test_append_readback_mismatch_fails_closed(self):
+        """A readback that cannot prove the record must fail closed."""
         def handler(cmd, context):
             if "-f" in cmd:
                 return {"id": 77}
-            return [{"id": 78, "body": "other"}]
+            if "/issues/comments/" in cmd[2]:
+                # The exact endpoint cannot prove the intended body.
+                return {"id": 77, "body": "something-else"}
+            return [{"id": 77, "body": "something-else"}]
 
-        store = GitHubStore("demo/other", transport=_FakeTransport(handler))
+        store = GitHubStore(
+            "demo/other", transport=_FakeTransport(handler),
+            write_capability=WriteCapability("production owner write"))
         with self.assertRaises(GitHubStoreError):
-            store.create_comment(5, "record")
+            store.create_comment(
+                5, "record", verifier=lambda c: c.get("body") == "record")
 
     def test_issue_body_cas_requires_the_read_basis(self):
         live = {"body": "live", "number": 3}
         writes = []
 
         def handler(cmd, context):
-            if cmd[2].startswith("--method") and "PATCH" in cmd:
+            if "--method" in cmd and "PATCH" in cmd:
                 writes.append(cmd)
                 live["body"] = "new"
                 return {}
-            if cmd[2] == "--method" or cmd[2].endswith("/issues/3"):
-                return dict(live)
             return dict(live)
 
-        store = GitHubStore("demo/other", transport=_FakeTransport(handler))
+        store = GitHubStore(
+            "demo/other", transport=_FakeTransport(handler),
+            write_capability=WriteCapability("production owner write"))
         with self.assertRaises(GitHubStoreError):
             store.patch_issue_body(3, "new", expected_basis="stale")
         self.assertEqual(writes, [], "no write may happen off-basis")
@@ -169,23 +272,31 @@ class _FakeRunner:
     """Fabricated observable-process outcome (no real child process)."""
 
     def __init__(self, returncode=0, stdout="{}", stderr="",
-                 timed_out=False, transcript=""):
+                 timed_out=False, transcript="", stalled=False,
+                 stall_seconds=0.0, captured=None):
         self.returncode = returncode
         self.stdout = stdout
         self.stderr = stderr
         self.timed_out = timed_out
         self.transcript = transcript
+        self.stalled = stalled
+        self.stall_seconds = stall_seconds
+        self.captured = captured
 
     def __call__(self, argv, **kwargs):
         stream = kwargs.get("stream")
         if stream is not None and self.transcript:
             stream.write(self.transcript)
+        if self.captured is not None:
+            self.captured.append(kwargs)
         return type("R", (), {
             "rc": self.returncode, "stdout": self.stdout,
             "stderr": self.stderr, "timed_out": self.timed_out,
             "elapsed": 0.0, "heartbeat_count": 0,
-            "classification": "PASS" if self.returncode == 0 else "FAIL",
+            "classification": ("STALLED" if self.stalled else
+                               "PASS" if self.returncode == 0 else "FAIL"),
             "output_tail": "",
+            "stalled": self.stalled, "stall_seconds": self.stall_seconds,
         })()
 
 
@@ -235,11 +346,10 @@ class TestSingleTransportPolicy(unittest.TestCase):
         self.assertEqual(len(calls), 1,
                          "semantic/authority failure must not be retried")
 
-    def test_stalled_child_fails_closed_without_retry(self):
-        transcript = ("HEARTBEAT/LIVENESS step=s elapsed=9.0s alive=True "
-                      "last_child_output_age=9.0s\n")
+    def test_runtime_stall_is_fail_closed_without_retry(self):
+        """A runtime stall verdict must not be masked by the retry budget."""
         outcomes = [lambda argv, **kw: _FakeRunner(
-            0, '{"ok": 1}', transcript=transcript)(argv, **kw)]
+            0, '{"ok": 1}', stalled=True, stall_seconds=3.0)(argv, **kw)]
         gs, patcher, calls = self._patch(outcomes)
         with patcher:
             with self.assertRaises(gs.GitHubStoreError) as ctx:
@@ -247,8 +357,67 @@ class TestSingleTransportPolicy(unittest.TestCase):
         self.assertIn("stalled", str(ctx.exception))
         self.assertEqual(len(calls), 1, "a silent stall is not masked by retry")
 
+    def test_seam_refuses_write_argv_by_default(self):
+        """The module-level seam must not be an unguarded write escape hatch."""
+        gs, patcher, calls = self._patch([])
+        with patcher:
+            with self.assertRaises(gs.GitHubStoreError) as ctx:
+                gs.transport_json(
+                    ["gh", "api", "repos/a/b/issues/1", "-f", "body=x"], "ctx")
+        self.assertIn("mutating", str(ctx.exception))
+        self.assertEqual(calls, [], "a refused write must not reach the child")
+        with patcher:
+            with self.assertRaises(gs.GitHubStoreError):
+                gs.transport_json(
+                    ["gh", "api", "--method", "PATCH", "repos/a/b/issues/1"],
+                    "ctx")
+        self.assertEqual(calls, [], "PATCH must be refused too")
+
+    def test_seam_allows_read_argv(self):
+        outcomes = [lambda argv, **kw: _FakeRunner(0, '{"ok": 1}')(argv, **kw)]
+        gs, patcher, calls = self._patch(outcomes)
+        with patcher:
+            self.assertEqual({"ok": 1},
+                             gs.transport_json(["gh", "api", "repos/a/b/issues/1"],
+                                               "ctx"))
+        with patcher:
+            self.assertEqual({"ok": 1},
+                             gs.transport_json(
+                                 ["gh", "api", "--method", "GET",
+                                  "repos/a/b/issues/1"], "ctx"))
+        self.assertEqual(len(calls), 2)
+
+    def test_seam_allows_write_with_explicit_capability(self):
+        outcomes = [lambda argv, **kw: _FakeRunner(0, '{"id": 9}')(argv, **kw)]
+        gs, patcher, calls = self._patch(outcomes)
+        with patcher:
+            out = gs.transport_json(
+                ["gh", "api", "repos/a/b/issues/1/comments", "-f", "body=x"],
+                "ctx", write_capability=gs.WriteCapability("production write"))
+        self.assertEqual(out, {"id": 9})
+        self.assertEqual(len(calls), 1)
+
 
 class TestTransportPolicy(unittest.TestCase):
+    def test_store_arms_the_runtime_no_progress_predicate(self):
+        """The Store must arm the primitive's runtime stop predicate.
+
+        A post-hoc transcript judgement is insufficient: the child could stay
+        alive for the whole wall-time while synthetic heartbeats are emitted.
+        """
+        captured = []
+        runner = _FakeRunner(0, "{}", captured=captured)
+        from unittest import mock
+
+        from agent_governance import github_store as gs
+
+        store = GitHubStore("demo/other",
+                            policy=TransportPolicy(stall_timeout_s=3.0))
+        with mock.patch.object(gs.obs, "run_observable", runner):
+            store.json(["gh", "api", "x"], "ctx")
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(3.0, captured[0].get("no_progress_limit"))
+
     def test_stall_detection_reads_the_progress_contract(self):
         transcript = (
             "HEARTBEAT/LIVENESS step=s elapsed=1.0s alive=True "

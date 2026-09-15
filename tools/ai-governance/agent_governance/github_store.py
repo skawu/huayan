@@ -63,6 +63,12 @@ class GitHubStoreError(RuntimeError):
 #: Pagination safety caps.  ``max_pages`` bounds one enumeration; a cursor that
 #: fails to advance fails closed well before the cap is reached.
 DEFAULT_MAX_PAGES = 200
+#: Independent TOTAL-item cap.  ``max_pages`` alone is not sufficient: a page
+#: that returns fewer items than ``per_page`` still terminates the walk, so a
+#: provider that keeps yielding under-sized pages could otherwise accumulate
+#: unbounded items.  Exceeding this cap fails closed rather than returning a
+#: partial snapshot as if it were complete.
+DEFAULT_MAX_ITEMS = 5000
 DEFAULT_PER_PAGE = 100
 
 
@@ -77,9 +83,12 @@ class TransportPolicy:
     timeout_s: float = 120.0
     #: canonical liveness heartbeat interval while the child runs.
     heartbeat_s: float = 1.0
-    #: consecutive seconds with no child output/semantic progress => fail closed.
+    #: consecutive seconds with no real child output/semantic progress => the
+    #: child is killed *during execution* and the attempt fails closed.  This is
+    #: a runtime stop predicate, never a post-hoc transcript judgement.
     stall_timeout_s: float = 3.0
     max_pages: int = DEFAULT_MAX_PAGES
+    max_items: int = DEFAULT_MAX_ITEMS
     per_page: int = DEFAULT_PER_PAGE
 
     def backoff(self, attempt: int) -> float:
@@ -87,6 +96,51 @@ class TransportPolicy:
         if 0 <= index < len(self.backoffs):
             return float(self.backoffs[index])
         return 0.0
+
+
+class WriteCapability:
+    """Explicit production writable capability.
+
+    Write ability is a **capability object**, not a boolean flag, so that a
+    default-constructed or fake Store cannot accidentally become writable: the
+    production call site must construct this deliberately and pass it in.  This
+    keeps the Store default-deny (frozen #2687 R2 contract).
+    """
+
+    __slots__ = ("reason",)
+
+    def __init__(self, reason: str):
+        value = str(reason or "").strip()
+        if not value:
+            raise GitHubStoreError("WriteCapability requires a non-empty reason")
+        self.reason = value
+
+    def __repr__(self) -> str:  # pragma: no cover - diagnostics only
+        return f"WriteCapability({self.reason!r})"
+
+
+def _is_write_argv(args: Sequence[str]) -> bool:
+    """Classify a ``gh api`` argument vector as mutating (default: write).
+
+    ``gh api`` infers POST whenever field args are present and no method is
+    pinned, so the only read shape is an explicit ``--method GET``/``-X GET``
+    with no field args.  The classifier is deliberately conservative: an argv it
+    cannot prove is a read is treated as a write and must be refused unless a
+    writable capability is present.
+    """
+    lowered = [str(a).lower() for a in args]
+    method = ""
+    for index, token in enumerate(lowered):
+        if token in ("--method", "-x") and index + 1 < len(lowered):
+            method = lowered[index + 1]
+    has_field = any(a in ("-f", "--raw-field", "--input")
+                    or a.startswith("--field=")
+                    or a == "--field"
+                    or a.startswith("-f")
+                    for a in lowered)
+    if method:
+        return method != "get"
+    return has_field
 
 
 @dataclass
@@ -141,10 +195,15 @@ class GhTransport:
     def _run(self, cmd: Sequence[str], context: str) -> Any:
         """Run one child through the observable-process contract.
 
-        The child always emits canonical liveness heartbeats and is bounded by a
-        hard wall-time.  A gap between real child outputs longer than
-        ``stall_timeout_s`` is a silent stall: the attempt fails closed instead
-        of being masked by a retry.
+        The child emits canonical liveness heartbeats for observability, but the
+        control-plane transport must never be kept alive by synthetic liveness.
+        ``no_progress_limit`` is therefore passed to the primitive as a **runtime
+        stop predicate**: the child is killed *during execution* once real child
+        output has been silent past ``stall_timeout_s``.  The ``timeout_s`` wall
+        remains only a hard outer bound and is never the no-progress detector.
+
+        Synthetic heartbeats appear in the transcript for audit, but they can
+        never extend a silent child's life, so a stall cannot be masked.
         """
         transcript = io.StringIO()
         result = obs.run_observable(
@@ -153,12 +212,13 @@ class GhTransport:
             timeout=self.policy.timeout_s,
             heartbeat_interval=self.policy.heartbeat_s,
             stream=transcript,
+            no_progress_limit=self.policy.stall_timeout_s,
         )
-        stall = max_stall_seconds(transcript.getvalue())
-        if stall > self.policy.stall_timeout_s:
+        if result.stalled:
             raise GitHubStoreError(
-                f"gh transport stalled {stall:.1f}s with no child output "
-                f"(> {self.policy.stall_timeout_s}s) [{context}]")
+                f"gh transport stalled {result.stall_seconds:.1f}s with no child "
+                f"output (> {self.policy.stall_timeout_s}s), killed at runtime "
+                f"[{context}]")
         if result.timed_out:
             raise GitHubStoreError(f"gh transport exceeded wall-time [{context}]")
         if result.rc != 0:
@@ -187,19 +247,30 @@ class GitHubStore:
     def __init__(self, repo: str, *, transport: Callable[..., Any] | None = None,
                  policy: TransportPolicy | None = None,
                  project_number: int | None = None,
-                 allow_write: bool = True,
-                 progress: ProgressHook | None = None) -> None:
+                 write_capability: WriteCapability | None = None,
+                 progress: ProgressHook | None = None,
+                 default_branch: str | None = None) -> None:
         value = str(repo or "").strip()
         if value.count("/") != 1 or any(not part for part in value.split("/")):
             raise GitHubStoreError(f"repository identity must be 'owner/name': {repo!r}")
         self.repo = value
         self.policy = policy or TransportPolicy()
         self.project_number = project_number
-        self.allow_write = bool(allow_write)
+        # Default-deny: a Store is read-only unless a deliberate production
+        # writable capability is supplied by the production call site.
+        self.write_capability = write_capability
+        # Default branch is injected/profile-resolved; the Store never assumes
+        # Huayan's ``main`` (Generic ADS/RyRemote consumers must not inherit it).
+        self.default_branch = str(default_branch or "").strip()
         self._progress = progress
         self._gh = GhTransport(policy=self.policy, progress=progress,
                                transport=transport)
         self.requests = 0
+
+    @property
+    def allow_write(self) -> bool:
+        """True only when an explicit production writable capability is present."""
+        return self.write_capability is not None
 
     def _emit(self, stage: str, detail: str) -> None:
         self._gh.emit(stage, detail)
@@ -252,11 +323,18 @@ class GitHubStore:
 
     def fetch_open_prs_for_branch(self, branch: str,
                                   *, per_page: int | None = None) -> list[dict]:
-        """Canonical-branch-exact OPEN PR facts (fail-closed)."""
+        """Canonical-branch-exact OPEN PR facts (fail-closed).
+
+        The ``base`` filter consumes the injected default branch; the Store must
+        not encode a Huayan-specific branch assumption.
+        """
+        if not self.default_branch:
+            raise GitHubStoreError(
+                "fetch_open_prs_for_branch needs an injected default branch")
         page_size = int(per_page or self.policy.per_page)
         out: list[dict] = []
         for batch in self._paginate(
-                f"repos/{self.repo}/pulls?state=open&base=main",
+                f"repos/{self.repo}/pulls?state=open&base={self.default_branch}",
                 f"open PRs for {branch}", per_page=page_size):
             for item in batch:
                 head = item.get("head") or {}
@@ -271,12 +349,32 @@ class GitHubStore:
         return data
 
     def read_branch_head(self, branch: str) -> str:
-        data = self._api(f"repos/{self.repo}/branches/{branch}",
-                         f"branch {branch}")
-        sha = str(((data or {}).get("commit") or {}).get("sha") or "").lower()
-        if not sha:
-            raise GitHubStoreError(f"branch {branch} has no readable head")
-        return sha
+        """Head SHA of ``branch``, safe for slash-containing ref names.
+
+        A canonical branch such as ``governance/2687-...`` cannot be interpolated
+        into ``/branches/{branch}`` (the slash is a path separator).  The
+        matching-refs form takes the ref as a single path segment and is correct
+        for any ref shape.
+        """
+        name = str(branch or "").strip()
+        if not name:
+            raise GitHubStoreError("read_branch_head requires a branch name")
+        safe = name.replace(" ", "%20")
+        data = self._api(f"repos/{self.repo}/git/matching-refs/heads/{safe}",
+                         f"branch {name}")
+        if not isinstance(data, list):
+            raise GitHubStoreError(f"branch {name} refs payload unreadable")
+        expected = f"refs/heads/{name}"
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("ref") or "") != expected:
+                continue
+            sha = str(((item.get("object") or {}).get("sha") or "")).lower()
+            if not sha:
+                break
+            return sha
+        raise GitHubStoreError(f"branch {name} has no readable head")
 
     def compare(self, base: str, head: str) -> dict[str, Any]:
         data = self._api(f"repos/{self.repo}/compare/{base}...{head}",
@@ -293,11 +391,14 @@ class GitHubStore:
                   per_page: int) -> Iterable[list[dict]]:
         """Monotonic, hard-capped pagination.
 
-        A page that repeats a previously seen fingerprint (cursor not moving) or
-        exceeds ``max_pages`` fails closed: a partial snapshot is never returned
-        as if it were complete.
+        Two independent caps apply: ``max_pages`` bounds the walk and
+        ``max_items`` bounds the total number of rows collected.  A page that
+        repeats a previously seen fingerprint (cursor not moving), or any cap
+        breach, fails closed: a partial snapshot is never returned as if it were
+        complete.
         """
         seen: set[str] = set()
+        total = 0
         page = 1
         while True:
             if page > self.policy.max_pages:
@@ -320,9 +421,15 @@ class GitHubStore:
             seen.add(fingerprint)
             if not batch:
                 return
+            rows = [item for item in batch if isinstance(item, dict)]
+            total += len(rows)
+            if total > self.policy.max_items:
+                raise GitHubStoreError(
+                    f"{context}: pagination exceeded item cap "
+                    f"{self.policy.max_items} (partial snapshot refused)")
             if page > 1:
                 self._emit("pagination", f"{context} p{page}")
-            yield [item for item in batch if isinstance(item, dict)]
+            yield rows
             if len(batch) < per_page:
                 return
             page += 1
@@ -357,7 +464,24 @@ class GitHubStore:
         return ReadBack(payload=readback,
                         fingerprint=_fingerprint(readback))
 
+    def read_comment(self, comment_id: int) -> dict[str, Any]:
+        """Read ONE comment by its exact id.
+
+        Acceptance requires exact-id readback where the endpoint exists, not a
+        full-history rescan of every Issue comment.
+        """
+        data = self._api(f"repos/{self.repo}/issues/comments/{int(comment_id)}",
+                         f"read comment {comment_id}")
+        if not isinstance(data, dict) or not data.get("id"):
+            raise GitHubStoreError(f"comment {comment_id} unreadable")
+        return data
+
     def _reread_comment(self, issue: int, comment_id: int) -> dict[str, Any]:
+        """Exact-id readback, falling back to a bounded scan only if needed."""
+        try:
+            return self.read_comment(comment_id)
+        except GitHubStoreError:
+            pass
         for comment in self.fetch_comments(issue):
             if int(comment.get("id") or 0) == int(comment_id):
                 return comment
@@ -387,14 +511,35 @@ class GitHubStore:
 
 def transport_json(cmd: Sequence[str], context: str, *,
                    policy: TransportPolicy | None = None,
-                   transport: Callable[..., Any] | None = None) -> Any:
-    """The ONE production transport policy, usable without Store state.
+                   transport: Callable[..., Any] | None = None,
+                   write_capability: WriteCapability | None = None) -> Any:
+    """Read-only-by-default transport policy, usable without Store state.
 
     Native-v2 consumers that still build explicit ``gh`` argv delegate here so
     that no second retry/timeout/classification policy exists in the tree.
+
+    This seam must not stay an unguarded write escape hatch around the Store's
+    default-deny boundary: an argv classified as a write is refused unless an
+    explicit :class:`WriteCapability` is supplied.  Write callers should instead
+    consume the explicit writable Store methods.
     """
+    args = _command_args(cmd)
+    if _is_write_argv(args) and write_capability is None:
+        raise GitHubStoreError(
+            f"{context}: mutating argv refused by the read-only transport seam; "
+            "use an explicit writable Store method or pass a WriteCapability")
     return GhTransport(policy=policy, transport=transport).json(list(cmd),
                                                                 context)
+
+
+def _command_args(cmd: Sequence[str]) -> list[str]:
+    """The ``gh api`` argument vector from a ``["gh", "api", ...]`` argv."""
+    parts = [str(c) for c in cmd]
+    if parts[:2] == ["gh", "api"]:
+        return parts[2:]
+    if parts[:1] == ["api"]:
+        return parts[1:]
+    return parts
 
 
 def _fingerprint(value: str) -> str:
@@ -418,10 +563,13 @@ def max_stall_seconds(transcript: str) -> float:
 
 
 __all__ = [
+    "DEFAULT_MAX_ITEMS",
     "DEFAULT_MAX_PAGES",
     "DEFAULT_PER_PAGE",
     "GitHubStore",
     "GitHubStoreError",
     "ReadBack",
     "TransportPolicy",
+    "WriteCapability",
+    "transport_json",
 ]
