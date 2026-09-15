@@ -542,6 +542,70 @@ def _command_args(cmd: Sequence[str]) -> list[str]:
     return parts
 
 
+#: How a caller's argv shape carries the page number:
+#: ``FLAG_QUERY`` appends ``page=N`` to the endpoint query, ``FLAG_FIELD``
+#: appends ``-f page=N`` as a field argument.
+FLAG_QUERY = "query"
+FLAG_FIELD = "field"
+
+
+def paginate(gh_json: Callable[[list[str], str], Any],
+             argv: Sequence[str], context: str, *,
+             per_page: int = 100,
+             policy: TransportPolicy | None = None,
+             page_flag: str = FLAG_FIELD) -> list[list[dict]]:
+    """Page an endpoint through the ONE bounded pagination policy.
+
+    Consumers that need ``gh_json``-style pagination must not hand-roll their own
+    loop: this shared walk provides the monotonic-cursor proof and the hard
+    page/item caps in a single place, and fails closed on a repeated page (cursor
+    not advancing) or a cap breach instead of returning a partial snapshot.
+    """
+    pol = policy or TransportPolicy()
+    base = [str(a) for a in argv]
+    seen: set[str] = set()
+    out: list[list[dict]] = []
+    total = 0
+    page = 1
+    while True:
+        if page > pol.max_pages:
+            raise GitHubStoreError(
+                f"{context}: pagination exceeded cap {pol.max_pages} pages")
+        page_argv = list(base)
+        if page_flag == FLAG_QUERY:
+            endpoint = page_argv[-1]
+            sep = "&" if "?" in endpoint else "?"
+            page_argv[-1] = f"{endpoint}{sep}per_page={per_page}&page={page}"
+        else:
+            # Legacy field form: the page arguments are appended after the
+            # existing argv so the endpoint stays the last positional arg the
+            # caller supplied and "-f" fields follow it.
+            page_argv += ["-f", f"page={page}", "-f", f"per_page={per_page}"]
+        batch = gh_json(page_argv, f"{context} p{page}")
+        if not isinstance(batch, list):
+            raise GitHubStoreError(f"{context}: page {page} is not a list")
+        if not batch:
+            return out
+        signature = hashlib.sha256(
+            json.dumps(batch, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        if signature in seen:
+            raise GitHubStoreError(
+                f"{context}: page {page} repeated a previous cursor "
+                "(pagination not advancing)")
+        seen.add(signature)
+        rows = [item for item in batch if isinstance(item, dict)]
+        total += len(rows)
+        if total > pol.max_items:
+            raise GitHubStoreError(
+                f"{context}: pagination exceeded item cap {pol.max_items} "
+                "(partial snapshot refused)")
+        out.append(rows)
+        if len(batch) < per_page:
+            return out
+        page += 1
+
+
 def make_gh_cmd(policy: TransportPolicy | None = None,
                 transport: Callable[..., Any] | None = None,
                 *, write_capability: WriteCapability | None = None
@@ -594,11 +658,14 @@ __all__ = [
     "DEFAULT_MAX_ITEMS",
     "DEFAULT_MAX_PAGES",
     "DEFAULT_PER_PAGE",
+    "FLAG_FIELD",
+    "FLAG_QUERY",
     "GitHubStore",
     "GitHubStoreError",
     "ReadBack",
     "TransportPolicy",
     "WriteCapability",
     "make_gh_cmd",
+    "paginate",
     "transport_json",
 ]

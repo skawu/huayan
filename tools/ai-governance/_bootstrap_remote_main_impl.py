@@ -521,33 +521,21 @@ def _read_open_issue_pages(gh_json, *, per_page: int = 100,
                            max_pages: int = 200) -> list[dict[str, Any]]:
     """Read every OPEN Issue page, refusing a partial snapshot.
 
-    Bounded by ``max_pages`` and by monotonic cursor advance; a non-advancing
-    cursor fails closed rather than looping.
+    #2687 R2: delegated to the ONE canonical paginator so the cursor-advance
+    proof and the hard page/item caps live in a single place instead of being
+    re-implemented per reader.
     """
-    out: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    page = 1
-    while True:
-        if page > max_pages:
-            raise BootstrapError(
-                f"open issue enumeration exceeded {max_pages} pages")
-        batch = gh_json(
-            ["gh", "api", "--method", "GET",
-             f"repos/{REPO}/issues?state=open&per_page={per_page}&page={page}"],
-            f"open issues p{page}")
-        if not isinstance(batch, list):
-            raise BootstrapError(f"open issue page {page} unreadable")
-        if not batch:
-            return out
-        signature = "|".join(str((item or {}).get("number")) for item in batch)
-        if signature in seen:
-            raise BootstrapError(
-                f"open issue page {page} repeated; cursor not advancing")
-        seen.add(signature)
-        out.extend(item for item in batch if isinstance(item, dict))
-        if len(batch) < per_page:
-            return out
-        page += 1
+    from agent_governance import github_store as _gs
+
+    try:
+        pages = _gs.paginate(
+            gh_json, ["gh", "api", "--method", "GET",
+                      f"repos/{REPO}/issues?state=open"],
+            "open issues", per_page=per_page, page_flag=_gs.FLAG_QUERY,
+            policy=_gs.TransportPolicy(max_pages=max_pages))
+    except _gs.GitHubStoreError as exc:
+        raise BootstrapError(str(exc)) from exc
+    return [item for batch in pages for item in batch]
 
 
 def run_native_v2_session(argv: list[str] | None = None, *,

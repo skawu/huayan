@@ -276,43 +276,33 @@ def gh_json(*args):
 
 
 def fetch_open_issues(owner, repo, per_page=100):
-    """Fetch the COMPLETE open-issues snapshot from GitHub for Ready Queue resolution.
+    """Fetch the COMPLETE open-issues snapshot for Ready Queue resolution.
 
-    Fail-closed pagination (Correction 1):
-      * pages are read until GitHub returns fewer than ``per_page`` results or an
-        empty page -- never only the first ``per_page=100`` page;
+    Fail-closed semantics are unchanged, but the walk now uses the ONE canonical
+    paginator (#2687 R2) instead of a second hand-rolled loop:
+
+      * pages are read until GitHub returns fewer than ``per_page`` results --
+        never only the first page;
+      * a repeated page (cursor not advancing) or a cap breach fails closed;
       * Pull Request objects returned by the Issues API are excluded, never
         entering the execution-block resolver;
       * any pagination/transport failure raises ``SelfDiscoveryError`` -- an
         incomplete snapshot is never treated as "no ready work".
     """
-    all_issues = []
-    page = 1
-    seen_pages = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues?state=open&per_page=%d&page=%d"
-                            % (owner, repo, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError(
-                "open-issues snapshot failed at page %d: %s" % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError(
-                "open-issues snapshot returned non-list at page %d" % page)
-        # Exclude Pull Request objects (they carry a "pull_request" key).
-        for it in batch:
-            if not isinstance(it, dict):
-                continue
-            if "pull_request" in it:
-                continue
-            all_issues.append(it)
-        seen_pages += 1
-        if len(batch) < per_page:
-            break
-        page += 1
-        if seen_pages > 1000:
-            raise SelfDiscoveryError("open-issues pagination exceeded safety cap")
-    return all_issues
+    from agent_governance import github_store as _gs
+
+    endpoint = "repos/%s/%s/issues?state=open" % (owner, repo)
+
+    def _gh(argv, context):
+        # argv is ["gh", "api", endpoint]; the module helper takes api args only.
+        return gh_json(argv[-1])
+
+    try:
+        pages = _gs.paginate(_gh, ["gh", "api", endpoint], "open issues",
+                             per_page=per_page, page_flag=_gs.FLAG_QUERY)
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
+    return [it for batch in pages for it in batch if "pull_request" not in it]
 
 
 def fetch_issue_facts(owner, repo, numbers):
@@ -390,38 +380,33 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
     ``reviewed_head`` for correction-authority evaluation; it is NOT the remote
     main SHA (remote main is only a Claim/base-safety fact).
     """
+    from agent_governance import github_store as _gs
+
+    endpoint = ("repos/%s/%s/pulls?state=open&base=main" % (owner, repo))
+
+    def _gh(argv, context):
+        return gh_json(argv[-1])
+
+    try:
+        pages = _gs.paginate(_gh, ["gh", "api", endpoint], "open PRs",
+                             per_page=per_page, page_flag=_gs.FLAG_QUERY)
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
+
     prs = []
-    page = 1
-    seen_pages = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/pulls?state=open&per_page=%d&page=%d&base=main"
-                            % (owner, repo, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError(
-                "open PR fetch failed at page %d: %s" % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError(
-                "open PR list returned non-list at page %d" % page)
-        for item in batch:
-            if not isinstance(item, dict):
-                continue
-            head = item.get("head") or {}
-            if head.get("ref") == branch:
-                num = item.get("number")
-                if isinstance(num, int):
-                    head_sha = head.get("sha")
-                    if not head_sha or not cc.SHA_RE.match(str(head_sha)):
-                        raise SelfDiscoveryError(
-                            "open PR #%d for branch %r has no valid head.sha; "
-                            "cannot evaluate correction authority" % (num, branch))
-                    prs.append({"number": num, "head_sha": head_sha})
-        seen_pages += 1
-        if len(batch) < per_page:
-            break
-        page += 1
-        if seen_pages > 1000:
-            raise SelfDiscoveryError("open PR pagination exceeded safety cap")
+    for item in (it for batch in pages for it in batch):
+        if not isinstance(item, dict):
+            continue
+        head = item.get("head") or {}
+        if head.get("ref") == branch:
+            num = item.get("number")
+            if isinstance(num, int):
+                head_sha = head.get("sha")
+                if not head_sha or not cc.SHA_RE.match(str(head_sha)):
+                    raise SelfDiscoveryError(
+                        "open PR #%d for branch %r has no valid head.sha; "
+                        "cannot evaluate correction authority" % (num, branch))
+                prs.append({"number": num, "head_sha": head_sha})
     return prs
 
 

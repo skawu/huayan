@@ -58,12 +58,9 @@ def _paged_native_v2_gh_json(cmd, context):
     from bootstrap_remote_main import _read_open_issue_pages
 
     inventory = _nv2.open_issue_inventory_endpoint()
-    if not cmd or cmd[-1] != inventory:
+    if not cmd or inventory not in str(cmd[-1]):
         return _nv2._gh_json(cmd, context)
     return _read_open_issue_pages(_nv2._gh_json, per_page=100)
-        if page > 1000:
-            raise _nv2.NativeV2Error(
-                "OPEN Issue inventory pagination exceeded safety cap")
 
 
 def main(argv=None):

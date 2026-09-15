@@ -70,20 +70,27 @@ def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
 
 
 def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list[dict]:
-    comments = []
-    page = 1
-    while True:
-        batch = gh_json(
+    """All comments on one Issue.
+
+    #2687 R2: pagination is delegated to the ONE Store paginator (monotonic
+    cursor proof + hard page/item caps) instead of a second hand-rolled loop
+    here.  A non-advancing cursor or a cap breach fails closed rather than
+    returning a silently truncated comment history.
+    """
+    try:
+        pages = github_store.paginate(
+            gh_json,
             ["gh", "api", "--method", "GET",
-             f"repos/{REPO}/issues/{issue}/comments",
-             "-f", f"page={page}", "-f", "per_page=100"],
-            f"comments #{issue} p{page}")
-        if not isinstance(batch, list):
-            raise NativeV2Error(f"comments payload unreadable for #{issue}")
+             f"repos/{REPO}/issues/{issue}/comments"],
+            f"comments #{issue}",
+            page_flag=github_store.FLAG_FIELD,
+        )
+    except github_store.GitHubStoreError as exc:
+        raise NativeV2Error(str(exc)) from exc
+    comments: list[dict] = []
+    for batch in pages:
         comments.extend(batch)
-        if len(batch) < 100:
-            return comments
-        page += 1
+    return comments
 
 
 def dependency_status(control: wc.WorkControlV2,
