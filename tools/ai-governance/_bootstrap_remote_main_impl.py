@@ -29,8 +29,12 @@ EXECUTION_MARKER = "<!-- huayan-execution:v1 -->"
 READY_MARKER = "<!-- ready-publication:v1 -->"
 # #2274 is closed/not_planned V3 history. New production dispatch lives here.
 CONTROL_ISSUE = 2550
-REPO = "skawu/huayan"
-OWNER = "skawu"
+# #2687 R2: identity resolves through the single governance profile; the legacy
+# CLI seam may still inject a different repository explicitly.
+from agent_governance import repository_profile  # noqa: E402
+
+REPO = repository_profile.repository()
+OWNER = repository_profile.resolve_profile().owner
 _PRIORITY = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 _ACTUATOR_STATES = frozenset(
     {"authorized", "deferred", "consumed", "cancelled", "superseded"}
@@ -107,20 +111,24 @@ def _gh_json(root: Path, endpoint: str) -> Any:
 
 
 def _paged_issue_comments(root: Path, issue: int) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    page = 1
-    while True:
-        batch = _gh_json(
-            root, f"repos/{REPO}/issues/{issue}/comments?per_page=100&page={page}")
-        if not isinstance(batch, list):
-            raise BootstrapError("Owner actuator comment snapshot is not a list")
-        out.extend(x for x in batch if isinstance(x, dict))
-        if len(batch) < 100:
-            break
-        page += 1
-        if page > 1000:
-            raise BootstrapError("Owner actuator pagination exceeded safety cap")
-    return out
+    """Complete comment snapshot via the ONE canonical paginator (#2687 R2).
+
+    The hand-rolled walk is superseded by ``github_store.paginate``: cursor
+    non-advance and cap breaches fail closed, so a partial snapshot is never
+    returned as if it were complete.
+    """
+    from agent_governance import github_store as _gs
+
+    def _gh(argv, _context):
+        return _gh_json(root, argv[-1])
+
+    try:
+        pages = _gs.paginate(
+            _gh, ["gh", "api", f"repos/{REPO}/issues/{issue}/comments"],
+            "owner actuator comments", page_flag=_gs.FLAG_QUERY)
+    except _gs.GitHubStoreError as exc:
+        raise BootstrapError(str(exc)) from exc
+    return [x for batch in pages for x in batch]
 
 
 def _extract_json_after_marker(body: str, marker: str) -> dict[str, Any] | None:
@@ -473,25 +481,34 @@ def _legacy_bootstrap_main(argv: list[str] | None = None) -> int:
 # (claim -> continuation -> execution modules delivered by RB-01..05).
 # Queue empty is a normal terminal for the run, never a v1 fallback signal.
 # --------------------------------------------------------------------------- #
-def native_v2_queue_candidates(gh_json=None) -> list[dict[str, Any]]:
-    """Deterministic candidate ordering straight from Work Controls."""
+def native_v2_queue_candidates(gh_json=None,
+                               existing=None) -> list[dict[str, Any]]:
+    """Deterministic candidate ordering straight from Work Controls.
+
+    #2687 R2: enumeration is **page-bounded, not Issue-count bounded**.  The
+    Issues LIST payload already carries ``body``, so Work Controls are parsed
+    directly from the paged list response and no per-Issue GET is issued for
+    enumeration.  The previous implementation did ``1 + N`` round-trips (list,
+    then one detail GET per open Issue), which made intake minutes-scale at
+    production Issue counts and is precisely the N+1 pattern R2 removes.
+
+    ``existing`` lets a caller hand over an already-read page-bounded snapshot so
+    a single execution does not enumerate the same queue twice.
+    """
     import native_v2 as _nv2
     from agent_governance import work_control_v2 as _wc
 
-    gh_json = gh_json or _nv2._gh_json
-    listing = gh_json(["gh", "api",
-                       "repos/skawu/huayan/issues?state=open&per_page=100"],
-                      "open issues")
+    if existing is not None:
+        listing = existing
+    else:
+        gh_json = gh_json or _nv2._gh_json
+        listing = _read_open_issue_pages(gh_json)
     candidates: list[dict[str, Any]] = []
     for entry in listing or []:
-        if "pull_request" in (entry or {}):
+        if not isinstance(entry, dict) or "pull_request" in entry:
             continue
         issue = int(entry.get("number"))
-        try:
-            data = _nv2.read_issue(issue, gh_json)
-        except _nv2.NativeV2Error:
-            continue
-        control, code, diag = _wc.parse_work_control(str(data.get("body") or ""))
+        control, code, diag = _wc.parse_work_control(str(entry.get("body") or ""))
         if code == _wc.WC2_MISSING:
             continue  # not a Native-v2 task
         candidates.append({"issue": issue, "control": control,
@@ -502,6 +519,29 @@ def native_v2_queue_candidates(gh_json=None) -> list[dict[str, Any]]:
         getattr(c["control"], "queue_order", 1 << 30) if c["control"] else 1 << 30,
         c["issue"]))
     return candidates
+
+
+def _read_open_issue_pages(gh_json, *, per_page: int = 100,
+                           max_pages: int = 200) -> list[dict[str, Any]]:
+    """Read every OPEN Issue page, refusing a partial snapshot.
+
+    #2687 R2: delegated to the ONE canonical paginator so the cursor-advance
+    proof and the hard page/item caps live in a single place instead of being
+    re-implemented per reader.
+    """
+    from agent_governance import github_store as _gs
+
+    # The endpoint stays the last positional argument so existing consumers that
+    # index the argv (``cmd[2]``) keep working; the explicit GET pin follows it.
+    try:
+        pages = _gs.paginate(
+            gh_json, ["gh", "api", f"repos/{REPO}/issues?state=open",
+                      "--method", "GET"],
+            "open issues", per_page=per_page, page_flag=_gs.FLAG_QUERY,
+            policy=_gs.TransportPolicy(max_pages=max_pages))
+    except _gs.GitHubStoreError as exc:
+        raise BootstrapError(str(exc)) from exc
+    return [item for batch in pages for item in batch]
 
 
 def run_native_v2_session(argv: list[str] | None = None, *,

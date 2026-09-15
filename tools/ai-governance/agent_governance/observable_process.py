@@ -58,6 +58,10 @@ _READ_CHUNK = 4096
 CLASSIFICATION_PASS = "PASS"
 CLASSIFICATION_FAIL = "FAIL"
 CLASSIFICATION_TIMEOUT = "TIMEOUT"
+#: A control-plane child killed *during execution* because real child output
+#: stopped advancing past the caller's no-progress budget.  Distinct from
+#: TIMEOUT: the wall-time budget was not necessarily exhausted.
+CLASSIFICATION_STALLED = "STALLED"
 
 #: Interpreter basenames that are treated as Python children.
 _PYTHON_BASENAMES = frozenset(
@@ -79,6 +83,11 @@ class ObservableResult:
     timed_out: bool
     heartbeat_count: int
     unbuffered_injected: bool = False
+    #: True when the child was killed during execution for exceeding the
+    #: caller's no-progress budget (see ``no_progress_limit``).
+    stalled: bool = False
+    #: Observed real-child-output age at the moment of the stall kill.
+    stall_seconds: float = 0.0
 
 
 def _utcnow_iso() -> str:
@@ -164,6 +173,7 @@ def run_observable(
     env: dict | None = None,
     tail_limit: int = DEFAULT_TAIL_LIMIT,
     command_summary: str | None = None,
+    no_progress_limit: float | None = None,
 ) -> ObservableResult:
     """Run one legitimate long-running child observably.
 
@@ -171,6 +181,14 @@ def run_observable(
     may be zero only when a caller deliberately disables heartbeat for a short
     or continuously-outputting child; any non-zero interval must be finite and
     below 3s.
+
+    ``no_progress_limit`` is a **runtime stop predicate** owned by this
+    primitive: when the age of real child output (not synthetic heartbeat text)
+    reaches the limit, the child is killed *during execution* and the result is
+    classified as a stall.  It is deliberately evaluated in the supervision
+    loop rather than after the child exits, so synthetic heartbeats can never
+    keep a silent child alive past its real-progress budget.  ``None`` disables
+    it (the historical behaviour, used by non-control-plane callers).
     """
     cmd = [str(part) for part in argv]
     if not cmd:
@@ -232,6 +250,12 @@ def run_observable(
     heartbeats = 0
     next_heartbeat = started + heartbeat_interval if heartbeat_interval > 0 else None
     timed_out = False
+    stalled = False
+    stall_age = 0.0
+    progress_limit = (float(no_progress_limit)
+                      if no_progress_limit is not None else None)
+    if progress_limit is not None and progress_limit <= 0:
+        raise ValueError("no_progress_limit must be > 0 when provided")
     while True:
         rc = proc.poll()
         if rc is not None:
@@ -241,6 +265,15 @@ def run_observable(
             timed_out = True
             proc.kill()
             break
+        # Runtime no-progress stop: real child output age, never heartbeat text.
+        if progress_limit is not None:
+            with lock:
+                age = now - last_child_output[0]
+            if age >= progress_limit:
+                stalled = True
+                stall_age = age
+                proc.kill()
+                break
         if next_heartbeat is not None and now >= next_heartbeat:
             heartbeats += 1
             with lock:
@@ -265,13 +298,15 @@ def run_observable(
             pass
 
     elapsed = time.monotonic() - started
-    if timed_out:
+    if stalled:
+        classification = CLASSIFICATION_STALLED
+    elif timed_out:
         classification = CLASSIFICATION_TIMEOUT
     else:
         classification = CLASSIFICATION_PASS if rc == 0 else CLASSIFICATION_FAIL
     writer.write_line(
-        "END step=%s rc=%s duration=%.1fs classification=%s"
-        % (step_id, rc, elapsed, classification)
+        "END step=%s rc=%s duration=%.1fs classification=%s stalled=%s"
+        % (step_id, rc, elapsed, classification, stalled)
     )
 
     stdout_text = stdout_all.decode("utf-8", "replace")
@@ -287,12 +322,15 @@ def run_observable(
         timed_out=timed_out,
         heartbeat_count=heartbeats,
         unbuffered_injected=unbuffered_injected,
+        stalled=stalled,
+        stall_seconds=stall_age,
     )
 
 
 __all__ = [
     "CLASSIFICATION_FAIL",
     "CLASSIFICATION_PASS",
+    "CLASSIFICATION_STALLED",
     "CLASSIFICATION_TIMEOUT",
     "DEFAULT_HEARTBEAT_SECONDS",
     "MAX_HEARTBEAT_SECONDS",

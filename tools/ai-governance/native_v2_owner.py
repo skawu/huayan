@@ -31,11 +31,14 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from agent_governance import github_store  # noqa: E402
+from agent_governance import repository_profile  # noqa: E402
 from agent_governance import ready_admission, work_control_v2 as wc  # noqa: E402
 from agent_governance import work_control_v2_owner as owner  # noqa: E402
 
-REPO = "skawu/huayan"
-PROJECT_NUMBER = 2
+# #2687 R2: identity comes from the single governance profile, not a literal.
+REPO = repository_profile.repository()
+PROJECT_NUMBER = repository_profile.project_number()
 
 ACTIONS = ("ready", "block", "needs-decision", "resume", "fresh-recovery",
            "cancelled",
@@ -52,51 +55,26 @@ class OwnerAdapterError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # transport (injectable for deterministic tests)
 # --------------------------------------------------------------------------- #
-# AER-08 (#2667) R1: bounded retry for transport-class fact reads only.
-# Mirrors native_v2._gh_json semantics but raises OwnerAdapterError.
-_TRANSPORT_RETRY_ATTEMPTS = 3
-# backoff after 1-based attempt k (sleep before attempt k+1); last entry is
-# never used because the final attempt raises.  cumulative <= 2s.
-_TRANSPORT_RETRY_BACKOFFS = (0.5, 1.0, 0.0)
-
-
-def _retry_backoff(attempt: int) -> float:
-    """Return sleep seconds before the next attempt (0 when none)."""
-    idx = attempt - 1
-    if 0 <= idx < len(_TRANSPORT_RETRY_BACKOFFS):
-        return float(_TRANSPORT_RETRY_BACKOFFS[idx])
-    return 0.0
+# #2687 R2: the bounded retry/timeout/stall classification is OWNED by the ONE
+# Store boundary (``agent_governance.github_store``); this module keeps only a
+# thin adapter that preserves its historical call surface and its error type.
+_TRANSPORT_POLICY = github_store.TransportPolicy()
+# AER-08 (#2667) R1 compatibility names (values now come from the Store policy).
+_TRANSPORT_RETRY_ATTEMPTS = _TRANSPORT_POLICY.attempts
+_TRANSPORT_RETRY_BACKOFFS = _TRANSPORT_POLICY.backoffs
 
 
 def _gh_json(cmd: list[str], context: str) -> Any:
-    """Run a gh command returning parsed JSON; fail-closed on transport error.
+    """Run a gh command through the ONE Store transport policy.
 
-    Transport-class failures (gh process start error / subprocess timeout /
-    non-zero gh exit) are retried up to ``_TRANSPORT_RETRY_ATTEMPTS`` with a
-    cumulative backoff capped well under 2 seconds. The final attempt raises.
-    A zero-exit process whose stdout is not JSON is a semantic/authority
-    failure and is raised immediately (never transport-masked, never retried).
+    Transport-class failures are retried by the Store policy; a silent stall, an
+    exhausted wall-time and an unparsable payload fail closed immediately.
     """
-    for attempt in range(1, _TRANSPORT_RETRY_ATTEMPTS + 1):
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=120)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
-                time.sleep(_retry_backoff(attempt))
-                continue
-            raise OwnerAdapterError(f"gh transport failed [{context}]: {exc}") from exc
-        if proc.returncode != 0:
-            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
-                time.sleep(_retry_backoff(attempt))
-                continue
-            raise OwnerAdapterError(
-                f"gh failed [{context}]: {(proc.stderr or proc.stdout or '').strip()[:300]}")
-        try:
-            return json.loads(proc.stdout)
-        except json.JSONDecodeError as exc:
-            raise OwnerAdapterError(f"gh JSON invalid [{context}]: {exc}") from exc
-    raise OwnerAdapterError(f"gh transport failed [{context}]")
+    try:
+        return github_store.transport_json(cmd, context,
+                                           policy=_TRANSPORT_POLICY)
+    except github_store.GitHubStoreError as exc:
+        raise OwnerAdapterError(str(exc)) from exc
 
 
 def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
@@ -110,11 +88,38 @@ def read_issue_comments(issue: int) -> list[dict]:
     return _nv2.fetch_comments(issue, _gh_json)
 
 
-def patch_issue_body(issue: int, body: str,
-                     gh_json: Callable[[list[str], str], Any]) -> dict:
-    return gh_json(["gh", "api", "--method", "PATCH",
-                    f"repos/{REPO}/issues/{issue}", "-F", f"body={body}"],
-                   f"patch issue #{issue}")
+#: Reason carried by the deliberate production write capability.  Owner
+#: transitions are the ONLY production Issue-body writer, and default-deny
+#: stays intact: without this capability the Store refuses every write argv.
+_OWNER_WRITE_REASON = "native_v2_owner Owner transition Issue-body CAS"
+
+
+def owner_write_store(*, transport: Callable[..., Any] | None = None
+                      ) -> github_store.GitHubStore:
+    """Deliberately writable canonical Store for Owner transitions.
+
+    Owner Issue-body mutation must not travel through the read-only transport
+    seam (default-deny refuses it) and must not bypass the Store with raw ``gh``
+    argv (that would recreate a write escape).  This factory is the only place
+    that constructs the production writable capability.
+    """
+    return github_store.GitHubStore(
+        REPO,
+        policy=_TRANSPORT_POLICY,
+        transport=transport,
+        write_capability=github_store.WriteCapability(_OWNER_WRITE_REASON))
+
+
+def patch_issue_body(issue: int, body: str, *, expected_basis: str,
+                     transport: Callable[..., Any] | None = None) -> Any:
+    """CAS Issue-body transition through the canonical writable Store.
+
+    The write is proven against the body read basis (the prepared fingerprint)
+    and verified by the Store's exact readback; the caller still performs its
+    own fresh GET verification after this returns.
+    """
+    store = owner_write_store(transport=transport)
+    return store.patch_issue_body(issue, body, expected_basis=expected_basis)
 
 
 # --------------------------------------------------------------------------- #
@@ -174,13 +179,11 @@ def parse_static_facts(issue_data: dict) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 # structural admission via mechanical fact collection
 # --------------------------------------------------------------------------- #
-def _gh_cmd_adapter(cmd: list[str]) -> tuple[int, str, str]:
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=180)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return 1, "", str(exc)
-    return proc.returncode, proc.stdout, proc.stderr
+# #2687 R2: the Owner adapter owns no transport policy.  This legacy
+# (rc, stdout, stderr) shape is served by the canonical Store adapter, so the
+# admission path shares the single timeout / retry / error-classification
+# policy instead of maintaining a parallel one.
+_gh_cmd_adapter = github_store.make_gh_cmd()
 
 
 def structural_admission_for(facts: dict[str, Any]) -> wc.StructuralAdmissionResult:
@@ -995,7 +998,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if owner.body_fingerprint(fresh_body) != prepared.expected_fingerprint:
         raise OwnerAdapterError(
             "body drifted between read and write; aborting without mutation")
-    patch_issue_body(args.issue, prepared.new_body, _gh_json)
+    # #2687 R2-B: the Owner transition write goes through the canonical
+    # deliberately-writable Store CAS (exact readback), never through the
+    # read-only transport seam and never with raw gh argv.
+    patch_issue_body(args.issue, prepared.new_body, expected_basis=fresh_body)
     # C2: the PATCH response is NOT the canonical read-back.  The frozen
     # transaction ends with a fresh GitHub GET that must confirm the
     # mutation landed exactly as prepared.

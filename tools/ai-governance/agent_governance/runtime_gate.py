@@ -50,6 +50,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Protocol, Sequence
 
+from agent_governance import repository_profile
+
 # TD14-WBS07-01 (#2333): unified Workspace/Branch Entry Gate codes (151..158
 # band). workspace_entry is self-contained and never imports this module.
 from agent_governance.workspace_entry import (
@@ -345,6 +347,27 @@ class WorkStateResolver(Protocol):
 
 
 def _safe_run(cmd: Sequence[str], *, timeout: float = 20.0) -> tuple[int, str, str]:
+    """Run a command and return the legacy ``(rc, stdout, stderr)`` tuple.
+
+    #2687 R2: GitHub reads must not own a second transport policy.  ``gh``
+    invocations are delegated to the canonical Store adapter (single
+    timeout/retry/stall/error-classification policy); local ``git`` calls keep
+    using a plain bounded subprocess because they are not GitHub facts.  The
+    ``timeout`` argument stays accepted for call-site compatibility and applies
+    only to the non-``gh`` path.
+    """
+    import json as _json
+
+    parts = [str(c) for c in cmd]
+    if parts[:1] == ["gh"]:
+        from agent_governance import github_store as _gs
+
+        gh_cmd = _gs.make_gh_cmd()
+        try:
+            payload = _gs.transport_json(parts, "runtime_gate gh")
+        except _gs.GitHubStoreError as exc:
+            return 1, "", str(exc)
+        return 0, _json.dumps(payload), ""
     try:
         proc = subprocess.run(
             list(cmd), capture_output=True, text=True, encoding="utf-8", timeout=timeout,
@@ -942,12 +965,14 @@ class GitHubWorkStateResolver:
 
     def __init__(
         self,
-        repo: str = "skawu/huayan",
+        repo: str | None = None,
         gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] = lambda c: _safe_run(c),
         git_cmd: Callable[[Sequence[str]], tuple[int, str, str]] = lambda c: _safe_run(c),
         canonical_branch: str | None = None,
     ) -> None:
-        self._repo = repo
+        # #2687 R2: identity resolves from the single governance profile when not
+        # injected; no Huayan literal is embedded in the gate.
+        self._repo = repository_profile.resolve_profile(repository=repo).repository
         self._gh = gh_cmd
         self._git = git_cmd
         self._canonical_branch = canonical_branch
@@ -2121,7 +2146,7 @@ def bootstrap_legacy_machine_state(
     *,
     gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
     git_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
-    repo: str = "skawu/huayan",
+    repo: str | None = None,
 ) -> LegacyBootstrapResult:
     """Explicit, fail-closed legacy active-work bootstrap (#2318).
 
@@ -2134,6 +2159,8 @@ def bootstrap_legacy_machine_state(
     """
     gh = gh_cmd if gh_cmd is not None else lambda c: _safe_run(c)
     git = git_cmd if git_cmd is not None else lambda c: _safe_run(c)
+    # #2687 R2: identity resolves from the single governance profile.
+    repo = repository_profile.resolve_profile(repository=repo).repository
 
     def _gh_json_local(*cmd: str) -> tuple[Any | None, str | None]:
         """Local gh JSON read sharing the production pagination aggregation."""
