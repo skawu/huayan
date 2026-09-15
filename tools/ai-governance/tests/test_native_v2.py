@@ -520,7 +520,8 @@ class ReadTransportMethodTest(unittest.TestCase):
         nvr.publish_result(1, result, repo="skawu/huayan", gh_json=rec,
                            read_comments=rec.read_comments,
                            read_issue=lambda i: {"state": "open",
-                                                 "body": _wc.render_work_control(live_ctl)})
+                                                 "body": _wc.render_work_control(live_ctl)},
+                           expected_revision=live_ctl.revision)
         self.assertTrue(rec.calls, "Result publish must issue a write")
         self.assertTrue(any(not _argv_has_get(c) for c, _ in rec.calls),
                         "Result write must not be downgraded to GET")

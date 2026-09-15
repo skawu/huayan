@@ -302,7 +302,19 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
                    gh_json: Callable[[list[str], str], Any],
                    read_comments: Callable[[int], list[dict]] | None = None,
                    read_issue: Callable[[int], dict] | None = None,
-                   expected_revision: int | None = None) -> dict[str, Any]:
+                   expected_revision: int | None = None,
+                   prepared_control: Any | None = None) -> dict[str, Any]:
+    """Publish a canonical Result append-only.
+
+    #2687 R2-2: revision equality is **mandatory** at the publication boundary.
+    ``revision`` is an auditable record counter that can advance while
+    ``dispatch_id`` stays the same, so a Result prepared against revision N must
+    never be appended onto revision N+k.  Callers supply the revision they
+    prepared against either explicitly (``expected_revision``) or by handing over
+    the Work Control they prepared from (``prepared_control``).  Supplying
+    neither is refused outright: an unbound append would silently reintroduce the
+    same-dispatch revision-drift hole the guard exists to close.
+    """
     """Append-only canonical publication + exact post-write semantic readback.
 
     Exact semantic duplicate is idempotent. The task Issue must remain OPEN.
@@ -318,6 +330,13 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
     Ordering guarantee: no write is issued unless the fresh pre-write facts still
     agree with the Result being published.
     """
+    if expected_revision is None and prepared_control is not None:
+        expected_revision = getattr(prepared_control, "revision", None)
+    if expected_revision is None:
+        raise ResultV2Error(
+            "revision binding is mandatory at the publication boundary: pass "
+            "expected_revision (or prepared_control) so a Result prepared for "
+            "one revision can never be appended onto a moved revision")
     validate_result(result)
     read_comments = read_comments or (lambda i: fetch_comments(i, gh_json))
     read_issue = read_issue or (lambda i: read_issue_via_gh(i, gh_json))
@@ -326,7 +345,7 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
         raise ResultV2Error("task Issue must remain OPEN to publish a Result")
     _require_rebind_binding(issue_data, result, repo=repo, gh_json=gh_json)
     _require_fresh_publication_binding(
-        issue_data, result, expected_revision=expected_revision,
+        issue_data, result, expected_revision=int(expected_revision),
         read_body=lambda: read_issue_body_via_gh(issue, gh_json))
     existing_readable, existing = parse_results(read_comments(issue))
     if not existing_readable:

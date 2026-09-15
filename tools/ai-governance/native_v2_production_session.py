@@ -91,9 +91,25 @@ def _publish_mechanical_result(issue: int, control, *, block: dict,
             "Work Goal with the existing Owner FSM (blocked -> resume/new "
             "dispatch, same round)"),
     )
+    # #2687 R2-2: bind the exact prepared revision.  A Result is only valid for
+    # the generation it was prepared from; without this the same-dispatch
+    # revision-drift hole would reopen (dispatch can stay while revision moves).
     published = result_v2.publish_result(
-        issue, result, repo=REPO, gh_json=gh_json)
+        issue, result, repo=REPO, gh_json=gh_json,
+        expected_revision=_prepared_revision(issue, gh_json))
     return {"result_id": result["result_id"], "published": published}
+
+
+def _prepared_revision(issue: int, gh_json) -> int:
+    """The current canonical Work Control revision this Result is bound to."""
+    from agent_governance import work_control_v2 as _wc
+
+    body = result_v2.read_issue_body_via_gh(issue, gh_json)
+    control, code, diag = _wc.parse_work_control(body)
+    if code != _wc.WC2_OK or control is None:
+        raise result_v2.ResultV2Error(
+            f"prepared revision unreadable ({code}: {diag})")
+    return int(control.revision)
 
 
 def _packet_precheck(issue: int, stage: str, transport,
