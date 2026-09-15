@@ -64,33 +64,79 @@ Huayan（华颜）是**模型驱动的工业应用平台**。它以结构化工�
 
 ## 架构一览
 
-```text
-                    ┌──────────────────────────────┐
-                    │  schemas/  机器可读契约唯一来源 │
-                    └──────────────┬───────────────┘
-                                   │
-        src/domain  →  src/application  →  src/runtime │ src/gateways │ src/storage
-                                   │
-                    services/hy-*   进程装配（不含领域行为）
-                                   │
-                    apps/designer  ·  apps/runtime（Qt/QML 只允许出现在此层）
+Huayan 的架构由**逻辑分层**、**依赖方向**、**机器契约**与**发布运行链**四条主线定义：模型语义来自模型体系设计，分工与禁止关系由逻辑视图固化，跨模块通信由机器契约约束，工程结果沿发布运行链成为不可变运行制品。权威依据为 [HY-ARCH-LOG-001 逻辑视图](docs/zh-CN/04-系统架构/逻辑视图.md)与 [HY-OD-002 产品总体设计与系统架构](docs/zh-CN/04-系统架构/HY-OD-002/README.md)。
+
+### 逻辑分层
+
+```mermaid
+flowchart TD
+  subgraph UI["用户应用与 UI — apps/"]
+    designer["Designer：工程建模 · 业务逻辑工作区 · 校验与仿真"]
+    runtimeApp["Runtime：运行投影 · 现场操作 · 诊断"]
+  end
+  subgraph ASM["进程装配 — services/hy-*"]
+    services["启动 · 配置 · 公开 API Adapter · 健康与生命周期"]
+  end
+  subgraph CORE["应用与运行核心 — src/application · src/runtime"]
+    core["用例 · 端口 · 工程与业务逻辑运行实例 · 调度与流程协调"]
+  end
+  subgraph DOM["领域与基础 — src/domain · src/foundation"]
+    domain["模型语义投影 · 不变量 · 基础能力"]
+  end
+  subgraph EXT["外部边界 — src/gateways · protocols · storage · infrastructure · adapters"]
+    ext["Modbus / OPC UA / MQTT / CAN · 历史与对象存储 · 基础设施"]
+  end
+  subgraph CT["机器契约 — schemas/"]
+    contracts["持久化契约 · 跨进程契约 · 外部契约"]
+  end
+  designer -->|应用端口| core
+  runtimeApp -->|应用端口| core
+  services --> core
+  core --> domain
+  ext -->|依赖由外向内| core
+  contracts -.->|契约约束| core
+  contracts -.-> ext
+  contracts -.-> designer
 ```
 
-平台边界方向固定为：
+| 逻辑区域 | 责任 | 主要承载 | 禁止 |
+|---|---|---|---|
+| 用户应用与 UI | 用户任务、业务逻辑设计与运行投影、Qt/QML 组合、UI Adapter | `apps/` | 领域规则、生产业务执行、后台实现 |
+| 进程装配 | 启动、配置、公开 API Adapter、健康与生命周期 | `services/` | UI、复制领域规则 |
+| 应用与运行核心 | 用例、端口、工程运行实例、业务逻辑运行实例、调度与流程协调 | `src/application`、`src/runtime` | 进程入口、Qt 类型、协议会话 |
+| 领域与基础 | 已批准模型语义的领域投影、不变量、基础能力 | `src/domain`、`src/foundation` | 重新定义模型体系、外部实现、反向依赖 |
+| 外部边界 | 网关、协议、存储、基础设施与适配实现 | `src/gateways`、`protocols`、`storage`、`infrastructure`、`adapters` | 反向拥有模型语义、业务规则与业务逻辑定义 |
+| 机器契约 | 持久化、跨进程与外部契约 | `schemas/` | 手工第二镜像、具体实例、未获批准的第二根工程契约 |
+| SDK 与工具 | 公开扩展面、业务节点、构建与生成迁移治理工具 | `sdk/`、`tools/` | 产品运行逻辑、绕过验证的生产脚本 |
+| 部署与资产 | 安装、环境、业务逻辑模板、交付与受控素材 | `deploy/`、`assets/` | 产品源码、客户现场实例 |
 
-```text
-schemas/* → src/domain → src/application → src/runtime | src/gateways | src/storage
-          → services/hy-* → apps/*
+**依赖方向由外向内**：`infrastructure / adapters / gateways / protocols / storage → application / runtime → domain → foundation`。`services` 可以依赖 `src`，`src` 不得依赖 `services`；`apps` 通过应用端口或公开契约使用核心能力。
+
+### 发布运行链
+
+```mermaid
+flowchart LR
+  A["已验证工程 Effective Baseline"] --> B["Release Baseline"]
+  B --> C["RuntimeSnapshot · 不可变运行语义快照"]
+  C --> D["RuntimePackage · 版本锁定的不可变包"]
+  D --> E["Deployment / Load"]
+  E --> F["Admission / Activation"]
+  F --> G["runtime.engine · 业务逻辑运行实例"]
+  G --> H["History / Audit · 长期证据"]
 ```
 
-不可突破的几条硬边界：
+工程修订状态与发布事实相互独立：工程结果先形成 Effective Baseline，再由发布链路派生 Release Baseline、RuntimeSnapshot 与 RuntimePackage；生产 Runtime 只装载已**接纳**的 RuntimePackage，不直接装载 Designer 工作副本或可变 ProjectDocument。
 
+### 硬边界
+
+- Qt 只存在于 `apps/` 或明确命名的 Qt Adapter；内层使用标准 C++20，不链接 Qt、不包含 Qt 头文件、不暴露 Qt 类型。
 - `services/hy-*` 只做进程装配，不放领域行为；可复用逻辑必须进入 `src` 的明确层级。
-- 跨模块、跨服务契约进入 `schemas/`，不得用内部类型代替契约。
-- Qt 代码只能位于 `apps/*` 或明确命名的 Qt 适配层；Qt 类型不得进入 `src/foundation`、`src/domain`、`src/application`。
-- `backend-local` 与 `gateway-dev` 两个 Scope 完全不链接 Qt 库。
+- 跨模块、跨服务、跨进程契约统一进入 `schemas/`，不得用内部类型代替契约。
+- 13 个目标部署单元由 ADR-HY-007 唯一登记；候选能力需通过独立部署、数据所有权、隔离或故障域 ADR 才能成为进程。
+- `src/common`、`src/iec61499`、`src/storage/rustfs` 属受控迁移例外，不作为新代码模板。
+- `backend-local` 与 `gateway-dev` 两个 Scope 不链接任何 Qt 库。
 
-细节见[源码目录边界](src/README.md)、[服务目录](services/README.md)与[系统架构](docs/zh-CN/04-系统架构/README.md)。
+细节见[源码目录边界](src/README.md)、[服务目录](services/README.md)、[逻辑视图](docs/zh-CN/04-系统架构/逻辑视图.md)与[系统架构](docs/zh-CN/04-系统架构/README.md)。
 
 ## 快速开始
 

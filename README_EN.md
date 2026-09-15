@@ -64,33 +64,79 @@ Product semantics, boundaries, and capability statements follow the [product def
 
 ## Architecture at a glance
 
-```text
-                    ┌──────────────────────────────┐
-                    │  schemas/  single contract src│
-                    └──────────────┬───────────────┘
-                                   │
-        src/domain  →  src/application  →  src/runtime │ src/gateways │ src/storage
-                                   │
-                    services/hy-*   process assembly only (no domain behavior)
-                                   │
-                    apps/designer  ·  apps/runtime (the only Qt/QML layer)
+Huayan's architecture is defined by four lines: **logical layers**, **dependency direction**, **machine contracts**, and the **release-to-runtime chain**. Model semantics come from the model system design, responsibilities and prohibitions are fixed by the logical view, cross-module communication is constrained by machine contracts, and engineering results become immutable runtime artifacts along the release chain. Authoritative references: [HY-ARCH-LOG-001 logical view](docs/zh-CN/04-系统架构/逻辑视图.md) and [HY-OD-002 overall design and system architecture](docs/zh-CN/04-系统架构/HY-OD-002/README.md).
+
+### Logical layers
+
+```mermaid
+flowchart TD
+  subgraph UI["User applications and UI — apps/"]
+    designer["Designer: engineering modeling · business logic workspace · validation and simulation"]
+    runtimeApp["Runtime: runtime projection · on-site operation · diagnostics"]
+  end
+  subgraph ASM["Process assembly — services/hy-*"]
+    services["Startup · configuration · public API adapters · health and lifecycle"]
+  end
+  subgraph CORE["Application and runtime core — src/application · src/runtime"]
+    core["Use cases · ports · project and business logic runtime instances · scheduling and coordination"]
+  end
+  subgraph DOM["Domain and foundation — src/domain · src/foundation"]
+    domain["Model semantics projection · invariants · foundation capabilities"]
+  end
+  subgraph EXT["External boundary — src/gateways · protocols · storage · infrastructure · adapters"]
+    ext["Modbus / OPC UA / MQTT / CAN · history and object storage · infrastructure"]
+  end
+  subgraph CT["Machine contracts — schemas/"]
+    contracts["Persistence contracts · cross-process contracts · external contracts"]
+  end
+  designer -->|application ports| core
+  runtimeApp -->|application ports| core
+  services --> core
+  core --> domain
+  ext -->|dependencies point inward| core
+  contracts -.->|contract constraints| core
+  contracts -.-> ext
+  contracts -.-> designer
 ```
 
-Boundary direction is fixed:
+| Logical area | Responsibility | Primary carriers | Prohibited |
+|---|---|---|---|
+| User applications and UI | User tasks, business logic design and runtime projection, Qt/QML composition, UI adapters | `apps/` | Domain rules, production business execution, backend implementations |
+| Process assembly | Startup, configuration, public API adapters, health and lifecycle | `services/` | UI, duplicated domain rules |
+| Application and runtime core | Use cases, ports, project runtime instances, business logic runtime instances, scheduling | `src/application`, `src/runtime` | Process entrypoints, Qt types, protocol sessions |
+| Domain and foundation | Projection of approved model semantics, invariants, foundation capabilities | `src/domain`, `src/foundation` | Redefining the model system, external implementations, reverse dependencies |
+| External boundary | Gateways, protocols, storage, infrastructure, and adapters | `src/gateways`, `protocols`, `storage`, `infrastructure`, `adapters` | Owning model semantics, business rules, or business logic definitions |
+| Machine contracts | Persistence, cross-process, and external contracts | `schemas/` | Hand-written second mirrors, concrete instances, unapproved second project contracts |
+| SDK and tools | Public extension surface, business nodes, build/generate/migrate/govern tooling | `sdk/`, `tools/` | Product runtime logic, production scripts that bypass verification |
+| Deployment and assets | Installation, environments, business logic templates, delivery assets | `deploy/`, `assets/` | Product source code, customer site instances |
 
-```text
-schemas/* → src/domain → src/application → src/runtime | src/gateways | src/storage
-          → services/hy-* → apps/*
+**Dependency direction points inward**: `infrastructure / adapters / gateways / protocols / storage → application / runtime → domain → foundation`. `services` may depend on `src`, while `src` must never depend on `services`; `apps` uses core capabilities through application ports or public contracts.
+
+### Release-to-runtime chain
+
+```mermaid
+flowchart LR
+  A["Verified project Effective Baseline"] --> B["Release Baseline"]
+  B --> C["RuntimeSnapshot · immutable runtime semantic snapshot"]
+  C --> D["RuntimePackage · version-locked immutable package"]
+  D --> E["Deployment / Load"]
+  E --> F["Admission / Activation"]
+  F --> G["runtime.engine · business logic runtime instance"]
+  G --> H["History / Audit · long-term evidence"]
 ```
 
-Hard boundaries:
+Engineering revision state and release facts are independent: engineering results first form an Effective Baseline, and the release chain then derives the Release Baseline, RuntimeSnapshot, and RuntimePackage. The production Runtime loads only **admitted** RuntimePackages; it never loads a Designer working copy or a mutable ProjectDocument.
 
+### Hard boundaries
+
+- Qt exists only in `apps/` or explicitly named Qt adapters; inner layers use standard C++20, link no Qt, include no Qt headers, and expose no Qt types.
 - `services/hy-*` performs process assembly only; reusable logic must live in an explicit `src` layer.
-- Cross-module and cross-service contracts go into `schemas/`; internal types must not replace them.
-- Qt code is allowed only in `apps/*` or explicitly named Qt adapter layers; Qt types must not enter `src/foundation`, `src/domain`, or `src/application`.
-- The `backend-local` and `gateway-dev` scopes do not link any Qt library.
+- Cross-module, cross-service, and cross-process contracts go into `schemas/`; internal types must not replace them.
+- The 13 target deployment units are uniquely registered by ADR-HY-007; a candidate capability becomes a process only after an ADR covering independent deployment, data ownership, isolation, or failure domains.
+- `src/common`, `src/iec61499`, and `src/storage/rustfs` are controlled migration exceptions, not templates for new code.
+- The `backend-local` and `gateway-dev` scopes link no Qt library at all.
 
-See [source boundaries](src/README.md), [services](services/README.md), and [system architecture](docs/zh-CN/04-系统架构/README.md).
+See [source boundaries](src/README.md), [services](services/README.md), the [logical view](docs/zh-CN/04-系统架构/逻辑视图.md), and [system architecture](docs/zh-CN/04-系统架构/README.md).
 
 ## Quick start
 
