@@ -655,12 +655,13 @@ def read_claim_comments(owner, repo, issue_number):
     unreadable claim list must never be treated as "no lock").
     """
     all_comments = []
+    # The canonical paginator (`_paginate_endpoint`) already owns the page and
+    # item caps; this call site must not keep a second, stale local cap (the
+    # removed ``page`` reference raised NameError on a non-empty first page).
     for batch in _paginate_endpoint(
             gh_json, "repos/%s/%s/issues/%d/comments" % (owner, repo, issue_number),
             "claim comments"):
         all_comments.extend(batch)
-        if page > 1000:
-            raise SelfDiscoveryError("claim comments pagination exceeded safety cap")
     claims = []
     for c in all_comments:
         try:

@@ -399,6 +399,42 @@ class TestSingleTransportPolicy(unittest.TestCase):
 
 
 class TestTransportPolicy(unittest.TestCase):
+    def test_store_json_refuses_mutating_argv_with_zero_transport_calls(self):
+        """C: ``GitHubStore.json()`` enforces default-deny before transport.
+
+        A read-only Store must refuse a mutating argv **without** making any
+        transport call and without counting a request.
+        """
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {}
+
+        store = GitHubStore("demo/other", transport=transport)
+        with self.assertRaises(GitHubStoreError):
+            store.json(["gh", "api", "--method", "PATCH",
+                        "repos/demo/other/issues/1", "-F", "body=x"], "ctx")
+        self.assertEqual([], calls,
+                         "a refused write must make zero transport calls")
+        self.assertEqual(0, store.requests)
+
+    def test_store_json_allows_mutating_argv_with_write_capability(self):
+        """C: a deliberately writable Store keeps canonical writes functional."""
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {"ok": True}
+
+        store = GitHubStore("demo/other", transport=transport,
+                            write_capability=WriteCapability("production write"))
+        self.assertEqual(
+            {"ok": True},
+            store.json(["gh", "api", "--method", "PATCH",
+                        "repos/demo/other/issues/1", "-F", "body=x"], "ctx"))
+        self.assertEqual(1, len(calls))
+
     def test_store_arms_the_runtime_no_progress_predicate(self):
         """The Store must arm the primitive's runtime stop predicate.
 

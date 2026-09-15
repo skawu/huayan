@@ -88,11 +88,38 @@ def read_issue_comments(issue: int) -> list[dict]:
     return _nv2.fetch_comments(issue, _gh_json)
 
 
-def patch_issue_body(issue: int, body: str,
-                     gh_json: Callable[[list[str], str], Any]) -> dict:
-    return gh_json(["gh", "api", "--method", "PATCH",
-                    f"repos/{REPO}/issues/{issue}", "-F", f"body={body}"],
-                   f"patch issue #{issue}")
+#: Reason carried by the deliberate production write capability.  Owner
+#: transitions are the ONLY production Issue-body writer, and default-deny
+#: stays intact: without this capability the Store refuses every write argv.
+_OWNER_WRITE_REASON = "native_v2_owner Owner transition Issue-body CAS"
+
+
+def owner_write_store(*, transport: Callable[..., Any] | None = None
+                      ) -> github_store.GitHubStore:
+    """Deliberately writable canonical Store for Owner transitions.
+
+    Owner Issue-body mutation must not travel through the read-only transport
+    seam (default-deny refuses it) and must not bypass the Store with raw ``gh``
+    argv (that would recreate a write escape).  This factory is the only place
+    that constructs the production writable capability.
+    """
+    return github_store.GitHubStore(
+        REPO,
+        policy=_TRANSPORT_POLICY,
+        transport=transport,
+        write_capability=github_store.WriteCapability(_OWNER_WRITE_REASON))
+
+
+def patch_issue_body(issue: int, body: str, *, expected_basis: str,
+                     transport: Callable[..., Any] | None = None) -> Any:
+    """CAS Issue-body transition through the canonical writable Store.
+
+    The write is proven against the body read basis (the prepared fingerprint)
+    and verified by the Store's exact readback; the caller still performs its
+    own fresh GET verification after this returns.
+    """
+    store = owner_write_store(transport=transport)
+    return store.patch_issue_body(issue, body, expected_basis=expected_basis)
 
 
 # --------------------------------------------------------------------------- #
@@ -971,7 +998,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if owner.body_fingerprint(fresh_body) != prepared.expected_fingerprint:
         raise OwnerAdapterError(
             "body drifted between read and write; aborting without mutation")
-    patch_issue_body(args.issue, prepared.new_body, _gh_json)
+    # #2687 R2-B: the Owner transition write goes through the canonical
+    # deliberately-writable Store CAS (exact readback), never through the
+    # read-only transport seam and never with raw gh argv.
+    patch_issue_body(args.issue, prepared.new_body, expected_basis=fresh_body)
     # C2: the PATCH response is NOT the canonical read-back.  The frozen
     # transaction ends with a fresh GitHub GET that must confirm the
     # mutation landed exactly as prepared.

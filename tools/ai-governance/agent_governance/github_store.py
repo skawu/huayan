@@ -276,7 +276,19 @@ class GitHubStore:
         self._gh.emit(stage, detail)
 
     def json(self, cmd: Sequence[str], context: str) -> Any:
-        """One transport call with the single bounded retry policy."""
+        """One transport call with the single bounded retry policy.
+
+        The public Store entry point enforces the same default-deny boundary as
+        the transport seam: an argv classified as a write is refused **before**
+        any transport call unless this Store carries an explicit
+        :class:`WriteCapability`, so a denied write makes zero transport calls
+        and never counts as a request.
+        """
+        if _is_write_argv(_command_args(cmd)) and not self.allow_write:
+            raise GitHubStoreError(
+                f"{context}: mutating argv refused by the read-only Store; use "
+                "an explicit writable Store method or construct the Store with "
+                "a WriteCapability")
         self.requests += 1
         return self._gh.json(list(cmd), context)
 
