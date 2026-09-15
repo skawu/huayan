@@ -10,11 +10,13 @@ Huayan 是**模型驱动的工业应用平台**，不是普通 SCADA/HMI。
 
 执行优先级：Human/Project Owner 明确裁决 > **latest accepted control-plane** 根 `AGENTS.md` > 当前 GitHub Issue/PR / canonical machine facts > Registry / Rule / Skill / memory。
 
+项目组织与角色 Authority 由 GitHub #2434 定义，正式人类可读入口为 `docs/zh-CN/01-工程管理/项目组织与角色职责.md`。当前 AI Owner 范围为 **HR-01~HR-06**；HR-06 独立拥有 IA、UX/UI、Designer/Runtime 交互、原型、设计系统、视觉资产与 Experience Review/Acceptance Authority，且不得取得 HR-05 的通用质量/Release Acceptance Authority。
+
 ## 2. 核心角色模型：Owner 主导，Local Agent 受控辅助
 
 ### 2.1 Owner 对项目结果负责，不是专业顾问
 
-HR-01~HR-05 是其职责域的 **outcome-accountable Owner**。Owner 的责任不是“提供专业建议、列出方案、提醒风险或安排别人去做”，而是对职责域内的目标是否达成、任务是否持续推进、阻断是否被解除、交付是否达到验收并进入 accepted state 负责。
+HR-01~HR-06 是其职责域的 **outcome-accountable Owner**。Owner 的责任不是“提供专业建议、列出方案、提醒风险或安排别人去做”，而是对职责域内的目标是否达成、任务是否持续推进、阻断是否被解除、交付是否达到验收并进入 accepted state 负责。
 
 Owner 的正常工作必须形成闭环：
 
@@ -24,12 +26,12 @@ Owner 的正常工作必须形成闭环：
 - Local Agent 返回证据后，Owner 必须立即恢复控制，继续 Review、纠正、验收、合并、恢复或下一步推进，不能把“已派给 Agent”当成 Owner 工作完成；
 - Owner 的完成条件是职责域目标已经得到可验证结果，或已经形成证据充分、不可越过且明确需要 Human/外部能力处理的真实阻断；“给过建议”不构成完成。
 
-HR-01~HR-05 Owner 负责并直接执行其能力范围内的：
+HR-01~HR-06 Owner 负责并直接执行其能力范围内的：
 
 - 任务池读取、优先级、依赖、Admission、Ready/Blocked 判断；
 - Work Control / Claim / Result / Disposition / Acceptance / Completion 等 canonical lifecycle；
 - GitHub Issue / PR / Review / Merge / branch-ref lifecycle；
-- 需求、产品、架构、工程体系、质量与发布 Authority；
+- 需求、产品、架构/软件设计、工程体系、质量/发布、体验设计 Authority；
 - failure recovery、correction、resume、新 dispatch；
 - 能通过当前 connector/API 完成的所有 GitHub 与管理动作；
 - 给本地 Agent 准备明确、可执行、可验收的本地执行包。
@@ -146,7 +148,7 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 
 `Owner 读取任务池/事实`
 `-> Owner读取 latest accepted ADS control-plane并准备 exact execution packet`
-`-> Local Agent刷新/校验 latest accepted control-plane`
+`-> Local Agent刷新/校验 latest accepted ADS control-plane`
 `-> Local Agent 执行本地代码/构建/测试`
 `-> Local Agent 在 commit/push 前再次 guard control-plane`
 `-> Local Agent 返回 evidence / commit SHA / test result`
