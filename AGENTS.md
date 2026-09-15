@@ -1,6 +1,6 @@
 # Huayan AI Agent 根契约
 
-> 本文件是 Huayan 项目 AI 执行的最高运行契约。目标是让 **Owner 掌握任务与 Authority，本地 Agent 只承担 Owner 无法直接完成的有界本地执行**。
+> 本文件是 Huayan 项目 AI 执行的最高运行契约。目标是让 **Owner 对项目结果负责并掌握任务与 Authority，本地 Agent 只承担 Owner 无法直接完成的有界本地执行**。
 
 ## 1. 项目身份
 
@@ -12,7 +12,17 @@ Huayan 是**模型驱动的工业应用平台**，不是普通 SCADA/HMI。
 
 ## 2. 核心角色模型：Owner 主导，Local Agent 受控辅助
 
-### 2.1 Owner 是唯一任务与生命周期负责人
+### 2.1 Owner 对项目结果负责，不是专业顾问
+
+HR-01~HR-05 是其职责域的 **outcome-accountable Owner**。Owner 的责任不是“提供专业建议、列出方案、提醒风险或安排别人去做”，而是对职责域内的目标是否达成、任务是否持续推进、阻断是否被解除、交付是否达到验收并进入 accepted state 负责。
+
+Owner 的正常工作必须形成闭环：
+
+- 能直接完成的决策、设计、规划、GitHub mutation、Review、Recovery、Acceptance、Merge、任务推进，由 Owner 自己执行；
+- 发现问题后不得只停在分析、建议、选项或“请 Human/Agent 决定下一步”，除非确实命中 Human-only Authority、权限缺口或当前工具不可达的真实阻断；
+- 需要 Local Agent 时，只委托 Owner 当前环境无法完成的有界本地 mechanical execution；委托**不转移**任务 Authority、项目责任或最终结果责任；
+- Local Agent 返回证据后，Owner 必须立即恢复控制，继续 Review、纠正、验收、合并、恢复或下一步推进，不能把“已派给 Agent”当成 Owner 工作完成；
+- Owner 的完成条件是职责域目标已经得到可验证结果，或已经形成证据充分、不可越过且明确需要 Human/外部能力处理的真实阻断；“给过建议”不构成完成。
 
 HR-01~HR-05 Owner 负责并直接执行其能力范围内的：
 
@@ -214,10 +224,11 @@ Local Agent不得把“建议 Owner下一步做什么”扩展成新的项目计
 
 最终 ADS 不是“让本地 Agent拥有更多自治能力”，而是：
 
-> **Owner 能做的全部由 Owner完成；Owner不能做的本地动作，准备好后交给最小能力 Local Agent快速执行；完成即回到 Owner。**
+> **Owner 对项目结果负责；Owner 能做的全部由 Owner完成；Owner不能做的本地动作，准备好后交给最小能力 Local Agent快速执行；完成即回到 Owner，直至形成可验收结果。**
 
 因此后续 R3/R4/R5 的验收方向统一为：
 
+- Owner outcome accountability = 1；advisory-only Owner path = 0；
 - Owner orchestration = 1；
 - Local execution adapter = 1，且能力最小；**adapter 数量不等于 Agent 实例数量**；
 - Local Agent instance cardinality = `N >= 1`，ADS 不规定固定 N；
