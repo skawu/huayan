@@ -17,7 +17,7 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 启动分**两种模式**，Registry 资产加载顺序共用：
 
 - **Explicit Task Mode**：仅当前请求显式含 Issue/PR；本地 branch/history/machine-state/旧 Claim/PR **零任务权威**；
-- **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，**先运行** `tools/ai-governance/self_discovery.py` 解析 GitHub OPEN Ready Queue；CLOSED Issue 的 stale `ready/active` 永不恢复。
+- **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，运行一次 **bounded** production self-discovery 解析 GitHub OPEN Ready Queue；一次 pass 只消费当前 canonical snapshot，当前无可 Claim 工作即立即返回 `WAIT/queue_empty`，**禁止 sleep/poll、后台轮询、定时重试或等待未来 Ready 状态**；CLOSED Issue 的 stale `ready/active` 永不恢复。
 
 **启动步骤**（按序）：
 
@@ -68,7 +68,9 @@ Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/
 
 ### 5.2 跨 Agent 协作
 
-需其他 AI、子 Agent、Plugin 或外部服务 Agent 协助时，须在对方执行上下文中给显式任务指令。Issue/PR 是正式任务与审计事实源，但“写入 Issue/PR”不等于已派发任务；显式指令须含目标、输入、上下文、范围、红线、交付与验收，结果仍回写。见 `.agents/rules/ai-collaboration.md`。
+本地 Developer Agent 是同质 Worker。普通开发执行只接收 generic trigger（例如 `作为项目高级开发工程师，执行当前工作`），随后从唯一 Global Ready Queue 自发现、CAS Claim、执行、Result、release；**禁止通过聊天给某个本地 Agent 复制 task-specific Issue/命令、固定产品/治理 lane 或建立第二派单通道**。任务目标、依赖、优先级、Gate、Acceptance 由 GitHub Issue/PR / canonical machine records 承载。
+
+确有外部服务 Agent、Plugin 或当前 Owner 工具无法覆盖的 bounded capability gap 时，协作仍须绑定正式 GitHub 事实与明确范围/红线/验收；不得因此复制第二 Ready Queue / Claim DB / Result Store / Owner FSM。见 `.agents/rules/ai-collaboration.md`。
 
 - **Owner Direct Execution First / Delegation Necessity（#2568）**：HR-01~HR-05 不是只负责派单。Owner Authority 内的决策、设计、规划、Review、验收，以及当前 Owner 工具已经能够直接完成的 GitHub/管理动作，必须由 Owner 自己执行；HR-DEV-01 仅承担有明确本地/工具 capability gap 的有界 mechanical implementation。任何 Developer Ready/dispatch 前必须读取 `.agents/rules/owner-execution-delegation.md` 并取得 `python tools/ai-governance/check_owner_delegation_gate.py ...` 的 `ALLOW [ODG0]` receipt；`work_nature=authority`、`owner_capability=available`、无 evidence 或非 canonical delegation reason 一律 BLOCK。委托 mechanical execution 不转移 Authority，也不得把混合 Authority+implementation 包整体下放给 Developer。
 
@@ -116,5 +118,4 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 
 资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
 
-
-Self-discovery 每个 Package 到 waiting-review/completed 后重跑 Ready resolver；queue empty 前若有 Owner admission actuator 则执行并再解析；仅无 actuator/Ready 或真实全局 Gate 才返回。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
+Self-discovery 在一个 Package 发布 Result 并释放 occupancy 后，可以**立即**对当前已变化的 canonical snapshot 再执行一次 bounded resolver；若当前 snapshot 无新的可 Claim 工作（包括全部候选均 foreign-occupied / dependency-wait / task-local blocked），必须立即返回 `WAIT/queue_empty`。禁止 `Start-Sleep`/`sleep`、后台轮询、日志轮询、固定延迟重试或“继续轮询 self-discovery”等待未来状态；未来 Ready/Owner transition 由下一次合法 generic Developer/Owner-loop trigger 处理。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
