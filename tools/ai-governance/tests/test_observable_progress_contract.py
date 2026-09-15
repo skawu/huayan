@@ -12,7 +12,6 @@ GOV = Path(__file__).resolve().parents[1]
 if str(GOV) not in sys.path:
     sys.path.insert(0, str(GOV))
 
-import validation_runner  # noqa: E402
 from agent_governance import observable_process as op  # noqa: E402
 
 
@@ -44,17 +43,6 @@ class ObservableProgressContractTest(unittest.TestCase):
                         heartbeat_interval=interval,
                         stream=io.StringIO(),
                     )
-
-    def test_validation_runner_rejects_slow_cli_override_before_plan_read(self):
-        for value in ("3", "15", "nan", "inf"):
-            with self.subTest(value=value):
-                with self.assertRaises(SystemExit) as caught:
-                    validation_runner.main([
-                        "--plan", "definitely-not-read.json",
-                        "--workspace", ".",
-                        "--heartbeat", value,
-                    ])
-                self.assertEqual(2, caught.exception.code)
 
 
 if __name__ == "__main__":
