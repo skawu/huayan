@@ -15,7 +15,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 namespace huayan::adapters::mqtt_bridge {
@@ -72,6 +74,27 @@ struct HyMqttRuntimeAdapter::Impl {
     std::atomic<bool> mockSelected{false};
     std::string brokerUrl;
 
+    // ── R2-1: real async connection lifecycle ────────────────────────────
+    /// Set only from the async connect-success/failure callbacks.  `connect()`
+    /// itself returns the *initiation* outcome, never a fabricated success.
+    std::atomic<bool> connecting{false};
+    /// Terminal outcome of the most recent connect attempt, decided by the
+    /// callbacks (never by optimistic local state).
+    std::atomic<bool> connectSucceeded{false};
+    std::atomic<bool> connectFailed{false};
+    /// Subscriptions are only issued *after* the connect-success callback, and
+    /// all-or-nothing: `subscribed` is set only when every topic succeeded.
+    std::atomic<bool> subscribed{false};
+    std::atomic<int> pendingSubAcks{0};
+    std::atomic<int> failedSubAcks{0};
+    /// Generation token captured when the attempt started, so callbacks from a
+    /// superseded attempt are ignored (R2-2).
+    std::atomic<int> attemptGeneration{0};
+    /// Test seam: observable lifecycle counters (never exposed to UI).
+    std::atomic<int> connectSuccessCallbacks{0};
+    std::atomic<int> connectFailureCallbacks{0};
+    std::atomic<int> subscribeFailures{0};
+
     void emitState(msg::ConnectionState s) const
     {
         if (stateSink)
@@ -112,12 +135,109 @@ struct HyMqttRuntimeAdapter::Impl {
 
 namespace {
 
+/// Canonical topics owned by this boundary, subscribed only after a confirmed
+/// connection (R2-1).
+constexpr const char *kTagTopic = "huayan/v1/tags/#";
+constexpr const char *kDiscoveryTopic = "_sys/discovery/#";
+constexpr const char *kHealthTopic = "_sys/health/#";
+
+void onSubscribeSuccess(void *context, MQTTAsync_successData * /*response*/)
+{
+    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
+    if (!impl)
+        return;
+    const int remaining = impl->pendingSubAcks.fetch_sub(1) - 1;
+    if (remaining == 0 && impl->failedSubAcks.load() == 0) {
+        // All-or-nothing: only a complete subscription set is "subscribed".
+        impl->subscribed.store(true);
+        impl->connected.store(true);
+        impl->emitState(msg::ConnectionState::Connected);
+    }
+}
+
+void onSubscribeFailure(void *context, MQTTAsync_failureData *response)
+{
+    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
+    if (!impl)
+        return;
+    impl->failedSubAcks.fetch_add(1);
+    impl->subscribeFailures.fetch_add(1);
+    impl->subscribed.store(false);
+    impl->connected.store(false);
+    if (response && response->message)
+        std::fprintf(stderr, "[mqtt-adapter] subscribe failed: %s\n",
+                     response->message);
+    // A failed subscription set is a deterministic transport error, never a
+    // connected state with partially-live projections.
+    impl->emitState(msg::ConnectionState::Error);
+}
+
+/// Issue the canonical subscriptions; results are checked (R2-1).
+void issueSubscriptions(HyMqttRuntimeAdapter::Impl *impl)
+{
+    const char *topics[] = {kTagTopic, kDiscoveryTopic, kHealthTopic};
+    impl->pendingSubAcks.store(static_cast<int>(std::size(topics)));
+    impl->failedSubAcks.store(0);
+    impl->subscribed.store(false);
+    for (const char *topic : topics) {
+        MQTTAsync_responseOptions opts = MQTTAsync_responseOptions_initializer;
+        opts.onSuccess = &onSubscribeSuccess;
+        opts.onFailure = &onSubscribeFailure;
+        opts.context = impl;
+        const int rc = MQTTAsync_subscribe(impl->client, topic, kQos, &opts);
+        if (rc != MQTTASYNC_SUCCESS) {
+            // Synchronous rejection: count it as a failure for this attempt.
+            impl->failedSubAcks.fetch_add(1);
+            impl->subscribeFailures.fetch_add(1);
+            impl->pendingSubAcks.fetch_sub(1);
+        }
+    }
+}
+
+void onConnectSuccess(void *context, MQTTAsync_successData * /*response*/)
+{
+    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
+    if (!impl)
+        return;
+    // R2-2: ignore callbacks from a superseded connect attempt.
+    if (impl->attemptGeneration.load() != impl->generation.load())
+        return;
+    impl->connecting.store(false);
+    impl->connectSucceeded.store(true);
+    impl->connectSuccessCallbacks.fetch_add(1);
+    // Subscribe only now that the session is real; Connected is emitted once
+    // the subscription set is confirmed (see onSubscribeSuccess).
+    issueSubscriptions(impl);
+}
+
+void onConnectFailure(void *context, MQTTAsync_failureData *response)
+{
+    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
+    if (!impl)
+        return;
+    if (impl->attemptGeneration.load() != impl->generation.load())
+        return;
+    impl->connecting.store(false);
+    impl->connectFailed.store(true);
+    impl->connectFailureCallbacks.fetch_add(1);
+    impl->connected.store(false);
+    impl->subscribed.store(false);
+    if (response && response->message)
+        std::fprintf(stderr, "[mqtt-adapter] connect failed: %s\n",
+                     response->message);
+    // Deterministic failure; no fabricated success and no mock fallback.
+    impl->emitState(msg::ConnectionState::Error);
+}
+
 void onConnectionLost(void *context, char * /*cause*/)
 {
     auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
     if (!impl)
         return;
     impl->connected.store(false);
+    // A lost session invalidates the subscription set; it must be re-issued on
+    // the next confirmed connection.
+    impl->subscribed.store(false);
     impl->emitState(msg::ConnectionState::Disconnected);
 }
 
@@ -163,14 +283,22 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     }
 
     impl_->brokerUrl = url;
+    impl_->connecting.store(true);
+    impl_->connectSucceeded.store(false);
+    impl_->connectFailed.store(false);
+    impl_->subscribed.store(false);
     impl_->emitState(msg::ConnectionState::Connecting);
 
-    const std::string clientId =
-        "huayan-runtime-" + std::to_string(impl_->generation.fetch_add(1) + 1);
+    const int thisAttempt = impl_->generation.fetch_add(1) + 1;
+    impl_->attemptGeneration.store(thisAttempt);
+
+    const std::string clientId = "huayan-runtime-" + std::to_string(thisAttempt);
 
     int rc = MQTTAsync_create(&impl_->client, url.c_str(), clientId.c_str(),
                               MQTTCLIENT_PERSISTENCE_NONE, nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
+        impl_->connecting.store(false);
+        impl_->connectFailed.store(true);
         impl_->emitState(msg::ConnectionState::Error);
         return false;
     }
@@ -179,6 +307,9 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
                                 &onMessageArrived, nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
         MQTTAsync_destroy(&impl_->client);
+        impl_->client = nullptr;
+        impl_->connecting.store(false);
+        impl_->connectFailed.store(true);
         impl_->emitState(msg::ConnectionState::Error);
         return false;
     }
@@ -186,27 +317,28 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     MQTTAsync_connectOptions opts = MQTTAsync_connectOptions_initializer;
     opts.keepAliveInterval = 20;
     opts.cleansession = 1;
-    opts.automaticReconnect = 1;
+    opts.automaticReconnect = 0;   // lifecycle is decided by our callbacks
     opts.connectTimeout = kConnectTimeoutMs;
     opts.context = impl_.get();
+    // R2-1: the real outcome arrives asynchronously.  `Connected` is emitted
+    // only from onConnectSuccess + a confirmed subscription set.
+    opts.onSuccess = &onConnectSuccess;
+    opts.onFailure = &onConnectFailure;
 
     rc = MQTTAsync_connect(impl_->client, &opts);
     if (rc != MQTTASYNC_SUCCESS) {
         MQTTAsync_destroy(&impl_->client);
         impl_->client = nullptr;
         impl_->connected.store(false);
+        impl_->connecting.store(false);
+        impl_->connectFailed.store(true);
         impl_->emitState(msg::ConnectionState::Error);
         return false;
     }
 
-    // Subscribe to the canonical tag + sys topics owned by this boundary.
-    MQTTAsync_subscribe(impl_->client, "huayan/v1/tags/#", kQos, nullptr);
-    MQTTAsync_subscribe(impl_->client, "_sys/discovery/#", kQos, nullptr);
-    MQTTAsync_subscribe(impl_->client, "_sys/health/#", kQos, nullptr);
-
-    impl_->connected.store(true);
-    impl_->emitState(msg::ConnectionState::Connected);
-    return true;
+    // Return the *initiation* outcome only.  Callers must observe the state
+    // sink (or isConnected()) for the terminal result — never assume success.
+    return impl_->connected.load();
 }
 
 void HyMqttRuntimeAdapter::disconnect()
@@ -382,6 +514,27 @@ void HyMqttRuntimeAdapter::deliverActionOutcome(
 int HyMqttRuntimeAdapter::sessionGenerationCount() const
 {
     return impl_ ? impl_->generation.load() : 0;
+}
+
+// ── R2-1 test seams ─────────────────────────────────────────────────────────
+int HyMqttRuntimeAdapter::connectSuccessCallbackCount() const
+{
+    return impl_ ? impl_->connectSuccessCallbacks.load() : 0;
+}
+
+int HyMqttRuntimeAdapter::connectFailureCallbackCount() const
+{
+    return impl_ ? impl_->connectFailureCallbacks.load() : 0;
+}
+
+int HyMqttRuntimeAdapter::subscribeFailureCount() const
+{
+    return impl_ ? impl_->subscribeFailures.load() : 0;
+}
+
+bool HyMqttRuntimeAdapter::isSubscribed() const
+{
+    return impl_ && impl_->subscribed.load();
 }
 
 }  // namespace huayan::adapters::mqtt_bridge

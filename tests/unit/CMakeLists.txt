@@ -36,6 +36,8 @@ add_executable(test_mqtt_boundary
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.cpp
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.h
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h
 )
 target_link_libraries(test_mqtt_boundary
     PRIVATE
@@ -49,7 +51,20 @@ target_include_directories(test_mqtt_boundary
     PRIVATE
     ${CMAKE_SOURCE_DIR}/apps/runtime/src
     ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/adapters
 )
+
+# #1187 R2-1: the test now exercises the real adapter, so it needs the bundled
+# paho.mqtt.**c** async library (the repository vendors paho.mqtt.c only).
+if(HUAYAN_BUILD_MQTT)
+    include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
+    huayan_resolve_paho_mqtt(PAHO_C_TEST_TARGET)
+    target_link_libraries(test_mqtt_boundary PRIVATE ${PAHO_C_TEST_TARGET})
+    target_compile_definitions(test_mqtt_boundary PRIVATE HUAYAN_MQTT_ADAPTER=1)
+else()
+    target_compile_definitions(test_mqtt_boundary PRIVATE HUAYAN_MQTT_ADAPTER=0)
+endif()
+
 target_compile_definitions(test_mqtt_boundary
     PRIVATE
     HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"

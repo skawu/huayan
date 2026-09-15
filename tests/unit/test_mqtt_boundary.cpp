@@ -21,6 +21,7 @@
 #include "control/ActionExecutor.h"
 #include "dashboard/MqttDataBridge.h"
 #include "huayan/runtime/messaging/IRuntimeMessagingPort.h"
+#include "mqtt-bridge/HyMqttRuntimeAdapter.h"
 
 namespace msg = huayan::runtime::messaging;
 
@@ -427,6 +428,95 @@ private slots:
 
         port->completeReal(id.toStdString(), true, "confirmed");
         QVERIFY(!ex.isActionPending(id));
+    }
+
+    // ── R2-1: real async connection lifecycle ───────────────────────────
+
+    void async_connected_is_not_fabricated_before_callback()
+    {
+        // A real adapter must not report Connected merely because connect()
+        // was initiated: the terminal state is decided by the paho callbacks.
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        QVERIFY(!adapter.isConnected());      // silent, not "Connected"
+        QVERIFY(!adapter.isSubscribed());     // nothing subscribed yet
+        QCOMPARE(adapter.connectSuccessCallbackCount(), 0);
+        QCOMPARE(adapter.connectFailureCallbackCount(), 0);
+
+        // Pointing at an unreachable broker must keep it disconnected and must
+        // not fabricate a session (no broker is available in this environment).
+        adapter.connect("tcp://127.0.0.1:1");
+
+        // Immediately after initiation the adapter may be "connecting", but it
+        // must never claim a subscribed/connected session without the callback.
+        QVERIFY(!adapter.isSubscribed());
+    }
+
+    void async_unreachable_broker_is_deterministic_error()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        QStringList states;
+        adapter.setStateSink([&states](msg::ConnectionState s) {
+            states << QString::number(static_cast<int>(s));
+        });
+
+        const bool initiated = adapter.connect("tcp://127.0.0.1:1");
+
+        // Drain any in-flight callbacks briefly, then assert deterministically.
+        QTest::qWait(1200);
+        QVERIFY(!adapter.isConnected());
+        QVERIFY(!adapter.isSubscribed());
+        // Either the initiation itself refused, or the failure callback fired.
+        QVERIFY(initiated == false
+                || adapter.connectFailureCallbackCount() >= 1);
+        QVERIFY(adapter.connectSuccessCallbackCount() == 0);
+
+        // No fabricated success anywhere in the observed state sequence.
+        QVERIFY(!states.contains(
+            QString::number(static_cast<int>(msg::ConnectionState::Connected))));
+    }
+
+    void async_empty_broker_url_fails_closed()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        QCOMPARE(adapter.connect(""), false);
+        QVERIFY(!adapter.isConnected());
+        QVERIFY(!adapter.isSubscribed());
+    }
+
+    void async_adapter_subscribes_only_after_connect_success()
+    {
+        // Structural proof: the subscription call sites live behind the
+        // connect-success callback, not in connect() before confirmation.
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        QVERIFY2(src.contains(QStringLiteral("onConnectSuccess")),
+                 "connect-success callback must exist");
+        QVERIFY2(src.contains(QStringLiteral("onConnectFailure")),
+                 "connect-failure callback must exist");
+        QVERIFY2(src.contains(QStringLiteral("issueSubscriptions")),
+                 "subscriptions must be issued from a dedicated step");
+        // connect() must not issue subscriptions inline any more.
+        const int connectIdx = src.indexOf(QStringLiteral("::connect("));
+        const int issueIdx = src.indexOf(QStringLiteral("void issueSubscriptions"));
+        QVERIFY(connectIdx > 0 && issueIdx > 0);
+        const QString connectBody = src.mid(
+            connectIdx, src.indexOf(QStringLiteral("void HyMqttRuntimeAdapter::disconnect")) - connectIdx);
+        QVERIFY2(!connectBody.contains(QStringLiteral("MQTTAsync_subscribe")),
+                 "connect() must not subscribe before the session is confirmed");
+    }
+
+    void async_connect_options_wire_the_callbacks()
+    {
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        QVERIFY2(src.contains(QStringLiteral("opts.onSuccess = &onConnectSuccess")),
+                 "connect options must wire the success callback");
+        QVERIFY2(src.contains(QStringLiteral("opts.onFailure = &onConnectFailure")),
+                 "connect options must wire the failure callback");
+        QVERIFY2(src.contains(QStringLiteral("opts.onSuccess = &onSubscribeSuccess")),
+                 "subscribe options must wire the per-topic result callbacks");
+        QVERIFY2(src.contains(QStringLiteral("opts.onFailure = &onSubscribeFailure")),
+                 "subscribe options must wire the failure callback");
     }
 
 private:

@@ -57,6 +57,13 @@ public:
     /// Test seam: count of session generations started (never exposed to UI).
     int sessionGenerationCount() const;
 
+    /// Test seam (R2-1): observable async lifecycle counters.
+    int connectSuccessCallbackCount() const;
+    int connectFailureCallbackCount() const;
+    int subscribeFailureCount() const;
+    /// Test seam (R2-1): true only after a confirmed connect + subscription set.
+    bool isSubscribed() const;
+
     /// Callback trampolines (file-local in the .cpp) need access to Impl.
     struct Impl;
 
