@@ -46,6 +46,8 @@ Owner **不得**把自己已经能直接完成的工作转交给本地 Agent，�
 - 在 Owner 已准备的**唯一指定分支**上 commit/push（仅当执行包明确授权）；
 - 返回 Owner 继续 Review/Transition 所需的本地证据。
 
+本地 Agent 的 shell/进程动作统一由**一个** canonical **Local Execution Adapter** 承担：`tools/ai-governance/local_execution_adapter.py`。它负责 packet 解析与校验、control-plane/branch/head freshness、`.git/` 本地 writer fence、命令分级（`READ | EDIT | BUILD_TEST | VCS_READ | VCS_WRITE`）、临时 helper 默认拒绝与可观测执行；它不建立第二 queue / scheduler / Claim DB / Owner FSM。
+
 本地 Agent **不是**任务调度器、Owner、GitHub 生命周期管理器或自治项目经理。
 
 ### 2.3 Local Agent 数量与拓扑必须中立
@@ -117,6 +119,8 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 - 从 Issue 优先级猜测“下一任务”；
 - 连续消费多个 Issue；
 - 为了不空闲而切换到其它任务。
+
+generic trigger 的规范本地入口是 `tools/ai-governance/local_execution_adapter.py`（`bootstrap_remote_main.py` 的普通 `main()` 也路由到它）。该入口**不得**再进入自治 Self-discovery / Native-v2 queue-Claim / Result / continuation 路径；旧自治模块只保留显式 `--legacy-audit` 兼容/R4 退役用途。
 
 ## 4. 本地 Agent 明确禁止能力
 
