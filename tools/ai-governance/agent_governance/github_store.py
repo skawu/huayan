@@ -34,7 +34,17 @@ from typing import Any, Callable, Iterable, Sequence
 
 from agent_governance import observable_process as obs
 
-_STALL_AGE = re.compile(r"last_child_output_age=([0-9]+(?:\.[0-9]+)?)")
+# Parse ONLY complete canonical heartbeat records produced by observable_process.
+# Never search arbitrary transcript substrings: GitHub JSON payloads may contain
+# source/diff/test text that itself mentions ``last_child_output_age=...`` and
+# must not be allowed to impersonate liveness metadata (#2687 incident).
+_STALL_HEARTBEAT = re.compile(
+    r"^HEARTBEAT/LIVENESS step=\S+ "
+    r"elapsed=[0-9]+(?:\.[0-9]+)?s "
+    r"alive=(?:True|False) "
+    r"last_child_output_age=([0-9]+(?:\.[0-9]+)?)s$",
+    re.MULTILINE,
+)
 
 
 class GitHubStoreError(RuntimeError):
@@ -392,13 +402,18 @@ def _fingerprint(value: str) -> str:
 
 
 def max_stall_seconds(transcript: str) -> float:
-    """Largest child-output gap reported by the observable-process contract.
+    """Largest real child-output gap from canonical observable heartbeats only.
 
-    A transport that produced no real child output for longer than
-    ``TransportPolicy.stall_timeout_s`` is a silent stall, not a slow call: the
-    Store rejects the attempt (fail closed) instead of masking it with a retry.
+    The transcript also carries child stdout/stderr.  Those payloads are
+    untrusted data and may contain source, diff or test strings that mention
+    ``last_child_output_age``.  Only complete heartbeat records emitted by the
+    observable-process control channel are eligible liveness facts; arbitrary
+    payload substrings are ignored.
     """
-    ages = [float(match) for match in _STALL_AGE.findall(transcript or "")]
+    ages = [
+        float(match.group(1))
+        for match in _STALL_HEARTBEAT.finditer(transcript or "")
+    ]
     return max(ages) if ages else 0.0
 
 
