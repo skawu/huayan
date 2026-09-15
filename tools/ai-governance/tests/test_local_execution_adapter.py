@@ -374,6 +374,60 @@ class WriterFenceTest(unittest.TestCase):
                     lea.release_fence(workspace, token)
 
 
+class StageGuardAdvanceTest(unittest.TestCase):
+    """#2688 R3: later stage guards accept only a fast-forward local advance.
+
+    ``entry`` must sit exactly on the packet starting head; ``pre-write`` and
+    ``pre-push`` may see the packet's own commits, but never a rewritten or
+    diverged history.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name)
+        self.packet_file = self.repo / "packet.md"
+        self.packet_file.write_text(body_for(), encoding="utf-8")
+
+    def _run(self, stage, *, advance, head):
+        with mock.patch.object(lea, "current_head", return_value=head), \
+                mock.patch.object(lea, "current_branch", return_value=None), \
+                mock.patch.object(lea, "remote_branch_head", return_value=HEAD), \
+                mock.patch.object(lea, "_control_plane_snapshot",
+                                  return_value=snapshot_for()), \
+                mock.patch.object(lea, "git_dir", return_value=self.repo), \
+                mock.patch.object(lea, "require_fence", return_value="t-fence"), \
+                mock.patch.object(lea, "is_fast_forward_advance",
+                                  return_value=advance):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = lea.main(["--repo", str(self.repo),
+                               "--packet-file", str(self.packet_file),
+                               "--stage", stage,
+                               "--fence-token", "t-fence"])
+        return rc, evidence_from(buffer.getvalue())
+
+    def test_pre_push_allows_fast_forward_local_advance(self):
+        rc, payload = self._run("pre-push", advance=True, head="c" * 40)
+        self.assertEqual(0, rc)
+        self.assertEqual("PACKET-OK", payload["code"])
+
+    def test_pre_write_allows_fast_forward_local_advance(self):
+        rc, payload = self._run("pre-write", advance=True, head="c" * 40)
+        self.assertEqual(0, rc)
+        self.assertEqual("PACKET-OK", payload["code"])
+
+    def test_pre_push_rejects_rewritten_history(self):
+        rc, payload = self._run("pre-push", advance=False, head="c" * 40)
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
+
+    def test_entry_never_accepts_a_local_advance(self):
+        rc, payload = self._run("entry", advance=True, head="c" * 40)
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
+
+
 class CommandClassificationTest(unittest.TestCase):
     """D5: helper/dynamic forms and forbidden mutations are denied pre-child."""
 

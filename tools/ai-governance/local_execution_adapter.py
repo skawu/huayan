@@ -211,6 +211,17 @@ def tracked_file(repo: Path, rel_path: str) -> bool:
     return proc.returncode == 0
 
 
+def is_fast_forward_advance(repo: Path, base: str, head: str) -> bool:
+    """True when ``head`` is a fast-forward descendant of ``base``.
+
+    Used by the later stage guards: once the packet has produced local commits,
+    ``HEAD`` legitimately advances past ``starting_remote_head``, but only along
+    the packet branch history (never a rewrite / non-FF history).
+    """
+    proc = _git(repo, "merge-base", "--is-ancestor", base, head)
+    return proc.returncode == 0
+
+
 def _normalize_repo(text: str | None) -> str:
     if not text:
         return ""
@@ -337,11 +348,17 @@ def validate_packet_binding(
     accepted_ref: str = DEFAULT_ACCEPTED_REF,
     remote_head_resolver=None,
     snapshot_reader=None,
+    allow_local_advance: bool = False,
 ) -> dict:
     """Validate repository / branch / head / control-plane binding.
 
     The git/guard seams resolve at call time so a hostile or drifted workspace
     cannot pin the adapter to a stale implementation in the defaults.
+
+    ``entry`` requires the checkout to sit exactly on the packet starting head.
+    The later stage guards (``pre-write`` / ``pre-push``) additionally accept a
+    fast-forward local advance, because the packet's own commits legitimately
+    move ``HEAD`` forward; the remote branch must still be at the starting head.
     """
     resolver = remote_head_resolver or remote_branch_head
     reader = snapshot_reader or _control_plane_snapshot
@@ -358,9 +375,13 @@ def validate_packet_binding(
     if head is None:
         raise AdapterStop(PACKET_HEAD_MISMATCH, "checkout has no readable HEAD")
     if head.lower() != expected:
-        raise AdapterStop(
-            PACKET_HEAD_MISMATCH,
-            f"checkout HEAD {head} != packet expected_remote_head {expected}")
+        advanced = (allow_local_advance
+                    and is_fast_forward_advance(repo, expected, head.lower()))
+        if not advanced:
+            raise AdapterStop(
+                PACKET_HEAD_MISMATCH,
+                f"checkout HEAD {head} != packet expected_remote_head "
+                f"{expected} (fast-forward local advance required)")
 
     branch = current_branch(repo)
     if branch and branch != packet["branch"]:
@@ -410,7 +431,8 @@ def run_stage_guard(stage: str, packet: dict, *, repo: Path,
     facts = validate_packet_binding(
         packet, repo=repo, accepted_ref=accepted_ref,
         remote_head_resolver=remote_head_resolver,
-        snapshot_reader=snapshot_reader)
+        snapshot_reader=snapshot_reader,
+        allow_local_advance=stage in ("pre-write", "pre-push"))
     if stage in ("pre-write", "pre-push"):
         require_fence(repo, fence_token)
     facts["stage"] = stage
@@ -698,7 +720,8 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         packet, source = resolve_packet(args.packet_file)
         print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
         facts = validate_packet_binding(
-            packet, repo=worktree, accepted_ref=args.accepted_ref)
+            packet, repo=worktree, accepted_ref=args.accepted_ref,
+            allow_local_advance=args.stage in ("pre-write", "pre-push"))
         payload = _guard_facts_into(payload, packet, facts)
         print(
             "PROGRESS entry guard PACKET-OK "
