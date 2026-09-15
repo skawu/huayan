@@ -76,15 +76,18 @@ Local Agent 发现自己准备创建未授权临时 helper 时，必须停止该
 - 返回 Owner：helper 名称/位置、用途、是否产生 mutation、涉及文件；
 - Owner 决定是否需要重新执行相应动作以取得可信证据。
 
-## 7. R3 机械化目标
+## 7. R3 机械化（已落地）
 
-#2688 R3 必须把本规则从“Agent 自觉遵守”收敛为 **one Local Execution Adapter** 的可执行策略：
+#2688 R3 已把本规则从“Agent 自觉遵守”收敛为 **one Local Execution Adapter**：
+`tools/ai-governance/local_execution_adapter.py`（普通入口；`bootstrap_remote_main.py::main()` 与 generic Developer trigger 均路由至此）。
 
-- 所有 Local Agent shell/process action 通过一个 canonical execution adapter；
-- adapter 对命令做 `READ | EDIT | BUILD_TEST | VCS_READ | FORBIDDEN_MUTATION` 分类；
-- 默认阻止生成/执行未授权临时 `.py/.ps1/.sh/.cmd/.bat` helper；
-- source mutation 只允许 packet 声明的 edit mechanism / maintained tool；
-- adapter 记录可审计 command evidence，但不建立第二 queue / scheduler / Claim DB / Owner FSM；
-- 仍遵守 `<3s` no-real-progress fail-closed 与 legitimate long build/test observable runner。
+- 解析唯一 Owner packet（`<!-- huayan-local-execution-packet:v1 -->` + json）；缺失/歧义 => `NO_LOCAL_EXECUTION_PACKET`，零 mutation；
+- 用 maintained `control_plane_guard.py` 校验 repository / branch / starting remote head / accepted control-plane freshness；候选分支治理文件不是运行 Authority；
+- 持有 `.git/` 下本地 writer fence（未跟踪、非 canonical 状态、非 Claim DB）：同一可变 workspace 仅一个 writer token，第二个独立 token 在 mutation 前 fail-closed，release 必须持原 token，未知/陈旧 fence => Owner action，不静默夺取；独立 workspace 各自独立，不设固定 Agent 数；
+- 命令分级 `READ | EDIT | BUILD_TEST | VCS_READ | VCS_WRITE`；`FORBIDDEN_MUTATION` 在子进程启动前拒绝（零 child execution）；
+- 默认 `temporary_helper_budget=0`：拒绝临时/生成的 `.py/.ps1/.sh/.cmd/.bat`、`python -c`、here-doc / 动态 PowerShell 形式；
+- 允许的子进程经 maintained observable runner 执行（`START / PROGRESS / DONE|FAIL` + wall deadline）；控制面读取保持 `<3s` no-real-progress fail-closed；
+- 只记录可审计 command evidence，不建立第二 queue / scheduler / Claim DB / Owner FSM；
+- stage guards：`entry` / `pre-write` / `pre-push`。
 
-R3 完成前，本文件 + exact packet 是强制运行契约；R3 完成后由 canonical adapter 机械执行本语义。
+本文件 + exact packet 仍是强制运行契约；R3 之后由上述 canonical adapter 机械执行本语义。
