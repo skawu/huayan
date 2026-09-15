@@ -38,6 +38,17 @@ Owner **不得**把自己已经能直接完成的工作转交给本地 Agent，�
 
 本地 Agent **不是**任务调度器、Owner、GitHub 生命周期管理器或自治项目经理。
 
+### 2.3 Local Agent 数量与拓扑必须中立
+
+ADS **不得规定、假设或硬编码本地 Agent 的固定数量**。Local Agent 实例数属于部署/运行时执行资源，不属于 ADS 业务语义或生命周期语义。
+
+- `N >= 1` 个 Local Agent 都是合法 ADS 部署；
+- ADS 不得假设“只有 1 个”“固定 2 个”或任何具体上限；
+- Owner 可按当前真实本地 capability gap、冲突关系与可用 workspace，选择使用任意子集的 Local Agent；
+- 并行能力由 **execution packet / workspace / mutable-writer 冲突**决定，而不是由 Agent 数量决定；
+- `Local execution adapter = 1` 表示只有一套 canonical 执行适配语义/实现，不表示只能存在一个 Local Agent 实例；
+- 不允许按 Agent 编号、数量或固定 lane 构造第二任务调度语义。
+
 ## 3. Local Execution Packet（Owner 准备后再执行）
 
 本地 Agent 开始任何可写工作前，必须拿到 Owner 已准备好的**单一有界执行包**。执行包至少明确：
@@ -52,6 +63,8 @@ Owner **不得**把自己已经能直接完成的工作转交给本地 Agent，�
 - 返回 Owner 的证据格式。
 
 **一个执行包 = 一次本地有界工作。** 完成后立即停止并把结果交回 Owner；Owner继续 Review、GitHub mutation、transition、下一任务准备。
+
+多个 Local Agent 并存时，每个 Agent 只消费其当前唯一 packet；ADS 不要求所有 Agent 同时有工作，也不要求保持“满载”。
 
 ### 3.1 Generic Developer trigger 的新语义
 
@@ -107,6 +120,8 @@ Owner **不得**把自己已经能直接完成的工作转交给本地 Agent，�
 
 `Owner -> Agent自己找任务 -> Agent自己Claim/Result/恢复/继续下一任务 -> Owner被动等结果`。
 
+该闭环对 Local Agent 数量中立：Owner 可以同时维护多个互不冲突的 packet，也可以只维护一个；没有固定 Agent 数量要求。
+
 ## 6. 本地执行必须可观察
 
 任何 shell / PowerShell / Python / Git / build / test / helper 执行：
@@ -138,7 +153,8 @@ Owner **不得**把自己已经能直接完成的工作转交给本地 Agent，�
 
 - Owner负责选择 canonical branch / PR；Local Agent只在 execution packet指定的 branch 工作；
 - 默认不允许 Local Agent创建 branch；Owner可通过 GitHub直接准备远端 branch；
-- shared checkout/index/HEAD 同时只允许一个 source writer；
+- **每个 mutable workspace/checkout/index/HEAD 同时只允许一个 source writer**；这不是对 Local Agent 总数的限制；
+- 任意数量 Local Agent 可以存在；只有当 Owner 已提供互不冲突的 packet，且 mutable writer 所在 workspace 彼此隔离时，才允许并行 source mutation；
 - unknown dirty state / wrong branch / divergent history => fail-closed并报告 Owner；
 - 禁止 Agent-created worktree / secondary clone / repo copy / stash-as-isolation；
 - merge/branch cleanup/ref disposition由 Owner执行或明确授权的 mechanical executor执行后回归 Owner readback。
@@ -171,8 +187,9 @@ Local Agent不得把“建议 Owner下一步做什么”扩展成新的项目计
 因此后续 R3/R4/R5 的验收方向统一为：
 
 - Owner orchestration = 1；
-- Local execution adapter = 1，且能力最小；
+- Local execution adapter = 1，且能力最小；**adapter 数量不等于 Agent 实例数量**；
+- Local Agent instance cardinality = `N >= 1`，ADS 不规定固定 N；
 - Local Agent global task discovery / Claim / lifecycle mutation = 0；
 - duplicate helper / self-discovery / legacy autonomous execution = 删除或只读历史兼容；
 - branch/workspace/global queue Authority始终留在 Owner侧；
-- 两个本地 Agent如果存在，也只是两个独立 bounded executors，不自行竞争项目任务池。
+- 任意数量 Local Agent 都只是独立 bounded executors，不自行竞争项目任务池；并行与否只由 packet/workspace/writer 冲突决定。
