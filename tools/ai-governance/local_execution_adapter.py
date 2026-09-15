@@ -24,7 +24,15 @@ Frozen responsibilities (Owner packet ``R3-OWNER-LOCAL-ADAPTER-001``):
 5. execute allowed children through the maintained observable runner
    (``START / PROGRESS / DONE|FAIL`` plus a wall deadline) without weakening the
    frozen ``<3s`` control-plane no-progress predicate;
-6. re-run the stage guards at ``entry``, ``pre-write`` and ``pre-push``.
+6. re-run the stage guards at ``entry``, ``pre-write`` and ``pre-push``;
+7. close the packet terminal state (HR-05 bounded correction): a successful
+   packet-authorized push with ``stop_after_push`` releases the writer fence
+   *inside the same invocation*, and a packet whose branch has advanced past its
+   starting head is ``PACKET_CONSUMED`` — zero child execution and zero mutation
+   — with only the deterministic fence release and the carrier evidence return
+   still permitted;
+8. fail closed on any non-fast-forward / rewound / unreadable branch movement
+   (never mistaken for a benign terminal state).
 
 Deliberately out of scope: Global Ready Queue scan, Claim, Result, Owner
 recovery/merge, polling/scheduler/daemon, fixed Agent count or lane, worktree/
@@ -58,6 +66,11 @@ WORKSPACE_FENCE_HELD = "WORKSPACE_FENCE_HELD"
 WORKSPACE_FENCE_UNKNOWN = "WORKSPACE_FENCE_UNKNOWN"
 COMMAND_DENIED = "COMMAND_DENIED"
 CHILD_HARD_STOP = "CHILD_STALLED_OR_TIMED_OUT"
+#: Terminal state of a packet whose authorized push has already landed
+#: (``stop_after_push``).  A consumed packet authorizes NO child and NO
+#: mutation; only the terminal cleanup / evidence return survive.
+PACKET_CONSUMED = "PACKET_CONSUMED"
+EVIDENCE_RETURN_FAILED = "EVIDENCE_RETURN_FAILED"
 
 EXIT_NO_PACKET = 20
 EXIT_PACKET_INVALID = 21
@@ -67,6 +80,8 @@ EXIT_FENCE_HELD = 24
 EXIT_FENCE_UNKNOWN = 25
 EXIT_COMMAND_DENIED = 26
 EXIT_CHILD_HARD_STOP = 27
+EXIT_PACKET_CONSUMED = 28
+EXIT_EVIDENCE_RETURN_FAILED = 29
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -79,7 +94,14 @@ _CODE_EXITS = {
     WORKSPACE_FENCE_UNKNOWN: EXIT_FENCE_UNKNOWN,
     COMMAND_DENIED: EXIT_COMMAND_DENIED,
     CHILD_HARD_STOP: EXIT_CHILD_HARD_STOP,
+    PACKET_CONSUMED: EXIT_PACKET_CONSUMED,
+    EVIDENCE_RETURN_FAILED: EXIT_EVIDENCE_RETURN_FAILED,
 }
+
+#: packet branch movement classification (see ``classify_branch_movement``)
+PACKET_STATE_ALIGNED = "aligned"
+PACKET_STATE_CONSUMED = "consumed"
+PACKET_STATE_DIVERGED = "diverged"
 
 # --- canonical packet marker / schema ---------------------------------------
 PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
@@ -222,6 +244,34 @@ def is_fast_forward_advance(repo: Path, base: str, head: str) -> bool:
     return proc.returncode == 0
 
 
+def classify_branch_movement(packet: dict, *, repo: Path,
+                             remote_head_resolver=None) -> str:
+    """Classify the packet branch as ``aligned`` / ``consumed`` / ``diverged``.
+
+    * ``aligned``  — the remote branch still sits on ``expected_remote_head``;
+    * ``consumed`` — the branch advanced past the packet starting head along a
+      fast-forward (the packet's own authorized push landed, or the branch was
+      advanced elsewhere): the packet is terminal, zero authority;
+    * ``diverged`` — rewrite / rewind / unreadable movement: fail closed and
+      never treated as a benign terminal state.
+    """
+    resolver = remote_head_resolver or remote_branch_head
+    expected = packet["expected_remote_head"]
+    remote = resolver(repo, packet["branch"])
+    if not remote:
+        return PACKET_STATE_DIVERGED
+    remote = remote.strip().lower()
+    if remote == expected:
+        return PACKET_STATE_ALIGNED
+    head = current_head(repo)
+    if head and remote == head.lower() \
+            and is_fast_forward_advance(repo, expected, remote):
+        return PACKET_STATE_CONSUMED
+    if is_fast_forward_advance(repo, expected, remote):
+        return PACKET_STATE_CONSUMED
+    return PACKET_STATE_DIVERGED
+
+
 def _normalize_repo(text: str | None) -> str:
     if not text:
         return ""
@@ -349,6 +399,7 @@ def validate_packet_binding(
     remote_head_resolver=None,
     snapshot_reader=None,
     allow_local_advance: bool = False,
+    packet_state: str = PACKET_STATE_ALIGNED,
 ) -> dict:
     """Validate repository / branch / head / control-plane binding.
 
@@ -390,6 +441,22 @@ def validate_packet_binding(
             f"checked-out branch {branch!r} != packet branch "
             f"{packet['branch']!r}")
 
+    if packet_state == PACKET_STATE_CONSUMED:
+        # HR-05 bounded correction: a consumed packet is terminal.  The stale
+        # starting head may not gate the two remaining terminal actions, and no
+        # head equality may re-open packet authority.
+        return {
+            "head": head,
+            "branch": branch,
+            "remote_head": None,
+            "checkout": "attached" if branch else "detached",
+            "accepted_control_plane_commit": None,
+            "accepted_fingerprint": None,
+            "packet_control_plane_stale": None,
+            "worktree_control_plane_stale": None,
+            "packet_state": PACKET_STATE_CONSUMED,
+        }
+
     remote = resolver(repo, packet["branch"])
     if not remote:
         raise AdapterStop(
@@ -412,6 +479,7 @@ def validate_packet_binding(
         "branch": branch,
         "remote_head": remote.strip(),
         "checkout": "attached" if branch else "detached",
+        "packet_state": PACKET_STATE_ALIGNED,
         "accepted_control_plane_commit": snapshot.get("accepted_commit"),
         "accepted_fingerprint": snapshot.get("accepted_fingerprint"),
         "packet_control_plane_stale": snapshot.get("packet_control_plane_stale"),
@@ -424,7 +492,8 @@ def run_stage_guard(stage: str, packet: dict, *, repo: Path,
                     fence_token: str | None = None,
                     accepted_ref: str = DEFAULT_ACCEPTED_REF,
                     remote_head_resolver=None,
-                    snapshot_reader=None) -> dict:
+                    snapshot_reader=None,
+                    packet_state: str = PACKET_STATE_ALIGNED) -> dict:
     """Re-run the guard for one stage (``entry`` / ``pre-write`` / ``pre-push``)."""
     if stage not in STAGES:
         raise AdapterStop(PACKET_INVALID, f"unknown stage {stage!r}")
@@ -432,7 +501,8 @@ def run_stage_guard(stage: str, packet: dict, *, repo: Path,
         packet, repo=repo, accepted_ref=accepted_ref,
         remote_head_resolver=remote_head_resolver,
         snapshot_reader=snapshot_reader,
-        allow_local_advance=stage in ("pre-write", "pre-push"))
+        allow_local_advance=stage in ("pre-write", "pre-push"),
+        packet_state=packet_state)
     if stage in ("pre-write", "pre-push"):
         require_fence(repo, fence_token)
     facts["stage"] = stage
@@ -679,6 +749,8 @@ def _evidence(**payload) -> dict:
         "packet_control_plane_stale": None,
         "worktree_control_plane_stale": None,
         "fence": {"state": "released", "token": ""},
+        "packet_state": PACKET_STATE_ALIGNED,
+        "post_push_cleanup": "",
         "temporary_helper_budget": 0,
         "command": {"argv": [], "class": "", "reason": ""},
         "child": {},
@@ -709,6 +781,112 @@ def _guard_facts_into(payload: dict, packet: dict, facts: dict) -> dict:
     return payload
 
 
+def _is_push_command(argv) -> bool:
+    return (len(argv) >= 2 and str(argv[0]).lower() in {"git", "git.exe"}
+            and str(argv[1]).lower() == "push")
+
+
+def _post_push_terminal_cleanup(worktree: Path, token: str | None,
+                                payload: dict, packet: dict) -> None:
+    """HR-05 item 2: a successful packet-authorized push releases the fence.
+
+    The release happens **inside the same adapter invocation** as the push, so
+    no later step has to re-enter through the (now stale) packet starting head.
+    """
+    if not packet.get("stop_after_push"):
+        return
+    if not token:
+        payload["post_push_cleanup"] = "no-fence-token"
+        return
+    try:
+        release_fence(worktree, token)
+    except AdapterStop as stop:
+        payload["post_push_cleanup"] = f"failed:{stop.code}"
+        raise AdapterStop(
+            stop.code,
+            f"post-push terminal cleanup failed: {stop.detail}") from stop
+    payload["fence"] = {"state": "released", "token": ""}
+    payload["post_push_cleanup"] = "writer-fence-released"
+    print("PROGRESS post-push terminal cleanup: writer fence released",
+          flush=True)
+
+
+def _return_evidence(args, packet: dict, worktree: Path, payload: dict) -> None:
+    """Return the local evidence to the packet carrier through the adapter."""
+    carrier = packet.get("pr") or packet.get("issue")
+    if not carrier:
+        raise AdapterStop(
+            PACKET_INVALID,
+            "packet declares no carrier (pr/issue) for the evidence return")
+    kind = "pr" if packet.get("pr") else "issue"
+    argv = ["gh", kind, "comment", str(carrier),
+            "--body-file", str(args.return_evidence)]
+    command_class, reason = classify_command(argv, packet, repo=worktree)
+    payload["command"] = {"argv": argv, "class": command_class, "reason": reason}
+    if command_class == "FORBIDDEN_MUTATION":
+        raise AdapterStop(COMMAND_DENIED, reason)
+    print(f"PROGRESS evidence return: {reason}", flush=True)
+    result = execute_command(argv, command_class, repo=worktree,
+                            deadline=DEFAULT_WALL_DEADLINE_SECONDS)
+    payload["child"] = {
+        "rc": result.rc,
+        "classification": result.classification,
+        "elapsed": round(result.elapsed, 3),
+        "stalled": result.stalled,
+        "timed_out": result.timed_out,
+    }
+    if result.stalled or result.timed_out or result.rc != 0:
+        raise AdapterStop(
+            EVIDENCE_RETURN_FAILED,
+            f"evidence return failed (rc={result.rc}, "
+            f"{result.classification})")
+
+
+def run_consumed_terminal(args, packet: dict, worktree: Path,
+                          payload: dict) -> int:
+    """Terminal actions of a consumed packet: zero child, zero mutation.
+
+    Only the deterministic writer-fence release and the evidence return to the
+    packet carrier survive; nothing re-opens packet mutation authority.
+    """
+    if args.run or args.acquire_fence or args.stage in ("pre-write", "pre-push"):
+        raise AdapterStop(
+            PACKET_CONSUMED,
+            "packet already consumed by its authorized push (stop_after_push): a "
+            "consumed packet authorizes no child execution and no mutation")
+    if args.release_fence:
+        release_fence(worktree, args.release_fence)
+        payload["fence"] = {"state": "released", "token": ""}
+        print("PROGRESS consumed terminal: writer fence released", flush=True)
+    elif args.return_evidence:
+        existing = read_fence(worktree)
+        payload["fence"] = {
+            "state": "held" if existing else "released",
+            "token": (existing or {}).get("token", ""),
+        }
+    if args.return_evidence:
+        _return_evidence(args, packet, worktree, payload)
+        payload["fence"] = {"state": "released", "token": ""}
+        print("PROGRESS consumed terminal: evidence returned to the carrier",
+              flush=True)
+    payload["ok"] = True
+    payload["code"] = PACKET_CONSUMED
+    payload["mutation_authority"] = False
+    payload["lifecycle_authority"] = False
+    if args.release_fence or args.return_evidence:
+        payload["detail"] = "consumed terminal: " + "+".join(
+            name for name, flag in (("release-fence", args.release_fence),
+                                    ("return-evidence", args.return_evidence))
+            if flag)
+        _print_evidence(payload)
+        print("DONE local-execution-adapter", flush=True)
+        return 0
+    payload["detail"] = "consumed packet; zero child execution, zero mutation"
+    _print_evidence(payload)
+    print(f"DONE local-execution-adapter {PACKET_CONSUMED}", flush=True)
+    return EXIT_PACKET_CONSUMED
+
+
 def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     """Single canonical entry: resolve -> guard -> fence -> classify -> run."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
@@ -719,9 +897,22 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     try:
         packet, source = resolve_packet(args.packet_file)
         print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
+        payload = _guard_facts_into(payload, packet, {})
+        state = classify_branch_movement(packet, repo=worktree)
+        payload["packet_state"] = state
+        print(f"PROGRESS packet state {state}", flush=True)
+        if state == PACKET_STATE_DIVERGED:
+            raise AdapterStop(
+                PACKET_HEAD_MISMATCH,
+                f"branch {packet['branch']!r} is neither on the packet starting "
+                f"head {packet['expected_remote_head']} nor a fast-forward "
+                "advance of it (fail closed)")
+        if state == PACKET_STATE_CONSUMED:
+            return run_consumed_terminal(args, packet, worktree, payload)
         facts = validate_packet_binding(
             packet, repo=worktree, accepted_ref=args.accepted_ref,
-            allow_local_advance=args.stage in ("pre-write", "pre-push"))
+            allow_local_advance=args.stage in ("pre-write", "pre-push"),
+            packet_state=state)
         payload = _guard_facts_into(payload, packet, facts)
         print(
             "PROGRESS entry guard PACKET-OK "
@@ -776,6 +967,8 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
                     CHILD_HARD_STOP,
                     f"child {result.classification} "
                     f"(stalled={result.stalled}, timed_out={result.timed_out})")
+            if result.rc == 0 and _is_push_command(args.run):
+                _post_push_terminal_cleanup(worktree, token, payload, packet)
             if result.rc != 0:
                 payload["ok"] = False
                 payload["code"] = "CHILD-EXIT-NONZERO"
@@ -829,6 +1022,9 @@ def parse_args(argv=None):
     parser.add_argument("--acquire-fence", action="store_true")
     parser.add_argument("--release-fence", default=None, metavar="TOKEN")
     parser.add_argument("--wall-deadline-seconds", type=float, default=None)
+    parser.add_argument("--return-evidence", default=None, metavar="FILE",
+                        help="Return local evidence to the packet carrier "
+                             "(allowed in the consumed terminal too)")
     parser.add_argument("--run", nargs=argparse.REMAINDER, default=None,
                         help="Classify and execute one maintained command")
     return parser.parse_args([] if argv is None else list(argv))

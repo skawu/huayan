@@ -428,6 +428,143 @@ class StageGuardAdvanceTest(unittest.TestCase):
         self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
 
 
+class ConsumedTerminalTest(unittest.TestCase):
+    """HR-05 bounded correction: explicit consumed terminal, zero mutation.
+
+    Covers: successful push releasing the fence in the same invocation;
+    consumed re-entry with zero child execution / zero mutation; fence release
+    and carrier evidence return still permitted; divergent or unreadable branch
+    movement still fail-closed (never a benign terminal state).
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name)
+        self.packet_file = self.repo / "packet.md"
+        self.packet_file.write_text(body_for(), encoding="utf-8")
+        self.evidence_file = self.repo / "evidence.md"
+        self.evidence_file.write_text("evidence body", encoding="utf-8")
+
+    def _run(self, argv, *, remote=HEAD, head=HEAD, advance=True, runner=None):
+        runner = runner or mock.Mock(return_value=obs.ObservableResult(
+            rc=0, classification=obs.CLASSIFICATION_PASS, stdout="", stderr="",
+            output_tail="", elapsed=0.01, timed_out=False, heartbeat_count=0))
+        with mock.patch.object(lea, "current_head", return_value=head), \
+                mock.patch.object(lea, "current_branch", return_value=None), \
+                mock.patch.object(lea, "remote_branch_head", return_value=remote), \
+                mock.patch.object(lea, "is_fast_forward_advance",
+                                  return_value=advance), \
+                mock.patch.object(lea, "_control_plane_snapshot",
+                                  return_value=snapshot_for()), \
+                mock.patch.object(lea, "git_dir", return_value=self.repo), \
+                mock.patch.object(lea.obs, "run_observable", runner):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = lea.main(["--repo", str(self.repo),
+                               "--packet-file", str(self.packet_file)] + argv)
+        return rc, evidence_from(buffer.getvalue()), runner
+
+    def _fence(self, action, *args):
+        with mock.patch.object(lea, "git_dir", return_value=self.repo):
+            return action(self.repo, *args)
+
+    def _fence_record(self):
+        with mock.patch.object(lea, "git_dir", return_value=self.repo):
+            return lea.read_fence(self.repo)
+
+    def test_successful_push_releases_the_fence_in_flow(self):
+        self._fence(lea.acquire_fence, "t-push")
+        rc, payload, runner = self._run(
+            ["--stage", "pre-push", "--fence-token", "t-push",
+             "--run", "git", "push", "origin",
+             "HEAD:refs/heads/governance/test-branch"])
+        self.assertEqual(0, rc)
+        self.assertEqual("writer-fence-released", payload["post_push_cleanup"])
+        self.assertEqual("released", payload["fence"]["state"])
+        self.assertEqual(1, runner.call_count)
+        self.assertIsNone(self._fence_record())
+
+    def test_push_without_stop_after_push_keeps_the_fence(self):
+        self.packet_file.write_text(
+            body_for(packet(stop_after_push=False)), encoding="utf-8")
+        self._fence(lea.acquire_fence, "t-keep")
+        rc, payload, _ = self._run(
+            ["--stage", "pre-push", "--fence-token", "t-keep",
+             "--run", "git", "push", "origin",
+             "HEAD:refs/heads/governance/test-branch"])
+        self.assertEqual(0, rc)
+        self.assertEqual("", payload["post_push_cleanup"])
+        self.assertIsNotNone(self._fence_record())
+
+    def test_consumed_reentry_is_terminal_with_zero_child(self):
+        runner = mock.Mock(side_effect=AssertionError("child executed"))
+        rc, payload, _ = self._run(["--stage", "entry"], remote="c" * 40,
+                                   head="c" * 40, runner=runner)
+        self.assertEqual(lea.EXIT_PACKET_CONSUMED, rc)
+        self.assertEqual(lea.PACKET_CONSUMED, payload["code"])
+        self.assertEqual("consumed", payload["packet_state"])
+        self.assertFalse(payload["mutation_authority"])
+        self.assertFalse(payload["lifecycle_authority"])
+        self.assertEqual({}, payload["child"])
+        runner.assert_not_called()
+
+    def test_consumed_packet_refuses_a_child_command(self):
+        runner = mock.Mock(side_effect=AssertionError("child executed"))
+        rc, payload, _ = self._run(
+            ["--stage", "pre-write", "--fence-token", "whatever",
+             "--run", "git", "commit", "-m", "x"],
+            remote="c" * 40, head="c" * 40, runner=runner)
+        self.assertEqual(lea.EXIT_PACKET_CONSUMED, rc)
+        self.assertEqual(lea.PACKET_CONSUMED, payload["code"])
+        runner.assert_not_called()
+
+    def test_consumed_packet_refuses_a_fresh_fence(self):
+        rc, payload, _ = self._run(["--acquire-fence", "--fence-token", "new"],
+                                   remote="c" * 40, head="c" * 40)
+        self.assertEqual(lea.EXIT_PACKET_CONSUMED, rc)
+        self.assertEqual(lea.PACKET_CONSUMED, payload["code"])
+        self.assertIsNone(self._fence_record())
+
+    def test_consumed_packet_allows_fence_release(self):
+        self._fence(lea.acquire_fence, "t-term")
+        rc, payload, _ = self._run(["--release-fence", "t-term"],
+                                   remote="c" * 40, head="c" * 40)
+        self.assertEqual(0, rc)
+        self.assertEqual(lea.PACKET_CONSUMED, payload["code"])
+        self.assertIsNone(self._fence_record())
+        self.assertFalse(payload["mutation_authority"])
+        self.assertIn("release-fence", payload["detail"])
+
+    def test_consumed_packet_allows_the_carrier_evidence_return(self):
+        self.packet_file.write_text(body_for(packet(pr=2760)), encoding="utf-8")
+        rc, payload, runner = self._run(
+            ["--return-evidence", str(self.evidence_file)],
+            remote="c" * 40, head="c" * 40)
+        self.assertEqual(0, rc)
+        self.assertEqual(lea.PACKET_CONSUMED, payload["code"])
+        self.assertEqual(["gh", "pr", "comment", "2760", "--body-file",
+                          str(self.evidence_file)], runner.call_args[0][0])
+        self.assertFalse(payload["mutation_authority"])
+        self.assertFalse(payload["lifecycle_authority"])
+        self.assertIn("return-evidence", payload["detail"])
+
+    def test_divergent_branch_movement_is_not_a_terminal_state(self):
+        runner = mock.Mock(side_effect=AssertionError("child executed"))
+        rc, payload, _ = self._run(["--stage", "entry"], remote="c" * 40,
+                                   head="d" * 40, advance=False, runner=runner)
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
+        self.assertNotEqual("consumed", payload["packet_state"])
+        runner.assert_not_called()
+
+    def test_unreadable_remote_head_is_not_a_terminal_state(self):
+        rc, payload, _ = self._run(["--stage", "entry"], remote=None)
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
+        self.assertEqual("diverged", payload["packet_state"])
+
+
 class CommandClassificationTest(unittest.TestCase):
     """D5: helper/dynamic forms and forbidden mutations are denied pre-child."""
 
