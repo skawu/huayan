@@ -37,6 +37,7 @@ helpers and is the single process primitive consumed by ``validation_runner``.
 from __future__ import annotations
 
 import datetime
+import math
 import os
 import subprocess
 import sys
@@ -168,12 +169,15 @@ def run_observable(
 
     ``timeout`` remains the wall-time execution timeout.  ``heartbeat_interval``
     may be zero only when a caller deliberately disables heartbeat for a short
-    or continuously-outputting child; any non-zero interval must be below 3s.
+    or continuously-outputting child; any non-zero interval must be finite and
+    below 3s.
     """
     cmd = [str(part) for part in argv]
     if not cmd:
         raise ValueError("argv must be a non-empty sequence")
     heartbeat_interval = float(heartbeat_interval or 0.0)
+    if not math.isfinite(heartbeat_interval):
+        raise ValueError("heartbeat_interval must be finite")
     if heartbeat_interval < 0:
         raise ValueError("heartbeat_interval must be >= 0")
     if heartbeat_interval >= MAX_HEARTBEAT_SECONDS:
