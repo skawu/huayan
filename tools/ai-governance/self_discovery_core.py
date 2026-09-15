@@ -2112,9 +2112,16 @@ def _gh_json(args):
 # These helpers ONLY read; the production v1 entry is switched by RB-06.
 # --------------------------------------------------------------------------- #
 
-#: Append-only Result v2 wire marker (Stage-1 design §4 record matrix).
-RESULT_V2_MARKER = "<!-- huayan-result:v2 -->"
-RESULT_V2_PAYLOAD_KEY = "huayan_result_v2"
+#: #2686: Result v2 has ONE owner (``native_v2_result``); the historical names
+#: stay importable as projections via PEP 562 ``__getattr__`` (below).
+_RESULT_V2_ALIASES = ("RESULT_V2_MARKER", "RESULT_V2_PAYLOAD_KEY")
+
+
+def __getattr__(name):
+    if name in _RESULT_V2_ALIASES:
+        import native_v2_result as _result_v2
+        return getattr(_result_v2, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def extract_work_control_v2(issue_body):
@@ -2129,25 +2136,6 @@ def extract_work_control_v2(issue_body):
     except ImportError as exc:  # pragma: no cover - packaging failure only
         raise SelfDiscoveryError(f"work_control_v2 unavailable: {exc}") from exc
     return _wc.parse_work_control(issue_body)
-
-
-def _extract_marker_json(comment_body, marker, payload_key):
-    body = str(comment_body or "")
-    hits = [m.start() for m in re.finditer(re.escape(marker), body)]
-    if not hits:
-        return None
-    if len(hits) > 1:
-        raise ValueError(f"duplicate {marker} blocks in one comment")
-    fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-    if not fence:
-        raise ValueError(f"{marker} JSON fence unreadable")
-    try:
-        payload = json.loads(fence.group(1))
-    except ValueError as exc:
-        raise ValueError(f"{marker} JSON invalid: {exc}") from exc
-    if not isinstance(payload, dict) or payload_key not in payload:
-        raise ValueError(f"{marker} payload key {payload_key!r} absent")
-    return payload[payload_key]
 
 
 def extract_claim_v2_facts(comments):
@@ -2176,20 +2164,13 @@ def extract_claim_v2_facts(comments):
 
 
 def extract_result_v2_facts(comments):
-    """Read-only Result v2 extraction from Issue comments (same contract)."""
-    results = []
-    readable = True
-    for comment in comments or []:
-        body = (comment or {}).get("body") or (comment or {}).get("text") or ""
-        try:
-            data = _extract_marker_json(body, RESULT_V2_MARKER,
-                                        RESULT_V2_PAYLOAD_KEY)
-        except ValueError:
-            readable = False
-            continue
-        if data is not None and isinstance(data, dict):
-            results.append(data)
-    return readable, results
+    """Read-only Result v2 extraction — thin projection onto the ONE canonical
+    parser (``native_v2_result.parse_results``, #2686).  Same
+    ``(readable, results)`` contract; the deleted private re-implementation
+    (marker constants + unvalidated fence extraction) was a second definition.
+    """
+    import native_v2_result as _result_v2
+    return _result_v2.parse_results(list(comments or []))
 
 
 if __name__ == "__main__":

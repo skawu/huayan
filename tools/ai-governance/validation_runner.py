@@ -83,10 +83,14 @@ def run_plan(plan: dict[str, Any], workspace: str | Path,
     ok = True
     for check in plan.get("checks", []):
         cwd = str(Path(ws) / (check.get("cwd") or "."))
-        rc, out, err = runner([str(c) for c in check["cmd"]], cwd)
+        argv = [str(c) for c in check["cmd"]]
+        rc, out, err = runner(argv, cwd)
         passed = rc == 0
         ok = ok and passed
+        # #2686: record the ACTUALLY EXECUTED argv as provenance, so evidence
+        # consumers never have to reconstruct what was (or was not) run.
         results.append({"id": check["id"], "ok": passed, "rc": rc,
+                        "command": argv,
                         "output_tail": (out or err)[-400:] if not passed else ""})
     return {"ok": ok,
             "checks": results,

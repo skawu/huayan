@@ -354,13 +354,21 @@ class ReadOnlyExtractionTest(unittest.TestCase):
         self.assertTrue(readable)
         self.assertEqual(1, len(claims))
 
-        result_body = (f"{sdc.RESULT_V2_MARKER}\n```json\n"
-                       + json.dumps({sdc.RESULT_V2_PAYLOAD_KEY: {
-                           "dispatch_id": "a" * 32, "status": "waiting-review"}})
-                       + "\n```")
+        # #2686: Result v2 has ONE canonical definition, so the read-only
+        # projection consumes a schema-exact record (the previous fixture was a
+        # minimal dict that only the deleted lenient parser accepted).
+        import native_v2_result as nvr
+        result_body = nvr.render_result(nvr.build_result(
+            issue=2686, work_goal_id="WG-T", package_id="PKG-T",
+            dispatch_id="a" * 32, status=nvr.STATUS_WAITING_REVIEW, round=1,
+            agent_id="agent-read-only-test",
+            evidence={"machine_code": "B-READ-ONLY-TEST"},
+            required_evidence=(),
+            active_pr=42, head_sha="b" * 40))
         readable, results = sdc.extract_result_v2_facts([{"body": result_body}])
         self.assertTrue(readable)
         self.assertEqual(1, len(results))
+        self.assertEqual("a" * 32, results[0]["dispatch_id"])
 
         readable, results = sdc.extract_result_v2_facts(
             [{"body": sdc.RESULT_V2_MARKER + " broken"}])
@@ -485,8 +493,8 @@ class ReadTransportMethodTest(unittest.TestCase):
         result = nvr.build_result(
             issue=1, work_goal_id="WG-T", package_id="PKG-T",
             dispatch_id=dispatch, status=nvr.STATUS_WAITING_REVIEW, round=1,
-            agent_id="agent-A", evidence={"k": "v"}, active_pr=7,
-            head_sha="c" * 40)
+            agent_id="agent-A", evidence={"k": "v"}, required_evidence=(),
+            active_pr=7, head_sha="c" * 40)
         rendered = nvr.render_result(result)
 
         # Result v2 write

@@ -89,6 +89,65 @@ def required_owner(action: str) -> str | None:
     return ACTION_OWNERSHIP_FIELD.get(str(action or ""))
 
 
+# --------------------------------------------------------------------------- #
+# #2686 / #2674 R2: an N/A waiver of required evidence is an AUTHORITY fact, not
+# a Developer string.  The authority layer indexes the EXISTING canonical
+# Owner/Acceptance carriers and resolves a waiver reference against the task's
+# own static ownership roles — so the domain evaluator needs no role allow-list
+# and no project role ID is embedded in the domain contract.
+# --------------------------------------------------------------------------- #
+#: Static Issue facts whose role may waive a required evidence item.
+NA_AUTHORITY_FIELDS = ("primary_responsible_role", "acceptance_role")
+
+
+def authority_index(*, dispositions=(), decisions=()) -> dict[str, dict]:
+    """Index EXISTING canonical authority carriers by their stable id."""
+    index: dict[str, dict] = {}
+    for items, key, role_key, kind in (
+            (dispositions, "disposition_id", "owner_role", "owner-disposition"),
+            (decisions, "decision_id", "acceptance_role", "acceptance")):
+        for item in items or ():
+            if isinstance(item, dict) and str(item.get(key) or ""):
+                index[str(item[key])] = {"authority_id": str(item[key]),
+                                         "kind": kind, "issue": item.get("issue"),
+                                         "role": str(item.get(role_key) or "")}
+    return index
+
+
+def resolve_na_authority(requirements, authority_facts, *, ownership,
+                         issue: int) -> dict[str, dict]:
+    """Resolve waivers to traced authority facts; unresolved ones vanish.
+
+    A waiver counts ONLY when its ``authority_ref`` names an existing canonical
+    authority fact carrying one of the task's own ownership roles.
+    """
+    owners = {str((ownership or {}).get(f) or "")
+              for f in NA_AUTHORITY_FIELDS} - {""}
+    resolved: dict[str, dict] = {}
+    for entry in requirements or ():
+        if not (entry or {}).get("waiver"):
+            continue
+        ref = str(entry["waiver"].get("authority_ref") or "")
+        fact = (authority_facts or {}).get(ref)
+        if isinstance(fact, dict) and fact.get("issue") == issue \
+                and str(fact.get("role") or "") in owners:
+            resolved[str(entry.get("evidence_id") or "")] = {
+                "authority_id": ref, "authority_kind": fact.get("kind"),
+                "authority_role": fact.get("role"), "issue": issue}
+    return resolved
+
+
+def verify_na_authority(requirements, recorded, authority_facts, *, ownership,
+                        issue: int) -> tuple[bool, str]:
+    """True ONLY when every recorded N/A waiver is backed by canonical facts."""
+    expected = resolve_na_authority(requirements, authority_facts,
+                                    ownership=ownership, issue=issue)
+    for eid, fact in (recorded or {}).items():
+        if expected.get(eid) != dict(fact or {}):
+            return False, f"N/A waiver {eid!r} lacks canonical authority"
+    return True, ""
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
     import json
