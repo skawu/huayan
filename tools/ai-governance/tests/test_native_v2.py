@@ -493,7 +493,6 @@ class ReadTransportMethodTest(unittest.TestCase):
     def test_result_claim_disposition_acceptance_writes_stay_writes(self):
         """Regression: the hotfix must not rewrite production write paths."""
         import acceptance_decision as acc
-        import native_v2_continuation as cont
         import native_v2_result as nvr
         import owner_disposition as disp
 
@@ -525,14 +524,6 @@ class ReadTransportMethodTest(unittest.TestCase):
         self.assertTrue(rec.calls, "Result publish must issue a write")
         self.assertTrue(any(not _argv_has_get(c) for c, _ in rec.calls),
                         "Result write must not be downgraded to GET")
-
-        # Claim v2 write
-        rec = _WriteRecorder(12)
-        cont.publish_claim_v2(1, claim(), repo="skawu/huayan", gh_json=rec,
-                              read_comments=rec.read_comments)
-        self.assertTrue(rec.calls, "Claim publish must issue a write")
-        self.assertTrue(any(not _argv_has_get(c) for c, _ in rec.calls),
-                        "Claim write must not be downgraded to GET")
 
         # Owner Disposition write
         rec = _WriteRecorder(13)

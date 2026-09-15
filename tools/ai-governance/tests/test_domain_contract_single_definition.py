@@ -168,7 +168,6 @@ class SingleDefinitionTest(unittest.TestCase):
         canonical = SOURCES["agent_governance/work_control_v2.py"]
         self.assertIn("required_evidence: tuple = ()", canonical)
         self.assertIn("def required_evidence_projection(", canonical)
-        self.assertIn("required_evidence_projection", SOURCES["native_v2_execute.py"])
 
     def test_13_no_project_role_allow_list_in_the_domain(self):
         """R1c blocker 2: Authority resolution lives in the authority layer."""
@@ -182,13 +181,16 @@ class SingleDefinitionTest(unittest.TestCase):
                 self.assertNotIn(stale, source, f"{stale} still in {name}")
         self.assertIn("def resolve_na_authority(", SOURCES["native_v2_roles.py"])
 
-    def test_14_runtime_proof_provenance_is_actually_executed(self):
-        """R1c blocker 3: evidence carries the executed argv, never a rebuild."""
-        self.assertIn('"command": argv,',
-                      SOURCES["validation_runner.py"])
-        self.assertIn('check.get("command")',
-                      SOURCES["native_v2_execute.py"])
-        self.assertNotIn('command="; ".join(', SOURCES["native_v2_execute.py"])
+    def test_14_runtime_proof_provenance_is_owned_by_the_canonical_adapter(self):
+        """R4: the executed-argv provenance owner is now the canonical adapter
+        feeding the one observable process primitive (the retired
+        validation_runner / native_v2_execute writers no longer exist)."""
+        self.assertIn("from agent_governance import observable_process as obs",
+                      SOURCES["local_execution_adapter.py"])
+        self.assertIn("command_summary",
+                      SOURCES["agent_governance/observable_process.py"])
+        for retired in ("validation_runner.py", "native_v2_execute.py"):
+            self.assertNotIn(retired, SOURCES)
 
 
 class ResultProjectionEquivalenceTest(unittest.TestCase):

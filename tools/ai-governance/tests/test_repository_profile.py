@@ -22,11 +22,7 @@ from agent_governance import repository_profile as rp  # noqa: E402
 CONSUMERS = (
     "native_v2.py",
     "native_v2_owner.py",
-    "native_v2_execute.py",
-    "native_v2_production_session.py",
     "owner_v2.py",
-    "_bootstrap_remote_main_impl.py",
-    "self_discovery.py",
     "agent_governance/ready_admission.py",
     "agent_governance/runtime_gate.py",
 )
