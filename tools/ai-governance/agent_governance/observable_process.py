@@ -1,31 +1,37 @@
 #!/usr/bin/env python3
 """ONE observable long-running subprocess primitive (V3-RUNTIME #2692).
 
-Frozen semantics (see Issue #2692 §3/§5):
+Current production semantics combine #2692 with the Human Owner 2026-09-15
+progress contract absorbed by #2688:
 
 * **START** — emitted immediately, carrying step id, command summary, cwd, wall clock.
 * **live stream** — child stdout/stderr are forwarded live (never buffered until
   exit) and flushed, so a long silent-looking run stays observable.
-* **HEARTBEAT/LIVENESS** — while the child is silent, a liveness line is emitted
-  every ``heartbeat_interval`` seconds carrying step id, elapsed, process-alive
-  state and ``last_child_output_age``.  It never claims business progress.
+* **HEARTBEAT/LIVENESS** — while a legitimate long-running build/test/validation
+  child is silent, a liveness line is emitted every ``heartbeat_interval``
+  seconds carrying step id, elapsed, process-alive state and
+  ``last_child_output_age``.  It never claims business progress or PASS.
 * **END** — emitted on exit with rc, duration and PASS/FAIL/TIMEOUT classification.
-* **silence semantics** — silence is NEVER a hang/failure/auto-skip signal; only
-  the explicit wall-time ``timeout`` may classify TIMEOUT (no heartbeat-driven
-  infinite run either).
+* **progress contract** — the default heartbeat is below 3 seconds.  A non-zero
+  heartbeat interval at or above 3 seconds is rejected fail-closed.  This
+  primitive is for legitimate long-running local build/test/check work; it MUST
+  NOT be used to mask a stalled resolver/self-discovery/Claim/Owner-transition
+  control-plane stage with synthetic liveness.
+* **timeout semantics** — for a child using this long-running primitive, liveness
+  heartbeat keeps the execution observable but does not stop or pass the child;
+  the explicit wall-time ``timeout`` remains the execution timeout classifier.
 * **evidence preservation** — child output is streamed while a bounded tail is
   retained for Result/Validation evidence (no loss of the failure tail).
-* **Python child unbuffered** (§3.9, review F1) — when the child is detected as a
-  Python interpreter, ``PYTHONUNBUFFERED=1`` is injected into the child
-  environment only (bounded, cross-platform, caller env untouched, non-Python
-  commands unaffected), so real build/test/check output does not sit in the
-  child's stdio buffer.
-* **serialized sink** (review F4) — every write to the shared output sink
-  (child bytes + START/HEARTBEAT/END control lines) is serialized, so control
-  lines and child output can never interleave mid-line.
+* **Python child unbuffered** — when the child is detected as a Python
+  interpreter, ``PYTHONUNBUFFERED=1`` is injected into the child environment
+  only (bounded, cross-platform, caller env untouched, non-Python commands
+  unaffected), so real build/test/check output does not sit in stdio buffers.
+* **serialized sink** — every write to the shared output sink (child bytes +
+  START/HEARTBEAT/END control lines) is serialized, so control lines and child
+  output can never interleave mid-line.
 
 Cross-platform, ``shell=False``, UTF-8 safe (``errors="replace"``), no new
-runtime dependency: this module deliberately shares nothing with the transport
+runtime dependency: this module deliberately shares nothing with transport
 helpers and is the single process primitive consumed by ``validation_runner``.
 """
 from __future__ import annotations
@@ -39,8 +45,10 @@ import time
 from dataclasses import dataclass
 from typing import IO, Sequence
 
-#: Frozen default heartbeat period (Issue #2692 §3.3: every 15 seconds).
-DEFAULT_HEARTBEAT_SECONDS = 15.0
+#: Current Human Owner runtime contract requires observable output/heartbeat <3s.
+#: 2s leaves scheduling margin while avoiding noisy sub-second liveness output.
+DEFAULT_HEARTBEAT_SECONDS = 2.0
+MAX_HEARTBEAT_SECONDS = 3.0
 #: Bounded evidence tail retained per stream (bytes).
 DEFAULT_TAIL_LIMIT = 8192
 _POLL_SLICE_SECONDS = 0.05
@@ -50,10 +58,10 @@ CLASSIFICATION_PASS = "PASS"
 CLASSIFICATION_FAIL = "FAIL"
 CLASSIFICATION_TIMEOUT = "TIMEOUT"
 
-#: Interpreter basenames that are treated as Python children (F1).
+#: Interpreter basenames that are treated as Python children.
 _PYTHON_BASENAMES = frozenset(
     {"python", "python3", "python.exe", "python3.exe", "py", "py.exe"})
-#: Environment variable used to request unbuffered Python child stdio (F1).
+#: Environment variable used to request unbuffered Python child stdio.
 PYTHON_UNBUFFERED_ENV = "PYTHONUNBUFFERED"
 
 
@@ -83,7 +91,7 @@ def _bounded_append(buffer: bytearray, chunk: bytes, limit: int) -> None:
 
 
 def is_python_interpreter(executable: str | os.PathLike[str]) -> bool:
-    """True only for Python interpreter executables (F1 bounded detection)."""
+    """True only for Python interpreter executables."""
     text = os.fspath(executable)
     if not text:
         return False
@@ -97,7 +105,7 @@ def is_python_interpreter(executable: str | os.PathLike[str]) -> bool:
 
 
 def child_environment(cmd: Sequence[str], env: dict | None) -> tuple[dict | None, bool]:
-    """Return ``(env_for_child, unbuffered_injected)`` for one command (F1).
+    """Return ``(env_for_child, unbuffered_injected)`` for one command.
 
     Non-Python commands keep the caller's ``env`` object unchanged (``None``
     means "inherit"), so their semantics are untouched.  For Python children a
@@ -115,7 +123,7 @@ def child_environment(cmd: Sequence[str], env: dict | None) -> tuple[dict | None
 
 
 class _LineWriter:
-    """Serialized writer: child bytes and control lines never interleave (F4)."""
+    """Serialized writer: child bytes and control lines never interleave."""
 
     def __init__(self, stream: IO[str]) -> None:
         self._stream = stream
@@ -156,15 +164,20 @@ def run_observable(
     tail_limit: int = DEFAULT_TAIL_LIMIT,
     command_summary: str | None = None,
 ) -> ObservableResult:
-    """Run one child process observably and return its bounded outcome.
+    """Run one legitimate long-running child observably.
 
-    ``timeout`` is the ONLY mechanism that may stop a child; ``None`` means the
-    child runs to completion while still emitting liveness heartbeats.
+    ``timeout`` remains the wall-time execution timeout.  ``heartbeat_interval``
+    may be zero only when a caller deliberately disables heartbeat for a short
+    or continuously-outputting child; any non-zero interval must be below 3s.
     """
     cmd = [str(part) for part in argv]
     if not cmd:
         raise ValueError("argv must be a non-empty sequence")
     heartbeat_interval = float(heartbeat_interval or 0.0)
+    if heartbeat_interval < 0:
+        raise ValueError("heartbeat_interval must be >= 0")
+    if heartbeat_interval >= MAX_HEARTBEAT_SECONDS:
+        raise ValueError("heartbeat_interval must be < 3 seconds")
     hard_limit = float(timeout) if timeout else None
     writer = _LineWriter(stream if stream is not None else sys.stdout)
     child_env, unbuffered_injected = child_environment(cmd, env)
@@ -278,6 +291,7 @@ __all__ = [
     "CLASSIFICATION_PASS",
     "CLASSIFICATION_TIMEOUT",
     "DEFAULT_HEARTBEAT_SECONDS",
+    "MAX_HEARTBEAT_SECONDS",
     "DEFAULT_TAIL_LIMIT",
     "PYTHON_UNBUFFERED_ENV",
     "ObservableResult",
