@@ -401,16 +401,24 @@ class _WriteRecorder:
     published body afterwards (otherwise the post-write readback fails).
     """
 
-    def __init__(self, comment_id=11):
+    def __init__(self, comment_id=11, issue_body=None):
         self.calls = []
         self.bodies = []
         self.comment_id = comment_id
+        #: Body returned for non-write (Issue) reads, so the publication
+        #: boundary's fresh-generation verification has canonical facts.
+        self.issue_body = issue_body
 
     def __call__(self, cmd, context):
         self.calls.append((list(cmd), context))
+        is_write = any(isinstance(arg, str) and arg.startswith("body=")
+                       for arg in cmd)
         for arg in cmd:
             if isinstance(arg, str) and arg.startswith("body="):
                 self.bodies.append(arg[len("body="):])
+        if not is_write and self.issue_body is not None:
+            return {"id": self.comment_id, "number": 1, "state": "open",
+                    "body": self.issue_body}
         return {"id": self.comment_id}
 
     def read_comments(self, issue):
@@ -497,11 +505,22 @@ class ReadTransportMethodTest(unittest.TestCase):
             active_pr=7, head_sha="c" * 40)
         rendered = nvr.render_result(result)
 
-        # Result v2 write
-        rec = _WriteRecorder(11)
+        # Result v2 write.  The live Issue must carry the SAME generation the
+        # Result binds to, because publication re-verifies against fresh facts.
+        from agent_governance import work_control_v2 as _wc
+        live_ctl = _wc.WorkControlV2(
+            revision=1, work_goal_id="WG-T", issue=1, package_id="PKG-T",
+            state=_wc.STATE_READY, dispatch_id=dispatch, round=1, max_rounds=3,
+            mode=_wc.MODE_FRESH, priority="P1", queue_order=1,
+            executor_profile="HR-DEV-01", route="generic",
+            dependencies={"issues": []}, base_policy="protected-main",
+            owner_gate="not-required", planned_exit="waiting-review",
+            correction=None)
+        rec = _WriteRecorder(11, issue_body=_wc.render_work_control(live_ctl))
         nvr.publish_result(1, result, repo="skawu/huayan", gh_json=rec,
                            read_comments=rec.read_comments,
-                           read_issue=lambda i: {"state": "open"})
+                           read_issue=lambda i: {"state": "open",
+                                                 "body": _wc.render_work_control(live_ctl)})
         self.assertTrue(rec.calls, "Result publish must issue a write")
         self.assertTrue(any(not _argv_has_get(c) for c, _ in rec.calls),
                         "Result write must not be downgraded to GET")

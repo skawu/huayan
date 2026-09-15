@@ -90,15 +90,23 @@ class ResultV2Test(unittest.TestCase):
 
     def test_publish_idempotent_and_readback(self):
         ctl = control()
-        r1 = nvr.build_result(issue=1, work_goal_id="W", package_id="P",
+        # the Result must bind to the SAME generation the live control carries,
+        # because publication re-verifies that binding before appending.
+        r1 = nvr.build_result(issue=1, work_goal_id=ctl.work_goal_id,
+                              package_id=ctl.package_id,
                               dispatch_id=ctl.dispatch_id, status="blocked",
-                              round=1, agent_id="agent-A", evidence={"v": 1})
+                              round=ctl.round, agent_id="agent-A",
+                              evidence={"v": 1})
         bodies = []
 
         def comments(_issue):
             return [] if not bodies else [{"body": bodies[0], "id": 5}]
 
         def gh_json(cmd, context):
+            if "-f" not in cmd:
+                # fresh publication binding reads the Issue body
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(ctl)}
             body_arg = cmd[cmd.index("-f") + 1]
             assert body_arg.startswith("body=")
             bodies.append(body_arg[len("body="):])
@@ -119,15 +127,107 @@ class ResultV2Test(unittest.TestCase):
                                                         "state": "open"})
         self.assertTrue(out2["idempotent"])
         # conflicting semantics block
-        r3 = nvr.build_result(issue=1, work_goal_id="W", package_id="P",
+        r3 = nvr.build_result(issue=1, work_goal_id=ctl.work_goal_id,
+                              package_id=ctl.package_id,
                               dispatch_id=ctl.dispatch_id,
-                              status="needs-decision", round=1,
+                              status="needs-decision", round=ctl.round,
                               agent_id="agent-A", evidence={"v": 1})
         with self.assertRaisesRegex(nvr.ResultV2Error, "conflicting"):
             nvr.publish_result(1, r3, repo="skawu/huayan", gh_json=gh_json,
                                read_comments=comments,
                                read_issue=lambda i: {"number": i,
                                                      "state": "open"})
+
+
+class PublicationBindingTest(unittest.TestCase):
+    """#2687 R2: the publication boundary must not append against stale facts.
+
+    The Result is prepared from Work Control facts read earlier; between that
+    read and the append the canonical generation can move.  These cases assert
+    the writer is NOT called (zero append) when the fresh facts no longer agree.
+    """
+
+    def _publish(self, *, live_ctl, result, expected_revision=None):
+        writes = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(live_ctl)}
+            writes.append(list(cmd))
+            return {"id": 501}
+
+        try:
+            nvr.publish_result(
+                1, result, repo="skawu/huayan", gh_json=gh_json,
+                read_comments=lambda i: [], read_issue=lambda i: {
+                    "number": i, "state": "open"},
+                expected_revision=expected_revision)
+            outcome = "appended"
+        except nvr.ResultV2Error as exc:
+            outcome = str(exc)
+        return outcome, writes
+
+    def test_dispatch_drift_refuses_with_zero_append(self):
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        drifted = control(dispatch_id="b" * 32)
+        outcome, writes = self._publish(live_ctl=drifted, result=result)
+        self.assertIn("RESULT-PUBLICATION-STALE", outcome)
+        self.assertEqual([], writes, "stale generation must not be appended")
+
+    def test_revision_drift_refuses_with_zero_append(self):
+        """A revision bump keeps the dispatch but supersedes the generation."""
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        bumped = control(revision=7)
+        outcome, writes = self._publish(live_ctl=bumped, result=result,
+                                       expected_revision=prepared.revision)
+        self.assertIn("RESULT-PUBLICATION-STALE", outcome)
+        self.assertEqual([], writes, "superseded revision must not be appended")
+
+    def test_work_goal_drift_refuses_with_zero_append(self):
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        outcome, writes = self._publish(live_ctl=control(work_goal_id="WG-OTHER"),
+                                       result=result)
+        self.assertIn("RESULT-PUBLICATION-STALE", outcome)
+        self.assertEqual([], writes)
+
+    def test_unreadable_fresh_control_refuses_with_zero_append(self):
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        writes = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open", "body": "no control here"}
+            writes.append(list(cmd))
+            return {"id": 501}
+
+        with self.assertRaisesRegex(nvr.ResultV2Error,
+                                    "RESULT-PUBLICATION-UNREADABLE"):
+            nvr.publish_result(1, result, repo="skawu/huayan", gh_json=gh_json,
+                               read_comments=lambda i: [],
+                               read_issue=lambda i: {"number": i,
+                                                     "state": "open"})
+        self.assertEqual([], writes, "unreadable facts must not be appended")
 
 
 class WorkspaceTest(unittest.TestCase):

@@ -69,6 +69,19 @@ def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
                    f"read issue #{issue}")
 
 
+def read_issue_body(issue: int, gh_json: Callable[[list[str], str], Any]) -> str:
+    """The Issue body text (Work Control carrier).
+
+    The publication boundary needs the canonical Work Control text to prove a
+    Result still matches fresh facts, so the body is read explicitly rather than
+    relying on whatever the metadata reader happened to request.
+    """
+    data = read_issue(issue, gh_json)
+    if not isinstance(data, dict) or data.get("body") is None:
+        raise NativeV2Error(f"issue #{issue} body unreadable")
+    return str(data["body"])
+
+
 def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list[dict]:
     """All comments on one Issue.
 

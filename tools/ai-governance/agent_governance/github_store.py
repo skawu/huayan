@@ -532,6 +532,26 @@ def transport_json(cmd: Sequence[str], context: str, *,
                                                                 context)
 
 
+def _endpoint_index(argv: Sequence[str]) -> int | None:
+    """Index of the API endpoint path in a ``gh api`` argv, if present.
+
+    The endpoint is the first positional argument after ``gh api``; trailing
+    flags/fields follow it.  Callers historically relied on it being ``argv[2]``
+    and on being last for the query form, so both shapes are supported.
+    """
+    parts = [str(a) for a in argv]
+    start = 2 if parts[:2] == ["gh", "api"] else (
+        1 if parts[:1] == ["api"] else 0)
+    for index in range(start, len(parts)):
+        token = parts[index]
+        if token.startswith("-"):
+            continue
+        if "=" in token and not token.startswith("repos/"):
+            continue
+        return index
+    return None
+
+
 def _command_args(cmd: Sequence[str]) -> list[str]:
     """The ``gh api`` argument vector from a ``["gh", "api", ...]`` argv."""
     parts = [str(c) for c in cmd]
@@ -563,6 +583,9 @@ def paginate(gh_json: Callable[[list[str], str], Any],
     """
     pol = policy or TransportPolicy()
     base = [str(a) for a in argv]
+    endpoint_index = _endpoint_index(base)
+    if endpoint_index is None:
+        raise GitHubStoreError(f"{context}: no endpoint in argv {base!r}")
     seen: set[str] = set()
     out: list[list[dict]] = []
     total = 0
@@ -573,13 +596,13 @@ def paginate(gh_json: Callable[[list[str], str], Any],
                 f"{context}: pagination exceeded cap {pol.max_pages} pages")
         page_argv = list(base)
         if page_flag == FLAG_QUERY:
-            endpoint = page_argv[-1]
+            endpoint = page_argv[endpoint_index]
             sep = "&" if "?" in endpoint else "?"
-            page_argv[-1] = f"{endpoint}{sep}per_page={per_page}&page={page}"
+            page_argv[endpoint_index] = (
+                f"{endpoint}{sep}per_page={per_page}&page={page}")
         else:
-            # Legacy field form: the page arguments are appended after the
-            # existing argv so the endpoint stays the last positional arg the
-            # caller supplied and "-f" fields follow it.
+            # Legacy field form: page arguments are appended after the existing
+            # argv so the endpoint keeps its position and "-f" fields follow it.
             page_argv += ["-f", f"page={page}", "-f", f"per_page={per_page}"]
         batch = gh_json(page_argv, f"{context} p{page}")
         if not isinstance(batch, list):

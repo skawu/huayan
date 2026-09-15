@@ -527,10 +527,12 @@ def _read_open_issue_pages(gh_json, *, per_page: int = 100,
     """
     from agent_governance import github_store as _gs
 
+    # The endpoint stays the last positional argument so existing consumers that
+    # index the argv (``cmd[2]``) keep working; the explicit GET pin follows it.
     try:
         pages = _gs.paginate(
-            gh_json, ["gh", "api", "--method", "GET",
-                      f"repos/{REPO}/issues?state=open"],
+            gh_json, ["gh", "api", f"repos/{REPO}/issues?state=open",
+                      "--method", "GET"],
             "open issues", per_page=per_page, page_flag=_gs.FLAG_QUERY,
             policy=_gs.TransportPolicy(max_pages=max_pages))
     except _gs.GitHubStoreError as exc:
