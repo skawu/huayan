@@ -165,6 +165,89 @@ class TestStoreWrites(unittest.TestCase):
         self.assertEqual(writes, [], "no write may happen off-basis")
 
 
+class _FakeRunner:
+    """Fabricated observable-process outcome (no real child process)."""
+
+    def __init__(self, returncode=0, stdout="{}", stderr="",
+                 timed_out=False, transcript=""):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+        self.timed_out = timed_out
+        self.transcript = transcript
+
+    def __call__(self, argv, **kwargs):
+        stream = kwargs.get("stream")
+        if stream is not None and self.transcript:
+            stream.write(self.transcript)
+        return type("R", (), {
+            "rc": self.returncode, "stdout": self.stdout,
+            "stderr": self.stderr, "timed_out": self.timed_out,
+            "elapsed": 0.0, "heartbeat_count": 0,
+            "classification": "PASS" if self.returncode == 0 else "FAIL",
+            "output_tail": "",
+        })()
+
+
+class TestSingleTransportPolicy(unittest.TestCase):
+    """The retry/timeout/stall classification lives in ONE place."""
+
+    def _patch(self, outcomes):
+        from unittest import mock
+
+        from agent_governance import github_store as gs
+
+        calls = []
+
+        def runner(argv, **kwargs):
+            calls.append(list(argv))
+            outcome = outcomes[min(len(calls) - 1, len(outcomes) - 1)]
+            return outcome(argv, **kwargs)
+
+        return gs, mock.patch.object(gs.obs, "run_observable",
+                                     side_effect=runner), calls
+
+    def test_transient_then_success_uses_one_retry(self):
+        outcomes = [
+            lambda argv, **kw: _FakeRunner(1, "", "conn refused")(argv, **kw),
+            lambda argv, **kw: _FakeRunner(0, '{"ok": 1}')(argv, **kw),
+        ]
+        gs, patcher, calls = self._patch(outcomes)
+        with patcher:
+            out = gs.transport_json(["gh", "api", "x"], "ctx")
+        self.assertEqual(out, {"ok": 1})
+        self.assertEqual(len(calls), 2)
+
+    def test_exhaustion_is_fail_closed(self):
+        outcomes = [lambda argv, **kw: _FakeRunner(1, "", "boom")(argv, **kw)]
+        gs, patcher, calls = self._patch(outcomes)
+        with patcher:
+            with self.assertRaises(gs.GitHubStoreError):
+                gs.transport_json(["gh", "api", "x"], "ctx")
+        self.assertEqual(len(calls), gs.TransportPolicy().attempts)
+
+    def test_invalid_json_is_never_retried(self):
+        outcomes = [lambda argv, **kw: _FakeRunner(0, "not-json")(argv, **kw)]
+        gs, patcher, calls = self._patch(outcomes)
+        with patcher:
+            with self.assertRaises(gs.GitHubStoreError):
+                gs.transport_json(["gh", "api", "x"], "ctx")
+        self.assertEqual(len(calls), 1,
+                         "semantic/authority failure must not be retried")
+
+    def test_stalled_child_fails_closed_without_retry(self):
+        transcript = ("HEARTBEAT/LIVENESS step=s elapsed=9.0s alive=True "
+                      "last_child_output_age=9.0s\n")
+        outcomes = [lambda argv, **kw: _FakeRunner(
+            0, '{"ok": 1}', transcript=transcript)(argv, **kw)]
+        gs, patcher, calls = self._patch(outcomes)
+        with patcher:
+            with self.assertRaises(gs.GitHubStoreError) as ctx:
+                gs.transport_json(["gh", "api", "x"], "ctx")
+        self.assertIn("stalled", str(ctx.exception))
+        self.assertEqual(len(calls), 1, "a silent stall is not masked by retry")
+
+
 class TestTransportPolicy(unittest.TestCase):
     def test_stall_detection_reads_the_progress_contract(self):
         transcript = (

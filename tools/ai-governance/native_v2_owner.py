@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from agent_governance import github_store  # noqa: E402
 from agent_governance import ready_admission, work_control_v2 as wc  # noqa: E402
 from agent_governance import work_control_v2_owner as owner  # noqa: E402
 
@@ -52,51 +53,26 @@ class OwnerAdapterError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # transport (injectable for deterministic tests)
 # --------------------------------------------------------------------------- #
-# AER-08 (#2667) R1: bounded retry for transport-class fact reads only.
-# Mirrors native_v2._gh_json semantics but raises OwnerAdapterError.
-_TRANSPORT_RETRY_ATTEMPTS = 3
-# backoff after 1-based attempt k (sleep before attempt k+1); last entry is
-# never used because the final attempt raises.  cumulative <= 2s.
-_TRANSPORT_RETRY_BACKOFFS = (0.5, 1.0, 0.0)
-
-
-def _retry_backoff(attempt: int) -> float:
-    """Return sleep seconds before the next attempt (0 when none)."""
-    idx = attempt - 1
-    if 0 <= idx < len(_TRANSPORT_RETRY_BACKOFFS):
-        return float(_TRANSPORT_RETRY_BACKOFFS[idx])
-    return 0.0
+# #2687 R2: the bounded retry/timeout/stall classification is OWNED by the ONE
+# Store boundary (``agent_governance.github_store``); this module keeps only a
+# thin adapter that preserves its historical call surface and its error type.
+_TRANSPORT_POLICY = github_store.TransportPolicy()
+# AER-08 (#2667) R1 compatibility names (values now come from the Store policy).
+_TRANSPORT_RETRY_ATTEMPTS = _TRANSPORT_POLICY.attempts
+_TRANSPORT_RETRY_BACKOFFS = _TRANSPORT_POLICY.backoffs
 
 
 def _gh_json(cmd: list[str], context: str) -> Any:
-    """Run a gh command returning parsed JSON; fail-closed on transport error.
+    """Run a gh command through the ONE Store transport policy.
 
-    Transport-class failures (gh process start error / subprocess timeout /
-    non-zero gh exit) are retried up to ``_TRANSPORT_RETRY_ATTEMPTS`` with a
-    cumulative backoff capped well under 2 seconds. The final attempt raises.
-    A zero-exit process whose stdout is not JSON is a semantic/authority
-    failure and is raised immediately (never transport-masked, never retried).
+    Transport-class failures are retried by the Store policy; a silent stall, an
+    exhausted wall-time and an unparsable payload fail closed immediately.
     """
-    for attempt in range(1, _TRANSPORT_RETRY_ATTEMPTS + 1):
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=120)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
-                time.sleep(_retry_backoff(attempt))
-                continue
-            raise OwnerAdapterError(f"gh transport failed [{context}]: {exc}") from exc
-        if proc.returncode != 0:
-            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
-                time.sleep(_retry_backoff(attempt))
-                continue
-            raise OwnerAdapterError(
-                f"gh failed [{context}]: {(proc.stderr or proc.stdout or '').strip()[:300]}")
-        try:
-            return json.loads(proc.stdout)
-        except json.JSONDecodeError as exc:
-            raise OwnerAdapterError(f"gh JSON invalid [{context}]: {exc}") from exc
-    raise OwnerAdapterError(f"gh transport failed [{context}]")
+    try:
+        return github_store.transport_json(cmd, context,
+                                           policy=_TRANSPORT_POLICY)
+    except github_store.GitHubStoreError as exc:
+        raise OwnerAdapterError(str(exc)) from exc
 
 
 def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:

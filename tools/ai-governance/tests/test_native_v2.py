@@ -546,43 +546,51 @@ class ReadTransportMethodTest(unittest.TestCase):
 
 
 class TestTransportBoundedRetry(unittest.TestCase):
-    """AER-08 (#2667) R1: bounded transport retry in native_v2._gh_json.
+    """AER-08 (#2667) R1 + #2687 R2: the bounded retry/stall policy is OWNED by
+    the ONE Store boundary; ``native_v2._gh_json`` is a thin adapter over it.
 
     Deterministic fake transport only; zero live GitHub network.
     """
 
-    def _proc(self, returncode=0, stdout="{}", stderr=""):
-        return type("P", (), {"returncode": returncode,
-                              "stdout": stdout, "stderr": stderr})()
+    def _runner(self, outcomes):
+        calls = []
+
+        def runner(argv, **kwargs):
+            calls.append(list(argv))
+            outcome = outcomes[min(len(calls) - 1, len(outcomes) - 1)]
+            return outcome(argv, **kwargs)
+
+        return runner, calls
+
+    def _result(self, rc=0, stdout="{}", stderr=""):
+        return type("R", (), {"rc": rc, "stdout": stdout, "stderr": stderr,
+                              "timed_out": False, "elapsed": 0.0,
+                              "heartbeat_count": 0, "classification": "PASS",
+                              "output_tail": ""})()
 
     def test_transient_failure_then_success_no_terminal(self):
         import native_v2 as nv
-        calls = []
+        from agent_governance import github_store as gs
 
-        def fake_run(cmd, **kw):
-            calls.append(cmd)
-            if len(calls) == 1:
-                raise OSError("boom")
-            return self._proc(0, '{"ok": 1}')
-
-        with unittest.mock.patch.object(nv, "time", _FakeTime()), \
-                unittest.mock.patch.object(nv.subprocess, "run",
-                                           side_effect=fake_run):
+        runner, calls = self._runner([
+            lambda argv, **kw: self._result(1, "", "conn refused"),
+            lambda argv, **kw: self._result(0, '{"ok": 1}'),
+        ])
+        with unittest.mock.patch.object(gs.obs, "run_observable",
+                                        side_effect=runner):
             out = nv._gh_json(["gh", "api", "x"], "ctx")
         self.assertEqual(out, {"ok": 1})
         self.assertEqual(len(calls), 2, "one retry after transient transport")
 
     def test_retry_exhaustion_raises_fail_closed(self):
         import native_v2 as nv
-        calls = []
+        from agent_governance import github_store as gs
 
-        def fake_run(cmd, **kw):
-            calls.append(cmd)
-            return self._proc(1, "", "conn refused")
-
-        with unittest.mock.patch.object(nv, "time", _FakeTime()), \
-                unittest.mock.patch.object(nv.subprocess, "run",
-                                           side_effect=fake_run):
+        runner, calls = self._runner([
+            lambda argv, **kw: self._result(1, "", "conn refused"),
+        ])
+        with unittest.mock.patch.object(gs.obs, "run_observable",
+                                        side_effect=runner):
             with self.assertRaises(nv.NativeV2Error):
                 nv._gh_json(["gh", "api", "x"], "ctx")
         self.assertEqual(len(calls), nv._TRANSPORT_RETRY_ATTEMPTS,
@@ -590,15 +598,13 @@ class TestTransportBoundedRetry(unittest.TestCase):
 
     def test_json_decode_error_not_transport_masked(self):
         import native_v2 as nv
-        calls = []
+        from agent_governance import github_store as gs
 
-        def fake_run(cmd, **kw):
-            calls.append(cmd)
-            return self._proc(0, "not-json", "")
-
-        with unittest.mock.patch.object(nv, "time", _FakeTime()), \
-                unittest.mock.patch.object(nv.subprocess, "run",
-                                           side_effect=fake_run):
+        runner, calls = self._runner([
+            lambda argv, **kw: self._result(0, "not-json", ""),
+        ])
+        with unittest.mock.patch.object(gs.obs, "run_observable",
+                                        side_effect=runner):
             with self.assertRaises(nv.NativeV2Error):
                 nv._gh_json(["gh", "api", "x"], "ctx")
         self.assertEqual(len(calls), 1,
@@ -606,15 +612,13 @@ class TestTransportBoundedRetry(unittest.TestCase):
 
     def test_success_single_call(self):
         import native_v2 as nv
-        calls = []
+        from agent_governance import github_store as gs
 
-        def fake_run(cmd, **kw):
-            calls.append(cmd)
-            return self._proc(0, "[1, 2]")
-
-        with unittest.mock.patch.object(nv, "time", _FakeTime()), \
-                unittest.mock.patch.object(nv.subprocess, "run",
-                                           side_effect=fake_run):
+        runner, calls = self._runner([
+            lambda argv, **kw: self._result(0, "[1, 2]"),
+        ])
+        with unittest.mock.patch.object(gs.obs, "run_observable",
+                                        side_effect=runner):
             out = nv._gh_json(["gh", "api", "x"], "ctx")
         self.assertEqual(out, [1, 2])
         self.assertEqual(len(calls), 1)

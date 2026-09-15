@@ -38,7 +38,16 @@ _STALL_AGE = re.compile(r"last_child_output_age=([0-9]+(?:\.[0-9]+)?)")
 
 
 class GitHubStoreError(RuntimeError):
-    """Transport/shape/policy failure at the Store boundary."""
+    """Transport/shape/policy failure at the Store boundary.
+
+    ``retryable`` is set only for transport-class failures (``gh`` exited
+    non-zero / could not start).  A silent stall, an exhausted wall-time and an
+    unparsable payload are semantic/authority failures and are never retried.
+    """
+
+    def __init__(self, message: str, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = bool(retryable)
 
 
 #: Pagination safety caps.  ``max_pages`` bounds one enumeration; a cursor that
@@ -112,8 +121,8 @@ class GhTransport:
                 return self._run(cmd, context)
             except GitHubStoreError as exc:
                 last = exc
-                if "JSON invalid" in str(exc):
-                    raise  # semantic/authority failure: never retried
+                if not exc.retryable:
+                    raise  # stall / wall-time / semantic failure: never retried
                 if attempt < self.policy.attempts:
                     self.emit("transport-retry", f"{context} attempt={attempt}")
                     time.sleep(self.policy.backoff(attempt))
@@ -145,7 +154,8 @@ class GhTransport:
         if result.rc != 0:
             raise GitHubStoreError(
                 f"gh failed rc={result.rc} [{context}]: "
-                f"{(result.stderr or result.stdout or '').strip()[:300]}")
+                f"{(result.stderr or result.stdout or '').strip()[:300]}",
+                retryable=True)
         try:
             return json.loads(result.stdout)
         except json.JSONDecodeError as exc:
