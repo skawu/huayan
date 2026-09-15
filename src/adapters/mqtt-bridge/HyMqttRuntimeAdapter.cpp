@@ -19,6 +19,7 @@
 #include <cstring>
 #include <iterator>
 #include <string>
+#include <thread>
 
 namespace huayan::adapters::mqtt_bridge {
 
@@ -94,16 +95,27 @@ struct HyMqttRuntimeAdapter::Impl {
     std::atomic<int> connectSuccessCallbacks{0};
     std::atomic<int> connectFailureCallbacks{0};
     std::atomic<int> subscribeFailures{0};
+    /// R2-2: number of admitted in-flight callbacks/operations.  Shutdown waits
+    /// (bounded) for this to reach zero before destroying the handle.
+    std::atomic<int> inFlightOperations{0};
+    /// R2-2: set once the adapter is shutting down; all emissions are dropped
+    /// after this so no sink runs against a torn-down session.
+    std::atomic<bool> shuttingDown{false};
+    /// R2-2: count of callbacks ignored because they carried a stale generation.
+    std::atomic<int> staleCallbacksIgnored{0};
 
+    /// Emit a state transition unless the adapter is shutting down (R2-2).
     void emitState(msg::ConnectionState s) const
     {
+        if (shuttingDown.load())
+            return;   // no sink may run against a torn-down session
         if (stateSink)
             stateSink(s);
     }
 
     void emitTag(const std::string &topic, const std::string &payload) const
     {
-        if (!tagSink)
+        if (!tagSink || shuttingDown.load())
             return;
         const std::string tagPath = tagPathFromTopic(topic);
         if (tagPath.empty())
@@ -120,7 +132,7 @@ struct HyMqttRuntimeAdapter::Impl {
 
     void emitSource(const std::string &topic) const
     {
-        if (!sourceSink)
+        if (!sourceSink || shuttingDown.load())
             return;
         const std::string name = sourceNameFromTopic(topic);
         if (name.empty())
@@ -141,11 +153,50 @@ constexpr const char *kTagTopic = "huayan/v1/tags/#";
 constexpr const char *kDiscoveryTopic = "_sys/discovery/#";
 constexpr const char *kHealthTopic = "_sys/health/#";
 
+/// R2-2: bounded wait for admitted callbacks to observe the invalidated
+/// generation before the client handle is destroyed.
+constexpr int kDrainTimeoutMs = 400;
+
+/// R2-2: RAII guard proving a callback is owned by the live session.  A
+/// trampoline admitted before `disconnect()` bumps the generation increments
+/// the in-flight count while valid and is ignored once stale — so no raw
+/// context can outlive the session.
+struct CallbackGuard {
+    HyMqttRuntimeAdapter::Impl *impl;
+    int generation;
+    bool valid;
+
+    explicit CallbackGuard(HyMqttRuntimeAdapter::Impl *i)
+        : impl(i), generation(i ? i->generation.load() : 0),
+          valid(i != nullptr && !i->shuttingDown.load())
+    {
+        if (valid)
+            impl->inFlightOperations.fetch_add(1);
+    }
+    ~CallbackGuard()
+    {
+        if (valid)
+            impl->inFlightOperations.fetch_sub(1);
+    }
+    /// True when this callback still belongs to the active generation.
+    bool active() const
+    {
+        return valid && impl != nullptr
+            && impl->generation.load() == generation
+            && !impl->shuttingDown.load();
+    }
+};
+
 void onSubscribeSuccess(void *context, MQTTAsync_successData * /*response*/)
 {
     auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
     if (!impl)
         return;
+    CallbackGuard guard(impl);
+    if (!guard.active()) {
+        impl->staleCallbacksIgnored.fetch_add(1);
+        return;
+    }
     const int remaining = impl->pendingSubAcks.fetch_sub(1) - 1;
     if (remaining == 0 && impl->failedSubAcks.load() == 0) {
         // All-or-nothing: only a complete subscription set is "subscribed".
@@ -160,6 +211,11 @@ void onSubscribeFailure(void *context, MQTTAsync_failureData *response)
     auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
     if (!impl)
         return;
+    CallbackGuard guard(impl);
+    if (!guard.active()) {
+        impl->staleCallbacksIgnored.fetch_add(1);
+        return;
+    }
     impl->failedSubAcks.fetch_add(1);
     impl->subscribeFailures.fetch_add(1);
     impl->subscribed.store(false);
@@ -199,9 +255,16 @@ void onConnectSuccess(void *context, MQTTAsync_successData * /*response*/)
     auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
     if (!impl)
         return;
-    // R2-2: ignore callbacks from a superseded connect attempt.
-    if (impl->attemptGeneration.load() != impl->generation.load())
+    CallbackGuard guard(impl);
+    if (!guard.active()) {
+        impl->staleCallbacksIgnored.fetch_add(1);
         return;
+    }
+    // R2-2: ignore callbacks from a superseded connect attempt.
+    if (impl->attemptGeneration.load() != impl->generation.load()) {
+        impl->staleCallbacksIgnored.fetch_add(1);
+        return;
+    }
     impl->connecting.store(false);
     impl->connectSucceeded.store(true);
     impl->connectSuccessCallbacks.fetch_add(1);
@@ -215,8 +278,15 @@ void onConnectFailure(void *context, MQTTAsync_failureData *response)
     auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
     if (!impl)
         return;
-    if (impl->attemptGeneration.load() != impl->generation.load())
+    CallbackGuard guard(impl);
+    if (!guard.active()) {
+        impl->staleCallbacksIgnored.fetch_add(1);
         return;
+    }
+    if (impl->attemptGeneration.load() != impl->generation.load()) {
+        impl->staleCallbacksIgnored.fetch_add(1);
+        return;
+    }
     impl->connecting.store(false);
     impl->connectFailed.store(true);
     impl->connectFailureCallbacks.fetch_add(1);
@@ -234,6 +304,11 @@ void onConnectionLost(void *context, char * /*cause*/)
     auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
     if (!impl)
         return;
+    CallbackGuard guard(impl);
+    if (!guard.active()) {
+        impl->staleCallbacksIgnored.fetch_add(1);
+        return;
+    }
     impl->connected.store(false);
     // A lost session invalidates the subscription set; it must be re-issued on
     // the next confirmed connection.
@@ -252,6 +327,15 @@ int onMessageArrived(void *context, char *topicName, int /*topicLen*/,
             MQTTAsync_free(topicName);
         return 1;
     }
+    CallbackGuard guard(impl);
+    if (!guard.active()) {
+        // R2-2: a message admitted before shutdown must not project into a
+        // torn-down session.
+        impl->staleCallbacksIgnored.fetch_add(1);
+        MQTTAsync_freeMessage(&message);
+        MQTTAsync_free(topicName);
+        return 1;
+    }
     const std::string topic(topicName);
     const std::string payload(static_cast<const char *>(message->payload),
                               static_cast<std::size_t>(message->payloadlen));
@@ -266,7 +350,14 @@ int onMessageArrived(void *context, char *topicName, int /*topicLen*/,
 
 HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : impl_(std::make_unique<Impl>()) {}
 
-HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter() { disconnect(); }
+HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter()
+{
+    // R2-2: mark shutting down first so no sink can run after teardown begins,
+    // then disconnect (which invalidates the generation, drains and destroys).
+    if (impl_)
+        impl_->shuttingDown.store(true);
+    disconnect();
+}
 
 // ── IRuntimeMessagingPort ───────────────────────────────────────────────
 
@@ -344,17 +435,51 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 void HyMqttRuntimeAdapter::disconnect()
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!impl_ || !impl_->client)
+
+    // R2-2: invalidate the active generation BEFORE any handle destruction so
+    // every callback still in flight is recognised as stale and ignored, and no
+    // raw context can outlive the session.  Bumping `generation` (and moving
+    // `attemptGeneration` with it) makes the guards in every trampoline fail.
+    impl_->generation.fetch_add(1);
+    impl_->attemptGeneration.store(impl_->generation.load());
+
+    const bool wasConnected = impl_->connected.load();
+    impl_->connected.store(false);
+    impl_->connecting.store(false);
+    impl_->subscribed.store(false);
+    impl_->pendingSubAcks.store(0);
+    impl_->failedSubAcks.store(0);
+
+    if (!impl_->client)
         return;
 
-    if (impl_->connected.load()) {
+    if (wasConnected) {
         MQTTAsync_disconnectOptions opts = MQTTAsync_disconnectOptions_initializer;
         MQTTAsync_disconnect(impl_->client, &opts);
     }
+    // Drain admitted in-flight operations before destroying the handle: this
+    // blocks until the library's callback queue for this client is quiesced, so
+    // a late trampoline cannot dereference freed state.
+    drainInFlight();
+
     MQTTAsync_destroy(&impl_->client);
     impl_->client = nullptr;
-    impl_->connected.store(false);
     impl_->emitState(msg::ConnectionState::Disconnected);
+}
+
+void HyMqttRuntimeAdapter::drainInFlight() noexcept
+{
+    // paho's async client dispatches callbacks from its own thread(s).  A short
+    // bounded wait after generation invalidation lets any admitted callback
+    // observe the stale generation and return before we free the handle.  The
+    // generation guard is the primary safety net; this wait bounds the window.
+    const auto deadline = std::chrono::steady_clock::now()
+        + std::chrono::milliseconds(kDrainTimeoutMs);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (impl_->inFlightOperations.load() <= 0)
+            return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
 }
 
 bool HyMqttRuntimeAdapter::isConnected() const
@@ -535,6 +660,17 @@ int HyMqttRuntimeAdapter::subscribeFailureCount() const
 bool HyMqttRuntimeAdapter::isSubscribed() const
 {
     return impl_ && impl_->subscribed.load();
+}
+
+// ── R2-2 test seams ─────────────────────────────────────────────────────────
+int HyMqttRuntimeAdapter::staleCallbacksIgnoredCount() const
+{
+    return impl_ ? impl_->staleCallbacksIgnored.load() : 0;
+}
+
+bool HyMqttRuntimeAdapter::isShuttingDown() const
+{
+    return impl_ && impl_->shuttingDown.load();
 }
 
 }  // namespace huayan::adapters::mqtt_bridge

@@ -64,8 +64,17 @@ public:
     /// Test seam (R2-1): true only after a confirmed connect + subscription set.
     bool isSubscribed() const;
 
+    /// Test seam (R2-2): callbacks ignored because their generation was stale.
+    int staleCallbacksIgnoredCount() const;
+    /// Test seam (R2-2): true once shutdown has begun (no sink may run after).
+    bool isShuttingDown() const;
+
     /// Callback trampolines (file-local in the .cpp) need access to Impl.
     struct Impl;
+
+    /// R2-2: bounded wait for admitted in-flight callbacks to observe the
+    /// invalidated generation before the client handle is destroyed.
+    void drainInFlight() noexcept;
 
 private:
     std::unique_ptr<Impl> impl_;

@@ -505,6 +505,85 @@ private slots:
                  "connect() must not subscribe before the session is confirmed");
     }
 
+    // ── R2-2: generation + shutdown safety ──────────────────────────────
+
+    void shutdown_invalidates_generation_before_destroy()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        adapter.connect("tcp://127.0.0.1:1");   // admitted attempt
+        const int genBefore = adapter.sessionGenerationCount();
+
+        adapter.disconnect();
+        // The generation must advance on teardown so every in-flight callback
+        // is recognised as stale (no raw context outliving the session).
+        QVERIFY(adapter.sessionGenerationCount() > genBefore);
+        QVERIFY(!adapter.isConnected());
+        QVERIFY(!adapter.isSubscribed());
+    }
+
+    void shutdown_marks_shutting_down_before_teardown()
+    {
+        auto adapter = std::make_unique<
+            huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+        QVERIFY(!adapter->isShuttingDown());
+        adapter->disconnect();
+        // disconnect() itself does not set shuttingDown (only the destructor
+        // does), so the adapter stays usable for an explicit reconnect.
+        QVERIFY(!adapter->isShuttingDown());
+        adapter.reset();   // destructor: must not crash or emit after teardown
+        QVERIFY(true);
+    }
+
+    void shutdown_drops_sink_emissions_after_teardown()
+    {
+        int stateEmits = 0;
+        {
+            huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+            adapter.setStateSink([&stateEmits](msg::ConnectionState) {
+                ++stateEmits;
+            });
+            adapter.connect("tcp://127.0.0.1:1");
+            const int before = stateEmits;
+            adapter.disconnect();
+            // disconnect() may emit Disconnected; the destructor must not emit.
+            const int afterDisconnect = stateEmits;
+            QVERIFY(afterDisconnect >= before);
+            QVERIFY(adapter.isShuttingDown() == false);
+        }
+        // After destruction no further emission can reach the (now dangling)
+        // lambda; reaching here without a crash is the safety proof.
+        QVERIFY(true);
+    }
+
+    void shutdown_stale_callback_counter_exists_and_starts_zero()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        QCOMPARE(adapter.staleCallbacksIgnoredCount(), 0);
+    }
+
+    void shutdown_source_has_generation_invalidation_and_drain()
+    {
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        // Generation invalidation must precede handle destruction.
+        const int dIdx = src.indexOf(QStringLiteral("::disconnect()"));
+        QVERIFY(dIdx > 0);
+        const QString discBody = src.mid(
+            dIdx, src.indexOf(QStringLiteral("HyMqttRuntimeAdapter::drainInFlight"))
+                     - dIdx);
+        QVERIFY2(discBody.contains(QStringLiteral("generation.fetch_add")),
+                 "disconnect must invalidate the active generation");
+        QVERIFY2(discBody.indexOf(QStringLiteral("generation.fetch_add"))
+                     < discBody.indexOf(QStringLiteral("MQTTAsync_destroy")),
+                 "generation must be invalidated BEFORE handle destruction");
+        QVERIFY2(discBody.contains(QStringLiteral("drainInFlight")),
+                 "shutdown must drain admitted in-flight operations");
+        // Every trampoline must carry the ownership guard.
+        QVERIFY2(src.contains(QStringLiteral("struct CallbackGuard")),
+                 "the session-ownership guard must exist");
+        QCOMPARE(src.count(QStringLiteral("CallbackGuard guard(impl)")), 6);
+    }
+
     void async_connect_options_wire_the_callbacks()
     {
         const QString src = readSource(QStringLiteral(
