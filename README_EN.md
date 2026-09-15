@@ -57,7 +57,7 @@ Product semantics, boundaries, and capability statements follow the [product def
 | Engineering modeling (Designer) | Industrial application IDE: project and asset modeling, screen and asset composition, data binding, actions and alarms, history and trends, validation, and publishing |
 | Runtime execution | Loads and executes runtime artifacts: state subscription, action closed loop, alarm trends, diagnostics, and on-site operation |
 | Platform services | Controlled services for engineering, assets, runtime, protocol adapters, publishing, and governance (`services/hy-*`) |
-| Protocol integration | Modbus, OPC UA, MQTT, and CAN gateways and adapters, buildable as standard C++ without Qt |
+| Protocol integration | Modbus, OPC UA, and MQTT adapters and gateways (CAN is a candidate capability), buildable as standard C++ without Qt |
 | Machine contracts | `schemas/` is the single machine-readable contract source shared across modules, processes, and project files |
 | Industry baselines | Reusable delivery samples and industry asset baselines for process and discrete manufacturing |
 | Engineering governance | Unified build entry, layered testing, structure-boundary gates, documentation governance, and AI collaboration rules |
@@ -84,7 +84,7 @@ flowchart TD
     domain["Model semantics projection · invariants · foundation capabilities"]
   end
   subgraph EXT["External boundary — src/gateways · protocols · storage · infrastructure · adapters"]
-    ext["Modbus / OPC UA / MQTT / CAN · history and object storage · infrastructure"]
+    ext["Modbus / OPC UA / MQTT · history and object storage · infrastructure"]
   end
   subgraph CT["Machine contracts — schemas/"]
     contracts["Persistence contracts · cross-process contracts · external contracts"]

@@ -57,7 +57,7 @@ Huayan（华颜）是**模型驱动的工业应用平台**。它以结构化工�
 | 工程建模（Designer） | 工业应用工程 IDE：工程/资产建模、画面与资产编排、数据绑定、动作与告警、历史与趋势、校验与发布 |
 | 运行执行（Runtime） | 装载并执行运行制品：状态订阅、动作闭环、告警趋势、诊断与现场运行能力 |
 | 平台服务 | 围绕工程、资产、运行、协议适配、发布与治理提供受控服务能力（`services/hy-*`） |
-| 协议接入 | Modbus、OPC UA、MQTT、CAN 网关与适配器，可独立于 Qt 以标准 C++ 构建 |
+| 协议接入 | Modbus、OPC UA、MQTT 适配器与网关（CAN 为候选能力），可独立于 Qt 以标准 C++ 构建 |
 | 机器契约 | `schemas/` 提供跨模块、跨进程和工程文件的唯一机器可读契约来源 |
 | 行业基线 | 面向流程与离散行业的可复制交付样例与行业资产基线 |
 | 工程治理 | 统一构建入口、分层测试、结构边界门禁、文档治理与 AI 协作规则 |
@@ -84,7 +84,7 @@ flowchart TD
     domain["模型语义投影 · 不变量 · 基础能力"]
   end
   subgraph EXT["外部边界 — src/gateways · protocols · storage · infrastructure · adapters"]
-    ext["Modbus / OPC UA / MQTT / CAN · 历史与对象存储 · 基础设施"]
+    ext["Modbus / OPC UA / MQTT · 历史与对象存储 · 基础设施"]
   end
   subgraph CT["机器契约 — schemas/"]
     contracts["持久化契约 · 跨进程契约 · 外部契约"]
