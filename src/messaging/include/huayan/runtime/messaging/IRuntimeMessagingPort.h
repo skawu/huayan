@@ -20,14 +20,22 @@
 namespace huayan::runtime::messaging {
 
 /// Connection state as observed by the Runtime (no protocol detail).
-enum class ConnectionState { Disconnected, Connecting, Connected, Error };
+/// `Unknown` is distinct from `Disconnected`: it means no health assertion was
+/// received, so the adapter must not claim a state it did not observe (R2-5).
+enum class ConnectionState {
+    Unknown, Disconnected, Connecting, Connected, Error
+};
+
+/// Data quality as observed on the wire (OPC UA / Sparkplug B convention).
+enum class TagQuality { Good = 0, Bad = 1, Uncertain = 2 };
 
 /// A single tag data point projected from the adapter boundary.
 struct TagUpdate {
     std::string  tagPath;
     double       value{0.0};
-    /// 0=Good, 1=Bad, 2=Uncertain (OPC UA / Sparkplug B convention).
-    int          quality{1};
+    /// 0=Good, 1=Bad, 2=Uncertain (see TagQuality).  Defaults to Bad so an
+    /// unparsed payload can never masquerade as a good reading.
+    int          quality{static_cast<int>(TagQuality::Bad)};
     std::int64_t timestamp{0};
 };
 
@@ -66,12 +74,24 @@ struct ActionCommand {
 /// an unavailable broker (#1187 frozen requirement 3): it must be selected.
 enum class CommandMode { Real, Mock };
 
+/// A command's acceptance identity.  `accepted` means only that the adapter
+/// ACCEPTED the request for transmission — it is NOT a broker/application
+/// acknowledgement (#1187 R2-3).  `correlationId` must be echoed by any
+/// completion so a result can be bound to this exact submission.
+struct CommandTicket {
+    bool         accepted{false};
+    std::string  correlationId;
+    std::string  detail;
+    std::int64_t generation{0};
+};
+
 /// Completion projected back through the controlled adapter path.  A result is
-/// only honoured for the session generation that submitted it, so a stale or
-/// externally injected `_sys/*` message cannot complete a pending command
-/// (#1187 frozen requirement 5).
+/// only honoured when BOTH the session generation and the correlation identity
+/// match the submission, so a stale or externally injected `_sys/*` message
+/// cannot complete a pending command (#1187 R2-3/R2-4).
 struct ActionOutcome {
     std::string actionId;
+    std::string correlationId;
     bool        success{false};
     std::string message;
     std::int64_t generation{0};
@@ -113,6 +133,14 @@ public:
     /// NOT record a successful history entry in that case.
     virtual CommandResult submitAction(const ActionCommand &command,
                                        CommandMode mode) = 0;
+
+    /// Submit a control action and obtain its acceptance ticket.  `accepted`
+    /// means the adapter admitted the request for transmission only; the
+    /// business completion arrives asynchronously via `ActionOutcome` carrying
+    /// the same `correlationId` (R2-3/R2-4).  Callers MUST NOT treat
+    /// acceptance as completion.
+    virtual CommandTicket submitActionTicket(const ActionCommand &command,
+                                             CommandMode mode) = 0;
 
     /// True only when an explicit Mock adapter is selected.  Default
     /// construction must never silently turn mock on.

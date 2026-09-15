@@ -181,6 +181,9 @@ private:
         qint64 generation = 0;
         /// True when this action was submitted through the explicit mock path.
         bool mock = false;
+        /// Acceptance identity from the ticket (R2-4): only a completion that
+        /// echoes this correlation may finish the action.
+        QString correlationId;
     };
 
     struct HistoryEntry {

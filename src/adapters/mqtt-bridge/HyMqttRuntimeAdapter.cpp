@@ -16,8 +16,12 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -113,37 +117,244 @@ struct HyMqttRuntimeAdapter::Impl {
             stateSink(s);
     }
 
-    void emitTag(const std::string &topic, const std::string &payload) const
+    /// R2-5: the wire payload is JSON `{value, quality, timestamp}` (with the
+    /// short aliases `v/q/ts` and `qualityText/qt` accepted).  A malformed or
+    /// value-less payload must NOT become `0 + Good`: quality is reported Bad
+    /// and the last known value is preserved instead of inventing one.
+    void emitTag(const std::string &topic, const std::string &payload)
     {
         if (!tagSink || shuttingDown.load())
             return;
         const std::string tagPath = tagPathFromTopic(topic);
         if (tagPath.empty())
             return;
+
         msg::TagUpdate update;
         update.tagPath = tagPath;
-        update.value = std::strtod(payload.c_str(), nullptr);
-        update.quality = 0;  // Good: payload parsed by the adapter boundary
-        update.timestamp = static_cast<std::int64_t>(
-            std::chrono::duration_cast<std::chrono::seconds>(
-                std::chrono::system_clock::now().time_since_epoch()).count());
+
+        const std::optional<WireTag> wire = parseWireTag(payload);
+        if (!wire.has_value()) {
+            // Deterministic malformed-payload handling: never fabricate 0/Good.
+            update.quality = static_cast<int>(msg::TagQuality::Bad);
+            update.value = lastKnownValue(tagPath);   // may stay 0 + Bad
+        } else {
+            update.value = wire->value;
+            update.quality = wire->quality;
+            update.timestamp = wire->timestamp != 0 ? wire->timestamp
+                                                    : nowSeconds();
+        }
+        rememberValue(tagPath, update.value);
         tagSink(update);
     }
 
-    void emitSource(const std::string &topic) const
+    /// R2-5: `_sys/*` health payload carries the real state/name/type; it must
+    /// not be flattened into an unconditional Connected/"mqtt" source.
+    void emitSource(const std::string &topic, const std::string &payload) const
     {
         if (!sourceSink || shuttingDown.load())
             return;
-        const std::string name = sourceNameFromTopic(topic);
-        if (name.empty())
+        const std::string fallbackName = sourceNameFromTopic(topic);
+        if (fallbackName.empty())
             return;
+
         msg::SourceUpdate update;
-        update.name = name;
-        update.type = "mqtt";
-        update.state = msg::ConnectionState::Connected;
+        const std::optional<WireSource> wire = parseWireSource(payload);
+        if (wire.has_value()) {
+            update.name = wire->name.empty() ? fallbackName : wire->name;
+            update.type = wire->type.empty() ? std::string("mqtt") : wire->type;
+            update.state = wire->state;
+        } else {
+            // Unknown/absent health body: report the source without claiming a
+            // healthy Connected state it did not assert.
+            update.name = fallbackName;
+            update.type = "mqtt";
+            update.state = msg::ConnectionState::Unknown;
+        }
         sourceSink(update);
     }
+
+private:
+    static std::int64_t nowSeconds()
+    {
+        return static_cast<std::int64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count());
+    }
+
+    /// Last successfully parsed value per tag path, so a malformed payload does
+    /// not overwrite a good value with a fabricated 0.
+    double lastKnownValue(const std::string &tagPath) const
+    {
+        const auto it = lastValues.find(tagPath);
+        return it == lastValues.end() ? 0.0 : it->second;
+    }
+
+    void rememberValue(const std::string &tagPath, double value)
+    {
+        lastValues[tagPath] = value;
+    }
+
+    /// Minimal, dependency-free JSON field extraction for the frozen wire
+    /// contract (rapidjson is not available in the adapter's link closure).
+    struct WireTag {
+        double value{0.0};
+        int quality{0};
+        std::int64_t timestamp{0};
+    };
+    struct WireSource {
+        std::string name;
+        std::string type;
+        msg::ConnectionState state{msg::ConnectionState::Unknown};
+    };
+
+    static bool jsonNumber(const std::string &json, const char *primary,
+                           const char *alias, double &out);
+    static bool jsonInt(const std::string &json, const char *primary,
+                        const char *alias, long long &out);
+    static std::string jsonString(const std::string &json, const char *primary,
+                                  const char *alias);
+    static std::optional<WireTag> parseWireTag(const std::string &payload);
+    static std::optional<WireSource> parseWireSource(const std::string &payload);
+
+    mutable std::map<std::string, double> lastValues;
 };
+
+// ── R2-5 wire parsing (frozen JSON contract, dependency-free) ───────────────
+
+namespace {
+
+/// Locate `"key"\s*:\s*` and return the offset just past the colon, or npos.
+std::size_t findFieldValue(const std::string &json, const char *key)
+{
+    const std::string needle = std::string("\"") + key + "\"";
+    std::size_t pos = json.find(needle);
+    if (pos == std::string::npos)
+        return std::string::npos;
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string::npos)
+        return std::string::npos;
+    return pos + 1;
+}
+
+}  // namespace
+
+bool HyMqttRuntimeAdapter::Impl::jsonNumber(const std::string &json,
+                                            const char *primary,
+                                            const char *alias, double &out)
+{
+    for (const char *key : {primary, alias}) {
+        if (!key)
+            continue;
+        std::size_t pos = findFieldValue(json, key);
+        if (pos == std::string::npos)
+            continue;
+        const char *begin = json.c_str() + pos;
+        char *end = nullptr;
+        const double v = std::strtod(begin, &end);
+        if (end != begin) {
+            out = v;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool HyMqttRuntimeAdapter::Impl::jsonInt(const std::string &json,
+                                         const char *primary,
+                                         const char *alias, long long &out)
+{
+    for (const char *key : {primary, alias}) {
+        if (!key)
+            continue;
+        std::size_t pos = findFieldValue(json, key);
+        if (pos == std::string::npos)
+            continue;
+        const char *begin = json.c_str() + pos;
+        char *end = nullptr;
+        const long long v = std::strtoll(begin, &end, 10);
+        if (end != begin) {
+            out = v;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string HyMqttRuntimeAdapter::Impl::jsonString(const std::string &json,
+                                                   const char *primary,
+                                                   const char *alias)
+{
+    for (const char *key : {primary, alias}) {
+        if (!key)
+            continue;
+        std::size_t pos = findFieldValue(json, key);
+        if (pos == std::string::npos)
+            continue;
+        const std::size_t q1 = json.find('"', pos);
+        if (q1 == std::string::npos)
+            continue;
+        const std::size_t q2 = json.find('"', q1 + 1);
+        if (q2 == std::string::npos)
+            continue;
+        return json.substr(q1 + 1, q2 - q1 - 1);
+    }
+    return {};
+}
+
+std::optional<HyMqttRuntimeAdapter::Impl::WireTag>
+HyMqttRuntimeAdapter::Impl::parseWireTag(const std::string &payload)
+{
+    // A payload must carry an explicit value; anything else is malformed and
+    // must not be coerced into 0/Good (R2-5).
+    double value = 0.0;
+    if (!jsonNumber(payload, "value", "v", value))
+        return std::nullopt;
+
+    WireTag tag;
+    tag.value = value;
+
+    long long quality = 0;
+    if (jsonInt(payload, "quality", "q", quality))
+        tag.quality = static_cast<int>(quality);
+
+    // qualityText overrides the numeric quality when present.
+    const std::string qt = jsonString(payload, "qualityText", "qt");
+    if (qt == "Bad")
+        tag.quality = static_cast<int>(msg::TagQuality::Bad);
+    else if (qt == "Uncertain")
+        tag.quality = static_cast<int>(msg::TagQuality::Uncertain);
+    else if (qt == "Good")
+        tag.quality = static_cast<int>(msg::TagQuality::Good);
+
+    long long ts = 0;
+    if (jsonInt(payload, "timestamp", "ts", ts))
+        tag.timestamp = static_cast<std::int64_t>(ts);
+    return tag;
+}
+
+std::optional<HyMqttRuntimeAdapter::Impl::WireSource>
+HyMqttRuntimeAdapter::Impl::parseWireSource(const std::string &payload)
+{
+    const std::string health = jsonString(payload, "health", "state");
+    const std::string name = jsonString(payload, "name", nullptr);
+    const std::string type = jsonString(payload, "type", nullptr);
+    if (health.empty() && name.empty() && type.empty())
+        return std::nullopt;   // no recognisable body
+
+    WireSource src;
+    src.name = name;
+    src.type = type;
+    if (health == "Connected" || health == "connected" || health == "online")
+        src.state = msg::ConnectionState::Connected;
+    else if (health == "Disconnected" || health == "disconnected"
+             || health == "offline")
+        src.state = msg::ConnectionState::Disconnected;
+    else if (health == "Error" || health == "error")
+        src.state = msg::ConnectionState::Error;
+    else
+        src.state = msg::ConnectionState::Unknown;
+    return src;
+}
 
 namespace {
 
@@ -340,7 +551,7 @@ int onMessageArrived(void *context, char *topicName, int /*topicLen*/,
     const std::string payload(static_cast<const char *>(message->payload),
                               static_cast<std::size_t>(message->payloadlen));
     impl->emitTag(topic, payload);
-    impl->emitSource(topic);
+    impl->emitSource(topic, payload);
     MQTTAsync_freeMessage(&message);
     MQTTAsync_free(topicName);
     return 1;
@@ -549,33 +760,49 @@ runtime::messaging::CommandResult HyMqttRuntimeAdapter::submitAction(
     const runtime::messaging::ActionCommand &command,
     runtime::messaging::CommandMode mode)
 {
+    // Compatibility shim: the ticket carries the acceptance identity; callers
+    // that need completion correlation must use submitActionTicket().
+    const msg::CommandTicket ticket = submitActionTicket(command, mode);
     msg::CommandResult result;
+    result.accepted = ticket.accepted;
+    result.detail = ticket.detail;
+    return result;
+}
+
+msg::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
+    const msg::ActionCommand &command, msg::CommandMode mode)
+{
+    msg::CommandTicket ticket;
+    ticket.generation = impl_
+        ? static_cast<std::int64_t>(impl_->generation.load()) : 0;
 
     if (mode == msg::CommandMode::Mock) {
-        // Simulated success is legal ONLY here — an explicit mock selection.
+        // Simulated success is legal ONLY here - an explicit mock selection.
         if (!impl_->mockSelected.load()) {
-            result.accepted = false;
-            result.detail = "mock requested but mock adapter is not selected";
-            return result;
+            ticket.accepted = false;
+            ticket.detail = "mock requested but mock adapter is not selected";
+            return ticket;
         }
-        result.accepted = true;
-        result.detail = "simulated by explicit mock adapter";
-        // Deterministic completion, tagged with the current generation so it
-        // passes the same staleness filter as a real result.
+        ticket.accepted = true;
+        ticket.correlationId = nextCorrelationId();
+        ticket.detail = "simulated by explicit mock adapter";
+        // Deterministic completion through the same controlled path, carrying
+        // the correlation identity so it passes the same binding filter.
         msg::ActionOutcome outcome;
         outcome.actionId = command.actionId;
+        outcome.correlationId = ticket.correlationId;
         outcome.success = true;
         outcome.message = "Simulated: " + command.actionType;
-        outcome.generation = impl_->generation.load();
+        outcome.generation = ticket.generation;
         deliverActionOutcome(outcome);
-        return result;
+        return ticket;
     }
 
     // Real mode: fail closed when no live session exists.  Never fabricate.
     if (!impl_->connected.load() || impl_->client == nullptr) {
-        result.accepted = false;
-        result.detail = "no active broker session; action refused";
-        return result;
+        ticket.accepted = false;
+        ticket.detail = "no active broker session; action refused";
+        return ticket;
     }
 
     // Topic construction + payload encoding belong to the adapter boundary.
@@ -589,18 +816,22 @@ runtime::messaging::CommandResult HyMqttRuntimeAdapter::submitAction(
     message.qos = kQos;
     message.retained = 0;
 
+    // R2-4: acceptance means the request is ADMITTED for transmission only.
+    // Business completion arrives asynchronously through the action-result
+    // projection and must echo this correlation id.
+    ticket.correlationId = nextCorrelationId();
     const int rc = MQTTAsync_sendMessage(impl_->client, topic.c_str(), &message,
                                          nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
-        result.accepted = false;
-        result.detail = std::string("publish failed: ")
+        ticket.accepted = false;
+        ticket.detail = std::string("publish failed: ")
             + MQTTAsync_strerror(rc);
-        return result;
+        return ticket;
     }
 
-    result.accepted = true;
-    result.detail = "submitted to broker";
-    return result;
+    ticket.accepted = true;
+    ticket.detail = "admitted for transmission (awaiting broker/application ack)";
+    return ticket;
 }
 
 bool HyMqttRuntimeAdapter::isMockSelected() const
@@ -628,12 +859,35 @@ void HyMqttRuntimeAdapter::deliverActionOutcome(
         sink = impl_->actionOutcomeSink;
     }
     // Stale/old-session results are ignored, so an external or outdated message
-    // cannot complete a pending command (#1187 frozen requirement 5).
+    // cannot complete a pending command (#1187 R2-3/R2-4).  A result must match
+    // BOTH the live session generation AND a correlation id this adapter
+    // actually issued.
     if (outcome.generation != sessionGeneration()) {
         return;
     }
+    if (outcome.correlationId.empty()
+        || issuedCorrelations_.find(outcome.correlationId)
+               == issuedCorrelations_.end()) {
+        return;   // unknown/foreign correlation: never completes a command
+    }
     if (sink)
         sink(outcome);
+}
+
+std::string HyMqttRuntimeAdapter::nextCorrelationId()
+{
+    std::lock_guard<std::mutex> lock(correlationMutex_);
+    const auto n = ++correlationCounter_;
+    const std::string id = "act-" + std::to_string(sessionGeneration()) + "-"
+        + std::to_string(n);
+    issuedCorrelations_.insert(id);
+    return id;
+}
+
+int HyMqttRuntimeAdapter::issuedCorrelationCount() const
+{
+    std::lock_guard<std::mutex> lock(correlationMutex_);
+    return static_cast<int>(issuedCorrelations_.size());
 }
 
 int HyMqttRuntimeAdapter::sessionGenerationCount() const

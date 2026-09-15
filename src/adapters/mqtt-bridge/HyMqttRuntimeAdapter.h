@@ -12,9 +12,11 @@
 
 #include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 
 namespace huayan::adapters::mqtt_bridge {
@@ -43,6 +45,16 @@ public:
     runtime::messaging::CommandResult submitAction(
         const runtime::messaging::ActionCommand &command,
         runtime::messaging::CommandMode mode) override;
+
+    /// Submit and obtain the acceptance ticket (correlation identity).  The
+    /// ticket's `accepted` is transmission admission only — completion must
+    /// arrive through the action-outcome projection (R2-3/R2-4).
+    runtime::messaging::CommandTicket submitActionTicket(
+        const runtime::messaging::ActionCommand &command,
+        runtime::messaging::CommandMode mode) override;
+
+    /// Test seam: number of correlation ids this adapter has issued.
+    int issuedCorrelationCount() const;
     bool isMockSelected() const override;
     std::int64_t sessionGeneration() const override;
     void setActionOutcomeSink(ActionOutcomeSink sink) override;
@@ -77,8 +89,17 @@ public:
     void drainInFlight() noexcept;
 
 private:
+    /// R2-4: mint the acceptance identity stamped on a submission and required
+    /// on the matching completion.
+    std::string nextCorrelationId();
+
     std::unique_ptr<Impl> impl_;
     mutable std::mutex mutex_;
+    /// Correlations this adapter issued; a completion must reference one of
+    /// them, so a foreign or stale result can never complete a command.
+    std::set<std::string> issuedCorrelations_;
+    std::atomic<unsigned long long> correlationCounter_{0};
+    mutable std::mutex correlationMutex_;
 };
 
 }  // namespace huayan::adapters::mqtt_bridge

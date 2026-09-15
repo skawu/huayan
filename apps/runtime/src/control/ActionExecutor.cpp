@@ -289,16 +289,28 @@ void ActionExecutor::doPublishActionJson(const PendingAction &action,
         }
     }
 
-    const msg::CommandResult result = port_->submitAction(command, mode);
-    if (!result.accepted) {
+    const msg::CommandTicket ticket = port_->submitActionTicket(command, mode);
+    if (!ticket.accepted) {
         // Fail closed: a refused submission must not create a success entry.
-        const QString detail = QString::fromStdString(result.detail);
+        const QString detail = QString::fromStdString(ticket.detail);
         qWarning() << "ActionExecutor: action refused:" << detail;
         completeAction(action.actionId, action.type, tagPath, action.value,
                        false, detail.isEmpty()
                            ? QStringLiteral("Action refused by command port")
                            : detail);
         return;
+    }
+
+    // Bind the returned acceptance identity so only the matching completion can
+    // finish it (R2-4).
+    {
+        QMutexLocker lock(&mutex_);
+        for (auto &p : pendingActions_) {
+            if (p.actionId == action.actionId) {
+                p.correlationId = QString::fromStdString(ticket.correlationId);
+                break;
+            }
+        }
     }
 
     qInfo() << "ActionExecutor: action submitted via command port"
@@ -340,10 +352,19 @@ void ActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome)
         QMutexLocker lock(&mutex_);
         for (const auto &p : pendingActions_) {
             if (p.actionId == actionId) {
-                // Requirement 5: ignore results from another session generation
-                // (stale/old session) so they cannot complete the command.
+                // Requirement 5 / R2-4: ignore results from another session
+                // generation (stale/old session), and results whose correlation
+                // identity does not match this submission.  An empty stored
+                // correlation means the submission is still being admitted in
+                // this same call (synchronous accept), so it is not yet bound.
                 if (static_cast<std::int64_t>(p.generation) != outcome.generation)
                     return;
+                if (!p.correlationId.isEmpty()) {
+                    const QString corr =
+                        QString::fromStdString(outcome.correlationId);
+                    if (corr.isEmpty() || corr != p.correlationId)
+                        return;
+                }
                 tagPath = p.area + "/" + p.device + "/" + p.tag;
                 type = p.type;
                 value = p.value;

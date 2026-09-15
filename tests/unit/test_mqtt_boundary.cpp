@@ -98,11 +98,55 @@ public:
         return r;
     }
 
+    // R2-3/R2-4: acceptance ticket with correlation identity.
+    msg::CommandTicket submitActionTicket(const msg::ActionCommand &command,
+                                          msg::CommandMode mode) override
+    {
+        submitted.push_back(command);
+        msg::CommandTicket ticket;
+        ticket.generation = generation_;
+        if (mode == msg::CommandMode::Mock) {
+            if (!mockSelected) {
+                ticket.accepted = false;
+                ticket.detail = "mock not selected";
+                return ticket;
+            }
+            ticket.accepted = true;
+            ticket.correlationId = nextCorr();
+            ticket.detail = "simulated";
+            if (outcomeSink_) {
+                msg::ActionOutcome o;
+                o.actionId = command.actionId;
+                o.correlationId = ticket.correlationId;
+                o.success = true;
+                o.message = "Simulated: " + command.actionType;
+                o.generation = generation_;
+                outcomeSink_(o);
+            }
+            return ticket;
+        }
+        if (!connected_) {
+            ticket.accepted = false;
+            ticket.detail = "no active session";
+            return ticket;
+        }
+        ticket.accepted = true;
+        ticket.correlationId = nextCorr();
+        ticket.detail = "admitted for transmission";
+        lastCorrelation = ticket.correlationId;
+        return ticket;
+    }
+
     bool isMockSelected() const override { return mockSelected; }
     std::int64_t sessionGeneration() const override { return generation_; }
     void setActionOutcomeSink(ActionOutcomeSink sink) override
     {
         outcomeSink_ = std::move(sink);
+    }
+
+    std::string nextCorr()
+    {
+        return "fake-act-" + std::to_string(++corrCounter_);
     }
 
     /// Deterministic completion for a real-mode submission.
@@ -113,6 +157,7 @@ public:
             return;
         msg::ActionOutcome o;
         o.actionId = actionId;
+        o.correlationId = lastCorrelation;
         o.success = success;
         o.message = message;
         o.generation = generation_;
@@ -126,9 +171,24 @@ public:
             return;
         msg::ActionOutcome o;
         o.actionId = actionId;
+        o.correlationId = lastCorrelation;
         o.success = true;
         o.message = "stale";
         o.generation = generation_ - 1;
+        outcomeSink_(o);
+    }
+
+    /// Deliver an outcome with a foreign/unknown correlation identity.
+    void completeForeign(const std::string &actionId)
+    {
+        if (!outcomeSink_)
+            return;
+        msg::ActionOutcome o;
+        o.actionId = actionId;
+        o.correlationId = "foreign-corr";
+        o.success = true;
+        o.message = "foreign";
+        o.generation = generation_;
         outcomeSink_(o);
     }
 
@@ -152,8 +212,10 @@ public:
     bool acceptPublish{true};
     bool mockSelected{false};
     std::int64_t generation_{7};
+    std::string lastCorrelation;
 
 private:
+    int corrCounter_{0};
     bool connected_{false};
     TagSink tagSink_;
     SourceSink sourceSink_;
@@ -582,6 +644,124 @@ private slots:
         QVERIFY2(src.contains(QStringLiteral("struct CallbackGuard")),
                  "the session-ownership guard must exist");
         QCOMPARE(src.count(QStringLiteral("CallbackGuard guard(impl)")), 6);
+    }
+
+    // ── R2-3/R2-5: wire semantics + correlation ─────────────────────────
+
+    void wire_json_tag_payload_is_parsed_by_the_adapter()
+    {
+        // The wire JSON contract lives INSIDE the adapter boundary; the Runtime
+        // only ever sees a structured TagUpdate (R2-5).
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        QVERIFY2(src.contains(QStringLiteral("parseWireTag(payload)")),
+                 "tag payload parsing must live in the adapter");
+        QVERIFY2(src.contains(QStringLiteral("\"value\""))
+                     && src.contains(QStringLiteral("\"quality\""))
+                     && src.contains(QStringLiteral("\"timestamp\"")),
+                 "the frozen {value,quality,timestamp} fields must be parsed");
+        QVERIFY2(src.contains(QStringLiteral("\"v\""))
+                     && src.contains(QStringLiteral("\"q\""))
+                     && src.contains(QStringLiteral("\"ts\"")),
+                 "the short aliases must be accepted");
+    }
+
+    void wire_adapter_preserves_quality_and_timestamp_fields()
+    {
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        // quality comes from the payload, not a constant.
+        QVERIFY2(src.contains(QStringLiteral("update.quality = wire->quality")),
+                 "quality must be taken from the wire payload");
+        // timestamp falls back to now only when absent.
+        QVERIFY2(src.contains(QStringLiteral("wire->timestamp != 0")),
+                 "timestamp must be taken from the payload when present");
+    }
+
+    void wire_malformed_payload_must_not_become_zero_and_good()
+    {
+        // Structural proof against the frozen R2-5 defect: the adapter must not
+        // use a bare strtod + hardcoded Good quality on a JSON payload.
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        QVERIFY2(src.contains(QStringLiteral("parseWireTag")),
+                 "the wire tag parser must exist");
+        QVERIFY2(src.contains(QStringLiteral("TagQuality::Bad")),
+                 "a malformed payload must fall back to Bad quality");
+        QVERIFY2(!src.contains(
+                     QStringLiteral("update.quality = 0;  // Good")),
+                 "quality must not be hardcoded Good");
+        QVERIFY2(!src.contains(
+                     QStringLiteral("update.value = std::strtod(payload")),
+                 "value must not be a bare strtod over the whole JSON payload");
+    }
+
+    void wire_source_health_is_honoured_not_flattened()
+    {
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        QVERIFY2(src.contains(QStringLiteral("parseWireSource")),
+                 "the source health parser must exist");
+        QVERIFY2(src.contains(QStringLiteral("ConnectionState::Unknown")),
+                 "an absent health assertion must map to Unknown, not Connected");
+        QVERIFY2(!src.contains(
+                     QStringLiteral("update.type = \"mqtt\";\n        update.state = "
+                                    "msg::ConnectionState::Connected;")),
+                 "a discovered source must not be unconditionally Connected");
+    }
+
+    void correlation_foreign_result_cannot_complete_action()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->connect("tcp://localhost:1883");
+        huayan::control::ActionExecutor ex;
+        ex.setMessagingPort(port);
+
+        const QString id = ex.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 1.0);
+        QVERIFY(ex.isActionPending(id));
+
+        // A result whose correlation this adapter never issued must not finish
+        // the action (R2-4).
+        port->completeForeign(id.toStdString());
+        QVERIFY(ex.isActionPending(id));
+
+        // The matching correlation does finish it.
+        port->completeReal(id.toStdString(), true, "confirmed");
+        QVERIFY(!ex.isActionPending(id));
+    }
+
+    void correlation_acceptance_alone_does_not_complete_real_action()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->connect("tcp://localhost:1883");
+        huayan::control::ActionExecutor ex;
+        ex.setMessagingPort(port);
+
+        const QString id = ex.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 1.0);
+
+        // Acceptance (sendMessage admission) must NOT be treated as completion.
+        QVERIFY(!id.isEmpty());
+        QVERIFY(ex.isActionPending(id));
+        QVERIFY(port->submitted.size() == std::size_t(1));
+        QVERIFY(!port->lastCorrelation.empty());
+    }
+
+    void correlation_adapter_issues_tickets_with_identity()
+    {
+        const QString hdr = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h"));
+        QVERIFY2(hdr.contains(QStringLiteral("submitActionTicket")),
+                 "the ticket API must exist on the port");
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        QVERIFY2(src.contains(QStringLiteral("nextCorrelationId")),
+                 "the adapter must mint a correlation identity per submission");
+        QVERIFY2(src.contains(QStringLiteral("issuedCorrelations_")),
+                 "completions must be checked against issued correlations");
     }
 
     void async_connect_options_wire_the_callbacks()
