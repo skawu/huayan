@@ -65,7 +65,7 @@ class CanonicalBranchAncestryTest(unittest.TestCase):
             endpoint = cmd[-1]
             if endpoint.endswith("/issues/2687"):
                 return {"number": 2687, "body": body}
-            if "issues/2687/comments" in cmd:
+            if any("issues/2687/comments" in str(part) for part in cmd):
                 return []
             if endpoint.endswith(f"matching-refs/heads/{branch}"):
                 return [{"ref": f"refs/heads/{branch}",
