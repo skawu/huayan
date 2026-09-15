@@ -91,6 +91,11 @@ topics:
     source_path: docs/zh-CN/00-文档治理/文档编写规范.md
     lifecycle_code: effective
     canonical: true
+  - topic: documentation-audit
+    doc_id: HY-DOC-AUDIT-001
+    source_path: docs/zh-CN/00-文档治理/文档体系审查标准.md
+    lifecycle_code: in-review
+    canonical: true
   - topic: documentation-source-of-truth
     doc_id: HY-DOC-SSOT-001
     source_path: docs/zh-CN/00-文档治理/事实源与基线管理规范.md
