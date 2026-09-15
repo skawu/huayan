@@ -5,11 +5,12 @@ Runs a validation plan (JSON: ``{"checks": [{"id", "cmd", "cwd"?}]}``) where
 each ``cmd`` is an argv LIST (no shell), and reports per-check pass/fail with
 exact exit codes.  Plans are injected; nothing is discovered implicitly.
 
-#2692: every check executes through the ONE observable process primitive
-(``agent_governance.observable_process``) so long checks stream live output and
-emit 15s ``HEARTBEAT/LIVENESS`` while silent, instead of staying invisible until
-the process exits.  The CLI ``--heartbeat`` overrides that period; an injected
-``runner`` keeps the historical two-argument contract untouched.
+#2692 provides the ONE observable long-running process primitive.  The current
+Human Owner runtime contract absorbed by #2688 tightens its production use:
+legitimate long build/test/check steps must remain observable at <3s intervals.
+The frozen default is therefore 2s.  ``--heartbeat`` may override it only with
+a positive value below 3s; heartbeat is liveness only and never business PASS.
+An injected ``runner`` keeps the historical two-argument contract untouched.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from agent_governance.observable_process import (  # noqa: E402
     DEFAULT_HEARTBEAT_SECONDS,
+    MAX_HEARTBEAT_SECONDS,
     run_observable,
 )
 
@@ -103,12 +105,16 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--plan", required=True)
     p.add_argument("--workspace", required=True)
-    p.add_argument("--heartbeat", type=int, default=0,
-                   help="seconds between heartbeat lines (0 = frozen default 15s)")
+    p.add_argument(
+        "--heartbeat", type=float, default=0.0,
+        help=("seconds between heartbeat lines; 0 uses the frozen default "
+              f"{DEFAULT_HEARTBEAT_SECONDS:g}s; explicit value must be >0 and <3s"),
+    )
     args = p.parse_args(argv)
+    if args.heartbeat < 0 or args.heartbeat >= MAX_HEARTBEAT_SECONDS:
+        p.error("--heartbeat must be 0 (default) or a positive value <3 seconds")
     plan = load_plan(args.plan)
-    interval = float(args.heartbeat) if args.heartbeat and args.heartbeat > 0 \
-        else DEFAULT_HEARTBEAT_SECONDS
+    interval = float(args.heartbeat) if args.heartbeat > 0 else DEFAULT_HEARTBEAT_SECONDS
     report = run_plan(plan, args.workspace, heartbeat_interval=interval)
     print(json.dumps({k: v for k, v in report.items() if k != "checks"},
                      ensure_ascii=False))
