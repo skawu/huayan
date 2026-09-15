@@ -9,12 +9,14 @@ exact exit codes.  Plans are injected; nothing is discovered implicitly.
 Human Owner runtime contract absorbed by #2688 tightens its production use:
 legitimate long build/test/check steps must remain observable at <3s intervals.
 The frozen default is therefore 2s.  ``--heartbeat`` may override it only with
-a positive value below 3s; heartbeat is liveness only and never business PASS.
-An injected ``runner`` keeps the historical two-argument contract untouched.
+a positive finite value below 3s; heartbeat is liveness only and never business
+PASS.  An injected ``runner`` keeps the historical two-argument contract
+untouched.
 """
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Callable
@@ -108,11 +110,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--heartbeat", type=float, default=0.0,
         help=("seconds between heartbeat lines; 0 uses the frozen default "
-              f"{DEFAULT_HEARTBEAT_SECONDS:g}s; explicit value must be >0 and <3s"),
+              f"{DEFAULT_HEARTBEAT_SECONDS:g}s; explicit value must be finite, >0 and <3s"),
     )
     args = p.parse_args(argv)
-    if args.heartbeat < 0 or args.heartbeat >= MAX_HEARTBEAT_SECONDS:
-        p.error("--heartbeat must be 0 (default) or a positive value <3 seconds")
+    if (not math.isfinite(args.heartbeat)
+            or args.heartbeat < 0
+            or args.heartbeat >= MAX_HEARTBEAT_SECONDS):
+        p.error("--heartbeat must be 0 (default) or a finite positive value <3 seconds")
     plan = load_plan(args.plan)
     interval = float(args.heartbeat) if args.heartbeat > 0 else DEFAULT_HEARTBEAT_SECONDS
     report = run_plan(plan, args.workspace, heartbeat_interval=interval)
