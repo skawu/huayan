@@ -347,6 +347,27 @@ class WorkStateResolver(Protocol):
 
 
 def _safe_run(cmd: Sequence[str], *, timeout: float = 20.0) -> tuple[int, str, str]:
+    """Run a command and return the legacy ``(rc, stdout, stderr)`` tuple.
+
+    #2687 R2: GitHub reads must not own a second transport policy.  ``gh``
+    invocations are delegated to the canonical Store adapter (single
+    timeout/retry/stall/error-classification policy); local ``git`` calls keep
+    using a plain bounded subprocess because they are not GitHub facts.  The
+    ``timeout`` argument stays accepted for call-site compatibility and applies
+    only to the non-``gh`` path.
+    """
+    import json as _json
+
+    parts = [str(c) for c in cmd]
+    if parts[:1] == ["gh"]:
+        from agent_governance import github_store as _gs
+
+        gh_cmd = _gs.make_gh_cmd()
+        try:
+            payload = _gs.transport_json(parts, "runtime_gate gh")
+        except _gs.GitHubStoreError as exc:
+            return 1, "", str(exc)
+        return 0, _json.dumps(payload), ""
     try:
         proc = subprocess.run(
             list(cmd), capture_output=True, text=True, encoding="utf-8", timeout=timeout,

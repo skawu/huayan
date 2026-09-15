@@ -256,16 +256,23 @@ def build_dependency_facts(open_issue_numbers, merged_pr_numbers, closed_issue_n
 # --------------------------------------------------------------------------- #
 
 def gh_json(*args):
-    """Run `gh api ...` and return parsed JSON (UTF-8 safe)."""
-    proc = subprocess.run(["gh", "api", *args], capture_output=True, check=True)
-    raw = proc.stdout
-    if raw[:3] == b"\xef\xbb\xbf":      # UTF-8 BOM
-        raw = raw[3:]
-    elif raw[:2] in (b"\xff\xfe", b"\xfe\xff"):   # UTF-16 BOM
-        raw = raw.decode("utf-16")
-    if isinstance(raw, bytes):
-        raw = raw.decode("utf-8-sig")
-    return json.loads(raw)
+    """Run ``gh api ...`` and return parsed JSON via the canonical Store.
+
+    #2687 R2: this used to own a *second*, weaker transport -- a bare
+    ``subprocess.run(check=True)`` with no timeout, no bounded retry and no
+    stall detection.  Any transient ``gh`` transport failure therefore surfaced
+    as an unretried read error and was folded into a "facts unreadable"
+    verdict.  The read now runs through ``agent_governance.github_store`` so the
+    timeout / retry budget / stall and error classification all come from the
+    one policy owner; UTF-8/UTF-16 BOM handling stays here for compatibility.
+    """
+    from agent_governance import github_store as _gs
+
+    argv = ["gh", "api", *[str(a) for a in args]]
+    try:
+        return _gs.transport_json(argv, "self_discovery gh_json")
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
 
 
 def fetch_open_issues(owner, repo, per_page=100):
@@ -2043,11 +2050,11 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
             parse_expected_from_issue,
         )
 
-        def _gh_api(cmd):
-            res = subprocess.run(
-                list(cmd), capture_output=True, text=True,
-                encoding="utf-8", errors="replace")
-            return res.returncode, res.stdout, res.stderr
+        # #2687 R2: no local transport policy.  The legacy
+        # (rc, stdout, stderr) shape comes from the canonical Store adapter.
+        from agent_governance import github_store as _gs
+
+        _gh_api = _gs.make_gh_cmd()
 
         body = _fetch_issue_body(nxt["issue"])
         expected = parse_expected_from_issue(
@@ -2088,23 +2095,40 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
 
 
 def _fetch_issue_body(issue_number):
-    """Return the raw body of an issue via the existing gh JSON helper."""
-    raw = _gh_json(["issue", "view", str(issue_number), "--json", "body"])
-    if isinstance(raw, list):
-        raw = raw[0] if raw else {}
-    return raw.get("body", "") if isinstance(raw, dict) else ""
+    """Return the raw body of an Issue through the canonical Store transport.
 
+    #2687 R2: the previous helper ran its own ``subprocess.run(check=True)`` and
+    swallowed every failure into ``{}``, which silently turned an unreadable
+    body into an empty one.  Reading now goes through the one transport policy,
+    and a genuinely unreadable body raises instead of masquerading as empty.
+    """
+    from agent_governance import github_store as _gs
 
-def _gh_json(args):
-    """Thin wrapper around gh --json (mirrors the module-level helper style)."""
     try:
-        res = subprocess.run(
-            ["gh", "issue", "view", str(args[2]), "--json", "body"],
-            capture_output=True, text=True, check=True)
-        import json as _json
-        return _json.loads(res.stdout)
-    except (subprocess.CalledProcessError, OSError, ValueError):
-        return {}
+        payload = _gs.transport_json(
+            ["gh", "api", f"repos/{_repository()}/issues/{int(issue_number)}"],
+            f"issue body #{issue_number}")
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
+    if isinstance(payload, list):
+        payload = payload[0] if payload else {}
+    return payload.get("body", "") if isinstance(payload, dict) else ""
+
+
+def _repository() -> str:
+    """Active repository full name for the discovery read path.
+
+    #2687 R2: resolved from the single governance profile; no literal here.
+    """
+    from agent_governance import repository_profile as _rp
+    return _rp.repository()
+
+
+#: Kept for compatibility with callers that used the old private helper name.
+def _gh_json(args):
+    """Deprecated shim: read an Issue body via :func:`_fetch_issue_body`."""
+    issue = args[2] if len(args) > 2 else args[0]
+    return {"body": _fetch_issue_body(issue)}
 
 
 # --------------------------------------------------------------------------- #

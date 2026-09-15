@@ -542,6 +542,34 @@ def _command_args(cmd: Sequence[str]) -> list[str]:
     return parts
 
 
+def make_gh_cmd(policy: TransportPolicy | None = None,
+                transport: Callable[..., Any] | None = None,
+                *, write_capability: WriteCapability | None = None
+                ) -> Callable[[Sequence[str]], tuple[int, str, str]]:
+    """Legacy ``(rc, stdout, stderr)`` adapter over the ONE Store policy.
+
+    Consumers such as ``ready_admission`` used to build their own
+    ``subprocess.run(timeout=...)`` closures, creating a second and divergent
+    timeout/retry/error-classification policy.  This adapter keeps the legacy
+    tuple shape while running through the canonical observable transport, so
+    those call sites stop owning transport policy at all.
+    """
+    gh = GhTransport(policy=policy, transport=transport)
+
+    def _adapter(cmd: Sequence[str]) -> tuple[int, str, str]:
+        args = _command_args(cmd)
+        if _is_write_argv(args) and write_capability is None:
+            return 1, "", ("mutating argv refused by the read-only Store "
+                           "adapter; use an explicit writable Store method")
+        try:
+            payload = gh.json(list(cmd), "legacy gh_cmd adapter")
+        except GitHubStoreError as exc:
+            return 1, "", str(exc)
+        return 0, json.dumps(payload), ""
+
+    return _adapter
+
+
 def _fingerprint(value: str) -> str:
     return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
 
@@ -571,5 +599,6 @@ __all__ = [
     "ReadBack",
     "TransportPolicy",
     "WriteCapability",
+    "make_gh_cmd",
     "transport_json",
 ]

@@ -152,13 +152,11 @@ def parse_static_facts(issue_data: dict) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 # structural admission via mechanical fact collection
 # --------------------------------------------------------------------------- #
-def _gh_cmd_adapter(cmd: list[str]) -> tuple[int, str, str]:
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=180)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return 1, "", str(exc)
-    return proc.returncode, proc.stdout, proc.stderr
+# #2687 R2: the Owner adapter owns no transport policy.  This legacy
+# (rc, stdout, stderr) shape is served by the canonical Store adapter, so the
+# admission path shares the single timeout / retry / error-classification
+# policy instead of maintaining a parallel one.
+_gh_cmd_adapter = github_store.make_gh_cmd()
 
 
 def structural_admission_for(facts: dict[str, Any]) -> wc.StructuralAdmissionResult:

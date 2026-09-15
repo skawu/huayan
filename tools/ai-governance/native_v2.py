@@ -193,18 +193,17 @@ def collect_project_admission_facts(
         control: wc.WorkControlV2, expected: dict[str, Any],
         gh_json: Callable[[list[str], str], Any]) -> wc.StructuralAdmissionResult:
     from agent_governance import ready_admission
+    from agent_governance import repository_profile
 
-    def gh_cmd(cmd: list[str]) -> tuple[int, str, str]:
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=180)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return 1, "", str(exc)
-        return proc.returncode, proc.stdout, proc.stderr
+    # #2687 R2: no local transport policy.  The legacy (rc, stdout, stderr)
+    # adapter is provided by the canonical Store so admission shares the single
+    # timeout / retry / error-classification policy instead of owning a second.
+    gh_cmd = github_store.make_gh_cmd()
 
     try:
         collected = ready_admission.collect_project_admission(
-            control.issue, 2, parent_issue=expected.get("parent_issue"),
+            control.issue, repository_profile.project_number(),
+            parent_issue=expected.get("parent_issue"),
             gh_cmd=gh_cmd)
     except ready_admission.ReadyAdmissionError as exc:
         return wc.StructuralAdmissionResult(
