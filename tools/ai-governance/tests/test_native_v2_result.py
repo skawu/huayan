@@ -229,6 +229,73 @@ class PublicationBindingTest(unittest.TestCase):
                                                      "state": "open"})
         self.assertEqual([], writes, "unreadable facts must not be appended")
 
+    def test_unchanged_result_publishes_exactly_once(self):
+        """B: unchanged facts mean the Result is appended exactly once."""
+        ctl = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=ctl.work_goal_id,
+            package_id=ctl.package_id, dispatch_id=ctl.dispatch_id,
+            status="waiting-review", round=ctl.round, agent_id="agent-A",
+            evidence={"v": 1}, active_pr=2726, head_sha="a" * 40)
+        writes = []
+        stored = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(ctl)}
+            writes.append(list(cmd))
+            body = cmd[cmd.index("-f") + 1][len("body="):]
+            stored.append({"id": 900, "body": body})
+            return {"id": 900}
+
+        out = nvr.publish_result(
+            1, result, repo="skawu/huayan", gh_json=gh_json,
+            read_comments=lambda i: list(stored),
+            read_issue=lambda i: {"number": i, "state": "open"})
+        self.assertTrue(out["ok"])
+        self.assertFalse(out["idempotent"])
+        self.assertEqual(1, len(writes), "exactly one append")
+        self.assertEqual(900, out["comment_id"])
+
+    def test_repeat_publish_of_unchanged_result_is_idempotent(self):
+        """B: an exact semantic duplicate must not append a second record."""
+        ctl = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=ctl.work_goal_id,
+            package_id=ctl.package_id, dispatch_id=ctl.dispatch_id,
+            status="waiting-review", round=ctl.round, agent_id="agent-A",
+            evidence={"v": 1}, active_pr=2726, head_sha="a" * 40)
+        writes = []
+        stored = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(ctl)}
+            writes.append(list(cmd))
+            stored.append({"id": 900,
+                           "body": cmd[cmd.index("-f") + 1][len("body="):]})
+            return {"id": 900}
+
+        first = nvr.publish_result(
+            1, result, repo="skawu/huayan", gh_json=gh_json,
+            read_comments=lambda i: list(stored),
+            read_issue=lambda i: {"number": i, "state": "open"})
+        self.assertFalse(first["idempotent"])
+        self.assertEqual(1, len(writes))
+
+        # A second publish of the SAME semantics (fresh result_id) is a no-op.
+        repeat = dict(result)
+        repeat["result_id"] = "different-id-same-semantics"
+        second = nvr.publish_result(
+            1, repeat, repo="skawu/huayan", gh_json=gh_json,
+            read_comments=lambda i: list(stored),
+            read_issue=lambda i: {"number": i, "state": "open"})
+        self.assertTrue(second["idempotent"])
+        self.assertEqual(1, len(writes),
+                         "an exact semantic duplicate must not append again")
+
 
 class WorkspaceTest(unittest.TestCase):
     def _init_repo(self, root):
