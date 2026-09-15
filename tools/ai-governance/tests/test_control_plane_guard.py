@@ -100,6 +100,40 @@ class ControlPlaneGuardTest(unittest.TestCase):
         )
         self.assertTrue(snap["packet_control_plane_stale"])
 
+    def test_owner_acceptance_rejects_stale_agent_fingerprint(self) -> None:
+        before = guard.snapshot(
+            self.repo,
+            "refs/remotes/origin/main",
+            "HEAD",
+        )
+        evidence_fingerprint = str(before["accepted_fingerprint"])
+
+        (self.repo / "AGENTS.md").write_text("v2\n", encoding="utf-8")
+        git(self.repo, "add", "AGENTS.md")
+        git(self.repo, "commit", "-m", "accepted governance update")
+        latest = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "update-ref", "refs/remotes/origin/main", latest)
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "control_plane_guard.py"),
+                "--repo",
+                str(self.repo),
+                "--accepted-ref",
+                "refs/remotes/origin/main",
+                "--expect-fingerprint",
+                evidence_fingerprint,
+            ],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(42, proc.returncode)
+        self.assertIn("FAIL CONTROL_PLANE_STALE", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
