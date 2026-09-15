@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Resolve-HuayanRoot
 $resolvedInstallRoot = (Resolve-Path (Join-Path $repoRoot $InstallRoot)).Path
-$designerExe = Join-Path $resolvedInstallRoot "bin/SCADADesigner.exe"
+$designerExe = Join-Path $resolvedInstallRoot "bin/HuayanDesigner.exe"
 
 if (-not (Test-Path $designerExe)) {
     throw "Designer executable not found: $designerExe"
