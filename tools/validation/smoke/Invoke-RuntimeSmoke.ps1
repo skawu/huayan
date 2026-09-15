@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Resolve-HuayanRoot
 $resolvedInstallRoot = (Resolve-Path (Join-Path $repoRoot $InstallRoot)).Path
-$runtimeExe = Join-Path $resolvedInstallRoot "bin/SCADARuntime.exe"
+$runtimeExe = Join-Path $resolvedInstallRoot "bin/HuayanRuntime.exe"
 $resolvedProjectPath = (Resolve-Path (Join-Path $repoRoot $ProjectPath)).Path
 
 if (-not (Test-Path $runtimeExe)) {
