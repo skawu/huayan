@@ -155,20 +155,41 @@ def fetch_open_prs(issue: int,
     return True, prs
 
 
-def branch_status(control: wc.WorkControlV2,
-                  gh_json: Callable[[list[str], str], Any]) -> tuple[bool, bool]:
+def branch_head_status(control: wc.WorkControlV2,
+                       gh_json: Callable[[list[str], str], Any]
+                       ) -> tuple[bool, bool, str]:
+    """Return readable/existence/exact remote head for the canonical branch.
+
+    An existing delivery branch is authoritative even before a PR exists.  The
+    resolver must prove ``start_sha -> branch_head`` directly instead of using
+    an open PR as a proxy for branch ancestry (#2687 incident / #2688 R3).
+    """
     branch = canonical_branch_for(control)
     try:
         data = gh_json(
             ["gh", "api", f"repos/{REPO}/git/matching-refs/heads/{branch}"],
             f"branch refs {branch}")
     except (NativeV2Error, ValueError, TypeError):
-        return False, False
+        return False, False, ""
     if not isinstance(data, list):
-        return False, False
+        return False, False, ""
     expected_ref = f"refs/heads/{branch}"
-    return True, any(str((item or {}).get("ref") or "") == expected_ref
-                     for item in data)
+    matches = [item for item in data
+               if str((item or {}).get("ref") or "") == expected_ref]
+    if not matches:
+        return True, False, ""
+    if len(matches) != 1:
+        return False, False, ""
+    head = str(((matches[0] or {}).get("object") or {}).get("sha") or "").lower()
+    if len(head) != 40 or any(ch not in "0123456789abcdef" for ch in head):
+        return False, False, ""
+    return True, True, head
+
+
+def branch_status(control: wc.WorkControlV2,
+                  gh_json: Callable[[list[str], str], Any]) -> tuple[bool, bool]:
+    readable, exists, _head = branch_head_status(control, gh_json)
+    return readable, exists
 
 
 def canonical_branch_for(control: wc.WorkControlV2) -> str:
@@ -339,20 +360,22 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
                 claims = [winner] if winner is not None else []
 
     deps_readable, deps_met = dependency_status(control, gh_json)
-    # #2673 R2/R3: PR facts are exact (canonical branch) and ancestry is
-    # computed from that very same selected PR, not an unordered first match.
+    # PR inventory and branch ancestry are separate facts.  A canonical branch
+    # may legitimately exist before any PR is opened, so ancestry must be
+    # proven against the remote branch head itself rather than gated on PR
+    # existence (#2687 B-ANCESTRY incident).
     pr_readable, prs = fetch_open_prs(issue, gh_json, control=control)
-    branch_readable, branch_exists = branch_status(control, gh_json)
+    branch_readable, branch_exists, branch_head = branch_head_status(
+        control, gh_json)
     default_branch = "main"
     start = fetch_remote_main_sha(gh_json)
-    head = ""
-    for pr in prs:
-        if pr.get("canonical") is True or pr["base"] == default_branch:
-            head = pr["head_sha"]
-            break
     ancestry_readable, ancestry_proven = (True, False)
-    if head:
-        ancestry_readable, ancestry_proven = ancestry_status(start, head, gh_json)
+    if branch_exists:
+        if not branch_head:
+            ancestry_readable = False
+        else:
+            ancestry_readable, ancestry_proven = ancestry_status(
+                start, branch_head, gh_json)
 
     expected = (dict(expected_static)
                 if expected_static is not None
