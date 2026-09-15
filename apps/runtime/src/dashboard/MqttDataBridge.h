@@ -156,12 +156,30 @@ private:
                                  SourceStatus status);
 
     // ── Mock data helpers ───────────────────────────────────────
+    /// Fabricate the development mock tag set.  Called ONLY when mock mode is
+    /// explicitly enabled (#1187 frozen requirement 6).
     void initMockTags();
     void updateMockTag(const QString &tagPath);
 
+    /// #1187 frozen requirement 6: register the discovery rows the Runtime can
+    /// speak about, in the truthful `Disconnected` state.  This keeps the
+    /// diagnostics surface stable without asserting a session that was never
+    /// observed (previously these rows were seeded as `Connected` together with
+    /// fabricated tag values, i.e. a silent mock fallback).
+    void registerKnownSources();
+
+    /// Drop every fabricated mock value/row so mock data can never leak into a
+    /// real session after the operator leaves mock mode.
+    void clearMockTagData();
+
     // ── State ───────────────────────────────────────────────────
     std::string brokerUri_;
-    bool mockMode_ = true;      // Start in mock mode by default
+    /// #1187 frozen requirement 6: default construction is REAL mode.  Mock is
+    /// only ever enabled explicitly (`setMockMode(true)` / explicit Mock
+    /// Adapter); it is never inferred from a missing transport or an
+    /// unavailable broker.  The `mockMode` Q_PROPERTY stays visible so the
+    /// existing QML indicator/selector keeps working.
+    bool mockMode_ = false;
     bool connected_ = false;
 
     /// Adapter-backed messaging port; the Runtime owns no protocol session.

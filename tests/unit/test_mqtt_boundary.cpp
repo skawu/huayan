@@ -778,6 +778,127 @@ private slots:
                  "subscribe options must wire the failure callback");
     }
 
+    // ── #1187 frozen requirement 6: explicit mock only ──────────────────
+
+    void mock_default_construction_is_real_mode_and_fabricates_nothing()
+    {
+        // Default construction must NOT start mock data.
+        huayan::dashboard::MqttDataBridge bridge(nullptr);
+        QVERIFY2(!bridge.mockMode(),
+                 "default construction must be real mode (mock is explicit only)");
+
+        // No fabricated value/quality may exist before any real observation.
+        QCOMPARE(bridge.tagValue(QStringLiteral("GasMonitoring/Sensors/CH4")), 0.0);
+        QCOMPARE(bridge.tagQuality(QStringLiteral("GasMonitoring/Sensors/CH4")),
+                 static_cast<int>(huayan::dashboard::TagQuality::Bad));
+
+        // ... and no source may advertise success without a session.
+        const QVariantList diags = bridge.diagnostics();
+        for (const QVariant &entry : diags) {
+            const int status = entry.toMap().value(QStringLiteral("status")).toInt();
+            QVERIFY2(status
+                         != static_cast<int>(huayan::dashboard::SourceStatus::Connected),
+                     "no source may be reported Connected before a real session");
+        }
+    }
+
+    void mock_explicit_selection_is_the_only_simulation_path()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        QVERIFY(!bridge.mockMode());
+
+        bridge.setMockMode(true);   // explicit dev/test selection
+
+        QVERIFY(bridge.mockMode());
+        QCOMPARE(bridge.tagQuality(QStringLiteral("GasMonitoring/Sensors/CH4")),
+                 static_cast<int>(huayan::dashboard::TagQuality::Good));
+        // Selecting mock must not silently open a real session.
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+    }
+
+    /// NOTE: the name must not end with `_data` — QtTest treats such slots as
+    /// data providers and never executes them as test cases.
+    void mock_exit_drops_fabricated_values()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->acceptConnect = false;   // no real session replaces the mock one
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.setMockMode(true);
+        QCOMPARE(bridge.tagQuality(QStringLiteral("GasMonitoring/Sensors/CH4")),
+                 static_cast<int>(huayan::dashboard::TagQuality::Good));
+
+        bridge.setMockMode(false);
+
+        // Fabricated values must not survive into the real session.
+        QCOMPARE(bridge.tagQuality(QStringLiteral("GasMonitoring/Sensors/CH4")),
+                 static_cast<int>(huayan::dashboard::TagQuality::Bad));
+        for (const QVariant &entry : bridge.diagnostics()) {
+            QVERIFY2(entry.toMap().value(QStringLiteral("status")).toInt()
+                         != static_cast<int>(huayan::dashboard::SourceStatus::Connected),
+                     "mock-connected rows must not survive leaving mock mode");
+        }
+    }
+
+    void mock_timer_only_starts_on_explicit_selection()
+    {
+        const QString src = readSource(QStringLiteral(
+            "apps/runtime/src/dashboard/MqttDataBridge.cpp"));
+        const int ctorStart =
+            src.indexOf(QStringLiteral("MqttDataBridge::MqttDataBridge("));
+        QVERIFY(ctorStart >= 0);
+        const int ctorEnd =
+            src.indexOf(QStringLiteral("MqttDataBridge::~MqttDataBridge"), ctorStart);
+        QVERIFY(ctorEnd > ctorStart);
+        const QString ctor = src.mid(ctorStart, ctorEnd - ctorStart);
+        QVERIFY2(!ctor.contains(QStringLiteral("mockTimer_->start()")),
+                 "default construction must not start the mock timer");
+        QVERIFY2(!ctor.contains(QStringLiteral("initMockTags()")),
+                 "default construction must not seed fabricated mock data");
+    }
+
+    // ── #1187 frozen requirement 7: dependency/build fail-closed ────────
+
+    void dependency_async_resolver_never_falls_back_to_sync()
+    {
+        const QString cmake =
+            readSource(QStringLiteral("cmake/dependencies/PahoMqtt.cmake"));
+        QVERIFY(!cmake.isEmpty());
+        QVERIFY2(cmake.contains(QStringLiteral("paho-mqtt3a")),
+                 "the async paho target must be resolved");
+        QVERIFY2(!cmake.contains(QStringLiteral("set(${out_target} paho-mqtt3c")),
+                 "the resolver must never return a synchronous paho-mqtt3c target");
+        QVERIFY2(cmake.contains(QStringLiteral("FATAL_ERROR")),
+                 "a missing async target must be a deterministic configuration error");
+    }
+
+    void mqtt_disabled_build_guards_the_protocol_include()
+    {
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        QVERIFY(!src.isEmpty());
+        const int includeIdx = src.indexOf(QStringLiteral("<MQTTAsync.h>"));
+        QVERIFY(includeIdx > 0);
+        const QString before = src.left(includeIdx);
+        QVERIFY2(before.contains(QStringLiteral("#if HUAYAN_MQTT_ADAPTER")),
+                 "MQTTAsync.h must be guarded so an MQTT-disabled build compiles");
+        QVERIFY2(before.contains(
+                     QStringLiteral("#include \"HyMqttRuntimeAdapter.h\"")),
+                 "the guard must follow the adapter's own header include");
+        // The whole protocol implementation must sit inside the guard, and a
+        // fail-closed MQTT-disabled branch must exist (otherwise the TU cannot
+        // compile without MQTTAsync.h).
+        QVERIFY2(src.contains(QStringLiteral("#else  // !HUAYAN_MQTT_ADAPTER")),
+                 "a fail-closed MQTT-disabled branch must be compiled instead");
+        const int disabledIdx =
+            src.indexOf(QStringLiteral("#else  // !HUAYAN_MQTT_ADAPTER"));
+        const QString disabled = src.mid(disabledIdx);
+        QVERIFY2(disabled.contains(QStringLiteral("return refused();")),
+                 "the disabled branch must refuse commands, never simulate");
+        QVERIFY2(disabled.contains(QStringLiteral("return false;")),
+                 "the disabled branch must fail closed on connect");
+    }
+
 private:
     static QString readSource(const QString &relative)
     {

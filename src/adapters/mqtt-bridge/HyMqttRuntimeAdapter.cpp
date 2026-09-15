@@ -24,7 +24,15 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 
+#if HUAYAN_MQTT_ADAPTER
+// ─────────────────────────────────────────────────────────────────────────────
+// #1187 frozen requirement 7: the protocol implementation is compiled ONLY when
+// the MQTT async client is available.  The MQTT-disabled branch at the end of
+// this file keeps the exact same public surface and fails closed, so no
+// MQTTAsync type can leak through an unguarded source path.
+// ─────────────────────────────────────────────────────────────────────────────
 namespace huayan::adapters::mqtt_bridge {
 
 namespace {
@@ -928,3 +936,162 @@ bool HyMqttRuntimeAdapter::isShuttingDown() const
 }
 
 }  // namespace huayan::adapters::mqtt_bridge
+
+#else  // !HUAYAN_MQTT_ADAPTER
+// ─────────────────────────────────────────────────────────────────────────────
+// #1187 frozen requirement 7: MQTT-disabled build.  The boundary keeps its
+// exact public surface but fails closed: no session can be established, no
+// command is accepted and no tag/source data is fabricated.  Keeping this
+// branch explicit is what allows `-DHUAYAN_MQTT_ADAPTER=0` builds to compile
+// without any MQTTAsync type.
+// ─────────────────────────────────────────────────────────────────────────────
+namespace huayan::adapters::mqtt_bridge {
+
+namespace {
+
+constexpr const char *kMqttNotBuilt =
+    "MQTT support is not built in (HUAYAN_BUILD_MQTT=OFF)";
+
+runtime::messaging::CommandResult refused()
+{
+    runtime::messaging::CommandResult result;
+    result.accepted = false;
+    result.detail = kMqttNotBuilt;
+    return result;
+}
+
+}  // namespace
+
+struct HyMqttRuntimeAdapter::Impl {
+    IRuntimeMessagingPort::TagSink tagSink;
+    IRuntimeMessagingPort::SourceSink sourceSink;
+    IRuntimeMessagingPort::StateSink stateSink;
+    IRuntimeMessagingPort::ActionOutcomeSink actionOutcomeSink;
+};
+
+HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : impl_(std::make_unique<Impl>()) {}
+
+HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter() = default;
+
+bool HyMqttRuntimeAdapter::connect(const std::string &)
+{
+    // Fail closed: without the protocol library no session can be established.
+    return false;
+}
+
+void HyMqttRuntimeAdapter::disconnect() {}
+
+void HyMqttRuntimeAdapter::drainInFlight() noexcept {}
+
+bool HyMqttRuntimeAdapter::isConnected() const
+{
+    return false;
+}
+
+runtime::messaging::CommandResult HyMqttRuntimeAdapter::publish(
+    const runtime::messaging::PublishCommand &)
+{
+    return refused();
+}
+
+void HyMqttRuntimeAdapter::setTagSink(TagSink sink)
+{
+    if (impl_)
+        impl_->tagSink = std::move(sink);
+}
+
+void HyMqttRuntimeAdapter::setSourceSink(SourceSink sink)
+{
+    if (impl_)
+        impl_->sourceSink = std::move(sink);
+}
+
+void HyMqttRuntimeAdapter::setStateSink(StateSink sink)
+{
+    if (impl_)
+        impl_->stateSink = std::move(sink);
+}
+
+void HyMqttRuntimeAdapter::setActionOutcomeSink(ActionOutcomeSink sink)
+{
+    if (impl_)
+        impl_->actionOutcomeSink = std::move(sink);
+}
+
+runtime::messaging::CommandResult HyMqttRuntimeAdapter::submitAction(
+    const runtime::messaging::ActionCommand &, runtime::messaging::CommandMode)
+{
+    return refused();
+}
+
+runtime::messaging::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
+    const runtime::messaging::ActionCommand &, runtime::messaging::CommandMode)
+{
+    runtime::messaging::CommandTicket ticket;
+    ticket.accepted = false;
+    ticket.detail = kMqttNotBuilt;
+    return ticket;
+}
+
+int HyMqttRuntimeAdapter::issuedCorrelationCount() const
+{
+    return 0;
+}
+
+bool HyMqttRuntimeAdapter::isMockSelected() const
+{
+    return false;
+}
+
+void HyMqttRuntimeAdapter::setMockSelected(bool) {}
+
+std::int64_t HyMqttRuntimeAdapter::sessionGeneration() const
+{
+    return 0;
+}
+
+void HyMqttRuntimeAdapter::deliverActionOutcome(
+    const runtime::messaging::ActionOutcome &) {}
+
+int HyMqttRuntimeAdapter::sessionGenerationCount() const
+{
+    return 0;
+}
+
+int HyMqttRuntimeAdapter::connectSuccessCallbackCount() const
+{
+    return 0;
+}
+
+int HyMqttRuntimeAdapter::connectFailureCallbackCount() const
+{
+    return 0;
+}
+
+int HyMqttRuntimeAdapter::subscribeFailureCount() const
+{
+    return 0;
+}
+
+bool HyMqttRuntimeAdapter::isSubscribed() const
+{
+    return false;
+}
+
+int HyMqttRuntimeAdapter::staleCallbacksIgnoredCount() const
+{
+    return 0;
+}
+
+bool HyMqttRuntimeAdapter::isShuttingDown() const
+{
+    return false;
+}
+
+std::string HyMqttRuntimeAdapter::nextCorrelationId()
+{
+    return std::string();
+}
+
+}  // namespace huayan::adapters::mqtt_bridge
+#endif  // HUAYAN_MQTT_ADAPTER

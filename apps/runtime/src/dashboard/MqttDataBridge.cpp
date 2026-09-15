@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QRandomGenerator>
+#include <QStringList>
 #include <QDebug>
 
 namespace huayan {
@@ -32,17 +33,17 @@ MqttDataBridge::MqttDataBridge(
     , brokerUri_("tcp://localhost:1883")
     , port_(std::move(port))
 {
-    // Initialize mock tags
-    initMockTags();
-
-    // Mock data timer (1 second intervals)
+    // Mock data timer (1 second intervals).  It is deliberately NOT started
+    // here: #1187 frozen requirement 6 forbids a default construction from
+    // starting mock data.  The timer only runs after an explicit
+    // `setMockMode(true)` (or an explicit Mock Adapter selection).
     mockTimer_ = new QTimer(this);
     mockTimer_->setInterval(1000);
     connect(mockTimer_, &QTimer::timeout, this, &MqttDataBridge::onMockTimerTick);
 
-    if (mockMode_) {
-        mockTimer_->start();
-    }
+    // Real mode by default: publish the discovery rows without asserting any
+    // session success and without seeding fabricated tag values.
+    registerKnownSources();
 
     wirePortSinks();
 
@@ -272,7 +273,44 @@ void MqttDataBridge::subscribeTag(const QString &area, const QString &device,
     Q_UNUSED(tag)
 }
 
-// ── Mock Data ───────────────────────────────────────────────────
+// ── Discovery rows / mock data ──────────────────────────────────
+
+void MqttDataBridge::registerKnownSources()
+{
+    // #1187 frozen requirement 6: no fabricated success.  These rows keep the
+    // diagnostics surface stable, but their state is the truthful "nothing has
+    // been observed yet" - they are never seeded as Connected.
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
+                           QStringLiteral("mqtt"), SourceStatus::Disconnected);
+    updateSourceDiagnostic(QStringLiteral("Modbus Gateway"),
+                           QStringLiteral("modbus"), SourceStatus::Disconnected);
+    updateSourceDiagnostic(QStringLiteral("OPC UA Gateway"),
+                           QStringLiteral("opcua"), SourceStatus::Disconnected);
+}
+
+void MqttDataBridge::clearMockTagData()
+{
+    QStringList dropped;
+    {
+        QMutexLocker lock(&dataMutex_);
+        for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
+            if (!tagData_.contains(it.key()))
+                continue;
+            tagData_.remove(it.key());
+            dropped.append(it.key());
+        }
+    }
+    for (const QString &tagPath : dropped)
+        emit tagValueChanged(tagPath);
+
+    // Mock mode also fabricated the source states; restore the honest rows.
+    registerKnownSources();
+
+    if (!dropped.isEmpty()) {
+        qInfo() << "MqttDataBridge: cleared" << dropped.size()
+                << "fabricated mock tag value(s)";
+    }
+}
 
 void MqttDataBridge::initMockTags()
 {
@@ -376,14 +414,16 @@ void MqttDataBridge::setMockMode(bool enabled)
     mockMode_ = enabled;
 
     if (mockMode_) {
-        // Switch to mock: disconnect from broker, start mock timer
+        // Explicitly selected mock: disconnect any real session, then start the
+        // simulated data set.  This is the ONLY legal simulated-success path.
         disconnectFromBroker();
-        mockTimer_->start();
         initMockTags();
-        qInfo() << "MqttDataBridge: switched to mock mode";
+        mockTimer_->start();
+        qInfo() << "MqttDataBridge: switched to explicit mock mode";
     } else {
-        // Switch to real: stop mock timer, connect to broker
+        // Switch to real: stop mock timer, drop fabricated data, connect.
         mockTimer_->stop();
+        clearMockTagData();
         connectToBroker();
         qInfo() << "MqttDataBridge: switched to real mode";
     }
