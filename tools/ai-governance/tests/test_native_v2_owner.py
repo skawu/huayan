@@ -103,7 +103,7 @@ class ActionTransactionTest(unittest.TestCase):
         def read(i, g):
             return issue_data(body=store["body"])
 
-        def patch(i, b, g):
+        def patch(i, b, *, expected_basis=None, transport=None):
             store["body"] = b
             return {"number": i, "body": b}
 
@@ -128,7 +128,7 @@ class ActionTransactionTest(unittest.TestCase):
         def read(i, g):
             return issue_data(body=facts_store["body"])
 
-        def patch(i, b, g):
+        def patch(i, b, *, expected_basis=None, transport=None):
             facts_store["body"] = b
             return {"number": i, "body": b}
 
@@ -150,6 +150,41 @@ class ActionTransactionTest(unittest.TestCase):
         self.assertEqual(wc.WC2_OK, code, diag)
         self.assertEqual(wc.STATE_READY, control.state)
         self.assertEqual("not-required", control.owner_gate)
+
+    def test_transition_write_carries_the_prepared_cas_basis(self):
+        """B: a non-dry-run transition must hand the CAS read basis to the write.
+
+        The Owner write now travels through the canonical deliberately-writable
+        Store CAS, so the adapter must pass the body basis it just re-proved; a
+        write without that basis would be a non-CAS mutation.
+        """
+        args = self._args(action="ready", owner_gate="not-required",
+                          package_id="PKG-7")
+        store = {"body": issue_body()}
+        seen = []
+
+        def read(i, g):
+            return issue_data(body=store["body"])
+
+        def patch(i, b, *, expected_basis=None, transport=None):
+            seen.append(expected_basis)
+            store["body"] = b
+            return {"number": i, "body": b}
+
+        collected = adapter.ready_admission.ProjectAdmissionFacts(
+            issue=7, project_number=2, item_count=1, work_type="AtomicTask",
+            product_stage="V0.0", product_version="V0.0.0.0", parent_issue=3,
+            parent_item_count=1, github_parent_number=3)
+        with mock.patch.object(adapter, "read_issue", read), \
+                mock.patch.object(adapter, "patch_issue_body", patch), \
+                mock.patch.object(adapter.ready_admission,
+                                  "collect_project_admission",
+                                  return_value=collected):
+            report = adapter.run(args)
+        self.assertTrue(report["ok"])
+        self.assertEqual(1, len(seen), "exactly one transition write")
+        self.assertIsNotNone(seen[0],
+                             "the prepared CAS basis must reach the write")
 
     def test_ready_blocked_by_structural_admission(self):
         args = self._args(action="ready", owner_gate="not-required",
@@ -218,7 +253,9 @@ class DependencyAuthorityTest(unittest.TestCase):
         with mock.patch.object(adapter, "read_issue",
                                lambda i, g: issue_data(body=store["body"])), \
                 mock.patch.object(adapter, "patch_issue_body",
-                                  lambda i, b, g: store.update(body=b) or
+                                  lambda i, b, *, expected_basis=None,
+                                         transport=None:
+                                  store.update(body=b) or
                                   {"number": i, "body": b}), \
                 mock.patch.object(adapter.ready_admission,
                                   "collect_project_admission",
@@ -445,7 +482,7 @@ class RepairFactsProofTest(unittest.TestCase):
         def fake_read_pr(p, g):
             return {"number": p, "merged": bool((dep_prs or {}).get(p))}
 
-        def fake_patch(i, b, g):
+        def fake_patch(i, b, *, expected_basis=None, transport=None):
             calls["patch"] += 1
             if not patch_no_effect:
                 store["body"] = b
@@ -845,7 +882,7 @@ class FreshRecoveryFactsProofTest(unittest.TestCase):
             state = target_state if i == 2545 else "closed"
             return {"number": i, "state": state, "body": store["body"]}
 
-        def fake_patch(i, b, g):
+        def fake_patch(i, b, *, expected_basis=None, transport=None):
             calls["patch"] += 1
             if not patch_no_effect:
                 store["body"] = b

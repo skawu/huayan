@@ -301,11 +301,42 @@ def _require_rebind_binding(issue_data: dict, result: dict[str, Any], *,
 def publish_result(issue: int, result: dict[str, Any], *, repo: str,
                    gh_json: Callable[[list[str], str], Any],
                    read_comments: Callable[[int], list[dict]] | None = None,
-                   read_issue: Callable[[int], dict] | None = None) -> dict[str, Any]:
+                   read_issue: Callable[[int], dict] | None = None,
+                   expected_revision: int | None = None,
+                   prepared_control: Any | None = None) -> dict[str, Any]:
+    """Publish a canonical Result append-only.
+
+    #2687 R2-2: revision equality is **mandatory** at the publication boundary.
+    ``revision`` is an auditable record counter that can advance while
+    ``dispatch_id`` stays the same, so a Result prepared against revision N must
+    never be appended onto revision N+k.  Callers supply the revision they
+    prepared against either explicitly (``expected_revision``) or by handing over
+    the Work Control they prepared from (``prepared_control``).  Supplying
+    neither is refused outright: an unbound append would silently reintroduce the
+    same-dispatch revision-drift hole the guard exists to close.
+    """
     """Append-only canonical publication + exact post-write semantic readback.
 
     Exact semantic duplicate is idempotent. The task Issue must remain OPEN.
+
+    #2687 R2: the publication boundary is **re-verified against fresh canonical
+    facts immediately before the append** so that a Result cannot be published
+    against a Work Control that changed while it was being prepared.  In
+    particular the mandatory-evidence requirements recorded in the Result must
+    equal the projection of the CURRENT control; if the requirement manifest
+    changed, the writer is not called at all (zero append) rather than appending
+    a Result whose recorded evidence block no longer matches canonical facts.
+
+    Ordering guarantee: no write is issued unless the fresh pre-write facts still
+    agree with the Result being published.
     """
+    if expected_revision is None and prepared_control is not None:
+        expected_revision = getattr(prepared_control, "revision", None)
+    if expected_revision is None:
+        raise ResultV2Error(
+            "revision binding is mandatory at the publication boundary: pass "
+            "expected_revision (or prepared_control) so a Result prepared for "
+            "one revision can never be appended onto a moved revision")
     validate_result(result)
     read_comments = read_comments or (lambda i: fetch_comments(i, gh_json))
     read_issue = read_issue or (lambda i: read_issue_via_gh(i, gh_json))
@@ -313,6 +344,9 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
     if str(issue_data.get("state")) != "open":
         raise ResultV2Error("task Issue must remain OPEN to publish a Result")
     _require_rebind_binding(issue_data, result, repo=repo, gh_json=gh_json)
+    _require_fresh_publication_binding(
+        issue_data, result, expected_revision=int(expected_revision),
+        read_body=lambda: read_issue_body_via_gh(issue, gh_json))
     existing_readable, existing = parse_results(read_comments(issue))
     if not existing_readable:
         raise ResultV2Error("existing Result facts unreadable; refuse to append")
@@ -343,6 +377,83 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
             "result": current}
 
 
+#: Fields of the canonical Work Control that a Result binds to at publication.
+#: A drift in any field the Result actually records means it was prepared
+#: against a superseded generation and must not be appended.
+_BINDING_FIELDS = ("work_goal_id", "package_id", "dispatch_id", "round")
+
+
+def _require_fresh_publication_binding(issue_data: dict[str, Any],
+                                       result: dict[str, Any],
+                                       *,
+                                       expected_revision: int | None = None,
+                                       read_body: Callable[[], str] | None = None
+                                       ) -> None:
+    """Fail closed when the fresh control no longer matches the Result.
+
+    Zero-append guarantee: this runs *before* the write, so a mismatch means the
+    writer is never called.  Three distinct checks apply:
+
+    1. **Generation binding** -- the Result's work-goal/package/dispatch/round
+       must match the control currently on the Issue.  A superseded generation
+       raises ``RESULT-PUBLICATION-STALE``.
+    2. **Revision binding** -- ``revision`` is an *auditable record counter* that
+       can advance while ``dispatch_id`` stays the same (e.g.
+       ``repair-executor-profile`` keeps the dispatch and bumps the revision).
+       A Result carries no ``revision`` field of its own, so the caller supplies
+       the revision it prepared against; if the live revision has moved on, the
+       Result is stale even though the dispatch still matches.  A drift raises
+       ``RESULT-PUBLICATION-STALE``.
+    3. **Evidence manifest binding** -- the mandatory-evidence requirements
+       recorded in the Result must equal the projection of the current control.
+       A changed manifest raises ``EVIDENCE-SOURCE-MISMATCH`` so that a Result
+       can never record a requirement set the canonical facts no longer imply.
+
+    ``read_body`` supplies the Issue body when the caller's ``read_issue`` does
+    not return one (the canonical transport reader reads metadata only), so the
+    verification applies without widening the existing reader contract.
+    """
+    from agent_governance import work_control_v2 as wc
+
+    body = str((issue_data or {}).get("body") or "")
+    if not body and read_body is not None:
+        body = str(read_body() or "")
+    control, code, diag = wc.parse_work_control(body)
+    if code != wc.WC2_OK or control is None:
+        raise ResultV2Error(
+            f"RESULT-PUBLICATION-UNREADABLE: fresh Work Control unreadable "
+            f"({code}: {diag})")
+
+    for field in _BINDING_FIELDS:
+        recorded = getattr(control, field, None)
+        expected = result.get(field)
+        if expected is None:
+            continue
+        if str(recorded) != str(expected):
+            # A Result is immutable and dispatch-scoped: one prepared for an
+            # older dispatch can never be bound to the dispatch that is live
+            # now, so the append is refused before the writer is ever called.
+            raise ResultV2Error(
+                f"RESULT-PUBLICATION-STALE: {field} drifted from "
+                f"{expected!r} to {recorded!r}; an immutable Result cannot "
+                f"bind a moved dispatch; refusing to append")
+
+    if expected_revision is not None:
+        if int(control.revision) != int(expected_revision):
+            raise ResultV2Error(
+                f"RESULT-PUBLICATION-STALE: revision drifted from "
+                f"{expected_revision!r} to {control.revision!r} "
+                "(same dispatch, superseded generation); refusing to append")
+
+    recorded_block = (result.get(wc.MANDATORY_EVIDENCE_KEY) or {})
+    if isinstance(recorded_block, dict) and recorded_block:
+        recorded_reqs = [dict(r) for r in (recorded_block.get("requirements") or ())]
+        if recorded_reqs != list(wc.required_evidence_projection(control)):
+            raise ResultV2Error(
+                "EVIDENCE-SOURCE-MISMATCH: recorded requirements differ from "
+                "fresh canonical facts; refusing to append")
+
+
 def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list[dict]:
     from native_v2 import fetch_comments as _fetch
     return _fetch(issue, gh_json)
@@ -351,3 +462,15 @@ def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list
 def read_issue_via_gh(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
     from native_v2 import read_issue as _read
     return _read(issue, gh_json)
+
+
+def read_issue_body_via_gh(issue: int,
+                           gh_json: Callable[[list[str], str], Any]) -> str:
+    """The Issue body text, for the fresh publication-binding verification.
+
+    Kept separate from :func:`read_issue_via_gh` because the metadata reader
+    does not request ``body``; the publication boundary needs the Work Control
+    text itself to prove the Result still matches canonical facts.
+    """
+    from native_v2 import read_issue_body as _read_body
+    return _read_body(issue, gh_json)
