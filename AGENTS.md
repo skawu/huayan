@@ -17,7 +17,7 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 启动分**两种模式**，Registry 资产加载顺序共用：
 
 - **Explicit Task Mode**：仅当前请求显式含 Issue/PR；本地 branch/history/machine-state/旧 Claim/PR **零任务权威**；
-- **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，运行一次 **bounded** production self-discovery 解析 GitHub OPEN Ready Queue；一次 pass 只消费当前 canonical snapshot，当前无可 Claim 工作即立即返回 `WAIT/queue_empty`，**禁止 sleep/poll、后台轮询、定时重试或等待未来 Ready 状态**；CLOSED Issue 的 stale `ready/active` 永不恢复。
+- **Self-discovery Mode**：generic `执行当前 Ready 工作` / `作为项目高级开发工程师，执行当前工作` 无 Issue/PR 时，启动一个 **Developer work session**。该 session 由若干次 bounded production self-discovery pass 组成：每次 pass 只消费当时的 canonical snapshot；选中并完成一个 Package、发布 canonical Result 并释放 occupancy 后，**必须在同一用户 trigger / 同一 Agent session 内立即重新进入下一次 bounded pass**。只要当前 snapshot 仍存在可 Claim 工作，就不得因为“刚完成一个任务”向用户返回最终答复；只有当前 snapshot 确实无可 Claim 工作时才返回 `WAIT/queue_empty`，或遇到真实 session-global fail-closed gate 才停止。禁止 sleep/poll、后台轮询、定时重试或等待未来 Ready 状态；CLOSED Issue 的 stale `ready/active` 永不恢复。
 
 **启动步骤**（按序）：
 
@@ -68,7 +68,7 @@ Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/
 
 ### 5.2 跨 Agent 协作
 
-本地 Developer Agent 是同质 Worker。普通开发执行只接收 generic trigger（例如 `作为项目高级开发工程师，执行当前工作`），随后从唯一 Global Ready Queue 自发现、CAS Claim、执行、Result、release；**禁止通过聊天给某个本地 Agent 复制 task-specific Issue/命令、固定产品/治理 lane 或建立第二派单通道**。任务目标、依赖、优先级、Gate、Acceptance 由 GitHub Issue/PR / canonical machine records 承载。
+本地 Developer Agent 是同质 Worker。普通开发执行只接收 generic trigger（例如 `作为项目高级开发工程师，执行当前工作`），随后从唯一 Global Ready Queue 自发现、CAS Claim、执行、Result、release，再立即重新自发现；**单个 generic trigger 是一个持续到当前队列无可 Claim 工作的 Developer work session，不是一条“只做一个 Issue”的 task command**。在 canonical Result 已发布且 occupancy 已释放后，如果当前 snapshot 还有可 Claim 工作，Agent **禁止结束本次用户请求或等待用户再次发送“执行当前工作”**。同时禁止通过聊天给某个本地 Agent 复制 task-specific Issue/命令、固定产品/治理 lane 或建立第二派单通道。任务目标、依赖、优先级、Gate、Acceptance 由 GitHub Issue/PR / canonical machine records 承载。
 
 确有外部服务 Agent、Plugin 或当前 Owner 工具无法覆盖的 bounded capability gap 时，协作仍须绑定正式 GitHub 事实与明确范围/红线/验收；不得因此复制第二 Ready Queue / Claim DB / Result Store / Owner FSM。见 `.agents/rules/ai-collaboration.md`。
 
@@ -118,4 +118,14 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 
 资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
 
-Self-discovery 在一个 Package 发布 Result 并释放 occupancy 后，可以**立即**对当前已变化的 canonical snapshot 再执行一次 bounded resolver；若当前 snapshot 无新的可 Claim 工作（包括全部候选均 foreign-occupied / dependency-wait / task-local blocked），必须立即返回 `WAIT/queue_empty`。禁止 `Start-Sleep`/`sleep`、后台轮询、日志轮询、固定延迟重试或“继续轮询 self-discovery”等待未来状态；未来 Ready/Owner transition 由下一次合法 generic Developer/Owner-loop trigger 处理。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
+### Developer Final Response Gate
+
+一次 generic Developer trigger 内，每个 Package 发布 canonical Result 并释放 occupancy 后，Agent **MUST** 立即基于已经发生变化的 canonical facts 启动下一次 bounded resolver pass；若新 pass 选出另一个 eligible Package，必须在**同一用户 trigger / 同一 Agent session**继续 Claim → Execute → Result，不得先向用户返回“本次任务已完成”。这个循环持续到以下任一结束条件：
+
+1. 当前 canonical snapshot 确实没有可 Claim 工作（包括全部候选均 foreign-occupied / dependency-wait / task-local blocked）→ 返回 `WAIT/queue_empty`；
+2. 出现真实 session-global transport/Authority/safety fail-closed gate → 返回明确 block；
+3. Human Owner 明确中止本次 work session。
+
+**只有上述结束条件成立，才允许本地 Developer 向用户发送最终答复。** “刚完成一个 Issue / 已发布一个 Result / 已创建一个 PR”本身不是 work-session terminal condition。
+
+这里的重复 bounded pass 只发生在**前一个任务已经产生 canonical state change**之后，不是 polling：禁止 `Start-Sleep`/`sleep`、后台轮询、日志轮询、固定延迟重试、驻留等待未来 Ready，或在当前无可 Claim 工作时继续循环。未来发生的新 Ready/Owner transition 仍由下一次合法 generic trigger处理。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
