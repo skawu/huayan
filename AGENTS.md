@@ -148,7 +148,7 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 
 `Owner 读取任务池/事实`
 `-> Owner读取 latest accepted ADS control-plane并准备 exact execution packet`
-`-> Local Agent刷新/校验 latest accepted ADS control-plane`
+`-> Local Agent刷新/校验 latest accepted control-plane`
 `-> Local Agent 执行本地代码/构建/测试`
 `-> Local Agent 在 commit/push 前再次 guard control-plane`
 `-> Local Agent 返回 evidence / commit SHA / test result`
