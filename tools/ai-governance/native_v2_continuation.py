@@ -21,9 +21,12 @@ if str(ROOT) not in sys.path:
 
 import check_claim_arbitration as cca  # noqa: E402
 import native_v2_result as nvr  # noqa: E402
+from agent_governance import repository_profile  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
-REPO = "skawu/huayan"
+# #2687 R2 / task C: identity resolves from the single governance profile; this
+# production consumer must not carry its own repository literal.
+REPO = repository_profile.repository()
 
 
 class ContinuationError(RuntimeError):
