@@ -8,7 +8,7 @@ Huayan 是**模型驱动的工业应用平台**，不是普通 SCADA/HMI。
 
 任何 Agent 不得自行改变产品定位、模型语义、Designer/Runtime 边界、冻结架构/体验决策或正式工程事实。
 
-执行优先级：Human/Project Owner 明确裁决 > 根 `AGENTS.md` > 当前 GitHub Issue/PR / canonical machine facts > Registry / Rule / Skill / memory。
+执行优先级：Human/Project Owner 明确裁决 > **latest accepted control-plane** 根 `AGENTS.md` > 当前 GitHub Issue/PR / canonical machine facts > Registry / Rule / Skill / memory。
 
 ## 2. 核心角色模型：Owner 主导，Local Agent 受控辅助
 
@@ -49,12 +49,38 @@ ADS **不得规定、假设或硬编码本地 Agent 的固定数量**。Local Ag
 - `Local execution adapter = 1` 表示只有一套 canonical 执行适配语义/实现，不表示只能存在一个 Local Agent 实例；
 - 不允许按 Agent 编号、数量或固定 lane 构造第二任务调度语义。
 
+### 2.4 Accepted Control Plane 与工作分支彻底分离
+
+Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永远不得从该工作分支自己的旧 `AGENTS.md/.agents/tools/ai-governance` 推断**。
+
+唯一有效控制面是：
+
+> **远端默认分支上最新已接受（accepted）的 ADS control-plane snapshot。Huayan 当前为 `origin/main`。**
+
+工作分支只承载候选源码；其中的治理文件可能滞后，也可能正是待审候选，**在 merge/accept 之前都不是运行 Authority**。
+
+每个 Local Execution Packet 启动前必须：
+
+1. 在**不 checkout / merge / rebase main** 的前提下刷新远端默认分支引用；Huayan 标准目标为 `refs/remotes/origin/main`；
+2. 从该 accepted commit 读取 `AGENTS.md`、`.agents/registry.json`、当前 route 所需 Rule/Skill 以及 maintained governance tool；读取使用 `git show <accepted_sha>:<path>` 或等价只读 plumbing，不依赖工作树同名文件；
+3. 用 maintained `tools/ai-governance/control_plane_guard.py` 计算 control-plane fingerprint。fingerprint 覆盖 `AGENTS.md`、`.agents` tree、`tools/ai-governance` tree；
+4. Execution Packet 必须携带 Owner 准备时看到的 `accepted_control_plane_commit`；Local Agent 将该 commit 的 fingerprint 与**最新** `origin/main` fingerprint 比较。若只是产品代码推进而 ADS fingerprint 未变化，packet 仍有效；若 ADS fingerprint 已变化，返回 `CONTROL_PLANE_STALE`，不得继续写源码；
+5. 在**首次 mutation 前**以及**commit/push 前**再次刷新 accepted ref 并执行同一 guard；发生 ADS 更新时必须 zero mutation / zero push，交回 Owner 刷新 packet 后再继续。
+
+这意味着：
+
+- 获取新 ADS 规范**不需要**把 main merge/rebase 到任务分支；
+- 工作分支可以长期保持自己的代码历史，而控制面始终跟随最新 accepted ADS；
+- ADS 自己的 candidate branch 也不能用候选规则启动自己，避免 self-hosting deadlock；
+- 无法刷新/读取最新 accepted control-plane 时 fail-closed，不能退回工作分支旧规范继续执行。
+
 ## 3. Local Execution Packet（Owner 准备后再执行）
 
 本地 Agent 开始任何可写工作前，必须拿到 Owner 已准备好的**单一有界执行包**。执行包至少明确：
 
 - exact Issue / PR（如适用）；
 - exact branch / expected base or head；
+- **`accepted_control_plane_commit`（Owner 准备 packet 时的 latest accepted default-branch commit）**；
 - 本次本地目标；
 - 允许修改范围与禁止范围；
 - 需要执行的 validation/build/test；
@@ -72,7 +98,7 @@ ADS **不得规定、假设或硬编码本地 Agent 的固定数量**。Local Ag
 
 它只表示：
 
-> 执行当前由 Owner 已准备好的唯一 Local Execution Packet。
+> 执行当前由 Owner 已准备好的唯一 Local Execution Packet，并先按 §2.4 切换到 latest accepted ADS control-plane 语义。
 
 若没有唯一、明确、可验证的 Owner execution packet，本地 Agent必须返回 `NO_LOCAL_EXECUTION_PACKET`，不得自行：
 
@@ -109,8 +135,10 @@ ADS **不得规定、假设或硬编码本地 Agent 的固定数量**。Local Ag
 正常路径只有：
 
 `Owner 读取任务池/事实`
-`-> Owner 决策并准备 exact execution packet`
+`-> Owner读取 latest accepted ADS control-plane并准备 exact execution packet`
+`-> Local Agent刷新/校验 latest accepted control-plane`
 `-> Local Agent 执行本地代码/构建/测试`
+`-> Local Agent 在 commit/push 前再次 guard control-plane`
 `-> Local Agent 返回 evidence / commit SHA / test result`
 `-> Owner fresh-read并 Review`
 `-> Owner 做 GitHub/lifecycle/merge/recovery`
@@ -147,6 +175,8 @@ ADS **不得规定、假设或硬编码本地 Agent 的固定数量**。Local Ag
 4. 临时脚本不得承担 GitHub lifecycle、Claim、Result、branch lifecycle、Owner mutation 等正式能力；
 5. 同一类临时能力第二次出现即必须沉淀或删除，不能继续复制脚本。
 
+`control_plane_guard.py` 属于 canonical maintained tool，不得由 Agent每轮重新生成等价临时脚本。
+
 目标是减少 helper 数量和重复 Token，而不是建立新的脚本框架。
 
 ## 8. Git / workspace 边界
@@ -155,6 +185,7 @@ ADS **不得规定、假设或硬编码本地 Agent 的固定数量**。Local Ag
 - 默认不允许 Local Agent创建 branch；Owner可通过 GitHub直接准备远端 branch；
 - **每个 mutable workspace/checkout/index/HEAD 同时只允许一个 source writer**；这不是对 Local Agent 总数的限制；
 - 任意数量 Local Agent 可以存在；只有当 Owner 已提供互不冲突的 packet，且 mutable writer 所在 workspace 彼此隔离时，才允许并行 source mutation；
+- 刷新 accepted control-plane 只允许 fetch/read plumbing，**不得为了获取新规范 merge/rebase/cherry-pick main 到工作分支**；
 - unknown dirty state / wrong branch / divergent history => fail-closed并报告 Owner；
 - 禁止 Agent-created worktree / secondary clone / repo copy / stash-as-isolation；
 - merge/branch cleanup/ref disposition由 Owner执行或明确授权的 mechanical executor执行后回归 Owner readback。
@@ -170,6 +201,7 @@ ADS **不得规定、假设或硬编码本地 Agent 的固定数量**。Local Ag
 Local Agent完成 execution packet 时只返回 Owner需要的最小充分证据：
 
 - exact branch / head SHA；
+- **实际使用的 accepted control-plane commit + fingerprint**；
 - 修改文件；
 - 执行命令；
 - exit code / PASS / FAIL / NOT-RUN；
@@ -189,6 +221,7 @@ Local Agent不得把“建议 Owner下一步做什么”扩展成新的项目计
 - Owner orchestration = 1；
 - Local execution adapter = 1，且能力最小；**adapter 数量不等于 Agent 实例数量**；
 - Local Agent instance cardinality = `N >= 1`，ADS 不规定固定 N；
+- accepted ADS control-plane 与 mutable work branch 分离，work branch stale governance 不得成为 Authority；
 - Local Agent global task discovery / Claim / lifecycle mutation = 0；
 - duplicate helper / self-discovery / legacy autonomous execution = 删除或只读历史兼容；
 - branch/workspace/global queue Authority始终留在 Owner侧；
