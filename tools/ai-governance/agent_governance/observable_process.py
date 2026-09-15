@@ -32,7 +32,9 @@ progress contract absorbed by #2688:
 
 Cross-platform, ``shell=False``, UTF-8 safe (``errors="replace"``), no new
 runtime dependency: this module deliberately shares nothing with transport
-helpers and is the single process primitive consumed by ``validation_runner``.
+helpers and is the single maintained process primitive consumed by the
+canonical Local Execution Adapter and any bounded Owner-approved local
+validation/build/test execution.
 """
 from __future__ import annotations
 
