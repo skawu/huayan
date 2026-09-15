@@ -37,16 +37,18 @@ For industrial sites and engineering delivery: model once, then validate, publis
 
 ## What Huayan is
 
-Huayan is a **model-driven industrial application platform**. Structured engineering models are the single core of truth, and they connect application design, runtime execution, service integration, and engineering delivery into one chain that can be validated, reproduced, and reused — instead of another conventional SCADA/HMI where logic lives in screens and scripts.
+Huayan is a **model-driven industrial application platform**. Structured engineering models are the single core of truth, and they connect application design, runtime execution, service integration, and engineering delivery into one chain that can be validated, reproduced, and reused.
 
-| | Conventional SCADA/HMI | Huayan |
-|---|---|---|
-| Core of truth | Scattered screens, scripts, and tag lists | Structured engineering models and machine-readable contracts (`schemas/`) |
-| Deliverable | Per-site engineering copies tuned in the field | Validated, publishable runtime artifacts (RuntimePackage) |
-| Reuse | Copy a project and edit it | Compose models with industry asset baselines |
-| Extension | Implicit coupling through private plugins | Explicit layer boundaries plus controlled protocol gateways and services |
+Four design directions:
 
-**What it is not**: it does not replace PLC/DCS/safety instrumented systems, it is not a general-purpose graphics configuration tool, and it is not "a Qt UI wrapped as industrial software". Product semantics and boundaries are defined by the [product definition](docs/zh-CN/02-产品定义/Huayan产品定义.md), [product boundaries and non-goals](docs/zh-CN/02-产品定义/产品边界与非目标.md), and [capability map](docs/zh-CN/02-产品定义/产品能力地图.md).
+| Dimension | How Huayan does it |
+|---|---|
+| Core of truth | Structured engineering models and machine-readable contracts (`schemas/`) as the single source across modules and processes |
+| Deliverable | Validated, publishable runtime artifacts (RuntimePackage) with reproducible engineering results |
+| Reuse | Compose models with industry asset baselines, keeping capability in the platform and asset layers |
+| Extension | Explicit layer boundaries plus controlled protocol gateways and services, with auditable extension points |
+
+Product semantics, boundaries, and capability statements follow the [product definition](docs/zh-CN/02-产品定义/Huayan产品定义.md), [product boundaries and non-goals](docs/zh-CN/02-产品定义/产品边界与非目标.md), and [capability map](docs/zh-CN/02-产品定义/产品能力地图.md).
 
 ## Capabilities
 
