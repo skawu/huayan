@@ -38,6 +38,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
+from agent_governance import repository_profile
+
 GATE_OK = "GATE0"
 GATE161 = "GATE161"
 GATE162 = "GATE162"
@@ -211,9 +213,9 @@ def collect_project_admission(
     project_number: int,
     *,
     parent_issue: int | None = None,
-    repo: str = "skawu/huayan",
+    repo: str | None = None,
     gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
-    owner: str = "skawu",
+    owner: str | None = None,
     owner_kind: str = "user",
     field_titles: dict[str, str] | None = None,
 ) -> ProjectAdmissionFacts:
@@ -226,6 +228,12 @@ def collect_project_admission(
     """
     if gh_cmd is None:
         raise ReadyAdmissionError("gh_cmd is required (no implicit network)")
+    # #2687 R2: identity is resolved from the single governance profile when the
+    # caller does not inject it; no Huayan literal is embedded here.
+    profile = repository_profile.resolve_profile(repository=repo)
+    repo = profile.repository
+    if owner is None:
+        owner = profile.owner
     titles = {
         "work_type": (field_titles or {}).get("work_type", FIELD_WORK_TYPE),
         "product_stage": (field_titles or {}).get(

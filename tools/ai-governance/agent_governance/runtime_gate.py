@@ -50,6 +50,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Protocol, Sequence
 
+from agent_governance import repository_profile
+
 # TD14-WBS07-01 (#2333): unified Workspace/Branch Entry Gate codes (151..158
 # band). workspace_entry is self-contained and never imports this module.
 from agent_governance.workspace_entry import (
@@ -942,12 +944,14 @@ class GitHubWorkStateResolver:
 
     def __init__(
         self,
-        repo: str = "skawu/huayan",
+        repo: str | None = None,
         gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] = lambda c: _safe_run(c),
         git_cmd: Callable[[Sequence[str]], tuple[int, str, str]] = lambda c: _safe_run(c),
         canonical_branch: str | None = None,
     ) -> None:
-        self._repo = repo
+        # #2687 R2: identity resolves from the single governance profile when not
+        # injected; no Huayan literal is embedded in the gate.
+        self._repo = repository_profile.resolve_profile(repository=repo).repository
         self._gh = gh_cmd
         self._git = git_cmd
         self._canonical_branch = canonical_branch
@@ -2121,7 +2125,7 @@ def bootstrap_legacy_machine_state(
     *,
     gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
     git_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
-    repo: str = "skawu/huayan",
+    repo: str | None = None,
 ) -> LegacyBootstrapResult:
     """Explicit, fail-closed legacy active-work bootstrap (#2318).
 
@@ -2134,6 +2138,8 @@ def bootstrap_legacy_machine_state(
     """
     gh = gh_cmd if gh_cmd is not None else lambda c: _safe_run(c)
     git = git_cmd if git_cmd is not None else lambda c: _safe_run(c)
+    # #2687 R2: identity resolves from the single governance profile.
+    repo = repository_profile.resolve_profile(repository=repo).repository
 
     def _gh_json_local(*cmd: str) -> tuple[Any | None, str | None]:
         """Local gh JSON read sharing the production pagination aggregation."""

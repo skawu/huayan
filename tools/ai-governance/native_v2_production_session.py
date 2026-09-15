@@ -32,10 +32,12 @@ import native_v2_continuation as continuation
 import self_discovery_core as sdc
 import native_v2_result as result_v2
 from agent_governance import packet_precheck as pp
+from agent_governance import repository_profile
 from agent_governance import work_control_v2 as wc
 from bootstrap_remote_main import native_v2_queue_candidates
 
-REPO = "skawu/huayan"
+# #2687 R2: identity comes from the single governance profile, not a literal.
+REPO = repository_profile.repository()
 
 # Control-plane stops that must surface as a canonical Result v2 (#2638 B).
 # A mechanical stop is never a delivered artifact: active_pr/head_sha stay

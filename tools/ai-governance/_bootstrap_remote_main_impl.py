@@ -29,8 +29,12 @@ EXECUTION_MARKER = "<!-- huayan-execution:v1 -->"
 READY_MARKER = "<!-- ready-publication:v1 -->"
 # #2274 is closed/not_planned V3 history. New production dispatch lives here.
 CONTROL_ISSUE = 2550
-REPO = "skawu/huayan"
-OWNER = "skawu"
+# #2687 R2: identity resolves through the single governance profile; the legacy
+# CLI seam may still inject a different repository explicitly.
+from agent_governance import repository_profile  # noqa: E402
+
+REPO = repository_profile.repository()
+OWNER = repository_profile.resolve_profile().owner
 _PRIORITY = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 _ACTUATOR_STATES = frozenset(
     {"authorized", "deferred", "consumed", "cancelled", "superseded"}
@@ -473,25 +477,34 @@ def _legacy_bootstrap_main(argv: list[str] | None = None) -> int:
 # (claim -> continuation -> execution modules delivered by RB-01..05).
 # Queue empty is a normal terminal for the run, never a v1 fallback signal.
 # --------------------------------------------------------------------------- #
-def native_v2_queue_candidates(gh_json=None) -> list[dict[str, Any]]:
-    """Deterministic candidate ordering straight from Work Controls."""
+def native_v2_queue_candidates(gh_json=None,
+                               existing=None) -> list[dict[str, Any]]:
+    """Deterministic candidate ordering straight from Work Controls.
+
+    #2687 R2: enumeration is **page-bounded, not Issue-count bounded**.  The
+    Issues LIST payload already carries ``body``, so Work Controls are parsed
+    directly from the paged list response and no per-Issue GET is issued for
+    enumeration.  The previous implementation did ``1 + N`` round-trips (list,
+    then one detail GET per open Issue), which made intake minutes-scale at
+    production Issue counts and is precisely the N+1 pattern R2 removes.
+
+    ``existing`` lets a caller hand over an already-read page-bounded snapshot so
+    a single execution does not enumerate the same queue twice.
+    """
     import native_v2 as _nv2
     from agent_governance import work_control_v2 as _wc
 
-    gh_json = gh_json or _nv2._gh_json
-    listing = gh_json(["gh", "api",
-                       "repos/skawu/huayan/issues?state=open&per_page=100"],
-                      "open issues")
+    if existing is not None:
+        listing = existing
+    else:
+        gh_json = gh_json or _nv2._gh_json
+        listing = _read_open_issue_pages(gh_json)
     candidates: list[dict[str, Any]] = []
     for entry in listing or []:
-        if "pull_request" in (entry or {}):
+        if not isinstance(entry, dict) or "pull_request" in entry:
             continue
         issue = int(entry.get("number"))
-        try:
-            data = _nv2.read_issue(issue, gh_json)
-        except _nv2.NativeV2Error:
-            continue
-        control, code, diag = _wc.parse_work_control(str(data.get("body") or ""))
+        control, code, diag = _wc.parse_work_control(str(entry.get("body") or ""))
         if code == _wc.WC2_MISSING:
             continue  # not a Native-v2 task
         candidates.append({"issue": issue, "control": control,
@@ -502,6 +515,39 @@ def native_v2_queue_candidates(gh_json=None) -> list[dict[str, Any]]:
         getattr(c["control"], "queue_order", 1 << 30) if c["control"] else 1 << 30,
         c["issue"]))
     return candidates
+
+
+def _read_open_issue_pages(gh_json, *, per_page: int = 100,
+                           max_pages: int = 200) -> list[dict[str, Any]]:
+    """Read every OPEN Issue page, refusing a partial snapshot.
+
+    Bounded by ``max_pages`` and by monotonic cursor advance; a non-advancing
+    cursor fails closed rather than looping.
+    """
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    page = 1
+    while True:
+        if page > max_pages:
+            raise BootstrapError(
+                f"open issue enumeration exceeded {max_pages} pages")
+        batch = gh_json(
+            ["gh", "api", "--method", "GET",
+             f"repos/{REPO}/issues?state=open&per_page={per_page}&page={page}"],
+            f"open issues p{page}")
+        if not isinstance(batch, list):
+            raise BootstrapError(f"open issue page {page} unreadable")
+        if not batch:
+            return out
+        signature = "|".join(str((item or {}).get("number")) for item in batch)
+        if signature in seen:
+            raise BootstrapError(
+                f"open issue page {page} repeated; cursor not advancing")
+        seen.add(signature)
+        out.extend(item for item in batch if isinstance(item, dict))
+        if len(batch) < per_page:
+            return out
+        page += 1
 
 
 def run_native_v2_session(argv: list[str] | None = None, *,

@@ -32,11 +32,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from agent_governance import github_store  # noqa: E402
+from agent_governance import repository_profile  # noqa: E402
 from agent_governance import ready_admission, work_control_v2 as wc  # noqa: E402
 from agent_governance import work_control_v2_owner as owner  # noqa: E402
 
-REPO = "skawu/huayan"
-PROJECT_NUMBER = 2
+# #2687 R2: identity comes from the single governance profile, not a literal.
+REPO = repository_profile.repository()
+PROJECT_NUMBER = repository_profile.project_number()
 
 ACTIONS = ("ready", "block", "needs-decision", "resume", "fresh-recovery",
            "cancelled",

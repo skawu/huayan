@@ -18,9 +18,22 @@ if str(ROOT) not in sys.path:
 import check_claim_arbitration as cca  # noqa: E402
 import self_discovery_core as sdc  # noqa: E402
 from agent_governance import github_store  # noqa: E402
+from agent_governance import repository_profile  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
-REPO = "skawu/huayan"
+# #2687 R2: repository identity is resolved from the single governance profile
+# rather than embedded here, so Generic Store/consumer convergence holds and a
+# second repository can be driven without editing this consumer.
+REPO = repository_profile.repository()
+
+
+def open_issue_inventory_endpoint() -> str:
+    """The OPEN-Issue inventory endpoint for the active repository.
+
+    Consumers that need to recognise (and page) the inventory call derive it
+    here instead of repeating the repository literal.
+    """
+    return f"repos/{REPO}/issues?state=open&per_page=100"
 
 
 class NativeV2Error(RuntimeError):

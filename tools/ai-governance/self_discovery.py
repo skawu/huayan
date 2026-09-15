@@ -47,26 +47,20 @@ def _is_generic_ready(argv):
 
 
 def _paged_native_v2_gh_json(cmd, context):
-    """Native-v2 transport with complete OPEN-Issue inventory pagination."""
-    import native_v2 as _nv2
+    """Native-v2 transport with page-bounded OPEN-Issue inventory reads.
 
-    inventory = "repos/skawu/huayan/issues?state=open&per_page=100"
+    #2687 R2: the inventory endpoint is served by the bootstrap's single bounded
+    reader (hard page cap + monotonic-advance proof) instead of a second
+    pagination implementation here.  Non-inventory commands pass straight
+    through to the Native-v2 transport.
+    """
+    import native_v2 as _nv2
+    from bootstrap_remote_main import _read_open_issue_pages
+
+    inventory = _nv2.open_issue_inventory_endpoint()
     if not cmd or cmd[-1] != inventory:
         return _nv2._gh_json(cmd, context)
-
-    out = []
-    page = 1
-    while True:
-        page_cmd = list(cmd)
-        page_cmd[-1] = f"{inventory}&page={page}"
-        batch = _nv2._gh_json(page_cmd, f"{context} page {page}")
-        if not isinstance(batch, list):
-            raise _nv2.NativeV2Error(
-                f"OPEN Issue inventory page {page} is not a list")
-        out.extend(batch)
-        if len(batch) < 100:
-            return out
-        page += 1
+    return _read_open_issue_pages(_nv2._gh_json, per_page=100)
         if page > 1000:
             raise _nv2.NativeV2Error(
                 "OPEN Issue inventory pagination exceeded safety cap")

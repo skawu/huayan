@@ -21,9 +21,11 @@ if str(ROOT) not in sys.path:
 import acceptance_decision  # noqa: E402
 import native_v2_roles as roles  # noqa: E402
 import owner_disposition  # noqa: E402
+from agent_governance import repository_profile  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
-REPO = "skawu/huayan"
+# #2687 R2: identity comes from the single governance profile, not a literal.
+REPO = repository_profile.repository()
 
 
 class OwnerScanError(RuntimeError):
