@@ -3,60 +3,77 @@
 > 状态：规范
 > 语言：中文主体
 > 维护人：Project Owner
-> 最后更新：2026-08-13
+> 最后更新：2026-09-15
 
-约束任意 AI Agent 在需要其它 AI（含其它 Coding Agent、子 Agent、外部服务 Agent）协助时的协作行为。本规则是项目级协作契约，与运行期护栏同源，以本文件为事实源。
+约束 AI Agent 在本地 Developer、自身子 Agent、Plugin、外部服务 Agent 之间的协作行为。GitHub Issue / PR 与 canonical machine records 是任务、状态、结果与审计事实源；聊天不是第二任务数据库。
 
-## 核心红线：显式任务指令，而非隐式期望
+## 1. 本地 Developer ordinary execution：generic trigger only
 
-**任何 AI 需要其它 AI 协助完成工作时，必须向对方给出显式的任务指令。**
+Huayan 本地 Developer Agent 是同质 Worker。普通开发执行不得由负责人或其它 Agent 通过聊天复制某个 Issue/PR 形成 task-specific dispatch。
 
-禁止以下做法：
+唯一正常触发形态是 generic trigger，例如：
 
-- 仅在 GitHub Issue / Pull Request 中写入需求、结论或待办，就**默认对方会自动识别、读取并按其执行**。
-- 假设"对方会看到 Issue/PR 就会主动接手"——这是无效的协作预期。
-- 把 Issue/PR 作为唯一沟通渠道，而不向被请求方直接下达可执行的任务说明。
+`作为项目高级开发工程师，执行当前工作`
 
-理由：
+收到 generic trigger 后，Developer 必须按根 `AGENTS.md` 与 production control-plane 自主执行：
 
-- Issue/PR 是**状态与决策的可审计记录**，不是任务派发通道。
-- 不同 Agent 的上下文注入、读取链、运行期护栏各异；写入 Issue/PR 不保证被任何特定 Agent 读取或理解。
-- 仅凭写入即假定对方执行，会导致任务静默遗漏、状态与事实脱节。
+`Global Ready Queue -> Self Discovery -> CAS Claim -> Execute -> canonical Result -> release occupancy -> bounded resolve`
 
-## 事实源与转发职责分离（轻量协作协议）
+禁止：
 
-本规则不再要求发起方把 Issue/PR 已有的详细任务内容（目标、范围、验收、Git/PR 要求、Stop conditions）复制到转发文本中。协作遵循唯一原则：
+- 在聊天中指定“Agent A 做 Issue X、Agent B 做 Issue Y”；
+- 固定 product lane / governance lane / per-Agent queue；
+- 用 `.agents/templates/agent-task-relay.md` 给本地 homogeneous Developer 做 ordinary dispatch；
+- queue-empty 后通过 sleep/poll 等待未来任务；
+- 把 Issue/PR 评论当成聊天派发替代物，或建立第二 Ready Queue / Claim DB / Result Store / Owner FSM。
+
+任务目标、依赖、优先级、Gate、Acceptance、Claim/Result 均由 canonical GitHub facts / machine records 驱动。多个本地 Developer 使用同一 queue；每个物理 Agent instance 必须有显式、稳定、互不相同的 `agent_id`，并遵守 one Claim generation = one mutable writer。
+
+## 2. 显式协作只适用于 bounded capability gap / 外部协作者
+
+以下场景才使用显式任务指令：
+
+- Owner 当前工具无法覆盖、确需其它 AI/Plugin/外部服务 Agent 的 bounded capability gap；
+- 主 Agent 显式调用子 Agent / Skill / Plugin 完成一个有边界的协作步骤；
+- 外部服务 Agent 不参与 Huayan 本地 Developer Global Ready Queue，需要明确输入/输出契约。
+
+这类显式协作不得改变 Authority，也不得复制第二套任务生命周期。Issue / PR 仍是完整任务事实源。
+
+协作遵循：
 
 > 能引用，不复制；有增量，只写增量。
 
-- **GitHub Issue / PR**：完整任务事实源，保存目标、范围、验收、Git/PR 要求、Stop conditions、Owner/PO 裁决与详细验证证据。
-- **人工/直接转发指令**：只作为极薄的任务路由信封——指明目标 Issue/PR、从仓库根 `AGENTS.md` 开始、读取当前有效事实源、以及本轮的必要增量（如最新裁决评论、某一轮 R1~Rn / F1~Fn 整改）。不复制 Issue/PR 已有内容。
-- **Agent 结果回复**：只返回执行状态信封（状态 / Head / 关键完成项 / 核心验证摘要 / 阻断与裁决需求）；完整详情继续回写 Issue/PR。
+- **GitHub Issue / PR**：保存目标、范围、验收、Git/PR 要求、Stop conditions、Owner 裁决与验证证据。
+- **显式协作指令**：仅引用目标 Issue/PR、从根 `AGENTS.md` 开始，并说明本轮 capability gap / 必要增量；不得复制厚重第二任务正文。
+- **Agent 结果**：完整执行事实回写 canonical Issue/PR；聊天结果仅作非权威提示。
 
-新任务与既有 PR 整改转发、以及结果回复的统一格式见：
+显式协作可使用：
 
-- `.agents/templates/agent-task-relay.md`（标准任务转发信封）
-- `.agents/templates/agent-result.md`（标准结果回执信封）
+- `.agents/templates/agent-task-relay.md`：仅用于上述 bounded external/explicit collaboration；**不得用于本地 Developer ordinary execution**。
+- `.agents/templates/agent-result.md`：历史/跨协作薄状态信封；若 current Native-v2 已要求 canonical Result v2，则 Result v2 优先，模板不得成为第二 Result Authority。
 
-不要求以下冗余字段：默认不要求 `【需人工转发给：...】`、`MANUAL_RELAY_REQUIRED`、`protocol` 版本号、`handoff_id`、或重新复制 Issue 中的 In Scope / Out of Scope / 验收矩阵 / Stop conditions 全文。只有未来出现多个 Agent 并行且存在路由歧义时，才允许在转发信封中增加 `目标 Agent：<role>`；该字段不得变成当前单 Agent 工作流的固定噪声。
+## 3. 协作与 Authority 边界
 
-写入 Issue/PR 本身不构成任务派发；但完整目标、范围、验收继续由 Issue/PR 拥有，转发只写引用与增量。
+- Owner Authority 内可由 Owner 当前工具直接完成的 GitHub、设计、Review、验收、管理动作，Owner 自己执行，不把 Owner 决策包装成 Developer 任务。
+- Developer 只消费已合法进入 Global Ready Queue 的 executable generation；不能从聊天获得额外 mutation Authority。
+- Plugin / 子 Agent / 外部服务 Agent 的结果必须绑定 canonical task facts；它们不能自行 Ready、Claim、Acceptance、Merge 或改写 Owner decision，除非现有 canonical contract 明确授权。
+- shared checkout/index/HEAD 同一时刻只允许一个 source writer；true source parallelism 只允许 Owner 预先提供 distinct persistent primary workspaces；禁止 Agent 自行创建 worktree、secondary clone、repo copy、temp repo。
 
-## 适用范围
+## 4. 结果落点与消费边界
 
-- 跨 Coding Agent 协作（如主 Agent 调用子 Agent / Skill / 外部插件）。
-- 人类通过某一 Agent 请求另一 Agent（或人工流程）协助。
-- 任何"AI 产出 → 另一 AI 消费"的交接场景。
+- Canonical lifecycle result 以 current Native-v2 Result / Issue / PR facts 为准。
+- Chat non-authoritative：聊天中的长报告、总结、状态文字不能单独驱动 close / Ready / merge / dependency progression。
+- 对仍使用 `agent-result` 薄信封的显式外部协作，`check_agent_collaboration.py --validate-result` 继续提供 deterministic validation；reject 只允许 re-emit，不得重跑已经完成的 task/build/test。
+- 历史 `completed / partial / blocked / needs-decision / failed` 薄信封兼容性不等于新增 lifecycle state，也不得覆盖 Result v2 状态语义。
 
-## 机器约束
+## 5. 机器约束
 
-`tools/ai-governance/check_agent_collaboration.py` 对 `agent-task-relay.md` / `agent-result.md` 进行 fail-closed 校验：模板必须引用 `AGENTS.md` + Issue/PR；不得内嵌厚重第二任务正文；默认不得出现 `需人工转发给` / `MANUAL_RELAY_REQUIRED` / `handoff_id` / 强制 `protocol` 字段；result 状态枚举严格为 `completed / partial / blocked / needs-decision / failed`；completed/partial 须有 `验证` 摘要、blocked/needs-decision 须有 `阻断` 与 `需要裁决`；不得用泛化 `## 结果` 代替 `状态`。
+`tools/ai-governance/check_agent_collaboration.py` 继续验证 `agent-task-relay.md` / `agent-result.md` 的结构与 Registry/Smoke wiring，但该 checker **不得被解释为本地 Developer 需要 task-specific relay**。
 
-## 规范结果落点与消费边界（Post-V2.1-AT-02 / Issue #2222）
+当前生产不变量：
 
-- **Canonical result acceptance point = GitHub Issue / PR comment**：每个跨 Agent 任务的最终 `completed / partial / blocked / needs-decision / failed` 结果必须作为对应 Issue/PR 的独立 comment 回写，正文只包含标准 `agent-result` 信封（极薄状态信封）；详细执行事实继续留在已有 Issue/PR 证据评论 / PR body，不复制进信封。
-- **Chat non-authoritative**：聊天中的任何长报告、总结或状态文字都不能单独驱动 task close / Ready / merge / dependency progression；Coordinator / PO 只消费 GitHub canonical result comment。聊天中的长篇 `## 结果...` 即使存在，也仅视为非权威提示，不得据此关闭任务、Ready、merge 或继续依赖链。
-- **Deterministic validation of arbitrary text**：`check_agent_collaboration.py --validate-result "<envelope>"` 对任意 result-envelope 文本复用相同解析语义返回 accept（0）/ reject（非 0）与稳定诊断，不复制第二套 parser 逻辑。
-- **Fail-closed 边界**：真正 hard gate 定义为“结果是否进入 Coordinator acceptance / dependency progression”，不是“是否阻止模型生成错误聊天文本”。缺失 `状态：`、非法 status、必填字段缺失、泛化 `## 结果` 厚报告或禁止字段 → reject。
-- **Re-emit only**：reject 后只允许重新输出 / 回写标准 envelope；不得重跑已完成 task/build/test，也不得覆盖原执行证据。
-- **可审计 acceptance**：Coordinator 的接受 / 拒绝依据必须能指向 canonical result comment 与 validator outcome；不新增厚重审计协议（`handoff_id` / `protocol`）。
+- local Developer ordinary execution = generic trigger only；
+- task-specific local chat dispatch = forbidden；
+- explicit relay template = bounded external/explicit collaboration only；
+- GitHub canonical facts = task/result Authority；
+- no second queue / Claim DB / Result Store / scheduler / Owner FSM。
