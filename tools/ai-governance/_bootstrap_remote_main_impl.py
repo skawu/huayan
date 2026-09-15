@@ -111,20 +111,24 @@ def _gh_json(root: Path, endpoint: str) -> Any:
 
 
 def _paged_issue_comments(root: Path, issue: int) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    page = 1
-    while True:
-        batch = _gh_json(
-            root, f"repos/{REPO}/issues/{issue}/comments?per_page=100&page={page}")
-        if not isinstance(batch, list):
-            raise BootstrapError("Owner actuator comment snapshot is not a list")
-        out.extend(x for x in batch if isinstance(x, dict))
-        if len(batch) < 100:
-            break
-        page += 1
-        if page > 1000:
-            raise BootstrapError("Owner actuator pagination exceeded safety cap")
-    return out
+    """Complete comment snapshot via the ONE canonical paginator (#2687 R2).
+
+    The hand-rolled walk is superseded by ``github_store.paginate``: cursor
+    non-advance and cap breaches fail closed, so a partial snapshot is never
+    returned as if it were complete.
+    """
+    from agent_governance import github_store as _gs
+
+    def _gh(argv, _context):
+        return _gh_json(root, argv[-1])
+
+    try:
+        pages = _gs.paginate(
+            _gh, ["gh", "api", f"repos/{REPO}/issues/{issue}/comments"],
+            "owner actuator comments", page_flag=_gs.FLAG_QUERY)
+    except _gs.GitHubStoreError as exc:
+        raise BootstrapError(str(exc)) from exc
+    return [x for batch in pages for x in batch]
 
 
 def _extract_json_after_marker(body: str, marker: str) -> dict[str, Any] | None:

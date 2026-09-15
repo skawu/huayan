@@ -64,26 +64,28 @@ def scan(gh_json: Callable[[list[str], str], Any],
          max_comment_reads: int | None = None) -> list[OwnerItem]:
     """Read-only scan of OPEN task Issues carrying an exactly-one WC.
 
-    #2687 R2: the scan is **page-bounded in both phases** rather than
-    Issue-count bounded.
+    #2687 R2: the scan is **page/batch bounded rather than Issue-count
+    bounded**, in two stages.
 
-    Phase 1 reads one page-bounded OPEN-Issue snapshot; the list payload already
-    carries ``body``, so Work Control state, dispatch identity and static
-    ownership are derived WITHOUT any per-Issue detail GET.  (The previous
-    implementation issued one ``read_issue`` per open Issue.)
+    **Stage 1 -- candidate projection from the list payload only.**  One
+    page-bounded OPEN-Issue snapshot already carries each Issue ``body``, so the
+    Work Control is parsed from it and a *projection* decides which Issues can
+    possibly require Owner action.  No per-Issue detail GET is ever issued.
 
-    Phase 2 reads task comments ONLY for Issues that can actually produce a
-    pending action, i.e. Issues whose Work Control is a real Native-v2 control.
-    Issues that merely have no Work Control -- typically most of the open
-    queue -- are settled in phase 1 and never cost a comment read.
+    **Stage 2 -- exact comment reads for the bounded small set only.**  Comment
+    facts (claims / Results / dispositions / acceptance decisions) are read only
+    for projected candidates.  Issues that are already settled by their control
+    state -- e.g. a terminal state, or a state that never routes to this Owner
+    loop -- are never read at all, so a large pool of settled Native-v2 tasks
+    does not grow one remote comment read per task.
 
-    ``max_comment_reads`` optionally caps phase 2; exceeding it fails closed
+    ``max_comment_reads`` optionally caps stage 2; exceeding it fails closed
     rather than silently returning a partial pool.
     """
     items: list[OwnerItem] = []
-    actionable: list[tuple[int, Any, Any, dict]] = []
+    candidates: list[tuple[int, Any, Any, dict]] = []
 
-    # ---- phase 1: batched facts, zero per-Issue detail GETs -------------- #
+    # ---- stage 1: batched candidate projection, zero detail GETs --------- #
     snapshot = _open_issue_pages(gh_json)
     for entry in snapshot:
         if not isinstance(entry, dict) or "pull_request" in entry:
@@ -93,16 +95,18 @@ def scan(gh_json: Callable[[list[str], str], Any],
         control, code, _diag = wc.parse_work_control(body)
         if code != wc.WC2_OK or control is None:
             continue  # not a Native-v2 task (or fail-closed at resolver time)
+        if not _may_require_owner_action(control):
+            continue  # settled by control state alone; no comment read needed
         ownership = roles.parse_static_ownership(body)
-        actionable.append((issue, control, ownership, entry))
+        candidates.append((issue, control, ownership, entry))
 
-    # ---- phase 2: staged exact reads, only for actionable tasks ---------- #
+    # ---- stage 2: staged exact reads, only for projected candidates ------ #
     if (max_comment_reads is not None
-            and len(actionable) > int(max_comment_reads)):
+            and len(candidates) > int(max_comment_reads)):
         raise OwnerScanError(
-            f"owner intake comment reads {len(actionable)} exceed the bound "
+            f"owner intake comment reads {len(candidates)} exceed the bound "
             f"{int(max_comment_reads)}")
-    for issue, control, ownership, _entry in actionable:
+    for issue, control, ownership, _entry in candidates:
         comments = read_comments(issue)
         claim_readable, claims = _extract_claims(comments)
         result_readable, results = _extract_results(comments)
@@ -162,6 +166,35 @@ def scan(gh_json: Callable[[list[str], str], Any],
 MAX_INVENTORY_PAGES = 200
 
 
+def _may_require_owner_action(control) -> bool:
+    """Stage-1 projection: can this control possibly need Owner action?
+
+    The projection is deliberately *conservative in the reading direction*: it
+    may return True for a task that turns out to need nothing, but it must never
+    return False for a task that could require action -- otherwise a pending
+    Owner item would be silently skipped.
+
+    Settled by the control alone (never needs this Owner loop, so no comment
+    facts are read):
+
+    * terminal states (``completed`` / ``cancelled`` / ``superseded``) -- the
+      task has reached its final lifecycle state and no further decision exists.
+
+    Everything else is projected as a candidate:
+
+    * ``blocked`` / ``needs-decision`` -- the dedicated Owner decision sources;
+    * ``ready`` -- may carry a ``waiting-review`` Result awaiting review, which
+      is exactly the pending-action case this scan exists to surface.
+
+    The control state is available from the list payload, so this projection
+    costs no additional remote read.
+    """
+    state = str(getattr(control, "state", "") or "")
+    if state in wc.TERMINAL_STATES:
+        return False
+    return True
+
+
 def _open_issue_pages(gh_json, *, per_page: int = 100) -> list[dict]:
     """Read every OPEN Issue page, refusing a partial snapshot.
 
@@ -171,10 +204,13 @@ def _open_issue_pages(gh_json, *, per_page: int = 100) -> list[dict]:
     import native_v2 as nv2
     from agent_governance import github_store as _gs
 
+    # ``open_issue_inventory_endpoint()`` already carries ``state=open`` and a
+    # ``per_page`` seed; normalise it to a bare endpoint plus the open filter so
+    # the pager can append its own query parameters.
+    endpoint = f"repos/{nv2.REPO}/issues?state=open"
     try:
         pages = _gs.paginate(
-            gh_json, ["gh", "api", "--method", "GET",
-                      nv2.open_issue_inventory_endpoint().split("?")[0]],
+            gh_json, ["gh", "api", "--method", "GET", endpoint],
             "owner intake inventory", per_page=per_page,
             page_flag=_gs.FLAG_QUERY,
             policy=_gs.TransportPolicy(max_pages=MAX_INVENTORY_PAGES))

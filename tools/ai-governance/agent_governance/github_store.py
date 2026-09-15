@@ -532,21 +532,36 @@ def transport_json(cmd: Sequence[str], context: str, *,
                                                                 context)
 
 
+#: Flags whose NEXT argv token is a value rather than the endpoint.
+_VALUE_TAKING_FLAGS = frozenset({
+    "--method", "-x", "--jq", "-q", "--header", "-H", "--input",
+    "--cache", "--hostname", "--field", "-f", "--raw-field", "--template",
+    "-t", "--preview",
+})
+
+
 def _endpoint_index(argv: Sequence[str]) -> int | None:
     """Index of the API endpoint path in a ``gh api`` argv, if present.
 
-    The endpoint is the first positional argument after ``gh api``; trailing
-    flags/fields follow it.  Callers historically relied on it being ``argv[2]``
-    and on being last for the query form, so both shapes are supported.
+    The endpoint is the first *positional* argument after ``gh api``.  Flag
+    values must be skipped: ``--method GET repos/x/y`` would otherwise treat
+    ``GET`` as the endpoint.  Callers historically relied on the endpoint being
+    ``argv[2]`` and on being last for the query form, so both are supported.
     """
     parts = [str(a) for a in argv]
     start = 2 if parts[:2] == ["gh", "api"] else (
         1 if parts[:1] == ["api"] else 0)
-    for index in range(start, len(parts)):
+    index = start
+    while index < len(parts):
         token = parts[index]
+        if token in _VALUE_TAKING_FLAGS:
+            index += 2          # skip the flag and its value
+            continue
         if token.startswith("-"):
+            index += 1          # boolean flag
             continue
         if "=" in token and not token.startswith("repos/"):
+            index += 1          # key=value field argument
             continue
         return index
     return None

@@ -411,9 +411,13 @@ def _require_fresh_publication_binding(issue_data: dict[str, Any],
         if expected is None:
             continue
         if str(recorded) != str(expected):
+            # A Result is immutable and dispatch-scoped: one prepared for an
+            # older dispatch can never be bound to the dispatch that is live
+            # now, so the append is refused before the writer is ever called.
             raise ResultV2Error(
                 f"RESULT-PUBLICATION-STALE: {field} drifted from "
-                f"{expected!r} to {recorded!r}; refusing to append")
+                f"{expected!r} to {recorded!r}; an immutable Result cannot "
+                f"bind a moved dispatch; refusing to append")
 
     if expected_revision is not None:
         if int(control.revision) != int(expected_revision):

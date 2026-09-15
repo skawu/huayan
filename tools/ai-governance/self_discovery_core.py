@@ -275,6 +275,30 @@ def gh_json(*args):
         raise SelfDiscoveryError(str(exc)) from exc
 
 
+def _paginate_endpoint(gh_json, endpoint, context, per_page=100):
+    """Page one GitHub endpoint through the ONE canonical paginator (#2687 R2).
+
+    This module used to carry several near-identical hand-rolled ``while True``
+    page walks (branches, issue comments, PR reviews), each with its own ad-hoc
+    safety cap.  They are all superseded by ``github_store.paginate``: a repeated
+    page (cursor not advancing) or a cap breach fails closed, so an incomplete
+    snapshot is never returned as if it were complete.
+
+    ``gh_json`` here takes the API argument path only (the module's historical
+    shape), so the argv is adapted before delegating.
+    """
+    from agent_governance import github_store as _gs
+
+    def _gh(argv, _context):
+        return gh_json(argv[-1])
+
+    try:
+        return _gs.paginate(_gh, ["gh", "api", endpoint], context,
+                            per_page=per_page, page_flag=_gs.FLAG_QUERY)
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
+
+
 def fetch_open_issues(owner, repo, per_page=100):
     """Fetch the COMPLETE open-issues snapshot for Ready Queue resolution.
 
@@ -343,27 +367,12 @@ def fetch_branch_list(owner, repo, per_page=100):
     branch slip through).
     """
     names = []
-    page = 1
-    seen_pages = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/branches?per_page=%d&page=%d"
-                            % (owner, repo, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError(
-                "branch list fetch failed at page %d: %s" % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError(
-                "branch list returned non-list at page %d" % page)
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/branches" % (owner, repo),
+            "branch list", per_page=per_page):
         for item in batch:
             if isinstance(item, dict) and isinstance(item.get("name"), str):
                 names.append(item["name"])
-        seen_pages += 1
-        if len(batch) < per_page:
-            break
-        page += 1
-        if seen_pages > 1000:
-            raise SelfDiscoveryError("branch list pagination exceeded safety cap")
     return names
 
 
@@ -541,23 +550,10 @@ def confirm_winner(owner, repo, issue_number, claim):
     """
     # Correction 2: complete claim-comments snapshot via pagination.
     all_comments = []
-    page = 1
-    per_page = 100
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
-                            % (owner, repo, issue_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError("claim comments fetch failed at page %d: %s"
-                                     % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("claim comments fetch returned non-list")
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/issues/%d/comments" % (owner, repo, issue_number),
+            "claim comments"):
         all_comments.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        if page > 1000:
-            raise SelfDiscoveryError("claim comments pagination exceeded safety cap")
 
     reread_claims = []
     for c in all_comments:
@@ -659,21 +655,10 @@ def read_claim_comments(owner, repo, issue_number):
     unreadable claim list must never be treated as "no lock").
     """
     all_comments = []
-    page = 1
-    per_page = 100
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
-                            % (owner, repo, issue_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError(
-                "claim comments fetch failed at page %d: %s" % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("claim comments fetch returned non-list")
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/issues/%d/comments" % (owner, repo, issue_number),
+            "claim comments"):
         all_comments.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
         if page > 1000:
             raise SelfDiscoveryError("claim comments pagination exceeded safety cap")
     claims = []
@@ -888,24 +873,10 @@ def fetch_pr_reviews(owner, repo, pr_number, per_page=100):
     pagination failure raises ``SelfDiscoveryError`` (fail-closed; an unreadable
     review list must never be treated as "no review blocker")."""
     reviews = []
-    page = 1
-    seen = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/pulls/%d/reviews?per_page=%d&page=%d"
-                            % (owner, repo, pr_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError("PR reviews fetch failed at page %d: %s"
-                                     % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("PR reviews returned non-list at page %d" % page)
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/pulls/%d/reviews" % (owner, repo, pr_number),
+            "PR reviews", per_page=per_page):
         reviews.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        seen += 1
-        if seen > 1000:
-            raise SelfDiscoveryError("PR reviews pagination exceeded safety cap")
     # Keep the fields needed to prove WHICH PR head a review targeted and WHETHER
     # it carried an explicit blocking conclusion (B1): state, submitted_at,
     # commit_id (the reviewed head) and body.  Preserve chronological order.
@@ -921,24 +892,10 @@ def fetch_issue_comments(owner, repo, issue_number, per_page=100):
     Work Goal Issue comments.  Transport / pagination failure raises
     ``SelfDiscoveryError`` (fail-closed)."""
     comments = []
-    page = 1
-    seen = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
-                            % (owner, repo, issue_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError("issue comments fetch failed at page %d: %s"
-                                     % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("issue comments returned non-list at page %d" % page)
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/issues/%d/comments" % (owner, repo, issue_number),
+            "issue comments", per_page=per_page):
         comments.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        seen += 1
-        if seen > 1000:
-            raise SelfDiscoveryError("issue comments pagination exceeded safety cap")
     return [{"body": c.get("body") or ""} for c in comments if isinstance(c, dict)]
 
 
