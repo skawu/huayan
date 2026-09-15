@@ -145,23 +145,34 @@ class BootstrapNativePathTest(unittest.TestCase):
         self.assertEqual("EXECUTE", payload["decision"]["kind"])
 
     def test_queue_candidates_sorted_deterministically(self):
-        listing = [{"number": 2}, {"number": 1}]
-        bodies = {
-            1: wc.render_work_control(control(issue=1, priority="P1",
-                                              queue_order=5)),
-            2: wc.render_work_control(control(issue=2, priority="P0",
-                                              queue_order=9)),
-        }
+        """#2687 R2: enumeration is page-bounded, never ``1 + N`` round-trips.
+
+        The Issues LIST payload already carries ``body``, so candidates must be
+        derived from the list response alone.  The fake therefore serves bodies
+        ONLY on the list call and raises for any per-Issue GET: a regression to
+        the N+1 pattern fails here.
+        """
+        listing = [
+            {"number": 2, "state": "open",
+             "body": wc.render_work_control(control(issue=2, priority="P0",
+                                                    queue_order=9))},
+            {"number": 1, "state": "open",
+             "body": wc.render_work_control(control(issue=1, priority="P1",
+                                                    queue_order=5))},
+        ]
+        calls = []
 
         def gh_json(cmd, context):
-            if "issues?" in cmd[2] and "state=open" in cmd[2]:
+            calls.append(list(cmd))
+            if any("issues?" in str(a) and "state=open" in str(a) for a in cmd):
                 return listing
-            number = int(cmd[2].rsplit("/", 1)[-1])
-            return {"number": number, "state": "open",
-                    "body": bodies.get(number, "")}
+            raise AssertionError(
+                f"per-Issue GET during enumeration is the N+1 pattern: {cmd}")
 
         candidates = brm.native_v2_queue_candidates(gh_json)
         self.assertEqual([2, 1], [c["issue"] for c in candidates])
+        self.assertEqual(1, len(calls),
+                         "queue enumeration must issue exactly one list call")
 
 
 class MigrationBoundaryTest(unittest.TestCase):

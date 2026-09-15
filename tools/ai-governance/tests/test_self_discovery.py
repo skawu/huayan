@@ -2033,5 +2033,29 @@ class TestExistingWinnerOrdering(unittest.TestCase):
         append.assert_not_called()
 
 
+class ClaimCommentPagingTest(unittest.TestCase):
+    """#2687 R2-A: claim-comment reads page without a stale local cap."""
+
+    def test_read_claim_comments_accepts_a_non_empty_page(self):
+        """A non-empty comments page must not hit the removed ``page`` guard.
+
+        The canonical paginator owns the page and item caps; this call site used
+        to keep a second, stale ``if page > 1000`` block and raised NameError on
+        the first non-empty page.
+        """
+        import self_discovery_core as sdc
+
+        pages = {1: [{"body": "not a claim comment"}], 2: []}
+
+        def fake_gh(path):
+            if "page=" in path:
+                return pages.get(int(path.rsplit("page=", 1)[-1]), [])
+            return pages[1]
+
+        with mock.patch.object(sdc, "gh_json", fake_gh):
+            claims = sdc.read_claim_comments("demo", "other", 7)
+        self.assertEqual([], claims)
+
+
 if __name__ == "__main__":
     unittest.main()
