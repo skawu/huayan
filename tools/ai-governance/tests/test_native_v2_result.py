@@ -90,15 +90,23 @@ class ResultV2Test(unittest.TestCase):
 
     def test_publish_idempotent_and_readback(self):
         ctl = control()
-        r1 = nvr.build_result(issue=1, work_goal_id="W", package_id="P",
+        # the Result must bind to the SAME generation the live control carries,
+        # because publication re-verifies that binding before appending.
+        r1 = nvr.build_result(issue=1, work_goal_id=ctl.work_goal_id,
+                              package_id=ctl.package_id,
                               dispatch_id=ctl.dispatch_id, status="blocked",
-                              round=1, agent_id="agent-A", evidence={"v": 1})
+                              round=ctl.round, agent_id="agent-A",
+                              evidence={"v": 1})
         bodies = []
 
         def comments(_issue):
             return [] if not bodies else [{"body": bodies[0], "id": 5}]
 
         def gh_json(cmd, context):
+            if "-f" not in cmd:
+                # fresh publication binding reads the Issue body
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(ctl)}
             body_arg = cmd[cmd.index("-f") + 1]
             assert body_arg.startswith("body=")
             bodies.append(body_arg[len("body="):])
@@ -107,7 +115,8 @@ class ResultV2Test(unittest.TestCase):
         out = nvr.publish_result(1, r1, repo="skawu/huayan", gh_json=gh_json,
                                  read_comments=comments,
                                  read_issue=lambda i: {"number": i,
-                                                       "state": "open"})
+                                                       "state": "open"},
+                                 expected_revision=ctl.revision)
         self.assertTrue(out["ok"])
         self.assertFalse(out["idempotent"])
         # exact semantic duplicate is idempotent (new result_id replaced)
@@ -116,18 +125,291 @@ class ResultV2Test(unittest.TestCase):
         out2 = nvr.publish_result(1, r2, repo="skawu/huayan", gh_json=gh_json,
                                   read_comments=comments,
                                   read_issue=lambda i: {"number": i,
-                                                        "state": "open"})
+                                                        "state": "open"},
+                                  expected_revision=ctl.revision)
         self.assertTrue(out2["idempotent"])
         # conflicting semantics block
-        r3 = nvr.build_result(issue=1, work_goal_id="W", package_id="P",
+        r3 = nvr.build_result(issue=1, work_goal_id=ctl.work_goal_id,
+                              package_id=ctl.package_id,
                               dispatch_id=ctl.dispatch_id,
-                              status="needs-decision", round=1,
+                              status="needs-decision", round=ctl.round,
                               agent_id="agent-A", evidence={"v": 1})
         with self.assertRaisesRegex(nvr.ResultV2Error, "conflicting"):
             nvr.publish_result(1, r3, repo="skawu/huayan", gh_json=gh_json,
                                read_comments=comments,
                                read_issue=lambda i: {"number": i,
+                                                     "state": "open"},
+                               expected_revision=ctl.revision)
+
+
+class PublicationBindingTest(unittest.TestCase):
+    """#2687 R2: the publication boundary must not append against stale facts.
+
+    The Result is prepared from Work Control facts read earlier; between that
+    read and the append the canonical generation can move.  These cases assert
+    the writer is NOT called (zero append) when the fresh facts no longer agree.
+    """
+
+    def _publish(self, *, live_ctl, result, expected_revision):
+        """Publish against ``live_ctl``; ``expected_revision`` is mandatory now.
+
+        The binding is always supplied because it is required at the boundary;
+        these cases vary the LIVE control to prove the drift checks fire.
+        """
+        writes = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(live_ctl)}
+            writes.append(list(cmd))
+            return {"id": 501}
+
+        try:
+            nvr.publish_result(
+                1, result, repo="skawu/huayan", gh_json=gh_json,
+                read_comments=lambda i: [], read_issue=lambda i: {
+                    "number": i, "state": "open"},
+                expected_revision=expected_revision)
+            outcome = "appended"
+        except nvr.ResultV2Error as exc:
+            outcome = str(exc)
+        return outcome, writes
+
+    def test_dispatch_drift_refuses_with_zero_append(self):
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        drifted = control(dispatch_id="b" * 32)
+        outcome, writes = self._publish(live_ctl=drifted, result=result,
+                                       expected_revision=prepared.revision)
+        self.assertIn("RESULT-PUBLICATION-STALE", outcome)
+        self.assertEqual([], writes, "stale generation must not be appended")
+
+    def test_revision_drift_refuses_with_zero_append(self):
+        """A revision bump keeps the dispatch but supersedes the generation."""
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        bumped = control(revision=7)
+        outcome, writes = self._publish(live_ctl=bumped, result=result,
+                                       expected_revision=prepared.revision)
+        self.assertIn("RESULT-PUBLICATION-STALE", outcome)
+        self.assertEqual([], writes, "superseded revision must not be appended")
+
+    def test_work_goal_drift_refuses_with_zero_append(self):
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        outcome, writes = self._publish(live_ctl=control(work_goal_id="WG-OTHER"),
+                                       result=result,
+                                       expected_revision=prepared.revision)
+        self.assertIn("RESULT-PUBLICATION-STALE", outcome)
+        self.assertEqual([], writes)
+
+    def test_unreadable_fresh_control_refuses_with_zero_append(self):
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        writes = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open", "body": "no control here"}
+            writes.append(list(cmd))
+            return {"id": 501}
+
+        with self.assertRaisesRegex(nvr.ResultV2Error,
+                                    "RESULT-PUBLICATION-UNREADABLE"):
+            nvr.publish_result(1, result, repo="skawu/huayan", gh_json=gh_json,
+                               read_comments=lambda i: [],
+                               read_issue=lambda i: {"number": i,
+                                                     "state": "open"},
+                               expected_revision=prepared.revision)
+        self.assertEqual([], writes, "unreadable facts must not be appended")
+
+    def test_unchanged_result_publishes_exactly_once(self):
+        """B: unchanged facts mean the Result is appended exactly once."""
+        ctl = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=ctl.work_goal_id,
+            package_id=ctl.package_id, dispatch_id=ctl.dispatch_id,
+            status="waiting-review", round=ctl.round, agent_id="agent-A",
+            evidence={"v": 1}, active_pr=2726, head_sha="a" * 40)
+        writes = []
+        stored = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(ctl)}
+            writes.append(list(cmd))
+            body = cmd[cmd.index("-f") + 1][len("body="):]
+            stored.append({"id": 900, "body": body})
+            return {"id": 900}
+
+        out = nvr.publish_result(
+            1, result, repo="skawu/huayan", gh_json=gh_json,
+            read_comments=lambda i: list(stored),
+            read_issue=lambda i: {"number": i, "state": "open"},
+            expected_revision=ctl.revision)
+        self.assertTrue(out["ok"])
+        self.assertFalse(out["idempotent"])
+        self.assertEqual(1, len(writes), "exactly one append")
+        self.assertEqual(900, out["comment_id"])
+
+    def test_revision_binding_is_mandatory(self):
+        """R2-2: an unbound append would reopen the revision-drift hole."""
+        ctl = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=ctl.work_goal_id,
+            package_id=ctl.package_id, dispatch_id=ctl.dispatch_id,
+            status="blocked", round=ctl.round, agent_id="agent-A",
+            evidence={"v": 1})
+        writes = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(ctl)}
+            writes.append(list(cmd))
+            return {"id": 501}
+
+        with self.assertRaisesRegex(nvr.ResultV2Error,
+                                    "revision binding is mandatory"):
+            nvr.publish_result(1, result, repo="skawu/huayan", gh_json=gh_json,
+                               read_comments=lambda i: [],
+                               read_issue=lambda i: {"number": i,
                                                      "state": "open"})
+        self.assertEqual([], writes,
+                         "an unbound append must never reach the writer")
+
+    def test_prepared_control_supplies_the_revision(self):
+        """R2-2: handing over the prepared control binds its revision."""
+        ctl = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=ctl.work_goal_id,
+            package_id=ctl.package_id, dispatch_id=ctl.dispatch_id,
+            status="blocked", round=ctl.round, agent_id="agent-A",
+            evidence={"v": 1})
+        writes = []
+        stored = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(ctl)}
+            writes.append(list(cmd))
+            stored.append({"id": 501,
+                           "body": cmd[cmd.index("-f") + 1][len("body="):]})
+            return {"id": 501}
+
+        out = nvr.publish_result(
+            1, result, repo="skawu/huayan", gh_json=gh_json,
+            read_comments=lambda i: list(stored),
+            read_issue=lambda i: {"number": i, "state": "open"},
+            prepared_control=ctl)
+        self.assertTrue(out["ok"])
+        self.assertEqual(1, len(writes))
+
+    def test_same_dispatch_revision_drift_refuses_with_zero_append(self):
+        """R2-2: revision may move while dispatch_id stays the same.
+
+        This is the hole the mandatory binding closes: without it, a Result
+        prepared for revision N could be appended onto revision N+k of the very
+        same dispatch.
+        """
+        prepared = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=prepared.work_goal_id,
+            package_id=prepared.package_id, dispatch_id=prepared.dispatch_id,
+            status="blocked", round=prepared.round, agent_id="agent-A",
+            evidence={"v": 1})
+        moved = control(revision=prepared.revision + 4)
+        self.assertEqual(prepared.dispatch_id, moved.dispatch_id,
+                         "fixture must keep the dispatch identical")
+        outcome, writes = self._publish(live_ctl=moved, result=result,
+                                       expected_revision=prepared.revision)
+        self.assertIn("RESULT-PUBLICATION-STALE", outcome)
+        self.assertIn("revision drifted", outcome)
+        self.assertEqual([], writes)
+
+    def test_closure_binds_the_prepared_revision(self):
+        """R2-2: the closure must hand the prepared revision to the publisher."""
+        import native_v2_execute as nve
+
+        seen = {}
+
+        def publisher(issue, res, expected_revision=None):
+            seen["rev"] = expected_revision
+            return {"ok": True, "idempotent": False}
+
+        nve._publish_with_revision(publisher, 1, {"result_id": "r"},
+                                   control(revision=5))
+        self.assertEqual(5, seen.get("rev"))
+
+    def test_closure_tolerates_a_legacy_publisher(self):
+        """R2-2: a publisher with the legacy two-arg shape still works."""
+        import native_v2_execute as nve
+
+        def legacy(issue, res):
+            return {"ok": True, "idempotent": False}
+
+        out = nve._publish_with_revision(legacy, 1, {"result_id": "r"},
+                                         control(revision=5))
+        self.assertTrue(out["ok"])
+
+    def test_repeat_publish_of_unchanged_result_is_idempotent(self):
+        """B: an exact semantic duplicate must not append a second record."""
+        ctl = control()
+        result = nvr.build_result(
+            issue=1, work_goal_id=ctl.work_goal_id,
+            package_id=ctl.package_id, dispatch_id=ctl.dispatch_id,
+            status="waiting-review", round=ctl.round, agent_id="agent-A",
+            evidence={"v": 1}, active_pr=2726, head_sha="a" * 40)
+        writes = []
+        stored = []
+
+        def gh_json(cmd, context):
+            if "-f" not in cmd:
+                return {"number": 1, "state": "open",
+                        "body": wc.render_work_control(ctl)}
+            writes.append(list(cmd))
+            stored.append({"id": 900,
+                           "body": cmd[cmd.index("-f") + 1][len("body="):]})
+            return {"id": 900}
+
+        first = nvr.publish_result(
+            1, result, repo="skawu/huayan", gh_json=gh_json,
+            read_comments=lambda i: list(stored),
+            read_issue=lambda i: {"number": i, "state": "open"},
+            expected_revision=ctl.revision)
+        self.assertFalse(first["idempotent"])
+        self.assertEqual(1, len(writes))
+
+        # A second publish of the SAME semantics (fresh result_id) is a no-op.
+        repeat = dict(result)
+        repeat["result_id"] = "different-id-same-semantics"
+        second = nvr.publish_result(
+            1, repeat, repo="skawu/huayan", gh_json=gh_json,
+            read_comments=lambda i: list(stored),
+            read_issue=lambda i: {"number": i, "state": "open"},
+            expected_revision=ctl.revision)
+        self.assertTrue(second["idempotent"])
+        self.assertEqual(1, len(writes),
+                         "an exact semantic duplicate must not append again")
 
 
 class WorkspaceTest(unittest.TestCase):

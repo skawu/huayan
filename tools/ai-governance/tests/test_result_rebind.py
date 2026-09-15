@@ -267,10 +267,13 @@ class TestRebindPublication(unittest.TestCase):
             raise AssertionError("unexpected gh call: %r" % (cmd,))
 
         issue_data = {"state": "open", "body": _body(control)}
+        # #2687 R2-2: revision binding is mandatory at the publication boundary;
+        # the Result is prepared from THIS control, so bind its revision.
         return nvr.publish_result(
             2665, result, repo="skawu/huayan", gh_json=fake_gh,
             read_comments=read_comments,
-            read_issue=lambda i: issue_data)
+            read_issue=lambda i: issue_data,
+            expected_revision=control.revision)
 
     def test_fresh_result_binds_reviewed_head_exactly_once(self):
         control = _control(state=wc.STATE_READY, revision=5,
@@ -388,7 +391,8 @@ class TestOrdinaryCorrectionPublication(unittest.TestCase):
         return nvr.publish_result(
             2665, result, repo="skawu/huayan", gh_json=fake_gh,
             read_comments=read_comments,
-            read_issue=lambda i: {"state": "open", "body": _body(control)})
+            read_issue=lambda i: {"state": "open", "body": _body(control)},
+            expected_revision=control.revision)
 
     def test_ordinary_correction_changed_head_publication_passes(self):
         # ordinary correction: mode=correction WITHOUT result-rebind marker,

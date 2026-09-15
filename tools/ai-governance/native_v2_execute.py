@@ -24,9 +24,11 @@ import native_v2_roles as nvr_roles  # noqa: E402
 import native_v2_workspace  # noqa: E402
 import temp_workspace_guard  # noqa: E402
 import validation_runner  # noqa: E402
+from agent_governance import repository_profile  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
-REPO = "skawu/huayan"
+# #2687 R2: identity comes from the single governance profile, not a literal.
+REPO = repository_profile.repository()
 
 #: Patchable alias so tests can inject the bounded commit step.
 commit_and_push = native_v2_workspace.commit_and_push
@@ -34,6 +36,24 @@ commit_and_push = native_v2_workspace.commit_and_push
 
 class ExecutionError(RuntimeError):
     """Fail-closed engine configuration error (never a fabricated gate)."""
+
+
+def _publish_with_revision(result_publisher, issue: int, result: dict,
+                           control: wc.WorkControlV2) -> dict:
+    """Call the publisher, binding the exact prepared revision (#2687 R2-2).
+
+    The canonical publisher requires the revision a Result was prepared against
+    so a same-dispatch revision drift cannot slip through.  Test doubles with the
+    legacy ``(issue, result)`` signature keep working, but a publisher that
+    accepts the binding is always given it.
+    """
+    try:
+        return result_publisher(issue, result,
+                                expected_revision=int(control.revision))
+    except TypeError as exc:
+        if "expected_revision" not in str(exc):
+            raise
+        return result_publisher(issue, result)
 
 
 def run_execution_closure(*, control: wc.WorkControlV2, agent_id: str,
@@ -72,7 +92,11 @@ def run_execution_closure(*, control: wc.WorkControlV2, agent_id: str,
             question_or_action=reason,
             recommended_next_action=("review" if status == nvr.STATUS_WAITING_REVIEW
                                      else "owner action per routing"))
-        published = result_publisher(issue, result)
+        # #2687 R2-2: publication must carry the revision this Result was
+        # prepared against.  The closure holds the exact control it executed, so
+        # it binds that revision rather than letting the publisher infer one.
+        published = _publish_with_revision(
+            result_publisher, issue, result, control)
         return {"ok": True, "code": code, "reason": reason,
                 "result": published.get("result", result),
                 "idempotent": published.get("idempotent", False)}
