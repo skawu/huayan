@@ -71,17 +71,17 @@ git clone --recursive https://github.com/skawu/huayan.git
 cd huayan
 
 # Windows
-build.cmd doctor      # environment check
-build.cmd dev         # build + unit tests
-build.cmd verify      # full pre-submit verification (contract/integration/boundary tests)
+build.cmd doctor
+build.cmd dev --scope designer
+build.cmd dev --scope runtime-minimal
 
-# Linux / macOS (POSIX branch of the same build.cmd)
-./build.cmd doctor && ./build.cmd dev && ./build.cmd verify
-
-# Run
-./build/bin/HuayanDesigner
-./build/bin/HuayanRuntime --project examples/runtime-minimal/minimal-demo.hy
+# Linux
+./build.cmd doctor
+./build.cmd dev --scope designer
+./build.cmd dev --scope runtime-minimal
 ```
+
+The actual Designer/Runtime artifact path depends on the selected platform, configuration, and build preset; **do not assume a fixed `build/bin` directory**. Follow the paths printed by the current `build.cmd` invocation and the supported artifact/run guidance in the [unified build guide](docs/zh-CN/07-开发指南/统一构建使用指南.md).
 
 > `HuayanRuntime --project` is the current development/compatibility entry; the production chain is fixed as `Release Baseline → RuntimeSnapshot → RuntimePackage → Admission / Activation`, and the production Runtime loads only admitted RuntimePackages.
 
@@ -126,8 +126,8 @@ For backend or gateway work a narrow scope shortens the loop: `./build.cmd dev -
 
 1. Open an Issue (atomic task) first, then an independent branch and pull request.
 2. Respect the architecture boundaries and [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md); never bypass gates.
-3. Run `build.cmd verify` before submitting; local results only prove the current host environment.
-4. Add scope-specific verification (contract, integration, QML launch, install-tree smoke) as required.
+3. Choose the supported validation route/profile/Scope that matches the changed surface and run the **narrowest sufficient** checks. Documentation, governance, and other narrow changes do not use bare `build.cmd verify` as a universal minimum; when product/build surfaces are affected, run `build.cmd verify` with the applicable Scope.
+4. Add scope-specific verification (contract, integration, QML launch, install-tree smoke) as required; local results only prove the current host environment.
 5. Changes are reviewed by the owners in `.github/CODEOWNERS`, and CI must pass.
 
 AI tools may participate in development, but must enter through the root [AGENTS.md](AGENTS.md) and follow the `.agents/` rules (it is the only AI agent root entry).
