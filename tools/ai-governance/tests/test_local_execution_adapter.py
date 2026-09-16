@@ -593,6 +593,18 @@ class ConsumedTerminalTest(unittest.TestCase):
         self.assertFalse(payload["lifecycle_authority"])
         self.assertIn("return-evidence", payload["detail"])
 
+    def test_aligned_packet_returns_evidence_to_the_carrier(self):
+        self.packet_file.write_text(body_for(packet(pr=2760)), encoding="utf-8")
+        rc, payload, runner = self._run(
+            ["--return-evidence", str(self.evidence_file)],
+            remote=HEAD, head=HEAD)
+        self.assertEqual(0, rc)
+        self.assertEqual("PACKET-OK", payload["code"])
+        self.assertEqual(["gh", "pr", "comment", "2760", "--body-file",
+                          str(self.evidence_file)], runner.call_args[0][0])
+        self.assertTrue(payload["ok"])
+        self.assertFalse(payload["lifecycle_authority"])
+
     def test_divergent_branch_movement_is_not_a_terminal_state(self):
         runner = mock.Mock(side_effect=AssertionError("child executed"))
         rc, payload, _ = self._run(["--stage", "entry"], remote="c" * 40,
