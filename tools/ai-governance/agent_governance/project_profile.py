@@ -24,6 +24,7 @@ class ProjectProfile:
     repository: Mapping[str, Any]
     github_project: Mapping[str, Any] | None
     authority_roles: Mapping[str, str]
+    admission_fields: Mapping[str, str]
     execution: Mapping[str, Any]
     roots: Mapping[str, Any]
     validation_profiles: Mapping[str, Any]
@@ -86,6 +87,7 @@ def _validate(raw: Mapping[str, Any]) -> ProjectProfile:
     return ProjectProfile(
         schema_version=SCHEMA_VERSION, project=project, repository=repository,
         github_project=github_project, authority_roles=dict(roles),
+        admission_fields=dict(raw.get("admission_fields", {})),
         execution=execution, roots=dict(raw.get("roots", {})),
         validation_profiles=dict(raw.get("validation_profiles", {})),
         project_assets=dict(raw.get("project_assets", {})),
