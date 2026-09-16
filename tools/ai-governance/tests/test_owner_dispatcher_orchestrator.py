@@ -127,9 +127,7 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
         prepared, projections = orch.prepare_many(
             [second, first], writer_slots=2,
             policies_by_issue={100: policy(), 101: policy()},
-            pr_bodies={1100: "# first
-", 1101: "# second
-"})
+            pr_bodies={1100: "# first\\n", 1101: "# second\\n"})
         self.assertEqual([100, 101], [item.issue for item in prepared])
         self.assertEqual(2, len(projections))
         self.assertEqual(2, len({item.packet["packet_id"] for item in prepared}))
