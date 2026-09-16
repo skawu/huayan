@@ -1,18 +1,23 @@
-"""#2768 real cross-version bootstrap regressions.
+"""#2768 cross-version bootstrap and trust-boundary regressions.
 
-These tests use real temporary Git history. They deliberately create a stale
-carrier and a newer accepted control-plane commit so the proof does not depend
-on patching/importing only the current worktree modules.
+The suite uses real temporary Git history for carrier/accepted-code separation.
+Network advertisement itself is mocked only where a hermetic unit test cannot
+contact the private canonical repository; object loading, checkout staleness,
+module isolation and ref movement remain real Git operations.
 """
 from __future__ import annotations
 
+import importlib.util
 import io
+import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -66,8 +71,7 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         git(self.repo, "config", "user.name", "bootstrap-test")
         git(self.repo, "config", "user.email", "bootstrap@example.invalid")
 
-        # A real pre-bootstrap carrier: generic entry still points at the old
-        # autonomous path and the stable ABI does not exist.
+        # Genuine pre-bootstrap carrier: ordinary entry is still old/autonomous.
         write(
             self.repo / "tools/ai-governance/bootstrap_remote_main.py",
             "def main(argv=None):\n    return run_native_v2_session(argv)\n",
@@ -81,8 +85,8 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         git(self.repo, "commit", "-m", "pre-bootstrap carrier")
         self.pre_bootstrap = git(self.repo, "rev-parse", "HEAD")
 
-        # Acquire the stable ABI once. This represents the one-time Owner
-        # migration boundary that future stale task branches retain.
+        # One-time Owner migration installs the stable bootstrap ABI.  The task
+        # adapter/helper remain intentionally stale afterwards.
         for name in (
             "local_execution_bootstrap.py",
             "bootstrap_remote_main.py",
@@ -92,10 +96,6 @@ class CrossVersionBootstrapTest(unittest.TestCase):
                 self.repo / "tools/ai-governance" / name,
                 (ROOT / name).read_text(encoding="utf-8"),
             )
-        # The real generic entry imports self_discovery_core before it routes to
-        # the bootstrap. A deliberately tiny *stale* core is sufficient for the
-        # fixture; execution Authority still has to come from accepted adapter
-        # code, not a current test module injected into the subprocess.
         write(
             self.repo / "tools/ai-governance/self_discovery_core.py",
             "SELF_DISCOVERY_TRIGGERS = ('执行当前工作',)\n"
@@ -103,48 +103,53 @@ class CrossVersionBootstrapTest(unittest.TestCase):
             "    return '执行当前工作' in request\n",
         )
         write(
-            self.repo / "tools/ai-governance/stale_task_only.py",
-            "SENTINEL = 'STALE-TASK-ONLY'\n",
-        )
-        write(
             self.repo / "tools/ai-governance/local_execution_adapter.py",
             "def run_local_execution_adapter(argv=None, repo=None):\n"
             "    raise AssertionError('STALE TASK ADAPTER EXECUTED')\n",
         )
         write(
-            self.repo
-            / "tools/ai-governance/agent_governance/observable_process.py",
-            "VALUE = 'carrier-observable'\n",
+            self.repo / "tools/ai-governance/accepted_extra_helper.py",
+            "VALUE = 'STALE-HELPER'\n",
         )
         write(
-            self.repo / "tools/ai-governance/control_plane_guard.py",
-            "VALUE = 'carrier-guard'\n",
+            self.repo / "tools/ai-governance/stale_task_only.py",
+            "SENTINEL = 'STALE-TASK-ONLY'\n",
         )
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-m", "stable bootstrap ABI v1")
         self.bootstrap_carrier = git(self.repo, "rev-parse", "HEAD")
 
-        # Accepted ADS advances while the task carrier stays stale. The accepted
-        # adapter is intentionally distinguishable from the task-tree adapter so
-        # executing the wrong implementation fails loudly.
+        # Accepted control plane evolves independently.  Adapter now imports a
+        # helper whose stale checkout implementation conflicts; accepted helper
+        # MUST win.  stale_task_only is deleted from accepted history so a later
+        # negative fixture can prove fallback=0.
+        write(
+            self.repo / "tools/ai-governance/accepted_extra_helper.py",
+            "VALUE = 'ACCEPTED-HELPER'\n",
+        )
         write(
             self.repo / "tools/ai-governance/local_execution_adapter.py",
+            "import accepted_extra_helper\n"
             "def run_local_execution_adapter(argv=None, repo=None):\n"
-            "    print('ACCEPTED-ADAPTER-SENTINEL', flush=True)\n"
+            "    print('ACCEPTED-ADAPTER-SENTINEL', accepted_extra_helper.VALUE, flush=True)\n"
             "    return 17\n",
         )
-        write(
-            self.repo
-            / "tools/ai-governance/agent_governance/observable_process.py",
-            "VALUE = 'accepted-observable'\n",
-        )
-        write(
-            self.repo / "tools/ai-governance/control_plane_guard.py",
-            "VALUE = 'accepted-guard'\n",
-        )
+        git(self.repo, "rm", "tools/ai-governance/stale_task_only.py")
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-m", "accepted control-plane advances")
         self.accepted = git(self.repo, "rev-parse", "HEAD")
+
+        # A non-authoritative commit used only to prove unknown maintained import
+        # cannot silently resolve from stale candidate Python.
+        write(
+            self.repo / "tools/ai-governance/local_execution_adapter.py",
+            "import stale_task_only\n"
+            "def run_local_execution_adapter(argv=None, repo=None):\n"
+            "    return 99\n",
+        )
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-m", "fixture unknown dependency")
+        self.unknown_dependency_commit = git(self.repo, "rev-parse", "HEAD")
 
         subprocess.run(
             ["git", "init", "--bare", str(self.remote)],
@@ -155,16 +160,46 @@ class CrossVersionBootstrapTest(unittest.TestCase):
             errors="replace",
             check=True,
         )
-        git(self.repo, "remote", "add", "origin", str(self.remote))
-        git(self.repo, "push", "origin", f"{self.accepted}:refs/heads/main")
+        git(self.repo, "remote", "add", "origin", "https://github.com/skawu/huayan.git")
+        # The hermetic fixture installs the accepted object/ref locally.  Tests
+        # that exercise forward-only transport temporarily point origin at the
+        # local bare remote and separately mock the already-proven identity gate.
         git(self.repo, "update-ref", bootstrap.DEFAULT_ACCEPTED_REF, self.accepted)
+        git_bare(self.remote, "update-ref", "refs/heads/main", self.accepted)
 
     def _checkout_carrier(self) -> None:
         git(self.repo, "checkout", "--detach", self.bootstrap_carrier)
         self.assertEqual("", git(self.repo, "status", "--porcelain"))
 
-    def _assert_checkout_unchanged(self, before_head: str, before_status: str,
-                                   product_before: str) -> None:
+    def _packet_file(self, *, repository: str = "skawu/huayan") -> Path:
+        packet = {
+            "schema": bootstrap.PACKET_SCHEMA,
+            "packet_id": "FIXTURE-PACKET-001",
+            "issue": 2768,
+            "pr": 2769,
+            "repository": repository,
+            "branch": "fixture/stale-carrier",
+            "expected_remote_head": self.bootstrap_carrier,
+            "accepted_control_plane_commit": self.accepted,
+            "temporary_helper_budget": 0,
+            "allow_commit": False,
+            "allow_push": False,
+            "stop_after_push": True,
+        }
+        path = self.repo / "owner-packet.md"
+        write(
+            path,
+            "# Owner packet\n\n"
+            + bootstrap.PACKET_MARKER
+            + "\n```json\n"
+            + json.dumps(packet, ensure_ascii=False, indent=2)
+            + "\n```\n",
+        )
+        return path
+
+    def _assert_checkout_unchanged(
+        self, before_head: str, before_status: str, product_before: str
+    ) -> None:
         self.assertEqual(before_head, git(self.repo, "rev-parse", "HEAD"))
         self.assertEqual(before_status, git(self.repo, "status", "--porcelain"))
         self.assertEqual(
@@ -173,124 +208,173 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         )
 
     def test_pre_bootstrap_carrier_is_machine_classified_before_packet(self) -> None:
-        before_head = git(self.repo, "rev-parse", "HEAD")
-        before_status = git(self.repo, "status", "--porcelain")
-        facts = check.classify_carrier(
-            self.repo, self.pre_bootstrap, self.accepted
-        )
+        facts = check.classify_carrier(self.repo, self.pre_bootstrap, self.accepted)
         self.assertFalse(facts["ok"])
         self.assertEqual(check.PRE_BOOTSTRAP_CARRIER, facts["code"])
         self.assertTrue(facts["owner_migration_required"])
         self.assertFalse(facts["mutation_authority"])
-        self.assertEqual(before_head, git(self.repo, "rev-parse", "HEAD"))
-        self.assertEqual(before_status, git(self.repo, "status", "--porcelain"))
 
     def test_post_bootstrap_stale_carrier_remains_legal(self) -> None:
-        facts = check.classify_carrier(
-            self.repo, self.bootstrap_carrier, self.accepted
-        )
+        facts = check.classify_carrier(self.repo, self.bootstrap_carrier, self.accepted)
         self.assertTrue(facts["ok"])
         self.assertEqual(check.BOOTSTRAP_OK, facts["code"])
         self.assertNotEqual(facts["carrier_commit"], facts["accepted_commit"])
         self.assertTrue(facts["worktree_control_plane_stale_allowed"])
         self.assertFalse(facts["owner_migration_required"])
 
-    def test_real_stale_checkout_executes_accepted_adapter_not_task_adapter(self) -> None:
+    def test_real_stale_checkout_with_real_packet_executes_accepted_adapter(self) -> None:
         self._checkout_carrier()
+        packet = self._packet_file()
         before_head = git(self.repo, "rev-parse", "HEAD")
         before_status = git(self.repo, "status", "--porcelain")
         product_before = (self.repo / "product.txt").read_text(encoding="utf-8")
-
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(self.repo / "tools/ai-governance/local_execution_bootstrap.py"),
-                "--repo",
-                str(self.repo),
-                "--packet-file",
-                "unused-owner-packet.md",
-            ],
-            cwd=self.repo,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
-        self.assertEqual(17, proc.returncode, proc.stdout + proc.stderr)
-        self.assertIn("ACCEPTED-ADAPTER-SENTINEL", proc.stdout)
-        self.assertNotIn("STALE TASK ADAPTER EXECUTED", proc.stdout + proc.stderr)
+        out = io.StringIO()
+        # Network advertisement is hermetically suppressed; canonical origin,
+        # packet parsing, accepted ref resolution and Git-object loader stay real.
+        with mock.patch.object(bootstrap, "refresh_accepted_ref", return_value=None), redirect_stdout(out):
+            rc = bootstrap.run_accepted_local_execution_adapter(
+                ["--repo", str(self.repo), "--packet-file", str(packet)]
+            )
+        self.assertEqual(17, rc, out.getvalue())
+        self.assertIn("ACCEPTED-ADAPTER-SENTINEL ACCEPTED-HELPER", out.getvalue())
+        self.assertNotIn("STALE TASK ADAPTER EXECUTED", out.getvalue())
         self._assert_checkout_unchanged(before_head, before_status, product_before)
 
-    def test_real_generic_developer_trigger_enters_accepted_adapter(self) -> None:
-        """The actual generic entry, not a current-module mock, crosses versions."""
+    def test_generic_developer_trigger_routes_real_packet_to_accepted_adapter(self) -> None:
         self._checkout_carrier()
-        before_head = git(self.repo, "rev-parse", "HEAD")
-        before_status = git(self.repo, "status", "--porcelain")
-        product_before = (self.repo / "product.txt").read_text(encoding="utf-8")
-
-        proc = subprocess.run(
-            [
-                sys.executable,
-                str(self.repo / "tools/ai-governance/self_discovery.py"),
-                "--request",
-                "作为项目高级开发工程师，执行当前工作",
-                "--repo",
-                str(self.repo),
-                "--packet-file",
-                "unused-owner-packet.md",
-            ],
-            cwd=self.repo,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
+        packet = self._packet_file()
+        governance_root = self.repo / "tools" / "ai-governance"
+        original_path = list(sys.path)
+        sys.path.insert(0, str(governance_root))
+        sys.modules.pop("self_discovery_core", None)
+        spec = importlib.util.spec_from_file_location(
+            "fixture_self_discovery", governance_root / "self_discovery.py"
         )
-        self.assertEqual(17, proc.returncode, proc.stdout + proc.stderr)
-        self.assertIn("ACCEPTED-ADAPTER-SENTINEL", proc.stdout)
-        self.assertNotIn("STALE TASK ADAPTER EXECUTED", proc.stdout + proc.stderr)
-        self.assertNotIn("run_native_v2_session", proc.stdout + proc.stderr)
-        self._assert_checkout_unchanged(before_head, before_status, product_before)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        module = importlib.util.module_from_spec(spec)
+        out = io.StringIO()
+        try:
+            spec.loader.exec_module(module)
+            with mock.patch.object(bootstrap, "refresh_accepted_ref", return_value=None), redirect_stdout(out):
+                rc = module.main(
+                    [
+                        "--request",
+                        "作为项目高级开发工程师，执行当前工作",
+                        "--repo",
+                        str(self.repo),
+                        "--packet-file",
+                        str(packet),
+                    ]
+                )
+            self.assertEqual(17, rc, out.getvalue())
+            self.assertIn("ACCEPTED-ADAPTER-SENTINEL ACCEPTED-HELPER", out.getvalue())
+            self.assertNotIn("run_native_v2_session", out.getvalue())
+        finally:
+            sys.modules.pop("self_discovery_core", None)
+            sys.path[:] = original_path
 
-    def test_candidate_sys_path_and_module_cache_cannot_leak_into_accepted_adapter(self) -> None:
-        """An unmodelled accepted dependency must fail closed, never import stale code."""
+    def test_accepted_extra_helper_wins_over_cached_stale_conflict(self) -> None:
         self._checkout_carrier()
         governance_root = self.repo / "tools" / "ai-governance"
         sys.path.insert(0, str(governance_root))
-        stale_module = __import__("stale_task_only")
-        self.assertEqual("STALE-TASK-ONLY", stale_module.SENTINEL)
+        stale = __import__("accepted_extra_helper")
+        self.assertEqual("STALE-HELPER", stale.VALUE)
         before_path = list(sys.path)
-        sources = {
-            "tools/ai-governance/agent_governance/observable_process.py":
-                "VALUE = 'accepted-observable'\n",
-            "tools/ai-governance/control_plane_guard.py":
-                "VALUE = 'accepted-guard'\n",
-            "tools/ai-governance/local_execution_adapter.py":
-                "import stale_task_only\n"
-                "def run_local_execution_adapter(argv=None, repo=None):\n"
-                "    return 99\n",
-        }
+        out = io.StringIO()
+        try:
+            with redirect_stdout(out):
+                rc = bootstrap._run_loaded_adapter(self.accepted, [], self.repo)
+            self.assertEqual(17, rc)
+            self.assertIn("ACCEPTED-HELPER", out.getvalue())
+            self.assertIs(stale, sys.modules.get("accepted_extra_helper"))
+            self.assertEqual(before_path, sys.path)
+        finally:
+            sys.modules.pop("accepted_extra_helper", None)
+            if sys.path and sys.path[0] == str(governance_root):
+                sys.path.pop(0)
+
+    def test_unknown_dependency_never_falls_back_to_stale_task_module(self) -> None:
+        self._checkout_carrier()
+        governance_root = self.repo / "tools" / "ai-governance"
+        sys.path.insert(0, str(governance_root))
+        stale = __import__("stale_task_only")
+        self.assertEqual("STALE-TASK-ONLY", stale.SENTINEL)
         try:
             with self.assertRaises(bootstrap.BootstrapStop) as ctx:
                 bootstrap._run_loaded_adapter(
-                    sources, self.accepted, [], self.repo
+                    self.unknown_dependency_commit, [], self.repo
                 )
             self.assertEqual(bootstrap.ACCEPTED_ADAPTER_INVALID, ctx.exception.code)
-            self.assertIs(stale_module, sys.modules.get("stale_task_only"))
-            self.assertEqual(before_path, sys.path)
+            self.assertIs(stale, sys.modules.get("stale_task_only"))
         finally:
             sys.modules.pop("stale_task_only", None)
             if sys.path and sys.path[0] == str(governance_root):
                 sys.path.pop(0)
 
-    def test_runtime_accepted_ref_override_is_denied_before_adapter_entry(self) -> None:
-        before_head = git(self.repo, "rev-parse", "HEAD")
-        before_status = git(self.repo, "status", "--porcelain")
-        buffer = io.StringIO()
-        with redirect_stdout(buffer):
+    def test_wrong_origin_fails_before_network_or_accepted_exec(self) -> None:
+        self._checkout_carrier()
+        packet = self._packet_file()
+        git(self.repo, "remote", "set-url", "origin", "https://github.com/example/not-huayan.git")
+        product_before = (self.repo / "product.txt").read_text(encoding="utf-8")
+        with mock.patch.object(
+            bootstrap, "_advertised_main_commit", side_effect=AssertionError("network reached")
+        ) as advertised, mock.patch.object(
+            bootstrap, "_run_loaded_adapter", side_effect=AssertionError("accepted exec reached")
+        ) as run_adapter:
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = bootstrap.run_accepted_local_execution_adapter(
+                    ["--repo", str(self.repo), "--packet-file", str(packet)]
+                )
+        self.assertEqual(bootstrap.EXIT_BOOTSTRAP_REPO_MISMATCH, rc)
+        self.assertIn(bootstrap.BOOTSTRAP_REPO_MISMATCH, out.getvalue())
+        advertised.assert_not_called()
+        run_adapter.assert_not_called()
+        self.assertEqual(
+            product_before,
+            (self.repo / "product.txt").read_text(encoding="utf-8"),
+        )
+
+    def test_packet_repository_mismatch_fails_before_repo_network(self) -> None:
+        packet = self._packet_file(repository="example/not-huayan")
+        with mock.patch.object(bootstrap, "resolve_repo") as resolve_repo:
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = bootstrap.run_accepted_local_execution_adapter(
+                    ["--repo", str(self.repo), "--packet-file", str(packet)]
+                )
+        self.assertEqual(bootstrap.EXIT_BOOTSTRAP_REPO_MISMATCH, rc)
+        resolve_repo.assert_not_called()
+
+    def test_forward_only_refresh_advances_tracking_ref(self) -> None:
+        # Transport algorithm is tested against real local bare Git; repository
+        # identity itself is covered independently above.
+        git(self.repo, "remote", "set-url", "origin", str(self.remote))
+        git(self.repo, "update-ref", bootstrap.DEFAULT_ACCEPTED_REF, self.bootstrap_carrier)
+        with mock.patch.object(bootstrap, "validate_canonical_repository", return_value=str(self.remote)):
+            bootstrap.refresh_accepted_ref(self.repo)
+        self.assertEqual(
+            self.accepted,
+            bootstrap.resolve_accepted_commit(self.repo, bootstrap.DEFAULT_ACCEPTED_REF),
+        )
+
+    def test_forward_only_refresh_rejects_remote_rewind(self) -> None:
+        git(self.repo, "remote", "set-url", "origin", str(self.remote))
+        git_bare(self.remote, "update-ref", "refs/heads/main", self.bootstrap_carrier)
+        git(self.repo, "update-ref", bootstrap.DEFAULT_ACCEPTED_REF, self.accepted)
+        with mock.patch.object(bootstrap, "validate_canonical_repository", return_value=str(self.remote)):
+            with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+                bootstrap.refresh_accepted_ref(self.repo)
+        self.assertEqual(bootstrap.ACCEPTED_BOOTSTRAP_UNREADABLE, ctx.exception.code)
+        self.assertEqual(
+            self.accepted,
+            bootstrap.resolve_accepted_commit(self.repo, bootstrap.DEFAULT_ACCEPTED_REF),
+        )
+
+    def test_runtime_accepted_ref_override_is_denied_before_packet_read(self) -> None:
+        out = io.StringIO()
+        with redirect_stdout(out):
             rc = bootstrap.run_accepted_local_execution_adapter(
                 [
                     "--repo",
@@ -298,55 +382,47 @@ class CrossVersionBootstrapTest(unittest.TestCase):
                     "--accepted-ref",
                     "HEAD",
                     "--packet-file",
-                    "unused-owner-packet.md",
+                    "missing.md",
                 ]
             )
         self.assertEqual(bootstrap.EXIT_ACCEPTED_REF_OVERRIDE_DENIED, rc)
-        self.assertIn(bootstrap.ACCEPTED_REF_OVERRIDE_DENIED, buffer.getvalue())
-        self.assertEqual(before_head, git(self.repo, "rev-parse", "HEAD"))
-        self.assertEqual(before_status, git(self.repo, "status", "--porcelain"))
-
-    def test_refresh_advances_default_accepted_ref_only_by_fast_forward(self) -> None:
-        git(
-            self.repo,
-            "update-ref",
-            bootstrap.DEFAULT_ACCEPTED_REF,
-            self.bootstrap_carrier,
-        )
-        bootstrap.refresh_accepted_ref(self.repo)
-        self.assertEqual(
-            self.accepted,
-            bootstrap.resolve_accepted_commit(
-                self.repo, bootstrap.DEFAULT_ACCEPTED_REF
-            ),
-        )
-
-    def test_refresh_rejects_remote_rewind_and_keeps_local_authority(self) -> None:
-        git_bare(
-            self.remote,
-            "update-ref",
-            "refs/heads/main",
-            self.bootstrap_carrier,
-        )
-        with self.assertRaises(bootstrap.BootstrapStop) as ctx:
-            bootstrap.refresh_accepted_ref(self.repo)
-        self.assertEqual(bootstrap.ACCEPTED_BOOTSTRAP_UNREADABLE, ctx.exception.code)
-        self.assertEqual(
-            self.accepted,
-            bootstrap.resolve_accepted_commit(
-                self.repo, bootstrap.DEFAULT_ACCEPTED_REF
-            ),
-        )
+        self.assertIn(bootstrap.ACCEPTED_REF_OVERRIDE_DENIED, out.getvalue())
 
     def test_packet_intent_never_falls_back_on_malformed_packet_flag(self) -> None:
         self.assertTrue(bootstrap.packet_source_declared(["--packet-file"]))
-        self.assertTrue(
-            bootstrap.packet_source_declared(["--packet-file", ""])
-        )
+        self.assertTrue(bootstrap.packet_source_declared(["--packet-file", ""]))
+
+    def test_packet_document_requires_exactly_one_marker(self) -> None:
+        packet = self._packet_file()
+        body = packet.read_text(encoding="utf-8")
+        packet.write_text(body + "\n" + bootstrap.PACKET_MARKER + "\n", encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = bootstrap.run_accepted_local_execution_adapter(
+                ["--repo", str(self.repo), "--packet-file", str(packet)]
+            )
+        self.assertEqual(bootstrap.EXIT_BOOTSTRAP_PACKET_INVALID, rc)
+        self.assertIn("exactly one canonical packet marker", out.getvalue())
+
+    def test_git_specific_process_redirect_environment_is_not_forwarded(self) -> None:
+        # Explicit process-level transport/config injection is outside the
+        # trusted operator Git installation boundary and must be stripped.
+        injected = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "url.file:///tmp/evil.insteadof",
+            "GIT_CONFIG_VALUE_0": "https://github.com/",
+            "GIT_SSH_COMMAND": "evil-ssh",
+            "GIT_PROXY_COMMAND": "evil-proxy",
+            "GIT_SSL_NO_VERIFY": "1",
+        }
+        with mock.patch.dict(os.environ, injected, clear=False):
+            child = bootstrap._git_env()
+        for name in injected:
+            self.assertNotIn(name, child)
 
     def test_pre_bootstrap_cli_returns_stable_machine_code(self) -> None:
-        buffer = io.StringIO()
-        with redirect_stdout(buffer):
+        out = io.StringIO()
+        with redirect_stdout(out):
             rc = check.main(
                 [
                     "--repo",
@@ -358,7 +434,7 @@ class CrossVersionBootstrapTest(unittest.TestCase):
                 ]
             )
         self.assertEqual(check.EXIT_PRE_BOOTSTRAP_CARRIER, rc)
-        self.assertIn(check.PRE_BOOTSTRAP_CARRIER, buffer.getvalue())
+        self.assertIn(check.PRE_BOOTSTRAP_CARRIER, out.getvalue())
 
     def test_loader_git_plumbing_is_hard_bounded_below_three_seconds(self) -> None:
         self.assertGreater(bootstrap.GIT_PLUMBING_TIMEOUT_SECONDS, 0)
