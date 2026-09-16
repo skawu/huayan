@@ -122,6 +122,7 @@ PACKET_REQUIRED_FIELDS = (
 PACKET_ENV_VAR = "HUAYAN_LOCAL_EXECUTION_PACKET_FILE"
 WRITER_ID_ENV_VAR = "HUAYAN_LOCAL_WRITER_ID"
 WORKSPACE_ID_ENV_VAR = "HUAYAN_LOCAL_WORKSPACE_ID"
+LEASE_ID_ENV_VAR = "HUAYAN_LOCAL_LEASE_ID"
 _IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 # --- local-only writer fence -------------------------------------------------
@@ -390,23 +391,29 @@ def validate_packet_shape(packet: dict) -> dict:
 
 def validate_executor_assignment(
     packet: dict, *, writer_id: str | None, workspace_id: str | None,
+    lease_id: str | None = None,
 ) -> dict:
     """Prove this invocation is the sole Owner-assigned packet consumer."""
     actual_writer = str(writer_id or "").strip()
     actual_workspace = str(workspace_id or "").strip()
+    actual_lease = str(lease_id or "").strip().lower()
     expected_writer = packet["writer_id"]
     expected_workspace = packet["workspace_id"]
-    if actual_writer != expected_writer or actual_workspace != expected_workspace:
+    expected_lease = packet["lease_id"]
+    if (actual_writer != expected_writer
+            or actual_workspace != expected_workspace
+            or actual_lease != expected_lease):
         raise AdapterStop(
             PACKET_NOT_ASSIGNED,
             "packet is assigned to "
-            f"writer={expected_writer!r}/workspace={expected_workspace!r}; "
-            f"this invocation is writer={actual_writer!r}/"
-            f"workspace={actual_workspace!r}")
+            f"writer={expected_writer!r}/workspace={expected_workspace!r}/"
+            f"lease={expected_lease!r}; this invocation is writer="
+            f"{actual_writer!r}/workspace={actual_workspace!r}/"
+            f"lease={actual_lease!r}")
     return {
         "writer_id": actual_writer,
         "workspace_id": actual_workspace,
-        "lease_id": packet["lease_id"],
+        "lease_id": actual_lease,
         "assignment": "matched",
     }
 
@@ -953,7 +960,8 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
         payload = _guard_facts_into(payload, packet, {})
         assignment = validate_executor_assignment(
-            packet, writer_id=args.writer_id, workspace_id=args.workspace_id)
+            packet, writer_id=args.writer_id, workspace_id=args.workspace_id,
+            lease_id=args.lease_id)
         payload.update(assignment)
         print(
             "PROGRESS packet assignment matched "
@@ -1084,6 +1092,9 @@ def parse_args(argv=None):
     parser.add_argument("--workspace-id",
                         default=os.environ.get(WORKSPACE_ID_ENV_VAR),
                         help="Pre-provisioned mutable workspace identity")
+    parser.add_argument("--lease-id",
+                        default=os.environ.get(LEASE_ID_ENV_VAR),
+                        help="Owner-issued assignment lease identity")
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
