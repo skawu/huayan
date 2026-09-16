@@ -10,6 +10,7 @@
 #include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
 #include <QDebug>
+#include <QMetaObject>
 #include <QThread>
 
 namespace msg = huayan::runtime::messaging;
@@ -30,6 +31,12 @@ ActionExecutor::ActionExecutor(QObject *parent)
 ActionExecutor::~ActionExecutor()
 {
     qInfo() << "ActionExecutor shutting down, pending:" << pendingActions_.size();
+    // #1187 packet 007: unregister the controlled completion projection BEFORE
+    // any member/base destruction.  The port's null setter waits for its own
+    // quiescence, so once this returns no callback holding this object's
+    // `[this]` sink can still begin or run — the adapter can therefore never
+    // dereference a half-destroyed consumer.
+    detachOutcomeSink();
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -39,14 +46,58 @@ ActionExecutor::~ActionExecutor()
 void ActionExecutor::setMessagingPort(
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port)
 {
+    // #1187 packet 007: the OLD port must be detached FIRST.  Overwriting the
+    // shared_ptr alone would leave the previous port holding a `[this]` sink it
+    // could still invoke after this executor is gone.
+    if (port_ && port_ != port)
+        detachOutcomeSink();
+
     port_ = std::move(port);
     if (port_) {
-        // Controlled completion projection (#1187 req. 5).
+        // Controlled completion projection (#1187 req. 5), delivered through the
+        // owner-thread handoff so no transport thread touches executor state.
         port_->setActionOutcomeSink(
             [this](const msg::ActionOutcome &outcome) {
-                onActionOutcome(outcome);
+                deliverOutcomeToOwnerThread(outcome);
             });
     }
+}
+
+void ActionExecutor::detachOutcomeSink()
+{
+    if (!port_)
+        return;
+    port_->setActionOutcomeSink({});
+}
+
+void ActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outcome)
+{
+    if (QThread::currentThread() == thread()) {
+        onActionOutcome(outcome);   // already on the owner thread
+        return;
+    }
+
+    // Context-bound queued handoff: the completion is copied into the owner
+    // thread's event loop, bound to this QObject as the delivery context.  Qt
+    // discards a still-pending invocation when this object is destroyed, so the
+    // transport thread never dereferences a torn-down consumer.
+    const std::string actionId = outcome.actionId;
+    const std::string correlationId = outcome.correlationId;
+    const std::string message = outcome.message;
+    const bool success = outcome.success;
+    const std::int64_t generation = outcome.generation;
+    QMetaObject::invokeMethod(
+        this,
+        [this, actionId, correlationId, message, success, generation] {
+            msg::ActionOutcome copy;
+            copy.actionId = actionId;
+            copy.correlationId = correlationId;
+            copy.success = success;
+            copy.message = message;
+            copy.generation = generation;
+            onActionOutcome(copy);
+        },
+        Qt::QueuedConnection);
 }
 
 QString ActionExecutor::executeAction(const QString &type, const QString &area,

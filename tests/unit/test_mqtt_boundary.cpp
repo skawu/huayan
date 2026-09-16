@@ -144,8 +144,24 @@ public:
     std::int64_t sessionGeneration() const override { return generation_; }
     void setActionOutcomeSink(ActionOutcomeSink sink) override
     {
+        // #1187 packet 007: an empty sink is how a consumer unregisters before
+        // it is replaced or destroyed; record it so the regression can assert
+        // the executor actually released the old port.
+        if (!sink)
+            ++sinkDetachCount;
         outcomeSink_ = std::move(sink);
     }
+
+    bool hasOutcomeSink() const { return static_cast<bool>(outcomeSink_); }
+
+    /// Deliver a completion through the currently installed sink, if any.
+    void deliverOutcome(const msg::ActionOutcome &outcome)
+    {
+        if (outcomeSink_)
+            outcomeSink_(outcome);
+    }
+
+    int sinkDetachCount{0};
 
     std::string nextCorr()
     {
@@ -1502,6 +1518,124 @@ private slots:
         QVERIFY(!adapter.isEmpty());
         QVERIFY2(adapter.contains(QLatin1String("encodeActionBody")),
                  "the adapter boundary must own the outgoing body encoding");
+    }
+
+    // ── packet 007: consumer lifetime + thread affinity ─────────────────
+
+    void consumer_destruction_unregisters_the_outcome_projection()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->connect("tcp://localhost:1883");
+        {
+            huayan::control::ActionExecutor executor;
+            executor.setMessagingPort(port);
+            QVERIFY(port->hasOutcomeSink());
+            const QString id = executor.executeAction(
+                QStringLiteral("setpoint"), QStringLiteral("a"),
+                QStringLiteral("b"), QStringLiteral("c"), 1.0);
+            QVERIFY(executor.isActionPending(id));
+        }
+
+        // Destruction must release the projection BEFORE member destruction ...
+        QVERIFY2(!port->hasOutcomeSink(),
+                 "destruction must unregister the outcome projection");
+        QVERIFY(port->sinkDetachCount >= 1);
+
+        // ... so a completion arriving afterwards reaches nobody at all.
+        msg::ActionOutcome late;
+        late.actionId = "act_late";
+        late.success = true;
+        late.generation = port->sessionGeneration();
+        port->deliverOutcome(late);   // no-op, never a dangling dereference
+        QVERIFY(true);
+    }
+
+    void port_replacement_detaches_the_old_port_first()
+    {
+        auto oldPort = std::make_shared<FakeMessagingPort>();
+        auto newPort = std::make_shared<FakeMessagingPort>();
+        oldPort->connect("tcp://localhost:1883");
+        newPort->connect("tcp://localhost:1883");
+
+        huayan::control::ActionExecutor executor;
+        executor.setMessagingPort(oldPort);
+        const QString staleId = executor.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 1.0);
+        QVERIFY(executor.isActionPending(staleId));
+
+        executor.setMessagingPort(newPort);   // replacement
+
+        // The old port is detached before the new one is bound ...
+        QVERIFY2(!oldPort->hasOutcomeSink(),
+                 "replacement must detach the old port first");
+        QVERIFY(oldPort->sinkDetachCount >= 1);
+        QVERIFY(newPort->hasOutcomeSink());
+
+        // ... so an old-port completion can no longer reach the executor.
+        msg::ActionOutcome stale;
+        stale.actionId = staleId.toStdString();
+        stale.correlationId = oldPort->lastCorrelation;
+        stale.success = true;
+        stale.generation = oldPort->sessionGeneration();
+        oldPort->deliverOutcome(stale);
+        QVERIFY(executor.isActionPending(staleId));
+
+        // ... while a new-port completion still finishes the right action once.
+        QSignalSpy completed(&executor,
+                             &huayan::control::ActionExecutor::actionCompleted);
+        const QString id = executor.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 2.0);
+        QVERIFY(executor.isActionPending(id));
+
+        msg::ActionOutcome ok;
+        ok.actionId = id.toStdString();
+        ok.correlationId = newPort->lastCorrelation;
+        ok.success = true;
+        ok.message = "confirmed";
+        ok.generation = newPort->sessionGeneration();
+        newPort->deliverOutcome(ok);
+        QVERIFY(!executor.isActionPending(id));
+        QCOMPARE(completed.count(), 1);
+
+        // Stale/foreign/duplicate outcomes still complete nothing.
+        msg::ActionOutcome duplicate = ok;
+        newPort->deliverOutcome(duplicate);
+        QCOMPARE(completed.count(), 1);
+    }
+
+    void worker_thread_completion_is_marshalled_to_the_owner_thread()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->connect("tcp://localhost:1883");
+        huayan::control::ActionExecutor executor;
+        executor.setMessagingPort(port);
+
+        const QString id = executor.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 1.0);
+        QVERIFY(executor.isActionPending(id));
+
+        msg::ActionOutcome outcome;
+        outcome.actionId = id.toStdString();
+        outcome.correlationId = port->lastCorrelation;
+        outcome.success = true;
+        outcome.message = "confirmed";
+        outcome.generation = port->sessionGeneration();
+
+        // A transport (worker) thread delivers the completion: the executor's
+        // state must not be mutated off its own thread.
+        std::thread worker([&port, &outcome] { port->deliverOutcome(outcome); });
+        worker.join();
+        QVERIFY2(executor.isActionPending(id),
+                 "an off-thread completion must not mutate executor state");
+
+        // The owner thread applies it (exactly once) when its event loop runs.
+        QCoreApplication::processEvents();
+        QVERIFY(!executor.isActionPending(id));
+        QCoreApplication::processEvents();
+        QVERIFY(!executor.isActionPending(id));
     }
 
 private:

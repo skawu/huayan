@@ -212,6 +212,21 @@ private:
     /// the session that submitted the action may complete it (#1187 req. 5).
     void onActionOutcome(const huayan::runtime::messaging::ActionOutcome &outcome);
 
+    /// #1187 packet 007: unregister the controlled completion projection from
+    /// the currently bound port.  After this returns (the port's null setter
+    /// waits for its own quiescence) no callback holding this object's `[this]`
+    /// sink can begin or remain in flight.
+    void detachOutcomeSink();
+
+    /// #1187 packet 007: bring a completion onto this QObject's thread before
+    /// any pending/history mutation or Qt signal emission.  A completion already
+    /// on the owner thread is applied directly; one arriving on the transport
+    /// (Paho) callback thread is marshalled through a context-bound queued Qt
+    /// delivery, so a pending invocation is discarded automatically when this
+    /// object is destroyed.
+    void deliverOutcomeToOwnerThread(
+        const huayan::runtime::messaging::ActionOutcome &outcome);
+
     // ── State ───────────────────────────────────────────────────
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port_;
 
