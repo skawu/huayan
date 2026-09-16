@@ -10,8 +10,6 @@
 
 #include <QObject>
 #include <QString>
-#include <QJsonObject>
-#include <QJsonDocument>
 #include <QUuid>
 #include <QHash>
 #include <QDateTime>
@@ -196,8 +194,10 @@ private:
         qint64 timestamp = 0;
     };
 
+    /// #1187 frozen requirement 5: submission carries typed controlled
+    /// parameters only — this layer builds no payload document and encodes no
+    /// wire representation (the adapter boundary owns JSON/topic/wire).
     void doPublishAction(const PendingAction &action);
-    void doPublishActionJson(const PendingAction &action, const QJsonObject &payload);
     QString generateActionId();
     void addHistory(const QString &actionId, ActionType type, const QString &tagPath,
                     double value, bool success, const QString &message);

@@ -60,14 +60,25 @@ struct CommandResult {
 
 /// A control write-back request (e.g. operator action).  The Runtime supplies
 /// only controlled fields; topic construction/serialization/acknowledgement are
-/// the adapter boundary's transport authority (#1187 frozen requirement 4).
+/// the adapter boundary's transport authority (#1187 frozen requirements 4/5).
+///
+/// #1187 frozen requirement 5: there is deliberately NO Runtime-produced
+/// `payloadJson`.  Producing a body means deciding the wire representation, and
+/// that decision belongs to the adapter boundary alone; the Runtime therefore
+/// hands over typed semantic parameters and never a pre-encoded document.
 struct ActionCommand {
-    std::string actionId;
-    std::string actionType;   // "toggle" | "ramp" | "pulse" | "setpoint"
-    std::string area;
-    std::string device;
-    std::string tag;
-    std::string payloadJson;  // controlled JSON body, encoded by the adapter
+    std::string  actionId;
+    std::string  actionType;   // "toggle" | "ramp" | "pulse" | "setpoint"
+    std::string  area;
+    std::string  device;
+    std::string  tag;
+    /// Typed, controlled parameters (semantic; never a serialized body).
+    double       value{0.0};          // primary value / state / pulse value
+    double       rampTarget{0.0};     // ramp: target value
+    double       rampDuration{0.0};   // ramp: duration in seconds
+    int          pulseDurationMs{0};  // pulse: duration in milliseconds
+    std::string  source;              // "dashboard" | "alarm" | "operator"
+    std::int64_t submittedAt{0};      // Runtime submission stamp (epoch seconds)
 };
 
 /// Explicit execution mode.  Mock is NEVER inferred from a missing transport or

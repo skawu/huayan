@@ -149,6 +149,15 @@ private slots:
 private:
     // ── Port projections (#1187) ────────────────────────────────
     void wirePortSinks();
+    /// #1187 frozen requirement 7: a projection may arrive on the adapter's
+    /// transport thread.  These trampolines marshal it onto this QObject's
+    /// thread before any QML-facing state or signal is touched.
+    void deliverTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
+    void deliverSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
+    void deliverStateChange(huayan::runtime::messaging::ConnectionState state);
+    /// #1187 frozen requirement 7: detach the projections before teardown, so no
+    /// late transport callback can reach a half-destroyed bridge.
+    void detachPortSinks();
     void onPortTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
     void onPortSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
     void onPortStateChange(huayan::runtime::messaging::ConnectionState state);
@@ -184,6 +193,10 @@ private:
 
     /// Adapter-backed messaging port; the Runtime owns no protocol session.
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port_;
+
+    /// #1187 frozen requirement 7: set once teardown has begun; projections that
+    /// arrive after this point are dropped instead of touching a dying bridge.
+    std::atomic<bool> sinksDetached_{false};
 
     // Tag data store: tagPath -> TagDataPoint
     mutable QMutex dataMutex_;

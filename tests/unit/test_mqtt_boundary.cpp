@@ -11,11 +11,13 @@
 
 #include <QtTest/QtTest>
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QSignalSpy>
 
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "control/ActionExecutor.h"
@@ -213,6 +215,12 @@ public:
     bool mockSelected{false};
     std::int64_t generation_{7};
     std::string lastCorrelation;
+
+    // #1187 frozen requirement 7 seams: prove the bridge detaches its
+    // projections on teardown, so a late callback reaches nobody.
+    bool hasTagSink() const { return static_cast<bool>(tagSink_); }
+    bool hasSourceSink() const { return static_cast<bool>(sourceSink_); }
+    bool hasStateSink() const { return static_cast<bool>(stateSink_); }
 
 private:
     int corrCounter_{0};
@@ -897,6 +905,88 @@ private slots:
                  "the disabled branch must refuse commands, never simulate");
         QVERIFY2(disabled.contains(QStringLiteral("return false;")),
                  "the disabled branch must fail closed on connect");
+    }
+
+    // ── stale-checkout forward-port regression (R3 bootstrap) ───────────
+    void thread_projection_is_marshalled_onto_the_bridge_thread()
+    {
+        auto fake = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(fake);
+        const QString path = QStringLiteral("GasMonitoring/Sensors/CH4");
+
+        // A live session is the precondition for a real adapter projection.
+        bridge.connectToBroker();
+        QCoreApplication::processEvents();
+
+        // A transport thread delivers a projection.
+        std::thread publisher([&fake] {
+            fake->pushTag("GasMonitoring/Sensors/CH4", 42.0,
+                          static_cast<int>(msg::TagQuality::Good));
+        });
+        publisher.join();
+
+        // #1187 frozen requirement 7: it must NOT be applied directly from the
+        // foreign thread ...
+        QCOMPARE(bridge.tagValue(path), 0.0);
+
+        // ... it is applied once this object's thread runs its event loop.
+        QCoreApplication::processEvents();
+        QCOMPARE(bridge.tagValue(path), 42.0);
+        QCOMPARE(bridge.tagQuality(path), static_cast<int>(msg::TagQuality::Good));
+    }
+
+    void shutdown_detaches_port_sinks_before_teardown()
+    {
+        auto fake = std::make_shared<FakeMessagingPort>();
+        {
+            huayan::dashboard::MqttDataBridge bridge(fake);
+            QVERIFY(fake->hasTagSink());
+            QVERIFY(fake->hasSourceSink());
+            QVERIFY(fake->hasStateSink());
+        }
+
+        // #1187 frozen requirement 7: teardown detaches every projection ...
+        QVERIFY2(!fake->hasTagSink(), "teardown must detach the tag projection");
+        QVERIFY2(!fake->hasSourceSink(),
+                 "teardown must detach the source projection");
+        QVERIFY2(!fake->hasStateSink(),
+                 "teardown must detach the state projection");
+
+        // ... so a late transport callback reaches nobody (no crash, no state).
+        fake->pushTag("GasMonitoring/Sensors/CH4", 7.0, 0);
+        fake->pushSource("MQTT Broker", "mqtt");
+    }
+
+    void contract_runtime_owns_no_payload_serialization()
+    {
+        const QString executor = readSource(
+            QStringLiteral("apps/runtime/src/control/ActionExecutor.cpp"));
+        QVERIFY(!executor.isEmpty());
+        const char *banned[] = {"payloadJson", "QJsonDocument", "QJsonObject",
+                                "toJson"};
+        for (const char *token : banned) {
+            QVERIFY2(!executor.contains(QLatin1String(token)),
+                     qPrintable(QStringLiteral(
+                         "the Runtime must not serialize an action body (%1)")
+                         .arg(QLatin1String(token))));
+        }
+
+        const QString port = readSource(QStringLiteral(
+            "src/messaging/include/huayan/runtime/messaging/"
+            "IRuntimeMessagingPort.h"));
+        QVERIFY(!port.isEmpty());
+        // The port must not DECLARE a pre-encoded body member.
+        QVERIFY2(!port.contains(QLatin1String("payloadJson;")),
+                 "the Runtime port must not carry a pre-encoded body");
+        // It must carry the typed, controlled parameters instead.
+        QVERIFY(port.contains(QLatin1String("rampTarget")));
+        QVERIFY(port.contains(QLatin1String("pulseDurationMs")));
+
+        const QString adapter = readSource(
+            QStringLiteral("src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        QVERIFY(!adapter.isEmpty());
+        QVERIFY2(adapter.contains(QLatin1String("encodeActionBody")),
+                 "the adapter boundary must own the outgoing body encoding");
     }
 
 private:

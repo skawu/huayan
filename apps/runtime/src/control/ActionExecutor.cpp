@@ -9,8 +9,6 @@
 
 #include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QDebug>
 #include <QThread>
 
@@ -209,41 +207,11 @@ QVariantList ActionExecutor::actionHistoryAsVariant() const
 // Private Helpers
 // ══════════════════════════════════════════════════════════════════
 
+/// #1187 frozen requirement 5: the Runtime performs NO serialization.  It hands
+/// the adapter boundary typed, controlled parameters only; the adapter decides
+/// the JSON body, topic and wire form, so no Runtime-side document can carry
+/// protocol/presentation detail into the transport.
 void ActionExecutor::doPublishAction(const PendingAction &action)
-{
-    QJsonObject payload;
-    payload["actionId"] = action.actionId;
-    payload["type"] = actionTypeToString(action.type);
-    payload["value"] = action.value;
-    payload["source"] = action.source;
-    payload["timestamp"] = QDateTime::currentSecsSinceEpoch();
-
-    switch (action.type) {
-        case ActionType::Toggle:
-            payload["state"] = (action.value > 0.5) ? "on" : "off";
-            break;
-
-        case ActionType::Ramp:
-            payload["rampTarget"] = action.rampTarget;
-            payload["rampDuration"] = action.rampDuration;
-            break;
-
-        case ActionType::Pulse:
-            payload["pulseValue"] = action.value;
-            payload["pulseDurationMs"] = action.pulseDurationMs;
-            break;
-
-        case ActionType::Setpoint:
-        default:
-            payload["setpoint"] = action.value;
-            break;
-    }
-
-    doPublishActionJson(action, payload);
-}
-
-void ActionExecutor::doPublishActionJson(const PendingAction &action,
-                                          const QJsonObject &payload)
 {
     const QString tagPath = action.area + "/" + action.device + "/" + action.tag;
 
@@ -273,8 +241,14 @@ void ActionExecutor::doPublishActionJson(const PendingAction &action,
     command.area = action.area.toStdString();
     command.device = action.device.toStdString();
     command.tag = action.tag.toStdString();
-    command.payloadJson = QString::fromUtf8(
-        QJsonDocument(payload).toJson(QJsonDocument::Compact)).toStdString();
+    // Typed, controlled parameters only (#1187 frozen requirement 5): nothing is
+    // serialized here — the adapter boundary owns the body/topic/wire encoding.
+    command.value = action.value;
+    command.rampTarget = action.rampTarget;
+    command.rampDuration = action.rampDuration;
+    command.pulseDurationMs = action.pulseDurationMs;
+    command.source = action.source.toStdString();
+    command.submittedAt = static_cast<std::int64_t>(action.submittedAt);
 
     // Bind the submission to the current session generation so a stale or
     // externally injected result cannot complete it (requirement 5).

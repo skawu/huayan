@@ -759,6 +759,73 @@ void HyMqttRuntimeAdapter::setActionOutcomeSink(ActionOutcomeSink sink)
     impl_->actionOutcomeSink = std::move(sink);
 }
 
+namespace {
+
+/// JSON string escaping for the adapter-owned action body.  Because the adapter
+/// is the ONLY place a wire body is produced (#1187 frozen requirement 5) it
+/// also owns escaping, so a Runtime-supplied string can never break out of the
+/// encoded body.
+std::string jsonEscape(const std::string &raw)
+{
+    static const char *kHex = "0123456789abcdef";
+    std::string out;
+    out.reserve(raw.size() + 8);
+    for (const char ch : raw) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        switch (c) {
+        case '"':  out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n";  break;
+        case '\r': out += "\\r";  break;
+        case '\t': out += "\\t";  break;
+        default:
+            if (c < 0x20) {
+                out += "\\u00";
+                out += kHex[(c >> 4) & 0x0F];
+                out += kHex[c & 0x0F];
+            } else {
+                out += static_cast<char>(c);
+            }
+        }
+    }
+    return out;
+}
+
+/// Encode the Runtime's typed, controlled parameters into the wire body.  The
+/// Runtime holds no serialization authority (#1187 frozen requirement 5); a
+/// command without an action identity is malformed and yields an empty body so
+/// the caller fails closed instead of publishing something fabricated.
+std::string encodeActionBody(const msg::ActionCommand &command)
+{
+    if (command.actionId.empty())
+        return {};
+
+    std::string body = "{\"actionId\":\"" + jsonEscape(command.actionId)
+        + "\",\"type\":\"" + jsonEscape(command.actionType)
+        + "\",\"value\":" + std::to_string(command.value)
+        + ",\"source\":\"" + jsonEscape(command.source)
+        + "\",\"timestamp\":" + std::to_string(command.submittedAt);
+
+    if (command.actionType == "toggle") {
+        body += ",\"state\":\"";
+        body += (command.value > 0.5) ? "on" : "off";
+        body += "\"";
+    } else if (command.actionType == "ramp") {
+        body += ",\"rampTarget\":" + std::to_string(command.rampTarget);
+        body += ",\"rampDuration\":" + std::to_string(command.rampDuration);
+    } else if (command.actionType == "pulse") {
+        body += ",\"pulseValue\":" + std::to_string(command.value);
+        body += ",\"pulseDurationMs\":" + std::to_string(command.pulseDurationMs);
+    } else {
+        body += ",\"setpoint\":" + std::to_string(command.value);
+    }
+
+    body += "}";
+    return body;
+}
+
+}  // namespace
+
 // ── control write-back (#1187) ──────────────────────────────────────────────
 //
 // The adapter is the transport authority: it builds the action topic, encodes
@@ -813,10 +880,19 @@ msg::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
         return ticket;
     }
 
-    // Topic construction + payload encoding belong to the adapter boundary.
+    // Topic construction + payload encoding are the adapter boundary's authority
+    // (#1187 frozen requirement 5): the Runtime supplied typed parameters only,
+    // and this is the ONLY place the outgoing wire body is produced.
     const std::string topic = "huayan/v1/action/" + command.area + "/"
         + command.device + "/" + command.tag;
-    const std::string &payload = command.payloadJson;
+    const std::string payload = encodeActionBody(command);
+    if (payload.empty()) {
+        // No action identity => nothing transmissible.  Fail closed rather than
+        // publishing a fabricated body.
+        ticket.accepted = false;
+        ticket.detail = "malformed action command: missing action identity";
+        return ticket;
+    }
 
     MQTTAsync_message message = MQTTAsync_message_initializer;
     message.payload = const_cast<char *>(payload.c_str());

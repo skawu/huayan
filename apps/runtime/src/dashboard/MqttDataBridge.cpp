@@ -11,6 +11,7 @@
 #include <QJsonArray>
 #include <QRandomGenerator>
 #include <QStringList>
+#include <QThread>
 #include <QDebug>
 
 namespace huayan {
@@ -53,6 +54,12 @@ MqttDataBridge::MqttDataBridge(
 
 MqttDataBridge::~MqttDataBridge()
 {
+    // #1187 frozen requirement 7: detach every projection BEFORE the session is
+    // torn down, so a callback already on the transport thread cannot reach a
+    // half-destroyed bridge.  `this` is also the context object of each queued
+    // trampoline, so Qt discards any delivery still pending at destruction.
+    detachPortSinks();
+
     // The adapter boundary owns the session; disconnecting is idempotent.
     if (port_ && port_->isConnected())
         port_->disconnect();
@@ -62,11 +69,64 @@ void MqttDataBridge::wirePortSinks()
 {
     if (!port_)
         return;
-    port_->setTagSink([this](const msg::TagUpdate &u) { onPortTagUpdate(u); });
+    // The sinks stay transport-thread entry points; the trampolines below
+    // marshal delivery onto this bridge's thread (#1187 requirement 7).
+    port_->setTagSink([this](const msg::TagUpdate &u) { deliverTagUpdate(u); });
     port_->setSourceSink(
-        [this](const msg::SourceUpdate &u) { onPortSourceUpdate(u); });
+        [this](const msg::SourceUpdate &u) { deliverSourceUpdate(u); });
     port_->setStateSink(
-        [this](msg::ConnectionState s) { onPortStateChange(s); });
+        [this](msg::ConnectionState s) { deliverStateChange(s); });
+}
+
+void MqttDataBridge::detachPortSinks()
+{
+    sinksDetached_.store(true, std::memory_order_release);
+    if (!port_)
+        return;
+    // Drop the projections; the adapter keeps owning the session itself.
+    port_->setTagSink(msg::IRuntimeMessagingPort::TagSink{});
+    port_->setSourceSink(msg::IRuntimeMessagingPort::SourceSink{});
+    port_->setStateSink(msg::IRuntimeMessagingPort::StateSink{});
+}
+
+void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update)
+{
+    if (sinksDetached_.load(std::memory_order_acquire))
+        return;
+    if (QThread::currentThread() != thread()) {
+        // Transport thread: hand the projection to this object's thread.
+        QMetaObject::invokeMethod(
+            this, [this, update] { onPortTagUpdate(update); },
+            Qt::QueuedConnection);
+        return;
+    }
+    onPortTagUpdate(update);
+}
+
+void MqttDataBridge::deliverSourceUpdate(const msg::SourceUpdate &update)
+{
+    if (sinksDetached_.load(std::memory_order_acquire))
+        return;
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(
+            this, [this, update] { onPortSourceUpdate(update); },
+            Qt::QueuedConnection);
+        return;
+    }
+    onPortSourceUpdate(update);
+}
+
+void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
+{
+    if (sinksDetached_.load(std::memory_order_acquire))
+        return;
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(
+            this, [this, state] { onPortStateChange(state); },
+            Qt::QueuedConnection);
+        return;
+    }
+    onPortStateChange(state);
 }
 
 void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
