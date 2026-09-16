@@ -117,8 +117,10 @@ def refresh_accepted_ref(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -
     """Refresh the canonical remote-tracking accepted ref without touching worktree.
 
     Explicit immutable commit/ref inputs are left untouched. The Huayan default
-    ``refs/remotes/origin/main`` is refreshed by an explicit refspec so candidate
-    branch history is never merged/rebased/checked out as a side effect.
+    ``refs/remotes/origin/main`` is refreshed by an explicit non-forced refspec,
+    so a remote rewind/non-fast-forward update fails closed instead of silently
+    replacing the local accepted reference. Candidate branch history is never
+    merged/rebased/checked out as a side effect.
     """
     if accepted_ref != DEFAULT_ACCEPTED_REF:
         return
@@ -128,7 +130,7 @@ def refresh_accepted_ref(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -
         "fetch",
         "--no-tags",
         "origin",
-        "+refs/heads/main:refs/remotes/origin/main",
+        "refs/heads/main:refs/remotes/origin/main",
     )
 
 
