@@ -1,6 +1,6 @@
 """#2768 real cross-version bootstrap regressions.
 
-These tests use real temporary Git history.  They deliberately create a stale
+These tests use real temporary Git history. They deliberately create a stale
 carrier and a newer accepted control-plane commit so the proof does not depend
 on patching/importing only the current worktree modules.
 """
@@ -64,7 +64,7 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         git(self.repo, "commit", "-m", "pre-bootstrap carrier")
         self.pre_bootstrap = git(self.repo, "rev-parse", "HEAD")
 
-        # Acquire the stable ABI once.  This represents the one-time Owner
+        # Acquire the stable ABI once. This represents the one-time Owner
         # migration boundary that future stale task branches retain.
         for name in (
             "local_execution_bootstrap.py",
@@ -75,6 +75,16 @@ class CrossVersionBootstrapTest(unittest.TestCase):
                 self.repo / "tools/ai-governance" / name,
                 (ROOT / name).read_text(encoding="utf-8"),
             )
+        # The real generic entry imports self_discovery_core before it routes to
+        # the bootstrap. A deliberately tiny *stale* core is sufficient for the
+        # fixture; it proves the execution Authority comes from accepted adapter
+        # code, not from importing a current test module into the subprocess.
+        write(
+            self.repo / "tools/ai-governance/self_discovery_core.py",
+            "SELF_DISCOVERY_TRIGGERS = ('执行当前工作',)\n"
+            "def is_developer_generic_request(request):\n"
+            "    return '执行当前工作' in request\n",
+        )
         write(
             self.repo / "tools/ai-governance/local_execution_adapter.py",
             "def run_local_execution_adapter(argv=None, repo=None):\n"
@@ -93,9 +103,9 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         git(self.repo, "commit", "-m", "stable bootstrap ABI v1")
         self.bootstrap_carrier = git(self.repo, "rev-parse", "HEAD")
 
-        # Accepted ADS advances while the task carrier stays stale.  The
-        # accepted adapter is intentionally distinguishable from the task-tree
-        # adapter so executing the wrong one fails loudly.
+        # Accepted ADS advances while the task carrier stays stale. The accepted
+        # adapter is intentionally distinguishable from the task-tree adapter so
+        # executing the wrong implementation fails loudly.
         write(
             self.repo / "tools/ai-governance/local_execution_adapter.py",
             "def run_local_execution_adapter(argv=None, repo=None):\n"
@@ -119,6 +129,15 @@ class CrossVersionBootstrapTest(unittest.TestCase):
     def _checkout_carrier(self) -> None:
         git(self.repo, "checkout", "--detach", self.bootstrap_carrier)
         self.assertEqual("", git(self.repo, "status", "--porcelain"))
+
+    def _assert_checkout_unchanged(self, before_head: str, before_status: str,
+                                   product_before: str) -> None:
+        self.assertEqual(before_head, git(self.repo, "rev-parse", "HEAD"))
+        self.assertEqual(before_status, git(self.repo, "status", "--porcelain"))
+        self.assertEqual(
+            product_before,
+            (self.repo / "product.txt").read_text(encoding="utf-8"),
+        )
 
     def test_pre_bootstrap_carrier_is_machine_classified_before_packet(self) -> None:
         before_head = git(self.repo, "rev-parse", "HEAD")
@@ -171,12 +190,41 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         self.assertEqual(17, proc.returncode, proc.stdout + proc.stderr)
         self.assertIn("ACCEPTED-ADAPTER-SENTINEL", proc.stdout)
         self.assertNotIn("STALE TASK ADAPTER EXECUTED", proc.stdout + proc.stderr)
-        self.assertEqual(before_head, git(self.repo, "rev-parse", "HEAD"))
-        self.assertEqual(before_status, git(self.repo, "status", "--porcelain"))
-        self.assertEqual(
-            product_before,
-            (self.repo / "product.txt").read_text(encoding="utf-8"),
+        self._assert_checkout_unchanged(before_head, before_status, product_before)
+
+    def test_real_generic_developer_trigger_enters_accepted_adapter(self) -> None:
+        """The actual generic entry, not a current-module mock, crosses versions."""
+        self._checkout_carrier()
+        before_head = git(self.repo, "rev-parse", "HEAD")
+        before_status = git(self.repo, "status", "--porcelain")
+        product_before = (self.repo / "product.txt").read_text(encoding="utf-8")
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(self.repo / "tools/ai-governance/self_discovery.py"),
+                "--request",
+                "作为项目高级开发工程师，执行当前工作",
+                "--repo",
+                str(self.repo),
+                "--accepted-ref",
+                self.accepted,
+                "--packet-file",
+                "unused-owner-packet.md",
+            ],
+            cwd=self.repo,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         )
+        self.assertEqual(17, proc.returncode, proc.stdout + proc.stderr)
+        self.assertIn("ACCEPTED-ADAPTER-SENTINEL", proc.stdout)
+        self.assertNotIn("STALE TASK ADAPTER EXECUTED", proc.stdout + proc.stderr)
+        self.assertNotIn("run_native_v2_session", proc.stdout + proc.stderr)
+        self._assert_checkout_unchanged(before_head, before_status, product_before)
 
     def test_pre_bootstrap_cli_returns_stable_machine_code(self) -> None:
         buffer = io.StringIO()
@@ -197,6 +245,9 @@ class CrossVersionBootstrapTest(unittest.TestCase):
     def test_loader_git_plumbing_is_hard_bounded_below_three_seconds(self) -> None:
         self.assertGreater(bootstrap.GIT_PLUMBING_TIMEOUT_SECONDS, 0)
         self.assertLess(bootstrap.GIT_PLUMBING_TIMEOUT_SECONDS, 3.0)
+        source = (ROOT / "local_execution_bootstrap.py").read_text(encoding="utf-8")
+        self.assertIn("refs/heads/main:refs/remotes/origin/main", source)
+        self.assertNotIn("+refs/heads/main:refs/remotes/origin/main", source)
 
 
 if __name__ == "__main__":
