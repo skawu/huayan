@@ -212,7 +212,8 @@ private:
 
     /// Controlled completion from the adapter boundary: only a result bound to
     /// the session that submitted the action may complete it (#1187 req. 5).
-    void onActionOutcome(const huayan::runtime::messaging::ActionOutcome &outcome);
+    void onActionOutcome(const huayan::runtime::messaging::ActionOutcome &outcome,
+                         std::uint64_t bindingEpoch);
 
     /// #1187 packet 007: unregister the controlled completion projection from
     /// the currently bound port.  After this returns (the port's null setter
