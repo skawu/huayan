@@ -1,0 +1,170 @@
+"""Focused regressions for the Owner-side ADS dispatcher (#2770)."""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import owner_dispatcher as od  # noqa: E402
+from agent_governance import work_control_v2 as wc  # noqa: E402
+
+
+HEAD_A = "a" * 40
+HEAD_B = "b" * 40
+ACCEPTED = "c" * 40
+
+
+def facts(**over):
+    base = dict(
+        issue=100,
+        work_goal_id="WG-100",
+        package_id="PKG-100",
+        state=wc.STATE_READY,
+        priority="P1",
+        queue_order=20,
+        owner_gate="approved",
+        dependencies_satisfied=True,
+        pending_review=False,
+        writer_available=True,
+        carrier=od.CarrierFacts(
+            pr=200,
+            branch="governance/100-WG-100",
+            head_sha=HEAD_A,
+        ),
+    )
+    base.update(over)
+    return od.DispatchFacts(**base)
+
+
+class OwnerDispatcherProjectionTest(unittest.TestCase):
+    def test_ready_task_is_dispatchable(self):
+        projected = od.classify(facts())
+        self.assertTrue(projected.ready)
+        self.assertEqual(od.READY_DISPATCH, projected.status)
+
+    def test_ready_without_writer_is_waiting_writer_not_zero_task(self):
+        projected = od.classify(facts(writer_available=False))
+        self.assertEqual(od.WAITING_WRITER, projected.status)
+        self.assertIn("writer", projected.reason.lower())
+
+    def test_dependencies_block_before_writer(self):
+        projected = od.classify(
+            facts(dependencies_satisfied=False, writer_available=False)
+        )
+        self.assertEqual(od.WAITING_DEPENDENCY, projected.status)
+
+    def test_pending_review_is_not_redispatched(self):
+        projected = od.classify(facts(pending_review=True))
+        self.assertEqual(od.WAITING_REVIEW, projected.status)
+
+    def test_missing_carrier_is_explicit_waiting_state(self):
+        projected = od.classify(facts(carrier=None))
+        self.assertEqual(od.WAITING_CARRIER, projected.status)
+
+    def test_non_ready_work_control_is_not_admissible(self):
+        projected = od.classify(facts(state=wc.STATE_BLOCKED))
+        self.assertEqual(od.NOT_ADMISSIBLE, projected.status)
+
+    def test_select_one_is_deterministic_priority_then_queue_then_issue(self):
+        p2 = facts(issue=102, priority="P2", queue_order=1)
+        p0_late = facts(issue=103, priority="P0", queue_order=50)
+        p0_early = facts(issue=101, priority="P0", queue_order=10)
+        chosen, projected = od.select_one([p2, p0_late, p0_early])
+        self.assertIsNotNone(chosen)
+        self.assertEqual(101, chosen.issue)
+        self.assertEqual(3, len(projected))
+
+    def test_select_one_skips_non_ready_projection(self):
+        chosen, projected = od.select_one([
+            facts(issue=1, priority="P0", writer_available=False),
+            facts(issue=2, priority="P1", writer_available=True),
+        ])
+        self.assertIsNotNone(chosen)
+        self.assertEqual(2, chosen.issue)
+        statuses = {item.issue: item.status for item in projected}
+        self.assertEqual(od.WAITING_WRITER, statuses[1])
+
+
+class OwnerDispatcherPacketTest(unittest.TestCase):
+    def policy(self, **over):
+        base = dict(
+            repository="skawu/huayan",
+            accepted_control_plane_commit=ACCEPTED,
+            temporary_helper_budget=0,
+            allow_commit=True,
+            allow_push=True,
+            stop_after_push=True,
+            edit_mechanism="editor|apply_patch|maintained_tool",
+            allowed_maintained_tools=("build.cmd",),
+            allowed_files=("src/a.cpp",),
+        )
+        base.update(over)
+        return od.PacketPolicy(**base)
+
+    def test_ready_projection_builds_exact_carrier_packet(self):
+        selected = od.classify(facts())
+        packet = od.build_packet(selected, self.policy())
+        self.assertEqual(od.PACKET_SCHEMA, packet["schema"])
+        self.assertEqual(100, packet["issue"])
+        self.assertEqual(200, packet["pr"])
+        self.assertEqual("skawu/huayan", packet["repository"])
+        self.assertEqual(HEAD_A, packet["expected_remote_head"])
+        self.assertEqual(ACCEPTED, packet["accepted_control_plane_commit"])
+        self.assertEqual(["src/a.cpp"], packet["allowed_files"])
+
+    def test_non_ready_projection_cannot_build_packet(self):
+        selected = od.classify(facts(writer_available=False))
+        with self.assertRaises(od.OwnerDispatchError):
+            od.build_packet(selected, self.policy())
+
+    def test_append_packet_to_body_without_existing_marker(self):
+        packet = od.build_packet(od.classify(facts()), self.policy())
+        body = od.replace_current_packet("# Carrier\n", packet)
+        self.assertEqual(1, od.packet_marker_count(body))
+        self.assertIn('"issue": 100', body)
+
+    def test_successor_replaces_current_body_packet_not_appends_second(self):
+        first = od.build_packet(od.classify(facts()), self.policy())
+        body = od.replace_current_packet("# Carrier\n", first)
+        second_facts = facts(
+            carrier=od.CarrierFacts(
+                pr=200,
+                branch="governance/100-WG-100",
+                head_sha=HEAD_B,
+            )
+        )
+        second = od.build_packet(od.classify(second_facts), self.policy())
+        updated = od.replace_current_packet(body, second)
+        self.assertEqual(1, od.packet_marker_count(updated))
+        self.assertIn(HEAD_B, updated)
+        self.assertNotIn(HEAD_A, updated)
+
+    def test_duplicate_marker_fails_closed(self):
+        packet = od.build_packet(od.classify(facts()), self.policy())
+        body = od.render_packet(packet) + "\n" + od.render_packet(packet)
+        with self.assertRaises(od.OwnerDispatchError):
+            od.replace_current_packet(body, packet)
+
+    def test_malformed_marker_without_json_block_fails_closed(self):
+        packet = od.build_packet(od.classify(facts()), self.policy())
+        body = "# Carrier\n" + od.PACKET_MARKER + "\nnot-json\n"
+        with self.assertRaises(od.OwnerDispatchError):
+            od.replace_current_packet(body, packet)
+
+    def test_bad_repository_or_accepted_commit_fails_closed(self):
+        selected = od.classify(facts())
+        with self.assertRaises(od.OwnerDispatchError):
+            od.build_packet(selected, self.policy(repository="bad"))
+        with self.assertRaises(od.OwnerDispatchError):
+            od.build_packet(
+                selected,
+                self.policy(accepted_control_plane_commit="not-a-commit"),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
