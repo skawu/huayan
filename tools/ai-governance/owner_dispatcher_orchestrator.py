@@ -275,6 +275,59 @@ def prepare_one(
     )
 
 
+def prepare_many(
+    candidates: Sequence[OwnerCandidate],
+    *,
+    writer_slots: int,
+    policies_by_issue: Mapping[int, dispatcher.PacketPolicy],
+    pr_bodies: Mapping[int, str],
+) -> tuple[tuple[PreparedDispatch, ...], tuple[dispatcher.DispatchProjection, ...]]:
+    """Prepare at most one packet per distinct pre-provisioned writer slot.
+
+    This is Owner-side fan-out only. It performs no carrier creation, Claim,
+    workspace repair or Local continuation. Each carrier body remains an
+    independent exact-basis CAS publication handled by the existing Store.
+    """
+    facts = [facts_from_candidate(candidate) for candidate in candidates]
+    selected_list, projections_list = dispatcher.select_many(facts, writer_slots)
+    projections = tuple(projections_list)
+    prepared: list[PreparedDispatch] = []
+    seen_prs: set[int] = set()
+    for selected in selected_list:
+        issue = selected.issue
+        policy = policies_by_issue.get(issue)
+        if policy is None:
+            raise OwnerDispatchOrchestrationError(
+                f"selected issue #{issue} has no Owner packet policy")
+        carrier = selected.facts.carrier
+        if carrier is None:
+            raise OwnerDispatchOrchestrationError(
+                f"selected issue #{issue} has no carrier")
+        if carrier.pr in seen_prs:
+            raise OwnerDispatchOrchestrationError(
+                f"carrier PR #{carrier.pr} selected more than once")
+        if carrier.pr not in pr_bodies:
+            raise OwnerDispatchOrchestrationError(
+                f"selected carrier PR #{carrier.pr} has no fresh body read basis")
+        expected = str(pr_bodies[carrier.pr] or "")
+        packet = dispatcher.build_packet(selected, policy)
+        updated = dispatcher.replace_current_packet(expected, packet)
+        if dispatcher.packet_marker_count(updated) != 1:
+            raise OwnerDispatchOrchestrationError(
+                f"prepared carrier PR #{carrier.pr} has invalid packet marker count")
+        seen_prs.add(carrier.pr)
+        prepared.append(PreparedDispatch(
+            issue=issue,
+            pr=carrier.pr,
+            packet=packet,
+            expected_pr_body=expected,
+            updated_pr_body=updated,
+            selected=selected,
+            projections=projections,
+        ))
+    return tuple(prepared), projections
+
+
 def publish_prepared(store: Any, prepared: PreparedDispatch):
     """Publish one prepared carrier body through the ONE Store CAS boundary.
 
@@ -396,6 +449,6 @@ __all__ = [
     "OwnerCandidate", "OwnerResourceFacts", "PreparedDispatch",
     "OwnerDispatchOrchestrationError", "facts_from_candidate",
     "candidate_from_owner_readback", "collect_owner_candidates",
-    "prepare_one", "publish_prepared", "prepare_from_owner_read_path",
+    "prepare_one", "prepare_many", "publish_prepared", "prepare_from_owner_read_path",
     "dispatch_from_owner_read_path",
 ]
