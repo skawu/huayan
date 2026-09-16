@@ -46,6 +46,17 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
         self.assertTrue(projected.ready)
         self.assertEqual(od.READY_DISPATCH, projected.status)
 
+    def test_non_executable_owner_gate_is_not_admissible(self):
+        projected = od.classify(facts(owner_gate="pending"))
+        self.assertEqual(od.NOT_ADMISSIBLE, projected.status)
+        self.assertIn("owner_gate", projected.reason)
+
+    def test_all_canonical_executable_owner_gates_are_accepted(self):
+        for gate in wc.EXECUTABLE_GATES:
+            with self.subTest(gate=gate):
+                projected = od.classify(facts(owner_gate=gate))
+                self.assertEqual(od.READY_DISPATCH, projected.status)
+
     def test_ready_without_writer_is_waiting_writer_not_zero_task(self):
         projected = od.classify(facts(writer_available=False))
         self.assertEqual(od.WAITING_WRITER, projected.status)
