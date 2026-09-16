@@ -2,54 +2,66 @@
 # -*- coding: utf-8 -*-
 """Stable cross-version entry into the accepted Local Execution Adapter.
 
-This is a bootstrap ABI, not a second execution adapter. A compatible task
-checkout may be stale, but once an Owner packet exists its execution semantics
-must come from the latest accepted-control-plane Git object rather than from the
-candidate worktree's governance Python files.
+This module is a bootstrap ABI, not a second execution adapter.  A compatible
+task checkout may be stale, but packet execution semantics and every maintained
+ADS Python dependency used by that invocation come from one latest accepted
+control-plane commit.
 
-Before adapter entry the bootstrap performs only bounded Git control-plane
-plumbing. It discovers the advertised remote ``main`` SHA, fetches that exact
-object, proves the local accepted ref can move to it only by fast-forward,
-re-confirms the remote advertisement, and updates the remote-tracking ref with
-compare-and-swap semantics. It then reads the maintained adapter sources from
-the accepted Git object. Every Git child has a hard timeout below the root
-contract's three-second no-progress limit.
+Trust ordering is deliberate:
+1. parse the Owner packet locally and bind its repository identity;
+2. validate candidate repository identity and deny candidate-local transport
+   overrides before any network read capable of selecting executable Authority;
+3. forward-only refresh canonical ``origin/main``;
+4. project the accepted ``tools/ai-governance`` Python tree through an import
+   loader backed only by that accepted Git commit;
+5. enter the ONE canonical ``local_execution_adapter``.
 
-Bootstrap metadata mutation is restricted to Git metadata under ``.git``; it
-never changes task history, checkout, index, product source or candidate
-governance files. During accepted-adapter execution, candidate governance
-Python paths/modules are temporarily isolated so an unmodelled dependency
-fails closed rather than leaking in from the stale task tree. No checkout,
-merge, rebase, stash, worktree, clone, queue selection, Claim/Result or
-lifecycle mutation is permitted here.
+No task history/index/product/candidate-governance source mutation, checkout,
+merge, rebase, stash, worktree, clone, task selection, Claim/Result or lifecycle
+Authority is permitted here.
 """
 from __future__ import annotations
 
+import importlib
+import importlib.abc
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
-import types
 from pathlib import Path
 from typing import Sequence
+from urllib.parse import urlsplit
 
 BOOTSTRAP_ABI = "huayan.local-execution-bootstrap/v1"
 DEFAULT_ACCEPTED_REF = "refs/remotes/origin/main"
 PACKET_ENV_VAR = "HUAYAN_LOCAL_EXECUTION_PACKET_FILE"
+PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
+PACKET_SCHEMA = "huayan-local-execution-packet/v1"
+CANONICAL_REPOSITORY = "skawu/huayan"
 GIT_PLUMBING_TIMEOUT_SECONDS = 2.5
 
 ACCEPTED_BOOTSTRAP_UNREADABLE = "ACCEPTED_BOOTSTRAP_UNREADABLE"
 ACCEPTED_ADAPTER_INVALID = "ACCEPTED_ADAPTER_INVALID"
 ACCEPTED_REF_OVERRIDE_DENIED = "ACCEPTED_REF_OVERRIDE_DENIED"
+BOOTSTRAP_PACKET_INVALID = "BOOTSTRAP_PACKET_INVALID"
+BOOTSTRAP_REPO_MISMATCH = "BOOTSTRAP_REPO_MISMATCH"
 EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE = 30
 EXIT_ACCEPTED_ADAPTER_INVALID = 31
 EXIT_ACCEPTED_REF_OVERRIDE_DENIED = 35
+EXIT_BOOTSTRAP_PACKET_INVALID = 36
+EXIT_BOOTSTRAP_REPO_MISMATCH = 37
 
-_REQUIRED_ACCEPTED_SOURCES = (
-    "tools/ai-governance/agent_governance/observable_process.py",
-    "tools/ai-governance/control_plane_guard.py",
-    "tools/ai-governance/local_execution_adapter.py",
+_GOVERNANCE_PREFIX = "tools/ai-governance/"
+_DENIED_LOCAL_CONFIG_EXACT = frozenset(
+    {
+        "core.sshcommand",
+        "ssh.variant",
+        "remote.origin.proxy",
+        "remote.origin.proxyauthmethod",
+        "remote.origin.uploadpack",
+    }
 )
 
 
@@ -62,13 +74,7 @@ class BootstrapStop(RuntimeError):
 
 
 def packet_source_declared(argv: Sequence[str] | None = None) -> bool:
-    """Whether this invocation expresses Owner-packet execution intent.
-
-    The presence of ``--packet-file`` is enough to route through the accepted
-    bootstrap even when its value is malformed; malformed packet arguments must
-    never fall back to stale task-tree execution. The environment form follows
-    the same rule when it contains a non-empty packet source.
-    """
+    """Whether the invocation expresses Owner-packet execution intent."""
     args = list(argv or ())
     if "--packet-file" in args:
         return True
@@ -83,6 +89,23 @@ def _arg_value(argv: Sequence[str], flag: str, default: str | None = None) -> st
     return argv[index + 1] if index + 1 < len(argv) else default
 
 
+def _git_env() -> dict[str, str]:
+    """Remove ambient repository redirects and disable Git replace objects."""
+    env = dict(os.environ)
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ):
+        env.pop(name, None)
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
 def _git(repo: Path, *args: str) -> str:
     try:
         proc = subprocess.run(
@@ -94,6 +117,7 @@ def _git(repo: Path, *args: str) -> str:
             errors="replace",
             timeout=GIT_PLUMBING_TIMEOUT_SECONDS,
             check=False,
+            env=_git_env(),
         )
     except subprocess.TimeoutExpired as exc:
         raise BootstrapStop(
@@ -121,6 +145,141 @@ def resolve_repo(repo: str | os.PathLike[str] | None = None) -> Path:
             EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
         )
     return Path(root).resolve()
+
+
+def _read_bootstrap_packet(argv: Sequence[str]) -> dict[str, object]:
+    source = _arg_value(argv, "--packet-file")
+    if source is None:
+        source = os.environ.get(PACKET_ENV_VAR)
+    if not source or source == "-":
+        raise BootstrapStop(
+            BOOTSTRAP_PACKET_INVALID,
+            "stable bootstrap requires a non-stdin Owner packet file",
+            EXIT_BOOTSTRAP_PACKET_INVALID,
+        )
+    path = Path(source)
+    try:
+        body = path.read_text(encoding="utf-8", errors="strict")
+    except (OSError, UnicodeError) as exc:
+        raise BootstrapStop(
+            BOOTSTRAP_PACKET_INVALID,
+            f"Owner packet file unreadable: {source}: {exc}",
+            EXIT_BOOTSTRAP_PACKET_INVALID,
+        ) from exc
+    if body.count(PACKET_MARKER) != 1:
+        raise BootstrapStop(
+            BOOTSTRAP_PACKET_INVALID,
+            "Owner packet must contain exactly one canonical packet marker",
+            EXIT_BOOTSTRAP_PACKET_INVALID,
+        )
+    tail = body.split(PACKET_MARKER, 1)[1]
+    blocks = re.findall(r"```json\s*(.*?)```", tail, re.S)
+    if len(blocks) != 1:
+        raise BootstrapStop(
+            BOOTSTRAP_PACKET_INVALID,
+            f"Owner packet requires exactly one json block after marker, found {len(blocks)}",
+            EXIT_BOOTSTRAP_PACKET_INVALID,
+        )
+    try:
+        packet = json.loads(blocks[0])
+    except json.JSONDecodeError as exc:
+        raise BootstrapStop(
+            BOOTSTRAP_PACKET_INVALID,
+            f"Owner packet JSON invalid: {exc}",
+            EXIT_BOOTSTRAP_PACKET_INVALID,
+        ) from exc
+    if not isinstance(packet, dict) or packet.get("schema") != PACKET_SCHEMA:
+        raise BootstrapStop(
+            BOOTSTRAP_PACKET_INVALID,
+            "Owner packet schema is missing or unsupported",
+            EXIT_BOOTSTRAP_PACKET_INVALID,
+        )
+    repository = str(packet.get("repository") or "").strip().lower()
+    if repository != CANONICAL_REPOSITORY:
+        raise BootstrapStop(
+            BOOTSTRAP_REPO_MISMATCH,
+            f"packet repository {repository!r} != canonical {CANONICAL_REPOSITORY!r}",
+            EXIT_BOOTSTRAP_REPO_MISMATCH,
+        )
+    packet_commit = str(packet.get("accepted_control_plane_commit") or "").lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", packet_commit):
+        raise BootstrapStop(
+            BOOTSTRAP_PACKET_INVALID,
+            "Owner packet accepted_control_plane_commit must be a 40-hex commit id",
+            EXIT_BOOTSTRAP_PACKET_INVALID,
+        )
+    return packet
+
+
+def _canonical_repo_from_remote_url(text: str | None) -> str:
+    if not text:
+        return ""
+    value = text.strip().replace("\\", "/")
+    host = ""
+    path = ""
+    if value.startswith("git@") and ":" in value:
+        authority, path = value.split(":", 1)
+        host = authority.split("@", 1)[1]
+    elif "://" in value:
+        parsed = urlsplit(value)
+        host = (parsed.hostname or "").lower()
+        path = parsed.path
+    else:
+        return ""
+    if host.lower() != "github.com":
+        return ""
+    parts = [part for part in path.strip("/").split("/") if part]
+    if len(parts) != 2:
+        return ""
+    repo = parts[1]
+    if repo.lower().endswith(".git"):
+        repo = repo[:-4]
+    return f"{parts[0]}/{repo}".lower()
+
+
+def _candidate_transport_overrides(repo: Path) -> list[str]:
+    text = _git(repo, "config", "--local", "--list")
+    denied: list[str] = []
+    for line in text.splitlines():
+        key = line.split("=", 1)[0].strip().lower()
+        if not key:
+            continue
+        if key.startswith("url.") or key.startswith("http."):
+            denied.append(key)
+            continue
+        if key.startswith("include.") or key.startswith("includeif."):
+            denied.append(key)
+            continue
+        if key in _DENIED_LOCAL_CONFIG_EXACT:
+            denied.append(key)
+    return sorted(set(denied))
+
+
+def validate_canonical_repository(repo: Path, packet_repository: str | None = None) -> str:
+    """Bind repository identity before any Authority-selecting network operation."""
+    if packet_repository is not None and packet_repository.strip().lower() != CANONICAL_REPOSITORY:
+        raise BootstrapStop(
+            BOOTSTRAP_REPO_MISMATCH,
+            f"packet repository {packet_repository!r} != canonical {CANONICAL_REPOSITORY!r}",
+            EXIT_BOOTSTRAP_REPO_MISMATCH,
+        )
+    origin = _git(repo, "config", "--get", "remote.origin.url").strip()
+    normalized = _canonical_repo_from_remote_url(origin)
+    if normalized != CANONICAL_REPOSITORY:
+        raise BootstrapStop(
+            BOOTSTRAP_REPO_MISMATCH,
+            f"checkout origin {origin!r} resolves to {normalized!r}, expected {CANONICAL_REPOSITORY!r}",
+            EXIT_BOOTSTRAP_REPO_MISMATCH,
+        )
+    denied = _candidate_transport_overrides(repo)
+    if denied:
+        raise BootstrapStop(
+            BOOTSTRAP_REPO_MISMATCH,
+            "candidate-local Git transport override denied before accepted fetch: "
+            + ", ".join(denied),
+            EXIT_BOOTSTRAP_REPO_MISMATCH,
+        )
+    return origin
 
 
 def resolve_accepted_commit(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -> str:
@@ -154,63 +313,39 @@ def _advertised_main_commit(repo: Path) -> str:
 
 
 def refresh_accepted_ref(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -> None:
-    """Forward-only refresh of canonical accepted ``origin/main``.
-
-    Read-only callers may pass an explicit immutable ref/commit and skip the
-    network refresh. Production packet execution is separately fixed to
-    ``DEFAULT_ACCEPTED_REF`` by ``run_accepted_local_execution_adapter``.
-
-    For the default ref this function:
-    1. requires an already-readable local accepted ref;
-    2. reads the server-advertised main SHA;
-    3. fetches that exact advertised object into Git object storage/FETCH_HEAD;
-    4. proves the previous accepted ref is an ancestor of the advertised SHA;
-    5. re-reads the remote advertisement and requires it to be unchanged;
-    6. updates the remote-tracking ref using ``update-ref <new> <old>`` CAS.
-
-    Therefore a missing accepted ref, rewind, divergence, concurrent local ref
-    move, changing remote advertisement or unreadable remote fails closed before
-    accepted Authority changes.
-    """
+    """Forward-only refresh of canonical accepted ``origin/main``."""
     if accepted_ref != DEFAULT_ACCEPTED_REF:
         return
-
+    validate_canonical_repository(repo)
     local_commit = resolve_accepted_commit(repo, DEFAULT_ACCEPTED_REF)
     print("PROGRESS bootstrap discover accepted origin/main", flush=True)
     remote_commit = _advertised_main_commit(repo)
     if local_commit == remote_commit:
         print("PROGRESS bootstrap accepted origin/main already current", flush=True)
         return
-
     print(f"PROGRESS bootstrap fetch accepted object {remote_commit[:12]}", flush=True)
     _git(repo, "fetch", "--no-tags", "origin", remote_commit)
-    resolved_remote = resolve_accepted_commit(repo, remote_commit)
-    if resolved_remote != remote_commit:
+    if resolve_accepted_commit(repo, remote_commit) != remote_commit:
         raise BootstrapStop(
             ACCEPTED_BOOTSTRAP_UNREADABLE,
             "fetched accepted object does not resolve to advertised commit",
             EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
         )
-
     try:
         _git(repo, "merge-base", "--is-ancestor", local_commit, remote_commit)
     except BootstrapStop as exc:
         raise BootstrapStop(
             ACCEPTED_BOOTSTRAP_UNREADABLE,
-            f"accepted origin/main rewind/divergence denied: local={local_commit} "
-            f"remote={remote_commit}",
+            f"accepted origin/main rewind/divergence denied: local={local_commit} remote={remote_commit}",
             EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
         ) from exc
-
     confirmed_remote = _advertised_main_commit(repo)
     if confirmed_remote != remote_commit:
         raise BootstrapStop(
             ACCEPTED_BOOTSTRAP_UNREADABLE,
-            f"origin main changed during bootstrap: first={remote_commit} "
-            f"second={confirmed_remote}",
+            f"origin main changed during bootstrap: first={remote_commit} second={confirmed_remote}",
             EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
         )
-
     _git(repo, "update-ref", DEFAULT_ACCEPTED_REF, remote_commit, local_commit)
     print(f"PROGRESS bootstrap accepted origin/main={remote_commit}", flush=True)
 
@@ -220,22 +355,96 @@ def read_control_source(repo: Path, commit: str, path: str) -> str:
     return _git(repo, "show", f"{commit}:{path}")
 
 
-def _install_module(name: str, source: str, pseudo_file: str, *, package: bool = False):
-    module = types.ModuleType(name)
-    module.__file__ = pseudo_file
-    module.__package__ = name if package else name.rpartition(".")[0]
-    if package:
-        module.__path__ = []
-    sys.modules[name] = module
-    exec(compile(source, pseudo_file, "exec"), module.__dict__)
-    return module
+def _accepted_python_module_map(repo: Path, commit: str) -> dict[str, tuple[str | None, bool]]:
+    """Map importable maintained governance modules to paths in one accepted commit."""
+    text = _git(
+        repo,
+        "ls-tree",
+        "-r",
+        "--name-only",
+        commit,
+        "--",
+        _GOVERNANCE_PREFIX.rstrip("/"),
+    )
+    modules: dict[str, tuple[str | None, bool]] = {}
+    for path in text.splitlines():
+        if not path.startswith(_GOVERNANCE_PREFIX) or not path.endswith(".py"):
+            continue
+        rel = path[len(_GOVERNANCE_PREFIX):]
+        parts = rel.split("/")
+        if parts[-1] == "__init__.py":
+            module_parts = parts[:-1]
+            is_package = True
+        else:
+            module_parts = parts[:-1] + [parts[-1][:-3]]
+            is_package = False
+        if not module_parts or any(not part.isidentifier() for part in module_parts):
+            continue
+        name = ".".join(module_parts)
+        current = modules.get(name)
+        if current is not None and current != (path, is_package):
+            raise BootstrapStop(
+                ACCEPTED_ADAPTER_INVALID,
+                f"accepted control-plane module collision for {name!r}",
+                EXIT_ACCEPTED_ADAPTER_INVALID,
+            )
+        modules[name] = (path, is_package)
+
+    # Synthesize namespace parents only when the accepted tree has no explicit
+    # __init__.py for that package.  They still resolve only accepted children.
+    for name in list(modules):
+        parent = name.rpartition(".")[0]
+        while parent:
+            modules.setdefault(parent, (None, True))
+            parent = parent.rpartition(".")[0]
+    if "local_execution_adapter" not in modules:
+        raise BootstrapStop(
+            ACCEPTED_ADAPTER_INVALID,
+            "accepted control plane has no importable local_execution_adapter",
+            EXIT_ACCEPTED_ADAPTER_INVALID,
+        )
+    return modules
 
 
-def _accepted_module_sources(repo: Path, commit: str) -> dict[str, str]:
-    sources: dict[str, str] = {}
-    for path in _REQUIRED_ACCEPTED_SOURCES:
-        sources[path] = read_control_source(repo, commit, path)
-    return sources
+class _AcceptedGitImportLoader(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    """Import maintained ADS modules exclusively from one accepted Git commit."""
+
+    def __init__(
+        self,
+        repo: Path,
+        commit: str,
+        modules: dict[str, tuple[str | None, bool]],
+    ) -> None:
+        self.repo = repo
+        self.commit = commit
+        self.modules = modules
+        self.loaded_names: set[str] = set()
+
+    def find_spec(self, fullname, path=None, target=None):  # noqa: ANN001
+        item = self.modules.get(fullname)
+        if item is None:
+            return None
+        _, is_package = item
+        spec = importlib.util.spec_from_loader(fullname, self, is_package=is_package)
+        if spec is not None:
+            spec.origin = f"<git:{self.commit}:{fullname}>"
+        return spec
+
+    def create_module(self, spec):  # noqa: ANN001
+        return None
+
+    def exec_module(self, module):  # noqa: ANN001
+        name = module.__name__
+        path, is_package = self.modules[name]
+        self.loaded_names.add(name)
+        module.__file__ = f"<git:{self.commit}:{path or name}>"
+        module.__package__ = name if is_package else name.rpartition(".")[0]
+        if is_package:
+            module.__path__ = [f"<git:{self.commit}:{name}>"]
+        if path is None:
+            return
+        source = read_control_source(self.repo, self.commit, path)
+        exec(compile(source, module.__file__, "exec"), module.__dict__)
 
 
 def _path_is_under(path_text: str, root: Path) -> bool:
@@ -247,7 +456,6 @@ def _path_is_under(path_text: str, root: Path) -> bool:
 
 
 def _candidate_module_snapshot(governance_root: Path) -> dict[str, object]:
-    """Remove already-imported candidate governance modules for the run window."""
     removed: dict[str, object] = {}
     for name, module in list(sys.modules.items()):
         filename = getattr(module, "__file__", None)
@@ -259,56 +467,24 @@ def _candidate_module_snapshot(governance_root: Path) -> dict[str, object]:
 
 def _without_candidate_paths(governance_root: Path) -> list[str]:
     original = list(sys.path)
-    filtered = []
-    for entry in original:
-        if entry and _path_is_under(entry, governance_root):
-            continue
-        filtered.append(entry)
-    sys.path[:] = filtered
+    sys.path[:] = [
+        entry
+        for entry in original
+        if not entry or not _path_is_under(entry, governance_root)
+    ]
     return original
 
 
-def _run_loaded_adapter(
-    sources: dict[str, str],
-    commit: str,
-    argv: Sequence[str],
-    repo: Path,
-) -> int:
-    """Execute accepted adapter with candidate-governance Python state isolated."""
+def _run_loaded_adapter(commit: str, argv: Sequence[str], repo: Path) -> int:
+    """Execute accepted adapter with a complete accepted governance import projection."""
     governance_root = (repo / "tools" / "ai-governance").resolve()
-    names = (
-        "agent_governance",
-        "agent_governance.observable_process",
-        "control_plane_guard",
-        "local_execution_adapter",
-    )
-    missing = object()
-    previous_targets = {name: sys.modules.get(name, missing) for name in names}
+    module_map = _accepted_python_module_map(repo, commit)
     removed_candidate_modules = _candidate_module_snapshot(governance_root)
     original_path = _without_candidate_paths(governance_root)
+    finder = _AcceptedGitImportLoader(repo, commit, module_map)
+    sys.meta_path.insert(0, finder)
     try:
-        package = types.ModuleType("agent_governance")
-        package.__package__ = "agent_governance"
-        package.__path__ = []
-        package.__file__ = f"<git:{commit}:tools/ai-governance/agent_governance/__init__.py>"
-        sys.modules["agent_governance"] = package
-
-        obs = _install_module(
-            "agent_governance.observable_process",
-            sources["tools/ai-governance/agent_governance/observable_process.py"],
-            f"<git:{commit}:tools/ai-governance/agent_governance/observable_process.py>",
-        )
-        package.observable_process = obs
-        _install_module(
-            "control_plane_guard",
-            sources["tools/ai-governance/control_plane_guard.py"],
-            f"<git:{commit}:tools/ai-governance/control_plane_guard.py>",
-        )
-        adapter = _install_module(
-            "local_execution_adapter",
-            sources["tools/ai-governance/local_execution_adapter.py"],
-            f"<git:{commit}:tools/ai-governance/local_execution_adapter.py>",
-        )
+        adapter = importlib.import_module("local_execution_adapter")
         entry = getattr(adapter, "run_local_execution_adapter", None)
         if not callable(entry):
             raise BootstrapStop(
@@ -319,32 +495,28 @@ def _run_loaded_adapter(
         return int(entry(list(argv), repo=repo))
     except BootstrapStop:
         raise
-    except Exception as exc:  # noqa: BLE001 - unknown accepted dependency => fail closed
+    except Exception as exc:  # noqa: BLE001 - accepted dependency/load failure => fail closed
         raise BootstrapStop(
             ACCEPTED_ADAPTER_INVALID,
             f"accepted adapter load/execute failed: {type(exc).__name__}: {exc}",
             EXIT_ACCEPTED_ADAPTER_INVALID,
         ) from exc
     finally:
-        for name in reversed(names):
-            old = previous_targets[name]
-            if old is missing:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = old
+        if finder in sys.meta_path:
+            sys.meta_path.remove(finder)
+        for name in sorted(finder.loaded_names, key=lambda value: value.count("."), reverse=True):
+            sys.modules.pop(name, None)
         for name, module in removed_candidate_modules.items():
             sys.modules[name] = module
         sys.path[:] = original_path
 
 
 def _runtime_accepted_ref(argv: Sequence[str], explicit_ref: str | None) -> str:
-    """Production packet execution cannot redirect runtime Authority."""
     requested = str(explicit_ref or _arg_value(argv, "--accepted-ref", DEFAULT_ACCEPTED_REF))
     if requested != DEFAULT_ACCEPTED_REF:
         raise BootstrapStop(
             ACCEPTED_REF_OVERRIDE_DENIED,
-            f"packet execution accepted_ref override denied: {requested!r}; "
-            f"Authority is {DEFAULT_ACCEPTED_REF!r}",
+            f"packet execution accepted_ref override denied: {requested!r}; Authority is {DEFAULT_ACCEPTED_REF!r}",
             EXIT_ACCEPTED_REF_OVERRIDE_DENIED,
         )
     return DEFAULT_ACCEPTED_REF
@@ -356,13 +528,14 @@ def run_accepted_local_execution_adapter(
     repo: str | os.PathLike[str] | None = None,
     accepted_ref: str | None = None,
 ) -> int:
-    """Load and execute the ONE adapter implementation from accepted Git objects."""
+    """Load and execute the ONE adapter from latest accepted Huayan control plane."""
     args = list(sys.argv[1:] if argv is None else argv)
     repo_arg = repo or _arg_value(args, "--repo", ".")
     payload = {
         "schema": BOOTSTRAP_ABI,
         "ok": False,
         "code": "",
+        "repository": CANONICAL_REPOSITORY,
         "accepted_ref": DEFAULT_ACCEPTED_REF,
         "accepted_commit": "",
         "mutation_authority": False,
@@ -371,18 +544,20 @@ def run_accepted_local_execution_adapter(
     print("START local-execution-bootstrap", flush=True)
     try:
         ref = _runtime_accepted_ref(args, accepted_ref)
+        packet = _read_bootstrap_packet(args)
         worktree = resolve_repo(repo_arg)
         print(f"PROGRESS bootstrap repo={worktree}", flush=True)
+        validate_canonical_repository(worktree, str(packet["repository"]))
+        print(f"PROGRESS bootstrap repository={CANONICAL_REPOSITORY}", flush=True)
         refresh_accepted_ref(worktree, ref)
         commit = resolve_accepted_commit(worktree, ref)
         payload["accepted_commit"] = commit
         print(f"PROGRESS bootstrap accepted_commit={commit}", flush=True)
-        sources = _accepted_module_sources(worktree, commit)
         payload["ok"] = True
         payload["code"] = "BOOTSTRAP-OK"
         print(json.dumps(payload, ensure_ascii=False, sort_keys=True), flush=True)
         print("PROGRESS enter accepted local-execution-adapter", flush=True)
-        return _run_loaded_adapter(sources, commit, args, worktree)
+        return _run_loaded_adapter(commit, args, worktree)
     except BootstrapStop as stop:
         payload["code"] = stop.code
         payload["detail"] = stop.detail
@@ -398,9 +573,7 @@ def run_accepted_local_execution_adapter(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return run_accepted_local_execution_adapter(
-        sys.argv[1:] if argv is None else argv
-    )
+    return run_accepted_local_execution_adapter(sys.argv[1:] if argv is None else argv)
 
 
 if __name__ == "__main__":
