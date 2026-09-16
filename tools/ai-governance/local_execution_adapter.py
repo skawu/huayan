@@ -1052,6 +1052,12 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
             payload["fence"] = {"state": "released", "token": ""}
             print("PROGRESS writer fence released", flush=True)
 
+        # Evidence return is an explicit packet-authorized terminal action on
+        # an aligned packet as well as on a consumed packet.  Do not silently
+        # ignore --return-evidence after the normal stage guard.
+        if args.return_evidence:
+            _return_evidence(args, packet, worktree, payload)
+
         _print_evidence(payload)
         print("DONE local-execution-adapter", flush=True)
         return 0
