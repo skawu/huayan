@@ -275,19 +275,15 @@ struct HyMqttRuntimeAdapter::Impl {
         sinkIdleCv.wait(lock, [this] { return sinkInFlight.load() == 0; });
     }
 
-    /// Packet 005 blocker 1: RAII lease for an admitted projection.  It is
-    /// constructed only once a non-empty sink has been copied and releases
-    /// exactly once on scope exit — including every early return — so a
-    /// non-matching or otherwise abandoned projection can never leave the
-    /// in-flight count pinned and block `detachSinks()` forever.
+    /// Packet 006: adopt-style RAII lease.  The admission itself (snapshot of a
+    /// non-empty callable + in-flight registration) is performed atomically
+    /// under `sinkMutex` by the admitSink*() helpers below; this lease only
+    /// carries that already-counted admission and releases it exactly once on
+    /// scope exit — including every early return or throw.
     struct SinkLease {
         Impl *impl{nullptr};
 
-        explicit SinkLease(Impl *owner) : impl(owner)
-        {
-            if (impl)
-                impl->sinkEnter();
-        }
+        explicit SinkLease(Impl *owner) : impl(owner) {}
         ~SinkLease()
         {
             if (impl)
@@ -300,6 +296,65 @@ struct HyMqttRuntimeAdapter::Impl {
             other.impl = nullptr;
         }
     };
+
+    /// Packet 006 test hook: invoked while the registry lock is held, right
+    /// after a projection has been snapshotted AND registered in flight.  It
+    /// lets a regression attempt a detach deterministically inside the
+    /// admission window instead of relying on timing.
+    std::function<void()> admissionHook;
+
+    /// Packet 006: atomically snapshot a non-empty projection and register that
+    /// exact callable as in-flight, while holding the SAME `sinkMutex` that
+    /// `detachSinks()` and the null setters take.  "Copied" and "counted" can
+    /// therefore never be separated, which is what makes detach a lifetime
+    /// barrier rather than a best-effort one.
+    bool admitTagSink(IRuntimeMessagingPort::TagSink &out)
+    {
+        std::lock_guard<std::mutex> lock(sinkMutex);
+        out = tagSink;
+        if (!out)
+            return false;
+        sinkEnter();
+        if (admissionHook)
+            admissionHook();
+        return true;
+    }
+
+    bool admitSourceSink(IRuntimeMessagingPort::SourceSink &out)
+    {
+        std::lock_guard<std::mutex> lock(sinkMutex);
+        out = sourceSink;
+        if (!out)
+            return false;
+        sinkEnter();
+        if (admissionHook)
+            admissionHook();
+        return true;
+    }
+
+    bool admitStateSink(IRuntimeMessagingPort::StateSink &out)
+    {
+        std::lock_guard<std::mutex> lock(sinkMutex);
+        out = stateSink;
+        if (!out)
+            return false;
+        sinkEnter();
+        if (admissionHook)
+            admissionHook();
+        return true;
+    }
+
+    bool admitActionOutcomeSink(IRuntimeMessagingPort::ActionOutcomeSink &out)
+    {
+        std::lock_guard<std::mutex> lock(sinkMutex);
+        out = actionOutcomeSink;
+        if (!out)
+            return false;
+        sinkEnter();
+        if (admissionHook)
+            admissionHook();
+        return true;
+    }
     /// Test seam: observable lifecycle counters (never exposed to UI).
     std::atomic<int> connectSuccessCallbacks{0};
     std::atomic<int> connectFailureCallbacks{0};
@@ -332,16 +387,12 @@ struct HyMqttRuntimeAdapter::Impl {
         if (shuttingDown.load())
             return;   // no sink may run against a torn-down session
         observedState.store(s);
-        IRuntimeMessagingPort::StateSink sink;
-        {
-            // #1187 blocker 8: snapshot the projection under its own lock so a
-            // concurrent setStateSink()/detachSinks() can never race the call.
-            std::lock_guard<std::mutex> lock(sinkMutex);
-            sink = stateSink;
-        }
-        if (!sink || shuttingDown.load())
+        if (shuttingDown.load())
             return;
-        const SinkLease lease(this);   // released exactly once, on every path
+        IRuntimeMessagingPort::StateSink sink;
+        if (!admitStateSink(sink))     // packet 006: atomic snapshot+admission
+            return;
+        const SinkLease lease(this);   // adopts the admission, releases once
         sink(s);
     }
 
@@ -374,13 +425,9 @@ struct HyMqttRuntimeAdapter::Impl {
         if (tagPath.empty())
             return;
         IRuntimeMessagingPort::TagSink sink;
-        {
-            std::lock_guard<std::mutex> lock(sinkMutex);   // blocker 8
-            sink = tagSink;
-        }
-        if (!sink)
+        if (!admitTagSink(sink))       // packet 006: atomic snapshot+admission
             return;
-        const SinkLease lease(this);   // released exactly once, on every path
+        const SinkLease lease(this);   // adopts the admission, releases once
 
         msg::TagUpdate update;
         update.tagPath = tagPath;
@@ -411,13 +458,9 @@ struct HyMqttRuntimeAdapter::Impl {
         if (fallbackName.empty())
             return;
         IRuntimeMessagingPort::SourceSink sink;
-        {
-            std::lock_guard<std::mutex> lock(sinkMutex);   // blocker 8
-            sink = sourceSink;
-        }
-        if (!sink)
+        if (!admitSourceSink(sink))    // packet 006: atomic snapshot+admission
             return;
-        const SinkLease lease(this);   // released exactly once, on every path
+        const SinkLease lease(this);   // adopts the admission, releases once
 
         msg::SourceUpdate update;
         const std::optional<WireSource> wire = parseWireSource(payload);
@@ -1458,15 +1501,9 @@ void HyMqttRuntimeAdapter::deliverActionOutcome(
     impl_->actionResultsReceived.fetch_add(1);
 
     ActionOutcomeSink sink;
-    {
-        // blocker 8: the completion projection is read under the same lock the
-        // owning thread uses to register or detach it.
-        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-        sink = impl_->actionOutcomeSink;
-    }
-    if (!sink)
+    if (!impl_->admitActionOutcomeSink(sink))   // packet 006: atomic admission
         return;   // accepted, but no projection is registered to receive it
-    const Impl::SinkLease lease(impl_.get());
+    const Impl::SinkLease lease(impl_.get());   // adopts the admission
     sink(outcome);   // one-shot: the identity was consumed above
 }
 
@@ -1621,6 +1658,15 @@ std::string HyMqttRuntimeAdapter::issueLiveCorrelationForSeam()
     if (!impl_)
         return std::string();
     return nextCorrelationId();
+}
+
+void HyMqttRuntimeAdapter::setAdmissionHookForSeam(std::function<void()> hook)
+{
+    if (!impl_)
+        return;
+    // The hook is read under the same registry lock the admission path holds.
+    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
+    impl_->admissionHook = std::move(hook);
 }
 
 }  // namespace huayan::adapters::mqtt_bridge
@@ -1829,6 +1875,11 @@ std::string HyMqttRuntimeAdapter::issueLiveCorrelationForSeam()
 {
     // No session can issue an identity in this build.
     return std::string();
+}
+
+void HyMqttRuntimeAdapter::setAdmissionHookForSeam(std::function<void()>)
+{
+    // No projection can be admitted without the protocol session.
 }
 
 bool HyMqttRuntimeAdapter::isIssuedCorrelation(const std::string &) const

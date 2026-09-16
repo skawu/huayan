@@ -126,6 +126,12 @@ public:
     /// without a broker.  Returns the correlation id (empty when unavailable).
     std::string issueLiveCorrelationForSeam();
 
+    /// Test seam (#1187 packet 006): install a hook invoked while the registry
+    /// lock is held, immediately after a projection has been snapshotted AND
+    /// registered in flight, so a regression can drive the admission window
+    /// deterministically (no timing assumption).  Empty removes the hook.
+    void setAdmissionHookForSeam(std::function<void()> hook);
+
     /// #1187 blocker 2: deterministic teardown.  Waits for the library's own
     /// disconnect-completion event (never a fixed sleep) so the handle is only
     /// destroyed once paho can no longer deliver a callback for it.

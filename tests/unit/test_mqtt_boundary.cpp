@@ -1066,6 +1066,109 @@ private slots:
         QVERIFY(true);
     }
 
+    /// #1187 packet 006: the snapshot and the in-flight registration must be ONE
+    /// atomic step under the same registry lock that detach/null setters take,
+    /// so a detach can never return inside that window while a selected
+    /// callable is still able to run.  Driven through a deterministic hook
+    /// instead of a timing assumption.
+    void snapshot_and_admission_are_atomic_under_the_registry_lock()
+    {
+        auto adapter = std::make_shared<
+            huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+        adapter->setMockSelected(true);
+
+        std::atomic<bool> admissionEntered{false};
+        std::atomic<bool> releaseAdmission{false};
+        std::atomic<bool> detachReturned{false};
+        int tags = 0;
+
+        adapter->setTagSink([&tags](const msg::TagUpdate &) { ++tags; });
+        adapter->setAdmissionHookForSeam([&] {
+            // Runs while the registry lock is held, immediately after the
+            // projection was snapshotted and registered in flight.
+            admissionEntered.store(true);
+            while (!releaseAdmission.load())
+                std::this_thread::yield();
+        });
+
+        std::thread deliverer([&adapter] {
+            adapter->ingestWireMessageForSeam("huayan/v1/tags/a/b",
+                                              "{\"value\":1}");
+        });
+        for (int i = 0; i < 200 && !admissionEntered.load(); ++i)
+            QTest::qWait(5);
+        QVERIFY2(admissionEntered.load(), "the admission window must be entered");
+
+        // Inside the window the projection is ALREADY registered in flight:
+        // "copied" and "counted" are the same atomic step.
+        QVERIFY2(adapter->sinkInFlightForSeam() >= 1,
+                 "snapshot and in-flight registration must be atomic");
+
+        // A detach started inside that window cannot complete ...
+        std::thread detacher([&adapter, &detachReturned] {
+            adapter->detachSinks();
+            detachReturned.store(true);
+        });
+        QTest::qWait(200);
+        QVERIFY2(!detachReturned.load(),
+                 "detach must not return while a selected projection is in flight");
+        QCOMPARE(tags, 0);
+
+        // ... and once released, the selected projection runs exactly once and
+        // detach then completes.
+        releaseAdmission.store(true);
+        deliverer.join();
+        detacher.join();
+        QVERIFY2(detachReturned.load(), "detach must return once quiescent");
+        QCOMPARE(tags, 1);
+        QCOMPARE(adapter->sinkInFlightForSeam(), 0);
+
+        // The same shared admission rule must hold for the source and state
+        // projections (packet 006: "exercise the shared rule for tag/source/state").
+        for (int round = 0; round < 2; ++round) {
+            const bool sourceRound = (round == 0);
+            const auto trigger = [&adapter, sourceRound] {
+                if (sourceRound)
+                    adapter->ingestWireMessageForSeam("_sys/health/s1",
+                                                      "{\"status\":\"ok\"}");
+                else
+                    adapter->disconnect();   // emits a state transition
+            };
+            if (sourceRound)
+                adapter->setSourceSink([](const msg::SourceUpdate &) {});
+            else
+                adapter->setStateSink([](msg::ConnectionState) {});
+
+            admissionEntered.store(false);
+            releaseAdmission.store(false);
+            detachReturned.store(false);
+
+            std::thread t(trigger);
+            for (int i = 0; i < 200 && !admissionEntered.load(); ++i)
+                QTest::qWait(5);
+            QVERIFY2(admissionEntered.load(),
+                     "every projection kind must admit atomically");
+            QCOMPARE(adapter->sinkInFlightForSeam(), 1);
+
+            std::thread d([&adapter, &detachReturned] {
+                adapter->detachSinks();
+                detachReturned.store(true);
+            });
+            QTest::qWait(100);
+            QVERIFY2(!detachReturned.load(),
+                     "detach must block for every projection kind");
+            releaseAdmission.store(true);
+            t.join();
+            d.join();
+            QVERIFY(detachReturned.load());
+            QCOMPARE(adapter->sinkInFlightForSeam(), 0);
+        }
+
+        adapter->setAdmissionHookForSeam(nullptr);
+        adapter.reset();
+        QVERIFY(true);
+    }
+
     // ── R2-3/R2-5: wire semantics + correlation ─────────────────────────
 
     void wire_json_tag_payload_is_parsed_by_the_adapter()
