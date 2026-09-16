@@ -32,9 +32,23 @@ REMOTE_ENTRY_PATH = "tools/ai-governance/bootstrap_remote_main.py"
 GENERIC_ENTRY_PATH = "tools/ai-governance/self_discovery.py"
 ADAPTER_PATH = "tools/ai-governance/local_execution_adapter.py"
 
+_ENTRY_FUNCTIONS = {
+    REMOTE_ENTRY_PATH: "run_local_execution_adapter",
+    GENERIC_ENTRY_PATH: "_run_bounded_local_execution",
+}
+
+
+def _parse(source: str) -> ast.Module | None:
+    try:
+        return ast.parse(source)
+    except SyntaxError:
+        return None
+
 
 def _constant(source: str, name: str):
-    tree = ast.parse(source)
+    tree = _parse(source)
+    if tree is None:
+        return None
     for node in tree.body:
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -44,6 +58,42 @@ def _constant(source: str, name: str):
             if isinstance(value, ast.Constant):
                 return value.value
     return None
+
+
+def _defines_function(source: str, function_name: str) -> bool:
+    tree = _parse(source)
+    return bool(tree and any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == function_name
+        for node in tree.body
+    ))
+
+
+def _function_calls(source: str, function_name: str, called_name: str) -> bool:
+    """Prove an actual call expression inside one named carrier entry function."""
+    tree = _parse(source)
+    if tree is None:
+        return False
+    target = next(
+        (
+            node
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == function_name
+        ),
+        None,
+    )
+    if target is None:
+        return False
+    for node in ast.walk(target):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name) and func.id == called_name:
+            return True
+        if isinstance(func, ast.Attribute) and func.attr == called_name:
+            return True
+    return False
 
 
 def _source(repo: Path, commit: str, path: str) -> str:
@@ -57,33 +107,47 @@ def _safe_source(repo: Path, commit: str, path: str) -> tuple[str | None, str | 
         return None, exc.detail
 
 
+def _carrier_unreadable(
+    carrier_ref: str,
+    accepted_ref: str,
+    detail: str,
+) -> dict[str, object]:
+    return {
+        "schema": "huayan.local-execution-bootstrap-check/v1",
+        "ok": False,
+        "code": BOOTSTRAP_CARRIER_UNREADABLE,
+        "detail": detail,
+        "carrier_ref": carrier_ref,
+        "carrier_commit": "",
+        "accepted_ref": accepted_ref,
+        "accepted_commit": "",
+        "bootstrap_abi": bootstrap.BOOTSTRAP_ABI,
+        "mutation_authority": False,
+    }
+
+
 def classify_carrier(
     repo: Path,
     carrier_ref: str,
     accepted_ref: str = bootstrap.DEFAULT_ACCEPTED_REF,
 ) -> dict[str, object]:
     """Return deterministic compatibility facts without mutating task source/history."""
-    root = bootstrap.resolve_repo(repo)
     try:
+        root = bootstrap.resolve_repo(repo)
         bootstrap.refresh_accepted_ref(root, accepted_ref)
         carrier_commit = bootstrap.resolve_accepted_commit(root, carrier_ref)
     except bootstrap.BootstrapStop as exc:
-        return {
-            "schema": "huayan.local-execution-bootstrap-check/v1",
-            "ok": False,
-            "code": BOOTSTRAP_CARRIER_UNREADABLE,
-            "detail": exc.detail,
-            "carrier_ref": carrier_ref,
-            "carrier_commit": "",
-            "accepted_ref": accepted_ref,
-            "accepted_commit": "",
-            "bootstrap_abi": bootstrap.BOOTSTRAP_ABI,
-            "mutation_authority": False,
-        }
+        return _carrier_unreadable(carrier_ref, accepted_ref, exc.detail)
 
     try:
         accepted_commit = bootstrap.resolve_accepted_commit(root, accepted_ref)
-        _source(root, accepted_commit, ADAPTER_PATH)
+        accepted_adapter = _source(root, accepted_commit, ADAPTER_PATH)
+        if not _defines_function(accepted_adapter, "run_local_execution_adapter"):
+            raise bootstrap.BootstrapStop(
+                bootstrap.ACCEPTED_ADAPTER_INVALID,
+                "accepted adapter does not define run_local_execution_adapter",
+                bootstrap.EXIT_ACCEPTED_ADAPTER_INVALID,
+            )
     except bootstrap.BootstrapStop as exc:
         return {
             "schema": "huayan.local-execution-bootstrap-check/v1",
@@ -114,7 +178,7 @@ def classify_carrier(
                 f"{BOOTSTRAP_PATH} ABI={abi!r}, expected {bootstrap.BOOTSTRAP_ABI!r}"
             )
 
-    for path in (REMOTE_ENTRY_PATH, GENERIC_ENTRY_PATH):
+    for path, entry_function in _ENTRY_FUNCTIONS.items():
         if path not in sources:
             continue
         source = sources[path]
@@ -123,8 +187,12 @@ def classify_carrier(
             reasons.append(
                 f"{path} ABI={abi!r}, expected {bootstrap.BOOTSTRAP_ABI!r}"
             )
-        if "run_accepted_local_execution_adapter" not in source:
-            reasons.append(f"{path} does not route packet execution to accepted adapter")
+        if not _function_calls(
+            source, entry_function, "run_accepted_local_execution_adapter"
+        ):
+            reasons.append(
+                f"{path}:{entry_function} does not call accepted adapter bootstrap"
+            )
 
     code = PRE_BOOTSTRAP_CARRIER if reasons else BOOTSTRAP_OK
     return {
