@@ -27,6 +27,11 @@ from agent_governance import observable_process as obs  # noqa: E402
 
 HEAD = "a" * 40
 PLANE = "b" * 40
+WRITER_ID = "writer-1"
+WORKSPACE_ID = "workspace-1"
+LEASE_ID = "c" * 32
+os.environ[lea.WRITER_ID_ENV_VAR] = WRITER_ID
+os.environ[lea.WORKSPACE_ID_ENV_VAR] = WORKSPACE_ID
 
 
 def packet(**over) -> dict:
@@ -37,6 +42,9 @@ def packet(**over) -> dict:
         "branch": "governance/test-branch",
         "expected_remote_head": HEAD,
         "accepted_control_plane_commit": PLANE,
+        "writer_id": WRITER_ID,
+        "workspace_id": WORKSPACE_ID,
+        "lease_id": LEASE_ID,
         "temporary_helper_budget": 0,
         "allow_commit": True,
         "allow_push": True,
@@ -256,6 +264,33 @@ class BindingGuardTest(unittest.TestCase):
                                "--packet-file", str(self.packet_file),
                                "--stage", "entry"])
         return rc, evidence_from(buffer.getvalue())
+
+    def test_non_assigned_writer_fails_before_git_or_child(self):
+        with mock.patch.object(
+                lea, "classify_branch_movement",
+                side_effect=AssertionError("git binding inspected")), \
+                mock.patch.object(
+                    lea.obs, "run_observable",
+                    side_effect=AssertionError("child executed")) as runner, \
+                redirect_stdout(io.StringIO()) as buffer:
+            rc = lea.main([
+                "--repo", str(self.repo),
+                "--packet-file", str(self.packet_file),
+                "--writer-id", "other-writer",
+                "--workspace-id", WORKSPACE_ID,
+                "--stage", "entry",
+            ])
+        payload = evidence_from(buffer.getvalue())
+        self.assertEqual(lea.EXIT_PACKET_NOT_ASSIGNED, rc)
+        self.assertEqual(lea.PACKET_NOT_ASSIGNED, payload["code"])
+        self.assertFalse(payload["mutation_authority"])
+        runner.assert_not_called()
+
+    def test_non_assigned_workspace_fails_closed(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.validate_executor_assignment(
+                packet(), writer_id=WRITER_ID, workspace_id="other-workspace")
+        self.assertEqual(lea.PACKET_NOT_ASSIGNED, ctx.exception.code)
 
     def test_head_mismatch_fails_closed(self):
         rc, payload = self.run_entry(head="c" * 40)
@@ -770,6 +805,20 @@ class OrdinaryCallPathTest(unittest.TestCase):
                     ["--request", "执行当前工作", "--issue-pointer", "33",
                      "--stage", "entry"])
         self.assertEqual(["--stage", "entry"], adapter.call_args[0][0])
+
+    def test_generic_trigger_forwards_executor_assignment_only(self):
+        with mock.patch.object(lea, "run_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as adapter:
+            with redirect_stdout(io.StringIO()):
+                self_discovery.main([
+                    "--request", "执行当前工作",
+                    "--writer-id", WRITER_ID,
+                    "--workspace-id", WORKSPACE_ID,
+                ])
+        self.assertEqual([
+            "--writer-id", WRITER_ID,
+            "--workspace-id", WORKSPACE_ID,
+        ], adapter.call_args[0][0])
 
     def test_legacy_autonomous_path_requires_explicit_opt_in(self):
         with mock.patch.object(lea, "run_local_execution_adapter",

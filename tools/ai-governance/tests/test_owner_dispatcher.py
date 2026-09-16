@@ -18,6 +18,9 @@ HEAD_B = "b" * 40
 ACCEPTED = "c" * 40
 DISPATCH_A = "d" * 32
 DISPATCH_B = "e" * 32
+WRITER_ID = "writer-1"
+WORKSPACE_ID = "workspace-1"
+LEASE_ID = "f" * 32
 
 
 def facts(**over):
@@ -35,6 +38,9 @@ def facts(**over):
         pending_review=False,
         source_conflict=False,
         writer_available=True,
+        writer_id=WRITER_ID,
+        workspace_id=WORKSPACE_ID,
+        lease_id=LEASE_ID,
         carrier=od.CarrierFacts(
             pr=200,
             branch="governance/100-WG-100",
@@ -79,6 +85,17 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
         projected = od.classify(facts(writer_available=False))
         self.assertEqual(od.WAITING_WRITER, projected.status)
         self.assertIn("writer", projected.reason.lower())
+
+    def test_writer_without_unique_assignment_is_waiting_writer(self):
+        projected = od.classify(
+            facts(writer_id="", workspace_id="", lease_id="")
+        )
+        self.assertEqual(od.WAITING_WRITER, projected.status)
+        self.assertIn("lease", projected.reason.lower())
+
+    def test_malformed_assignment_fails_closed(self):
+        with self.assertRaises(od.OwnerDispatchError):
+            od.classify(facts(lease_id="not-a-lease"))
 
     def test_dependencies_block_before_writer(self):
         projected = od.classify(
@@ -151,6 +168,10 @@ class OwnerDispatcherPacketTest(unittest.TestCase):
         self.assertEqual(DISPATCH_A, packet["dispatch_id"])
         self.assertEqual(1, packet["round"])
         self.assertIn(DISPATCH_A[:12], packet["packet_id"])
+        self.assertIn(LEASE_ID[:12], packet["packet_id"])
+        self.assertEqual(WRITER_ID, packet["writer_id"])
+        self.assertEqual(WORKSPACE_ID, packet["workspace_id"])
+        self.assertEqual(LEASE_ID, packet["lease_id"])
         self.assertEqual(HEAD_A, packet["expected_remote_head"])
         self.assertEqual(ACCEPTED, packet["accepted_control_plane_commit"])
         self.assertEqual(["src/a.cpp"], packet["allowed_files"])

@@ -20,6 +20,9 @@ HEAD_A = "a" * 40
 HEAD_B = "b" * 40
 DISPATCH_A = "d" * 32
 DISPATCH_B = "e" * 32
+WRITER_ID = "writer-1"
+WORKSPACE_ID = "workspace-1"
+LEASE_ID = "f" * 32
 
 
 def control(*, issue=100, priority="P1", queue_order=20,
@@ -72,6 +75,9 @@ def prepared_one():
         control=control(issue=100),
         dependencies_satisfied=True,
         writer_available=True,
+        writer_id=WRITER_ID,
+        workspace_id=WORKSPACE_ID,
+        lease_id=LEASE_ID,
         carrier=carrier(100),
     )
     prepared, _ = orch.prepare_one(
@@ -91,6 +97,9 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
                 control=ctl,
                 dependencies_satisfied=True,
                 writer_available=True,
+                writer_id=WRITER_ID,
+                workspace_id=WORKSPACE_ID,
+                lease_id=LEASE_ID,
                 carrier=carrier(1187),
             )
         )
@@ -100,18 +109,27 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
         self.assertEqual(ctl.owner_gate, facts.owner_gate)
         self.assertEqual(DISPATCH_B, facts.dispatch_id)
         self.assertEqual(2, facts.round)
+        self.assertEqual(WRITER_ID, facts.writer_id)
+        self.assertEqual(WORKSPACE_ID, facts.workspace_id)
+        self.assertEqual(LEASE_ID, facts.lease_id)
 
     def test_two_ready_tasks_prepare_exactly_one_deterministic_body_update(self):
         low = orch.OwnerCandidate(
             control=control(issue=200, priority="P1", queue_order=1),
             dependencies_satisfied=True,
             writer_available=True,
+            writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID,
+            lease_id=LEASE_ID,
             carrier=carrier(200, HEAD_B),
         )
         high = orch.OwnerCandidate(
             control=control(issue=100, priority="P0", queue_order=99),
             dependencies_satisfied=True,
             writer_available=True,
+            writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID,
+            lease_id=LEASE_ID,
             carrier=carrier(100, HEAD_A),
         )
         prepared, projections = orch.prepare_one(
@@ -148,6 +166,9 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
             control=control(issue=100),
             dependencies_satisfied=False,
             writer_available=True,
+            writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID,
+            lease_id=LEASE_ID,
             carrier=carrier(100),
         )
         conflict = orch.OwnerCandidate(
@@ -155,6 +176,9 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
             dependencies_satisfied=True,
             source_conflict=True,
             writer_available=True,
+            writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID,
+            lease_id=LEASE_ID,
             carrier=carrier(101),
         )
         prepared, projections = orch.prepare_one(
@@ -172,6 +196,9 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
             control=control(issue=100),
             dependencies_satisfied=True,
             writer_available=True,
+            writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID,
+            lease_id=LEASE_ID,
             carrier=carrier(100),
         )
         with self.assertRaises(orch.OwnerDispatchOrchestrationError):
@@ -188,6 +215,9 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
             control=control(issue=100, dispatch_id=DISPATCH_A, round_number=1),
             dependencies_satisfied=True,
             writer_available=True,
+            writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID,
+            lease_id=LEASE_ID,
             carrier=carrier(100, HEAD_A),
         )
         first, _ = orch.prepare_one(
@@ -201,6 +231,9 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
             control=control(issue=100, dispatch_id=DISPATCH_B, round_number=2),
             dependencies_satisfied=True,
             writer_available=True,
+            writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID,
+            lease_id=LEASE_ID,
             carrier=carrier(100, HEAD_B),
         )
         second, _ = orch.prepare_one(
@@ -324,7 +357,8 @@ class OwnerReadPathIntegrationTest(unittest.TestCase):
             lambda issue: [],
             executor_profile="local-senior-dev",
             resource_facts_for=lambda owner_item, facts: orch.OwnerResourceFacts(
-                writer_available=True, writer_id="writer-1", workspace_id="ws-1"),
+                writer_available=True, writer_id=WRITER_ID,
+                workspace_id=WORKSPACE_ID, lease_id=LEASE_ID),
             policies_by_issue={1187: policy()},
             scan_owner=scan_owner,
             resolver_builder=resolver_builder,
@@ -371,7 +405,9 @@ class OwnerReadPathIntegrationTest(unittest.TestCase):
                 lambda issue: [],
                 executor_profile="local-senior-dev",
                 resource_facts_for=lambda owner_item, facts:
-                    orch.OwnerResourceFacts(writer_available=True),
+                    orch.OwnerResourceFacts(
+                        writer_available=True, writer_id=WRITER_ID,
+                        workspace_id=WORKSPACE_ID, lease_id=LEASE_ID),
                 scan_owner=lambda *args, **kwargs: [item],
                 resolver_builder=lambda *args, **kwargs: resolver,
             )
@@ -391,7 +427,9 @@ class OwnerReadPathIntegrationTest(unittest.TestCase):
             lambda issue: [],
             executor_profile="local-senior-dev",
             resource_facts_for=lambda owner_item, facts:
-                orch.OwnerResourceFacts(writer_available=True),
+                orch.OwnerResourceFacts(
+                        writer_available=True, writer_id=WRITER_ID,
+                        workspace_id=WORKSPACE_ID, lease_id=LEASE_ID),
             scan_owner=lambda *args, **kwargs: [item],
             resolver_builder=lambda *args, **kwargs: resolver,
         )
@@ -420,7 +458,9 @@ class OwnerReadPathIntegrationTest(unittest.TestCase):
                 lambda issue: [],
                 executor_profile="local-senior-dev",
                 resource_facts_for=lambda owner_item, facts:
-                    orch.OwnerResourceFacts(writer_available=True),
+                    orch.OwnerResourceFacts(
+                        writer_available=True, writer_id=WRITER_ID,
+                        workspace_id=WORKSPACE_ID, lease_id=LEASE_ID),
                 policies_by_issue={1187: policy()},
                 scan_owner=lambda *args, **kwargs: [item],
                 resolver_builder=lambda *args, **kwargs: resolver,

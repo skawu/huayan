@@ -37,6 +37,9 @@ class OwnerCandidate:
     pending_review: bool = False
     source_conflict: bool = False
     writer_available: bool = False
+    writer_id: str = ""
+    workspace_id: str = ""
+    lease_id: str = ""
     carrier: dispatcher.CarrierFacts | None = None
 
 
@@ -48,6 +51,7 @@ class OwnerResourceFacts:
     source_conflict: bool = False
     writer_id: str = ""
     workspace_id: str = ""
+    lease_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -82,6 +86,9 @@ def facts_from_candidate(candidate: OwnerCandidate) -> dispatcher.DispatchFacts:
         pending_review=bool(candidate.pending_review),
         source_conflict=bool(candidate.source_conflict),
         writer_available=bool(candidate.writer_available),
+        writer_id=str(candidate.writer_id or ""),
+        workspace_id=str(candidate.workspace_id or ""),
+        lease_id=str(candidate.lease_id or ""),
         carrier=candidate.carrier,
         details={
             "mode": control.mode,
@@ -171,6 +178,9 @@ def candidate_from_owner_readback(
         pending_review=pending_review,
         source_conflict=bool(resources.source_conflict),
         writer_available=bool(resources.writer_available),
+        writer_id=str(resources.writer_id or ""),
+        workspace_id=str(resources.workspace_id or ""),
+        lease_id=str(resources.lease_id or ""),
         carrier=_carrier_from_resolver(resolver),
     )
 

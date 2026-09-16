@@ -49,6 +49,7 @@ _PRIORITY_ORDER = {
 }
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
+_IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _PACKET_BLOCK = re.compile(
     re.escape(PACKET_MARKER) + r"\s*```json\s*.*?\s*```",
     re.DOTALL,
@@ -95,6 +96,9 @@ class DispatchFacts:
     pending_review: bool = False
     source_conflict: bool = False
     writer_available: bool = False
+    writer_id: str = ""
+    workspace_id: str = ""
+    lease_id: str = ""
     carrier: CarrierFacts | None = None
     details: Mapping[str, Any] = field(default_factory=dict)
 
@@ -133,6 +137,16 @@ def _validate_generation(facts: DispatchFacts) -> None:
         raise OwnerDispatchError("dispatch_id must be a 32-hex Work Control generation")
     if isinstance(facts.round, bool) or not isinstance(facts.round, int) or facts.round <= 0:
         raise OwnerDispatchError("round must be a positive integer")
+
+
+def _validate_assignment(facts: DispatchFacts) -> None:
+    for name, value in (("writer_id", facts.writer_id),
+                        ("workspace_id", facts.workspace_id)):
+        if not _IDENTITY.fullmatch(str(value or "")):
+            raise OwnerDispatchError(
+                f"{name} must be a stable 1..128 character executor identity")
+    if not _HEX32.fullmatch(str(facts.lease_id or "").lower()):
+        raise OwnerDispatchError("lease_id must be a 32-hex Owner assignment")
 
 
 def classify(facts: DispatchFacts) -> DispatchProjection:
@@ -188,6 +202,13 @@ def classify(facts: DispatchFacts) -> DispatchProjection:
             facts.issue, WAITING_WRITER,
             "task is admissible but no compatible writer workspace is available", facts,
         )
+    if not (facts.writer_id and facts.workspace_id and facts.lease_id):
+        return DispatchProjection(
+            facts.issue, WAITING_WRITER,
+            "writer is available but no unique writer/workspace lease is assigned",
+            facts,
+        )
+    _validate_assignment(facts)
     return DispatchProjection(
         facts.issue, READY_DISPATCH,
         "ready task has executable Owner gate, satisfied dependencies, no source conflict, one carrier and an available writer",
@@ -255,8 +276,11 @@ def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str
     carrier.validate()
 
     dispatch_id = facts.dispatch_id.lower()
+    _validate_assignment(facts)
+    lease_id = facts.lease_id.lower()
     packet_id = (
-        f"{facts.issue}-{facts.work_goal_id}-r{facts.round}-{dispatch_id[:12]}"
+        f"{facts.issue}-{facts.work_goal_id}-r{facts.round}-"
+        f"{dispatch_id[:12]}-{lease_id[:12]}"
     )
     packet: dict[str, Any] = {
         "schema": PACKET_SCHEMA,
@@ -268,6 +292,9 @@ def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str
         "package_id": facts.package_id,
         "dispatch_id": dispatch_id,
         "round": facts.round,
+        "writer_id": facts.writer_id,
+        "workspace_id": facts.workspace_id,
+        "lease_id": lease_id,
         "branch": carrier.branch,
         "expected_remote_head": carrier.head_sha.lower(),
         "accepted_control_plane_commit": policy.accepted_control_plane_commit.lower(),

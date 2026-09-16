@@ -61,6 +61,7 @@ PACKET_INVALID = "PACKET_INVALID"
 PACKET_REPO_MISMATCH = "PACKET_REPO_MISMATCH"
 PACKET_BRANCH_MISMATCH = "PACKET_BRANCH_MISMATCH"
 PACKET_HEAD_MISMATCH = "PACKET_HEAD_MISMATCH"
+PACKET_NOT_ASSIGNED = "PACKET_NOT_ASSIGNED"
 CONTROL_PLANE_STALE = "CONTROL_PLANE_STALE"
 WORKSPACE_FENCE_HELD = "WORKSPACE_FENCE_HELD"
 WORKSPACE_FENCE_UNKNOWN = "WORKSPACE_FENCE_UNKNOWN"
@@ -82,6 +83,7 @@ EXIT_COMMAND_DENIED = 26
 EXIT_CHILD_HARD_STOP = 27
 EXIT_PACKET_CONSUMED = 28
 EXIT_EVIDENCE_RETURN_FAILED = 29
+EXIT_PACKET_NOT_ASSIGNED = 30
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -89,6 +91,7 @@ _CODE_EXITS = {
     PACKET_REPO_MISMATCH: EXIT_MISMATCH,
     PACKET_BRANCH_MISMATCH: EXIT_MISMATCH,
     PACKET_HEAD_MISMATCH: EXIT_MISMATCH,
+    PACKET_NOT_ASSIGNED: EXIT_PACKET_NOT_ASSIGNED,
     CONTROL_PLANE_STALE: EXIT_CONTROL_PLANE_STALE,
     WORKSPACE_FENCE_HELD: EXIT_FENCE_HELD,
     WORKSPACE_FENCE_UNKNOWN: EXIT_FENCE_UNKNOWN,
@@ -112,8 +115,14 @@ PACKET_REQUIRED_FIELDS = (
     "branch",
     "expected_remote_head",
     "accepted_control_plane_commit",
+    "writer_id",
+    "workspace_id",
+    "lease_id",
 )
 PACKET_ENV_VAR = "HUAYAN_LOCAL_EXECUTION_PACKET_FILE"
+WRITER_ID_ENV_VAR = "HUAYAN_LOCAL_WRITER_ID"
+WORKSPACE_ID_ENV_VAR = "HUAYAN_LOCAL_WORKSPACE_ID"
+_IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 # --- local-only writer fence -------------------------------------------------
 FENCE_SCHEMA = "huayan.local-execution-fence/v1"
@@ -344,6 +353,18 @@ def validate_packet_shape(packet: dict) -> dict:
     normalized = dict(packet)
     normalized["expected_remote_head"] = head
     normalized["accepted_control_plane_commit"] = plane
+    for name in ("writer_id", "workspace_id"):
+        value = str(normalized.get(name) or "").strip()
+        if not _IDENTITY.fullmatch(value):
+            raise AdapterStop(
+                PACKET_INVALID,
+                f"{name} must be a stable 1..128 character executor identity")
+        normalized[name] = value
+    lease_id = str(normalized.get("lease_id") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", lease_id):
+        raise AdapterStop(PACKET_INVALID,
+                          "lease_id must be a 32-hex Owner assignment")
+    normalized["lease_id"] = lease_id
     budget = normalized.get("temporary_helper_budget", 0)
     if isinstance(budget, bool) or not isinstance(budget, int) or budget < 0:
         raise AdapterStop(PACKET_INVALID,
@@ -365,6 +386,29 @@ def validate_packet_shape(packet: dict) -> dict:
                           "wall_deadline_seconds out of range")
     normalized["wall_deadline_seconds"] = deadline
     return normalized
+
+
+def validate_executor_assignment(
+    packet: dict, *, writer_id: str | None, workspace_id: str | None,
+) -> dict:
+    """Prove this invocation is the sole Owner-assigned packet consumer."""
+    actual_writer = str(writer_id or "").strip()
+    actual_workspace = str(workspace_id or "").strip()
+    expected_writer = packet["writer_id"]
+    expected_workspace = packet["workspace_id"]
+    if actual_writer != expected_writer or actual_workspace != expected_workspace:
+        raise AdapterStop(
+            PACKET_NOT_ASSIGNED,
+            "packet is assigned to "
+            f"writer={expected_writer!r}/workspace={expected_workspace!r}; "
+            f"this invocation is writer={actual_writer!r}/"
+            f"workspace={actual_workspace!r}")
+    return {
+        "writer_id": actual_writer,
+        "workspace_id": actual_workspace,
+        "lease_id": packet["lease_id"],
+        "assignment": "matched",
+    }
 
 
 def resolve_packet(packet_file: str | os.PathLike[str] | None) -> tuple[dict, str]:
@@ -746,6 +790,10 @@ def _evidence(**payload) -> dict:
         "packet_issue": None,
         "packet_branch": "",
         "expected_remote_head": "",
+        "writer_id": "",
+        "workspace_id": "",
+        "lease_id": "",
+        "assignment": "",
         "head": "",
         "branch": None,
         "checkout": "",
@@ -904,6 +952,14 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         packet, source = resolve_packet(args.packet_file)
         print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
         payload = _guard_facts_into(payload, packet, {})
+        assignment = validate_executor_assignment(
+            packet, writer_id=args.writer_id, workspace_id=args.workspace_id)
+        payload.update(assignment)
+        print(
+            "PROGRESS packet assignment matched "
+            f"writer={assignment['writer_id']} "
+            f"workspace={assignment['workspace_id']} "
+            f"lease={assignment['lease_id'][:12]}", flush=True)
         state = classify_branch_movement(packet, repo=worktree)
         payload["packet_state"] = state
         print(f"PROGRESS packet state {state}", flush=True)
@@ -1023,6 +1079,11 @@ def parse_args(argv=None):
                         help="Canonical PR body containing the packet marker "
                              "(``-`` reads stdin)")
     parser.add_argument("--stage", choices=STAGES, default="entry")
+    parser.add_argument("--writer-id", default=os.environ.get(WRITER_ID_ENV_VAR),
+                        help="Pre-provisioned Local writer identity")
+    parser.add_argument("--workspace-id",
+                        default=os.environ.get(WORKSPACE_ID_ENV_VAR),
+                        help="Pre-provisioned mutable workspace identity")
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
