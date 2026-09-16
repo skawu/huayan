@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Sequence
 from urllib.parse import urlsplit
@@ -41,6 +42,16 @@ PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
 PACKET_SCHEMA = "huayan-local-execution-packet/v1"
 CANONICAL_REPOSITORY = "skawu/huayan"
 GIT_PLUMBING_TIMEOUT_SECONDS = 2.5
+
+# Authority-selecting network Git operations (the ``ls-remote`` advertisement and
+# the bounded accepted-object fetch) must not ride the short plumbing bound: the
+# observed canonical path takes 4.9-7.4s, so they run under their own explicit,
+# fixed wall deadline with engineering margin instead of a machine-derived one.
+# While such a child is alive the bootstrap emits canonical liveness strictly
+# below the 3s silence invariant, so a healthy multi-second operation is
+# observable rather than silent.  A stalled child is terminated and fails closed.
+NETWORK_WALL_DEADLINE_SECONDS = 20.0
+NETWORK_LIVENESS_INTERVAL_SECONDS = 2.0
 
 ACCEPTED_BOOTSTRAP_UNREADABLE = "ACCEPTED_BOOTSTRAP_UNREADABLE"
 ACCEPTED_ADAPTER_INVALID = "ACCEPTED_ADAPTER_INVALID"
@@ -154,6 +165,90 @@ def _git(repo: Path, *args: str) -> str:
             EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
         )
     return proc.stdout
+
+
+def _spawn_network_git(repo: Path, *args: str) -> subprocess.Popen:
+    """Spawn one Authority-selecting network Git child.
+
+    Kept as a narrow seam so the bounded-deadline and liveness contract can be
+    exercised with a controlled child.  This is not a general subprocess runner.
+    """
+    return subprocess.Popen(
+        ["git", "-C", str(repo), *args],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+        env=_git_env(),
+    )
+
+
+def _terminate_network_git(proc: subprocess.Popen) -> None:
+    """Kill a stalled network child and reap it within one liveness interval."""
+    try:
+        proc.kill()
+    except OSError:  # pragma: no cover - already gone
+        pass
+    try:
+        proc.wait(timeout=NETWORK_LIVENESS_INTERVAL_SECONDS)
+    except subprocess.TimeoutExpired:  # pragma: no cover - defensive
+        pass
+
+
+def _git_network(repo: Path, *args: str) -> str:
+    """Run one network Git child under a bounded overall deadline with liveness.
+
+    Local plumbing keeps ``GIT_PLUMBING_TIMEOUT_SECONDS``; a canonical network
+    read gets ``NETWORK_WALL_DEADLINE_SECONDS`` and emits canonical liveness at
+    ``NETWORK_LIVENESS_INTERVAL_SECONDS`` (strictly below the 3s silence bound)
+    while it stays alive.  Deadline expiry or child failure terminates the child
+    and returns a stable fail-closed bootstrap code.  There is no retry loop.
+
+    This is a bootstrap-internal pre-accepted trust bridge only: after accepted
+    Adapter entry, ordinary child execution remains owned by the existing
+    observable-process primitive.
+    """
+    started = time.monotonic()
+    deadline = started + NETWORK_WALL_DEADLINE_SECONDS
+    label = " ".join(args)
+    print(
+        "PROGRESS bootstrap network git "
+        f"{label} (deadline {NETWORK_WALL_DEADLINE_SECONDS:.1f}s)",
+        flush=True,
+    )
+    proc = _spawn_network_git(repo, *args)
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            _terminate_network_git(proc)
+            raise BootstrapStop(
+                ACCEPTED_BOOTSTRAP_UNREADABLE,
+                f"network git {label} exceeded "
+                f"{NETWORK_WALL_DEADLINE_SECONDS:.1f}s bootstrap network deadline",
+                EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
+            )
+        try:
+            stdout, stderr = proc.communicate(
+                timeout=min(NETWORK_LIVENESS_INTERVAL_SECONDS, remaining)
+            )
+        except subprocess.TimeoutExpired:
+            print(
+                "PROGRESS bootstrap network git still running "
+                f"{time.monotonic() - started:.1f}s of "
+                f"{NETWORK_WALL_DEADLINE_SECONDS:.1f}s",
+                flush=True,
+            )
+            continue
+        break
+    if proc.returncode != 0:
+        detail = ((stderr or "") or (stdout or "")).strip()
+        raise BootstrapStop(
+            ACCEPTED_BOOTSTRAP_UNREADABLE,
+            f"git {label} failed: {detail or f'rc={proc.returncode}'}",
+            EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
+        )
+    return stdout or ""
 
 
 def resolve_repo(repo: str | os.PathLike[str] | None = None) -> Path:
@@ -315,7 +410,7 @@ def resolve_accepted_commit(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF
 
 
 def _advertised_main_commit(repo: Path) -> str:
-    text = _git(repo, "ls-remote", "origin", "refs/heads/main").strip()
+    text = _git_network(repo, "ls-remote", "origin", "refs/heads/main").strip()
     rows = [line.split() for line in text.splitlines() if line.strip()]
     if len(rows) != 1 or len(rows[0]) < 2 or rows[0][1] != "refs/heads/main":
         raise BootstrapStop(
@@ -345,7 +440,7 @@ def refresh_accepted_ref(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -
         print("PROGRESS bootstrap accepted origin/main already current", flush=True)
         return
     print(f"PROGRESS bootstrap fetch accepted object {remote_commit[:12]}", flush=True)
-    _git(repo, "fetch", "--no-tags", "origin", remote_commit)
+    _git_network(repo, "fetch", "--no-tags", "origin", remote_commit)
     if resolve_accepted_commit(repo, remote_commit) != remote_commit:
         raise BootstrapStop(
             ACCEPTED_BOOTSTRAP_UNREADABLE,

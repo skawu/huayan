@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -56,6 +57,41 @@ def git_bare(repo: Path, *args: str) -> str:
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+class _ControlledNetworkChild:
+    """A controlled network Git child footprint for the liveness contract.
+
+    Only the child process footprint is substituted; the surrounding deadline,
+    liveness emission, termination and fail-closed behaviour stay real.
+    """
+
+    def __init__(self, *, alive_seconds: float, stdout: str = "") -> None:
+        self._alive_seconds = alive_seconds
+        self._stdout = stdout
+        self._started = time.monotonic()
+        self.returncode: int | None = None
+        self.killed = False
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        finish = self._started + self._alive_seconds
+        now = time.monotonic()
+        if finish <= now:
+            self.returncode = 0
+            return self._stdout, ""
+        if timeout is None or now + timeout >= finish:
+            time.sleep(finish - now)
+            self.returncode = 0
+            return self._stdout, ""
+        time.sleep(timeout)
+        raise subprocess.TimeoutExpired(cmd="git", timeout=timeout)
+
+    def kill(self) -> None:
+        self.killed = True
+
+    def wait(self, timeout: float | None = None) -> int:
+        self.returncode = -9
+        return -9
 
 
 class CrossVersionBootstrapTest(unittest.TestCase):
@@ -161,6 +197,18 @@ class CrossVersionBootstrapTest(unittest.TestCase):
             check=True,
         )
         git(self.repo, "remote", "add", "origin", "https://github.com/skawu/huayan.git")
+        # #2768 packet 002 correction B: writing the fixture bare remote's
+        # ``refs/heads/main`` is only valid once the accepted commit and the
+        # objects it needs are actually reachable in that repository, so they are
+        # transferred by a real Git operation first.  A fake object-existence
+        # shortcut would not exercise the real loader path.
+        git(
+            self.repo,
+            "push",
+            "--quiet",
+            str(self.remote),
+            f"{self.accepted}:refs/heads/main",
+        )
         # The hermetic fixture installs the accepted object/ref locally.  Tests
         # that exercise forward-only transport temporarily point origin at the
         # local bare remote and separately mock the already-proven identity gate.
@@ -444,6 +492,89 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         self.assertIn("merge-base", source)
         self.assertIn("update-ref", source)
         self.assertNotIn("+refs/heads/main:refs/remotes/origin/main", source)
+
+    def test_healthy_network_child_stays_observable_below_three_seconds(self) -> None:
+        # #2768 packet 002 correction A: a healthy canonical network child that
+        # runs longer than the 2.5s plumbing bound must stay observable, not
+        # silent, and must not be killed.
+        child = _ControlledNetworkChild(
+            alive_seconds=2.6,
+            stdout=f"{self.accepted}\trefs/heads/main\n",
+        )
+        out = io.StringIO()
+        with mock.patch.object(
+            bootstrap, "_spawn_network_git", return_value=child
+        ), redirect_stdout(out):
+            commit = bootstrap._advertised_main_commit(self.repo)
+        self.assertEqual(self.accepted, commit)
+        self.assertFalse(child.killed)
+        alive = [
+            float(line.split("still running ")[1].split("s of")[0])
+            for line in out.getvalue().splitlines()
+            if "still running" in line
+        ]
+        self.assertTrue(alive, out.getvalue())
+        self.assertGreaterEqual(alive[0], 2.0)
+        self.assertLess(alive[0], 3.0)
+        self.assertLess(bootstrap.NETWORK_LIVENESS_INTERVAL_SECONDS, 3.0)
+
+    def test_over_deadline_network_child_is_terminated_and_fails_closed(self) -> None:
+        child = _ControlledNetworkChild(alive_seconds=float("inf"))
+        out = io.StringIO()
+        with mock.patch.object(
+            bootstrap, "_spawn_network_git", return_value=child
+        ), mock.patch.object(
+            bootstrap, "NETWORK_WALL_DEADLINE_SECONDS", 0.5
+        ), mock.patch.object(
+            bootstrap, "NETWORK_LIVENESS_INTERVAL_SECONDS", 0.1
+        ), redirect_stdout(out):
+            with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+                bootstrap._advertised_main_commit(self.repo)
+        self.assertEqual(bootstrap.ACCEPTED_BOOTSTRAP_UNREADABLE, ctx.exception.code)
+        self.assertTrue(child.killed)
+        self.assertIn("bootstrap network deadline", ctx.exception.detail)
+        self.assertIn("still running", out.getvalue())
+
+    def test_concurrent_origin_drift_is_fail_closed(self) -> None:
+        # The advertised canonical origin/main must not change between the
+        # discovery read, the bounded fetch and the confirming read.  The fetch
+        # itself stays real local transport; only the advertisement is injected.
+        git(self.repo, "remote", "set-url", "origin", str(self.remote))
+        git(self.repo, "update-ref", bootstrap.DEFAULT_ACCEPTED_REF, self.bootstrap_carrier)
+        git_bare(self.remote, "update-ref", "refs/heads/main", self.accepted)
+        out = io.StringIO()
+        with mock.patch.object(
+            bootstrap, "validate_canonical_repository", return_value=str(self.remote)
+        ), mock.patch.object(
+            bootstrap,
+            "_advertised_main_commit",
+            side_effect=[self.accepted, self.unknown_dependency_commit],
+        ), redirect_stdout(out):
+            with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+                bootstrap.refresh_accepted_ref(self.repo)
+        self.assertEqual(bootstrap.ACCEPTED_BOOTSTRAP_UNREADABLE, ctx.exception.code)
+        self.assertIn("changed during bootstrap", ctx.exception.detail)
+        self.assertEqual(
+            self.bootstrap_carrier,
+            bootstrap.resolve_accepted_commit(self.repo, bootstrap.DEFAULT_ACCEPTED_REF),
+        )
+
+    def test_network_deadline_is_fixed_and_routes_both_network_operations(self) -> None:
+        self.assertGreater(bootstrap.GIT_PLUMBING_TIMEOUT_SECONDS, 0)
+        self.assertLess(bootstrap.GIT_PLUMBING_TIMEOUT_SECONDS, 3.0)
+        # Explicit engineering bound covering the observed 4.9-7.4s canonical
+        # path, not a value derived from the current machine.
+        self.assertIsInstance(bootstrap.NETWORK_WALL_DEADLINE_SECONDS, float)
+        self.assertGreaterEqual(bootstrap.NETWORK_WALL_DEADLINE_SECONDS, 10.0)
+        self.assertLessEqual(bootstrap.NETWORK_WALL_DEADLINE_SECONDS, 60.0)
+        self.assertLess(bootstrap.NETWORK_LIVENESS_INTERVAL_SECONDS, 3.0)
+        source = (ROOT / "local_execution_bootstrap.py").read_text(encoding="utf-8")
+        self.assertIn(
+            '_git_network(repo, "ls-remote", "origin", "refs/heads/main")', source
+        )
+        self.assertIn(
+            '_git_network(repo, "fetch", "--no-tags", "origin", remote_commit)', source
+        )
 
 
 if __name__ == "__main__":
