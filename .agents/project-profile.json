@@ -24,13 +24,29 @@
   },
   "execution": {
     "carrier_namespace": "ai_execution",
-    "read_compatibility_aliases": ["huayan_execution"],
+    "read_compatibility_aliases": [
+      "huayan_execution"
+    ],
     "packet_schema": "huayan-local-execution-packet/v1"
   },
   "roots": {
-    "machine": ["schemas", "src", "apps", "services", "tests", "CMakeLists.txt", "CMakePresets.json", "cmake"],
-    "documentation": ["docs"],
-    "governance": [".agents", "tools/ai-governance"]
+    "machine": [
+      "schemas",
+      "src",
+      "apps",
+      "services",
+      "tests",
+      "CMakeLists.txt",
+      "CMakePresets.json",
+      "cmake"
+    ],
+    "documentation": [
+      "docs"
+    ],
+    "governance": [
+      ".agents",
+      "tools/ai-governance"
+    ]
   },
   "validation_profiles": {
     "governance": "tools/ai-governance",
@@ -39,5 +55,10 @@
   "project_assets": {
     "rules": ".agents/rules",
     "skills": ".agents/skills"
+  },
+  "admission_fields": {
+    "work_type": "WorkType",
+    "product_stage": "ProductStage",
+    "product_version": "产品版本"
   }
 }
