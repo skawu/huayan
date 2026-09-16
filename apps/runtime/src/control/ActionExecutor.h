@@ -15,6 +15,8 @@
 #include <QDateTime>
 #include <QMutex>
 #include <QVector>
+#include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -224,11 +226,25 @@ private:
     /// (Paho) callback thread is marshalled through a context-bound queued Qt
     /// delivery, so a pending invocation is discarded automatically when this
     /// object is destroyed.
+    ///
+    /// #1187 packet 008: `bindingEpoch` is the consumer binding identity the
+    /// completion was admitted under.  It is re-checked here and again after the
+    /// handoff, so a completion queued under a superseded port binding is
+    /// dropped instead of completing an action the new binding never admitted.
     void deliverOutcomeToOwnerThread(
-        const huayan::runtime::messaging::ActionOutcome &outcome);
+        const huayan::runtime::messaging::ActionOutcome &outcome,
+        std::uint64_t bindingEpoch);
 
     // ── State ───────────────────────────────────────────────────
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port_;
+
+    /// #1187 packet 008: deterministic consumer binding identity, deliberately
+    /// DISTINCT from the MQTT session generation.  It identifies which port
+    /// binding admitted a completion; replacement/destruction bump it so a
+    /// completion already admitted (or already queued for the owner thread)
+    /// under the previous binding can no longer be applied.  Read from the
+    /// transport callback thread, so it is atomic.
+    std::atomic<std::uint64_t> consumerBindingEpoch_{0};
 
     mutable QMutex mutex_;
     QVector<PendingAction> pendingActions_;

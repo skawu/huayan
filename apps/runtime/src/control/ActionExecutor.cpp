@@ -31,6 +31,10 @@ ActionExecutor::ActionExecutor(QObject *parent)
 ActionExecutor::~ActionExecutor()
 {
     qInfo() << "ActionExecutor shutting down, pending:" << pendingActions_.size();
+    // #1187 packet 008: invalidate the current binding identity FIRST, so even a
+    // completion already queued for this object's owner thread can no longer
+    // apply once it is dequeued.
+    consumerBindingEpoch_.fetch_add(1, std::memory_order_acq_rel);
     // #1187 packet 007: unregister the controlled completion projection BEFORE
     // any member/base destruction.  The port's null setter waits for its own
     // quiescence, so once this returns no callback holding this object's
@@ -46,10 +50,19 @@ ActionExecutor::~ActionExecutor()
 void ActionExecutor::setMessagingPort(
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port)
 {
-    // #1187 packet 007: the OLD port must be detached FIRST.  Overwriting the
-    // shared_ptr alone would leave the previous port holding a `[this]` sink it
-    // could still invoke after this executor is gone.
-    if (port_ && port_ != port)
+    // #1187 packet 008: mint the binding identity for the NEW port first, which
+    // invalidates the previous binding.  A completion admitted under the old
+    // binding — including one already queued for this object's owner thread —
+    // is therefore dropped instead of completing an action the new binding
+    // never admitted.
+    const std::uint64_t bindingEpoch =
+        consumerBindingEpoch_.fetch_add(1, std::memory_order_acq_rel) + 1;
+
+    // #1187 packet 007: the OLD port must be detached (and left to quiesce)
+    // BEFORE the handle is replaced.  Overwriting the shared_ptr alone would
+    // leave the previous port holding a `[this]` sink it could still invoke
+    // after this executor is gone.
+    if (port_)
         detachOutcomeSink();
 
     port_ = std::move(port);
@@ -57,8 +70,8 @@ void ActionExecutor::setMessagingPort(
         // Controlled completion projection (#1187 req. 5), delivered through the
         // owner-thread handoff so no transport thread touches executor state.
         port_->setActionOutcomeSink(
-            [this](const msg::ActionOutcome &outcome) {
-                deliverOutcomeToOwnerThread(outcome);
+            [this, bindingEpoch](const msg::ActionOutcome &outcome) {
+                deliverOutcomeToOwnerThread(outcome, bindingEpoch);
             });
     }
 }
@@ -70,8 +83,14 @@ void ActionExecutor::detachOutcomeSink()
     port_->setActionOutcomeSink({});
 }
 
-void ActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outcome)
+void ActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outcome,
+                                                 std::uint64_t bindingEpoch)
 {
+    // #1187 packet 008: a completion admitted by a superseded port binding is
+    // dropped here, on the transport thread, before it can even be queued.
+    if (bindingEpoch != consumerBindingEpoch_.load(std::memory_order_acquire))
+        return;
+
     if (QThread::currentThread() == thread()) {
         onActionOutcome(outcome);   // already on the owner thread
         return;
@@ -88,7 +107,15 @@ void ActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outco
     const std::int64_t generation = outcome.generation;
     QMetaObject::invokeMethod(
         this,
-        [this, actionId, correlationId, message, success, generation] {
+        [this, bindingEpoch, actionId, correlationId, message, success,
+         generation] {
+            // #1187 packet 008: re-check the binding AFTER the handoff.  A port
+            // replacement may have happened while this completion sat in the
+            // owner event queue; it must then be dropped rather than complete an
+            // action the new binding never admitted.
+            if (bindingEpoch
+                != consumerBindingEpoch_.load(std::memory_order_acquire))
+                return;
             msg::ActionOutcome copy;
             copy.actionId = actionId;
             copy.correlationId = correlationId;

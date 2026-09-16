@@ -142,26 +142,59 @@ public:
 
     bool isMockSelected() const override { return mockSelected; }
     std::int64_t sessionGeneration() const override { return generation_; }
+
+    /// Models the real adapter's contract (#1187 packet 005/006): the null
+    /// setter is a lifetime barrier that returns only once every already-admitted
+    /// callback has returned, and a snapshot is taken under the same lock the
+    /// barrier uses.  The packet-007/008 regressions need this determinism.
     void setActionOutcomeSink(ActionOutcomeSink sink) override
     {
-        // #1187 packet 007: an empty sink is how a consumer unregisters before
-        // it is replaced or destroyed; record it so the regression can assert
-        // the executor actually released the old port.
-        if (!sink)
+        if (!sink) {
+            // #1187 packet 007: an empty sink is how a consumer unregisters
+            // before replacement/destruction.
             ++sinkDetachCount;
+            {
+                std::lock_guard<std::mutex> lock(sinkMutex_);
+                outcomeSink_ = nullptr;
+            }
+            while (inFlightCallbacks.load() > 0)
+                std::this_thread::yield();
+            return;
+        }
+        std::lock_guard<std::mutex> lock(sinkMutex_);
         outcomeSink_ = std::move(sink);
     }
 
-    bool hasOutcomeSink() const { return static_cast<bool>(outcomeSink_); }
+    bool hasOutcomeSink() const
+    {
+        std::lock_guard<std::mutex> lock(sinkMutex_);
+        return static_cast<bool>(outcomeSink_);
+    }
 
     /// Deliver a completion through the currently installed sink, if any.
+    /// Counts the callback as admitted for the duration of the call.
     void deliverOutcome(const msg::ActionOutcome &outcome)
     {
-        if (outcomeSink_)
-            outcomeSink_(outcome);
+        ActionOutcomeSink sink;
+        {
+            std::lock_guard<std::mutex> lock(sinkMutex_);
+            sink = outcomeSink_;
+            if (sink)
+                inFlightCallbacks.fetch_add(1);
+        }
+        if (!sink)
+            return;
+        if (onSinkEntered)
+            onSinkEntered();
+        sink(outcome);
+        inFlightCallbacks.fetch_sub(1);
     }
 
     int sinkDetachCount{0};
+    std::atomic<int> inFlightCallbacks{0};
+    /// Optional hook invoked once a callback is admitted, before it is invoked.
+    std::function<void()> onSinkEntered;
+    mutable std::mutex sinkMutex_;
 
     std::string nextCorr()
     {
@@ -1636,6 +1669,167 @@ private slots:
         QVERIFY(!executor.isActionPending(id));
         QCoreApplication::processEvents();
         QVERIFY(!executor.isActionPending(id));
+    }
+
+    // ── packet 008: consumer binding epoch vs port replacement ──────────
+
+    /// The packet's exact required shape: an old-port completion is admitted and
+    /// QUEUED for the owner thread BEFORE the port is replaced, and the queue is
+    /// processed only afterwards.  It must not complete the old pending action.
+    void replacement_drops_an_already_queued_old_port_completion()
+    {
+        auto oldPort = std::make_shared<FakeMessagingPort>();
+        auto newPort = std::make_shared<FakeMessagingPort>();
+        oldPort->connect("tcp://localhost:1883");
+        newPort->connect("tcp://localhost:1883");
+
+        huayan::control::ActionExecutor executor;
+        executor.setMessagingPort(oldPort);
+        const QString pendingId = executor.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 1.0);
+        QVERIFY(executor.isActionPending(pendingId));
+
+        msg::ActionOutcome queued;
+        queued.actionId = pendingId.toStdString();
+        queued.correlationId = oldPort->lastCorrelation;
+        queued.success = true;
+        queued.message = "old-binding confirm";
+        queued.generation = oldPort->sessionGeneration();
+
+        // Admitted + queued on a transport thread; no owner event loop ran yet.
+        std::thread worker([&oldPort, &queued] { oldPort->deliverOutcome(queued); });
+        worker.join();
+        QVERIFY2(executor.isActionPending(pendingId),
+                 "nothing may be applied before the owner event loop runs");
+
+        // Replace the port BEFORE processing the queue.
+        executor.setMessagingPort(newPort);
+        QVERIFY2(!oldPort->hasOutcomeSink(), "replacement detaches the old binding");
+
+        QCoreApplication::processEvents();
+
+        // The queued completion belonged to the superseded binding: dropped.
+        QVERIFY2(executor.isActionPending(pendingId),
+                 "a completion queued under the replaced binding must be dropped");
+        QCOMPARE(executor.actionHistoryAsVariant().size(), 0);
+
+        // The new binding still completes its own action exactly once ...
+        QSignalSpy completed(&executor,
+                             &huayan::control::ActionExecutor::actionCompleted);
+        const QString id = executor.executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 2.0);
+        msg::ActionOutcome ok;
+        ok.actionId = id.toStdString();
+        ok.correlationId = newPort->lastCorrelation;
+        ok.success = true;
+        ok.message = "new-binding confirm";
+        ok.generation = newPort->sessionGeneration();
+        newPort->deliverOutcome(ok);
+        QVERIFY(!executor.isActionPending(id));
+        QCOMPARE(completed.count(), 1);
+
+        // ... while stale/foreign/duplicate outcomes stay rejected.
+        newPort->deliverOutcome(ok);   // duplicate
+        QCOMPARE(completed.count(), 1);
+        msg::ActionOutcome foreign;
+        foreign.actionId = pendingId.toStdString();
+        foreign.correlationId = "act-foreign";
+        foreign.success = true;
+        foreign.generation = newPort->sessionGeneration();
+        newPort->deliverOutcome(foreign);
+        QCOMPARE(completed.count(), 1);
+        QVERIFY(executor.isActionPending(pendingId));
+    }
+
+    /// Replacement must not return while an already-admitted old callback is
+    /// still running: the fake's null setter is a quiescence barrier, so the
+    /// epoch invalidation happens while that callback is in flight.
+    void replacement_waits_for_an_already_admitted_old_callback()
+    {
+        auto oldPort = std::make_shared<FakeMessagingPort>();
+        auto newPort = std::make_shared<FakeMessagingPort>();
+        oldPort->connect("tcp://localhost:1883");
+        newPort->connect("tcp://localhost:1883");
+
+        auto executor = std::make_shared<huayan::control::ActionExecutor>();
+        executor->setMessagingPort(oldPort);
+        const QString pendingId = executor->executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 1.0);
+        QVERIFY(executor->isActionPending(pendingId));
+
+        std::atomic<bool> sinkEntered{false};
+        std::atomic<bool> releaseSink{false};
+        oldPort->onSinkEntered = [&sinkEntered, &releaseSink] {
+            sinkEntered.store(true);
+            while (!releaseSink.load())
+                std::this_thread::yield();
+        };
+
+        msg::ActionOutcome admitted;
+        admitted.actionId = pendingId.toStdString();
+        admitted.correlationId = oldPort->lastCorrelation;
+        admitted.success = true;
+        admitted.generation = oldPort->sessionGeneration();
+
+        std::thread worker([&oldPort, &admitted] { oldPort->deliverOutcome(admitted); });
+        for (int i = 0; i < 200 && !sinkEntered.load(); ++i)
+            QTest::qWait(5);
+        QVERIFY2(sinkEntered.load(), "the old callback must be admitted in flight");
+
+        std::atomic<bool> replaced{false};
+        std::thread replacer([&executor, &newPort, &replaced] {
+            executor->setMessagingPort(newPort);
+            replaced.store(true);
+        });
+        QTest::qWait(200);
+        QVERIFY2(!replaced.load(),
+                 "replacement must wait for an already-admitted old callback");
+
+        releaseSink.store(true);
+        worker.join();
+        replacer.join();
+        QVERIFY(replaced.load());
+        QVERIFY(!oldPort->hasOutcomeSink());
+        QVERIFY(newPort->hasOutcomeSink());
+
+        QCoreApplication::processEvents();
+        QVERIFY2(executor->isActionPending(pendingId),
+                 "the admitted completion belongs to the replaced binding");
+        QCOMPARE(executor->actionHistoryAsVariant().size(), 0);
+        executor.reset();
+    }
+
+    /// Destruction before the owner event queue is processed must discard the
+    /// already-queued completion (context-bound delivery) and never dereference
+    /// the destroyed object.
+    void destruction_drops_an_already_queued_completion()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        port->connect("tcp://localhost:1883");
+
+        auto executor = std::make_shared<huayan::control::ActionExecutor>();
+        executor->setMessagingPort(port);
+        const QString id = executor->executeAction(
+            QStringLiteral("setpoint"), QStringLiteral("a"),
+            QStringLiteral("b"), QStringLiteral("c"), 1.0);
+        QVERIFY(executor->isActionPending(id));
+
+        msg::ActionOutcome queued;
+        queued.actionId = id.toStdString();
+        queued.correlationId = port->lastCorrelation;
+        queued.success = true;
+        queued.generation = port->sessionGeneration();
+
+        std::thread worker([&port, &queued] { port->deliverOutcome(queued); });
+        worker.join();
+
+        executor.reset();               // destroy before the queue is processed
+        QCoreApplication::processEvents();   // must be a no-op, not a UAF
+        QVERIFY(!port->hasOutcomeSink());
+        QVERIFY(port->sinkDetachCount >= 1);
     }
 
 private:
