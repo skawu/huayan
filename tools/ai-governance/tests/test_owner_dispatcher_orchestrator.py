@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -64,6 +65,22 @@ def policy():
         stop_after_push=True,
         forbidden_generated_helpers=True,
     )
+
+
+def prepared_one():
+    candidate = orch.OwnerCandidate(
+        control=control(issue=100),
+        dependencies_satisfied=True,
+        writer_available=True,
+        carrier=carrier(100),
+    )
+    prepared, _ = orch.prepare_one(
+        [candidate],
+        policies_by_issue={100: policy()},
+        pr_bodies={1100: "# carrier\n"},
+    )
+    assert prepared is not None
+    return prepared
 
 
 class OwnerDispatcherOrchestratorTest(unittest.TestCase):
@@ -197,6 +214,49 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
         self.assertNotIn(DISPATCH_A, second.updated_pr_body)
         self.assertIn(HEAD_B, second.updated_pr_body)
         self.assertNotIn(HEAD_A, second.updated_pr_body)
+
+
+class CanonicalStorePublicationTest(unittest.TestCase):
+    class FakeStore:
+        def __init__(self, *, wrong_body=False):
+            self.calls = []
+            self.wrong_body = wrong_body
+
+        def patch_issue_body(self, number, body, *, expected_basis):
+            self.calls.append((number, body, expected_basis))
+            live = "WRONG" if self.wrong_body else body
+            return SimpleNamespace(payload={"body": live}, fingerprint="f" * 64)
+
+    def test_pr_body_publication_reuses_existing_issue_body_cas(self):
+        prepared = prepared_one()
+        store = self.FakeStore()
+        readback = orch.publish_prepared(store, prepared)
+        self.assertEqual(1, len(store.calls))
+        number, body, basis = store.calls[0]
+        self.assertEqual(prepared.pr, number)
+        self.assertEqual(prepared.updated_pr_body, body)
+        self.assertEqual(prepared.expected_pr_body, basis)
+        self.assertEqual(prepared.updated_pr_body, readback.payload["body"])
+
+    def test_store_without_canonical_cas_capability_fails_closed(self):
+        with self.assertRaises(orch.OwnerDispatchOrchestrationError):
+            orch.publish_prepared(object(), prepared_one())
+
+    def test_store_wrong_body_readback_fails_closed(self):
+        with self.assertRaises(orch.OwnerDispatchOrchestrationError):
+            orch.publish_prepared(self.FakeStore(wrong_body=True), prepared_one())
+
+    def test_store_readback_must_retain_exact_packet_identity(self):
+        prepared = prepared_one()
+
+        class MarkerOnlyStore:
+            def patch_issue_body(self, number, body, *, expected_basis):
+                del number, expected_basis
+                stripped = body.replace(prepared.packet["packet_id"], "other-packet")
+                return SimpleNamespace(payload={"body": stripped}, fingerprint="f" * 64)
+
+        with self.assertRaises(orch.OwnerDispatchOrchestrationError):
+            orch.publish_prepared(MarkerOnlyStore(), prepared)
 
 
 if __name__ == "__main__":
