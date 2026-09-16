@@ -90,7 +90,16 @@ def _arg_value(argv: Sequence[str], flag: str, default: str | None = None) -> st
 
 
 def _git_env() -> dict[str, str]:
-    """Remove ambient repository redirects and disable Git replace objects."""
+    """Return a bounded Git environment for Authority-selection plumbing.
+
+    Trust boundary: the machine's normal OS/user Git installation and its
+    default global/system credential/config files are operator-controlled and
+    trusted. Candidate checkout config and explicit process-level Git transport
+    or config injection are not trusted. The latter are stripped here so a
+    Local Agent cannot redirect canonical ``github.com/skawu/huayan`` via
+    ``GIT_CONFIG_COUNT``, an alternate config file, SSH command, proxy command,
+    SSL-disable switch, repository/object indirection, or replace objects.
+    """
     env = dict(os.environ)
     for name in (
         "GIT_DIR",
@@ -99,8 +108,20 @@ def _git_env() -> dict[str, str]:
         "GIT_INDEX_FILE",
         "GIT_OBJECT_DIRECTORY",
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_SSH",
+        "GIT_SSH_COMMAND",
+        "GIT_SSH_VARIANT",
+        "GIT_PROXY_COMMAND",
+        "GIT_SSL_NO_VERIFY",
     ):
         env.pop(name, None)
+    for name in list(env):
+        if name.startswith("GIT_CONFIG_KEY_") or name.startswith("GIT_CONFIG_VALUE_"):
+            env.pop(name, None)
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
     env["GIT_TERMINAL_PROMPT"] = "0"
     return env
