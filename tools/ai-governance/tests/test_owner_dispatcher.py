@@ -139,6 +139,23 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
         statuses = {item.issue: item.status for item in projected}
         self.assertEqual(od.WAITING_WRITER, statuses[1])
 
+    def test_select_many_is_deterministic_and_slot_bounded(self):
+        chosen, projected = od.select_many([
+            facts(issue=102, priority="P1", queue_order=1,
+                  writer_id="writer-2", workspace_id="workspace-2",
+                  lease_id="2" * 32),
+            facts(issue=101, priority="P0", queue_order=99),
+            facts(issue=103, priority="P2", queue_order=1,
+                  writer_id="writer-3", workspace_id="workspace-3",
+                  lease_id="3" * 32),
+        ], writer_slots=2)
+        self.assertEqual([101, 102], [item.issue for item in chosen])
+        self.assertEqual(3, len(projected))
+
+    def test_select_many_rejects_duplicate_assignment(self):
+        with self.assertRaises(od.OwnerDispatchError):
+            od.select_many([facts(), facts(issue=101)], writer_slots=2)
+
 
 class OwnerDispatcherPacketTest(unittest.TestCase):
     def policy(self, **over):
