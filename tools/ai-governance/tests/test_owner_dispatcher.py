@@ -51,6 +51,13 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
         self.assertTrue(projected.ready)
         self.assertEqual(od.READY_DISPATCH, projected.status)
 
+    def test_failed_project_admission_is_not_admissible(self):
+        projected = od.classify(
+            facts(admission_ok=False, admission_reason="Project item missing")
+        )
+        self.assertEqual(od.NOT_ADMISSIBLE, projected.status)
+        self.assertIn("Project item missing", projected.reason)
+
     def test_non_executable_owner_gate_is_not_admissible(self):
         projected = od.classify(facts(owner_gate="pending"))
         self.assertEqual(od.NOT_ADMISSIBLE, projected.status)
