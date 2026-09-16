@@ -90,6 +90,8 @@ class DispatchFacts:
     dispatch_id: str
     round: int
     dependencies_satisfied: bool
+    admission_ok: bool = True
+    admission_reason: str = ""
     pending_review: bool = False
     source_conflict: bool = False
     writer_available: bool = False
@@ -162,6 +164,12 @@ def classify(facts: DispatchFacts) -> DispatchProjection:
         return DispatchProjection(
             facts.issue, WAITING_DEPENDENCY,
             "one or more canonical execution dependencies are unsatisfied", facts,
+        )
+    if not facts.admission_ok:
+        detail = str(facts.admission_reason or "canonical Project admission is not proven")
+        return DispatchProjection(
+            facts.issue, NOT_ADMISSIBLE,
+            f"structural admission failed: {detail}", facts,
         )
     if facts.source_conflict:
         return DispatchProjection(
