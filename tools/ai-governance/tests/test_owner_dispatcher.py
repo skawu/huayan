@@ -16,6 +16,8 @@ from agent_governance import work_control_v2 as wc  # noqa: E402
 HEAD_A = "a" * 40
 HEAD_B = "b" * 40
 ACCEPTED = "c" * 40
+DISPATCH_A = "d" * 32
+DISPATCH_B = "e" * 32
 
 
 def facts(**over):
@@ -27,8 +29,11 @@ def facts(**over):
         priority="P1",
         queue_order=20,
         owner_gate="approved",
+        dispatch_id=DISPATCH_A,
+        round=1,
         dependencies_satisfied=True,
         pending_review=False,
+        source_conflict=False,
         writer_available=True,
         carrier=od.CarrierFacts(
             pr=200,
@@ -57,6 +62,12 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
                 projected = od.classify(facts(owner_gate=gate))
                 self.assertEqual(od.READY_DISPATCH, projected.status)
 
+    def test_invalid_generation_fails_closed(self):
+        with self.assertRaises(od.OwnerDispatchError):
+            od.classify(facts(dispatch_id="bad"))
+        with self.assertRaises(od.OwnerDispatchError):
+            od.classify(facts(round=0))
+
     def test_ready_without_writer_is_waiting_writer_not_zero_task(self):
         projected = od.classify(facts(writer_available=False))
         self.assertEqual(od.WAITING_WRITER, projected.status)
@@ -67,6 +78,11 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
             facts(dependencies_satisfied=False, writer_available=False)
         )
         self.assertEqual(od.WAITING_DEPENDENCY, projected.status)
+
+    def test_source_conflict_is_explicit_waiting_state(self):
+        projected = od.classify(facts(source_conflict=True))
+        self.assertEqual(od.WAITING_CONFLICT, projected.status)
+        self.assertIn("overlap", projected.reason)
 
     def test_pending_review_is_not_redispatched(self):
         projected = od.classify(facts(pending_review=True))
@@ -116,16 +132,30 @@ class OwnerDispatcherPacketTest(unittest.TestCase):
         base.update(over)
         return od.PacketPolicy(**base)
 
-    def test_ready_projection_builds_exact_carrier_packet(self):
+    def test_ready_projection_builds_exact_carrier_and_generation_packet(self):
         selected = od.classify(facts())
         packet = od.build_packet(selected, self.policy())
         self.assertEqual(od.PACKET_SCHEMA, packet["schema"])
         self.assertEqual(100, packet["issue"])
         self.assertEqual(200, packet["pr"])
         self.assertEqual("skawu/huayan", packet["repository"])
+        self.assertEqual("WG-100", packet["work_goal_id"])
+        self.assertEqual("PKG-100", packet["package_id"])
+        self.assertEqual(DISPATCH_A, packet["dispatch_id"])
+        self.assertEqual(1, packet["round"])
+        self.assertIn(DISPATCH_A[:12], packet["packet_id"])
         self.assertEqual(HEAD_A, packet["expected_remote_head"])
         self.assertEqual(ACCEPTED, packet["accepted_control_plane_commit"])
         self.assertEqual(["src/a.cpp"], packet["allowed_files"])
+
+    def test_successor_generation_has_distinct_packet_identity(self):
+        first = od.build_packet(od.classify(facts()), self.policy())
+        second = od.build_packet(
+            od.classify(facts(dispatch_id=DISPATCH_B, round=2)), self.policy()
+        )
+        self.assertNotEqual(first["packet_id"], second["packet_id"])
+        self.assertNotEqual(first["dispatch_id"], second["dispatch_id"])
+        self.assertEqual(2, second["round"])
 
     def test_non_ready_projection_cannot_build_packet(self):
         selected = od.classify(facts(writer_available=False))
@@ -137,22 +167,27 @@ class OwnerDispatcherPacketTest(unittest.TestCase):
         body = od.replace_current_packet("# Carrier\n", packet)
         self.assertEqual(1, od.packet_marker_count(body))
         self.assertIn('"issue": 100', body)
+        self.assertIn(DISPATCH_A, body)
 
     def test_successor_replaces_current_body_packet_not_appends_second(self):
         first = od.build_packet(od.classify(facts()), self.policy())
         body = od.replace_current_packet("# Carrier\n", first)
         second_facts = facts(
+            dispatch_id=DISPATCH_B,
+            round=2,
             carrier=od.CarrierFacts(
                 pr=200,
                 branch="governance/100-WG-100",
                 head_sha=HEAD_B,
-            )
+            ),
         )
         second = od.build_packet(od.classify(second_facts), self.policy())
         updated = od.replace_current_packet(body, second)
         self.assertEqual(1, od.packet_marker_count(updated))
         self.assertIn(HEAD_B, updated)
+        self.assertIn(DISPATCH_B, updated)
         self.assertNotIn(HEAD_A, updated)
+        self.assertNotIn(DISPATCH_A, updated)
 
     def test_duplicate_marker_fails_closed(self):
         packet = od.build_packet(od.classify(facts()), self.policy())
