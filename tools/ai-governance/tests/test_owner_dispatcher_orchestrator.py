@@ -259,5 +259,173 @@ class CanonicalStorePublicationTest(unittest.TestCase):
             orch.publish_prepared(MarkerOnlyStore(), prepared)
 
 
+
+class OwnerReadPathIntegrationTest(unittest.TestCase):
+    def _item(self, ctl, **over):
+        values = dict(
+            issue=ctl.issue,
+            work_goal_id=ctl.work_goal_id,
+            package_id=ctl.package_id,
+            dispatch_id=ctl.dispatch_id,
+            state=ctl.state,
+        )
+        values.update(over)
+        return SimpleNamespace(**values)
+
+    def _resolver(self, ctl, **over):
+        base = dict(
+            control=ctl,
+            control_code=wc.WC2_OK,
+            dependency_facts_readable=True,
+            dependencies_met=True,
+            result_facts_readable=True,
+            pr_facts_readable=True,
+            open_prs=({
+                "number": ctl.issue + 1000,
+                "base": "main",
+                "head": f"governance/{ctl.issue}-{ctl.work_goal_id}",
+                "head_sha": HEAD_A,
+            },),
+            canonical_branch=f"governance/{ctl.issue}-{ctl.work_goal_id}",
+            default_branch="main",
+            admission=SimpleNamespace(ok=True, code="SA-OK", reason=""),
+        )
+        base.update(over)
+        return SimpleNamespace(**base)
+
+    def test_existing_owner_read_path_prepares_current_packet(self):
+        ctl = control(issue=1187)
+        item = self._item(
+            ctl, result_status=None, pending_action=None, pending_reason=None)
+        resolver = self._resolver(ctl)
+        calls = []
+
+        def scan_owner(*args, **kwargs):
+            calls.append(("scan", kwargs.get("max_comment_reads")))
+            return [item]
+
+        def resolver_builder(issue, **kwargs):
+            calls.append(("resolver", issue, kwargs["stage"]))
+            return resolver
+
+        def gh_json(args, label):
+            self.assertIn("pulls/2187", args[-1])
+            calls.append(("pr", label))
+            return {
+                "state": "open",
+                "body": "# carrier\n",
+                "head": {"ref": resolver.canonical_branch, "sha": HEAD_A},
+                "base": {"ref": "main"},
+            }
+
+        prepared, projections, items = orch.prepare_from_owner_read_path(
+            gh_json,
+            lambda issue: {},
+            lambda issue: [],
+            executor_profile="local-senior-dev",
+            resource_facts_for=lambda owner_item, facts: orch.OwnerResourceFacts(
+                writer_available=True, writer_id="writer-1", workspace_id="ws-1"),
+            policies_by_issue={1187: policy()},
+            scan_owner=scan_owner,
+            resolver_builder=resolver_builder,
+        )
+        self.assertIsNotNone(prepared)
+        self.assertEqual(1187, prepared.issue)
+        self.assertEqual(od.READY_DISPATCH, projections[0].status)
+        self.assertEqual((item,), items)
+        self.assertEqual(["scan", "resolver", "pr"],
+                         [entry[0] for entry in calls])
+
+    def test_current_result_is_waiting_review_not_redispatched(self):
+        ctl = control(issue=1187)
+        item = self._item(
+            ctl,
+            result_status=wc.RESULT_WAITING_REVIEW,
+            pending_action="review",
+            pending_reason="waiting-review",
+        )
+        resolver = self._resolver(ctl)
+        prepared, projections, _items = orch.prepare_from_owner_read_path(
+            lambda *args: self.fail("carrier body must not be read"),
+            lambda issue: {},
+            lambda issue: [],
+            executor_profile="local-senior-dev",
+            resource_facts_for=lambda owner_item, facts: orch.OwnerResourceFacts(
+                writer_available=True),
+            policies_by_issue={1187: policy()},
+            scan_owner=lambda *args, **kwargs: [item],
+            resolver_builder=lambda *args, **kwargs: resolver,
+        )
+        self.assertIsNone(prepared)
+        self.assertEqual(od.WAITING_REVIEW, projections[0].status)
+
+    def test_unreadable_dependency_facts_fail_closed(self):
+        ctl = control(issue=1187)
+        item = self._item(
+            ctl, result_status=None, pending_action=None, pending_reason=None)
+        resolver = self._resolver(ctl, dependency_facts_readable=False)
+        with self.assertRaises(orch.OwnerDispatchOrchestrationError):
+            orch.collect_owner_candidates(
+                lambda *args: {},
+                lambda issue: {},
+                lambda issue: [],
+                executor_profile="local-senior-dev",
+                resource_facts_for=lambda owner_item, facts:
+                    orch.OwnerResourceFacts(writer_available=True),
+                scan_owner=lambda *args, **kwargs: [item],
+                resolver_builder=lambda *args, **kwargs: resolver,
+            )
+
+    def test_project_admission_missing_is_visible_not_ready(self):
+        ctl = control(issue=1187)
+        item = self._item(
+            ctl, result_status=None, pending_action=None, pending_reason=None)
+        resolver = self._resolver(
+            ctl,
+            admission=SimpleNamespace(
+                ok=False, code="SA-PROJECT-MISSING", reason="Project item missing"),
+        )
+        candidates, _items = orch.collect_owner_candidates(
+            lambda *args: {},
+            lambda issue: {},
+            lambda issue: [],
+            executor_profile="local-senior-dev",
+            resource_facts_for=lambda owner_item, facts:
+                orch.OwnerResourceFacts(writer_available=True),
+            scan_owner=lambda *args, **kwargs: [item],
+            resolver_builder=lambda *args, **kwargs: resolver,
+        )
+        projected = od.classify(orch.facts_from_candidate(candidates[0]))
+        self.assertEqual(od.NOT_ADMISSIBLE, projected.status)
+        self.assertIn("Project item missing", projected.reason)
+
+    def test_live_carrier_head_drift_fails_closed(self):
+        ctl = control(issue=1187)
+        item = self._item(
+            ctl, result_status=None, pending_action=None, pending_reason=None)
+        resolver = self._resolver(ctl)
+
+        def gh_json(args, label):
+            return {
+                "state": "open",
+                "body": "# carrier\n",
+                "head": {"ref": resolver.canonical_branch, "sha": HEAD_B},
+                "base": {"ref": "main"},
+            }
+
+        with self.assertRaises(orch.OwnerDispatchOrchestrationError):
+            orch.prepare_from_owner_read_path(
+                gh_json,
+                lambda issue: {},
+                lambda issue: [],
+                executor_profile="local-senior-dev",
+                resource_facts_for=lambda owner_item, facts:
+                    orch.OwnerResourceFacts(writer_available=True),
+                policies_by_issue={1187: policy()},
+                scan_owner=lambda *args, **kwargs: [item],
+                resolver_builder=lambda *args, **kwargs: resolver,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
