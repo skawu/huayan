@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Owner-side Local Execution Packet dispatch projection (#2770).
 
-This module is deliberately NOT a Local-Agent task selector.  It consumes facts
+This module is deliberately NOT a Local-Agent task selector. It consumes facts
 already read/proven by Owner-side ADS code, classifies why a task can/cannot be
 dispatched, deterministically chooses one admissible task for one available
 writer, and renders/replaces the single CURRENT Local Execution Packet carried
@@ -28,6 +28,7 @@ WAITING_DEPENDENCY = "WAITING_DEPENDENCY"
 WAITING_REVIEW = "WAITING_REVIEW"
 WAITING_WRITER = "WAITING_WRITER"
 WAITING_CARRIER = "WAITING_CARRIER"
+WAITING_CONFLICT = "WAITING_CONFLICT"
 NOT_ADMISSIBLE = "NOT_ADMISSIBLE"
 
 DISPATCH_STATES = frozenset({
@@ -36,6 +37,7 @@ DISPATCH_STATES = frozenset({
     WAITING_REVIEW,
     WAITING_WRITER,
     WAITING_CARRIER,
+    WAITING_CONFLICT,
     NOT_ADMISSIBLE,
 })
 
@@ -45,6 +47,7 @@ _PRIORITY_ORDER = {
     "P2": 2,
     "P3": 3,
 }
+_HEX32 = re.compile(r"^[0-9a-f]{32}$")
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
 _PACKET_BLOCK = re.compile(
     re.escape(PACKET_MARKER) + r"\s*```json\s*.*?\s*```",
@@ -84,8 +87,11 @@ class DispatchFacts:
     priority: str
     queue_order: int
     owner_gate: str
+    dispatch_id: str
+    round: int
     dependencies_satisfied: bool
     pending_review: bool = False
+    source_conflict: bool = False
     writer_available: bool = False
     carrier: CarrierFacts | None = None
     details: Mapping[str, Any] = field(default_factory=dict)
@@ -119,10 +125,19 @@ class PacketPolicy:
     allowed_files: tuple[str, ...] = ()
 
 
+def _validate_generation(facts: DispatchFacts) -> None:
+    dispatch_id = str(facts.dispatch_id or "").strip().lower()
+    if not _HEX32.fullmatch(dispatch_id):
+        raise OwnerDispatchError("dispatch_id must be a 32-hex Work Control generation")
+    if isinstance(facts.round, bool) or not isinstance(facts.round, int) or facts.round <= 0:
+        raise OwnerDispatchError("round must be a positive integer")
+
+
 def classify(facts: DispatchFacts) -> DispatchProjection:
     """Classify one task without mutating lifecycle or selecting work locally."""
     if facts.issue <= 0:
         raise OwnerDispatchError("issue must be positive")
+    _validate_generation(facts)
     if facts.state != wc.STATE_READY:
         if facts.pending_review:
             return DispatchProjection(
@@ -148,6 +163,12 @@ def classify(facts: DispatchFacts) -> DispatchProjection:
             facts.issue, WAITING_DEPENDENCY,
             "one or more canonical execution dependencies are unsatisfied", facts,
         )
+    if facts.source_conflict:
+        return DispatchProjection(
+            facts.issue, WAITING_CONFLICT,
+            "task overlaps an active source/build surface owned by another dispatch",
+            facts,
+        )
     if facts.carrier is None:
         return DispatchProjection(
             facts.issue, WAITING_CARRIER,
@@ -161,7 +182,7 @@ def classify(facts: DispatchFacts) -> DispatchProjection:
         )
     return DispatchProjection(
         facts.issue, READY_DISPATCH,
-        "ready task has executable Owner gate, satisfied dependencies, one carrier and an available writer",
+        "ready task has executable Owner gate, satisfied dependencies, no source conflict, one carrier and an available writer",
         facts,
     )
 
@@ -186,7 +207,7 @@ def select_one(facts: Iterable[DispatchFacts]) -> tuple[DispatchProjection | Non
                                                          list[DispatchProjection]]:
     """Select exactly one Owner-authorized candidate; return all projections too.
 
-    This is intentionally cardinality-neutral.  A higher-level Owner worker-pool
+    This is intentionally cardinality-neutral. A higher-level Owner worker-pool
     allocator may call it once per available writer after removing already-bound
     tasks; Local Agent code must never call this function to discover work.
     """
@@ -207,24 +228,38 @@ def _require_packet_policy(policy: PacketPolicy) -> None:
 
 
 def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str, Any]:
-    """Build one bounded Local Execution Packet from a READY Owner projection."""
+    """Build one bounded Local Execution Packet from a READY Owner projection.
+
+    The packet carries Work Control generation identity (`dispatch_id`, `round`)
+    even though the Local Adapter v1 does not require those fields. Owner-side
+    publication/readback therefore cannot confuse two generations of the same
+    Issue/PR/head while Local execution remains backward-compatible.
+    """
     if not selected.ready:
         raise OwnerDispatchError(
             f"cannot build packet from dispatch status {selected.status}")
     _require_packet_policy(policy)
     facts = selected.facts
+    _validate_generation(facts)
     carrier = facts.carrier
     if carrier is None:  # defensive; classify() already proves this
         raise OwnerDispatchError("READY dispatch has no carrier")
     carrier.validate()
 
-    packet_id = f"{facts.issue}-{facts.work_goal_id}-dispatch"
+    dispatch_id = facts.dispatch_id.lower()
+    packet_id = (
+        f"{facts.issue}-{facts.work_goal_id}-r{facts.round}-{dispatch_id[:12]}"
+    )
     packet: dict[str, Any] = {
         "schema": PACKET_SCHEMA,
         "packet_id": packet_id,
         "issue": facts.issue,
         "pr": carrier.pr,
         "repository": policy.repository,
+        "work_goal_id": facts.work_goal_id,
+        "package_id": facts.package_id,
+        "dispatch_id": dispatch_id,
+        "round": facts.round,
         "branch": carrier.branch,
         "expected_remote_head": carrier.head_sha.lower(),
         "accepted_control_plane_commit": policy.accepted_control_plane_commit.lower(),
@@ -256,10 +291,10 @@ def render_packet(packet: Mapping[str, Any]) -> str:
 
 
 def replace_current_packet(pr_body: str, packet: Mapping[str, Any]) -> str:
-    """Atomically prepare a PR body with exactly one CURRENT packet block.
+    """Prepare a PR body with exactly one CURRENT packet block.
 
     The caller must publish this prepared body through the ONE writable GitHub
-    Store using CAS + exact readback.  Comments are never considered here.
+    Store using CAS + exact readback. Comments are never considered here.
     """
     body = str(pr_body or "")
     marker_count = body.count(PACKET_MARKER)
@@ -284,7 +319,8 @@ def packet_marker_count(text: str) -> int:
 __all__ = [
     "CarrierFacts", "DispatchFacts", "DispatchProjection", "PacketPolicy",
     "OwnerDispatchError", "READY_DISPATCH", "WAITING_DEPENDENCY",
-    "WAITING_REVIEW", "WAITING_WRITER", "WAITING_CARRIER", "NOT_ADMISSIBLE",
-    "classify", "select_one", "build_packet", "render_packet",
-    "replace_current_packet", "packet_marker_count",
+    "WAITING_REVIEW", "WAITING_WRITER", "WAITING_CARRIER",
+    "WAITING_CONFLICT", "NOT_ADMISSIBLE", "classify", "select_one",
+    "build_packet", "render_packet", "replace_current_packet",
+    "packet_marker_count",
 ]
