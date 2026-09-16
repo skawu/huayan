@@ -103,6 +103,10 @@ class CrossVersionBootstrapTest(unittest.TestCase):
             "    return '执行当前工作' in request\n",
         )
         write(
+            self.repo / "tools/ai-governance/stale_task_only.py",
+            "SENTINEL = 'STALE-TASK-ONLY'\n",
+        )
+        write(
             self.repo / "tools/ai-governance/local_execution_adapter.py",
             "def run_local_execution_adapter(argv=None, repo=None):\n"
             "    raise AssertionError('STALE TASK ADAPTER EXECUTED')\n",
@@ -250,6 +254,37 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         self.assertNotIn("STALE TASK ADAPTER EXECUTED", proc.stdout + proc.stderr)
         self.assertNotIn("run_native_v2_session", proc.stdout + proc.stderr)
         self._assert_checkout_unchanged(before_head, before_status, product_before)
+
+    def test_candidate_sys_path_and_module_cache_cannot_leak_into_accepted_adapter(self) -> None:
+        """An unmodelled accepted dependency must fail closed, never import stale code."""
+        self._checkout_carrier()
+        governance_root = self.repo / "tools" / "ai-governance"
+        sys.path.insert(0, str(governance_root))
+        stale_module = __import__("stale_task_only")
+        self.assertEqual("STALE-TASK-ONLY", stale_module.SENTINEL)
+        before_path = list(sys.path)
+        sources = {
+            "tools/ai-governance/agent_governance/observable_process.py":
+                "VALUE = 'accepted-observable'\n",
+            "tools/ai-governance/control_plane_guard.py":
+                "VALUE = 'accepted-guard'\n",
+            "tools/ai-governance/local_execution_adapter.py":
+                "import stale_task_only\n"
+                "def run_local_execution_adapter(argv=None, repo=None):\n"
+                "    return 99\n",
+        }
+        try:
+            with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+                bootstrap._run_loaded_adapter(
+                    sources, self.accepted, [], self.repo
+                )
+            self.assertEqual(bootstrap.ACCEPTED_ADAPTER_INVALID, ctx.exception.code)
+            self.assertIs(stale_module, sys.modules.get("stale_task_only"))
+            self.assertEqual(before_path, sys.path)
+        finally:
+            sys.modules.pop("stale_task_only", None)
+            if sys.path and sys.path[0] == str(governance_root):
+                sys.path.pop(0)
 
     def test_runtime_accepted_ref_override_is_denied_before_adapter_entry(self) -> None:
         before_head = git(self.repo, "rev-parse", "HEAD")
