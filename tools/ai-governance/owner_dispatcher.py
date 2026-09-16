@@ -244,6 +244,45 @@ def select_one(facts: Iterable[DispatchFacts]) -> tuple[DispatchProjection | Non
     ready = sorted((item for item in projections if item.ready), key=dispatch_order)
     return (ready[0] if ready else None, projections)
 
+def select_many(
+    facts: Iterable[DispatchFacts], writer_slots: int,
+) -> tuple[list[DispatchProjection], list[DispatchProjection]]:
+    """Select up to N tasks for distinct pre-provisioned Owner writer slots.
+
+    The allocator supplies the slot identities in each DispatchFacts. This
+    function never creates, renews or discovers a lease and never grants Local
+    Agent task-selection authority. Duplicate writer/workspace/lease tuples or
+    duplicate carriers are a safety error rather than an implicit overwrite.
+    """
+    if isinstance(writer_slots, bool) or not isinstance(writer_slots, int):
+        raise OwnerDispatchError("writer_slots must be an integer")
+    if writer_slots < 0:
+        raise OwnerDispatchError("writer_slots cannot be negative")
+
+    projections = [classify(item) for item in facts]
+    ready = sorted((item for item in projections if item.ready), key=dispatch_order)
+    selected: list[DispatchProjection] = []
+    assignments: set[tuple[str, str, str]] = set()
+    carriers: set[tuple[int, str]] = set()
+    for item in ready:
+        facts_item = item.facts
+        assignment = (
+            facts_item.writer_id, facts_item.workspace_id, facts_item.lease_id)
+        carrier = (
+            facts_item.carrier.pr, facts_item.carrier.branch
+            if facts_item.carrier is not None else (0, ""))
+        if assignment in assignments:
+            raise OwnerDispatchError(
+                "duplicate writer/workspace/lease assignment in READY projections")
+        if carrier in carriers:
+            raise OwnerDispatchError(
+                "duplicate carrier in READY projections")
+        assignments.add(assignment)
+        carriers.add(carrier)
+        if len(selected) < writer_slots:
+            selected.append(item)
+    return selected, projections
+
 
 def _require_packet_policy(policy: PacketPolicy) -> None:
     repository = policy.repository.strip()
