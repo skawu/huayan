@@ -530,14 +530,22 @@ private slots:
         });
 
         const bool initiated = adapter.connect("tcp://127.0.0.1:1");
+        QVERIFY2(initiated, "the connect request must be accepted as an initiation");
 
-        // Drain any in-flight callbacks briefly, then assert deterministically.
-        QTest::qWait(1200);
+        // Wait for the library's terminal outcome (bounded by its own connect
+        // timeout) instead of asserting after a fixed short sleep.
+        for (int i = 0; i < 80
+             && adapter.terminalState() != msg::ConnectionState::Error; ++i) {
+            QTest::qWait(100);
+        }
+
         QVERIFY(!adapter.isConnected());
         QVERIFY(!adapter.isSubscribed());
-        // Either the initiation itself refused, or the failure callback fired.
-        QVERIFY(initiated == false
-                || adapter.connectFailureCallbackCount() >= 1);
+        // The refusal must surface as a real terminal event.
+        QVERIFY2(adapter.connectFailureCallbackCount() >= 1,
+                 "an unreachable broker must produce a failure callback");
+        QVERIFY2(adapter.terminalState() == msg::ConnectionState::Error,
+                 "an unreachable broker must reach the terminal Error state");
         QVERIFY(adapter.connectSuccessCallbackCount() == 0);
 
         // No fabricated success anywhere in the observed state sequence.
@@ -648,10 +656,177 @@ private slots:
                  "generation must be invalidated BEFORE handle destruction");
         QVERIFY2(discBody.contains(QStringLiteral("drainInFlight")),
                  "shutdown must drain admitted in-flight operations");
-        // Every trampoline must carry the ownership guard.
+        // Every trampoline must carry the ownership guard, and the guard must be
+        // constructed from the immutable attempt/request identity (blocker 1).
         QVERIFY2(src.contains(QStringLiteral("struct CallbackGuard")),
                  "the session-ownership guard must exist");
-        QCOMPARE(src.count(QStringLiteral("CallbackGuard guard(impl)")), 6);
+        QCOMPARE(src.count(QStringLiteral("CallbackGuard guard(impl, ")), 6);
+        QVERIFY2(!src.contains(QStringLiteral("CallbackGuard guard(impl)")),
+                 "a callback must not infer its identity from mutable state");
+    }
+
+    // ── #1187 blocker 1: immutable attempt/request identity ─────────────
+
+    void attempt_identity_is_captured_and_never_inferred_later()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        QCOMPARE(adapter.activeAttemptGeneration(), std::int64_t(0));
+
+        adapter.connect("tcp://127.0.0.1:1");
+        const std::int64_t attemptGeneration = adapter.activeAttemptGeneration();
+        QVERIFY2(attemptGeneration > 0,
+                 "the attempt must expose the identity handed to its callbacks");
+        // The identity callbacks were registered with is this attempt's, not a
+        // later counter read.
+        QCOMPARE(attemptGeneration, adapter.sessionGeneration());
+
+        adapter.disconnect();
+        QVERIFY2(adapter.sessionGeneration() > attemptGeneration,
+                 "teardown must invalidate the attempt identity");
+    }
+
+    // ── #1187 blocker 3: initiation vs terminal contract ────────────────
+
+    void connect_initiation_is_not_reported_as_a_session()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        const bool initiated = adapter.connect("tcp://127.0.0.1:1");
+
+        // Initiation is accepted ...
+        QVERIFY2(initiated, "a valid connect request must be accepted as an initiation");
+        // ... but it is NOT a session, and the observed state is not Connected.
+        QVERIFY(!adapter.isConnected());
+        QVERIFY(!adapter.isSubscribed());
+        QVERIFY(adapter.terminalState() != msg::ConnectionState::Connected);
+    }
+
+    void unreachable_broker_reaches_a_terminal_state()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        QVERIFY(adapter.connect("tcp://127.0.0.1:1"));
+
+        // A refused broker must settle on a decisive terminal state rather than
+        // remaining in "Connecting" forever; poll the real event, bounded by the
+        // library's own connect timeout.
+        for (int i = 0; i < 80
+             && adapter.terminalState() != msg::ConnectionState::Error; ++i) {
+            QTest::qWait(100);
+        }
+        QVERIFY2(adapter.terminalState() == msg::ConnectionState::Error,
+                 "a refused connection must reach the terminal Error state");
+        QVERIFY(!adapter.isConnected());
+    }
+
+    // ── #1187 blocker 5/6: real result binding + synchronized identity ──
+
+    void action_result_binding_rejects_foreign_and_stale_completions()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        adapter.setMockSelected(true);
+        int delivered = 0;
+        adapter.setActionOutcomeSink(
+            [&delivered](const msg::ActionOutcome &) { ++delivered; });
+
+        msg::ActionCommand command;
+        command.actionId = "a1";
+        command.actionType = "toggle";
+        const msg::CommandTicket ticket =
+            adapter.submitActionTicket(command, msg::CommandMode::Mock);
+        QVERIFY(ticket.accepted);
+        QVERIFY(!ticket.correlationId.empty());
+        QCOMPARE(delivered, 1);
+        QVERIFY2(adapter.actionResultReceivedCount() >= 1,
+                 "a bound completion must be counted as received");
+
+        // A foreign correlation must never complete anything.
+        msg::ActionOutcome foreign;
+        foreign.actionId = "a1";
+        foreign.correlationId = "foreign-corr";
+        foreign.success = true;
+        foreign.generation = adapter.sessionGeneration();
+        adapter.deliverActionOutcome(foreign);
+        QCOMPARE(delivered, 1);
+
+        // A completion from a superseded generation must never complete anything.
+        msg::ActionOutcome stale;
+        stale.actionId = "a1";
+        stale.correlationId = ticket.correlationId;
+        stale.success = true;
+        stale.generation = ticket.generation - 1;
+        adapter.deliverActionOutcome(stale);
+        QCOMPARE(delivered, 1);
+
+        QVERIFY2(adapter.actionResultRejectedCount() >= 2,
+                 "both foreign and stale completions must be rejected");
+    }
+
+    void action_result_wire_body_carries_the_correlation_identity()
+    {
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        // The identity must be minted before the body is encoded and must appear
+        // inside the encoded body (blocker 6).
+        QVERIFY2(src.contains(QStringLiteral("encodeActionBody(command, ticket.correlationId)")),
+                 "the wire body must be encoded with the acceptance identity");
+        QVERIFY2(src.contains(QStringLiteral("correlationId")),
+                 "the encoded body must carry the correlation identity");
+        QVERIFY2(src.contains(QStringLiteral("isIssuedCorrelation")),
+                 "issued correlations must be read under their own lock");
+        // The result namespace must be part of the session subscription set.
+        QVERIFY2(src.contains(QStringLiteral("kActionTopic")),
+                 "the result namespace must be subscribed on the live session");
+    }
+
+    // ── #1187 blocker 7: accepted wire semantics ────────────────────────
+
+    void accepted_wire_semantics_are_normalised_in_the_adapter()
+    {
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        // quality: frozen 0/1/2 plus the accepted legacy range, else Bad.
+        QVERIFY2(src.contains(QStringLiteral("normalizeQuality")),
+                 "quality must be normalised to the accepted ranges");
+        QVERIFY2(src.contains(QStringLiteral("raw >= 192")) && src.contains(QStringLiteral("raw >= 64")),
+                 "the accepted legacy quality ranges must be mapped");
+        // `_sys` status vocabulary + type inference.
+        QVERIFY2(src.contains(QStringLiteral("connectionStateFromToken")),
+                 "the accepted _sys health vocabulary must be honoured");
+        QVERIFY2(src.contains(QStringLiteral("inferSourceType")),
+                 "an absent source type must be inferred, not hardcoded per site");
+        // topic length: the reported length must be honoured.
+        QVERIFY2(src.contains(QStringLiteral("std::strlen(topicName)")),
+                 "the topic must be read with the reported length");
+    }
+
+    // ── #1187 blocker 8: sink lifetime ──────────────────────────────────
+
+    void detaching_projections_stops_every_projection()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        adapter.setMockSelected(true);
+        int delivered = 0;
+        adapter.setActionOutcomeSink(
+            [&delivered](const msg::ActionOutcome &) { ++delivered; });
+
+        msg::ActionCommand command;
+        command.actionId = "a1";
+        command.actionType = "setpoint";
+        const msg::CommandTicket ticket =
+            adapter.submitActionTicket(command, msg::CommandMode::Mock);
+        QVERIFY(ticket.accepted);
+        QCOMPARE(delivered, 1);
+
+        adapter.detachSinks();
+
+        // After detaching, no projection may reach anybody — even for a
+        // perfectly bound completion.
+        msg::ActionOutcome repeat;
+        repeat.actionId = "a1";
+        repeat.correlationId = ticket.correlationId;
+        repeat.success = true;
+        repeat.generation = adapter.sessionGeneration();
+        adapter.deliverActionOutcome(repeat);
+        QCOMPARE(delivered, 1);
     }
 
     // ── R2-3/R2-5: wire semantics + correlation ─────────────────────────

@@ -13,7 +13,9 @@
 #include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
+#include <list>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -32,6 +34,11 @@ public:
     HyMqttRuntimeAdapter &operator=(const HyMqttRuntimeAdapter &) = delete;
 
     // ── IRuntimeMessagingPort ──
+    /// #1187 blocker 3: `true` means the connect request was successfully
+    /// *initiated* against the library.  It never means "connected": the
+    /// terminal Connected/Error outcome is delivered through the state sink
+    /// (and `isConnected()`), so a caller cannot mistake initiation for
+    /// session establishment.
     bool connect(const std::string &brokerUrl) override;
     void disconnect() override;
     bool isConnected() const override;
@@ -59,6 +66,11 @@ public:
     std::int64_t sessionGeneration() const override;
     void setActionOutcomeSink(ActionOutcomeSink sink) override;
 
+    /// #1187 blocker 8: detach every registered projection under its own lock
+    /// so a late transport callback can never reach a torn-down sink.  Called
+    /// by the destructor before the session is invalidated.
+    void detachSinks();
+
     /// Test seam: select the explicit mock adapter (dev/test only).
     void setMockSelected(bool mock);
 
@@ -81,25 +93,44 @@ public:
     /// Test seam (R2-2): true once shutdown has begun (no sink may run after).
     bool isShuttingDown() const;
 
+    /// Test seam (#1187 blocker 3): the last terminal state the adapter decided.
+    /// Initiation never mutates this; only a real callback / synchronous
+    /// rejection does.
+    runtime::messaging::ConnectionState terminalState() const;
+
+    /// Test seam (#1187 blocker 5): action-result messages received from the
+    /// wire and successfully bound to an issued correlation.
+    int actionResultReceivedCount() const;
+    /// Test seam (#1187 blocker 5): wire results rejected (stale generation or
+    /// foreign correlation) — they must never complete a pending action.
+    int actionResultRejectedCount() const;
+
+    /// Test seam (#1187 blocker 1): generation carried by the live attempt
+    /// context (the immutable callback identity), not the mutable counter.
+    std::int64_t activeAttemptGeneration() const;
+
+    /// #1187 blocker 2: deterministic teardown.  Waits for the library's own
+    /// disconnect-completion event (never a fixed sleep) so the handle is only
+    /// destroyed once paho can no longer deliver a callback for it.
+    void drainInFlight() noexcept;
+
     /// Callback trampolines (file-local in the .cpp) need access to Impl.
     struct Impl;
-
-    /// R2-2: bounded wait for admitted in-flight callbacks to observe the
-    /// invalidated generation before the client handle is destroyed.
-    void drainInFlight() noexcept;
 
 private:
     /// R2-4: mint the acceptance identity stamped on a submission and required
     /// on the matching completion.
     std::string nextCorrelationId();
+    /// Test seam support: is this correlation one this adapter issued?
+    bool isIssuedCorrelation(const std::string &correlationId) const;
 
     std::unique_ptr<Impl> impl_;
     mutable std::mutex mutex_;
     /// Correlations this adapter issued; a completion must reference one of
     /// them, so a foreign or stale result can never complete a command.
+    mutable std::mutex correlationMutex_;
     std::set<std::string> issuedCorrelations_;
     std::atomic<unsigned long long> correlationCounter_{0};
-    mutable std::mutex correlationMutex_;
 };
 
 }  // namespace huayan::adapters::mqtt_bridge

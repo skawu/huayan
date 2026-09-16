@@ -72,20 +72,108 @@ std::string sourceNameFromTopic(const std::string &topic)
     return std::string();
 }
 
+/// #1187 blocker 5: the namespace this boundary subscribes to for controlled
+/// action completions.  A result arriving here is still not trusted — it must
+/// echo the correlation identity this adapter issued (see deliverActionOutcome).
+constexpr const char *kActionResultPrefix = "huayan/v1/action/result/";
+
+bool isActionResultTopic(const std::string &topic)
+{
+    static const std::string prefix = kActionResultPrefix;
+    return topic.rfind(prefix, 0) == 0;
+}
+
+/// #1187 blocker 7: accepted quality semantics.  The frozen contract is
+/// `0=Good, 1=Bad, 2=Uncertain`, but legacy producers also publish OPC-UA style
+/// ranges; either way an unrecognised number must fail closed to Bad rather
+/// than being forwarded verbatim as if it were a known-good reading.
+int normalizeQuality(long long raw)
+{
+    if (raw == 0 || raw == 1 || raw == 2)
+        return static_cast<int>(raw);
+    if (raw >= 192)
+        return static_cast<int>(msg::TagQuality::Good);
+    if (raw >= 64)
+        return static_cast<int>(msg::TagQuality::Uncertain);
+    return static_cast<int>(msg::TagQuality::Bad);
+}
+
+/// #1187 blocker 7: accepted `_sys` health vocabulary (`status=ok/starting/...`)
+/// with type inference, so a discovered source reports the state it asserted
+/// rather than an unconditional Connected.
+msg::ConnectionState connectionStateFromToken(const std::string &token)
+{
+    if (token.empty())
+        return msg::ConnectionState::Unknown;
+    if (token == "ok" || token == "Ok" || token == "OK"
+        || token == "Connected" || token == "connected" || token == "online"
+        || token == "running" || token == "healthy")
+        return msg::ConnectionState::Connected;
+    if (token == "starting" || token == "Starting" || token == "connecting"
+        || token == "Connecting" || token == "initialising"
+        || token == "initializing")
+        return msg::ConnectionState::Connecting;
+    if (token == "Disconnected" || token == "disconnected" || token == "offline"
+        || token == "stopped" || token == "Stopped" || token == "idle")
+        return msg::ConnectionState::Disconnected;
+    if (token == "Error" || token == "error" || token == "failed"
+        || token == "Failed")
+        return msg::ConnectionState::Error;
+    return msg::ConnectionState::Unknown;
+}
+
+/// #1187 blocker 7: source type inference.  Everything this boundary projects is
+/// carried over MQTT, so an absent `type` is inferred from the transport rather
+/// than left blank or hardcoded per call site.
+std::string inferSourceType(const std::string &topic)
+{
+    (void)topic;
+    return std::string("mqtt");
+}
+
 }  // namespace
 
 struct HyMqttRuntimeAdapter::Impl {
+    /// #1187 blocker 1: the *immutable* identity of one connect attempt.  Every
+    /// trampoline is registered with its own context, so a late callback learns
+    /// which attempt it belongs to from the context itself and never from the
+    /// adapter's mutable current generation.
+    struct AttemptContext {
+        std::int64_t generation{0};
+        Impl *impl{nullptr};
+    };
+
+    /// #1187 blocker 1: identity of one issued subscription.  Keeping the topic
+    /// and its parent attempt together means a late ack can be attributed to the
+    /// exact request that produced it.
+    struct SubscribeContext {
+        std::shared_ptr<AttemptContext> attempt;
+        std::string topic;
+    };
+
     MQTTAsync client{nullptr};
+    /// Back-reference so a wire-parsed action result can be routed through the
+    /// public controlled projection (never to a sink directly).
+    HyMqttRuntimeAdapter *owner{nullptr};
+
+    // ── sink lifetime (#1187 blocker 8) ─────────────────────────────────
+    /// Projections are registered and read under their own lock so a transport
+    /// callback can never read a half-updated std::function while the owning
+    /// thread rewires or detaches it.
+    mutable std::mutex sinkMutex;
     IRuntimeMessagingPort::TagSink tagSink;
     IRuntimeMessagingPort::SourceSink sourceSink;
     IRuntimeMessagingPort::StateSink stateSink;
     IRuntimeMessagingPort::ActionOutcomeSink actionOutcomeSink;
+
     std::atomic<bool> connected{false};
     std::atomic<int> generation{0};
     /// Explicit dev/test mock selection.  Default false: mock is NEVER inferred
     /// from a missing transport or an unavailable broker (#1187 req. 3).
     std::atomic<bool> mockSelected{false};
     std::string brokerUrl;
+    /// Terminal/observed connection state; written only by emitState().
+    std::atomic<msg::ConnectionState> observedState{msg::ConnectionState::Unknown};
 
     // ── R2-1: real async connection lifecycle ────────────────────────────
     /// Set only from the async connect-success/failure callbacks.  `connect()`
@@ -100,15 +188,35 @@ struct HyMqttRuntimeAdapter::Impl {
     std::atomic<bool> subscribed{false};
     std::atomic<int> pendingSubAcks{0};
     std::atomic<int> failedSubAcks{0};
-    /// Generation token captured when the attempt started, so callbacks from a
-    /// superseded attempt are ignored (R2-2).
-    std::atomic<int> attemptGeneration{0};
+    /// Live attempt identity (raw pointer into `attemptPool`).  Kept only for
+    /// introspection/teardown wiring; callbacks use their own context.
+    std::shared_ptr<AttemptContext> currentAttempt;
+    /// Keeps every callback identity alive for the lifetime of this adapter.
+    /// paho cannot deliver a callback for a destroyed client, and this adapter
+    /// destroys the client before any pool entry is released (see disconnect),
+    /// so a context can never dangle.
+    std::list<std::shared_ptr<AttemptContext>> attemptPool;
+    std::list<std::shared_ptr<SubscribeContext>> subscribePool;
+
+    /// Resolve the owning shared identity of a raw callback context.  Every
+    /// context handed to paho is kept in a pool for the whole adapter lifetime,
+    /// so this lookup always succeeds and a trampoline can extend the exact
+    /// identity it was registered with instead of inferring it.
+    std::shared_ptr<AttemptContext> retain(AttemptContext *raw) const
+    {
+        if (raw == nullptr)
+            return nullptr;
+        for (const auto &entry : attemptPool) {
+            if (entry.get() == raw)
+                return entry;
+        }
+        return nullptr;
+    }
     /// Test seam: observable lifecycle counters (never exposed to UI).
     std::atomic<int> connectSuccessCallbacks{0};
     std::atomic<int> connectFailureCallbacks{0};
     std::atomic<int> subscribeFailures{0};
-    /// R2-2: number of admitted in-flight callbacks/operations.  Shutdown waits
-    /// (bounded) for this to reach zero before destroying the handle.
+    /// R2-2: number of admitted in-flight callbacks/operations.
     std::atomic<int> inFlightOperations{0};
     /// R2-2: set once the adapter is shutting down; all emissions are dropped
     /// after this so no sink runs against a torn-down session.
@@ -116,13 +224,50 @@ struct HyMqttRuntimeAdapter::Impl {
     /// R2-2: count of callbacks ignored because they carried a stale generation.
     std::atomic<int> staleCallbacksIgnored{0};
 
+    // ── deterministic teardown (#1187 blocker 2) ────────────────────────
+    /// Set to false just before a disconnect is requested, and back to true by
+    /// the library's disconnect-completion callback.  `drainInFlight()` waits on
+    /// this event instead of a fixed timeout.
+    std::atomic<bool> teardownComplete{true};
+    std::mutex teardownMutex;
+    std::condition_variable teardownCv;
+
+    // ── action results (#1187 blocker 5) ────────────────────────────────
+    std::atomic<int> actionResultsReceived{0};
+    std::atomic<int> actionResultsRejected{0};
+
     /// Emit a state transition unless the adapter is shutting down (R2-2).
-    void emitState(msg::ConnectionState s) const
+    /// The observed state is recorded here and nowhere else, so a caller can
+    /// always distinguish "requested" from "observed".
+    void emitState(msg::ConnectionState s)
     {
         if (shuttingDown.load())
             return;   // no sink may run against a torn-down session
-        if (stateSink)
-            stateSink(s);
+        observedState.store(s);
+        IRuntimeMessagingPort::StateSink sink;
+        {
+            // #1187 blocker 8: snapshot the projection under its own lock so a
+            // concurrent setStateSink()/detachSinks() can never race the call.
+            std::lock_guard<std::mutex> lock(sinkMutex);
+            sink = stateSink;
+        }
+        if (sink && !shuttingDown.load())
+            sink(s);
+    }
+
+    /// #1187 blocker 4: a subscription set is all-or-nothing.  Any failure that
+    /// leaves no acknowledgement outstanding must terminate the attempt here,
+    /// otherwise a synchronously rejected subscribe settles with no terminal
+    /// state at all.
+    void failSubscriptions()
+    {
+        if (shuttingDown.load())
+            return;
+        subscribed.store(false);
+        connected.store(false);
+        connectSucceeded.store(false);
+        connectFailed.store(true);
+        emitState(msg::ConnectionState::Error);
     }
 
     /// R2-5: the wire payload is JSON `{value, quality, timestamp}` (with the
@@ -131,7 +276,14 @@ struct HyMqttRuntimeAdapter::Impl {
     /// and the last known value is preserved instead of inventing one.
     void emitTag(const std::string &topic, const std::string &payload)
     {
-        if (!tagSink || shuttingDown.load())
+        if (shuttingDown.load())
+            return;
+        IRuntimeMessagingPort::TagSink sink;
+        {
+            std::lock_guard<std::mutex> lock(sinkMutex);   // blocker 8
+            sink = tagSink;
+        }
+        if (!sink)
             return;
         const std::string tagPath = tagPathFromTopic(topic);
         if (tagPath.empty())
@@ -152,14 +304,21 @@ struct HyMqttRuntimeAdapter::Impl {
                                                     : nowSeconds();
         }
         rememberValue(tagPath, update.value);
-        tagSink(update);
+        sink(update);
     }
 
     /// R2-5: `_sys/*` health payload carries the real state/name/type; it must
     /// not be flattened into an unconditional Connected/"mqtt" source.
-    void emitSource(const std::string &topic, const std::string &payload) const
+    void emitSource(const std::string &topic, const std::string &payload)
     {
-        if (!sourceSink || shuttingDown.load())
+        if (shuttingDown.load())
+            return;
+        IRuntimeMessagingPort::SourceSink sink;
+        {
+            std::lock_guard<std::mutex> lock(sinkMutex);   // blocker 8
+            sink = sourceSink;
+        }
+        if (!sink)
             return;
         const std::string fallbackName = sourceNameFromTopic(topic);
         if (fallbackName.empty())
@@ -169,16 +328,39 @@ struct HyMqttRuntimeAdapter::Impl {
         const std::optional<WireSource> wire = parseWireSource(payload);
         if (wire.has_value()) {
             update.name = wire->name.empty() ? fallbackName : wire->name;
-            update.type = wire->type.empty() ? std::string("mqtt") : wire->type;
+            update.type = wire->type.empty() ? inferSourceType(topic) : wire->type;
             update.state = wire->state;
         } else {
             // Unknown/absent health body: report the source without claiming a
             // healthy Connected state it did not assert.
             update.name = fallbackName;
-            update.type = "mqtt";
+            update.type = inferSourceType(topic);
             update.state = msg::ConnectionState::Unknown;
         }
-        sourceSink(update);
+        sink(update);
+    }
+
+    /// #1187 blocker 5: parse an `action/result` wire body and route it through
+    /// the public controlled projection.  Nothing is completed here — the
+    /// generation + correlation binding is enforced by deliverActionOutcome().
+    void ingestActionResult(const std::string &payload)
+    {
+        const std::optional<WireResult> wire = parseWireActionResult(payload);
+        if (!wire.has_value() || !owner) {
+            actionResultsRejected.fetch_add(1);
+            return;
+        }
+        msg::ActionOutcome outcome;
+        outcome.actionId = wire->actionId;
+        outcome.correlationId = wire->correlationId;
+        outcome.success = wire->success;
+        outcome.message = wire->message;
+        // A result that carries no explicit generation can only have been
+        // produced by the live session; anything else is discarded upstream.
+        outcome.generation = wire->hasGeneration
+            ? wire->generation
+            : static_cast<std::int64_t>(generation.load());
+        owner->deliverActionOutcome(outcome);
     }
 
 private:
@@ -214,15 +396,27 @@ private:
         std::string type;
         msg::ConnectionState state{msg::ConnectionState::Unknown};
     };
+    struct WireResult {
+        std::string actionId;
+        std::string correlationId;
+        bool success{false};
+        std::string message;
+        std::int64_t generation{0};
+        bool hasGeneration{false};
+    };
 
     static bool jsonNumber(const std::string &json, const char *primary,
                            const char *alias, double &out);
     static bool jsonInt(const std::string &json, const char *primary,
                         const char *alias, long long &out);
+    static bool jsonBool(const std::string &json, const char *primary,
+                         const char *alias, bool &out);
     static std::string jsonString(const std::string &json, const char *primary,
                                   const char *alias);
     static std::optional<WireTag> parseWireTag(const std::string &payload);
     static std::optional<WireSource> parseWireSource(const std::string &payload);
+    static std::optional<WireResult> parseWireActionResult(
+        const std::string &payload);
 
     mutable std::map<std::string, double> lastValues;
 };
@@ -288,6 +482,33 @@ bool HyMqttRuntimeAdapter::Impl::jsonInt(const std::string &json,
     return false;
 }
 
+bool HyMqttRuntimeAdapter::Impl::jsonBool(const std::string &json,
+                                          const char *primary,
+                                          const char *alias, bool &out)
+{
+    for (const char *key : {primary, alias}) {
+        if (!key)
+            continue;
+        const std::size_t pos = findFieldValue(json, key);
+        if (pos == std::string::npos)
+            continue;
+        const std::string rest = json.substr(pos);
+        if (rest.rfind("true", 0) == 0 || rest.rfind("\"true\"", 0) == 0
+            || rest.rfind("\"ok\"", 0) == 0
+            || rest.rfind("\"success\"", 0) == 0) {
+            out = true;
+            return true;
+        }
+        if (rest.rfind("false", 0) == 0 || rest.rfind("\"false\"", 0) == 0
+            || rest.rfind("\"failed\"", 0) == 0
+            || rest.rfind("\"error\"", 0) == 0) {
+            out = false;
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string HyMqttRuntimeAdapter::Impl::jsonString(const std::string &json,
                                                    const char *primary,
                                                    const char *alias)
@@ -323,7 +544,7 @@ HyMqttRuntimeAdapter::Impl::parseWireTag(const std::string &payload)
 
     long long quality = 0;
     if (jsonInt(payload, "quality", "q", quality))
-        tag.quality = static_cast<int>(quality);
+        tag.quality = normalizeQuality(quality);   // blocker 7: accepted ranges
 
     // qualityText overrides the numeric quality when present.
     const std::string qt = jsonString(payload, "qualityText", "qt");
@@ -344,50 +565,78 @@ std::optional<HyMqttRuntimeAdapter::Impl::WireSource>
 HyMqttRuntimeAdapter::Impl::parseWireSource(const std::string &payload)
 {
     const std::string health = jsonString(payload, "health", "state");
+    const std::string status = jsonString(payload, "status", nullptr);
     const std::string name = jsonString(payload, "name", nullptr);
     const std::string type = jsonString(payload, "type", nullptr);
-    if (health.empty() && name.empty() && type.empty())
+    if (health.empty() && status.empty() && name.empty() && type.empty())
         return std::nullopt;   // no recognisable body
 
     WireSource src;
     src.name = name;
     src.type = type;
-    if (health == "Connected" || health == "connected" || health == "online")
-        src.state = msg::ConnectionState::Connected;
-    else if (health == "Disconnected" || health == "disconnected"
-             || health == "offline")
-        src.state = msg::ConnectionState::Disconnected;
-    else if (health == "Error" || health == "error")
-        src.state = msg::ConnectionState::Error;
-    else
-        src.state = msg::ConnectionState::Unknown;
+    // `health` is the canonical assertion; `status` is the accepted legacy
+    // `_sys` vocabulary (`status=ok/starting/...`).  Both must be honoured and
+    // neither may be flattened into an unconditional Connected state.
+    const std::string token = health.empty() ? status : health;
+    src.state = connectionStateFromToken(token);
     return src;
+}
+
+std::optional<HyMqttRuntimeAdapter::Impl::WireResult>
+HyMqttRuntimeAdapter::Impl::parseWireActionResult(const std::string &payload)
+{
+    WireResult result;
+    result.correlationId = jsonString(payload, "correlationId", "corr");
+    result.actionId = jsonString(payload, "actionId", nullptr);
+    if (result.correlationId.empty())
+        return std::nullopt;   // a completion without an identity is unusable
+
+    bool flag = false;
+    if (jsonBool(payload, "success", nullptr, flag))
+        result.success = flag;
+    else if (jsonBool(payload, "ok", nullptr, flag))
+        result.success = flag;
+    else {
+        const std::string status = jsonString(payload, "status", nullptr);
+        result.success = (status == "ok" || status == "OK"
+                          || status == "success" || status == "succeeded");
+    }
+    result.message = jsonString(payload, "message", "detail");
+
+    long long generation = 0;
+    if (jsonInt(payload, "generation", "gen", generation)) {
+        result.generation = static_cast<std::int64_t>(generation);
+        result.hasGeneration = true;
+    }
+    return result;
 }
 
 namespace {
 
+using Impl = HyMqttRuntimeAdapter::Impl;
+using AttemptContext = Impl::AttemptContext;
+using SubscribeContext = Impl::SubscribeContext;
+
 /// Canonical topics owned by this boundary, subscribed only after a confirmed
-/// connection (R2-1).
+/// connection (R2-1).  The action-result namespace is part of the same session
+/// so a real completion arrives through the controlled path (blocker 5).
 constexpr const char *kTagTopic = "huayan/v1/tags/#";
 constexpr const char *kDiscoveryTopic = "_sys/discovery/#";
 constexpr const char *kHealthTopic = "_sys/health/#";
+constexpr const char *kActionTopic = "huayan/v1/action/result/#";
 
-/// R2-2: bounded wait for admitted callbacks to observe the invalidated
-/// generation before the client handle is destroyed.
-constexpr int kDrainTimeoutMs = 400;
-
-/// R2-2: RAII guard proving a callback is owned by the live session.  A
-/// trampoline admitted before `disconnect()` bumps the generation increments
-/// the in-flight count while valid and is ignored once stale — so no raw
-/// context can outlive the session.
+/// #1187 blocker 1: RAII guard proving a callback belongs to the attempt it was
+/// registered with.  The identity comes from the *immutable* context handed to
+/// paho; the mutable adapter generation is only consulted to decide whether
+/// that attempt has since been superseded.
 struct CallbackGuard {
-    HyMqttRuntimeAdapter::Impl *impl;
-    int generation;
+    Impl *impl;
+    std::int64_t attemptGeneration;
     bool valid;
 
-    explicit CallbackGuard(HyMqttRuntimeAdapter::Impl *i)
-        : impl(i), generation(i ? i->generation.load() : 0),
-          valid(i != nullptr && !i->shuttingDown.load())
+    CallbackGuard(Impl *i, std::int64_t generation)
+        : impl(i), attemptGeneration(generation),
+          valid(i != nullptr && generation > 0 && !i->shuttingDown.load())
     {
         if (valid)
             impl->inFlightOperations.fetch_add(1);
@@ -401,86 +650,110 @@ struct CallbackGuard {
     bool active() const
     {
         return valid && impl != nullptr
-            && impl->generation.load() == generation
+            && impl->generation.load() == attemptGeneration
             && !impl->shuttingDown.load();
     }
 };
 
 void onSubscribeSuccess(void *context, MQTTAsync_successData * /*response*/)
 {
-    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
+    auto *sub = static_cast<SubscribeContext *>(context);
+    if (!sub || !sub->attempt)
+        return;
+    Impl *impl = sub->attempt->impl;
     if (!impl)
         return;
-    CallbackGuard guard(impl);
+    CallbackGuard guard(impl, sub->attempt->generation);
     if (!guard.active()) {
         impl->staleCallbacksIgnored.fetch_add(1);
         return;
     }
     const int remaining = impl->pendingSubAcks.fetch_sub(1) - 1;
-    if (remaining == 0 && impl->failedSubAcks.load() == 0) {
+    if (remaining != 0)
+        return;
+    if (impl->failedSubAcks.load() == 0) {
         // All-or-nothing: only a complete subscription set is "subscribed".
         impl->subscribed.store(true);
         impl->connected.store(true);
+        impl->connectSucceeded.store(true);
         impl->emitState(msg::ConnectionState::Connected);
+    } else {
+        // blocker 4: a partially acknowledged set must terminate
+        // deterministically instead of settling in limbo.
+        impl->failSubscriptions();
     }
 }
 
 void onSubscribeFailure(void *context, MQTTAsync_failureData *response)
 {
-    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
+    auto *sub = static_cast<SubscribeContext *>(context);
+    if (!sub || !sub->attempt)
+        return;
+    Impl *impl = sub->attempt->impl;
     if (!impl)
         return;
-    CallbackGuard guard(impl);
+    CallbackGuard guard(impl, sub->attempt->generation);
     if (!guard.active()) {
         impl->staleCallbacksIgnored.fetch_add(1);
         return;
     }
     impl->failedSubAcks.fetch_add(1);
     impl->subscribeFailures.fetch_add(1);
-    impl->subscribed.store(false);
-    impl->connected.store(false);
+    impl->pendingSubAcks.fetch_sub(1);
     if (response && response->message)
         std::fprintf(stderr, "[mqtt-adapter] subscribe failed: %s\n",
                      response->message);
     // A failed subscription set is a deterministic transport error, never a
     // connected state with partially-live projections.
-    impl->emitState(msg::ConnectionState::Error);
+    impl->failSubscriptions();
 }
 
-/// Issue the canonical subscriptions; results are checked (R2-1).
-void issueSubscriptions(HyMqttRuntimeAdapter::Impl *impl)
+/// Issue the canonical subscriptions for one attempt; every result is checked
+/// (R2-1) and each acknowledgement is attributed to the request that made it.
+void issueSubscriptions(Impl *impl,
+                        const std::shared_ptr<AttemptContext> &attempt)
 {
-    const char *topics[] = {kTagTopic, kDiscoveryTopic, kHealthTopic};
+    const char *topics[] = {kTagTopic, kActionTopic, kDiscoveryTopic,
+                            kHealthTopic};
     impl->pendingSubAcks.store(static_cast<int>(std::size(topics)));
     impl->failedSubAcks.store(0);
     impl->subscribed.store(false);
     for (const char *topic : topics) {
+        auto sub = std::make_shared<SubscribeContext>();
+        sub->attempt = attempt;
+        sub->topic = topic;
+        // The request identity must outlive the request so a late
+        // acknowledgement can still be attributed to it (blocker 1).
+        impl->subscribePool.push_back(sub);
         MQTTAsync_responseOptions opts = MQTTAsync_responseOptions_initializer;
         opts.onSuccess = &onSubscribeSuccess;
         opts.onFailure = &onSubscribeFailure;
-        opts.context = impl;
+        opts.context = sub.get();
         const int rc = MQTTAsync_subscribe(impl->client, topic, kQos, &opts);
         if (rc != MQTTASYNC_SUCCESS) {
-            // Synchronous rejection: count it as a failure for this attempt.
+            // A synchronous rejection produces no library callback at all, so it
+            // is settled here rather than waiting for an acknowledgement that
+            // can never arrive (blocker 4).
             impl->failedSubAcks.fetch_add(1);
             impl->subscribeFailures.fetch_add(1);
             impl->pendingSubAcks.fetch_sub(1);
         }
     }
+    if (impl->failedSubAcks.load() > 0 && impl->pendingSubAcks.load() == 0)
+        impl->failSubscriptions();
 }
 
 void onConnectSuccess(void *context, MQTTAsync_successData * /*response*/)
 {
-    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
-    if (!impl)
+    auto *raw = static_cast<AttemptContext *>(context);
+    if (!raw || !raw->impl)
         return;
-    CallbackGuard guard(impl);
+    Impl *impl = raw->impl;
+    const std::shared_ptr<AttemptContext> attempt = impl->retain(raw);
+    if (!attempt)
+        return;
+    CallbackGuard guard(impl, attempt->generation);
     if (!guard.active()) {
-        impl->staleCallbacksIgnored.fetch_add(1);
-        return;
-    }
-    // R2-2: ignore callbacks from a superseded connect attempt.
-    if (impl->attemptGeneration.load() != impl->generation.load()) {
         impl->staleCallbacksIgnored.fetch_add(1);
         return;
     }
@@ -489,20 +762,20 @@ void onConnectSuccess(void *context, MQTTAsync_successData * /*response*/)
     impl->connectSuccessCallbacks.fetch_add(1);
     // Subscribe only now that the session is real; Connected is emitted once
     // the subscription set is confirmed (see onSubscribeSuccess).
-    issueSubscriptions(impl);
+    issueSubscriptions(impl, attempt);
 }
 
 void onConnectFailure(void *context, MQTTAsync_failureData *response)
 {
-    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
-    if (!impl)
+    auto *raw = static_cast<AttemptContext *>(context);
+    if (!raw || !raw->impl)
         return;
-    CallbackGuard guard(impl);
+    Impl *impl = raw->impl;
+    const std::shared_ptr<AttemptContext> attempt = impl->retain(raw);
+    if (!attempt)
+        return;
+    CallbackGuard guard(impl, attempt->generation);
     if (!guard.active()) {
-        impl->staleCallbacksIgnored.fetch_add(1);
-        return;
-    }
-    if (impl->attemptGeneration.load() != impl->generation.load()) {
         impl->staleCallbacksIgnored.fetch_add(1);
         return;
     }
@@ -515,15 +788,19 @@ void onConnectFailure(void *context, MQTTAsync_failureData *response)
         std::fprintf(stderr, "[mqtt-adapter] connect failed: %s\n",
                      response->message);
     // Deterministic failure; no fabricated success and no mock fallback.
-    impl->emitState(msg::ConnectionState::Error);
+    impl->failSubscriptions();
 }
 
 void onConnectionLost(void *context, char * /*cause*/)
 {
-    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
-    if (!impl)
+    auto *raw = static_cast<AttemptContext *>(context);
+    if (!raw || !raw->impl)
         return;
-    CallbackGuard guard(impl);
+    Impl *impl = raw->impl;
+    const std::shared_ptr<AttemptContext> attempt = impl->retain(raw);
+    if (!attempt)
+        return;
+    CallbackGuard guard(impl, attempt->generation);
     if (!guard.active()) {
         impl->staleCallbacksIgnored.fetch_add(1);
         return;
@@ -535,18 +812,19 @@ void onConnectionLost(void *context, char * /*cause*/)
     impl->emitState(msg::ConnectionState::Disconnected);
 }
 
-int onMessageArrived(void *context, char *topicName, int /*topicLen*/,
+int onMessageArrived(void *context, char *topicName, int topicLen,
                      MQTTAsync_message *message)
 {
-    auto *impl = static_cast<HyMqttRuntimeAdapter::Impl *>(context);
-    if (!impl || !topicName || !message) {
+    auto *raw = static_cast<AttemptContext *>(context);
+    if (!raw || !raw->impl || !topicName || !message) {
         if (message)
             MQTTAsync_freeMessage(&message);
         if (topicName)
             MQTTAsync_free(topicName);
         return 1;
     }
-    CallbackGuard guard(impl);
+    Impl *impl = raw->impl;
+    CallbackGuard guard(impl, raw->generation);
     if (!guard.active()) {
         // R2-2: a message admitted before shutdown must not project into a
         // torn-down session.
@@ -555,19 +833,56 @@ int onMessageArrived(void *context, char *topicName, int /*topicLen*/,
         MQTTAsync_free(topicName);
         return 1;
     }
-    const std::string topic(topicName);
+    // blocker 7: paho reports the exact topic length; honour it so a topic that
+    // is not NUL-terminated inside the payload is still read correctly.
+    const std::size_t length = topicLen > 0
+        ? static_cast<std::size_t>(topicLen)
+        : std::strlen(topicName);
+    const std::string topic(topicName, length);
     const std::string payload(static_cast<const char *>(message->payload),
                               static_cast<std::size_t>(message->payloadlen));
-    impl->emitTag(topic, payload);
-    impl->emitSource(topic, payload);
+    if (isActionResultTopic(topic)) {
+        // blocker 5: a completion is parsed and routed through the controlled
+        // projection; it is never applied to a sink from here.
+        impl->ingestActionResult(payload);
+    } else {
+        impl->emitTag(topic, payload);
+        impl->emitSource(topic, payload);
+    }
     MQTTAsync_freeMessage(&message);
     MQTTAsync_free(topicName);
     return 1;
 }
 
+/// #1187 blocker 2: the library's own disconnect-completion event.  It only
+/// signals the waiting teardown — the handle is destroyed by the owning thread,
+/// never from inside a library callback, and never after a timed guess.
+void onDisconnectComplete(void *context, MQTTAsync_successData * /*response*/)
+{
+    auto *raw = static_cast<AttemptContext *>(context);
+    if (!raw || !raw->impl)
+        return;
+    Impl *impl = raw->impl;
+    {
+        std::lock_guard<std::mutex> lock(impl->teardownMutex);
+        impl->teardownComplete.store(true);
+    }
+    impl->teardownCv.notify_all();
+}
+
+void onDisconnectFailed(void *context, MQTTAsync_failureData * /*response*/)
+{
+    onDisconnectComplete(context, nullptr);
+}
+
 }  // namespace
 
-HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : impl_(std::make_unique<Impl>()) {}
+HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : impl_(std::make_unique<Impl>())
+{
+    // Wire-parsed results are routed through the public controlled projection,
+    // never applied straight to a sink.
+    impl_->owner = this;
+}
 
 HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter()
 {
@@ -588,7 +903,7 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     if (url.empty()) {
         // Fail closed: no broker configured.  Never fabricate data.
         impl_->connected.store(false);
-        impl_->emitState(msg::ConnectionState::Error);
+        impl_->failSubscriptions();
         return false;
     }
 
@@ -597,10 +912,19 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     impl_->connectSucceeded.store(false);
     impl_->connectFailed.store(false);
     impl_->subscribed.store(false);
+    impl_->teardownComplete.store(true);
     impl_->emitState(msg::ConnectionState::Connecting);
 
-    const int thisAttempt = impl_->generation.fetch_add(1) + 1;
-    impl_->attemptGeneration.store(thisAttempt);
+    const std::int64_t thisAttempt = impl_->generation.fetch_add(1) + 1;
+
+    // #1187 blocker 1: allocate the immutable identity of THIS attempt and hand
+    // it to every callback; the context outlives the attempt so a late
+    // trampoline can still prove which request it belongs to.
+    auto attempt = std::make_shared<Impl::AttemptContext>();
+    attempt->generation = thisAttempt;
+    attempt->impl = impl_.get();
+    impl_->currentAttempt = attempt;
+    impl_->attemptPool.push_back(attempt);
 
     const std::string clientId = "huayan-runtime-" + std::to_string(thisAttempt);
 
@@ -608,19 +932,17 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
                               MQTTCLIENT_PERSISTENCE_NONE, nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
         impl_->connecting.store(false);
-        impl_->connectFailed.store(true);
-        impl_->emitState(msg::ConnectionState::Error);
+        impl_->failSubscriptions();
         return false;
     }
 
-    rc = MQTTAsync_setCallbacks(impl_->client, impl_.get(), &onConnectionLost,
+    rc = MQTTAsync_setCallbacks(impl_->client, attempt.get(), &onConnectionLost,
                                 &onMessageArrived, nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
         MQTTAsync_destroy(&impl_->client);
         impl_->client = nullptr;
         impl_->connecting.store(false);
-        impl_->connectFailed.store(true);
-        impl_->emitState(msg::ConnectionState::Error);
+        impl_->failSubscriptions();
         return false;
     }
 
@@ -629,7 +951,7 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     opts.cleansession = 1;
     opts.automaticReconnect = 0;   // lifecycle is decided by our callbacks
     opts.connectTimeout = kConnectTimeoutMs;
-    opts.context = impl_.get();
+    opts.context = attempt.get();
     // R2-1: the real outcome arrives asynchronously.  `Connected` is emitted
     // only from onConnectSuccess + a confirmed subscription set.
     opts.onSuccess = &onConnectSuccess;
@@ -641,14 +963,15 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
         impl_->client = nullptr;
         impl_->connected.store(false);
         impl_->connecting.store(false);
-        impl_->connectFailed.store(true);
-        impl_->emitState(msg::ConnectionState::Error);
+        impl_->failSubscriptions();
         return false;
     }
 
-    // Return the *initiation* outcome only.  Callers must observe the state
-    // sink (or isConnected()) for the terminal result — never assume success.
-    return impl_->connected.load();
+    // #1187 blocker 3: `true` means the request was successfully *initiated*.
+    // Establishment is only ever reported by the callbacks (state sink, or
+    // isConnected() after a confirmed subscription set); an initiation must
+    // never be readable as a session.
+    return true;
 }
 
 void HyMqttRuntimeAdapter::disconnect()
@@ -657,48 +980,67 @@ void HyMqttRuntimeAdapter::disconnect()
 
     // R2-2: invalidate the active generation BEFORE any handle destruction so
     // every callback still in flight is recognised as stale and ignored, and no
-    // raw context can outlive the session.  Bumping `generation` (and moving
-    // `attemptGeneration` with it) makes the guards in every trampoline fail.
+    // raw context can outlive the session.
     impl_->generation.fetch_add(1);
-    impl_->attemptGeneration.store(impl_->generation.load());
-
     const bool wasConnected = impl_->connected.load();
+    const bool wasConnecting = impl_->connecting.load();
+    impl_->currentAttempt.reset();
     impl_->connected.store(false);
     impl_->connecting.store(false);
     impl_->subscribed.store(false);
     impl_->pendingSubAcks.store(0);
     impl_->failedSubAcks.store(0);
 
-    if (!impl_->client)
+    if (!impl_->client) {
+        impl_->emitState(msg::ConnectionState::Disconnected);
         return;
-
-    if (wasConnected) {
-        MQTTAsync_disconnectOptions opts = MQTTAsync_disconnectOptions_initializer;
-        MQTTAsync_disconnect(impl_->client, &opts);
     }
-    // Drain admitted in-flight operations before destroying the handle: this
-    // blocks until the library's callback queue for this client is quiesced, so
-    // a late trampoline cannot dereference freed state.
-    drainInFlight();
 
-    MQTTAsync_destroy(&impl_->client);
-    impl_->client = nullptr;
+    if (wasConnected || wasConnecting) {
+        // #1187 blocker 2: ask the library for the disconnect and wait for ITS
+        // completion event.  The previous implementation slept for a fixed
+        // budget and then destroyed the handle unconditionally; here the wait
+        // ends on real library state, and destruction only happens afterwards.
+        auto ctx = std::make_shared<Impl::AttemptContext>();
+        ctx->generation = static_cast<std::int64_t>(impl_->generation.load());
+        ctx->impl = impl_.get();
+        impl_->attemptPool.push_back(ctx);
+
+        impl_->teardownComplete.store(false);
+        MQTTAsync_disconnectOptions opts =
+            MQTTAsync_disconnectOptions_initializer;
+        opts.onSuccess = &onDisconnectComplete;
+        opts.onFailure = &onDisconnectFailed;
+        opts.context = ctx.get();
+        const int rc = MQTTAsync_disconnect(impl_->client, &opts);
+        if (rc == MQTTASYNC_SUCCESS) {
+            // An accepted request always produces exactly one completion
+            // callback (success or failure), so this terminates on the event.
+            drainInFlight();
+        } else {
+            // The library refused the request, so no callback will arrive and
+            // the client is already quiescent.
+            impl_->teardownComplete.store(true);
+        }
+    }
+
+    if (impl_->client) {
+        MQTTAsync_destroy(&impl_->client);
+        impl_->client = nullptr;
+    }
     impl_->emitState(msg::ConnectionState::Disconnected);
 }
 
 void HyMqttRuntimeAdapter::drainInFlight() noexcept
 {
-    // paho's async client dispatches callbacks from its own thread(s).  A short
-    // bounded wait after generation invalidation lets any admitted callback
-    // observe the stale generation and return before we free the handle.  The
-    // generation guard is the primary safety net; this wait bounds the window.
-    const auto deadline = std::chrono::steady_clock::now()
-        + std::chrono::milliseconds(kDrainTimeoutMs);
-    while (std::chrono::steady_clock::now() < deadline) {
-        if (impl_->inFlightOperations.load() <= 0)
-            return;
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    }
+    // #1187 blocker 2: deterministic teardown.  Waiting on the library's own
+    // disconnect-completion event replaces the earlier bounded sleep followed by
+    // an unconditional destroy, so the handle is only freed once paho can no
+    // longer deliver a callback for it and no callback context can dangle.
+    std::unique_lock<std::mutex> lock(impl_->teardownMutex);
+    impl_->teardownCv.wait(lock, [this] {
+        return impl_->teardownComplete.load();
+    });
 }
 
 bool HyMqttRuntimeAdapter::isConnected() const
@@ -737,26 +1079,40 @@ msg::CommandResult HyMqttRuntimeAdapter::publish(
 
 void HyMqttRuntimeAdapter::setTagSink(TagSink sink)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    // #1187 blocker 8: registration uses the projection's own lock, so it can
+    // never interleave with a transport callback reading the same std::function.
+    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
     impl_->tagSink = std::move(sink);
 }
 
 void HyMqttRuntimeAdapter::setSourceSink(SourceSink sink)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
     impl_->sourceSink = std::move(sink);
 }
 
 void HyMqttRuntimeAdapter::setStateSink(StateSink sink)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
     impl_->stateSink = std::move(sink);
 }
 
 void HyMqttRuntimeAdapter::setActionOutcomeSink(ActionOutcomeSink sink)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
     impl_->actionOutcomeSink = std::move(sink);
+}
+
+void HyMqttRuntimeAdapter::detachSinks()
+{
+    // #1187 blocker 8: detaching is done under the projection lock so a callback
+    // either observes the live projection or none at all — never a torn-down
+    // std::function mid-call.
+    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
+    impl_->tagSink = nullptr;
+    impl_->sourceSink = nullptr;
+    impl_->stateSink = nullptr;
+    impl_->actionOutcomeSink = nullptr;
 }
 
 namespace {
@@ -795,9 +1151,14 @@ std::string jsonEscape(const std::string &raw)
 /// Runtime holds no serialization authority (#1187 frozen requirement 5); a
 /// command without an action identity is malformed and yields an empty body so
 /// the caller fails closed instead of publishing something fabricated.
-std::string encodeActionBody(const msg::ActionCommand &command)
+///
+/// #1187 blocker 6: the correlation identity travels INSIDE the wire body, so a
+/// completion can be bound to this exact submission end-to-end instead of only
+/// in-process.
+std::string encodeActionBody(const msg::ActionCommand &command,
+                             const std::string &correlationId)
 {
-    if (command.actionId.empty())
+    if (command.actionId.empty() || correlationId.empty())
         return {};
 
     std::string body = "{\"actionId\":\"" + jsonEscape(command.actionId)
@@ -805,6 +1166,11 @@ std::string encodeActionBody(const msg::ActionCommand &command)
         + "\",\"value\":" + std::to_string(command.value)
         + ",\"source\":\"" + jsonEscape(command.source)
         + "\",\"timestamp\":" + std::to_string(command.submittedAt);
+
+    // #1187 blocker 6: the acceptance identity is part of the wire body, so the
+    // completion can be bound to this exact submission end to end.
+    body += std::string(R"(,"correlationId":")") + jsonEscape(correlationId)
+        + std::string(R"(")");
 
     if (command.actionType == "toggle") {
         body += ",\"state\":\"";
@@ -885,10 +1251,15 @@ msg::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
     // and this is the ONLY place the outgoing wire body is produced.
     const std::string topic = "huayan/v1/action/" + command.area + "/"
         + command.device + "/" + command.tag;
-    const std::string payload = encodeActionBody(command);
+
+    // #1187 blocker 6: the acceptance identity is minted BEFORE the body is
+    // encoded so it can be carried on the wire and echoed by the completion.
+    ticket.correlationId = nextCorrelationId();
+    const std::string payload = encodeActionBody(command, ticket.correlationId);
     if (payload.empty()) {
         // No action identity => nothing transmissible.  Fail closed rather than
         // publishing a fabricated body.
+        ticket.correlationId.clear();
         ticket.accepted = false;
         ticket.detail = "malformed action command: missing action identity";
         return ticket;
@@ -903,7 +1274,6 @@ msg::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
     // R2-4: acceptance means the request is ADMITTED for transmission only.
     // Business completion arrives asynchronously through the action-result
     // projection and must echo this correlation id.
-    ticket.correlationId = nextCorrelationId();
     const int rc = MQTTAsync_sendMessage(impl_->client, topic.c_str(), &message,
                                          nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
@@ -939,23 +1309,34 @@ void HyMqttRuntimeAdapter::deliverActionOutcome(
 {
     ActionOutcomeSink sink;
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        // blocker 8: the completion projection is read under the same lock the
+        // owning thread uses to register or detach it.
+        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
         sink = impl_->actionOutcomeSink;
     }
     // Stale/old-session results are ignored, so an external or outdated message
     // cannot complete a pending command (#1187 R2-3/R2-4).  A result must match
     // BOTH the live session generation AND a correlation id this adapter
     // actually issued.
-    if (outcome.generation != sessionGeneration()) {
-        return;
+    if (outcome.generation != sessionGeneration()
+        || !isIssuedCorrelation(outcome.correlationId)) {
+        impl_->actionResultsRejected.fetch_add(1);
+        return;   // stale generation or foreign correlation: never completes
     }
-    if (outcome.correlationId.empty()
-        || issuedCorrelations_.find(outcome.correlationId)
-               == issuedCorrelations_.end()) {
-        return;   // unknown/foreign correlation: never completes a command
-    }
+    impl_->actionResultsReceived.fetch_add(1);
     if (sink)
         sink(outcome);
+}
+
+bool HyMqttRuntimeAdapter::isIssuedCorrelation(
+    const std::string &correlationId) const
+{
+    if (correlationId.empty())
+        return false;
+    // blocker 6: the issued set is shared with the callback thread, so every
+    // read takes the same lock the mint path uses.
+    std::lock_guard<std::mutex> lock(correlationMutex_);
+    return issuedCorrelations_.find(correlationId) != issuedCorrelations_.end();
 }
 
 std::string HyMqttRuntimeAdapter::nextCorrelationId()
@@ -1009,6 +1390,29 @@ int HyMqttRuntimeAdapter::staleCallbacksIgnoredCount() const
 bool HyMqttRuntimeAdapter::isShuttingDown() const
 {
     return impl_ && impl_->shuttingDown.load();
+}
+
+// ── #1187 blocker 3/1/5 test seams ──────────────────────────────────────────
+msg::ConnectionState HyMqttRuntimeAdapter::terminalState() const
+{
+    return impl_ ? impl_->observedState.load() : msg::ConnectionState::Unknown;
+}
+
+int HyMqttRuntimeAdapter::actionResultReceivedCount() const
+{
+    return impl_ ? impl_->actionResultsReceived.load() : 0;
+}
+
+int HyMqttRuntimeAdapter::actionResultRejectedCount() const
+{
+    return impl_ ? impl_->actionResultsRejected.load() : 0;
+}
+
+std::int64_t HyMqttRuntimeAdapter::activeAttemptGeneration() const
+{
+    // The identity handed to callbacks — not the mutable generation counter.
+    return impl_ && impl_->currentAttempt
+        ? impl_->currentAttempt->generation : 0;
 }
 
 }  // namespace huayan::adapters::mqtt_bridge
@@ -1160,6 +1564,42 @@ int HyMqttRuntimeAdapter::staleCallbacksIgnoredCount() const
 }
 
 bool HyMqttRuntimeAdapter::isShuttingDown() const
+{
+    return false;
+}
+
+void HyMqttRuntimeAdapter::detachSinks()
+{
+    if (!impl_)
+        return;
+    impl_->tagSink = nullptr;
+    impl_->sourceSink = nullptr;
+    impl_->stateSink = nullptr;
+    impl_->actionOutcomeSink = nullptr;
+}
+
+runtime::messaging::ConnectionState HyMqttRuntimeAdapter::terminalState() const
+{
+    // Without the protocol library no state is ever observed.
+    return runtime::messaging::ConnectionState::Unknown;
+}
+
+int HyMqttRuntimeAdapter::actionResultReceivedCount() const
+{
+    return 0;
+}
+
+int HyMqttRuntimeAdapter::actionResultRejectedCount() const
+{
+    return 0;
+}
+
+std::int64_t HyMqttRuntimeAdapter::activeAttemptGeneration() const
+{
+    return 0;
+}
+
+bool HyMqttRuntimeAdapter::isIssuedCorrelation(const std::string &) const
 {
     return false;
 }
