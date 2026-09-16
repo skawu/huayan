@@ -629,6 +629,85 @@ class CrossVersionBootstrapTest(unittest.TestCase):
             sys.modules.pop("accepted_extra_helper", None)
             sys.modules.pop("unrelated_ambient_probe", None)
 
+    def _alternate_governance_root(self) -> Path:
+        """A maintained governance root that is NOT the candidate repo's."""
+        root = Path(self.remote_tmp.name) / "alt-checkout" / "tools" / "ai-governance"
+        root.mkdir(parents=True, exist_ok=True)
+        write(
+            root / "stale_task_only.py",
+            "import alt_root_probe\n"
+            "alt_root_probe.executions += 1\n"
+            "SENTINEL = 'ALT-ROOT-STALE'\n",
+        )
+        return root
+
+    def _alt_root_probe(self) -> types.ModuleType:
+        probe = types.ModuleType("alt_root_probe")
+        probe.executions = 0  # type: ignore[attr-defined]
+        sys.modules["alt_root_probe"] = probe
+        return probe
+
+    def test_cached_alt_root_unknown_dependency_is_quarantined(self) -> None:
+        # #2768 packet 006: an unknown maintained module cached from ANOTHER
+        # governance root must not satisfy an accepted import.
+        self._checkout_carrier()
+        alt_root = self._alternate_governance_root()
+        probe = self._alt_root_probe()
+        sys.path.insert(0, str(alt_root))
+        stale = __import__("stale_task_only")
+        self.assertEqual("ALT-ROOT-STALE", stale.SENTINEL)
+        self.assertEqual(1, probe.executions)
+        before_path = list(sys.path)
+        out = io.StringIO()
+        try:
+            with redirect_stdout(out):
+                with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+                    bootstrap._run_loaded_adapter(
+                        self.unknown_dependency_commit, [], self.repo
+                    )
+            self.assertEqual(bootstrap.ACCEPTED_ADAPTER_INVALID, ctx.exception.code)
+            self.assertEqual(1, probe.executions, "the stale module must not run again")
+            self.assertIs(stale, sys.modules.get("stale_task_only"))
+            self.assertEqual(before_path, sys.path)
+        finally:
+            sys.modules.pop("stale_task_only", None)
+            sys.modules.pop("alt_root_probe", None)
+            if str(alt_root) in sys.path:
+                sys.path.remove(str(alt_root))
+
+    def test_path_only_alt_root_unknown_dependency_is_quarantined(self) -> None:
+        # #2768 packet 006: reachability through ANOTHER governance root path is
+        # not a licence to resolve an unknown accepted dependency.
+        self._checkout_carrier()
+        alt_root = self._alternate_governance_root()
+        probe = self._alt_root_probe()
+        unrelated = types.ModuleType("alt_root_unrelated_probe")
+        unrelated.__file__ = str(
+            Path(self.remote_tmp.name) / "alt-checkout" / "alt_root_unrelated_probe.py"
+        )
+        sys.modules["alt_root_unrelated_probe"] = unrelated
+        self.assertNotIn("stale_task_only", sys.modules)
+        sys.path.insert(0, str(alt_root))
+        before_path = list(sys.path)
+        out = io.StringIO()
+        try:
+            with redirect_stdout(out):
+                with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+                    bootstrap._run_loaded_adapter(
+                        self.unknown_dependency_commit, [], self.repo
+                    )
+            self.assertEqual(bootstrap.ACCEPTED_ADAPTER_INVALID, ctx.exception.code)
+            self.assertNotIn("stale_task_only", sys.modules)
+            self.assertEqual(0, probe.executions, "the stale module must never load")
+            self.assertEqual(before_path, sys.path)
+            self.assertIs(unrelated, sys.modules.get("alt_root_unrelated_probe"))
+        finally:
+            sys.modules.pop("stale_task_only", None)
+            sys.modules.pop("alt_root_probe", None)
+            sys.modules.pop("alt_root_unrelated_probe", None)
+            if str(alt_root) in sys.path:
+                sys.path.remove(str(alt_root))
+
 
 if __name__ == "__main__":
     unittest.main()

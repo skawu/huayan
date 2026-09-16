@@ -563,12 +563,56 @@ class _AcceptedGitImportLoader(importlib.abc.MetaPathFinder, importlib.abc.Loade
         exec(compile(source, module.__file__, "exec"), module.__dict__)
 
 
-def _path_is_under(path_text: str, root: Path) -> bool:
+_GOVERNANCE_ROOT_PARTS = ("tools", "ai-governance")
+
+
+def _governance_root_of(text: str | os.PathLike[str] | None) -> Path | None:
+    """Return the ``tools/ai-governance`` root that contains ``text``, if any.
+
+    Every Huayan worktree, fixture and repository copy exposes maintained
+    governance modules under its own ``tools/ai-governance`` root, while the
+    accepted projection is supplied from Git objects instead.  All such roots are
+    therefore alternate (untrusted) for the duration of an accepted invocation --
+    not just the one belonging to the current candidate repository.
+    """
+    if text is None:
+        return None
     try:
-        candidate = Path(path_text).resolve()
+        candidate = Path(str(text)).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    parts = candidate.parts
+    for index in range(len(parts) - 1):
+        if (
+            parts[index].lower() == _GOVERNANCE_ROOT_PARTS[0]
+            and parts[index + 1].lower() == _GOVERNANCE_ROOT_PARTS[1]
+        ):
+            return Path(*parts[: index + 2])
+    return None
+
+
+def _is_untrusted_governance_path(text: str | os.PathLike[str] | None) -> bool:
+    """True when ``text`` is an alternate governance root, or reachable through one.
+
+    Covers both a direct ``.../tools/ai-governance`` location and a worktree root
+    that contains one, so ordinary ``sys.path`` resolution cannot reach stale
+    maintained modules while accepted code runs.  Unrelated paths, standard
+    library and third-party locations are never flagged.
+    """
+    if text is None:
+        return False
+    if _governance_root_of(text) is not None:
+        return True
+    try:
+        candidate = Path(str(text)).resolve()
     except (OSError, RuntimeError, ValueError):
         return False
-    return candidate == root or root in candidate.parents
+    try:
+        return (
+            candidate / _GOVERNANCE_ROOT_PARTS[0] / _GOVERNANCE_ROOT_PARTS[1]
+        ).is_dir()
+    except OSError:  # pragma: no cover - unreadable entry stays untouched
+        return False
 
 
 def _owned_module_names(modules: dict[str, tuple[str | None, bool]]) -> set[str]:
@@ -583,28 +627,29 @@ def _owned_module_names(modules: dict[str, tuple[str | None, bool]]) -> set[str]
 
 
 def _ambient_module_snapshot(
-    governance_root: Path, modules: dict[str, tuple[str | None, bool]]
+    modules: dict[str, tuple[str | None, bool]]
 ) -> dict[str, object]:
     """Detach ambient cached modules that could bypass the accepted projection.
 
     Two disjoint rules, both required to keep accepted imports authoritative:
 
-    * candidate ownership: any cached module whose ``__file__`` lives under the
-      candidate governance root must not supply an accepted import, including
-      names absent from the accepted map, so stale/ambient fallback stays 0 and
-      unknown accepted dependencies still fail closed;
+    * governance-root ownership: any cached module whose ``__file__`` lives under
+      *any* alternate Huayan ``tools/ai-governance`` root -- the candidate
+      repository, another worktree, a fixture or a repository copy -- is detached,
+      including names absent from the accepted map, so stale/ambient fallback
+      stays 0 and an unknown accepted dependency fails closed instead of being
+      satisfied from a different governance root;
     * accepted name ownership: any cached module whose *name* the accepted
       projection owns is detached regardless of the cached object's origin path,
-      so an ambient object cached from anywhere else (another workspace, the
-      carrier tree, a synthetic fixture) cannot shadow the accepted Git-backed
-      module.
+      so an ambient object cached from anywhere else cannot shadow the accepted
+      Git-backed module.
 
     Unrelated names are never touched.
     """
     detached: dict[str, object] = {}
     for name, module in list(sys.modules.items()):
         filename = getattr(module, "__file__", None)
-        if filename and _path_is_under(str(filename), governance_root):
+        if filename and _is_untrusted_governance_path(str(filename)):
             detached.setdefault(name, module)
     for name in _owned_module_names(modules):
         if name in sys.modules:
@@ -614,22 +659,26 @@ def _ambient_module_snapshot(
     return detached
 
 
-def _without_candidate_paths(governance_root: Path) -> list[str]:
+def _without_governance_paths() -> list[str]:
+    """Drop every alternate governance root from ``sys.path`` for the invocation.
+
+    Only entries that are (or contain) an alternate ``tools/ai-governance`` root
+    are removed, so an unknown accepted dependency can no longer be satisfied by
+    path lookup through another worktree/fixture while unrelated paths, the
+    standard library and third-party imports keep resolving exactly as before.
+    """
     original = list(sys.path)
     sys.path[:] = [
-        entry
-        for entry in original
-        if not entry or not _path_is_under(entry, governance_root)
+        entry for entry in original if not _is_untrusted_governance_path(entry)
     ]
     return original
 
 
 def _run_loaded_adapter(commit: str, argv: Sequence[str], repo: Path) -> int:
     """Execute accepted adapter with a complete accepted governance import projection."""
-    governance_root = (repo / "tools" / "ai-governance").resolve()
     module_map = _accepted_python_module_map(repo, commit)
-    detached_modules = _ambient_module_snapshot(governance_root, module_map)
-    original_path = _without_candidate_paths(governance_root)
+    detached_modules = _ambient_module_snapshot(module_map)
+    original_path = _without_governance_paths()
     finder = _AcceptedGitImportLoader(repo, commit, module_map)
     owned_names = _owned_module_names(module_map)
     original_meta_path = list(sys.meta_path)
