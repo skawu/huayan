@@ -113,6 +113,27 @@ class OwnerDispatcherOrchestratorTest(unittest.TestCase):
         self.assertEqual(WORKSPACE_ID, facts.workspace_id)
         self.assertEqual(LEASE_ID, facts.lease_id)
 
+    def test_two_distinct_writer_slots_prepare_two_packets(self):
+        first = orch.OwnerCandidate(
+            control=control(issue=100, priority="P0", queue_order=1),
+            dependencies_satisfied=True, writer_available=True,
+            writer_id="writer-1", workspace_id="workspace-1",
+            lease_id="f" * 32, carrier=carrier(100, HEAD_A))
+        second = orch.OwnerCandidate(
+            control=control(issue=101, priority="P1", queue_order=2),
+            dependencies_satisfied=True, writer_available=True,
+            writer_id="writer-2", workspace_id="workspace-2",
+            lease_id="e" * 32, carrier=carrier(101, HEAD_B))
+        prepared, projections = orch.prepare_many(
+            [second, first], writer_slots=2,
+            policies_by_issue={100: policy(), 101: policy()},
+            pr_bodies={1100: "# first
+", 1101: "# second
+"})
+        self.assertEqual([100, 101], [item.issue for item in prepared])
+        self.assertEqual(2, len(projections))
+        self.assertEqual(2, len({item.packet["packet_id"] for item in prepared}))
+
     def test_two_ready_tasks_prepare_exactly_one_deterministic_body_update(self):
         low = orch.OwnerCandidate(
             control=control(issue=200, priority="P1", queue_order=1),
