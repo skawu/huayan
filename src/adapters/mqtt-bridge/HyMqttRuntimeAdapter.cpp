@@ -274,6 +274,32 @@ struct HyMqttRuntimeAdapter::Impl {
         std::unique_lock<std::mutex> lock(sinkIdleMutex);
         sinkIdleCv.wait(lock, [this] { return sinkInFlight.load() == 0; });
     }
+
+    /// Packet 005 blocker 1: RAII lease for an admitted projection.  It is
+    /// constructed only once a non-empty sink has been copied and releases
+    /// exactly once on scope exit — including every early return — so a
+    /// non-matching or otherwise abandoned projection can never leave the
+    /// in-flight count pinned and block `detachSinks()` forever.
+    struct SinkLease {
+        Impl *impl{nullptr};
+
+        explicit SinkLease(Impl *owner) : impl(owner)
+        {
+            if (impl)
+                impl->sinkEnter();
+        }
+        ~SinkLease()
+        {
+            if (impl)
+                impl->sinkLeave();
+        }
+        SinkLease(const SinkLease &) = delete;
+        SinkLease &operator=(const SinkLease &) = delete;
+        SinkLease(SinkLease &&other) noexcept : impl(other.impl)
+        {
+            other.impl = nullptr;
+        }
+    };
     /// Test seam: observable lifecycle counters (never exposed to UI).
     std::atomic<int> connectSuccessCallbacks{0};
     std::atomic<int> connectFailureCallbacks{0};
@@ -312,13 +338,11 @@ struct HyMqttRuntimeAdapter::Impl {
             // concurrent setStateSink()/detachSinks() can never race the call.
             std::lock_guard<std::mutex> lock(sinkMutex);
             sink = stateSink;
-            if (sink)
-                sinkEnter();   // blocker 3: detach waits for this call to return
         }
-        if (sink && !shuttingDown.load())
-            sink(s);
-        if (sink)
-            sinkLeave();
+        if (!sink || shuttingDown.load())
+            return;
+        const SinkLease lease(this);   // released exactly once, on every path
+        sink(s);
     }
 
     /// #1187 blocker 4: a subscription set is all-or-nothing.  Any failure that
@@ -344,18 +368,19 @@ struct HyMqttRuntimeAdapter::Impl {
     {
         if (shuttingDown.load())
             return;
+        // Packet 005 blocker 1: resolve the route BEFORE admitting the
+        // projection, so a non-matching topic can never pin teardown.
+        const std::string tagPath = tagPathFromTopic(topic);
+        if (tagPath.empty())
+            return;
         IRuntimeMessagingPort::TagSink sink;
         {
             std::lock_guard<std::mutex> lock(sinkMutex);   // blocker 8
             sink = tagSink;
-            if (sink)
-                sinkEnter();   // blocker 3: detach waits for this call to return
         }
         if (!sink)
             return;
-        const std::string tagPath = tagPathFromTopic(topic);
-        if (tagPath.empty())
-            return;
+        const SinkLease lease(this);   // released exactly once, on every path
 
         msg::TagUpdate update;
         update.tagPath = tagPath;
@@ -373,7 +398,6 @@ struct HyMqttRuntimeAdapter::Impl {
         }
         rememberValue(tagPath, update.value);
         sink(update);
-        sinkLeave();
     }
 
     /// R2-5: `_sys/*` health payload carries the real state/name/type; it must
@@ -382,18 +406,18 @@ struct HyMqttRuntimeAdapter::Impl {
     {
         if (shuttingDown.load())
             return;
+        // Packet 005 blocker 1: same route-before-admission rule as emitTag.
+        const std::string fallbackName = sourceNameFromTopic(topic);
+        if (fallbackName.empty())
+            return;
         IRuntimeMessagingPort::SourceSink sink;
         {
             std::lock_guard<std::mutex> lock(sinkMutex);   // blocker 8
             sink = sourceSink;
-            if (sink)
-                sinkEnter();   // blocker 3: detach waits for this call to return
         }
         if (!sink)
             return;
-        const std::string fallbackName = sourceNameFromTopic(topic);
-        if (fallbackName.empty())
-            return;
+        const SinkLease lease(this);   // released exactly once, on every path
 
         msg::SourceUpdate update;
         const std::optional<WireSource> wire = parseWireSource(payload);
@@ -409,7 +433,6 @@ struct HyMqttRuntimeAdapter::Impl {
             update.state = msg::ConnectionState::Unknown;
         }
         sink(update);
-        sinkLeave();
     }
 
     /// #1187 blocker 5: parse an `action/result` wire body and route it through
@@ -1422,34 +1445,29 @@ std::int64_t HyMqttRuntimeAdapter::sessionGeneration() const
 void HyMqttRuntimeAdapter::deliverActionOutcome(
     const runtime::messaging::ActionOutcome &outcome)
 {
+    // Blockers 4/5 (packet 005 corrected): validation and consumption are ONE
+    // atomic step, and the identity is erased only on a full match — so a stale
+    // result cannot burn the identity that a later valid result needs.
+    std::int64_t boundGeneration = 0;
+    if (!consumeIssuedCorrelation(outcome.correlationId, outcome.generation,
+                                  boundGeneration)) {
+        impl_->actionResultsRejected.fetch_add(1);
+        return;
+    }
+
+    impl_->actionResultsReceived.fetch_add(1);
+
     ActionOutcomeSink sink;
     {
         // blocker 8: the completion projection is read under the same lock the
         // owning thread uses to register or detach it.
         std::lock_guard<std::mutex> lock(impl_->sinkMutex);
         sink = impl_->actionOutcomeSink;
-        if (sink)
-            impl_->sinkEnter();   // blocker 3: detach waits for this call
     }
-
-    // Blockers 4/5: a completion must (a) reference a correlation issued by the
-    // LIVE session, (b) carry the generation that correlation was minted under,
-    // and (c) be consumed exactly once.  A superseded session, a foreign
-    // identity or a duplicated result can therefore never complete an action.
-    std::int64_t boundGeneration = 0;
-    if (!consumeIssuedCorrelation(outcome.correlationId, boundGeneration)
-        || outcome.generation != boundGeneration) {
-        impl_->actionResultsRejected.fetch_add(1);
-        if (sink)
-            impl_->sinkLeave();
-        return;
-    }
-
-    impl_->actionResultsReceived.fetch_add(1);
-    if (sink)
-        sink(outcome);   // one-shot: this correlation is already consumed
-    if (sink)
-        impl_->sinkLeave();
+    if (!sink)
+        return;   // accepted, but no projection is registered to receive it
+    const Impl::SinkLease lease(impl_.get());
+    sink(outcome);   // one-shot: the identity was consumed above
 }
 
 bool HyMqttRuntimeAdapter::isIssuedCorrelation(
@@ -1471,14 +1489,21 @@ std::int64_t HyMqttRuntimeAdapter::boundGenerationFor(
 }
 
 bool HyMqttRuntimeAdapter::consumeIssuedCorrelation(
-    const std::string &correlationId, std::int64_t &boundGeneration)
+    const std::string &correlationId, std::int64_t expectedGeneration,
+    std::int64_t &boundGeneration)
 {
     if (correlationId.empty())
         return false;
+    // Packet 005 blocker 2: validation and consumption are ONE atomic step, and
+    // the identity is erased only on a full match.  A stale result (mismatched
+    // generation) is rejected WITHOUT burning the identity, so the later first
+    // valid result can still succeed exactly once.
     std::lock_guard<std::mutex> lock(correlationMutex_);
     const auto it = issuedCorrelations_.find(correlationId);
     if (it == issuedCorrelations_.end())
         return false;
+    if (it->second != expectedGeneration)
+        return false;   // stale/mismatched: identity deliberately retained
     boundGeneration = it->second;
     issuedCorrelations_.erase(it);   // one-shot: a duplicate cannot pass again
     return true;
@@ -1571,6 +1596,31 @@ std::int64_t HyMqttRuntimeAdapter::activeAttemptGeneration() const
 int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
 {
     return normalizeQuality(rawQuality);
+}
+
+void HyMqttRuntimeAdapter::ingestWireMessageForSeam(const std::string &topic,
+                                                    const std::string &payload)
+{
+    if (!impl_)
+        return;
+    if (isActionResultTopic(topic)) {
+        impl_->ingestActionResult(payload);
+        return;
+    }
+    impl_->emitTag(topic, payload);
+    impl_->emitSource(topic, payload);
+}
+
+int HyMqttRuntimeAdapter::sinkInFlightForSeam() const
+{
+    return impl_ ? impl_->sinkInFlight.load() : 0;
+}
+
+std::string HyMqttRuntimeAdapter::issueLiveCorrelationForSeam()
+{
+    if (!impl_)
+        return std::string();
+    return nextCorrelationId();
 }
 
 }  // namespace huayan::adapters::mqtt_bridge
@@ -1762,6 +1812,23 @@ int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
     // The accepted wire→domain mapping is transport independent, so the same
     // owner answers for an MQTT-disabled build.
     return normalizeQuality(rawQuality);
+}
+
+void HyMqttRuntimeAdapter::ingestWireMessageForSeam(const std::string &,
+                                                    const std::string &)
+{
+    // No session exists in this build, so there is no wire path to drive.
+}
+
+int HyMqttRuntimeAdapter::sinkInFlightForSeam() const
+{
+    return 0;
+}
+
+std::string HyMqttRuntimeAdapter::issueLiveCorrelationForSeam()
+{
+    // No session can issue an identity in this build.
+    return std::string();
 }
 
 bool HyMqttRuntimeAdapter::isIssuedCorrelation(const std::string &) const

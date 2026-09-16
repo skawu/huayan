@@ -114,6 +114,18 @@ public:
     /// semantics are provable behaviourally in both build configurations.
     static int acceptedQualityForSeam(long long rawQuality);
 
+    /// Test seam (#1187 packet 005): drive the library's MessageArrived path
+    /// with a raw topic/payload, exactly as the trampoline would.
+    void ingestWireMessageForSeam(const std::string &topic,
+                                  const std::string &payload);
+    /// Test seam (#1187 packet 005): projections admitted but not yet returned.
+    /// Must be 0 after any projection, including a non-matching one.
+    int sinkInFlightForSeam() const;
+    /// Test seam (#1187 packet 005): mint a live acceptance identity WITHOUT
+    /// publishing, so stale/valid/duplicate completion ordering can be proven
+    /// without a broker.  Returns the correlation id (empty when unavailable).
+    std::string issueLiveCorrelationForSeam();
+
     /// #1187 blocker 2: deterministic teardown.  Waits for the library's own
     /// disconnect-completion event (never a fixed sleep) so the handle is only
     /// destroyed once paho can no longer deliver a callback for it.
@@ -133,9 +145,11 @@ private:
     /// generation it was issued under removes the "a missing generation is
     /// assumed to be current" hole across sessions.
     std::int64_t boundGenerationFor(const std::string &correlationId) const;
-    /// #1187 blocker 5: atomically consume a correlation.  Returns false when it
-    /// was already consumed, so a duplicated result can never complete twice.
+    /// #1187 blocker 5 (packet 005 corrected): atomically validate the
+    /// correlation AND its generation, erasing the identity only on a full
+    /// match.  A stale result therefore never consumes the identity.
     bool consumeIssuedCorrelation(const std::string &correlationId,
+                                  std::int64_t expectedGeneration,
                                   std::int64_t &boundGeneration);
     /// #1187 blocker 4/5: drop every correlation of a superseded session so a
     /// delayed result from an old session cannot be treated as current.

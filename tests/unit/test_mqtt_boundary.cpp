@@ -870,16 +870,125 @@ private slots:
                  "foreign and duplicated completions must both be rejected");
     }
 
-    void wire_result_without_generation_is_not_promoted_to_current()
+    void wire_result_without_generation_binds_to_its_correlation()
     {
+        using huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        HyMqttRuntimeAdapter adapter;
+        QVERIFY(adapter.connect("tcp://127.0.0.1:1"));
+        const std::int64_t bound = adapter.sessionGeneration();
+        QVERIFY(bound > 0);
+
+        int delivered = 0;
+        adapter.setActionOutcomeSink(
+            [&delivered](const msg::ActionOutcome &) { ++delivered; });
+
+        const std::string topic =
+            QStringLiteral("huayan/v1/action/result/a/b/c").toStdString();
+
+        const std::string identity = adapter.issueLiveCorrelationForSeam();
+        QVERIFY(!identity.empty());
+        // A wire result that omits the generation is bound to the generation its
+        // correlation was issued under — never promoted to "whatever is current".
+        adapter.ingestWireMessageForSeam(
+            topic, "{\"actionId\":\"a1\",\"correlationId\":\"" + identity
+                       + "\",\"success\":true}");
+        QCOMPARE(delivered, 1);
+
+        // A wire result carrying a MISMATCHED generation is rejected.
+        const std::string identity2 = adapter.issueLiveCorrelationForSeam();
+        QVERIFY(!identity2.empty());
+        adapter.ingestWireMessageForSeam(
+            topic, "{\"actionId\":\"a1\",\"correlationId\":\"" + identity2
+                       + "\",\"success\":true,\"generation\":"
+                       + std::to_string(bound - 1) + "}");
+        QCOMPARE(delivered, 1);
+        QVERIFY(adapter.actionResultRejectedCount() >= 1);
+
+        // A wire result whose identity the session never issued is rejected too.
+        adapter.ingestWireMessageForSeam(
+            topic, "{\"actionId\":\"a1\",\"correlationId\":\"act-unknown\","
+                   "\"success\":true}");
+        QCOMPARE(delivered, 1);
+
         const QString src = readSource(QStringLiteral(
             "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
-        // packet 004 blocker 4: the wire path must bind to the generation the
-        // correlation was issued under instead of assuming the current one.
-        QVERIFY2(src.contains(QStringLiteral("boundGenerationFor")),
-                 "the wire path must bind a result to its correlation generation");
-        QVERIFY2(!src.contains(QStringLiteral("static_cast<std::int64_t>(generation.load())")),
+        QVERIFY2(!src.contains(QStringLiteral(
+                     "static_cast<std::int64_t>(generation.load())")),
                  "a missing generation must never be promoted to the live session");
+    }
+
+    // ── packet 005 blocker 1: no leaked projection admission ─────────────
+
+    void non_matching_projection_cannot_pin_detach()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        adapter.setMockSelected(true);
+        int tags = 0;
+        int sources = 0;
+        adapter.setTagSink([&tags](const msg::TagUpdate &) { ++tags; });
+        adapter.setSourceSink([&sources](const msg::SourceUpdate &) { ++sources; });
+
+        // A topic that matches no projection is routed away BEFORE admission ...
+        adapter.ingestWireMessageForSeam("unrelated/topic", "{\"value\":1}");
+        QCOMPARE(tags, 0);
+        QCOMPARE(sources, 0);
+        // ... so it leaves nothing in flight.  If the admission leaked, this
+        // count would stay above zero and detachSinks() would block forever.
+        QCOMPARE(adapter.sinkInFlightForSeam(), 0);
+
+        // An admitted projection (matching topic, malformed payload) must still
+        // release exactly once on its own early-return path.
+        adapter.ingestWireMessageForSeam("huayan/v1/tags/a/b", "not json");
+        QCOMPARE(tags, 1);
+        QCOMPARE(adapter.sinkInFlightForSeam(), 0);
+
+        // And detach must therefore complete.
+        adapter.detachSinks();
+        QCOMPARE(adapter.sinkInFlightForSeam(), 0);
+    }
+
+    // ── packet 005 blocker 2: stale -> valid -> duplicate ordering ───────
+
+    void stale_then_valid_then_duplicate_completion_ordering()
+    {
+        using huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        HyMqttRuntimeAdapter adapter;
+        QVERIFY(adapter.connect("tcp://127.0.0.1:1"));
+        const std::int64_t bound = adapter.sessionGeneration();
+        QVERIFY(bound > 0);
+
+        int delivered = 0;
+        adapter.setActionOutcomeSink(
+            [&delivered](const msg::ActionOutcome &) { ++delivered; });
+
+        const std::string identity = adapter.issueLiveCorrelationForSeam();
+        QVERIFY(!identity.empty());
+
+        // (1) A stale completion is rejected WITHOUT burning the identity.
+        msg::ActionOutcome stale;
+        stale.actionId = "a1";
+        stale.correlationId = identity;
+        stale.success = true;
+        stale.generation = bound - 1;
+        adapter.deliverActionOutcome(stale);
+        QCOMPARE(delivered, 0);
+
+        // (2) The same identity's first VALID completion succeeds exactly once.
+        msg::ActionOutcome valid;
+        valid.actionId = "a1";
+        valid.correlationId = identity;
+        valid.success = true;
+        valid.generation = bound;
+        adapter.deliverActionOutcome(valid);
+        QCOMPARE(delivered, 1);
+        QCOMPARE(adapter.actionResultReceivedCount(), 1);
+
+        // (3) A duplicate of that completion is rejected.
+        adapter.deliverActionOutcome(valid);
+        QCOMPARE(delivered, 1);
+
+        QVERIFY2(adapter.actionResultRejectedCount() >= 2,
+                 "stale and duplicate completions must both be rejected");
     }
 
     // ── #1187 blocker 8: sink lifetime ──────────────────────────────────
