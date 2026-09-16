@@ -4,7 +4,7 @@
 
 This is a bootstrap ABI, not a second execution adapter. A compatible task
 checkout may be stale, but once an Owner packet exists its execution semantics
-must come from the latest accepted control-plane Git object rather than from the
+must come from the latest accepted-control-plane Git object rather than from the
 candidate worktree's governance Python files.
 
 Before adapter entry the bootstrap performs only bounded Git control-plane
@@ -17,8 +17,11 @@ contract's three-second no-progress limit.
 
 Bootstrap metadata mutation is restricted to Git metadata under ``.git``; it
 never changes task history, checkout, index, product source or candidate
-governance files. No checkout, merge, rebase, stash, worktree, clone, queue
-selection, Claim/Result or lifecycle mutation is permitted here.
+governance files. During accepted-adapter execution, candidate governance
+Python paths/modules are temporarily isolated so an unmodelled dependency
+fails closed rather than leaking in from the stale task tree. No checkout,
+merge, rebase, stash, worktree, clone, queue selection, Claim/Result or
+lifecycle mutation is permitted here.
 """
 from __future__ import annotations
 
@@ -235,12 +238,44 @@ def _accepted_module_sources(repo: Path, commit: str) -> dict[str, str]:
     return sources
 
 
+def _path_is_under(path_text: str, root: Path) -> bool:
+    try:
+        candidate = Path(path_text).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return candidate == root or root in candidate.parents
+
+
+def _candidate_module_snapshot(governance_root: Path) -> dict[str, object]:
+    """Remove already-imported candidate governance modules for the run window."""
+    removed: dict[str, object] = {}
+    for name, module in list(sys.modules.items()):
+        filename = getattr(module, "__file__", None)
+        if filename and _path_is_under(str(filename), governance_root):
+            removed[name] = module
+            sys.modules.pop(name, None)
+    return removed
+
+
+def _without_candidate_paths(governance_root: Path) -> list[str]:
+    original = list(sys.path)
+    filtered = []
+    for entry in original:
+        if entry and _path_is_under(entry, governance_root):
+            continue
+        filtered.append(entry)
+    sys.path[:] = filtered
+    return original
+
+
 def _run_loaded_adapter(
     sources: dict[str, str],
     commit: str,
     argv: Sequence[str],
     repo: Path,
 ) -> int:
+    """Execute accepted adapter with candidate-governance Python state isolated."""
+    governance_root = (repo / "tools" / "ai-governance").resolve()
     names = (
         "agent_governance",
         "agent_governance.observable_process",
@@ -248,7 +283,9 @@ def _run_loaded_adapter(
         "local_execution_adapter",
     )
     missing = object()
-    previous = {name: sys.modules.get(name, missing) for name in names}
+    previous_targets = {name: sys.modules.get(name, missing) for name in names}
+    removed_candidate_modules = _candidate_module_snapshot(governance_root)
+    original_path = _without_candidate_paths(governance_root)
     try:
         package = types.ModuleType("agent_governance")
         package.__package__ = "agent_governance"
@@ -280,13 +317,24 @@ def _run_loaded_adapter(
                 EXIT_ACCEPTED_ADAPTER_INVALID,
             )
         return int(entry(list(argv), repo=repo))
+    except BootstrapStop:
+        raise
+    except Exception as exc:  # noqa: BLE001 - unknown accepted dependency => fail closed
+        raise BootstrapStop(
+            ACCEPTED_ADAPTER_INVALID,
+            f"accepted adapter load/execute failed: {type(exc).__name__}: {exc}",
+            EXIT_ACCEPTED_ADAPTER_INVALID,
+        ) from exc
     finally:
         for name in reversed(names):
-            old = previous[name]
+            old = previous_targets[name]
             if old is missing:
                 sys.modules.pop(name, None)
             else:
                 sys.modules[name] = old
+        for name, module in removed_candidate_modules.items():
+            sys.modules[name] = module
+        sys.path[:] = original_path
 
 
 def _runtime_accepted_ref(argv: Sequence[str], explicit_ref: str | None) -> str:
