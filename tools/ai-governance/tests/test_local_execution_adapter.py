@@ -32,6 +32,7 @@ WORKSPACE_ID = "workspace-1"
 LEASE_ID = "c" * 32
 os.environ[lea.WRITER_ID_ENV_VAR] = WRITER_ID
 os.environ[lea.WORKSPACE_ID_ENV_VAR] = WORKSPACE_ID
+os.environ[lea.LEASE_ID_ENV_VAR] = LEASE_ID
 
 
 def packet(**over) -> dict:
@@ -289,7 +290,15 @@ class BindingGuardTest(unittest.TestCase):
     def test_non_assigned_workspace_fails_closed(self):
         with self.assertRaises(lea.AdapterStop) as ctx:
             lea.validate_executor_assignment(
-                packet(), writer_id=WRITER_ID, workspace_id="other-workspace")
+                packet(), writer_id=WRITER_ID, workspace_id="other-workspace",
+                lease_id=LEASE_ID)
+        self.assertEqual(lea.PACKET_NOT_ASSIGNED, ctx.exception.code)
+
+    def test_non_assigned_lease_fails_closed(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.validate_executor_assignment(
+                packet(), writer_id=WRITER_ID, workspace_id=WORKSPACE_ID,
+                lease_id="d" * 32)
         self.assertEqual(lea.PACKET_NOT_ASSIGNED, ctx.exception.code)
 
     def test_head_mismatch_fails_closed(self):
