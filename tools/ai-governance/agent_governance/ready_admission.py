@@ -237,12 +237,16 @@ def collect_project_admission(
     repo = profile.repository
     if owner is None:
         owner = profile.owner
+    profile_fields = getattr(profile, "admission_fields", {})
     titles = {
-        "work_type": (field_titles or {}).get("work_type", FIELD_WORK_TYPE),
+        "work_type": (field_titles or {}).get(
+            "work_type", profile_fields.get("work_type", FIELD_WORK_TYPE)),
         "product_stage": (field_titles or {}).get(
-            "product_stage", FIELD_PRODUCT_STAGE),
+            "product_stage",
+            profile_fields.get("product_stage", FIELD_PRODUCT_STAGE)),
         "product_version": (field_titles or {}).get(
-            "product_version", FIELD_PRODUCT_VERSION),
+            "product_version",
+            profile_fields.get("product_version", FIELD_PRODUCT_VERSION)),
     }
     owner_login, _, repo_name = repo.partition("/")
     parent = parent_issue if parent_issue is not None else issue
