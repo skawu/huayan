@@ -16,9 +16,9 @@
 #include <condition_variable>
 #include <cstdint>
 #include <list>
+#include <map>
 #include <memory>
 #include <mutex>
-#include <set>
 #include <string>
 
 namespace huayan::adapters::mqtt_bridge {
@@ -109,6 +109,11 @@ public:
     /// context (the immutable callback identity), not the mutable counter.
     std::int64_t activeAttemptGeneration() const;
 
+    /// Test seam (#1187 blocker 2 / packet 004): map a raw numeric wire quality
+    /// onto the accepted domain quality value.  Exposed so the accepted
+    /// semantics are provable behaviourally in both build configurations.
+    static int acceptedQualityForSeam(long long rawQuality);
+
     /// #1187 blocker 2: deterministic teardown.  Waits for the library's own
     /// disconnect-completion event (never a fixed sleep) so the handle is only
     /// destroyed once paho can no longer deliver a callback for it.
@@ -123,13 +128,26 @@ private:
     std::string nextCorrelationId();
     /// Test seam support: is this correlation one this adapter issued?
     bool isIssuedCorrelation(const std::string &correlationId) const;
+    /// #1187 blocker 4: generation this correlation was minted under, or `-1`
+    /// when the live session never issued it.  Binding a completion to the
+    /// generation it was issued under removes the "a missing generation is
+    /// assumed to be current" hole across sessions.
+    std::int64_t boundGenerationFor(const std::string &correlationId) const;
+    /// #1187 blocker 5: atomically consume a correlation.  Returns false when it
+    /// was already consumed, so a duplicated result can never complete twice.
+    bool consumeIssuedCorrelation(const std::string &correlationId,
+                                  std::int64_t &boundGeneration);
+    /// #1187 blocker 4/5: drop every correlation of a superseded session so a
+    /// delayed result from an old session cannot be treated as current.
+    void discardIssuedCorrelations();
 
     std::unique_ptr<Impl> impl_;
     mutable std::mutex mutex_;
     /// Correlations this adapter issued; a completion must reference one of
     /// them, so a foreign or stale result can never complete a command.
     mutable std::mutex correlationMutex_;
-    std::set<std::string> issuedCorrelations_;
+    /// correlation id -> generation it was issued under (#1187 blocker 4/5).
+    std::map<std::string, std::int64_t> issuedCorrelations_;
     std::atomic<unsigned long long> correlationCounter_{0};
 };
 

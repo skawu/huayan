@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QSignalSpy>
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <thread>
@@ -777,17 +778,33 @@ private slots:
                  "the result namespace must be subscribed on the live session");
     }
 
-    // ── #1187 blocker 7: accepted wire semantics ────────────────────────
+    // ── #1187 blocker 7 (packet 004 blocker 2): accepted quality semantics ──
+
+    void accepted_numeric_quality_mapping_is_exact()
+    {
+        using huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        // Accepted legacy semantics: >=192 Bad, 64..191 Uncertain, else Good.
+        // (A behavioural proof: the mapping is observable without a broker.)
+        QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(0),
+                 static_cast<int>(msg::TagQuality::Good));
+        QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(1),
+                 static_cast<int>(msg::TagQuality::Good));
+        QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(63),
+                 static_cast<int>(msg::TagQuality::Good));
+        QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(64),
+                 static_cast<int>(msg::TagQuality::Uncertain));
+        QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(191),
+                 static_cast<int>(msg::TagQuality::Uncertain));
+        QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(192),
+                 static_cast<int>(msg::TagQuality::Bad));
+        QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(255),
+                 static_cast<int>(msg::TagQuality::Bad));
+    }
 
     void accepted_wire_semantics_are_normalised_in_the_adapter()
     {
         const QString src = readSource(QStringLiteral(
             "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
-        // quality: frozen 0/1/2 plus the accepted legacy range, else Bad.
-        QVERIFY2(src.contains(QStringLiteral("normalizeQuality")),
-                 "quality must be normalised to the accepted ranges");
-        QVERIFY2(src.contains(QStringLiteral("raw >= 192")) && src.contains(QStringLiteral("raw >= 64")),
-                 "the accepted legacy quality ranges must be mapped");
         // `_sys` status vocabulary + type inference.
         QVERIFY2(src.contains(QStringLiteral("connectionStateFromToken")),
                  "the accepted _sys health vocabulary must be honoured");
@@ -796,6 +813,73 @@ private slots:
         // topic length: the reported length must be honoured.
         QVERIFY2(src.contains(QStringLiteral("std::strlen(topicName)")),
                  "the topic must be read with the reported length");
+        // packet 004 blocker 2: one owner for the mapping, outside the MQTT gate.
+        QVERIFY2(src.contains(QStringLiteral("acceptedQualityForSeam")),
+                 "the accepted mapping must be observable in both builds");
+    }
+
+    // ── packet 004 blocker 4/5: one-shot, generation-bound completion ────
+
+    void completion_identity_is_foreign_rejecting_and_one_shot()
+    {
+        using huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        HyMqttRuntimeAdapter adapter;
+        adapter.setMockSelected(true);
+        // A non-zero session generation so a "missing" generation is
+        // distinguishable from the bound one.
+        QVERIFY(adapter.connect("tcp://127.0.0.1:1"));
+        const std::int64_t bound = adapter.sessionGeneration();
+        QVERIFY(bound > 0);
+
+        int delivered = 0;
+        adapter.setActionOutcomeSink(
+            [&delivered](const msg::ActionOutcome &) { ++delivered; });
+
+        msg::ActionCommand command;
+        command.actionId = "a1";
+        command.actionType = "setpoint";
+        const msg::CommandTicket ticket =
+            adapter.submitActionTicket(command, msg::CommandMode::Mock);
+        QVERIFY(ticket.accepted);
+        QCOMPARE(delivered, 1);
+        QCOMPARE(ticket.generation, bound);
+
+        const int rejectedBefore = adapter.actionResultRejectedCount();
+
+        // (a) an identity the live session never issued is rejected outright,
+        //     even when it claims the current generation.
+        msg::ActionOutcome foreign;
+        foreign.actionId = "a1";
+        foreign.correlationId = "act-never-issued";
+        foreign.success = true;
+        foreign.generation = bound;
+        adapter.deliverActionOutcome(foreign);
+        QCOMPARE(delivered, 1);
+
+        // (b) the first valid completion consumed the identity, so a duplicate
+        //     cannot complete a second time.
+        msg::ActionOutcome duplicate;
+        duplicate.actionId = "a1";
+        duplicate.correlationId = ticket.correlationId;
+        duplicate.success = true;
+        duplicate.generation = bound;
+        adapter.deliverActionOutcome(duplicate);
+        QCOMPARE(delivered, 1);
+
+        QVERIFY2(adapter.actionResultRejectedCount() >= rejectedBefore + 2,
+                 "foreign and duplicated completions must both be rejected");
+    }
+
+    void wire_result_without_generation_is_not_promoted_to_current()
+    {
+        const QString src = readSource(QStringLiteral(
+            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+        // packet 004 blocker 4: the wire path must bind to the generation the
+        // correlation was issued under instead of assuming the current one.
+        QVERIFY2(src.contains(QStringLiteral("boundGenerationFor")),
+                 "the wire path must bind a result to its correlation generation");
+        QVERIFY2(!src.contains(QStringLiteral("static_cast<std::int64_t>(generation.load())")),
+                 "a missing generation must never be promoted to the live session");
     }
 
     // ── #1187 blocker 8: sink lifetime ──────────────────────────────────
@@ -808,25 +892,69 @@ private slots:
         adapter.setActionOutcomeSink(
             [&delivered](const msg::ActionOutcome &) { ++delivered; });
 
+        adapter.detachSinks();
+
+        // After detaching, no projection may reach anybody — a perfectly bound
+        // completion included.
         msg::ActionCommand command;
         command.actionId = "a1";
         command.actionType = "setpoint";
         const msg::CommandTicket ticket =
             adapter.submitActionTicket(command, msg::CommandMode::Mock);
         QVERIFY(ticket.accepted);
-        QCOMPARE(delivered, 1);
+        QCOMPARE(delivered, 0);
+        QVERIFY2(adapter.actionResultReceivedCount() >= 1,
+                 "the completion must still have been accepted by the binding");
+    }
 
-        adapter.detachSinks();
+    /// packet 004 blocker 3: detach must not return while a projection that was
+    /// already copied out of the registry is still running — otherwise the
+    /// `[this]` callable could outlive the object that owns it.
+    void detach_waits_for_an_already_copied_projection()
+    {
+        auto adapter = std::make_shared<
+            huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+        adapter->setMockSelected(true);
 
-        // After detaching, no projection may reach anybody — even for a
-        // perfectly bound completion.
-        msg::ActionOutcome repeat;
-        repeat.actionId = "a1";
-        repeat.correlationId = ticket.correlationId;
-        repeat.success = true;
-        repeat.generation = adapter.sessionGeneration();
-        adapter.deliverActionOutcome(repeat);
-        QCOMPARE(delivered, 1);
+        std::atomic<bool> sinkEntered{false};
+        std::atomic<bool> releaseSink{false};
+        std::atomic<bool> detachReturned{false};
+
+        adapter->setActionOutcomeSink([&](const msg::ActionOutcome &) {
+            sinkEntered.store(true);
+            while (!releaseSink.load())
+                std::this_thread::yield();
+        });
+
+        msg::ActionCommand command;
+        command.actionId = "a1";
+        command.actionType = "setpoint";
+
+        // A transport thread delivers the completion and blocks inside it.
+        std::thread deliverer([&adapter, &command] {
+            adapter->submitActionTicket(command, msg::CommandMode::Mock);
+        });
+        for (int i = 0; i < 200 && !sinkEntered.load(); ++i)
+            QTest::qWait(5);
+        QVERIFY2(sinkEntered.load(), "the projection must be in flight");
+
+        // Detaching must block on that in-flight projection.
+        std::thread detacher([&adapter, &detachReturned] {
+            adapter->detachSinks();
+            detachReturned.store(true);
+        });
+        QTest::qWait(200);
+        QVERIFY2(!detachReturned.load(),
+                 "detach must not return while a copied projection is running");
+
+        releaseSink.store(true);
+        detacher.join();
+        deliverer.join();
+        QVERIFY2(detachReturned.load(), "detach must return once quiescent");
+
+        // Only now may the owner be destroyed: no old projection can run again.
+        adapter.reset();
+        QVERIFY(true);
     }
 
     // ── R2-3/R2-5: wire semantics + correlation ─────────────────────────

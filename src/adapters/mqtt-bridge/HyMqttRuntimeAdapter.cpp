@@ -26,6 +26,33 @@
 #include <thread>
 #include <utility>
 
+// ─────────────────────────────────────────────────────────────────────────────
+// #1187 packet 004 blocker 2: the accepted numeric quality mapping is defined
+// OUTSIDE the protocol guard because it is pure wire→domain translation with no
+// dependency on the MQTT client.  Keeping one definition means the MQTT-enabled
+// and MQTT-disabled builds can never drift apart on it.
+// ─────────────────────────────────────────────────────────────────────────────
+namespace huayan::adapters::mqtt_bridge {
+
+namespace {
+
+/// Accepted legacy numeric semantics: the numeric quality field is
+/// reverse-scaled — `>=192` is Bad, `64..191` is Uncertain and anything below
+/// that is Good.  A quality TEXT value overrides this entirely (see
+/// parseWireTag), so only the numeric path is decided here.
+int normalizeQuality(long long raw)
+{
+    if (raw >= 192)
+        return static_cast<int>(runtime::messaging::TagQuality::Bad);
+    if (raw >= 64)
+        return static_cast<int>(runtime::messaging::TagQuality::Uncertain);
+    return static_cast<int>(runtime::messaging::TagQuality::Good);
+}
+
+}  // namespace
+
+}  // namespace huayan::adapters::mqtt_bridge
+
 #if HUAYAN_MQTT_ADAPTER
 // ─────────────────────────────────────────────────────────────────────────────
 // #1187 frozen requirement 7: the protocol implementation is compiled ONLY when
@@ -40,7 +67,12 @@ namespace {
 namespace msg = huayan::runtime::messaging;
 
 constexpr int kQos = 1;
-constexpr int kConnectTimeoutMs = 4000;
+/// Paho's `MQTTAsync_connectOptions.connectTimeout` is expressed in **seconds**
+/// (the library documents it as "the number of seconds to allow for the
+/// connection attempt").  Packet 004 blocker 1: the previous value fed a
+/// millisecond constant into that field, so a 4 s budget silently became a
+/// ~66 minute one and the terminal-failure expectation was never observable.
+constexpr int kConnectTimeoutSeconds = 5;
 
 /// Parse "tcp://host:port" into the paho server URI (kept as-is for paho,
 /// which accepts the same scheme) and an optional client identity.
@@ -81,21 +113,6 @@ bool isActionResultTopic(const std::string &topic)
 {
     static const std::string prefix = kActionResultPrefix;
     return topic.rfind(prefix, 0) == 0;
-}
-
-/// #1187 blocker 7: accepted quality semantics.  The frozen contract is
-/// `0=Good, 1=Bad, 2=Uncertain`, but legacy producers also publish OPC-UA style
-/// ranges; either way an unrecognised number must fail closed to Bad rather
-/// than being forwarded verbatim as if it were a known-good reading.
-int normalizeQuality(long long raw)
-{
-    if (raw == 0 || raw == 1 || raw == 2)
-        return static_cast<int>(raw);
-    if (raw >= 192)
-        return static_cast<int>(msg::TagQuality::Good);
-    if (raw >= 64)
-        return static_cast<int>(msg::TagQuality::Uncertain);
-    return static_cast<int>(msg::TagQuality::Bad);
 }
 
 /// #1187 blocker 7: accepted `_sys` health vocabulary (`status=ok/starting/...`)
@@ -198,6 +215,25 @@ struct HyMqttRuntimeAdapter::Impl {
     std::list<std::shared_ptr<AttemptContext>> attemptPool;
     std::list<std::shared_ptr<SubscribeContext>> subscribePool;
 
+    /// #1187 blocker 6: the context registries are touched both by the library's
+    /// callback threads (`retain`) and by the thread driving connect/disconnect
+    /// (registration), so every access is serialised through one dedicated
+    /// mutex.  It is deliberately NOT `mutex_`, which the owning thread holds
+    /// across connect/disconnect while callbacks may be running.
+    mutable std::mutex registryMutex;
+
+    void registerAttempt(const std::shared_ptr<AttemptContext> &context)
+    {
+        std::lock_guard<std::mutex> lock(registryMutex);
+        attemptPool.push_back(context);
+    }
+
+    void registerSubscription(const std::shared_ptr<SubscribeContext> &context)
+    {
+        std::lock_guard<std::mutex> lock(registryMutex);
+        subscribePool.push_back(context);
+    }
+
     /// Resolve the owning shared identity of a raw callback context.  Every
     /// context handed to paho is kept in a pool for the whole adapter lifetime,
     /// so this lookup always succeeds and a trampoline can extend the exact
@@ -206,11 +242,37 @@ struct HyMqttRuntimeAdapter::Impl {
     {
         if (raw == nullptr)
             return nullptr;
+        std::lock_guard<std::mutex> lock(registryMutex);
         for (const auto &entry : attemptPool) {
             if (entry.get() == raw)
                 return entry;
         }
         return nullptr;
+    }
+
+    // ── #1187 blocker 3: deterministic sink quiescence ───────────────────
+    /// Number of projections copied out of the registry whose callable has not
+    /// returned yet.  Detaching waits for this to reach zero, so a callback that
+    /// already copied the old `[this]` callable can never invoke it after the
+    /// detach has returned (and therefore never after object destruction).
+    std::atomic<int> sinkInFlight{0};
+    std::mutex sinkIdleMutex;
+    std::condition_variable sinkIdleCv;
+
+    void sinkEnter() { sinkInFlight.fetch_add(1); }
+
+    void sinkLeave()
+    {
+        std::lock_guard<std::mutex> lock(sinkIdleMutex);
+        if (sinkInFlight.fetch_sub(1) == 1)
+            sinkIdleCv.notify_all();
+    }
+
+    /// Block until every projection copied before this call has returned.
+    void waitForSinkQuiescence()
+    {
+        std::unique_lock<std::mutex> lock(sinkIdleMutex);
+        sinkIdleCv.wait(lock, [this] { return sinkInFlight.load() == 0; });
     }
     /// Test seam: observable lifecycle counters (never exposed to UI).
     std::atomic<int> connectSuccessCallbacks{0};
@@ -250,9 +312,13 @@ struct HyMqttRuntimeAdapter::Impl {
             // concurrent setStateSink()/detachSinks() can never race the call.
             std::lock_guard<std::mutex> lock(sinkMutex);
             sink = stateSink;
+            if (sink)
+                sinkEnter();   // blocker 3: detach waits for this call to return
         }
         if (sink && !shuttingDown.load())
             sink(s);
+        if (sink)
+            sinkLeave();
     }
 
     /// #1187 blocker 4: a subscription set is all-or-nothing.  Any failure that
@@ -282,6 +348,8 @@ struct HyMqttRuntimeAdapter::Impl {
         {
             std::lock_guard<std::mutex> lock(sinkMutex);   // blocker 8
             sink = tagSink;
+            if (sink)
+                sinkEnter();   // blocker 3: detach waits for this call to return
         }
         if (!sink)
             return;
@@ -305,6 +373,7 @@ struct HyMqttRuntimeAdapter::Impl {
         }
         rememberValue(tagPath, update.value);
         sink(update);
+        sinkLeave();
     }
 
     /// R2-5: `_sys/*` health payload carries the real state/name/type; it must
@@ -317,6 +386,8 @@ struct HyMqttRuntimeAdapter::Impl {
         {
             std::lock_guard<std::mutex> lock(sinkMutex);   // blocker 8
             sink = sourceSink;
+            if (sink)
+                sinkEnter();   // blocker 3: detach waits for this call to return
         }
         if (!sink)
             return;
@@ -338,6 +409,7 @@ struct HyMqttRuntimeAdapter::Impl {
             update.state = msg::ConnectionState::Unknown;
         }
         sink(update);
+        sinkLeave();
     }
 
     /// #1187 blocker 5: parse an `action/result` wire body and route it through
@@ -350,16 +422,27 @@ struct HyMqttRuntimeAdapter::Impl {
             actionResultsRejected.fetch_add(1);
             return;
         }
+        // Packet 004 blocker 4: a result without an explicit generation is NOT
+        // promoted to the current session.  It is mechanically bound to the
+        // generation its correlation was minted under, and an unknown
+        // correlation is discarded outright — so a delayed result belonging to a
+        // superseded session can never be read as current.
+        const std::int64_t boundGeneration =
+            owner->boundGenerationFor(wire->correlationId);
+        if (boundGeneration < 0) {
+            actionResultsRejected.fetch_add(1);
+            return;
+        }
+        if (wire->hasGeneration && wire->generation != boundGeneration) {
+            actionResultsRejected.fetch_add(1);
+            return;
+        }
         msg::ActionOutcome outcome;
         outcome.actionId = wire->actionId;
         outcome.correlationId = wire->correlationId;
         outcome.success = wire->success;
         outcome.message = wire->message;
-        // A result that carries no explicit generation can only have been
-        // produced by the live session; anything else is discarded upstream.
-        outcome.generation = wire->hasGeneration
-            ? wire->generation
-            : static_cast<std::int64_t>(generation.load());
+        outcome.generation = boundGeneration;
         owner->deliverActionOutcome(outcome);
     }
 
@@ -723,8 +806,9 @@ void issueSubscriptions(Impl *impl,
         sub->attempt = attempt;
         sub->topic = topic;
         // The request identity must outlive the request so a late
-        // acknowledgement can still be attributed to it (blocker 1).
-        impl->subscribePool.push_back(sub);
+        // acknowledgement can still be attributed to it (blocker 1); the
+        // registry is shared with the owning thread (blocker 6).
+        impl->registerSubscription(sub);
         MQTTAsync_responseOptions opts = MQTTAsync_responseOptions_initializer;
         opts.onSuccess = &onSubscribeSuccess;
         opts.onFailure = &onSubscribeFailure;
@@ -924,7 +1008,8 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     attempt->generation = thisAttempt;
     attempt->impl = impl_.get();
     impl_->currentAttempt = attempt;
-    impl_->attemptPool.push_back(attempt);
+    impl_->registerAttempt(attempt);          // blocker 6: registry is shared
+    discardIssuedCorrelations();              // blockers 4/5: new session, new set
 
     const std::string clientId = "huayan-runtime-" + std::to_string(thisAttempt);
 
@@ -950,7 +1035,7 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     opts.keepAliveInterval = 20;
     opts.cleansession = 1;
     opts.automaticReconnect = 0;   // lifecycle is decided by our callbacks
-    opts.connectTimeout = kConnectTimeoutMs;
+    opts.connectTimeout = kConnectTimeoutSeconds;   // packet 004 blocker 1
     opts.context = attempt.get();
     // R2-1: the real outcome arrives asynchronously.  `Connected` is emitted
     // only from onConnectSuccess + a confirmed subscription set.
@@ -985,6 +1070,9 @@ void HyMqttRuntimeAdapter::disconnect()
     const bool wasConnected = impl_->connected.load();
     const bool wasConnecting = impl_->connecting.load();
     impl_->currentAttempt.reset();
+    // Blockers 4/5: every correlation of the torn-down session dies with it, so
+    // a delayed result can never be bound to the new session's generation.
+    discardIssuedCorrelations();
     impl_->connected.store(false);
     impl_->connecting.store(false);
     impl_->subscribed.store(false);
@@ -1004,7 +1092,7 @@ void HyMqttRuntimeAdapter::disconnect()
         auto ctx = std::make_shared<Impl::AttemptContext>();
         ctx->generation = static_cast<std::int64_t>(impl_->generation.load());
         ctx->impl = impl_.get();
-        impl_->attemptPool.push_back(ctx);
+        impl_->registerAttempt(ctx);          // blocker 6: registry is shared
 
         impl_->teardownComplete.store(false);
         MQTTAsync_disconnectOptions opts =
@@ -1081,26 +1169,46 @@ void HyMqttRuntimeAdapter::setTagSink(TagSink sink)
 {
     // #1187 blocker 8: registration uses the projection's own lock, so it can
     // never interleave with a transport callback reading the same std::function.
-    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-    impl_->tagSink = std::move(sink);
+    const bool detaching = !sink;
+    {
+        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
+        impl_->tagSink = std::move(sink);
+    }
+    if (detaching)
+        impl_->waitForSinkQuiescence();
 }
 
 void HyMqttRuntimeAdapter::setSourceSink(SourceSink sink)
 {
-    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-    impl_->sourceSink = std::move(sink);
+    const bool detaching = !sink;
+    {
+        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
+        impl_->sourceSink = std::move(sink);
+    }
+    if (detaching)
+        impl_->waitForSinkQuiescence();
 }
 
 void HyMqttRuntimeAdapter::setStateSink(StateSink sink)
 {
-    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-    impl_->stateSink = std::move(sink);
+    const bool detaching = !sink;
+    {
+        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
+        impl_->stateSink = std::move(sink);
+    }
+    if (detaching)
+        impl_->waitForSinkQuiescence();
 }
 
 void HyMqttRuntimeAdapter::setActionOutcomeSink(ActionOutcomeSink sink)
 {
-    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-    impl_->actionOutcomeSink = std::move(sink);
+    const bool detaching = !sink;
+    {
+        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
+        impl_->actionOutcomeSink = std::move(sink);
+    }
+    if (detaching)
+        impl_->waitForSinkQuiescence();
 }
 
 void HyMqttRuntimeAdapter::detachSinks()
@@ -1108,11 +1216,18 @@ void HyMqttRuntimeAdapter::detachSinks()
     // #1187 blocker 8: detaching is done under the projection lock so a callback
     // either observes the live projection or none at all — never a torn-down
     // std::function mid-call.
-    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-    impl_->tagSink = nullptr;
-    impl_->sourceSink = nullptr;
-    impl_->stateSink = nullptr;
-    impl_->actionOutcomeSink = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
+        impl_->tagSink = nullptr;
+        impl_->sourceSink = nullptr;
+        impl_->stateSink = nullptr;
+        impl_->actionOutcomeSink = nullptr;
+    }
+    // Packet 004 blocker 3: clearing the registry is not enough on its own — a
+    // callback may already hold a copy of the old `[this]` callable.  Waiting
+    // for it to return before we report success is what makes detach
+    // lifetime-safe: after this returns, no old projection can run again.
+    impl_->waitForSinkQuiescence();
 }
 
 namespace {
@@ -1313,39 +1428,77 @@ void HyMqttRuntimeAdapter::deliverActionOutcome(
         // owning thread uses to register or detach it.
         std::lock_guard<std::mutex> lock(impl_->sinkMutex);
         sink = impl_->actionOutcomeSink;
+        if (sink)
+            impl_->sinkEnter();   // blocker 3: detach waits for this call
     }
-    // Stale/old-session results are ignored, so an external or outdated message
-    // cannot complete a pending command (#1187 R2-3/R2-4).  A result must match
-    // BOTH the live session generation AND a correlation id this adapter
-    // actually issued.
-    if (outcome.generation != sessionGeneration()
-        || !isIssuedCorrelation(outcome.correlationId)) {
+
+    // Blockers 4/5: a completion must (a) reference a correlation issued by the
+    // LIVE session, (b) carry the generation that correlation was minted under,
+    // and (c) be consumed exactly once.  A superseded session, a foreign
+    // identity or a duplicated result can therefore never complete an action.
+    std::int64_t boundGeneration = 0;
+    if (!consumeIssuedCorrelation(outcome.correlationId, boundGeneration)
+        || outcome.generation != boundGeneration) {
         impl_->actionResultsRejected.fetch_add(1);
-        return;   // stale generation or foreign correlation: never completes
+        if (sink)
+            impl_->sinkLeave();
+        return;
     }
+
     impl_->actionResultsReceived.fetch_add(1);
     if (sink)
-        sink(outcome);
+        sink(outcome);   // one-shot: this correlation is already consumed
+    if (sink)
+        impl_->sinkLeave();
 }
 
 bool HyMqttRuntimeAdapter::isIssuedCorrelation(
     const std::string &correlationId) const
 {
+    return boundGenerationFor(correlationId) >= 0;
+}
+
+std::int64_t HyMqttRuntimeAdapter::boundGenerationFor(
+    const std::string &correlationId) const
+{
     if (correlationId.empty())
-        return false;
-    // blocker 6: the issued set is shared with the callback thread, so every
+        return -1;
+    // blocker 6: the issued map is shared with the callback thread, so every
     // read takes the same lock the mint path uses.
     std::lock_guard<std::mutex> lock(correlationMutex_);
-    return issuedCorrelations_.find(correlationId) != issuedCorrelations_.end();
+    const auto it = issuedCorrelations_.find(correlationId);
+    return it == issuedCorrelations_.end() ? -1 : it->second;
+}
+
+bool HyMqttRuntimeAdapter::consumeIssuedCorrelation(
+    const std::string &correlationId, std::int64_t &boundGeneration)
+{
+    if (correlationId.empty())
+        return false;
+    std::lock_guard<std::mutex> lock(correlationMutex_);
+    const auto it = issuedCorrelations_.find(correlationId);
+    if (it == issuedCorrelations_.end())
+        return false;
+    boundGeneration = it->second;
+    issuedCorrelations_.erase(it);   // one-shot: a duplicate cannot pass again
+    return true;
+}
+
+void HyMqttRuntimeAdapter::discardIssuedCorrelations()
+{
+    std::lock_guard<std::mutex> lock(correlationMutex_);
+    issuedCorrelations_.clear();
 }
 
 std::string HyMqttRuntimeAdapter::nextCorrelationId()
 {
     std::lock_guard<std::mutex> lock(correlationMutex_);
     const auto n = ++correlationCounter_;
-    const std::string id = "act-" + std::to_string(sessionGeneration()) + "-"
+    const std::int64_t generation =
+        static_cast<std::int64_t>(impl_->generation.load());
+    const std::string id = "act-" + std::to_string(generation) + "-"
         + std::to_string(n);
-    issuedCorrelations_.insert(id);
+    issuedCorrelations_[id] = generation;   // mechanical correlation->generation
     return id;
 }
 
@@ -1413,6 +1566,11 @@ std::int64_t HyMqttRuntimeAdapter::activeAttemptGeneration() const
     // The identity handed to callbacks — not the mutable generation counter.
     return impl_ && impl_->currentAttempt
         ? impl_->currentAttempt->generation : 0;
+}
+
+int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
+{
+    return normalizeQuality(rawQuality);
 }
 
 }  // namespace huayan::adapters::mqtt_bridge
@@ -1597,6 +1755,13 @@ int HyMqttRuntimeAdapter::actionResultRejectedCount() const
 std::int64_t HyMqttRuntimeAdapter::activeAttemptGeneration() const
 {
     return 0;
+}
+
+int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
+{
+    // The accepted wire→domain mapping is transport independent, so the same
+    // owner answers for an MQTT-disabled build.
+    return normalizeQuality(rawQuality);
 }
 
 bool HyMqttRuntimeAdapter::isIssuedCorrelation(const std::string &) const
