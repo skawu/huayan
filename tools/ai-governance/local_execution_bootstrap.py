@@ -571,14 +571,47 @@ def _path_is_under(path_text: str, root: Path) -> bool:
     return candidate == root or root in candidate.parents
 
 
-def _candidate_module_snapshot(governance_root: Path) -> dict[str, object]:
-    removed: dict[str, object] = {}
+def _owned_module_names(modules: dict[str, tuple[str | None, bool]]) -> set[str]:
+    """Names the accepted projection owns, including package parents it supplies."""
+    owned = set(modules)
+    for name in list(modules):
+        parent = name.rpartition(".")[0]
+        while parent:
+            owned.add(parent)
+            parent = parent.rpartition(".")[0]
+    return owned
+
+
+def _ambient_module_snapshot(
+    governance_root: Path, modules: dict[str, tuple[str | None, bool]]
+) -> dict[str, object]:
+    """Detach ambient cached modules that could bypass the accepted projection.
+
+    Two disjoint rules, both required to keep accepted imports authoritative:
+
+    * candidate ownership: any cached module whose ``__file__`` lives under the
+      candidate governance root must not supply an accepted import, including
+      names absent from the accepted map, so stale/ambient fallback stays 0 and
+      unknown accepted dependencies still fail closed;
+    * accepted name ownership: any cached module whose *name* the accepted
+      projection owns is detached regardless of the cached object's origin path,
+      so an ambient object cached from anywhere else (another workspace, the
+      carrier tree, a synthetic fixture) cannot shadow the accepted Git-backed
+      module.
+
+    Unrelated names are never touched.
+    """
+    detached: dict[str, object] = {}
     for name, module in list(sys.modules.items()):
         filename = getattr(module, "__file__", None)
         if filename and _path_is_under(str(filename), governance_root):
-            removed[name] = module
-            sys.modules.pop(name, None)
-    return removed
+            detached.setdefault(name, module)
+    for name in _owned_module_names(modules):
+        if name in sys.modules:
+            detached.setdefault(name, sys.modules[name])
+    for name in detached:
+        sys.modules.pop(name, None)
+    return detached
 
 
 def _without_candidate_paths(governance_root: Path) -> list[str]:
@@ -595,9 +628,11 @@ def _run_loaded_adapter(commit: str, argv: Sequence[str], repo: Path) -> int:
     """Execute accepted adapter with a complete accepted governance import projection."""
     governance_root = (repo / "tools" / "ai-governance").resolve()
     module_map = _accepted_python_module_map(repo, commit)
-    removed_candidate_modules = _candidate_module_snapshot(governance_root)
+    detached_modules = _ambient_module_snapshot(governance_root, module_map)
     original_path = _without_candidate_paths(governance_root)
     finder = _AcceptedGitImportLoader(repo, commit, module_map)
+    owned_names = _owned_module_names(module_map)
+    original_meta_path = list(sys.meta_path)
     sys.meta_path.insert(0, finder)
     try:
         adapter = importlib.import_module("local_execution_adapter")
@@ -618,11 +653,13 @@ def _run_loaded_adapter(commit: str, argv: Sequence[str], repo: Path) -> int:
             EXIT_ACCEPTED_ADAPTER_INVALID,
         ) from exc
     finally:
-        if finder in sys.meta_path:
-            sys.meta_path.remove(finder)
-        for name in sorted(finder.loaded_names, key=lambda value: value.count("."), reverse=True):
+        # Deterministic restore on every success/failure path: exact meta_path,
+        # the accepted projection's own modules dropped, then the pre-existing
+        # ambient module objects put back by identity.
+        sys.meta_path[:] = original_meta_path
+        for name in sorted(owned_names, key=lambda value: value.count("."), reverse=True):
             sys.modules.pop(name, None)
-        for name, module in removed_candidate_modules.items():
+        for name, module in detached_modules.items():
             sys.modules[name] = module
         sys.path[:] = original_path
 

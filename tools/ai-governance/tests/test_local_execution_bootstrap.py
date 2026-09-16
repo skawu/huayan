@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -575,6 +576,58 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         self.assertIn(
             '_git_network(repo, "fetch", "--no-tags", "origin", remote_commit)', source
         )
+
+    def _ambient_outside_path(self, name: str) -> str:
+        return str(self.repo / "ambient-outside" / f"{name}.py")
+
+    def test_ambient_adapter_cached_outside_candidate_root_cannot_bypass_loader(self) -> None:
+        # #2768 packet 005: accepted projection ownership is by accepted module
+        # name, not by the origin path of the ambient cached object.
+        self._checkout_carrier()
+        ambient = types.ModuleType("local_execution_adapter")
+        ambient.__file__ = self._ambient_outside_path("local_execution_adapter")
+        ambient.run_local_execution_adapter = lambda argv=None, repo=None: 4242  # type: ignore[attr-defined]
+        sys.modules["local_execution_adapter"] = ambient
+        before_meta = list(sys.meta_path)
+        before_path = list(sys.path)
+        try:
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = bootstrap._run_loaded_adapter(self.accepted, [], self.repo)
+            self.assertEqual(17, rc, out.getvalue())
+            self.assertNotEqual(4242, rc)
+            self.assertIn("ACCEPTED-ADAPTER-SENTINEL ACCEPTED-HELPER", out.getvalue())
+            self.assertIs(ambient, sys.modules.get("local_execution_adapter"))
+            self.assertEqual(before_meta, sys.meta_path)
+            self.assertEqual(before_path, sys.path)
+        finally:
+            sys.modules.pop("local_execution_adapter", None)
+
+    def test_ambient_helper_cached_outside_candidate_root_cannot_bypass_loader(self) -> None:
+        self._checkout_carrier()
+        ambient = types.ModuleType("accepted_extra_helper")
+        ambient.__file__ = self._ambient_outside_path("accepted_extra_helper")
+        ambient.VALUE = "AMBIENT-OUTSIDE"  # type: ignore[attr-defined]
+        unrelated = types.ModuleType("unrelated_ambient_probe")
+        unrelated.__file__ = self._ambient_outside_path("unrelated_ambient_probe")
+        sys.modules["accepted_extra_helper"] = ambient
+        sys.modules["unrelated_ambient_probe"] = unrelated
+        before_path = list(sys.path)
+        try:
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = bootstrap._run_loaded_adapter(self.accepted, [], self.repo)
+            self.assertEqual(17, rc, out.getvalue())
+            # the accepted helper version executed, not the ambient object
+            self.assertIn("ACCEPTED-ADAPTER-SENTINEL ACCEPTED-HELPER", out.getvalue())
+            self.assertNotIn("AMBIENT-OUTSIDE", out.getvalue())
+            # exact ambient objects restored by identity; unrelated name untouched
+            self.assertIs(ambient, sys.modules.get("accepted_extra_helper"))
+            self.assertIs(unrelated, sys.modules.get("unrelated_ambient_probe"))
+            self.assertEqual(before_path, sys.path)
+        finally:
+            sys.modules.pop("accepted_extra_helper", None)
+            sys.modules.pop("unrelated_ambient_probe", None)
 
 
 if __name__ == "__main__":
