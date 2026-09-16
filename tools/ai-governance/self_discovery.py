@@ -71,7 +71,7 @@ def _paged_native_v2_gh_json(cmd, context):
 #: selection, Claim, --issue-pointer scoping, ...) stays outside the ordinary
 #: path by construction.
 _ADAPTER_VALUE_FLAGS = ("--repo", "--accepted-ref", "--packet-file", "--stage",
-                        "--writer-id", "--workspace-id", "--fence-token",
+                        "--writer-id", "--workspace-id", "--lease-id", "--fence-token",
                         "--release-fence", "--wall-deadline-seconds")
 _ADAPTER_BOOL_FLAGS = ("--acquire-fence",)
 
