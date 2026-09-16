@@ -2,17 +2,18 @@
 # -*- coding: utf-8 -*-
 """Owner-side pre-publication check for Local Execution bootstrap compatibility.
 
-The check is read-only.  It classifies task carriers that predate the stable
-cross-version bootstrap ABI before an Owner publishes a Local Execution Packet.
-Such a carrier must be migrated once by Owner action; Local Agent self-repair is
-never authorized.
+The check never changes task history, checkout, index or product/governance
+source. For the default accepted ref it may refresh only the remote-tracking
+``origin/main`` Git ref so classification is against the latest accepted ADS.
+It classifies task carriers that predate the stable cross-version bootstrap ABI
+before an Owner publishes a Local Execution Packet. Such a carrier must be
+migrated once by Owner action; Local Agent self-repair is never authorized.
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import json
-import sys
 from pathlib import Path
 
 import local_execution_bootstrap as bootstrap
@@ -61,9 +62,10 @@ def classify_carrier(
     carrier_ref: str,
     accepted_ref: str = bootstrap.DEFAULT_ACCEPTED_REF,
 ) -> dict[str, object]:
-    """Return deterministic compatibility facts without mutating the checkout."""
+    """Return deterministic compatibility facts without mutating task source/history."""
     root = bootstrap.resolve_repo(repo)
     try:
+        bootstrap.refresh_accepted_ref(root, accepted_ref)
         carrier_commit = bootstrap.resolve_accepted_commit(root, carrier_ref)
     except bootstrap.BootstrapStop as exc:
         return {
@@ -144,8 +146,8 @@ def classify_carrier(
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Read-only Owner pre-publication check: classify a task carrier as "
-            "stable-bootstrap compatible or PRE_BOOTSTRAP_CARRIER."
+            "Owner pre-publication check: classify a task carrier as stable-"
+            "bootstrap compatible or PRE_BOOTSTRAP_CARRIER."
         )
     )
     parser.add_argument("--repo", default=".")
