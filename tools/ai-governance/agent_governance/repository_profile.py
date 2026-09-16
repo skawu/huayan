@@ -1,43 +1,30 @@
 #!/usr/bin/env python3
-"""Repository/project identity profile (V3-REF R2 / #2687).
+"""Backward-compatible identity facade backed by the generic Project Profile.
 
-The Store boundary takes repository identity as an explicit constructor input and
-embeds no Huayan constant.  Production consumers still need *one* place that
-answers "which repository/project is this execution bound to?" without each
-consumer carrying its own literal.
-
-This module is that single place.  Consumers resolve identity here instead of
-hard-coding ``"skawu/huayan"``; an execution environment may override it via the
-documented environment inputs, and tests inject their own profile.
-
-Scope discipline (do not widen):
-  * This is a *profile*, not a second fact Store and not a policy engine.
-  * It resolves identity only -- no lifecycle, no resolver, no admission rules.
-  * Legacy read-only CLIs may keep an argparse default; the prohibition is on
-    *canonical Store / production consumer* hard-codes.
+The public RepositoryProfile shape remains stable for existing Owner/Store
+consumers, while the values now come from the project's profile contract.
+This module owns no lifecycle, resolver, queue, or admission behavior.
 """
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import NamedTuple
 
-#: Environment override for the repository full name (``owner/name``).
-ENV_REPOSITORY = "HUAYAN_REPOSITORY"
-#: Environment override for the native Project (v2) number in that repository.
-ENV_PROJECT_NUMBER = "HUAYAN_PROJECT_NUMBER"
+from agent_governance.project_profile import ProjectProfileError, load_profile
 
-#: The Huayan execution profile's default identity.  This is the ONLY literal
-#: that names the repository inside the governance tree; every production
-#: consumer resolves through this module instead of repeating it.
+ENV_REPOSITORY = "HUAYAN_REPOSITORY"
+ENV_PROJECT_NUMBER = "HUAYAN_PROJECT_NUMBER"
 DEFAULT_REPOSITORY = "skawu/huayan"
 DEFAULT_PROJECT_NUMBER = 2
+_PROFILE_PATH = Path(__file__).resolve().parents[2] / ".agents" / "project-profile.json"
 
 
 class RepositoryProfile(NamedTuple):
-    """Resolved repository + Project identity for one execution."""
+    """Resolved repository identity and optional Project identity."""
 
     repository: str
-    project_number: int
+    project_number: int | None
 
     @property
     def owner(self) -> str:
@@ -61,38 +48,39 @@ def _validate(repository: str) -> str:
     return value
 
 
+def _profile_identity() -> tuple[str, int | None]:
+    try:
+        profile = load_profile(_PROFILE_PATH)
+    except ProjectProfileError as exc:
+        raise ValueError(f"generic project profile unavailable: {_PROFILE_PATH}") from exc
+    return profile.repository_full_name, profile.project_number
+
+
 def resolve_profile(*, repository: str | None = None,
                     project_number: int | None = None) -> RepositoryProfile:
-    """Resolve the active profile: explicit args > environment > default."""
-    repo = repository
-    if repo is None:
-        repo = os.environ.get(ENV_REPOSITORY) or DEFAULT_REPOSITORY
+    """Resolve explicit test/injection values, then env, then Project Profile."""
+    profile_repo, profile_number = _profile_identity()
+    repo = repository if repository is not None else (
+        os.environ.get(ENV_REPOSITORY) or profile_repo)
     number = project_number
     if number is None:
         raw = os.environ.get(ENV_PROJECT_NUMBER)
-        number = int(raw) if raw and str(raw).strip().isdigit() \
-            else DEFAULT_PROJECT_NUMBER
-    return RepositoryProfile(repository=_validate(repo),
-                             project_number=int(number))
+        number = int(raw) if raw and str(raw).strip().isdigit() else profile_number
+    return RepositoryProfile(repository=_validate(repo), project_number=number)
 
 
 def repository() -> str:
-    """Full name of the active repository (``owner/name``)."""
+    """Full name of the active repository from the Project Profile."""
     return resolve_profile().repository
 
 
-def project_number() -> int:
-    """Native Project (v2) number for the active profile."""
+def project_number() -> int | None:
+    """Optional native Project number from the active Project Profile."""
     return resolve_profile().project_number
 
 
 __all__ = [
-    "DEFAULT_PROJECT_NUMBER",
-    "DEFAULT_REPOSITORY",
-    "ENV_PROJECT_NUMBER",
-    "ENV_REPOSITORY",
-    "RepositoryProfile",
-    "project_number",
-    "repository",
+    "DEFAULT_PROJECT_NUMBER", "DEFAULT_REPOSITORY", "ENV_PROJECT_NUMBER",
+    "ENV_REPOSITORY", "RepositoryProfile", "project_number", "repository",
     "resolve_profile",
 ]
