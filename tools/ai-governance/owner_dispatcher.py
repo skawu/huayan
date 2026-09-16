@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Owner-side Local Execution Packet dispatch projection (#2770).
+
+This module is deliberately NOT a Local-Agent task selector.  It consumes facts
+already read/proven by Owner-side ADS code, classifies why a task can/cannot be
+dispatched, deterministically chooses one admissible task for one available
+writer, and renders/replaces the single CURRENT Local Execution Packet carried
+by an existing PR body.
+
+It owns no GitHub transport, Claim, Result, lifecycle FSM, scheduler, daemon,
+branch creation, workspace repair or Local-Agent continuation semantics.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Mapping, Sequence
+
+from agent_governance import work_control_v2 as wc
+
+PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
+PACKET_SCHEMA = "huayan-local-execution-packet/v1"
+
+READY_DISPATCH = "READY_DISPATCH"
+WAITING_DEPENDENCY = "WAITING_DEPENDENCY"
+WAITING_REVIEW = "WAITING_REVIEW"
+WAITING_WRITER = "WAITING_WRITER"
+WAITING_CARRIER = "WAITING_CARRIER"
+NOT_ADMISSIBLE = "NOT_ADMISSIBLE"
+
+DISPATCH_STATES = frozenset({
+    READY_DISPATCH,
+    WAITING_DEPENDENCY,
+    WAITING_REVIEW,
+    WAITING_WRITER,
+    WAITING_CARRIER,
+    NOT_ADMISSIBLE,
+})
+
+_PRIORITY_ORDER = {
+    "P0": 0,
+    "P1": 1,
+    "P2": 2,
+    "P3": 3,
+    "P4": 4,
+}
+_HEX40 = re.compile(r"^[0-9a-f]{40}$")
+_PACKET_BLOCK = re.compile(
+    re.escape(PACKET_MARKER) + r"\s*```json\s*.*?\s*```",
+    re.DOTALL,
+)
+
+
+class OwnerDispatchError(RuntimeError):
+    """Fail-closed Owner dispatcher contract violation."""
+
+
+@dataclass(frozen=True)
+class CarrierFacts:
+    """Existing canonical carrier proven by Owner-side GitHub readback."""
+
+    pr: int
+    branch: str
+    head_sha: str
+
+    def validate(self) -> None:
+        if self.pr <= 0:
+            raise OwnerDispatchError("carrier PR must be a positive integer")
+        if not self.branch.strip():
+            raise OwnerDispatchError("carrier branch is required")
+        if not _HEX40.fullmatch(self.head_sha.lower()):
+            raise OwnerDispatchError("carrier head_sha must be a 40-hex commit")
+
+
+@dataclass(frozen=True)
+class DispatchFacts:
+    """Owner-proven facts for one task; no Local discovery is performed here."""
+
+    issue: int
+    work_goal_id: str
+    package_id: str
+    state: str
+    priority: str
+    queue_order: int
+    owner_gate: str
+    dependencies_satisfied: bool
+    pending_review: bool = False
+    writer_available: bool = False
+    carrier: CarrierFacts | None = None
+    details: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class DispatchProjection:
+    issue: int
+    status: str
+    reason: str
+    facts: DispatchFacts
+
+    @property
+    def ready(self) -> bool:
+        return self.status == READY_DISPATCH
+
+
+@dataclass(frozen=True)
+class PacketPolicy:
+    """Owner-supplied bounded execution policy for one already-selected task."""
+
+    repository: str
+    accepted_control_plane_commit: str
+    temporary_helper_budget: int = 0
+    allow_commit: bool = True
+    allow_push: bool = True
+    stop_after_push: bool = True
+    edit_mechanism: str | None = None
+    allowed_maintained_tools: tuple[str, ...] = ()
+    forbidden_generated_helpers: bool = True
+    allowed_files: tuple[str, ...] = ()
+
+
+def classify(facts: DispatchFacts) -> DispatchProjection:
+    """Classify one task without mutating lifecycle or selecting work locally."""
+    if facts.issue <= 0:
+        raise OwnerDispatchError("issue must be positive")
+    if facts.state != wc.STATE_READY:
+        if facts.pending_review:
+            return DispatchProjection(
+                facts.issue, WAITING_REVIEW,
+                "Owner review/acceptance is pending", facts,
+            )
+        return DispatchProjection(
+            facts.issue, NOT_ADMISSIBLE,
+            f"Work Control state={facts.state!r} is not ready", facts,
+        )
+    if facts.pending_review:
+        return DispatchProjection(
+            facts.issue, WAITING_REVIEW,
+            "current generation is waiting for Owner review", facts,
+        )
+    if not facts.dependencies_satisfied:
+        return DispatchProjection(
+            facts.issue, WAITING_DEPENDENCY,
+            "one or more canonical execution dependencies are unsatisfied", facts,
+        )
+    if facts.carrier is None:
+        return DispatchProjection(
+            facts.issue, WAITING_CARRIER,
+            "no exactly-one existing canonical OPEN carrier PR is proven", facts,
+        )
+    facts.carrier.validate()
+    if not facts.writer_available:
+        return DispatchProjection(
+            facts.issue, WAITING_WRITER,
+            "task is admissible but no compatible writer workspace is available", facts,
+        )
+    return DispatchProjection(
+        facts.issue, READY_DISPATCH,
+        "ready task has satisfied dependencies, one carrier and an available writer",
+        facts,
+    )
+
+
+def _priority_key(priority: str) -> tuple[int, str]:
+    value = str(priority or "").strip().upper()
+    return (_PRIORITY_ORDER.get(value, 100), value)
+
+
+def dispatch_order(projection: DispatchProjection) -> tuple[Any, ...]:
+    """Canonical deterministic ordering for READY projections only."""
+    facts = projection.facts
+    return (
+        *_priority_key(facts.priority),
+        int(facts.queue_order),
+        int(facts.issue),
+        str(facts.work_goal_id),
+    )
+
+
+def select_one(facts: Iterable[DispatchFacts]) -> tuple[DispatchProjection | None,
+                                                         list[DispatchProjection]]:
+    """Select exactly one Owner-authorized candidate; return all projections too.
+
+    This is intentionally cardinality-neutral.  A higher-level Owner worker-pool
+    allocator may call it once per available writer after removing already-bound
+    tasks; Local Agent code must never call this function to discover work.
+    """
+    projections = [classify(item) for item in facts]
+    ready = sorted((item for item in projections if item.ready), key=dispatch_order)
+    return (ready[0] if ready else None, projections)
+
+
+def _require_packet_policy(policy: PacketPolicy) -> None:
+    repository = policy.repository.strip()
+    if repository.count("/") != 1 or any(not part for part in repository.split("/")):
+        raise OwnerDispatchError("packet repository must be owner/name")
+    commit = policy.accepted_control_plane_commit.lower()
+    if not _HEX40.fullmatch(commit):
+        raise OwnerDispatchError("accepted_control_plane_commit must be 40-hex")
+    if policy.temporary_helper_budget < 0:
+        raise OwnerDispatchError("temporary_helper_budget cannot be negative")
+
+
+def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str, Any]:
+    """Build one bounded Local Execution Packet from a READY Owner projection."""
+    if not selected.ready:
+        raise OwnerDispatchError(
+            f"cannot build packet from dispatch status {selected.status}")
+    _require_packet_policy(policy)
+    facts = selected.facts
+    carrier = facts.carrier
+    if carrier is None:  # defensive; classify() already proves this
+        raise OwnerDispatchError("READY dispatch has no carrier")
+    carrier.validate()
+
+    packet_id = f"{facts.issue}-{facts.work_goal_id}-dispatch"
+    packet: dict[str, Any] = {
+        "schema": PACKET_SCHEMA,
+        "packet_id": packet_id,
+        "issue": facts.issue,
+        "pr": carrier.pr,
+        "repository": policy.repository,
+        "branch": carrier.branch,
+        "expected_remote_head": carrier.head_sha.lower(),
+        "accepted_control_plane_commit": policy.accepted_control_plane_commit.lower(),
+        "temporary_helper_budget": policy.temporary_helper_budget,
+        "forbidden_generated_helpers": bool(policy.forbidden_generated_helpers),
+        "allow_commit": bool(policy.allow_commit),
+        "allow_push": bool(policy.allow_push),
+        "stop_after_push": bool(policy.stop_after_push),
+    }
+    if policy.edit_mechanism:
+        packet["edit_mechanism"] = policy.edit_mechanism
+    if policy.allowed_maintained_tools:
+        packet["allowed_maintained_tools"] = list(policy.allowed_maintained_tools)
+    if policy.allowed_files:
+        packet["allowed_files"] = list(policy.allowed_files)
+    return packet
+
+
+def render_packet(packet: Mapping[str, Any]) -> str:
+    """Render the sole executable packet block for a carrier PR body."""
+    if packet.get("schema") != PACKET_SCHEMA:
+        raise OwnerDispatchError("packet schema is missing or unsupported")
+    return (
+        f"{PACKET_MARKER}\n"
+        "```json\n"
+        + json.dumps(dict(packet), ensure_ascii=False, indent=2, sort_keys=True)
+        + "\n```"
+    )
+
+
+def replace_current_packet(pr_body: str, packet: Mapping[str, Any]) -> str:
+    """Atomically prepare a PR body with exactly one CURRENT packet block.
+
+    The caller must publish this prepared body through the ONE writable GitHub
+    Store using CAS + exact readback.  Comments are never considered here.
+    """
+    body = str(pr_body or "")
+    marker_count = body.count(PACKET_MARKER)
+    if marker_count > 1:
+        raise OwnerDispatchError(
+            f"carrier PR body has {marker_count} packet markers; refuse ambiguity")
+    rendered = render_packet(packet)
+    if marker_count == 0:
+        sep = "" if not body or body.endswith("\n") else "\n"
+        return f"{body}{sep}\n## Canonical CURRENT Local Execution Packet\n{rendered}\n"
+    matches = list(_PACKET_BLOCK.finditer(body))
+    if len(matches) != 1:
+        raise OwnerDispatchError(
+            "carrier PR body marker does not bind exactly one fenced packet block")
+    return body[:matches[0].start()] + rendered + body[matches[0].end():]
+
+
+def packet_marker_count(text: str) -> int:
+    return str(text or "").count(PACKET_MARKER)
+
+
+__all__ = [
+    "CarrierFacts", "DispatchFacts", "DispatchProjection", "PacketPolicy",
+    "OwnerDispatchError", "READY_DISPATCH", "WAITING_DEPENDENCY",
+    "WAITING_REVIEW", "WAITING_WRITER", "WAITING_CARRIER", "NOT_ADMISSIBLE",
+    "classify", "select_one", "build_packet", "render_packet",
+    "replace_current_packet", "packet_marker_count",
+]
