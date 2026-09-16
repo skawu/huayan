@@ -92,7 +92,7 @@ void ActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outco
         return;
 
     if (QThread::currentThread() == thread()) {
-        onActionOutcome(outcome);   // already on the owner thread
+        onActionOutcome(outcome, bindingEpoch);   // already on the owner thread
         return;
     }
 
@@ -122,7 +122,7 @@ void ActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outco
             copy.success = success;
             copy.message = message;
             copy.generation = generation;
-            onActionOutcome(copy);
+            onActionOutcome(copy, bindingEpoch);
         },
         Qt::QueuedConnection);
 }
