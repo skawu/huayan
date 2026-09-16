@@ -392,8 +392,15 @@ void ActionExecutor::completeAction(const QString &actionId, ActionType type,
         emit actionFailed(actionId, message);
 }
 
-void ActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome)
+void ActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
+                                     std::uint64_t bindingEpoch)
 {
+    // Packet 009: the binding identity is checked before pending/history
+    // inspection. Replaced-port completions are permanently fail-closed.
+    if (bindingEpoch
+        != consumerBindingEpoch_.load(std::memory_order_acquire))
+        return;
+
     const QString actionId = QString::fromStdString(outcome.actionId);
 
     QString tagPath;
