@@ -8,18 +8,22 @@ must come from the latest accepted control-plane Git object rather than from the
 candidate worktree's governance Python files.
 
 Before adapter entry the bootstrap performs only bounded Git control-plane
-plumbing: it refreshes the default remote-tracking accepted ref, resolves the
-accepted commit, and reads maintained sources with ``git show``. Every Git child
+plumbing. It discovers the advertised remote ``main`` SHA, fetches that exact
+object, proves the local accepted ref can move to it only by fast-forward, and
+updates the remote-tracking ref with compare-and-swap semantics. It then reads
+the maintained adapter sources from the accepted Git object. Every Git child
 has a hard timeout below the root contract's three-second no-progress limit.
-The refresh changes only Git metadata under ``.git``; it never changes task
-history, checkout, index, product source or candidate governance files. No
-checkout, merge, rebase, stash, worktree, clone, queue selection, Claim/Result
-or lifecycle mutation is permitted here.
+
+Bootstrap metadata mutation is restricted to Git metadata under ``.git``; it
+never changes task history, checkout, index, product source or candidate
+governance files. No checkout, merge, rebase, stash, worktree, clone, queue
+selection, Claim/Result or lifecycle mutation is permitted here.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import types
@@ -33,8 +37,10 @@ GIT_PLUMBING_TIMEOUT_SECONDS = 2.5
 
 ACCEPTED_BOOTSTRAP_UNREADABLE = "ACCEPTED_BOOTSTRAP_UNREADABLE"
 ACCEPTED_ADAPTER_INVALID = "ACCEPTED_ADAPTER_INVALID"
+ACCEPTED_REF_OVERRIDE_DENIED = "ACCEPTED_REF_OVERRIDE_DENIED"
 EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE = 30
 EXIT_ACCEPTED_ADAPTER_INVALID = 31
+EXIT_ACCEPTED_REF_OVERRIDE_DENIED = 35
 
 _REQUIRED_ACCEPTED_SOURCES = (
     "tools/ai-governance/agent_governance/observable_process.py",
@@ -52,16 +58,16 @@ class BootstrapStop(RuntimeError):
 
 
 def packet_source_declared(argv: Sequence[str] | None = None) -> bool:
-    """Whether this invocation names the unique Owner packet source.
+    """Whether this invocation expresses Owner-packet execution intent.
 
-    A no-packet invocation has no mutation authority and may fail closed through
-    the in-worktree adapter for compatibility. Any invocation that can mutate
-    must enter the accepted adapter through this bootstrap first.
+    The presence of ``--packet-file`` is enough to route through the accepted
+    bootstrap even when its value is malformed; malformed packet arguments must
+    never fall back to stale task-tree execution. The environment form follows
+    the same rule when it contains a non-empty packet source.
     """
     args = list(argv or ())
     if "--packet-file" in args:
-        index = args.index("--packet-file")
-        return index + 1 < len(args) and bool(args[index + 1])
+        return True
     return bool(os.environ.get(PACKET_ENV_VAR))
 
 
@@ -95,7 +101,7 @@ def _git(repo: Path, *args: str) -> str:
         detail = (proc.stderr or proc.stdout).strip()
         raise BootstrapStop(
             ACCEPTED_BOOTSTRAP_UNREADABLE,
-            f"git {' '.join(args)} failed: {detail}",
+            f"git {' '.join(args)} failed: {detail or f'rc={proc.returncode}'}",
             EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
         )
     return proc.stdout
@@ -113,36 +119,93 @@ def resolve_repo(repo: str | os.PathLike[str] | None = None) -> Path:
     return Path(root).resolve()
 
 
-def refresh_accepted_ref(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -> None:
-    """Refresh the canonical remote-tracking accepted ref without touching worktree.
-
-    Explicit immutable commit/ref inputs are left untouched. The Huayan default
-    ``refs/remotes/origin/main`` is refreshed by an explicit non-forced refspec,
-    so a remote rewind/non-fast-forward update fails closed instead of silently
-    replacing the local accepted reference. Candidate branch history is never
-    merged/rebased/checked out as a side effect.
-    """
-    if accepted_ref != DEFAULT_ACCEPTED_REF:
-        return
-    print("PROGRESS bootstrap refresh accepted origin/main", flush=True)
-    _git(
-        repo,
-        "fetch",
-        "--no-tags",
-        "origin",
-        "refs/heads/main:refs/remotes/origin/main",
-    )
-
-
 def resolve_accepted_commit(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -> str:
     commit = _git(repo, "rev-parse", "--verify", f"{accepted_ref}^{{commit}}").strip().lower()
-    if len(commit) != 40:
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise BootstrapStop(
             ACCEPTED_BOOTSTRAP_UNREADABLE,
             f"accepted ref {accepted_ref!r} did not resolve to a commit",
             EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
         )
     return commit
+
+
+def _optional_commit(repo: Path, ref: str) -> str | None:
+    """Read an optional local ref without turning absence into a bootstrap fault."""
+    try:
+        return resolve_accepted_commit(repo, ref)
+    except BootstrapStop:
+        return None
+
+
+def _advertised_main_commit(repo: Path) -> str:
+    text = _git(repo, "ls-remote", "origin", "refs/heads/main").strip()
+    rows = [line.split() for line in text.splitlines() if line.strip()]
+    if len(rows) != 1 or len(rows[0]) < 2 or rows[0][1] != "refs/heads/main":
+        raise BootstrapStop(
+            ACCEPTED_BOOTSTRAP_UNREADABLE,
+            "origin main advertisement is missing or ambiguous",
+            EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
+        )
+    commit = rows[0][0].lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise BootstrapStop(
+            ACCEPTED_BOOTSTRAP_UNREADABLE,
+            f"origin main advertised invalid commit {commit!r}",
+            EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
+        )
+    return commit
+
+
+def refresh_accepted_ref(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -> None:
+    """Forward-only refresh of canonical accepted ``origin/main``.
+
+    Read-only callers may pass an explicit immutable ref/commit and skip the
+    network refresh. Production packet execution is separately fixed to
+    ``DEFAULT_ACCEPTED_REF`` by ``run_accepted_local_execution_adapter``.
+
+    For the default ref this function:
+    1. reads the server-advertised main SHA;
+    2. fetches that exact advertised object into Git object storage/FETCH_HEAD;
+    3. proves the previous accepted ref is an ancestor of the advertised SHA;
+    4. updates the remote-tracking ref using ``update-ref <new> <old>`` CAS.
+
+    Therefore a rewind, divergence, concurrent ref move or unreadable remote
+    fails closed before accepted Authority changes.
+    """
+    if accepted_ref != DEFAULT_ACCEPTED_REF:
+        return
+    print("PROGRESS bootstrap discover accepted origin/main", flush=True)
+    remote_commit = _advertised_main_commit(repo)
+    local_commit = _optional_commit(repo, DEFAULT_ACCEPTED_REF)
+    if local_commit == remote_commit:
+        print("PROGRESS bootstrap accepted origin/main already current", flush=True)
+        return
+
+    print(f"PROGRESS bootstrap fetch accepted object {remote_commit[:12]}", flush=True)
+    _git(repo, "fetch", "--no-tags", "origin", remote_commit)
+    resolved_remote = resolve_accepted_commit(repo, remote_commit)
+    if resolved_remote != remote_commit:
+        raise BootstrapStop(
+            ACCEPTED_BOOTSTRAP_UNREADABLE,
+            "fetched accepted object does not resolve to advertised commit",
+            EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
+        )
+
+    if local_commit is not None:
+        try:
+            _git(repo, "merge-base", "--is-ancestor", local_commit, remote_commit)
+        except BootstrapStop as exc:
+            raise BootstrapStop(
+                ACCEPTED_BOOTSTRAP_UNREADABLE,
+                f"accepted origin/main rewind/divergence denied: local={local_commit} "
+                f"remote={remote_commit}",
+                EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
+            ) from exc
+        _git(repo, "update-ref", DEFAULT_ACCEPTED_REF, remote_commit, local_commit)
+    else:
+        _git(repo, "update-ref", DEFAULT_ACCEPTED_REF, remote_commit)
+    print(f"PROGRESS bootstrap accepted origin/main={remote_commit}", flush=True)
 
 
 def read_control_source(repo: Path, commit: str, path: str) -> str:
@@ -222,6 +285,24 @@ def _run_loaded_adapter(
                 sys.modules[name] = old
 
 
+def _runtime_accepted_ref(argv: Sequence[str], explicit_ref: str | None) -> str:
+    """Production packet execution cannot redirect runtime Authority.
+
+    The ``accepted_ref`` keyword is retained only as a narrow programmatic seam;
+    it must still equal the canonical default. A CLI ``--accepted-ref`` override
+    is likewise rejected unless it names the exact default ref.
+    """
+    requested = str(explicit_ref or _arg_value(argv, "--accepted-ref", DEFAULT_ACCEPTED_REF))
+    if requested != DEFAULT_ACCEPTED_REF:
+        raise BootstrapStop(
+            ACCEPTED_REF_OVERRIDE_DENIED,
+            f"packet execution accepted_ref override denied: {requested!r}; "
+            f"Authority is {DEFAULT_ACCEPTED_REF!r}",
+            EXIT_ACCEPTED_REF_OVERRIDE_DENIED,
+        )
+    return DEFAULT_ACCEPTED_REF
+
+
 def run_accepted_local_execution_adapter(
     argv: Sequence[str] | None = None,
     *,
@@ -231,18 +312,18 @@ def run_accepted_local_execution_adapter(
     """Load and execute the ONE adapter implementation from accepted Git objects."""
     args = list(sys.argv[1:] if argv is None else argv)
     repo_arg = repo or _arg_value(args, "--repo", ".")
-    ref = str(accepted_ref or _arg_value(args, "--accepted-ref", DEFAULT_ACCEPTED_REF))
     payload = {
         "schema": BOOTSTRAP_ABI,
         "ok": False,
         "code": "",
-        "accepted_ref": ref,
+        "accepted_ref": DEFAULT_ACCEPTED_REF,
         "accepted_commit": "",
         "mutation_authority": False,
         "lifecycle_authority": False,
     }
     print("START local-execution-bootstrap", flush=True)
     try:
+        ref = _runtime_accepted_ref(args, accepted_ref)
         worktree = resolve_repo(repo_arg)
         print(f"PROGRESS bootstrap repo={worktree}", flush=True)
         refresh_accepted_ref(worktree, ref)
