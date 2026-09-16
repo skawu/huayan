@@ -10,73 +10,162 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QRandomGenerator>
+#include <QStringList>
+#include <QThread>
 #include <QDebug>
-
-// paho-mqtt-cpp headers
-#include <mqtt/async_client.h>
-#include <mqtt/callback.h>
-#include <mqtt/connect_options.h>
 
 namespace huayan {
 namespace dashboard {
 
-// ══════════════════════════════════════════════════════════════════
-// MQTT callback adapter
-// ══════════════════════════════════════════════════════════════════
-
-class MqttCallbackAdapter : public mqtt::callback {
-public:
-    explicit MqttCallbackAdapter(MqttDataBridge *bridge) : bridge_(bridge) {}
-
-    void connected(const std::string & /*cause*/) override {
-        bridge_->onMqttConnected();
-    }
-
-    void connection_lost(const std::string &cause) override {
-        bridge_->onMqttConnectionLost(cause);
-    }
-
-    void message_arrived(mqtt::const_message_ptr msg) override {
-        bridge_->onMqttMessageArrived(msg->get_topic(), msg->get_payload_str());
-    }
-
-private:
-    MqttDataBridge *bridge_;
-};
+namespace msg = huayan::runtime::messaging;
 
 // ══════════════════════════════════════════════════════════════════
 // MqttDataBridge
 // ══════════════════════════════════════════════════════════════════
 
 MqttDataBridge::MqttDataBridge(QObject *parent)
+    : MqttDataBridge(nullptr, parent)
+{
+}
+
+MqttDataBridge::MqttDataBridge(
+    std::shared_ptr<msg::IRuntimeMessagingPort> port, QObject *parent)
     : QObject(parent)
     , brokerUri_("tcp://localhost:1883")
-    , clientId_("huayan-runtime-dashboard")
+    , port_(std::move(port))
 {
-    // Initialize mock tags
-    initMockTags();
-
-    // Mock data timer (1 second intervals)
+    // Mock data timer (1 second intervals).  It is deliberately NOT started
+    // here: #1187 frozen requirement 6 forbids a default construction from
+    // starting mock data.  The timer only runs after an explicit
+    // `setMockMode(true)` (or an explicit Mock Adapter selection).
     mockTimer_ = new QTimer(this);
     mockTimer_->setInterval(1000);
     connect(mockTimer_, &QTimer::timeout, this, &MqttDataBridge::onMockTimerTick);
 
-    if (mockMode_) {
-        mockTimer_->start();
-    }
+    // Real mode by default: publish the discovery rows without asserting any
+    // session success and without seeding fabricated tag values.
+    registerKnownSources();
 
-    qInfo() << "MqttDataBridge initialized (mock mode:" << mockMode_ << ")";
+    wirePortSinks();
+
+    qInfo() << "MqttDataBridge initialized (mock mode:" << mockMode_
+            << ", adapter port:" << (port_ ? "present" : "absent") << ")";
 }
 
 MqttDataBridge::~MqttDataBridge()
 {
-    if (client_ && client_->is_connected()) {
-        try {
-            client_->disconnect()->wait();
-        } catch (...) {
-            // Silently ignore disconnect errors during shutdown
-        }
+    // #1187 frozen requirement 7: detach every projection BEFORE the session is
+    // torn down, so a callback already on the transport thread cannot reach a
+    // half-destroyed bridge.  `this` is also the context object of each queued
+    // trampoline, so Qt discards any delivery still pending at destruction.
+    detachPortSinks();
+
+    // The adapter boundary owns the session; disconnecting is idempotent.
+    if (port_ && port_->isConnected())
+        port_->disconnect();
+}
+
+void MqttDataBridge::wirePortSinks()
+{
+    if (!port_)
+        return;
+    // The sinks stay transport-thread entry points; the trampolines below
+    // marshal delivery onto this bridge's thread (#1187 requirement 7).
+    port_->setTagSink([this](const msg::TagUpdate &u) { deliverTagUpdate(u); });
+    port_->setSourceSink(
+        [this](const msg::SourceUpdate &u) { deliverSourceUpdate(u); });
+    port_->setStateSink(
+        [this](msg::ConnectionState s) { deliverStateChange(s); });
+}
+
+void MqttDataBridge::detachPortSinks()
+{
+    sinksDetached_.store(true, std::memory_order_release);
+    if (!port_)
+        return;
+    // Drop the projections; the adapter keeps owning the session itself.
+    port_->setTagSink(msg::IRuntimeMessagingPort::TagSink{});
+    port_->setSourceSink(msg::IRuntimeMessagingPort::SourceSink{});
+    port_->setStateSink(msg::IRuntimeMessagingPort::StateSink{});
+}
+
+void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update)
+{
+    if (sinksDetached_.load(std::memory_order_acquire))
+        return;
+    if (QThread::currentThread() != thread()) {
+        // Transport thread: hand the projection to this object's thread.
+        QMetaObject::invokeMethod(
+            this, [this, update] { onPortTagUpdate(update); },
+            Qt::QueuedConnection);
+        return;
     }
+    onPortTagUpdate(update);
+}
+
+void MqttDataBridge::deliverSourceUpdate(const msg::SourceUpdate &update)
+{
+    if (sinksDetached_.load(std::memory_order_acquire))
+        return;
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(
+            this, [this, update] { onPortSourceUpdate(update); },
+            Qt::QueuedConnection);
+        return;
+    }
+    onPortSourceUpdate(update);
+}
+
+void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
+{
+    if (sinksDetached_.load(std::memory_order_acquire))
+        return;
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(
+            this, [this, state] { onPortStateChange(state); },
+            Qt::QueuedConnection);
+        return;
+    }
+    onPortStateChange(state);
+}
+
+void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
+{
+    const QString tagPath = QString::fromStdString(update.tagPath);
+    {
+        QMutexLocker lock(&dataMutex_);
+        TagDataPoint point;
+        point.value = update.value;
+        point.quality = static_cast<TagQuality>(update.quality);
+        point.timestamp = update.timestamp;
+        tagData_.insert(tagPath, point);
+    }
+    emit tagUpdated(tagPath, update.value, update.quality, update.timestamp);
+    emit tagValueChanged(tagPath);
+}
+
+void MqttDataBridge::onPortSourceUpdate(const msg::SourceUpdate &update)
+{
+    SourceStatus status = SourceStatus::Disconnected;
+    switch (update.state) {
+    case msg::ConnectionState::Connected:   status = SourceStatus::Connected; break;
+    case msg::ConnectionState::Connecting:  status = SourceStatus::Connecting; break;
+    case msg::ConnectionState::Error:       status = SourceStatus::Error; break;
+    case msg::ConnectionState::Disconnected: break;
+    }
+    updateSourceDiagnostic(QString::fromStdString(update.name),
+                           QString::fromStdString(update.type), status);
+}
+
+void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
+{
+    connected_ = (state == msg::ConnectionState::Connected);
+    const SourceStatus s = connected_ ? SourceStatus::Connected
+        : (state == msg::ConnectionState::Connecting ? SourceStatus::Connecting
+           : (state == msg::ConnectionState::Error ? SourceStatus::Error
+                                                   : SourceStatus::Disconnected));
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"), s);
+    emit connectionChanged();
 }
 
 // ── Connection ──────────────────────────────────────────────────
@@ -93,160 +182,39 @@ void MqttDataBridge::connectToBroker()
         return;
     }
 
-    qInfo() << "MqttDataBridge: connecting to" << QString::fromStdString(brokerUri_);
-    setupPahoClient();
+    if (!port_) {
+        // #1187: fail closed — no adapter boundary means no real session.
+        // Never substitute mock data for a requested real connection.
+        qWarning() << "MqttDataBridge: no messaging adapter port available; "
+                      "refusing to open a session (fail closed)";
+        updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
+                               QStringLiteral("mqtt"), SourceStatus::Error);
+        emit connectionChanged();
+        return;
+    }
+
+    qInfo() << "MqttDataBridge: connecting via adapter to"
+            << QString::fromStdString(brokerUri_);
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
+                           SourceStatus::Connecting);
+    port_->connect(brokerUri_);
 }
 
 void MqttDataBridge::disconnectFromBroker()
 {
-    if (client_ && client_->is_connected()) {
-        try {
-            client_->disconnect()->wait();
-        } catch (...) {}
-    }
+    if (port_ && port_->isConnected())
+        port_->disconnect();
+
     connected_ = false;
     emit connectionChanged();
 
-    updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Disconnected);
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
+                           SourceStatus::Disconnected);
 }
 
-void MqttDataBridge::setupPahoClient()
-{
-    try {
-        callback_ = std::make_shared<MqttCallbackAdapter>(this);
-        client_ = std::make_unique<mqtt::async_client>(brokerUri_, clientId_);
-        client_->set_callback(*callback_);
-
-        connectOpts_ = std::make_unique<mqtt::connect_options>();
-        connectOpts_->set_keep_alive_interval(20);
-        connectOpts_->set_clean_session(true);
-        connectOpts_->set_automatic_reconnect(true);
-
-        client_->connect(*connectOpts_)->wait();
-        updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Connecting);
-    } catch (const mqtt::exception &e) {
-        qWarning() << "MqttDataBridge: connection failed:" << e.what();
-        connected_ = false;
-        updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Error);
-        emit connectionChanged();
-    }
-}
-
-// ── MQTT Callbacks ──────────────────────────────────────────────
-
-void MqttDataBridge::onMqttConnected()
-{
-    connected_ = true;
-    updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Connected);
-    emit connectionChanged();
-
-    // Subscribe to all tag topics
-    try {
-        client_->subscribe("huayan/v1/tags/#", 1);
-        client_->subscribe("_sys/discovery/#", 1);
-        client_->subscribe("_sys/health/#", 1);
-        qInfo() << "MqttDataBridge: subscribed to huayan/v1/tags/#";
-    } catch (const mqtt::exception &e) {
-        qWarning() << "MqttDataBridge: subscribe failed:" << e.what();
-    }
-}
-
-void MqttDataBridge::onMqttConnectionLost(const std::string &cause)
-{
-    connected_ = false;
-    qWarning() << "MqttDataBridge: connection lost:" << QString::fromStdString(cause);
-    updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Disconnected);
-    emit connectionChanged();
-}
-
-void MqttDataBridge::onMqttMessageArrived(const std::string &topic,
-                                            const std::string &payload)
-{
-    // Parse JSON payload
-    QJsonParseError err;
-    QJsonDocument doc = QJsonDocument::fromJson(
-        QByteArray::fromStdString(payload), &err);
-
-    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-        return;  // Non-JSON message, ignore
-    }
-
-    QJsonObject json = doc.object();
-
-    // Check for service discovery/health messages
-    std::string topicStr = topic;
-    if (topicStr.rfind("_sys/", 0) == 0) {
-        // Parse discovery heartbeat or health response
-        QString sourceName = json.value("name").toString();
-        if (sourceName.isEmpty()) return;
-
-        QString status = json.value("status").toString();
-
-        SourceStatus s = SourceStatus::Disconnected;
-        if (status == "ok") s = SourceStatus::Connected;
-        else if (status == "starting") s = SourceStatus::Connecting;
-        else s = SourceStatus::Error;
-
-        // Determine type from name
-        QString type = "mqtt";
-        if (sourceName.contains("modbus", Qt::CaseInsensitive)) type = "modbus";
-        else if (sourceName.contains("opcua", Qt::CaseInsensitive)
-                 || sourceName.contains("opc-ua", Qt::CaseInsensitive)) type = "opcua";
-        else if (sourceName.contains("realtime", Qt::CaseInsensitive)) type = "mqtt";
-
-        updateSourceDiagnostic(sourceName, type, s);
-        return;
-    }
-
-    // Parse tag data topic: huayan/v1/tags/{area}/{device}/{tag}
-    parseTagPayload(topic, json);
-}
-
-void MqttDataBridge::parseTagPayload(const std::string &topic,
-                                      const QJsonObject &json)
-{
-    // Topic format: huayan/v1/tags/{area}/{device}/{tag}
-    // Extract the path after "huayan/v1/tags/"
-    std::string prefix = "huayan/v1/tags/";
-    if (topic.rfind(prefix, 0) != 0) return;
-
-    std::string tagPath = topic.substr(prefix.size());
-
-    // Also accept Sparkplug B style: spBv1.0/group/NDATA/device
-    std::string spPrefix = "spBv1.0/";
-    if (topic.rfind(spPrefix, 0) == 0) {
-        auto parts = topic.find("/NDATA/");
-        if (parts != std::string::npos) {
-            tagPath = topic.substr(parts + 7);
-        }
-    }
-
-    if (tagPath.empty()) return;
-
-    QString qTagPath = QString::fromStdString(tagPath);
-
-    double value = json.value("value").toDouble(json.value("v").toDouble(0.0));
-    int quality = json.value("quality").toInt(json.value("q").toInt(0));
-    qint64 timestamp = json.value("timestamp").toDouble(
-                           json.value("ts").toDouble(
-                               QDateTime::currentSecsSinceEpoch()));
-
-    // Map quality: 0=Good, non-zero with specific semantics
-    TagQuality tagQ = TagQuality::Good;
-    QString qStr = json.value("qualityText").toString(
-                       json.value("qt").toString());
-    if (qStr == "Bad" || quality >= 192) tagQ = TagQuality::Bad;
-    else if (qStr == "Uncertain" || (quality >= 64 && quality < 192))
-        tagQ = TagQuality::Uncertain;
-
-    {
-        QMutexLocker lock(&dataMutex_);
-        tagData_[qTagPath] = {value, tagQ, timestamp};
-    }
-
-    emit tagUpdated(qTagPath, value, static_cast<int>(tagQ), timestamp);
-    emit tagValueChanged(qTagPath);
-}
+// NOTE (#1187): wire-format/topic parsing moved to the adapter boundary
+// (`src/adapters/mqtt-bridge`).  This bridge now only projects the controlled
+// TagUpdate/SourceUpdate structures delivered through the messaging port.
 
 void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
                                              const QString &type,
@@ -333,51 +301,76 @@ void MqttDataBridge::publishTag(const QString &area, const QString &device,
         return;
     }
 
-    if (!client_ || !client_->is_connected()) {
-        qWarning() << "MqttDataBridge: not connected, cannot publish";
+    if (!port_ || !port_->isConnected()) {
+        // Fail closed: no session, no publish.  The adapter never invents one.
+        qWarning() << "MqttDataBridge: no active session via adapter; "
+                      "publish refused";
         return;
     }
 
-    // Build JSON payload
-    QJsonObject payload;
-    payload["value"] = value;
-    payload["quality"] = 0;
-    payload["qualityText"] = "Good";
-    payload["timestamp"] = QDateTime::currentSecsSinceEpoch();
-
-    std::string topic = "huayan/v1/tags/"
-        + area.toStdString() + "/"
-        + device.toStdString() + "/"
+    // The Runtime hands the adapter a controlled command; wire encoding of the
+    // payload/topic belongs to the adapter boundary.
+    msg::PublishCommand command;
+    command.tagPath = area.toStdString() + "/" + device.toStdString() + "/"
         + tag.toStdString();
+    command.value = value;
 
-    std::string jsonStr = QJsonDocument(payload).toJson(
-        QJsonDocument::Compact).toStdString();
-
-    try {
-        client_->publish(topic, jsonStr, 1, false);
-    } catch (const mqtt::exception &e) {
-        qWarning() << "MqttDataBridge: publish failed:" << e.what();
+    const msg::CommandResult result = port_->publish(command);
+    if (!result.accepted) {
+        qWarning() << "MqttDataBridge: publish refused by adapter:"
+                   << QString::fromStdString(result.detail);
     }
 }
 
 void MqttDataBridge::subscribeTag(const QString &area, const QString &device,
                                    const QString &tag)
 {
-    if (mockMode_ || !client_ || !client_->is_connected()) return;
-
-    std::string topic = "huayan/v1/tags/"
-        + area.toStdString() + "/"
-        + device.toStdString() + "/"
-        + tag.toStdString();
-
-    try {
-        client_->subscribe(topic, 1);
-    } catch (const mqtt::exception &e) {
-        qWarning() << "MqttDataBridge: subscribe failed:" << e.what();
-    }
+    // Subscriptions are owned by the adapter boundary (it subscribes the
+    // canonical tag namespace on connect).  A per-tag subscribe from the UI is
+    // intentionally a no-op: the Runtime must not drive the protocol session.
+    Q_UNUSED(area)
+    Q_UNUSED(device)
+    Q_UNUSED(tag)
 }
 
-// ── Mock Data ───────────────────────────────────────────────────
+// ── Discovery rows / mock data ──────────────────────────────────
+
+void MqttDataBridge::registerKnownSources()
+{
+    // #1187 frozen requirement 6: no fabricated success.  These rows keep the
+    // diagnostics surface stable, but their state is the truthful "nothing has
+    // been observed yet" - they are never seeded as Connected.
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
+                           QStringLiteral("mqtt"), SourceStatus::Disconnected);
+    updateSourceDiagnostic(QStringLiteral("Modbus Gateway"),
+                           QStringLiteral("modbus"), SourceStatus::Disconnected);
+    updateSourceDiagnostic(QStringLiteral("OPC UA Gateway"),
+                           QStringLiteral("opcua"), SourceStatus::Disconnected);
+}
+
+void MqttDataBridge::clearMockTagData()
+{
+    QStringList dropped;
+    {
+        QMutexLocker lock(&dataMutex_);
+        for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
+            if (!tagData_.contains(it.key()))
+                continue;
+            tagData_.remove(it.key());
+            dropped.append(it.key());
+        }
+    }
+    for (const QString &tagPath : dropped)
+        emit tagValueChanged(tagPath);
+
+    // Mock mode also fabricated the source states; restore the honest rows.
+    registerKnownSources();
+
+    if (!dropped.isEmpty()) {
+        qInfo() << "MqttDataBridge: cleared" << dropped.size()
+                << "fabricated mock tag value(s)";
+    }
+}
 
 void MqttDataBridge::initMockTags()
 {
@@ -481,14 +474,16 @@ void MqttDataBridge::setMockMode(bool enabled)
     mockMode_ = enabled;
 
     if (mockMode_) {
-        // Switch to mock: disconnect from broker, start mock timer
+        // Explicitly selected mock: disconnect any real session, then start the
+        // simulated data set.  This is the ONLY legal simulated-success path.
         disconnectFromBroker();
-        mockTimer_->start();
         initMockTags();
-        qInfo() << "MqttDataBridge: switched to mock mode";
+        mockTimer_->start();
+        qInfo() << "MqttDataBridge: switched to explicit mock mode";
     } else {
-        // Switch to real: stop mock timer, connect to broker
+        // Switch to real: stop mock timer, drop fabricated data, connect.
         mockTimer_->stop();
+        clearMockTagData();
         connectToBroker();
         qInfo() << "MqttDataBridge: switched to real mode";
     }

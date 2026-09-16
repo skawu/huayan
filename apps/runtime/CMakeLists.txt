@@ -27,7 +27,10 @@ if(NOT EXISTS "${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
     message(FATAL_ERROR "Huayan dependency entry not found: ${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
 endif()
 include("${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
-huayan_resolve_paho_mqtt(PAHO_CPP_TARGET)
+# #1187: the Runtime no longer links a MQTT protocol client.  The session is
+# owned by the approved adapter boundary (`src/adapters/mqtt-bridge`, which
+# links paho.mqtt.**c**).  Runtime consumes only the Qt-free
+# `IRuntimeMessagingPort` from hy_messaging.
 
 qt_add_executable(HuayanRuntime
     src/main.cpp
@@ -37,7 +40,7 @@ qt_add_executable(HuayanRuntime
     src/bridge/HyRuntimeBridge.h
     src/bridge/HyRuntimeBridge.cpp
 
-    # Dashboard: real-time data bridge (V0.5.1.0)
+    # Dashboard: real-time data bridge (V0.5.1.0; protocol-free since #1187)
     src/dashboard/MqttDataBridge.h
     src/dashboard/MqttDataBridge.cpp
 
@@ -78,7 +81,6 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_tags
     hy_binding
     HuayanUiBridge
-    ${PAHO_CPP_TARGET}
 )
 
 target_compile_features(HuayanRuntime PRIVATE cxx_std_20)
