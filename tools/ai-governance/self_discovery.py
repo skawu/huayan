@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Stable Self-discovery entrypoint (Native-v2 hard cutover, RB-06).
+"""Stable Self-discovery entrypoint (#2688 R3 bounded-adapter cutover).
 
 Imported API stays backward-compatible by re-exporting self_discovery_core
-read-only helpers. The ordinary generic Developer request enters the ONE
-Native-v2 global queue ONLY: Ready -> exactly-one Work Control v2 -> pre-Claim
-resolver -> Claim v2 -> post-Claim resolver -> non-terminal execution context.
-Queue empty is a normal terminal for the run and NEVER a v1 fallback signal.
-The legacy v1 bootstrap survives only behind the explicit ``--legacy-audit``
-bounded switch.
+read-only helpers.  The ordinary generic Developer request no longer enters the
+Native-v2 global queue or claims project work: it enters the ONE canonical
+bounded ``local_execution_adapter`` (one Owner Local Execution Packet, no queue
+scan, no Claim, no Result, no next-task selection).  With no packet the adapter
+fails closed with ``NO_LOCAL_EXECUTION_PACKET``.
+
+The autonomous Native-v2 session and the legacy v1 bootstrap survive only
+behind the explicit ``--legacy-audit`` bounded switch (audit / R4 retirement),
+and are never reachable from the generic Developer trigger.
 """
 from __future__ import annotations
 
@@ -63,31 +66,78 @@ def _paged_native_v2_gh_json(cmd, context):
     return _read_open_issue_pages(_nv2._gh_json, per_page=100)
 
 
+#: Adapter flags forwarded from the generic entry (#2688 R3).  The generic
+#: Developer entry is allowed to carry ONLY these; anything else (ready-queue
+#: selection, Claim, --issue-pointer scoping, ...) stays outside the ordinary
+#: path by construction.
+_ADAPTER_VALUE_FLAGS = ("--repo", "--accepted-ref", "--packet-file", "--stage",
+                        "--fence-token", "--release-fence",
+                        "--wall-deadline-seconds")
+_ADAPTER_BOOL_FLAGS = ("--acquire-fence",)
+
+
+def _forward_bounded_adapter_args(argv):
+    """Keep only recognized canonical-adapter flags from a generic request."""
+    forward = []
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "--run":
+            forward.extend(argv[index:])
+            break
+        if arg in _ADAPTER_VALUE_FLAGS:
+            if index + 1 < len(argv):
+                forward.extend([arg, argv[index + 1]])
+                index += 2
+                continue
+            index += 1
+            continue
+        if arg in _ADAPTER_BOOL_FLAGS:
+            forward.append(arg)
+        index += 1
+    return forward
+
+
+def _run_bounded_local_execution(argv):
+    """Enter the ONE canonical bounded Local Execution Adapter.
+
+    The generic Developer trigger ends here: it never selects a queue
+    candidate, never Claims, never publishes a Result and never continues into
+    a second task.  With no Owner packet the adapter fails closed with
+    ``NO_LOCAL_EXECUTION_PACKET``.
+    """
+    from local_execution_adapter import run_local_execution_adapter
+    return run_local_execution_adapter(_forward_bounded_adapter_args(argv))
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     if "--legacy-audit" in args:
         if _is_generic_ready(args):
-            args = [a for a in args if a != "--legacy-audit"]
-        else:
+            # #2688 R3: the generic Developer trigger never enters the
+            # autonomous Native-v2 session, not even with the legacy switch.
+            return _run_bounded_local_execution(
+                [a for a in args if a != "--legacy-audit"])
+        audit = [a for a in args if a != "--legacy-audit"]
+        issue = _arg_value(audit, "--issue-pointer")
+        if not issue:
             from bootstrap_remote_main import _legacy_bootstrap_main
-            return _legacy_bootstrap_main(args[args.index("--legacy-audit") + 1:]
-                                          if args.index("--legacy-audit") + 1
-                                          < len(args) else [])
-
-    from native_v2_production_session import run_native_v2_session
-    forward = []
-    profile = _arg_value(args, "--profile")
-    if profile:
-        forward += ["--profile", profile]
-    agent_id = _arg_value(args, "--agent-id")
-    issue = _arg_value(args, "--issue-pointer")
-    if agent_id:
-        forward += ["--agent-id", agent_id]
-    if issue:
-        forward += ["--issue", issue]
-    if "--no-claim" in args:
-        forward += ["--no-claim"]
-    return run_native_v2_session(forward, gh_json=_paged_native_v2_gh_json)
+            return _legacy_bootstrap_main(audit)
+        # Explicit legacy/audit compatibility only: an explicitly named
+        # ``--legacy-audit`` plus an explicit Issue pointer.  Never reachable
+        # from the generic trigger and never the ordinary production path.
+        from native_v2_production_session import run_native_v2_session
+        forward = ["--issue", issue]
+        profile = _arg_value(audit, "--profile")
+        if profile:
+            forward += ["--profile", profile]
+        agent_id = _arg_value(audit, "--agent-id")
+        if agent_id:
+            forward += ["--agent-id", agent_id]
+        if "--no-claim" in audit:
+            forward += ["--no-claim"]
+        return run_native_v2_session(forward, gh_json=_paged_native_v2_gh_json)
+    return _run_bounded_local_execution(args)
 
 
 if __name__ == "__main__":
