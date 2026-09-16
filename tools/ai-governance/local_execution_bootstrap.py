@@ -2,16 +2,19 @@
 # -*- coding: utf-8 -*-
 """Stable cross-version entry into the accepted Local Execution Adapter.
 
-This is a bootstrap ABI, not a second execution adapter.  A compatible task
+This is a bootstrap ABI, not a second execution adapter. A compatible task
 checkout may be stale, but once an Owner packet exists its execution semantics
 must come from the latest accepted control-plane Git object rather than from the
 candidate worktree's governance Python files.
 
-The bootstrap performs only bounded read-only Git plumbing before adapter entry:
-``rev-parse`` and ``git show``.  Each plumbing call has a hard timeout below the
-root contract's three-second no-progress limit.  No checkout, merge, rebase,
-stash, worktree, clone, source edit, queue selection, Claim/Result or lifecycle
-mutation is permitted here.
+Before adapter entry the bootstrap performs only bounded Git control-plane
+plumbing: it refreshes the default remote-tracking accepted ref, resolves the
+accepted commit, and reads maintained sources with ``git show``. Every Git child
+has a hard timeout below the root contract's three-second no-progress limit.
+The refresh changes only Git metadata under ``.git``; it never changes task
+history, checkout, index, product source or candidate governance files. No
+checkout, merge, rebase, stash, worktree, clone, queue selection, Claim/Result
+or lifecycle mutation is permitted here.
 """
 from __future__ import annotations
 
@@ -52,7 +55,7 @@ def packet_source_declared(argv: Sequence[str] | None = None) -> bool:
     """Whether this invocation names the unique Owner packet source.
 
     A no-packet invocation has no mutation authority and may fail closed through
-    the in-worktree adapter for compatibility.  Any invocation that can mutate
+    the in-worktree adapter for compatibility. Any invocation that can mutate
     must enter the accepted adapter through this bootstrap first.
     """
     args = list(argv or ())
@@ -108,6 +111,25 @@ def resolve_repo(repo: str | os.PathLike[str] | None = None) -> Path:
             EXIT_ACCEPTED_BOOTSTRAP_UNREADABLE,
         )
     return Path(root).resolve()
+
+
+def refresh_accepted_ref(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -> None:
+    """Refresh the canonical remote-tracking accepted ref without touching worktree.
+
+    Explicit immutable commit/ref inputs are left untouched. The Huayan default
+    ``refs/remotes/origin/main`` is refreshed by an explicit refspec so candidate
+    branch history is never merged/rebased/checked out as a side effect.
+    """
+    if accepted_ref != DEFAULT_ACCEPTED_REF:
+        return
+    print("PROGRESS bootstrap refresh accepted origin/main", flush=True)
+    _git(
+        repo,
+        "fetch",
+        "--no-tags",
+        "origin",
+        "+refs/heads/main:refs/remotes/origin/main",
+    )
 
 
 def resolve_accepted_commit(repo: Path, accepted_ref: str = DEFAULT_ACCEPTED_REF) -> str:
@@ -207,7 +229,7 @@ def run_accepted_local_execution_adapter(
     """Load and execute the ONE adapter implementation from accepted Git objects."""
     args = list(sys.argv[1:] if argv is None else argv)
     repo_arg = repo or _arg_value(args, "--repo", ".")
-    ref = accepted_ref or _arg_value(args, "--accepted-ref", DEFAULT_ACCEPTED_REF)
+    ref = str(accepted_ref or _arg_value(args, "--accepted-ref", DEFAULT_ACCEPTED_REF))
     payload = {
         "schema": BOOTSTRAP_ABI,
         "ok": False,
@@ -221,7 +243,8 @@ def run_accepted_local_execution_adapter(
     try:
         worktree = resolve_repo(repo_arg)
         print(f"PROGRESS bootstrap repo={worktree}", flush=True)
-        commit = resolve_accepted_commit(worktree, str(ref))
+        refresh_accepted_ref(worktree, ref)
+        commit = resolve_accepted_commit(worktree, ref)
         payload["accepted_commit"] = commit
         print(f"PROGRESS bootstrap accepted_commit={commit}", flush=True)
         sources = _accepted_module_sources(worktree, commit)
