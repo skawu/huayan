@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping
 
 from agent_governance import work_control_v2 as wc
 
@@ -44,7 +44,6 @@ _PRIORITY_ORDER = {
     "P1": 1,
     "P2": 2,
     "P3": 3,
-    "P4": 4,
 }
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
 _PACKET_BLOCK = re.compile(
@@ -134,6 +133,11 @@ def classify(facts: DispatchFacts) -> DispatchProjection:
             facts.issue, NOT_ADMISSIBLE,
             f"Work Control state={facts.state!r} is not ready", facts,
         )
+    if facts.owner_gate not in wc.EXECUTABLE_GATES:
+        return DispatchProjection(
+            facts.issue, NOT_ADMISSIBLE,
+            f"owner_gate={facts.owner_gate!r} is not executable", facts,
+        )
     if facts.pending_review:
         return DispatchProjection(
             facts.issue, WAITING_REVIEW,
@@ -157,7 +161,7 @@ def classify(facts: DispatchFacts) -> DispatchProjection:
         )
     return DispatchProjection(
         facts.issue, READY_DISPATCH,
-        "ready task has satisfied dependencies, one carrier and an available writer",
+        "ready task has executable Owner gate, satisfied dependencies, one carrier and an available writer",
         facts,
     )
 
