@@ -1,12 +1,12 @@
-# Local Execution Hygiene — 临时 Helper / Script 零默认预算
+# Local Execution Hygiene — 临时 Helper / Script 零生成
 
 > Status: accepted control-plane rule. 适用于所有 Huayan Local Execution Packet。
 >
 > 目的：Local Agent 是有界 mechanical executor，不是临时脚本生成器。重复的编辑、扫描、转换、校验、Git/GitHub 动作必须复用维护工具或直接使用编辑器/标准命令，不得通过一次性脚本堆叠执行路径。
 
-## 1. 默认规则：temporary helper budget = 0
+## 1. 硬规则：temporary helper / script 一律禁止
 
-除非 Owner 在 exact Local Execution Packet 中逐项显式授权，本地 Agent 的临时 helper / script 预算为 **0**。
+V4.0 中本地 Agent 不得创建、生成、执行或删除临时 helper / script；不存在 Owner 授权例外。所有执行能力必须来自维护在仓库中的工具、编辑器/patch 或标准命令。
 
 默认禁止创建或生成以下一次性执行载体：
 
@@ -30,18 +30,11 @@ Local Agent 修改 Owner packet 已授权的源码/配置/测试时，应按以�
 
 不得用临时 Python/PowerShell 脚本替代正常编辑器或 patch 操作。
 
-## 3. 允许的一次性分析必须同时满足全部条件
+## 3. 一次性分析也不得生成 helper
 
-只有 Owner packet 明确写出 `temporary_helper_allowance`，并且下列条件全部满足时，才允许一次性 helper：
+一次性只读分析只能使用标准命令或已维护工具；不得为了分析再生成脚本文件。
 
-- **只读**：不修改 repo、工作区、Git index/ref、外部系统或 canonical facts；
-- **短时**：不是长任务 orchestration，不承担 polling/retry/scheduler；
-- **无 Authority**：不执行 GitHub lifecycle / Owner / Claim / Result / merge / branch mutation；
-- **无替代工具**：已有 maintained tool / 标准命令不能合理完成；
-- **可删除且不成为执行依赖**：其输出只是一次性分析证据；
-- **packet 中有原因和边界**：必须能说明为什么不是 maintained-tool / standard-command 场景。
-
-未显式授权即不允许。
+标准命令或已有 maintained tool 无法满足需求时，必须先把能力纳入仓库维护工具并走 Owner Review；本地 Agent 不得以临时文件绕过统一规划。
 
 ## 4. 重复能力必须沉淀，不能复制
 
@@ -57,13 +50,11 @@ Local Agent 修改 Owner packet 已授权的源码/配置/测试时，应按以�
 
 每个需要 Local Agent 做源码 mutation 的 packet 必须明确：
 
-- `temporary_helper_budget: 0`（默认且推荐）；
+- `temporary_helper_budget: 0`（硬约束，不存在例外）；
 - `edit_mechanism: editor|apply_patch|maintained_tool`；
 - `allowed_maintained_tools`；
 - `forbidden_generated_helpers: true`；
-- 如确需例外，列出 exact helper purpose / read-only boundary / disposal rule。
-
-缺少这些字段时按 `temporary_helper_budget: 0` 处理。
+- 缺少这些字段时按 `temporary_helper_budget: 0` 处理；任何非零值都使 packet 无效。
 
 ## 6. 违规停止条件
 
@@ -85,7 +76,7 @@ Local Agent 发现自己准备创建未授权临时 helper 时，必须停止该
 - 用 maintained `control_plane_guard.py` 校验 repository / branch / starting remote head / accepted control-plane freshness；候选分支治理文件不是运行 Authority；
 - 持有 `.git/` 下本地 writer fence（未跟踪、非 canonical 状态、非 Claim DB）：同一可变 workspace 仅一个 writer token，第二个独立 token 在 mutation 前 fail-closed，release 必须持原 token，未知/陈旧 fence => Owner action，不静默夺取；独立 workspace 各自独立，不设固定 Agent 数；
 - 命令分级 `READ | EDIT | BUILD_TEST | VCS_READ | VCS_WRITE`；`FORBIDDEN_MUTATION` 在子进程启动前拒绝（零 child execution）；
-- 默认 `temporary_helper_budget=0`：拒绝临时/生成的 `.py/.ps1/.sh/.cmd/.bat`、`python -c`、here-doc / 动态 PowerShell 形式；
+- 硬拒绝 `temporary_helper_budget!=0` 以及临时/生成的 `.py/.ps1/.sh/.cmd/.bat`、`python -c`、here-doc / 动态 PowerShell 形式；
 - 允许的子进程经 maintained observable runner 执行（`START / PROGRESS / DONE|FAIL` + wall deadline）；控制面读取保持 `<3s` no-real-progress fail-closed；
 - 只记录可审计 command evidence，不建立第二 queue / scheduler / Claim DB / Owner FSM；
 - stage guards：`entry` / `pre-write` / `pre-push`。
