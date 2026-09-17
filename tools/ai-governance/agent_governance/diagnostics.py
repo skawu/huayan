@@ -133,7 +133,7 @@ class Reporter:
             ),
         )
         for item in ordered:
-            print(item.render(), file=output)
+            print(item.render(), file=output, flush=True)
         print(
             f"summary: errors={self.error_count} warnings={self.warning_count} diagnostics={len(self._items)}",
             file=output,
