@@ -53,17 +53,17 @@ Owner-prepared Local Execution Packet 只描述本轮本地 capability gap：
 
 子 Agent / Plugin / 外部服务 Agent 同样只能得到 bounded capability instruction；其输出必须回到当前 Owner，由 Owner判断是否进入 canonical事实。
 
-## 4. Local execution hygiene 无条件生效
+## 4. Local execution hygiene 无条件生效：临时文件绝对禁止
 
 所有本地实现/验证协作无条件加载 `.agents/rules/local-execution-hygiene.md`。
 
-默认：
+硬约束：
 
 - `temporary_helper_budget: 0`
 - `forbidden_generated_helpers: true`
 - `edit_mechanism: editor|apply_patch|maintained_tool`
 
-未获 Owner packet 显式授权时，禁止临时 `.py/.ps1/.sh/.cmd/.bat`、`python -c`、here-doc、PowerShell 动态脚本承担源码 mutation、批量 rewrite、Git/GitHub lifecycle 或 validation orchestration。
+本地 Agent 不得创建、生成、执行或删除临时 `.py/.ps1/.sh/.cmd/.bat`，也不得使用 `python -c`、here-doc、PowerShell 动态脚本承担任何源码 mutation、批量 rewrite、Git/GitHub lifecycle 或 validation orchestration；不存在 Owner 授权例外。
 
 重复能力扩展已有 maintained tool 或交由 R3 canonical Local Execution Adapter，不得每轮重新生成 helper。
 
