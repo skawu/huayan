@@ -8,14 +8,15 @@ without GitHub write access.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools" / "ai-governance"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from agent_governance.runtime_gate import (  # noqa: E402
     ACTION_ENTER_TASK,
@@ -29,6 +30,7 @@ from agent_governance.runtime_gate import (  # noqa: E402
     resolve_runtime_gate,
     RuntimeGateBlocked,
 )
+from agent_governance import workspace_entry  # noqa: E402
 from agent_governance.workspace_entry import (  # noqa: E402
     GATE_OK,
     GATE151,
@@ -645,3 +647,72 @@ def test_b2_rebinding_rejected() -> None:
                              current_workspace_facts=_facts(),
                              current_workspace_binding="chore/other")
     assert excinfo.value.decision.code == "GATE145"
+
+
+# ---------------------------------------------------------------------------
+# #2770 packet-007: workspace-bound local executor identity
+# ---------------------------------------------------------------------------
+def _local_git_workspace(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    subprocess.run(["git", "-C", str(path), "remote", "add", "origin",
+                    "https://github.com/skawu/huayan.git"], check=True)
+    return path
+
+
+def test_local_executor_identity_is_workspace_bound_and_epoch_free(tmp_path):
+    repo = _local_git_workspace(tmp_path / "ws")
+    identity = workspace_entry.provision_executor_identity(
+        repo, writer_id="opaque-writer", workspace_id="ws-one")
+    assert identity.writer_id == "opaque-writer"
+    assert workspace_entry.validate_executor_identity(repo) == identity
+    assert identity.argv() == ["--writer-id", "opaque-writer",
+                               "--workspace-id", "ws-one"]
+    receipt = Path(workspace_entry.identity_path(repo))
+    record = json.loads(receipt.read_text(encoding="utf-8"))
+    # one-time local capability only: never lease/generation, never tracked state
+    assert "lease_id" not in record
+    assert "assignment_generation" not in record
+    status = subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain"],
+        capture_output=True, text=True, encoding="utf-8").stdout
+    assert status.strip() == ""
+
+
+def test_local_executor_identity_replay_and_absence_fail_closed(tmp_path):
+    repo = _local_git_workspace(tmp_path / "ws")
+    with pytest.raises(workspace_entry.ExecutorIdentityError) as missing:
+        workspace_entry.validate_executor_identity(repo)
+    assert missing.value.code == workspace_entry.EXECUTOR_IDENTITY_UNPROVISIONED
+    workspace_entry.provision_executor_identity(
+        repo, writer_id="w", workspace_id="ws")
+    other = _local_git_workspace(tmp_path / "ws-other")
+    shutil.copyfile(workspace_entry.identity_path(repo),
+                    workspace_entry.identity_path(other))
+    with pytest.raises(workspace_entry.ExecutorIdentityError) as replay:
+        workspace_entry.validate_executor_identity(other)
+    assert replay.value.code == workspace_entry.EXECUTOR_IDENTITY_MISMATCH
+    assert (workspace_entry.validate_executor_identity(repo).writer_id == "w")
+
+
+def test_local_executor_identity_corruption_and_overwrite_are_explicit(tmp_path):
+    repo = _local_git_workspace(tmp_path / "ws")
+    assert workspace_entry.read_executor_identity(repo) is None
+    with pytest.raises(workspace_entry.ExecutorIdentityError) as missing_ids:
+        workspace_entry.provision_executor_identity(
+            repo, writer_id="", workspace_id="ws")
+    assert missing_ids.value.code == workspace_entry.EXECUTOR_IDENTITY_INVALID
+    workspace_entry.provision_executor_identity(
+        repo, writer_id="w1", workspace_id="ws")
+    with pytest.raises(workspace_entry.ExecutorIdentityError) as overwrite:
+        workspace_entry.provision_executor_identity(
+            repo, writer_id="w2", workspace_id="ws")
+    assert overwrite.value.code == workspace_entry.EXECUTOR_IDENTITY_INVALID
+    replaced = workspace_entry.provision_executor_identity(
+        repo, writer_id="w2", workspace_id="ws", replace=True)
+    assert replaced.writer_id == "w2"
+    Path(workspace_entry.identity_path(repo)).write_text(
+        "{ not json", encoding="utf-8")
+    with pytest.raises(workspace_entry.ExecutorIdentityError) as corrupt:
+        workspace_entry.validate_executor_identity(repo)
+    assert corrupt.value.code == workspace_entry.EXECUTOR_IDENTITY_INVALID

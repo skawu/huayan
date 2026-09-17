@@ -61,6 +61,7 @@ PACKET_INVALID = "PACKET_INVALID"
 PACKET_REPO_MISMATCH = "PACKET_REPO_MISMATCH"
 PACKET_BRANCH_MISMATCH = "PACKET_BRANCH_MISMATCH"
 PACKET_HEAD_MISMATCH = "PACKET_HEAD_MISMATCH"
+PACKET_NOT_ASSIGNED = "PACKET_NOT_ASSIGNED"
 CONTROL_PLANE_STALE = "CONTROL_PLANE_STALE"
 WORKSPACE_FENCE_HELD = "WORKSPACE_FENCE_HELD"
 WORKSPACE_FENCE_UNKNOWN = "WORKSPACE_FENCE_UNKNOWN"
@@ -71,6 +72,11 @@ CHILD_HARD_STOP = "CHILD_STALLED_OR_TIMED_OUT"
 #: mutation; only the terminal cleanup / evidence return survive.
 PACKET_CONSUMED = "PACKET_CONSUMED"
 EVIDENCE_RETURN_FAILED = "EVIDENCE_RETURN_FAILED"
+#: #2770 packet-007 local executor-identity outcomes (distinct from NO_PACKET).
+EXECUTOR_IDENTITY_UNPROVISIONED = "EXECUTOR_IDENTITY_UNPROVISIONED"
+EXECUTOR_IDENTITY_INVALID = "EXECUTOR_IDENTITY_INVALID"
+EXECUTOR_IDENTITY_MISMATCH = "EXECUTOR_IDENTITY_MISMATCH"
+EXECUTOR_IDENTITY_PROVISIONED = "EXECUTOR_IDENTITY_PROVISIONED"
 
 EXIT_NO_PACKET = 20
 EXIT_PACKET_INVALID = 21
@@ -82,6 +88,19 @@ EXIT_COMMAND_DENIED = 26
 EXIT_CHILD_HARD_STOP = 27
 EXIT_PACKET_CONSUMED = 28
 EXIT_EVIDENCE_RETURN_FAILED = 29
+EXIT_PACKET_NOT_ASSIGNED = 30
+# #2770 V4-R2 packet-003: executor-specific assignment readback outcomes are
+# kept distinct from "no packet", so an unreadable or ambiguous assignment can
+# never masquerade as an empty task pool.
+EXIT_ASSIGNMENT_READBACK_UNAVAILABLE = 31
+EXIT_ASSIGNMENT_AMBIGUOUS = 32
+EXIT_ASSIGNMENT_GENERATION_STALE = 33
+# #2770 V4-R2 packet-007: local executor-identity provisioning outcomes.  A
+# missing local identity is NEVER reported as NO_TASK / NO_PACKET, and a copied
+# or replayed capability artifact is never silently accepted.
+EXIT_EXECUTOR_IDENTITY_UNPROVISIONED = 34
+EXIT_EXECUTOR_IDENTITY_INVALID = 35
+EXIT_EXECUTOR_IDENTITY_MISMATCH = 36
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -89,6 +108,7 @@ _CODE_EXITS = {
     PACKET_REPO_MISMATCH: EXIT_MISMATCH,
     PACKET_BRANCH_MISMATCH: EXIT_MISMATCH,
     PACKET_HEAD_MISMATCH: EXIT_MISMATCH,
+    PACKET_NOT_ASSIGNED: EXIT_PACKET_NOT_ASSIGNED,
     CONTROL_PLANE_STALE: EXIT_CONTROL_PLANE_STALE,
     WORKSPACE_FENCE_HELD: EXIT_FENCE_HELD,
     WORKSPACE_FENCE_UNKNOWN: EXIT_FENCE_UNKNOWN,
@@ -96,6 +116,13 @@ _CODE_EXITS = {
     CHILD_HARD_STOP: EXIT_CHILD_HARD_STOP,
     PACKET_CONSUMED: EXIT_PACKET_CONSUMED,
     EVIDENCE_RETURN_FAILED: EXIT_EVIDENCE_RETURN_FAILED,
+    "ASSIGNMENT_READBACK_UNAVAILABLE": EXIT_ASSIGNMENT_READBACK_UNAVAILABLE,
+    "ASSIGNMENT_AMBIGUOUS": EXIT_ASSIGNMENT_AMBIGUOUS,
+    "ASSIGNMENT_GENERATION_STALE": EXIT_ASSIGNMENT_GENERATION_STALE,
+    "ASSIGNMENT_MISMATCH": EXIT_PACKET_INVALID,
+    "EXECUTOR_IDENTITY_UNPROVISIONED": EXIT_EXECUTOR_IDENTITY_UNPROVISIONED,
+    "EXECUTOR_IDENTITY_INVALID": EXIT_EXECUTOR_IDENTITY_INVALID,
+    "EXECUTOR_IDENTITY_MISMATCH": EXIT_EXECUTOR_IDENTITY_MISMATCH,
 }
 
 #: packet branch movement classification (see ``classify_branch_movement``)
@@ -112,8 +139,19 @@ PACKET_REQUIRED_FIELDS = (
     "branch",
     "expected_remote_head",
     "accepted_control_plane_commit",
+    "writer_id",
+    "workspace_id",
+    "lease_id",
 )
 PACKET_ENV_VAR = "HUAYAN_LOCAL_EXECUTION_PACKET_FILE"
+WRITER_ID_ENV_VAR = "HUAYAN_LOCAL_WRITER_ID"
+WORKSPACE_ID_ENV_VAR = "HUAYAN_LOCAL_WORKSPACE_ID"
+LEASE_ID_ENV_VAR = "HUAYAN_LOCAL_LEASE_ID"
+#: #2770 packet-005: optional caller assertion of the Owner-rotated epoch.  The
+#: stable writer+workspace identity discovers the canonical value; a supplied
+#: value is only ever an extra proof obligation.
+ASSIGNMENT_GENERATION_ENV_VAR = "HUAYAN_LOCAL_ASSIGNMENT_GENERATION"
+_IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 # --- local-only writer fence -------------------------------------------------
 FENCE_SCHEMA = "huayan.local-execution-fence/v1"
@@ -132,6 +170,13 @@ CLASS_EDIT = "EDIT"
 CLASS_BUILD_TEST = "BUILD_TEST"
 CLASS_VCS_READ = "VCS_READ"
 CLASS_VCS_WRITE = "VCS_WRITE"
+#: Classes that carry the ability to change tracked/source state.  They require a
+#: mutation-appropriate stage *and* this invocation's live writer fence before a
+#: child may be spawned (R2 P0 `5710996285` finding B).  ``BUILD_TEST`` is
+#: deliberately excluded: it may write build/temp outputs but must never gain
+#: tracked-source mutation authority.
+_PRIVILEGED_MUTATION_CLASSES = frozenset({CLASS_EDIT, CLASS_VCS_WRITE})
+_MUTATION_STAGES = ("pre-write", "pre-push")
 
 _PYTHON_BASENAMES = frozenset(
     {"python", "python3", "python.exe", "python3.exe", "py", "py.exe"})
@@ -163,6 +208,34 @@ _GH_MUTATING = frozenset(
     {"create", "close", "reopen", "merge", "edit", "delete", "review",
      "ready", "reopen", "lock", "unlock", "transfer", "rename", "develop"})
 _GH_EVIDENCE_RETURN = frozenset({"comment"})
+#: `gh` families the Local Adapter may inspect read-only.  Everything outside them
+#: can create/update/delete repository, workflow, release, project, secret or
+#: lifecycle state and is therefore Owner authority (F1 / `5710996285`).
+_GH_READ_FAMILIES = frozenset({"pr", "issue"})
+_GH_READ_SUBCOMMANDS = frozenset({
+    "view", "list", "status", "diff", "checks", "download", "get", "search",
+    "field-list", "item-list", "list-fields", "watch", "wait",
+})
+#: `gh api` body flags: their presence means the call mutates, never a read.
+_GH_API_BODY_FLAGS = ("-f", "--raw-field", "--field", "--input")
+_GH_API_METHOD_FLAGS = ("-x", "--method")
+#: Enumerated read-only executables (default-deny allowlist).  An executable that
+#: is not listed here and is not handled by the maintained tool families above is
+#: refused: unknown binaries such as ``node -e`` / ``perl -e`` / ``ruby -e`` or
+#: copy/delete utilities can mutate the workspace while looking like inspection.
+_READ_BASENAMES = frozenset({
+    "cat", "type", "head", "tail", "wc", "ls", "dir", "grep", "findstr", "rg",
+    "more", "where", "which", "printenv", "pwd", "echo", "true", "false",
+    "uniq", "cut",
+})
+_FIND_BASENAMES = frozenset({"find"})
+_FIND_MUTATING_FLAGS = ("-exec", "-execdir", "-ok", "-okdir", "-delete",
+                        "-fprint", "-fprintf", "-fls")
+#: File-ish argument shapes used by the executable ``allowed_files`` policy.
+_SOURCE_SUFFIX = re.compile(
+    r"\.(py|pyi|ps1|sh|cmd|bat|c|cc|cpp|cxx|h|hh|hpp|hxx|cmake|qml|json|md|txt|"
+    r"yaml|yml|ui|qrc|ini|cfg|toml)$",
+    re.IGNORECASE)
 
 
 class AdapterStop(Exception):
@@ -344,6 +417,18 @@ def validate_packet_shape(packet: dict) -> dict:
     normalized = dict(packet)
     normalized["expected_remote_head"] = head
     normalized["accepted_control_plane_commit"] = plane
+    for name in ("writer_id", "workspace_id"):
+        value = str(normalized.get(name) or "").strip()
+        if not _IDENTITY.fullmatch(value):
+            raise AdapterStop(
+                PACKET_INVALID,
+                f"{name} must be a stable 1..128 character executor identity")
+        normalized[name] = value
+    lease_id = str(normalized.get("lease_id") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", lease_id):
+        raise AdapterStop(PACKET_INVALID,
+                          "lease_id must be a 32-hex Owner assignment")
+    normalized["lease_id"] = lease_id
     budget = normalized.get("temporary_helper_budget", 0)
     if isinstance(budget, bool) or not isinstance(budget, int) or budget < 0:
         raise AdapterStop(PACKET_INVALID,
@@ -367,19 +452,242 @@ def validate_packet_shape(packet: dict) -> dict:
     return normalized
 
 
-def resolve_packet(packet_file: str | os.PathLike[str] | None) -> tuple[dict, str]:
-    """Return ``(packet, source)`` or raise a fail-closed ``AdapterStop``."""
+def validate_executor_assignment(
+    packet: dict, *, writer_id: str | None, workspace_id: str | None,
+    lease_id: str | None = None,
+    assignment_generation: int | None = None,
+) -> dict:
+    """Prove this invocation is the sole Owner-assigned packet consumer.
+
+    #2770 packet-005: ``writer_id + workspace_id`` is the stable discovery
+    identity, so the Owner-rotated ``lease_id``/``assignment_generation`` are
+    optional at this seam.  A caller-supplied lease/generation is a stronger
+    assertion that must match the canonical packet; when omitted, the canonical
+    packet values become this invocation's resolved assignment epoch.
+    """
+    actual_writer = str(writer_id or "").strip()
+    actual_workspace = str(workspace_id or "").strip()
+    actual_lease = str(lease_id or "").strip().lower()
+    expected_writer = packet["writer_id"]
+    expected_workspace = packet["workspace_id"]
+    expected_lease = packet["lease_id"]
+    if (actual_writer != expected_writer
+            or actual_workspace != expected_workspace):
+        raise AdapterStop(
+            PACKET_NOT_ASSIGNED,
+            "packet is assigned to "
+            f"writer={expected_writer!r}/workspace={expected_workspace!r}; this "
+            f"invocation is writer={actual_writer!r}/"
+            f"workspace={actual_workspace!r}")
+    if actual_lease and actual_lease != expected_lease:
+        raise AdapterStop(
+            PACKET_NOT_ASSIGNED,
+            "caller-asserted lease does not match the packet lease: "
+            f"packet={expected_lease!r} caller={actual_lease!r}")
+    canonical_generation = packet.get("assignment_generation")
+    if isinstance(canonical_generation, bool) or not isinstance(
+            canonical_generation, int):
+        canonical_generation = None
+    if (assignment_generation is not None
+            and assignment_generation != canonical_generation):
+        raise AdapterStop(
+            "ASSIGNMENT_GENERATION_STALE",
+            f"caller-asserted generation {assignment_generation} is stale "
+            f"against canonical generation {canonical_generation!r}")
+    return {
+        "writer_id": actual_writer,
+        "workspace_id": actual_workspace,
+        "lease_id": actual_lease or expected_lease,
+        "lease_source": "caller" if actual_lease else "canonical",
+        "assignment_generation": (assignment_generation
+                                  if assignment_generation is not None
+                                  else canonical_generation),
+        "assignment": "matched",
+    }
+
+
+def _repository_slug(repo: Path) -> str:
+    """``owner/name`` of the canonical origin, or ``""`` when unresolvable."""
+    text = (origin_url(repo) or "").strip()
+    if not text:
+        return ""
+    text = text.removesuffix(".git")
+    head = text.split("/", 1)[0]
+    if ":" in head:
+        text = text.split(":", 1)[1]
+    parts = [part for part in text.split("/") if part]
+    if len(parts) < 2:
+        return ""
+    return f"{parts[-2]}/{parts[-1]}"
+
+
+def _default_assignment_read(repo: Path):
+    """Maintained read transport used by the assignment fresh-read."""
+    from agent_governance.github_store import GitHubStore
+
+    slug = _repository_slug(repo)
+    if not slug:
+        raise AdapterStop(
+            "ASSIGNMENT_READBACK_UNAVAILABLE",
+            "canonical origin cannot be resolved to owner/name")
+    store = GitHubStore(slug)
+
+    def read(command: list[str], context: str):
+        return store.json(["gh", *command], context)
+
+    return read
+
+
+def _resolve_assignment_packet(
+    *,
+    repo: Path,
+    writer_id: str,
+    workspace_id: str,
+    lease_id: str | None,
+    assignment_generation: int | None = None,
+    assignment_reader=None,
+) -> tuple[dict, str]:
+    """Fresh-read this executor's ONE canonical assignment (#2770 packet-003)."""
+    import owner_dispatcher as od
+
+    reader = assignment_reader or _default_assignment_read(repo)
+    slug = _repository_slug(repo)
+    if not slug:
+        raise AdapterStop(
+            "ASSIGNMENT_READBACK_UNAVAILABLE",
+            "canonical origin cannot be resolved to owner/name")
+    try:
+        assignment = od.resolve_executor_assignment(
+            gh_json=reader,
+            repository=slug,
+            writer_id=writer_id,
+            workspace_id=workspace_id,
+            lease_id=lease_id,
+            generation=assignment_generation,
+        )
+    except od.AssignmentReadbackError as exc:
+        raise AdapterStop(exc.code, exc.detail) from exc
+    print(f"PROGRESS assignment fresh-read {assignment.source}", flush=True)
+    return dict(assignment.packet), assignment.source
+
+
+def _local_executor_identity(repo: Path):
+    """Recover THIS workspace's validated stable identity or stop fail-closed.
+
+    #2770 packet-007: the workspace-bound local capability is read from Git
+    metadata only.  Absence, corruption and copy/replay into another physical
+    workspace/repository each keep their own distinct stable code.
+    """
+    from agent_governance import workspace_entry as we
+
+    try:
+        return we.validate_executor_identity(repo)
+    except we.ExecutorIdentityError as exc:
+        raise AdapterStop(exc.code, exc.detail) from exc
+
+
+def run_identity_provisioning(args, worktree: Path, payload: dict) -> int:
+    """Explicit bounded Owner-authorized local identity provisioning.
+
+    Reachable only through the dedicated ``--provision-executor-identity`` flag
+    with explicit identity values, never from an ordinary/scheduled invocation,
+    and it refuses while another mutable invocation holds the writer fence.  It
+    writes a workspace-bound Git-metadata capability only: no lease/generation,
+    no tracked-file change, no lifecycle Authority.
+    """
+    from agent_governance import workspace_entry as we
+
+    print("START local-execution-adapter provision-executor-identity", flush=True)
+    payload["stage"] = "provision-identity"
+    if read_fence(worktree):
+        payload["code"] = WORKSPACE_FENCE_HELD
+        payload["detail"] = ("a writer fence is held in this workspace; "
+                             "identity provisioning refuses")
+        _print_evidence(payload)
+        return EXIT_FENCE_HELD
+    try:
+        identity = we.provision_executor_identity(
+            worktree, writer_id=args.writer_id, workspace_id=args.workspace_id,
+            replace=bool(args.replace_executor_identity))
+    except we.ExecutorIdentityError as exc:
+        payload["code"] = exc.code
+        payload["detail"] = exc.detail
+        print(f"FAIL {exc.code} {exc.detail}", flush=True)
+        _print_evidence(payload)
+        return _CODE_EXITS.get(exc.code, 1)
+    payload["ok"] = True
+    payload["code"] = "EXECUTOR_IDENTITY_PROVISIONED"
+    payload["executor_identity"] = identity.as_dict()
+    payload["detail"] = (
+        "workspace-bound stable executor identity provisioned; the receipt is "
+        "local capability only (no lease/generation, no lifecycle Authority)")
+    _print_evidence(payload)
+    print("DONE local-execution-adapter EXECUTOR_IDENTITY_PROVISIONED",
+          flush=True)
+    return 0
+
+
+def resolve_packet(
+    packet_file: str | os.PathLike[str] | None,
+    *,
+    repo: Path | None = None,
+    writer_id: str | None = None,
+    workspace_id: str | None = None,
+    lease_id: str | None = None,
+    assignment_generation: int | None = None,
+    assignment_reader=None,
+) -> tuple[dict, str]:
+    """Return ``(packet, source)`` or raise a fail-closed ``AdapterStop``.
+
+    An explicit ``--packet-file`` (or the packet env var) keeps working exactly
+    as before.  When no explicit source is supplied but the executor identity is
+    bound, the canonical CURRENT assignment is fresh-read from the OPEN carrier
+    PR bodies instead of trusting session/task cache; zero, multiple, unreadable,
+    mismatched or stale assignments all fail closed before Git/fence/child.
+    """
     source = packet_file or os.environ.get(PACKET_ENV_VAR)
     if not source:
-        raise AdapterStop(
-            NO_LOCAL_EXECUTION_PACKET,
-            "no canonical packet source (--packet-file / "
-            f"{PACKET_ENV_VAR}) was provided")
+        if writer_id and workspace_id:
+            return _resolve_assignment_packet(
+                repo=repo or Path.cwd(),
+                writer_id=writer_id,
+                workspace_id=workspace_id,
+                lease_id=lease_id,
+                assignment_generation=assignment_generation,
+                assignment_reader=assignment_reader)
+        explicit = bool(str(writer_id or "").strip()
+                        or str(workspace_id or "").strip())
+        if explicit:
+            # A partial explicit identity is never silently widened with the
+            # local capability; it stays the historical fail-closed no-packet.
+            raise AdapterStop(
+                NO_LOCAL_EXECUTION_PACKET,
+                "no canonical packet source (--packet-file / "
+                f"{PACKET_ENV_VAR}) was provided")
+        # #2770 packet-007: recover the validated workspace-bound stable identity
+        # of THIS physical workspace; a missing/invalid/foreign receipt fails
+        # closed with its own distinct code before any Git/fence/child work.
+        identity = _local_executor_identity(repo or Path.cwd())
+        return _resolve_assignment_packet(
+            repo=repo or Path.cwd(),
+            writer_id=identity.writer_id,
+            workspace_id=identity.workspace_id,
+            lease_id=None,
+            assignment_generation=None,
+            assignment_reader=assignment_reader)
     path = Path(source) if str(source) != "-" else None
     if path is not None and not path.is_file():
         raise AdapterStop(NO_LOCAL_EXECUTION_PACKET,
                           f"packet file not found: {source}")
-    return extract_packet(read_packet_body(source)), str(source)
+    packet = extract_packet(read_packet_body(source))
+    if assignment_generation is not None:
+        canonical_generation = packet.get("assignment_generation")
+        if assignment_generation != canonical_generation:
+            raise AdapterStop(
+                "ASSIGNMENT_GENERATION_STALE",
+                f"caller-asserted generation {assignment_generation} is stale "
+                f"against packet generation {canonical_generation!r}")
+    return packet, str(source)
 
 
 # ---------------------------------------------------------------------------
@@ -604,9 +912,38 @@ def _deny(reason: str):
     return ("FORBIDDEN_MUTATION", reason)
 
 
+def _require_mutation_binding(command_class: str, stage: str,
+                              token: str | None, repo: Path) -> None:
+    """Bind a mutation-capable child to the right stage and live writer fence.
+
+    R2 P0 ``5710996285`` finding B: a tracked-file/ref-mutating command must never
+    run at ``stage=entry`` and must never run without this invocation holding the
+    workspace writer fence, so ``mutation_authority`` can no longer stay false
+    while a mutating child is actually allowed.
+    """
+    if command_class not in _PRIVILEGED_MUTATION_CLASSES:
+        return
+    if stage not in _MUTATION_STAGES:
+        raise AdapterStop(
+            COMMAND_DENIED,
+            f"{command_class} command refused at stage={stage}: mutation is only "
+            f"authorized at {'/'.join(_MUTATION_STAGES)}")
+    if not token:
+        raise AdapterStop(
+            COMMAND_DENIED,
+            f"{command_class} command refused without this invocation's writer "
+            "fence token")
+    require_fence(repo, token)
+
+
 def classify_command(argv, packet: dict, *, repo: Path | None = None):
     """Return ``(class, reason)`` for one candidate command."""
     parts = [str(part) for part in argv]
+    command_class, reason = _classify_command_inner(parts, packet, repo)
+    return _enforce_executable_policy(command_class, reason, parts, packet)
+
+
+def _classify_command_inner(parts, packet: dict, repo: Path | None):
     if not parts or not parts[0].strip():
         return _deny("empty command")
     head = Path(parts[0]).name.lower()
@@ -633,7 +970,81 @@ def classify_command(argv, packet: dict, *, repo: Path | None = None):
         return _deny(f"directly executed script form {head}")
     if head in _VALIDATION_BASENAMES:
         return (CLASS_BUILD_TEST, f"maintained build/test tool {head}")
-    return (CLASS_READ, f"read-only command {head}")
+    if head in _FIND_BASENAMES:
+        if any(flag in tail for flag in _FIND_MUTATING_FLAGS):
+            return _deny("find with a mutating action")
+        return (CLASS_READ, f"enumerated read-only command {head}")
+    if head in _READ_BASENAMES:
+        return (CLASS_READ, f"enumerated read-only command {head}")
+    # Default-deny: an unknown executable is not inherently read-only
+    # (node -e / perl -e / ruby -e / copy / delete utilities can mutate the
+    # workspace).  Only enumerated read-only tools and the explicitly handled
+    # maintained tool families above may execute.
+    return _deny(f"unknown executable {head} (default-deny)")
+
+
+def _path_arguments(argv) -> list[str]:
+    """Path-like non-flag arguments of one command (allowed_files policy input)."""
+    targets: list[str] = []
+    for arg in [str(part) for part in argv[1:]]:
+        if arg.startswith("-"):
+            continue
+        if "/" in arg or "\\" in arg or _SOURCE_SUFFIX.search(arg):
+            targets.append(arg)
+    return targets
+
+
+def _matches_allowed_file(path: str, allowed: tuple[str, ...]) -> bool:
+    import fnmatch
+    import posixpath
+
+    normalized = posixpath.normpath(str(path).replace("\\", "/"))
+    for entry in allowed:
+        pattern = str(entry).replace("\\", "/").strip()
+        if not pattern:
+            continue
+        if normalized == pattern or fnmatch.fnmatch(normalized, pattern):
+            return True
+        if pattern.endswith("/") and normalized.startswith(pattern):
+            return True
+        if pattern.endswith("/**"):
+            prefix = pattern[:-3].rstrip("/") + "/"
+            if normalized.startswith(prefix):
+                return True
+    return False
+
+
+def _enforce_executable_policy(command_class, reason, parts, packet):
+    """Make `allowed_files` / `allowed_maintained_tools` executable policy (F1).
+
+    A packet that authorizes no maintained tool, or no file surface, cannot have
+    its declared scope bypassed by simply invoking a tracked tool: the mutation
+    surface is refused before any child is spawned.
+    """
+    if command_class not in _PRIVILEGED_MUTATION_CLASSES:
+        return (command_class, reason)
+    tools = tuple(str(tool) for tool in (packet.get("allowed_maintained_tools") or ()))
+    allowed_files = tuple(str(entry) for entry in (packet.get("allowed_files") or ()))
+    invocation = " ".join(parts)
+    if command_class != CLASS_EDIT:
+        return (command_class, reason)
+    if not tools:
+        return _deny(
+            "packet authorizes no maintained tool "
+            "(allowed_maintained_tools is empty)")
+    if not any(tool and tool in invocation for tool in tools):
+        return _deny(
+            "maintained tool is not in the packet's allowed_maintained_tools")
+    if not allowed_files:
+        return _deny(
+            "packet declares no allowed_files; the EDIT surface is not authorized")
+    targets = _path_arguments(parts)
+    if not targets:
+        return _deny(
+            "EDIT command carries no file target for allowed_files enforcement")
+    if not all(_matches_allowed_file(target, allowed_files) for target in targets):
+        return _deny("EDIT target is outside the packet's allowed_files")
+    return (command_class, reason)
 
 
 def _classify_python(parts, tail, repo: Path | None):
@@ -696,20 +1107,50 @@ def _push_targets_branch(tail, branch: str) -> bool:
 
 
 def _classify_gh(parts, tail, packet: dict):
-    lowered = [arg.lower() for arg in tail]
-    if any(arg in {"pr", "issue"} for arg in lowered) and any(
-            arg in _GH_MUTATING for arg in lowered):
-        return _deny("gh lifecycle mutation is Owner authority")
-    if any(arg in _GH_EVIDENCE_RETURN for arg in lowered):
-        numbers = [arg for arg in tail if arg.isdigit()]
-        carrier = {str(packet.get("issue")) if packet.get("issue") else "",
-                   str(packet.get("pr")) if packet.get("pr") else ""}
-        if numbers and all(number in carrier for number in numbers):
-            return (CLASS_VCS_WRITE,
-                    "evidence return to the packet carrier")
-        return _deny(
-            "gh comment is limited to the packet carrier evidence return")
-    return (CLASS_VCS_READ, "gh read-only inspection")
+    """Default-deny `gh` classification (F1 / R2 P0 `5710996285`).
+
+    Raw mutation capability must never fall through as a read: `gh api`
+    POST/PATCH/PUT/DELETE and the repo/workflow/release/project/secret/lifecycle
+    families are Owner authority, not Local Adapter capability.
+    """
+    lowered = [str(arg).lower() for arg in tail]
+    head = lowered[0] if lowered else ""
+    if head == "api":
+        if _gh_api_is_read_only(tail[1:]):
+            return (CLASS_VCS_READ, "gh api read-only GET inspection")
+        return _deny("raw gh api mutation is Owner authority")
+    if head in _GH_READ_FAMILIES:
+        if any(arg in _GH_EVIDENCE_RETURN for arg in lowered):
+            numbers = [arg for arg in tail if arg.isdigit()]
+            carrier = {str(packet.get("issue")) if packet.get("issue") else "",
+                       str(packet.get("pr")) if packet.get("pr") else ""}
+            if numbers and all(number in carrier for number in numbers):
+                return (CLASS_VCS_WRITE,
+                        "evidence return to the packet carrier")
+            return _deny(
+                "gh comment is limited to the packet carrier evidence return")
+        if any(arg in _GH_MUTATING for arg in lowered):
+            return _deny("gh lifecycle mutation is Owner authority")
+        if any(arg in _GH_READ_SUBCOMMANDS for arg in lowered):
+            return (CLASS_VCS_READ, "gh read-only inspection")
+        return _deny(f"unclassified gh {head} subcommand")
+    return _deny(
+        f"gh {head or '?'} is Owner authority, not Local Adapter capability")
+
+
+def _gh_api_is_read_only(tail) -> bool:
+    """`gh api` counts as a read only when it is an explicit body-less GET."""
+    methods: list[str] = []
+    arguments = [str(arg) for arg in tail]
+    for index, arg in enumerate(arguments):
+        lowered = arg.lower()
+        if lowered in _GH_API_BODY_FLAGS:
+            return False
+        if lowered in _GH_API_METHOD_FLAGS:
+            if index + 1 >= len(arguments):
+                return False
+            methods.append(arguments[index + 1].lower())
+    return all(method == "get" for method in methods)
 
 
 def command_requires_no_progress_limit(command_class: str) -> float | None:
@@ -746,6 +1187,10 @@ def _evidence(**payload) -> dict:
         "packet_issue": None,
         "packet_branch": "",
         "expected_remote_head": "",
+        "writer_id": "",
+        "workspace_id": "",
+        "lease_id": "",
+        "assignment": "",
         "head": "",
         "branch": None,
         "checkout": "",
@@ -898,12 +1343,29 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     worktree = Path(repo or args.repo).resolve()
     payload = _evidence(stage=args.stage)
+    if args.provision_executor_identity:
+        return run_identity_provisioning(args, worktree, payload)
     print("START local-execution-adapter", flush=True)
     print("PROGRESS resolve the single Owner-prepared packet", flush=True)
     try:
-        packet, source = resolve_packet(args.packet_file)
+        packet, source = resolve_packet(
+            args.packet_file, repo=worktree, writer_id=args.writer_id,
+            workspace_id=args.workspace_id, lease_id=args.lease_id,
+            assignment_generation=args.assignment_generation)
         print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
         payload = _guard_facts_into(payload, packet, {})
+        assignment = validate_executor_assignment(
+            packet, writer_id=args.writer_id, workspace_id=args.workspace_id,
+            lease_id=args.lease_id,
+            assignment_generation=args.assignment_generation)
+        payload.update(assignment)
+        print(
+            "PROGRESS packet assignment matched "
+            f"writer={assignment['writer_id']} "
+            f"workspace={assignment['workspace_id']} "
+            f"lease={assignment['lease_id'][:12]} "
+            f"lease_source={assignment['lease_source']} "
+            f"generation={assignment['assignment_generation']}", flush=True)
         state = classify_branch_movement(packet, repo=worktree)
         payload["packet_state"] = state
         print(f"PROGRESS packet state {state}", flush=True)
@@ -956,6 +1418,7 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
                                   "class": command_class, "reason": reason}
             if command_class == "FORBIDDEN_MUTATION":
                 raise AdapterStop(COMMAND_DENIED, reason)
+            _require_mutation_binding(command_class, args.stage, token, worktree)
             print(f"PROGRESS run {command_class}: {reason}", flush=True)
             result = execute_command(
                 args.run, command_class, repo=worktree,
@@ -988,6 +1451,12 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
             payload["fence"] = {"state": "released", "token": ""}
             print("PROGRESS writer fence released", flush=True)
 
+        # Evidence return is an explicit packet-authorized terminal action on
+        # an aligned packet as well as on a consumed packet.  Do not silently
+        # ignore --return-evidence after the normal stage guard.
+        if args.return_evidence:
+            _return_evidence(args, packet, worktree, payload)
+
         _print_evidence(payload)
         print("DONE local-execution-adapter", flush=True)
         return 0
@@ -1009,6 +1478,16 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         return EXIT_FENCE_UNKNOWN
 
 
+def _env_assignment_generation() -> int | None:
+    """Optional caller generation assertion from the maintained environment.
+
+    A non-numeric value is treated as "not asserted" (the canonical packet epoch
+    is then adopted), so only an explicit assertion can ever fail closed.
+    """
+    raw = (os.environ.get(ASSIGNMENT_GENERATION_ENV_VAR) or "").strip()
+    return int(raw) if raw.isdigit() else None
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         prog="local_execution_adapter",
@@ -1023,10 +1502,34 @@ def parse_args(argv=None):
                         help="Canonical PR body containing the packet marker "
                              "(``-`` reads stdin)")
     parser.add_argument("--stage", choices=STAGES, default="entry")
+    parser.add_argument("--writer-id", default=os.environ.get(WRITER_ID_ENV_VAR),
+                        help="Pre-provisioned Local writer identity")
+    parser.add_argument("--workspace-id",
+                        default=os.environ.get(WORKSPACE_ID_ENV_VAR),
+                        help="Pre-provisioned mutable workspace identity")
+    parser.add_argument("--lease-id",
+                        default=os.environ.get(LEASE_ID_ENV_VAR),
+                        help="Owner-issued assignment lease identity (optional: "
+                             "the canonical CURRENT packet supplies it when the "
+                             "stable writer+workspace identity discovers the "
+                             "assignment)")
+    parser.add_argument("--assignment-generation",
+                        type=int, default=_env_assignment_generation(),
+                        help="Optional caller assertion of the Owner-rotated "
+                             "assignment generation; when supplied it must match "
+                             "the canonical CURRENT packet or fail closed")
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
     parser.add_argument("--release-fence", default=None, metavar="TOKEN")
+    parser.add_argument("--provision-executor-identity", action="store_true",
+                        help="Explicit bounded Owner-authorized setup: bind the "
+                             "stable writer/workspace identity to THIS physical "
+                             "workspace as a local Git-metadata capability "
+                             "(never lease/generation, never tracked state)")
+    parser.add_argument("--replace-executor-identity", action="store_true",
+                        help="Allow replacing an already provisioned local "
+                             "executor identity (explicit re-provisioning)")
     parser.add_argument("--wall-deadline-seconds", type=float, default=None)
     parser.add_argument("--return-evidence", default=None, metavar="FILE",
                         help="Return local evidence to the packet carrier "

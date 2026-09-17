@@ -20,6 +20,7 @@ and are never reachable from generic packet execution.
 """
 from __future__ import annotations
 
+import os
 import sys
 
 import self_discovery_core as _core
@@ -78,8 +79,9 @@ def _paged_native_v2_gh_json(cmd, context):
 #: selection, Claim, --issue-pointer scoping, ...) stays outside the ordinary
 #: path by construction.
 _ADAPTER_VALUE_FLAGS = ("--repo", "--accepted-ref", "--packet-file", "--stage",
-                        "--fence-token", "--release-fence",
-                        "--wall-deadline-seconds")
+                        "--writer-id", "--workspace-id", "--lease-id", "--fence-token",
+                        "--release-fence", "--wall-deadline-seconds",
+                        "--assignment-generation")
 _ADAPTER_BOOL_FLAGS = ("--acquire-fence",)
 
 
@@ -105,6 +107,25 @@ def _forward_bounded_adapter_args(argv):
     return forward
 
 
+def _recovered_identity_argv(argv):
+    """Recover the workspace-bound stable executor identity (#2770 packet-007).
+
+    Returns ``[]`` when an explicit writer/workspace is already present, and also
+    when no *valid* local receipt exists: every failure mode (unprovisioned,
+    invalid, copied/foreign receipt) is deliberately left to the ONE adapter so it
+    stays the single place that classifies it.  No session/cache/chat fallback.
+    """
+    if _arg_value(argv, "--writer-id") or _arg_value(argv, "--workspace-id"):
+        return []
+    repo = _arg_value(argv, "--repo") or os.getcwd()
+    try:
+        from agent_governance import workspace_entry as we
+
+        return we.validate_executor_identity(repo).argv()
+    except Exception:
+        return []
+
+
 def _run_bounded_local_execution(argv):
     """Enter the ONE canonical bounded Local Execution Adapter.
 
@@ -114,11 +135,23 @@ def _run_bounded_local_execution(argv):
     """
     forward = _forward_bounded_adapter_args(argv)
     from local_execution_bootstrap import (
+        executor_assignment_declared,
         packet_source_declared,
         run_accepted_local_execution_adapter,
     )
-    if packet_source_declared(forward):
+    # #2770 packet-004: a complete executor identity with no local packet source
+    # is a bounded assignment intent and must reach the latest accepted resolver
+    # through the cross-version bootstrap instead of this checkout's copy.
+    if packet_source_declared(forward) or executor_assignment_declared(forward):
         return run_accepted_local_execution_adapter(forward)
+    # #2770 packet-007: with neither an explicit packet source nor an explicit
+    # identity, a provisioned workspace-bound capability may supply the stable
+    # identity; the accepted resolver is then entered exactly as an explicit
+    # identity-only intent would be.  Unprovisioned/invalid/foreign receipts keep
+    # the historical routing and are classified by the ONE adapter.
+    recovered = _recovered_identity_argv(forward)
+    if recovered:
+        return run_accepted_local_execution_adapter([*forward, *recovered])
     from local_execution_adapter import run_local_execution_adapter
     return run_local_execution_adapter(forward)
 

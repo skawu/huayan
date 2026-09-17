@@ -62,6 +62,13 @@ CLASSIFICATION_TIMEOUT = "TIMEOUT"
 #: stopped advancing past the caller's no-progress budget.  Distinct from
 #: TIMEOUT: the wall-time budget was not necessarily exhausted.
 CLASSIFICATION_STALLED = "STALLED"
+#: A control-plane child killed *during execution* because it produced no first
+#: real output inside the caller's bounded provider-response budget (#2770
+#: packet-006).  Distinct from STALLED, which measures silence *after* real child
+#: output began, and from TIMEOUT, which is wall-time exhaustion.  Liveness
+#: heartbeats never satisfy this phase, so a silent child cannot be kept alive by
+#: synthetic output.
+CLASSIFICATION_FIRST_OUTPUT_TIMEOUT = "FIRST_OUTPUT_TIMEOUT"
 
 #: Interpreter basenames that are treated as Python children.
 _PYTHON_BASENAMES = frozenset(
@@ -88,6 +95,11 @@ class ObservableResult:
     stalled: bool = False
     #: Observed real-child-output age at the moment of the stall kill.
     stall_seconds: float = 0.0
+    #: True when the child was killed during execution for producing no first
+    #: real output inside ``first_output_limit`` (see that parameter).
+    first_output_timed_out: bool = False
+    #: Observed wait with no first real output at the moment of that kill.
+    first_output_seconds: float = 0.0
 
 
 def _utcnow_iso() -> str:
@@ -174,6 +186,7 @@ def run_observable(
     tail_limit: int = DEFAULT_TAIL_LIMIT,
     command_summary: str | None = None,
     no_progress_limit: float | None = None,
+    first_output_limit: float | None = None,
 ) -> ObservableResult:
     """Run one legitimate long-running child observably.
 
@@ -189,6 +202,17 @@ def run_observable(
     loop rather than after the child exits, so synthetic heartbeats can never
     keep a silent child alive past its real-progress budget.  ``None`` disables
     it (the historical behaviour, used by non-control-plane callers).
+
+    ``first_output_limit`` is an **opt-in** bounded provider-response wait
+    (#2770 packet-006).  Atomic/end-buffered callers (for example ``gh ... --json``
+    reads) legitimately produce no stdout until the provider response completes,
+    so measuring them with the post-output budget alone misclassifies cold
+    latency as a semantic stall.  When supplied, the supervision loop runs in two
+    phases: before the first real child byte it applies only this bounded budget
+    (heartbeats stay liveness-only and are never treated as progress, and the
+    kill is classified ``FIRST_OUTPUT_TIMEOUT``); once any real child output is
+    observed the strict ``no_progress_limit`` applies exactly as before.  Callers
+    that omit it keep the historical single-phase behaviour.
     """
     cmd = [str(part) for part in argv]
     if not cmd:
@@ -200,6 +224,12 @@ def run_observable(
         raise ValueError("heartbeat_interval must be >= 0")
     if heartbeat_interval >= MAX_HEARTBEAT_SECONDS:
         raise ValueError("heartbeat_interval must be < 3 seconds")
+    first_limit = (float(first_output_limit)
+                   if first_output_limit is not None else None)
+    if first_limit is not None and (not math.isfinite(first_limit)
+                                    or first_limit <= 0):
+        raise ValueError(
+            "first_output_limit must be finite and > 0 when provided")
     hard_limit = float(timeout) if timeout else None
     writer = _LineWriter(stream if stream is not None else sys.stdout)
     child_env, unbuffered_injected = child_environment(cmd, env)
@@ -213,6 +243,7 @@ def run_observable(
     stdout_tail, stderr_tail = bytearray(), bytearray()
     stdout_all, stderr_all = bytearray(), bytearray()
     last_child_output = [started]
+    first_output_seen = [False]
     lock = threading.Lock()
 
     proc = subprocess.Popen(
@@ -236,6 +267,7 @@ def run_observable(
                 break
             with lock:
                 last_child_output[0] = time.monotonic()
+                first_output_seen[0] = True
                 _bounded_append(tail, chunk, tail_limit)
                 whole.extend(chunk)
             writer.write_child(chunk.decode("utf-8", "replace"))
@@ -252,6 +284,8 @@ def run_observable(
     timed_out = False
     stalled = False
     stall_age = 0.0
+    first_output_timed_out = False
+    first_output_age = 0.0
     progress_limit = (float(no_progress_limit)
                       if no_progress_limit is not None else None)
     if progress_limit is not None and progress_limit <= 0:
@@ -265,15 +299,33 @@ def run_observable(
             timed_out = True
             proc.kill()
             break
-        # Runtime no-progress stop: real child output age, never heartbeat text.
-        if progress_limit is not None:
-            with lock:
-                age = now - last_child_output[0]
-            if age >= progress_limit:
+        # Runtime stop predicates: real child output age, never heartbeat text.
+        with lock:
+            age = now - last_child_output[0]
+            saw_output = first_output_seen[0]
+        if not saw_output:
+            # Pre-first-output phase (#2770 packet-006): a healthy atomic
+            # provider response may stay silent while the provider completes, so
+            # this phase is bounded by the caller's explicit first-output budget
+            # instead of the post-output stall budget.  Heartbeats emitted here
+            # remain liveness-only and never satisfy this phase.
+            if first_limit is not None:
+                if age >= first_limit:
+                    first_output_timed_out = True
+                    first_output_age = age
+                    proc.kill()
+                    break
+            elif progress_limit is not None and age >= progress_limit:
                 stalled = True
                 stall_age = age
                 proc.kill()
                 break
+        elif progress_limit is not None and age >= progress_limit:
+            # Post-output phase: the strict no-progress budget applies unchanged.
+            stalled = True
+            stall_age = age
+            proc.kill()
+            break
         if next_heartbeat is not None and now >= next_heartbeat:
             heartbeats += 1
             with lock:
@@ -300,6 +352,8 @@ def run_observable(
     elapsed = time.monotonic() - started
     if stalled:
         classification = CLASSIFICATION_STALLED
+    elif first_output_timed_out:
+        classification = CLASSIFICATION_FIRST_OUTPUT_TIMEOUT
     elif timed_out:
         classification = CLASSIFICATION_TIMEOUT
     else:
@@ -324,11 +378,14 @@ def run_observable(
         unbuffered_injected=unbuffered_injected,
         stalled=stalled,
         stall_seconds=stall_age,
+        first_output_timed_out=first_output_timed_out,
+        first_output_seconds=first_output_age,
     )
 
 
 __all__ = [
     "CLASSIFICATION_FAIL",
+    "CLASSIFICATION_FIRST_OUTPUT_TIMEOUT",
     "CLASSIFICATION_PASS",
     "CLASSIFICATION_STALLED",
     "CLASSIFICATION_TIMEOUT",

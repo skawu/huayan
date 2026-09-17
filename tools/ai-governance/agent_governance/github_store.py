@@ -87,6 +87,13 @@ class TransportPolicy:
     #: child is killed *during execution* and the attempt fails closed.  This is
     #: a runtime stop predicate, never a post-hoc transcript judgement.
     stall_timeout_s: float = 3.0
+    #: Bounded wait for the FIRST real child output (#2770 packet-006).  ``gh``
+    #: JSON reads are atomic/end-buffered: a healthy cold invocation may
+    #: legitimately emit nothing until the provider response completes, so the
+    #: post-output stall budget alone would misclassify cold provider latency as
+    #: a semantic stall.  Once the first real byte arrives, ``stall_timeout_s``
+    #: governs again and a later silent stall still fails closed.
+    first_output_s: float = 15.0
     max_pages: int = DEFAULT_MAX_PAGES
     max_items: int = DEFAULT_MAX_ITEMS
     per_page: int = DEFAULT_PER_PAGE
@@ -202,6 +209,15 @@ class GhTransport:
         output has been silent past ``stall_timeout_s``.  The ``timeout_s`` wall
         remains only a hard outer bound and is never the no-progress detector.
 
+        #2770 packet-006: this transport additionally opts into the bounded
+        first-output phase because ``gh ... --json`` responses are atomic and
+        end-buffered -- a healthy cold call can be silent for longer than the
+        post-output budget while the provider response is still pending.  Before
+        the first real child byte only ``first_output_s`` applies (heartbeats stay
+        liveness-only); after it, the unchanged strict stall predicate governs
+        again.  Both phases are kill-during-execution failures; neither is
+        retried to green.
+
         Synthetic heartbeats appear in the transcript for audit, but they can
         never extend a silent child's life, so a stall cannot be masked.
         """
@@ -213,7 +229,14 @@ class GhTransport:
             heartbeat_interval=self.policy.heartbeat_s,
             stream=transcript,
             no_progress_limit=self.policy.stall_timeout_s,
+            first_output_limit=self.policy.first_output_s,
         )
+        if (getattr(result, "classification", "")
+                == obs.CLASSIFICATION_FIRST_OUTPUT_TIMEOUT):
+            raise GitHubStoreError(
+                "gh transport produced no first child output within "
+                f"{self.policy.first_output_s:.1f}s (bounded provider-response "
+                f"liveness), killed at runtime [{context}]")
         if result.stalled:
             raise GitHubStoreError(
                 f"gh transport stalled {result.stall_seconds:.1f}s with no child "

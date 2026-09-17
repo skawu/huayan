@@ -9,6 +9,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,11 +24,18 @@ if str(ROOT) not in sys.path:
 
 import bootstrap_remote_main as brm  # noqa: E402
 import local_execution_adapter as lea  # noqa: E402
+import local_execution_bootstrap as bootstrap  # noqa: E402
 import self_discovery  # noqa: E402
 from agent_governance import observable_process as obs  # noqa: E402
 
 HEAD = "a" * 40
 PLANE = "b" * 40
+WRITER_ID = "writer-1"
+WORKSPACE_ID = "workspace-1"
+LEASE_ID = "c" * 32
+os.environ[lea.WRITER_ID_ENV_VAR] = WRITER_ID
+os.environ[lea.WORKSPACE_ID_ENV_VAR] = WORKSPACE_ID
+os.environ[lea.LEASE_ID_ENV_VAR] = LEASE_ID
 
 
 def packet(**over) -> dict:
@@ -37,6 +46,9 @@ def packet(**over) -> dict:
         "branch": "governance/test-branch",
         "expected_remote_head": HEAD,
         "accepted_control_plane_commit": PLANE,
+        "writer_id": WRITER_ID,
+        "workspace_id": WORKSPACE_ID,
+        "lease_id": LEASE_ID,
         "temporary_helper_budget": 0,
         "allow_commit": True,
         "allow_push": True,
@@ -94,14 +106,35 @@ class AdapterHygieneTest(unittest.TestCase):
         self.addCleanup(
             os.environ.pop, lea.PACKET_ENV_VAR, None)
 
-    def test_no_packet_source_is_no_packet_with_zero_mutation(self):
+    def test_no_packet_source_without_identity_fails_closed_with_zero_mutation(self):
+        # #2770 packet-003 zero-authority fast-fail, reclassified by packet-007:
+        # this fixture is not even a git checkout, so the local identity cannot be
+        # bound and the adapter reports the distinct invalid-identity outcome
+        # instead of claiming "no packet".
+        saved = {var: os.environ.pop(var, None) for var in (
+            lea.WRITER_ID_ENV_VAR, lea.WORKSPACE_ID_ENV_VAR, lea.LEASE_ID_ENV_VAR)}
+        self.addCleanup(
+            lambda: [os.environ.__setitem__(k, v) for k, v in saved.items() if v])
         with mock.patch.object(lea.obs, "run_observable",
                                side_effect=AssertionError("child executed")) \
                 as runner, redirect_stdout(io.StringIO()) as buffer:
             rc = lea.main(["--repo", str(self.repo)])
-        self.assertEqual(lea.EXIT_NO_PACKET, rc)
+        self.assertEqual(lea.EXIT_EXECUTOR_IDENTITY_INVALID, rc)
         payload = evidence_from(buffer.getvalue())
-        self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, payload["code"])
+        self.assertEqual(lea.EXECUTOR_IDENTITY_INVALID, payload["code"])
+        self.assertFalse(payload["mutation_authority"])
+        self.assertFalse(payload["lifecycle_authority"])
+        runner.assert_not_called()
+        self.assertEqual([], list(self.repo.glob("**/huayan-local-execution-fence*")))
+
+    def test_bound_identity_with_unreadable_assignment_is_not_an_empty_pool(self):
+        with mock.patch.object(lea.obs, "run_observable",
+                               side_effect=AssertionError("child executed")) \
+                as runner, redirect_stdout(io.StringIO()) as buffer:
+            rc = lea.main(["--repo", str(self.repo)])
+        self.assertEqual(lea.EXIT_ASSIGNMENT_READBACK_UNAVAILABLE, rc)
+        payload = evidence_from(buffer.getvalue())
+        self.assertEqual("ASSIGNMENT_READBACK_UNAVAILABLE", payload["code"])
         self.assertFalse(payload["mutation_authority"])
         self.assertFalse(payload["lifecycle_authority"])
         runner.assert_not_called()
@@ -196,6 +229,44 @@ class AdapterHygieneTest(unittest.TestCase):
         self.assertIn("START local-execution-adapter", buffer.getvalue())
         self.assertIn("DONE local-execution-adapter", buffer.getvalue())
 
+    def test_aligned_packet_returns_evidence_when_requested(self):
+        pkt_path = self.repo / "aligned-evidence.md"
+        pkt_path.write_text(body_for(packet(pr=2771)), encoding="utf-8")
+        facts = {
+            "head": HEAD,
+            "branch": "governance/test-branch",
+            "checkout": "attached",
+            "remote_head": HEAD,
+            "accepted_control_plane_commit": PLANE,
+            "accepted_fingerprint": "f" * 64,
+            "packet_control_plane_stale": False,
+            "worktree_control_plane_stale": True,
+        }
+        assignment = {
+            "writer_id": WRITER_ID,
+            "workspace_id": WORKSPACE_ID,
+            "lease_id": LEASE_ID,
+            "assignment_generation": 1,
+            "lease_source": "packet",
+        }
+        with mock.patch.object(lea, "classify_branch_movement",
+                               return_value=lea.PACKET_STATE_ALIGNED), \
+                mock.patch.object(lea, "validate_executor_assignment",
+                                  return_value=assignment), \
+                mock.patch.object(lea, "validate_packet_binding",
+                                  return_value=facts), \
+                mock.patch.object(lea, "run_stage_guard",
+                                  return_value=facts), \
+                mock.patch.object(lea, "read_fence", return_value=None), \
+                mock.patch.object(lea, "_return_evidence") as return_evidence, \
+                redirect_stdout(io.StringIO()) as buffer:
+            rc = lea.main([
+                "--repo", str(self.repo), "--packet-file", str(pkt_path),
+                "--return-evidence", str(self.repo / "evidence.json")])
+        self.assertEqual(0, rc)
+        return_evidence.assert_called_once()
+        self.assertIn("DONE local-execution-adapter", buffer.getvalue())
+
     def test_control_plane_reads_keep_the_frozen_no_progress_limit(self):
         captured = {}
 
@@ -256,6 +327,66 @@ class BindingGuardTest(unittest.TestCase):
                                "--packet-file", str(self.packet_file),
                                "--stage", "entry"])
         return rc, evidence_from(buffer.getvalue())
+
+    def test_non_assigned_writer_fails_before_git_or_child(self):
+        with mock.patch.object(
+                lea, "classify_branch_movement",
+                side_effect=AssertionError("git binding inspected")), \
+                mock.patch.object(
+                    lea.obs, "run_observable",
+                    side_effect=AssertionError("child executed")) as runner, \
+                redirect_stdout(io.StringIO()) as buffer:
+            rc = lea.main([
+                "--repo", str(self.repo),
+                "--packet-file", str(self.packet_file),
+                "--writer-id", "other-writer",
+                "--workspace-id", WORKSPACE_ID,
+                "--stage", "entry",
+            ])
+        payload = evidence_from(buffer.getvalue())
+        self.assertEqual(lea.EXIT_PACKET_NOT_ASSIGNED, rc)
+        self.assertEqual(lea.PACKET_NOT_ASSIGNED, payload["code"])
+        self.assertFalse(payload["mutation_authority"])
+        runner.assert_not_called()
+
+    def test_non_assigned_workspace_fails_closed(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.validate_executor_assignment(
+                packet(), writer_id=WRITER_ID, workspace_id="other-workspace",
+                lease_id=LEASE_ID)
+        self.assertEqual(lea.PACKET_NOT_ASSIGNED, ctx.exception.code)
+
+    def test_non_assigned_lease_fails_closed(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.validate_executor_assignment(
+                packet(), writer_id=WRITER_ID, workspace_id=WORKSPACE_ID,
+                lease_id="d" * 32)
+        self.assertEqual(lea.PACKET_NOT_ASSIGNED, ctx.exception.code)
+
+    def test_omitted_lease_adopts_the_canonical_epoch(self):
+        # #2770 packet-005: the stable writer+workspace identity may discover the
+        # assignment without pre-knowing the Owner-rotated lease; the canonical
+        # packet lease then becomes this invocation's resolved epoch.
+        assignment = lea.validate_executor_assignment(
+            packet(assignment_generation=3), writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID, lease_id=None)
+        self.assertEqual(LEASE_ID, assignment["lease_id"])
+        self.assertEqual("canonical", assignment["lease_source"])
+        self.assertEqual(3, assignment["assignment_generation"])
+        matched = lea.validate_executor_assignment(
+            packet(assignment_generation=3), writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID, lease_id=LEASE_ID,
+            assignment_generation=3)
+        self.assertEqual(LEASE_ID, matched["lease_id"])
+        self.assertEqual("caller", matched["lease_source"])
+
+    def test_supplied_stale_generation_fails_closed(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.validate_executor_assignment(
+                packet(assignment_generation=3), writer_id=WRITER_ID,
+                workspace_id=WORKSPACE_ID, lease_id=None,
+                assignment_generation=2)
+        self.assertEqual("ASSIGNMENT_GENERATION_STALE", ctx.exception.code)
 
     def test_head_mismatch_fails_closed(self):
         rc, payload = self.run_entry(head="c" * 40)
@@ -549,6 +680,18 @@ class ConsumedTerminalTest(unittest.TestCase):
         self.assertFalse(payload["lifecycle_authority"])
         self.assertIn("return-evidence", payload["detail"])
 
+    def test_aligned_packet_returns_evidence_to_the_carrier(self):
+        self.packet_file.write_text(body_for(packet(pr=2760)), encoding="utf-8")
+        rc, payload, runner = self._run(
+            ["--return-evidence", str(self.evidence_file)],
+            remote=HEAD, head=HEAD)
+        self.assertEqual(0, rc)
+        self.assertEqual("PACKET-OK", payload["code"])
+        self.assertEqual(["gh", "pr", "comment", "2760", "--body-file",
+                          str(self.evidence_file)], runner.call_args[0][0])
+        self.assertTrue(payload["ok"])
+        self.assertFalse(payload["lifecycle_authority"])
+
     def test_divergent_branch_movement_is_not_a_terminal_state(self):
         runner = mock.Mock(side_effect=AssertionError("child executed"))
         rc, payload, _ = self._run(["--stage", "entry"], remote="c" * 40,
@@ -672,6 +815,60 @@ class CommandClassificationTest(unittest.TestCase):
                 self.assertEqual(
                     expected, lea.classify_command(argv, self.packet)[0])
 
+    def test_unknown_executable_is_default_denied(self):
+        # R2 P0 (`5710996285`) finding A: an unknown binary is not inherently
+        # read-only (node -e / perl -e / ruby -e and copy/delete utilities can
+        # mutate the workspace), so classification must default-deny.
+        for argv in (("node", "-e", "1"), ("perl", "-e", "1"),
+                     ("ruby", "-e", "1"), ("cp", "a", "b"),
+                     ("robocopy", "a", "b"), ("del", "x.txt"),
+                     ("find", ".", "-delete"),
+                     ("find", ".", "-exec", "rm", "{}", ";")):
+            with self.subTest(argv=argv):
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
+                    lea.classify_command(argv, self.packet)[0])
+
+    def test_enumerated_read_only_commands_stay_read(self):
+        for argv in (("rg", "pattern"), ("cat", "README.md"),
+                     ("find", ".", "-name", "*.py")):
+            with self.subTest(argv=argv):
+                self.assertEqual(
+                    lea.CLASS_READ, lea.classify_command(argv, self.packet)[0])
+
+    def test_raw_gh_mutation_is_never_classified_as_read(self):
+        # F1 (`5710996285`): raw `gh` mutation is Owner authority, never a read.
+        for argv in (
+            ("gh", "api", "-X", "POST", "repos/skawu/huayan/issues"),
+            ("gh", "api", "--method", "PATCH", "repos/skawu/huayan/pulls/1"),
+            ("gh", "api", "-X", "DELETE",
+             "repos/skawu/huayan/git/refs/heads/x"),
+            ("gh", "api", "-f", "title=evil", "repos/skawu/huayan/issues"),
+            ("gh", "api", "-X", "PUT", "repos/skawu/huayan/contents/a"),
+            ("gh", "repo", "delete", "skawu/huayan"),
+            ("gh", "workflow", "run", "ci.yml"),
+            ("gh", "release", "create", "v1"),
+            ("gh", "project", "item-add", "1", "--url", "x"),
+            ("gh", "secret", "set", "TOKEN"),
+            ("gh", "pr", "merge", "2771"),
+            ("gh", "issue", "close", "2770"),
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
+                    lea.classify_command(argv, self.packet)[0])
+
+    def test_gh_read_only_forms_stay_read(self):
+        for argv in (("gh", "pr", "view", "2771"),
+                     ("gh", "issue", "view", "2770"),
+                     ("gh", "pr", "diff", "2771"),
+                     ("gh", "api", "repos/skawu/huayan/pulls/2771"),
+                     ("gh", "api", "-X", "GET", "repos/skawu/huayan/pulls")):
+            with self.subTest(argv=argv):
+                self.assertEqual(
+                    lea.CLASS_VCS_READ,
+                    lea.classify_command(argv, self.packet)[0])
+
     def test_packet_authorized_vcs_write_forms(self):
         self.assertEqual(
             lea.CLASS_VCS_WRITE,
@@ -713,8 +910,18 @@ class CommandClassificationTest(unittest.TestCase):
             with mock.patch.object(lea, "tracked_file",
                                    side_effect=lambda r, p: p.endswith(
                                        "tools/ai-governance/native_v2.py")):
+                # F1 (`5710996285`): a tracked tool is necessary but not
+                # sufficient - the packet must authorize tool AND file surface.
                 self.assertEqual(
                     lea.CLASS_EDIT,
+                    lea.classify_command(
+                        ["python",
+                         "tools/ai-governance/native_v2.py", "--help"],
+                        packet(allowed_maintained_tools=("native_v2.py",),
+                               allowed_files=("tools/ai-governance/",)),
+                        repo=repo)[0])
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
                     lea.classify_command(
                         ["python",
                          "tools/ai-governance/native_v2.py", "--help"],
@@ -723,6 +930,60 @@ class CommandClassificationTest(unittest.TestCase):
                     "FORBIDDEN_MUTATION",
                     lea.classify_command(["python", "tmp/scratch.py"],
                                          self.packet, repo=repo)[0])
+
+    def test_edit_target_outside_allowed_files_is_denied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            with mock.patch.object(lea, "tracked_file", return_value=True):
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
+                    lea.classify_command(
+                        ["python", "tools/ai-governance/other.py"],
+                        packet(allowed_maintained_tools=("native_v2.py",),
+                               allowed_files=("tools/ai-governance/allowed.py",)),
+                        repo=repo)[0])
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
+                    lea.classify_command(
+                        ["python", "tools/ai-governance/native_v2.py"],
+                        packet(allowed_files=("tools/ai-governance/",)),
+                        repo=repo)[0])
+                self.assertEqual(
+                    lea.CLASS_EDIT,
+                    lea.classify_command(
+                        ["python", "tools/ai-governance/native_v2.py"],
+                        packet(allowed_maintained_tools=("native_v2.py",),
+                               allowed_files=("tools/ai-governance/",)),
+                        repo=repo)[0])
+
+
+class MutationBindingTest(unittest.TestCase):
+    """R2 P0 `5710996285` finding B: mutation-capable children are stage/fence bound."""
+
+    def test_mutation_class_at_entry_is_refused(self):
+        for command_class in (lea.CLASS_EDIT, lea.CLASS_VCS_WRITE):
+            with self.subTest(command_class=command_class):
+                with self.assertRaises(lea.AdapterStop) as ctx:
+                    lea._require_mutation_binding(
+                        command_class, "entry", "t-writer", lea.Path("."))
+                self.assertEqual(lea.COMMAND_DENIED, ctx.exception.code)
+
+    def test_mutation_class_without_writer_fence_token_is_refused(self):
+        for command_class in (lea.CLASS_EDIT, lea.CLASS_VCS_WRITE):
+            with self.subTest(command_class=command_class):
+                with self.assertRaises(lea.AdapterStop) as ctx:
+                    lea._require_mutation_binding(
+                        command_class, "pre-write", None, lea.Path("."))
+                self.assertEqual(lea.COMMAND_DENIED, ctx.exception.code)
+
+    def test_read_and_build_test_classes_are_not_fence_gated(self):
+        # Build/test may write build/temp outputs but must not need tracked-source
+        # mutation authority; read-only inspection never needs a fence.
+        for command_class in (lea.CLASS_READ, lea.CLASS_BUILD_TEST,
+                              lea.CLASS_VCS_READ):
+            with self.subTest(command_class=command_class):
+                lea._require_mutation_binding(
+                    command_class, "entry", None, lea.Path("."))
 
 
 class OrdinaryCallPathTest(unittest.TestCase):
@@ -749,8 +1010,15 @@ class OrdinaryCallPathTest(unittest.TestCase):
         session.assert_not_called()
 
     def test_generic_trigger_enters_adapter_only(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter, \
+        # #2770 packet-004: a bound executor identity makes the cross-version
+        # bootstrap the front door; the stale in-worktree Adapter is never
+        # entered directly and the autonomous session stays unreachable.
+        with mock.patch.object(bootstrap, "run_accepted_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as boot, \
+                mock.patch.object(lea, "run_local_execution_adapter",
+                                  side_effect=AssertionError(
+                                      "stale in-worktree Adapter entered")) \
+                as adapter, \
                 mock.patch.object(brm, "run_native_v2_session",
                                   side_effect=AssertionError("session entered")) \
                 as session:
@@ -759,21 +1027,46 @@ class OrdinaryCallPathTest(unittest.TestCase):
                 rc = self_discovery.main(
                     ["--request", "作为项目高级开发工程师，执行当前工作"])
         self.assertEqual(lea.EXIT_NO_PACKET, rc)
-        adapter.assert_called_once()
+        boot.assert_called_once_with([])
+        adapter.assert_not_called()
         session.assert_not_called()
 
     def test_adapter_receives_only_adapter_flags_from_a_generic_request(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter:
+        with mock.patch.object(bootstrap, "run_accepted_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as boot, \
+                mock.patch.object(lea, "run_local_execution_adapter",
+                                  side_effect=AssertionError(
+                                      "stale in-worktree Adapter entered")):
             with redirect_stdout(io.StringIO()):
                 self_discovery.main(
                     ["--request", "执行当前工作", "--issue-pointer", "33",
                      "--stage", "entry"])
-        self.assertEqual(["--stage", "entry"], adapter.call_args[0][0])
+        boot.assert_called_once_with(["--stage", "entry"])
+
+    def test_generic_trigger_forwards_executor_assignment_only(self):
+        with mock.patch.object(bootstrap, "run_accepted_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as boot, \
+                mock.patch.object(lea, "run_local_execution_adapter",
+                                  side_effect=AssertionError(
+                                      "stale in-worktree Adapter entered")):
+            with redirect_stdout(io.StringIO()):
+                self_discovery.main([
+                    "--request", "执行当前工作",
+                    "--writer-id", WRITER_ID,
+                    "--workspace-id", WORKSPACE_ID,
+                ])
+        boot.assert_called_once_with([
+            "--writer-id", WRITER_ID,
+            "--workspace-id", WORKSPACE_ID,
+        ])
 
     def test_legacy_autonomous_path_requires_explicit_opt_in(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter, \
+        with mock.patch.object(bootstrap, "run_accepted_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as boot, \
+                mock.patch.object(lea, "run_local_execution_adapter",
+                                  side_effect=AssertionError(
+                                      "stale in-worktree Adapter entered")) \
+                as adapter, \
                 mock.patch.object(brm, "_legacy_bootstrap_main",
                                   return_value=0) as legacy, \
                 mock.patch("native_v2_production_session.run_native_v2_session",
@@ -783,22 +1076,308 @@ class OrdinaryCallPathTest(unittest.TestCase):
                 self.assertEqual(0, self_discovery.main(
                     ["--legacy-audit", "--issue-pointer", "2574"]))
                 self_discovery.main(["--legacy-audit"])
-        adapter.assert_called_once()
+        boot.assert_called_once()
+        adapter.assert_not_called()
         session.assert_called_once()
         legacy.assert_called_once()
 
-    def test_no_packet_evidence_declares_zero_authority(self):
+    def test_no_local_identity_is_reported_as_unprovisioned(self):
+        # #2770 packet-007: a fresh invocation with neither explicit
+        # writer/workspace nor a provisioned local identity must report the
+        # distinct EXECUTOR_IDENTITY_UNPROVISIONED outcome and never NO_PACKET.
+        saved = {var: os.environ.pop(var, None) for var in (
+            lea.PACKET_ENV_VAR, lea.WRITER_ID_ENV_VAR,
+            lea.WORKSPACE_ID_ENV_VAR, lea.LEASE_ID_ENV_VAR)}
+        self.addCleanup(
+            lambda: [os.environ.__setitem__(k, v) for k, v in saved.items() if v])
         with tempfile.TemporaryDirectory() as tmp:
-            os.environ.pop(lea.PACKET_ENV_VAR, None)
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = lea.main(["--repo", str(repo)])
+        payload = evidence_from(buffer.getvalue())
+        self.assertEqual(lea.EXIT_EXECUTOR_IDENTITY_UNPROVISIONED, rc)
+        self.assertEqual(lea.EXECUTOR_IDENTITY_UNPROVISIONED, payload["code"])
+        self.assertFalse(payload["mutation_authority"])
+        self.assertFalse(payload["lifecycle_authority"])
+        self.assertEqual(0, payload["temporary_helpers_created"])
+
+    def test_no_packet_evidence_declares_zero_authority(self):
+        saved = {var: os.environ.pop(var, None) for var in (
+            lea.PACKET_ENV_VAR, lea.WRITER_ID_ENV_VAR,
+            lea.WORKSPACE_ID_ENV_VAR, lea.LEASE_ID_ENV_VAR)}
+        self.addCleanup(
+            lambda: [os.environ.__setitem__(k, v) for k, v in saved.items() if v])
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", str(tmp)], check=True)
             buffer = io.StringIO()
             with redirect_stdout(buffer):
                 rc = lea.main(["--repo", tmp])
         payload = evidence_from(buffer.getvalue())
-        self.assertEqual(lea.EXIT_NO_PACKET, rc)
+        # #2770 packet-007: the zero-authority outcome is now reported as the
+        # distinct unprovisioned identity code instead of NO_PACKET.
+        self.assertEqual(lea.EXIT_EXECUTOR_IDENTITY_UNPROVISIONED, rc)
         self.assertFalse(payload["mutation_authority"])
         self.assertFalse(payload["lifecycle_authority"])
         self.assertEqual(0, payload["temporary_helpers_created"])
-        self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, payload["code"])
+        self.assertEqual(lea.EXECUTOR_IDENTITY_UNPROVISIONED, payload["code"])
+
+
+class ExecutorAssignmentReadbackTest(unittest.TestCase):
+    """#2770 packet-003: the ONE adapter fresh-reads its own assignment.
+
+    Explicit ``--packet-file`` stays supported; with no packet source but a
+    bound executor identity the adapter resolves the canonical CURRENT
+    assignment from the OPEN carrier PR bodies and fails closed otherwise.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        subprocess_run = mock.patch.object(lea, "origin_url",
+                                           return_value="https://github.com/skawu/huayan.git")
+        self.addCleanup(subprocess_run.stop)
+        subprocess_run.start()
+
+    def assignment_body(self, **over):
+        over.setdefault("repository", "skawu/huayan")
+        over.setdefault("pr", 2771)
+        over.setdefault("assignment_generation", 3)
+        return body_for(packet(**over))
+
+    def rows_reader(self, rows):
+        def read(command, context):
+            return rows
+        return read
+
+    def resolve(self, **over):
+        return lea.resolve_packet(
+            over.pop("packet_file", None),
+            repo=over.pop("repo", self.repo),
+            writer_id=over.pop("writer_id", WRITER_ID),
+            workspace_id=over.pop("workspace_id", WORKSPACE_ID),
+            lease_id=over.pop("lease_id", LEASE_ID),
+            assignment_generation=over.pop("assignment_generation", None),
+            assignment_reader=over.pop("assignment_reader", None),
+        )
+
+    def test_stable_identity_discovers_a_successor_lease(self):
+        # #2770 packet-005: the successor packet rotates lease AND generation; a
+        # fresh trigger carrying only the stable writer+workspace must resolve it
+        # without any local lease/session cache.
+        body = self.assignment_body(lease_id="7" * 32, assignment_generation=9)
+        resolved, source = self.resolve(
+            lease_id=None,
+            assignment_reader=self.rows_reader([{"number": 2771, "body": body}]))
+        self.assertEqual("7" * 32, resolved["lease_id"])
+        self.assertEqual(9, resolved["assignment_generation"])
+        self.assertEqual("pr:2771#assignment-generation-9", source)
+
+    def test_supplied_generation_must_match_the_canonical_assignment(self):
+        body = self.assignment_body(assignment_generation=9)
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(
+                lease_id=None, assignment_generation=4,
+                assignment_reader=self.rows_reader(
+                    [{"number": 2771, "body": body}]))
+        self.assertEqual("ASSIGNMENT_GENERATION_STALE", ctx.exception.code)
+
+    def test_single_assignment_is_fresh_read_and_used(self):
+        body = self.assignment_body()
+        resolved, source = self.resolve(
+            assignment_reader=self.rows_reader([{"number": 2771, "body": body}]))
+        self.assertEqual("R3-OWNER-LOCAL-ADAPTER-TEST", resolved["packet_id"])
+        self.assertEqual(3, resolved["assignment_generation"])
+        self.assertEqual("pr:2771#assignment-generation-3", source)
+
+    def test_absent_assignment_is_not_an_empty_pool(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(assignment_reader=self.rows_reader([]))
+        self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, ctx.exception.code)
+        self.assertEqual(lea.EXIT_NO_PACKET, ctx.exception.exit_code)
+
+    def test_multiple_assignments_fail_closed_with_distinct_exit(self):
+        rows = [
+            {"number": 2771, "body": self.assignment_body()},
+            {"number": 2772, "body": self.assignment_body(pr=2772)},
+        ]
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(assignment_reader=self.rows_reader(rows))
+        self.assertEqual("ASSIGNMENT_AMBIGUOUS", ctx.exception.code)
+        self.assertEqual(lea.EXIT_ASSIGNMENT_AMBIGUOUS, ctx.exception.exit_code)
+
+    def test_unreadable_readback_fails_closed_with_distinct_exit(self):
+        def broken(command, context):
+            raise RuntimeError("gh unavailable")
+
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(assignment_reader=broken)
+        self.assertEqual("ASSIGNMENT_READBACK_UNAVAILABLE", ctx.exception.code)
+        self.assertEqual(lea.EXIT_ASSIGNMENT_READBACK_UNAVAILABLE,
+                         ctx.exception.exit_code)
+
+    def test_wrong_lease_fails_closed(self):
+        body = self.assignment_body(lease_id="9" * 32)
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(
+                assignment_reader=self.rows_reader([{"number": 2771, "body": body}]))
+        self.assertEqual("ASSIGNMENT_MISMATCH", ctx.exception.code)
+
+    def test_explicit_packet_file_still_resolves(self):
+        path = self.repo / "packet.md"
+        path.write_text(body_for(packet()), encoding="utf-8")
+        resolved, source = self.resolve(packet_file=str(path),
+                                        assignment_reader=self.rows_reader([]))
+        self.assertEqual("R3-OWNER-LOCAL-ADAPTER-TEST", resolved["packet_id"])
+        self.assertEqual(str(path), source)
+
+    def test_explicit_packet_file_rejects_a_stale_supplied_generation(self):
+        path = self.repo / "packet.md"
+        path.write_text(body_for(packet(assignment_generation=9)),
+                        encoding="utf-8")
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(packet_file=str(path), lease_id=None,
+                         assignment_generation=4,
+                         assignment_reader=self.rows_reader([]))
+        self.assertEqual("ASSIGNMENT_GENERATION_STALE", ctx.exception.code)
+
+    def test_missing_origin_and_no_packet_file_fails_closed(self):
+        with mock.patch.object(lea, "origin_url", return_value=""):
+            with self.assertRaises(lea.AdapterStop) as ctx:
+                self.resolve(assignment_reader=self.rows_reader([]))
+        self.assertEqual("ASSIGNMENT_READBACK_UNAVAILABLE", ctx.exception.code)
+
+
+class LocalExecutorIdentityProvisioningTest(unittest.TestCase):
+    """#2770 packet-007: workspace-bound local executor identity.
+
+    The receipt is local Git-metadata capability only: it carries the stable
+    ``writer_id + workspace_id`` plus mechanically checkable physical-workspace
+    binding facts, never lease/generation, and a copied artifact must not be
+    accepted anywhere else.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name) / "ws"
+        self.repo.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "remote", "add", "origin",
+                        "https://github.com/skawu/huayan.git"], check=True)
+
+    def _rows(self):
+        body = body_for(packet(
+            repository="skawu/huayan", pr=2771, assignment_generation=7,
+            lease_id="8c7f1e29b4d6503aa891c2f76e4b5d13",
+            writer_id=WRITER_ID, workspace_id=WORKSPACE_ID))
+        return [{"number": 2771, "body": body}]
+
+    def _reader(self, rows):
+        def read(command, context):
+            return rows
+        return read
+
+    def _never_reads(self):
+        def boom(command, context):
+            raise AssertionError("assignment readback must not run")
+        return boom
+
+    def test_unprovisioned_identity_fails_closed_before_any_readback(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.resolve_packet(None, repo=self.repo,
+                               assignment_reader=self._never_reads())
+        self.assertEqual("EXECUTOR_IDENTITY_UNPROVISIONED", ctx.exception.code)
+        self.assertEqual(lea.EXIT_EXECUTOR_IDENTITY_UNPROVISIONED,
+                         ctx.exception.exit_code)
+        self.assertFalse(lea.fence_path(self.repo).exists())
+
+    def test_cli_provisioning_binds_identity_and_a_fresh_read_recovers_it(self):
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            rc = lea.main(["--repo", str(self.repo),
+                           "--provision-executor-identity",
+                           "--writer-id", WRITER_ID,
+                           "--workspace-id", WORKSPACE_ID])
+        payload = evidence_from(buffer.getvalue())
+        self.assertEqual(0, rc, buffer.getvalue())
+        self.assertEqual("EXECUTOR_IDENTITY_PROVISIONED", payload["code"])
+        self.assertEqual(WRITER_ID, payload["executor_identity"]["writer_id"])
+        # local capability only: still-untracked workspace, no epoch persisted
+        status = subprocess.run(
+            ["git", "-C", str(self.repo), "status", "--porcelain"],
+            capture_output=True, text=True, encoding="utf-8").stdout
+        self.assertEqual("", status.strip())
+        from agent_governance import workspace_entry as we
+        record = json.loads(
+            Path(we.identity_path(self.repo)).read_text(encoding="utf-8"))
+        self.assertNotIn("lease_id", record)
+        self.assertNotIn("assignment_generation", record)
+        # a fresh resolution recovers identity and takes the epoch from the packet
+        resolved, source = lea.resolve_packet(
+            None, repo=self.repo, assignment_reader=self._reader(self._rows()))
+        self.assertEqual(WRITER_ID, resolved["writer_id"])
+        self.assertEqual(7, resolved["assignment_generation"])
+        self.assertEqual("8c7f1e29b4d6503aa891c2f76e4b5d13", resolved["lease_id"])
+        self.assertEqual("pr:2771#assignment-generation-7", source)
+
+    def test_copied_receipt_is_rejected_in_another_physical_workspace(self):
+        from agent_governance import workspace_entry as we
+
+        we.provision_executor_identity(self.repo, writer_id=WRITER_ID,
+                                       workspace_id=WORKSPACE_ID)
+        other = Path(self.tmp.name) / "ws-copy"
+        other.mkdir()
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        subprocess.run(["git", "-C", str(other), "remote", "add", "origin",
+                        "https://github.com/skawu/huayan.git"], check=True)
+        shutil.copyfile(we.identity_path(self.repo), we.identity_path(other))
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.resolve_packet(None, repo=other,
+                               assignment_reader=self._never_reads())
+        self.assertEqual("EXECUTOR_IDENTITY_MISMATCH", ctx.exception.code)
+        self.assertEqual(lea.EXIT_EXECUTOR_IDENTITY_MISMATCH,
+                         ctx.exception.exit_code)
+
+    def test_receipt_never_widens_a_partial_explicit_identity(self):
+        from agent_governance import workspace_entry as we
+
+        we.provision_executor_identity(self.repo, writer_id=WRITER_ID,
+                                       workspace_id=WORKSPACE_ID)
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.resolve_packet(None, repo=self.repo, writer_id=WRITER_ID,
+                               assignment_reader=self._never_reads())
+        self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, ctx.exception.code)
+
+    def test_provisioning_refuses_while_the_writer_fence_is_held(self):
+        lea.acquire_fence(self.repo, None)
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            rc = lea.main(["--repo", str(self.repo),
+                           "--provision-executor-identity",
+                           "--writer-id", WRITER_ID,
+                           "--workspace-id", WORKSPACE_ID])
+        payload = evidence_from(buffer.getvalue())
+        self.assertEqual(lea.EXIT_FENCE_HELD, rc)
+        self.assertEqual(lea.WORKSPACE_FENCE_HELD, payload["code"])
+        from agent_governance import workspace_entry as we
+        self.assertFalse(Path(we.identity_path(self.repo)).exists())
+
+    def test_reprovisioning_requires_an_explicit_replace(self):
+        args = ["--repo", str(self.repo), "--provision-executor-identity",
+                "--writer-id", WRITER_ID, "--workspace-id", WORKSPACE_ID]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(0, lea.main(list(args)))
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = lea.main(list(args))
+        self.assertEqual(lea.EXIT_EXECUTOR_IDENTITY_INVALID, rc)
+        self.assertEqual(lea.EXECUTOR_IDENTITY_INVALID,
+                         evidence_from(buffer.getvalue())["code"])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(0, lea.main([*args, "--replace-executor-identity"]))
 
 
 if __name__ == "__main__":

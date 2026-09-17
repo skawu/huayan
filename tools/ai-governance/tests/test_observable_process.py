@@ -31,7 +31,7 @@ PY = sys.executable
 CONTROL_RE = re.compile(
     r"^(START step=.*|HEARTBEAT/LIVENESS step=.* elapsed=[0-9.]+s alive=(True|False) "
     r"last_child_output_age=[0-9.]+s|END step=.* rc=-?[0-9]+ duration=[0-9.]+s "
-    r"classification=(PASS|FAIL|TIMEOUT))$")
+    r"classification=(PASS|FAIL|TIMEOUT|STALLED|FIRST_OUTPUT_TIMEOUT))$")
 
 
 def run(script: str, **kwargs):
@@ -253,6 +253,64 @@ class TimeoutTest(unittest.TestCase):
         self.assertEqual("TIMEOUT", result.classification)
         self.assertIn("classification=TIMEOUT", logged)
         self.assertIn("END step=slow", logged)
+
+
+class FirstOutputPhaseTest(unittest.TestCase):
+    """#2770 packet-006: bounded first-response liveness vs post-output stall."""
+
+    def test_end_buffered_healthy_child_survives_the_provider_wait(self):
+        # An atomic/end-buffered provider response emits nothing until it
+        # completes.  A healthy cold wait longer than the post-output budget must
+        # not be misclassified as a semantic stall once the caller opted into the
+        # bounded first-output phase.
+        result, logged = run(
+            "import json,time; time.sleep(3.5); print(json.dumps({'ok': 1}))",
+            step_id="cold", heartbeat_interval=0.25,
+            first_output_limit=10.0, no_progress_limit=3.0)
+        self.assertEqual(0, result.rc, logged)
+        self.assertEqual(op.CLASSIFICATION_PASS, result.classification)
+        self.assertFalse(result.stalled)
+        self.assertFalse(result.first_output_timed_out)
+        self.assertGreaterEqual(result.heartbeat_count, 1)
+        self.assertIn("HEARTBEAT/LIVENESS step=cold", logged)
+
+    def test_child_without_first_output_is_killed_at_the_bounded_deadline(self):
+        result, logged = run(
+            "import time; time.sleep(30)", step_id="mute",
+            heartbeat_interval=0.2, first_output_limit=0.7,
+            no_progress_limit=30.0)
+        self.assertTrue(result.first_output_timed_out)
+        self.assertFalse(result.stalled)
+        self.assertEqual(op.CLASSIFICATION_FIRST_OUTPUT_TIMEOUT,
+                         result.classification)
+        self.assertGreaterEqual(result.first_output_seconds, 0.7)
+        self.assertNotEqual(0, result.rc)
+        self.assertIn("classification=FIRST_OUTPUT_TIMEOUT", logged)
+
+    def test_post_output_silence_still_fails_closed_after_first_output(self):
+        # Once real output began, the strict post-output budget is the detector.
+        result, logged = run(
+            "import sys,time\n"
+            "sys.stdout.write('started\\n'); sys.stdout.flush()\n"
+            "time.sleep(30)\n",
+            step_id="half", heartbeat_interval=0.2, first_output_limit=10.0,
+            no_progress_limit=1.0)
+        self.assertTrue(result.stalled)
+        self.assertFalse(result.first_output_timed_out)
+        self.assertEqual(op.CLASSIFICATION_STALLED, result.classification)
+
+    def test_heartbeats_are_liveness_only_and_never_first_output(self):
+        # Synthetic liveness may never be counted as the child's first real
+        # output, so a silent child is still killed by the bounded deadline.
+        result, logged = run(
+            "import time; time.sleep(30)", step_id="liveness",
+            heartbeat_interval=0.1, first_output_limit=0.6,
+            no_progress_limit=None)
+        self.assertGreaterEqual(result.heartbeat_count, 1)
+        self.assertTrue(result.first_output_timed_out)
+        self.assertEqual(op.CLASSIFICATION_FIRST_OUTPUT_TIMEOUT,
+                         result.classification)
+        self.assertEqual("", result.stdout)
 
 
 class ConcurrentSinkTest(unittest.TestCase):

@@ -1692,8 +1692,11 @@ class V3At04ResumeLoopTest(unittest.TestCase):
         # sys.exit(<object>)) and fails closed without an Owner packet -- the
         # bounded adapter releases zero queue/Claim/lifecycle authority and the
         # legacy selected-execution-context is no longer emitted.
-        self.assertEqual(lea.EXIT_NO_PACKET, rc)
-        self.assertIn(lea.NO_LOCAL_EXECUTION_PACKET, text)
+        # #2770 packet-007: with no packet source and no provisioned local
+        # identity the bounded adapter reports the distinct local-identity
+        # outcome; "no packet" is never claimed instead.
+        self.assertEqual(lea.EXIT_EXECUTOR_IDENTITY_INVALID, rc)
+        self.assertIn(lea.EXECUTOR_IDENTITY_INVALID, text)
         self.assertNotIn("selected_execution_context=", text)
         self.assertNotIn("mode: %s" % sd.MODE_SELF_DISCOVERY, text)
 
@@ -1803,9 +1806,12 @@ class V3At04ResumeLoopTest(unittest.TestCase):
         # never ``sys.exit(<object>)`` (the original T1 regression) -- and the
         # ordinary entry must fail closed with the bounded adapter's
         # NO_LOCAL_EXECUTION_PACKET instead of running the autonomous queue.
-        self.assertEqual(res.returncode, lea.EXIT_NO_PACKET, msg=stderr[-800:])
-        self.assertIn(f"CHILD_RC={lea.EXIT_NO_PACKET}", combined)
-        self.assertIn(lea.NO_LOCAL_EXECUTION_PACKET, combined)
+        self.assertEqual(res.returncode,
+                         lea.EXIT_EXECUTOR_IDENTITY_INVALID,
+                         msg=stderr[-800:])
+        self.assertIn(f"CHILD_RC={lea.EXIT_EXECUTOR_IDENTITY_INVALID}",
+                      combined)
+        self.assertIn(lea.EXECUTOR_IDENTITY_INVALID, combined)
         self.assertNotIn("selected_execution_context=", stdout)
 
 

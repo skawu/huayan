@@ -39,6 +39,21 @@ class GitHubStoreTranscriptIsolationTest(unittest.TestCase):
         )
         self.assertEqual(4.0, github_store.max_stall_seconds(transcript))
 
+    def test_first_output_failure_transcript_keeps_stall_age_isolated(self):
+        # #2770 packet-006: the bounded first-output kill is a *liveness* phase
+        # failure, so its transcript must not fabricate or inflate the
+        # post-output stall metric from payload text or from the new END token.
+        transcript = (
+            "START step=github-store:cold cmd=gh pr list cwd=. at=now\n"
+            "HEARTBEAT/LIVENESS step=github-store:cold elapsed=1.0s "
+            "alive=True last_child_output_age=1.0s\n"
+            "END step=github-store:cold rc=-9 duration=8.0s "
+            "classification=FIRST_OUTPUT_TIMEOUT stalled=False\n"
+            '{"payload":"HEARTBEAT/LIVENESS step=fake elapsed=42.0s '
+            'alive=True last_child_output_age=42.0s"}\n'
+        )
+        self.assertEqual(1.0, github_store.max_stall_seconds(transcript))
+
 
 if __name__ == "__main__":
     unittest.main()
