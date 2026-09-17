@@ -132,10 +132,30 @@ class DeveloperGenericTriggerTest(unittest.TestCase):
         self.assertEqual(19, rc)
         self.assertEqual(["adapter"], [name for name, _ in calls])
 
-    def test_incomplete_identity_is_not_an_assignment_intent(self):
+    def test_partial_identity_is_not_an_assignment_intent(self):
         rc, calls = self.route(["--writer-id", "HR-DEV-01-R2-A"])
         self.assertEqual(19, rc)
         self.assertEqual(["adapter"], [name for name, _ in calls])
+
+    def test_stable_identity_without_lease_is_an_assignment_intent(self):
+        # #2770 packet-005: the Owner-rotated lease is read from the CURRENT
+        # carrier packet, so discovery needs only the stable writer+workspace
+        # and must never wait for an out-of-band lease relay.
+        rc, calls = self.route([
+            "--writer-id", "HR-DEV-01-R2-A",
+            "--workspace-id", "r2-clean-lineage-16f02978",
+        ])
+        self.assertEqual(17, rc)
+        self.assertEqual(["bootstrap"], [name for name, _ in calls])
+
+    def test_stable_identity_env_without_lease_is_an_assignment_intent(self):
+        import local_execution_bootstrap as bootstrap
+        rc, calls = self.route([], env={
+            bootstrap.WRITER_ID_ENV_VAR: "env-writer",
+            bootstrap.WORKSPACE_ID_ENV_VAR: "env-workspace",
+        })
+        self.assertEqual(17, rc)
+        self.assertEqual(["bootstrap"], [name for name, _ in calls])
 
     def test_explicit_packet_file_keeps_the_accepted_r1_route(self):
         rc, calls = self.route(["--packet-file", "packet.md"])

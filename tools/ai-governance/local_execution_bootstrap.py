@@ -41,6 +41,10 @@ BOOTSTRAP_ABI = "huayan.local-execution-bootstrap/v1"
 WRITER_ID_ENV_VAR = "HUAYAN_LOCAL_WRITER_ID"
 WORKSPACE_ID_ENV_VAR = "HUAYAN_LOCAL_WORKSPACE_ID"
 LEASE_ID_ENV_VAR = "HUAYAN_LOCAL_LEASE_ID"
+#: #2770 packet-005: optional caller assertion of the Owner-rotated epoch.  It is
+#: never required for discovery; when present the accepted Adapter proves it
+#: matches the canonical CURRENT packet or fails closed as stale.
+ASSIGNMENT_GENERATION_ENV_VAR = "HUAYAN_LOCAL_ASSIGNMENT_GENERATION"
 DEFAULT_ACCEPTED_REF = "refs/remotes/origin/main"
 PACKET_ENV_VAR = "HUAYAN_LOCAL_EXECUTION_PACKET_FILE"
 PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
@@ -100,10 +104,18 @@ def packet_source_declared(argv: Sequence[str] | None = None) -> bool:
 def executor_assignment_argv(argv: Sequence[str] | None = None) -> list[str]:
     """Bounded identity flags for an assignment-only (no packet source) intent.
 
-    Returns ``[]`` unless a *complete* writer+workspace+lease identity is present
-    from the bounded flags or the maintained environment, so a partial identity
-    stays a fail-closed no-packet case instead of becoming a half-trusted intent.
-    No packet body is ever taken from session/cache/local stale files.
+    #2770 packet-005: the *stable* discovery identity is ``writer_id +
+    workspace_id``; the Owner-rotated ``lease_id``/``assignment_generation`` are
+    read by the accepted Adapter from the CURRENT carrier packet, so they are
+    optional here and must never gate discovery — requiring them would force an
+    out-of-band lease relay before the assignment could even be found.  When the
+    caller does carry them they are forwarded as a stronger assertion and the
+    accepted Adapter proves they match canonically.
+
+    Returns ``[]`` unless a complete stable identity is present from the bounded
+    flags or the maintained environment, so a partial identity stays a
+    fail-closed no-packet case instead of becoming a half-trusted intent.  No
+    packet body is ever taken from session/cache/local stale files.
     """
     args = list(argv or ())
 
@@ -112,12 +124,17 @@ def executor_assignment_argv(argv: Sequence[str] | None = None) -> list[str]:
 
     writer = _value("--writer-id", WRITER_ID_ENV_VAR)
     workspace = _value("--workspace-id", WORKSPACE_ID_ENV_VAR)
-    lease = _value("--lease-id", LEASE_ID_ENV_VAR)
-    if not (writer and workspace and lease):
+    if not (writer and workspace):
         return []
-    return ["--writer-id", writer,
-            "--workspace-id", workspace,
-            "--lease-id", lease]
+    bounded = ["--writer-id", writer, "--workspace-id", workspace]
+    lease = _value("--lease-id", LEASE_ID_ENV_VAR)
+    if lease:
+        bounded += ["--lease-id", lease]
+    generation = _value("--assignment-generation",
+                        ASSIGNMENT_GENERATION_ENV_VAR)
+    if generation:
+        bounded += ["--assignment-generation", generation]
+    return bounded
 
 
 def executor_assignment_declared(argv: Sequence[str] | None = None) -> bool:

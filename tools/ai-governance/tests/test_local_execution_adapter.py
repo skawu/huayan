@@ -322,6 +322,31 @@ class BindingGuardTest(unittest.TestCase):
                 lease_id="d" * 32)
         self.assertEqual(lea.PACKET_NOT_ASSIGNED, ctx.exception.code)
 
+    def test_omitted_lease_adopts_the_canonical_epoch(self):
+        # #2770 packet-005: the stable writer+workspace identity may discover the
+        # assignment without pre-knowing the Owner-rotated lease; the canonical
+        # packet lease then becomes this invocation's resolved epoch.
+        assignment = lea.validate_executor_assignment(
+            packet(assignment_generation=3), writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID, lease_id=None)
+        self.assertEqual(LEASE_ID, assignment["lease_id"])
+        self.assertEqual("canonical", assignment["lease_source"])
+        self.assertEqual(3, assignment["assignment_generation"])
+        matched = lea.validate_executor_assignment(
+            packet(assignment_generation=3), writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID, lease_id=LEASE_ID,
+            assignment_generation=3)
+        self.assertEqual(LEASE_ID, matched["lease_id"])
+        self.assertEqual("caller", matched["lease_source"])
+
+    def test_supplied_stale_generation_fails_closed(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.validate_executor_assignment(
+                packet(assignment_generation=3), writer_id=WRITER_ID,
+                workspace_id=WORKSPACE_ID, lease_id=None,
+                assignment_generation=2)
+        self.assertEqual("ASSIGNMENT_GENERATION_STALE", ctx.exception.code)
+
     def test_head_mismatch_fails_closed(self):
         rc, payload = self.run_entry(head="c" * 40)
         self.assertEqual(lea.EXIT_MISMATCH, rc)
@@ -950,8 +975,30 @@ class ExecutorAssignmentReadbackTest(unittest.TestCase):
             writer_id=over.pop("writer_id", WRITER_ID),
             workspace_id=over.pop("workspace_id", WORKSPACE_ID),
             lease_id=over.pop("lease_id", LEASE_ID),
+            assignment_generation=over.pop("assignment_generation", None),
             assignment_reader=over.pop("assignment_reader", None),
         )
+
+    def test_stable_identity_discovers_a_successor_lease(self):
+        # #2770 packet-005: the successor packet rotates lease AND generation; a
+        # fresh trigger carrying only the stable writer+workspace must resolve it
+        # without any local lease/session cache.
+        body = self.assignment_body(lease_id="7" * 32, assignment_generation=9)
+        resolved, source = self.resolve(
+            lease_id=None,
+            assignment_reader=self.rows_reader([{"number": 2771, "body": body}]))
+        self.assertEqual("7" * 32, resolved["lease_id"])
+        self.assertEqual(9, resolved["assignment_generation"])
+        self.assertEqual("pr:2771#assignment-generation-9", source)
+
+    def test_supplied_generation_must_match_the_canonical_assignment(self):
+        body = self.assignment_body(assignment_generation=9)
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(
+                lease_id=None, assignment_generation=4,
+                assignment_reader=self.rows_reader(
+                    [{"number": 2771, "body": body}]))
+        self.assertEqual("ASSIGNMENT_GENERATION_STALE", ctx.exception.code)
 
     def test_single_assignment_is_fresh_read_and_used(self):
         body = self.assignment_body()
@@ -1001,6 +1048,16 @@ class ExecutorAssignmentReadbackTest(unittest.TestCase):
                                         assignment_reader=self.rows_reader([]))
         self.assertEqual("R3-OWNER-LOCAL-ADAPTER-TEST", resolved["packet_id"])
         self.assertEqual(str(path), source)
+
+    def test_explicit_packet_file_rejects_a_stale_supplied_generation(self):
+        path = self.repo / "packet.md"
+        path.write_text(body_for(packet(assignment_generation=9)),
+                        encoding="utf-8")
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(packet_file=str(path), lease_id=None,
+                         assignment_generation=4,
+                         assignment_reader=self.rows_reader([]))
+        self.assertEqual("ASSIGNMENT_GENERATION_STALE", ctx.exception.code)
 
     def test_missing_origin_and_no_packet_file_fails_closed(self):
         with mock.patch.object(lea, "origin_url", return_value=""):

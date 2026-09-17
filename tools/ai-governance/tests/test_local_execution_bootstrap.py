@@ -664,7 +664,7 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         git(self.repo, "update-ref", bootstrap.DEFAULT_ACCEPTED_REF, commit)
         return commit
 
-    def test_executor_assignment_argv_requires_complete_identity(self) -> None:
+    def test_executor_assignment_argv_requires_stable_identity(self) -> None:
         saved = {name: os.environ.pop(name, None) for name in (
             bootstrap.WRITER_ID_ENV_VAR, bootstrap.WORKSPACE_ID_ENV_VAR,
             bootstrap.LEASE_ID_ENV_VAR)}
@@ -677,14 +677,23 @@ class CrossVersionBootstrapTest(unittest.TestCase):
                     os.environ[name] = value
 
         self.addCleanup(restore)
+        # #2770 packet-005: stable writer+workspace is the discovery identity while
+        # the Owner-rotated lease is optional, so only a partial stable identity
+        # stays a fail-closed no-packet case.
         self.assertEqual([], bootstrap.executor_assignment_argv(["--writer-id", "w"]))
+        self.assertEqual([], bootstrap.executor_assignment_argv(["--workspace-id", "ws"]))
         self.assertEqual([], bootstrap.executor_assignment_argv([]))
         self.assertFalse(bootstrap.executor_assignment_declared([]))
-        identity = ["--writer-id", "w", "--workspace-id", "ws", "--lease-id", "l" * 32]
-        self.assertEqual(identity, bootstrap.executor_assignment_argv(identity))
-        self.assertTrue(bootstrap.executor_assignment_declared(identity))
+        stable = ["--writer-id", "w", "--workspace-id", "ws"]
+        self.assertEqual(stable, bootstrap.executor_assignment_argv(stable))
+        self.assertTrue(bootstrap.executor_assignment_declared(stable))
+        asserted = stable + ["--lease-id", "l" * 32]
+        self.assertEqual(asserted, bootstrap.executor_assignment_argv(asserted))
         os.environ[bootstrap.WRITER_ID_ENV_VAR] = "env-w"
         os.environ[bootstrap.WORKSPACE_ID_ENV_VAR] = "env-ws"
+        self.assertEqual(
+            ["--writer-id", "env-w", "--workspace-id", "env-ws"],
+            bootstrap.executor_assignment_argv(["--repo", "."]))
         os.environ[bootstrap.LEASE_ID_ENV_VAR] = "e" * 32
         self.assertEqual(
             ["--writer-id", "env-w", "--workspace-id", "env-ws",
@@ -730,8 +739,39 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         self.assertIn("--lease-id", text)
         self.assertIn("e" * 32, text)
 
-    def test_incomplete_identity_without_packet_source_fails_closed(self) -> None:
+    def test_stable_identity_without_lease_reaches_accepted_adapter(self) -> None:
+        # #2770 packet-005: a fresh trigger that knows only its stable
+        # writer+workspace must still start the accepted bootstrap; the canonical
+        # lease is resolved by the accepted Adapter from the CURRENT packet and is
+        # never relayed out-of-band.
         self._checkout_carrier()
+        self._argv_recording_accepted_adapter_commit()
+        for name in (bootstrap.LEASE_ID_ENV_VAR, bootstrap.PACKET_ENV_VAR):
+            value = os.environ.pop(name, None)
+            if value is not None:
+                self.addCleanup(os.environ.__setitem__, name, value)
+        out = io.StringIO()
+        with mock.patch.object(bootstrap, "refresh_accepted_ref",
+                               return_value=None), redirect_stdout(out):
+            rc = bootstrap.run_accepted_local_execution_adapter([
+                "--repo", str(self.repo),
+                "--writer-id", "HR-DEV-01-R2-A",
+                "--workspace-id", "r2-clean-lineage-16f02978",
+            ])
+        text = out.getvalue()
+        self.assertEqual(17, rc, text)
+        self.assertIn("intent=executor-assignment", text)
+        self.assertIn("HR-DEV-01-R2-A", text)
+        self.assertIn("r2-clean-lineage-16f02978", text)
+        self.assertNotIn("--lease-id", text)
+
+    def test_partial_identity_without_packet_source_fails_closed(self) -> None:
+        self._checkout_carrier()
+        for name in (bootstrap.WRITER_ID_ENV_VAR, bootstrap.WORKSPACE_ID_ENV_VAR,
+                     bootstrap.LEASE_ID_ENV_VAR, bootstrap.PACKET_ENV_VAR):
+            value = os.environ.pop(name, None)
+            if value is not None:
+                self.addCleanup(os.environ.__setitem__, name, value)
         before_head = git(self.repo, "rev-parse", "HEAD")
         before_status = git(self.repo, "status", "--porcelain")
         out = io.StringIO()
@@ -740,7 +780,6 @@ class CrossVersionBootstrapTest(unittest.TestCase):
             rc = bootstrap.run_accepted_local_execution_adapter([
                 "--repo", str(self.repo),
                 "--writer-id", "HR-DEV-01-R2-A",
-                "--workspace-id", "r2-clean-lineage-16f02978",
             ])
         text = out.getvalue()
         self.assertEqual(bootstrap.EXIT_BOOTSTRAP_PACKET_INVALID, rc, text)

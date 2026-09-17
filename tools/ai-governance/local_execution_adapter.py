@@ -133,6 +133,10 @@ PACKET_ENV_VAR = "HUAYAN_LOCAL_EXECUTION_PACKET_FILE"
 WRITER_ID_ENV_VAR = "HUAYAN_LOCAL_WRITER_ID"
 WORKSPACE_ID_ENV_VAR = "HUAYAN_LOCAL_WORKSPACE_ID"
 LEASE_ID_ENV_VAR = "HUAYAN_LOCAL_LEASE_ID"
+#: #2770 packet-005: optional caller assertion of the Owner-rotated epoch.  The
+#: stable writer+workspace identity discovers the canonical value; a supplied
+#: value is only ever an extra proof obligation.
+ASSIGNMENT_GENERATION_ENV_VAR = "HUAYAN_LOCAL_ASSIGNMENT_GENERATION"
 _IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 # --- local-only writer fence -------------------------------------------------
@@ -402,8 +406,16 @@ def validate_packet_shape(packet: dict) -> dict:
 def validate_executor_assignment(
     packet: dict, *, writer_id: str | None, workspace_id: str | None,
     lease_id: str | None = None,
+    assignment_generation: int | None = None,
 ) -> dict:
-    """Prove this invocation is the sole Owner-assigned packet consumer."""
+    """Prove this invocation is the sole Owner-assigned packet consumer.
+
+    #2770 packet-005: ``writer_id + workspace_id`` is the stable discovery
+    identity, so the Owner-rotated ``lease_id``/``assignment_generation`` are
+    optional at this seam.  A caller-supplied lease/generation is a stronger
+    assertion that must match the canonical packet; when omitted, the canonical
+    packet values become this invocation's resolved assignment epoch.
+    """
     actual_writer = str(writer_id or "").strip()
     actual_workspace = str(workspace_id or "").strip()
     actual_lease = str(lease_id or "").strip().lower()
@@ -411,19 +423,36 @@ def validate_executor_assignment(
     expected_workspace = packet["workspace_id"]
     expected_lease = packet["lease_id"]
     if (actual_writer != expected_writer
-            or actual_workspace != expected_workspace
-            or actual_lease != expected_lease):
+            or actual_workspace != expected_workspace):
         raise AdapterStop(
             PACKET_NOT_ASSIGNED,
             "packet is assigned to "
-            f"writer={expected_writer!r}/workspace={expected_workspace!r}/"
-            f"lease={expected_lease!r}; this invocation is writer="
-            f"{actual_writer!r}/workspace={actual_workspace!r}/"
-            f"lease={actual_lease!r}")
+            f"writer={expected_writer!r}/workspace={expected_workspace!r}; this "
+            f"invocation is writer={actual_writer!r}/"
+            f"workspace={actual_workspace!r}")
+    if actual_lease and actual_lease != expected_lease:
+        raise AdapterStop(
+            PACKET_NOT_ASSIGNED,
+            "caller-asserted lease does not match the packet lease: "
+            f"packet={expected_lease!r} caller={actual_lease!r}")
+    canonical_generation = packet.get("assignment_generation")
+    if isinstance(canonical_generation, bool) or not isinstance(
+            canonical_generation, int):
+        canonical_generation = None
+    if (assignment_generation is not None
+            and assignment_generation != canonical_generation):
+        raise AdapterStop(
+            "ASSIGNMENT_GENERATION_STALE",
+            f"caller-asserted generation {assignment_generation} is stale "
+            f"against canonical generation {canonical_generation!r}")
     return {
         "writer_id": actual_writer,
         "workspace_id": actual_workspace,
-        "lease_id": actual_lease,
+        "lease_id": actual_lease or expected_lease,
+        "lease_source": "caller" if actual_lease else "canonical",
+        "assignment_generation": (assignment_generation
+                                  if assignment_generation is not None
+                                  else canonical_generation),
         "assignment": "matched",
     }
 
@@ -529,7 +558,15 @@ def resolve_packet(
     if path is not None and not path.is_file():
         raise AdapterStop(NO_LOCAL_EXECUTION_PACKET,
                           f"packet file not found: {source}")
-    return extract_packet(read_packet_body(source)), str(source)
+    packet = extract_packet(read_packet_body(source))
+    if assignment_generation is not None:
+        canonical_generation = packet.get("assignment_generation")
+        if assignment_generation != canonical_generation:
+            raise AdapterStop(
+                "ASSIGNMENT_GENERATION_STALE",
+                f"caller-asserted generation {assignment_generation} is stale "
+                f"against packet generation {canonical_generation!r}")
+    return packet, str(source)
 
 
 # ---------------------------------------------------------------------------
@@ -1057,18 +1094,22 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     try:
         packet, source = resolve_packet(
             args.packet_file, repo=worktree, writer_id=args.writer_id,
-            workspace_id=args.workspace_id, lease_id=args.lease_id)
+            workspace_id=args.workspace_id, lease_id=args.lease_id,
+            assignment_generation=args.assignment_generation)
         print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
         payload = _guard_facts_into(payload, packet, {})
         assignment = validate_executor_assignment(
             packet, writer_id=args.writer_id, workspace_id=args.workspace_id,
-            lease_id=args.lease_id)
+            lease_id=args.lease_id,
+            assignment_generation=args.assignment_generation)
         payload.update(assignment)
         print(
             "PROGRESS packet assignment matched "
             f"writer={assignment['writer_id']} "
             f"workspace={assignment['workspace_id']} "
-            f"lease={assignment['lease_id'][:12]}", flush=True)
+            f"lease={assignment['lease_id'][:12]} "
+            f"lease_source={assignment['lease_source']} "
+            f"generation={assignment['assignment_generation']}", flush=True)
         state = classify_branch_movement(packet, repo=worktree)
         payload["packet_state"] = state
         print(f"PROGRESS packet state {state}", flush=True)
@@ -1180,6 +1221,16 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         return EXIT_FENCE_UNKNOWN
 
 
+def _env_assignment_generation() -> int | None:
+    """Optional caller generation assertion from the maintained environment.
+
+    A non-numeric value is treated as "not asserted" (the canonical packet epoch
+    is then adopted), so only an explicit assertion can ever fail closed.
+    """
+    raw = (os.environ.get(ASSIGNMENT_GENERATION_ENV_VAR) or "").strip()
+    return int(raw) if raw.isdigit() else None
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         prog="local_execution_adapter",
@@ -1201,7 +1252,15 @@ def parse_args(argv=None):
                         help="Pre-provisioned mutable workspace identity")
     parser.add_argument("--lease-id",
                         default=os.environ.get(LEASE_ID_ENV_VAR),
-                        help="Owner-issued assignment lease identity")
+                        help="Owner-issued assignment lease identity (optional: "
+                             "the canonical CURRENT packet supplies it when the "
+                             "stable writer+workspace identity discovers the "
+                             "assignment)")
+    parser.add_argument("--assignment-generation",
+                        type=int, default=_env_assignment_generation(),
+                        help="Optional caller assertion of the Owner-rotated "
+                             "assignment generation; when supplied it must match "
+                             "the canonical CURRENT packet or fail closed")
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
