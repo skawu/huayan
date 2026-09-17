@@ -31,8 +31,11 @@
 #include "uibridge/flowruntime.h"
 #include "core/services/impl/alarmservice.h"
 #include "core/services/impl/historyservice.h"
-#include "core/project/projectdocument.h"
-#include "core/project/projectfilereader.h"
+// #983：Runtime 生产加载链只消费 canonical ProjectDocument（经唯一加载入口），
+// 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
+#include "project/runtimecanonicalload.h"
+#include "project/runtimeprojectview.h"
+#include "core/project/projectmodel.h"
 #include "core/project/projecttagmodel.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
@@ -43,6 +46,10 @@
 #include "mqtt-bridge/HyMqttRuntimeAdapter.h"
 
 #include <QMetaType>
+
+#include <filesystem>
+#include <string>
+#include <vector>
 
 // IEC 61499 block registry — force linker to include static init
 // IEC 61499 block registry — force-link to include static init
@@ -64,6 +71,17 @@ void forceLinkBlockRegistryInit();
 
 // ── Forward declarations ───────────────────────────────────────
 static int runDatasourceCli(int argc, char *argv[]);
+
+/// #983：QString 路径 → std::filesystem::path（Windows 走 UTF-16，POSIX 走 UTF-8），
+/// 保证含空格/非 ASCII 的工程路径在 canonical 读缝上无损往返。
+static std::filesystem::path filesystemPathFromQString(const QString &path)
+{
+#ifdef Q_OS_WIN
+    return std::filesystem::path(path.toStdWString());
+#else
+    return std::filesystem::path(path.toUtf8().constData());
+#endif
+}
 
 int main(int argc, char *argv[])
 {
@@ -164,37 +182,50 @@ int main(int argc, char *argv[])
 
     WidgetFactory widgetFactory(&app);
 
+    // #983：Runtime 工程 Authority = committed canonical ProjectDocument（唯一加载入口）。
+    //         下游 Qt/QVariant 表示只是派生视图，绝不构成第二持久化根，且不存在
+    //         legacy fallback（legacy/未迁移输入一律 fail-closed 为 migration-required）。
     QVariantMap projectDocument;
-    ProjectDocument document;
     ProjectModel project;
     bool projectLoaded = false;
     QString projectPath;
-    QString projectErrorMessage;
+    QString projectLoadState = QStringLiteral("no-project-requested");
+    QString projectLoadMessage;
+    QString projectLoadDetail;
     if (parser.isSet(QStringLiteral("project"))) {
         projectPath = parser.value(QStringLiteral("project"));
-        if (ProjectFileReader::readProjectDocument(projectPath, &document, &projectErrorMessage)) {
-            projectLoaded = true;
-            project = document.project;
-            projectDocument = document.toVariantMap();
-            qInfo() << "Loaded runtime project document from" << projectPath
-                    << "with" << project.pages.size() << "page(s)";
+        const auto load = huayan::runtime::loadRuntimeProjectFromCanonicalPath(
+            filesystemPathFromQString(projectPath));
+        for (const std::string &line : huayan::runtime::runtimeProjectLoadLogLines(load)) {
+            const QString text = QString::fromStdString(line);
+            qInfo().noquote() << text;
+            appendStartupLog(text);
+        }
+        projectLoadState = QString::fromUtf8(
+            huayan::runtime::runtimeProjectLoadStateToken(load.state));
+        projectLoadMessage = QString::fromUtf8(
+            huayan::runtime::runtimeProjectPrimaryMessage(load.state));
+        projectLoadDetail = QString::fromStdString(load.detail);
 
-            // IEC61499: load device model and initialize block execution engine (V0.2.3.0)
-            auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
-            if (iec61499Mgr->loadFromProject(document)) {
-                iec61499Mgr->start();
-                qInfo() << "IEC61499 Runtime Engine: device model loaded and started";
-            } else {
-                qInfo() << "IEC61499 Runtime Engine: project has no device model, skipping";
-            }
-            engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
-        } else if (ProjectFileReader::readProject(projectPath, &project, &projectErrorMessage)) {
+        if (load.ok()) {
             projectLoaded = true;
-            projectDocument = project.toVariantMap();
-            qInfo() << "Loaded runtime project legacy format from" << projectPath
-                    << "with" << project.pages.size() << "page(s)";
+            projectDocument = huayan::runtime::runtimeProjectView(load.document);
+            project = ProjectModel::fromVariantMap(projectDocument);
+            qInfo().noquote()
+                << QStringLiteral("Loaded canonical project document from %1 with %2 page(s)")
+                       .arg(projectPath).arg(project.pages.size());
+
+            // IEC61499：canonical 工程不携带 device model（#960 矩阵中非空 deviceModel
+            // 无授权 canonical 落点），RuntimeSession 装配属后续任务，故此处只提供管理器。
+            auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
+            qInfo() << "IEC61499 Runtime Engine: canonical project carries no device model, "
+                       "assembly is out of scope for this load chain";
+            engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
         } else {
-            qWarning() << "Failed to load runtime project from" << projectPath << ":" << projectErrorMessage;
+            // fail-closed：不加载、不预览、不回落 legacy。
+            qWarning().noquote()
+                << QStringLiteral("Runtime project load failed: state=%1 detail=%2")
+                       .arg(projectLoadState, projectLoadDetail);
         }
     }
 
@@ -306,6 +337,11 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
     engine.rootContext()->setContextProperty("runtimeProjectDocument", projectDocument);
+    // #983：把 canonical 加载状态显式交给 QML，使 CLI/日志/错误 UI 使用同一事实
+    // （legacy-migration-required / unsupported / invalid / I-O 都会进入 Error 态）。
+    engine.rootContext()->setContextProperty("runtimeProjectLoadState", projectLoadState);
+    engine.rootContext()->setContextProperty("runtimeProjectLoadMessage", projectLoadMessage);
+    engine.rootContext()->setContextProperty("runtimeProjectLoadDetail", projectLoadDetail);
     
     // ????QML???·?
     engine.addImportPath(QStringLiteral("qrc:/"));
@@ -593,13 +629,22 @@ static int runDatasourceCli(int argc, char *argv[])
         return 1;
     }
 
-    // Load project
-    ProjectModel project;
-    QString error;
-    if (!ProjectFileReader::readProject(projectPath, &project, &error)) {
-        qCritical().noquote() << "Failed to load project:" << error;
-        return 1;
+    // Load project —— #983：与 GUI 路径共用同一个 canonical-only 加载入口，
+    // 不存在 legacy fallback；失败按稳定状态 fail-closed 并返回稳定退出码。
+    const auto load = huayan::runtime::loadRuntimeProjectFromCanonicalPath(
+        filesystemPathFromQString(projectPath));
+    for (const std::string &line : huayan::runtime::runtimeProjectLoadLogLines(load)) {
+        qInfo().noquote() << QString::fromStdString(line);
     }
+    if (!load.ok()) {
+        qCritical().noquote()
+            << QStringLiteral("Datasource CLI refuses to run non-canonical project: state=%1 detail=%2")
+                   .arg(QString::fromUtf8(huayan::runtime::runtimeProjectLoadStateToken(load.state)),
+                        QString::fromStdString(load.detail));
+        return huayan::runtime::runtimeProjectLoadExitCode(load);
+    }
+    const ProjectModel project = ProjectModel::fromVariantMap(
+        huayan::runtime::runtimeProjectView(load.document));
 
     if (project.dataSources.isEmpty()) {
         qWarning().noquote() << "No data sources found in project — nothing to do.";

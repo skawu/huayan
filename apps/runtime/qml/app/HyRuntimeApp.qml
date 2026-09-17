@@ -205,16 +205,33 @@ ApplicationWindow {
         console.warn("RuntimeApp entered error state:", errorMessage)
     }
 
+    // #983：canonical 派生视图既可能是 flat model（canonical→view），也可能是
+    // 历史嵌套形状（内置资产预览）。两者都按同一语义判定是否有页面。
+    function hasProjectPages(doc) {
+        if (!doc)
+            return false
+        var model = doc.project ? doc.project : doc
+        return !!(model && model.pages && model.pages.length > 0)
+    }
+
     Component.onCompleted: {
-        var hasProject = false
-        try {
-            hasProject = !!(projectDocument && projectDocument.project &&
-                           projectDocument.project.pages &&
-                           projectDocument.project.pages.length > 0)
-        } catch (e) {
+        // #983：加载状态来自 C++ 的唯一 canonical 加载入口（CLI/日志/UI 同一事实）。
+        var state = (typeof runtimeProjectLoadState !== "undefined")
+                ? runtimeProjectLoadState : "no-project-requested"
+        if (state === "canonical-project-loaded") {
+            enterRunning()
+            return
+        }
+        if (state !== "no-project-requested") {
+            var message = (typeof runtimeProjectLoadMessage !== "undefined")
+                    ? runtimeProjectLoadMessage : ""
+            var detail = (typeof runtimeProjectLoadDetail !== "undefined")
+                    ? runtimeProjectLoadDetail : ""
+            enterError(detail.length > 0 ? (message + "\n\n技术详情: " + detail) : message)
+            return
         }
 
-        if (hasProject) {
+        if (hasProjectPages(projectDocument)) {
             enterRunning()
         } else {
             enterWelcome()

@@ -1,0 +1,22 @@
+{
+  "documentVersion": "1.0.0",
+  "documentType": "huayan-project",
+  "storageFormat": "json",
+  "project": {
+    "schemaVersion": "1.0.0",
+    "projectId": "prj-fictional-legacy-wrapper-0002",
+    "name": "Fictional Legacy Qt Wrapper Project",
+    "entryPageId": "page-fictional-wrapper",
+    "designResolution": { "width": 800, "height": 600 },
+    "pages": [
+      {
+        "id": "page-fictional-wrapper",
+        "title": "Fictional Wrapper Page",
+        "items": []
+      }
+    ],
+    "theme": {},
+    "tags": [],
+    "dataSources": []
+  }
+}
