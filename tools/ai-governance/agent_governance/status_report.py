@@ -12,7 +12,6 @@ from typing import Any
 
 from .long_task_continuity import (
     LEGAL_STOP_REASONS,
-    LONG_TASK_MODES,
     ContinuityStatus,
 )
 
@@ -33,15 +32,13 @@ class OwnerStatusReport:
     technical_trace: tuple[str, ...] = ()
 
     def validate(self) -> None:
-        required = {
-            "project_status": self.project_status,
-            "human_decision": self.human_decision,
-        }
-        missing = [name for name, value in required.items() if not str(value).strip()]
+        required = {"project_status": self.project_status,
+                    "human_decision": self.human_decision}
+        missing = [name for name, value in required.items()
+                   if not str(value).strip()]
         if missing:
             raise StatusReportError(
-                "missing Owner status fields: " + ", ".join(missing)
-            )
+                "missing Owner status fields: " + ", ".join(missing))
         if not isinstance(self.owner_completed, tuple):
             raise StatusReportError("owner_completed must be a tuple")
         if not isinstance(self.blockers, tuple):
@@ -91,15 +88,13 @@ class AgentStatusReport:
         missing = [name for name, value in values.items() if not str(value).strip()]
         if missing:
             raise StatusReportError(
-                "missing Agent status fields: " + ", ".join(missing)
-            )
+                "missing Agent status fields: " + ", ".join(missing))
         if not isinstance(self.completed_work, tuple):
             raise StatusReportError("completed_work must be a tuple")
         self.long_task.validate()
         if self.local_work_id != self.long_task.work_id:
             raise StatusReportError(
-                "local_work_id must equal the continuity work_id"
-            )
+                "local_work_id must equal the continuity work_id")
 
     def as_dict(self) -> dict[str, Any]:
         self.validate()
@@ -110,28 +105,21 @@ class AgentStatusReport:
 
 def render_owner_status(report: OwnerStatusReport) -> str:
     """Render an ordered, inspectable Owner projection."""
-    return json.dumps(report.as_dict(), ensure_ascii=False, sort_keys=False, indent=2)
+    return json.dumps(report.as_dict(), ensure_ascii=False,
+                      sort_keys=False, indent=2)
 
 
 def render_agent_status(report: AgentStatusReport) -> str:
     """Render an ordered, inspectable Local Agent projection."""
-    return json.dumps(report.as_dict(), ensure_ascii=False, sort_keys=False, indent=2)
+    return json.dumps(report.as_dict(), ensure_ascii=False,
+                      sort_keys=False, indent=2)
 
 
 def validate_report_payload(payload: dict[str, Any]) -> None:
-    """Reject fixed-lane/ordinal executor semantics in human-facing output."""
+    """Reject fixed-lane/ordinal executor semantics in status projections."""
     text = json.dumps(payload, ensure_ascii=False)
-    forbidden = (
-        "Agent A",
-        "Agent B",
-        "Agent 1",
-        "Agent 2",
-        "lane A",
-        "lane B",
-        "primary Agent",
-        "secondary Agent",
-    )
+    forbidden = ("Agent A", "Agent B", "Agent 1", "Agent 2", "lane A",
+                 "lane B", "primary Agent", "secondary Agent")
     if any(item in text for item in forbidden):
         raise StatusReportError(
-            "fixed executor lane aliases are forbidden; use opaque work identity"
-        )
+            "fixed executor lane aliases are forbidden; use opaque work identity")
