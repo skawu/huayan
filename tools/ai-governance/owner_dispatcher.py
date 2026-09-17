@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping
 
+from agent_governance import github_store as _store
 from agent_governance import work_control_v2 as wc
 
 PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
@@ -499,8 +500,14 @@ def resolve_executor_assignment(
 ) -> ExecutorAssignment:
     """Fresh-read OPEN carrier PR bodies and resolve this executor's ONE assignment.
 
-    Zero, multiple, unreadable, mismatched or stale-generation assignments all
-    fail closed with a stable code before any Git/fence/child access.
+    The OPEN-carrier enumeration must be *exhaustive*: it goes through the ONE
+    GitHub Store bounded pagination primitive (``GithubStore.paginate``), so a
+    fixed-size silent truncation can no longer be mistaken for "no assignment".
+    A repeated cursor, an item/page cap breach or any unreadable page fails closed
+    as ``ASSIGNMENT_READBACK_UNAVAILABLE`` (never ``NO_LOCAL_EXECUTION_PACKET``),
+    while an exhaustively-read inventory with no match stays
+    ``NO_LOCAL_EXECUTION_PACKET``.  Zero, multiple, mismatched or stale-generation
+    assignments keep their own stable codes before any Git/fence/child access.
     """
     repository = str(repository or "").strip()
     writer_id = str(writer_id or "").strip()
@@ -510,15 +517,24 @@ def resolve_executor_assignment(
             ASSIGNMENT_MISMATCH,
             "fresh assignment readback needs repository=owner/name plus "
             "writer_id and workspace_id")
-    command = ["pr", "list", "--repo", repository, "--state", "open",
-               "--json", "number,body", "--limit", str(int(limit))]
     try:
-        rows = gh_json(command, "fresh executor assignment readback")
+        pages = _store.paginate(
+            gh_json,
+            ["api", f"repos/{repository}/pulls?state=open"],
+            "fresh executor assignment readback",
+            per_page=int(limit),
+            page_flag=_store.FLAG_QUERY,
+        )
+    except _store.GitHubStoreError as exc:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_READBACK_UNAVAILABLE,
+            f"canonical assignment readback is not exhaustive: {exc}") from exc
     except Exception as exc:  # noqa: BLE001 - fail closed on any transport failure
         raise AssignmentReadbackError(
             ASSIGNMENT_READBACK_UNAVAILABLE,
             f"canonical assignment readback unavailable: {exc}") from exc
-    if not isinstance(rows, (list, tuple)):
+    rows: list[Any] = [row for page in pages for row in page]
+    if not isinstance(rows, list):
         raise AssignmentReadbackError(
             ASSIGNMENT_READBACK_UNAVAILABLE,
             "canonical assignment readback returned no carrier list")

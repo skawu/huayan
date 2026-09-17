@@ -282,9 +282,47 @@ class OwnerDispatcherAssignmentReadbackTest(unittest.TestCase):
         self.assertEqual(3, assignment.assignment_generation)
         self.assertIn("pr:200", assignment.source)
         self.assertEqual(1, len(calls))
+        # R2 P0 (`5711020849`): the OPEN-carrier enumeration goes through the ONE
+        # bounded pagination primitive, so the endpoint carries page/per_page.
         self.assertEqual(
-            ["pr", "list", "--repo", "skawu/huayan", "--state", "open",
-             "--json", "number,body", "--limit", "100"], calls[0][0])
+            ["api", "repos/skawu/huayan/pulls?state=open&per_page=100&page=1"],
+            calls[0][0])
+
+    def test_assignment_beyond_the_first_page_is_resolved(self):
+        # A single fixed-size read could silently truncate at 100 carriers and
+        # mis-report NO_LOCAL_EXECUTION_PACKET; the exhaustive walk must find a
+        # valid CURRENT packet that only appears on page 2.
+        body, packet = self.body()
+        filler = [{"number": 1000 + index, "body": "no packet here"}
+                  for index in range(100)]
+
+        def read(command, context):
+            return filler if command[-1].endswith("page=1") else [
+                {"number": 200, "body": body}]
+
+        assignment = self.resolve(read)
+        self.assertEqual(packet["packet_id"], assignment.packet["packet_id"])
+        self.assertEqual(200, assignment.carrier)
+
+    def test_repeated_page_fails_closed_as_unavailable(self):
+        filler = [{"number": 1000 + index, "body": "no packet here"}
+                  for index in range(100)]
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(lambda command, context: filler)
+        self.assertEqual(od.ASSIGNMENT_READBACK_UNAVAILABLE, ctx.exception.code)
+
+    def test_unreadable_later_page_fails_closed_as_unavailable(self):
+        filler = [{"number": 1000 + index, "body": "no packet here"}
+                  for index in range(100)]
+
+        def read(command, context):
+            if command[-1].endswith("page=1"):
+                return filler
+            raise RuntimeError("gh transport down")
+
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_READBACK_UNAVAILABLE, ctx.exception.code)
 
     def test_absent_assignment_is_no_local_execution_packet(self):
         body, _ = self.body()
