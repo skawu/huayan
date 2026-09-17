@@ -5,19 +5,26 @@
 Imported API stays backward-compatible by re-exporting self_discovery_core
 read-only helpers.  The ordinary generic Developer request no longer enters the
 Native-v2 global queue or claims project work: it enters the ONE canonical
-bounded ``local_execution_adapter`` (one Owner Local Execution Packet, no queue
-scan, no Claim, no Result, no next-task selection).  With no packet the adapter
-fails closed with ``NO_LOCAL_EXECUTION_PACKET``.
+bounded Local Execution Adapter (one Owner Local Execution Packet, no queue
+scan, no Claim, no Result, no next-task selection).
+
+#2768 cross-version rule: when an Owner packet is actually present, the generic
+trigger enters the adapter implementation loaded from the latest accepted ADS
+control-plane Git object through ``local_execution_bootstrap``.  A no-packet
+invocation retains the R3 in-worktree adapter fast-fail only because it has zero
+mutation authority.
 
 The autonomous Native-v2 session and the legacy v1 bootstrap survive only
 behind the explicit ``--legacy-audit`` bounded switch (audit / R4 retirement),
-and are never reachable from the generic Developer trigger.
+and are never reachable from generic packet execution.
 """
 from __future__ import annotations
 
 import sys
 
 import self_discovery_core as _core
+
+BOOTSTRAP_ABI = "huayan.local-execution-bootstrap/v1"
 
 for _name in dir(_core):
     if not _name.startswith("__"):
@@ -101,21 +108,27 @@ def _forward_bounded_adapter_args(argv):
 def _run_bounded_local_execution(argv):
     """Enter the ONE canonical bounded Local Execution Adapter.
 
-    The generic Developer trigger ends here: it never selects a queue
-    candidate, never Claims, never publishes a Result and never continues into
-    a second task.  With no Owner packet the adapter fails closed with
-    ``NO_LOCAL_EXECUTION_PACKET``.
+    Packet-bearing execution uses accepted control-plane code.  The generic
+    Developer trigger never selects a queue candidate, Claims, publishes a
+    Result or continues into a second task.
     """
+    forward = _forward_bounded_adapter_args(argv)
+    from local_execution_bootstrap import (
+        packet_source_declared,
+        run_accepted_local_execution_adapter,
+    )
+    if packet_source_declared(forward):
+        return run_accepted_local_execution_adapter(forward)
     from local_execution_adapter import run_local_execution_adapter
-    return run_local_execution_adapter(_forward_bounded_adapter_args(argv))
+    return run_local_execution_adapter(forward)
 
 
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     if "--legacy-audit" in args:
         if _is_generic_ready(args):
-            # #2688 R3: the generic Developer trigger never enters the
-            # autonomous Native-v2 session, not even with the legacy switch.
+            # Generic Developer execution never enters the autonomous session,
+            # even if callers retain a legacy switch in their invocation.
             return _run_bounded_local_execution(
                 [a for a in args if a != "--legacy-audit"])
         audit = [a for a in args if a != "--legacy-audit"]
