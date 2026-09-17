@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 import uuid
 from dataclasses import replace
@@ -27,6 +26,11 @@ from typing import Any, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from agent_governance.diagnostics import Reporter  # noqa: E402
+from agent_governance.github_store import (  # noqa: E402
+    WriteCapability,
+    make_gh_cmd,
+)
 from agent_governance.ready_admission import (  # noqa: E402
     ReadyAdmissionError,
     collect_project_admission,
@@ -50,11 +54,10 @@ class PrepareReadyError(Exception):
     """Fail-closed Owner Ready preparation error."""
 
 
-def _gh(cmd: Sequence[str]) -> tuple[int, str, str]:
-    proc = subprocess.run(
-        list(cmd), capture_output=True, text=True, encoding="utf-8",
-        errors="replace")
-    return proc.returncode, proc.stdout, proc.stderr
+# Explicit Owner mutation capability; transport policy remains canonical.
+_gh = make_gh_cmd(
+    write_capability=WriteCapability("Owner Ready preparation"),
+)
 
 
 def _run(cmd: Sequence[str], context: str) -> str:
@@ -286,10 +289,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
+    reporter = Reporter()
+    reporter.begin("Owner Ready preparation", stream=sys.stderr)
+    reporter.phase(f"read and verify admission Issue #{args.issue}")
     try:
         result = prepare_ready(
             args.repo, args.issue, args.project_number, args.project_owner)
     except PrepareReadyError as exc:
+        reporter.error("READY-PREP-BLOCK", str(exc))
+        reporter.finish(stream=sys.stderr)
         result = {
             "ok": False,
             "code": "READY-PREP-BLOCK",
@@ -300,6 +308,8 @@ def main(argv: Sequence[str] | None = None) -> int:
               else f"BLOCK [READY-PREP] {exc}")
         return 1
 
+    reporter.info("READY0", f"Issue #{args.issue} is executable Ready")
+    reporter.finish(stream=sys.stderr)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json
           else f"PASS [READY0] Issue #{args.issue} is executable Ready")
     return 0
