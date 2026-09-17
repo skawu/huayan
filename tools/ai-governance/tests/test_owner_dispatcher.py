@@ -402,6 +402,55 @@ class OwnerDispatcherAssignmentReadbackTest(unittest.TestCase):
         self.assertEqual([], calls)
 
 
+class CarrierSourceWriteExclusionTest(unittest.TestCase):
+    """F12 ``owner_cloud_source_write_guard``: expose the active lease and refuse
+    a second mutation-capable writer on the same carrier."""
+
+    def policy(self, **over):
+        base = dict(repository="skawu/huayan",
+                    accepted_control_plane_commit=ACCEPTED,
+                    assignment_generation=3)
+        base.update(over)
+        return od.PacketPolicy(**base)
+
+    def body(self, **facts_over):
+        facts_over.setdefault("carrier", od.CarrierFacts(
+            pr=200, branch="governance/100-WG-100", head_sha=HEAD_A))
+        return od.render_packet(
+            od.build_packet(od.classify(facts(**facts_over)), self.policy()))
+
+    def test_carrier_without_current_packet_has_no_active_lease(self):
+        self.assertIsNone(od.carrier_active_lease("# Carrier\nno packet\n"))
+        self.assertIsNone(od.assert_sole_mutation_writer(
+            "# Carrier\nno packet\n", writer_id=WRITER_ID,
+            workspace_id=WORKSPACE_ID, lease_id=LEASE_ID))
+
+    def test_active_lease_is_exposed_from_the_current_packet(self):
+        active = od.carrier_active_lease(self.body(), carrier="pr:200")
+        self.assertIsNotNone(active)
+        self.assertEqual(LEASE_ID, active.lease_id)
+        self.assertEqual(WRITER_ID, active.writer_id)
+        self.assertEqual(WORKSPACE_ID, active.workspace_id)
+
+    def test_same_writer_is_the_sole_mutation_writer(self):
+        active = od.assert_sole_mutation_writer(
+            self.body(), writer_id=WRITER_ID, workspace_id=WORKSPACE_ID,
+            lease_id=LEASE_ID, carrier="pr:200")
+        self.assertEqual(LEASE_ID, active.lease_id)
+
+    def test_second_mutation_capable_writer_is_refused(self):
+        for over in ({"writer_id": "other-writer"},
+                     {"workspace_id": "other-workspace"},
+                     {"lease_id": "9" * 32}):
+            kwargs = {"writer_id": WRITER_ID, "workspace_id": WORKSPACE_ID,
+                      "lease_id": LEASE_ID}
+            kwargs.update(over)
+            with self.assertRaises(od.OwnerDispatchError) as ctx:
+                od.assert_sole_mutation_writer(self.body(), **kwargs)
+            self.assertIn(od.CARRIER_SOURCE_WRITE_EXCLUDED,
+                          str(ctx.exception))
+
+
 class OwnerDispatcherPacketTest(unittest.TestCase):
     def policy(self, **over):
         base = dict(
