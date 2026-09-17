@@ -79,8 +79,24 @@ def project_number() -> int | None:
     return resolve_profile().project_number
 
 
+def execution_carrier_keys() -> tuple[str, ...]:
+    """Return canonical and read-only compatibility carrier keys for the profile."""
+    profile = load_profile(_PROFILE_PATH)
+    execution = profile.execution
+    canonical = str(execution.get("canonical_key")
+                    or execution.get("carrier_namespace") or "").strip()
+    aliases = execution.get("read_compatibility_aliases", ())
+    if not isinstance(aliases, list | tuple):
+        raise ValueError("execution.read_compatibility_aliases must be a list")
+    keys = [canonical, *(str(item).strip() for item in aliases)]
+    result = tuple(dict.fromkeys(key for key in keys if key))
+    if not result:
+        raise ValueError("execution carrier keys are empty")
+    return result
+
+
 __all__ = [
     "DEFAULT_PROJECT_NUMBER", "DEFAULT_REPOSITORY", "ENV_PROJECT_NUMBER",
     "ENV_REPOSITORY", "RepositoryProfile", "project_number", "repository",
-    "resolve_profile",
+    "resolve_profile", "execution_carrier_keys",
 ]
