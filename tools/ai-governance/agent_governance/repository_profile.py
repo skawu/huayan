@@ -102,9 +102,17 @@ def execution_carrier_marker() -> str:
         return "<!-- " + marker + " -->"
     return "<!-- " + execution_carrier_keys()[0].replace("_", "-") + ":v1 -->"
 
+def project_admission_required() -> bool:
+    """Whether this project's Profile requires native Project admission."""
+    profile = load_profile(_PROFILE_PATH)
+    project = profile.github_project
+    if project is None:
+        return False
+    return bool(project.get("required", project.get("number") is not None))
+
 
 __all__ = [
     "DEFAULT_PROJECT_NUMBER", "DEFAULT_REPOSITORY", "ENV_PROJECT_NUMBER",
     "ENV_REPOSITORY", "RepositoryProfile", "project_number", "repository",
-    "resolve_profile", "execution_carrier_keys", "execution_carrier_marker",
+    "resolve_profile", "execution_carrier_keys", "execution_carrier_marker", "project_admission_required",
 ]
