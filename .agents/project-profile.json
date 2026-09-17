@@ -62,5 +62,9 @@
     "work_type": "WorkType",
     "product_stage": "ProductStage",
     "product_version": "产品版本"
+  },
+  "build_profiles": {
+    "governance": "tools/ai-governance",
+    "cpp": "build.cmd verify --scope runtime-minimal"
   }
 }
