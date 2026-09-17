@@ -419,10 +419,23 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
     return prs
 
 
+REMOTE_MAIN_READ_TIMEOUT_SECONDS = 30
+
+
 def remote_actual_main_sha():
     """Read the GitHub actual remote main SHA (fresh, not stale local)."""
-    lines = subprocess.run(["git", "ls-remote", "origin", "main"],
-                           capture_output=True, check=True, timeout=30).stdout.decode("utf-8", "replace")
+    try:
+        result = subprocess.run(
+            ["git", "ls-remote", "origin", "main"],
+            capture_output=True,
+            check=True,
+            timeout=REMOTE_MAIN_READ_TIMEOUT_SECONDS,
+        )
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as exc:
+        raise SelfDiscoveryError(
+            f"cannot read remote actual main SHA: {type(exc).__name__}"
+        ) from exc
+    lines = result.stdout.decode("utf-8", "replace")
     sha = lines.split()[0] if lines.split() else None
     if not sha or not cc.SHA_RE.match(sha):
         raise SelfDiscoveryError("cannot read remote actual main SHA")
