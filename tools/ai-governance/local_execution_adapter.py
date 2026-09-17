@@ -72,6 +72,11 @@ CHILD_HARD_STOP = "CHILD_STALLED_OR_TIMED_OUT"
 #: mutation; only the terminal cleanup / evidence return survive.
 PACKET_CONSUMED = "PACKET_CONSUMED"
 EVIDENCE_RETURN_FAILED = "EVIDENCE_RETURN_FAILED"
+#: #2770 packet-007 local executor-identity outcomes (distinct from NO_PACKET).
+EXECUTOR_IDENTITY_UNPROVISIONED = "EXECUTOR_IDENTITY_UNPROVISIONED"
+EXECUTOR_IDENTITY_INVALID = "EXECUTOR_IDENTITY_INVALID"
+EXECUTOR_IDENTITY_MISMATCH = "EXECUTOR_IDENTITY_MISMATCH"
+EXECUTOR_IDENTITY_PROVISIONED = "EXECUTOR_IDENTITY_PROVISIONED"
 
 EXIT_NO_PACKET = 20
 EXIT_PACKET_INVALID = 21
@@ -90,6 +95,12 @@ EXIT_PACKET_NOT_ASSIGNED = 30
 EXIT_ASSIGNMENT_READBACK_UNAVAILABLE = 31
 EXIT_ASSIGNMENT_AMBIGUOUS = 32
 EXIT_ASSIGNMENT_GENERATION_STALE = 33
+# #2770 V4-R2 packet-007: local executor-identity provisioning outcomes.  A
+# missing local identity is NEVER reported as NO_TASK / NO_PACKET, and a copied
+# or replayed capability artifact is never silently accepted.
+EXIT_EXECUTOR_IDENTITY_UNPROVISIONED = 34
+EXIT_EXECUTOR_IDENTITY_INVALID = 35
+EXIT_EXECUTOR_IDENTITY_MISMATCH = 36
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -109,6 +120,9 @@ _CODE_EXITS = {
     "ASSIGNMENT_AMBIGUOUS": EXIT_ASSIGNMENT_AMBIGUOUS,
     "ASSIGNMENT_GENERATION_STALE": EXIT_ASSIGNMENT_GENERATION_STALE,
     "ASSIGNMENT_MISMATCH": EXIT_PACKET_INVALID,
+    "EXECUTOR_IDENTITY_UNPROVISIONED": EXIT_EXECUTOR_IDENTITY_UNPROVISIONED,
+    "EXECUTOR_IDENTITY_INVALID": EXIT_EXECUTOR_IDENTITY_INVALID,
+    "EXECUTOR_IDENTITY_MISMATCH": EXIT_EXECUTOR_IDENTITY_MISMATCH,
 }
 
 #: packet branch movement classification (see ``classify_branch_movement``)
@@ -522,6 +536,62 @@ def _resolve_assignment_packet(
     return dict(assignment.packet), assignment.source
 
 
+def _local_executor_identity(repo: Path):
+    """Recover THIS workspace's validated stable identity or stop fail-closed.
+
+    #2770 packet-007: the workspace-bound local capability is read from Git
+    metadata only.  Absence, corruption and copy/replay into another physical
+    workspace/repository each keep their own distinct stable code.
+    """
+    from agent_governance import workspace_entry as we
+
+    try:
+        return we.validate_executor_identity(repo)
+    except we.ExecutorIdentityError as exc:
+        raise AdapterStop(exc.code, exc.detail) from exc
+
+
+def run_identity_provisioning(args, worktree: Path, payload: dict) -> int:
+    """Explicit bounded Owner-authorized local identity provisioning.
+
+    Reachable only through the dedicated ``--provision-executor-identity`` flag
+    with explicit identity values, never from an ordinary/scheduled invocation,
+    and it refuses while another mutable invocation holds the writer fence.  It
+    writes a workspace-bound Git-metadata capability only: no lease/generation,
+    no tracked-file change, no lifecycle Authority.
+    """
+    from agent_governance import workspace_entry as we
+
+    print("START local-execution-adapter provision-executor-identity", flush=True)
+    payload["stage"] = "provision-identity"
+    if read_fence(worktree):
+        payload["code"] = WORKSPACE_FENCE_HELD
+        payload["detail"] = ("a writer fence is held in this workspace; "
+                             "identity provisioning refuses")
+        _print_evidence(payload)
+        return EXIT_FENCE_HELD
+    try:
+        identity = we.provision_executor_identity(
+            worktree, writer_id=args.writer_id, workspace_id=args.workspace_id,
+            replace=bool(args.replace_executor_identity))
+    except we.ExecutorIdentityError as exc:
+        payload["code"] = exc.code
+        payload["detail"] = exc.detail
+        print(f"FAIL {exc.code} {exc.detail}", flush=True)
+        _print_evidence(payload)
+        return _CODE_EXITS.get(exc.code, 1)
+    payload["ok"] = True
+    payload["code"] = "EXECUTOR_IDENTITY_PROVISIONED"
+    payload["executor_identity"] = identity.as_dict()
+    payload["detail"] = (
+        "workspace-bound stable executor identity provisioned; the receipt is "
+        "local capability only (no lease/generation, no lifecycle Authority)")
+    _print_evidence(payload)
+    print("DONE local-execution-adapter EXECUTOR_IDENTITY_PROVISIONED",
+          flush=True)
+    return 0
+
+
 def resolve_packet(
     packet_file: str | os.PathLike[str] | None,
     *,
@@ -550,10 +620,26 @@ def resolve_packet(
                 lease_id=lease_id,
                 assignment_generation=assignment_generation,
                 assignment_reader=assignment_reader)
-        raise AdapterStop(
-            NO_LOCAL_EXECUTION_PACKET,
-            "no canonical packet source (--packet-file / "
-            f"{PACKET_ENV_VAR}) was provided")
+        explicit = bool(str(writer_id or "").strip()
+                        or str(workspace_id or "").strip())
+        if explicit:
+            # A partial explicit identity is never silently widened with the
+            # local capability; it stays the historical fail-closed no-packet.
+            raise AdapterStop(
+                NO_LOCAL_EXECUTION_PACKET,
+                "no canonical packet source (--packet-file / "
+                f"{PACKET_ENV_VAR}) was provided")
+        # #2770 packet-007: recover the validated workspace-bound stable identity
+        # of THIS physical workspace; a missing/invalid/foreign receipt fails
+        # closed with its own distinct code before any Git/fence/child work.
+        identity = _local_executor_identity(repo or Path.cwd())
+        return _resolve_assignment_packet(
+            repo=repo or Path.cwd(),
+            writer_id=identity.writer_id,
+            workspace_id=identity.workspace_id,
+            lease_id=None,
+            assignment_generation=None,
+            assignment_reader=assignment_reader)
     path = Path(source) if str(source) != "-" else None
     if path is not None and not path.is_file():
         raise AdapterStop(NO_LOCAL_EXECUTION_PACKET,
@@ -1089,6 +1175,8 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     worktree = Path(repo or args.repo).resolve()
     payload = _evidence(stage=args.stage)
+    if args.provision_executor_identity:
+        return run_identity_provisioning(args, worktree, payload)
     print("START local-execution-adapter", flush=True)
     print("PROGRESS resolve the single Owner-prepared packet", flush=True)
     try:
@@ -1265,6 +1353,14 @@ def parse_args(argv=None):
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
     parser.add_argument("--release-fence", default=None, metavar="TOKEN")
+    parser.add_argument("--provision-executor-identity", action="store_true",
+                        help="Explicit bounded Owner-authorized setup: bind the "
+                             "stable writer/workspace identity to THIS physical "
+                             "workspace as a local Git-metadata capability "
+                             "(never lease/generation, never tracked state)")
+    parser.add_argument("--replace-executor-identity", action="store_true",
+                        help="Allow replacing an already provisioned local "
+                             "executor identity (explicit re-provisioning)")
     parser.add_argument("--wall-deadline-seconds", type=float, default=None)
     parser.add_argument("--return-evidence", default=None, metavar="FILE",
                         help="Return local evidence to the packet carrier "
