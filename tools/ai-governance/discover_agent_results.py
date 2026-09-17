@@ -24,7 +24,7 @@ from agent_governance.agent_result import (  # noqa: E402
 )
 from agent_governance.diagnostics import Reporter  # noqa: E402
 from agent_governance.github_store import (  # noqa: E402
-    FLAG_QUERY, GitHubStoreError, TransportPolicy, paginate, transport_json,
+    FLAG_QUERY, TransportPolicy, paginate, transport_json,
 )
 
 
