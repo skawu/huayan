@@ -308,5 +308,23 @@ class CasTransactionTest(unittest.TestCase):
         self.assertEqual(p.new_body.count(wc.WC_MARKER), 1)
 
 
+class OptionalProjectAdmissionTest(unittest.TestCase):
+    def test_optional_project_profile_does_not_require_project_item(self):
+        expected_static = {
+            "issue": 7,
+            "work_type": "generic-task",
+            "product_stage": "not-applicable",
+            "product_version": "profile-defined",
+            "parent_issue": 0,
+            "owner_gate": "approved",
+            "project_admission_required": False,
+        }
+        result = wc.structural_admission(
+            expected_static, {"issue": 7, "project_admission": "optional"})
+        self.assertTrue(result.ok)
+        self.assertEqual("SA-PASS-NO-PROJECT", result.code)
+        self.assertEqual("optional", result.evidence["project_admission"])
+
+
 if __name__ == "__main__":
     unittest.main()
