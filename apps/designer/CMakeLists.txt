@@ -62,6 +62,9 @@ set_target_properties(HuayanDesigner PROPERTIES
     WIN32_EXECUTABLE TRUE
 )
 
+target_compile_definitions(HuayanDesigner PRIVATE
+    HUAYAN_PRODUCT_VERSION=\"${HUAYAN_PRODUCT_VERSION}\")
+
 target_link_libraries(HuayanDesigner PRIVATE
     Qt6::Core
     Qt6::Quick
