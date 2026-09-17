@@ -250,15 +250,15 @@ class AdapterHygieneTest(unittest.TestCase):
             "lease_source": "packet",
         }
         with mock.patch.object(lea, "classify_branch_movement",
-                               return_value=lea.PACKET_STATE_ALIGNED), \\
+                               return_value=lea.PACKET_STATE_ALIGNED), \
                 mock.patch.object(lea, "validate_executor_assignment",
-                                  return_value=assignment), \\
+                                  return_value=assignment), \
                 mock.patch.object(lea, "validate_packet_binding",
-                                  return_value=facts), \\
+                                  return_value=facts), \
                 mock.patch.object(lea, "run_stage_guard",
-                                  return_value=facts), \\
-                mock.patch.object(lea, "read_fence", return_value=None), \\
-                mock.patch.object(lea, "_return_evidence") as return_evidence, \\
+                                  return_value=facts), \
+                mock.patch.object(lea, "read_fence", return_value=None), \
+                mock.patch.object(lea, "_return_evidence") as return_evidence, \
                 redirect_stdout(io.StringIO()) as buffer:
             rc = lea.main([
                 "--repo", str(self.repo), "--packet-file", str(pkt_path),
@@ -814,6 +814,27 @@ class CommandClassificationTest(unittest.TestCase):
             with self.subTest(argv=argv):
                 self.assertEqual(
                     expected, lea.classify_command(argv, self.packet)[0])
+
+    def test_unknown_executable_is_default_denied(self):
+        # R2 P0 (`5710996285`) finding A: an unknown binary is not inherently
+        # read-only (node -e / perl -e / ruby -e and copy/delete utilities can
+        # mutate the workspace), so classification must default-deny.
+        for argv in (("node", "-e", "1"), ("perl", "-e", "1"),
+                     ("ruby", "-e", "1"), ("cp", "a", "b"),
+                     ("robocopy", "a", "b"), ("del", "x.txt"),
+                     ("find", ".", "-delete"),
+                     ("find", ".", "-exec", "rm", "{}", ";")):
+            with self.subTest(argv=argv):
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
+                    lea.classify_command(argv, self.packet)[0])
+
+    def test_enumerated_read_only_commands_stay_read(self):
+        for argv in (("rg", "pattern"), ("cat", "README.md"),
+                     ("find", ".", "-name", "*.py")):
+            with self.subTest(argv=argv):
+                self.assertEqual(
+                    lea.CLASS_READ, lea.classify_command(argv, self.packet)[0])
 
     def test_packet_authorized_vcs_write_forms(self):
         self.assertEqual(
