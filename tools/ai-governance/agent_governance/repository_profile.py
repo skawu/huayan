@@ -94,9 +94,17 @@ def execution_carrier_keys() -> tuple[str, ...]:
         raise ValueError("execution carrier keys are empty")
     return result
 
+def execution_carrier_marker() -> str:
+    """Return the canonical HTML carrier marker from the active profile."""
+    profile = load_profile(_PROFILE_PATH)
+    marker = str(profile.execution.get("canonical_marker") or "").strip()
+    if marker:
+        return "<!-- " + marker + " -->"
+    return "<!-- " + execution_carrier_keys()[0].replace("_", "-") + ":v1 -->"
+
 
 __all__ = [
     "DEFAULT_PROJECT_NUMBER", "DEFAULT_REPOSITORY", "ENV_PROJECT_NUMBER",
     "ENV_REPOSITORY", "RepositoryProfile", "project_number", "repository",
-    "resolve_profile", "execution_carrier_keys",
+    "resolve_profile", "execution_carrier_keys", "execution_carrier_marker",
 ]
