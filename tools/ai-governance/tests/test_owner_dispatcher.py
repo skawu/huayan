@@ -143,11 +143,17 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
         chosen, projected = od.select_many([
             facts(issue=102, priority="P1", queue_order=1,
                   writer_id="writer-2", workspace_id="workspace-2",
-                  lease_id="2" * 32),
-            facts(issue=101, priority="P0", queue_order=99),
+                  lease_id="2" * 32,
+                  carrier=od.CarrierFacts(pr=102, branch="governance/102-WG-102",
+                                          head_sha=HEAD_A)),
+            facts(issue=101, priority="P0", queue_order=99,
+                  carrier=od.CarrierFacts(pr=101, branch="governance/101-WG-101",
+                                          head_sha=HEAD_A)),
             facts(issue=103, priority="P2", queue_order=1,
                   writer_id="writer-3", workspace_id="workspace-3",
-                  lease_id="3" * 32),
+                  lease_id="3" * 32,
+                  carrier=od.CarrierFacts(pr=103, branch="governance/103-WG-103",
+                                          head_sha=HEAD_B)),
         ], writer_slots=2)
         self.assertEqual([101, 102], [item.issue for item in chosen])
         self.assertEqual(3, len(projected))
@@ -155,6 +161,152 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
     def test_select_many_rejects_duplicate_assignment(self):
         with self.assertRaises(od.OwnerDispatchError):
             od.select_many([facts(), facts(issue=101)], writer_slots=2)
+
+    def test_select_many_rejects_duplicate_carrier_across_distinct_slots(self):
+        # #2770 packet-003: distinct executor tuples are still unsafe when two
+        # READY projections point at the same canonical carrier; the strict
+        # duplicate-carrier fail-closed invariant must survive the fixture fix.
+        with self.assertRaises(od.OwnerDispatchError):
+            od.select_many([
+                facts(issue=201, priority="P0", queue_order=1,
+                      writer_id="writer-2", workspace_id="workspace-2",
+                      lease_id="2" * 32,
+                      carrier=od.CarrierFacts(
+                          pr=500, branch="governance/500-WG-500",
+                          head_sha=HEAD_A)),
+                facts(issue=202, priority="P1", queue_order=2,
+                      writer_id="writer-3", workspace_id="workspace-3",
+                      lease_id="3" * 32,
+                      carrier=od.CarrierFacts(
+                          pr=500, branch="governance/500-WG-500",
+                          head_sha=HEAD_B)),
+            ], writer_slots=2)
+
+
+class OwnerDispatcherAssignmentReadbackTest(unittest.TestCase):
+    """#2770 packet-003: executor-specific assignment fresh-read."""
+
+    def policy(self, **over):
+        base = dict(repository="skawu/huayan",
+                    accepted_control_plane_commit=ACCEPTED,
+                    assignment_generation=3)
+        base.update(over)
+        return od.PacketPolicy(**base)
+
+    def body(self, **facts_over):
+        facts_over.setdefault("carrier", od.CarrierFacts(
+            pr=200, branch="governance/100-WG-100", head_sha=HEAD_A))
+        packet = od.build_packet(od.classify(facts(**facts_over)), self.policy())
+        return od.render_packet(packet), packet
+
+    def reader(self, rows):
+        calls = []
+
+        def read(command, context):
+            calls.append((list(command), context))
+            return rows
+
+        return read, calls
+
+    def resolve(self, read, **over):
+        return od.resolve_executor_assignment(
+            gh_json=read,
+            repository=over.pop("repository", "skawu/huayan"),
+            writer_id=over.pop("writer_id", WRITER_ID),
+            workspace_id=over.pop("workspace_id", WORKSPACE_ID),
+            lease_id=over.pop("lease_id", LEASE_ID),
+            generation=over.pop("generation", None),
+        )
+
+    def test_single_assignment_resolves_with_one_bounded_read(self):
+        body, packet = self.body()
+        read, calls = self.reader([{"number": 200, "body": body}])
+        assignment = self.resolve(read)
+        self.assertEqual(packet["packet_id"], assignment.packet["packet_id"])
+        self.assertEqual(200, assignment.carrier)
+        self.assertEqual(3, assignment.assignment_generation)
+        self.assertIn("pr:200", assignment.source)
+        self.assertEqual(1, len(calls))
+        self.assertEqual(
+            ["pr", "list", "--repo", "skawu/huayan", "--state", "open",
+             "--json", "number,body", "--limit", "100"], calls[0][0])
+
+    def test_absent_assignment_is_no_local_execution_packet(self):
+        body, _ = self.body()
+        read, _ = self.reader([{"number": 200, "body": body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read, writer_id="writer-other")
+        self.assertEqual(od.ASSIGNMENT_NOT_FOUND, ctx.exception.code)
+
+    def test_multiple_assignments_fail_closed(self):
+        first, _ = self.body()
+        second, _ = self.body(
+            issue=101,
+            carrier=od.CarrierFacts(pr=201, branch="governance/101-WG-101",
+                                    head_sha=HEAD_A))
+        read, _ = self.reader([
+            {"number": 200, "body": first},
+            {"number": 201, "body": second},
+        ])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_AMBIGUOUS, ctx.exception.code)
+
+    def test_unreadable_readback_fails_closed(self):
+        def broken(command, context):
+            raise RuntimeError("gh transport down")
+
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(broken)
+        self.assertEqual(od.ASSIGNMENT_READBACK_UNAVAILABLE, ctx.exception.code)
+
+    def test_reader_returning_non_list_fails_closed(self):
+        read, _ = self.reader({"number": 200})
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_READBACK_UNAVAILABLE, ctx.exception.code)
+
+    def test_wrong_lease_fails_closed(self):
+        body, _ = self.body()
+        read, _ = self.reader([{"number": 200, "body": body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read, lease_id="9" * 32)
+        self.assertEqual(od.ASSIGNMENT_MISMATCH, ctx.exception.code)
+
+    def test_stale_local_generation_cannot_consume_a_newer_assignment(self):
+        body, _ = self.body()
+        read, _ = self.reader([{"number": 200, "body": body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read, generation=1)
+        self.assertEqual(od.ASSIGNMENT_GENERATION_STALE, ctx.exception.code)
+
+    def test_carrier_pr_mismatch_fails_closed(self):
+        body, _ = self.body()
+        read, _ = self.reader([{"number": 999, "body": body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_MISMATCH, ctx.exception.code)
+
+    def test_duplicate_packet_marker_fails_closed(self):
+        body, _ = self.body()
+        read, _ = self.reader([{"number": 200, "body": body + "\n" + body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_AMBIGUOUS, ctx.exception.code)
+
+    def test_marker_without_packet_block_fails_closed(self):
+        read, _ = self.reader([
+            {"number": 200, "body": f"{od.PACKET_MARKER}\nno packet here\n"}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_MISMATCH, ctx.exception.code)
+
+    def test_identity_assignment_is_required(self):
+        read, calls = self.reader([])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read, writer_id="")
+        self.assertEqual(od.ASSIGNMENT_MISMATCH, ctx.exception.code)
+        self.assertEqual([], calls)
 
 
 class OwnerDispatcherPacketTest(unittest.TestCase):

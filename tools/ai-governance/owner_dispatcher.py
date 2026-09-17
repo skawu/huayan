@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from agent_governance import work_control_v2 as wc
 
@@ -129,6 +129,10 @@ class PacketPolicy:
     allowed_maintained_tools: tuple[str, ...] = ()
     forbidden_generated_helpers: bool = True
     allowed_files: tuple[str, ...] = ()
+    #: Monotonic Owner assignment generation (#2770 dispatch-freshness).  Every
+    #: published packet carries it so an executor can prove which assignment
+    #: generation it consumed and cannot reuse a stale session snapshot.
+    assignment_generation: int = 1
 
 
 def _validate_generation(facts: DispatchFacts) -> None:
@@ -293,6 +297,10 @@ def _require_packet_policy(policy: PacketPolicy) -> None:
         raise OwnerDispatchError("accepted_control_plane_commit must be 40-hex")
     if policy.temporary_helper_budget < 0:
         raise OwnerDispatchError("temporary_helper_budget cannot be negative")
+    if (isinstance(policy.assignment_generation, bool)
+            or not isinstance(policy.assignment_generation, int)
+            or policy.assignment_generation <= 0):
+        raise OwnerDispatchError("assignment_generation must be a positive integer")
 
 
 def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str, Any]:
@@ -342,6 +350,7 @@ def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str
         "allow_commit": bool(policy.allow_commit),
         "allow_push": bool(policy.allow_push),
         "stop_after_push": bool(policy.stop_after_push),
+        "assignment_generation": int(policy.assignment_generation),
     }
     if policy.edit_mechanism:
         packet["edit_mechanism"] = policy.edit_mechanism
@@ -390,11 +399,171 @@ def packet_marker_count(text: str) -> int:
     return str(text or "").count(PACKET_MARKER)
 
 
+# ---------------------------------------------------------------------------
+# Executor-specific assignment fresh-read (#2770 V4-R2 packet-003)
+#
+# This is the Owner-Dispatcher read half of the dispatch-freshness contract:
+# the executor fresh-reads the canonical CURRENT assignment bound to its own
+# exact writer+workspace instead of trusting session/task cache.  It is a
+# targeted read of carrier PR bodies, never a Global Ready Queue scan, and it
+# grants no task-selection authority.
+# ---------------------------------------------------------------------------
+ASSIGNMENT_READBACK_UNAVAILABLE = "ASSIGNMENT_READBACK_UNAVAILABLE"
+ASSIGNMENT_NOT_FOUND = "NO_LOCAL_EXECUTION_PACKET"
+ASSIGNMENT_AMBIGUOUS = "ASSIGNMENT_AMBIGUOUS"
+ASSIGNMENT_MISMATCH = "ASSIGNMENT_MISMATCH"
+ASSIGNMENT_GENERATION_STALE = "ASSIGNMENT_GENERATION_STALE"
+
+
+class AssignmentReadbackError(RuntimeError):
+    """Fail-closed executor-assignment readback error with a stable code."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class ExecutorAssignment:
+    """The ONE canonical CURRENT assignment bound to this executor/workspace."""
+
+    packet: dict[str, Any]
+    carrier: int
+    source: str
+    assignment_generation: int
+
+
+def packet_from_body(body: str | None) -> dict[str, Any] | None:
+    """Return the canonical CURRENT packet carried by one carrier body, if any."""
+    text = str(body or "")
+    markers = packet_marker_count(text)
+    if markers == 0:
+        return None
+    if markers > 1:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_AMBIGUOUS,
+            "carrier body declares more than one CURRENT packet marker")
+    matches = list(_PACKET_BLOCK.finditer(text))
+    if len(matches) != 1:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "carrier packet marker does not bind exactly one fenced packet block")
+    raw = matches[0].group(0)
+    start, end = raw.find("{"), raw.rfind("}")
+    try:
+        data = json.loads(raw[start:end + 1])
+    except (TypeError, ValueError) as exc:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            f"carrier packet block is not readable JSON: {exc}") from exc
+    if not isinstance(data, dict) or data.get("schema") != PACKET_SCHEMA:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH, "carrier packet block is not a canonical packet")
+    if not str(data.get("packet_id") or "").strip():
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH, "carrier packet carries no packet_id")
+    return data
+
+
+def resolve_executor_assignment(
+    *,
+    gh_json: Callable[[list[str], str], Any],
+    repository: str,
+    writer_id: str,
+    workspace_id: str,
+    lease_id: str | None = None,
+    generation: int | None = None,
+    limit: int = 100,
+) -> ExecutorAssignment:
+    """Fresh-read OPEN carrier PR bodies and resolve this executor's ONE assignment.
+
+    Zero, multiple, unreadable, mismatched or stale-generation assignments all
+    fail closed with a stable code before any Git/fence/child access.
+    """
+    repository = str(repository or "").strip()
+    writer_id = str(writer_id or "").strip()
+    workspace_id = str(workspace_id or "").strip()
+    if repository.count("/") != 1 or not writer_id or not workspace_id:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "fresh assignment readback needs repository=owner/name plus "
+            "writer_id and workspace_id")
+    command = ["pr", "list", "--repo", repository, "--state", "open",
+               "--json", "number,body", "--limit", str(int(limit))]
+    try:
+        rows = gh_json(command, "fresh executor assignment readback")
+    except Exception as exc:  # noqa: BLE001 - fail closed on any transport failure
+        raise AssignmentReadbackError(
+            ASSIGNMENT_READBACK_UNAVAILABLE,
+            f"canonical assignment readback unavailable: {exc}") from exc
+    if not isinstance(rows, (list, tuple)):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_READBACK_UNAVAILABLE,
+            "canonical assignment readback returned no carrier list")
+    matches: list[tuple[int, dict[str, Any]]] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        body = row.get("body")
+        packet = packet_from_body(body if isinstance(body, str) else "")
+        if packet is None:
+            continue
+        if (packet.get("writer_id") == writer_id
+                and packet.get("workspace_id") == workspace_id):
+            try:
+                carrier = int(row.get("number"))
+            except (TypeError, ValueError):
+                raise AssignmentReadbackError(
+                    ASSIGNMENT_MISMATCH,
+                    "carrier PR number is not an integer") from None
+            matches.append((carrier, packet))
+    if not matches:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NOT_FOUND,
+            "no CURRENT assignment binds this executor/workspace")
+    if len(matches) > 1:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_AMBIGUOUS,
+            f"{len(matches)} CURRENT assignments bind this executor/workspace")
+    carrier, packet = matches[0]
+    if packet.get("repository") != repository:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "assignment repository does not match this executor's repository")
+    if packet.get("pr") != carrier:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "assignment carrier PR does not match the body it was read from")
+    if lease_id is not None and packet.get("lease_id") != lease_id:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "assignment lease_id does not match this executor's lease")
+    live_generation = packet.get("assignment_generation")
+    if isinstance(live_generation, bool) or not isinstance(live_generation, int):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "assignment carries no integer assignment_generation")
+    if generation is not None and live_generation != generation:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_GENERATION_STALE,
+            f"local assignment generation {generation} is stale against "
+            f"canonical generation {live_generation}")
+    return ExecutorAssignment(
+        packet=dict(packet), carrier=carrier,
+        source=f"pr:{carrier}#assignment-generation-{live_generation}",
+        assignment_generation=live_generation)
+
+
 __all__ = [
     "CarrierFacts", "DispatchFacts", "DispatchProjection", "PacketPolicy",
     "OwnerDispatchError", "READY_DISPATCH", "WAITING_DEPENDENCY",
     "WAITING_REVIEW", "WAITING_WRITER", "WAITING_CARRIER",
     "WAITING_CONFLICT", "NOT_ADMISSIBLE", "classify", "select_one",
     "build_packet", "render_packet", "replace_current_packet",
-    "packet_marker_count",
+    "packet_marker_count", "ExecutorAssignment", "AssignmentReadbackError",
+    "packet_from_body", "resolve_executor_assignment",
+    "ASSIGNMENT_READBACK_UNAVAILABLE", "ASSIGNMENT_NOT_FOUND",
+    "ASSIGNMENT_AMBIGUOUS", "ASSIGNMENT_MISMATCH",
+    "ASSIGNMENT_GENERATION_STALE",
 ]

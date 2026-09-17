@@ -103,7 +103,14 @@ class AdapterHygieneTest(unittest.TestCase):
         self.addCleanup(
             os.environ.pop, lea.PACKET_ENV_VAR, None)
 
-    def test_no_packet_source_is_no_packet_with_zero_mutation(self):
+    def test_no_packet_source_without_identity_is_no_packet_with_zero_mutation(self):
+        # #2770 packet-003: with no bound executor identity at all the adapter
+        # keeps the original zero-authority fast-fail.  The bound-identity case
+        # is covered by test_bound_identity_with_unreadable_assignment...
+        saved = {var: os.environ.pop(var, None) for var in (
+            lea.WRITER_ID_ENV_VAR, lea.WORKSPACE_ID_ENV_VAR, lea.LEASE_ID_ENV_VAR)}
+        self.addCleanup(
+            lambda: [os.environ.__setitem__(k, v) for k, v in saved.items() if v])
         with mock.patch.object(lea.obs, "run_observable",
                                side_effect=AssertionError("child executed")) \
                 as runner, redirect_stdout(io.StringIO()) as buffer:
@@ -111,6 +118,19 @@ class AdapterHygieneTest(unittest.TestCase):
         self.assertEqual(lea.EXIT_NO_PACKET, rc)
         payload = evidence_from(buffer.getvalue())
         self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, payload["code"])
+        self.assertFalse(payload["mutation_authority"])
+        self.assertFalse(payload["lifecycle_authority"])
+        runner.assert_not_called()
+        self.assertEqual([], list(self.repo.glob("**/huayan-local-execution-fence*")))
+
+    def test_bound_identity_with_unreadable_assignment_is_not_an_empty_pool(self):
+        with mock.patch.object(lea.obs, "run_observable",
+                               side_effect=AssertionError("child executed")) \
+                as runner, redirect_stdout(io.StringIO()) as buffer:
+            rc = lea.main(["--repo", str(self.repo)])
+        self.assertEqual(lea.EXIT_ASSIGNMENT_READBACK_UNAVAILABLE, rc)
+        payload = evidence_from(buffer.getvalue())
+        self.assertEqual("ASSIGNMENT_READBACK_UNAVAILABLE", payload["code"])
         self.assertFalse(payload["mutation_authority"])
         self.assertFalse(payload["lifecycle_authority"])
         runner.assert_not_called()
@@ -858,8 +878,12 @@ class OrdinaryCallPathTest(unittest.TestCase):
         legacy.assert_called_once()
 
     def test_no_packet_evidence_declares_zero_authority(self):
+        saved = {var: os.environ.pop(var, None) for var in (
+            lea.PACKET_ENV_VAR, lea.WRITER_ID_ENV_VAR,
+            lea.WORKSPACE_ID_ENV_VAR, lea.LEASE_ID_ENV_VAR)}
+        self.addCleanup(
+            lambda: [os.environ.__setitem__(k, v) for k, v in saved.items() if v])
         with tempfile.TemporaryDirectory() as tmp:
-            os.environ.pop(lea.PACKET_ENV_VAR, None)
             buffer = io.StringIO()
             with redirect_stdout(buffer):
                 rc = lea.main(["--repo", tmp])
@@ -869,6 +893,100 @@ class OrdinaryCallPathTest(unittest.TestCase):
         self.assertFalse(payload["lifecycle_authority"])
         self.assertEqual(0, payload["temporary_helpers_created"])
         self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, payload["code"])
+
+
+class ExecutorAssignmentReadbackTest(unittest.TestCase):
+    """#2770 packet-003: the ONE adapter fresh-reads its own assignment.
+
+    Explicit ``--packet-file`` stays supported; with no packet source but a
+    bound executor identity the adapter resolves the canonical CURRENT
+    assignment from the OPEN carrier PR bodies and fails closed otherwise.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        subprocess_run = mock.patch.object(lea, "origin_url",
+                                           return_value="https://github.com/skawu/huayan.git")
+        self.addCleanup(subprocess_run.stop)
+        subprocess_run.start()
+
+    def assignment_body(self, **over):
+        over.setdefault("repository", "skawu/huayan")
+        over.setdefault("pr", 2771)
+        over.setdefault("assignment_generation", 3)
+        return body_for(packet(**over))
+
+    def rows_reader(self, rows):
+        def read(command, context):
+            return rows
+        return read
+
+    def resolve(self, **over):
+        return lea.resolve_packet(
+            over.pop("packet_file", None),
+            repo=over.pop("repo", self.repo),
+            writer_id=over.pop("writer_id", WRITER_ID),
+            workspace_id=over.pop("workspace_id", WORKSPACE_ID),
+            lease_id=over.pop("lease_id", LEASE_ID),
+            assignment_reader=over.pop("assignment_reader", None),
+        )
+
+    def test_single_assignment_is_fresh_read_and_used(self):
+        body = self.assignment_body()
+        resolved, source = self.resolve(
+            assignment_reader=self.rows_reader([{"number": 2771, "body": body}]))
+        self.assertEqual("R3-OWNER-LOCAL-ADAPTER-TEST", resolved["packet_id"])
+        self.assertEqual(3, resolved["assignment_generation"])
+        self.assertEqual("pr:2771#assignment-generation-3", source)
+
+    def test_absent_assignment_is_not_an_empty_pool(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(assignment_reader=self.rows_reader([]))
+        self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, ctx.exception.code)
+        self.assertEqual(lea.EXIT_NO_PACKET, ctx.exception.exit_code)
+
+    def test_multiple_assignments_fail_closed_with_distinct_exit(self):
+        rows = [
+            {"number": 2771, "body": self.assignment_body()},
+            {"number": 2772, "body": self.assignment_body(pr=2772)},
+        ]
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(assignment_reader=self.rows_reader(rows))
+        self.assertEqual("ASSIGNMENT_AMBIGUOUS", ctx.exception.code)
+        self.assertEqual(lea.EXIT_ASSIGNMENT_AMBIGUOUS, ctx.exception.exit_code)
+
+    def test_unreadable_readback_fails_closed_with_distinct_exit(self):
+        def broken(command, context):
+            raise RuntimeError("gh unavailable")
+
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(assignment_reader=broken)
+        self.assertEqual("ASSIGNMENT_READBACK_UNAVAILABLE", ctx.exception.code)
+        self.assertEqual(lea.EXIT_ASSIGNMENT_READBACK_UNAVAILABLE,
+                         ctx.exception.exit_code)
+
+    def test_wrong_lease_fails_closed(self):
+        body = self.assignment_body(lease_id="9" * 32)
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.resolve(
+                assignment_reader=self.rows_reader([{"number": 2771, "body": body}]))
+        self.assertEqual("ASSIGNMENT_MISMATCH", ctx.exception.code)
+
+    def test_explicit_packet_file_still_resolves(self):
+        path = self.repo / "packet.md"
+        path.write_text(body_for(packet()), encoding="utf-8")
+        resolved, source = self.resolve(packet_file=str(path),
+                                        assignment_reader=self.rows_reader([]))
+        self.assertEqual("R3-OWNER-LOCAL-ADAPTER-TEST", resolved["packet_id"])
+        self.assertEqual(str(path), source)
+
+    def test_missing_origin_and_no_packet_file_fails_closed(self):
+        with mock.patch.object(lea, "origin_url", return_value=""):
+            with self.assertRaises(lea.AdapterStop) as ctx:
+                self.resolve(assignment_reader=self.rows_reader([]))
+        self.assertEqual("ASSIGNMENT_READBACK_UNAVAILABLE", ctx.exception.code)
 
 
 if __name__ == "__main__":

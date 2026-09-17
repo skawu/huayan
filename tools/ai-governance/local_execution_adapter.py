@@ -84,6 +84,12 @@ EXIT_CHILD_HARD_STOP = 27
 EXIT_PACKET_CONSUMED = 28
 EXIT_EVIDENCE_RETURN_FAILED = 29
 EXIT_PACKET_NOT_ASSIGNED = 30
+# #2770 V4-R2 packet-003: executor-specific assignment readback outcomes are
+# kept distinct from "no packet", so an unreadable or ambiguous assignment can
+# never masquerade as an empty task pool.
+EXIT_ASSIGNMENT_READBACK_UNAVAILABLE = 31
+EXIT_ASSIGNMENT_AMBIGUOUS = 32
+EXIT_ASSIGNMENT_GENERATION_STALE = 33
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -99,6 +105,10 @@ _CODE_EXITS = {
     CHILD_HARD_STOP: EXIT_CHILD_HARD_STOP,
     PACKET_CONSUMED: EXIT_PACKET_CONSUMED,
     EVIDENCE_RETURN_FAILED: EXIT_EVIDENCE_RETURN_FAILED,
+    "ASSIGNMENT_READBACK_UNAVAILABLE": EXIT_ASSIGNMENT_READBACK_UNAVAILABLE,
+    "ASSIGNMENT_AMBIGUOUS": EXIT_ASSIGNMENT_AMBIGUOUS,
+    "ASSIGNMENT_GENERATION_STALE": EXIT_ASSIGNMENT_GENERATION_STALE,
+    "ASSIGNMENT_MISMATCH": EXIT_PACKET_INVALID,
 }
 
 #: packet branch movement classification (see ``classify_branch_movement``)
@@ -418,10 +428,99 @@ def validate_executor_assignment(
     }
 
 
-def resolve_packet(packet_file: str | os.PathLike[str] | None) -> tuple[dict, str]:
-    """Return ``(packet, source)`` or raise a fail-closed ``AdapterStop``."""
+def _repository_slug(repo: Path) -> str:
+    """``owner/name`` of the canonical origin, or ``""`` when unresolvable."""
+    text = (origin_url(repo) or "").strip()
+    if not text:
+        return ""
+    text = text.removesuffix(".git")
+    head = text.split("/", 1)[0]
+    if ":" in head:
+        text = text.split(":", 1)[1]
+    parts = [part for part in text.split("/") if part]
+    if len(parts) < 2:
+        return ""
+    return f"{parts[-2]}/{parts[-1]}"
+
+
+def _default_assignment_read(repo: Path):
+    """Maintained read transport used by the assignment fresh-read."""
+    from agent_governance.github_store import GitHubStore
+
+    slug = _repository_slug(repo)
+    if not slug:
+        raise AdapterStop(
+            "ASSIGNMENT_READBACK_UNAVAILABLE",
+            "canonical origin cannot be resolved to owner/name")
+    store = GitHubStore(slug)
+
+    def read(command: list[str], context: str):
+        return store.json(["gh", *command], context)
+
+    return read
+
+
+def _resolve_assignment_packet(
+    *,
+    repo: Path,
+    writer_id: str,
+    workspace_id: str,
+    lease_id: str | None,
+    assignment_generation: int | None = None,
+    assignment_reader=None,
+) -> tuple[dict, str]:
+    """Fresh-read this executor's ONE canonical assignment (#2770 packet-003)."""
+    import owner_dispatcher as od
+
+    reader = assignment_reader or _default_assignment_read(repo)
+    slug = _repository_slug(repo)
+    if not slug:
+        raise AdapterStop(
+            "ASSIGNMENT_READBACK_UNAVAILABLE",
+            "canonical origin cannot be resolved to owner/name")
+    try:
+        assignment = od.resolve_executor_assignment(
+            gh_json=reader,
+            repository=slug,
+            writer_id=writer_id,
+            workspace_id=workspace_id,
+            lease_id=lease_id,
+            generation=assignment_generation,
+        )
+    except od.AssignmentReadbackError as exc:
+        raise AdapterStop(exc.code, exc.detail) from exc
+    print(f"PROGRESS assignment fresh-read {assignment.source}", flush=True)
+    return dict(assignment.packet), assignment.source
+
+
+def resolve_packet(
+    packet_file: str | os.PathLike[str] | None,
+    *,
+    repo: Path | None = None,
+    writer_id: str | None = None,
+    workspace_id: str | None = None,
+    lease_id: str | None = None,
+    assignment_generation: int | None = None,
+    assignment_reader=None,
+) -> tuple[dict, str]:
+    """Return ``(packet, source)`` or raise a fail-closed ``AdapterStop``.
+
+    An explicit ``--packet-file`` (or the packet env var) keeps working exactly
+    as before.  When no explicit source is supplied but the executor identity is
+    bound, the canonical CURRENT assignment is fresh-read from the OPEN carrier
+    PR bodies instead of trusting session/task cache; zero, multiple, unreadable,
+    mismatched or stale assignments all fail closed before Git/fence/child.
+    """
     source = packet_file or os.environ.get(PACKET_ENV_VAR)
     if not source:
+        if writer_id and workspace_id:
+            return _resolve_assignment_packet(
+                repo=repo or Path.cwd(),
+                writer_id=writer_id,
+                workspace_id=workspace_id,
+                lease_id=lease_id,
+                assignment_generation=assignment_generation,
+                assignment_reader=assignment_reader)
         raise AdapterStop(
             NO_LOCAL_EXECUTION_PACKET,
             "no canonical packet source (--packet-file / "
@@ -956,7 +1055,9 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     print("START local-execution-adapter", flush=True)
     print("PROGRESS resolve the single Owner-prepared packet", flush=True)
     try:
-        packet, source = resolve_packet(args.packet_file)
+        packet, source = resolve_packet(
+            args.packet_file, repo=worktree, writer_id=args.writer_id,
+            workspace_id=args.workspace_id, lease_id=args.lease_id)
         print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
         payload = _guard_facts_into(payload, packet, {})
         assignment = validate_executor_assignment(
