@@ -505,6 +505,73 @@ class WriterFenceTest(unittest.TestCase):
                     lea.release_fence(workspace, token)
 
 
+class OwnFenceTerminalCleanupTest(unittest.TestCase):
+    """F13 ``own_fence_terminal_cleanup`` + F12 local-side drift handling.
+
+    Fixture required by the epoch-13 packet: acquire the invocation's own fence,
+    hit a terminal fail-closed exit (here a denied mutation command), prove the
+    source is unchanged and that the token **this** invocation acquired is
+    released — while a foreign/stale fence is never stolen.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name)
+        self.packet_file = self.repo / "packet.md"
+        self.packet_file.write_text(body_for(), encoding="utf-8")
+
+    def _run(self, argv):
+        runner = mock.Mock(side_effect=AssertionError("child executed"))
+        with mock.patch.object(lea, "current_head", return_value=HEAD), \
+                mock.patch.object(lea, "current_branch", return_value=None), \
+                mock.patch.object(lea, "remote_branch_head", return_value=HEAD), \
+                mock.patch.object(lea, "_control_plane_snapshot",
+                                  return_value=snapshot_for()), \
+                mock.patch.object(lea, "git_dir", return_value=self.repo), \
+                mock.patch.object(lea.obs, "run_observable", runner):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = lea.main(["--repo", str(self.repo),
+                               "--packet-file", str(self.packet_file),
+                               "--stage", "entry"] + list(argv))
+        return rc, evidence_from(buffer.getvalue()), runner
+
+    def _fence_record(self):
+        with mock.patch.object(lea, "git_dir", return_value=self.repo):
+            return lea.read_fence(self.repo)
+
+    def test_denied_child_after_acquire_releases_our_own_token(self):
+        rc, payload, runner = self._run(
+            ["--acquire-fence", "--run", "not-a-maintained-tool", "run"])
+        self.assertEqual(lea.EXIT_COMMAND_DENIED, rc)
+        self.assertEqual(lea.COMMAND_DENIED, payload["code"])
+        self.assertEqual("released", payload["own_fence_cleanup"])
+        self.assertEqual("released", payload["fence"]["state"])
+        self.assertIsNone(self._fence_record(),
+                          "the token this invocation acquired must not be stranded")
+        runner.assert_not_called()
+
+    def test_foreign_fence_is_never_stolen_by_a_failing_invocation(self):
+        with mock.patch.object(lea, "git_dir", return_value=self.repo):
+            lea.acquire_fence(self.repo, "foreign-token")
+        rc, payload, _ = self._run(
+            ["--run", "not-a-maintained-tool", "run"])
+        self.assertEqual(lea.EXIT_COMMAND_DENIED, rc)
+        self.assertEqual("no-own-token", payload["own_fence_cleanup"])
+        record = self._fence_record()
+        self.assertIsNotNone(record)
+        self.assertEqual("foreign-token", record["token"])
+
+    def test_successful_entry_keeps_the_fence_held(self):
+        rc, payload, _ = self._run(["--acquire-fence"])
+        self.assertEqual(0, rc)
+        self.assertEqual("PACKET-OK", payload["code"])
+        self.assertNotIn("own_fence_cleanup", payload)
+        self.assertEqual("held", payload["fence"]["state"])
+        self.assertIsNotNone(self._fence_record())
+
+
 class StageGuardAdvanceTest(unittest.TestCase):
     """#2688 R3: later stage guards accept only a fast-forward local advance.
 

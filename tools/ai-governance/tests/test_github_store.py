@@ -268,6 +268,114 @@ class TestStoreWrites(unittest.TestCase):
         self.assertEqual(writes, [], "no write may happen off-basis")
 
 
+class StoreMutationAmbiguityTest(unittest.TestCase):
+    """F11 ``store_mutation_ambiguous_retry``.
+
+    Reads may retry; a mutation whose client response was lost may already have
+    been applied, so it must never be blindly retried.
+    """
+
+    def _store(self, handler):
+        return GitHubStore("demo/other", transport=_FakeTransport(handler),
+                           write_capability=WriteCapability("production owner write"))
+
+    def test_lost_response_post_is_not_retried_and_cannot_duplicate(self):
+        calls = []
+
+        def handler(cmd, context):
+            calls.append(tuple(cmd))
+            raise RuntimeError("client lost the response")
+
+        with self.assertRaises(GitHubStoreError) as ctx:
+            self._store(handler).create_comment(5, "record")
+        self.assertTrue(ctx.exception.outcome_unknown)
+        self.assertIn("MUTATION_OUTCOME_UNKNOWN", str(ctx.exception))
+        self.assertEqual(1, len(calls),
+                         "a lost-response POST must never be retried (duplication)")
+
+    def test_lost_response_patch_fresh_reads_instead_of_retrying(self):
+        state = {"body": "basis"}
+        calls = []
+
+        def handler(cmd, context):
+            calls.append(tuple(cmd))
+            if "--method" in cmd and "PATCH" in cmd:
+                state["body"] = "intended"      # the PATCH did land
+                raise RuntimeError("client lost the response")
+            return {"body": state["body"], "number": 3}
+
+        readback = self._store(handler).patch_issue_body(
+            3, "intended", expected_basis="basis")
+        self.assertEqual("intended", readback.payload["body"])
+        self.assertEqual(1, len([c for c in calls if "PATCH" in c]),
+                         "a lost-response PATCH must not be retried")
+
+    def test_lost_response_patch_that_did_not_land_stays_ambiguous(self):
+        calls = []
+
+        def handler(cmd, context):
+            calls.append(tuple(cmd))
+            if "--method" in cmd and "PATCH" in cmd:
+                raise RuntimeError("client lost the response")
+            return {"body": "basis", "number": 3}
+
+        with self.assertRaises(GitHubStoreError) as ctx:
+            self._store(handler).patch_issue_body(
+                3, "intended", expected_basis="basis")
+        self.assertTrue(ctx.exception.outcome_unknown)
+        self.assertEqual(1, len([c for c in calls if "PATCH" in c]))
+
+
+class StoreCarrierSourceWriteExclusionTest(unittest.TestCase):
+    """F12 ``owner_cloud_source_write_guard``: ONE mutation-capable writer.
+
+    Negative fixture: an active Local invocation lease exists on the carrier and
+    an outside (Owner/cloud or second Local) writer attempts a source write ⇒ the
+    write is refused with zero transport calls, i.e. zero source/ref mutation.
+    """
+
+    def test_foreign_active_lease_refuses_the_write_with_zero_calls(self):
+        transport = _FakeTransport(lambda c, x: {"id": 1})
+        store = GitHubStore(
+            "demo/other", transport=transport,
+            write_capability=WriteCapability("owner write", lease_id="mine-lease"),
+            carrier_lease_reader=lambda: _active(lease_id="other-lease"))
+        with self.assertRaises(GitHubStoreError) as ctx:
+            store.create_comment(5, "record")
+        self.assertTrue(ctx.exception.excluded)
+        self.assertIn("CARRIER_SOURCE_WRITE_EXCLUDED", str(ctx.exception))
+        self.assertEqual([], transport.calls)
+        self.assertEqual(0, store.requests)
+        with self.assertRaises(GitHubStoreError):
+            store.patch_issue_body(5, "x", expected_basis="x")
+        self.assertEqual([], transport.calls)
+
+    def test_matching_active_lease_and_no_active_lease_are_allowed(self):
+        def handler(cmd, context):
+            if "-f" in cmd and any(str(p).startswith("body=") for p in cmd):
+                return {"id": 77, "body": "record"}
+            if "/issues/comments/" in cmd[2]:
+                return {"id": 77, "body": "record"}
+            return [{"id": 77, "body": "record"}]
+
+        for reader in (lambda: _active(lease_id="mine-lease"), lambda: None):
+            store = GitHubStore(
+                "demo/other", transport=_FakeTransport(handler),
+                write_capability=WriteCapability("owner write",
+                                                 lease_id="mine-lease"),
+                carrier_lease_reader=reader)
+            readback = store.create_comment(
+                5, "record", verifier=lambda c: c.get("body") == "record")
+            self.assertEqual(77, readback.payload["id"])
+
+
+def _active(*, lease_id, writer_id="HR-DEV-01-R2-P1",
+            workspace_id="ws-1", carrier="pr:2790"):
+    from agent_governance.github_store import ActiveCarrierLease
+    return ActiveCarrierLease(lease_id=lease_id, writer_id=writer_id,
+                              workspace_id=workspace_id, carrier=carrier)
+
+
 class _FakeRunner:
     """Fabricated observable-process outcome (no real child process)."""
 

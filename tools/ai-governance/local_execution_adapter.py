@@ -899,6 +899,31 @@ def release_fence(repo: Path, token: str | None) -> None:
     fence_path(repo).unlink()
 
 
+def release_own_fence(repo: Path, owned_token: str | None) -> str:
+    """Release ONLY the fence this invocation itself acquired (F13).
+
+    #2770 epoch-13 F13 ``own_fence_terminal_cleanup``: a terminal fail-closed
+    exit must not strand the token this invocation acquired, or the workspace
+    self-locks and only an Owner-side intervention can recover it (the exact
+    packet-009 defect).  Ownership is proven by **exact token equality** against
+    the live fence record, so a foreign, stale or already-released fence is never
+    stolen or removed; the outcome is returned as machine-readable evidence.
+
+    Returns one of ``no-own-token`` / ``already-released`` /
+    ``foreign-fence-preserved`` / ``released``.
+    """
+    if not owned_token:
+        return "no-own-token"
+    existing = read_fence(repo)
+    if existing is None:
+        return "already-released"
+    if existing.get("token") != owned_token:
+        # Never release a fence this invocation did not acquire.
+        return "foreign-fence-preserved"
+    fence_path(repo).unlink()
+    return "released"
+
+
 def _utcnow() -> str:
     import datetime
 
@@ -1343,6 +1368,19 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     worktree = Path(repo or args.repo).resolve()
     payload = _evidence(stage=args.stage)
+    #: F13: the token THIS invocation acquired (only ``--acquire-fence`` makes a
+    #: token ours; a caller-supplied ``--fence-token``/``--release-fence`` is an
+    #: assertion about someone else's fence and must never be released here.
+    owned_token: str | None = None
+
+    def _terminal_own_fence_cleanup() -> None:
+        """Release our own fence on a terminal exit; never steal a foreign one."""
+        outcome = release_own_fence(worktree, owned_token)
+        payload["own_fence_cleanup"] = outcome
+        if outcome == "released":
+            payload["fence"] = {"state": "released", "token": ""}
+        print(f"PROGRESS own-fence terminal cleanup: {outcome}", flush=True)
+
     if args.provision_executor_identity:
         return run_identity_provisioning(args, worktree, payload)
     print("START local-execution-adapter", flush=True)
@@ -1390,6 +1428,7 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         token = args.fence_token or args.release_fence
         if args.acquire_fence:
             token = acquire_fence(worktree, args.fence_token)
+            owned_token = token
             print("PROGRESS writer fence acquired", flush=True)
         elif token:
             require_fence(worktree, token)
@@ -1442,6 +1481,10 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
                 payload["ok"] = False
                 payload["code"] = "CHILD-EXIT-NONZERO"
                 payload["detail"] = f"child exited with rc={result.rc}"
+                # F13: the child has already terminated, so nothing can still be
+                # mutating; a non-zero child is a terminal fail-closed exit and
+                # must not strand the token this invocation acquired.
+                _terminal_own_fence_cleanup()
                 _print_evidence(payload)
                 print("FAIL local-execution-adapter", flush=True)
                 return result.rc
@@ -1466,6 +1509,10 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         payload["detail"] = stop.detail
         payload["mutation_authority"] = False
         payload["lifecycle_authority"] = False
+        # F13: every terminal fail-closed exit (head/packet drift, command
+        # denial, validation or evidence failure, child hard stop) releases the
+        # exact token this invocation acquired; a foreign/stale fence is kept.
+        _terminal_own_fence_cleanup()
         _print_evidence(payload)
         print(f"FAIL {stop.code} {stop.detail}", flush=True)
         return stop.exit_code
@@ -1473,6 +1520,7 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         payload["ok"] = False
         payload["code"] = WORKSPACE_FENCE_UNKNOWN
         payload["detail"] = f"adapter I/O failure: {exc}"
+        _terminal_own_fence_cleanup()
         _print_evidence(payload)
         print(f"FAIL {payload['code']} {payload['detail']}", flush=True)
         return EXIT_FENCE_UNKNOWN

@@ -488,6 +488,108 @@ def packet_from_body(body: str | None) -> dict[str, Any] | None:
     return data
 
 
+#: F12 ``owner_cloud_source_write_guard``: stable code for a source/ref write
+#: refused because the carrier is held by another active mutation-capable writer.
+CARRIER_SOURCE_WRITE_EXCLUDED = _store.CARRIER_SOURCE_WRITE_EXCLUDED
+
+
+@dataclass(frozen=True)
+class CarrierLeaseFacts:
+    """The carrier's active source-write lease (F12)."""
+
+    carrier: str
+    lease_id: str
+    packet_id: str = ""
+    writer_id: str = ""
+    workspace_id: str = ""
+
+
+def carrier_active_lease(pr_body: str | None, *,
+                         carrier: str = "") -> CarrierLeaseFacts | None:
+    """Expose the carrier's active source-write lease (F12).
+
+    A carrier is *active* exactly while its body publishes one CURRENT
+    executable packet; that packet's Owner-rotated lease is then the only
+    authority permitted to mutate this carrier's source/refs.  A carrier with no
+    CURRENT packet has no active lease.
+    """
+    packet = packet_from_body(pr_body)
+    if packet is None:
+        return None
+    lease = str(packet.get("lease_id") or "").strip()
+    if not lease:
+        return None
+    return CarrierLeaseFacts(
+        carrier=str(carrier or "").strip() or f"pr:{packet.get('pr')}",
+        lease_id=lease,
+        packet_id=str(packet.get("packet_id") or ""),
+        writer_id=str(packet.get("writer_id") or ""),
+        workspace_id=str(packet.get("workspace_id") or ""))
+
+
+def assert_sole_mutation_writer(
+    pr_body: str | None, *,
+    writer_id: str,
+    workspace_id: str,
+    lease_id: str,
+    carrier: str = "",
+) -> CarrierLeaseFacts | None:
+    """Refuse a second mutation-capable writer on an active carrier (F12).
+
+    Returns the active lease facts when this writer *is* the active one, or
+    ``None`` when the carrier has no active lease.  Any other would-be writer
+    (Owner/cloud source write, or a second Local invocation) raises
+    ``CARRIER_SOURCE_WRITE_EXCLUDED`` so the carrier cannot be mutated by two
+    live writers at once.
+    """
+    active = carrier_active_lease(pr_body, carrier=carrier)
+    if active is None:
+        return None
+    mine = (str(writer_id or "").strip(), str(workspace_id or "").strip(),
+            str(lease_id or "").strip())
+    theirs = (active.writer_id, active.workspace_id, active.lease_id)
+    if mine != theirs:
+        raise OwnerDispatchError(
+            f"{CARRIER_SOURCE_WRITE_EXCLUDED}: carrier {active.carrier} is held "
+            f"by the active source-write lease {active.lease_id[:12]}… "
+            f"(writer={active.writer_id or 'unknown'}, "
+            f"workspace={active.workspace_id or 'unknown'}); writer "
+            f"{mine[0] or 'unknown'}/{mine[1] or 'unknown'} must not mutate the "
+            "same carrier's source or refs")
+    return active
+
+
+def carrier_lease_reader(
+    *, gh_json: Callable[[list[str], str], Any], repository: str, pr: int,
+) -> Callable[[], Any]:
+    """Build the Store's ``carrier_lease_reader`` for one carrier PR (F12).
+
+    The reader fresh-reads the carrier body through the same bounded OPEN-carrier
+    walk used for assignment readback and returns the active lease facts, so a
+    Store constructed with it refuses any writer that is not the active one —
+    before its first transport call.
+    """
+    target = int(pr)
+
+    def _read() -> Any:
+        for row in _read_open_carrier_rows(gh_json, repository):
+            try:
+                number = int(row.get("number") or 0)
+            except (TypeError, ValueError):
+                continue
+            if number != target:
+                continue
+            facts = carrier_active_lease(row.get("body"), carrier=f"pr:{target}")
+            if facts is None:
+                return None
+            return _store.ActiveCarrierLease(
+                lease_id=facts.lease_id, writer_id=facts.writer_id,
+                workspace_id=facts.workspace_id, carrier=facts.carrier)
+        return None
+
+    return _read
+
+
 def resolve_executor_assignment(
     *,
     gh_json: Callable[[list[str], str], Any],
