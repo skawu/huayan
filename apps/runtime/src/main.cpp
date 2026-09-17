@@ -111,7 +111,7 @@ int main(int argc, char *argv[])
     
     // ????????????
     app.setApplicationName("Huayan SCADA Runtime");
-    app.setApplicationVersion("V1.0.0.0");
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
     app.setOrganizationName("Huayan Tech");
 
     QCommandLineParser parser;
@@ -342,6 +342,10 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("runtimeProjectLoadState", projectLoadState);
     engine.rootContext()->setContextProperty("runtimeProjectLoadMessage", projectLoadMessage);
     engine.rootContext()->setContextProperty("runtimeProjectLoadDetail", projectLoadDetail);
+    // #2727：产品版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION）交给 QML，
+    // 避免欢迎页保留与真实制品不符的硬编码版本字符串。
+    engine.rootContext()->setContextProperty(
+        "huayanProductVersion", QStringLiteral(HUAYAN_PRODUCT_VERSION));
     
     // ????QML???·?
     engine.addImportPath(QStringLiteral("qrc:/"));
@@ -601,7 +605,7 @@ static int runDatasourceCli(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     app.setApplicationName("Huayan SCADA Datasource CLI");
-    app.setApplicationVersion(QStringLiteral("V1.0.0.0"));
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Huayan SCADA --datasource headless mode"));
