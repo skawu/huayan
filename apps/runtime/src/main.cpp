@@ -93,7 +93,7 @@ int main(int argc, char *argv[])
     
     // ????????????
     app.setApplicationName("Huayan SCADA Runtime");
-    app.setApplicationVersion("V1.0.0.0");
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
     app.setOrganizationName("Huayan Tech");
 
     QCommandLineParser parser;
@@ -565,7 +565,7 @@ static int runDatasourceCli(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     app.setApplicationName("Huayan SCADA Datasource CLI");
-    app.setApplicationVersion(QStringLiteral("V1.0.0.0"));
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Huayan SCADA --datasource headless mode"));
