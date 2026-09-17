@@ -41,19 +41,17 @@ Local Agent 只执行当前唯一 Owner-prepared Local Execution Packet：
 - control-plane 连续 >3 秒无真实 progress；
 - 其它 fail-closed 条件。
 
-## 3. 临时 helper / script 默认预算为 0
+## 3. 临时 helper / script 一律禁止
 
 实现阶段无条件加载 `.agents/rules/local-execution-hygiene.md`。
 
-默认：
+硬约束：
 
 - `temporary_helper_budget: 0`
 - `forbidden_generated_helpers: true`
 - `edit_mechanism: editor|apply_patch|maintained_tool`
 
-禁止把临时 `.py/.ps1/.sh/.cmd/.bat`、`python -c` / here-doc / PowerShell 动态脚本作为源码 mutation、批量 rewrite、Git/GitHub、branch、Issue/PR 或 validation orchestration 的执行机制。
-
-真正一次性只读分析只有在 Owner packet **显式给出 `temporary_helper_allowance`** 时才允许；未授权即禁止。
+禁止把临时 `.py/.ps1/.sh/.cmd/.bat`、`python -c` / here-doc / PowerShell 动态脚本用于任何执行、源码 mutation、批量 rewrite、Git/GitHub、branch、Issue/PR 或 validation orchestration；不存在 Owner 授权例外。一次性只读分析也只能使用标准命令或已维护工具。
 
 重复能力必须扩展已有 maintained tool 或由 Owner纳入 canonical Local Execution Adapter，不得每轮重新生成。
 
