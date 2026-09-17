@@ -30,6 +30,8 @@ class ProjectProfileContractTest(unittest.TestCase):
             "github_project": None,
             "authority_roles": {"developer": "owner-approved-developer"},
             "execution": {"carrier_namespace": "ai_execution"},
+            "validation_profiles": {"governance": "profile-check"},
+            "build_profiles": {"cpp": "profile-build"},
         })
         profile = load_profile(path)
         self.assertEqual("hyremote", profile.project_id)
@@ -37,6 +39,10 @@ class ProjectProfileContractTest(unittest.TestCase):
         self.assertIsNone(profile.project_number)
         self.assertEqual("ai_execution",
                          profile.execution["carrier_namespace"])
+        self.assertEqual("profile-check",
+                         profile.validation_profile("governance"))
+        self.assertEqual("profile-build",
+                         profile.build_profile("cpp"))
 
     def test_invalid_profile_fails_closed(self):
         path = self._write({
