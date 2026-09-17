@@ -229,6 +229,44 @@ class AdapterHygieneTest(unittest.TestCase):
         self.assertIn("START local-execution-adapter", buffer.getvalue())
         self.assertIn("DONE local-execution-adapter", buffer.getvalue())
 
+    def test_aligned_packet_returns_evidence_when_requested(self):
+        pkt_path = self.repo / "aligned-evidence.md"
+        pkt_path.write_text(body_for(packet(pr=2771)), encoding="utf-8")
+        facts = {
+            "head": HEAD,
+            "branch": "governance/test-branch",
+            "checkout": "attached",
+            "remote_head": HEAD,
+            "accepted_control_plane_commit": PLANE,
+            "accepted_fingerprint": "f" * 64,
+            "packet_control_plane_stale": False,
+            "worktree_control_plane_stale": True,
+        }
+        assignment = {
+            "writer_id": WRITER_ID,
+            "workspace_id": WORKSPACE_ID,
+            "lease_id": LEASE_ID,
+            "assignment_generation": 1,
+            "lease_source": "packet",
+        }
+        with mock.patch.object(lea, "classify_branch_movement",
+                               return_value=lea.PACKET_STATE_ALIGNED), \\
+                mock.patch.object(lea, "validate_executor_assignment",
+                                  return_value=assignment), \\
+                mock.patch.object(lea, "validate_packet_binding",
+                                  return_value=facts), \\
+                mock.patch.object(lea, "run_stage_guard",
+                                  return_value=facts), \\
+                mock.patch.object(lea, "read_fence", return_value=None), \\
+                mock.patch.object(lea, "_return_evidence") as return_evidence, \\
+                redirect_stdout(io.StringIO()) as buffer:
+            rc = lea.main([
+                "--repo", str(self.repo), "--packet-file", str(pkt_path),
+                "--return-evidence", str(self.repo / "evidence.json")])
+        self.assertEqual(0, rc)
+        return_evidence.assert_called_once()
+        self.assertIn("DONE local-execution-adapter", buffer.getvalue())
+
     def test_control_plane_reads_keep_the_frozen_no_progress_limit(self):
         captured = {}
 
