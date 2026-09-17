@@ -75,12 +75,12 @@ def plan_for_tier(
 
 
 def focused_suite_plan(test_files: list[str]) -> dict[str, Any]:
-    """Build a focused plan whose commands run the supplied test files via pytest."""
+    """Build a focused plan whose commands run the supplied test files via unittest."""
     return {
         "checks": [
             {
                 "id": f"focused:{Path(test_file).name}",
-                "cmd": [sys.executable, "-m", "pytest", "-q", str(Path(test_file))],
+                "cmd": [sys.executable, "-m", "unittest", str(Path(test_file))],
             }
             for test_file in test_files
         ]
