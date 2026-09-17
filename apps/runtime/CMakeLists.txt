@@ -52,6 +52,13 @@ qt_add_executable(HuayanRuntime
     src/alarm/AlarmRule.h
     src/alarm/AlarmManager.h
     src/alarm/AlarmManager.cpp
+
+    # Core: IEC 61499 device-model runtime manager (#2712).
+    # The implementation existed in src/core/iec61499/ and is instantiated by
+    # src/main.cpp but was never registered in the Runtime source set, which left
+    # exactly three unresolved IEC61499RuntimeManager symbols at link time.
+    src/core/iec61499/IEC61499RuntimeManager.h
+    src/core/iec61499/IEC61499RuntimeManager.cpp
 )
 
 target_include_directories(HuayanRuntime
