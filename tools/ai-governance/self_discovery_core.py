@@ -71,6 +71,44 @@ SELF_DISCOVERY_TRIGGERS = (
     "from agents.md 开始执行当前 ready 工作",
 )
 
+#: #2703: the canonical generic Developer entry.  The role marker is MANDATORY,
+#: so generic Owner prompts (e.g. ``作为产品负责人，执行当前工作``) are never
+#: captured as Developer Self-discovery work.
+DEVELOPER_ROLE_MARKERS = (
+    "项目高级开发工程师",
+    "高级开发工程师",
+    "hr-dev-01",
+    "local-senior-dev",
+)
+
+#: The generic current-work phrases that follow the Developer role marker.
+DEVELOPER_CURRENT_WORK_PHRASES = (
+    "执行当前工作",
+    "执行当前ready工作",
+    "执行当前ready队列",
+)
+
+
+def _normalized_request(text):
+    """Normalize only spacing/case for generic-entry intent detection."""
+    return re.sub(r"\s+", "", (text or "").strip().lower())
+
+
+def is_developer_generic_request(request_text):
+    """Recognize the canonical generic Developer entry without absorbing Owners.
+
+    Both a Developer role marker AND a generic current-work phrase are required;
+    this keeps Owner/other-role prompts out of Developer Self-discovery.
+    """
+    normalized = _normalized_request(request_text)
+    if not normalized:
+        return False
+    if not any(marker.replace(" ", "") in normalized
+               for marker in DEVELOPER_ROLE_MARKERS):
+        return False
+    return any(phrase.replace(" ", "") in normalized
+               for phrase in DEVELOPER_CURRENT_WORK_PHRASES)
+
 # Strict decimal positive integer dependency-fact key.
 _DEP_KEY_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")
 
@@ -121,6 +159,12 @@ def detect_mode(request_text, has_issue_pointer=False, has_owner_new_requirement
         return MODE_EXPLICIT
     lowered = text.lower()
     if any(t.lower() in lowered for t in SELF_DISCOVERY_TRIGGERS):
+        return MODE_SELF_DISCOVERY
+    # #2703: the canonical generic Developer entry (role marker + current-work
+    # phrase) enters Self-discovery.  Checked AFTER the explicit pointer and the
+    # Owner-intake branches above, so fail-closed precedence is unchanged, and
+    # the mandatory role marker keeps Owner prompts out of Developer work.
+    if is_developer_generic_request(text):
         return MODE_SELF_DISCOVERY
     # No pointer and no trigger: stay conservative (explicit), never invent work.
     return MODE_EXPLICIT
@@ -212,56 +256,77 @@ def build_dependency_facts(open_issue_numbers, merged_pr_numbers, closed_issue_n
 # --------------------------------------------------------------------------- #
 
 def gh_json(*args):
-    """Run `gh api ...` and return parsed JSON (UTF-8 safe)."""
-    proc = subprocess.run(["gh", "api", *args], capture_output=True, check=True)
-    raw = proc.stdout
-    if raw[:3] == b"\xef\xbb\xbf":      # UTF-8 BOM
-        raw = raw[3:]
-    elif raw[:2] in (b"\xff\xfe", b"\xfe\xff"):   # UTF-16 BOM
-        raw = raw.decode("utf-16")
-    if isinstance(raw, bytes):
-        raw = raw.decode("utf-8-sig")
-    return json.loads(raw)
+    """Run ``gh api ...`` and return parsed JSON via the canonical Store.
+
+    #2687 R2: this used to own a *second*, weaker transport -- a bare
+    ``subprocess.run(check=True)`` with no timeout, no bounded retry and no
+    stall detection.  Any transient ``gh`` transport failure therefore surfaced
+    as an unretried read error and was folded into a "facts unreadable"
+    verdict.  The read now runs through ``agent_governance.github_store`` so the
+    timeout / retry budget / stall and error classification all come from the
+    one policy owner; UTF-8/UTF-16 BOM handling stays here for compatibility.
+    """
+    from agent_governance import github_store as _gs
+
+    argv = ["gh", "api", *[str(a) for a in args]]
+    try:
+        return _gs.transport_json(argv, "self_discovery gh_json")
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
+
+
+def _paginate_endpoint(gh_json, endpoint, context, per_page=100):
+    """Page one GitHub endpoint through the ONE canonical paginator (#2687 R2).
+
+    This module used to carry several near-identical hand-rolled ``while True``
+    page walks (branches, issue comments, PR reviews), each with its own ad-hoc
+    safety cap.  They are all superseded by ``github_store.paginate``: a repeated
+    page (cursor not advancing) or a cap breach fails closed, so an incomplete
+    snapshot is never returned as if it were complete.
+
+    ``gh_json`` here takes the API argument path only (the module's historical
+    shape), so the argv is adapted before delegating.
+    """
+    from agent_governance import github_store as _gs
+
+    def _gh(argv, _context):
+        return gh_json(argv[-1])
+
+    try:
+        return _gs.paginate(_gh, ["gh", "api", endpoint], context,
+                            per_page=per_page, page_flag=_gs.FLAG_QUERY)
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
 
 
 def fetch_open_issues(owner, repo, per_page=100):
-    """Fetch the COMPLETE open-issues snapshot from GitHub for Ready Queue resolution.
+    """Fetch the COMPLETE open-issues snapshot for Ready Queue resolution.
 
-    Fail-closed pagination (Correction 1):
-      * pages are read until GitHub returns fewer than ``per_page`` results or an
-        empty page -- never only the first ``per_page=100`` page;
+    Fail-closed semantics are unchanged, but the walk now uses the ONE canonical
+    paginator (#2687 R2) instead of a second hand-rolled loop:
+
+      * pages are read until GitHub returns fewer than ``per_page`` results --
+        never only the first page;
+      * a repeated page (cursor not advancing) or a cap breach fails closed;
       * Pull Request objects returned by the Issues API are excluded, never
         entering the execution-block resolver;
       * any pagination/transport failure raises ``SelfDiscoveryError`` -- an
         incomplete snapshot is never treated as "no ready work".
     """
-    all_issues = []
-    page = 1
-    seen_pages = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues?state=open&per_page=%d&page=%d"
-                            % (owner, repo, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError(
-                "open-issues snapshot failed at page %d: %s" % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError(
-                "open-issues snapshot returned non-list at page %d" % page)
-        # Exclude Pull Request objects (they carry a "pull_request" key).
-        for it in batch:
-            if not isinstance(it, dict):
-                continue
-            if "pull_request" in it:
-                continue
-            all_issues.append(it)
-        seen_pages += 1
-        if len(batch) < per_page:
-            break
-        page += 1
-        if seen_pages > 1000:
-            raise SelfDiscoveryError("open-issues pagination exceeded safety cap")
-    return all_issues
+    from agent_governance import github_store as _gs
+
+    endpoint = "repos/%s/%s/issues?state=open" % (owner, repo)
+
+    def _gh(argv, context):
+        # argv is ["gh", "api", endpoint]; the module helper takes api args only.
+        return gh_json(argv[-1])
+
+    try:
+        pages = _gs.paginate(_gh, ["gh", "api", endpoint], "open issues",
+                             per_page=per_page, page_flag=_gs.FLAG_QUERY)
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
+    return [it for batch in pages for it in batch if "pull_request" not in it]
 
 
 def fetch_issue_facts(owner, repo, numbers):
@@ -302,27 +367,12 @@ def fetch_branch_list(owner, repo, per_page=100):
     branch slip through).
     """
     names = []
-    page = 1
-    seen_pages = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/branches?per_page=%d&page=%d"
-                            % (owner, repo, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError(
-                "branch list fetch failed at page %d: %s" % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError(
-                "branch list returned non-list at page %d" % page)
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/branches" % (owner, repo),
+            "branch list", per_page=per_page):
         for item in batch:
             if isinstance(item, dict) and isinstance(item.get("name"), str):
                 names.append(item["name"])
-        seen_pages += 1
-        if len(batch) < per_page:
-            break
-        page += 1
-        if seen_pages > 1000:
-            raise SelfDiscoveryError("branch list pagination exceeded safety cap")
     return names
 
 
@@ -339,38 +389,33 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
     ``reviewed_head`` for correction-authority evaluation; it is NOT the remote
     main SHA (remote main is only a Claim/base-safety fact).
     """
+    from agent_governance import github_store as _gs
+
+    endpoint = ("repos/%s/%s/pulls?state=open&base=main" % (owner, repo))
+
+    def _gh(argv, context):
+        return gh_json(argv[-1])
+
+    try:
+        pages = _gs.paginate(_gh, ["gh", "api", endpoint], "open PRs",
+                             per_page=per_page, page_flag=_gs.FLAG_QUERY)
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
+
     prs = []
-    page = 1
-    seen_pages = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/pulls?state=open&per_page=%d&page=%d&base=main"
-                            % (owner, repo, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError(
-                "open PR fetch failed at page %d: %s" % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError(
-                "open PR list returned non-list at page %d" % page)
-        for item in batch:
-            if not isinstance(item, dict):
-                continue
-            head = item.get("head") or {}
-            if head.get("ref") == branch:
-                num = item.get("number")
-                if isinstance(num, int):
-                    head_sha = head.get("sha")
-                    if not head_sha or not cc.SHA_RE.match(str(head_sha)):
-                        raise SelfDiscoveryError(
-                            "open PR #%d for branch %r has no valid head.sha; "
-                            "cannot evaluate correction authority" % (num, branch))
-                    prs.append({"number": num, "head_sha": head_sha})
-        seen_pages += 1
-        if len(batch) < per_page:
-            break
-        page += 1
-        if seen_pages > 1000:
-            raise SelfDiscoveryError("open PR pagination exceeded safety cap")
+    for item in (it for batch in pages for it in batch):
+        if not isinstance(item, dict):
+            continue
+        head = item.get("head") or {}
+        if head.get("ref") == branch:
+            num = item.get("number")
+            if isinstance(num, int):
+                head_sha = head.get("sha")
+                if not head_sha or not cc.SHA_RE.match(str(head_sha)):
+                    raise SelfDiscoveryError(
+                        "open PR #%d for branch %r has no valid head.sha; "
+                        "cannot evaluate correction authority" % (num, branch))
+                prs.append({"number": num, "head_sha": head_sha})
     return prs
 
 
@@ -505,23 +550,10 @@ def confirm_winner(owner, repo, issue_number, claim):
     """
     # Correction 2: complete claim-comments snapshot via pagination.
     all_comments = []
-    page = 1
-    per_page = 100
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
-                            % (owner, repo, issue_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError("claim comments fetch failed at page %d: %s"
-                                     % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("claim comments fetch returned non-list")
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/issues/%d/comments" % (owner, repo, issue_number),
+            "claim comments"):
         all_comments.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        if page > 1000:
-            raise SelfDiscoveryError("claim comments pagination exceeded safety cap")
 
     reread_claims = []
     for c in all_comments:
@@ -623,23 +655,13 @@ def read_claim_comments(owner, repo, issue_number):
     unreadable claim list must never be treated as "no lock").
     """
     all_comments = []
-    page = 1
-    per_page = 100
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
-                            % (owner, repo, issue_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError(
-                "claim comments fetch failed at page %d: %s" % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("claim comments fetch returned non-list")
+    # The canonical paginator (`_paginate_endpoint`) already owns the page and
+    # item caps; this call site must not keep a second, stale local cap (the
+    # removed ``page`` reference raised NameError on a non-empty first page).
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/issues/%d/comments" % (owner, repo, issue_number),
+            "claim comments"):
         all_comments.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        if page > 1000:
-            raise SelfDiscoveryError("claim comments pagination exceeded safety cap")
     claims = []
     for c in all_comments:
         try:
@@ -852,24 +874,10 @@ def fetch_pr_reviews(owner, repo, pr_number, per_page=100):
     pagination failure raises ``SelfDiscoveryError`` (fail-closed; an unreadable
     review list must never be treated as "no review blocker")."""
     reviews = []
-    page = 1
-    seen = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/pulls/%d/reviews?per_page=%d&page=%d"
-                            % (owner, repo, pr_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError("PR reviews fetch failed at page %d: %s"
-                                     % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("PR reviews returned non-list at page %d" % page)
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/pulls/%d/reviews" % (owner, repo, pr_number),
+            "PR reviews", per_page=per_page):
         reviews.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        seen += 1
-        if seen > 1000:
-            raise SelfDiscoveryError("PR reviews pagination exceeded safety cap")
     # Keep the fields needed to prove WHICH PR head a review targeted and WHETHER
     # it carried an explicit blocking conclusion (B1): state, submitted_at,
     # commit_id (the reviewed head) and body.  Preserve chronological order.
@@ -885,24 +893,10 @@ def fetch_issue_comments(owner, repo, issue_number, per_page=100):
     Work Goal Issue comments.  Transport / pagination failure raises
     ``SelfDiscoveryError`` (fail-closed)."""
     comments = []
-    page = 1
-    seen = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
-                            % (owner, repo, issue_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError("issue comments fetch failed at page %d: %s"
-                                     % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("issue comments returned non-list at page %d" % page)
+    for batch in _paginate_endpoint(
+            gh_json, "repos/%s/%s/issues/%d/comments" % (owner, repo, issue_number),
+            "issue comments", per_page=per_page):
         comments.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        seen += 1
-        if seen > 1000:
-            raise SelfDiscoveryError("issue comments pagination exceeded safety cap")
     return [{"body": c.get("body") or ""} for c in comments if isinstance(c, dict)]
 
 
@@ -1999,11 +1993,11 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
             parse_expected_from_issue,
         )
 
-        def _gh_api(cmd):
-            res = subprocess.run(
-                list(cmd), capture_output=True, text=True,
-                encoding="utf-8", errors="replace")
-            return res.returncode, res.stdout, res.stderr
+        # #2687 R2: no local transport policy.  The legacy
+        # (rc, stdout, stderr) shape comes from the canonical Store adapter.
+        from agent_governance import github_store as _gs
+
+        _gh_api = _gs.make_gh_cmd()
 
         body = _fetch_issue_body(nxt["issue"])
         expected = parse_expected_from_issue(
@@ -2044,23 +2038,40 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
 
 
 def _fetch_issue_body(issue_number):
-    """Return the raw body of an issue via the existing gh JSON helper."""
-    raw = _gh_json(["issue", "view", str(issue_number), "--json", "body"])
-    if isinstance(raw, list):
-        raw = raw[0] if raw else {}
-    return raw.get("body", "") if isinstance(raw, dict) else ""
+    """Return the raw body of an Issue through the canonical Store transport.
 
+    #2687 R2: the previous helper ran its own ``subprocess.run(check=True)`` and
+    swallowed every failure into ``{}``, which silently turned an unreadable
+    body into an empty one.  Reading now goes through the one transport policy,
+    and a genuinely unreadable body raises instead of masquerading as empty.
+    """
+    from agent_governance import github_store as _gs
 
-def _gh_json(args):
-    """Thin wrapper around gh --json (mirrors the module-level helper style)."""
     try:
-        res = subprocess.run(
-            ["gh", "issue", "view", str(args[2]), "--json", "body"],
-            capture_output=True, text=True, check=True)
-        import json as _json
-        return _json.loads(res.stdout)
-    except (subprocess.CalledProcessError, OSError, ValueError):
-        return {}
+        payload = _gs.transport_json(
+            ["gh", "api", f"repos/{_repository()}/issues/{int(issue_number)}"],
+            f"issue body #{issue_number}")
+    except _gs.GitHubStoreError as exc:
+        raise SelfDiscoveryError(str(exc)) from exc
+    if isinstance(payload, list):
+        payload = payload[0] if payload else {}
+    return payload.get("body", "") if isinstance(payload, dict) else ""
+
+
+def _repository() -> str:
+    """Active repository full name for the discovery read path.
+
+    #2687 R2: resolved from the single governance profile; no literal here.
+    """
+    from agent_governance import repository_profile as _rp
+    return _rp.repository()
+
+
+#: Kept for compatibility with callers that used the old private helper name.
+def _gh_json(args):
+    """Deprecated shim: read an Issue body via :func:`_fetch_issue_body`."""
+    issue = args[2] if len(args) > 2 else args[0]
+    return {"body": _fetch_issue_body(issue)}
 
 
 # --------------------------------------------------------------------------- #
@@ -2068,9 +2079,16 @@ def _gh_json(args):
 # These helpers ONLY read; the production v1 entry is switched by RB-06.
 # --------------------------------------------------------------------------- #
 
-#: Append-only Result v2 wire marker (Stage-1 design §4 record matrix).
-RESULT_V2_MARKER = "<!-- huayan-result:v2 -->"
-RESULT_V2_PAYLOAD_KEY = "huayan_result_v2"
+#: #2686: Result v2 has ONE owner (``native_v2_result``); the historical names
+#: stay importable as projections via PEP 562 ``__getattr__`` (below).
+_RESULT_V2_ALIASES = ("RESULT_V2_MARKER", "RESULT_V2_PAYLOAD_KEY")
+
+
+def __getattr__(name):
+    if name in _RESULT_V2_ALIASES:
+        import native_v2_result as _result_v2
+        return getattr(_result_v2, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def extract_work_control_v2(issue_body):
@@ -2085,25 +2103,6 @@ def extract_work_control_v2(issue_body):
     except ImportError as exc:  # pragma: no cover - packaging failure only
         raise SelfDiscoveryError(f"work_control_v2 unavailable: {exc}") from exc
     return _wc.parse_work_control(issue_body)
-
-
-def _extract_marker_json(comment_body, marker, payload_key):
-    body = str(comment_body or "")
-    hits = [m.start() for m in re.finditer(re.escape(marker), body)]
-    if not hits:
-        return None
-    if len(hits) > 1:
-        raise ValueError(f"duplicate {marker} blocks in one comment")
-    fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-    if not fence:
-        raise ValueError(f"{marker} JSON fence unreadable")
-    try:
-        payload = json.loads(fence.group(1))
-    except ValueError as exc:
-        raise ValueError(f"{marker} JSON invalid: {exc}") from exc
-    if not isinstance(payload, dict) or payload_key not in payload:
-        raise ValueError(f"{marker} payload key {payload_key!r} absent")
-    return payload[payload_key]
 
 
 def extract_claim_v2_facts(comments):
@@ -2132,20 +2131,13 @@ def extract_claim_v2_facts(comments):
 
 
 def extract_result_v2_facts(comments):
-    """Read-only Result v2 extraction from Issue comments (same contract)."""
-    results = []
-    readable = True
-    for comment in comments or []:
-        body = (comment or {}).get("body") or (comment or {}).get("text") or ""
-        try:
-            data = _extract_marker_json(body, RESULT_V2_MARKER,
-                                        RESULT_V2_PAYLOAD_KEY)
-        except ValueError:
-            readable = False
-            continue
-        if data is not None and isinstance(data, dict):
-            results.append(data)
-    return readable, results
+    """Read-only Result v2 extraction — thin projection onto the ONE canonical
+    parser (``native_v2_result.parse_results``, #2686).  Same
+    ``(readable, results)`` contract; the deleted private re-implementation
+    (marker constants + unvalidated fence extraction) was a second definition.
+    """
+    import native_v2_result as _result_v2
+    return _result_v2.parse_results(list(comments or []))
 
 
 if __name__ == "__main__":

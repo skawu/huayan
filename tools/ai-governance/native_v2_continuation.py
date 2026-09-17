@@ -21,9 +21,12 @@ if str(ROOT) not in sys.path:
 
 import check_claim_arbitration as cca  # noqa: E402
 import native_v2_result as nvr  # noqa: E402
+from agent_governance import repository_profile  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
-REPO = "skawu/huayan"
+# #2687 R2 / task C: identity resolves from the single governance profile; this
+# production consumer must not carry its own repository literal.
+REPO = repository_profile.repository()
 
 
 class ContinuationError(RuntimeError):
@@ -167,14 +170,53 @@ def run_continuation(context: dict[str, Any], *, control_fresh: wc.WorkControlV2
 # --------------------------------------------------------------------------- #
 # same-session global Ready loop (P4: no Human relay between tasks)
 # --------------------------------------------------------------------------- #
+def _generation_key(decision: dict[str, Any]) -> tuple[int, str] | None:
+    """Return the canonical generation identity carried by an EXECUTE decision."""
+    control = decision.get("control")
+    issue = getattr(control, "issue", None)
+    dispatch_id = str(getattr(control, "dispatch_id", "") or "")
+    if not isinstance(issue, int) or issue <= 0 or not dispatch_id:
+        return None
+    return issue, dispatch_id
+
+
 def session_loop(*, resolver: Callable[[], dict],
                  claim_appender: Callable[[dict], dict],
                  executor: Callable[[dict], dict],
                  result_releaser: Callable[[dict], bool],
-                 max_tasks: int = 8) -> dict[str, Any]:
-    """ONE global loop over the ONE global queue (same generic session)."""
-    executed = []
-    for _ in range(max_tasks):
+                 max_tasks: int | None = None) -> dict[str, Any]:
+    """Drain currently claimable work in ONE generic Developer session.
+
+    A healthy session has no arbitrary task-count terminal: after every released
+    Result it re-enters the resolver and continues until ``QUEUE-EMPTY``.  Loop
+    safety is based on canonical progress instead: the same ``(issue,
+    dispatch_id)`` generation may not be returned twice after release.  An
+    explicitly injected task budget is a safety wall only; exhaustion is a
+    session-global fail-closed BLOCK, never successful completion.
+    """
+    if max_tasks is not None:
+        if isinstance(max_tasks, bool) or not isinstance(max_tasks, int) \
+                or max_tasks <= 0:
+            raise ValueError("max_tasks must be a positive int or None")
+
+    executed: list[dict[str, Any]] = []
+    seen_generations: set[tuple[int, str]] = set()
+    while True:
+        if max_tasks is not None and len(executed) >= max_tasks:
+            return {
+                "ok": False,
+                "queue_empty": False,
+                "executed": executed,
+                "stopped": {
+                    "kind": "BLOCK",
+                    "code": "B-SESSION-BUDGET",
+                    "reason": (
+                        f"explicit session task budget {max_tasks} exhausted "
+                        "before QUEUE-EMPTY"),
+                },
+                "v1_fallback": False,
+            }
+
         decision = resolver()
         kind = decision.get("kind")
         if kind == "QUEUE-EMPTY":
@@ -185,20 +227,47 @@ def session_loop(*, resolver: Callable[[], dict],
                     "stopped": {"kind": kind, "code": decision.get("code"),
                                 "reason": decision.get("reason")},
                     "v1_fallback": False}
+
+        generation = _generation_key(decision)
+        if generation is None:
+            return {
+                "ok": False,
+                "queue_empty": False,
+                "executed": executed,
+                "stopped": {
+                    "kind": "BLOCK",
+                    "code": "B-SESSION-GENERATION-UNBOUND",
+                    "reason": "EXECUTE decision lacks exact issue/dispatch identity",
+                },
+                "v1_fallback": False,
+            }
+        if generation in seen_generations:
+            return {
+                "ok": False,
+                "queue_empty": False,
+                "executed": executed,
+                "stopped": {
+                    "kind": "BLOCK",
+                    "code": "B-NO-CANONICAL-PROGRESS",
+                    "reason": (
+                        f"resolver repeated generation issue={generation[0]} "
+                        f"dispatch={generation[1]} after Result release"),
+                },
+                "v1_fallback": False,
+            }
+        seen_generations.add(generation)
+
         claim_appender(decision)
         report = executor(decision)
-        executed.append({"issue": decision["control"].issue,
+        executed.append({"issue": generation[0],
+                         "dispatch_id": generation[1],
                          "code": report.get("code")})
         if not result_releaser(report):
-            return {"ok": True, "queue_empty": False, "executed": executed,
+            return {"ok": False, "queue_empty": False, "executed": executed,
                     "stopped": {"kind": "BLOCK",
                                 "code": report.get("code"),
                                 "reason": report.get("reason")},
                     "v1_fallback": False}
-    return {"ok": True, "queue_empty": False, "executed": executed,
-            "stopped": {"kind": "SKIP", "code": "MAX-TASKS",
-                        "reason": f"session loop budget {max_tasks} reached"},
-            "v1_fallback": False}
 
 
 def main(argv: list[str] | None = None) -> int:

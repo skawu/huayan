@@ -1,36 +1,43 @@
 #!/usr/bin/env python3
 """ONE observable long-running subprocess primitive (V3-RUNTIME #2692).
 
-Frozen semantics (see Issue #2692 §3/§5):
+Current production semantics combine #2692 with the Human Owner 2026-09-15
+progress contract absorbed by #2688:
 
 * **START** — emitted immediately, carrying step id, command summary, cwd, wall clock.
 * **live stream** — child stdout/stderr are forwarded live (never buffered until
   exit) and flushed, so a long silent-looking run stays observable.
-* **HEARTBEAT/LIVENESS** — while the child is silent, a liveness line is emitted
-  every ``heartbeat_interval`` seconds carrying step id, elapsed, process-alive
-  state and ``last_child_output_age``.  It never claims business progress.
+* **HEARTBEAT/LIVENESS** — while a legitimate long-running build/test/validation
+  child is silent, a liveness line is emitted every ``heartbeat_interval``
+  seconds carrying step id, elapsed, process-alive state and
+  ``last_child_output_age``.  It never claims business progress or PASS.
 * **END** — emitted on exit with rc, duration and PASS/FAIL/TIMEOUT classification.
-* **silence semantics** — silence is NEVER a hang/failure/auto-skip signal; only
-  the explicit wall-time ``timeout`` may classify TIMEOUT (no heartbeat-driven
-  infinite run either).
+* **progress contract** — the default heartbeat is below 3 seconds.  A non-zero
+  heartbeat interval at or above 3 seconds is rejected fail-closed.  This
+  primitive is for legitimate long-running local build/test/check work; it MUST
+  NOT be used to mask a stalled resolver/self-discovery/Claim/Owner-transition
+  control-plane stage with synthetic liveness.
+* **timeout semantics** — for a child using this long-running primitive, liveness
+  heartbeat keeps the execution observable but does not stop or pass the child;
+  the explicit wall-time ``timeout`` remains the execution timeout classifier.
 * **evidence preservation** — child output is streamed while a bounded tail is
   retained for Result/Validation evidence (no loss of the failure tail).
-* **Python child unbuffered** (§3.9, review F1) — when the child is detected as a
-  Python interpreter, ``PYTHONUNBUFFERED=1`` is injected into the child
-  environment only (bounded, cross-platform, caller env untouched, non-Python
-  commands unaffected), so real build/test/check output does not sit in the
-  child's stdio buffer.
-* **serialized sink** (review F4) — every write to the shared output sink
-  (child bytes + START/HEARTBEAT/END control lines) is serialized, so control
-  lines and child output can never interleave mid-line.
+* **Python child unbuffered** — when the child is detected as a Python
+  interpreter, ``PYTHONUNBUFFERED=1`` is injected into the child environment
+  only (bounded, cross-platform, caller env untouched, non-Python commands
+  unaffected), so real build/test/check output does not sit in stdio buffers.
+* **serialized sink** — every write to the shared output sink (child bytes +
+  START/HEARTBEAT/END control lines) is serialized, so control lines and child
+  output can never interleave mid-line.
 
 Cross-platform, ``shell=False``, UTF-8 safe (``errors="replace"``), no new
-runtime dependency: this module deliberately shares nothing with the transport
+runtime dependency: this module deliberately shares nothing with transport
 helpers and is the single process primitive consumed by ``validation_runner``.
 """
 from __future__ import annotations
 
 import datetime
+import math
 import os
 import subprocess
 import sys
@@ -39,8 +46,10 @@ import time
 from dataclasses import dataclass
 from typing import IO, Sequence
 
-#: Frozen default heartbeat period (Issue #2692 §3.3: every 15 seconds).
-DEFAULT_HEARTBEAT_SECONDS = 15.0
+#: Current Human Owner runtime contract requires observable output/heartbeat <3s.
+#: 2s leaves scheduling margin while avoiding noisy sub-second liveness output.
+DEFAULT_HEARTBEAT_SECONDS = 2.0
+MAX_HEARTBEAT_SECONDS = 3.0
 #: Bounded evidence tail retained per stream (bytes).
 DEFAULT_TAIL_LIMIT = 8192
 _POLL_SLICE_SECONDS = 0.05
@@ -49,11 +58,15 @@ _READ_CHUNK = 4096
 CLASSIFICATION_PASS = "PASS"
 CLASSIFICATION_FAIL = "FAIL"
 CLASSIFICATION_TIMEOUT = "TIMEOUT"
+#: A control-plane child killed *during execution* because real child output
+#: stopped advancing past the caller's no-progress budget.  Distinct from
+#: TIMEOUT: the wall-time budget was not necessarily exhausted.
+CLASSIFICATION_STALLED = "STALLED"
 
-#: Interpreter basenames that are treated as Python children (F1).
+#: Interpreter basenames that are treated as Python children.
 _PYTHON_BASENAMES = frozenset(
     {"python", "python3", "python.exe", "python3.exe", "py", "py.exe"})
-#: Environment variable used to request unbuffered Python child stdio (F1).
+#: Environment variable used to request unbuffered Python child stdio.
 PYTHON_UNBUFFERED_ENV = "PYTHONUNBUFFERED"
 
 
@@ -70,6 +83,11 @@ class ObservableResult:
     timed_out: bool
     heartbeat_count: int
     unbuffered_injected: bool = False
+    #: True when the child was killed during execution for exceeding the
+    #: caller's no-progress budget (see ``no_progress_limit``).
+    stalled: bool = False
+    #: Observed real-child-output age at the moment of the stall kill.
+    stall_seconds: float = 0.0
 
 
 def _utcnow_iso() -> str:
@@ -83,7 +101,7 @@ def _bounded_append(buffer: bytearray, chunk: bytes, limit: int) -> None:
 
 
 def is_python_interpreter(executable: str | os.PathLike[str]) -> bool:
-    """True only for Python interpreter executables (F1 bounded detection)."""
+    """True only for Python interpreter executables."""
     text = os.fspath(executable)
     if not text:
         return False
@@ -97,7 +115,7 @@ def is_python_interpreter(executable: str | os.PathLike[str]) -> bool:
 
 
 def child_environment(cmd: Sequence[str], env: dict | None) -> tuple[dict | None, bool]:
-    """Return ``(env_for_child, unbuffered_injected)`` for one command (F1).
+    """Return ``(env_for_child, unbuffered_injected)`` for one command.
 
     Non-Python commands keep the caller's ``env`` object unchanged (``None``
     means "inherit"), so their semantics are untouched.  For Python children a
@@ -115,7 +133,7 @@ def child_environment(cmd: Sequence[str], env: dict | None) -> tuple[dict | None
 
 
 class _LineWriter:
-    """Serialized writer: child bytes and control lines never interleave (F4)."""
+    """Serialized writer: child bytes and control lines never interleave."""
 
     def __init__(self, stream: IO[str]) -> None:
         self._stream = stream
@@ -155,16 +173,33 @@ def run_observable(
     env: dict | None = None,
     tail_limit: int = DEFAULT_TAIL_LIMIT,
     command_summary: str | None = None,
+    no_progress_limit: float | None = None,
 ) -> ObservableResult:
-    """Run one child process observably and return its bounded outcome.
+    """Run one legitimate long-running child observably.
 
-    ``timeout`` is the ONLY mechanism that may stop a child; ``None`` means the
-    child runs to completion while still emitting liveness heartbeats.
+    ``timeout`` remains the wall-time execution timeout.  ``heartbeat_interval``
+    may be zero only when a caller deliberately disables heartbeat for a short
+    or continuously-outputting child; any non-zero interval must be finite and
+    below 3s.
+
+    ``no_progress_limit`` is a **runtime stop predicate** owned by this
+    primitive: when the age of real child output (not synthetic heartbeat text)
+    reaches the limit, the child is killed *during execution* and the result is
+    classified as a stall.  It is deliberately evaluated in the supervision
+    loop rather than after the child exits, so synthetic heartbeats can never
+    keep a silent child alive past its real-progress budget.  ``None`` disables
+    it (the historical behaviour, used by non-control-plane callers).
     """
     cmd = [str(part) for part in argv]
     if not cmd:
         raise ValueError("argv must be a non-empty sequence")
     heartbeat_interval = float(heartbeat_interval or 0.0)
+    if not math.isfinite(heartbeat_interval):
+        raise ValueError("heartbeat_interval must be finite")
+    if heartbeat_interval < 0:
+        raise ValueError("heartbeat_interval must be >= 0")
+    if heartbeat_interval >= MAX_HEARTBEAT_SECONDS:
+        raise ValueError("heartbeat_interval must be < 3 seconds")
     hard_limit = float(timeout) if timeout else None
     writer = _LineWriter(stream if stream is not None else sys.stdout)
     child_env, unbuffered_injected = child_environment(cmd, env)
@@ -215,6 +250,12 @@ def run_observable(
     heartbeats = 0
     next_heartbeat = started + heartbeat_interval if heartbeat_interval > 0 else None
     timed_out = False
+    stalled = False
+    stall_age = 0.0
+    progress_limit = (float(no_progress_limit)
+                      if no_progress_limit is not None else None)
+    if progress_limit is not None and progress_limit <= 0:
+        raise ValueError("no_progress_limit must be > 0 when provided")
     while True:
         rc = proc.poll()
         if rc is not None:
@@ -224,6 +265,15 @@ def run_observable(
             timed_out = True
             proc.kill()
             break
+        # Runtime no-progress stop: real child output age, never heartbeat text.
+        if progress_limit is not None:
+            with lock:
+                age = now - last_child_output[0]
+            if age >= progress_limit:
+                stalled = True
+                stall_age = age
+                proc.kill()
+                break
         if next_heartbeat is not None and now >= next_heartbeat:
             heartbeats += 1
             with lock:
@@ -248,13 +298,15 @@ def run_observable(
             pass
 
     elapsed = time.monotonic() - started
-    if timed_out:
+    if stalled:
+        classification = CLASSIFICATION_STALLED
+    elif timed_out:
         classification = CLASSIFICATION_TIMEOUT
     else:
         classification = CLASSIFICATION_PASS if rc == 0 else CLASSIFICATION_FAIL
     writer.write_line(
-        "END step=%s rc=%s duration=%.1fs classification=%s"
-        % (step_id, rc, elapsed, classification)
+        "END step=%s rc=%s duration=%.1fs classification=%s stalled=%s"
+        % (step_id, rc, elapsed, classification, stalled)
     )
 
     stdout_text = stdout_all.decode("utf-8", "replace")
@@ -270,14 +322,18 @@ def run_observable(
         timed_out=timed_out,
         heartbeat_count=heartbeats,
         unbuffered_injected=unbuffered_injected,
+        stalled=stalled,
+        stall_seconds=stall_age,
     )
 
 
 __all__ = [
     "CLASSIFICATION_FAIL",
     "CLASSIFICATION_PASS",
+    "CLASSIFICATION_STALLED",
     "CLASSIFICATION_TIMEOUT",
     "DEFAULT_HEARTBEAT_SECONDS",
+    "MAX_HEARTBEAT_SECONDS",
     "DEFAULT_TAIL_LIMIT",
     "PYTHON_UNBUFFERED_ENV",
     "ObservableResult",

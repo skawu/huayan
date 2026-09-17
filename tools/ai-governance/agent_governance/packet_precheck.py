@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from agent_governance import work_control_v2 as wc
+
 # Stable machine codes (frozen evidence surface; append-only).
 CODE_OK = "PACKET-OK"
 CODE_STATIC_MISMATCH = "PACKET-STATIC-MISMATCH"
@@ -29,9 +31,10 @@ ACTION_CORRECTION_DRIFT = (
     "resume same-round (new dispatch) -> ordinary Claim"
 )
 
-EXECUTABLE_STATES = frozenset({"ready"})
-DECISION_SOURCES = frozenset({"blocked", "needs-decision"})
-EXECUTABLE_OWNER_GATES = frozenset({"not-required", "approved"})
+#: #2686: consume the ONE canonical state/gate surface (never restate it).
+EXECUTABLE_STATES = frozenset({wc.STATE_READY})
+DECISION_SOURCES = frozenset(wc.DECISION_SOURCES)
+EXECUTABLE_OWNER_GATES = frozenset(wc.EXECUTABLE_GATES)
 
 
 class PacketPrecheckResult(dict):
@@ -90,7 +93,7 @@ def evaluate_packet_executable(*, static_readable: bool, static_ok: bool,
                == str(getattr(control, "dispatch_id", "") or "")]
     for r in current:
         status = str((r or {}).get("status") or "")
-        if status == "failed-mechanical":
+        if status == wc.RESULT_FAILED_MECHANICAL:
             # Append-only failed-mechanical evidence routes Owner-side recovery
             # and must never be treated as a material retry (R4).
             return fail(CODE_FAILED_MECHANICAL, "result.status",
@@ -122,7 +125,7 @@ def evaluate_packet_executable(*, static_readable: bool, static_ok: bool,
     # no longer an ancestor of R is a pre-Claim contradiction.
     correction = getattr(control, "correction", None) or {}
     reviewed = str(correction.get("reviewed_head") or "").lower()
-    if str(getattr(control, "mode", "") or "") == "correction" and reviewed:
+    if str(getattr(control, "mode", "") or "") == wc.MODE_CORRECTION and reviewed:
         if main_ancestor_of_reviewed_head is False:
             return fail(CODE_CORRECTION_DRIFT,
                         "correction.reviewed_head/ancestry",

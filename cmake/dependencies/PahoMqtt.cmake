@@ -1,13 +1,26 @@
 include_guard(GLOBAL)
 
 # huayan_resolve_paho_mqtt(<out-target>)
-# Returns the name of the built Paho MQTT C target so callers (e.g.
-# apps/runtime) can link it without hard-coding the static/shared variant.
+# Returns the name of the built Paho MQTT C **async** target so callers can link
+# it without hard-coding the static/shared variant.
+#
+# 注意：#1187 起 MQTT 会话边界使用 **Async (MQTTAsync_*)** C API，其符号只在
+# `paho-mqtt3a*` 目标中；`paho-mqtt3c*` 只提供同步 API。同步目标**不能**满足
+# `MQTTAsync_*` 引用，因此这里绝不回退：缺少 async 目标就是确定性的配置错误，
+# 必须在配置期 fail-closed（#1187 冻结要求 7）。
 function(huayan_resolve_paho_mqtt out_target)
-    if(TARGET paho-mqtt3c-static)
-        set(${out_target} paho-mqtt3c-static PARENT_SCOPE)
+    if(TARGET paho-mqtt3a-static)
+        set(${out_target} paho-mqtt3a-static PARENT_SCOPE)
+    elseif(TARGET paho-mqtt3a)
+        set(${out_target} paho-mqtt3a PARENT_SCOPE)
     else()
-        set(${out_target} paho-mqtt3c PARENT_SCOPE)
+        message(FATAL_ERROR
+            "#1187: the MQTT session boundary requires the paho.mqtt.c ASYNC "
+            "library (MQTTAsync_* lives in paho-mqtt3a / paho-mqtt3a-static), "
+            "but no async target was produced by "
+            "${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.c. Falling back to the "
+            "synchronous paho-mqtt3c* target cannot resolve MQTTAsync_* "
+            "references, so this is a deterministic configuration error.")
     endif()
 endfunction()
 

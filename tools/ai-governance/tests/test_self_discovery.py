@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import check_execution_contract as ec   # resolver core (#2275)
+import local_execution_adapter as lea
 import self_discovery as sd
 from agent_governance.runtime_gate import GATE_OK
 
@@ -1616,7 +1617,7 @@ class V3At04ResumeLoopTest(unittest.TestCase):
             sd.detect_mode("执行当前 Ready 工作", has_issue_pointer=False),
             sd.MODE_EXPLICIT)
 
-    def test_integration_selects_ready_package_emits_context_b3(self):
+    def test_generic_trigger_enters_bounded_adapter_without_ready_selection(self):
         # B3 (integration fixture): request has NO Issue pointer, the checkout is a
         # stale/closed OLD-task branch, and a Ready package exists in the queue ->
         # Self-discovery selects it and emits a SelectedExecutionContext (NOT an
@@ -1671,9 +1672,15 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                 self._admission_pass(), \
                 mock.patch("builtins.open",
                            mock_open(read_data=json.dumps(sample_registry()))), \
-                mock.patch.dict(os.environ, {}, clear=False):
+                mock.patch.dict(os.environ, {lea.PACKET_ENV_VAR: ""},
+                                clear=False):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
+                # #2688 R3: the generic Developer trigger now enters the ONE
+                # bounded Local Execution Adapter; it never selects a ready
+                # package, never Claims and never emits the legacy
+                # selected-execution-context.  The former ready-selection
+                # coverage belongs to the retired autonomous path (R4, #2689).
                 rc = sd.main([
                     "--request", "run current ready work",
                     "--registry", "registry.json",
@@ -1681,24 +1688,14 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                     "--profile", "local-senior-dev",
                 ])
             text = out.getvalue()
-        # T1: the CLI success path exits with a real int 0 -- main() must NEVER
-        # return the SelectedExecutionContext object (sys.exit(<object>) would be
-        # a non-zero failure at the process boundary).
-        self.assertEqual(rc, 0)
-        # Real detect_mode classified the canonical trigger as self-discovery
-        # (no --issue-pointer passed; nothing forced the mode).
-        self.assertIn("mode: %s" % sd.MODE_SELF_DISCOVERY, text.splitlines()[0])
-        # B3: the stable machine-readable context is still emitted on stdout.
-        self.assertIn("selected_execution_context=", text)
-        payload = json.loads(
-            text.split("selected_execution_context=", 1)[1].splitlines()[0])
-        self.assertEqual(payload["schema"],
-                         "huayan.selected_execution_context/v1")
-        self.assertTrue(payload["must_continue"])
-        # It was NOT an explicit run and NOT merely a clean control-plane exit.
-        head = text.split("selected_execution_context=", 1)[0]
-        self.assertNotIn("explicit task mode", head)
-        self.assertNotIn("clean-exit", head)
+        # #2688 R3: the ordinary CLI path still exits with a real int (never
+        # sys.exit(<object>)) and fails closed without an Owner packet -- the
+        # bounded adapter releases zero queue/Claim/lifecycle authority and the
+        # legacy selected-execution-context is no longer emitted.
+        self.assertEqual(lea.EXIT_NO_PACKET, rc)
+        self.assertIn(lea.NO_LOCAL_EXECUTION_PACKET, text)
+        self.assertNotIn("selected_execution_context=", text)
+        self.assertNotIn("mode: %s" % sd.MODE_SELF_DISCOVERY, text)
 
     def test_cli_subprocess_exit_zero_on_selected_context(self):
         # T1 (#2278): true entrypoint-shaped regression.  A CHILD PROCESS runs the
@@ -1789,6 +1786,9 @@ class V3At04ResumeLoopTest(unittest.TestCase):
             # Force UTF-8 child IO: the Windows console default (cp936) would
             # corrupt/misdecode the captured pipes under text mode.
             env["PYTHONIOENCODING"] = "utf-8"
+            # #2688 R3: no Owner packet may leak into the child, so the ordinary
+            # entry deterministically fails closed with NO_LOCAL_EXECUTION_PACKET.
+            env[lea.PACKET_ENV_VAR] = ""
             res = subprocess.run(
                 [sys.executable, "-c", child_code], capture_output=True,
                 timeout=60, env=env)
@@ -1799,17 +1799,14 @@ class V3At04ResumeLoopTest(unittest.TestCase):
         stderr = (res.stderr or b"").decode("utf-8", "replace")
         stdout = (res.stdout or b"").decode("utf-8", "replace")
         combined = stdout + stderr
-        # The WHOLE PROCESS must terminate 0 for a successful handoff: before T1,
-        # main returned SelectedExecutionContext -> sys.exit(<object>) raised ->
-        # non-zero exit + traceback on stderr (this assertion fails there).
-        self.assertEqual(res.returncode, 0, msg=stderr[-800:])
-        self.assertIn("CHILD_RC=0", combined)
-        # The stable machine-readable context was really emitted to stdout.
-        self.assertIn("selected_execution_context=", stdout)
-        self.assertIn("huayan.selected_execution_context/v1", stdout)
-        # Real detect_mode (NOT stubbed) classified the canonical trigger.
-        self.assertTrue(stdout.startswith("mode: self-discovery"),
-                        msg=stdout[:200])
+        # #2688 R3: the WHOLE PROCESS must still terminate with a REAL int --
+        # never ``sys.exit(<object>)`` (the original T1 regression) -- and the
+        # ordinary entry must fail closed with the bounded adapter's
+        # NO_LOCAL_EXECUTION_PACKET instead of running the autonomous queue.
+        self.assertEqual(res.returncode, lea.EXIT_NO_PACKET, msg=stderr[-800:])
+        self.assertIn(f"CHILD_RC={lea.EXIT_NO_PACKET}", combined)
+        self.assertIn(lea.NO_LOCAL_EXECUTION_PACKET, combined)
+        self.assertNotIn("selected_execution_context=", stdout)
 
 
 class TestRefuseClaimAfterTerminal(unittest.TestCase):
@@ -2031,6 +2028,30 @@ class TestExistingWinnerOrdering(unittest.TestCase):
                          "a late-stale Claim must never authorize mutation")
         self.assertIsNone(payload.get("claim_id"))
         append.assert_not_called()
+
+
+class ClaimCommentPagingTest(unittest.TestCase):
+    """#2687 R2-A: claim-comment reads page without a stale local cap."""
+
+    def test_read_claim_comments_accepts_a_non_empty_page(self):
+        """A non-empty comments page must not hit the removed ``page`` guard.
+
+        The canonical paginator owns the page and item caps; this call site used
+        to keep a second, stale ``if page > 1000`` block and raised NameError on
+        the first non-empty page.
+        """
+        import self_discovery_core as sdc
+
+        pages = {1: [{"body": "not a claim comment"}], 2: []}
+
+        def fake_gh(path):
+            if "page=" in path:
+                return pages.get(int(path.rsplit("page=", 1)[-1]), [])
+            return pages[1]
+
+        with mock.patch.object(sdc, "gh_json", fake_gh):
+            claims = sdc.read_claim_comments("demo", "other", 7)
+        self.assertEqual([], claims)
 
 
 if __name__ == "__main__":
