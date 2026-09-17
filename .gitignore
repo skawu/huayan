@@ -201,16 +201,17 @@ third_party/*/
 # Project-specific build directories (submodule build artifacts)
 build-project-mgmt/
 build-realtime/
+services/user-service/server
 
 # Debian package files
 *.deb
 
 # Pytest cache
 .pytest_cache/
-services/user-service/server
 
 # ── AI/大模型编辑器本地数据（IDE 专属，不跟踪） ──
 .codebuddy/
+/.workbuddy/
 
 # ── 本机会话临时产物（构建日志/截图/API 调试输出） ──
 bld_*.txt
