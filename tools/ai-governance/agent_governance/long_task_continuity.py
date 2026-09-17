@@ -46,10 +46,13 @@ LONG_TASK_MODE = "LONG_TASK_NATIVE"
 CHECKPOINT_RESUME_MODE = "CHECKPOINT_RESUME"
 LOCAL_PACKET_MODE = "LOCAL_PACKET"
 EXTERNAL_BLOCK_MODE = "EXTERNAL_BLOCK"
+SCHEDULED_LOCAL_RUNNER_MODE = "SCHEDULED_LOCAL_RUNNER"
+DEFAULT_SCHEDULE_MINUTES = 15
 LONG_TASK_MODES = (
     LONG_TASK_MODE,
     CHECKPOINT_RESUME_MODE,
     LOCAL_PACKET_MODE,
+    SCHEDULED_LOCAL_RUNNER_MODE,
     EXTERNAL_BLOCK_MODE,
 )
 
@@ -59,6 +62,35 @@ _SHA = re.compile(r"^[0-9a-f]{40}$")
 
 class ContinuityContractError(ValueError):
     """Raised when a continuity checkpoint or projection is not schema-safe."""
+
+
+@dataclass(frozen=True)
+class ScheduledRunnerStatus:
+    """Wake-up projection; scheduling has no task-selection authority."""
+
+    enabled: bool
+    cadence_minutes: int = DEFAULT_SCHEDULE_MINUTES
+    runner_state: str = "ENABLED"
+    next_wake: str = ""
+    invocation_outcome: str = "SCHEDULED_IDLE_WAIT"
+
+    def validate(self) -> None:
+        if self.cadence_minutes <= 0:
+            raise ContinuityContractError("cadence_minutes must be positive")
+        if self.enabled and self.cadence_minutes != DEFAULT_SCHEDULE_MINUTES:
+            # Non-default cadence is allowed only as an explicit project setting;
+            # the caller must provide a concrete positive value above.
+            pass
+        if self.runner_state not in {"ENABLED", "DISABLED", "MISSED_CADENCE", "FAULTED"}:
+            raise ContinuityContractError(f"invalid runner_state: {self.runner_state!r}")
+        if self.invocation_outcome not in {
+            "ASSIGNMENT_EXECUTED", "SCHEDULED_IDLE_WAIT",
+            "FAIL_CLOSED", "TERMINAL_COMPLETE",
+        }:
+            raise ContinuityContractError(
+                f"invalid invocation_outcome: {self.invocation_outcome!r}")
+        if self.enabled and not self.next_wake.strip():
+            raise ContinuityContractError("enabled runner requires next_wake")
 
 
 @dataclass(frozen=True)
@@ -119,6 +151,7 @@ class ContinuityStatus:
     resume_trigger: str
     human_retrigger_required: bool
     checkpoint: ContinuityCheckpoint | None = None
+    scheduled_runner: ScheduledRunnerStatus | None = None
 
     def validate(self) -> None:
         if not _WORK_ID.fullmatch(self.work_id):
@@ -135,6 +168,12 @@ class ContinuityStatus:
             )
         if self.checkpoint is not None:
             self.checkpoint.validate()
+        if self.scheduled_runner is not None:
+            self.scheduled_runner.validate()
+        if self.mode == SCHEDULED_LOCAL_RUNNER_MODE and self.scheduled_runner is None:
+            raise ContinuityContractError(
+                "scheduled runner mode requires scheduled_runner projection"
+            )
         if self.human_retrigger_required and self.stop_reason not in {
             HUMAN_DECISION_REQUIRED,
             EXTERNAL_BLOCK,
@@ -200,6 +239,7 @@ def validate_status(data: Mapping[str, Any]) -> ContinuityStatus:
         "resume_trigger",
         "human_retrigger_required",
         "checkpoint",
+        "scheduled_runner",
     }
     unknown = set(data) - allowed
     if unknown:
@@ -210,6 +250,12 @@ def validate_status(data: Mapping[str, Any]) -> ContinuityStatus:
         if not isinstance(checkpoint_data, Mapping):
             raise ContinuityContractError("checkpoint must be an object")
         checkpoint = ContinuityCheckpoint(**dict(checkpoint_data))
+    runner_data = data.get("scheduled_runner")
+    scheduled_runner = None
+    if runner_data is not None:
+        if not isinstance(runner_data, Mapping):
+            raise ContinuityContractError("scheduled_runner must be an object")
+        scheduled_runner = ScheduledRunnerStatus(**dict(runner_data))
     status = ContinuityStatus(
         work_id=str(data.get("work_id") or ""),
         mode=str(data.get("mode") or ""),
@@ -219,6 +265,7 @@ def validate_status(data: Mapping[str, Any]) -> ContinuityStatus:
         resume_trigger=str(data.get("resume_trigger") or ""),
         human_retrigger_required=bool(data.get("human_retrigger_required")),
         checkpoint=checkpoint,
+        scheduled_runner=scheduled_runner,
     )
     status.validate()
     return status
