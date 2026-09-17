@@ -312,7 +312,7 @@ $summaryItems = @()
 # 1. Install Designer Visual Check
 # ============================================================
 Write-Host "--- Install Designer Visual Check ---" -ForegroundColor Yellow
-$installDesignerExe = Join-Path $resolvedInstallRoot "bin\SCADADesigner.exe"
+$installDesignerExe = Join-Path $resolvedInstallRoot "bin\HuayanDesigner.exe"
 $installDesignerPassed = $false
 
 if (Test-Path $installDesignerExe) {
@@ -359,7 +359,7 @@ if (Test-Path $installDesignerExe) {
 # 2. Install Runtime Visual Check (--project)
 # ============================================================
 Write-Host "--- Install Runtime Visual Check (--project) ---" -ForegroundColor Yellow
-$installRuntimeExe = Join-Path $resolvedInstallRoot "bin\SCADARuntime.exe"
+$installRuntimeExe = Join-Path $resolvedInstallRoot "bin\HuayanRuntime.exe"
 $installRuntimeProjectPassed = $false
 
 if (Test-Path $installRuntimeExe) {
@@ -492,7 +492,7 @@ if (-not $packageFile) {
         Write-Host "  Extracted at: $pkgRoot" -ForegroundColor Gray
         
         # Package Designer
-        $packageDesignerExe = Join-Path $pkgRoot "bin\SCADADesigner.exe"
+        $packageDesignerExe = Join-Path $pkgRoot "bin\HuayanDesigner.exe"
         if (Test-Path $packageDesignerExe) {
             $result = Start-AndWatchProcess -FilePath $packageDesignerExe -WorkingDirectory (Join-Path $pkgRoot "bin") -DurationSeconds $WaitSeconds
             $packageDesignerErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
@@ -530,7 +530,7 @@ if (-not $packageFile) {
         
         # Package Runtime (--project)
         Write-Host "--- Package Runtime Visual Check (--project) ---" -ForegroundColor Yellow
-        $packageRuntimeExe = Join-Path $pkgRoot "bin\SCADARuntime.exe"
+        $packageRuntimeExe = Join-Path $pkgRoot "bin\HuayanRuntime.exe"
         if (Test-Path $packageRuntimeExe) {
             $result = Start-AndWatchProcess -FilePath $packageRuntimeExe -ArgumentList @("--project", $resolvedProjectPath) -WorkingDirectory (Join-Path $pkgRoot "bin") -DurationSeconds $WaitSeconds
             $packageRuntimeErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
