@@ -97,6 +97,33 @@ install(TARGETS HuayanRuntime
     BUNDLE DESTINATION .
 )
 
+# #33 Runtime QML resource/import 回归：在同一 qrc 树上确定性构造 shell。
+if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
+    qt_add_executable(HuayanRuntimeQmlShellSmoke
+        tests/tst_qml_shell_construction.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeQmlShellSmoke PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+        Qt6::QuickDialogs2
+        Qt6::Network
+        Qt6::Sql
+        HuayanShared
+    )
+    target_compile_features(HuayanRuntimeQmlShellSmoke PRIVATE cxx_std_20)
+    set_target_properties(HuayanRuntimeQmlShellSmoke PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-qml-shell-construction
+             COMMAND HuayanRuntimeQmlShellSmoke)
+endif()
+
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"
     DESTINATION "."

@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../../../common/qml/components/video" as SharedVideo
+import "../../../../apps/common/qml/components/video" as SharedVideo
 
 SharedVideo.IndustrialVideoTile {
 }
