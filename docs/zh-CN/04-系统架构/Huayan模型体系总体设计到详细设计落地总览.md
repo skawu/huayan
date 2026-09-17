@@ -20,7 +20,7 @@ last_reviewed: 2026-08-03
 review_due: null
 classification: internal
 retention_class: product-lifecycle
-source_doc_id: HY-ARCH-MODEL-001
+source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links: ["#1199", "#1195", "#1192", "#1189", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171", "#1169", "#1209", "#1210"]
