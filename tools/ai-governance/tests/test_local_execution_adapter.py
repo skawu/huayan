@@ -142,6 +142,16 @@ class AdapterHygieneTest(unittest.TestCase):
             self.assertEqual(lea.EXIT_PACKET_INVALID, rc)
             self.assertEqual(lea.PACKET_INVALID, payload["code"])
 
+    def test_nonzero_temporary_helper_budget_is_invalid(self):
+        path = self.repo / "nonzero-budget.md"
+        path.write_text(body_for(packet(temporary_helper_budget=1)),
+                         encoding="utf-8")
+        rc, payload, runner = self.run_adapter([
+            "--repo", str(self.repo), "--packet-file", str(path)])
+        self.assertEqual(lea.EXIT_PACKET_INVALID, rc)
+        self.assertEqual(lea.PACKET_INVALID, payload["code"])
+        runner.assert_not_called()
+
     def test_denied_command_reaches_zero_child_execution(self):
         with mock.patch.object(lea, "current_head", return_value=HEAD), \
                 mock.patch.object(lea, "current_branch", return_value=None), \
