@@ -40,6 +40,7 @@ def plan_for_tier(
     *,
     focused_plan: dict[str, Any],
     impacted_plan: dict[str, Any] | None = None,
+    full_plan: dict[str, Any] | None = None,
     owner_trigger: bool = False,
 ) -> dict[str, Any]:
     if tier not in TIERS:
@@ -63,10 +64,14 @@ def plan_for_tier(
             "full tier requires an explicit Owner trigger; "
             "focused/impacted remain the default execution tiers"
         )
-    raise ValueError(
-        "full tier has no default broad-suite plan; provide an explicit "
-        "Owner-defined integrated plan"
-    )
+    if full_plan is None:
+        raise ValueError(
+            "full tier requires an explicit Owner-defined integrated plan"
+        )
+    return {
+        "tier": tier,
+        "checks": _dedupe_checks(list(full_plan.get("checks", []))),
+    }
 
 
 def focused_suite_plan(test_files: list[str]) -> dict[str, Any]:
@@ -95,12 +100,20 @@ def main(argv: list[str] | None = None) -> int:
         "--owner-trigger", action="store_true",
         help="record that Owner explicitly requested full-tier planning",
     )
+    parser.add_argument(
+        "--full-tests", nargs="*",
+        help="explicit full-tier test files; requires --owner-trigger",
+    )
     args = parser.parse_args(argv)
 
     try:
         plan = plan_for_tier(
             args.tier,
             focused_plan=focused_suite_plan(args.tests),
+            full_plan=(
+                focused_suite_plan(args.full_tests)
+                if args.full_tests else None
+            ),
             owner_trigger=args.owner_trigger,
         )
     except ValueError as exc:
