@@ -28,7 +28,8 @@
       "huayan_execution"
     ],
     "packet_schema": "huayan-local-execution-packet/v1",
-    "canonical_key": "ai_execution"
+    "canonical_key": "huayan_execution",
+    "canonical_marker": "huayan-execution:v1"
   },
   "roots": {
     "machine": [
