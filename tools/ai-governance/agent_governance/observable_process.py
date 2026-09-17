@@ -55,6 +55,32 @@ DEFAULT_TAIL_LIMIT = 8192
 _POLL_SLICE_SECONDS = 0.05
 _READ_CHUNK = 4096
 
+#: Windows child-process hygiene (owner finding `5711724474`, R5C #2776).  A
+#: controlled child spawned from a process **without** a console makes Windows
+#: allocate a NEW VISIBLE console window for every child, so a long task with
+#: hundreds of children floods the user's desktop with popups.  Every
+#: maintained tool that spawns children must hide that console.
+CREATE_NO_WINDOW = 0x08000000
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+
+
+def child_spawn_kwargs() -> dict[str, object]:
+    """Return ``Popen`` kwargs that never create a visible console window.
+
+    On POSIX there is nothing to hide; on Windows the child is created with a
+    hidden console (``CREATE_NO_WINDOW``) so long-running validation, builds and
+    tests stay invisible instead of spawning a console window per child.
+    """
+    if os.name != "nt":  # pragma: no cover - POSIX allocates no console
+        return {}
+    startupinfo = subprocess.STARTUPINFO()
+    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startupinfo.wShowWindow = 0  # SW_HIDE
+    return {
+        "creationflags": CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
+        "startupinfo": startupinfo,
+    }
+
 CLASSIFICATION_PASS = "PASS"
 CLASSIFICATION_FAIL = "FAIL"
 CLASSIFICATION_TIMEOUT = "TIMEOUT"
@@ -223,6 +249,7 @@ def run_observable(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         shell=False,
+        **child_spawn_kwargs(),
     )
 
     def _pump(pipe: IO[bytes], tail: bytearray, whole: bytearray) -> None:
@@ -332,6 +359,9 @@ __all__ = [
     "CLASSIFICATION_PASS",
     "CLASSIFICATION_STALLED",
     "CLASSIFICATION_TIMEOUT",
+    "CREATE_NEW_PROCESS_GROUP",
+    "CREATE_NO_WINDOW",
+    "child_spawn_kwargs",
     "DEFAULT_HEARTBEAT_SECONDS",
     "MAX_HEARTBEAT_SECONDS",
     "DEFAULT_TAIL_LIMIT",

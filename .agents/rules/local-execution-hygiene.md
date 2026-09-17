@@ -87,6 +87,7 @@ Local Agent 发现自己准备创建未授权临时 helper 时，必须停止该
 - 命令分级 `READ | EDIT | BUILD_TEST | VCS_READ | VCS_WRITE`；`FORBIDDEN_MUTATION` 在子进程启动前拒绝（零 child execution）；
 - 默认 `temporary_helper_budget=0`：拒绝临时/生成的 `.py/.ps1/.sh/.cmd/.bat`、`python -c`、here-doc / 动态 PowerShell 形式；
 - 允许的子进程经 maintained observable runner 执行（`START / PROGRESS / DONE|FAIL` + wall deadline）；控制面读取保持 `<3s` no-real-progress fail-closed；
+- **进程卫生（Owner 裁决 `5711724474`，R5C #2776）**：受控子进程必须隐藏控制台 —— Windows 上经 `agent_governance.observable_process.child_spawn_kwargs()`（`CREATE_NO_WINDOW|CREATE_NEW_PROCESS_GROUP` + `STARTUPINFO(SW_HIDE)`）生成；**禁止 `DETACHED_PROCESS` 跑长任务**（父进程无控制台会让每个子进程各弹一个可见窗口）；长任务必须有 wall deadline；轮次终止/超时/异常路径都必须 kill 进程树，**终态零孤儿子进程**；
 - 只记录可审计 command evidence，不建立第二 queue / scheduler / Claim DB / Owner FSM；
 - stage guards：`entry` / `pre-write` / `pre-push`。
 

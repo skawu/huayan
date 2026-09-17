@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -31,7 +32,7 @@ PY = sys.executable
 CONTROL_RE = re.compile(
     r"^(START step=.*|HEARTBEAT/LIVENESS step=.* elapsed=[0-9.]+s alive=(True|False) "
     r"last_child_output_age=[0-9.]+s|END step=.* rc=-?[0-9]+ duration=[0-9.]+s "
-    r"classification=(PASS|FAIL|TIMEOUT))$")
+    r"classification=(PASS|FAIL|TIMEOUT|STALLED) stalled=(True|False))$")
 
 
 def run(script: str, **kwargs):
@@ -351,6 +352,45 @@ class ValidationRunnerConsumptionTest(unittest.TestCase):
         self.assertEqual(0, rc)
         self.assertIn("HEARTBEAT/LIVENESS", logged)
         self.assertIn("CHECK cli-check PASS", logged)
+
+
+class ChildSpawnHygieneTest(unittest.TestCase):
+    """Owner finding `5711724474` / R5C #2776: controlled children stay invisible.
+
+    A console-less parent makes Windows allocate a NEW VISIBLE console window per
+    child; long validation/build/test runs must never pop windows on the desktop.
+    """
+
+    def test_spawn_kwargs_hide_the_child_console(self):
+        kwargs = op.child_spawn_kwargs()
+        if os.name != "nt":
+            self.assertEqual({}, kwargs)
+            return
+        self.assertTrue(kwargs["creationflags"] & op.CREATE_NO_WINDOW)
+        self.assertTrue(kwargs["creationflags"] & op.CREATE_NEW_PROCESS_GROUP)
+        startupinfo = kwargs["startupinfo"]
+        self.assertTrue(startupinfo.dwFlags & subprocess.STARTF_USESHOWWINDOW)
+        self.assertEqual(0, startupinfo.wShowWindow)
+
+    def test_run_observable_spawns_with_the_hidden_console_kwargs(self):
+        captured: dict = {}
+        real_popen = op.subprocess.Popen
+
+        def spy(cmd, **kwargs):
+            captured.update(kwargs)
+            return real_popen(cmd, **kwargs)
+
+        op.subprocess.Popen = spy
+        try:
+            result, _ = run("print('hidden')", step_id="spawn-hygiene", timeout=30)
+        finally:
+            op.subprocess.Popen = real_popen
+        self.assertEqual(op.CLASSIFICATION_PASS, result.classification)
+        if os.name == "nt":
+            self.assertIn("creationflags", captured)
+            self.assertIn("startupinfo", captured)
+        else:
+            self.assertNotIn("creationflags", captured)
 
 
 if __name__ == "__main__":
