@@ -182,6 +182,61 @@ class OwnerDispatcherProjectionTest(unittest.TestCase):
                           head_sha=HEAD_B)),
             ], writer_slots=2)
 
+    def test_select_many_rejects_same_workspace_with_rotated_lease(self):
+        # R2 P0 (`5710973977`): a rotated lease_id never creates additional
+        # physical writer capacity for one mutable workspace/checkout/HEAD.
+        with self.assertRaises(od.OwnerDispatchError):
+            od.select_many([
+                facts(issue=301, priority="P0", queue_order=1,
+                      writer_id="writer-2", workspace_id="workspace-2",
+                      lease_id="2" * 32,
+                      carrier=od.CarrierFacts(
+                          pr=601, branch="governance/601-WG-601",
+                          head_sha=HEAD_A)),
+                facts(issue=302, priority="P1", queue_order=2,
+                      writer_id="writer-3", workspace_id="workspace-2",
+                      lease_id="3" * 32,
+                      carrier=od.CarrierFacts(
+                          pr=602, branch="governance/602-WG-602",
+                          head_sha=HEAD_B)),
+            ], writer_slots=2)
+
+    def test_select_many_rejects_one_writer_on_two_physical_workspaces(self):
+        # The current stable-identity contract does not let one writer identity
+        # represent two simultaneous physical writers in one allocation cycle.
+        with self.assertRaises(od.OwnerDispatchError):
+            od.select_many([
+                facts(issue=311, priority="P0", queue_order=1,
+                      writer_id="writer-2", workspace_id="workspace-2",
+                      lease_id="2" * 32,
+                      carrier=od.CarrierFacts(
+                          pr=611, branch="governance/611-WG-611",
+                          head_sha=HEAD_A)),
+                facts(issue=312, priority="P1", queue_order=2,
+                      writer_id="writer-2", workspace_id="workspace-3",
+                      lease_id="3" * 32,
+                      carrier=od.CarrierFacts(
+                          pr=612, branch="governance/612-WG-612",
+                          head_sha=HEAD_B)),
+            ], writer_slots=2)
+
+    def test_select_many_allows_distinct_writer_workspace_capacity(self):
+        chosen, _ = od.select_many([
+            facts(issue=321, priority="P0", queue_order=1,
+                  writer_id="writer-2", workspace_id="workspace-2",
+                  lease_id="2" * 32,
+                  carrier=od.CarrierFacts(
+                      pr=621, branch="governance/621-WG-621",
+                      head_sha=HEAD_A)),
+            facts(issue=322, priority="P1", queue_order=2,
+                  writer_id="writer-3", workspace_id="workspace-3",
+                  lease_id="3" * 32,
+                  carrier=od.CarrierFacts(
+                      pr=622, branch="governance/622-WG-622",
+                      head_sha=HEAD_B)),
+        ], writer_slots=2)
+        self.assertEqual([321, 322], [item.issue for item in chosen])
+
 
 class OwnerDispatcherAssignmentReadbackTest(unittest.TestCase):
     """#2770 packet-003: executor-specific assignment fresh-read."""
@@ -324,6 +379,16 @@ class OwnerDispatcherPacketTest(unittest.TestCase):
         )
         base.update(over)
         return od.PacketPolicy(**base)
+
+    def test_packet_policy_requires_exactly_zero_helper_budget(self):
+        # ADS V4.0: a non-zero temporary-helper budget must fail as an invalid
+        # packet instead of silently admitting a generated helper into a child.
+        for budget in (1, 2, -1, True, "0"):
+            with self.subTest(budget=budget):
+                with self.assertRaises(od.OwnerDispatchError):
+                    od.build_packet(
+                        od.classify(facts()),
+                        self.policy(temporary_helper_budget=budget))
 
     def test_ready_projection_builds_exact_carrier_and_generation_packet(self):
         selected = od.classify(facts())

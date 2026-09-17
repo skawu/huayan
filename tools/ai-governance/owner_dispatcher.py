@@ -255,8 +255,15 @@ def select_many(
 
     The allocator supplies the slot identities in each DispatchFacts. This
     function never creates, renews or discovers a lease and never grants Local
-    Agent task-selection authority. Duplicate writer/workspace/lease tuples or
-    duplicate carriers are a safety error rather than an implicit overwrite.
+    Agent task-selection authority.
+
+    Allocation capacity identity is the *physical* ``workspace_id``, not the
+    assignment epoch: two READY projections for one workspace are a safety error
+    even when their ``lease_id`` differs, because a rotated lease never creates
+    additional physical writer capacity (one mutable checkout/index/HEAD = one
+    writer at a time). Under the current stable-identity contract one
+    ``writer_id`` may not be bound to two different physical workspaces inside a
+    single allocation cycle either. Duplicate carriers remain a safety error.
     """
     if isinstance(writer_slots, bool) or not isinstance(writer_slots, int):
         raise OwnerDispatchError("writer_slots must be an integer")
@@ -266,22 +273,31 @@ def select_many(
     projections = [classify(item) for item in facts]
     ready = sorted((item for item in projections if item.ready), key=dispatch_order)
     selected: list[DispatchProjection] = []
-    assignments: set[tuple[str, str, str]] = set()
+    workspace_writer: dict[str, str] = {}
+    writer_workspace: dict[str, str] = {}
     carriers: set[tuple[int, str]] = set()
     for item in ready:
         facts_item = item.facts
-        assignment = (
-            facts_item.writer_id, facts_item.workspace_id, facts_item.lease_id)
+        workspace = str(facts_item.workspace_id)
+        writer = str(facts_item.writer_id)
         carrier = (
             facts_item.carrier.pr, facts_item.carrier.branch
             if facts_item.carrier is not None else (0, ""))
-        if assignment in assignments:
+        if workspace in workspace_writer:
             raise OwnerDispatchError(
-                "duplicate writer/workspace/lease assignment in READY projections")
+                "duplicate physical workspace in READY projections: "
+                f"workspace_id={workspace!r} already allocated; a rotated "
+                "lease_id does not create additional writer capacity")
+        bound_workspace = writer_workspace.get(writer)
+        if bound_workspace is not None and bound_workspace != workspace:
+            raise OwnerDispatchError(
+                "one stable writer identity bound to multiple physical "
+                f"workspaces in one allocation cycle: writer_id={writer!r}")
         if carrier in carriers:
             raise OwnerDispatchError(
                 "duplicate carrier in READY projections")
-        assignments.add(assignment)
+        workspace_writer[workspace] = writer
+        writer_workspace[writer] = workspace
         carriers.add(carrier)
         if len(selected) < writer_slots:
             selected.append(item)
@@ -295,8 +311,13 @@ def _require_packet_policy(policy: PacketPolicy) -> None:
     commit = policy.accepted_control_plane_commit.lower()
     if not _HEX40.fullmatch(commit):
         raise OwnerDispatchError("accepted_control_plane_commit must be 40-hex")
-    if policy.temporary_helper_budget < 0:
-        raise OwnerDispatchError("temporary_helper_budget cannot be negative")
+    budget = policy.temporary_helper_budget
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget != 0:
+        # ADS V4.0: the temporary-helper budget is exactly zero.  A non-zero
+        # budget must fail as an invalid packet instead of silently admitting a
+        # generated helper into a child execution.
+        raise OwnerDispatchError(
+            "temporary_helper_budget must be exactly 0 (ADS V4.0 helper budget)")
     if (isinstance(policy.assignment_generation, bool)
             or not isinstance(policy.assignment_generation, int)
             or policy.assignment_generation <= 0):

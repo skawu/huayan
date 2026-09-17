@@ -201,6 +201,18 @@ _GH_MUTATING = frozenset(
     {"create", "close", "reopen", "merge", "edit", "delete", "review",
      "ready", "reopen", "lock", "unlock", "transfer", "rename", "develop"})
 _GH_EVIDENCE_RETURN = frozenset({"comment"})
+#: Enumerated read-only executables (default-deny allowlist).  An executable that
+#: is not listed here and is not handled by the maintained tool families above is
+#: refused: unknown binaries such as ``node -e`` / ``perl -e`` / ``ruby -e`` or
+#: copy/delete utilities can mutate the workspace while looking like inspection.
+_READ_BASENAMES = frozenset({
+    "cat", "type", "head", "tail", "wc", "ls", "dir", "grep", "findstr", "rg",
+    "more", "where", "which", "printenv", "pwd", "echo", "true", "false",
+    "uniq", "cut",
+})
+_FIND_BASENAMES = frozenset({"find"})
+_FIND_MUTATING_FLAGS = ("-exec", "-execdir", "-ok", "-okdir", "-delete",
+                        "-fprint", "-fprintf", "-fls")
 
 
 class AdapterStop(Exception):
@@ -906,7 +918,17 @@ def classify_command(argv, packet: dict, *, repo: Path | None = None):
         return _deny(f"directly executed script form {head}")
     if head in _VALIDATION_BASENAMES:
         return (CLASS_BUILD_TEST, f"maintained build/test tool {head}")
-    return (CLASS_READ, f"read-only command {head}")
+    if head in _FIND_BASENAMES:
+        if any(flag in tail for flag in _FIND_MUTATING_FLAGS):
+            return _deny("find with a mutating action")
+        return (CLASS_READ, f"enumerated read-only command {head}")
+    if head in _READ_BASENAMES:
+        return (CLASS_READ, f"enumerated read-only command {head}")
+    # Default-deny: an unknown executable is not inherently read-only
+    # (node -e / perl -e / ruby -e / copy / delete utilities can mutate the
+    # workspace).  Only enumerated read-only tools and the explicitly handled
+    # maintained tool families above may execute.
+    return _deny(f"unknown executable {head} (default-deny)")
 
 
 def _classify_python(parts, tail, repo: Path | None):
