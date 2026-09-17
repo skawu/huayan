@@ -65,6 +65,14 @@ generated_from: TD04-WBS03-05-VERSION-MIGRATION-COMPATIBILITY
 
 本 ADR 记录已经在 TD-04 WBS-01~05 冻结的关键决策及其长期边界，不复制字段级详细设计，不替代 TD-03 ProjectDocument 契约，也不直接实施 Schema/C++/迁移代码。
 
+## 适用范围
+
+适用于 Designer、Runtime、工程、模型、资产、发布、迁移工具及后续功能域之间的稳定身份、版本要求、迁移执行与兼容判定边界。ProjectDocument 的 SchemaVersion、committed revision、unknown-core/extensions 与 schema-specific 兼容规则继续由 TD-03 独立拥有；本文不替代字段级机器契约、C++ 类型或具体迁移实现。
+
+## 目标读者
+
+架构、软件设计、Designer/Runtime、工程与资产、发布与迁移实现、测试验收以及兼容治理人员。
+
 ## 背景
 
 Huayan 的 ProjectDocument、模型定义、组件资产、工程实例、RuntimePackage 与 RuntimeInstance 跨越设计、保存、发布、运行和迁移多个生命周期。当前 Existing machine facts 中仍存在自由字符串 ID、多套 `projectId/id/*Id` 表达、版本字段自由字符串、缺少统一迁移执行事实和兼容判定入口等问题。
@@ -295,7 +303,14 @@ kind = EXACT | RANGE
 4. ADR 索引进入“已生效架构决策”；
 5. TD-04 WBS-01~05 正式成果仍作为字段级/接口级详细设计来源，不被本 ADR 反向改写。
 
-## 相关依据
+## 约束与限制
+
+- 不建立第二套 ProjectDocument Schema Authority，也不以 ProductVersion、ArtifactVersion 或 RuntimePackageVersion 反向推导 SchemaVersion。
+- 不允许 `latest/current`、same-major、parseable 或 silent fallback 作为兼容捷径；缺少规则或证据时保持显式未解析/不支持状态。
+- 迁移不得原地改写已提交历史事实；结果未知必须先 reconcile，不能盲目重试生成第二 target。
+- 本 ADR 只冻结架构语义与责任边界，不规定数据库、消息系统、脚本 DSL、类级接口或具体字段布局；这些由 owning detailed design / machine contract 承担。
+
+## 相关文档与追踪
 
 - `TD04-WBS01-02-统一标识与引用规范.md`（#2192 / PR #2194）
 - `TD04-WBS03-05-版本迁移与兼容机制.md`（#2195 / PR #2196）
