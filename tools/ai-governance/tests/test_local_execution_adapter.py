@@ -836,6 +836,39 @@ class CommandClassificationTest(unittest.TestCase):
                 self.assertEqual(
                     lea.CLASS_READ, lea.classify_command(argv, self.packet)[0])
 
+    def test_raw_gh_mutation_is_never_classified_as_read(self):
+        # F1 (`5710996285`): raw `gh` mutation is Owner authority, never a read.
+        for argv in (
+            ("gh", "api", "-X", "POST", "repos/skawu/huayan/issues"),
+            ("gh", "api", "--method", "PATCH", "repos/skawu/huayan/pulls/1"),
+            ("gh", "api", "-X", "DELETE",
+             "repos/skawu/huayan/git/refs/heads/x"),
+            ("gh", "api", "-f", "title=evil", "repos/skawu/huayan/issues"),
+            ("gh", "api", "-X", "PUT", "repos/skawu/huayan/contents/a"),
+            ("gh", "repo", "delete", "skawu/huayan"),
+            ("gh", "workflow", "run", "ci.yml"),
+            ("gh", "release", "create", "v1"),
+            ("gh", "project", "item-add", "1", "--url", "x"),
+            ("gh", "secret", "set", "TOKEN"),
+            ("gh", "pr", "merge", "2771"),
+            ("gh", "issue", "close", "2770"),
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
+                    lea.classify_command(argv, self.packet)[0])
+
+    def test_gh_read_only_forms_stay_read(self):
+        for argv in (("gh", "pr", "view", "2771"),
+                     ("gh", "issue", "view", "2770"),
+                     ("gh", "pr", "diff", "2771"),
+                     ("gh", "api", "repos/skawu/huayan/pulls/2771"),
+                     ("gh", "api", "-X", "GET", "repos/skawu/huayan/pulls")):
+            with self.subTest(argv=argv):
+                self.assertEqual(
+                    lea.CLASS_VCS_READ,
+                    lea.classify_command(argv, self.packet)[0])
+
     def test_packet_authorized_vcs_write_forms(self):
         self.assertEqual(
             lea.CLASS_VCS_WRITE,
@@ -877,8 +910,18 @@ class CommandClassificationTest(unittest.TestCase):
             with mock.patch.object(lea, "tracked_file",
                                    side_effect=lambda r, p: p.endswith(
                                        "tools/ai-governance/native_v2.py")):
+                # F1 (`5710996285`): a tracked tool is necessary but not
+                # sufficient - the packet must authorize tool AND file surface.
                 self.assertEqual(
                     lea.CLASS_EDIT,
+                    lea.classify_command(
+                        ["python",
+                         "tools/ai-governance/native_v2.py", "--help"],
+                        packet(allowed_maintained_tools=("native_v2.py",),
+                               allowed_files=("tools/ai-governance/",)),
+                        repo=repo)[0])
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
                     lea.classify_command(
                         ["python",
                          "tools/ai-governance/native_v2.py", "--help"],
@@ -887,6 +930,31 @@ class CommandClassificationTest(unittest.TestCase):
                     "FORBIDDEN_MUTATION",
                     lea.classify_command(["python", "tmp/scratch.py"],
                                          self.packet, repo=repo)[0])
+
+    def test_edit_target_outside_allowed_files_is_denied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            with mock.patch.object(lea, "tracked_file", return_value=True):
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
+                    lea.classify_command(
+                        ["python", "tools/ai-governance/other.py"],
+                        packet(allowed_maintained_tools=("native_v2.py",),
+                               allowed_files=("tools/ai-governance/allowed.py",)),
+                        repo=repo)[0])
+                self.assertEqual(
+                    "FORBIDDEN_MUTATION",
+                    lea.classify_command(
+                        ["python", "tools/ai-governance/native_v2.py"],
+                        packet(allowed_files=("tools/ai-governance/",)),
+                        repo=repo)[0])
+                self.assertEqual(
+                    lea.CLASS_EDIT,
+                    lea.classify_command(
+                        ["python", "tools/ai-governance/native_v2.py"],
+                        packet(allowed_maintained_tools=("native_v2.py",),
+                               allowed_files=("tools/ai-governance/",)),
+                        repo=repo)[0])
 
 
 class MutationBindingTest(unittest.TestCase):

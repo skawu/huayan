@@ -208,6 +208,17 @@ _GH_MUTATING = frozenset(
     {"create", "close", "reopen", "merge", "edit", "delete", "review",
      "ready", "reopen", "lock", "unlock", "transfer", "rename", "develop"})
 _GH_EVIDENCE_RETURN = frozenset({"comment"})
+#: `gh` families the Local Adapter may inspect read-only.  Everything outside them
+#: can create/update/delete repository, workflow, release, project, secret or
+#: lifecycle state and is therefore Owner authority (F1 / `5710996285`).
+_GH_READ_FAMILIES = frozenset({"pr", "issue"})
+_GH_READ_SUBCOMMANDS = frozenset({
+    "view", "list", "status", "diff", "checks", "download", "get", "search",
+    "field-list", "item-list", "list-fields", "watch", "wait",
+})
+#: `gh api` body flags: their presence means the call mutates, never a read.
+_GH_API_BODY_FLAGS = ("-f", "--raw-field", "--field", "--input")
+_GH_API_METHOD_FLAGS = ("-x", "--method")
 #: Enumerated read-only executables (default-deny allowlist).  An executable that
 #: is not listed here and is not handled by the maintained tool families above is
 #: refused: unknown binaries such as ``node -e`` / ``perl -e`` / ``ruby -e`` or
@@ -220,6 +231,11 @@ _READ_BASENAMES = frozenset({
 _FIND_BASENAMES = frozenset({"find"})
 _FIND_MUTATING_FLAGS = ("-exec", "-execdir", "-ok", "-okdir", "-delete",
                         "-fprint", "-fprintf", "-fls")
+#: File-ish argument shapes used by the executable ``allowed_files`` policy.
+_SOURCE_SUFFIX = re.compile(
+    r"\.(py|pyi|ps1|sh|cmd|bat|c|cc|cpp|cxx|h|hh|hpp|hxx|cmake|qml|json|md|txt|"
+    r"yaml|yml|ui|qrc|ini|cfg|toml)$",
+    re.IGNORECASE)
 
 
 class AdapterStop(Exception):
@@ -923,6 +939,11 @@ def _require_mutation_binding(command_class: str, stage: str,
 def classify_command(argv, packet: dict, *, repo: Path | None = None):
     """Return ``(class, reason)`` for one candidate command."""
     parts = [str(part) for part in argv]
+    command_class, reason = _classify_command_inner(parts, packet, repo)
+    return _enforce_executable_policy(command_class, reason, parts, packet)
+
+
+def _classify_command_inner(parts, packet: dict, repo: Path | None):
     if not parts or not parts[0].strip():
         return _deny("empty command")
     head = Path(parts[0]).name.lower()
@@ -960,6 +981,70 @@ def classify_command(argv, packet: dict, *, repo: Path | None = None):
     # workspace).  Only enumerated read-only tools and the explicitly handled
     # maintained tool families above may execute.
     return _deny(f"unknown executable {head} (default-deny)")
+
+
+def _path_arguments(argv) -> list[str]:
+    """Path-like non-flag arguments of one command (allowed_files policy input)."""
+    targets: list[str] = []
+    for arg in [str(part) for part in argv[1:]]:
+        if arg.startswith("-"):
+            continue
+        if "/" in arg or "\\" in arg or _SOURCE_SUFFIX.search(arg):
+            targets.append(arg)
+    return targets
+
+
+def _matches_allowed_file(path: str, allowed: tuple[str, ...]) -> bool:
+    import fnmatch
+    import posixpath
+
+    normalized = posixpath.normpath(str(path).replace("\\", "/"))
+    for entry in allowed:
+        pattern = str(entry).replace("\\", "/").strip()
+        if not pattern:
+            continue
+        if normalized == pattern or fnmatch.fnmatch(normalized, pattern):
+            return True
+        if pattern.endswith("/") and normalized.startswith(pattern):
+            return True
+        if pattern.endswith("/**"):
+            prefix = pattern[:-3].rstrip("/") + "/"
+            if normalized.startswith(prefix):
+                return True
+    return False
+
+
+def _enforce_executable_policy(command_class, reason, parts, packet):
+    """Make `allowed_files` / `allowed_maintained_tools` executable policy (F1).
+
+    A packet that authorizes no maintained tool, or no file surface, cannot have
+    its declared scope bypassed by simply invoking a tracked tool: the mutation
+    surface is refused before any child is spawned.
+    """
+    if command_class not in _PRIVILEGED_MUTATION_CLASSES:
+        return (command_class, reason)
+    tools = tuple(str(tool) for tool in (packet.get("allowed_maintained_tools") or ()))
+    allowed_files = tuple(str(entry) for entry in (packet.get("allowed_files") or ()))
+    invocation = " ".join(parts)
+    if command_class != CLASS_EDIT:
+        return (command_class, reason)
+    if not tools:
+        return _deny(
+            "packet authorizes no maintained tool "
+            "(allowed_maintained_tools is empty)")
+    if not any(tool and tool in invocation for tool in tools):
+        return _deny(
+            "maintained tool is not in the packet's allowed_maintained_tools")
+    if not allowed_files:
+        return _deny(
+            "packet declares no allowed_files; the EDIT surface is not authorized")
+    targets = _path_arguments(parts)
+    if not targets:
+        return _deny(
+            "EDIT command carries no file target for allowed_files enforcement")
+    if not all(_matches_allowed_file(target, allowed_files) for target in targets):
+        return _deny("EDIT target is outside the packet's allowed_files")
+    return (command_class, reason)
 
 
 def _classify_python(parts, tail, repo: Path | None):
@@ -1022,20 +1107,50 @@ def _push_targets_branch(tail, branch: str) -> bool:
 
 
 def _classify_gh(parts, tail, packet: dict):
-    lowered = [arg.lower() for arg in tail]
-    if any(arg in {"pr", "issue"} for arg in lowered) and any(
-            arg in _GH_MUTATING for arg in lowered):
-        return _deny("gh lifecycle mutation is Owner authority")
-    if any(arg in _GH_EVIDENCE_RETURN for arg in lowered):
-        numbers = [arg for arg in tail if arg.isdigit()]
-        carrier = {str(packet.get("issue")) if packet.get("issue") else "",
-                   str(packet.get("pr")) if packet.get("pr") else ""}
-        if numbers and all(number in carrier for number in numbers):
-            return (CLASS_VCS_WRITE,
-                    "evidence return to the packet carrier")
-        return _deny(
-            "gh comment is limited to the packet carrier evidence return")
-    return (CLASS_VCS_READ, "gh read-only inspection")
+    """Default-deny `gh` classification (F1 / R2 P0 `5710996285`).
+
+    Raw mutation capability must never fall through as a read: `gh api`
+    POST/PATCH/PUT/DELETE and the repo/workflow/release/project/secret/lifecycle
+    families are Owner authority, not Local Adapter capability.
+    """
+    lowered = [str(arg).lower() for arg in tail]
+    head = lowered[0] if lowered else ""
+    if head == "api":
+        if _gh_api_is_read_only(tail[1:]):
+            return (CLASS_VCS_READ, "gh api read-only GET inspection")
+        return _deny("raw gh api mutation is Owner authority")
+    if head in _GH_READ_FAMILIES:
+        if any(arg in _GH_EVIDENCE_RETURN for arg in lowered):
+            numbers = [arg for arg in tail if arg.isdigit()]
+            carrier = {str(packet.get("issue")) if packet.get("issue") else "",
+                       str(packet.get("pr")) if packet.get("pr") else ""}
+            if numbers and all(number in carrier for number in numbers):
+                return (CLASS_VCS_WRITE,
+                        "evidence return to the packet carrier")
+            return _deny(
+                "gh comment is limited to the packet carrier evidence return")
+        if any(arg in _GH_MUTATING for arg in lowered):
+            return _deny("gh lifecycle mutation is Owner authority")
+        if any(arg in _GH_READ_SUBCOMMANDS for arg in lowered):
+            return (CLASS_VCS_READ, "gh read-only inspection")
+        return _deny(f"unclassified gh {head} subcommand")
+    return _deny(
+        f"gh {head or '?'} is Owner authority, not Local Adapter capability")
+
+
+def _gh_api_is_read_only(tail) -> bool:
+    """`gh api` counts as a read only when it is an explicit body-less GET."""
+    methods: list[str] = []
+    arguments = [str(arg) for arg in tail]
+    for index, arg in enumerate(arguments):
+        lowered = arg.lower()
+        if lowered in _GH_API_BODY_FLAGS:
+            return False
+        if lowered in _GH_API_METHOD_FLAGS:
+            if index + 1 >= len(arguments):
+                return False
+            methods.append(arguments[index + 1].lower())
+    return all(method == "get" for method in methods)
 
 
 def command_requires_no_progress_limit(command_class: str) -> float | None:
