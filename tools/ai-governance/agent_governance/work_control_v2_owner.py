@@ -18,7 +18,8 @@ from typing import Any
 
 from agent_governance import work_control_v2 as wc
 
-_OWNER_GATE_EXECUTABLE = {"not-required", "approved"}
+#: #2686: consumes the ONE canonical owner-gate surface (never restated).
+_OWNER_GATE_EXECUTABLE = frozenset(wc.EXECUTABLE_GATES)
 
 
 class OwnerTransitionError(RuntimeError):

@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../../../common/qml/components/input" as SharedInput
+import "../../../../apps/common/qml/components/input" as SharedInput
 
 SharedInput.HyActionEntry {
 }

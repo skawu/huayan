@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from agent_governance import markdown as md  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 #: Append-only Result v2 wire format (mirrors self_discovery_core extraction).
@@ -58,8 +59,17 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
                  evidence: dict[str, Any],
                  active_pr: int | None = None, head_sha: str | None = None,
                  owner_role: str = "", question_or_action: str = "",
-                 recommended_next_action: str = "") -> dict[str, Any]:
-    """Assemble a schema-exact Result v2 (routing fields frozen by status)."""
+                 recommended_next_action: str = "",
+                 required_evidence: Any = None,
+                 authorized_na: dict | None = None) -> dict[str, Any]:
+    """Assemble a schema-exact Result v2 (routing fields frozen by status).
+
+    #2686 Required end-state #3: publication CONSUMES the canonical
+    required-evidence projection (a Work Control task fact) through the ONE
+    evaluator; the Developer submits PASS/BLOCKED evidence only, and the verdict
+    is recorded inside the existing ``evidence`` object.  A publication without
+    any canonical manifest stays explicitly ``EVIDENCE-NO-REQUIREMENTS``.
+    """
     if status not in RESULT_STATUSES:
         raise ResultV2Error(f"status {status!r} outside frozen surface")
     if not isinstance(evidence, dict) or not evidence:
@@ -69,6 +79,13 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
             raise ResultV2Error("evidence keys must be non-empty strings")
         if value is None:
             raise ResultV2Error(f"evidence {key!r} must not be null")
+    evidence = dict(evidence)
+    verdict = wc.evaluate_required_evidence(required_evidence or (), evidence,
+                                            authorized_na=authorized_na)
+    if required_evidence is not None:
+        evidence[wc.MANDATORY_EVIDENCE_KEY] = verdict
+    if status == STATUS_WAITING_REVIEW and not verdict["ok"]:
+        raise ResultV2Error(f"{verdict['verdict']}: {verdict['reason']}")
     if status == STATUS_WAITING_REVIEW:
         if not isinstance(active_pr, int) or active_pr <= 0:
             raise ResultV2Error("waiting-review requires exact active_pr")
@@ -122,42 +139,28 @@ def validate_result(result: dict[str, Any]) -> dict[str, Any]:
         raise ResultV2Error("issue must be positive")
     if not isinstance(rebuilt.get("round"), int) or rebuilt["round"] <= 0:
         raise ResultV2Error("round must be positive")
+    # #2686: a recorded required-evidence block re-evaluates with the SAME
+    # canonical evaluator (tamper/omission detection); historical records
+    # without a block stay compatible.
+    evidence = rebuilt.get("evidence")
+    if isinstance(evidence, dict) and wc.MANDATORY_EVIDENCE_KEY in evidence:
+        verdict = wc.verify_mandatory_evidence(evidence)
+        if not verdict["ok"]:
+            raise ResultV2Error(f"{verdict['verdict']}: {verdict['reason']}")
     return rebuilt
 
 
 def render_result(result: dict[str, Any]) -> str:
     validate_result(result)
-    payload = {RESULT_V2_PAYLOAD_KEY: result}
-    return (f"{RESULT_V2_MARKER}\n```json\n"
-            + json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n```")
+    return md.render_canonical_record(RESULT_V2_MARKER, RESULT_V2_PAYLOAD_KEY,
+                                      result)
 
 
 def parse_results(comments: list[dict]) -> tuple[bool, list[dict]]:
     """(readable, results) — present-but-broken records fail closed."""
-    results: list[dict] = []
-    readable = True
-    for comment in comments or []:
-        body = str((comment or {}).get("body") or "")
-        hits = [m.start() for m in re.finditer(re.escape(RESULT_V2_MARKER), body)]
-        if not hits:
-            continue
-        if len(hits) > 1:
-            readable = False
-            continue
-        fence = re.search(r"```json\s*(\{.*?\})\s*```", body[hits[0]:], re.DOTALL)
-        if not fence:
-            readable = False
-            continue
-        try:
-            payload = json.loads(fence.group(1))
-            data = payload[RESULT_V2_PAYLOAD_KEY]
-            validate_result(data)
-        except (json.JSONDecodeError, KeyError, ResultV2Error, TypeError):
-            readable = False
-            continue
-        results.append(data)
-    return readable, results
+    return md.read_canonical_records(comments, marker=RESULT_V2_MARKER,
+                                     payload_key=RESULT_V2_PAYLOAD_KEY,
+                                     validate=validate_result)
 
 
 def current_dispatch_result(results: list[dict],
@@ -298,11 +301,42 @@ def _require_rebind_binding(issue_data: dict, result: dict[str, Any], *,
 def publish_result(issue: int, result: dict[str, Any], *, repo: str,
                    gh_json: Callable[[list[str], str], Any],
                    read_comments: Callable[[int], list[dict]] | None = None,
-                   read_issue: Callable[[int], dict] | None = None) -> dict[str, Any]:
+                   read_issue: Callable[[int], dict] | None = None,
+                   expected_revision: int | None = None,
+                   prepared_control: Any | None = None) -> dict[str, Any]:
+    """Publish a canonical Result append-only.
+
+    #2687 R2-2: revision equality is **mandatory** at the publication boundary.
+    ``revision`` is an auditable record counter that can advance while
+    ``dispatch_id`` stays the same, so a Result prepared against revision N must
+    never be appended onto revision N+k.  Callers supply the revision they
+    prepared against either explicitly (``expected_revision``) or by handing over
+    the Work Control they prepared from (``prepared_control``).  Supplying
+    neither is refused outright: an unbound append would silently reintroduce the
+    same-dispatch revision-drift hole the guard exists to close.
+    """
     """Append-only canonical publication + exact post-write semantic readback.
 
     Exact semantic duplicate is idempotent. The task Issue must remain OPEN.
+
+    #2687 R2: the publication boundary is **re-verified against fresh canonical
+    facts immediately before the append** so that a Result cannot be published
+    against a Work Control that changed while it was being prepared.  In
+    particular the mandatory-evidence requirements recorded in the Result must
+    equal the projection of the CURRENT control; if the requirement manifest
+    changed, the writer is not called at all (zero append) rather than appending
+    a Result whose recorded evidence block no longer matches canonical facts.
+
+    Ordering guarantee: no write is issued unless the fresh pre-write facts still
+    agree with the Result being published.
     """
+    if expected_revision is None and prepared_control is not None:
+        expected_revision = getattr(prepared_control, "revision", None)
+    if expected_revision is None:
+        raise ResultV2Error(
+            "revision binding is mandatory at the publication boundary: pass "
+            "expected_revision (or prepared_control) so a Result prepared for "
+            "one revision can never be appended onto a moved revision")
     validate_result(result)
     read_comments = read_comments or (lambda i: fetch_comments(i, gh_json))
     read_issue = read_issue or (lambda i: read_issue_via_gh(i, gh_json))
@@ -310,6 +344,9 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
     if str(issue_data.get("state")) != "open":
         raise ResultV2Error("task Issue must remain OPEN to publish a Result")
     _require_rebind_binding(issue_data, result, repo=repo, gh_json=gh_json)
+    _require_fresh_publication_binding(
+        issue_data, result, expected_revision=int(expected_revision),
+        read_body=lambda: read_issue_body_via_gh(issue, gh_json))
     existing_readable, existing = parse_results(read_comments(issue))
     if not existing_readable:
         raise ResultV2Error("existing Result facts unreadable; refuse to append")
@@ -340,6 +377,83 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
             "result": current}
 
 
+#: Fields of the canonical Work Control that a Result binds to at publication.
+#: A drift in any field the Result actually records means it was prepared
+#: against a superseded generation and must not be appended.
+_BINDING_FIELDS = ("work_goal_id", "package_id", "dispatch_id", "round")
+
+
+def _require_fresh_publication_binding(issue_data: dict[str, Any],
+                                       result: dict[str, Any],
+                                       *,
+                                       expected_revision: int | None = None,
+                                       read_body: Callable[[], str] | None = None
+                                       ) -> None:
+    """Fail closed when the fresh control no longer matches the Result.
+
+    Zero-append guarantee: this runs *before* the write, so a mismatch means the
+    writer is never called.  Three distinct checks apply:
+
+    1. **Generation binding** -- the Result's work-goal/package/dispatch/round
+       must match the control currently on the Issue.  A superseded generation
+       raises ``RESULT-PUBLICATION-STALE``.
+    2. **Revision binding** -- ``revision`` is an *auditable record counter* that
+       can advance while ``dispatch_id`` stays the same (e.g.
+       ``repair-executor-profile`` keeps the dispatch and bumps the revision).
+       A Result carries no ``revision`` field of its own, so the caller supplies
+       the revision it prepared against; if the live revision has moved on, the
+       Result is stale even though the dispatch still matches.  A drift raises
+       ``RESULT-PUBLICATION-STALE``.
+    3. **Evidence manifest binding** -- the mandatory-evidence requirements
+       recorded in the Result must equal the projection of the current control.
+       A changed manifest raises ``EVIDENCE-SOURCE-MISMATCH`` so that a Result
+       can never record a requirement set the canonical facts no longer imply.
+
+    ``read_body`` supplies the Issue body when the caller's ``read_issue`` does
+    not return one (the canonical transport reader reads metadata only), so the
+    verification applies without widening the existing reader contract.
+    """
+    from agent_governance import work_control_v2 as wc
+
+    body = str((issue_data or {}).get("body") or "")
+    if not body and read_body is not None:
+        body = str(read_body() or "")
+    control, code, diag = wc.parse_work_control(body)
+    if code != wc.WC2_OK or control is None:
+        raise ResultV2Error(
+            f"RESULT-PUBLICATION-UNREADABLE: fresh Work Control unreadable "
+            f"({code}: {diag})")
+
+    for field in _BINDING_FIELDS:
+        recorded = getattr(control, field, None)
+        expected = result.get(field)
+        if expected is None:
+            continue
+        if str(recorded) != str(expected):
+            # A Result is immutable and dispatch-scoped: one prepared for an
+            # older dispatch can never be bound to the dispatch that is live
+            # now, so the append is refused before the writer is ever called.
+            raise ResultV2Error(
+                f"RESULT-PUBLICATION-STALE: {field} drifted from "
+                f"{expected!r} to {recorded!r}; an immutable Result cannot "
+                f"bind a moved dispatch; refusing to append")
+
+    if expected_revision is not None:
+        if int(control.revision) != int(expected_revision):
+            raise ResultV2Error(
+                f"RESULT-PUBLICATION-STALE: revision drifted from "
+                f"{expected_revision!r} to {control.revision!r} "
+                "(same dispatch, superseded generation); refusing to append")
+
+    recorded_block = (result.get(wc.MANDATORY_EVIDENCE_KEY) or {})
+    if isinstance(recorded_block, dict) and recorded_block:
+        recorded_reqs = [dict(r) for r in (recorded_block.get("requirements") or ())]
+        if recorded_reqs != list(wc.required_evidence_projection(control)):
+            raise ResultV2Error(
+                "EVIDENCE-SOURCE-MISMATCH: recorded requirements differ from "
+                "fresh canonical facts; refusing to append")
+
+
 def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list[dict]:
     from native_v2 import fetch_comments as _fetch
     return _fetch(issue, gh_json)
@@ -348,3 +462,15 @@ def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list
 def read_issue_via_gh(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
     from native_v2 import read_issue as _read
     return _read(issue, gh_json)
+
+
+def read_issue_body_via_gh(issue: int,
+                           gh_json: Callable[[list[str], str], Any]) -> str:
+    """The Issue body text, for the fresh publication-binding verification.
+
+    Kept separate from :func:`read_issue_via_gh` because the metadata reader
+    does not request ``body``; the publication boundary needs the Work Control
+    text itself to prove the Result still matches canonical facts.
+    """
+    from native_v2 import read_issue_body as _read_body
+    return _read_body(issue, gh_json)

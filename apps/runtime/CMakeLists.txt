@@ -27,7 +27,10 @@ if(NOT EXISTS "${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
     message(FATAL_ERROR "Huayan dependency entry not found: ${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
 endif()
 include("${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
-huayan_resolve_paho_mqtt(PAHO_CPP_TARGET)
+# #1187: the Runtime no longer links a MQTT protocol client.  The session is
+# owned by the approved adapter boundary (`src/adapters/mqtt-bridge`, which
+# links paho.mqtt.**c**).  Runtime consumes only the Qt-free
+# `IRuntimeMessagingPort` from hy_messaging.
 
 qt_add_executable(HuayanRuntime
     src/main.cpp
@@ -37,7 +40,7 @@ qt_add_executable(HuayanRuntime
     src/bridge/HyRuntimeBridge.h
     src/bridge/HyRuntimeBridge.cpp
 
-    # Dashboard: real-time data bridge (V0.5.1.0)
+    # Dashboard: real-time data bridge (V0.5.1.0; protocol-free since #1187)
     src/dashboard/MqttDataBridge.h
     src/dashboard/MqttDataBridge.cpp
 
@@ -60,6 +63,13 @@ qt_add_executable(HuayanRuntime
     # 的离线内嵌方式：直接编入二进制，不新增第二个 reader/serializer。
     ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
     ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+
+    # Core: IEC 61499 device-model runtime manager (#2712).
+    # The implementation existed in src/core/iec61499/ and is instantiated by
+    # src/main.cpp but was never registered in the Runtime source set, which left
+    # exactly three unresolved IEC61499RuntimeManager symbols at link time.
+    src/core/iec61499/IEC61499RuntimeManager.h
+    src/core/iec61499/IEC61499RuntimeManager.cpp
 )
 
 target_include_directories(HuayanRuntime
@@ -109,6 +119,33 @@ install(TARGETS HuayanRuntime
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
+
+# #33 Runtime QML resource/import 回归：在同一 qrc 树上确定性构造 shell。
+if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
+    qt_add_executable(HuayanRuntimeQmlShellSmoke
+        tests/tst_qml_shell_construction.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeQmlShellSmoke PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+        Qt6::QuickDialogs2
+        Qt6::Network
+        Qt6::Sql
+        HuayanShared
+    )
+    target_compile_features(HuayanRuntimeQmlShellSmoke PRIVATE cxx_std_20)
+    set_target_properties(HuayanRuntimeQmlShellSmoke PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-qml-shell-construction
+             COMMAND HuayanRuntimeQmlShellSmoke)
+endif()
 
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"

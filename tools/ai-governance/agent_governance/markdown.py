@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+import json
 import re
-from typing import Iterable
+from typing import Any, Callable, Iterable
 
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
@@ -94,6 +95,49 @@ def parse_metadata(text: str) -> Metadata:
         values[match.group(1)] = match.group(2).strip().strip('"\'')
         consumed = index + 1
     return Metadata(values, "blockquote" if values else "none", consumed)
+
+
+FENCE_JSON_RE = re.compile(r"```json\s*(\{.*?\})\s*```", re.DOTALL)
+
+
+def read_canonical_records(comments, *, marker: str, payload_key: str,
+                           validate: Callable[[dict], Any],
+                           ) -> tuple[bool, list[dict]]:
+    """The ONE reader for canonical ``<marker> + ```json + payload_key`` records.
+
+    A marker-carrying but broken comment (duplicate marker, unreadable fence,
+    wrong payload key, schema-invalid payload) returns ``readable=False``
+    instead of being silently skipped: present-but-broken facts fail closed.
+    """
+    out: list[dict] = []
+    readable = True
+    for comment in comments or ():
+        body = str((comment or {}).get("body") or "")
+        hits = [m.start() for m in re.finditer(re.escape(marker), body)]
+        if not hits:
+            continue
+        fence = (None if len(hits) > 1
+                 else FENCE_JSON_RE.search(body[hits[0]:]))
+        if not fence:
+            readable = False
+            continue
+        try:
+            data = json.loads(fence.group(1))[payload_key]
+            validate(data)
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError,
+                RuntimeError):
+            readable = False
+            continue
+        out.append(data)
+    return readable, out
+
+
+def render_canonical_record(marker: str, payload_key: str, data: dict) -> str:
+    """The ONE renderer for canonical marker + fenced JSON records."""
+    return (f"{marker}\n```json\n"
+            + json.dumps({payload_key: data}, ensure_ascii=False, indent=2,
+                         sort_keys=True)
+            + "\n```")
 
 
 def valid_iso_date(value: str) -> bool:

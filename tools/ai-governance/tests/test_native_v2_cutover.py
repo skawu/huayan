@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 
 import bootstrap_remote_main as brm  # noqa: E402
 import check_native_v2_cutover as checker  # noqa: E402
+import local_execution_adapter as lea  # noqa: E402
 import native_v2_migrate as mig  # noqa: E402
 import self_discovery  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
@@ -62,47 +63,75 @@ def tearDownModule():
 
 
 class SelfDiscoveryV2EntryTest(unittest.TestCase):
-    def test_generic_request_routes_to_native_v2_session(self):
-        with mock.patch.object(brm, "run_native_v2_session",
-                               return_value=0) as session:
-            rc = self_discovery.main(["--request", "执行当前 ready 工作"])
-        self.assertEqual(0, rc)
-        session.assert_called_once()
+    """#2688 R3: the generic Developer trigger enters the bounded adapter only.
 
-    def test_explicit_issue_pointer_also_native_v2(self):
-        # self_discovery.main imports run_native_v2_session from
-        # native_v2_production_session at call time; patch that binding.
+    The autonomous Native-v2 session is retained for explicit
+    ``--legacy-audit`` compatibility / R4 retirement and is never reachable
+    from the generic trigger (zero ordinary production call path).
+    """
+
+    def test_generic_request_routes_to_the_bounded_adapter(self):
+        with mock.patch.object(lea, "run_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as adapter, \
+                mock.patch("native_v2_production_session.run_native_v2_session",
+                           side_effect=AssertionError("autonomous session")) \
+                as session:
+            rc = self_discovery.main(["--request", "执行当前 ready 工作"])
+        self.assertEqual(lea.EXIT_NO_PACKET, rc)
+        adapter.assert_called_once()
+        session.assert_not_called()
+
+    def test_explicit_issue_pointer_is_not_an_ordinary_autonomous_entry(self):
         import native_v2_production_session as nvps
 
-        with mock.patch.object(nvps, "run_native_v2_session",
-                               return_value=0) as session:
+        with mock.patch.object(lea, "run_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as adapter, \
+                mock.patch.object(nvps, "run_native_v2_session",
+                                  side_effect=AssertionError("autonomous session")) \
+                as session:
             rc = self_discovery.main(["--issue-pointer", "2574"])
-        self.assertEqual(0, rc)
-        forward = session.call_args[0][0]
-        self.assertIn("--issue", forward)
+        self.assertEqual(lea.EXIT_NO_PACKET, rc)
+        adapter.assert_called_once()
+        session.assert_not_called()
 
-    def test_legacy_only_behind_explicit_audit_switch(self):
-        with mock.patch.object(brm, "_legacy_bootstrap_main",
-                               return_value=7) as legacy:
-            rc = self_discovery.main(["--legacy-audit"])
-        self.assertEqual(7, rc)
-        legacy.assert_called_once()
-        # generic + legacy-audit stays Native-v2 (zero fallback)
-        with mock.patch.object(brm, "run_native_v2_session",
-                               return_value=0) as session:
-            self_discovery.main(["--legacy-audit", "--ready"])
-        session.assert_called_once()
+    def test_legacy_autonomous_is_explicit_opt_in_only(self):
+        import native_v2_production_session as nvps
+
+        with mock.patch.object(lea, "run_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as adapter, \
+                mock.patch.object(nvps, "run_native_v2_session",
+                                  return_value=0) as session, \
+                mock.patch.object(brm, "_legacy_bootstrap_main",
+                                  return_value=7) as legacy:
+            # generic + legacy switch still never enters the autonomous session
+            self.assertEqual(lea.EXIT_NO_PACKET,
+                             self_discovery.main(["--legacy-audit", "--ready"]))
+            adapter.assert_called_once()
+            session.assert_not_called()
+            # explicit legacy audit + explicit Issue pointer is the only
+            # remaining autonomous (audit / R4 retirement) entry
+            self.assertEqual(0, self_discovery.main(
+                ["--legacy-audit", "--issue-pointer", "2574"]))
+            self.assertEqual(1, session.call_count)
+            self.assertIn("--issue", session.call_args[0][0])
+            # explicit legacy audit without an Issue pointer keeps the v1 audit
+            self.assertEqual(7, self_discovery.main(["--legacy-audit"]))
+            legacy.assert_called_once()
 
 
 class BootstrapNativePathTest(unittest.TestCase):
-    def test_default_main_is_native_session(self):
-        with mock.patch.object(brm, "run_native_v2_session",
-                               return_value=0) as session:
-            self.assertEqual(0, brm.main([]))
-        session.assert_called_once()
+    def test_default_main_enters_the_bounded_adapter(self):
+        with mock.patch.object(lea, "run_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as adapter, \
+                mock.patch.object(brm, "run_native_v2_session",
+                                  side_effect=AssertionError("session entered")) \
+                as session:
+            self.assertEqual(lea.EXIT_NO_PACKET, brm.main([]))
+        adapter.assert_called_once()
+        session.assert_not_called()
 
     def test_main_with_legacy_audit_switch_uses_v1(self):
-        with mock.patch.object(brm, "_legacy_bootstrap_main",
+        with mock.patch.object(brm._impl, "_legacy_bootstrap_main",
                                return_value=0) as legacy:
             brm.main(["--legacy-audit"])
         legacy.assert_called_once()
@@ -145,23 +174,34 @@ class BootstrapNativePathTest(unittest.TestCase):
         self.assertEqual("EXECUTE", payload["decision"]["kind"])
 
     def test_queue_candidates_sorted_deterministically(self):
-        listing = [{"number": 2}, {"number": 1}]
-        bodies = {
-            1: wc.render_work_control(control(issue=1, priority="P1",
-                                              queue_order=5)),
-            2: wc.render_work_control(control(issue=2, priority="P0",
-                                              queue_order=9)),
-        }
+        """#2687 R2: enumeration is page-bounded, never ``1 + N`` round-trips.
+
+        The Issues LIST payload already carries ``body``, so candidates must be
+        derived from the list response alone.  The fake therefore serves bodies
+        ONLY on the list call and raises for any per-Issue GET: a regression to
+        the N+1 pattern fails here.
+        """
+        listing = [
+            {"number": 2, "state": "open",
+             "body": wc.render_work_control(control(issue=2, priority="P0",
+                                                    queue_order=9))},
+            {"number": 1, "state": "open",
+             "body": wc.render_work_control(control(issue=1, priority="P1",
+                                                    queue_order=5))},
+        ]
+        calls = []
 
         def gh_json(cmd, context):
-            if "issues?" in cmd[2] and "state=open" in cmd[2]:
+            calls.append(list(cmd))
+            if any("issues?" in str(a) and "state=open" in str(a) for a in cmd):
                 return listing
-            number = int(cmd[2].rsplit("/", 1)[-1])
-            return {"number": number, "state": "open",
-                    "body": bodies.get(number, "")}
+            raise AssertionError(
+                f"per-Issue GET during enumeration is the N+1 pattern: {cmd}")
 
         candidates = brm.native_v2_queue_candidates(gh_json)
         self.assertEqual([2, 1], [c["issue"] for c in candidates])
+        self.assertEqual(1, len(calls),
+                         "queue enumeration must issue exactly one list call")
 
 
 class MigrationBoundaryTest(unittest.TestCase):

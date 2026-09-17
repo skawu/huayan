@@ -42,6 +42,8 @@
 #include "core/widgets/widgetmetaregistry.h"
 #include "core/iec61499/IEC61499RuntimeManager.h"
 #include "dashboard/MqttDataBridge.h"
+// #1187: concrete MQTT session boundary (owns paho.mqtt.c; not visible to QML).
+#include "mqtt-bridge/HyMqttRuntimeAdapter.h"
 
 #include <QMetaType>
 
@@ -289,8 +291,14 @@ int main(int argc, char *argv[])
     }
 
     // ── 创建 MqttDataBridge 并连接到 RuntimeDataBridge ──────
-    // 数据流: MqttDataBridge → RuntimeDataBridge → ITagService → AlarmService
-    auto *mqttDataBridge = new huayan::dashboard::MqttDataBridge(&app);
+    // 数据流: adapter 边界(MQTT 会话) → IRuntimeMessagingPort →
+    //         MqttDataBridge(投影) → RuntimeDataBridge → ITagService → AlarmService
+    // #1187：Runtime 不再持有 MQTT 会话；协议会话由已批准的 adapter 边界
+    // (src/adapters/mqtt-bridge, paho.mqtt.c) 拥有，此处仅注入 Qt-free port。
+    auto messagingPort =
+        std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+    auto *mqttDataBridge =
+        new huayan::dashboard::MqttDataBridge(std::move(messagingPort), &app);
     QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
         [runtimeDataBridge](const QString &tagPath, double value, int /*quality*/, qint64 /*timestamp*/) {
             runtimeDataBridge->updateTagValue(tagPath, QVariant(value));

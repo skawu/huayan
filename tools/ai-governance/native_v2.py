@@ -17,64 +17,51 @@ if str(ROOT) not in sys.path:
 
 import check_claim_arbitration as cca  # noqa: E402
 import self_discovery_core as sdc  # noqa: E402
+from agent_governance import github_store  # noqa: E402
+from agent_governance import repository_profile  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
-REPO = "skawu/huayan"
+# #2687 R2: repository identity is resolved from the single governance profile
+# rather than embedded here, so Generic Store/consumer convergence holds and a
+# second repository can be driven without editing this consumer.
+REPO = repository_profile.repository()
+
+
+def open_issue_inventory_endpoint() -> str:
+    """The OPEN-Issue inventory endpoint for the active repository.
+
+    Consumers that need to recognise (and page) the inventory call derive it
+    here instead of repeating the repository literal.
+    """
+    return f"repos/{REPO}/issues?state=open&per_page=100"
 
 
 class NativeV2Error(RuntimeError):
     """Raised when live-fact reading is impossible (transport/shape)."""
 
 
-# AER-08 (#2667) R1: bounded retry for transport-class fact reads only.
-# 3 total attempts, cumulative inter-attempt backoff <= 2s. A non-zero gh exit
-# or an OSError/Timeout is transport-class (retryable); a successful exit whose
-# stdout is not JSON is a semantic/authority failure and must never be masked by
-# a retry. Callers that need to observe failures fast still see the single
-# NativeV2Error only after the bounded budget is exhausted.
-_TRANSPORT_RETRY_ATTEMPTS = 3
-# backoff after 1-based attempt k (sleep before attempt k+1); last entry is
-# never used because the final attempt raises.  cumulative <= 2s.
-_TRANSPORT_RETRY_BACKOFFS = (0.5, 1.0, 0.0)
-
-
-def _retry_backoff(attempt: int) -> float:
-    """Return sleep seconds before the next attempt (0 when none)."""
-    idx = attempt - 1
-    if 0 <= idx < len(_TRANSPORT_RETRY_BACKOFFS):
-        return float(_TRANSPORT_RETRY_BACKOFFS[idx])
-    return 0.0
+# #2687 R2: the bounded retry/timeout/stall classification is OWNED by the ONE
+# Store boundary (``agent_governance.github_store``).  This module keeps only a
+# thin adapter that preserves its historical call surface and its module-local
+# error type; there is no second retry/timeout/pagination policy here.
+_TRANSPORT_POLICY = github_store.TransportPolicy()
+# AER-08 (#2667) R1 compatibility names (values now come from the Store policy).
+_TRANSPORT_RETRY_ATTEMPTS = _TRANSPORT_POLICY.attempts
+_TRANSPORT_RETRY_BACKOFFS = _TRANSPORT_POLICY.backoffs
 
 
 def _gh_json(cmd: list[str], context: str) -> Any:
-    """Run a gh command returning parsed JSON; bounded retry on transport.
+    """Run a gh command through the ONE Store transport policy.
 
-    Only transport-class failures (gh process start error / subprocess timeout /
-    non-zero gh exit) are retried, up to ``_TRANSPORT_RETRY_ATTEMPTS`` with a
-    cumulative backoff capped well under 2 seconds. The final attempt raises.
-    A zero-exit process whose output is not JSON is a semantic/authority
-    failure and is raised immediately (never transport-masked, never retried).
+    Transport-class failures (gh could not start / non-zero exit) are retried by
+    the Store policy.  A silent stall, an exhausted wall-time and a zero-exit
+    payload that is not JSON fail closed immediately and are never retried.
     """
-    for attempt in range(1, _TRANSPORT_RETRY_ATTEMPTS + 1):
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=120)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
-                time.sleep(_retry_backoff(attempt))
-                continue
-            raise NativeV2Error(f"gh transport failed [{context}]: {exc}") from exc
-        if proc.returncode != 0:
-            if attempt < _TRANSPORT_RETRY_ATTEMPTS:
-                time.sleep(_retry_backoff(attempt))
-                continue
-            raise NativeV2Error(
-                f"gh failed [{context}]: {(proc.stderr or proc.stdout or '').strip()[:300]}")
-        try:
-            return json.loads(proc.stdout)
-        except json.JSONDecodeError as exc:
-            raise NativeV2Error(f"gh JSON invalid [{context}]: {exc}") from exc
-    raise NativeV2Error(f"gh transport failed [{context}]")
+    try:
+        return github_store.transport_json(cmd, context,
+                                           policy=_TRANSPORT_POLICY)
+    except github_store.GitHubStoreError as exc:
+        raise NativeV2Error(str(exc)) from exc
 
 
 def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
@@ -82,21 +69,41 @@ def read_issue(issue: int, gh_json: Callable[[list[str], str], Any]) -> dict:
                    f"read issue #{issue}")
 
 
+def read_issue_body(issue: int, gh_json: Callable[[list[str], str], Any]) -> str:
+    """The Issue body text (Work Control carrier).
+
+    The publication boundary needs the canonical Work Control text to prove a
+    Result still matches fresh facts, so the body is read explicitly rather than
+    relying on whatever the metadata reader happened to request.
+    """
+    data = read_issue(issue, gh_json)
+    if not isinstance(data, dict) or data.get("body") is None:
+        raise NativeV2Error(f"issue #{issue} body unreadable")
+    return str(data["body"])
+
+
 def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list[dict]:
-    comments = []
-    page = 1
-    while True:
-        batch = gh_json(
+    """All comments on one Issue.
+
+    #2687 R2: pagination is delegated to the ONE Store paginator (monotonic
+    cursor proof + hard page/item caps) instead of a second hand-rolled loop
+    here.  A non-advancing cursor or a cap breach fails closed rather than
+    returning a silently truncated comment history.
+    """
+    try:
+        pages = github_store.paginate(
+            gh_json,
             ["gh", "api", "--method", "GET",
-             f"repos/{REPO}/issues/{issue}/comments",
-             "-f", f"page={page}", "-f", "per_page=100"],
-            f"comments #{issue} p{page}")
-        if not isinstance(batch, list):
-            raise NativeV2Error(f"comments payload unreadable for #{issue}")
+             f"repos/{REPO}/issues/{issue}/comments"],
+            f"comments #{issue}",
+            page_flag=github_store.FLAG_FIELD,
+        )
+    except github_store.GitHubStoreError as exc:
+        raise NativeV2Error(str(exc)) from exc
+    comments: list[dict] = []
+    for batch in pages:
         comments.extend(batch)
-        if len(batch) < 100:
-            return comments
-        page += 1
+    return comments
 
 
 def dependency_status(control: wc.WorkControlV2,
@@ -206,18 +213,17 @@ def collect_project_admission_facts(
         control: wc.WorkControlV2, expected: dict[str, Any],
         gh_json: Callable[[list[str], str], Any]) -> wc.StructuralAdmissionResult:
     from agent_governance import ready_admission
+    from agent_governance import repository_profile
 
-    def gh_cmd(cmd: list[str]) -> tuple[int, str, str]:
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=180)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return 1, "", str(exc)
-        return proc.returncode, proc.stdout, proc.stderr
+    # #2687 R2: no local transport policy.  The legacy (rc, stdout, stderr)
+    # adapter is provided by the canonical Store so admission shares the single
+    # timeout / retry / error-classification policy instead of owning a second.
+    gh_cmd = github_store.make_gh_cmd()
 
     try:
         collected = ready_admission.collect_project_admission(
-            control.issue, 2, parent_issue=expected.get("parent_issue"),
+            control.issue, repository_profile.project_number(),
+            parent_issue=expected.get("parent_issue"),
             gh_cmd=gh_cmd)
     except ready_admission.ReadyAdmissionError as exc:
         return wc.StructuralAdmissionResult(

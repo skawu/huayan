@@ -26,15 +26,18 @@ import os
 import re
 from typing import Any, Callable
 
+import check_claim_arbitration as cca
 import native_v2
 import native_v2_continuation as continuation
 import self_discovery_core as sdc
 import native_v2_result as result_v2
 from agent_governance import packet_precheck as pp
+from agent_governance import repository_profile
 from agent_governance import work_control_v2 as wc
 from bootstrap_remote_main import native_v2_queue_candidates
 
-REPO = "skawu/huayan"
+# #2687 R2: identity comes from the single governance profile, not a literal.
+REPO = repository_profile.repository()
 
 # Control-plane stops that must surface as a canonical Result v2 (#2638 B).
 # A mechanical stop is never a delivered artifact: active_pr/head_sha stay
@@ -88,9 +91,25 @@ def _publish_mechanical_result(issue: int, control, *, block: dict,
             "Work Goal with the existing Owner FSM (blocked -> resume/new "
             "dispatch, same round)"),
     )
+    # #2687 R2-2: bind the exact prepared revision.  A Result is only valid for
+    # the generation it was prepared from; without this the same-dispatch
+    # revision-drift hole would reopen (dispatch can stay while revision moves).
     published = result_v2.publish_result(
-        issue, result, repo=REPO, gh_json=gh_json)
+        issue, result, repo=REPO, gh_json=gh_json,
+        expected_revision=_prepared_revision(issue, gh_json))
     return {"result_id": result["result_id"], "published": published}
+
+
+def _prepared_revision(issue: int, gh_json) -> int:
+    """The current canonical Work Control revision this Result is bound to."""
+    from agent_governance import work_control_v2 as _wc
+
+    body = result_v2.read_issue_body_via_gh(issue, gh_json)
+    control, code, diag = _wc.parse_work_control(body)
+    if code != _wc.WC2_OK or control is None:
+        raise result_v2.ResultV2Error(
+            f"prepared revision unreadable ({code}: {diag})")
+    return int(control.revision)
 
 
 def _packet_precheck(issue: int, stage: str, transport,
@@ -160,14 +179,17 @@ def _recover_written_claim(comments: list, *, agent_id: str,
     best_key = None
     for comment in comments:
         body = str(comment.get("body") or "")
-        if "huayan-claim:v2" not in body:
+        # #2686: consume the ONE canonical Claim v2 parser (this path used to
+        # hand-split the fence with zero validation — a second, drifting parser).
+        try:
+            data = cca.parse_claim_v2_comment(body)
+        except cca.ClaimError:
+            continue
+        if data is None:
             continue
         try:
-            start = body.index("```json")
-            end = body.index("```", start + 7)
-            payload = json.loads(body[start + 7:end]).get(
-                "huayan_claim_v2", {})
-        except (ValueError, json.JSONDecodeError):
+            payload = cca.normalize_claim_v2(data)
+        except cca.ClaimError:
             continue
         if (str(payload.get("dispatch_id")) != str(dispatch_id)
                 or str(payload.get("agent_id")) != str(agent_id)):

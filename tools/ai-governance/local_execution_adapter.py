@@ -1,0 +1,1044 @@
+#!/usr/bin/env python3
+"""Canonical Local Execution Adapter for the Owner-centric ADS (#2688 R3).
+
+This module is the ONE ordinary Local-Agent execution-control adapter.  It is
+deliberately *not* a task queue, scheduler, Claim/Result actor, Owner
+replacement, recovery path or second task database.
+
+Frozen responsibilities (Owner packet ``R3-OWNER-LOCAL-ADAPTER-001``):
+
+1. resolve exactly ONE Owner-prepared Local Execution Packet from the canonical
+   PR/body marker; missing or ambiguous => ``NO_LOCAL_EXECUTION_PACKET`` with
+   zero mutation;
+2. validate repository, branch, starting remote head and accepted
+   control-plane freshness through the maintained ``control_plane_guard``;
+   candidate-branch governance files are never runtime Authority;
+3. hold a local-only writer fence under ``.git/`` (untracked, never canonical
+   task state, never a Claim DB): one mutable workspace permits exactly one
+   writer token, a second independent token fails *before* mutation, release
+   requires the issuing token, and an unknown/stale fence is an Owner action
+   with no silent steal;
+4. classify every command (``READ | EDIT | BUILD_TEST | VCS_READ |
+   VCS_WRITE``) and deny forbidden mutation / temporary-helper forms *before*
+   any child is started;
+5. execute allowed children through the maintained observable runner
+   (``START / PROGRESS / DONE|FAIL`` plus a wall deadline) without weakening the
+   frozen ``<3s`` control-plane no-progress predicate;
+6. re-run the stage guards at ``entry``, ``pre-write`` and ``pre-push``;
+7. close the packet terminal state (HR-05 bounded correction): a successful
+   packet-authorized push with ``stop_after_push`` releases the writer fence
+   *inside the same invocation*, and a packet whose branch has advanced past its
+   starting head is ``PACKET_CONSUMED`` — zero child execution and zero mutation
+   — with only the deterministic fence release and the carrier evidence return
+   still permitted;
+8. fail closed on any non-fast-forward / rewound / unreadable branch movement
+   (never mistaken for a benign terminal state).
+
+Deliberately out of scope: Global Ready Queue scan, Claim, Result, Owner
+recovery/merge, polling/scheduler/daemon, fixed Agent count or lane, worktree/
+clone/stash isolation and any second store.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent_governance import observable_process as obs  # noqa: E402
+
+# --- stable machine codes (append-only evidence surface) ---------------------
+NO_LOCAL_EXECUTION_PACKET = "NO_LOCAL_EXECUTION_PACKET"
+PACKET_INVALID = "PACKET_INVALID"
+PACKET_REPO_MISMATCH = "PACKET_REPO_MISMATCH"
+PACKET_BRANCH_MISMATCH = "PACKET_BRANCH_MISMATCH"
+PACKET_HEAD_MISMATCH = "PACKET_HEAD_MISMATCH"
+CONTROL_PLANE_STALE = "CONTROL_PLANE_STALE"
+WORKSPACE_FENCE_HELD = "WORKSPACE_FENCE_HELD"
+WORKSPACE_FENCE_UNKNOWN = "WORKSPACE_FENCE_UNKNOWN"
+COMMAND_DENIED = "COMMAND_DENIED"
+CHILD_HARD_STOP = "CHILD_STALLED_OR_TIMED_OUT"
+#: Terminal state of a packet whose authorized push has already landed
+#: (``stop_after_push``).  A consumed packet authorizes NO child and NO
+#: mutation; only the terminal cleanup / evidence return survive.
+PACKET_CONSUMED = "PACKET_CONSUMED"
+EVIDENCE_RETURN_FAILED = "EVIDENCE_RETURN_FAILED"
+
+EXIT_NO_PACKET = 20
+EXIT_PACKET_INVALID = 21
+EXIT_MISMATCH = 22
+EXIT_CONTROL_PLANE_STALE = 23
+EXIT_FENCE_HELD = 24
+EXIT_FENCE_UNKNOWN = 25
+EXIT_COMMAND_DENIED = 26
+EXIT_CHILD_HARD_STOP = 27
+EXIT_PACKET_CONSUMED = 28
+EXIT_EVIDENCE_RETURN_FAILED = 29
+
+_CODE_EXITS = {
+    NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
+    PACKET_INVALID: EXIT_PACKET_INVALID,
+    PACKET_REPO_MISMATCH: EXIT_MISMATCH,
+    PACKET_BRANCH_MISMATCH: EXIT_MISMATCH,
+    PACKET_HEAD_MISMATCH: EXIT_MISMATCH,
+    CONTROL_PLANE_STALE: EXIT_CONTROL_PLANE_STALE,
+    WORKSPACE_FENCE_HELD: EXIT_FENCE_HELD,
+    WORKSPACE_FENCE_UNKNOWN: EXIT_FENCE_UNKNOWN,
+    COMMAND_DENIED: EXIT_COMMAND_DENIED,
+    CHILD_HARD_STOP: EXIT_CHILD_HARD_STOP,
+    PACKET_CONSUMED: EXIT_PACKET_CONSUMED,
+    EVIDENCE_RETURN_FAILED: EXIT_EVIDENCE_RETURN_FAILED,
+}
+
+#: packet branch movement classification (see ``classify_branch_movement``)
+PACKET_STATE_ALIGNED = "aligned"
+PACKET_STATE_CONSUMED = "consumed"
+PACKET_STATE_DIVERGED = "diverged"
+
+# --- canonical packet marker / schema ---------------------------------------
+PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
+PACKET_SCHEMA = "huayan-local-execution-packet/v1"
+PACKET_REQUIRED_FIELDS = (
+    "schema",
+    "packet_id",
+    "branch",
+    "expected_remote_head",
+    "accepted_control_plane_commit",
+)
+PACKET_ENV_VAR = "HUAYAN_LOCAL_EXECUTION_PACKET_FILE"
+
+# --- local-only writer fence -------------------------------------------------
+FENCE_SCHEMA = "huayan.local-execution-fence/v1"
+FENCE_FILENAME = "huayan-local-execution-fence.json"
+
+# --- execution policy --------------------------------------------------------
+STAGES = ("entry", "pre-write", "pre-push")
+#: Frozen by ``.agents/rules/local-execution-hygiene.md`` §7: control-plane
+#: reads fail closed on <3s of *real* progress.  Never weakened by this adapter.
+CONTROL_PLANE_NO_PROGRESS_SECONDS = 3.0
+DEFAULT_WALL_DEADLINE_SECONDS = 900.0
+DEFAULT_ACCEPTED_REF = "refs/remotes/origin/main"
+
+CLASS_READ = "READ"
+CLASS_EDIT = "EDIT"
+CLASS_BUILD_TEST = "BUILD_TEST"
+CLASS_VCS_READ = "VCS_READ"
+CLASS_VCS_WRITE = "VCS_WRITE"
+
+_PYTHON_BASENAMES = frozenset(
+    {"python", "python3", "python.exe", "python3.exe", "py", "py.exe"})
+_SHELL_BASENAMES = frozenset(
+    {"powershell", "powershell.exe", "pwsh", "pwsh.exe", "cmd", "cmd.exe",
+     "bash", "sh", "zsh", "dash", "wsl", "wsl.exe"})
+_VALIDATION_BASENAMES = frozenset(
+    {"pytest", "ctest", "cmake", "ninja", "make", "msbuild", "dotnet",
+     "ruff", "mypy", "black", "clang-tidy", "clang-format"})
+_MAINTAINED_PYTHON_MODULES = frozenset(
+    {"pytest", "unittest", "json.tool", "compileall"})
+_HELPER_SUFFIXES = (".py", ".ps1", ".sh", ".cmd", ".bat")
+_DYNAMIC_SHELL_FLAGS = ("-c", "/c", "-command", "-encodedcommand", "-enc",
+                        "--command", "-e")
+_GIT_READ_SUBCOMMANDS = frozenset(
+    {"status", "diff", "log", "show", "rev-parse", "ls-files", "ls-remote",
+     "grep", "blame", "describe", "cat-file", "for-each-ref", "symbolic-ref",
+     "merge-base", "name-rev", "shortlog", "fetch", "remote", "version",
+     "check-ignore", "count-objects", "verify-commit", "var", "config"})
+_GIT_WRITE_SUBCOMMANDS = frozenset({"add", "commit", "push"})
+_GIT_FORBIDDEN_SUBCOMMANDS = frozenset(
+    {"merge", "rebase", "cherry-pick", "reset", "stash", "worktree", "clone",
+     "clean", "filter-branch", "checkout", "switch", "restore", "branch",
+     "tag", "update-ref", "replace", "gc", "prune", "am", "apply", "revert",
+     "pull", "remote-set-url", "submodule", "sparse-checkout"})
+_PUSH_FORBIDDEN_FLAGS = ("--force", "-f", "--force-with-lease", "--delete",
+                         "--mirror", "--all", "--tags", "--prune")
+_GH_MUTATING = frozenset(
+    {"create", "close", "reopen", "merge", "edit", "delete", "review",
+     "ready", "reopen", "lock", "unlock", "transfer", "rename", "develop"})
+_GH_EVIDENCE_RETURN = frozenset({"comment"})
+
+
+class AdapterStop(Exception):
+    """Fail-closed adapter stop carrying a stable machine code."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(detail or code)
+        self.code = code
+        self.detail = detail
+
+    @property
+    def exit_code(self) -> int:
+        return _CODE_EXITS.get(self.code, 1)
+
+
+# ---------------------------------------------------------------------------
+# git plumbing (read-only helpers; every mutation stays caller-driven)
+# ---------------------------------------------------------------------------
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def _git_text(repo: Path, *args: str) -> str | None:
+    proc = _git(repo, *args)
+    if proc.returncode != 0:
+        return None
+    text = proc.stdout.strip()
+    return text or None
+
+
+def current_head(repo: Path) -> str | None:
+    return _git_text(repo, "rev-parse", "HEAD")
+
+
+def current_branch(repo: Path) -> str | None:
+    """Attached branch name, or ``None`` for a detached checkout."""
+    return _git_text(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
+
+
+def origin_url(repo: Path) -> str | None:
+    return _git_text(repo, "config", "--get", "remote.origin.url")
+
+
+def remote_branch_head(repo: Path, branch: str) -> str | None:
+    """Remote head of ``branch`` (``None`` when absent or unreadable)."""
+    text = _git_text(repo, "ls-remote", "origin", f"refs/heads/{branch}")
+    if not text:
+        return None
+    fields = text.splitlines()[0].split()
+    return fields[0] if fields else None
+
+
+def git_dir(repo: Path) -> Path | None:
+    text = _git_text(repo, "rev-parse", "--absolute-git-dir")
+    return Path(text) if text else None
+
+
+def tracked_file(repo: Path, rel_path: str) -> bool:
+    """True when ``rel_path`` is a maintained (git-tracked) file."""
+    proc = _git(repo, "ls-files", "--error-unmatch", "--", rel_path)
+    return proc.returncode == 0
+
+
+def is_fast_forward_advance(repo: Path, base: str, head: str) -> bool:
+    """True when ``head`` is a fast-forward descendant of ``base``.
+
+    Used by the later stage guards: once the packet has produced local commits,
+    ``HEAD`` legitimately advances past ``starting_remote_head``, but only along
+    the packet branch history (never a rewrite / non-FF history).
+    """
+    proc = _git(repo, "merge-base", "--is-ancestor", base, head)
+    return proc.returncode == 0
+
+
+def classify_branch_movement(packet: dict, *, repo: Path,
+                             remote_head_resolver=None) -> str:
+    """Classify the packet branch as ``aligned`` / ``consumed`` / ``diverged``.
+
+    Canonical rule (Owner packet ``R3-OWNER-LOCAL-ADAPTER-003``)::
+
+        PACKET_CONSUMED <=> remote_head == local_HEAD
+                            AND expected_remote_head is an ancestor of that
+                                common head
+                            AND common head != expected_remote_head
+
+    * ``aligned``  — the remote branch still sits on ``expected_remote_head``;
+    * ``consumed`` — this packet's own authorized push landed: branch and local
+      checkout agree on a fast-forward descendant of the starting head, so the
+      packet is terminal with zero authority;
+    * ``diverged`` — everything else: remote-only advance, local-only mismatch at
+      entry, rewrite, rewind, divergence or an unreadable remote.  None of these
+      may ever be mistaken for the packet's own terminal state (fail closed).
+    """
+    resolver = remote_head_resolver or remote_branch_head
+    expected = packet["expected_remote_head"]
+    remote = resolver(repo, packet["branch"])
+    if not remote:
+        return PACKET_STATE_DIVERGED
+    remote = remote.strip().lower()
+    if remote == expected:
+        return PACKET_STATE_ALIGNED
+    head = current_head(repo)
+    if head and remote == head.lower() \
+            and is_fast_forward_advance(repo, expected, remote):
+        return PACKET_STATE_CONSUMED
+    return PACKET_STATE_DIVERGED
+
+
+def _normalize_repo(text: str | None) -> str:
+    if not text:
+        return ""
+    value = text.strip().lower().replace("\\", "/")
+    for prefix in ("https://", "http://", "ssh://", "git@"):
+        if value.startswith(prefix):
+            value = value[len(prefix):]
+    value = value.replace(":", "/", 1) if value.startswith("git@") else value
+    if value.endswith(".git"):
+        value = value[:-4]
+    parts = [p for p in value.split("/") if p]
+    return "/".join(parts[-2:]) if len(parts) >= 2 else value
+
+
+# ---------------------------------------------------------------------------
+# packet resolution
+# ---------------------------------------------------------------------------
+def read_packet_body(path: str | os.PathLike[str]) -> str:
+    """Read the canonical PR body snapshot (``-`` means stdin)."""
+    if str(path) == "-":
+        return sys.stdin.read()
+    return Path(path).read_text(encoding="utf-8", errors="replace")
+
+
+def extract_packet(body: str) -> dict:
+    """Parse exactly one Owner-prepared packet from a canonical PR body."""
+    if body.count(PACKET_MARKER) == 0:
+        raise AdapterStop(NO_LOCAL_EXECUTION_PACKET,
+                          "no Owner packet marker in the canonical PR body")
+    if body.count(PACKET_MARKER) > 1:
+        raise AdapterStop(PACKET_INVALID, "duplicate Owner packet markers")
+    tail = body.split(PACKET_MARKER, 1)[1]
+    blocks = re.findall(r"```json\s*(.*?)```", tail, re.S)
+    if len(blocks) != 1:
+        raise AdapterStop(
+            PACKET_INVALID,
+            f"exactly one json packet block required, found {len(blocks)}")
+    try:
+        packet = json.loads(blocks[0])
+    except json.JSONDecodeError as exc:
+        raise AdapterStop(PACKET_INVALID, f"packet json unparsable: {exc}") from exc
+    if not isinstance(packet, dict):
+        raise AdapterStop(PACKET_INVALID, "packet json must be an object")
+    return validate_packet_shape(packet)
+
+
+def validate_packet_shape(packet: dict) -> dict:
+    """Static validation only: never touches the repository or the network."""
+    missing = [field for field in PACKET_REQUIRED_FIELDS if not packet.get(field)]
+    if missing:
+        raise AdapterStop(PACKET_INVALID,
+                          f"missing required packet fields: {sorted(missing)}")
+    if packet["schema"] != PACKET_SCHEMA:
+        raise AdapterStop(
+            PACKET_INVALID,
+            f"unsupported packet schema {packet['schema']!r}")
+    head = str(packet["expected_remote_head"]).strip().lower()
+    plane = str(packet["accepted_control_plane_commit"]).strip().lower()
+    for name, value in (("expected_remote_head", head),
+                        ("accepted_control_plane_commit", plane)):
+        if not re.fullmatch(r"[0-9a-f]{40}", value):
+            raise AdapterStop(PACKET_INVALID,
+                              f"{name} must be a 40-hex commit id")
+    normalized = dict(packet)
+    normalized["expected_remote_head"] = head
+    normalized["accepted_control_plane_commit"] = plane
+    budget = normalized.get("temporary_helper_budget", 0)
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 0:
+        raise AdapterStop(PACKET_INVALID,
+                          "temporary_helper_budget must be a non-negative int")
+    normalized["temporary_helper_budget"] = budget
+    normalized["allow_commit"] = bool(normalized.get("allow_commit", False))
+    normalized["allow_push"] = bool(normalized.get("allow_push", False))
+    normalized["stop_after_push"] = bool(
+        normalized.get("stop_after_push", True))
+    deadline = normalized.get("wall_deadline_seconds",
+                              DEFAULT_WALL_DEADLINE_SECONDS)
+    try:
+        deadline = float(deadline)
+    except (TypeError, ValueError) as exc:
+        raise AdapterStop(PACKET_INVALID,
+                          "wall_deadline_seconds must be numeric") from exc
+    if not (0 < deadline <= 24 * 3600):
+        raise AdapterStop(PACKET_INVALID,
+                          "wall_deadline_seconds out of range")
+    normalized["wall_deadline_seconds"] = deadline
+    return normalized
+
+
+def resolve_packet(packet_file: str | os.PathLike[str] | None) -> tuple[dict, str]:
+    """Return ``(packet, source)`` or raise a fail-closed ``AdapterStop``."""
+    source = packet_file or os.environ.get(PACKET_ENV_VAR)
+    if not source:
+        raise AdapterStop(
+            NO_LOCAL_EXECUTION_PACKET,
+            "no canonical packet source (--packet-file / "
+            f"{PACKET_ENV_VAR}) was provided")
+    path = Path(source) if str(source) != "-" else None
+    if path is not None and not path.is_file():
+        raise AdapterStop(NO_LOCAL_EXECUTION_PACKET,
+                          f"packet file not found: {source}")
+    return extract_packet(read_packet_body(source)), str(source)
+
+
+# ---------------------------------------------------------------------------
+# stage guards
+# ---------------------------------------------------------------------------
+def _control_plane_snapshot(repo: Path, packet_commit: str,
+                            accepted_ref: str = DEFAULT_ACCEPTED_REF) -> dict:
+    import control_plane_guard as cpg
+
+    try:
+        return cpg.snapshot(repo, accepted_ref, "HEAD", packet_commit)
+    except Exception as exc:  # noqa: BLE001 - fail closed on any read failure
+        raise AdapterStop(
+            CONTROL_PLANE_STALE,
+            f"accepted control-plane unreadable: {exc}") from exc
+
+
+def validate_packet_binding(
+    packet: dict,
+    *,
+    repo: Path,
+    accepted_ref: str = DEFAULT_ACCEPTED_REF,
+    remote_head_resolver=None,
+    snapshot_reader=None,
+    allow_local_advance: bool = False,
+    packet_state: str = PACKET_STATE_ALIGNED,
+) -> dict:
+    """Validate repository / branch / head / control-plane binding.
+
+    The git/guard seams resolve at call time so a hostile or drifted workspace
+    cannot pin the adapter to a stale implementation in the defaults.
+
+    ``entry`` requires the checkout to sit exactly on the packet starting head.
+    The later stage guards (``pre-write`` / ``pre-push``) additionally accept a
+    fast-forward local advance, because the packet's own commits legitimately
+    move ``HEAD`` forward; the remote branch must still be at the starting head.
+    """
+    resolver = remote_head_resolver or remote_branch_head
+    reader = snapshot_reader or _control_plane_snapshot
+    expected = packet["expected_remote_head"]
+    declared_repo = packet.get("repository")
+    if declared_repo:
+        actual_repo = _normalize_repo(origin_url(repo))
+        if _normalize_repo(str(declared_repo)) != actual_repo:
+            raise AdapterStop(
+                PACKET_REPO_MISMATCH,
+                f"packet repository {declared_repo!r} != checkout {actual_repo!r}")
+
+    head = current_head(repo)
+    if head is None:
+        raise AdapterStop(PACKET_HEAD_MISMATCH, "checkout has no readable HEAD")
+    if head.lower() != expected:
+        advanced = (allow_local_advance
+                    and is_fast_forward_advance(repo, expected, head.lower()))
+        if not advanced:
+            raise AdapterStop(
+                PACKET_HEAD_MISMATCH,
+                f"checkout HEAD {head} != packet expected_remote_head "
+                f"{expected} (fast-forward local advance required)")
+
+    branch = current_branch(repo)
+    if branch and branch != packet["branch"]:
+        raise AdapterStop(
+            PACKET_BRANCH_MISMATCH,
+            f"checked-out branch {branch!r} != packet branch "
+            f"{packet['branch']!r}")
+
+    if packet_state == PACKET_STATE_CONSUMED:
+        # HR-05 bounded correction: a consumed packet is terminal.  The stale
+        # starting head may not gate the two remaining terminal actions, and no
+        # head equality may re-open packet authority.
+        return {
+            "head": head,
+            "branch": branch,
+            "remote_head": None,
+            "checkout": "attached" if branch else "detached",
+            "accepted_control_plane_commit": None,
+            "accepted_fingerprint": None,
+            "packet_control_plane_stale": None,
+            "worktree_control_plane_stale": None,
+            "packet_state": PACKET_STATE_CONSUMED,
+        }
+
+    remote = resolver(repo, packet["branch"])
+    if not remote:
+        raise AdapterStop(
+            PACKET_HEAD_MISMATCH,
+            f"remote branch {packet['branch']!r} is unreadable (fail closed)")
+    if remote.strip().lower() != expected:
+        raise AdapterStop(
+            PACKET_HEAD_MISMATCH,
+            f"remote branch head {remote.strip()} != expected {expected}")
+
+    snapshot = reader(repo, packet["accepted_control_plane_commit"],
+                      accepted_ref)
+    if snapshot.get("packet_control_plane_stale") is True:
+        raise AdapterStop(
+            CONTROL_PLANE_STALE,
+            "packet accepted_control_plane_commit is no longer the accepted "
+            "control plane; Owner must refresh the packet")
+    return {
+        "head": head,
+        "branch": branch,
+        "remote_head": remote.strip(),
+        "checkout": "attached" if branch else "detached",
+        "packet_state": PACKET_STATE_ALIGNED,
+        "accepted_control_plane_commit": snapshot.get("accepted_commit"),
+        "accepted_fingerprint": snapshot.get("accepted_fingerprint"),
+        "packet_control_plane_stale": snapshot.get("packet_control_plane_stale"),
+        "worktree_control_plane_stale": snapshot.get(
+            "worktree_control_plane_stale"),
+    }
+
+
+def run_stage_guard(stage: str, packet: dict, *, repo: Path,
+                    fence_token: str | None = None,
+                    accepted_ref: str = DEFAULT_ACCEPTED_REF,
+                    remote_head_resolver=None,
+                    snapshot_reader=None,
+                    packet_state: str = PACKET_STATE_ALIGNED) -> dict:
+    """Re-run the guard for one stage (``entry`` / ``pre-write`` / ``pre-push``)."""
+    if stage not in STAGES:
+        raise AdapterStop(PACKET_INVALID, f"unknown stage {stage!r}")
+    facts = validate_packet_binding(
+        packet, repo=repo, accepted_ref=accepted_ref,
+        remote_head_resolver=remote_head_resolver,
+        snapshot_reader=snapshot_reader,
+        allow_local_advance=stage in ("pre-write", "pre-push"),
+        packet_state=packet_state)
+    if stage in ("pre-write", "pre-push"):
+        require_fence(repo, fence_token)
+    facts["stage"] = stage
+    return facts
+
+
+# ---------------------------------------------------------------------------
+# local-only writer fence (``.git/``, untracked, never canonical state)
+# ---------------------------------------------------------------------------
+def fence_path(repo: Path) -> Path:
+    base = git_dir(repo)
+    if base is None:
+        raise AdapterStop(WORKSPACE_FENCE_UNKNOWN,
+                          "workspace is not a git checkout")
+    return base / FENCE_FILENAME
+
+
+def read_fence(repo: Path) -> dict | None:
+    path = fence_path(repo)
+    if not path.exists():
+        return None
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise AdapterStop(
+            WORKSPACE_FENCE_UNKNOWN,
+            f"writer fence is unreadable ({exc}); Owner action required, "
+            "no silent takeover") from exc
+    if not isinstance(record, dict) or not record.get("token"):
+        raise AdapterStop(
+            WORKSPACE_FENCE_UNKNOWN,
+            "writer fence is malformed; Owner action required, no silent takeover")
+    return record
+
+
+def acquire_fence(repo: Path, token: str | None = None) -> str:
+    """Acquire the single writer token for this mutable workspace."""
+    existing = read_fence(repo)
+    if existing is not None:
+        if token and existing["token"] == token:
+            return existing["token"]
+        raise AdapterStop(
+            WORKSPACE_FENCE_HELD,
+            f"workspace already fenced by token {existing['token'][:8]}… "
+            f"(pid={existing.get('pid')}, host={existing.get('host')}); a "
+            "second independent writer must not mutate this workspace")
+    issued = token or uuid.uuid4().hex
+    record = {
+        "schema": FENCE_SCHEMA,
+        "token": issued,
+        "pid": os.getpid(),
+        "host": os.environ.get("COMPUTERNAME") or os.environ.get("HOSTNAME") or "",
+        "acquired_at": _utcnow(),
+    }
+    path = fence_path(repo)
+    path.write_text(json.dumps(record, ensure_ascii=False, sort_keys=True),
+                    encoding="utf-8")
+    return issued
+
+
+def require_fence(repo: Path, token: str | None) -> str:
+    existing = read_fence(repo)
+    if existing is None:
+        raise AdapterStop(WORKSPACE_FENCE_HELD,
+                          "no writer fence is held for this workspace")
+    if not token or existing["token"] != token:
+        raise AdapterStop(WORKSPACE_FENCE_HELD,
+                          "writer fence token mismatch (release/acquire first)")
+    return existing["token"]
+
+
+def release_fence(repo: Path, token: str | None) -> None:
+    existing = read_fence(repo)
+    if existing is None:
+        raise AdapterStop(WORKSPACE_FENCE_UNKNOWN,
+                          "no writer fence to release")
+    if not token or existing["token"] != token:
+        raise AdapterStop(WORKSPACE_FENCE_HELD,
+                          "release requires the issuing token (no silent steal)")
+    fence_path(repo).unlink()
+
+
+def _utcnow() -> str:
+    import datetime
+
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+# ---------------------------------------------------------------------------
+# command classification (never executes anything)
+# ---------------------------------------------------------------------------
+def _deny(reason: str):
+    return ("FORBIDDEN_MUTATION", reason)
+
+
+def classify_command(argv, packet: dict, *, repo: Path | None = None):
+    """Return ``(class, reason)`` for one candidate command."""
+    parts = [str(part) for part in argv]
+    if not parts or not parts[0].strip():
+        return _deny("empty command")
+    head = Path(parts[0]).name.lower()
+    tail = parts[1:]
+    joined = " ".join(parts)
+
+    if "<<" in joined or "<<<" in joined:
+        return _deny("here-document / stdin script form")
+    if re.search(r"(?i)(^|[\s;&|])iex([\s;&|]|$)|invoke-expression|"
+                 r"-encodedcommand|\bpowershell\s+-enc\b", joined):
+        return _deny("dynamic / encoded shell execution")
+
+    if head in _PYTHON_BASENAMES:
+        return _classify_python(parts, tail, repo)
+    if head == "git":
+        return _classify_git(parts, tail, packet)
+    if head == "gh":
+        return _classify_gh(parts, tail, packet)
+    if head in _SHELL_BASENAMES:
+        if any(flag in [a.lower() for a in tail] for flag in _DYNAMIC_SHELL_FLAGS):
+            return _deny(f"dynamic command string via {head}")
+        return _deny(f"unmaintained shell/script entry {head}")
+    if head.endswith(_HELPER_SUFFIXES):
+        return _deny(f"directly executed script form {head}")
+    if head in _VALIDATION_BASENAMES:
+        return (CLASS_BUILD_TEST, f"maintained build/test tool {head}")
+    return (CLASS_READ, f"read-only command {head}")
+
+
+def _classify_python(parts, tail, repo: Path | None):
+    if "-c" in tail:
+        return _deny("python -c inline script")
+    if "-m" in tail:
+        index = tail.index("-m")
+        module = tail[index + 1] if index + 1 < len(tail) else ""
+        if module in _MAINTAINED_PYTHON_MODULES:
+            return (CLASS_BUILD_TEST,
+                    f"maintained python module {module}")
+        return _deny(f"python -m {module or '<missing>'} is not a maintained tool")
+    script = next((arg for arg in tail if not arg.startswith("-")), None)
+    if not script:
+        return _deny("python child without a maintained script")
+    if not script.endswith(".py"):
+        return _deny(f"python child target {script!r} is not a .py tool")
+    if repo is None or not tracked_file(repo, script):
+        return _deny(
+            f"{script!r} is not a maintained (git-tracked) tool; generated or "
+            "temporary helpers are forbidden (temporary_helper_budget)")
+    return (CLASS_EDIT, f"maintained python tool {script}")
+
+
+def _classify_git(parts, tail, packet: dict):
+    subcommand = next((arg for arg in tail if not arg.startswith("-")), "")
+    if subcommand in _GIT_READ_SUBCOMMANDS:
+        return (CLASS_VCS_READ, f"git {subcommand} (read/inspect)")
+    if subcommand in _GIT_FORBIDDEN_SUBCOMMANDS:
+        return _deny(f"git {subcommand} is not delegated to the Local Agent")
+    if subcommand not in _GIT_WRITE_SUBCOMMANDS:
+        return _deny(f"unclassified git subcommand {subcommand or '<missing>'!r}")
+    if subcommand == "push":
+        lowered = [arg.lower() for arg in tail]
+        for flag in _PUSH_FORBIDDEN_FLAGS:
+            if flag in lowered:
+                return _deny(f"git push {flag} (force/delete) is forbidden")
+        if any(arg.startswith("+") for arg in tail):
+            return _deny("git push with a forced refspec is forbidden")
+        if not packet.get("allow_push"):
+            return _deny("packet does not authorize push")
+        if not _push_targets_branch(tail, packet["branch"]):
+            return _deny(
+                f"git push must target the packet branch {packet['branch']!r}")
+        return (CLASS_VCS_WRITE, "packet-authorized fast-forward push")
+    if not packet.get("allow_commit"):
+        return _deny(f"packet does not authorize git {subcommand}")
+    return (CLASS_VCS_WRITE, f"packet-authorized git {subcommand}")
+
+
+def _push_targets_branch(tail, branch: str) -> bool:
+    for arg in tail:
+        if arg.startswith("-"):
+            continue
+        candidate = arg.split(":")[-1]
+        candidate = candidate.removeprefix("refs/heads/")
+        if candidate == branch:
+            return True
+    return False
+
+
+def _classify_gh(parts, tail, packet: dict):
+    lowered = [arg.lower() for arg in tail]
+    if any(arg in {"pr", "issue"} for arg in lowered) and any(
+            arg in _GH_MUTATING for arg in lowered):
+        return _deny("gh lifecycle mutation is Owner authority")
+    if any(arg in _GH_EVIDENCE_RETURN for arg in lowered):
+        numbers = [arg for arg in tail if arg.isdigit()]
+        carrier = {str(packet.get("issue")) if packet.get("issue") else "",
+                   str(packet.get("pr")) if packet.get("pr") else ""}
+        if numbers and all(number in carrier for number in numbers):
+            return (CLASS_VCS_WRITE,
+                    "evidence return to the packet carrier")
+        return _deny(
+            "gh comment is limited to the packet carrier evidence return")
+    return (CLASS_VCS_READ, "gh read-only inspection")
+
+
+def command_requires_no_progress_limit(command_class: str) -> float | None:
+    """Control-plane reads keep the frozen ``<3s`` no-progress predicate."""
+    if command_class == CLASS_VCS_READ:
+        return CONTROL_PLANE_NO_PROGRESS_SECONDS
+    return None
+
+
+def execute_command(argv, command_class: str, *, repo: Path,
+                    deadline: float) -> obs.ObservableResult:
+    """Execute one allowed child through the maintained observable runner."""
+    return obs.run_observable(
+        [str(part) for part in argv],
+        step_id=f"adapter-{command_class.lower()}",
+        cwd=str(repo),
+        timeout=deadline,
+        no_progress_limit=command_requires_no_progress_limit(command_class),
+        command_summary=" ".join(str(part) for part in argv),
+    )
+
+
+# ---------------------------------------------------------------------------
+# adapter entry
+# ---------------------------------------------------------------------------
+def _evidence(**payload) -> dict:
+    base = {
+        "schema": "huayan.local-execution-adapter/v1",
+        "ok": False,
+        "code": "",
+        "detail": "",
+        "stage": "entry",
+        "packet_id": "",
+        "packet_issue": None,
+        "packet_branch": "",
+        "expected_remote_head": "",
+        "head": "",
+        "branch": None,
+        "checkout": "",
+        "remote_head": "",
+        "accepted_control_plane_commit": "",
+        "accepted_fingerprint": "",
+        "packet_control_plane_stale": None,
+        "worktree_control_plane_stale": None,
+        "fence": {"state": "released", "token": ""},
+        "packet_state": PACKET_STATE_ALIGNED,
+        "post_push_cleanup": "",
+        "temporary_helper_budget": 0,
+        "command": {"argv": [], "class": "", "reason": ""},
+        "child": {},
+        "mutation_authority": False,
+        "lifecycle_authority": False,
+        "temporary_helpers_created": 0,
+    }
+    base.update(payload)
+    return base
+
+
+def _print_evidence(payload: dict) -> None:
+    print(json.dumps(payload, ensure_ascii=False, sort_keys=True), flush=True)
+
+
+def _guard_facts_into(payload: dict, packet: dict, facts: dict) -> dict:
+    payload["packet_id"] = packet["packet_id"]
+    payload["packet_issue"] = packet.get("issue")
+    payload["packet_branch"] = packet["branch"]
+    payload["expected_remote_head"] = packet["expected_remote_head"]
+    payload["accepted_control_plane_commit"] = packet[
+        "accepted_control_plane_commit"]
+    payload["temporary_helper_budget"] = packet["temporary_helper_budget"]
+    payload.update({key: facts.get(key) for key in (
+        "head", "branch", "checkout", "remote_head",
+        "accepted_control_plane_commit", "accepted_fingerprint",
+        "packet_control_plane_stale", "worktree_control_plane_stale")})
+    return payload
+
+
+def _is_push_command(argv) -> bool:
+    return (len(argv) >= 2 and str(argv[0]).lower() in {"git", "git.exe"}
+            and str(argv[1]).lower() == "push")
+
+
+def _post_push_terminal_cleanup(worktree: Path, token: str | None,
+                                payload: dict, packet: dict) -> None:
+    """HR-05 item 2: a successful packet-authorized push releases the fence.
+
+    The release happens **inside the same adapter invocation** as the push, so
+    no later step has to re-enter through the (now stale) packet starting head.
+    """
+    if not packet.get("stop_after_push"):
+        return
+    if not token:
+        payload["post_push_cleanup"] = "no-fence-token"
+        return
+    try:
+        release_fence(worktree, token)
+    except AdapterStop as stop:
+        payload["post_push_cleanup"] = f"failed:{stop.code}"
+        raise AdapterStop(
+            stop.code,
+            f"post-push terminal cleanup failed: {stop.detail}") from stop
+    payload["fence"] = {"state": "released", "token": ""}
+    payload["post_push_cleanup"] = "writer-fence-released"
+    print("PROGRESS post-push terminal cleanup: writer fence released",
+          flush=True)
+
+
+def _return_evidence(args, packet: dict, worktree: Path, payload: dict) -> None:
+    """Return the local evidence to the packet carrier through the adapter."""
+    carrier = packet.get("pr") or packet.get("issue")
+    if not carrier:
+        raise AdapterStop(
+            PACKET_INVALID,
+            "packet declares no carrier (pr/issue) for the evidence return")
+    kind = "pr" if packet.get("pr") else "issue"
+    argv = ["gh", kind, "comment", str(carrier),
+            "--body-file", str(args.return_evidence)]
+    command_class, reason = classify_command(argv, packet, repo=worktree)
+    payload["command"] = {"argv": argv, "class": command_class, "reason": reason}
+    if command_class == "FORBIDDEN_MUTATION":
+        raise AdapterStop(COMMAND_DENIED, reason)
+    print(f"PROGRESS evidence return: {reason}", flush=True)
+    result = execute_command(argv, command_class, repo=worktree,
+                            deadline=DEFAULT_WALL_DEADLINE_SECONDS)
+    payload["child"] = {
+        "rc": result.rc,
+        "classification": result.classification,
+        "elapsed": round(result.elapsed, 3),
+        "stalled": result.stalled,
+        "timed_out": result.timed_out,
+    }
+    if result.stalled or result.timed_out or result.rc != 0:
+        raise AdapterStop(
+            EVIDENCE_RETURN_FAILED,
+            f"evidence return failed (rc={result.rc}, "
+            f"{result.classification})")
+
+
+def run_consumed_terminal(args, packet: dict, worktree: Path,
+                          payload: dict) -> int:
+    """Terminal actions of a consumed packet: zero child, zero mutation.
+
+    Only the deterministic writer-fence release and the evidence return to the
+    packet carrier survive; nothing re-opens packet mutation authority.
+    """
+    if args.run or args.acquire_fence or args.stage in ("pre-write", "pre-push"):
+        raise AdapterStop(
+            PACKET_CONSUMED,
+            "packet already consumed by its authorized push (stop_after_push): a "
+            "consumed packet authorizes no child execution and no mutation")
+    if args.release_fence:
+        release_fence(worktree, args.release_fence)
+        payload["fence"] = {"state": "released", "token": ""}
+        print("PROGRESS consumed terminal: writer fence released", flush=True)
+    elif args.return_evidence:
+        existing = read_fence(worktree)
+        payload["fence"] = {
+            "state": "held" if existing else "released",
+            "token": (existing or {}).get("token", ""),
+        }
+    if args.return_evidence:
+        _return_evidence(args, packet, worktree, payload)
+        payload["fence"] = {"state": "released", "token": ""}
+        print("PROGRESS consumed terminal: evidence returned to the carrier",
+              flush=True)
+    payload["ok"] = True
+    payload["code"] = PACKET_CONSUMED
+    payload["mutation_authority"] = False
+    payload["lifecycle_authority"] = False
+    if args.release_fence or args.return_evidence:
+        payload["detail"] = "consumed terminal: " + "+".join(
+            name for name, flag in (("release-fence", args.release_fence),
+                                    ("return-evidence", args.return_evidence))
+            if flag)
+        _print_evidence(payload)
+        print("DONE local-execution-adapter", flush=True)
+        return 0
+    payload["detail"] = "consumed packet; zero child execution, zero mutation"
+    _print_evidence(payload)
+    print(f"DONE local-execution-adapter {PACKET_CONSUMED}", flush=True)
+    return EXIT_PACKET_CONSUMED
+
+
+def run_local_execution_adapter(argv=None, *, repo=None) -> int:
+    """Single canonical entry: resolve -> guard -> fence -> classify -> run."""
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    worktree = Path(repo or args.repo).resolve()
+    payload = _evidence(stage=args.stage)
+    print("START local-execution-adapter", flush=True)
+    print("PROGRESS resolve the single Owner-prepared packet", flush=True)
+    try:
+        packet, source = resolve_packet(args.packet_file)
+        print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
+        payload = _guard_facts_into(payload, packet, {})
+        state = classify_branch_movement(packet, repo=worktree)
+        payload["packet_state"] = state
+        print(f"PROGRESS packet state {state}", flush=True)
+        if state == PACKET_STATE_DIVERGED:
+            raise AdapterStop(
+                PACKET_HEAD_MISMATCH,
+                f"branch {packet['branch']!r} is neither on the packet starting "
+                f"head {packet['expected_remote_head']} nor a fast-forward "
+                "advance of it (fail closed)")
+        if state == PACKET_STATE_CONSUMED:
+            return run_consumed_terminal(args, packet, worktree, payload)
+        facts = validate_packet_binding(
+            packet, repo=worktree, accepted_ref=args.accepted_ref,
+            allow_local_advance=args.stage in ("pre-write", "pre-push"),
+            packet_state=state)
+        payload = _guard_facts_into(payload, packet, facts)
+        print(
+            "PROGRESS entry guard PACKET-OK "
+            f"head={str(facts['head'])[:12]} "
+            f"packet_stale={facts['packet_control_plane_stale']}", flush=True)
+
+        token = args.fence_token or args.release_fence
+        if args.acquire_fence:
+            token = acquire_fence(worktree, args.fence_token)
+            print("PROGRESS writer fence acquired", flush=True)
+        elif token:
+            require_fence(worktree, token)
+        else:
+            existing = read_fence(worktree)
+            payload["fence"] = {
+                "state": "held" if existing else "released",
+                "token": (existing or {}).get("token", ""),
+            }
+        if token:
+            payload["fence"] = {"state": "held", "token": token}
+            payload["mutation_authority"] = True
+
+        facts = run_stage_guard(args.stage, packet, repo=worktree,
+                                fence_token=token,
+                                accepted_ref=args.accepted_ref)
+        payload = _guard_facts_into(payload, packet, facts)
+        payload["ok"] = True
+        payload["code"] = "PACKET-OK"
+        payload["detail"] = f"packet bound to this checkout at stage {args.stage}"
+
+        if args.run:
+            command_class, reason = classify_command(
+                args.run, packet, repo=worktree)
+            payload["command"] = {"argv": list(args.run),
+                                  "class": command_class, "reason": reason}
+            if command_class == "FORBIDDEN_MUTATION":
+                raise AdapterStop(COMMAND_DENIED, reason)
+            print(f"PROGRESS run {command_class}: {reason}", flush=True)
+            result = execute_command(
+                args.run, command_class, repo=worktree,
+                deadline=args.wall_deadline_seconds or packet[
+                    "wall_deadline_seconds"])
+            payload["child"] = {
+                "rc": result.rc,
+                "classification": result.classification,
+                "elapsed": round(result.elapsed, 3),
+                "stalled": result.stalled,
+                "timed_out": result.timed_out,
+            }
+            if result.stalled or result.timed_out:
+                raise AdapterStop(
+                    CHILD_HARD_STOP,
+                    f"child {result.classification} "
+                    f"(stalled={result.stalled}, timed_out={result.timed_out})")
+            if result.rc == 0 and _is_push_command(args.run):
+                _post_push_terminal_cleanup(worktree, token, payload, packet)
+            if result.rc != 0:
+                payload["ok"] = False
+                payload["code"] = "CHILD-EXIT-NONZERO"
+                payload["detail"] = f"child exited with rc={result.rc}"
+                _print_evidence(payload)
+                print("FAIL local-execution-adapter", flush=True)
+                return result.rc
+
+        if args.release_fence:
+            release_fence(worktree, args.release_fence)
+            payload["fence"] = {"state": "released", "token": ""}
+            print("PROGRESS writer fence released", flush=True)
+
+        _print_evidence(payload)
+        print("DONE local-execution-adapter", flush=True)
+        return 0
+    except AdapterStop as stop:
+        payload["ok"] = False
+        payload["code"] = stop.code
+        payload["detail"] = stop.detail
+        payload["mutation_authority"] = False
+        payload["lifecycle_authority"] = False
+        _print_evidence(payload)
+        print(f"FAIL {stop.code} {stop.detail}", flush=True)
+        return stop.exit_code
+    except OSError as exc:  # pragma: no cover - unexpected filesystem failure
+        payload["ok"] = False
+        payload["code"] = WORKSPACE_FENCE_UNKNOWN
+        payload["detail"] = f"adapter I/O failure: {exc}"
+        _print_evidence(payload)
+        print(f"FAIL {payload['code']} {payload['detail']}", flush=True)
+        return EXIT_FENCE_UNKNOWN
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="local_execution_adapter",
+        description=(
+            "ONE canonical Local Execution Adapter: resolve the single Owner "
+            "packet, guard control-plane/branch/head, fence the mutable "
+            "workspace, classify commands, run allowed children observably."),
+    )
+    parser.add_argument("--repo", default=".", help="Repo working tree")
+    parser.add_argument("--packet-file",
+                        default=os.environ.get(PACKET_ENV_VAR),
+                        help="Canonical PR body containing the packet marker "
+                             "(``-`` reads stdin)")
+    parser.add_argument("--stage", choices=STAGES, default="entry")
+    parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
+    parser.add_argument("--fence-token", default=None)
+    parser.add_argument("--acquire-fence", action="store_true")
+    parser.add_argument("--release-fence", default=None, metavar="TOKEN")
+    parser.add_argument("--wall-deadline-seconds", type=float, default=None)
+    parser.add_argument("--return-evidence", default=None, metavar="FILE",
+                        help="Return local evidence to the packet carrier "
+                             "(allowed in the consumed terminal too)")
+    parser.add_argument("--run", nargs=argparse.REMAINDER, default=None,
+                        help="Classify and execute one maintained command")
+    return parser.parse_args([] if argv is None else list(argv))
+
+
+def main(argv=None) -> int:
+    return run_local_execution_adapter(sys.argv[1:] if argv is None else argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
