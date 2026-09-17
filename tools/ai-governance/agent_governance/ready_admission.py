@@ -166,30 +166,35 @@ def parse_expected_from_issue(issue_data: dict) -> ExpectedAdmission:
             break
 
     state: str | None = None
-    marker = '"huayan_execution"'
-    pos = body.find(marker)
-    if pos >= 0:
+    carrier_keys = repository_profile.execution_carrier_keys()
+    for carrier_key in carrier_keys:
+        marker = '"' + carrier_key + '"'
+        pos = body.find(marker)
+        if pos < 0:
+            continue
         start = body.find("{", pos)
-        if start >= 0:
-            depth = 0
-            for idx in range(start, len(body)):
-                if body[idx] == "{":
-                    depth += 1
-                elif body[idx] == "}":
-                    depth -= 1
-                    if depth == 0:
-                        try:
-                            block = json.loads(body[start:idx + 1])
-                        except json.JSONDecodeError:
-                            break
-                        # ``start`` may open the inner execution object itself
-                        # (marker line) or its wrapper; accept both shapes.
-                        inner = block.get("huayan_execution")
-                        if isinstance(inner, dict):
-                            state = inner.get("state")
-                        elif isinstance(block.get("state"), str):
-                            state = block.get("state")
+        if start < 0:
+            continue
+        depth = 0
+        for idx in range(start, len(body)):
+            if body[idx] == "{":
+                depth += 1
+            elif body[idx] == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        block = json.loads(body[start:idx + 1])
+                    except json.JSONDecodeError:
                         break
+                    # Accept either the carrier wrapper or its inner object.
+                    inner = block.get(carrier_key)
+                    if isinstance(inner, dict):
+                        state = inner.get("state")
+                    elif isinstance(block.get("state"), str):
+                        state = block.get("state")
+                    break
+        if state is not None:
+            break
 
     missing = [name for name, value in (
         ("Work Type", work_type), ("Product Stage", product_stage),
