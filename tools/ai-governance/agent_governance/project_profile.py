@@ -28,6 +28,7 @@ class ProjectProfile:
     execution: Mapping[str, Any]
     roots: Mapping[str, Any]
     validation_profiles: Mapping[str, Any]
+    build_profiles: Mapping[str, Any]
     project_assets: Mapping[str, Any]
 
     @property
@@ -48,6 +49,20 @@ class ProjectProfile:
             return None
         value = self.github_project.get("number")
         return int(value) if value is not None else None
+    def validation_profile(self, name: str) -> Any:
+        value = self.validation_profiles.get(str(name))
+        if value in (None, ""):
+            raise ProjectProfileError(
+                f"validation profile not declared: {name!r}")
+        return value
+
+    def build_profile(self, name: str) -> Any:
+        value = self.build_profiles.get(str(name))
+        if value in (None, ""):
+            raise ProjectProfileError(
+                f"build profile not declared: {name!r}")
+        return value
+
 
 
 def _mapping(value: Any, field: str) -> Mapping[str, Any]:
@@ -90,6 +105,7 @@ def _validate(raw: Mapping[str, Any]) -> ProjectProfile:
         admission_fields=dict(raw.get("admission_fields", {})),
         execution=execution, roots=dict(raw.get("roots", {})),
         validation_profiles=dict(raw.get("validation_profiles", {})),
+        build_profiles=dict(raw.get("build_profiles", {})),
         project_assets=dict(raw.get("project_assets", {})),
     )
 
