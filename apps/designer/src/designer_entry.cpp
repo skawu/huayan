@@ -47,7 +47,7 @@ int main(int argc, char *argv[]) {
     appendStartupLog(QStringLiteral("designer startup"));
 
     app.setApplicationName("Huayan SCADA Designer");
-    app.setApplicationVersion("V1.0.0.0");
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
     app.setOrganizationName("Huayan Tech");
     app.setWindowIcon(QIcon(QStringLiteral(":/assets/primitives/icons/generic/huayan_app_logo.svg")));
 
