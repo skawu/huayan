@@ -629,6 +629,126 @@ class CrossVersionBootstrapTest(unittest.TestCase):
             sys.modules.pop("accepted_extra_helper", None)
             sys.modules.pop("unrelated_ambient_probe", None)
 
+    # ── #2770 packet-004: cross-version executor-assignment intent ──────
+
+    def _identity_env(self, writer: str, workspace: str, lease: str):
+        names = (bootstrap.WRITER_ID_ENV_VAR, bootstrap.WORKSPACE_ID_ENV_VAR,
+                 bootstrap.LEASE_ID_ENV_VAR)
+        saved = {name: os.environ.get(name) for name in names}
+
+        def restore():
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
+        self.addCleanup(restore)
+        os.environ[names[0]] = writer
+        os.environ[names[1]] = workspace
+        os.environ[names[2]] = lease
+
+    def _argv_recording_accepted_adapter_commit(self) -> str:
+        write(
+            self.repo / "tools/ai-governance/local_execution_adapter.py",
+            "import json\n"
+            "import sys\n"
+            "def run_local_execution_adapter(argv=None, repo=None):\n"
+            "    args = list(sys.argv[1:] if argv is None else argv)\n"
+            "    print('ACCEPTED-ADAPTER-ARGV', json.dumps(args), flush=True)\n"
+            "    return 17\n",
+        )
+        git(self.repo, "add", "tools/ai-governance/local_execution_adapter.py")
+        git(self.repo, "commit", "-m", "accepted adapter records argv")
+        commit = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "update-ref", bootstrap.DEFAULT_ACCEPTED_REF, commit)
+        return commit
+
+    def test_executor_assignment_argv_requires_complete_identity(self) -> None:
+        saved = {name: os.environ.pop(name, None) for name in (
+            bootstrap.WRITER_ID_ENV_VAR, bootstrap.WORKSPACE_ID_ENV_VAR,
+            bootstrap.LEASE_ID_ENV_VAR)}
+
+        def restore():
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
+        self.addCleanup(restore)
+        self.assertEqual([], bootstrap.executor_assignment_argv(["--writer-id", "w"]))
+        self.assertEqual([], bootstrap.executor_assignment_argv([]))
+        self.assertFalse(bootstrap.executor_assignment_declared([]))
+        identity = ["--writer-id", "w", "--workspace-id", "ws", "--lease-id", "l" * 32]
+        self.assertEqual(identity, bootstrap.executor_assignment_argv(identity))
+        self.assertTrue(bootstrap.executor_assignment_declared(identity))
+        os.environ[bootstrap.WRITER_ID_ENV_VAR] = "env-w"
+        os.environ[bootstrap.WORKSPACE_ID_ENV_VAR] = "env-ws"
+        os.environ[bootstrap.LEASE_ID_ENV_VAR] = "e" * 32
+        self.assertEqual(
+            ["--writer-id", "env-w", "--workspace-id", "env-ws",
+             "--lease-id", "e" * 32],
+            bootstrap.executor_assignment_argv(["--repo", "."]))
+
+    def test_identity_only_intent_reaches_accepted_adapter(self) -> None:
+        self._checkout_carrier()
+        before_head = git(self.repo, "rev-parse", "HEAD")
+        before_status = git(self.repo, "status", "--porcelain")
+        product_before = (self.repo / "product.txt").read_text(encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch.object(bootstrap, "refresh_accepted_ref",
+                               return_value=None), redirect_stdout(out):
+            rc = bootstrap.run_accepted_local_execution_adapter([
+                "--repo", str(self.repo),
+                "--writer-id", "HR-DEV-01-R2-A",
+                "--workspace-id", "r2-clean-lineage-16f02978",
+                "--lease-id", "5" * 32,
+            ])
+        text = out.getvalue()
+        self.assertEqual(17, rc, text)
+        self.assertIn("intent=executor-assignment", text)
+        self.assertIn("ACCEPTED-ADAPTER-SENTINEL ACCEPTED-HELPER", text)
+        self.assertNotIn("STALE TASK ADAPTER EXECUTED", text)
+        self._assert_checkout_unchanged(before_head, before_status, product_before)
+
+    def test_environment_identity_is_forwarded_to_accepted_adapter(self) -> None:
+        self._checkout_carrier()
+        self._argv_recording_accepted_adapter_commit()
+        self._identity_env("env-writer", "env-workspace", "e" * 32)
+        out = io.StringIO()
+        with mock.patch.object(bootstrap, "refresh_accepted_ref",
+                               return_value=None), redirect_stdout(out):
+            rc = bootstrap.run_accepted_local_execution_adapter(
+                ["--repo", str(self.repo)])
+        text = out.getvalue()
+        self.assertEqual(17, rc, text)
+        self.assertIn("--writer-id", text)
+        self.assertIn("env-writer", text)
+        self.assertIn("--workspace-id", text)
+        self.assertIn("env-workspace", text)
+        self.assertIn("--lease-id", text)
+        self.assertIn("e" * 32, text)
+
+    def test_incomplete_identity_without_packet_source_fails_closed(self) -> None:
+        self._checkout_carrier()
+        before_head = git(self.repo, "rev-parse", "HEAD")
+        before_status = git(self.repo, "status", "--porcelain")
+        out = io.StringIO()
+        with mock.patch.object(bootstrap, "refresh_accepted_ref",
+                               return_value=None), redirect_stdout(out):
+            rc = bootstrap.run_accepted_local_execution_adapter([
+                "--repo", str(self.repo),
+                "--writer-id", "HR-DEV-01-R2-A",
+                "--workspace-id", "r2-clean-lineage-16f02978",
+            ])
+        text = out.getvalue()
+        self.assertEqual(bootstrap.EXIT_BOOTSTRAP_PACKET_INVALID, rc, text)
+        self.assertNotIn("ACCEPTED-ADAPTER-SENTINEL", text)
+        self.assertNotIn("intent=executor-assignment", text)
+        self.assertEqual(before_head, git(self.repo, "rev-parse", "HEAD"))
+        self.assertEqual(before_status, git(self.repo, "status", "--porcelain"))
+
     def _alternate_governance_root(self) -> Path:
         """A maintained governance root that is NOT the candidate repo's."""
         root = Path(self.remote_tmp.name) / "alt-checkout" / "tools" / "ai-governance"

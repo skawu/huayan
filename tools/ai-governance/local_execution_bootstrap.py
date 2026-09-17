@@ -36,6 +36,11 @@ from typing import Sequence
 from urllib.parse import urlsplit
 
 BOOTSTRAP_ABI = "huayan.local-execution-bootstrap/v1"
+
+#: Maintained executor-identity environment names (mirrors the ONE Adapter).
+WRITER_ID_ENV_VAR = "HUAYAN_LOCAL_WRITER_ID"
+WORKSPACE_ID_ENV_VAR = "HUAYAN_LOCAL_WORKSPACE_ID"
+LEASE_ID_ENV_VAR = "HUAYAN_LOCAL_LEASE_ID"
 DEFAULT_ACCEPTED_REF = "refs/remotes/origin/main"
 PACKET_ENV_VAR = "HUAYAN_LOCAL_EXECUTION_PACKET_FILE"
 PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
@@ -90,6 +95,34 @@ def packet_source_declared(argv: Sequence[str] | None = None) -> bool:
     if "--packet-file" in args:
         return True
     return bool(os.environ.get(PACKET_ENV_VAR))
+
+
+def executor_assignment_argv(argv: Sequence[str] | None = None) -> list[str]:
+    """Bounded identity flags for an assignment-only (no packet source) intent.
+
+    Returns ``[]`` unless a *complete* writer+workspace+lease identity is present
+    from the bounded flags or the maintained environment, so a partial identity
+    stays a fail-closed no-packet case instead of becoming a half-trusted intent.
+    No packet body is ever taken from session/cache/local stale files.
+    """
+    args = list(argv or ())
+
+    def _value(flag: str, env: str) -> str:
+        return (_arg_value(args, flag) or os.environ.get(env) or "").strip()
+
+    writer = _value("--writer-id", WRITER_ID_ENV_VAR)
+    workspace = _value("--workspace-id", WORKSPACE_ID_ENV_VAR)
+    lease = _value("--lease-id", LEASE_ID_ENV_VAR)
+    if not (writer and workspace and lease):
+        return []
+    return ["--writer-id", writer,
+            "--workspace-id", workspace,
+            "--lease-id", lease]
+
+
+def executor_assignment_declared(argv: Sequence[str] | None = None) -> bool:
+    """Whether the invocation expresses complete executor-assignment intent."""
+    return bool(executor_assignment_argv(argv))
 
 
 def _arg_value(argv: Sequence[str], flag: str, default: str | None = None) -> str | None:
@@ -746,10 +779,30 @@ def run_accepted_local_execution_adapter(
     print("START local-execution-bootstrap", flush=True)
     try:
         ref = _runtime_accepted_ref(args, accepted_ref)
-        packet = _read_bootstrap_packet(args)
+        # #2770 packet-004: two bounded intents enter latest accepted code.  An
+        # explicit packet source keeps the accepted R1 path byte-for-byte (the
+        # packet is still read and validated before any repository work); a
+        # COMPLETE executor identity with no packet source is a bounded
+        # assignment intent that must never execute stale in-worktree code
+        # directly and never trusts a packet body from cache/session state.
+        identity: list[str] = []
+        packet: dict[str, object] | None = None
+        if packet_source_declared(args):
+            packet = _read_bootstrap_packet(args)
+        else:
+            identity = executor_assignment_argv(args)
+            if not identity:
+                packet = _read_bootstrap_packet(args)
         worktree = resolve_repo(repo_arg)
         print(f"PROGRESS bootstrap repo={worktree}", flush=True)
-        validate_canonical_repository(worktree, str(packet["repository"]))
+        if identity:
+            payload["intent"] = "executor-assignment"
+            print("PROGRESS bootstrap intent=executor-assignment", flush=True)
+            # Repository identity is validated before any Authority-selecting
+            # network read, exactly as the packet path does.
+            validate_canonical_repository(worktree, None)
+        else:
+            validate_canonical_repository(worktree, str(packet["repository"]))
         print(f"PROGRESS bootstrap repository={CANONICAL_REPOSITORY}", flush=True)
         refresh_accepted_ref(worktree, ref)
         commit = resolve_accepted_commit(worktree, ref)
@@ -759,7 +812,11 @@ def run_accepted_local_execution_adapter(
         payload["code"] = "BOOTSTRAP-OK"
         print(json.dumps(payload, ensure_ascii=False, sort_keys=True), flush=True)
         print("PROGRESS enter accepted local-execution-adapter", flush=True)
-        return _run_loaded_adapter(commit, args, worktree)
+        forward = list(args)
+        for index in range(0, len(identity), 2):
+            if identity[index] not in forward:
+                forward.extend(identity[index:index + 2])
+        return _run_loaded_adapter(commit, forward, worktree)
     except BootstrapStop as stop:
         payload["code"] = stop.code
         payload["detail"] = stop.detail

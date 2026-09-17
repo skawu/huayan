@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
 
 import bootstrap_remote_main as brm  # noqa: E402
 import local_execution_adapter as lea  # noqa: E402
+import local_execution_bootstrap as bootstrap  # noqa: E402
 import self_discovery  # noqa: E402
 from agent_governance import observable_process as obs  # noqa: E402
 
@@ -825,8 +826,15 @@ class OrdinaryCallPathTest(unittest.TestCase):
         session.assert_not_called()
 
     def test_generic_trigger_enters_adapter_only(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter, \
+        # #2770 packet-004: a bound executor identity makes the cross-version
+        # bootstrap the front door; the stale in-worktree Adapter is never
+        # entered directly and the autonomous session stays unreachable.
+        with mock.patch.object(bootstrap, "run_accepted_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as boot, \
+                mock.patch.object(lea, "run_local_execution_adapter",
+                                  side_effect=AssertionError(
+                                      "stale in-worktree Adapter entered")) \
+                as adapter, \
                 mock.patch.object(brm, "run_native_v2_session",
                                   side_effect=AssertionError("session entered")) \
                 as session:
@@ -835,35 +843,46 @@ class OrdinaryCallPathTest(unittest.TestCase):
                 rc = self_discovery.main(
                     ["--request", "作为项目高级开发工程师，执行当前工作"])
         self.assertEqual(lea.EXIT_NO_PACKET, rc)
-        adapter.assert_called_once()
+        boot.assert_called_once_with([])
+        adapter.assert_not_called()
         session.assert_not_called()
 
     def test_adapter_receives_only_adapter_flags_from_a_generic_request(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter:
+        with mock.patch.object(bootstrap, "run_accepted_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as boot, \
+                mock.patch.object(lea, "run_local_execution_adapter",
+                                  side_effect=AssertionError(
+                                      "stale in-worktree Adapter entered")):
             with redirect_stdout(io.StringIO()):
                 self_discovery.main(
                     ["--request", "执行当前工作", "--issue-pointer", "33",
                      "--stage", "entry"])
-        self.assertEqual(["--stage", "entry"], adapter.call_args[0][0])
+        boot.assert_called_once_with(["--stage", "entry"])
 
     def test_generic_trigger_forwards_executor_assignment_only(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter:
+        with mock.patch.object(bootstrap, "run_accepted_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as boot, \
+                mock.patch.object(lea, "run_local_execution_adapter",
+                                  side_effect=AssertionError(
+                                      "stale in-worktree Adapter entered")):
             with redirect_stdout(io.StringIO()):
                 self_discovery.main([
                     "--request", "执行当前工作",
                     "--writer-id", WRITER_ID,
                     "--workspace-id", WORKSPACE_ID,
                 ])
-        self.assertEqual([
+        boot.assert_called_once_with([
             "--writer-id", WRITER_ID,
             "--workspace-id", WORKSPACE_ID,
-        ], adapter.call_args[0][0])
+        ])
 
     def test_legacy_autonomous_path_requires_explicit_opt_in(self):
-        with mock.patch.object(lea, "run_local_execution_adapter",
-                               return_value=lea.EXIT_NO_PACKET) as adapter, \
+        with mock.patch.object(bootstrap, "run_accepted_local_execution_adapter",
+                               return_value=lea.EXIT_NO_PACKET) as boot, \
+                mock.patch.object(lea, "run_local_execution_adapter",
+                                  side_effect=AssertionError(
+                                      "stale in-worktree Adapter entered")) \
+                as adapter, \
                 mock.patch.object(brm, "_legacy_bootstrap_main",
                                   return_value=0) as legacy, \
                 mock.patch("native_v2_production_session.run_native_v2_session",
@@ -873,7 +892,8 @@ class OrdinaryCallPathTest(unittest.TestCase):
                 self.assertEqual(0, self_discovery.main(
                     ["--legacy-audit", "--issue-pointer", "2574"]))
                 self_discovery.main(["--legacy-audit"])
-        adapter.assert_called_once()
+        boot.assert_called_once()
+        adapter.assert_not_called()
         session.assert_called_once()
         legacy.assert_called_once()
 

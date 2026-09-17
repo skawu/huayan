@@ -114,10 +114,14 @@ def _run_bounded_local_execution(argv):
     """
     forward = _forward_bounded_adapter_args(argv)
     from local_execution_bootstrap import (
+        executor_assignment_declared,
         packet_source_declared,
         run_accepted_local_execution_adapter,
     )
-    if packet_source_declared(forward):
+    # #2770 packet-004: a complete executor identity with no local packet source
+    # is a bounded assignment intent and must reach the latest accepted resolver
+    # through the cross-version bootstrap instead of this checkout's copy.
+    if packet_source_declared(forward) or executor_assignment_declared(forward):
         return run_accepted_local_execution_adapter(forward)
     from local_execution_adapter import run_local_execution_adapter
     return run_local_execution_adapter(forward)
