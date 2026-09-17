@@ -101,6 +101,10 @@ def main(argv: list[str] | None = None) -> int:
         help="record that Owner explicitly requested full-tier planning",
     )
     parser.add_argument(
+        "--impacted-tests", nargs="*",
+        help="directly impacted test files for the impacted tier",
+    )
+    parser.add_argument(
         "--full-tests", nargs="*",
         help="explicit full-tier test files; requires --owner-trigger",
     )
@@ -110,6 +114,10 @@ def main(argv: list[str] | None = None) -> int:
         plan = plan_for_tier(
             args.tier,
             focused_plan=focused_suite_plan(args.tests),
+            impacted_plan=(
+                focused_suite_plan(args.impacted_tests)
+                if args.impacted_tests else None
+            ),
             full_plan=(
                 focused_suite_plan(args.full_tests)
                 if args.full_tests else None
