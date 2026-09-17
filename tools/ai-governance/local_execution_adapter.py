@@ -345,10 +345,11 @@ def validate_packet_shape(packet: dict) -> dict:
     normalized["expected_remote_head"] = head
     normalized["accepted_control_plane_commit"] = plane
     budget = normalized.get("temporary_helper_budget", 0)
-    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 0:
-        raise AdapterStop(PACKET_INVALID,
-                          "temporary_helper_budget must be a non-negative int")
-    normalized["temporary_helper_budget"] = budget
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget != 0:
+        raise AdapterStop(
+            PACKET_INVALID,
+            "temporary_helper_budget must be exactly 0; temporary helpers are forbidden")
+    normalized["temporary_helper_budget"] = 0
     normalized["allow_commit"] = bool(normalized.get("allow_commit", False))
     normalized["allow_push"] = bool(normalized.get("allow_push", False))
     normalized["stop_after_push"] = bool(
