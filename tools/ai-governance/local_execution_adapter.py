@@ -170,6 +170,13 @@ CLASS_EDIT = "EDIT"
 CLASS_BUILD_TEST = "BUILD_TEST"
 CLASS_VCS_READ = "VCS_READ"
 CLASS_VCS_WRITE = "VCS_WRITE"
+#: Classes that carry the ability to change tracked/source state.  They require a
+#: mutation-appropriate stage *and* this invocation's live writer fence before a
+#: child may be spawned (R2 P0 `5710996285` finding B).  ``BUILD_TEST`` is
+#: deliberately excluded: it may write build/temp outputs but must never gain
+#: tracked-source mutation authority.
+_PRIVILEGED_MUTATION_CLASSES = frozenset({CLASS_EDIT, CLASS_VCS_WRITE})
+_MUTATION_STAGES = ("pre-write", "pre-push")
 
 _PYTHON_BASENAMES = frozenset(
     {"python", "python3", "python.exe", "python3.exe", "py", "py.exe"})
@@ -889,6 +896,30 @@ def _deny(reason: str):
     return ("FORBIDDEN_MUTATION", reason)
 
 
+def _require_mutation_binding(command_class: str, stage: str,
+                              token: str | None, repo: Path) -> None:
+    """Bind a mutation-capable child to the right stage and live writer fence.
+
+    R2 P0 ``5710996285`` finding B: a tracked-file/ref-mutating command must never
+    run at ``stage=entry`` and must never run without this invocation holding the
+    workspace writer fence, so ``mutation_authority`` can no longer stay false
+    while a mutating child is actually allowed.
+    """
+    if command_class not in _PRIVILEGED_MUTATION_CLASSES:
+        return
+    if stage not in _MUTATION_STAGES:
+        raise AdapterStop(
+            COMMAND_DENIED,
+            f"{command_class} command refused at stage={stage}: mutation is only "
+            f"authorized at {'/'.join(_MUTATION_STAGES)}")
+    if not token:
+        raise AdapterStop(
+            COMMAND_DENIED,
+            f"{command_class} command refused without this invocation's writer "
+            "fence token")
+    require_fence(repo, token)
+
+
 def classify_command(argv, packet: dict, *, repo: Path | None = None):
     """Return ``(class, reason)`` for one candidate command."""
     parts = [str(part) for part in argv]
@@ -1272,6 +1303,7 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
                                   "class": command_class, "reason": reason}
             if command_class == "FORBIDDEN_MUTATION":
                 raise AdapterStop(COMMAND_DENIED, reason)
+            _require_mutation_binding(command_class, args.stage, token, worktree)
             print(f"PROGRESS run {command_class}: {reason}", flush=True)
             result = execute_command(
                 args.run, command_class, repo=worktree,

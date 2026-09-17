@@ -889,6 +889,35 @@ class CommandClassificationTest(unittest.TestCase):
                                          self.packet, repo=repo)[0])
 
 
+class MutationBindingTest(unittest.TestCase):
+    """R2 P0 `5710996285` finding B: mutation-capable children are stage/fence bound."""
+
+    def test_mutation_class_at_entry_is_refused(self):
+        for command_class in (lea.CLASS_EDIT, lea.CLASS_VCS_WRITE):
+            with self.subTest(command_class=command_class):
+                with self.assertRaises(lea.AdapterStop) as ctx:
+                    lea._require_mutation_binding(
+                        command_class, "entry", "t-writer", lea.Path("."))
+                self.assertEqual(lea.COMMAND_DENIED, ctx.exception.code)
+
+    def test_mutation_class_without_writer_fence_token_is_refused(self):
+        for command_class in (lea.CLASS_EDIT, lea.CLASS_VCS_WRITE):
+            with self.subTest(command_class=command_class):
+                with self.assertRaises(lea.AdapterStop) as ctx:
+                    lea._require_mutation_binding(
+                        command_class, "pre-write", None, lea.Path("."))
+                self.assertEqual(lea.COMMAND_DENIED, ctx.exception.code)
+
+    def test_read_and_build_test_classes_are_not_fence_gated(self):
+        # Build/test may write build/temp outputs but must not need tracked-source
+        # mutation authority; read-only inspection never needs a fence.
+        for command_class in (lea.CLASS_READ, lea.CLASS_BUILD_TEST,
+                              lea.CLASS_VCS_READ):
+            with self.subTest(command_class=command_class):
+                lea._require_mutation_binding(
+                    command_class, "entry", None, lea.Path("."))
+
+
 class OrdinaryCallPathTest(unittest.TestCase):
     """D7/D8: the ordinary entry reaches neither queue, Claim nor continuation."""
 
