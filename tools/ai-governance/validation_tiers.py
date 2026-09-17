@@ -2,13 +2,16 @@
 """Validation tiers — risk-proportional plan selection (RB-03, Q17).
 
 Frozen tier semantics:
-- ``focused``: exactly the packet-specified focused checks (default);
-- ``impacted``: focused + directly-impacted modules' suites;
-- ``full``: forbidden without an explicit Owner trigger (RB-07 uses its own
-  integrated set; broad full suites are never run per-RB).
+- focused: exactly the packet-specified focused checks (default);
+- impacted: focused + directly-impacted modules' suites, de-duplicated by id;
+- full: blocked unless an explicit Owner trigger is supplied.
+
+This module only selects a plan. It never executes tests, creates a queue, or
+becomes a second validation authority.
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -18,40 +21,102 @@ ROOT = Path(__file__).resolve().parent
 TIERS = ("focused", "impacted", "full")
 
 
-def plan_for_tier(tier: str, *, focused_plan: dict[str, Any],
-                  impacted_plan: dict[str, Any] | None = None) -> dict[str, Any]:
+def _dedupe_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Preserve order while preventing duplicate test invocations."""
+    seen: set[str] = set()
+    result: list[dict[str, Any]] = []
+    for check in checks:
+        check_id = str(check.get("id") or "")
+        if check_id and check_id in seen:
+            continue
+        if check_id:
+            seen.add(check_id)
+        result.append(check)
+    return result
+
+
+def plan_for_tier(
+    tier: str,
+    *,
+    focused_plan: dict[str, Any],
+    impacted_plan: dict[str, Any] | None = None,
+    owner_trigger: bool = False,
+) -> dict[str, Any]:
     if tier not in TIERS:
         raise ValueError(f"unknown validation tier {tier!r}")
     if tier == "focused":
-        return focused_plan
+        return {"tier": tier, "checks": _dedupe_checks(
+            list(focused_plan.get("checks", []))
+        )}
     if tier == "impacted":
         if impacted_plan is None:
             raise ValueError("impacted tier requires an impacted plan")
-        merged = {"checks": list(focused_plan.get("checks", []))
-                  + list(impacted_plan.get("checks", []))}
-        return merged
+        return {
+            "tier": tier,
+            "checks": _dedupe_checks(
+                list(focused_plan.get("checks", []))
+                + list(impacted_plan.get("checks", []))
+            ),
+        }
+    if not owner_trigger:
+        raise ValueError(
+            "full tier requires an explicit Owner trigger; "
+            "focused/impacted remain the default execution tiers"
+        )
     raise ValueError(
-        "full tier requires an explicit Owner trigger; per-RB runs are "
-        "focused/impacted only")
+        "full tier has no default broad-suite plan; provide an explicit "
+        "Owner-defined integrated plan"
+    )
 
 
 def focused_suite_plan(test_files: list[str]) -> dict[str, Any]:
-    """Build a focused plan running the given test files via unittest."""
-    return {"checks": [{"id": f"focused:{Path(f).name}", "cmd": [
-        sys.executable, "-m", "pytest", "-q", str(Path(f))]}
-        for f in test_files]}
+    """Build a focused plan whose commands run the supplied test files via pytest."""
+    return {
+        "checks": [
+            {
+                "id": f"focused:{Path(test_file).name}",
+                "cmd": [sys.executable, "-m", "pytest", "-q", str(Path(test_file))],
+            }
+            for test_file in test_files
+        ]
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
     import argparse
-    import json
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--tier", choices=TIERS, default="focused")
-    p.add_argument("--tests", nargs="+", required=True,
-                   help="focused test files relative to repo root")
-    args = p.parse_args(argv)
-    plan = plan_for_tier(args.tier, focused_plan=focused_suite_plan(args.tests))
-    print(json.dumps(plan, ensure_ascii=False))
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tier", choices=TIERS, default="focused")
+    parser.add_argument(
+        "--tests", nargs="+", required=True,
+        help="focused test files relative to repo root",
+    )
+    parser.add_argument(
+        "--owner-trigger", action="store_true",
+        help="record that Owner explicitly requested full-tier planning",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        plan = plan_for_tier(
+            args.tier,
+            focused_plan=focused_suite_plan(args.tests),
+            owner_trigger=args.owner_trigger,
+        )
+    except ValueError as exc:
+        print(json.dumps({
+            "ok": False,
+            "code": "VALIDATION-TIER-BLOCK",
+            "tier": args.tier,
+            "reason": str(exc),
+        }, ensure_ascii=False))
+        return 2
+
+    print(json.dumps({
+        "ok": True,
+        "code": "VALIDATION-TIER0",
+        "plan": plan,
+    }, ensure_ascii=False))
     return 0
 
 
