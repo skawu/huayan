@@ -273,7 +273,8 @@ class _FakeRunner:
 
     def __init__(self, returncode=0, stdout="{}", stderr="",
                  timed_out=False, transcript="", stalled=False,
-                 stall_seconds=0.0, captured=None):
+                 stall_seconds=0.0, captured=None,
+                 first_output_timed_out=False, first_output_seconds=0.0):
         self.returncode = returncode
         self.stdout = stdout
         self.stderr = stderr
@@ -282,6 +283,8 @@ class _FakeRunner:
         self.stalled = stalled
         self.stall_seconds = stall_seconds
         self.captured = captured
+        self.first_output_timed_out = first_output_timed_out
+        self.first_output_seconds = first_output_seconds
 
     def __call__(self, argv, **kwargs):
         stream = kwargs.get("stream")
@@ -294,9 +297,13 @@ class _FakeRunner:
             "stderr": self.stderr, "timed_out": self.timed_out,
             "elapsed": 0.0, "heartbeat_count": 0,
             "classification": ("STALLED" if self.stalled else
+                               "FIRST_OUTPUT_TIMEOUT"
+                               if self.first_output_timed_out else
                                "PASS" if self.returncode == 0 else "FAIL"),
             "output_tail": "",
             "stalled": self.stalled, "stall_seconds": self.stall_seconds,
+            "first_output_timed_out": self.first_output_timed_out,
+            "first_output_seconds": self.first_output_seconds,
         })()
 
 
@@ -468,6 +475,71 @@ class TestTransportPolicy(unittest.TestCase):
         self.assertEqual(policy.backoff(1), 0.5)
         self.assertEqual(policy.backoff(2), 1.0)
         self.assertEqual(policy.backoff(9), 0.0)
+
+
+class FirstResponseLivenessTest(unittest.TestCase):
+    """#2770 packet-006: the ONE Store transport must distinguish a cold
+    provider-response wait from a genuine post-output stall."""
+
+    PY = sys.executable
+
+    def _transport(self, **over):
+        from agent_governance import github_store as gs
+
+        settings = dict(attempts=1, timeout_s=60.0, heartbeat_s=0.2,
+                        stall_timeout_s=3.0)
+        settings.update(over)
+        return gs, gs.GhTransport(policy=gs.TransportPolicy(**settings))
+
+    def test_end_buffered_response_after_cold_wait_is_not_a_stall(self):
+        # Default policy: a healthy atomic provider response that stays silent
+        # past the post-output budget (~3.5s > 3.0s) must still succeed.
+        gs, transport = self._transport()
+        script = ("import json,time; time.sleep(3.5); "
+                  "print(json.dumps({'ok': 1}))")
+        self.assertEqual({"ok": 1},
+                         transport.json([self.PY, "-c", script], "cold"))
+
+    def test_first_output_budget_is_finite_and_more_generous_than_the_stall_budget(self):
+        gs, _ = self._transport()
+        policy = gs.TransportPolicy()
+        self.assertIsInstance(policy.first_output_s, float)
+        self.assertGreater(policy.first_output_s, policy.stall_timeout_s)
+
+    def test_transport_arms_the_bounded_first_output_phase(self):
+        captured = []
+        runner = _FakeRunner(0, "{}", captured=captured)
+        from unittest import mock
+
+        from agent_governance import github_store as gs
+
+        store = GitHubStore("demo/other",
+                            policy=TransportPolicy(stall_timeout_s=3.0))
+        with mock.patch.object(gs.obs, "run_observable", runner):
+            store.json(["gh", "api", "x"], "ctx")
+        self.assertEqual(1, len(captured))
+        self.assertEqual(3.0, captured[0].get("no_progress_limit"))
+        self.assertEqual(TransportPolicy().first_output_s,
+                         captured[0].get("first_output_limit"))
+
+    def test_no_first_output_fails_closed_with_a_distinct_diagnostic(self):
+        gs, transport = self._transport(first_output_s=0.8)
+        with self.assertRaises(gs.GitHubStoreError) as ctx:
+            transport.json([self.PY, "-c", "import time; time.sleep(30)"],
+                           "mute")
+        message = str(ctx.exception)
+        self.assertIn("first child output", message)
+        self.assertNotIn("stalled", message)
+        self.assertFalse(ctx.exception.retryable)
+
+    def test_post_output_stall_still_fails_closed(self):
+        gs, transport = self._transport(first_output_s=15.0, stall_timeout_s=0.8)
+        script = ("import sys,time; sys.stdout.write('partial'); "
+                  "sys.stdout.flush(); time.sleep(30)")
+        with self.assertRaises(gs.GitHubStoreError) as ctx:
+            transport.json([self.PY, "-c", script], "half")
+        self.assertIn("stalled", str(ctx.exception))
+        self.assertFalse(ctx.exception.retryable)
 
 
 if __name__ == "__main__":
