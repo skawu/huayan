@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "2.0.0",
+  "metadata": {
+    "id": "8c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+    "name": "Fictional Future Canonical Project",
+    "description": "Test-only canonical-shaped fixture with an unsupported schemaVersion (fictional)."
+  },
+  "revision": {
+    "revisionId": "9d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-09-14T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "fictional future revision"
+  },
+  "content": {}
+}

@@ -141,6 +141,50 @@ public:
     [[nodiscard]] static std::optional<domain::engineering::ProjectDocument>
     readDocumentFromPath(const std::filesystem::path& target);
 
+    // ── #983：canonical 读取的**确定性失败分类**（同一解码路径，唯一 codec 所有者）──
+    //
+    // 存在的理由（#983 冻结目标 1/4 + HR-06）：Runtime 必须把「legacy/unmigrated」、
+    // 「unsupported canonical version」、「invalid/corrupt」、「I/O 失败」分别投影为
+    // **确定**的用户可见状态；但 Runtime **不得**自行解析 canonical/legacy JSON
+    // （那会形成第二份 decoder/parser）。故分类由本类——canonical (de)serialize 与
+    // legacy 形状知识的唯一所有者——在同一条解码路径上给出，调用方只做状态映射。
+    //
+    // 分类判据与 Designer ordinary open 的既有契约一致（同一冻结语义）：
+    //   * canonical-shaped ⇔ 根对象出现 `metadata` / `revision` / `content` 任一；
+    //   * canonical-shaped 且 schemaVersion == "1.0.0" 但无法解码 ⇒ InvalidOrCorrupt；
+    //   * canonical-shaped 且 schemaVersion != "1.0.0"          ⇒ UnsupportedVersion；
+    //   * 非 canonical-shaped 但匹配 legacy 形状（bare / 历史 Qt wrapper）⇒ LegacyUnmigrated；
+    //   * 其余 ⇒ NotCanonical。
+    // 绝不回退重解释：canonical-shaped 的输入**永不**被当作 legacy 接受。
+    enum class ProjectDocumentReadStatus {
+        Ok,                  ///< canonical 1.0.0 文档解码成功
+        FileUnavailable,     ///< 不存在 / 无法打开 / 空文件（I/O 事实）
+        NotCanonical,        ///< 既非 canonical-shaped，也不匹配受支持的 legacy 形状
+        LegacyUnmigrated,    ///< 受支持的 legacy 形状（需先完成工程迁移）
+        UnsupportedVersion,  ///< canonical-shaped，但 schemaVersion 非 "1.0.0"
+        InvalidOrCorrupt,    ///< canonical-shaped 却缺 envelope / 类型错误 / 不可解码
+    };
+
+    struct ProjectDocumentReadResult {
+        ProjectDocumentReadStatus status{ProjectDocumentReadStatus::InvalidOrCorrupt};
+        domain::engineering::ProjectDocument document;   ///< 仅 status==Ok 时有效
+        std::string schemaVersion;                       ///< 可识别时记录（诊断用，可空）
+        std::string detail;                              ///< 稳定技术详情（可空）
+
+        [[nodiscard]] bool ok() const noexcept
+        {
+            return status == ProjectDocumentReadStatus::Ok;
+        }
+    };
+
+    /// 带确定性失败分类的 canonical 读取入口（与 `readDocumentFromPath` 同一解码路径）。
+    [[nodiscard]] static ProjectDocumentReadResult
+    readDocumentFromPathDiagnosed(const std::filesystem::path& target);
+
+    /// 稳定分类名（诊断、日志、证据与测试锚点使用）。
+    [[nodiscard]] static const char* projectDocumentReadStatusName(
+        ProjectDocumentReadStatus status) noexcept;
+
 private:
     /// #1222 Round-3 blocker 1：两个 path-targeted 入口的共享实现。
     /// `authority` 决定 canonical `content` 与派生 `ProjectModel` 谁是持久化真值。

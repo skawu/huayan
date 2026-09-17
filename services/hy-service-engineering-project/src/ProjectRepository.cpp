@@ -1473,36 +1473,164 @@ ProjectRepository::commitDocumentToPathImpl(
     return application::engineering::ProjectWriteOutcome::PreCommitFailure;
 }
 
-std::optional<domain::engineering::ProjectDocument>
-ProjectRepository::readDocumentFromPath(const std::filesystem::path& target)
+const char* ProjectRepository::projectDocumentReadStatusName(
+    ProjectDocumentReadStatus status) noexcept
 {
+    switch (status) {
+    case ProjectDocumentReadStatus::Ok:                 return "ok";
+    case ProjectDocumentReadStatus::FileUnavailable:    return "file-unavailable";
+    case ProjectDocumentReadStatus::NotCanonical:       return "not-canonical";
+    case ProjectDocumentReadStatus::LegacyUnmigrated:   return "legacy-unmigrated";
+    case ProjectDocumentReadStatus::UnsupportedVersion: return "unsupported-version";
+    case ProjectDocumentReadStatus::InvalidOrCorrupt:   return "invalid-or-corrupt";
+    }
+    return "invalid-or-corrupt";
+}
+
+namespace {
+
+/// canonical-shaped 判据（与 Designer ordinary open 的冻结语义一致）：
+/// 根对象出现 `metadata` / `revision` / `content` 任一即为 canonical 专属 envelope。
+/// 不得使用 `schemaVersion` 单键作为判据——legacy 文档同样携带该键。
+bool isCanonicalShaped(const rapidjson::Document& d)
+{
+    return d.IsObject()
+        && (d.HasMember("metadata") || d.HasMember("revision") || d.HasMember("content"));
+}
+
+/// 受支持的 legacy 形状判据（形状知识属本类，转换/迁移归 #960 legacy 转换器）。
+///   * bare LegacyProjectV0：根即 legacy project（`projectId` + `pages`）；
+///   * 历史 Qt wrapper：根含嵌套 `project` / `documentVersion` / `documentType`。
+bool isLegacyShaped(const rapidjson::Document& d)
+{
+    if (!d.IsObject()) {
+        return false;
+    }
+    const bool bare = d.HasMember("projectId") && d.HasMember("pages");
+    const bool wrapper = d.HasMember("project") || d.HasMember("documentVersion")
+        || d.HasMember("documentType");
+    return bare || wrapper;
+}
+
+/// 解析失败时按原文特征判定 canonical-shaped（损坏 canonical 必须 fail-closed，
+/// 绝不回落 legacy 重解释）。
+bool rawTextCarriesCanonicalEnvelope(const std::string& json)
+{
+    return json.find("\"metadata\"") != std::string::npos
+        || json.find("\"revision\"") != std::string::npos
+        || json.find("\"content\"") != std::string::npos;
+}
+
+bool rawTextCarriesLegacyShape(const std::string& json)
+{
+    return json.find("\"projectId\"") != std::string::npos
+        || json.find("\"documentVersion\"") != std::string::npos
+        || json.find("\"documentType\"") != std::string::npos
+        || json.find("\"project\"") != std::string::npos;
+}
+
+}  // namespace
+
+ProjectRepository::ProjectDocumentReadResult
+ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& target)
+{
+    ProjectDocumentReadResult result;
+
     std::ifstream in(target, std::ios::binary);
     if (!in) {
-        return std::nullopt;
+        result.status = ProjectDocumentReadStatus::FileUnavailable;
+        result.detail = "project file cannot be opened for reading";
+        return result;
     }
     std::string json((std::istreambuf_iterator<char>(in)),
                      std::istreambuf_iterator<char>());
     if (json.empty()) {
-        return std::nullopt;
+        result.status = ProjectDocumentReadStatus::FileUnavailable;
+        result.detail = "project file is empty";
+        return result;
     }
 
-    // 唯一反序列化路径；失败即 nullopt（调用方据此判定「非 canonical」）。
+    rapidjson::Document d;
+    d.Parse(json.data(), json.size());
+    if (d.HasParseError() || !d.IsObject()) {
+        // 无法解析（或根不是对象）：原文是否携带 canonical 专属 envelope 决定
+        // 「损坏 canonical」还是「非 canonical / legacy 文本」。
+        if (rawTextCarriesCanonicalEnvelope(json)) {
+            result.status = ProjectDocumentReadStatus::InvalidOrCorrupt;
+            result.detail = "canonical-shaped input is not a well-formed JSON object";
+            return result;
+        }
+        if (rawTextCarriesLegacyShape(json)) {
+            result.status = ProjectDocumentReadStatus::LegacyUnmigrated;
+            result.detail = "legacy input is not a well-formed JSON object";
+            return result;
+        }
+        result.status = ProjectDocumentReadStatus::NotCanonical;
+        result.detail = "input is not a canonical project document";
+        return result;
+    }
+
+    const bool canonicalShaped = isCanonicalShaped(d);
+    if (!canonicalShaped) {
+        if (isLegacyShaped(d)) {
+            result.status = ProjectDocumentReadStatus::LegacyUnmigrated;
+            result.detail = "legacy project shape requires engineering migration before Runtime use";
+            if (d.HasMember("schemaVersion") && d["schemaVersion"].IsString()) {
+                result.schemaVersion.assign(d["schemaVersion"].GetString(),
+                                            d["schemaVersion"].GetStringLength());
+            }
+            return result;
+        }
+        result.status = ProjectDocumentReadStatus::NotCanonical;
+        result.detail = "input carries no canonical project envelope";
+        return result;
+    }
+
+    if (!d.HasMember("schemaVersion") || !d["schemaVersion"].IsString()) {
+        result.status = ProjectDocumentReadStatus::InvalidOrCorrupt;
+        result.detail = "canonical project requires a string schemaVersion";
+        return result;
+    }
+    result.schemaVersion.assign(d["schemaVersion"].GetString(),
+                                d["schemaVersion"].GetStringLength());
+    if (result.schemaVersion != "1.0.0") {
+        result.status = ProjectDocumentReadStatus::UnsupportedVersion;
+        result.detail = "canonical project schemaVersion is not supported by this reader";
+        return result;
+    }
+
+    // canonical-shaped 且版本为 1.0.0：唯一反序列化路径。任何失败确定性归为损坏。
     domain::engineering::ProjectDocument doc;
     try {
         doc = deserializeProject(json);
-    } catch (const std::exception&) {
-        return std::nullopt;
+    } catch (const std::exception& exc) {
+        result.status = ProjectDocumentReadStatus::InvalidOrCorrupt;
+        result.detail = std::string("canonical project decode failed: ") + exc.what();
+        return result;
     }
 
     // 本类唯一解码：canonical reader 只还原 7 envelopes，compat 镜像需在此派生。
-    // 生产调用方（含 Designer）**不得**再持有第二份 decode 逻辑。
+    // 生产调用方（含 Designer/Runtime）**不得**再持有第二份 decode 逻辑。
     if (doc.model.objects.empty() && doc.model.pages.empty()
         && doc.model.tagBindings.empty() && doc.model.actions.empty()
         && doc.model.rules.empty() && doc.model.alarms.empty()
         && doc.model.trendConfigs.empty() && doc.model.adapterMappings.empty()) {
         doc.model = decodeModelFromContent(doc.content);
     }
-    return doc;
+    result.status = ProjectDocumentReadStatus::Ok;
+    result.document = std::move(doc);
+    result.detail.clear();
+    return result;
+}
+
+std::optional<domain::engineering::ProjectDocument>
+ProjectRepository::readDocumentFromPath(const std::filesystem::path& target)
+{
+    auto diagnosed = readDocumentFromPathDiagnosed(target);
+    if (!diagnosed.ok()) {
+        return std::nullopt;
+    }
+    return std::optional<domain::engineering::ProjectDocument>(std::move(diagnosed.document));
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1895,11 +2023,21 @@ domain::engineering::ModelValidationResult ProjectRepository::deserializeValidat
         if (pos < json.size() && json[pos] == ':') ++pos;
         skipWs(json, pos);
 
-        if (key == "blockers")       r.blockers = deserializeValidationItems(json);
-        else if (key == "errors")    r.errors = deserializeValidationItems(json);
-        else if (key == "warnings")  r.warnings = deserializeValidationItems(json);
-        else if (key == "suggestions") r.suggestions = deserializeValidationItems(json);
-        else                         skipValue(json, pos);
+        // #983：items 数组必须从**当前游标**读取（pos 已在 '[' 上）。此前把整段
+        // validation 对象文本再次交给 items 解析器（该函数从 pos=0 期望 '['），
+        // 于是 blockers/errors/... 恒为空 —— Runtime 无法据 canonical validation
+        // envelope 报出「canonical validation/reference failure」。此处按同一解析器
+        // 语义取数组子串，不新增第二个解析器、不改 canonical schema。
+        if (key == "blockers" || key == "errors" || key == "warnings"
+            || key == "suggestions") {
+            auto items = deserializeValidationItems(readArray(json, pos));
+            if (key == "blockers")         r.blockers = std::move(items);
+            else if (key == "errors")      r.errors = std::move(items);
+            else if (key == "warnings")    r.warnings = std::move(items);
+            else                           r.suggestions = std::move(items);
+        } else {
+            skipValue(json, pos);
+        }
 
         skipWs(json, pos);
         if (pos < json.size() && json[pos] == ',') ++pos;
