@@ -1,37 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""The single Owner-cycle continuation for ADS V4.0.
-
-This is a thin policy layer over the existing Owner dispatcher.  It owns no
-queue, Store, lifecycle state or scheduler; canonical facts and mutations are
-provided by the existing Owner/Store seams.
-"""
-from __future__ import annotations
-
-from dataclasses import dataclass
-from time import monotonic
-from typing import Any, Callable, Mapping
-
-import owner_dispatcher as dispatcher
-
-DISPATCHED = "DISPATCHED"
-DISPATCH_REQUEST_REQUIRED = "DISPATCH_REQUEST_REQUIRED"
-TASK_POOL_DRAINED = "TASK_POOL_DRAINED"
-OWNER_DECISION_REQUIRED = "OWNER_DECISION_REQUIRED"
-HARD_FAIL_CLOSED = "HARD_FAIL_CLOSED"
-WAITING_DEPENDENCY = "WAITING_DEPENDENCY"
-WAITING_REVIEW = "WAITING_REVIEW"
-WAITING_WRITER = "WAITING_WRITER"
-WAITING_CONFLICT = "WAITING_CONFLICT"
-WAITING_EXTERNAL_CAPABILITY = "WAITING_EXTERNAL_CAPABILITY"
-
-TERMINAL_RESULT_STATUSES = frozenset({"completed", "failed", "cancelled", "rejected"})
-
-
-class OwnerCycleError(RuntimeError):
-    """A canonical fact or callback violated the fail-closed cycle contract."""
-
-
 @dataclass(frozen=True)
 class ResultIdentity:
     writer_id: str
@@ -52,6 +18,7 @@ class TerminalResult:
 @dataclass(frozen=True)
 class OwnerCycleSnapshot:
     candidates: tuple[Any, ...] = ()
+    active_assignment: ResultIdentity | None = None
     ready_unbound: bool = False
     dispatch_requested: bool = False
     terminal_result: TerminalResult | None = None
@@ -129,10 +96,12 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
 
     emit("START", "owner-cycle")
     released = None
+    effective_assignment = (active_assignment if active_assignment is not None
+                            else snapshot.active_assignment)
     if snapshot.terminal_result is not None:
         result = snapshot.terminal_result
         try:
-            _verify_result(result, active_assignment)
+            _verify_result(result, effective_assignment)
         except OwnerCycleError as exc:
             emit("FAIL", str(exc))
             return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
@@ -202,8 +171,10 @@ def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
                                      "bounded Owner-cycle deadline/liveness failure",
                                      cycles=number)
         snapshot = read_snapshot()
+        effective_assignment = (assignment if assignment is not None
+                                else snapshot.active_assignment)
         outcome = run_cycle(
-            snapshot, active_assignment=assignment, release_capacity=release_capacity,
+            snapshot, active_assignment=effective_assignment, release_capacity=release_capacity,
             publish_successor=publish_successor, policies_by_issue=policies_by_issue,
             pr_bodies=(pr_bodies_for(snapshot) if pr_bodies_for else {}),
             progress=progress)
@@ -213,16 +184,60 @@ def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
                                      cycles=number, progress=outcome.progress)
         # Never synthesize a new active lease locally; the next fresh read owns it.
         assignment = None
-    return OwnerCycleOutcome(HARD_FAIL_CLOSED,
-                             "bounded Owner-cycle limit reached before a legal Gate",
-                             cycles=max_cycles)
+            repository="skawu/huayan", accepted_control_plane_commit="d" * 40,
+            allowed_files=("tools/ai-governance/owner_cycle.py",),
+        )
 
+    def test_unbound_ready_requires_owner_request(self):
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(ready_unbound=True),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.DISPATCH_REQUEST_REQUIRED, out.status)
 
-__all__ = [
-    "DISPATCHED", "DISPATCH_REQUEST_REQUIRED", "TASK_POOL_DRAINED",
-    "OWNER_DECISION_REQUIRED", "HARD_FAIL_CLOSED", "WAITING_DEPENDENCY",
-    "WAITING_REVIEW", "WAITING_WRITER", "WAITING_CONFLICT",
-    "WAITING_EXTERNAL_CAPABILITY", "OwnerCycleError", "ResultIdentity",
-    "TerminalResult", "OwnerCycleSnapshot", "OwnerCycleOutcome", "run_cycle",
-    "run_continuously",
-]
+    def test_terminal_result_releases_exact_capacity_once(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        released = []
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                terminal_result=owner_cycle.TerminalResult("completed", ident)),
+            active_assignment=ident, release_capacity=released.append,
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
+        self.assertEqual([ident], released)
+
+    def test_continuation_uses_fresh_snapshot_assignment_readback(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        released = []
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                active_assignment=ident,
+                terminal_result=owner_cycle.TerminalResult("completed", ident)),
+            release_capacity=released.append, publish_successor=mock.Mock(),
+            policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
+        self.assertEqual([ident], released)
+
+    def test_duplicate_result_is_fail_closed(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                terminal_result=owner_cycle.TerminalResult(
+                    "completed", ident, consumed=True)),
+            active_assignment=ident, release_capacity=mock.Mock(),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+
+    def test_hard_failed_generation_is_not_retried(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                terminal_result=owner_cycle.TerminalResult(
+                    "failed", ident, hard_failed=True)),
+            active_assignment=ident, release_capacity=mock.Mock(),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+
+    def test_continuous_drain_stops_at_explicit_empty_pool(self):
+        snapshots = iter((
+            owner_cycle.OwnerCycleSnapshot(candidates=(candidate(),)),
+undefined
