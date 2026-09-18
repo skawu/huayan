@@ -76,9 +76,8 @@ class ClaimRequest:
 
     def validate(self) -> None:
         if not self.request_id.strip() or not self.writer_id.strip() or not self.workspace_id.strip():
-            raise OwnerCycleError("claim request requires request_id, writer_id and workspace_id")
-        if any(value.strip() for value in (self.request_id, self.writer_id, self.workspace_id)):
-            return
+            raise OwnerCycleError(
+                "claim request requires request_id, writer_id and workspace_id")
 
 
 @dataclass(frozen=True)
