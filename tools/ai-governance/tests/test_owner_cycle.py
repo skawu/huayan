@@ -8,7 +8,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import owner_cycle
+from agent_governance import owner_cycle
 import owner_dispatcher as dispatcher
 import owner_dispatcher_orchestrator
 from agent_governance import work_control_v2 as wc
