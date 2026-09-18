@@ -755,9 +755,11 @@ class ConsumedTerminalTest(unittest.TestCase):
             return lea.read_fence(self.repo)
 
     def test_successful_push_releases_the_fence_in_flow(self):
-        self._fence(lea.acquire_fence, "t-push")
+        # The invocation must OWN the token it releases: acquiring it here (rather
+        # than receiving a foreign token) is the flow the terminal cleanup
+        # supports, and it is what a real single-invocation delivery does.
         rc, payload, runner = self._run(
-            ["--stage", "pre-push", "--fence-token", "t-push",
+            ["--stage", "pre-push", "--acquire-fence", "--fence-token", "t-push",
              "--run", "git", "push", "origin",
              "HEAD:refs/heads/governance/test-branch",
              "--return-evidence", str(self.evidence_file)])
