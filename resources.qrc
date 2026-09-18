@@ -285,10 +285,10 @@
         <file>apps/common/qml/components/process/HyPipeAnimation.qml</file>
         <file>apps/common/qml/components/process/HyPipeFlow.qml</file>
         <file>apps/common/qml/components/video/HyCamera.qml</file>
-        <file>src/SceneGraph/SceneTemplate.qml</file>
-        <file>src/SceneGraph/SceneInstance.qml</file>
-        <file>src/SceneGraph/SceneDataBinder.qml</file>
-        <file>src/SceneGraph/SceneRenderer.qml</file>
+        <file>apps/common/qml/scenegraph/SceneTemplate.qml</file>
+        <file>apps/common/qml/scenegraph/SceneInstance.qml</file>
+        <file>apps/common/qml/scenegraph/SceneDataBinder.qml</file>
+        <file>apps/common/qml/scenegraph/SceneRenderer.qml</file>
         <file>examples/projects/industry/coal-mining/belt-conveyor/BeltConveyorScene.qml</file>
         <file>examples/projects/industry/coal-mining/ventilation-gas/VentilationScene.qml</file>
         <file>examples/projects/industry/coal-mining/pump-station/DrainageScene.qml</file>

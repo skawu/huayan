@@ -25,6 +25,7 @@ set(HUAYAN_SCRIPT_TESTS
     test_development_kit
     test_unattended_ctest
     test_product_version
+    test_qml_source_boundary
     test_no_false_green
     test_resource_surface
     test_engineering_canonical_contract
