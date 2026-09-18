@@ -33,7 +33,7 @@ class OwnerCycleContractTest(unittest.TestCase):
     def setUp(self):
         self.policy = dispatcher.PacketPolicy(
             repository="skawu/huayan", accepted_control_plane_commit="d" * 40,
-            allowed_files=("tools/ai-governance/owner_cycle.py",),
+            allowed_files=("tools/ai-governance/agent_governance/owner_cycle.py",),
         )
 
     def test_unbound_ready_requires_owner_request(self):
@@ -98,6 +98,16 @@ class OwnerCycleContractTest(unittest.TestCase):
         self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
         self.assertEqual(1, len(published))
         self.assertEqual(2, out.cycles)
+
+    def test_same_epoch_head_refreeze_is_fail_closed(self):
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                is_head_refreeze=True, same_epoch_writer_live=True),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+        self.assertIn(owner_cycle.SAME_EPOCH_WRITER_LIVE, out.progress[-1])
+
+
 
     def test_dispatcher_never_selects_same_physical_workspace_twice(self):
         c = candidate()
