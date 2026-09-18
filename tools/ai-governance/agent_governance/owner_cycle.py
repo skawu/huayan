@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from time import monotonic
 from typing import Any, Callable, Mapping
 
-from agent_governance import owner_dispatcher as dispatcher
+import owner_dispatcher as dispatcher
+import owner_dispatcher_orchestrator as orchestrator
 
 
 DISPATCHED = "DISPATCHED"
@@ -147,7 +148,8 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
         emit("FAIL", SAME_EPOCH_WRITER_LIVE)
         return OwnerCycleOutcome(
             HARD_FAIL_CLOSED,
-            "same-epoch mutation writer is live; head re-freeze is refused",
+            f"{SAME_EPOCH_WRITER_LIVE}: same-epoch mutation writer is live; "
+            "head re-freeze is refused",
             progress=tuple(events),
         )
 
@@ -155,14 +157,16 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
         emit("FAIL", DUPLICATE_AUTHORITY)
         return OwnerCycleOutcome(
             HARD_FAIL_CLOSED,
-            "duplicate mutation authority is visible; no successor mutation",
+            f"{DUPLICATE_AUTHORITY}: duplicate mutation authority is visible; "
+            "no successor mutation",
             progress=tuple(events),
         )
     if snapshot.successor_already_published:
         emit("FAIL", DUPLICATE_SUCCESSOR_ATTEMPT)
         return OwnerCycleOutcome(
             HARD_FAIL_CLOSED,
-            "successor publication was already observed for this cycle",
+            f"{DUPLICATE_SUCCESSOR_ATTEMPT}: successor publication was already "
+            "observed for this cycle",
             progress=tuple(events),
         )
     if snapshot.reentrant_wakeup:
@@ -177,7 +181,8 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
         emit("FAIL", REENTRANT_WAKEUP_AMBIGUOUS)
         return OwnerCycleOutcome(
             HARD_FAIL_CLOSED,
-            "reentrant wake-up lacks one exact active physical workspace",
+            f"{REENTRANT_WAKEUP_AMBIGUOUS}: reentrant wake-up lacks one exact "
+            "active physical workspace",
             progress=tuple(events),
         )
 
@@ -188,7 +193,8 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
         emit("FAIL", DUPLICATE_TERMINAL_RESULT)
         return OwnerCycleOutcome(
             HARD_FAIL_CLOSED,
-            "more than one unconsumed terminal Result is visible",
+            f"{DUPLICATE_TERMINAL_RESULT}: more than one unconsumed terminal "
+            "Result is visible",
             progress=tuple(events),
         )
 
@@ -239,7 +245,7 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
         )
 
     try:
-        prepared, projections = dispatcher.prepare_one(
+        prepared, projections = orchestrator.prepare_one(
             snapshot.candidates,
             policies_by_issue=policies_by_issue,
             pr_bodies=pr_bodies,

@@ -21,6 +21,7 @@ def candidate(issue=10):
         route="governance.agent-assets", revision=1, round=1,
         state=wc.STATE_READY, work_goal_id="goal", dispatch_id="a" * 32,
         executor_profile="HR-DEV-01", planned_exit="review",
+        dependencies={"issues": [], "prs": []}, base_policy="remote-main-at-claim",
     )
     return owner_dispatcher_orchestrator.OwnerCandidate(
         control=control, dependencies_satisfied=True, writer_available=True,
