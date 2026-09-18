@@ -119,6 +119,36 @@ class OwnerCycleContractTest(unittest.TestCase):
 
 
 
+    def test_reentrant_same_workspace_wakeup_coalesces_without_mutation(self):
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                reentrant_wakeup=True,
+                active_workspace_id="workspace-1",
+                wake_workspace_id="workspace-1",
+            ),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.WAITING_WRITER, out.status)
+        self.assertIn(owner_cycle.REENTRANT_WAKEUP_COALESCED, out.progress[-1])
+
+    def test_duplicate_authority_and_successor_fail_closed(self):
+        for field, reason in (
+            ("duplicate_authority", owner_cycle.DUPLICATE_AUTHORITY),
+            ("successor_already_published", owner_cycle.DUPLICATE_SUCCESSOR_ATTEMPT),
+        ):
+            snapshot = owner_cycle.OwnerCycleSnapshot(**{field: True})
+            out = owner_cycle.run_cycle(
+                snapshot, publish_successor=mock.Mock(),
+                policies_by_issue={}, pr_bodies={})
+            self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+            self.assertIn(reason, out.progress[-1])
+
+    def test_ambiguous_reentrant_wakeup_fails_closed(self):
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(reentrant_wakeup=True),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+        self.assertIn(owner_cycle.REENTRANT_WAKEUP_AMBIGUOUS, out.progress[-1])
+
     def test_dispatcher_never_selects_same_physical_workspace_twice(self):
         c = candidate()
         with self.assertRaises(dispatcher.OwnerDispatchError):
