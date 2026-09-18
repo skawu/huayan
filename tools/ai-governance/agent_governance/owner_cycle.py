@@ -1,3 +1,40 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Single Owner cycle over the canonical ADS dispatcher.
+
+This module contains no queue, claim store, Result store, scheduler, daemon,
+or Local-Agent lifecycle.  It only sequences fresh Owner reads, exact Result
+validation, capacity release, and one existing dispatcher publication.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from time import monotonic
+from typing import Any, Callable, Mapping
+
+from agent_governance import owner_dispatcher as dispatcher
+
+
+DISPATCHED = "DISPATCHED"
+DISPATCH_REQUEST_REQUIRED = "DISPATCH_REQUEST_REQUIRED"
+TASK_POOL_DRAINED = "TASK_POOL_DRAINED"
+OWNER_DECISION_REQUIRED = "OWNER_DECISION_REQUIRED"
+WAITING_EXTERNAL_CAPABILITY = "WAITING_EXTERNAL_CAPABILITY"
+WAITING_REVIEW = dispatcher.WAITING_REVIEW
+WAITING_DEPENDENCY = dispatcher.WAITING_DEPENDENCY
+WAITING_WRITER = dispatcher.WAITING_WRITER
+WAITING_CONFLICT = dispatcher.WAITING_CONFLICT
+HARD_FAIL_CLOSED = "HARD_FAIL_CLOSED"
+SAME_EPOCH_WRITER_LIVE = "SAME_EPOCH_WRITER_LIVE"
+DUPLICATE_TERMINAL_RESULT = "DUPLICATE_TERMINAL_RESULT"
+
+TERMINAL_RESULT_STATUSES = frozenset({"completed", "failed", "blocked", "cancelled"})
+
+
+class OwnerCycleError(RuntimeError):
+    """Fail-closed Owner-cycle contract violation."""
+
+
 @dataclass(frozen=True)
 class ResultIdentity:
     writer_id: str
@@ -19,13 +56,12 @@ class TerminalResult:
 class OwnerCycleSnapshot:
     candidates: tuple[Any, ...] = ()
     active_assignment: ResultIdentity | None = None
-    # A head re-freeze is not allowed to ratify another writer while the same
-    # assignment epoch still has a live mutation fence.
     is_head_refreeze: bool = False
     same_epoch_writer_live: bool = False
     ready_unbound: bool = False
     dispatch_requested: bool = False
     terminal_result: TerminalResult | None = None
+    terminal_results: tuple[TerminalResult, ...] = ()
     owner_decision_required: bool = False
     external_capability_blocked: bool = False
     dependency_wait: bool = False
@@ -45,8 +81,8 @@ class OwnerCycleOutcome:
 
 
 def _check_identity(identity: ResultIdentity) -> None:
-    if not all(str(v).strip() for v in (identity.writer_id, identity.workspace_id,
-                                         identity.lease_id)):
+    if not all(str(v).strip() for v in
+               (identity.writer_id, identity.workspace_id, identity.lease_id)):
         raise OwnerCycleError("terminal Result has an incomplete assignment identity")
     if isinstance(identity.generation, bool) or not isinstance(identity.generation, int):
         raise OwnerCycleError("terminal Result generation is not an integer")
@@ -54,15 +90,14 @@ def _check_identity(identity: ResultIdentity) -> None:
         raise OwnerCycleError("terminal Result generation must be positive")
 
 
-def _verify_result(result: TerminalResult,
-                   active: ResultIdentity | None) -> None:
+def _verify_result(result: TerminalResult, active: ResultIdentity | None) -> None:
     if result.status not in TERMINAL_RESULT_STATUSES:
         raise OwnerCycleError(f"non-terminal Result status={result.status!r}")
     _check_identity(result.identity)
     if result.consumed:
         raise OwnerCycleError("terminal Result was already consumed")
     if result.hard_failed:
-        raise OwnerCycleError("hard-failed generation cannot be retried to green")
+        raise OwnerCycleError("hard-failed generation cannot be retried")
     if active is None or result.identity != active:
         raise OwnerCycleError("terminal Result does not match the active assignment")
 
@@ -106,11 +141,23 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
             "same-epoch mutation writer is live; head re-freeze is refused",
             progress=tuple(events),
         )
+
+    results = snapshot.terminal_results
+    if snapshot.terminal_result is not None:
+        results = results + (snapshot.terminal_result,)
+    if len(results) > 1:
+        emit("FAIL", DUPLICATE_TERMINAL_RESULT)
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            "more than one unconsumed terminal Result is visible",
+            progress=tuple(events),
+        )
+
     released = None
     effective_assignment = (active_assignment if active_assignment is not None
                             else snapshot.active_assignment)
-    if snapshot.terminal_result is not None:
-        result = snapshot.terminal_result
+    if results:
+        result = results[0]
         try:
             _verify_result(result, effective_assignment)
         except OwnerCycleError as exc:
@@ -118,22 +165,29 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
             return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
                                      progress=tuple(events))
         if release_capacity is None:
-            raise OwnerCycleError("terminal Result requires the canonical release callback")
+            raise OwnerCycleError(
+                "terminal Result requires the canonical release callback")
         release_capacity(result.identity)
         released = result.identity
         emit("PHASE", "result-consumed-and-capacity-released")
 
     if snapshot.ready_unbound and not snapshot.dispatch_requested:
         emit("DONE", "dispatch-request-required")
-        return OwnerCycleOutcome(DISPATCH_REQUEST_REQUIRED,
-                                 "Ready work is unbound; Owner resolver request is required",
-                                 released=released, progress=tuple(events))
+        return OwnerCycleOutcome(
+            DISPATCH_REQUEST_REQUIRED,
+            "Ready work is unbound; Owner resolver request is required",
+            released=released, progress=tuple(events),
+        )
     if publish_successor is None or policies_by_issue is None or pr_bodies is None:
-        raise OwnerCycleError("Owner cycle requires Store publication and fresh packet facts")
+        raise OwnerCycleError(
+            "Owner cycle requires Store publication and fresh packet facts")
 
     try:
         prepared, projections = dispatcher.prepare_one(
-            snapshot.candidates, policies_by_issue=policies_by_issue, pr_bodies=pr_bodies)
+            snapshot.candidates,
+            policies_by_issue=policies_by_issue,
+            pr_bodies=pr_bodies,
+        )
     except Exception as exc:
         emit("FAIL", str(exc))
         return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
@@ -155,10 +209,11 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
 
     publish_successor(prepared)
     emit("DONE", f"dispatched-issue-{prepared.issue}")
-    return OwnerCycleOutcome(DISPATCHED,
-                             "one successor packet published by Owner CAS/readback",
-                             prepared=prepared, released=released,
-                             progress=tuple(events))
+    return OwnerCycleOutcome(
+        DISPATCHED,
+        "one successor packet published by Owner CAS/readback",
+        prepared=prepared, released=released, progress=tuple(events),
+    )
 
 
 def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
@@ -166,89 +221,51 @@ def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
                      release_capacity: Callable[[ResultIdentity], None] | None = None,
                      publish_successor: Callable[[Any], object] | None = None,
                      policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
-                     pr_bodies_for: Callable[[OwnerCycleSnapshot], Mapping[int, str]] | None = None,
-                     max_cycles: int = 100, deadline_seconds: float = 60.0,
+                     pr_bodies_for: Callable[[OwnerCycleSnapshot],
+                                             Mapping[int, str]] | None = None,
+                     max_cycles: int = 100,
+                     deadline_seconds: float = 60.0,
                      progress: Callable[[str, str], None] | None = None) -> OwnerCycleOutcome:
     """Continue fresh Owner cycles until a real Gate or TASK_POOL_DRAINED."""
-    if isinstance(max_cycles, bool) or not isinstance(max_cycles, int) or max_cycles <= 0:
+    if (isinstance(max_cycles, bool) or not isinstance(max_cycles, int)
+            or max_cycles <= 0):
         raise OwnerCycleError("max_cycles must be a positive integer")
     if deadline_seconds <= 0:
         raise OwnerCycleError("deadline_seconds must be positive")
+
     started = monotonic()
     assignment = active_assignment
     for number in range(1, max_cycles + 1):
         if monotonic() - started >= deadline_seconds:
-            return OwnerCycleOutcome(HARD_FAIL_CLOSED,
-                                     "bounded Owner-cycle deadline/liveness failure",
-                                     cycles=number)
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "bounded Owner-cycle deadline/liveness failure",
+                cycles=number,
+            )
         snapshot = read_snapshot()
         effective_assignment = (assignment if assignment is not None
                                 else snapshot.active_assignment)
         outcome = run_cycle(
-            snapshot, active_assignment=effective_assignment, release_capacity=release_capacity,
-            publish_successor=publish_successor, policies_by_issue=policies_by_issue,
+            snapshot,
+            active_assignment=effective_assignment,
+            release_capacity=release_capacity,
+            publish_successor=publish_successor,
+            policies_by_issue=policies_by_issue,
             pr_bodies=(pr_bodies_for(snapshot) if pr_bodies_for else {}),
-            progress=progress)
-        if outcome.status != DISPATCHED:
-            return OwnerCycleOutcome(outcome.status, outcome.reason,
-                                     prepared=outcome.prepared, released=outcome.released,
-                                     cycles=number, progress=outcome.progress)
-        # Never synthesize a new active lease locally; the next fresh read owns it.
-        assignment = None
-            repository="skawu/huayan", accepted_control_plane_commit="d" * 40,
-            allowed_files=("tools/ai-governance/owner_cycle.py",),
+            progress=progress,
         )
+        if outcome.status != DISPATCHED:
+            return OwnerCycleOutcome(
+                outcome.status, outcome.reason,
+                prepared=outcome.prepared,
+                released=outcome.released,
+                cycles=number,
+                progress=outcome.progress,
+            )
+        assignment = None
 
-    def test_unbound_ready_requires_owner_request(self):
-        out = owner_cycle.run_cycle(
-            owner_cycle.OwnerCycleSnapshot(ready_unbound=True),
-            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
-        self.assertEqual(owner_cycle.DISPATCH_REQUEST_REQUIRED, out.status)
-
-    def test_terminal_result_releases_exact_capacity_once(self):
-        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
-        released = []
-        out = owner_cycle.run_cycle(
-            owner_cycle.OwnerCycleSnapshot(
-                terminal_result=owner_cycle.TerminalResult("completed", ident)),
-            active_assignment=ident, release_capacity=released.append,
-            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
-        self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
-        self.assertEqual([ident], released)
-
-    def test_continuation_uses_fresh_snapshot_assignment_readback(self):
-        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
-        released = []
-        out = owner_cycle.run_cycle(
-            owner_cycle.OwnerCycleSnapshot(
-                active_assignment=ident,
-                terminal_result=owner_cycle.TerminalResult("completed", ident)),
-            release_capacity=released.append, publish_successor=mock.Mock(),
-            policies_by_issue={}, pr_bodies={})
-        self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
-        self.assertEqual([ident], released)
-
-    def test_duplicate_result_is_fail_closed(self):
-        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
-        out = owner_cycle.run_cycle(
-            owner_cycle.OwnerCycleSnapshot(
-                terminal_result=owner_cycle.TerminalResult(
-                    "completed", ident, consumed=True)),
-            active_assignment=ident, release_capacity=mock.Mock(),
-            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
-        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
-
-    def test_hard_failed_generation_is_not_retried(self):
-        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
-        out = owner_cycle.run_cycle(
-            owner_cycle.OwnerCycleSnapshot(
-                terminal_result=owner_cycle.TerminalResult(
-                    "failed", ident, hard_failed=True)),
-            active_assignment=ident, release_capacity=mock.Mock(),
-            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
-        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
-
-    def test_continuous_drain_stops_at_explicit_empty_pool(self):
-        snapshots = iter((
-            owner_cycle.OwnerCycleSnapshot(candidates=(candidate(),)),
-undefined
+    return OwnerCycleOutcome(
+        HARD_FAIL_CLOSED,
+        "bounded Owner-cycle max_cycles exhausted before a terminal gate",
+        cycles=max_cycles,
+    )
