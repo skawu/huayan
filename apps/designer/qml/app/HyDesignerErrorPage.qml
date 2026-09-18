@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 Window {
     id: errorPage
-    title: "Huayan SCADA Designer - Error"
+    title: "Huayan Designer - Error"
     width: 640
     height: 480
     visible: true

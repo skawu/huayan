@@ -12,12 +12,13 @@
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("Huayan Designer");
-    app.setApplicationVersion("1.0.0");
+    // #2825 ②：版本必须取自构建期唯一权威（`HUAYAN_PRODUCT_VERSION`），不得硬编码。
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
 
     QQmlApplicationEngine engine;
 
     // 设置 import 路径，使 QML 中相对路径 import 能通过 qrc 解析
-    // designer_entry.cpp 的 import 路径设置
+    // 与生产入口 `apps/designer/src/main.cpp` 的 import 路径设置保持一致
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));
 

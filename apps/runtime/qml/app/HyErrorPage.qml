@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 Window {
     id: errorPage
-    title: "Huayan SCADA Runtime - Error"
+    title: "Huayan Runtime - Error"
     width: 640
     height: 480
     visible: true
