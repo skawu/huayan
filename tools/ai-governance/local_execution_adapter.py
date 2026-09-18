@@ -973,7 +973,8 @@ def recycle_workspace_to_main(repo: Path, accepted_commit: str) -> None:
         raise AdapterStop(
             WORKSPACE_RECYCLE_BLOCKED,
             "workspace recycle requires canonical origin")
-    if _git_text(repo, "status", "--porcelain") is not None:
+    status = _git(repo, "status", "--porcelain")
+    if status.returncode != 0 or status.stdout.strip():
         raise AdapterStop(
             WORKSPACE_RECYCLE_BLOCKED,
             "workspace recycle requires a clean tree and index")
@@ -1016,7 +1017,8 @@ def recycle_workspace_to_main(repo: Path, accepted_commit: str) -> None:
         raise AdapterStop(
             WORKSPACE_RECYCLE_BLOCKED,
             "workspace recycle readback did not reach accepted main")
-    if _git_text(repo, "status", "--porcelain") is not None:
+    status = _git(repo, "status", "--porcelain")
+    if status.returncode != 0 or status.stdout.strip():
         raise AdapterStop(
             WORKSPACE_RECYCLE_BLOCKED,
             "workspace recycle readback is not clean")
@@ -1452,6 +1454,12 @@ def run_consumed_terminal(args, packet: dict, worktree: Path,
         payload["fence"] = {"state": "released", "token": ""}
         print("PROGRESS consumed terminal: evidence returned to the carrier",
               flush=True)
+    try:
+        recycle_workspace_to_main(
+            worktree, str(packet.get("accepted_control_plane_commit") or ""))
+    except AdapterStop:
+        raise
+    payload["workspace_recycle"] = WORKSPACE_RECYCLED_TO_MAIN
     payload["ok"] = True
     payload["code"] = PACKET_CONSUMED
     payload["mutation_authority"] = False
