@@ -21,7 +21,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
 qt_add_executable(HuayanDesigner
-    src/designer_entry.cpp
+    src/main.cpp
     src/projectdocumentcontroller.cpp
     src/projectdocumentcontroller.h
     src/editor/DeviceModelEditorController.cpp
