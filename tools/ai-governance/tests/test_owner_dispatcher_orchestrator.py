@@ -485,6 +485,17 @@ class OwnerReadPathIntegrationTest(unittest.TestCase):
                 resolver_builder=lambda *args, **kwargs: resolver,
             )
 
+    def test_owner_cycle_is_reachable_through_orchestrator_entry(self):
+        import agent_governance.owner_cycle as owner_cycle
+        expected = object()
+        with mock.patch.object(owner_cycle, "run_continuously",
+                               return_value=expected) as runner:
+            result = orch.run_owner_cycle(lambda: None, max_cycles=1,
+                                          deadline_seconds=1.0)
+        self.assertIs(expected, result)
+        runner.assert_called_once()
+
+
 
 if __name__ == "__main__":
     unittest.main()
