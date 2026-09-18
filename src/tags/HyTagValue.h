@@ -5,14 +5,14 @@
 #include <chrono>
 #include <string>
 
-namespace Huayan::Tags {
+namespace huayan::Tags {
 
 class HyTagValue {
 public:
     std::string tagId;
-    Huayan::Core::HyValue value;
+    huayan::Core::HyValue value;
     std::string quality;
     std::chrono::system_clock::time_point timestamp;
 };
 
-} // namespace Huayan::Tags
+} // namespace huayan::Tags

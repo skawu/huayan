@@ -5,7 +5,7 @@
 #include <chrono>
 #include <string>
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
 enum class HyProtocolMessageType {
     Telemetry,
@@ -19,9 +19,9 @@ public:
     std::string deviceId;
     std::string pointId;
     HyProtocolMessageType type = HyProtocolMessageType::Telemetry;
-    Huayan::Core::HyValue value;
+    huayan::Core::HyValue value;
     std::string quality = "Good";
     std::chrono::system_clock::time_point timestamp = std::chrono::system_clock::now();
 };
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

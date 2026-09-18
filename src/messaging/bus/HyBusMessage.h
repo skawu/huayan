@@ -6,14 +6,14 @@
 #include <map>
 #include <string>
 
-namespace Huayan::Messaging {
+namespace huayan::Messaging {
 
 class HyBusMessage {
 public:
     std::string topic;
     std::string schema;
-    std::map<std::string, Huayan::Core::HyValue> payload;
+    std::map<std::string, huayan::Core::HyValue> payload;
     std::chrono::system_clock::time_point timestamp;
 };
 
-} // namespace Huayan::Messaging
+} // namespace huayan::Messaging

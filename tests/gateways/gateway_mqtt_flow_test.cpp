@@ -36,21 +36,21 @@ void check(bool condition, const char *what)
 
 }  // namespace
 
-class CaptureBindingUpdates : public Huayan::Binding::HyBindingUpdateListener {
+class CaptureBindingUpdates : public huayan::Binding::HyBindingUpdateListener {
 public:
-    void onBindingUpdated(const Huayan::Binding::HyBindingUpdate& update) override
+    void onBindingUpdated(const huayan::Binding::HyBindingUpdate& update) override
     {
         updates.push_back(update);
     }
 
-    std::vector<Huayan::Binding::HyBindingUpdate> updates;
+    std::vector<huayan::Binding::HyBindingUpdate> updates;
 };
 
 int main()
 {
     std::printf("== gateway MQTT flow behaviour regression (TD-16 / #2719) ==\n");
 
-    Huayan::Project::HyProjectDocument doc;
+    huayan::Project::HyProjectDocument doc;
     doc.projectId = "gateway-demo-project";
     doc.name = "Gateway Demo Project";
     doc.schemaVersion = "0.2";
@@ -64,18 +64,18 @@ int main()
         "text"
     });
 
-    Huayan::Project::HyProjectModelEngine engine;
+    huayan::Project::HyProjectModelEngine engine;
     auto snapshot = engine.buildRuntimeSnapshot(doc);
     check(snapshot != nullptr,
           "runtime snapshot is built from the project document");
 
-    Huayan::Messaging::HyEmbeddedBus bus;
-    Huayan::Gateway::HyGatewayRuntime gatewayRuntime(&bus);
-    auto* mqttAdapter = new Huayan::Gateway::Adapters::HyMqttAdapter();
-    gatewayRuntime.addAdapter(std::unique_ptr<Huayan::Gateway::HyGatewayAdapter>(mqttAdapter));
+    huayan::Messaging::HyEmbeddedBus bus;
+    huayan::Gateway::HyGatewayRuntime gatewayRuntime(&bus);
+    auto* mqttAdapter = new huayan::Gateway::Adapters::HyMqttAdapter();
+    gatewayRuntime.addAdapter(std::unique_ptr<huayan::Gateway::HyGatewayAdapter>(mqttAdapter));
 
-    Huayan::Tags::HyTagService tagService;
-    Huayan::Binding::HyBindingService bindingService;
+    huayan::Tags::HyTagService tagService;
+    huayan::Binding::HyBindingService bindingService;
     CaptureBindingUpdates capture;
 
     bindingService.loadSnapshot(*snapshot);
@@ -98,7 +98,7 @@ int main()
               "binding update targets component 'motorCurrentText'");
         check(update.propertyName == "text",
               "binding update targets property 'text'");
-        check(std::abs(Huayan::Core::toDouble(update.value) - 18.75) < 0.0001,
+        check(std::abs(huayan::Core::toDouble(update.value) - 18.75) < 0.0001,
               "binding update carries the ingested value 18.75");
     }
 
