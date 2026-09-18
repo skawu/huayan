@@ -345,7 +345,7 @@ int main(int argc, char* argv[])
     if (log) log->info("=== Huayan Modbus TCP Gateway V0.4.1.0 ===");
 
     // ── Parse CLI args ───────────────────────────────────────────
-    MqttConfig mqtt{"tcp://localhost:1883", "modbus-group", "modbus-gw-01"};
+    ModbusMqttConfig mqtt{"tcp://localhost:1883", "modbus-group", "modbus-gw-01"};
     ModbusDeviceConfig dev{"127.0.0.1", 502, 0, 100, 10.0};
 
     for (int i = 1; i < argc; ++i) {

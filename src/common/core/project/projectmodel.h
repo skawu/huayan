@@ -24,7 +24,7 @@ public:
     QList<ProjectTagModel> tags;
     QList<PageModel> pages;
     QVariantMap theme;
-    QList<AlarmRule> alarmRules;
+    QList<huayan::runtime::alarm::AlarmRule> alarmRules;
     QList<TrendConfig> trendConfig;
     QList<DataSourceNode> dataSources;
 

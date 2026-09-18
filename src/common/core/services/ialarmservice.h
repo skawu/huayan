@@ -10,6 +10,12 @@
 #include <QList>
 #include <cstdint>
 
+// #2751（D41）：本文件原在**全局命名空间**定义 `AlarmRule` / `AlarmEvent` / `IAlarmService`，
+// 与其它命名空间内的同名类型构成 `global-ns` 冲突。按 D41“全局定义入 `huayan::` 子命名空间、
+// 保留类名与语义”收敛到 `huayan::runtime::alarm`（本层为 Qt 面向的运行时告警模型；核心域模型
+// 仍归 `huayan::domain::alarm`，两者结构不同、不做合并）。
+namespace huayan::runtime::alarm {
+
 // ─────────────────────────────────────────────────────────────
 //  告警数据模型
 // ─────────────────────────────────────────────────────────────
@@ -155,5 +161,7 @@ signals:
     /// @brief 告警状态变化
     void alarmStateChanged(const AlarmEvent &event);
 };
+
+}  // namespace huayan::runtime::alarm
 
 #endif // HUAYAN_CORE_SERVICES_IALARMSERVICE_H
