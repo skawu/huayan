@@ -262,8 +262,8 @@ int main(int argc, char *argv[])
         tagService = new MockTagService(&app);
     }
 
-    qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
-    qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
+    qmlRegisterType<MockTagService>("Huayan.TagService", 1, 0, "MockTagService");
+    qmlRegisterType<StaticTagService>("Huayan.TagService", 1, 0, "StaticTagService");
 
     // ── 创建 RuntimeDataBridge（唯一数据桥接） ──────────────────
     auto *runtimeDataBridge = new RuntimeDataBridge(tagService, &app);
@@ -612,8 +612,9 @@ static int runDatasourceCli(int argc, char *argv[])
     // #2291：应用身份收敛（去退役前缀 SCADA），与本 PR 对 Designer/Runtime 两个 GUI 入口
     // 采用的变换一致。该模式下不使用应用名派生路径（无 QStandardPaths/QSettings 依赖），
     // 因此改名只影响显示/日志标识。
-    // 注：同文件的 QML 模块 URI `Huayan.SCADA`（qmlRegisterType）是**对外 QML API**，
-    // 改名会破坏 QML import，故**刻意不在本任务内改动**。
+    // #2825 ④（裁定 D23=C / D24）：本文件上方的 QML 模块 URI 已由旧名（唯一带 SCADA 前缀者，
+    // 且仓内零消费者）收敛为 `Huayan.TagService`，与 `Huayan.DesignSystem` / `Huayan.Online` 的
+    // `Huayan.<域>` 惯例一致；旧名回流由 cmake/scripts/tests/test_qml_module_uri.cmake 门禁拦截。
     app.setApplicationName("Huayan Datasource CLI");
     app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
 
