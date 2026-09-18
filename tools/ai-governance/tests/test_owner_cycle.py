@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import owner_cycle
+import owner_dispatcher as dispatcher
+import owner_dispatcher_orchestrator
+from agent_governance import work_control_v2 as wc
+
+
+def candidate(issue=10):
+    control = wc.WorkControlV2(
+        issue=issue, max_rounds=3, mode="fresh", owner_gate="approved",
+        package_id="pkg", priority="P0", queue_order=1,
+        route="governance.agent-assets", revision=1, round=1,
+        state=wc.STATE_READY, work_goal_id="goal", dispatch_id="a" * 32,
+        executor_profile="HR-DEV-01", planned_exit="review",
+    )
+    return owner_dispatcher_orchestrator.OwnerCandidate(
+        control=control, dependencies_satisfied=True, writer_available=True,
+        writer_id="writer-1", workspace_id="workspace-1", lease_id="c" * 32,
+        carrier=dispatcher.CarrierFacts(20, "feature/canonical", "b" * 40),
+    )
+
+
+class OwnerCycleContractTest(unittest.TestCase):
+    def setUp(self):
+        self.policy = dispatcher.PacketPolicy(
+            repository="skawu/huayan", accepted_control_plane_commit="d" * 40,
+            allowed_files=("tools/ai-governance/owner_cycle.py",),
+        )
+
+    def test_unbound_ready_requires_owner_request(self):
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(ready_unbound=True),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.DISPATCH_REQUEST_REQUIRED, out.status)
+
+    def test_terminal_result_releases_exact_capacity_once(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        released = []
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                terminal_result=owner_cycle.TerminalResult("completed", ident)),
+            active_assignment=ident, release_capacity=released.append,
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
+        self.assertEqual([ident], released)
+
+    def test_duplicate_result_is_fail_closed(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        with self.assertRaises(owner_cycle.OwnerCycleError):
+            owner_cycle.run_cycle(
+                owner_cycle.OwnerCycleSnapshot(
+                    terminal_result=owner_cycle.TerminalResult(
+                        "completed", ident, consumed=True)),
+                active_assignment=ident, release_capacity=mock.Mock(),
+                publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+
+    def test_hard_failed_generation_is_not_retried(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        with self.assertRaises(owner_cycle.OwnerCycleError):
+            owner_cycle.run_cycle(
+                owner_cycle.OwnerCycleSnapshot(
+                    terminal_result=owner_cycle.TerminalResult(
+                        "failed", ident, hard_failed=True)),
+                active_assignment=ident, release_capacity=mock.Mock(),
+                publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+
+    def test_continuous_drain_stops_at_explicit_empty_pool(self):
+        snapshots = iter((
+            owner_cycle.OwnerCycleSnapshot(candidates=(candidate(),)),
+            owner_cycle.OwnerCycleSnapshot(),
+        ))
+        published = []
+        out = owner_cycle.run_continuously(
+            lambda: next(snapshots), publish_successor=published.append,
+            policies_by_issue={10: self.policy},
+            pr_bodies_for=lambda snap: {20: "carrier body"})
+        self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
+        self.assertEqual(1, len(published))
+        self.assertEqual(2, out.cycles)
+
+    def test_dispatcher_never_selects_same_physical_workspace_twice(self):
+        c = candidate()
+        with self.assertRaises(dispatcher.OwnerDispatchError):
+            dispatcher.select_many([
+                dispatcher.DispatchFacts(
+                    issue=1, work_goal_id="a", package_id="p", state=wc.STATE_READY,
+                    priority="P0", queue_order=1, owner_gate="approved",
+                    dispatch_id="a" * 32, round=1, dependencies_satisfied=True,
+                    writer_available=True, writer_id="w", workspace_id="ws",
+                    lease_id="a" * 32, carrier=c.carrier),
+                dispatcher.DispatchFacts(
+                    issue=2, work_goal_id="b", package_id="p", state=wc.STATE_READY,
+                    priority="P0", queue_order=2, owner_gate="approved",
+                    dispatch_id="b" * 32, round=1, dependencies_satisfied=True,
+                    writer_available=True, writer_id="w", workspace_id="ws",
+                    lease_id="b" * 32,
+                    carrier=dispatcher.CarrierFacts(21, "feature/other", "c" * 40)),
+            ], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
