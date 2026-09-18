@@ -85,9 +85,14 @@ install(TARGETS HuayanDesigner
 # ── HuayanPrototypeReview 原型审核入口 ──
 option(HUAYAN_PROTOTYPE_REVIEW "Build prototype review entry" ON)
 if(HUAYAN_PROTOTYPE_REVIEW)
+    # TD-05 / #2717（裁定 D4=b）：原型评审资源与**产品资源**分离。
+    # 本目标仍需要产品 QML 依赖（HyPrototypeReviewApp.qml 导入 ../components 与 runtime/qml/app），
+    # 因此同时链接产品 resources.qrc 与**原型专用** qml/prototype_review.qrc；
+    # 产品二进制（HuayanDesigner/HuayanRuntime）不再包含该 non-production 面。
     qt_add_executable(HuayanPrototypeReview
         src/prototype_review_main.cpp
         ../../resources.qrc
+        qml/prototype_review.qrc
     )
     target_include_directories(HuayanPrototypeReview
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src

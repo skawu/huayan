@@ -26,6 +26,7 @@ set(HUAYAN_SCRIPT_TESTS
     test_unattended_ctest
     test_product_version
     test_no_false_green
+    test_resource_surface
     test_engineering_canonical_contract
     test_gateway_build_truth)
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
