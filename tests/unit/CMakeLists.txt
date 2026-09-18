@@ -116,3 +116,10 @@ set_tests_properties(test_hy_embedded_bus PROPERTIES ENVIRONMENT "QT_QPA_PLATFOR
 # SIFB 注册表测试：额外链接 huayan_iec61499_model
 huayan_add_unit_test(test_sifb test_sifb.cpp)
 target_link_libraries(test_sifb PRIVATE huayan_iec61499_model)
+
+# Engineering canonical contract (#2714): compile-time proof that ALL canonical engineering
+# headers coexist in one TU (a re-appearing duplicate definition breaks the build), plus
+# canonical semantic locking (validation pass criteria, ProjectStatus::Frozen, defaults).
+huayan_add_unit_test(test_engineering_canonical_contract test_engineering_canonical_contract.cpp)
+target_include_directories(test_engineering_canonical_contract PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/domain/include)
