@@ -4,55 +4,40 @@
 
 cmake_minimum_required(VERSION 3.22)
 
-# ── libmodbus (v3.1.10, autotools → CMake wrapper) ──────────────
-find_package(libmodbus QUIET)
+# ── libmodbus：唯一依赖所有者是根构建（#2718 scope 3/5）──────────────
+# 根 CMakeLists 在 HUAYAN_BUILD_MODBUS=ON 时已按**仓库受控路径**提供 `libmodbus`
+# 目标（system 导入目标，或 dependence/libmodbus 的 bundled 构建），见
+# cmake/dependencies/LibModbus.cmake。
+# 旧实现自行 `FetchContent(GIT_REPOSITORY https://github.com/stephane/libmodbus.git)`
+# 联网获取，违反离线/仓库受控依赖策略且与既有 vendored libmodbus 重复 ⇒ 已移除。
+# 本文件只消费既有目标，不再拥有依赖获取逻辑（不引入第二依赖解析器）。
+if(NOT TARGET libmodbus)
+    message(FATAL_ERROR
+        "huayan_modbus_gateway 需要根构建提供的 libmodbus 目标；"
+        "请以 HUAYAN_BUILD_MODBUS=ON 配置（离线路径：dependence/libmodbus 或显式系统库）。")
+endif()
 
-if(NOT libmodbus_FOUND)
-    include(FetchContent)
-    FetchContent_Declare(libmodbus
-        GIT_REPOSITORY https://github.com/stephane/libmodbus.git
-        GIT_TAG v3.1.10
-        GIT_SHALLOW ON
-    )
-    FetchContent_GetProperties(libmodbus)
-    if(NOT libmodbus_POPULATED)
-        FetchContent_Populate(libmodbus)
-    endif()
-
-    set(libmodbus_src_dir ${libmodbus_SOURCE_DIR}/src)
-
-    # Generate config.h — Linux-specific, mirrors autotools configure.ac.
-    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.h.in
-                   ${CMAKE_CURRENT_BINARY_DIR}/config.h @ONLY)
-
-    # Generate modbus-version.h from the .h.in template.
-    set(LIBMODBUS_VERSION_MAJOR 3)
-    set(LIBMODBUS_VERSION_MINOR 1)
-    set(LIBMODBUS_VERSION_MICRO 10)
-    set(LIBMODBUS_VERSION 3.1.10)
-    configure_file(${libmodbus_src_dir}/modbus-version.h.in
-                   ${CMAKE_CURRENT_BINARY_DIR}/modbus-version.h @ONLY)
-
-    add_library(modbus ${HUAYAN_LIB_TYPE}
-        ${libmodbus_src_dir}/modbus.c
-        ${libmodbus_src_dir}/modbus-data.c
-        ${libmodbus_src_dir}/modbus-rtu.c
-        ${libmodbus_src_dir}/modbus-tcp.c
-    )
-
-    target_include_directories(modbus PUBLIC
-        ${libmodbus_src_dir}
-        ${CMAKE_CURRENT_BINARY_DIR}   # for generated config.h + modbus-version.h
-    )
-
-    target_compile_definitions(modbus PRIVATE
-        _DEFAULT_SOURCE
-        _POSIX_C_SOURCE=200809L
-    )
-
-    if(WIN32)
-        target_link_libraries(modbus PRIVATE ws2_32)
-    endif()
+# ── paho MQTT：显式 fail-closed（#2718）───────────────────────────────
+# 本网关源码使用 paho.mqtt.cpp 头（`#include <mqtt/async_client.h>`），而仓库仅
+# vendored dependence/paho.mqtt.c（C API）；#1187 亦已冻结 MQTT 会话边界为
+# C async API。旧实现链接 `${PAHO_CPP_TARGET}`——该变量在仓库内**没有任何定义处**，
+# 等于静默链接空目标。这里改为显式检查并 fail-closed，把缺口暴露在配置期。
+find_path(HUAYAN_PAHO_CPP_INCLUDE_DIR mqtt/async_client.h)
+if(NOT HUAYAN_PAHO_CPP_INCLUDE_DIR)
+    message(FATAL_ERROR
+        "huayan_modbus_gateway 的源码需要 paho.mqtt.cpp 头（<mqtt/async_client.h>），"
+        "但仓库仅 vendored dependence/paho.mqtt.c，且 #1187 冻结 MQTT 会话边界为 C async API。"
+        "启用本目标前必须先裁决：vendored paho.mqtt.cpp，或把网关移植到 C async 边界"
+        "（属协议语义变更，不在本任务范围内）。")
+endif()
+if(TARGET paho-mqttpp3-static)
+    set(HUAYAN_PAHO_CPP_LINK paho-mqttpp3-static)
+elseif(TARGET paho-mqttpp3)
+    set(HUAYAN_PAHO_CPP_LINK paho-mqttpp3)
+else()
+    message(FATAL_ERROR
+        "huayan_modbus_gateway 需要 paho.mqtt.cpp 目标（paho-mqttpp3[-static]），"
+        "当前配置未提供；不得静默链接空目标。")
 endif()
 
 # ── spdlog (structured JSON logging) ──────────────────────────
@@ -67,8 +52,9 @@ add_executable(huayan_modbus_gateway
 )
 
 target_link_libraries(huayan_modbus_gateway PRIVATE
-    ${PAHO_CPP_TARGET}
-    modbus
+    ${HUAYAN_GATEWAY_PAHO_TARGET}
+    ${HUAYAN_PAHO_CPP_LINK}
+    libmodbus
     spdlog::spdlog_header_only
 )
 
@@ -80,3 +66,4 @@ target_include_directories(huayan_modbus_gateway PRIVATE
 target_compile_features(huayan_modbus_gateway PRIVATE cxx_std_20)
 
 install(TARGETS huayan_modbus_gateway RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
