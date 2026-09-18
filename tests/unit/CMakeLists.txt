@@ -116,3 +116,7 @@ set_tests_properties(test_hy_embedded_bus PROPERTIES ENVIRONMENT "QT_QPA_PLATFOR
 # SIFB 注册表测试：额外链接 huayan_iec61499_model
 huayan_add_unit_test(test_sifb test_sifb.cpp)
 target_link_libraries(test_sifb PRIVATE huayan_iec61499_model)
+
+# TD-08 / #2715 runtime sample authority: four-element identity (value/timestamp/quality/source)
+# through the one authoritative path, plus fail-closed negatives (Bad/Uncertain/unregistered).
+huayan_add_unit_test(test_runtime_sample_authority test_runtime_sample_authority.cpp)
