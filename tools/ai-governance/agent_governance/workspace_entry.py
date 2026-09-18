@@ -63,6 +63,18 @@ WS_PHASES = frozenset({WS_PHASE_PLAN, WS_PHASE_PRE_WRITE})
 
 DETACHED_HEAD = "HEAD"
 
+# Executor readiness is a separate, read-only projection from the write-entry
+# gate. A normal developer checkout may be a healthy Git repository while
+# being unavailable for ADS execution; never describe that state as recovery
+# authority or repository corruption.
+EXECUTOR_WORKSPACE_READY = "EXECUTOR_WORKSPACE_READY"
+EXECUTOR_CAPACITY_UNAVAILABLE = "EXECUTOR_CAPACITY_UNAVAILABLE"
+WORKSPACE_DIRTY = "WORKSPACE_DIRTY"
+INCOMPLETE_GIT_OPERATION = "INCOMPLETE_GIT_OPERATION"
+CONTROL_PLANE_BASELINE_MISMATCH = "CONTROL_PLANE_BASELINE_MISMATCH"
+EXECUTOR_IDENTITY_ABSENT = "EXECUTOR_IDENTITY_ABSENT"
+PROVISIONING_SURFACE_ABSENT = "PROVISIONING_SURFACE_ABSENT"
+
 
 class WorkspaceEntryCollectError(Exception):
     """Raised when mechanical workspace fact collection itself fails.
@@ -91,6 +103,8 @@ class WorkspaceFacts:
     # #2333 B2: current HEAD SHA so the freshness fingerprint also reacts to
     # new commits landing on the task branch between receipt and write.
     head_sha: str | None = None
+    # Names only; never expose local marker paths in public evidence.
+    git_operation_markers: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -103,6 +117,7 @@ class WorkspaceFacts:
             "main_is_ancestor_of_head": self.main_is_ancestor_of_head,
             "nested_worktree_paths": list(self.nested_worktree_paths),
             "head_sha": self.head_sha,
+            "git_operation_markers": list(self.git_operation_markers),
         }
 
 
@@ -170,8 +185,24 @@ def collect_workspace_facts(
         else:
             tracked_dirty.append(line)
 
-    nested: list[str] = []
-    wt = _run_git(["-C", top_level, "worktree", "list", "--porcelain"], timeout=timeout)
+    git_operation_markers: list[str] = []
+    for marker in ("REBASE_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD",
+                   "REVERT_HEAD", "sequencer", "rebase-merge",
+                   "rebase-apply", "index.lock"):
+        marker_probe = _run_git(
+            ["-C", top_level, "rev-parse", "--git-path", marker],
+            timeout=timeout)
+        if marker_probe.returncode != 0:
+            raise WorkspaceEntryCollectError(
+                f"cannot inspect git operation marker {marker!r}: "
+                f"{marker_probe.stderr.strip()}")
+        marker_path = marker_probe.stdout.strip()
+        if not os.path.isabs(marker_path):
+            marker_path = os.path.join(top_level, marker_path)
+        if os.path.exists(marker_path):
+            git_operation_markers.append(marker)
+
+    nested: list[str] = []    wt = _run_git(["-C", top_level, "worktree", "list", "--porcelain"], timeout=timeout)
     if wt.returncode == 0:
         main_root_norm = _norm(top_level)
         paths = [
@@ -226,6 +257,7 @@ def collect_workspace_facts(
         main_is_ancestor_of_head=main_is_ancestor,
         nested_worktree_paths=tuple(nested),
         head_sha=head_sha,
+        git_operation_markers=tuple(git_operation_markers),
     )
 
 
@@ -258,6 +290,7 @@ def compute_workspace_facts_fingerprint(
         "main_is_ancestor_of_head": facts.main_is_ancestor_of_head,
         "nested_worktree_paths": list(facts.nested_worktree_paths),
         "head_sha": facts.head_sha,
+        "git_operation_markers": list(facts.git_operation_markers),
         "canonical_binding": canonical_binding,
     }
     blob = json.dumps(canon, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -267,6 +300,61 @@ def compute_workspace_facts_fingerprint(
 def _block(code: str, reason: str, evidence: dict[str, Any]) -> dict[str, Any]:
     return {"ok": False, "code": code, "reason": reason, "evidence": evidence}
 
+
+def evaluate_executor_readiness(
+    facts: WorkspaceFacts | None,
+    *,
+    identity_valid: bool,
+    provisioning_surface_available: bool,
+    idle_branch: str = "main",
+) -> dict[str, Any]:
+    """Classify executor capacity without authorizing any mutation.
+
+    ``repository_health`` answers whether Git facts were readable. It is
+    intentionally independent from ``executor_readiness``: a healthy,
+    developer-owned branch with an intentional dirty change is unavailable
+    capacity, not a corrupt repository and not a recovery instruction.
+    """
+    if facts is None or not facts.repo_root:
+        return {
+            "ok": False,
+            "code": EXECUTOR_CAPACITY_UNAVAILABLE,
+            "repository_health": "UNREADABLE",
+            "executor_readiness": "UNAVAILABLE",
+            "reasons": ["WORKSPACE_FACTS_UNAVAILABLE"],
+            "safe_action": "PRESERVE_AND_REPORT",
+        }
+
+    reasons: list[str] = []
+    if facts.tracked_dirty or facts.untracked:
+        reasons.append(WORKSPACE_DIRTY)
+    if facts.git_operation_markers:
+        reasons.append(INCOMPLETE_GIT_OPERATION)
+    if (facts.current_branch != idle_branch or
+            facts.main_is_ancestor_of_head is not True):
+        reasons.append(CONTROL_PLANE_BASELINE_MISMATCH)
+    if not identity_valid:
+        reasons.append(EXECUTOR_IDENTITY_ABSENT)
+    if not provisioning_surface_available:
+        reasons.append(PROVISIONING_SURFACE_ABSENT)
+
+    if reasons:
+        return {
+            "ok": False,
+            "code": EXECUTOR_CAPACITY_UNAVAILABLE,
+            "repository_health": "USABLE",
+            "executor_readiness": "UNAVAILABLE",
+            "reasons": reasons,
+            "safe_action": "PRESERVE_AND_REPORT",
+        }
+    return {
+        "ok": True,
+        "code": EXECUTOR_WORKSPACE_READY,
+        "repository_health": "USABLE",
+        "executor_readiness": "AVAILABLE",
+        "reasons": [],
+        "safe_action": "CLAIM_MAY_BE_REQUESTED",
+    }
 
 def evaluate_workspace_entry(
     facts: WorkspaceFacts | None,
