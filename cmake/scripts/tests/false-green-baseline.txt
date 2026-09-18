@@ -1,0 +1,23 @@
+# TD-16 / #2719 假绿门禁基线（存量已登记项；**不允许增长**）
+#
+# 格式：<仓库相对路径> <类型> <允许数>
+#   类型：assert-call（NDEBUG 下被编译掉的 C assert）
+#         placeholder-true（恒真占位断言）
+#
+# 处置口径（#2719 scope 3）：
+#   - 本文件是**存量登记**，不是"通过豁免"：这些测试当前**不得**被引用为行为覆盖证据；
+#   - 修复后请下调/删除对应行（数量下降视为通过，不报陈旧条目）；
+#   - 任何**新增**违规（基线未收录或超过允许数）会使 script-test_no_false_green 失败。
+#
+# 已修复并从基线移除（本 PR 第一批 + 第二批）：
+#   tests/gateways/gateway_mqtt_flow_test.cpp            assert-call 6 → 0（逐条 check + 失败计数 + 非零退出）
+#   tests/assets/asset_registry_smoke.cpp                assert-call 30 → 0（同上）
+#   tests/v0_2/config_loader_test.cpp                    assert-call 13 → 0（同上）
+#   tests/v0_2/service_config_test.cpp                   assert-call 12 → 0（同上）
+#   tests/v0_2/minimal_runtime_flow_test.cpp             assert-call 8 → 0（同上）
+#   apps/designer/tests/tst_session_contamination.cpp    placeholder-true 1 → 0（真实装配断言）
+#   apps/runtime/tests/tst_canonical_load.cpp            placeholder-true 1 → 0（扫描非空且违规为 0）
+
+# 该文件的 QVERIFY(true) 由在途载体 PR #2810（#2254/#2264 边界测试契约对齐）处置；
+# 修复落地后须下调本行至 0 或删除。
+tests/unit/test_mqtt_boundary.cpp placeholder-true 5
