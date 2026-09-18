@@ -57,6 +57,15 @@ class TerminalResult:
     hard_failed: bool = False
 
 
+
+@dataclass(frozen=True)
+class ResultConsumptionReadback:
+    """Canonical Store/CAS readback proving one Result was consumed."""
+
+    identity: ResultIdentity
+    consumed: bool
+
+
 @dataclass(frozen=True)
 class OwnerCycleSnapshot:
     candidates: tuple[Any, ...] = ()
@@ -130,6 +139,7 @@ def _wait_status(snapshot: OwnerCycleSnapshot) -> tuple[str, str]:
 
 def run_cycle(snapshot: OwnerCycleSnapshot, *,
               active_assignment: ResultIdentity | None = None,
+              consume_result: Callable[[TerminalResult], object] | None = None,
               release_capacity: Callable[[ResultIdentity], None] | None = None,
               publish_successor: Callable[[Any], object] | None = None,
               policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
@@ -209,6 +219,13 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
             emit("FAIL", str(exc))
             return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
                                      progress=tuple(events))
+        if consume_result is None:
+            emit("FAIL", "MISSING_RESULT_CONSUME_CALLBACK")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "terminal Result has no canonical Store/CAS consume callback",
+                progress=tuple(events),
+            )
         if release_capacity is None:
             emit("FAIL", "MISSING_RELEASE_CALLBACK")
             return OwnerCycleOutcome(
@@ -216,6 +233,33 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
                 "terminal Result has no canonical release callback",
                 progress=tuple(events),
             )
+        try:
+            readback = consume_result(result)
+            if isinstance(readback, ResultConsumptionReadback):
+                consumed_identity = readback.identity
+                consumed = readback.consumed
+            elif isinstance(readback, Mapping):
+                consumed_identity = ResultIdentity(
+                    str(readback.get("writer_id") or ""),
+                    str(readback.get("workspace_id") or ""),
+                    str(readback.get("lease_id") or ""),
+                    int(readback.get("generation") or 0),
+                )
+                consumed = bool(readback.get("consumed"))
+            else:
+                raise OwnerCycleError(
+                    "canonical Result consume callback returned unreadable readback")
+            if not consumed or consumed_identity != result.identity:
+                raise OwnerCycleError(
+                    "canonical Result consume readback does not match exact generation")
+        except Exception as exc:
+            emit("FAIL", f"RESULT_CONSUME_FAILED:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                f"canonical Result consume/readback failed: {exc}",
+                progress=tuple(events),
+            )
+        emit("PHASE", "result-consumed-readback")
         try:
             release_capacity(result.identity)
         except Exception as exc:
@@ -226,7 +270,7 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
                 progress=tuple(events),
             )
         released = result.identity
-        emit("PHASE", "result-consumed-and-capacity-released")
+        emit("PHASE", "capacity-released")
 
     if snapshot.ready_unbound and not snapshot.dispatch_requested:
         emit("DONE", "dispatch-request-required")
@@ -289,6 +333,7 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
 
 def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
                      active_assignment: ResultIdentity | None = None,
+                     consume_result: Callable[[TerminalResult], object] | None = None,
                      release_capacity: Callable[[ResultIdentity], None] | None = None,
                      publish_successor: Callable[[Any], object] | None = None,
                      policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
@@ -319,6 +364,7 @@ def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
         outcome = run_cycle(
             snapshot,
             active_assignment=effective_assignment,
+            consume_result=consume_result,
             release_capacity=release_capacity,
             publish_successor=publish_successor,
             policies_by_issue=policies_by_issue,
