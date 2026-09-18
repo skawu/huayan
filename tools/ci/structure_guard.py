@@ -35,7 +35,7 @@ REQUIRED_DIRS = [
     "src",
     "src/foundation",
     "src/domain",
-    "src/domain/include/huayan/domain/alarm",
+
     "src/domain/include/huayan/domain/project",
     "src/domain/include/huayan/domain/tag",
     "src/application",
