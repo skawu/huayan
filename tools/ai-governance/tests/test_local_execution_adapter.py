@@ -708,7 +708,7 @@ class WorkspaceRecycleTest(unittest.TestCase):
                 lea.recycle_workspace_to_main(repo, "a" * 40)
         self.assertEqual(lea.WORKSPACE_RECYCLE_BLOCKED, ctx.exception.code)
 
-class ConsumedTerminalTest(unittest.TestCase):class ConsumedTerminalTest(unittest.TestCase):
+class ConsumedTerminalTest(unittest.TestCase):
     """HR-05 bounded correction: explicit consumed terminal, zero mutation.
 
     Covers: successful push releasing the fence in the same invocation;
