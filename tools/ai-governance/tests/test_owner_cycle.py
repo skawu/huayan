@@ -33,7 +33,7 @@ class OwnerCycleContractTest(unittest.TestCase):
     def setUp(self):
         self.policy = dispatcher.PacketPolicy(
             repository="skawu/huayan", accepted_control_plane_commit="d" * 40,
-            allowed_files=("tools/ai-governance/owner_cycle.py",),
+            allowed_files=("tools/ai-governance/agent_governance/owner_cycle.py",),
         )
 
     def test_unbound_ready_requires_owner_request(self):
