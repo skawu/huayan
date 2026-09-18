@@ -62,6 +62,8 @@ PACKET_REPO_MISMATCH = "PACKET_REPO_MISMATCH"
 PACKET_BRANCH_MISMATCH = "PACKET_BRANCH_MISMATCH"
 PACKET_HEAD_MISMATCH = "PACKET_HEAD_MISMATCH"
 PACKET_NOT_ASSIGNED = "PACKET_NOT_ASSIGNED"
+TASK_POOL_DRAINED = "TASK_POOL_DRAINED"
+DISPATCH_REQUEST_REQUIRED = "DISPATCH_REQUEST_REQUIRED"
 CONTROL_PLANE_STALE = "CONTROL_PLANE_STALE"
 WORKSPACE_FENCE_HELD = "WORKSPACE_FENCE_HELD"
 WORKSPACE_FENCE_UNKNOWN = "WORKSPACE_FENCE_UNKNOWN"
@@ -89,6 +91,8 @@ EXIT_CHILD_HARD_STOP = 27
 EXIT_PACKET_CONSUMED = 28
 EXIT_EVIDENCE_RETURN_FAILED = 29
 EXIT_PACKET_NOT_ASSIGNED = 30
+# A request with no admissible Owner assignment is a normal bounded stop,
+# represented through the existing packet-not-assigned exit family.
 # #2770 V4-R2 packet-003: executor-specific assignment readback outcomes are
 # kept distinct from "no packet", so an unreadable or ambiguous assignment can
 # never masquerade as an empty task pool.
@@ -1403,6 +1407,13 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
 
     if args.provision_executor_identity:
         return run_identity_provisioning(args, worktree, payload)
+    if args.request_assignment and args.packet_file:
+        payload["code"] = PACKET_INVALID
+        payload["detail"] = (
+            "--request-assignment cannot be combined with an explicit packet "
+            "source; the Owner resolver must supply the CURRENT packet")
+        _print_evidence(payload)
+        return EXIT_PACKET_INVALID
     if args.owner_release_fence is not None or args.owner_authorization is not None:
         try:
             owner_release_exact_fence(worktree, args.owner_release_fence,
@@ -1539,6 +1550,18 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         print("DONE local-execution-adapter", flush=True)
         return 0
     except AdapterStop as stop:
+        if args.request_assignment and stop.code == "ASSIGNMENT_NOT_FOUND":
+            payload["ok"] = True
+            payload["code"] = TASK_POOL_DRAINED
+            payload["detail"] = (
+                "Owner assignment readback found no admissible CURRENT packet; "
+                "bounded task-pool drain projection")
+            payload["assignment_request"] = "owner-resolver"
+            payload["mutation_authority"] = False
+            payload["lifecycle_authority"] = False
+            _print_evidence(payload)
+            print("DONE local-execution-adapter TASK_POOL_DRAINED", flush=True)
+            return EXIT_PACKET_NOT_ASSIGNED
         payload["ok"] = False
         payload["code"] = stop.code
         payload["detail"] = stop.detail
@@ -1602,6 +1625,10 @@ def parse_args(argv=None):
                              "assignment generation; when supplied it must match "
                              "the canonical CURRENT packet or fail closed")
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
+    parser.add_argument("--request-assignment", action="store_true",
+                        help="Ask the single Owner Resolver for one CURRENT "
+                             "assignment; no admissible assignment returns "
+                             "TASK_POOL_DRAINED without child or mutation")
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
     parser.add_argument("--release-fence", default=None, metavar="TOKEN")
