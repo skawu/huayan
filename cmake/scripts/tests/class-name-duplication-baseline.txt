@@ -1,0 +1,40 @@
+# #2751 P1-3 同名类定义门禁基线（存量已登记项；**不允许增长**）
+#
+# 刷新方式（脚本自带 dump 模式，保证与判据同一套解析）：
+#   cmake -DHUAYAN_ROOT=<repo> -DHUAYAN_DUMP=1 -P cmake/scripts/tests/test_class_name_duplication.cmake
+# 判据见 test_class_name_duplication.cmake 头部：
+#   R1 新增同名（基线外、定义数 >= 2）⇒ FAIL；R2 定义数增长 ⇒ FAIL；
+#   R3 种类升级为 global-ns ⇒ FAIL；R4 扫描退化 ⇒ FAIL。
+#
+# 格式：<类名> <定义数> <种类>
+#   种类由脚本判定（启发式）：定义所在行之前在同一文件内出现过 `namespace <标识符>` ⇒ ns，否则 global。
+#     ns        全部定义位于命名空间内 —— 不同命名空间的同名类型，合法；
+#     global    全部定义为全局 —— 多为各 translation unit 的局部类型，合法；
+#     global-ns **全局定义与命名空间内定义同名** —— 误用风险最高，属技术债，不得新增。
+#
+# ⚠️ 存量技术债（global-ns 4 组，已作为 #2751 残留登记）：
+#   AlarmEvent / AlarmRule / IAlarmService / MqttConfig
+#   （同类冲突 `ActionExecutor` 已于本轮收敛：`huayan::control` 内改名为 `DeviceActionExecutor`。）
+#
+# 基线快照：files=458 defs=507 collisions=20（2026-09-18，main 340ff518 + 本轮重命名后）
+ActionRequest 2 ns
+ActionResult 2 ns
+AlarmEvent 4 global-ns
+AlarmRule 2 global-ns
+CaptureBindingUpdates 2 global
+ForwarderCallback 2 global
+HyMqttRuntimeAdapter 3 ns
+HyProjectModelEngine 2 ns
+IAlarmService 2 global-ns
+IPackageServiceClient 2 ns
+MockPackageClient 2 global
+ModbusRegister 2 ns
+MqttConfig 3 global-ns
+MqttForwarder 2 ns
+OpcuaNode 2 ns
+ProjectDocument 2 ns
+RingBuffer 2 global
+ServiceConfig 12 global
+StubPackageClient 2 global
+TagInfo 2 global
+TestFunctionBlock 2 global

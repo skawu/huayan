@@ -166,7 +166,7 @@ RuntimeAuditLog *RuntimeAuditLog::watchActionExecutor(QObject *executor, QObject
     auto *log = new RuntimeAuditLog(parent);
     const QMetaObject *mo = executor->metaObject();
 
-    // ── Connect to huayan::control::ActionExecutor signals ──
+    // ── Connect to huayan::control::DeviceActionExecutor signals ──
 
     // actionCompleted(QString, bool, QString)
     if (mo->indexOfSignal(QMetaObject::normalizedSignature("actionCompleted(QString,bool,QString)").constData()) >= 0) {

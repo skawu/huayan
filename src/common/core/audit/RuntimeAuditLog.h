@@ -33,7 +33,7 @@ struct AuditEntry {
 /// All public mutation and query methods are thread-safe via QMutex.
 ///
 /// The static watchActionExecutor() helper connects to either the
-/// huayan::control::ActionExecutor (runtime) or the shared ActionExecutor
+/// huayan::control::DeviceActionExecutor (runtime) or the shared ActionExecutor
 /// (IActionExecutor) signals and automatically records audit entries.
 class HUAYANSHARED_EXPORT RuntimeAuditLog : public QObject
 {
@@ -79,7 +79,7 @@ public:
     /// @brief Watch an action executor's signals and automatically record audit entries.
     ///
     /// Supports both:
-    ///   - huayan::control::ActionExecutor (runtime device control)
+    ///   - huayan::control::DeviceActionExecutor (runtime device control)
     ///     signals: actionCompleted, actionSubmitted, actionFailed
     ///   - IActionExecutor (shared data-flow executor)
     ///     signals: actionExecuting, actionExecuted, actionFailed
@@ -92,7 +92,7 @@ public:
     static RuntimeAuditLog *watchActionExecutor(QObject *executor, QObject *parent = nullptr);
 
 private slots:
-    // Slots for huayan::control::ActionExecutor (runtime)
+    // Slots for huayan::control::DeviceActionExecutor (runtime)
     void onActionSubmitted(const QString &actionId, const QString &type, const QString &tagPath);
     void onActionCompleted(const QString &actionId, bool success, const QString &message);
 

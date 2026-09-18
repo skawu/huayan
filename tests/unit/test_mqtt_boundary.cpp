@@ -453,10 +453,10 @@ private slots:
 
     void cmd_no_port_is_deterministic_failure()
     {
-        huayan::control::ActionExecutor ex;
-        QSignalSpy failed(&ex, &huayan::control::ActionExecutor::actionFailed);
+        huayan::control::DeviceActionExecutor ex;
+        QSignalSpy failed(&ex, &huayan::control::DeviceActionExecutor::actionFailed);
         QSignalSpy completed(&ex,
-                             &huayan::control::ActionExecutor::actionCompleted);
+                             &huayan::control::DeviceActionExecutor::actionCompleted);
 
         ex.executeAction(QStringLiteral("setpoint"), QStringLiteral("a"),
                          QStringLiteral("b"), QStringLiteral("c"), 1.0);
@@ -473,10 +473,10 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->acceptConnect = false;
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
-        QSignalSpy failed(&ex, &huayan::control::ActionExecutor::actionFailed);
+        QSignalSpy failed(&ex, &huayan::control::DeviceActionExecutor::actionFailed);
         ex.executeAction(QStringLiteral("toggle"), QStringLiteral("a"),
                          QStringLiteral("b"), QStringLiteral("c"), 1.0);
 
@@ -489,7 +489,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");   // real live session
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         const QString id = ex.executeAction(
@@ -507,11 +507,11 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->mockSelected = true;          // explicit selection only
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         QSignalSpy completed(
-            &ex, &huayan::control::ActionExecutor::actionCompleted);
+            &ex, &huayan::control::DeviceActionExecutor::actionCompleted);
         ex.executeAction(QStringLiteral("toggle"), QStringLiteral("a"),
                          QStringLiteral("b"), QStringLiteral("c"), 1.0);
 
@@ -538,7 +538,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");   // real live session
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         const QString id = ex.executeAction(
@@ -1311,7 +1311,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         const QString id = ex.executeAction(
@@ -1333,7 +1333,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         const QString id = ex.executeAction(
@@ -1585,7 +1585,7 @@ private slots:
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
         {
-            huayan::control::ActionExecutor executor;
+            huayan::control::DeviceActionExecutor executor;
             executor.setMessagingPort(port);
             QVERIFY(port->hasOutcomeSink());
             const QString id = executor.executeAction(
@@ -1621,7 +1621,7 @@ private slots:
         oldPort->connect("tcp://localhost:1883");
         newPort->connect("tcp://localhost:1883");
 
-        huayan::control::ActionExecutor executor;
+        huayan::control::DeviceActionExecutor executor;
         executor.setMessagingPort(oldPort);
         const QString staleId = executor.executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
@@ -1647,7 +1647,7 @@ private slots:
 
         // ... while a new-port completion still finishes the right action once.
         QSignalSpy completed(&executor,
-                             &huayan::control::ActionExecutor::actionCompleted);
+                             &huayan::control::DeviceActionExecutor::actionCompleted);
         const QString id = executor.executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
             QStringLiteral("b"), QStringLiteral("c"), 2.0);
@@ -1673,7 +1673,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
-        huayan::control::ActionExecutor executor;
+        huayan::control::DeviceActionExecutor executor;
         executor.setMessagingPort(port);
 
         const QString id = executor.executeAction(
@@ -1714,7 +1714,7 @@ private slots:
         oldPort->connect("tcp://localhost:1883");
         newPort->connect("tcp://localhost:1883");
 
-        huayan::control::ActionExecutor executor;
+        huayan::control::DeviceActionExecutor executor;
         executor.setMessagingPort(oldPort);
         const QString pendingId = executor.executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
@@ -1747,7 +1747,7 @@ private slots:
 
         // The new binding still completes its own action exactly once ...
         QSignalSpy completed(&executor,
-                             &huayan::control::ActionExecutor::actionCompleted);
+                             &huayan::control::DeviceActionExecutor::actionCompleted);
         const QString id = executor.executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
             QStringLiteral("b"), QStringLiteral("c"), 2.0);
@@ -1784,7 +1784,7 @@ private slots:
         oldPort->connect("tcp://localhost:1883");
         newPort->connect("tcp://localhost:1883");
 
-        auto executor = std::make_shared<huayan::control::ActionExecutor>();
+        auto executor = std::make_shared<huayan::control::DeviceActionExecutor>();
         executor->setMessagingPort(oldPort);
         const QString pendingId = executor->executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
@@ -1841,7 +1841,7 @@ private slots:
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
 
-        auto executor = std::make_shared<huayan::control::ActionExecutor>();
+        auto executor = std::make_shared<huayan::control::DeviceActionExecutor>();
         executor->setMessagingPort(port);
         const QString id = executor->executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
