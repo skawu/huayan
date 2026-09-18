@@ -76,6 +76,9 @@ struct AlarmEvent {
     QDateTime triggeredAt;         ///< 触发时间
     QDateTime acknowledgedAt;      ///< 确认时间
     QDateTime clearedAt;           ///< 清除时间
+    /// 操作员（确认/处理人）。#2836（D49）：为与核心域 `domain::runtime::AlarmEvent::m_operator`
+    /// 对齐而新增；属审计必要信息，缺省为空串。
+    QString operatorName;
 };
 
 // ─────────────────────────────────────────────────────────────
