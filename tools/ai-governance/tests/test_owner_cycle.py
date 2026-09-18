@@ -14,6 +14,10 @@ import owner_dispatcher_orchestrator
 from agent_governance import work_control_v2 as wc
 
 
+def consume(result):
+    return owner_cycle.ResultConsumptionReadback(result.identity, True)
+
+
 def candidate(issue=10):
     control = wc.WorkControlV2(
         issue=issue, max_rounds=3, mode="fresh", owner_gate="approved",
@@ -49,7 +53,7 @@ class OwnerCycleContractTest(unittest.TestCase):
         out = owner_cycle.run_cycle(
             owner_cycle.OwnerCycleSnapshot(
                 terminal_result=owner_cycle.TerminalResult("completed", ident)),
-            active_assignment=ident, release_capacity=released.append,
+            active_assignment=ident, consume_result=consume, release_capacity=released.append,
             publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
         self.assertEqual([ident], released)
@@ -61,7 +65,7 @@ class OwnerCycleContractTest(unittest.TestCase):
             owner_cycle.OwnerCycleSnapshot(
                 active_assignment=ident,
                 terminal_result=owner_cycle.TerminalResult("completed", ident)),
-            release_capacity=released.append, publish_successor=mock.Mock(),
+            consume_result=consume, release_capacity=released.append, publish_successor=mock.Mock(),
             policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
         self.assertEqual([ident], released)
@@ -72,7 +76,7 @@ class OwnerCycleContractTest(unittest.TestCase):
             owner_cycle.OwnerCycleSnapshot(
                 terminal_result=owner_cycle.TerminalResult(
                     "completed", ident, consumed=True)),
-            active_assignment=ident, release_capacity=mock.Mock(),
+            active_assignment=ident, consume_result=consume, release_capacity=mock.Mock(),
             publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
 
@@ -81,7 +85,7 @@ class OwnerCycleContractTest(unittest.TestCase):
         result = owner_cycle.TerminalResult("completed", ident)
         out = owner_cycle.run_cycle(
             owner_cycle.OwnerCycleSnapshot(terminal_results=(result, result)),
-            active_assignment=ident, release_capacity=mock.Mock(),
+            active_assignment=ident, consume_result=consume, release_capacity=mock.Mock(),
             publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
         self.assertIn(owner_cycle.DUPLICATE_TERMINAL_RESULT, out.reason)
@@ -92,7 +96,7 @@ class OwnerCycleContractTest(unittest.TestCase):
             owner_cycle.OwnerCycleSnapshot(
                 terminal_result=owner_cycle.TerminalResult(
                     "failed", ident, hard_failed=True)),
-            active_assignment=ident, release_capacity=mock.Mock(),
+            active_assignment=ident, consume_result=consume, release_capacity=mock.Mock(),
             publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
 
@@ -105,10 +109,24 @@ class OwnerCycleContractTest(unittest.TestCase):
         out = owner_cycle.run_cycle(
             owner_cycle.OwnerCycleSnapshot(
                 terminal_result=owner_cycle.TerminalResult("completed", ident)),
-            active_assignment=ident, release_capacity=fail_release,
+            active_assignment=ident, consume_result=consume, release_capacity=fail_release,
             publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
         self.assertIn("RELEASE_CAPACITY_FAILED", out.progress[-1])
+
+    def test_result_consume_readback_mismatch_is_fail_closed(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        def consume_bad(_):
+            return owner_cycle.ResultConsumptionReadback(
+                owner_cycle.ResultIdentity("other", "ws", "l" * 32, 4), True)
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                terminal_result=owner_cycle.TerminalResult("completed", ident)),
+            active_assignment=ident, consume_result=consume_bad,
+            release_capacity=mock.Mock(), publish_successor=mock.Mock(),
+            policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+        self.assertIn("RESULT_CONSUME_FAILED", out.progress[-1])
 
     def test_successor_publish_error_is_fail_closed(self):
         def fail_publish(_):
