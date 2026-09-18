@@ -1,0 +1,31 @@
+# #2751 P0-2 QML 组件"同文件多类型名注册"基线（存量已登记项；**不允许增长**）
+#
+# 裁定 D28 = B：保留双名 + 禁新增（不破坏任何现有 QML 调用方，登记为技术债）。
+# 刷新方式（与判据同一套解析）：
+#   cmake -DHUAYAN_ROOT=<repo> -DHUAYAN_DUMP=1 -P cmake/scripts/tests/test_qml_module_dup_types.cmake
+# 判据见 test_qml_module_dup_types.cmake 头部：
+#   R1 基线之外出现"同文件多类型"注册 ⇒ FAIL；R2 已登记项注册数上升 ⇒ FAIL；
+#   R3 扫描退化 ⇒ FAIL；基线缺失或零条目 ⇒ fail-closed。
+#
+# 格式：<qmldir 相对路径> <qml 文件名> <允许的注册数>
+#   （条目行必须纯 ASCII —— file(STRINGS) 只提取可打印 ASCII 串）
+#
+# ⚠️ 存量技术债（9 组，全部集中在同一 qmldir）：
+#   `apps/runtime/qml/components/common/qmldir` 把同一个 `.qml` 同时注册为 `Hy*`
+#   与 `Industrial*` 两个组件类型名（例：`HyMetricCard.qml` → `IndustrialMetricCard · HyMetricCard`）。
+#   违反 Qt"组件名与文件名一致"惯例，且调用方按族分叉；除本文件外，全仓其余 28 个
+#   qmldir **均无**同文件多类型注册（本次复核确认）。
+#   另有 `apps/common/qml/components/{process,equipment,video}` 等处的 `Hy*`/`Industrial*`
+#   **两族混装**（不同文件各用一族，非同文件双注册）⇒ 不在本门禁判据内，作为命名基线
+#   残留（#2765）登记。
+#
+# 基线快照：qmldirs=29 entries=179 dups=9（2026-09-18，main d8c805bf）
+apps/runtime/qml/components/common/qmldir HyActionEntry.qml 2
+apps/runtime/qml/components/common/qmldir HyAlarmTable.qml 2
+apps/runtime/qml/components/common/qmldir HyLabeledValue.qml 2
+apps/runtime/qml/components/common/qmldir HyMetricCard.qml 2
+apps/runtime/qml/components/common/qmldir HyPageHeader.qml 2
+apps/runtime/qml/components/common/qmldir HyPanelSurface.qml 2
+apps/runtime/qml/components/common/qmldir HyStatusCard.qml 2
+apps/runtime/qml/components/common/qmldir HyStatusLight.qml 2
+apps/runtime/qml/components/common/qmldir HySummaryStrip.qml 2
