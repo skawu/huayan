@@ -13,6 +13,7 @@ import check_owner_delegation_gate as odg  # noqa: E402
 
 
 RULE = REPO_ROOT / ".agents" / "rules" / "owner-execution-delegation.md"
+ROOT_CONTRACT = REPO_ROOT / "AGENTS.md"
 
 
 def test_hr03_is_owner_role_independent_of_runtime_location() -> None:
@@ -75,10 +76,36 @@ def test_active_rule_freezes_role_first_runtime_model_neutrality() -> None:
         "client/provider/model -> role",
         "HR-03` 在本地运行时仍是项目交付负责人",
         "模型名称、厂商名称、客户端名称不得参与 Ready/Blocked",
-        "Local Agent\u201d只能表示执行位置/本地能力事实",
+        "Local Agent”只能表示执行位置/本地能力事实",
     )
     for phrase in required:
         assert phrase in text, phrase
+
+
+def test_root_contract_is_role_first_and_runtime_neutral() -> None:
+    text = ROOT_CONTRACT.read_text(encoding="utf-8")
+    required = (
+        "## 2. 核心角色模型：Role-first Authority，运行载体中立",
+        "### 2.0 Role 是唯一 Authority 身份；Local/Remote/Model 都不是角色",
+        "Human role assignment -> ADS Role -> semantic Authority",
+        "本地 HR-03 可以直接完成 WBS/DAG/依赖/优先级、Project 状态、Ready/调度/收口",
+        "本地运行的 HR-01~HR-05 Owner 行使自身 Owner Authority **不需要 Developer execution packet**",
+        "Local Execution Adapter 是 execution substrate guard，不是角色系统",
+        "运行位置、宿主客户端、workspace、连接器/工具、供应商、Agent 产品名、模型名称只允许作为 capability/runtime/diagnostic metadata",
+    )
+    for phrase in required:
+        assert phrase in text, phrase
+
+
+def test_root_contract_does_not_equate_local_with_developer_or_remote_with_owner() -> None:
+    text = ROOT_CONTRACT.read_text(encoding="utf-8")
+    forbidden = (
+        "本地 Agent 只承担 Owner 无法直接完成的有界本地执行",
+        "本地 Agent **不是**任务调度器、Owner、GitHub 生命周期管理器或自治项目经理",
+        "Local Agent 是 Owner 的通用、可复用本地执行能力",
+    )
+    for phrase in forbidden:
+        assert phrase not in text, phrase
 
 
 def test_runtime_location_or_model_is_not_a_delegation_reason() -> None:
