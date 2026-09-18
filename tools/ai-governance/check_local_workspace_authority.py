@@ -97,7 +97,6 @@ class WorkspaceAuthorityResult:
             "ok": self.ok,
             "code": self.code,
             "repository": self.repository,
-            "binding_digest": self.binding_digest,
             "detail": self.detail,
         }
 
@@ -196,7 +195,7 @@ def evaluate_workspace_authority(
 ) -> WorkspaceAuthorityResult:
     if receipt is None:
         return WorkspaceAuthorityResult(
-            False, CODE_UNPROVISIONED, binding.repository, binding.digest(),
+            False, CODE_UNPROVISIONED, binding.repository, None,
             "no local Human-authorized workspace receipt exists; fail closed",
         )
     live = binding.canonical()
@@ -204,12 +203,12 @@ def evaluate_workspace_authority(
     mismatched = [name for name in live if live[name] != recorded[name]]
     if mismatched:
         return WorkspaceAuthorityResult(
-            False, CODE_MISMATCH, binding.repository, binding.digest(),
+            False, CODE_MISMATCH, binding.repository, None,
             "workspace authority receipt belongs to another physical "
             "workspace/repository; do not clone/copy/worktree/recover a replacement",
         )
     return WorkspaceAuthorityResult(
-        True, CODE_OK, binding.repository, binding.digest(),
+        True, CODE_OK, binding.repository, None,
         "physical workspace matches its local Human-authorized authority receipt",
     )
 
