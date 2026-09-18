@@ -555,6 +555,7 @@ class OwnFenceTerminalCleanupTest(unittest.TestCase):
                 mock.patch.object(lea, "_control_plane_snapshot",
                                   return_value=snapshot_for()), \
                 mock.patch.object(lea, "git_dir", return_value=self.repo), \
+                mock.patch.object(lea, "recycle_workspace_to_main"), \
                 mock.patch.object(lea.obs, "run_observable", runner):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
@@ -652,7 +653,62 @@ class StageGuardAdvanceTest(unittest.TestCase):
         self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
 
 
-class ConsumedTerminalTest(unittest.TestCase):
+class WorkspaceRecycleTest(unittest.TestCase):
+    def test_recycle_uses_only_bounded_fetch_switch_ff_and_readback(self):
+        repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, repo, ignore_errors=True)
+        accepted = "a" * 40
+        calls = []
+
+        def fake_git(_repo, *args):
+            calls.append(args)
+            if args == ("fetch", "--no-tags", "origin",
+                        "refs/heads/main:refs/remotes/origin/main"):
+                return subprocess.CompletedProcess(args, 0, "", "")
+            if args == ("rev-parse", "refs/remotes/origin/main"):
+                return subprocess.CompletedProcess(args, 0, accepted + "\n", "")
+            if args == ("show-ref", "--verify", "refs/heads/main"):
+                return subprocess.CompletedProcess(args, 0,
+                                                   "a" * 40 + " refs/heads/main\n", "")
+            if args == ("switch", "main"):
+                return subprocess.CompletedProcess(args, 0, "", "")
+            if args == ("merge", "--ff-only", "refs/remotes/origin/main"):
+                return subprocess.CompletedProcess(args, 0, "", "")
+            if args == ("status", "--porcelain"):
+                return subprocess.CompletedProcess(args, 0, "", "")
+            raise AssertionError(args)
+
+        with mock.patch.object(lea, "_git", side_effect=fake_git), \
+                mock.patch.object(lea, "origin_url", return_value="https://github.com/o/r.git"), \
+                mock.patch.object(lea, "read_fence", side_effect=[None, None]), \
+                mock.patch.object(lea, "current_branch", return_value="main"), \
+                mock.patch.object(lea, "current_head", return_value=accepted), \
+                mock.patch.object(lea, "_local_executor_identity"):
+            lea.recycle_workspace_to_main(repo, accepted)
+
+        self.assertIn(("switch", "main"), calls)
+        self.assertIn(("merge", "--ff-only", "refs/remotes/origin/main"), calls)
+        self.assertFalse(any(args and args[0] in {
+            "reset", "rebase", "stash", "cherry-pick", "push", "commit",
+        } for args in calls))
+
+    def test_recycle_blocks_dirty_workspace_before_switch(self):
+        repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, repo, ignore_errors=True)
+
+        def dirty_git(_repo, *args):
+            if args == ("status", "--porcelain"):
+                return subprocess.CompletedProcess(args, 0, " M tracked.py\n", "")
+            raise AssertionError(args)
+
+        with mock.patch.object(lea, "_git", side_effect=dirty_git), \
+                mock.patch.object(lea, "origin_url", return_value="https://github.com/o/r.git"), \
+                mock.patch.object(lea, "read_fence", return_value=None):
+            with self.assertRaises(lea.AdapterStop) as ctx:
+                lea.recycle_workspace_to_main(repo, "a" * 40)
+        self.assertEqual(lea.WORKSPACE_RECYCLE_BLOCKED, ctx.exception.code)
+
+class ConsumedTerminalTest(unittest.TestCase):class ConsumedTerminalTest(unittest.TestCase):
     """HR-05 bounded correction: explicit consumed terminal, zero mutation.
 
     Covers: successful push releasing the fence in the same invocation;
@@ -704,7 +760,11 @@ class ConsumedTerminalTest(unittest.TestCase):
              "--run", "git", "push", "origin",
              "HEAD:refs/heads/governance/test-branch"])
         self.assertEqual(0, rc)
-        self.assertEqual("writer-fence-released", payload["post_push_cleanup"])
+        self.assertEqual(
+            "writer-fence-released+workspace-recycled-to-main",
+            payload["post_push_cleanup"])
+        self.assertEqual(lea.WORKSPACE_RECYCLED_TO_MAIN,
+                         payload["workspace_recycle"])
         self.assertEqual("released", payload["fence"]["state"])
         self.assertEqual(1, runner.call_count)
         self.assertIsNone(self._fence_record())
