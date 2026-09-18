@@ -33,7 +33,8 @@ set(HUAYAN_SCRIPT_TESTS
     test_qml_module_uri
     test_class_name_duplication
     test_root_namespace_case
-    test_qml_module_dup_types)
+    test_qml_module_dup_types
+    test_exception_registry_consistency)
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
     set(_name "script-${_t}")
     # HUAYAN_ROOT 必须是仓库根。cmake/scripts/tests 相对仓库根是 ../../..，
