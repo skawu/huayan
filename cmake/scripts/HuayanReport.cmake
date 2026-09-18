@@ -288,7 +288,7 @@ function(huayan_write_sbom _root _out_path)
     list(APPEND _all_spdxids "${_root_spdxid}")
 
     # ── 锁定依赖 packages ────────────────────────────────────────────────
-    set(_lock "${_root}/dependence/dependencies.lock.json")
+    set(_lock "${_root}/depends/dependencies.lock.json")
     set(_dep_source_type "")
     set(_dep_local_dir "")
     if(EXISTS "${_lock}")
@@ -529,7 +529,7 @@ function(huayan_collect_licenses _root _out_dir _out_count)
     endforeach()
 
     # 2. 各依赖 submodule 自带的许可证
-    file(GLOB _deps LIST_DIRECTORIES true "${_root}/dependence/*")
+    file(GLOB _deps LIST_DIRECTORIES true "${_root}/depends/*")
     foreach(_d IN LISTS _deps)
         if(NOT IS_DIRECTORY "${_d}")
             continue()

@@ -55,7 +55,7 @@ target_include_directories(HuayanDesigner
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         # #1222：LegacyProjectConverter（#960）经 RapidJSON DOM 解析 legacy 输入
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
 )
 
 set_target_properties(HuayanDesigner PROPERTIES
@@ -267,7 +267,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         # 旧 Qt 兼容层的生成导出头（HuayanShared 的 generate_export_header 产物）
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
@@ -304,7 +304,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
         ${CMAKE_BINARY_DIR}
@@ -338,7 +338,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
         ${CMAKE_BINARY_DIR}
@@ -374,7 +374,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
         ${CMAKE_BINARY_DIR}
@@ -415,7 +415,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
         ${CMAKE_BINARY_DIR}

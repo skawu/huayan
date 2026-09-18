@@ -126,7 +126,7 @@
 | E7 | 干净目录 smoke | `_stage_package_smoke` 中临时目录 | `HuayanSmoke.cmake` 独立临时目录 | 同上 |
 | E8 | manifest 生成 | `report.py: write_install_report/write_release_report` | `cmake/scripts/HuayanReport.cmake` MANIFEST 模式 | `string(JSON SET)` 组装 |
 | E9 | SBOM 生成 | `_generate_sbom` | `HuayanReport.cmake` SBOM 模式（读 `dependencies.lock.json` + submodule 提交） | CMake Script Mode |
-| E10 | license 汇总 | `_stage_license` | `HuayanReport.cmake` LICENSE 模式（收集 `dependence/*/LICENSE*`） | `file(GLOB)` + install(FILES) |
+| E10 | license 汇总 | `_stage_license` | `HuayanReport.cmake` LICENSE 模式（收集 `depends/*/LICENSE*`） | `file(GLOB)` + install(FILES) |
 | E11 | SHA-256 校验和 | `_stage_checksum` + `report._sha256_of` | `HuayanReport.cmake`（`file(SHA256 ...)`） | CMake 原生 |
 | E12 | release report（`build/reports/latest.json`） | `report.py: write_report/BuildReport` | `HuayanReport.cmake` REPORT 模式 | CMake Script Mode |
 | E13 | 产品版本号事实源 | `build-system.json: productVersion` | `CMakeLists.txt: project(... VERSION ...)` | CMake 原生 |
@@ -159,7 +159,7 @@
 | G2 | nightly 全平台 | `nightly.yml`（recipe `nightly-full-platform`，RelWithDebInfo） | 根 `build.cmd` 的 `release --scope full-platform --config Release` | 已改写。配置由 RelWithDebInfo 改为 Release；Linux/macOS 以 `./build.cmd` 调用同一文件 |
 | G3 | release 制品 | `release.yml` | 根 `build.cmd` 的 `release --scope full-platform --config Release` | 已改写；制品路径同步到 `build/artifacts/` |
 | G4 | 编排器自测 | `_run_orchestrator_unit_tests` + `tools/build/tests/**` | 删除（仅验证 Python 编排器的用例） | 已随第五阶段删除 |
-| G5 | CI 变更分类规则 | `ci.yml` classify：`tools/build/*` 触发构建 | `build.cmd` / `CMakePresets.json` / `dependence/dependencies.lock.json` | 已改写；`cmake/*` 与 `CMakeLists.txt` 由既有代码规则覆盖；#2190 不再承认第二根入口 |
+| G5 | CI 变更分类规则 | `ci.yml` classify：`tools/build/*` 触发构建 | `build.cmd` / `CMakePresets.json` / `depends/dependencies.lock.json` | 已改写；`cmake/*` 与 `CMakeLists.txt` 由既有代码规则覆盖；#2190 不再承认第二根入口 |
 
 ---
 
@@ -177,7 +177,7 @@
 
 未删除、已迁移位置：
 
-- `tools/build/schemas/dependencies.lock.schema.json` → `dependence/dependencies.lock.schema.json`。
+- `tools/build/schemas/dependencies.lock.schema.json` → `depends/dependencies.lock.schema.json`。
   锁文件本身仍是依赖校验与 SBOM 的事实源，其 schema 属于长期资产；挪到锁文件同级后，
   锁文件里那个一直悬空的 `"$schema": "dependencies.lock.schema.json"` 相对引用也终于解析得到。
 

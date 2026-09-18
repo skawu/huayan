@@ -4,11 +4,11 @@ target_include_directories(hy_foundation INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/i
 target_compile_features(hy_foundation INTERFACE cxx_std_20)
 
 # rapidjson：第三方 JSON 库（header-only），供 foundation 配置加载器使用。
-# 沿用 dependence/ 子模块模式；子模块未初始化时（如 CI 未 checkout）跳过。
-if(EXISTS "${CMAKE_SOURCE_DIR}/dependence/rapidjson/include")
+# 沿用 depends/ 子模块模式；子模块未初始化时（如 CI 未 checkout）跳过。
+if(EXISTS "${CMAKE_SOURCE_DIR}/depends/rapidjson/include")
     add_library(rapidjson INTERFACE)
     target_include_directories(rapidjson INTERFACE
-        "${CMAKE_SOURCE_DIR}/dependence/rapidjson/include")
+        "${CMAKE_SOURCE_DIR}/depends/rapidjson/include")
 
     # GCC 15 起会在模板“定义期”而非“实例化期”诊断模板体，vendored rapidjson
     # 的 GenericStringRef::length 赋值（document.h:319）因此被判为 error：

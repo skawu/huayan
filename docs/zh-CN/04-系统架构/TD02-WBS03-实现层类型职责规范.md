@@ -791,7 +791,7 @@ git diff --check
 | --- | --- | --- | --- |
 | V1 | `tools/docs/render_control_header.py --check` | **FAIL / EXISTING BASELINE DRIFT** | `docs/zh-CN/00-文档治理/` 下 4 个文件（README.md、文档状态与评审规范.md、文档编号与元数据规范.md、架构决策记录管理规范.md）控制表需重新生成。该 4 文件与 `origin/main` 一致、不在本 PR changed files 中（`git diff --name-status origin/main...HEAD` 仅含本文件），工作区无改动 → **main 基线既存漂移，非本次变更引入**。 |
 | V2 | `tools/docs/validate_docs.py --changed-base origin/main --strict-legacy` | **PASS** | 文档门禁通过：目录、状态本地化、统一文档外壳、治理不变量与 ProjectDocument 无实例红线均符合。 |
-| V3 | `tools/docs/inventory.py --check-ledger` | **FAIL / EXISTING BASELINE DRIFT** | 迁移台账漂移：`.agents/`、`.omo/`、`build-assets-check/` 等未登记资产；`tests/*/CMakeLists.txt`、`tests/smoke/README.md`、`tools/*/README.md` 等 size_bytes/sha256 与台账登记不一致（例：`tests/iec61499/CMakeLists.txt` sha256 漂移）；`dependence/libmodbus/`、`.workbuddy/memory/` 存在未闭环失效资产；`docs/zh-CN/04-系统架构/TD0*.md`（含本文件）未登记到台账。上述文件均不在本 PR changed files 中 → **main 基线既有漂移，非本次变更引入**。 |
+| V3 | `tools/docs/inventory.py --check-ledger` | **FAIL / EXISTING BASELINE DRIFT** | 迁移台账漂移：`.agents/`、`.omo/`、`build-assets-check/` 等未登记资产；`tests/*/CMakeLists.txt`、`tests/smoke/README.md`、`tools/*/README.md` 等 size_bytes/sha256 与台账登记不一致（例：`tests/iec61499/CMakeLists.txt` sha256 漂移）；`depends/libmodbus/`、`.workbuddy/memory/` 存在未闭环失效资产；`docs/zh-CN/04-系统架构/TD0*.md`（含本文件）未登记到台账。上述文件均不在本 PR changed files 中 → **main 基线既有漂移，非本次变更引入**。 |
 | V4 | `tools/ai-governance/check_text_encoding.py` | **PASS** | errors=0 warnings=0 diagnostics=0。 |
 | V5 | `tools/docs/validate_adr_registry.py` | **PASS** | ADR 注册表校验通过：结构、唯一性、状态、front matter 与索引一致。 |
 | V6 | `git diff --check` | **PASS** | 无空白错误。 |

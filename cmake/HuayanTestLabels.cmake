@@ -20,7 +20,7 @@
 #   smoke        安装 / 运行冒烟
 #   benchmark    性能基准（默认不参与 verify 门禁）
 #   boundary     Qt / 标准 C++ 源码树静态门禁
-#   thirdparty   dependence/ 下的第三方自带测试（不参与本项目门禁）
+#   thirdparty   depends/ 下的第三方自带测试（不参与本项目门禁）
 #
 # 目录映射之外，测试 CMakeLists 可在 add_test() 之前写
 #   set(HUAYAN_TEST_LABEL integration)
@@ -41,7 +41,7 @@ set(HUAYAN_TEST_LABEL_RULES
     "tests/smoke|smoke"
     "tests/benchmark|benchmark"
     "services|unit"
-    "dependence|thirdparty"
+    "depends|thirdparty"
     CACHE INTERNAL "Huayan CTest 目录分层规则"
 )
 
@@ -62,7 +62,7 @@ function(_huayan_resolve_test_label _name _out)
     file(RELATIVE_PATH _rel "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
 
     # 第三方目录不参与本项目分层，先行判定，避免其命名误入 contract。
-    if(_rel MATCHES "^dependence(/|$)")
+    if(_rel MATCHES "^depends(/|$)")
         set(${_out} "thirdparty" PARENT_SCOPE)
         return()
     endif()
