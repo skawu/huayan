@@ -8,7 +8,7 @@ validation, capacity release, and one existing dispatcher publication.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 from typing import Any, Callable, Mapping
 
@@ -67,6 +67,21 @@ class ResultConsumptionReadback:
 
 
 @dataclass(frozen=True)
+class ClaimRequest:
+    """Stable Local claim request; it carries no lease or task binding."""
+
+    request_id: str
+    writer_id: str
+    workspace_id: str
+
+    def validate(self) -> None:
+        if not self.request_id.strip() or not self.writer_id.strip() or not self.workspace_id.strip():
+            raise OwnerCycleError("claim request requires request_id, writer_id and workspace_id")
+        if any(value.strip() for value in (self.request_id, self.writer_id, self.workspace_id)):
+            return
+
+
+@dataclass(frozen=True)
 class OwnerCycleSnapshot:
     candidates: tuple[Any, ...] = ()
     active_assignment: ResultIdentity | None = None
@@ -79,6 +94,7 @@ class OwnerCycleSnapshot:
     successor_already_published: bool = False
     ready_unbound: bool = False
     dispatch_requested: bool = False
+    claim_request: ClaimRequest | None = None
     terminal_result: TerminalResult | None = None
     terminal_results: tuple[TerminalResult, ...] = ()
     owner_decision_required: bool = False
@@ -141,6 +157,8 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
               active_assignment: ResultIdentity | None = None,
               consume_result: Callable[[TerminalResult], object] | None = None,
               release_capacity: Callable[[ResultIdentity], None] | None = None,
+              claim_request: ClaimRequest | None = None,
+              claim_for_dispatch: Callable[[ClaimRequest, tuple[Any, ...]], tuple[Any, ...]] | None = None,
               publish_successor: Callable[[Any], object] | None = None,
               policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
               pr_bodies: Mapping[int, str] | None = None,
@@ -272,13 +290,50 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
         released = result.identity
         emit("PHASE", "capacity-released")
 
-    if snapshot.ready_unbound and not snapshot.dispatch_requested:
-        emit("DONE", "dispatch-request-required")
-        return OwnerCycleOutcome(
-            DISPATCH_REQUEST_REQUIRED,
-            "Ready work is unbound; Owner resolver request is required",
-            released=released, progress=tuple(events),
+    if snapshot.ready_unbound:
+        request = claim_request or snapshot.claim_request
+        if request is None:
+            emit("DONE", "dispatch-request-required")
+            return OwnerCycleOutcome(
+                DISPATCH_REQUEST_REQUIRED,
+                "Ready work is unbound; Local claim request is required",
+                released=released, progress=tuple(events),
+            )
+        try:
+            request.validate()
+        except Exception as exc:
+            emit("FAIL", f"CLAIM_REQUEST_INVALID:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED, str(exc), released=released,
+                progress=tuple(events),
+            )
+        if claim_for_dispatch is None:
+            emit("FAIL", "CLAIM_RESOLVER_UNAVAILABLE")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "Owner claim resolver is required before temporary binding",
+                released=released, progress=tuple(events),
+            )
+        try:
+            claimed = tuple(claim_for_dispatch(request, snapshot.candidates))
+        except Exception as exc:
+            emit("FAIL", f"CLAIM_BIND_FAILED:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED, str(exc), released=released,
+                progress=tuple(events),
+            )
+        if not claimed:
+            emit("DONE", "claim-waiting-writer")
+            return OwnerCycleOutcome(
+                WAITING_WRITER,
+                "claim request has no compatible available workspace",
+                released=released, progress=tuple(events),
+            )
+        snapshot = replace(
+            snapshot, candidates=claimed, ready_unbound=False,
+            dispatch_requested=True, claim_request=request,
         )
+        emit("PHASE", f"claim-accepted:{request.request_id}")
     if publish_successor is None or policies_by_issue is None or pr_bodies is None:
         emit("FAIL", "MISSING_OWNER_CYCLE_CALLBACK")
         return OwnerCycleOutcome(
@@ -335,6 +390,8 @@ def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
                      active_assignment: ResultIdentity | None = None,
                      consume_result: Callable[[TerminalResult], object] | None = None,
                      release_capacity: Callable[[ResultIdentity], None] | None = None,
+                     claim_request: ClaimRequest | None = None,
+                     claim_for_dispatch: Callable[[ClaimRequest, tuple[Any, ...]], tuple[Any, ...]] | None = None,
                      publish_successor: Callable[[Any], object] | None = None,
                      policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
                      pr_bodies_for: Callable[[OwnerCycleSnapshot],
