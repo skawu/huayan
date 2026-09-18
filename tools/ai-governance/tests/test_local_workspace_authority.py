@@ -46,7 +46,7 @@ def test_matching_local_receipt_authorizes_role_neutral_workspace() -> None:
     assert result.ok is True
     assert result.code == mod.CODE_OK
     assert result.repository == "skawu/huayan"
-    assert result.binding_digest
+    assert result.binding_digest is None
 
 
 def test_copied_receipt_to_another_physical_workspace_is_denied() -> None:
@@ -80,7 +80,7 @@ def test_result_is_path_private_for_canonical_evidence() -> None:
     assert "repo_root" not in payload
     assert "git_dir" not in payload
     assert "git_common_dir" not in payload
-    assert payload["binding_digest"] == binding.digest()
+    assert "binding_digest" not in payload
 
 
 def test_role_model_client_and_packet_are_not_authority_inputs() -> None:
