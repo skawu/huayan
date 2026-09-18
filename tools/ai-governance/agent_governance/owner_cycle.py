@@ -27,6 +27,10 @@ WAITING_CONFLICT = dispatcher.WAITING_CONFLICT
 HARD_FAIL_CLOSED = "HARD_FAIL_CLOSED"
 SAME_EPOCH_WRITER_LIVE = "SAME_EPOCH_WRITER_LIVE"
 DUPLICATE_TERMINAL_RESULT = "DUPLICATE_TERMINAL_RESULT"
+DUPLICATE_AUTHORITY = "DUPLICATE_AUTHORITY"
+DUPLICATE_SUCCESSOR_ATTEMPT = "DUPLICATE_SUCCESSOR_ATTEMPT"
+REENTRANT_WAKEUP_AMBIGUOUS = "REENTRANT_WAKEUP_AMBIGUOUS"
+REENTRANT_WAKEUP_COALESCED = "REENTRANT_WAKEUP_COALESCED"
 
 TERMINAL_RESULT_STATUSES = frozenset({"completed", "failed", "blocked", "cancelled"})
 
@@ -58,6 +62,11 @@ class OwnerCycleSnapshot:
     active_assignment: ResultIdentity | None = None
     is_head_refreeze: bool = False
     same_epoch_writer_live: bool = False
+    reentrant_wakeup: bool = False
+    active_workspace_id: str = ""
+    wake_workspace_id: str = ""
+    duplicate_authority: bool = False
+    successor_already_published: bool = False
     ready_unbound: bool = False
     dispatch_requested: bool = False
     terminal_result: TerminalResult | None = None
@@ -139,6 +148,36 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
         return OwnerCycleOutcome(
             HARD_FAIL_CLOSED,
             "same-epoch mutation writer is live; head re-freeze is refused",
+            progress=tuple(events),
+        )
+
+    if snapshot.duplicate_authority:
+        emit("FAIL", DUPLICATE_AUTHORITY)
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            "duplicate mutation authority is visible; no successor mutation",
+            progress=tuple(events),
+        )
+    if snapshot.successor_already_published:
+        emit("FAIL", DUPLICATE_SUCCESSOR_ATTEMPT)
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            "successor publication was already observed for this cycle",
+            progress=tuple(events),
+        )
+    if snapshot.reentrant_wakeup:
+        if (snapshot.active_workspace_id
+                and snapshot.active_workspace_id == snapshot.wake_workspace_id):
+            emit("DONE", REENTRANT_WAKEUP_COALESCED)
+            return OwnerCycleOutcome(
+                WAITING_WRITER,
+                "reentrant wake-up coalesced onto the active physical workspace",
+                progress=tuple(events),
+            )
+        emit("FAIL", REENTRANT_WAKEUP_AMBIGUOUS)
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            "reentrant wake-up lacks one exact active physical workspace",
             progress=tuple(events),
         )
 
