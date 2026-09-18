@@ -609,11 +609,17 @@ int main(int argc, char *argv[])
 static int runDatasourceCli(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
-    app.setApplicationName("Huayan SCADA Datasource CLI");
+    // #2291：应用身份收敛（去退役前缀 SCADA），与本 PR 对 Designer/Runtime 两个 GUI 入口
+    // 采用的变换一致。该模式下不使用应用名派生路径（无 QStandardPaths/QSettings 依赖），
+    // 因此改名只影响显示/日志标识。
+    // 注：同文件的 QML 模块 URI `Huayan.SCADA`（qmlRegisterType）是**对外 QML API**，
+    // 改名会破坏 QML import，故**刻意不在本任务内改动**。
+    app.setApplicationName("Huayan Datasource CLI");
     app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Huayan SCADA --datasource headless mode"));
+    parser.setApplicationDescription(
+        QStringLiteral("Huayan Datasource CLI --datasource headless mode"));
     parser.addHelpOption();
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("p") << QStringLiteral("project"),
