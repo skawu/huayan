@@ -33,6 +33,13 @@ from agent_governance.runtime_gate import (  # noqa: E402
 from agent_governance import workspace_entry  # noqa: E402
 from agent_governance.workspace_entry import (  # noqa: E402
     GATE_OK,
+    EXECUTOR_CAPACITY_UNAVAILABLE,
+    EXECUTOR_WORKSPACE_READY,
+    WORKSPACE_DIRTY,
+    INCOMPLETE_GIT_OPERATION,
+    CONTROL_PLANE_BASELINE_MISMATCH,
+    EXECUTOR_IDENTITY_ABSENT,
+    PROVISIONING_SURFACE_ABSENT,
     GATE151,
     GATE152,
     GATE153,
@@ -50,6 +57,7 @@ from agent_governance.workspace_entry import (  # noqa: E402
     collect_workspace_facts,
     compute_workspace_facts_fingerprint,
     evaluate_workspace_entry,
+    evaluate_executor_readiness,
 )
 
 
@@ -716,3 +724,45 @@ def test_local_executor_identity_corruption_and_overwrite_are_explicit(tmp_path)
     with pytest.raises(workspace_entry.ExecutorIdentityError) as corrupt:
         workspace_entry.validate_executor_identity(repo)
     assert corrupt.value.code == workspace_entry.EXECUTOR_IDENTITY_INVALID
+
+
+def test_executor_readiness_separates_healthy_developer_checkout_from_recovery() -> None:
+    facts = _facts(
+        current_branch="fix/developer-work",
+        tracked_dirty=("D .github/documentation-validation/example.md",),
+        main_is_ancestor_of_head=False,
+        git_operation_markers=("REBASE_HEAD",),
+    )
+    decision = evaluate_executor_readiness(
+        facts,
+        identity_valid=False,
+        provisioning_surface_available=False,
+    )
+    assert decision["ok"] is False
+    assert decision["code"] == EXECUTOR_CAPACITY_UNAVAILABLE
+    assert decision["repository_health"] == "USABLE"
+    assert decision["executor_readiness"] == "UNAVAILABLE"
+    assert decision["safe_action"] == "PRESERVE_AND_REPORT"
+    assert decision["reasons"] == [
+        WORKSPACE_DIRTY,
+        INCOMPLETE_GIT_OPERATION,
+        CONTROL_PLANE_BASELINE_MISMATCH,
+        EXECUTOR_IDENTITY_ABSENT,
+        PROVISIONING_SURFACE_ABSENT,
+    ]
+
+
+def test_executor_readiness_allows_only_complete_idle_capacity() -> None:
+    decision = evaluate_executor_readiness(
+        _facts(),
+        identity_valid=True,
+        provisioning_surface_available=True,
+    )
+    assert decision == {
+        "ok": True,
+        "code": EXECUTOR_WORKSPACE_READY,
+        "repository_health": "USABLE",
+        "executor_readiness": "AVAILABLE",
+        "reasons": [],
+        "safe_action": "CLAIM_MAY_BE_REQUESTED",
+    }
