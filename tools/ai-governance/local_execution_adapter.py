@@ -1364,13 +1364,36 @@ def _is_push_command(argv) -> bool:
 
 def _post_push_terminal_cleanup(worktree: Path, token: str | None,
                                 payload: dict, packet: dict) -> None:
-    """HR-05 item 2: a successful packet-authorized push releases the fence.
+    """Capture delivery facts; terminal evidence must precede recycle.
 
-    The release happens **inside the same adapter invocation** as the push, so
-    no later step has to re-enter through the (now stale) packet starting head.
+    The fence remains held and the physical workspace remains unavailable until
+    packet-authorized terminal evidence has been returned successfully.  This
+    preserves the ordering: delivery -> evidence -> release -> recycle.
     """
     if not packet.get("stop_after_push"):
         return
+    if not token:
+        payload["post_push_cleanup"] = "no-fence-token"
+        return
+    head = current_head(worktree)
+    if not head:
+        raise AdapterStop(
+            WORKSPACE_FENCE_UNKNOWN,
+            "successful delivery has no readable exact HEAD for terminal facts")
+    payload["delivery_facts"] = {
+        "carrier": packet.get("pr") or packet.get("issue"),
+        "head": head,
+        "packet_id": packet.get("packet_id"),
+    }
+    payload["terminal_delivery_captured"] = True
+    payload["post_push_cleanup"] = "delivery-facts-captured-awaiting-terminal-evidence"
+    print("PROGRESS post-push terminal cleanup: delivery facts captured; "
+          "awaiting terminal evidence before fence release", flush=True)
+
+
+def _complete_terminal_cleanup(worktree: Path, token: str | None,
+                               payload: dict, packet: dict) -> None:
+    """Release the exact own fence and recycle only after terminal evidence."""
     if not token:
         payload["post_push_cleanup"] = "no-fence-token"
         return
@@ -1380,7 +1403,7 @@ def _post_push_terminal_cleanup(worktree: Path, token: str | None,
         payload["post_push_cleanup"] = f"failed:{stop.code}"
         raise AdapterStop(
             stop.code,
-            f"post-push terminal cleanup failed: {stop.detail}") from stop
+            f"terminal cleanup failed: {stop.detail}") from stop
     payload["fence"] = {"state": "released", "token": ""}
     payload["post_push_cleanup"] = "writer-fence-released"
     try:
@@ -1392,7 +1415,7 @@ def _post_push_terminal_cleanup(worktree: Path, token: str | None,
     payload["workspace_recycle"] = WORKSPACE_RECYCLED_TO_MAIN
     payload["post_push_cleanup"] = (
         "writer-fence-released+workspace-recycled-to-main")
-    print("PROGRESS post-push terminal cleanup: writer fence released; "
+    print("PROGRESS terminal cleanup: evidence complete; writer fence released; "
           "workspace recycled to accepted main", flush=True)
 
 
@@ -1439,21 +1462,14 @@ def run_consumed_terminal(args, packet: dict, worktree: Path,
             PACKET_CONSUMED,
             "packet already consumed by its authorized push (stop_after_push): a "
             "consumed packet authorizes no child execution and no mutation")
+    if args.return_evidence:
+        _return_evidence(args, packet, worktree, payload)
+        print("PROGRESS consumed terminal: evidence returned to the carrier",
+              flush=True)
     if args.release_fence:
         release_fence(worktree, args.release_fence)
         payload["fence"] = {"state": "released", "token": ""}
         print("PROGRESS consumed terminal: writer fence released", flush=True)
-    elif args.return_evidence:
-        existing = read_fence(worktree)
-        payload["fence"] = {
-            "state": "held" if existing else "released",
-            "token": (existing or {}).get("token", ""),
-        }
-    if args.return_evidence:
-        _return_evidence(args, packet, worktree, payload)
-        payload["fence"] = {"state": "released", "token": ""}
-        print("PROGRESS consumed terminal: evidence returned to the carrier",
-              flush=True)
     try:
         recycle_workspace_to_main(
             worktree, str(packet.get("accepted_control_plane_commit") or ""))
@@ -1636,6 +1652,8 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         # ignore --return-evidence after the normal stage guard.
         if args.return_evidence:
             _return_evidence(args, packet, worktree, payload)
+        if payload.get("terminal_delivery_captured"):
+            _complete_terminal_cleanup(worktree, owned_token, payload, packet)
 
         _print_evidence(payload)
         print("DONE local-execution-adapter", flush=True)
@@ -1643,15 +1661,17 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     except AdapterStop as stop:
         if args.request_assignment and stop.code == "ASSIGNMENT_NOT_FOUND":
             payload["ok"] = True
-            payload["code"] = TASK_POOL_DRAINED
+            payload["code"] = DISPATCH_REQUEST_REQUIRED
             payload["detail"] = (
-                "Owner assignment readback found no admissible CURRENT packet; "
-                "bounded task-pool drain projection")
+                "Owner Resolver request emitted; no CURRENT assignment was "
+                "read back. Owner must classify the canonical Ready pool as "
+                "WAITING_WRITER/WAITING_* or TASK_POOL_DRAINED and publish a "
+                "packet when legally admissible")
             payload["assignment_request"] = "owner-resolver"
             payload["mutation_authority"] = False
             payload["lifecycle_authority"] = False
             _print_evidence(payload)
-            print("DONE local-execution-adapter TASK_POOL_DRAINED", flush=True)
+            print("DONE local-execution-adapter DISPATCH_REQUEST_REQUIRED", flush=True)
             return EXIT_PACKET_NOT_ASSIGNED
         payload["ok"] = False
         payload["code"] = stop.code
