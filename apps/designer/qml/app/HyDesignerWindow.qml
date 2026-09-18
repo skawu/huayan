@@ -298,6 +298,17 @@ ApplicationWindow {
     property alias messageDialog: standardDialogs.messageDialog
     property alias confirmRemoveDialog: standardDialogs.confirmRemoveDialog
 
+    // #1222 Round-3 finding 1/5：HR-06 冻结迁移 UX。
+    // 待迁移的 legacy 路径（ordinary open 检出 legacy 时设置；转换成功后清空）。
+    property string pendingMigrationPath: ""
+    // #1222 Round-3 blocker 3：canonical `content`（权威真值）与 Project 身份
+    // 必须跨 QML 编辑态保持——否则普通保存会丢失真实 presentation/data/
+    // monitoring 事实与 Project id。它们在 canonical 打开/迁移时设置。
+    property var canonicalContentCache: ({})
+    property string currentProjectId: ""
+    // 迁移确认对话框：先呈现「转换并打开 / 取消」，绝不自动迁移。
+    property alias migrationDialog: standardDialogs.migrationDialog
+
     Component {
         id: canvasNodeComponent
         DesignerComponents.DesignerCanvasNode { }
@@ -502,6 +513,20 @@ ApplicationWindow {
 
 
     function resetProject() { return Logic.resetProject() }
+
+
+    /// @brief #1222 Round-5：纯会话清除（无对话框副作用），供 canonical 应用路径使用。
+    function clearProjectSession() { return Logic.clearProjectSession() }
+
+
+    /// @brief #1222 Round-5：唯一 canonical 会话安装器（ordinary open 与迁移共用）。
+    function installCanonicalProjectSession(filePath, document) { return Logic.installCanonicalProjectSession(filePath, document) }
+
+
+    /// @brief #1222 Round-5：New Project 用户动作处理器（清除 canonical 会话权威）。
+    function applyNewProjectCreatedPublic(name, author, description, version, templateKey) {
+        return Logic.applyNewProjectCreated(designerWindow, name, author, description, version, templateKey)
+    }
 
 
     /// @brief Create a new project from NewProjectDialog data.
@@ -732,6 +757,9 @@ ApplicationWindow {
 
 
     function openProjectFromPath(fileUrl) { return Logic.openProjectFromPath(fileUrl) }
+    // #1222 Round-3 finding 1：迁移 UX 入口（供 migrationDialog 调用）。
+    function confirmMigrationFromPath() { return Logic.confirmMigrationFromPath() }
+    function cancelMigration() { return Logic.cancelMigration() }
 
 
     function automationArgumentValue(flagName) { return Logic.automationArgumentValue(flagName) }

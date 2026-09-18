@@ -5,17 +5,1003 @@
 #include "core/project/projectmodel.h"
 
 // 标准 C++ 后台服务依赖
+#include <huayan/application/engineering/IProjectRepository.h>
 #include <huayan/application/engineering/IProjectService.h>
+#include <huayan/infrastructure/engineering/LegacyProjectConverter.h>
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
+// #1222 D2/D5：Designer 只消费 ProjectRepository 的正式 path-targeted seam。
+// 不再 include test-only `ProjectRepositoryCompatProbe.h`，也不再自行编排
+// serialize + physical commit（避免第二 persistence orchestration owner）。
+
+// F4 的确定性形状分类 / IdentityMap 构造需要读取 legacy JSON DOM
+#include <rapidjson/document.h>
+// P0-4：权威 content.presentation 解析需原样保留数组/对象子结构
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
 
 #include <QDateTime>
+#include <QFile>
 #include <QSysInfo>
 #include <QVariant>
 
 #include <chrono>
+
+namespace {
+
+using huayan::application::engineering::ProjectWriteOutcome;
+
+/// #1222 / HR-06：三态 → 应用层持久化状态的唯一映射。
+///
+/// `OutcomeUnknownRecoveryRequired` **绝不**降级为普通失败：它必须落到
+/// `RecoveryRequired`，使 QML 能区分「确定未提交（可安全重试）」与
+/// 「提交点可能已越过（须恢复流程）」。见 HR-02 blocker 1 / blocker 2。
+constexpr bool isCommitUncommitted(ProjectWriteOutcome outcome) noexcept
+{
+    return outcome == ProjectWriteOutcome::PreCommitFailure;
+}
+
+constexpr bool isCommitOutcomeUnknown(ProjectWriteOutcome outcome) noexcept
+{
+    return outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F1（P0 数据正确性）：QML QVariantMap → canonical ProjectModel
+//
+//  Round-1 缺陷：`saveProjectModelCanonical` 接收 `model` 却传
+//  `ProjectModel{}` 给 `saveProjectModelStable`，而该 API **确实**使用传入
+//  model（`doc.model = model; encodeModelToContent(doc)`）——因此会把空模型
+//  持久化到 canonical content，造成用户编辑的静默数据丢失（HR-01
+//  「fake-success empty project」）。
+//
+//  本段是 ONE 显式映射：按与 `encodeModelToContent`（M1~M6）一致的字段名做
+//  **有界**读取；缺失字段保持默认空值，**不推断、不发明**工程事实。仅做
+//  QML 值 → domain 结构的机械搬运，不承担语义决策。
+// ───────────────────────────────────────────────────────────────────
+std::string qs(const QVariant& v)
+{
+    return v.toString().toStdString();
+}
+
+/// std::string → QString（canonical → QML 方向）。
+/// 不能复用 controller 的 private static `fromStd`（匿名命名空间不可见）。
+QString qf(const std::string& s)
+{
+    return QString::fromStdString(s);
+}
+
+std::vector<std::string> stringList(const QVariant& v)
+{
+    std::vector<std::string> out;
+    const QVariantList list = v.toList();
+    out.reserve(static_cast<std::size_t>(list.size()));
+    for (const QVariant& item : list) {
+        out.push_back(qs(item));
+    }
+    return out;
+}
+
+std::vector<QVariantMap> mapList(const QVariant& v)
+{
+    std::vector<QVariantMap> out;
+    const QVariantList list = v.toList();
+    out.reserve(static_cast<std::size_t>(list.size()));
+    for (const QVariant& item : list) {
+        out.push_back(item.toMap());
+    }
+    return out;
+}
+
+huayan::domain::engineering::ProjectModel toCanonicalModel(const QVariantMap& model)
+{
+    // 注意：全局作用域存在同名 legacy Qt 类型 `ProjectModel`（core/project），
+    // 因此此处一律显式限定 `huayan::domain::engineering::`。
+    namespace de = huayan::domain::engineering;
+
+    de::ProjectModel out;
+
+    for (const QVariantMap& m : mapList(model.value("objects"))) {
+        de::ModelObject o;
+        o.id       = qs(m.value("id"));
+        o.name     = qs(m.value("name"));
+        o.type     = qs(m.value("type"));
+        o.parentId = qs(m.value("parentId"));
+        out.objects.push_back(std::move(o));
+    }
+    for (const QVariantMap& m : mapList(model.value("tagBindings"))) {
+        de::ModelTagBinding b;
+        b.tagId        = qs(m.value("tagId"));
+        b.objectId     = qs(m.value("objectId"));
+        b.propertyName = qs(m.value("propertyName"));
+        b.adapterId    = qs(m.value("adapterId"));
+        out.tagBindings.push_back(std::move(b));
+    }
+    for (const QVariantMap& m : mapList(model.value("pages"))) {
+        de::ModelPage p;
+        p.id           = qs(m.value("id"));
+        p.title        = qs(m.value("title"));
+        p.layoutPath   = qs(m.value("layoutPath"));
+        p.componentIds = stringList(m.value("componentIds"));
+        out.pages.push_back(std::move(p));
+    }
+    for (const QVariantMap& m : mapList(model.value("actions"))) {
+        de::ModelAction a;
+        a.id         = qs(m.value("id"));
+        a.name       = qs(m.value("name"));
+        a.actionType = qs(m.value("actionType"));
+        a.targetId   = qs(m.value("targetId"));
+        out.actions.push_back(std::move(a));
+    }
+    for (const QVariantMap& m : mapList(model.value("rules"))) {
+        de::ModelRule r;
+        r.id         = qs(m.value("id"));
+        r.name       = qs(m.value("name"));
+        r.ruleType   = qs(m.value("ruleType"));
+        r.expression = qs(m.value("expression"));
+        out.rules.push_back(std::move(r));
+    }
+    for (const QVariantMap& m : mapList(model.value("alarms"))) {
+        de::ModelAlarm a;
+        a.id          = qs(m.value("id"));
+        a.name        = qs(m.value("name"));
+        a.sourceTagId = qs(m.value("sourceTagId"));
+        a.condition   = qs(m.value("condition"));
+        a.severity    = qs(m.value("severity"));
+        out.alarms.push_back(std::move(a));
+    }
+    for (const QVariantMap& m : mapList(model.value("trendConfigs"))) {
+        de::ModelTrendConfig t;
+        t.id                 = qs(m.value("id"));
+        t.tagId              = qs(m.value("tagId"));
+        t.sampleIntervalMs   = m.value("sampleIntervalMs", 1000).toInt();
+        t.retentionPeriodSec = m.value("retentionPeriodSec", 3600).toInt();
+        out.trendConfigs.push_back(std::move(t));
+    }
+    for (const QVariantMap& m : mapList(model.value("adapterMappings"))) {
+        de::AdapterMapping a;
+        a.adapterId    = qs(m.value("adapterId"));
+        a.protocol     = qs(m.value("protocol"));
+        a.mappedTagIds = stringList(m.value("mappedTagIds"));
+        out.adapterMappings.push_back(std::move(a));
+    }
+
+    return out;
+}
+
+/// 用于 F1/F2 的「是否为空模型」判定：空模型提交属数据丢失风险，
+/// 需显式拒绝而非静默写入空 content。
+bool isEmptyModel(const huayan::domain::engineering::ProjectModel& m) noexcept
+{
+    return m.objects.empty() && m.tagBindings.empty() && m.pages.empty()
+        && m.actions.empty() && m.rules.empty() && m.alarms.empty()
+        && m.trendConfigs.empty() && m.adapterMappings.empty();
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F4（修正）：canonical 形状的**确定性**判据（不试错、不靠异常回退）
+//
+//  canonical ProjectDocument 1.0.0 root 是严格 7 envelopes 中的
+//  `schemaVersion + metadata + revision + content`（见
+//  `ProjectRepository::serializeProject`）。而历史 Qt wrapper 使用
+//  `documentVersion` / `documentType` / `project`。
+//
+//  Round-2 check 曾把 `documentVersion`/`documentType` 当作 canonical 标志，
+//  属**判据反转**：合法 wrapper 会被误判为 canonical-shaped、canonical 读取
+//  失败后被提前拒绝而到不了 #960。现改为：
+//    * canonicalShaped  := 含 `schemaVersion` 且含 `content`
+//    * historicalWrapper := 含 `documentVersion` 或 `documentType` 或 `project`
+// ───────────────────────────────────────────────────────────────────
+bool looksLikeCanonicalDocument(const std::string& json)
+{
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return false;
+    }
+    // #1222 Round-3 finding 4：canonical 判据**不得过窄**，但也**不得过宽**。
+    //
+    // 判据以 **canonical 专属 envelope** 为准：`metadata` / `revision` / `content`
+    // 三者是 canonical root 独有（legacy bare/wrapper 都不使用这些键）。
+    // 只要出现其中**任一**即视为 canonical-shaped ⇒ 其后校验失败必须在
+    // canonical 错误态 fail-closed，**绝不**回落 legacy 重解释（否则缺一个
+    // envelope 的损坏 canonical 会被当旧格式接受）。
+    //
+    // 注意：**不能**用 `schemaVersion` 作判据——legacy 文档同样带
+    // `schemaVersion`（#960 矩阵的 required legacy 字段），单独使用会把合法
+    // legacy 误判为 canonical（Round-2 曾犯的镜像错误）。
+    if (d.HasMember("metadata") || d.HasMember("revision")
+        || d.HasMember("content")) {
+        return true;
+    }
+    // `schemaVersion` 仅在**同时**具备另一 canonical 特征时才作为佐证：
+    // 缺 `projectId`/`pages`（legacy 主体字段）而带 `schemaVersion` 的输入
+    // 更可能是损坏 canonical，仍按 canonical-shaped fail-closed。
+    const bool hasLegacyBody = d.HasMember("projectId") || d.HasMember("pages")
+        || d.HasMember("project") || d.HasMember("documentVersion")
+        || d.HasMember("documentType");
+    return d.HasMember("schemaVersion") && !hasLegacyBody;
+}
+
+/// 支持的 legacy 输入形状（bare / historical Qt wrapper）。
+bool looksLikeLegacyProject(const std::string& json)
+{
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return false;
+    }
+    // bare legacy：顶层直接是 legacy project（`projectId` + `pages`）。
+    const bool bare = d.HasMember("projectId")
+        && d.HasMember("pages");
+    // historical Qt wrapper：`project` 嵌套 + `documentVersion`/`documentType`。
+    const bool wrapper = d.HasMember("project")
+        || d.HasMember("documentVersion") || d.HasMember("documentType");
+    return bare || wrapper;
+}
+
+/// 历史 Qt wrapper 标志（`documentVersion` / `documentType` / `project`）。
+bool looksLikeHistoricalQtWrapper(const std::string& json)
+{
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return false;
+    }
+    return d.HasMember("documentVersion") || d.HasMember("documentType")
+        || d.HasMember("project");
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 P0-5：canonical 输入的**确定性**失败分类（UX 稳定）
+//
+//  canonical-shaped 输入在 canonical 校验失败后必须落到**确定**的错误态：
+//    * `unsupportedVersion` —— 携带可识别的 `schemaVersion` 且 != "1.0.0"
+//      （未来/不支持版本；既不当作损坏，也绝不回落 legacy 重解释）；
+//    * `invalidOrCorrupt`  —— 损坏 / 缺 envelope / 字段类型错误，或无法解析但
+//      文本仍携带 canonical 专属标志（同属 canonical 错误态）；
+//    * `notCanonical`      —— 不携带任何 canonical 专属标志（交 legacy 形状分类）。
+// ───────────────────────────────────────────────────────────────────
+enum class CanonicalInputClass { NotCanonical, UnsupportedVersion, InvalidOrCorrupt };
+
+CanonicalInputClass classifyCanonicalInput(const std::string& json, QString* versionOut)
+{
+    rapidjson::Document d;
+    if (d.Parse(json.c_str(), json.size()).HasParseError() || !d.IsObject()) {
+        // 无法解析（或根不是对象）：文本仍携带 canonical 专属 envelope ⇒
+        // 损坏 canonical，必须在 canonical 错误态 fail-closed。
+        if (json.find("\"metadata\"") != std::string::npos
+            || json.find("\"revision\"") != std::string::npos
+            || json.find("\"content\"") != std::string::npos) {
+            return CanonicalInputClass::InvalidOrCorrupt;
+        }
+        return CanonicalInputClass::NotCanonical;
+    }
+    const bool canonicalShaped = d.HasMember("metadata") || d.HasMember("revision")
+        || d.HasMember("content");
+    if (!canonicalShaped) {
+        return CanonicalInputClass::NotCanonical;
+    }
+    // canonical-shaped ⇒ `schemaVersion` 必须存在且为字符串，否则损坏。
+    if (!d.HasMember("schemaVersion") || !d["schemaVersion"].IsString()) {
+        return CanonicalInputClass::InvalidOrCorrupt;
+    }
+    const std::string version(d["schemaVersion"].GetString(),
+                              d["schemaVersion"].GetStringLength());
+    if (version != "1.0.0") {
+        if (versionOut != nullptr) {
+            *versionOut = QString::fromUtf8(version.c_str(),
+                                            static_cast<int>(version.size()));
+        }
+        return CanonicalInputClass::UnsupportedVersion;
+    }
+    // schemaVersion=1.0.0 仍无法通过 canonical 校验 ⇒ 缺 envelope / 类型错误 /
+    // 语义无效：确定性归为损坏，不回落 legacy。
+    return CanonicalInputClass::InvalidOrCorrupt;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F4：确定性 legacy 形状分类（不试错、不猜测）
+//
+//  HR-02 冻结：「canonical-shaped invalid input never falls back to legacy;
+//  distinguish HistoricalQtWrapper vs BareLegacyProjectV0」。
+//  调用方向已先尝试 canonical 解析；本函数只在 canonical 解析**失败**后运行，
+//  因此只需区分两种 legacy 形状。
+// ───────────────────────────────────────────────────────────────────
+huayan::infrastructure::engineering::LegacySourceShape
+classifyLegacyShape(const std::string& json)
+{
+    using huayan::infrastructure::engineering::LegacySourceShape;
+    // 单一确定性判据：根对象是否含嵌套 `"project"` 键（历史 Qt wrapper 特征）。
+    // 使用不受格式影响的扫描：解析失败或不可判定时按 BareLegacyProjectV0，
+    // 由其后的 converter 做确定性拒绝（而非在此发明第三种形状）。
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return LegacySourceShape::BareLegacyProjectV0;
+    }
+    if (d.HasMember("project") && d["project"].IsObject()) {
+        return LegacySourceShape::HistoricalQtWrapper;
+    }
+    return LegacySourceShape::BareLegacyProjectV0;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F4：构造显式 IdentityMap
+//
+//  HR-02：「build one explicit Project/Page IdentityMap for the migration
+//  attempt」。target 必须是 **canonical CanonicalId**（小写 RFC 9562 UUID）——
+//  故此处仅对**非 canonical** 的 legacy id 生成 canonical 目标（使用 domain
+//  自身的 `generateCanonicalId`，不发明 id 规则）；已是 canonical 的 id 保持
+//  identity-preserving，由 converter 自行判定 IDENTITY_PRESERVED。
+//  不 slug、不 hash、不静默替换。
+// ───────────────────────────────────────────────────────────────────
+std::vector<huayan::infrastructure::engineering::LegacyIdentityMapping>
+buildExplicitIdentityMap(const std::string& json,
+                         huayan::infrastructure::engineering::LegacySourceShape shape)
+{
+    using huayan::infrastructure::engineering::LegacyIdentityMapping;
+    using huayan::infrastructure::engineering::LegacySourceShape;
+    using huayan::domain::engineering::generateCanonicalId;
+    using huayan::domain::engineering::isCanonicalId;
+
+    std::vector<LegacyIdentityMapping> map;
+    rapidjson::Document d;
+    if (d.Parse(json.c_str()).HasParseError() || !d.IsObject()) {
+        return map;
+    }
+
+    // 定位 legacy project 主体（wrapper 形状下位于嵌套 `project`）。
+    const rapidjson::Value* root = &d;
+    if (shape == LegacySourceShape::HistoricalQtWrapper
+        && d.HasMember("project") && d["project"].IsObject()) {
+        root = &d["project"];
+    }
+
+    // project 身份：legacy `projectId` → canonical UUID（非 canonical 时）。
+    if (root->HasMember("projectId") && (*root)["projectId"].IsString()) {
+        const std::string legacyId = (*root)["projectId"].GetString();
+        if (!legacyId.empty() && !isCanonicalId(legacyId)) {
+            map.push_back({legacyId, generateCanonicalId().value, "project"});
+        }
+    }
+    // page 身份：逐页复用既有 id；非 canonical 时映射到新 canonical UUID
+    // （IdentityMap(page) rewrite per item id）。
+    if (root->HasMember("pages") && (*root)["pages"].IsArray()) {
+        for (const auto& p : (*root)["pages"].GetArray()) {
+            if (p.IsObject() && p.HasMember("id") && p["id"].IsString()) {
+                const std::string pageId = p["id"].GetString();
+                if (!pageId.empty() && !isCanonicalId(pageId)) {
+                    map.push_back({pageId, generateCanonicalId().value, "page"});
+                }
+            }
+        }
+    }
+    return map;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 F2：canonical ProjectDocument → QML QVariantMap（载入方向）
+//
+//  与 `toCanonicalModel` 严格互逆：使 ordinary open 读到的 canonical 文档
+//  能在 QML 侧得到与既有 legacy 读取一致的形状（project.pages / objects /
+//  schemaVersion / metadata 等），从而无需改动 QML 消费代码。
+// ───────────────────────────────────────────────────────────────────
+// #1222 Round-3 P0-4 前向声明（定义见文件末尾匿名命名空间内）。
+QVariantList parsePresentationPages(const QString& presentationJson);
+QVariantMap parsePresentationFacts(const QString& presentationJson);
+// #1222 Round-3 Convergence F3：opaque slot owning-domain 事实投影（前向声明）。
+QVariantMap parseOwnedSlotFacts(const QString& slotJson,
+                                const char* const* ownedKeys, std::size_t keyCount);
+
+QVariantMap canonicalDocumentToQt(
+    const huayan::domain::engineering::ProjectDocument& doc)
+{
+    QVariantMap project;
+    // #1222 Round-3 blocker 3：Project 身份必须投影出去，否则 QML 的下一次保存
+    // 拿不到 projectId ⇒ 身份丢失（并触发普通保存铸新身份）。
+    project["projectId"] = qf(doc.metadata.id.value);
+    project["schemaVersion"] = qf(doc.schemaVersion);
+    project["name"] = qf(doc.metadata.name);
+    project["description"] = qf(doc.metadata.description);
+    // QML 侧消费字符串时间戳；canonical 存 int64 epoch 秒，此处转换。
+    project["createdAt"] = QString::number(doc.metadata.createdAt);
+    project["modifiedAt"] = QString::number(doc.metadata.updatedAt);
+    project["version"] = qf(doc.metadata.version);
+
+    QVariantList objects;
+    for (const auto& o : doc.model.objects) {
+        QVariantMap m;
+        m["id"] = qf(o.id);
+        m["name"] = qf(o.name);
+        m["type"] = qf(o.type);
+        m["parentId"] = qf(o.parentId);
+        objects.append(m);
+    }
+    project["objects"] = objects;
+
+    // #1222 Round-3 P0-4：pages **优先取自权威 `content.presentation`**
+    // （真实 QML canvas 事实），仅在无法解析时才回落到兼容镜像 `doc.model.pages`
+    // （lossy：只有 id/title/layoutPath/componentIds，不含完整 items）。
+    QVariantList pages;
+    const QVariantList authoritativePages =
+        parsePresentationPages(qf(doc.content.presentation));
+    if (!authoritativePages.isEmpty()) {
+        pages = authoritativePages;
+    } else {
+        for (const auto& p : doc.model.pages) {
+            QVariantMap m;
+            m["id"] = qf(p.id);
+            m["title"] = qf(p.title);
+            m["layoutPath"] = qf(p.layoutPath);
+            QVariantList ids;
+            for (const auto& c : p.componentIds) ids.append(qf(c));
+            m["componentIds"] = ids;
+            pages.append(m);
+        }
+    }
+    project["pages"] = pages;
+
+    // #1222 Round-3 P0-4：从权威 presentation 提取 entryPageId / designResolution /
+    // theme，供真实 QML canvas 使用（不再只依赖 lossy 派生 model）。
+    {
+        const QVariantMap presentationFacts =
+            parsePresentationFacts(qf(doc.content.presentation));
+        if (presentationFacts.contains(QStringLiteral("entryPageId"))) {
+            project["entryPageId"] =
+                presentationFacts.value(QStringLiteral("entryPageId"));
+        } else if (!pages.isEmpty()) {
+            project["entryPageId"] =
+                pages.first().toMap().value(QStringLiteral("id"));
+        }
+        if (presentationFacts.contains(QStringLiteral("designResolution"))) {
+            project["designResolution"] =
+                presentationFacts.value(QStringLiteral("designResolution"));
+        }
+        if (presentationFacts.contains(QStringLiteral("theme"))) {
+            project["theme"] = presentationFacts.value(QStringLiteral("theme"));
+        }
+    }
+
+    // #1222 Round-3 Convergence（HR-05 F3）：canonical owning domain
+    // （`content.data` / `content.monitoring`）的 Designer-owned 事实必须**确定性投影**
+    // 进真实 UI 状态，而不是只靠兼容镜像 ProjectModel。`tags`/`dataSources`/
+    // `alarmRules`/`trendConfigs` 以结构化值抵达 UI（缺失即不出现，不发明默认值）。
+    {
+        static const char* kDataOwned[] = {"tags", "dataSources"};
+        const QVariantMap dataFacts =
+            parseOwnedSlotFacts(qf(doc.content.data), kDataOwned, 2);
+        for (auto it = dataFacts.constBegin(); it != dataFacts.constEnd(); ++it) {
+            project[it.key()] = it.value();
+        }
+        static const char* kMonitoringOwned[] = {"alarmRules", "trendConfigs"};
+        const QVariantMap monitoringFacts =
+            parseOwnedSlotFacts(qf(doc.content.monitoring), kMonitoringOwned, 2);
+        for (auto it = monitoringFacts.constBegin(); it != monitoringFacts.constEnd(); ++it) {
+            project[it.key()] = it.value();
+        }
+    }
+
+    QVariantList tagBindings;
+    for (const auto& b : doc.model.tagBindings) {
+        QVariantMap m;
+        m["tagId"] = qf(b.tagId);
+        m["objectId"] = qf(b.objectId);
+        m["propertyName"] = qf(b.propertyName);
+        m["adapterId"] = qf(b.adapterId);
+        tagBindings.append(m);
+    }
+    project["tagBindings"] = tagBindings;
+
+    // #1222 R3：必须投影**全部**已映射的 ProjectModel 域，否则 open→edit→save
+    // 会因下一轮 toCanonicalModel 读到空值而**擦除**这些 canonical 域。
+    QVariantList actions;
+    for (const auto& a : doc.model.actions) {
+        QVariantMap m;
+        m["id"] = qf(a.id);
+        m["name"] = qf(a.name);
+        m["actionType"] = qf(a.actionType);
+        m["targetId"] = qf(a.targetId);
+        actions.append(m);
+    }
+    project["actions"] = actions;
+
+    QVariantList rules;
+    for (const auto& r : doc.model.rules) {
+        QVariantMap m;
+        m["id"] = qf(r.id);
+        m["name"] = qf(r.name);
+        m["ruleType"] = qf(r.ruleType);
+        m["expression"] = qf(r.expression);
+        rules.append(m);
+    }
+    project["rules"] = rules;
+
+    QVariantList alarms;
+    for (const auto& a : doc.model.alarms) {
+        QVariantMap m;
+        m["id"] = qf(a.id);
+        m["name"] = qf(a.name);
+        m["sourceTagId"] = qf(a.sourceTagId);
+        m["condition"] = qf(a.condition);
+        m["severity"] = qf(a.severity);
+        alarms.append(m);
+    }
+    project["alarms"] = alarms;
+
+    QVariantList trendConfigs;
+    for (const auto& t : doc.model.trendConfigs) {
+        QVariantMap m;
+        m["id"] = qf(t.id);
+        m["tagId"] = qf(t.tagId);
+        m["sampleIntervalMs"] = t.sampleIntervalMs;
+        m["retentionPeriodSec"] = t.retentionPeriodSec;
+        trendConfigs.append(m);
+    }
+    project["trendConfigs"] = trendConfigs;
+
+    QVariantList adapterMappings;
+    for (const auto& a : doc.model.adapterMappings) {
+        QVariantMap m;
+        m["adapterId"] = qf(a.adapterId);
+        m["protocol"] = qf(a.protocol);
+        QVariantList ids;
+        for (const auto& t : a.mappedTagIds) ids.append(qf(t));
+        m["mappedTagIds"] = ids;
+        adapterMappings.append(m);
+    }
+    project["adapterMappings"] = adapterMappings;
+
+    QVariantMap out;
+    out["project"] = project;
+    out["documentVersion"] = qf(doc.schemaVersion);
+    out["documentType"] = QStringLiteral("huayan-project");
+    // #1222 Round-3 blocker 3：把 canonical `content` 的权威 envelopes 原样投影，
+    // 使真实 presentation/data/monitoring 事实（含完整 pages/items）经
+    // C++→QML→save 流不丢失——canonical content 是权威真值，兼容镜像
+    // （derived ProjectModel）只作补充。普通保存时该 content 会被原样回写。
+    QVariantMap content;
+    content["objects"] = qf(doc.content.objects);
+    content["presentation"] = qf(doc.content.presentation);
+    content["data"] = qf(doc.content.data);
+    content["monitoring"] = qf(doc.content.monitoring);
+    out["canonicalContent"] = content;
+    return out;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 P0-4/P0-3：canonical JSON ↔ QVariant **忠实**互转
+//
+//  QML canvas 消费的是结构化 pages/items（`loadComponents(page.items)` 逐项
+//  读取 geometry/properties/bindings/actions），因此权威 presentation 必须以
+//  **结构化 QVariant** 抵达 QML，而不能只是 JSON 文本；反向（保存）同样需要把
+//  UI 的结构化编辑序列化回 canonical JSON。两侧都只做忠实转换：不发明、不推断、
+//  不丢字段（未知/opaque key 原样往返）。
+// ───────────────────────────────────────────────────────────────────
+QVariant jsonValueToVariant(const rapidjson::Value& v)
+{
+    if (v.IsString()) {
+        return QString::fromUtf8(v.GetString(),
+                                 static_cast<int>(v.GetStringLength()));
+    }
+    if (v.IsBool()) {
+        return v.GetBool();
+    }
+    if (v.IsInt()) {
+        return v.GetInt();
+    }
+    if (v.IsInt64()) {
+        return QVariant::fromValue(v.GetInt64());
+    }
+    if (v.IsUint()) {
+        return static_cast<uint>(v.GetUint());
+    }
+    if (v.IsUint64()) {
+        return QVariant::fromValue(v.GetUint64());
+    }
+    if (v.IsDouble()) {
+        return v.GetDouble();
+    }
+    if (v.IsArray()) {
+        QVariantList list;
+        for (const auto& e : v.GetArray()) {
+            list.append(jsonValueToVariant(e));
+        }
+        return list;
+    }
+    if (v.IsObject()) {
+        QVariantMap map;
+        for (auto it = v.MemberBegin(); it != v.MemberEnd(); ++it) {
+            map[QString::fromUtf8(it->name.GetString(),
+                                  static_cast<int>(it->name.GetStringLength()))]
+                = jsonValueToVariant(it->value);
+        }
+        return map;
+    }
+    return QVariant();
+}
+
+void variantToJsonValue(const QVariant& value, rapidjson::Value& out,
+                        rapidjson::Document::AllocatorType& alloc)
+{
+    switch (value.typeId()) {
+    case QMetaType::Bool:
+        out.SetBool(value.toBool());
+        return;
+    case QMetaType::Int:
+        out.SetInt(value.toInt());
+        return;
+    case QMetaType::UInt:
+        out.SetUint(value.toUInt());
+        return;
+    case QMetaType::LongLong:
+        out.SetInt64(static_cast<int64_t>(value.toLongLong()));
+        return;
+    case QMetaType::ULongLong:
+        out.SetUint64(static_cast<uint64_t>(value.toULongLong()));
+        return;
+    case QMetaType::Double:
+        out.SetDouble(value.toDouble());
+        return;
+    case QMetaType::QString: {
+        const QByteArray b = value.toString().toUtf8();
+        out.SetString(b.constData(), static_cast<rapidjson::SizeType>(b.size()),
+                      alloc);
+        return;
+    }
+    case QMetaType::QVariantList: {
+        out.SetArray();
+        const QVariantList list = value.toList();
+        for (const QVariant& e : list) {
+            rapidjson::Value item;
+            variantToJsonValue(e, item, alloc);
+            out.PushBack(item, alloc);
+        }
+        return;
+    }
+    case QMetaType::QVariantMap: {
+        out.SetObject();
+        const QVariantMap map = value.toMap();
+        for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
+            const QByteArray k = it.key().toUtf8();
+            rapidjson::Value key(k.constData(),
+                                 static_cast<rapidjson::SizeType>(k.size()), alloc);
+            rapidjson::Value member;
+            variantToJsonValue(it.value(), member, alloc);
+            out.AddMember(key, member, alloc);
+        }
+        return;
+    }
+    default:
+        break;
+    }
+    if (value.isNull()) {
+        out.SetNull();
+        return;
+    }
+    // 其它类型一律按字符串忠实落盘（绝不为未知类型静默丢字段）。
+    const QByteArray b = value.toString().toUtf8();
+    out.SetString(b.constData(), static_cast<rapidjson::SizeType>(b.size()), alloc);
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 P0-3：从 canonical Authority 出发合并 Designer-owned 编辑
+//
+//  既有 canonical 目标的 `presentation` 是**权威基底**；这里只把 QML 当前状态
+//  中 Designer 拥有的事实合并进去（page 级 key 以 UI 为准，`items` 整组由 UI
+//  拥有），并**完整保留** canonical 中未被 UI 表示的部分：`data`/`monitoring`/
+//  `objects` 等无关 slot、opaque/未知 key、以及本次未被编辑的 page 及其 items。
+//  既**不**采用「陈旧 canonical 快照」（丢弃用户编辑），也**不**用 lossy 派生
+//  ProjectModel 覆盖 canonical。
+// ───────────────────────────────────────────────────────────────────
+void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
+                                  const QVariantMap& uiPage,
+                                  rapidjson::Document::AllocatorType& alloc)
+{
+    for (auto it = uiPage.constBegin(); it != uiPage.constEnd(); ++it) {
+        const QByteArray k = it.key().toUtf8();
+        rapidjson::Value member;
+        variantToJsonValue(it.value(), member, alloc);
+        if (page.HasMember(k.constData())) {
+            page[k.constData()] = member;   // Designer 拥有该 key ⇒ 以 UI 为准
+        } else {
+            rapidjson::Value key(k.constData(),
+                                 static_cast<rapidjson::SizeType>(k.size()), alloc);
+            page.AddMember(key, member, alloc);
+        }
+    }
+}
+
+std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJson,
+                                                  const QVariantMap& projectMap)
+{
+    rapidjson::Document base;
+    const bool parsed = !base.Parse(canonicalJson.c_str(), canonicalJson.size()).HasParseError()
+                        && base.IsObject();
+    if (!parsed) {
+        if (!canonicalJson.empty()) {
+            // 已有 canonical 事实但不可解析 ⇒ 原样返回（fail-safe：绝不发明/覆盖权威事实）。
+            return canonicalJson;
+        }
+        // 首个保存（无 canonical 基底）⇒ 以空对象为基底，由 UI 事实建立富 canonical 内容。
+        base.SetObject();
+    }
+    rapidjson::Document::AllocatorType& alloc = base.GetAllocator();
+
+    // 1) 项目级 Designer-owned 事实：仅当 UI 显式携带且非空时才覆盖。
+    static const char* kProjectFacts[] = {"entryPageId", "designResolution", "theme"};
+    const QVariantList uiPages = projectMap.value(QStringLiteral("pages")).toList();
+
+    // 2) page 级合并：以 canonical 基底为准；同 id 的 UI page 合并进去，
+    //    UI 新增 page 追加；canonical 有而 UI 没有的 page 原样保留。
+    if (!base.HasMember("pages") || !base["pages"].IsArray()) {
+        base.AddMember("pages", rapidjson::Value(rapidjson::kArrayType), alloc);
+    }
+    rapidjson::Value& pages = base["pages"];
+    if (!uiPages.isEmpty()) {
+        for (const QVariant& entry : uiPages) {
+            const QVariantMap uiPage = entry.toMap();
+            if (uiPage.isEmpty()) {
+                continue;
+            }
+            const QString uiId = uiPage.value(QStringLiteral("id")).toString();
+            bool merged = false;
+            for (auto& page : pages.GetArray()) {
+                if (!page.IsObject()) {
+                    continue;
+                }
+                const bool sameId =
+                    !uiId.isEmpty() && page.HasMember("id") && page["id"].IsString()
+                    && uiId == QString::fromUtf8(
+                           page["id"].GetString(),
+                           static_cast<int>(page["id"].GetStringLength()));
+                if (sameId) {
+                    mergeUiPageIntoCanonicalPage(page, uiPage, alloc);
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) {
+                rapidjson::Value page(rapidjson::kObjectType);
+                mergeUiPageIntoCanonicalPage(page, uiPage, alloc);
+                pages.PushBack(page, alloc);
+            }
+        }
+    }
+
+    for (const char* fact : kProjectFacts) {
+        const QString key = QString::fromLatin1(fact);
+        if (!projectMap.contains(key)) {
+            continue;   // UI 未表示该事实 ⇒ 保留 canonical（不发明默认值）
+        }
+        const QVariant uiValue = projectMap.value(key);
+        if (!uiValue.isValid() || uiValue.isNull()) {
+            continue;
+        }
+        if (uiValue.metaType().id() == QMetaType::QString
+            && uiValue.toString().isEmpty()) {
+            continue;   // 空串不构成 UI 事实 ⇒ 保留 canonical
+        }
+        rapidjson::Value member;
+        variantToJsonValue(uiValue, member, alloc);
+        if (base.HasMember(fact)) {
+            base[fact] = member;
+        } else {
+            const QByteArray keyBytes(fact);
+            rapidjson::Value k(keyBytes.constData(),
+                               static_cast<rapidjson::SizeType>(keyBytes.size()), alloc);
+            base.AddMember(k, member, alloc);
+        }
+    }
+
+    rapidjson::StringBuffer buf;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
+    base.Accept(writer);
+    return std::string(buf.GetString(), buf.GetSize());
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 Convergence（HR-05 F2）：Designer-owned owning-domain 键的
+//  key-level 合并
+//
+//  `data` / `monitoring` 是 opaque JSON-object slot；只有**已批准的
+//  Designer-owned 键**可由 UI 覆盖（data: `tags`/`dataSources`；
+//  monitoring: `alarmRules`/`trendConfigs`），同 slot 内其它未知键必须逐字保留
+//  （既不改名也不删除）。canonical 基底为空（首个保存）时以空对象为基底，
+//  由 UI 事实建立富 canonical 内容；已有事实但不可解析时原样返回（fail-safe）。
+// ───────────────────────────────────────────────────────────────────
+std::string mergeOwnedKeysIntoCanonicalSlot(const std::string& canonicalJson,
+                                            const QVariantMap& uiMap,
+                                            const char* const* ownedKeys,
+                                            std::size_t keyCount)
+{
+    rapidjson::Document base;
+    const bool parsed = !base.Parse(canonicalJson.c_str(), canonicalJson.size()).HasParseError()
+                        && base.IsObject();
+    if (!parsed) {
+        if (!canonicalJson.empty()) {
+            return canonicalJson;   // 已有权威事实但不可解析 ⇒ 不覆盖
+        }
+        base.SetObject();
+    }
+    rapidjson::Document::AllocatorType& alloc = base.GetAllocator();
+    for (std::size_t i = 0; i < keyCount; ++i) {
+        const char* key = ownedKeys[i];
+        const QString qkey = QString::fromLatin1(key);
+        if (!uiMap.contains(qkey)) {
+            continue;   // UI 未表示该 owning-domain 键 ⇒ 保留 canonical
+        }
+        const QVariant value = uiMap.value(qkey);
+        if (!value.isValid() || value.isNull()) {
+            continue;
+        }
+        rapidjson::Value member;
+        variantToJsonValue(value, member, alloc);
+        if (base.HasMember(key)) {
+            base[key] = member;
+        } else {
+            const QByteArray keyBytes(key);
+            rapidjson::Value k(keyBytes.constData(),
+                               static_cast<rapidjson::SizeType>(keyBytes.size()), alloc);
+            base.AddMember(k, member, alloc);
+        }
+    }
+    rapidjson::StringBuffer buf;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
+    base.Accept(writer);
+    return std::string(buf.GetString(), buf.GetSize());
+}
+
+/// `content.data` 的 Designer-owned 键合并（HR-05 F2）。
+std::string mergeDesignerOwnedDataFromUi(const std::string& canonicalJson,
+                                         const QVariantMap& uiMap)
+{
+    static const char* kDataOwnedKeys[] = {"tags", "dataSources"};
+    return mergeOwnedKeysIntoCanonicalSlot(canonicalJson, uiMap, kDataOwnedKeys, 2);
+}
+
+/// `content.monitoring` 的 Designer-owned 键合并（HR-05 F2）。
+std::string mergeDesignerOwnedMonitoringFromUi(const std::string& canonicalJson,
+                                               const QVariantMap& uiMap)
+{
+    static const char* kMonitoringOwnedKeys[] = {"alarmRules", "trendConfigs"};
+    return mergeOwnedKeysIntoCanonicalSlot(canonicalJson, uiMap, kMonitoringOwnedKeys, 2);
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 Round-3 P0-4：权威 `content.presentation` 解析
+//
+//  canonical slot 形如 `{"pages":[{"id":..,"title":..,"layoutPath":..,
+//  "items":[..],"componentIds":[..]}]}`（见 #960/#2684 encodeModelToContent
+//  的 singleKeySlot）。本段只做**忠实投影**：把权威 JSON 原样转为 QVariant，
+//  不发明/不推断，使真实 widget/page/theme/resolution 事实抵达 QML canvas。
+// ───────────────────────────────────────────────────────────────────
+QVariantList parsePresentationPages(const QString& presentationJson)
+{
+    QVariantList out;
+    if (presentationJson.isEmpty()) {
+        return out;
+    }
+    rapidjson::Document d;
+    const QByteArray utf8 = presentationJson.toUtf8();
+    if (d.Parse(utf8.constData()).HasParseError() || !d.IsObject()) {
+        return out;
+    }
+    if (!d.HasMember("pages") || !d["pages"].IsArray()) {
+        return out;
+    }
+    for (const auto& p : d["pages"].GetArray()) {
+        if (!p.IsObject()) {
+            continue;
+        }
+        QVariantMap m;
+        for (auto it = p.MemberBegin(); it != p.MemberEnd(); ++it) {
+            const QString key = QString::fromUtf8(it->name.GetString(),
+                                                  static_cast<int>(it->name.GetStringLength()));
+            if (it->value.IsString()) {
+                m[key] = QString::fromUtf8(it->value.GetString(),
+                                           static_cast<int>(it->value.GetStringLength()));
+            } else if (it->value.IsInt64()) {
+                m[key] = QVariant::fromValue(it->value.GetInt64());
+            } else if (it->value.IsInt()) {
+                m[key] = it->value.GetInt();
+            } else if (it->value.IsBool()) {
+                m[key] = it->value.GetBool();
+            } else if (it->value.IsDouble()) {
+                m[key] = it->value.GetDouble();
+            } else if (it->value.IsArray() || it->value.IsObject()) {
+                // #1222 Round-3 P0-4（真实 canvas 要求）：复合值（含 `items`、
+                // 每个 widget 的 geometry/properties/bindings/actions）必须
+                // **结构化**抵达 QML —— 真实 canvas 以 `loadComponents(page.items)`
+                // 逐项读取 widget 事实，JSON 文本会让 canvas 拿不到任何 item。
+                m[key] = jsonValueToVariant(it->value);
+            }
+        }
+        if (!m.isEmpty()) {
+            out.append(m);
+        }
+    }
+    return out;
+}
+
+/// 提取 opaque slot（`data` / `monitoring`）中指定 owning-domain 键的事实。
+/// 只取给定键，按 JSON 类型忠实转换（字符串/数字/布尔/数组/对象）；缺失即不出现。
+QVariantMap parseOwnedSlotFacts(const QString& slotJson,
+                                const char* const* ownedKeys, std::size_t keyCount)
+{
+    QVariantMap out;
+    if (slotJson.isEmpty()) {
+        return out;
+    }
+    rapidjson::Document d;
+    const QByteArray utf8 = slotJson.toUtf8();
+    if (d.Parse(utf8.constData()).HasParseError() || !d.IsObject()) {
+        return out;
+    }
+    for (std::size_t i = 0; i < keyCount; ++i) {
+        const char* key = ownedKeys[i];
+        if (!d.HasMember(key) || d[key].IsNull()) {
+            continue;
+        }
+        out[QString::fromLatin1(key)] = jsonValueToVariant(d[key]);
+    }
+    return out;
+}
+
+/// 提取 presentation 层的项目级事实：entryPageId / designResolution / theme。
+/// 这些键与 `pages` 并列位于同一 slot；缺失则不出现在返回 map 中（不发明默认值）。
+QVariantMap parsePresentationFacts(const QString& presentationJson)
+{
+    QVariantMap out;
+    if (presentationJson.isEmpty()) {
+        return out;
+    }
+    rapidjson::Document d;
+    const QByteArray utf8 = presentationJson.toUtf8();
+    if (d.Parse(utf8.constData()).HasParseError() || !d.IsObject()) {
+        return out;
+    }
+    if (d.HasMember("entryPageId") && d["entryPageId"].IsString()) {
+        out["entryPageId"] = QString::fromUtf8(
+            d["entryPageId"].GetString(),
+            static_cast<int>(d["entryPageId"].GetStringLength()));
+    }
+    if (d.HasMember("designResolution") && d["designResolution"].IsObject()) {
+        QVariantMap res;
+        const auto& r = d["designResolution"];
+        if (r.HasMember("width") && r["width"].IsInt()) {
+            res["width"] = r["width"].GetInt();
+        }
+        if (r.HasMember("height") && r["height"].IsInt()) {
+            res["height"] = r["height"].GetInt();
+        }
+        if (!res.isEmpty()) {
+            out["designResolution"] = res;
+        }
+    }
+    if (d.HasMember("theme")) {
+        // 忠实投影：字符串主题名保持字符串，结构化主题（对象/数组）保持结构化，
+        // 使真实 QML canvas 拿到与权威 presentation 同形的主题事实。
+        out["theme"] = jsonValueToVariant(d["theme"]);
+    }
+    return out;
+}
+
+}  // namespace
+
+QString persistenceStateToken(PersistenceState state)
+{
+    switch (state) {
+    case PersistenceState::CanonicalOpened:           return QStringLiteral("canonical-opened");
+    case PersistenceState::LegacyMigrationRequired:   return QStringLiteral("legacy-migration-required");
+    case PersistenceState::IdentityMappingRequired:   return QStringLiteral("identity-mapping-required");
+    case PersistenceState::IdentityMappingConflict:   return QStringLiteral("identity-mapping-conflict");
+    case PersistenceState::DeploymentMigrationRequired: return QStringLiteral("deployment-migration-required");
+    case PersistenceState::UnsupportedVersion:        return QStringLiteral("unsupported-version");
+    case PersistenceState::InvalidOrCorruptProject:   return QStringLiteral("invalid-or-corrupt-project");
+    case PersistenceState::IoOrPrecommitFailure:      return QStringLiteral("io-or-known-precommit-failure");
+    case PersistenceState::RecoveryRequired:          return QStringLiteral("recovery-required");
+    }
+    return QStringLiteral("invalid-or-corrupt-project");
+}
 
 ProjectDocumentController::ProjectDocumentController(QObject *parent)
     : QObject(parent)
@@ -30,7 +1016,17 @@ ProjectDocumentController::~ProjectDocumentController() = default;
 
 void ProjectDocumentController::ensureService()
 {
+    // 已注入测试 repository 时不再初始化生产存储根。
+    if (m_repository) {
+        return;
+    }
     if (!m_projectService) initService();
+}
+
+void ProjectDocumentController::setRepositoryForTesting(
+    std::shared_ptr<huayan::infrastructure::engineering::ProjectRepository> repository)
+{
+    m_repository = std::move(repository);
 }
 
 void ProjectDocumentController::initService()
@@ -56,25 +1052,169 @@ void ProjectDocumentController::initService()
 }
 
 // ───────────────────────────────────────────────────────────
-//  兼容 V0.1：文件读写方法（保持不变）
+//  兼容 V0.1：文件读写方法
+//
+//  #1222 F2：ordinary save/load 收敛到 canonical 路径。
+//  Round-1 只有新增的 `saveProjectModelCanonical` 走 canonical，而 QML
+//  ordinary 路径（DesignerLogic.saveProjectToPath → saveProject）仍走旧 Qt
+//  writer `ProjectFileReader::writeProjectDocument`，即「新增平行方法 ≠ 收敛」。
+//  现在 ordinary save 直接经 canonical 提交原语落盘；legacy 解析仅用于
+//  **读入 legacy 输入**，不再作为 ordinary save 的写入权威。
 // ───────────────────────────────────────────────────────────
 
 bool ProjectDocumentController::saveProject(const QString &filePath, const QVariantMap &document)
 {
-    ProjectDocument projectDocument;
-    if (document.contains(QStringLiteral("project"))) {
-        projectDocument = ProjectDocument::fromVariantMap(document);
+    // QML 传入的 document 形如 { project: { pages: [...], ... }, metadata: {...} }。
+    const QVariantMap projectMap =
+        document.contains(QStringLiteral("project"))
+            ? document.value(QStringLiteral("project")).toMap()
+            : document;
+
+    // 1) 组装 canonical 文档。 #1222 R6：空工程合法，不再以「模型非空」拒绝保存。
+    //
+    //  #1222 Round-3 Convergence（HR-05 F1/F2/F4）：
+    //   * **既有 canonical 目标** ⇒ candidate 必须从**目标上完整读回的 canonical
+    //     文档**出发（保留 settings/definitions/applications/behavior/semantics/
+    //     resources/releaseConfig/provenance 以及 root references/validation/
+    //     extensions），再只更新 Designer-owned 键——绝不用「四 slot 传输」重建
+    //     根事实，也绝不让未被表示的事实被静默擦除；
+    //   * **首个保存**（无既有目标）⇒ 由 C++ canonical adapter 依 UI 事实建立富
+    //     canonical 内容（pages/items/theme/designResolution/entryPageId +
+    //     data/monitoring owning-domain 键），不退化为 lossy ProjectModel-only。
+    using huayan::infrastructure::engineering::ProjectRepository;
+    const auto targetPath = std::filesystem::path(toStd(filePath));
+
+    ::huayan::domain::engineering::ProjectDocument canonical;
+    canonical.model = toCanonicalModel(projectMap);   // 兼容镜像（非持久化权威）
+
+    const std::optional<::huayan::domain::engineering::ProjectDocument> baseline =
+        ProjectRepository::readDocumentFromPath(targetPath);
+    const bool hasExistingTarget = baseline.has_value();
+    const QVariantMap canonicalContent =
+        document.value(QStringLiteral("canonicalContent")).toMap();
+
+    // ordinary save 一律以 **canonical content 为权威**（既非陈旧快照，也非 lossy model）。
+    const bool canonicalContentAuthoritative = true;
+
+    if (hasExistingTarget) {
+        canonical = *baseline;                        // 全量 canonical 基线（含全部 slot 与 root facts）
+        canonical.model = toCanonicalModel(projectMap);
     } else {
-        projectDocument.project = ProjectModel::fromVariantMap(document);
+        // 首个保存（Convergence F4）：先经**仓库唯一 encoder/decoder** 把 ProjectModel
+        // 域（objects / data / behavior / monitoring 等）编码进 canonical content，
+        // 再叠加本次由 UI 建立的富 Designer-owned 事实（pages/items/theme/
+        // designResolution + data/monitoring owning keys）。既不采用只含 lossy
+        // ProjectModel 的路径，也不在 Designer 侧重造第二 encoder。
+        bool modelEncoded = false;
+        try {
+            const std::string encoded =
+                ProjectRepository::serializeProjectWithModel(canonical);
+            canonical.content = ProjectRepository::deserializeProject(encoded).content;
+            modelEncoded = true;
+        } catch (const std::exception&) {
+            modelEncoded = false;   // fail-safe：退回 QML 携带的 canonicalContent 基底
+        }
+        // QML 携带的 canonicalContent（若有）只用于补齐 model 未覆盖的空 slot。
+        const char* kCarriedSlots[] = {"objects", "presentation", "data", "monitoring"};
+        for (const char* slot : kCarriedSlots) {
+            const QString key = QString::fromLatin1(slot);
+            std::string* dst = nullptr;
+            if (key == QStringLiteral("objects")) dst = &canonical.content.objects;
+            else if (key == QStringLiteral("presentation")) dst = &canonical.content.presentation;
+            else if (key == QStringLiteral("data")) dst = &canonical.content.data;
+            else if (key == QStringLiteral("monitoring")) dst = &canonical.content.monitoring;
+            if (dst == nullptr) {
+                continue;
+            }
+            const bool slotEmpty = dst->empty() || *dst == "{}";
+            if ((!modelEncoded || slotEmpty) && canonicalContent.contains(key)) {
+                *dst = qs(canonicalContent.value(key));
+            }
+        }
     }
 
-    QString errorMessage;
-    if (!ProjectFileReader::writeProjectDocument(filePath, projectDocument, &errorMessage)) {
-        setLastError(errorMessage);
+    // #1222 Round-3 P0-3 + Convergence F2：从 canonical Authority 出发，只合并
+    // Designer-owned 键（presentation：page/items/theme/designResolution/entryPageId；
+    // data：tags/dataSources；monitoring：alarmRules/trendConfigs），同 slot 内
+    // 未知/opaque 键与全部非拥有 slot、root canonical facts 逐字保留。
+    canonical.content.presentation = mergeUiEditsIntoCanonicalPresentation(
+        canonical.content.presentation, projectMap);
+    canonical.content.data =
+        mergeDesignerOwnedDataFromUi(canonical.content.data, projectMap);
+    canonical.content.monitoring =
+        mergeDesignerOwnedMonitoringFromUi(canonical.content.monitoring, projectMap);
+    if (canonical.content.objects.empty()) {
+        canonical.content.objects = "{}";   // opaque slot 的 canonical 空值
+    }
+
+    const QVariantMap meta = document.value(QStringLiteral("metadata")).toMap();
+    canonical.metadata.name =
+        qs(projectMap.contains(QStringLiteral("name"))
+               ? projectMap.value(QStringLiteral("name"))
+               : meta.value(QStringLiteral("name")));
+    canonical.metadata.description = qs(projectMap.value(QStringLiteral("description")));
+    // createdAt/updatedAt 是 canonical 的 int64 epoch 秒（非字符串）。
+    canonical.metadata.createdAt =
+        projectMap.value(QStringLiteral("createdAt")).toLongLong();
+    canonical.metadata.updatedAt =
+        projectMap.value(QStringLiteral("modifiedAt")).toLongLong();
+
+    // #1222 R2：canonical 身份必须来自**授权来源**（QML 已在 canonical 打开时
+    // 获得 `projectId`），**绝不用 slug/name/path 推断**。
+    // 缺失时留空，由 path-targeted seam 依目标文件的实际前序状态决定
+    // （既有目标保留身份；首次提交铸新身份）——避免在 controller 侧提前
+    // 铸 id 而破坏 revision 链（Round-3 blocker）。
+    canonical.metadata.id.value = qs(projectMap.value(QStringLiteral("projectId")));
+
+    // #1222 Round-3：revision 链（revisionId/sequence/parentRevision/
+    // sourceRevision）由 `commitDocumentToPath` 的 candidate-before-commit
+    // 语义统一推进，controller 只提供提交者与摘要事实，**不**自行铸 revision。
+    canonical.revision.committedBy = qs(
+        projectMap.value(QStringLiteral("author")));
+    if (canonical.revision.committedBy.empty()) {
+        canonical.revision.committedBy = "designer";
+    }
+    canonical.revision.changeSummary =
+        QStringLiteral("Designer ordinary save").toStdString();
+
+    // #1222 F5/R6：canonical schemaVersion 由 C++ 权威决定（QML 已退役该声明）。
+    canonical.schemaVersion = "1.0.0";
+
+    // #1222 R6/Round-3：此处只校验**调用方可负责**的部分（名称 + schemaVersion）。
+    // 身份（metadata.id）由 path-targeted seam 依据目标前序状态建立
+    // （既有目标保留身份；首次提交铸新身份），故不在此提前判定 id ——
+    // 否则首次保存会被误判契约无效（Round-3 实测）。
+    if (canonical.metadata.name.empty()) {
+        setLastError(QStringLiteral("PROJECT_CANONICAL_CONTRACT_INVALID"));
+        setPersistenceState(
+            PersistenceState::InvalidOrCorruptProject,
+            QStringLiteral("assembled document violates canonical contract (name)"));
+        return false;
+    }
+
+    // 2) 经 ProjectRepository 的**唯一** path-targeted seam 原子提交。
+    //    Designer 不再自行编排 serialize+commit+decode（D2/D5）；ordinary save 始终
+    //    提交由 C++ canonical adapter 组装的 content 权威（既有目标基于完整读回的
+    //    权威事实，首个保存建立富 Designer-owned 事实）。
+    const auto outcome = ProjectRepository::commitDocumentToPath(canonical, targetPath);
+
+    if (outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
+        setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
+        setPersistenceState(
+            PersistenceState::RecoveryRequired,
+            QStringLiteral("path-targeted canonical commit outcome unknown"));
+        return false;
+    }
+    if (outcome == ProjectWriteOutcome::PreCommitFailure) {
+        setLastError(QStringLiteral("PROJECT_COMMIT_PRECOMMIT_FAILURE"));
+        setPersistenceState(
+            PersistenceState::IoOrPrecommitFailure,
+            QStringLiteral("path-targeted canonical commit pre-commit failure"));
         return false;
     }
 
     setLastError(QString());
+    setPersistenceState(PersistenceState::CanonicalOpened);
     return true;
 }
 
@@ -117,21 +1257,84 @@ bool ProjectDocumentController::exportProject(const QString &filePath, const QVa
 
 QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
 {
-    ProjectDocument document;
-    QString errorMessage;
-    if (ProjectFileReader::readProjectDocument(filePath, &document, &errorMessage)) {
+    // #1222 F2/F4：ordinary open 收敛到 canonical seam，且**确定性分类**——
+    // canonical-shaped 但无效/未来版本/损坏的输入必须在其 canonical 错误态
+    // fail-closed，**绝不**回落 legacy 重解释（HR-02 冻结红线）。
+    QFile source(filePath);
+    if (!source.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        setLastError(QStringLiteral("cannot open project file"));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        return {};
+    }
+    const std::string json = source.readAll().toStdString();
+    source.close();
+
+    // 1) 确定性输入分类（#1222 P0-5 + Round-3 Convergence F1）：canonical failure 的
+    //    fail-closed 语义在 `loadProject()` / `openProjectCanonical()` **两路径完全共享**
+    //    ——带 canonical 专属 marker 的截断/损坏 JSON、缺 envelope、字段类型错误一律
+    //    `invalid-or-corrupt-project`；未来/不支持 `schemaVersion` 一律
+    //    `unsupported-version`；两者都**绝不**回落 legacy 重解释。
+    QString canonicalVersion;
+    const CanonicalInputClass inputClass =
+        classifyCanonicalInput(json, &canonicalVersion);
+
+    // 2) canonical seam 读取（唯一 reader + 唯一 model 解码）。
+    //    #1222 R6：canonical 有效性由 **contract（schemaVersion/revision/metadata）
+    //    判定**，**不再**用「模型非空」当有效性或防丢失代理——空工程是合法项目。
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(std::filesystem::path(toStd(filePath)));
+    if (canonical.has_value()) {
         setLastError(QString());
-        return document.toVariantMap();
+        setPersistenceState(PersistenceState::CanonicalOpened);
+        return canonicalDocumentToQt(*canonical);
     }
 
-    ProjectModel project;
-    if (ProjectFileReader::readProject(filePath, &project, &errorMessage)) {
-        document.project = project;
-        setLastError(QString());
-        return document.toVariantMap();
+    // 3) canonical failure ⇒ 必须在 canonical 错误态 fail-closed（确定性分类）。
+    if (inputClass == CanonicalInputClass::UnsupportedVersion) {
+        setLastError(QStringLiteral("PROJECT_CANONICAL_UNSUPPORTED_VERSION"));
+        setPersistenceState(
+            PersistenceState::UnsupportedVersion,
+            QStringLiteral("canonical schemaVersion %1 is not supported by this "
+                           "Designer; refusing legacy reinterpretation")
+                .arg(canonicalVersion));
+        return {};
+    }
+    if (inputClass == CanonicalInputClass::InvalidOrCorrupt) {
+        setLastError(QStringLiteral("PROJECT_CANONICAL_INVALID"));
+        setPersistenceState(
+            PersistenceState::InvalidOrCorruptProject,
+            QStringLiteral("canonical input failed canonical validation; "
+                           "refusing legacy reinterpretation"));
+        return {};
     }
 
-    setLastError(errorMessage);
+    // 4) 非 canonical 形状 ⇒ legacy 输入。
+    //    #1222 Round-3 finding 2：ordinary open **不得**经历史 Qt reader 读入并
+    //    把 legacy 内容交给 QML —— 那会让 legacy 工程在未经
+    //    `convert -> atomic commit -> reopen/verify` 前变为可编辑，违反 HR-06
+    //    红线「blocked migration writable session = 0」。
+    //    因此这里**只做 legacy 形状检测**（形状分类，供 UX 提示），
+    //    只返回待迁移状态，**不返回任何工程内容**。
+    if (looksLikeLegacyProject(json)) {
+        setLastError(QString());
+        setPersistenceState(PersistenceState::LegacyMigrationRequired);
+        QVariantMap pending;
+        pending["persistenceState"] =
+            persistenceStateToken(PersistenceState::LegacyMigrationRequired);
+        pending["migrated"] = false;
+        pending["migrationPending"] = true;
+        pending["legacyPath"] = filePath;
+        pending["migrationSourceKind"] = (looksLikeHistoricalQtWrapper(json)
+                                              ? QStringLiteral("historical-qt-wrapper")
+                                              : QStringLiteral("bare-legacy-project"));
+        // 显式无工程内容：调用方据此进入「转换并打开 / 取消」UX。
+        return pending;
+    }
+
+    setLastError(QStringLiteral("PROJECT_UNRECOGNIZED_INPUT"));
+    setPersistenceState(
+        PersistenceState::InvalidOrCorruptProject,
+        QStringLiteral("input is neither canonical nor supported legacy"));
     return {};
 }
 
@@ -318,6 +1521,290 @@ QVariantMap ProjectDocumentController::archiveProject(const QString &projectId)
 }
 
 // ───────────────────────────────────────────────────────────
+//  #1222：canonical 持久化 seam（消费 #2684 三态 stable API）
+// ───────────────────────────────────────────────────────────
+
+QVariantMap ProjectDocumentController::saveProjectModelCanonical(
+    const QString &projectId, const QVariantMap &model,
+    int baseRevision, const QString &changedBy, const QString &changeSummary)
+{
+    // 本方法不做 blanket catch：OutcomeUnknown 必须以 recovery-required 浮出。
+    ensureService();
+
+    // #1222 F1（P0）：必须把 QML 传入的 model 真正映射为 canonical ProjectModel。
+    // Round-1 传 `ProjectModel{}` 会把空 content 持久化，静默丢失用户编辑。
+    //
+    // #1222 R6：**不**再把「模型非空」当作合法性/防丢失代理——空工程是合法项目。
+    // 防丢失由 F1 的「真实映射」+ 契约校验（identity/revision）保证，而非拒绝空值。
+    const ::huayan::domain::engineering::ProjectModel canonicalModel =
+        toCanonicalModel(model);
+
+    int64_t newRevision = 0;
+    ProjectWriteOutcome outcome = ProjectWriteOutcome::PreCommitFailure;
+    try {
+        outcome = m_repository->saveProjectModelStable(
+            toStd(projectId),
+            canonicalModel,
+            static_cast<int64_t>(baseRevision),
+            toStd(changedBy), toStd(changeSummary),
+            newRevision);
+    } catch (const huayan::application::engineering::ProjectRecoveryRequiredError &e) {
+        // legacy façade 抛出的 typed recovery error：保留三态语义，不得压平。
+        setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
+        setPersistenceState(PersistenceState::RecoveryRequired, fromStd(e.what()));
+        return {};
+    } catch (const std::exception &e) {
+        // 版本冲突等确定性失败：可安全重试。
+        setLastError(fromStd(e.what()));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure, fromStd(e.what()));
+        return {};
+    }
+
+    if (isCommitOutcomeUnknown(outcome)) {
+        setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
+        setPersistenceState(
+            PersistenceState::RecoveryRequired,
+            QStringLiteral("saveProjectModelStable reported OutcomeUnknownRecoveryRequired"));
+        return {};
+    }
+    if (isCommitUncommitted(outcome)) {
+        setLastError(QStringLiteral("PROJECT_COMMIT_PRECOMMIT_FAILURE"));
+        setPersistenceState(
+            PersistenceState::IoOrPrecommitFailure,
+            QStringLiteral("saveProjectModelStable reported PreCommitFailure"));
+        return {};
+    }
+
+    QVariantMap result;
+    result["revision"] = static_cast<int>(newRevision);
+    result["persistenceState"] = persistenceStateToken(PersistenceState::CanonicalOpened);
+    setLastError(QString());
+    setPersistenceState(PersistenceState::CanonicalOpened);
+    return result;
+}
+
+QVariantMap ProjectDocumentController::openProjectCanonical(
+    const QString &filePath)
+{
+    QFile sourceFile(filePath);
+    if (!sourceFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        setLastError(QStringLiteral("cannot open project file"));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        return {};
+    }
+    const std::string sourceJson = sourceFile.readAll().toStdString();
+    sourceFile.close();
+
+    // ── 1) 确定性输入分类（不靠异常试错）────────────────────────────────
+    //     #1222 Round-3 P0-5 + Convergence F1：canonical failure 的 fail-closed
+    //     语义与 `loadProject()` **共享同一分类**：带 canonical marker 的截断/损坏
+    //     JSON、缺 envelope、类型错误 ⇒ `invalid-or-corrupt-project`；未来/不支持
+    //     schemaVersion ⇒ `unsupported-version`；两者都绝不回落 legacy。
+    QString canonicalVersion;
+    const CanonicalInputClass inputClass =
+        classifyCanonicalInput(sourceJson, &canonicalVersion);
+
+    // canonical seam 读取（唯一 reader + 唯一 model 解码）。
+    // #1222 R6：canonical 有效性由 contract 判定，空工程合法，不看模型非空。
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(std::filesystem::path(toStd(filePath)));
+    if (canonical.has_value()) {
+        setLastError(QString());
+        setPersistenceState(PersistenceState::CanonicalOpened);
+        QVariantMap result = canonicalDocumentToQt(*canonical);
+        result["persistenceState"] =
+            persistenceStateToken(PersistenceState::CanonicalOpened);
+        // second-open-no-migration：已是 canonical 的文件再次打开不得再次迁移。
+        result["migrated"] = false;
+        emit projectLoaded(fromStd(canonical->metadata.id.value));
+        return result;
+    }
+
+    // ── 1b) canonical failure ⇒ canonical 错误态 fail-closed（确定性分类）──
+    if (inputClass == CanonicalInputClass::UnsupportedVersion) {
+        setLastError(QStringLiteral("PROJECT_CANONICAL_UNSUPPORTED_VERSION"));
+        setPersistenceState(
+            PersistenceState::UnsupportedVersion,
+            QStringLiteral("canonical schemaVersion %1 is not supported by this "
+                           "Designer; refusing legacy reinterpretation")
+                .arg(canonicalVersion));
+        return {};
+    }
+    if (inputClass == CanonicalInputClass::InvalidOrCorrupt) {
+        setLastError(QStringLiteral("PROJECT_CANONICAL_INVALID"));
+        setPersistenceState(
+            PersistenceState::InvalidOrCorruptProject,
+            QStringLiteral("canonical input failed canonical validation; "
+                           "refusing legacy reinterpretation"));
+        return {};
+    }
+
+    // ── 2) legacy 输入（HR-06 R5）：**先呈现状态，不自动迁移** ──────────
+    //    ordinary open 只报告 `legacy-migration-required`，等待用户显式
+    //    「转换并打开」；转换动作由 `confirmLegacyMigration()` 单独执行。
+    //    此处不做任何写盘/转换/提交。
+    //    Convergence F1：进入迁移态前必须**确认确实是 legacy 形状**——否则
+    //    无法识别的输入按 canonical 错误态 fail-closed（不得伪装成迁移待办）。
+    if (!looksLikeLegacyProject(sourceJson)) {
+        setLastError(QStringLiteral("PROJECT_UNRECOGNIZED_INPUT"));
+        setPersistenceState(
+            PersistenceState::InvalidOrCorruptProject,
+            QStringLiteral("input is neither canonical nor supported legacy"));
+        return {};
+    }
+    setLastError(QString());
+    setPersistenceState(PersistenceState::LegacyMigrationRequired);
+    QVariantMap pending;
+    pending["persistenceState"] =
+        persistenceStateToken(PersistenceState::LegacyMigrationRequired);
+    pending["migrated"] = false;
+    pending["migrationPending"] = true;
+    pending["legacyPath"] = filePath;
+    pending["migrationSourceKind"] = (looksLikeHistoricalQtWrapper(sourceJson)
+                                          ? QStringLiteral("historical-qt-wrapper")
+                                          : QStringLiteral("bare-legacy-project"));
+    // 不返回工程内容：迁移未确认前不得进入可编辑态。
+    return pending;
+}
+
+// ───────────────────────────────────────────────────────────────────
+//  #1222 R5：显式迁移确认（「转换并打开」）
+//
+//  仅在用户确认后调用：确定性分类 → 显式 IdentityMap → #960 调用一次 →
+//  经唯一 seam 原子提交 → reopen/verify → 才允许进入可编辑态。
+//  失败按 HR-06 映射到稳定状态，绝不静默成功。
+// ───────────────────────────────────────────────────────────────────
+QVariantMap ProjectDocumentController::confirmLegacyMigration(
+    const QString &filePath, const QString &migratedBy)
+{
+    using huayan::infrastructure::engineering::LegacyConversionRequest;
+    using huayan::infrastructure::engineering::LegacyConversionResult;
+    using huayan::infrastructure::engineering::LegacyConversionStatus;
+    using huayan::infrastructure::engineering::LegacyProjectConverter;
+    using huayan::infrastructure::engineering::LegacySourceShape;
+
+    QFile sourceFile(filePath);
+    if (!sourceFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        setLastError(QStringLiteral("cannot open project file"));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        return {};
+    }
+    const std::string sourceJson = sourceFile.readAll().toStdString();
+    sourceFile.close();
+
+    LegacyConversionRequest request;
+
+    // 2a) 确定性形状分类（不猜、不试错）。
+    request.shape = classifyLegacyShape(sourceJson);
+    request.committedAt =
+        QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toStdString();
+    request.committedBy = toStd(migratedBy);
+
+    // 2b) 显式 IdentityMap：从 legacy 源中提取既有 page/project 身份构造映射
+    //     （只复用既有 id，**不发明** id 规则）。无法构造时留空，
+    //     由 converter fail-closed 到 identity-mapping-required。
+    request.identityMap = buildExplicitIdentityMap(sourceJson, request.shape);
+
+    const std::string legacyJson = sourceJson;
+
+    // 2c) 调用 #960 converter **一次**。
+    const LegacyConversionResult conversion =
+        LegacyProjectConverter::convert(legacyJson, request);
+
+    if (conversion.status == LegacyConversionStatus::Converted) {
+        // 2d) 原子提交：经 ProjectRepository **唯一** path-targeted seam 写入
+        //     同一 canonical 目标（同目录 canonical 文件），三态完整保留。
+        const QString canonicalTarget =
+            filePath + QStringLiteral(".canonical.json");
+
+        const auto outcome =
+            ::huayan::infrastructure::engineering::ProjectRepository::
+                commitDocumentToPath(
+                    conversion.document,
+                    std::filesystem::path(toStd(canonicalTarget)));
+
+        if (outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
+            setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
+            setPersistenceState(PersistenceState::RecoveryRequired);
+            return {};
+        }
+        if (outcome == ProjectWriteOutcome::PreCommitFailure) {
+            setLastError(QStringLiteral("PROJECT_COMMIT_PRECOMMIT_FAILURE"));
+            setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+            return {};
+        }
+
+        // 2e) reopen/verify：经同一 seam 重新读取并校验，验证通过才允许进入可编辑态。
+        const auto verified = ::huayan::infrastructure::engineering::ProjectRepository::
+            readDocumentFromPath(std::filesystem::path(toStd(canonicalTarget)));
+        if (!verified.has_value()
+            || verified->metadata.id.value != conversion.document.metadata.id.value) {
+            // 提交已完成但无法验证：不得进入可编辑态，交由恢复流程。
+            setLastError(QStringLiteral("PROJECT_MIGRATION_VERIFY_FAILED"));
+            setPersistenceState(
+                PersistenceState::RecoveryRequired,
+                QStringLiteral("migrated canonical target could not be reopened/verified"));
+            return {};
+        }
+
+        // #1222 Round-3 finding 3：转换 + 原子提交 + reopen/verify 成功后必须
+        // **进入 canonical 可编辑态**（canonical-opened），并经**同一 canonical
+        // 投影**返回已验证文档——不得再报 legacy-migration-required（那会让
+        // 调用方以为仍在等待转换）。
+        setLastError(QString());
+        setPersistenceState(PersistenceState::CanonicalOpened);
+        QVariantMap result = canonicalDocumentToQt(*verified);
+        result["canonicalPath"] = canonicalTarget;
+        result["identityMapApplied"] =
+            static_cast<int>(conversion.appliedIdentityMap.size());
+        result["migrated"] = true;
+        result["migrationPending"] = false;
+        result["persistenceState"] =
+            persistenceStateToken(PersistenceState::CanonicalOpened);
+        return result;
+    }
+
+    // 确定性失败：按 #960 诊断 reason 映射到 HR-06 状态，并保留稳定的
+    // `path + reason + sourceIdentity + detail`（Primary UX 只消费状态 token）。
+    PersistenceState failureState = PersistenceState::InvalidOrCorruptProject;
+    QString failureDetail;
+    QString sourceIdentity;
+    for (const auto &d : conversion.diagnostics) {
+        if (failureDetail.isEmpty()) {
+            failureDetail = fromStd(d.path + ": " + d.reason + " | " + d.detail);
+            sourceIdentity = fromStd(d.sourceIdentity);
+        }
+        const bool identityRelated =
+            d.reason.find("identity") != std::string::npos;
+        if (identityRelated && d.reason.find("conflict") != std::string::npos) {
+            // duplicate / target / page mapping collision
+            failureState = PersistenceState::IdentityMappingConflict;
+        } else if (identityRelated
+                   && d.reason.find("remap-required") != std::string::npos) {
+            // #960 `identity-remap-required` ⇒ HR-06 identity-mapping-required
+            failureState = PersistenceState::IdentityMappingRequired;
+        } else if (identityRelated
+                   && d.reason.find("required") != std::string::npos) {
+            failureState = PersistenceState::IdentityMappingRequired;
+        } else if (d.reason.find("deployment") != std::string::npos) {
+            failureState = PersistenceState::DeploymentMigrationRequired;
+        } else if (d.reason.find("unsupported") != std::string::npos
+                   || d.reason.find("future") != std::string::npos) {
+            failureState = PersistenceState::UnsupportedVersion;
+        } else if (d.reason.find("missing-migration-commit-facts") != std::string::npos) {
+            failureState = PersistenceState::IdentityMappingRequired;
+        }
+    }
+    setLastError(QStringLiteral("LEGACY_MIGRATION_REJECTED"));
+    setPersistenceState(failureState, failureDetail);
+    if (!sourceIdentity.isEmpty()) {
+        // 技术细节层保留来源身份，不向 Primary UX 暴露内部 token。
+        m_lastErrorDetail += QStringLiteral(" | sourceIdentity=") + sourceIdentity;
+    }
+    return {};
+}
+
+// ───────────────────────────────────────────────────────────
 //  资产目录桥接
 // ───────────────────────────────────────────────────────────
 
@@ -380,10 +1867,41 @@ QString ProjectDocumentController::lastError() const
     return m_lastError;
 }
 
+QString ProjectDocumentController::lastErrorDetail() const
+{
+    return m_lastErrorDetail;
+}
+
+QString ProjectDocumentController::persistenceState() const
+{
+    return persistenceStateToken(m_persistenceState);
+}
+
+bool ProjectDocumentController::recoveryRequired() const
+{
+    return m_persistenceState == PersistenceState::RecoveryRequired;
+}
+
+bool ProjectDocumentController::canRetrySafely() const
+{
+    // 仅「确定未提交」的失败可安全重试；recovery-required 明确禁止自动重试。
+    return m_persistenceState == PersistenceState::IoOrPrecommitFailure;
+}
+
 void ProjectDocumentController::setLastError(const QString &message)
 {
     if (m_lastError == message) return;
     m_lastError = message;
+    emit lastErrorChanged();
+}
+
+void ProjectDocumentController::setPersistenceState(PersistenceState state,
+                                                   const QString &detail)
+{
+    const bool stateChanged = (m_persistenceState != state);
+    m_persistenceState = state;
+    m_lastErrorDetail = detail;
+    if (stateChanged) emit persistenceStateChanged();
     emit lastErrorChanged();
 }
 

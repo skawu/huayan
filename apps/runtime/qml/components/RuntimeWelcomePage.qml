@@ -43,7 +43,8 @@ Rectangle {
             }
 
             Text {
-                text: "V1.0.0.0"
+                // #2727：版本来自唯一构建期权威，禁止硬编码。
+                text: "V" + huayanProductVersion
                 color: mutedInkColor
                 font.pixelSize: 14
                 font.family: bodyFontFamily

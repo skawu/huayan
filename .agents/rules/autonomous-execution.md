@@ -1,115 +1,79 @@
-# 自主执行工作流
+# Local Execution Continuity — 兼容重定向
 
-> 状态：规范
-> 语言：中文主体
+> 状态：redirected compatibility rule
 > 维护人：Project Owner
-> 最后更新：2026-08-04
+> 最后更新：2026-09-15
 
-约束 AI Agent 在业务 / 功能开发任务中的执行节奏，避免"做一步停一步"地频繁打断用户。本规则是项目级协作契约，与运行期护栏同源，以本文件为事实源。
+本文件保留仅用于兼容 Registry 中历史 `autonomous-execution` rule id。**它不再授权 Local Agent 自治发现任务、Claim、连续消费任务、管理 lifecycle、创建 worktree 或自行恢复。**
 
-## 任务开始前：一次性对齐
+当前唯一有效语义来自：
 
-- 接到开发任务后，先完整梳理需求、拆分子任务、识别**所有需要用户决策的点**（技术选型、接口 / 契约边界、命名规范、范围取舍、依赖来源等）。
-- 在**动手执行前**把需要确认的问题**一次性问清楚**，与用户对齐计划后再开始。
-- 能用合理默认值推断的，直接假设并推进，不要为琐碎细节反复确认。
+1. 根 `AGENTS.md` 的 Owner-centric ADS 契约；
+2. `.agents/rules/local-execution-hygiene.md` 的本地执行卫生规则；
+3. Owner 为当前任务准备的 exact Local Execution Packet。
 
-## 执行中：连续推进，中途不停
+如本文件与上述任一事实冲突，以上述顺序为准，本文件不得恢复旧自治语义。
 
-- 一旦开始执行，必须**连续推进到"开发 + 自测完成"**，中途不得因"下一步怎么做""是否继续""这样行不行"等常规问题停下来等确认。
-- 不在每个子步骤后等待批准；按计划一气呵成完成编码、构建、自测。
+## 1. Local Agent 执行边界
 
-## 仅在以下情况才暂停
+Local Agent 只执行当前唯一 Owner-prepared Local Execution Packet：
 
-- 真正的阻塞：环境 / 权限 / 外部依赖不可用，且无法绕过。
-- 触及命令安全红线（如 `git checkout -- <文件>` 丢弃改动形式、工作空间外删除等）。
-- 需求出现计划阶段无法预见的、会影响整体方向的重大歧义。
+- 不扫描 Global Ready Queue；
+- 不自主 Claim / Result / Disposition / Acceptance / Completion；
+- 不决定下一任务；
+- 不做 Owner Review / Recovery / Merge；
+- 不创建 replacement branch / PR / worktree / secondary clone / repo copy；
+- 一个 packet 完成后立即停止并把最小充分证据交回 Owner。
 
-## 交付
+没有唯一 packet 时返回 `NO_LOCAL_EXECUTION_PACKET`，不得为了保持忙碌自行寻找工作。
 
-- 完成后直接交付**可验收的成果**：构建通过、自测结果、变更说明，交由用户验收。
-- 不自行合并主分支、不自行强制推送；验收后的合并动作依项目流程由用户 / Owner 裁决。
+## 2. 执行连续性
 
-## Project-only mutation write-guard（Project 操作写保护）
+在**当前 packet 范围内**，Local Agent 应连续完成已授权的 mechanical work，不为常规实现细节反复询问 Owner；但连续执行不等于扩大 Authority。
 
-经 `architecture.design` 的 `project-planning-operation` execution mode 与 GitHub Project 交互时，本 mode **只拥有 Project projection / audit**，不拥有 WBS decomposition、review 或 task planning：
+以下情况必须停止并回 Owner：
 
-- **只读投影优先**：默认仅读取 / 聚合已批准的 WBS / Parent Goal / FR-FE / DDG-IRG 事实，生成审计视图；
-- **禁止 family（默认）**：`project-planning-operation` 不得把以下列入允许 mutation family —— WBS body mutation、repository file / branch / commit / PR、Milestone、Product / WBS semantic mutation。WBS body 修订必须回到 `architecture.design + wbs-planner` 的独立 planning task；
-- **写前 Mutation Plan（最小）**：任何被显式授权的 Project 写操作前必须记录：
-  - `target Project`：目标 Project 标识；
-  - `allowed mutation family`：本操作允许的 mutation 类别（仅限 Project 字段 / native hierarchy 投影内）；
-  - `expected item/edge/view delta/count`：预期增量与计数；
-  - `forbidden mutation family`：明确禁止的类别（含上述默认禁止项）；
-- **写后 full read-back（最小）**：写后必须回读并校验 `expected delta == actual delta` 且 `unrelated delta = 0`；不满足则 fail-closed，停止并回写事实缺口；
-- **禁止越权**：不得借 Project 视图替代 review（`wbs-reviewer`）、不得自行发起 task planning、不得改写 WBS decomposition / Product Version / FR / FE / DDG / IRG；
-- **回写落点**：仅向已授权的 Issue / PR 评论或 body 回写，不创建未授权 Atomic Task、不创建 branch / PR。
+- `CONTROL_PLANE_STALE`；
+- packet scope / Authority 不足；
+- workspace / branch / ancestry 不满足 packet；
+- 发现需要新任务、生命周期 mutation 或 Owner 决策；
+- 需要未授权临时 helper/script；
+- control-plane 连续 >3 秒无真实 progress；
+- 其它 fail-closed 条件。
 
-## Parent Goal Re-anchor Gate（父目标再锚定门）
+## 3. 临时 helper / script 默认预算为 0
 
-本 Gate 防两类漂移：错误 Parent（引用缺失/替换/与 Authority 冲突），以及**合法 Parent 下的主线漂移**（Parent 正确，但被某个 child 的局部优化连续吸走主线）。进入 `architecture.design` 计划阶段（plan）或任何跨 Parent 的 WBS / Atomic Task 设计前，必须先完成父目标再锚定；**每个 child / Atomic Task 完成后，在创建、派发或切换到下一 child 前，强制形成最小 re-anchor record**：
+实现阶段无条件加载 `.agents/rules/local-execution-hygiene.md`。
 
-- `Parent Goal`：当前有效父目标及其权威事实源；
-- `Completed Child`：刚完成的 child / Atomic Task；
-- `Remaining`：Parent Goal 尚未完成的直接剩余成果清单；
-- `Next Direct Step`：拟创建的下一 child / 直接步骤；
-- `Drift Check`：断言 `Next Direct Step` 是 `Remaining` 的直接成果、且非已 `Completed Child` 的局部优化。
+默认：
 
-**Gate 通过条件**：`Next Direct Step` 能证明直接承接 `Remaining`，且 `Drift Check` 通过。
+- `temporary_helper_budget: 0`
+- `forbidden_generated_helpers: true`
+- `edit_mechanism: editor|apply_patch|maintained_tool`
 
-**fail-closed 处置**：
-- 若 `Next Direct Step` 只是刚完成 child 的局部优化、不能证明是 Parent Goal 的直接剩余成果 → 不得自动切主线，回到 `Remaining` 重新规划；
-- 若 `Parent Goal` 已完成（Remaining 为空）但仍准备创建下一 child → 禁止继续创建 child，停止并回写；
-- 若 Parent 引用缺失 / 替换 / 与 Authority 冲突 → 停止设计，回写事实缺口，不得基于推断的父目标继续分解或发起 task planning。
+禁止把临时 `.py/.ps1/.sh/.cmd/.bat`、`python -c` / here-doc / PowerShell 动态脚本作为源码 mutation、批量 rewrite、Git/GitHub、branch、Issue/PR 或 validation orchestration 的执行机制。
 
-**范围约束**：Re-anchor 只消费既有事实，不新增、不重写父目标语义；Native hierarchy 改动不在本 Gate 授权范围内。
+真正一次性只读分析只有在 Owner packet **显式给出 `temporary_helper_allowance`** 时才允许；未授权即禁止。
 
-## 与测试红线配合
+重复能力必须扩展已有 maintained tool 或由 Owner纳入 canonical Local Execution Adapter，不得每轮重新生成。
 
-- 允许连续推进到自测通过，但只能通过正当修复，而非掩盖（见 `security-rules.md` §「测试与验证红线」）。
+## 4. 可观察性
 
-## A. Work Closure Gate（工作收口门）
+Local Agent 运行的 maintained tool / build / test 若可能超过约 3 秒，必须满足根契约的 observable execution：
 
-每个正式工作在进入执行前必须明确：
-1. `Work Goal`：唯一主目标；
-2. `In Scope`；
-3. `Out of Scope`；
-4. `Definition of Done / DoD`：可客观验证的结束条件；
-5. `Max Rounds`：不得大于 5；Owner 可显式设更低；
-6. 允许的结束状态：`completed | partial | blocked | needs-decision | superseded | deferred`。
+`START -> PHASE/PROGRESS -> DONE|FAIL`
 
-DoD 满足后必须进入 `CLOSING -> CLOSED`，不得因为"还能优化"继续创建 child/correction/task。
+不得使用“长时间无输出，结束时一次性打印”的脚本，也不得用 synthetic heartbeat 掩盖真实 stall。
 
-## B. Scope Drift Guard（范围漂移守卫）
+## 5. 旧自治语义全部失效
 
-执行中新发现事项默认不得进入当前 Scope：
-- 只有"不处理该事项就无法满足当前 DoD"的直接 blocker，才允许以**最小阻断修复**纳入当前工作；
-- 非 blocker 只能记录 Follow-up / Backlog，不得改变当前 Work Goal；
-- 不得从做 A 漂移到顺便做 B/C/D；
-- 新 blocker 纳入时必须记录它与当前 DoD 的直接因果关系。
+下列历史语义从本文件起全部失效，R4 后续负责物理删除对应实现/文档：
 
-## C. Long-task Convergence Gate（长任务收敛门）
+- Self-discovery Run-Loop；
+- Agent 自主 Claim / redispatch / correction / next-task；
+- `EXTERNAL_WORKTREE_MODE`；
+- selected execution context 驱动的自治连续任务循环；
+- 固定 material-round 由 Local Agent自行管理生命周期；
+- Local Agent 通过自由 stdout / helper 代替 Owner lifecycle。
 
-以下任一条件触发后，在创建/派发下一执行轮次前必须先完成 Convergence Review：
-1. 同一 Work Goal 已完成 5 个 material rounds 仍未达到 DoD（即试图进入第 6 轮）；
-2. 连续 3 轮出现同一 failure cluster；
-3. 已声明修复的问题再次出现。
-
-`material round`：同一 Work Goal 下一个实际推进结果的 Atomic Task / correction / rerun / PR 实施轮次；纯状态读取、Owner 等待、无执行的 invalid carrier 不得用于规避或虚增轮数。
-
-Convergence Review 至少检查：Goal drift、根因判断、任务拆分、执行顺序、Validation/evaluation baseline 是否过时、正式事实源是否漂移、Agent/工具/执行环境选择是否错误、Scope 是否膨胀。
-
-Review 决策只能是：`continue | replan | consolidate | stop-scope-expansion | needs-decision`。
-
-除 `needs-decision` 外，Agent 必须自行完成调整并继续，不得把"反思本身"转交 Owner。
-
-## D. Hard Stop / Closure Record（硬停止 / 收口记录）
-
-达到 DoD 时必须形成最小 Closure Record：
-- Work Goal；
-- DoD evidence；
-- Final Scope / Out-of-Scope；
-- rounds used；
-- unresolved non-blocking follow-ups；
-- Exit State。
-
-`completed` 后禁止继续创建属于同一 Work Goal 的 child/correction；后续优化必须成为新的工作并拥有新的 Goal/Scope/DoD。
+这些旧语义不得被任何 Local Agent、Rule、Skill、memory 或工作分支副本重新启用。

@@ -12,8 +12,8 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Resolve-HuayanRoot
 $resolvedInstallRoot = (Resolve-Path (Join-Path $repoRoot $InstallRoot)).Path
-$designerExe = Join-Path $resolvedInstallRoot "bin/SCADADesigner.exe"
-$runtimeExe = Join-Path $resolvedInstallRoot "bin/SCADARuntime.exe"
+$designerExe = Join-Path $resolvedInstallRoot "bin/HuayanDesigner.exe"
+$runtimeExe = Join-Path $resolvedInstallRoot "bin/HuayanRuntime.exe"
 $resolvedSourceProjectPath = (Resolve-Path (Join-Path $repoRoot $SourceProjectPath)).Path
 
 if ([string]::IsNullOrWhiteSpace($OutputProjectPath)) {

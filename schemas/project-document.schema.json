@@ -1,146 +1,150 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
   "$id": "https://huayan.local/schemas/project-document.schema.json",
-  "title": "Huayan ProjectDocument Persistence Contract",
-  "description": "ProjectDocument 工程持久化格式的唯一目标机器事实源；当前为与 ProjectRepository 及序列化校验闭环的已验证基线，尚未完全冻结。仅定义结构、字段、类型和约束，禁止 examples、示例载荷和具体工程实例。兼容格式地位见 ADR-HY-008。",
+  "title": "Huayan ProjectDocument Canonical Persistence Contract 1.0.0",
+  "description": "ProjectDocument 工程持久化格式的唯一目标机器事实源（canonical 1.0.0）。TD-03 WBS-01~06 + ADR-HY-015 已冻结。7 envelopes：schemaVersion/metadata/revision/content REQUIRED；references/validation/extensions OPTIONAL。root closed core（additionalProperties=false）。禁止 examples/实例载荷。兼容格式地位见 ADR-HY-008。注意：$schema dialect 仍为 draft-04，与 ProjectDocument schemaVersion(MAJOR.MINOR.PATCH) 是两个独立版本轴。",
   "type": "object",
+  "additionalProperties": false,
   "required": [
+    "schemaVersion",
     "metadata",
-    "model"
+    "revision",
+    "content"
   ],
   "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "description": "ProjectDocument SchemaVersion（独立版本轴，非 JSON Schema dialect）。canonical writer exactly 写 1.0.0；不得因为 dialect 为 draft-04 而混淆。",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "enum": ["1.0.0"]
+    },
     "metadata": {
       "type": "object",
-      "required": [
-        "id",
-        "name"
-      ],
+      "description": "canonical metadata 仅持久化 #2199 / TD-03 冻结拥有的字段：id/name/description/industry/scenario。version/status/createdAt/updatedAt/createdBy/updatedBy 不构成 canonical metadata 的持久化事实源（归 revision 或后续兼容边界）。",
+      "additionalProperties": false,
+      "required": ["id", "name"],
       "properties": {
         "id": {
           "type": "string",
-          "minLength": 1
+          "description": "ADR-HY-015 CanonicalId：lowercase RFC 9562 UUID textual form（new canonical entity 用 UUIDv4）；nil 禁止。",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
         },
-        "name": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "industry": { "type": "string", "description": "OPTIONAL 分类描述（TD-03 WBS-01 §4）。" },
+        "scenario": { "type": "string", "description": "OPTIONAL 分类描述（TD-03 WBS-01 §4）。" }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revisionId", "sequence", "committedAt", "committedBy", "changeSummary"],
+      "properties": {
+        "revisionId": {
           "type": "string",
-          "minLength": 1
+          "description": "CanonicalId（ADR-HY-015）；RFC 9562 UUIDv4 小写。",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
         },
-        "description": {
-          "type": "string"
+        "sequence": { "type": "integer", "minimum": 0 },
+        "parentRevision": {
+          "type": ["string", "null"],
+          "description": "父修订 CanonicalId；initial committed revision 为 null。"
         },
-        "version": {
-          "type": "string"
+        "sourceRevision": {
+          "type": ["string", "null"],
+          "description": "来源修订 CanonicalId（copy/import）；可 null。"
         },
-        "status": {
-          "type": "integer"
-        },
-        "createdBy": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "integer"
-        },
-        "updatedBy": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "type": "integer"
-        },
-        "industry": {
-          "type": "string"
-        },
-        "scenario": {
-          "type": "string"
-        }
+        "committedAt": { "type": "string" },
+        "committedBy": { "type": "string" },
+        "changeSummary": { "type": "string" }
       }
     },
-    "model": {
+    "content": {
       "type": "object",
+      "description": "EngineeringContent：exactly 12 OPTIONAL canonical domain slots，一级 closed core。每 domain 独立 key，无 _kind 等未冻结内部协议（R5）。每个 slot 值为 opaque JSON object（内部 item schema 由 WBS-02 §9 交各 domain owner 冻结，本契约只保证一级 key 恰好 12 个且 closed core）。",
+      "additionalProperties": false,
       "properties": {
-        "objects": {
-          "type": "array"
-        },
-        "tagBindings": {
-          "type": "array"
-        },
-        "pages": {
-          "type": "array"
-        },
-        "actions": {
-          "type": "array"
-        },
-        "rules": {
-          "type": "array"
-        },
-        "alarms": {
-          "type": "array"
-        },
-        "trendConfigs": {
-          "type": "array"
-        },
-        "adapterMappings": {
-          "type": "array"
-        }
+        "settings": { "type": "object", "description": "工程级环境无关设置；不得存 identity/schemaVersion/revision/runtime/release fact。" },
+        "definitions": { "type": "object", "description": "本工程正式拥有的本地定义。" },
+        "objects": { "type": "object", "description": "对象实例/配置/Part-Relation 拓扑（M1：model.objects）。" },
+        "applications": { "type": "object", "description": "工业应用实例/角色分配/实例配置。" },
+        "presentation": { "type": "object", "description": "页面/导航/组件实例/表现绑定（M3：model.pages）。" },
+        "data": { "type": "object", "description": "数据源/Data Connection/Adapter 映射/数据语义绑定（M2+M6：model.tagBindings + model.adapterMappings，不拆成子一级 domain）。" },
+        "behavior": { "type": "object", "description": "Trigger/Condition/Rule/Action/Action Plan 配置（M4：model.actions + model.rules，不拆成子一级 domain）。" },
+        "monitoring": { "type": "object", "description": "Alarm/Trend/History/Diagnostic 设计定义与工程配置（M5：model.alarms + model.trendConfigs，不拆成子一级 domain）。" },
+        "semantics": { "type": "object", "description": "本体/语义映射选择与配置。" },
+        "resources": { "type": "object", "description": "工程自有资源逻辑清单/描述（非外部 Asset/Package 版本依赖）。" },
+        "releaseConfig": { "type": "object", "description": "环境无关发布意图（M8：deploymentProfileRef 拆分）。" },
+        "provenance": { "type": "object", "description": "来源/导入/复制/迁移追踪入口；不承载 revision journal/atomic-save 事实。" }
       }
     },
-    "assetReferences": {
+    "references": {
       "type": "array",
+      "description": "OPTIONAL：EXTERNAL 版本化依赖唯一声明/锁定 owner（WBS-03）。INTRA_PROJECT 不重复登记。canonical writer 只输出 EXTERNAL scope。",
       "items": {
         "type": "object",
-        "required": [
-          "assetId"
-        ],
+        "additionalProperties": false,
+        "required": ["scope", "requirement", "targetKind", "targetIdentity"],
         "properties": {
-          "assetId": {
-            "type": "string"
+          "scope": { "type": "string", "enum": ["EXTERNAL"], "description": "root references 只承载 EXTERNAL versioned dependency（WBS-03）。" },
+          "requirement": { "type": "string", "enum": ["REQUIRED", "OPTIONAL"] },
+          "targetKind": { "type": "string" },
+          "targetIdentity": {
+            "type": "string",
+            "description": "IdentityRef := CanonicalId（ADR-HY-015）。",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
           },
-          "assetVersion": {
-            "type": "string"
+          "versionRequirement": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "description": "冻结 grammar：EXACT（须 exactVersion）或 RANGE（须 minInclusive 与/或 maxExclusive）。禁止 latest/current/newest/wildcard/implicit latest。",
+            "oneOf": [
+              {
+                "required": ["exactVersion"],
+                "properties": {
+                  "kind": { "enum": ["EXACT"] },
+                  "exactVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
+                }
+              },
+              {
+                "properties": {
+                  "kind": { "enum": ["RANGE"] },
+                  "minInclusive": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+                  "maxExclusive": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
+                },
+                "anyOf": [
+                  { "required": ["minInclusive"] },
+                  { "required": ["maxExclusive"] }
+                ]
+              }
+            ]
           },
-          "packageId": {
-            "type": "string"
-          }
+          "resolvedVersion": { "type": "string" },
+          "dependencyRef": { "type": "string" },
+          "locatorHints": { "type": "array", "items": { "type": "string" } },
+          "integrity": { "type": "string", "description": "algorithm-tagged ContentDigest（V0.0 至少 SHA-256）。" }
         }
       }
     },
-    "deploymentProfileRef": {
+    "validation": {
       "type": "object",
+      "description": "OPTIONAL：当前修订校验结果容器（WBS-04：不进入 content/provenance）。",
+      "additionalProperties": false,
       "properties": {
-        "profileId": {
-          "type": "string"
-        },
-        "profileVersion": {
-          "type": "string"
-        }
+        "projectId": { "type": "string" },
+        "revision": { "type": "integer" },
+        "blockers": { "type": "array", "items": { "type": "object" } },
+        "errors": { "type": "array", "items": { "type": "object" } },
+        "warnings": { "type": "array", "items": { "type": "object" } },
+        "suggestions": { "type": "array", "items": { "type": "object" } },
+        "summary": { "type": "string" }
       }
     },
-    "revisions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "revision"
-        ],
-        "properties": {
-          "revision": {
-            "type": "integer"
-          },
-          "createdBy": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "integer"
-          },
-          "changeSummary": {
-            "type": "string"
-          },
-          "preChangeRevision": {
-            "type": "integer"
-          }
-        }
-      }
-    },
-    "revisionNumber": {
-      "type": "integer"
+    "extensions": {
+      "type": "object",
+      "description": "OPTIONAL：namespaced opaque 扩展。reader/writer 经 RapidJSON DOM 保持任意 JSON value 类型（object/array/number/boolean/null/string）round-trip 不丢失（R6）。若实现无法安全 opaque-preserve 任意 JSON value，必须 fail-closed，不得 grant writable-open。",
+      "additionalProperties": {}
     }
   }
 }

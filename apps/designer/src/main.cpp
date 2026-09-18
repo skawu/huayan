@@ -47,7 +47,7 @@ int main(int argc, char *argv[]) {
     appendStartupLog(QStringLiteral("designer startup"));
 
     app.setApplicationName("Huayan Designer");
-    app.setApplicationVersion("V1.0.0.0");
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
     app.setOrganizationName("Huayan Software");
     app.setWindowIcon(QIcon(QStringLiteral(":/assets/primitives/icons/generic/huayan_app_logo.svg")));
 
@@ -388,6 +388,10 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("deviceModelEditor", &deviceModelEditorController);
     engine.rootContext()->setContextProperty("fbCanvasController", &fbCanvasController);
     engine.rootContext()->setContextProperty("designerAutomation", designerAutomation);
+    // #2727：产品版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION）交给 QML，
+    // 避免欢迎页保留与真实制品不符的硬编码版本字符串。
+    engine.rootContext()->setContextProperty(
+        "huayanProductVersion", QStringLiteral(HUAYAN_PRODUCT_VERSION));
 
     // ── Online mode C++ bridges ──
     MqttConnectionManager *mqttMgr = new MqttConnectionManager(&engine);

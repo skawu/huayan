@@ -2,7 +2,9 @@ add_executable(hy-service-engineering-project
     src/main.cpp
     src/ProjectServiceImpl.cpp
     src/ProjectRepository.cpp
+    src/LegacyProjectConverter.cpp
     src/schema_wiring.cpp
+    ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
 )
 
 target_include_directories(hy-service-engineering-project PRIVATE src)
@@ -32,6 +34,7 @@ if(HUAYAN_BUILD_TESTS)
         tests/unit/test_ProjectService.cpp
         src/ProjectServiceImpl.cpp
         src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(test_engineering_project_service PRIVATE src)
     target_link_libraries(test_engineering_project_service PRIVATE
@@ -59,6 +62,105 @@ if(HUAYAN_BUILD_TESTS)
         COMMAND test_engineering_project_domain
     )
 
+    # ── #2665 Phase D：canonical opaque content 兼容推导的有界回归 ────────
+    # 终止性由 ctest TIMEOUT 机械保证：若实现退化为非前进（游标不前进的
+    # 旋转），该测试不会返回，TIMEOUT 判定失败 —— 无需人工/结构性推理。
+    add_executable(test_engineering_project_compat
+        tests/unit/test_ProjectRepositoryCompat.cpp
+        src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
+    )
+    target_include_directories(test_engineering_project_compat PRIVATE
+        src
+        ${CMAKE_SOURCE_DIR}/src/application/include
+        ${CMAKE_SOURCE_DIR}/src/domain/include
+        ${CMAKE_SOURCE_DIR}/src/foundation/include
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/include
+    )
+    target_link_libraries(test_engineering_project_compat PRIVATE
+        hy_application
+        hy_domain
+        hy_infrastructure
+    )
+    target_compile_features(test_engineering_project_compat PRIVATE cxx_std_20)
+    add_test(NAME test_engineering_project_compat
+        COMMAND test_engineering_project_compat
+    )
+    set_tests_properties(test_engineering_project_compat PROPERTIES TIMEOUT 60)
+
+    # ── #960：LegacyProjectV0 -> canonical ProjectDocument 转换矩阵 ───────
+    add_executable(test_engineering_project_legacy_converter
+        tests/unit/test_LegacyProjectConverter.cpp
+        src/LegacyProjectConverter.cpp
+        src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
+    )
+    target_include_directories(test_engineering_project_legacy_converter PRIVATE
+        src
+        ${CMAKE_SOURCE_DIR}/src/application/include
+        ${CMAKE_SOURCE_DIR}/src/domain/include
+        ${CMAKE_SOURCE_DIR}/src/foundation/include
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/include
+    )
+    target_link_libraries(test_engineering_project_legacy_converter PRIVATE
+        hy_application
+        hy_domain
+        hy_infrastructure
+        hy_foundation
+    )
+    target_compile_features(test_engineering_project_legacy_converter PRIVATE cxx_std_20)
+    add_test(NAME test_engineering_project_legacy_converter
+        COMMAND test_engineering_project_legacy_converter
+    )
+    # 有界执行护栏：转换必须在 deadline 内返回（非前进实现由 ctest 机械捕获）
+    set_tests_properties(test_engineering_project_legacy_converter PROPERTIES TIMEOUT 60)
+
+    # ── #2684：物理原子提交聚焦回归矩阵（TD-11 WBS-04）────────────────────
+    add_executable(test_engineering_project_physical_commit
+        tests/unit/test_PhysicalFileCommit.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
+    )
+    target_include_directories(test_engineering_project_physical_commit PRIVATE
+        src
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/include
+        ${CMAKE_SOURCE_DIR}/src/foundation/include
+    )
+    target_link_libraries(test_engineering_project_physical_commit PRIVATE
+        hy_infrastructure
+        hy_foundation
+        Threads::Threads
+    )
+    target_compile_features(test_engineering_project_physical_commit PRIVATE cxx_std_20)
+    add_test(NAME test_engineering_project_physical_commit
+        COMMAND test_engineering_project_physical_commit
+    )
+    set_tests_properties(test_engineering_project_physical_commit PROPERTIES TIMEOUT 60)
+
+    # ── #2684 R6：repository memory-ordering 回归（TD-11 WBS-04）──────────
+    add_executable(test_engineering_project_atomic_commit
+        tests/unit/test_ProjectRepositoryAtomicCommit.cpp
+        src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
+    )
+    target_include_directories(test_engineering_project_atomic_commit PRIVATE
+        src
+        ${CMAKE_SOURCE_DIR}/src/application/include
+        ${CMAKE_SOURCE_DIR}/src/domain/include
+        ${CMAKE_SOURCE_DIR}/src/foundation/include
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/include
+    )
+    target_link_libraries(test_engineering_project_atomic_commit PRIVATE
+        hy_application
+        hy_domain
+        hy_infrastructure
+        hy_foundation
+    )
+    target_compile_features(test_engineering_project_atomic_commit PRIVATE cxx_std_20)
+    add_test(NAME test_engineering_project_atomic_commit
+        COMMAND test_engineering_project_atomic_commit
+    )
+    set_tests_properties(test_engineering_project_atomic_commit PROPERTIES TIMEOUT 60)
+
     # ── schema 接线自检（T6-4）─────────────────────────────
     add_executable(test_engineering_project_schema_wiring
         tests/unit/test_schema_wiring.cpp
@@ -79,6 +181,7 @@ if(HUAYAN_BUILD_TESTS)
     add_executable(test_engineering_project_document_schema
         tests/unit/test_project_document_schema.cpp
         src/ProjectRepository.cpp
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(test_engineering_project_document_schema PRIVATE
         src
@@ -100,8 +203,10 @@ if(HUAYAN_BUILD_TESTS)
     )
     target_compile_features(test_engineering_project_document_schema PRIVATE cxx_std_20)
     target_compile_definitions(test_engineering_project_document_schema PRIVATE
-        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
+        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas"
+        FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/project-document/candidate-1.0.0")
     add_test(NAME test_engineering_project_document_schema
         COMMAND test_engineering_project_document_schema
     )
+
 endif()

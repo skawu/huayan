@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
-project(HuayanSCADA VERSION 1.0.0.0 LANGUAGES C CXX)
+project(HuayanSCADA VERSION 0.0.0.0 LANGUAGES C CXX)
+
+# Product Version is one build-time authority consumed by all official products.
+# Keep this separate from CMake subproject PROJECT_VERSION values.
+set(HUAYAN_PRODUCT_VERSION "${PROJECT_VERSION}" CACHE INTERNAL
+    "Canonical Huayan product version")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

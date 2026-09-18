@@ -1,5 +1,5 @@
 ---
-Status: canonical-draft
+Status: archive
 Language: CN
 Maintainer: Project Owner
 Last updated: 2026-07-28
@@ -7,7 +7,7 @@ Last updated: 2026-07-28
 
 # 架构重置 T1–T9 高级开发任务基线（Senior-Dev Task Prompts）
 
-> 本文件是架构重置系列任务 #869–#877 引用的「完整基线」。此前该路径缺失，导致多处任务文档引用失效；本文件用于补齐并使引用有效。
+> 本文件是架构重置系列任务 #869–#877 的历史任务包，仅用于保留可追溯的任务背景与退出标准。它不是当前架构、产品或执行 Authority；不得据此创建新任务、派发新实现或覆盖当前 Issue/PR、ADR 与仓库机器事实。
 > 关联 Epic：#933（Alpha-1 真实工程端到端运行闭环与架构收敛）。
 
 本文件汇总 T1–T9 的任务口径、约束与退出标准，供高级开发工程师 Agent 在对应 Atomic Task 中直接对齐。具体执行仍以各 Issue 最新裁决与 canonical 文档为准。

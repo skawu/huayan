@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../../../common/qml/components/status" as SharedStatus
+import "../../../../apps/common/qml/components/status" as SharedStatus
 
 SharedStatus.HyStatusCard {
 }

@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .runtime_gate import GateReceipt, require_gate_receipt
+
 from .context import (
     AgentContext,
     AssetMetadata,
@@ -476,13 +478,24 @@ def resolve_agent_projection(
     selected_conditional_rule_ids: list[str] | None = None,
     selected_conditional_skill_ids: list[str] | None = None,
     selected_cross_cutting_rule_ids: list[str] | None = None,
+    gate_receipt: GateReceipt | None = None,
+    require_gate: bool = False,
 ) -> AgentProjection:
     """Resolve a deterministic, fail-closed Agent Projection over canonical facts.
 
     Always resolves the Agent Context first (AT-04A) and builds the projection
     from it, without re-implementing Route/Scope/path/status/Hash/asset-closure
     logic.
+
+    F4 (Runtime Action Gate): mutation / progression callers MUST pass
+    ``require_gate=True`` together with a valid ALLOW ``gate_receipt`` obtained
+    from ``check_runtime_action_gate``; a missing or BLOCKed receipt fails closed
+    (``RuntimeGateBlocked``). Pure read-only queries keep ``require_gate=False``
+    (default) so the projection layer stays backward compatible; in that case
+    ``gate_receipt`` is ignored.
     """
+    if require_gate:
+        require_gate_receipt(gate_receipt, context="resolve_agent_projection")
     sel_rules = list(selected_conditional_rule_ids or [])
     sel_skills = list(selected_conditional_skill_ids or [])
     sel_cross = list(selected_cross_cutting_rule_ids or [])

@@ -3,7 +3,7 @@
 > lifecycle: active-derived  
 > source_type: Project Owner collaboration preference / Rules / Owner preference  
 > source_ref: `AGENTS.md`、active Rules、#1242、#1280（工作区收尾纪律，2026-08-06 PO 裁决）  
-> reviewed_on: 2026-08-06  
+> reviewed_on: 2026-09-15  
 > 本文件只保留未被其他 Rule/正式文档完整承接的稳定协作偏好；其余内容只提供上位入口。
 
 ## memory-owned 偏好
@@ -44,7 +44,7 @@
 - 项目身份、Authority、Route 和 Preflight：`AGENTS.md`
 - Git、分支、合并、安全和测试红线：`.agents/rules/security-rules.md`、`.agents/rules/git-review-rules.md`
 - Preflight 后连续推进、不在普通步骤反复停顿：`.agents/rules/autonomous-execution.md`
-- 跨 AI 协作必须显式派发任务：`.agents/rules/ai-collaboration.md`
+- 本地 Developer ordinary execution 只接收 generic trigger 并自主 Self Discovery / CAS Claim；仅 bounded capability gap、子 Agent、Plugin 或外部服务 Agent 使用显式 relay：`.agents/rules/ai-collaboration.md`
 - memory 权威与整合流程：`.agents/memory/README.md`
 - 当前 PR Review finding/结论：`.agents/skills/code-review/SKILL.md`
 
