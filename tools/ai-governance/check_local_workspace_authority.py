@@ -7,9 +7,10 @@ workspace's Git metadata directory.  The receipt is mechanically bound to the
 repository root, git dir and git common dir, so copying it to another clone or
 worktree does not transfer Authority.
 
-The ordinary validation path is read-only.  Explicit provisioning is a bounded
-Human/Owner setup operation; execution packets, leases, generations, roles,
-models, clients and Issue/PR text cannot widen physical workspace Authority.
+The ordinary validation path is read-only and only verifies an already-existing
+Human-authorized receipt; it cannot provision or widen physical workspace Authority.
+Execution packets, leases, generations, roles, models, clients and Issue/PR text
+cannot widen physical workspace Authority.
 An unreadable/unprovisioned/mismatched workspace fails closed and never grants
 permission to clone/copy/worktree/recover a replacement.
 """
