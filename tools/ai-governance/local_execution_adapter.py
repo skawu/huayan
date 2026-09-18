@@ -1403,7 +1403,22 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
 
     if args.provision_executor_identity:
         return run_identity_provisioning(args, worktree, payload)
-    if args.owner_release_fence is not None or args.owner_authorization is not None:\n        try:\n            owner_release_exact_fence(worktree, args.owner_release_fence,\n                                      args.owner_authorization)\n            payload["ok"] = True\n            payload["code"] = "OWNER_EXACT_FENCE_RELEASED"\n            payload["detail"] = "Owner-authorized exact fence cleanup; zero source mutation"\n            payload["fence"] = {"state": "released", "token": ""}\n            _print_evidence(payload)\n            return 0\n        except AdapterStop as stop:\n            payload["code"] = stop.code\n            payload["detail"] = stop.detail\n            _print_evidence(payload)\n            return stop.exit_code\n    print("START local-execution-adapter", flush=True)
+    if args.owner_release_fence is not None or args.owner_authorization is not None:
+        try:
+            owner_release_exact_fence(worktree, args.owner_release_fence,
+                                      args.owner_authorization)
+            payload["ok"] = True
+            payload["code"] = "OWNER_EXACT_FENCE_RELEASED"
+            payload["detail"] = "Owner-authorized exact fence cleanup; zero source mutation"
+            payload["fence"] = {"state": "released", "token": ""}
+            _print_evidence(payload)
+            return 0
+        except AdapterStop as stop:
+            payload["code"] = stop.code
+            payload["detail"] = stop.detail
+            _print_evidence(payload)
+            return stop.exit_code
+    print("START local-execution-adapter", flush=True)
     print("PROGRESS resolve the single Owner-prepared packet", flush=True)
     try:
         packet, source = resolve_packet(
@@ -1589,7 +1604,11 @@ def parse_args(argv=None):
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
-    parser.add_argument("--release-fence", default=None, metavar="TOKEN")\n    parser.add_argument("--owner-release-fence", default=None, metavar="TOKEN",\n                        help="Owner-only exact-token stranded-fence cleanup")\n    parser.add_argument("--owner-authorization", default=None, metavar="TOKEN",\n                        help="Exact Owner authorization token for stranded-fence cleanup")
+    parser.add_argument("--release-fence", default=None, metavar="TOKEN")
+    parser.add_argument("--owner-release-fence", default=None, metavar="TOKEN",
+                        help="Owner-only exact-token stranded-fence cleanup")
+    parser.add_argument("--owner-authorization", default=None, metavar="TOKEN",
+                        help="Exact Owner authorization token for stranded-fence cleanup")
     parser.add_argument("--provision-executor-identity", action="store_true",
                         help="Explicit bounded Owner-authorized setup: bind the "
                              "stable writer/workspace identity to THIS physical "
