@@ -32,6 +32,8 @@ public:
     bool registerTag(const QString &name, const QString &dataType = "double") override;
     bool updateTagValue(const QString &name, const QVariant &value) override;
     bool updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality) override;
+    bool updateTagSample(const QString &name, const QVariant &value, TagQuality quality,
+                         qint64 timestampMs, const QString &source) override;
     bool updateTagQuality(const QString &name, TagQuality quality) override;
     QString getTagQuality(const QString &name) const override;
     QVariant getTagValue(const QString &name) const override;

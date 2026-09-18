@@ -300,8 +300,13 @@ int main(int argc, char *argv[])
     auto *mqttDataBridge =
         new huayan::dashboard::MqttDataBridge(std::move(messagingPort), &app);
     QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
-        [runtimeDataBridge](const QString &tagPath, double value, int /*quality*/, qint64 /*timestamp*/) {
-            runtimeDataBridge->updateTagValue(tagPath, QVariant(value));
+        [runtimeDataBridge](const QString &tagPath, double value, int quality, qint64 timestamp) {
+            // TD-08 / #2715：样本四要素（value + timestamp + quality + source）必须同源穿越边界。
+            // 旧实现在此处丢弃 quality/timestamp 并调用无质量重载 ⇒ 权威 tag 状态只剩 value，
+            // 下游（AlarmService/HistoryService/Binding）一律只见默认 Good 且无样本时间。
+            // 质量码→canonical TagQuality 的转换由 applySample 显式完成（禁止直接类型转换）。
+            runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
+                                           QStringLiteral("mqtt"));
         });
 
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───

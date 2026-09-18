@@ -1,3 +1,8 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// CLASSIFICATION: prototype-review / non-production
+//   TD-05 / #2717（HR-06 Authority 冻结）：本入口仅用于原型评审证据采集，
+//   **不是** Designer 生产入口，不得进入产品出厂路径。
+// ─────────────────────────────────────────────────────────────────────────────
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QDebug>
