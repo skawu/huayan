@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from time import monotonic
-from typing import Callable, Mapping
+from typing import Any, Callable, Mapping
 
 import owner_dispatcher as dispatcher
 
@@ -51,7 +51,7 @@ class TerminalResult:
 
 @dataclass(frozen=True)
 class OwnerCycleSnapshot:
-    candidates: tuple[dispatcher.OwnerCandidate, ...] = ()
+    candidates: tuple[Any, ...] = ()
     ready_unbound: bool = False
     dispatch_requested: bool = False
     terminal_result: TerminalResult | None = None
