@@ -47,6 +47,55 @@ class OwnerCycleContractTest(unittest.TestCase):
             publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.DISPATCH_REQUEST_REQUIRED, out.status)
 
+    def test_claim_request_binds_only_during_dispatch(self):
+        request = owner_cycle.ClaimRequest("claim-1", "writer-1", "workspace-1")
+        published = []
+        seen = []
+
+        def bind(req, _candidates):
+            seen.append(req)
+            return (candidate(),)
+
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(ready_unbound=True),
+            claim_request=request, claim_for_dispatch=bind,
+            publish_successor=published.append,
+            policies_by_issue={10: self.policy}, pr_bodies={20: "carrier body"})
+        self.assertEqual(owner_cycle.DISPATCHED, out.status)
+        self.assertEqual([request], seen)
+        self.assertEqual(1, len(published))
+        self.assertEqual("writer-1", published[0].packet["writer_id"])
+        self.assertEqual("workspace-1", published[0].packet["workspace_id"])
+        self.assertTrue(published[0].packet["lease_id"])
+
+    def test_two_unbound_ready_tasks_are_claimed_sequentially(self):
+        request = owner_cycle.ClaimRequest("claim-serial", "writer-1", "workspace-1")
+        snapshots = iter((
+            owner_cycle.OwnerCycleSnapshot(ready_unbound=True),
+            owner_cycle.OwnerCycleSnapshot(ready_unbound=True),
+        ))
+        published = []
+        calls = []
+
+        def bind(_request, _candidates):
+            issue = 10 if not calls else 11
+            calls.append(issue)
+            item = candidate(issue)
+            return (item,)
+
+        policy_11 = dispatcher.PacketPolicy(
+            repository="skawu/huayan", accepted_control_plane_commit="d" * 40,
+            allowed_files=("tools/ai-governance/agent_governance/owner_cycle.py",))
+        out = owner_cycle.run_continuously(
+            lambda: next(snapshots), claim_request=request,
+            claim_for_dispatch=bind, publish_successor=published.append,
+            policies_by_issue={10: self.policy, 11: policy_11},
+            pr_bodies_for=lambda _snapshot: {20: "carrier body"},
+            max_cycles=2)
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+        self.assertEqual([10, 11], calls)
+        self.assertEqual(2, len(published))
+
     def test_terminal_result_releases_exact_capacity_once(self):
         ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
         released = []
