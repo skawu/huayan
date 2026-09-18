@@ -163,8 +163,8 @@ int main(int argc, char *argv[]) {
         tagService.reset(new MockTagService(&app));
     }
 
-    qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
-    qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
+    qmlRegisterType<MockTagService>("Huayan.TagService", 1, 0, "MockTagService");
+    qmlRegisterType<StaticTagService>("Huayan.TagService", 1, 0, "StaticTagService");
 
     // ADR-HY-001: JSON 资产作为单一真源，启动时加载并覆盖 C++ 内置组件注册
     ComponentMetadataRegistry::loadBuiltinAssetCatalog();
