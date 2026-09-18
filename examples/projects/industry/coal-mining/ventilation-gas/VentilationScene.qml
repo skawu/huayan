@@ -19,7 +19,7 @@ import "../../../../../shared/qml/components/equipment"
 import "../../../../../shared/qml/components/process"
 import "../../../../../shared/qml/components/video"
 import "../../../../../shared/qml/components/state"
-import "../../../../../src/SceneGraph"
+import "../../../../../apps/common/qml/scenegraph"
 
 Item {
     id: root
