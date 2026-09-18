@@ -72,6 +72,7 @@ private slots:
     void testFileBackendCorruptedLine();
     void testSetProjectDirEnablesPersistence();
     void testFlushToDiskWritesPending();
+    void testFlushToDiskContinuesAfterRingBufferSaturation();
     void testWriteOnSampleImmediateFlush();
     void testLoadFromDiskRestoresData();
     void testClearHistoryRemovesFile();
@@ -832,6 +833,65 @@ void TestHistoryService::testSetBackendNullptrDisablesPersistence()
 
     const QString filePath = tmpDir.filePath(".hy/history/trend.temp.jsonl");
     QVERIFY(!QFile::exists(filePath));
+}
+
+/// 回归（#2716 / TD-11）：环形缓冲区满员后，增量落盘必须继续。
+///
+/// 旧实现以 `buf.data.size()` 作"绝对游标"并写成 `m_pendingWrites[tag] = size`，
+/// 判据为 `if (currentSize <= flushedCount) continue;`。RingBuffer 满员后
+/// `size()` 恒等于 `maxSize`，`flushedCount` 也被写成 `maxSize` ⇒ 判据永久成立
+/// ⇒ 触发一次后**历史数据永久不再落盘**（曲线永久停写）。
+void TestHistoryService::testFlushToDiskContinuesAfterRingBufferSaturation()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+
+    m_service->setProjectDir(tmpDir.path());
+
+    m_tagService->registerTag("trend.sat", "double");
+
+    const int maxSamples = 10;
+    TrendConfig cfg;
+    cfg.id = "cfg-sat";
+    cfg.tagName = "trend.sat";
+    cfg.sampleIntervalMs = 0;
+    cfg.maxSamples = maxSamples;
+    cfg.enabled = true;
+    m_service->addTrendConfig(cfg);
+
+    auto persistedLines = [&tmpDir](const QString &tagName) {
+        QFile file(tmpDir.filePath(QStringLiteral(".hy/history/%1.jsonl").arg(tagName)));
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            return 0;
+        }
+        QTextStream in(&file);
+        in.setEncoding(QStringConverter::Utf8);
+        int lineCount = 0;
+        while (!in.atEnd()) {
+            if (!in.readLine().trimmed().isEmpty()) {
+                ++lineCount;
+            }
+        }
+        return lineCount;
+    };
+
+    // 第一轮：恰好写满环形缓冲区后落盘
+    for (int i = 0; i < maxSamples; ++i) {
+        m_tagService->updateTagValue("trend.sat", static_cast<double>(i));
+        m_service->sampleTick();
+    }
+    m_service->flushToDisk();
+    QCOMPARE(persistedLines("trend.sat"), maxSamples);
+
+    // 第二轮：缓冲区已满（每次 append 触发 removeFirst 淘汰）后继续采样并落盘
+    for (int i = maxSamples; i < maxSamples * 2; ++i) {
+        m_tagService->updateTagValue("trend.sat", static_cast<double>(i));
+        m_service->sampleTick();
+    }
+    m_service->flushToDisk();
+
+    // 缺陷回归：旧实现在此处恒为 maxSamples（永久停写）
+    QCOMPARE(persistedLines("trend.sat"), maxSamples * 2);
 }
 
 QTEST_MAIN(TestHistoryService)
