@@ -67,7 +67,7 @@ class OwnerCycleSnapshot:
 class OwnerCycleOutcome:
     status: str
     reason: str
-    prepared: dispatcher.PreparedDispatch | None = None
+    prepared: Any | None = None
     released: ResultIdentity | None = None
     cycles: int = 1
     progress: tuple[str, ...] = ()
@@ -115,7 +115,7 @@ def _wait_status(snapshot: OwnerCycleSnapshot) -> tuple[str, str]:
 def run_cycle(snapshot: OwnerCycleSnapshot, *,
               active_assignment: ResultIdentity | None = None,
               release_capacity: Callable[[ResultIdentity], None] | None = None,
-              publish_successor: Callable[[dispatcher.PreparedDispatch], object] | None = None,
+              publish_successor: Callable[[Any], object] | None = None,
               policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
               pr_bodies: Mapping[int, str] | None = None,
               progress: Callable[[str, str], None] | None = None) -> OwnerCycleOutcome:
@@ -174,7 +174,7 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
 def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
                      active_assignment: ResultIdentity | None = None,
                      release_capacity: Callable[[ResultIdentity], None] | None = None,
-                     publish_successor: Callable[[dispatcher.PreparedDispatch], object] | None = None,
+                     publish_successor: Callable[[Any], object] | None = None,
                      policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
                      pr_bodies_for: Callable[[OwnerCycleSnapshot], Mapping[int, str]] | None = None,
                      max_cycles: int = 100, deadline_seconds: float = 60.0,
