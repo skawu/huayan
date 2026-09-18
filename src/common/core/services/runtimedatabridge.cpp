@@ -41,7 +41,14 @@ void RuntimeDataBridge::connectProtocolQuality(QObject *adapter)
 
 void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int quality, const QString &)
 {
-    // 范围校验：确保 quality 在 TagQuality 有效枚举范围内。
+    // 质量**域**说明（#2715 取证结论，勿混淆两个域）：
+    //   本信号 = `IProtocolAdapter::tagQualityReceived(QString,int,QString)`，
+    //   携带 **canonical `TagQuality` 的 int 值**（依据：`tagquality.h::dataQualityToInt()`
+    //   把 Good/Bad/Uncertain → Good/Bad/Stale；`MockProtocolAdapter` 的质量轮转注释为
+    //   "TagQuality 的 int 值"；`test_runtimedatabridge` 亦按 canonical 断言）。
+    //   ⇒ 此处"范围裁剪 + static_cast"是正确的，**不得**改用 `mapAdapterQuality()`
+    //   （那是 MQTT 投影路径 `applySample()` 使用的 OPC UA/Sparkplug 适配器域：
+    //     适配器 0/1/2 = Good/Bad/Uncertain，canonical 0/1/2 = Good/Stale/Bad，两者不可互换）。
     if (quality < static_cast<int>(TagQuality::Good)
         || quality > static_cast<int>(TagQuality::Disconnected)) {
         quality = static_cast<int>(TagQuality::Unknown);

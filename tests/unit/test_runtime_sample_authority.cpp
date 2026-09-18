@@ -20,6 +20,22 @@
 ///
 /// 旧实现（修复前）在 Runtime 组合根丢弃 quality/timestamp 并调用无质量重载，
 /// 使权威 tag 状态只剩 value，下游一律只见默认 Good 且无样本时间。
+/// 协议适配器桩：只用于驱动"适配器质量码"信号（形状与 `connectProtocolQuality` 期望的
+/// `tagQualityReceived(QString,int,QString)` 一致）。
+class StubProtocolAdapter : public QObject
+{
+    Q_OBJECT
+
+public:
+    void emitQuality(const QString &tagName, int quality)
+    {
+        emit tagQualityReceived(tagName, quality, QString());
+    }
+
+signals:
+    void tagQualityReceived(const QString &tagName, int quality, const QString &description);
+};
+
 class TestRuntimeSampleAuthority : public QObject
 {
     Q_OBJECT
@@ -162,6 +178,44 @@ private slots:
                  "sample for an unregistered tag must be rejected, not silently fabricated");
         QVERIFY2(!m_bridge->hasTag(unknown),
                  "a rejected sample must not create a fabricated tag");
+    }
+
+    /// D1 取证结论（两域并存，必须各自显式）：
+    /// ① 协议适配器信号 `tagQualityReceived(QString,int,QString)` 的域是 **canonical
+    ///    `TagQuality` int**（依据 `dataQualityToInt()`、`MockProtocolAdapter` 注释与既有测试）
+    ///    ⇒ 该路径保持"范围裁剪 + static_cast"，且越界值钳位为 Unknown；
+    /// ② MQTT 投影路径 `applySample()` 的域是 **OPC UA/Sparkplug 适配器码**
+    ///    ⇒ 必须经 `mapAdapterQuality()` 显式映射。
+    /// 本用例同时锁定两域，防止未来把二者混用。
+    void testQualityDomainsAreExplicitPerPath()
+    {
+        // ① 协议适配器信号：canonical 域
+        StubProtocolAdapter adapter;
+        m_bridge->connectProtocolQuality(&adapter);
+
+        adapter.emitQuality(QStringLiteral("temperature"),
+                            static_cast<int>(TagQuality::Bad));
+        QCOMPARE(m_bridge->getTagInfo(QStringLiteral("temperature"))
+                     .value(QStringLiteral("quality")).toString(),
+                 QStringLiteral("bad"));
+
+        adapter.emitQuality(QStringLiteral("temperature"),
+                            static_cast<int>(TagQuality::Stale));
+        QCOMPARE(m_bridge->getTagInfo(QStringLiteral("temperature"))
+                     .value(QStringLiteral("quality")).toString(),
+                 QStringLiteral("stale"));
+
+        adapter.emitQuality(QStringLiteral("temperature"), 999 /* out of range */);
+        QCOMPARE(m_bridge->getTagInfo(QStringLiteral("temperature"))
+                     .value(QStringLiteral("quality")).toString(),
+                 QStringLiteral("unknown"));
+
+        // ② MQTT 投影路径：OPC UA 适配器域，经 mapAdapterQuality 显式映射
+        QCOMPARE(RuntimeDataBridge::mapAdapterQuality(0), TagQuality::Good);
+        QCOMPARE(RuntimeDataBridge::mapAdapterQuality(1), TagQuality::Bad);
+        QVERIFY2(RuntimeDataBridge::mapAdapterQuality(1) != TagQuality::Stale,
+                 "adapter Bad(1) must never be read as canonical Stale(1)");
+        QCOMPARE(RuntimeDataBridge::mapAdapterQuality(2), TagQuality::Unknown);
     }
 };
 
