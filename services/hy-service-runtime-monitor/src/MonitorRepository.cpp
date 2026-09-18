@@ -115,7 +115,7 @@ bool MonitorRepository::acknowledge(std::string_view alarmId, std::string_view b
     evt.eventId    = makeId("evt");
     evt.alarmId    = std::string(alarmId);
     evt.eventType  = "acknowledged";
-    evt.operator_  = std::string(by);
+    evt.m_operator  = std::string(by);
     evt.createdAt  = nowSec();
     recordEvent(evt);
     return true;

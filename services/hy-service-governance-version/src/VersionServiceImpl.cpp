@@ -123,7 +123,7 @@ void VersionServiceImpl::writeAudit(std::string_view action, std::string_view co
     audit.version = std::string(version);
     audit.scenario = std::string(scenario);
     audit.result = std::string(result);
-    audit.operator_ = std::string(operator_);
+    audit.m_operator = std::string(operator_);
     audit.createdAt = nowEpochSec();
     m_repository->saveVersionAuditRecord(audit);
 }
@@ -195,7 +195,7 @@ domain::governance::VersionRecord VersionServiceImpl::updateVersionStatus(
     const domain::governance::UpdateVersionStatusRequest& request) {
     requireNotEmpty(request.versionId, "VERSION_PARAM_ERROR: versionId is empty");
     requireNotEmpty(request.newStatus, "VERSION_PARAM_ERROR: newStatus is empty");
-    requireNotEmpty(request.operator_, "VERSION_PARAM_ERROR: operator is empty");
+    requireNotEmpty(request.m_operator, "VERSION_PARAM_ERROR: operator is empty");
 
     auto record = m_repository->getVersionRecord(request.versionId);
     if (!record.has_value())
@@ -210,7 +210,7 @@ domain::governance::VersionRecord VersionServiceImpl::updateVersionStatus(
     m_repository->saveVersionRecord(*record);
 
     writeAudit("status_change", record->componentName, record->version, "",
-               oldStatus + "->" + request.newStatus, request.operator_);
+               oldStatus + "->" + request.newStatus, request.m_operator);
     return *record;
 }
 
@@ -303,7 +303,7 @@ domain::governance::CompatibilityRule VersionServiceImpl::updateCompatibilityRul
     const domain::governance::UpdateCompatibilityRuleRequest& request) {
     requireNotEmpty(request.ruleId, "VERSION_PARAM_ERROR: ruleId is empty");
     requireNotEmpty(request.newStatus, "VERSION_PARAM_ERROR: newStatus is empty");
-    requireNotEmpty(request.operator_, "VERSION_PARAM_ERROR: operator is empty");
+    requireNotEmpty(request.m_operator, "VERSION_PARAM_ERROR: operator is empty");
 
     auto rule = m_repository->getCompatibilityRule(request.ruleId);
     if (!rule.has_value())
@@ -319,7 +319,7 @@ domain::governance::CompatibilityRule VersionServiceImpl::updateCompatibilityRul
     m_repository->saveCompatibilityRule(*rule);
 
     writeAudit("rule_update", rule->ruleId, "", rule->scenario,
-               oldStatus + "->" + request.newStatus, request.operator_);
+               oldStatus + "->" + request.newStatus, request.m_operator);
     return *rule;
 }
 
@@ -434,7 +434,7 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
     requireNotEmpty(request.currentVersion, "VERSION_PARAM_ERROR: currentVersion is empty");
     requireNotEmpty(request.targetVersion, "VERSION_PARAM_ERROR: targetVersion is empty");
     requireNotEmpty(request.scenario, "VERSION_PARAM_ERROR: scenario is empty");
-    requireNotEmpty(request.operator_, "VERSION_PARAM_ERROR: operator is empty");
+    requireNotEmpty(request.m_operator, "VERSION_PARAM_ERROR: operator is empty");
 
     const auto now = nowEpochSec();
 
@@ -455,7 +455,7 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
         result.summary = "upgrade_blocked";
         writeAudit("upgrade_check", request.componentName,
                    request.currentVersion + "->" + request.targetVersion,
-                   request.scenario, "blocked", request.operator_);
+                   request.scenario, "blocked", request.m_operator);
         return result;
     }
 
@@ -471,7 +471,7 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
             result.summary = "upgrade_blocked";
             writeAudit("upgrade_check", request.componentName,
                        request.currentVersion + "->" + request.targetVersion,
-                       request.scenario, "blocked", request.operator_);
+                       request.scenario, "blocked", request.m_operator);
             return result;
         }
 
@@ -482,7 +482,7 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
             result.summary = "upgrade_blocked";
             writeAudit("upgrade_check", request.componentName,
                        request.currentVersion + "->" + request.targetVersion,
-                       request.scenario, "blocked", request.operator_);
+                       request.scenario, "blocked", request.m_operator);
             return result;
         }
 
@@ -493,7 +493,7 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
             result.summary = "upgrade_blocked";
             writeAudit("upgrade_check", request.componentName,
                        request.currentVersion + "->" + request.targetVersion,
-                       request.scenario, "blocked", request.operator_);
+                       request.scenario, "blocked", request.m_operator);
             return result;
         }
 
@@ -504,7 +504,7 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
             result.summary = "upgrade_blocked";
             writeAudit("upgrade_check", request.componentName,
                        request.currentVersion + "->" + request.targetVersion,
-                       request.scenario, "blocked", request.operator_);
+                       request.scenario, "blocked", request.m_operator);
             return result;
         }
     }
@@ -512,7 +512,7 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
     result.summary = "upgrade_allowed";
     writeAudit("upgrade_check", request.componentName,
                request.currentVersion + "->" + request.targetVersion,
-               request.scenario, "allowed", request.operator_);
+               request.scenario, "allowed", request.m_operator);
     return result;
 }
 
