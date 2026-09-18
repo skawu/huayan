@@ -1668,6 +1668,19 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
                 "WAITING_WRITER/WAITING_* or TASK_POOL_DRAINED and publish a "
                 "packet when legally admissible")
             payload["assignment_request"] = "owner-resolver"
+            writer = str(args.writer_id or os.environ.get(WRITER_ID_ENV_VAR) or "").strip()
+            workspace = str(args.workspace_id or os.environ.get(WORKSPACE_ID_ENV_VAR) or "").strip()
+            if writer and workspace:
+                payload["claim_request"] = {
+                    "request_id": f"claim:{writer}:{workspace}",
+                    "writer_id": writer,
+                    "workspace_id": workspace,
+                    "lease_id": "",
+                    "issue": None,
+                }
+                payload["detail"] = (
+                    "Owner Resolver claim request emitted for an unbound Ready task; "
+                    "no lease or task binding exists until Owner accepts this request")
             payload["mutation_authority"] = False
             payload["lifecycle_authority"] = False
             _print_evidence(payload)
