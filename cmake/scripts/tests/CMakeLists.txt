@@ -25,7 +25,8 @@ set(HUAYAN_SCRIPT_TESTS
     test_development_kit
     test_unattended_ctest
     test_product_version
-    test_engineering_canonical_contract)
+    test_engineering_canonical_contract
+    test_gateway_build_truth)
 
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
     set(_name "script-${_t}")

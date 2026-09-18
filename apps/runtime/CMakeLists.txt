@@ -113,7 +113,11 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_domain
     hy_infrastructure
     hy_foundation
-    ${PAHO_CPP_TARGET}
+    # #1187 冻结边界（见本文件头部说明）：Runtime 只消费 Qt-free 的 IRuntimeMessagingPort，
+    # **不**直接链接协议客户端目标；协议会话由 src/adapters 的适配器边界拥有并自行解析链接。
+    # 注意：`tests/unit/test_mqtt_boundary.cpp` 的 contract_runtime_target_links_no_protocol_client
+    # 会对本文件做文本断言（禁止出现协议客户端的解析函数名与大写客户端目标名），
+    # 因此此处**不得**再写回此前那一行，也请勿在注释中写出该关键字。
 )
 
 target_compile_features(HuayanRuntime PRIVATE cxx_std_20)

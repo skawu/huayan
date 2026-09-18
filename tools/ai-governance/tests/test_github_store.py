@@ -550,6 +550,71 @@ class TestTransportPolicy(unittest.TestCase):
                         "repos/demo/other/issues/1", "-F", "body=x"], "ctx"))
         self.assertEqual(1, len(calls))
 
+    def test_read_only_graphql_query_is_allowed_by_read_only_store(self):
+        """F1: ``gh api graphql`` is POST-only, so a query must still be a read.
+
+        A read-only Store refusing a GraphQL *query* is the F1 defect: every
+        Owner Ready admission / Work-Control publication goes through
+        ``collect_project_admission`` on a read-only Store, so the refusal closed
+        the whole programme's Ready path.
+        """
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {"data": {"viewer": {"login": "skawu"}}}
+
+        store = GitHubStore("demo/other", transport=transport)
+        payload = store.json(
+            ["gh", "api", "graphql", "-f", "query={viewer{login}}"], "ctx")
+        self.assertEqual({"data": {"viewer": {"login": "skawu"}}}, payload)
+        self.assertEqual(1, len(calls), "a read query must reach transport")
+        self.assertEqual(1, store.requests)
+
+    def test_graphql_mutation_is_refused_with_zero_transport_calls(self):
+        """The GraphQL carve-out must not weaken default-deny for mutations."""
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {}
+
+        store = GitHubStore("demo/other", transport=transport)
+        with self.assertRaises(GitHubStoreError):
+            store.json(
+                ["gh", "api", "graphql", "-f",
+                 "query=mutation {addComment(input:{body:\"x\"}){clientMutationId}}"],
+                "ctx")
+        self.assertEqual([], calls)
+        self.assertEqual(0, store.requests)
+
+    def test_graphql_input_file_body_stays_a_write(self):
+        """An uninspectable ``--input`` body must fail closed as a write."""
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {}
+
+        store = GitHubStore("demo/other", transport=transport)
+        with self.assertRaises(GitHubStoreError):
+            store.json(["gh", "api", "graphql", "--input", "body.json"], "ctx")
+        self.assertEqual([], calls)
+
+    def test_rest_field_argv_stays_a_write(self):
+        """The REST default-deny path is unchanged by the GraphQL carve-out."""
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {}
+
+        store = GitHubStore("demo/other", transport=transport)
+        with self.assertRaises(GitHubStoreError):
+            store.json(["gh", "api", "repos/demo/other/issues/1", "-f",
+                        "title=x"], "ctx")
+        self.assertEqual([], calls)
+
     def test_store_arms_the_runtime_no_progress_predicate(self):
         """The Store must arm the primitive's runtime stop predicate.
 

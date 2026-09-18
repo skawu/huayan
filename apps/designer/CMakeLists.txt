@@ -389,4 +389,42 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Persistence.SessionContamination PROPERTIES
         TIMEOUT 90
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # 10) #2717 TD-05：单一生产壳 Authority 分类 + 文档会话/仓库生命周期 + 乐观锁不被 ordinary 调用重置。
+    #     （只读断言：不改产品行为；不做任何"重建 repository"的虚构修复。）
+    add_executable(HuayanDesignerShellAuthoritySession
+        tests/tst_shell_authority_session.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerShellAuthoritySession PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerShellAuthoritySession PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerShellAuthoritySession PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanDesignerShellAuthoritySession PRIVATE
+        HUAYAN_REPO_ROOT="${CMAKE_SOURCE_DIR}"
+    )
+    add_test(NAME Designer.Shell.AuthoritySession
+        COMMAND HuayanDesignerShellAuthoritySession)
+    set_tests_properties(Designer.Shell.AuthoritySession PROPERTIES TIMEOUT 60)
 endif()
