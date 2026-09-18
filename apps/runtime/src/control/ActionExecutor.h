@@ -85,17 +85,17 @@ namespace huayan::runtime::messaging { class IRuntimeMessagingPort; }
 namespace huayan {
 namespace control {
 
-class ActionExecutor : public QObject {
+class DeviceActionExecutor : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList pendingActions READ pendingActionsAsVariant NOTIFY pendingActionsChanged)
     Q_PROPERTY(QVariantList actionHistory READ actionHistoryAsVariant NOTIFY actionHistoryChanged)
 
 public:
-    explicit ActionExecutor(QObject *parent = nullptr);
-    ~ActionExecutor() override;
+    explicit DeviceActionExecutor(QObject *parent = nullptr);
+    ~DeviceActionExecutor() override;
 
-    ActionExecutor(const ActionExecutor&) = delete;
-    ActionExecutor& operator=(const ActionExecutor&) = delete;
+    DeviceActionExecutor(const DeviceActionExecutor&) = delete;
+    DeviceActionExecutor& operator=(const DeviceActionExecutor&) = delete;
 
     /// #1187: inject the protocol-neutral command port.  No protocol/transport
     /// type is referenced here; the adapter boundary owns the session.

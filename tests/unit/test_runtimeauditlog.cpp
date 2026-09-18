@@ -39,7 +39,7 @@ signals:
 };
 
 // ═══════════════════════════════════════════════════════════════════
-// Mock executor with huayan::control::ActionExecutor-style signals
+// Mock executor with huayan::control::DeviceActionExecutor-style signals
 // ═══════════════════════════════════════════════════════════════════
 
 class MockRuntimeExecutor : public QObject
