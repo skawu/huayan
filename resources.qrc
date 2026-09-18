@@ -2,8 +2,9 @@
     <qresource prefix="/">
         <file alias="designer/qml/app/HyDesignerApp.qml">apps/designer/qml/app/HyDesignerApp.qml</file>
         <file alias="designer/qml/app/HyDesignerErrorPage.qml">apps/designer/qml/app/HyDesignerErrorPage.qml</file>
-        <file alias="designer/qml/app/HyDesignerWindow.qml">apps/designer/qml/app/HyDesignerWindow.qml</file>
-        <file alias="designer/qml/app/HyPrototypeReviewApp.qml">apps/designer/qml/app/HyPrototypeReviewApp.qml</file>
+        <!-- TD-05 / #2717（裁定 D4=b，5728048565）：non-production 面不再进入**产品资源**。
+             HyDesignerWindow.qml（legacy-reference）与 HyPrototypeReviewApp.qml（prototype-review）
+             已从此处移除；原型评审资源改由 apps/designer/qml/prototype_review.qrc 提供。 -->
         <file alias="designer/qml/app/HyDesignerOverviewPage.qml">apps/designer/qml/app/HyDesignerOverviewPage.qml</file>
         <file alias="designer/qml/app/HyTreeNode.qml">apps/designer/qml/app/HyTreeNode.qml</file>
         <file alias="designer/qml/app/HyTemplateMarketPage.qml">apps/designer/qml/app/HyTemplateMarketPage.qml</file>
@@ -152,7 +153,8 @@
         <file alias="runtime/qml/dashboard/HyTrendPanel.qml">apps/runtime/qml/dashboard/HyTrendPanel.qml</file>
         <file alias="runtime/qml/dashboard/HyButton.qml">apps/runtime/qml/dashboard/HyButton.qml</file>
         <file alias="runtime/qml/dashboard/DiagnosticPanel.qml">apps/runtime/qml/dashboard/DiagnosticPanel.qml</file>
-        <file alias="runtime/qml/dashboard/DashboardPage.qml">apps/runtime/qml/dashboard/DashboardPage.qml</file>
+        <!-- TD-14 WBS-08（裁定 D3=a，5728052388）：DashboardPage.qml（从未被实例化、数据绑定悬空）
+             已退役 —— 文件已删除，产品资源不再包含该页。 -->
         <file alias="runtime/qml/components/base/HyPanelContainer.qml">apps/runtime/qml/components/base/HyPanelContainer.qml</file>
         <file alias="runtime/qml/components/base/HyInfoCard.qml">apps/runtime/qml/components/base/HyInfoCard.qml</file>
         <file alias="runtime/qml/components/base/HyStatusBadge.qml">apps/runtime/qml/components/base/HyStatusBadge.qml</file>
