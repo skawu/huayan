@@ -77,6 +77,8 @@ EXECUTOR_IDENTITY_UNPROVISIONED = "EXECUTOR_IDENTITY_UNPROVISIONED"
 EXECUTOR_IDENTITY_INVALID = "EXECUTOR_IDENTITY_INVALID"
 EXECUTOR_IDENTITY_MISMATCH = "EXECUTOR_IDENTITY_MISMATCH"
 EXECUTOR_IDENTITY_PROVISIONED = "EXECUTOR_IDENTITY_PROVISIONED"
+EXECUTOR_CAPACITY_UNAVAILABLE = "EXECUTOR_CAPACITY_UNAVAILABLE"
+EXECUTOR_WORKSPACE_READY = "EXECUTOR_WORKSPACE_READY"
 
 EXIT_NO_PACKET = 20
 EXIT_PACKET_INVALID = 21
@@ -101,6 +103,7 @@ EXIT_ASSIGNMENT_GENERATION_STALE = 33
 EXIT_EXECUTOR_IDENTITY_UNPROVISIONED = 34
 EXIT_EXECUTOR_IDENTITY_INVALID = 35
 EXIT_EXECUTOR_IDENTITY_MISMATCH = 36
+EXIT_EXECUTOR_CAPACITY_UNAVAILABLE = 37
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -123,6 +126,7 @@ _CODE_EXITS = {
     "EXECUTOR_IDENTITY_UNPROVISIONED": EXIT_EXECUTOR_IDENTITY_UNPROVISIONED,
     "EXECUTOR_IDENTITY_INVALID": EXIT_EXECUTOR_IDENTITY_INVALID,
     "EXECUTOR_IDENTITY_MISMATCH": EXIT_EXECUTOR_IDENTITY_MISMATCH,
+    EXECUTOR_CAPACITY_UNAVAILABLE: EXIT_EXECUTOR_CAPACITY_UNAVAILABLE,
 }
 
 #: packet branch movement classification (see ``classify_branch_movement``)
@@ -1363,6 +1367,42 @@ def run_consumed_terminal(args, packet: dict, worktree: Path,
     return EXIT_PACKET_CONSUMED
 
 
+def run_workspace_readiness(worktree: Path) -> int:
+    """Read-only, privacy-safe executor readiness projection."""
+    from agent_governance import workspace_entry as we
+
+    surface = all((
+        Path(__file__).is_file(),
+        (ROOT / "agent_governance" / "workspace_entry.py").is_file(),
+        (ROOT / "check_local_workspace_authority.py").is_file(),
+    ))
+    identity_valid = False
+    try:
+        we.validate_executor_identity(str(worktree))
+        identity_valid = True
+    except Exception:
+        identity_valid = False
+
+    try:
+        facts = we.collect_workspace_facts(str(worktree))
+    except Exception:
+        facts = None
+
+    decision = we.evaluate_executor_readiness(
+        facts,
+        identity_valid=identity_valid,
+        provisioning_surface_available=surface,
+    )
+    public = {
+        "code": decision["code"],
+        "repository_health": decision["repository_health"],
+        "executor_readiness": decision["executor_readiness"],
+        "reasons": decision["reasons"],
+        "safe_action": decision["safe_action"],
+    }
+    print(json.dumps(public, ensure_ascii=False, sort_keys=True), flush=True)
+    return 0 if decision["ok"] else EXIT_EXECUTOR_CAPACITY_UNAVAILABLE
+
 def run_local_execution_adapter(argv=None, *, repo=None) -> int:
     """Single canonical entry: resolve -> guard -> fence -> classify -> run."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
@@ -1381,6 +1421,8 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
             payload["fence"] = {"state": "released", "token": ""}
         print(f"PROGRESS own-fence terminal cleanup: {outcome}", flush=True)
 
+    if args.workspace_readiness:
+        return run_workspace_readiness(worktree)
     if args.provision_executor_identity:
         return run_identity_provisioning(args, worktree, payload)
     print("START local-execution-adapter", flush=True)
@@ -1570,6 +1612,8 @@ def parse_args(argv=None):
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
     parser.add_argument("--release-fence", default=None, metavar="TOKEN")
+    parser.add_argument("--workspace-readiness", action="store_true",
+                        help="Read-only privacy-safe executor readiness projection")
     parser.add_argument("--provision-executor-identity", action="store_true",
                         help="Explicit bounded Owner-authorized setup: bind the "
                              "stable writer/workspace identity to THIS physical "
