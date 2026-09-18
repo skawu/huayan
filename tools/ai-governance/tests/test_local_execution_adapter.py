@@ -169,7 +169,7 @@ class AdapterHygieneTest(unittest.TestCase):
                            "--request-assignment"])
         self.assertEqual(lea.EXIT_PACKET_NOT_ASSIGNED, rc)
         payload = evidence_from(buffer.getvalue())
-        self.assertEqual(lea.TASK_POOL_DRAINED, payload["code"])
+        self.assertEqual(lea.DISPATCH_REQUEST_REQUIRED, payload["code"])
         self.assertEqual("owner-resolver", payload["assignment_request"])
         self.assertFalse(payload["mutation_authority"])
         self.assertFalse(payload["lifecycle_authority"])
