@@ -149,6 +149,16 @@ if(HUAYAN_BUILD_MODBUS)
     huayan_add_unit_test(test_modbusadapter test_modbusadapter.cpp)
 endif()
 huayan_add_unit_test(test_alarmservice test_alarmservice.cpp)
+
+# #2836 片2 — 告警模型适配器（核心域 domain::runtime ↔ Qt/UI 面 runtime::alarm）。
+# 口径断言：D48（ruleId 有损·双向不映射）/ D49（operatorName）/ D50 + 实证修正（秒基准 UTC）。
+huayan_add_unit_test(test_alarmmodeladapter test_alarmmodeladapter.cpp)
+target_sources(test_alarmmodeladapter PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm/AlarmModelAdapter.cpp)
+target_include_directories(test_alarmmodeladapter PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm
+    ${CMAKE_SOURCE_DIR}/src/domain/include)
 huayan_add_unit_test(test_memorytrendservice test_memorytrendservice.cpp)
 huayan_add_unit_test(test_projectvalidator test_projectvalidator.cpp)
 huayan_add_unit_test(test_historyservice test_historyservice.cpp)

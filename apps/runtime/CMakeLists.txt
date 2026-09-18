@@ -52,6 +52,9 @@ qt_add_executable(HuayanRuntime
     src/alarm/AlarmRule.h
     src/alarm/AlarmManager.h
     src/alarm/AlarmManager.cpp
+    # #2836 片2：告警模型适配器（核心域 domain::runtime ↔ Qt/UI 面 runtime::alarm）
+    src/alarm/AlarmModelAdapter.h
+    src/alarm/AlarmModelAdapter.cpp
 
     # #983：Runtime 唯一 canonical 工程加载链（加载/分类 + derived Qt 视图）
     src/project/runtimecanonicalload.h
