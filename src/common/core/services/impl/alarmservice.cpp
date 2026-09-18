@@ -6,8 +6,15 @@
 #include <QtMath>
 #include <cmath>
 
+// #2751（D41）：告警模型/接口已收敛到 huayan::runtime::alarm（原全局定义）。
+using huayan::runtime::alarm::AlarmCondition;
+using huayan::runtime::alarm::AlarmEvent;
+using huayan::runtime::alarm::AlarmPriority;
+using huayan::runtime::alarm::AlarmRule;
+using huayan::runtime::alarm::AlarmState;
+
 AlarmService::AlarmService(ITagService *tagService, QObject *parent)
-    : IAlarmService(parent)
+    : huayan::runtime::alarm::IAlarmService(parent)
     , m_tagService(tagService)
 {
     if (m_tagService) {

@@ -54,7 +54,9 @@ struct ModbusDeviceConfig {
 };
 
 /// MQTT broker configuration.
-struct MqttConfig {
+/// #2751（D43）：网关侧同名型改名消歧 —— 与 `src/common/core/services/iprotocoladapter.h`
+/// 的 Qt 侧 `MqttConfig` 不再同名（保留原字段与语义）。
+struct ModbusMqttConfig {
     std::string brokerUri;
     std::string groupId;
     std::string edgeNodeId;

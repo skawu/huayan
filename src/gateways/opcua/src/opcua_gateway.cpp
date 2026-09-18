@@ -465,7 +465,7 @@ static void printUsage(const char* prog)
 int main(int argc, char* argv[])
 {
     // ── Parse CLI args ───────────────────────────────────────────
-    MqttConfig mqtt{"tcp://localhost:1883", "opcua-group", "opcua-gw-01"};
+    OpcuaMqttConfig mqtt{"tcp://localhost:1883", "opcua-group", "opcua-gw-01"};
     std::string endpoint = "opc.tcp://localhost:4840";
     int browseDepth = 3;
     int subscribeCount = 50;
