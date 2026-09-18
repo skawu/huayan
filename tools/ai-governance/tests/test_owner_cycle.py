@@ -53,6 +53,18 @@ class OwnerCycleContractTest(unittest.TestCase):
         self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
         self.assertEqual([ident], released)
 
+    def test_continuation_uses_fresh_snapshot_assignment_readback(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        released = []
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                active_assignment=ident,
+                terminal_result=owner_cycle.TerminalResult("completed", ident)),
+            release_capacity=released.append, publish_successor=mock.Mock(),
+            policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.TASK_POOL_DRAINED, out.status)
+        self.assertEqual([ident], released)
+
     def test_duplicate_result_is_fail_closed(self):
         ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
         out = owner_cycle.run_cycle(
