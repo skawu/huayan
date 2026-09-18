@@ -691,7 +691,7 @@ FROZEN_BASELINE_COMMIT = "13f608093539523a324f236c720845d7f09fdfa4"
 FROZEN_ADDITION_POLICY = "owner-gate-required"
 FROZEN_LEGACY_NAMES = ("architecture-blueprint", "archive", "logo")
 FROZEN_ALLOWED_NAMES = (
-    ".agents", ".github", "apps", "assets", "cmake", "dependence", "deploy",
+    ".agents", ".github", "apps", "assets", "cmake", "depends", "deploy",
     "docs", "examples", "openspec", "schemas", "scripts", "sdk", "services",
     "src", "tests", "tools",
 )

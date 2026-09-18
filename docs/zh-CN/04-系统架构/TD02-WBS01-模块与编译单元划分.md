@@ -101,7 +101,7 @@ TD-02 后续 WBS 负责人、模块/CMake 重排负责人（TD-19）、Cpp 开�
 
 ## 二、Existing Inventory（机械盘点）
 
-范围：`src/`、`apps/`、`services/`、`sdk/`。排除 `tests/`、`build/`、`dependence/`、`cmake/`，排除第三方 bundled 库（`spdlog`、`paho-mqtt*`、`rapidjson`、`open62541`、`nlohmann_json` 仅作为 INTERFACE 依赖不产 target）。
+范围：`src/`、`apps/`、`services/`、`sdk/`。排除 `tests/`、`build/`、`depends/`、`cmake/`，排除第三方 bundled 库（`spdlog`、`paho-mqtt*`、`rapidjson`、`open62541`、`nlohmann_json` 仅作为 INTERFACE 依赖不产 target）。
 类型推断：`HUAYAN_LIB_TYPE` 由 `BUILD_SHARED_LIBS` 决定，默认 SHARED；INTERFACE 固定；EXECUTABLE 固定。
 依赖证据以实际 `target_link_libraries` 为准（不是目录猜测）。
 
@@ -174,7 +174,7 @@ Role classification missing      = 0   (41/41 均有唯一 Role)
 Disposition missing              = 0   (41/41 均有唯一 Disposition)
 ```
 
-> 注（排除项，不计入 N）：`tests/`、`build/`、`dependence/`、`cmake/` 下所有 target（含 `HuayanDesignerStateMatrix`、`HuayanDesignerModuleCheck`、`HuayanDesignerStateMatrixEvidence`、`HuayanDesignerShellContract`、`HuayanDesignerShellEvidence`、`huayan-sdk-test`、`example-basic-read`、`example-write-control`、各 `test_*`、`huayan_benchmark`、`RUSTFS_INTERFACE_TEST` 等）按本 WBS 范围定义排除，不得同时出现在 Observed 分母中。
+> 注（排除项，不计入 N）：`tests/`、`build/`、`depends/`、`cmake/` 下所有 target（含 `HuayanDesignerStateMatrix`、`HuayanDesignerModuleCheck`、`HuayanDesignerStateMatrixEvidence`、`HuayanDesignerShellContract`、`HuayanDesignerShellEvidence`、`huayan-sdk-test`、`example-basic-read`、`example-write-control`、各 `test_*`、`huayan_benchmark`、`RUSTFS_INTERFACE_TEST` 等）按本 WBS 范围定义排除，不得同时出现在 Observed 分母中。
 > `services/realtime`、`services/project-mgmt` 在根 CMakeLists 被引用但磁盘不存在，无 target，不计入。
 > `huayan_model_validator` 是 CLI 工具（D 类），`HuayanPrototypeReview` 是原型审核入口（R 类），均不映射为产品逻辑模块。
 
@@ -482,7 +482,7 @@ huayan_iec61499_model depends on HuayanShared
 
 | 类别 | 判定依据 | 示例 |
 |---|---|---|
-| `EXTERNAL` | 第三方 / bundled / 系统库（Qt6::*、Threads、spdlog、open62541、paho、libmodbus、nlohmann_json、`rapidjson` 来自 `dependence/rapidjson` 第三方 JSON 库、`ws2_32`） | `Qt6::Core` |
+| `EXTERNAL` | 第三方 / bundled / 系统库（Qt6::*、Threads、spdlog、open62541、paho、libmodbus、nlohmann_json、`rapidjson` 来自 `depends/rapidjson` 第三方 JSON 库、`ws2_32`） | `Qt6::Core` |
 | `EXTERNAL_BUNDLED` | 随 N=41 打包的外部依赖（`modbus`） | `modbus` |
 | `AUXILIARY_TEST` | `tests/` 下 `add_executable`/`add_test` 测试或基准程序（`test_*`、`huayan_benchmark`、`RUSTFS_INTERFACE_TEST`） | `test_sifb` |
 | `AUXILIARY_VERIFICATION` | Designer 模块/契约/证据/状态矩阵校验工具（`HuayanDesignerModuleCheck`/`ShellContract`/`ShellEvidence`/`StateMatrix*`） | `HuayanDesignerModuleCheck` |
@@ -502,7 +502,7 @@ huayan_iec61499_model depends on HuayanShared
 | **合计** | | 去重后 observed direct edge 总数 | **200** |
 
 > `HuayanDesignerModuleCheck`、`HuayanDesignerStateMatrix*`、`HuayanDesignerShell*` 等 Designer 校验工具均**不属于 N=41**，归 `AUXILIARY_VERIFICATION`，仅在 `Ea`/`Ee` 另表保留，不进入 Canonical Product Inventory Edge count。
-> `rapidjson` 实际来自 `dependence/rapidjson`（第三方 header-only JSON 库），**不得归 Auxiliary Test/Verification**，按实际来源归 `EXTERNAL`，其边 `rapidjson -> hy_foundation` 计入 `Ex`。
+> `rapidjson` 实际来自 `depends/rapidjson`（第三方 header-only JSON 库），**不得归 Auxiliary Test/Verification**，按实际来源归 `EXTERNAL`，其边 `rapidjson -> hy_foundation` 计入 `Ex`。
 > `modbus` ∈ N=41（row=41，Role=EXTERNAL_BUNDLED），非 N=41 外 target。其边 `ws2_32 -> modbus`（`ws2_32` 为 N=41 外 EXTERNAL）计入独立 `Ebx`（N=41 EXTERNAL_BUNDLED <-> External），**不计入** `Ee`（Ee 仅限双端均 N=41 外）；`modbus -> huayan_modbus_gateway`（PRODUCT）计入 `Ex`。
 > `Qt6::* -> HuayanPrototypeReview`（PROTOTYPE_REVIEW ∈ N=41）一端为 N=41 内 non-product、一端为 EXTERNAL，归 `Eav`，不归入 `Ea`（Auxiliary 必须是测试/校验/example 类程序，非产品内部 target）。
 

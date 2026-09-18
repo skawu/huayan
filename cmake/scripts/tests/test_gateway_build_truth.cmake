@@ -8,7 +8,7 @@
 #     EXISTING_KEEP(PRODUCT)；父级 `src/gateways/CMakeLists.txt` 曾从未注册这两个
 #     子目录 ⇒ 已声明的目标在主构建中不可达（孤儿目标）；
 #   - 两个子目录曾各自 `FetchContent(GIT_REPOSITORY …)` 联网获取 libmodbus /
-#     open62541，违反离线/仓库受控依赖策略（仓库已有 dependence/ vendored 路径）。
+#     open62541，违反离线/仓库受控依赖策略（仓库已有 depends/ vendored 路径）。
 #
 # 本门禁防止上述两类回归再次发生。
 cmake_minimum_required(VERSION 3.22)
@@ -48,7 +48,7 @@ foreach(_rel IN LISTS _gateway_cmake_files)
     if(NOT _fetch EQUAL -1)
         message(FATAL_ERROR
             "[FAIL] 网关构建文件出现 FetchContent 联网获取：${_rel}（依赖必须走 "
-            "dependence/ 仓库受控路径）")
+            "depends/ 仓库受控路径）")
     endif()
     string(FIND "${_code_text}" "GIT_REPOSITORY" _git_repo)
     if(NOT _git_repo EQUAL -1)

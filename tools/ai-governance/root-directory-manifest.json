@@ -34,7 +34,7 @@
       "owner_gate_evidence": null
     },
     {
-      "name": "dependence",
+      "name": "depends",
       "status": "allowed",
       "purpose": "controlled third-party dependency sources and integration",
       "owner_gate_evidence": null

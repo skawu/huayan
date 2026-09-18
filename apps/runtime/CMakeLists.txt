@@ -80,7 +80,7 @@ target_include_directories(HuayanRuntime
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
 )
 
 set_target_properties(HuayanRuntime PROPERTIES
@@ -182,7 +182,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
     )
     target_link_libraries(HuayanRuntimeCanonicalLoad PRIVATE
         hy_application
@@ -214,7 +214,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
     )
     target_link_libraries(HuayanRuntimeCanonicalStartup PRIVATE
         Qt6::Core

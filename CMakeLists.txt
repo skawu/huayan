@@ -51,7 +51,7 @@ option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 option(HUAYAN_BUILD_MODBUS "Build libmodbus-backed Modbus components" OFF)
 option(HUAYAN_BUILD_MQTT "Build Paho MQTT-backed components" OFF)
 option(HUAYAN_BUILD_OPCUA "Build open62541-backed OPC UA components" OFF)
-option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from dependence/libmodbus" ON)
+option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from depends/libmodbus" ON)
 option(HUAYAN_USE_SYSTEM_LIBMODBUS "Use a system libmodbus instead of the bundled submodule" OFF)
 option(HUAYAN_USE_BUNDLED_PAHO "Use bundled/offline Paho MQTT archives" OFF)
 option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
@@ -256,7 +256,7 @@ if(HUAYAN_BUILD_CORE)
         elseif(HUAYAN_USE_BUNDLED_LIBMODBUS)
             include(cmake/dependencies/LibModbus.cmake)
             huayan_add_bundled_libmodbus(
-                "${CMAKE_CURRENT_SOURCE_DIR}/dependence/libmodbus"
+                "${CMAKE_CURRENT_SOURCE_DIR}/depends/libmodbus"
             )
         else()
             message(FATAL_ERROR
