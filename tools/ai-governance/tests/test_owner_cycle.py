@@ -75,6 +75,16 @@ class OwnerCycleContractTest(unittest.TestCase):
             publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
 
+    def test_two_unconsumed_terminal_results_fail_closed(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+        result = owner_cycle.TerminalResult("completed", ident)
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(terminal_results=(result, result)),
+            active_assignment=ident, release_capacity=mock.Mock(),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+        self.assertIn(owner_cycle.DUPLICATE_TERMINAL_RESULT, out.reason)
+
     def test_hard_failed_generation_is_not_retried(self):
         ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
         out = owner_cycle.run_cycle(
