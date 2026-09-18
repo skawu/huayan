@@ -202,7 +202,8 @@ def collect_workspace_facts(
         if os.path.exists(marker_path):
             git_operation_markers.append(marker)
 
-    nested: list[str] = []    wt = _run_git(["-C", top_level, "worktree", "list", "--porcelain"], timeout=timeout)
+    nested: list[str] = []
+    wt = _run_git(["-C", top_level, "worktree", "list", "--porcelain"], timeout=timeout)
     if wt.returncode == 0:
         main_root_norm = _norm(top_level)
         paths = [
@@ -355,6 +356,7 @@ def evaluate_executor_readiness(
         "reasons": [],
         "safe_action": "CLAIM_MAY_BE_REQUESTED",
     }
+
 
 def evaluate_workspace_entry(
     facts: WorkspaceFacts | None,
