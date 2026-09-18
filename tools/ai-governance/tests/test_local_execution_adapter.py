@@ -738,6 +738,7 @@ class ConsumedTerminalTest(unittest.TestCase):
                 mock.patch.object(lea, "_control_plane_snapshot",
                                   return_value=snapshot_for()), \
                 mock.patch.object(lea, "git_dir", return_value=self.repo), \
+                mock.patch.object(lea, "recycle_workspace_to_main"), \
                 mock.patch.object(lea.obs, "run_observable", runner):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
