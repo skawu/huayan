@@ -151,13 +151,13 @@ void TestIEC61499Integration::testBasicFbLifecycle()
     // ── 2. 首次执行 ECC：START → RUNNING（initAlgo） ──────────
     ECCEngine engine;
     engine.onEvent(fb, QStringLiteral("START"));
-    QCOMPARE(fb->currentState_, QStringLiteral("RUNNING"));
+    QCOMPARE(fb->m_currentState, QStringLiteral("RUNNING"));
     QCOMPARE(fb->executedAlgorithms.size(), 1);
     QCOMPARE(fb->executedAlgorithms.at(0), QStringLiteral("initAlgo"));
 
     // ── 3. 二次执行：STOP → STOPPED（cleanupAlgo） ────────────
     engine.onEvent(fb, QStringLiteral("STOP"));
-    QCOMPARE(fb->currentState_, QStringLiteral("STOPPED"));
+    QCOMPARE(fb->m_currentState, QStringLiteral("STOPPED"));
     QCOMPARE(fb->executedAlgorithms.size(), 2);
     QCOMPARE(fb->executedAlgorithms.at(1), QStringLiteral("cleanupAlgo"));
 
@@ -222,10 +222,10 @@ void TestIEC61499Integration::testBasicFbLifecycle()
     // 但状态转移逻辑仍然完整。
     ECCEngine restoredEngine;
     restoredEngine.onEvent(restoredFb, QStringLiteral("START"));
-    QCOMPARE(restoredFb->currentState_, QStringLiteral("RUNNING"));
+    QCOMPARE(restoredFb->m_currentState, QStringLiteral("RUNNING"));
 
     restoredEngine.onEvent(restoredFb, QStringLiteral("STOP"));
-    QCOMPARE(restoredFb->currentState_, QStringLiteral("STOPPED"));
+    QCOMPARE(restoredFb->m_currentState, QStringLiteral("STOPPED"));
 
     delete restored;
 }
@@ -672,7 +672,7 @@ void TestIEC61499Integration::testSingleFbSelfLoopECC()
 
     ECCEngine engine;
     engine.onEvent(fb, QStringLiteral("TICK"));
-    QCOMPARE(fb->currentState_, QStringLiteral("LOOP"));
+    QCOMPARE(fb->m_currentState, QStringLiteral("LOOP"));
     QCOMPARE(fb->executedAlgorithms.size(), 1);
 
     engine.onEvent(fb, QStringLiteral("TICK"));
@@ -746,11 +746,11 @@ void TestIEC61499Integration::testEventNeverMatches()
 
     ECCEngine engine;
     engine.onEvent(fb, QStringLiteral("WRONG_EVENT"));
-    QCOMPARE(fb->currentState_, QStringLiteral("IDLE"));
+    QCOMPARE(fb->m_currentState, QStringLiteral("IDLE"));
     QVERIFY(fb->executedAlgorithms.isEmpty());
 
     engine.onEvent(fb, QStringLiteral("ANOTHER_WRONG"));
-    QCOMPARE(fb->currentState_, QStringLiteral("IDLE"));
+    QCOMPARE(fb->m_currentState, QStringLiteral("IDLE"));
 
     delete fb;
 }

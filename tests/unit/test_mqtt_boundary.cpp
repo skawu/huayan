@@ -1357,7 +1357,8 @@ private slots:
             "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
         QVERIFY2(src.contains(QStringLiteral("nextCorrelationId")),
                  "the adapter must mint a correlation identity per submission");
-        QVERIFY2(src.contains(QStringLiteral("issuedCorrelations_")),
+        // #2751-b（D38）：成员前缀统一为 m_（本用例钉住的成员名同步更新）
+        QVERIFY2(src.contains(QStringLiteral("m_issuedCorrelations")),
                  "completions must be checked against issued correlations");
     }
 

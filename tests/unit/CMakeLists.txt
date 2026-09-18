@@ -75,6 +75,17 @@ set_tests_properties(test_mqtt_boundary PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+# #2751-b（D38=统一 m_）— 成员命名零容忍门禁：源码扫描（类体成员不得使用尾下划线形式）。
+# 判据 = 判据 A+（字符串/注释感知剥离 + 类体定位 + 成员声明匹配），与 #2751 b1 报告一致；
+# b2 已把 108 处尾下划线成员归一为 m_（44 文件）⇒ 本门禁**无需基线**，直接零容忍；
+# 含非真空守卫（扫描文件数 / m_ 成员数下限）与判据自证（合成样本负向 + 注释字符串正向）。
+huayan_add_unit_test(test_member_naming_convention test_member_naming_convention.cpp)
+target_compile_definitions(test_member_naming_convention
+    PRIVATE
+    HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"
+)
+set_target_properties(test_member_naming_convention PROPERTIES AUTOMOC ON)
+
 # TD-08 / #2715（D10=a）— 真实 broker 链路回归：外部 mosquitto_pub → 真实 paho 适配器 →
 # MqttDataBridge → RuntimeDataBridge::applySample → TagService → Alarm + History。
 #

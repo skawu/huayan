@@ -218,7 +218,7 @@ struct HyMqttRuntimeAdapter::Impl {
     /// #1187 blocker 6: the context registries are touched both by the library's
     /// callback threads (`retain`) and by the thread driving connect/disconnect
     /// (registration), so every access is serialised through one dedicated
-    /// mutex.  It is deliberately NOT `mutex_`, which the owning thread holds
+    /// mutex.  It is deliberately NOT `m_mutex`, which the owning thread holds
     /// across connect/disconnect while callbacks may be running.
     mutable std::mutex registryMutex;
 
@@ -1027,19 +1027,19 @@ void onDisconnectFailed(void *context, MQTTAsync_failureData * /*response*/)
 
 }  // namespace
 
-HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : impl_(std::make_unique<Impl>())
+HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : m_impl(std::make_unique<Impl>())
 {
     // Wire-parsed results are routed through the public controlled projection,
     // never applied straight to a sink.
-    impl_->owner = this;
+    m_impl->owner = this;
 }
 
 HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter()
 {
     // R2-2: mark shutting down first so no sink can run after teardown begins,
     // then disconnect (which invalidates the generation, drains and destroys).
-    if (impl_)
-        impl_->shuttingDown.store(true);
+    if (m_impl)
+        m_impl->shuttingDown.store(true);
     disconnect();
 }
 
@@ -1047,53 +1047,53 @@ HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter()
 
 bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(m_mutex);
 
     const std::string url = normalizeBrokerUrl(brokerUrl);
     if (url.empty()) {
         // Fail closed: no broker configured.  Never fabricate data.
-        impl_->connected.store(false);
-        impl_->failSubscriptions();
+        m_impl->connected.store(false);
+        m_impl->failSubscriptions();
         return false;
     }
 
-    impl_->brokerUrl = url;
-    impl_->connecting.store(true);
-    impl_->connectSucceeded.store(false);
-    impl_->connectFailed.store(false);
-    impl_->subscribed.store(false);
-    impl_->teardownComplete.store(true);
-    impl_->emitState(msg::ConnectionState::Connecting);
+    m_impl->brokerUrl = url;
+    m_impl->connecting.store(true);
+    m_impl->connectSucceeded.store(false);
+    m_impl->connectFailed.store(false);
+    m_impl->subscribed.store(false);
+    m_impl->teardownComplete.store(true);
+    m_impl->emitState(msg::ConnectionState::Connecting);
 
-    const std::int64_t thisAttempt = impl_->generation.fetch_add(1) + 1;
+    const std::int64_t thisAttempt = m_impl->generation.fetch_add(1) + 1;
 
     // #1187 blocker 1: allocate the immutable identity of THIS attempt and hand
     // it to every callback; the context outlives the attempt so a late
     // trampoline can still prove which request it belongs to.
     auto attempt = std::make_shared<Impl::AttemptContext>();
     attempt->generation = thisAttempt;
-    attempt->impl = impl_.get();
-    impl_->currentAttempt = attempt;
-    impl_->registerAttempt(attempt);          // blocker 6: registry is shared
+    attempt->impl = m_impl.get();
+    m_impl->currentAttempt = attempt;
+    m_impl->registerAttempt(attempt);          // blocker 6: registry is shared
     discardIssuedCorrelations();              // blockers 4/5: new session, new set
 
     const std::string clientId = "huayan-runtime-" + std::to_string(thisAttempt);
 
-    int rc = MQTTAsync_create(&impl_->client, url.c_str(), clientId.c_str(),
+    int rc = MQTTAsync_create(&m_impl->client, url.c_str(), clientId.c_str(),
                               MQTTCLIENT_PERSISTENCE_NONE, nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
-        impl_->connecting.store(false);
-        impl_->failSubscriptions();
+        m_impl->connecting.store(false);
+        m_impl->failSubscriptions();
         return false;
     }
 
-    rc = MQTTAsync_setCallbacks(impl_->client, attempt.get(), &onConnectionLost,
+    rc = MQTTAsync_setCallbacks(m_impl->client, attempt.get(), &onConnectionLost,
                                 &onMessageArrived, nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
-        MQTTAsync_destroy(&impl_->client);
-        impl_->client = nullptr;
-        impl_->connecting.store(false);
-        impl_->failSubscriptions();
+        MQTTAsync_destroy(&m_impl->client);
+        m_impl->client = nullptr;
+        m_impl->connecting.store(false);
+        m_impl->failSubscriptions();
         return false;
     }
 
@@ -1108,13 +1108,13 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     opts.onSuccess = &onConnectSuccess;
     opts.onFailure = &onConnectFailure;
 
-    rc = MQTTAsync_connect(impl_->client, &opts);
+    rc = MQTTAsync_connect(m_impl->client, &opts);
     if (rc != MQTTASYNC_SUCCESS) {
-        MQTTAsync_destroy(&impl_->client);
-        impl_->client = nullptr;
-        impl_->connected.store(false);
-        impl_->connecting.store(false);
-        impl_->failSubscriptions();
+        MQTTAsync_destroy(&m_impl->client);
+        m_impl->client = nullptr;
+        m_impl->connected.store(false);
+        m_impl->connecting.store(false);
+        m_impl->failSubscriptions();
         return false;
     }
 
@@ -1127,26 +1127,26 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 
 void HyMqttRuntimeAdapter::disconnect()
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(m_mutex);
 
     // R2-2: invalidate the active generation BEFORE any handle destruction so
     // every callback still in flight is recognised as stale and ignored, and no
     // raw context can outlive the session.
-    impl_->generation.fetch_add(1);
-    const bool wasConnected = impl_->connected.load();
-    const bool wasConnecting = impl_->connecting.load();
-    impl_->currentAttempt.reset();
+    m_impl->generation.fetch_add(1);
+    const bool wasConnected = m_impl->connected.load();
+    const bool wasConnecting = m_impl->connecting.load();
+    m_impl->currentAttempt.reset();
     // Blockers 4/5: every correlation of the torn-down session dies with it, so
     // a delayed result can never be bound to the new session's generation.
     discardIssuedCorrelations();
-    impl_->connected.store(false);
-    impl_->connecting.store(false);
-    impl_->subscribed.store(false);
-    impl_->pendingSubAcks.store(0);
-    impl_->failedSubAcks.store(0);
+    m_impl->connected.store(false);
+    m_impl->connecting.store(false);
+    m_impl->subscribed.store(false);
+    m_impl->pendingSubAcks.store(0);
+    m_impl->failedSubAcks.store(0);
 
-    if (!impl_->client) {
-        impl_->emitState(msg::ConnectionState::Disconnected);
+    if (!m_impl->client) {
+        m_impl->emitState(msg::ConnectionState::Disconnected);
         return;
     }
 
@@ -1156,17 +1156,17 @@ void HyMqttRuntimeAdapter::disconnect()
         // budget and then destroyed the handle unconditionally; here the wait
         // ends on real library state, and destruction only happens afterwards.
         auto ctx = std::make_shared<Impl::AttemptContext>();
-        ctx->generation = static_cast<std::int64_t>(impl_->generation.load());
-        ctx->impl = impl_.get();
-        impl_->registerAttempt(ctx);          // blocker 6: registry is shared
+        ctx->generation = static_cast<std::int64_t>(m_impl->generation.load());
+        ctx->impl = m_impl.get();
+        m_impl->registerAttempt(ctx);          // blocker 6: registry is shared
 
-        impl_->teardownComplete.store(false);
+        m_impl->teardownComplete.store(false);
         MQTTAsync_disconnectOptions opts =
             MQTTAsync_disconnectOptions_initializer;
         opts.onSuccess = &onDisconnectComplete;
         opts.onFailure = &onDisconnectFailed;
         opts.context = ctx.get();
-        const int rc = MQTTAsync_disconnect(impl_->client, &opts);
+        const int rc = MQTTAsync_disconnect(m_impl->client, &opts);
         if (rc == MQTTASYNC_SUCCESS) {
             // An accepted request always produces exactly one completion
             // callback (success or failure), so this terminates on the event.
@@ -1174,15 +1174,15 @@ void HyMqttRuntimeAdapter::disconnect()
         } else {
             // The library refused the request, so no callback will arrive and
             // the client is already quiescent.
-            impl_->teardownComplete.store(true);
+            m_impl->teardownComplete.store(true);
         }
     }
 
-    if (impl_->client) {
-        MQTTAsync_destroy(&impl_->client);
-        impl_->client = nullptr;
+    if (m_impl->client) {
+        MQTTAsync_destroy(&m_impl->client);
+        m_impl->client = nullptr;
     }
-    impl_->emitState(msg::ConnectionState::Disconnected);
+    m_impl->emitState(msg::ConnectionState::Disconnected);
 }
 
 void HyMqttRuntimeAdapter::drainInFlight() noexcept
@@ -1191,24 +1191,24 @@ void HyMqttRuntimeAdapter::drainInFlight() noexcept
     // disconnect-completion event replaces the earlier bounded sleep followed by
     // an unconditional destroy, so the handle is only freed once paho can no
     // longer deliver a callback for it and no callback context can dangle.
-    std::unique_lock<std::mutex> lock(impl_->teardownMutex);
-    impl_->teardownCv.wait(lock, [this] {
-        return impl_->teardownComplete.load();
+    std::unique_lock<std::mutex> lock(m_impl->teardownMutex);
+    m_impl->teardownCv.wait(lock, [this] {
+        return m_impl->teardownComplete.load();
     });
 }
 
 bool HyMqttRuntimeAdapter::isConnected() const
 {
-    return impl_ && impl_->connected.load();
+    return m_impl && m_impl->connected.load();
 }
 
 msg::CommandResult HyMqttRuntimeAdapter::publish(
     const msg::PublishCommand &command)
 {
     msg::CommandResult result;
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> lock(m_mutex);
 
-    if (!impl_ || !impl_->client || !impl_->connected.load()) {
+    if (!m_impl || !m_impl->client || !m_impl->connected.load()) {
         result.accepted = false;
         result.detail = "no active MQTT session";
         return result;
@@ -1223,7 +1223,7 @@ msg::CommandResult HyMqttRuntimeAdapter::publish(
     message.qos = kQos;
     message.retained = 0;
 
-    const int rc = MQTTAsync_sendMessage(impl_->client, topic.c_str(), &message,
+    const int rc = MQTTAsync_sendMessage(m_impl->client, topic.c_str(), &message,
                                          nullptr);
     result.accepted = (rc == MQTTASYNC_SUCCESS);
     if (!result.accepted)
@@ -1237,44 +1237,44 @@ void HyMqttRuntimeAdapter::setTagSink(TagSink sink)
     // never interleave with a transport callback reading the same std::function.
     const bool detaching = !sink;
     {
-        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-        impl_->tagSink = std::move(sink);
+        std::lock_guard<std::mutex> lock(m_impl->sinkMutex);
+        m_impl->tagSink = std::move(sink);
     }
     if (detaching)
-        impl_->waitForSinkQuiescence();
+        m_impl->waitForSinkQuiescence();
 }
 
 void HyMqttRuntimeAdapter::setSourceSink(SourceSink sink)
 {
     const bool detaching = !sink;
     {
-        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-        impl_->sourceSink = std::move(sink);
+        std::lock_guard<std::mutex> lock(m_impl->sinkMutex);
+        m_impl->sourceSink = std::move(sink);
     }
     if (detaching)
-        impl_->waitForSinkQuiescence();
+        m_impl->waitForSinkQuiescence();
 }
 
 void HyMqttRuntimeAdapter::setStateSink(StateSink sink)
 {
     const bool detaching = !sink;
     {
-        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-        impl_->stateSink = std::move(sink);
+        std::lock_guard<std::mutex> lock(m_impl->sinkMutex);
+        m_impl->stateSink = std::move(sink);
     }
     if (detaching)
-        impl_->waitForSinkQuiescence();
+        m_impl->waitForSinkQuiescence();
 }
 
 void HyMqttRuntimeAdapter::setActionOutcomeSink(ActionOutcomeSink sink)
 {
     const bool detaching = !sink;
     {
-        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-        impl_->actionOutcomeSink = std::move(sink);
+        std::lock_guard<std::mutex> lock(m_impl->sinkMutex);
+        m_impl->actionOutcomeSink = std::move(sink);
     }
     if (detaching)
-        impl_->waitForSinkQuiescence();
+        m_impl->waitForSinkQuiescence();
 }
 
 void HyMqttRuntimeAdapter::detachSinks()
@@ -1283,17 +1283,17 @@ void HyMqttRuntimeAdapter::detachSinks()
     // either observes the live projection or none at all — never a torn-down
     // std::function mid-call.
     {
-        std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-        impl_->tagSink = nullptr;
-        impl_->sourceSink = nullptr;
-        impl_->stateSink = nullptr;
-        impl_->actionOutcomeSink = nullptr;
+        std::lock_guard<std::mutex> lock(m_impl->sinkMutex);
+        m_impl->tagSink = nullptr;
+        m_impl->sourceSink = nullptr;
+        m_impl->stateSink = nullptr;
+        m_impl->actionOutcomeSink = nullptr;
     }
     // Packet 004 blocker 3: clearing the registry is not enough on its own — a
     // callback may already hold a copy of the old `[this]` callable.  Waiting
     // for it to return before we report success is what makes detach
     // lifetime-safe: after this returns, no old projection can run again.
-    impl_->waitForSinkQuiescence();
+    m_impl->waitForSinkQuiescence();
 }
 
 namespace {
@@ -1395,12 +1395,12 @@ msg::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
     const msg::ActionCommand &command, msg::CommandMode mode)
 {
     msg::CommandTicket ticket;
-    ticket.generation = impl_
-        ? static_cast<std::int64_t>(impl_->generation.load()) : 0;
+    ticket.generation = m_impl
+        ? static_cast<std::int64_t>(m_impl->generation.load()) : 0;
 
     if (mode == msg::CommandMode::Mock) {
         // Simulated success is legal ONLY here - an explicit mock selection.
-        if (!impl_->mockSelected.load()) {
+        if (!m_impl->mockSelected.load()) {
             ticket.accepted = false;
             ticket.detail = "mock requested but mock adapter is not selected";
             return ticket;
@@ -1421,7 +1421,7 @@ msg::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
     }
 
     // Real mode: fail closed when no live session exists.  Never fabricate.
-    if (!impl_->connected.load() || impl_->client == nullptr) {
+    if (!m_impl->connected.load() || m_impl->client == nullptr) {
         ticket.accepted = false;
         ticket.detail = "no active broker session; action refused";
         return ticket;
@@ -1455,7 +1455,7 @@ msg::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
     // R2-4: acceptance means the request is ADMITTED for transmission only.
     // Business completion arrives asynchronously through the action-result
     // projection and must echo this correlation id.
-    const int rc = MQTTAsync_sendMessage(impl_->client, topic.c_str(), &message,
+    const int rc = MQTTAsync_sendMessage(m_impl->client, topic.c_str(), &message,
                                          nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
         ticket.accepted = false;
@@ -1471,18 +1471,18 @@ msg::CommandTicket HyMqttRuntimeAdapter::submitActionTicket(
 
 bool HyMqttRuntimeAdapter::isMockSelected() const
 {
-    return impl_ && impl_->mockSelected.load();
+    return m_impl && m_impl->mockSelected.load();
 }
 
 void HyMqttRuntimeAdapter::setMockSelected(bool mock)
 {
-    if (impl_)
-        impl_->mockSelected.store(mock);
+    if (m_impl)
+        m_impl->mockSelected.store(mock);
 }
 
 std::int64_t HyMqttRuntimeAdapter::sessionGeneration() const
 {
-    return impl_ ? static_cast<std::int64_t>(impl_->generation.load()) : 0;
+    return m_impl ? static_cast<std::int64_t>(m_impl->generation.load()) : 0;
 }
 
 void HyMqttRuntimeAdapter::deliverActionOutcome(
@@ -1494,16 +1494,16 @@ void HyMqttRuntimeAdapter::deliverActionOutcome(
     std::int64_t boundGeneration = 0;
     if (!consumeIssuedCorrelation(outcome.correlationId, outcome.generation,
                                   boundGeneration)) {
-        impl_->actionResultsRejected.fetch_add(1);
+        m_impl->actionResultsRejected.fetch_add(1);
         return;
     }
 
-    impl_->actionResultsReceived.fetch_add(1);
+    m_impl->actionResultsReceived.fetch_add(1);
 
     ActionOutcomeSink sink;
-    if (!impl_->admitActionOutcomeSink(sink))   // packet 006: atomic admission
+    if (!m_impl->admitActionOutcomeSink(sink))   // packet 006: atomic admission
         return;   // accepted, but no projection is registered to receive it
-    const Impl::SinkLease lease(impl_.get());   // adopts the admission
+    const Impl::SinkLease lease(m_impl.get());   // adopts the admission
     sink(outcome);   // one-shot: the identity was consumed above
 }
 
@@ -1520,9 +1520,9 @@ std::int64_t HyMqttRuntimeAdapter::boundGenerationFor(
         return -1;
     // blocker 6: the issued map is shared with the callback thread, so every
     // read takes the same lock the mint path uses.
-    std::lock_guard<std::mutex> lock(correlationMutex_);
-    const auto it = issuedCorrelations_.find(correlationId);
-    return it == issuedCorrelations_.end() ? -1 : it->second;
+    std::lock_guard<std::mutex> lock(m_correlationMutex);
+    const auto it = m_issuedCorrelations.find(correlationId);
+    return it == m_issuedCorrelations.end() ? -1 : it->second;
 }
 
 bool HyMqttRuntimeAdapter::consumeIssuedCorrelation(
@@ -1535,99 +1535,99 @@ bool HyMqttRuntimeAdapter::consumeIssuedCorrelation(
     // the identity is erased only on a full match.  A stale result (mismatched
     // generation) is rejected WITHOUT burning the identity, so the later first
     // valid result can still succeed exactly once.
-    std::lock_guard<std::mutex> lock(correlationMutex_);
-    const auto it = issuedCorrelations_.find(correlationId);
-    if (it == issuedCorrelations_.end())
+    std::lock_guard<std::mutex> lock(m_correlationMutex);
+    const auto it = m_issuedCorrelations.find(correlationId);
+    if (it == m_issuedCorrelations.end())
         return false;
     if (it->second != expectedGeneration)
         return false;   // stale/mismatched: identity deliberately retained
     boundGeneration = it->second;
-    issuedCorrelations_.erase(it);   // one-shot: a duplicate cannot pass again
+    m_issuedCorrelations.erase(it);   // one-shot: a duplicate cannot pass again
     return true;
 }
 
 void HyMqttRuntimeAdapter::discardIssuedCorrelations()
 {
-    std::lock_guard<std::mutex> lock(correlationMutex_);
-    issuedCorrelations_.clear();
+    std::lock_guard<std::mutex> lock(m_correlationMutex);
+    m_issuedCorrelations.clear();
 }
 
 std::string HyMqttRuntimeAdapter::nextCorrelationId()
 {
-    std::lock_guard<std::mutex> lock(correlationMutex_);
+    std::lock_guard<std::mutex> lock(m_correlationMutex);
     const auto n = ++correlationCounter_;
     const std::int64_t generation =
-        static_cast<std::int64_t>(impl_->generation.load());
+        static_cast<std::int64_t>(m_impl->generation.load());
     const std::string id = "act-" + std::to_string(generation) + "-"
         + std::to_string(n);
-    issuedCorrelations_[id] = generation;   // mechanical correlation->generation
+    m_issuedCorrelations[id] = generation;   // mechanical correlation->generation
     return id;
 }
 
 int HyMqttRuntimeAdapter::issuedCorrelationCount() const
 {
-    std::lock_guard<std::mutex> lock(correlationMutex_);
-    return static_cast<int>(issuedCorrelations_.size());
+    std::lock_guard<std::mutex> lock(m_correlationMutex);
+    return static_cast<int>(m_issuedCorrelations.size());
 }
 
 int HyMqttRuntimeAdapter::sessionGenerationCount() const
 {
-    return impl_ ? impl_->generation.load() : 0;
+    return m_impl ? m_impl->generation.load() : 0;
 }
 
 // ── R2-1 test seams ─────────────────────────────────────────────────────────
 int HyMqttRuntimeAdapter::connectSuccessCallbackCount() const
 {
-    return impl_ ? impl_->connectSuccessCallbacks.load() : 0;
+    return m_impl ? m_impl->connectSuccessCallbacks.load() : 0;
 }
 
 int HyMqttRuntimeAdapter::connectFailureCallbackCount() const
 {
-    return impl_ ? impl_->connectFailureCallbacks.load() : 0;
+    return m_impl ? m_impl->connectFailureCallbacks.load() : 0;
 }
 
 int HyMqttRuntimeAdapter::subscribeFailureCount() const
 {
-    return impl_ ? impl_->subscribeFailures.load() : 0;
+    return m_impl ? m_impl->subscribeFailures.load() : 0;
 }
 
 bool HyMqttRuntimeAdapter::isSubscribed() const
 {
-    return impl_ && impl_->subscribed.load();
+    return m_impl && m_impl->subscribed.load();
 }
 
 // ── R2-2 test seams ─────────────────────────────────────────────────────────
 int HyMqttRuntimeAdapter::staleCallbacksIgnoredCount() const
 {
-    return impl_ ? impl_->staleCallbacksIgnored.load() : 0;
+    return m_impl ? m_impl->staleCallbacksIgnored.load() : 0;
 }
 
 bool HyMqttRuntimeAdapter::isShuttingDown() const
 {
-    return impl_ && impl_->shuttingDown.load();
+    return m_impl && m_impl->shuttingDown.load();
 }
 
 // ── #1187 blocker 3/1/5 test seams ──────────────────────────────────────────
 msg::ConnectionState HyMqttRuntimeAdapter::terminalState() const
 {
-    return impl_ ? impl_->observedState.load() : msg::ConnectionState::Unknown;
+    return m_impl ? m_impl->observedState.load() : msg::ConnectionState::Unknown;
 }
 
 int HyMqttRuntimeAdapter::actionResultReceivedCount() const
 {
-    return impl_ ? impl_->actionResultsReceived.load() : 0;
+    return m_impl ? m_impl->actionResultsReceived.load() : 0;
 }
 
 int HyMqttRuntimeAdapter::actionResultRejectedCount() const
 {
-    return impl_ ? impl_->actionResultsRejected.load() : 0;
+    return m_impl ? m_impl->actionResultsRejected.load() : 0;
 }
 
 std::int64_t HyMqttRuntimeAdapter::activeAttemptGeneration() const
 {
     // The identity handed to callbacks — not the mutable generation counter.
-    return impl_ && impl_->currentAttempt
-        ? impl_->currentAttempt->generation : 0;
+    return m_impl && m_impl->currentAttempt
+        ? m_impl->currentAttempt->generation : 0;
 }
 
 int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
@@ -1638,35 +1638,35 @@ int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
 void HyMqttRuntimeAdapter::ingestWireMessageForSeam(const std::string &topic,
                                                     const std::string &payload)
 {
-    if (!impl_)
+    if (!m_impl)
         return;
     if (isActionResultTopic(topic)) {
-        impl_->ingestActionResult(payload);
+        m_impl->ingestActionResult(payload);
         return;
     }
-    impl_->emitTag(topic, payload);
-    impl_->emitSource(topic, payload);
+    m_impl->emitTag(topic, payload);
+    m_impl->emitSource(topic, payload);
 }
 
 int HyMqttRuntimeAdapter::sinkInFlightForSeam() const
 {
-    return impl_ ? impl_->sinkInFlight.load() : 0;
+    return m_impl ? m_impl->sinkInFlight.load() : 0;
 }
 
 std::string HyMqttRuntimeAdapter::issueLiveCorrelationForSeam()
 {
-    if (!impl_)
+    if (!m_impl)
         return std::string();
     return nextCorrelationId();
 }
 
 void HyMqttRuntimeAdapter::setAdmissionHookForSeam(std::function<void()> hook)
 {
-    if (!impl_)
+    if (!m_impl)
         return;
     // The hook is read under the same registry lock the admission path holds.
-    std::lock_guard<std::mutex> lock(impl_->sinkMutex);
-    impl_->admissionHook = std::move(hook);
+    std::lock_guard<std::mutex> lock(m_impl->sinkMutex);
+    m_impl->admissionHook = std::move(hook);
 }
 
 }  // namespace huayan::adapters::mqtt_bridge
@@ -1703,7 +1703,7 @@ struct HyMqttRuntimeAdapter::Impl {
     IRuntimeMessagingPort::ActionOutcomeSink actionOutcomeSink;
 };
 
-HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : impl_(std::make_unique<Impl>()) {}
+HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : m_impl(std::make_unique<Impl>()) {}
 
 HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter() = default;
 
@@ -1730,26 +1730,26 @@ runtime::messaging::CommandResult HyMqttRuntimeAdapter::publish(
 
 void HyMqttRuntimeAdapter::setTagSink(TagSink sink)
 {
-    if (impl_)
-        impl_->tagSink = std::move(sink);
+    if (m_impl)
+        m_impl->tagSink = std::move(sink);
 }
 
 void HyMqttRuntimeAdapter::setSourceSink(SourceSink sink)
 {
-    if (impl_)
-        impl_->sourceSink = std::move(sink);
+    if (m_impl)
+        m_impl->sourceSink = std::move(sink);
 }
 
 void HyMqttRuntimeAdapter::setStateSink(StateSink sink)
 {
-    if (impl_)
-        impl_->stateSink = std::move(sink);
+    if (m_impl)
+        m_impl->stateSink = std::move(sink);
 }
 
 void HyMqttRuntimeAdapter::setActionOutcomeSink(ActionOutcomeSink sink)
 {
-    if (impl_)
-        impl_->actionOutcomeSink = std::move(sink);
+    if (m_impl)
+        m_impl->actionOutcomeSink = std::move(sink);
 }
 
 runtime::messaging::CommandResult HyMqttRuntimeAdapter::submitAction(
@@ -1824,12 +1824,12 @@ bool HyMqttRuntimeAdapter::isShuttingDown() const
 
 void HyMqttRuntimeAdapter::detachSinks()
 {
-    if (!impl_)
+    if (!m_impl)
         return;
-    impl_->tagSink = nullptr;
-    impl_->sourceSink = nullptr;
-    impl_->stateSink = nullptr;
-    impl_->actionOutcomeSink = nullptr;
+    m_impl->tagSink = nullptr;
+    m_impl->sourceSink = nullptr;
+    m_impl->stateSink = nullptr;
+    m_impl->actionOutcomeSink = nullptr;
 }
 
 runtime::messaging::ConnectionState HyMqttRuntimeAdapter::terminalState() const

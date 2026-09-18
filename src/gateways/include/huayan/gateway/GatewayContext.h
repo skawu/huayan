@@ -8,22 +8,22 @@ class GatewayContext final {
 public:
     bool load(GatewayDefinition definition)
     {
-        definition_ = definition;
-        return isValidGateway(definition_);
+        m_definition = definition;
+        return isValidGateway(m_definition);
     }
 
     [[nodiscard]] const GatewayDefinition& definition() const noexcept
     {
-        return definition_;
+        return m_definition;
     }
 
     [[nodiscard]] bool ready() const noexcept
     {
-        return definition_.enabled && isValidGateway(definition_);
+        return m_definition.enabled && isValidGateway(m_definition);
     }
 
 private:
-    GatewayDefinition definition_;
+    GatewayDefinition m_definition;
 };
 
 }  // namespace huayan::gateway

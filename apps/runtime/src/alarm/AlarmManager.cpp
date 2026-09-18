@@ -30,14 +30,14 @@ namespace alarm {
 AlarmManager::AlarmManager(QObject *parent)
     : QObject(parent)
 {
-    qInfo() << "AlarmManager initialized, storage:" << storagePath_;
+    qInfo() << "AlarmManager initialized, storage:" << m_storagePath;
 }
 
 AlarmManager::~AlarmManager()
 {
     saveToDisk();
-    qInfo() << "AlarmManager shut down, active alarms:" << activeEvents_.size()
-            << "history:" << eventHistory_.size();
+    qInfo() << "AlarmManager shut down, active alarms:" << m_activeEvents.size()
+            << "history:" << m_eventHistory.size();
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -61,8 +61,8 @@ QString AlarmManager::addRule(const QString &tagId, const QString &type,
                                    description, sev, deadband);
 
     {
-        QMutexLocker lock(&mutex_);
-        rules_.append(rule);
+        QMutexLocker lock(&m_mutex);
+        m_rules.append(rule);
         persistRules();
     }
 
@@ -76,10 +76,10 @@ QString AlarmManager::addRule(const QString &tagId, const QString &type,
 
 bool AlarmManager::removeRule(const QString &ruleId)
 {
-    QMutexLocker lock(&mutex_);
-    for (int i = 0; i < rules_.size(); ++i) {
-        if (rules_[i].id == ruleId) {
-            rules_.removeAt(i);
+    QMutexLocker lock(&m_mutex);
+    for (int i = 0; i < m_rules.size(); ++i) {
+        if (m_rules[i].id == ruleId) {
+            m_rules.removeAt(i);
             persistRules();
             lock.unlock();
             emit alarmRulesChanged();
@@ -91,8 +91,8 @@ bool AlarmManager::removeRule(const QString &ruleId)
 
 bool AlarmManager::setRuleEnabled(const QString &ruleId, bool enabled)
 {
-    QMutexLocker lock(&mutex_);
-    for (auto &rule : rules_) {
+    QMutexLocker lock(&m_mutex);
+    for (auto &rule : m_rules) {
         if (rule.id == ruleId) {
             if (rule.enabled == enabled) return true;
             rule.enabled = enabled;
@@ -117,8 +117,8 @@ bool AlarmManager::updateRule(const QString &ruleId, const QString &tagId,
     AlarmSeverity sev = stringToSeverity(severity);
     if (sev == AlarmSeverity::None) sev = AlarmSeverity::Warning;
 
-    QMutexLocker lock(&mutex_);
-    for (auto &rule : rules_) {
+    QMutexLocker lock(&m_mutex);
+    for (auto &rule : m_rules) {
         if (rule.id == ruleId) {
             rule.tagId = tagId;
             rule.type = optType.value();
@@ -144,9 +144,9 @@ QVariantList AlarmManager::allRules() const
 
 QVariantList AlarmManager::rulesForTag(const QString &tagId) const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     QVariantList result;
-    for (const auto &rule : rules_) {
+    for (const auto &rule : m_rules) {
         if (rule.tagId == tagId) {
             result.append(rule.toJson().toVariantMap());
         }
@@ -160,16 +160,16 @@ QVariantList AlarmManager::rulesForTag(const QString &tagId) const
 
 bool AlarmManager::acknowledgeAlarm(const QString &eventId)
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
 
     // Check active events
-    for (auto &evt : activeEvents_) {
+    for (auto &evt : m_activeEvents) {
         if (evt.id == eventId && !evt.acknowledged) {
             evt.acknowledged = true;
             evt.acknowledgedAt = QDateTime::currentSecsSinceEpoch();
 
             // Also update in history
-            for (auto &h : eventHistory_) {
+            for (auto &h : m_eventHistory) {
                 if (h.id == eventId) {
                     h.acknowledged = true;
                     h.acknowledgedAt = evt.acknowledgedAt;
@@ -189,11 +189,11 @@ bool AlarmManager::acknowledgeAlarm(const QString &eventId)
 
 int AlarmManager::acknowledgeAll()
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     int count = 0;
     qint64 now = QDateTime::currentSecsSinceEpoch();
 
-    for (auto &evt : activeEvents_) {
+    for (auto &evt : m_activeEvents) {
         if (!evt.acknowledged) {
             evt.acknowledged = true;
             evt.acknowledgedAt = now;
@@ -202,7 +202,7 @@ int AlarmManager::acknowledgeAll()
     }
 
     // Update history
-    for (auto &h : eventHistory_) {
+    for (auto &h : m_eventHistory) {
         if (!h.acknowledged) {
             h.acknowledged = true;
             h.acknowledgedAt = now;
@@ -220,16 +220,16 @@ int AlarmManager::acknowledgeAll()
 
 bool AlarmManager::clearAlarm(const QString &eventId)
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     qint64 now = QDateTime::currentSecsSinceEpoch();
 
-    for (int i = 0; i < activeEvents_.size(); ++i) {
-        if (activeEvents_[i].id == eventId) {
-            activeEvents_[i].cleared = true;
-            activeEvents_[i].clearedAt = now;
+    for (int i = 0; i < m_activeEvents.size(); ++i) {
+        if (m_activeEvents[i].id == eventId) {
+            m_activeEvents[i].cleared = true;
+            m_activeEvents[i].clearedAt = now;
 
             // Update history
-            for (auto &h : eventHistory_) {
+            for (auto &h : m_eventHistory) {
                 if (h.id == eventId) {
                     h.cleared = true;
                     h.clearedAt = now;
@@ -237,7 +237,7 @@ bool AlarmManager::clearAlarm(const QString &eventId)
                 }
             }
 
-            activeEvents_.removeAt(i);
+            m_activeEvents.removeAt(i);
             persistEvents();
             lock.unlock();
             emit activeAlarmsChanged();
@@ -260,8 +260,8 @@ QStringList AlarmManager::evaluateTag(const QString &tagPath, double value,
     // Find matching rules
     QVector<AlarmRule> matchingRules;
     {
-        QMutexLocker lock(&mutex_);
-        for (const auto &rule : rules_) {
+        QMutexLocker lock(&m_mutex);
+        for (const auto &rule : m_rules) {
             if (rule.enabled && rule.tagId == tagPath) {
                 matchingRules.append(rule);
             }
@@ -299,7 +299,7 @@ QStringList AlarmManager::evaluateTag(const QString &tagPath, double value,
 
             case AlarmType::ROC: {
                 // Rate of change: |(current - previous) / delta_t|
-                RocState &state = rocStates_[tagPath];
+                RocState &state = m_rocStates[tagPath];
                 if (state.initialized && timestamp > state.previousTimestamp) {
                     double deltaT = static_cast<double>(timestamp - state.previousTimestamp);
                     if (deltaT > 0) {
@@ -329,8 +329,8 @@ QStringList AlarmManager::evaluateTag(const QString &tagPath, double value,
             bool alreadyActive = false;
             QString existingEventId;
             {
-                QMutexLocker lock(&mutex_);
-                for (const auto &evt : activeEvents_) {
+                QMutexLocker lock(&m_mutex);
+                for (const auto &evt : m_activeEvents) {
                     if (evt.ruleId == rule.id && !evt.cleared) {
                         // Check deadband: if within deadband, don't re-alarm
                         if (rule.deadband > 0.0 &&
@@ -365,9 +365,9 @@ QStringList AlarmManager::evaluateTag(const QString &tagPath, double value,
 
 int AlarmManager::unacknowledgedCount() const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     int count = 0;
-    for (const auto &evt : activeEvents_) {
+    for (const auto &evt : m_activeEvents) {
         if (!evt.acknowledged) count++;
     }
     return count;
@@ -375,21 +375,21 @@ int AlarmManager::unacknowledgedCount() const
 
 int AlarmManager::totalAlarmCount() const
 {
-    QMutexLocker lock(&mutex_);
-    return eventHistory_.size();
+    QMutexLocker lock(&m_mutex);
+    return m_eventHistory.size();
 }
 
 int AlarmManager::activeAlarmCount() const
 {
-    QMutexLocker lock(&mutex_);
-    return activeEvents_.size();
+    QMutexLocker lock(&m_mutex);
+    return m_activeEvents.size();
 }
 
 QVariantList AlarmManager::alarmRulesAsVariant() const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     QVariantList result;
-    for (const auto &rule : rules_) {
+    for (const auto &rule : m_rules) {
         result.append(rule.toJson().toVariantMap());
     }
     return result;
@@ -397,9 +397,9 @@ QVariantList AlarmManager::alarmRulesAsVariant() const
 
 QVariantList AlarmManager::activeAlarmsAsVariant() const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     QVariantList result;
-    for (const auto &evt : activeEvents_) {
+    for (const auto &evt : m_activeEvents) {
         result.append(evt.toJson().toVariantMap());
     }
     return result;
@@ -407,9 +407,9 @@ QVariantList AlarmManager::activeAlarmsAsVariant() const
 
 QVariantList AlarmManager::alarmHistoryAsVariant() const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     QVariantList result;
-    for (const auto &evt : eventHistory_) {
+    for (const auto &evt : m_eventHistory) {
         result.append(evt.toJson().toVariantMap());
     }
     return result;
@@ -433,17 +433,17 @@ void AlarmManager::saveToDisk()
 
 void AlarmManager::setStoragePath(const QString &path)
 {
-    if (storagePath_ == path) return;
-    storagePath_ = path;
+    if (m_storagePath == path) return;
+    m_storagePath = path;
     emit storagePathChanged();
 }
 
 void AlarmManager::persistRules()
 {
-    if (storagePath_.isEmpty()) return;
+    if (m_storagePath.isEmpty()) return;
 
     QJsonArray arr;
-    for (const auto &rule : rules_) {
+    for (const auto &rule : m_rules) {
         arr.append(rule.toJson());
     }
     QJsonDocument doc(arr);
@@ -452,15 +452,15 @@ void AlarmManager::persistRules()
 
 void AlarmManager::persistEvents()
 {
-    if (storagePath_.isEmpty()) return;
+    if (m_storagePath.isEmpty()) return;
 
     QJsonObject root;
     QJsonArray active;
-    for (const auto &evt : activeEvents_) {
+    for (const auto &evt : m_activeEvents) {
         active.append(evt.toJson());
     }
     QJsonArray history;
-    for (const auto &evt : eventHistory_) {
+    for (const auto &evt : m_eventHistory) {
         history.append(evt.toJson());
     }
     root["activeAlarms"] = active;
@@ -474,15 +474,15 @@ void AlarmManager::loadRules()
     QJsonDocument doc = readJsonFile(rulesFilePath());
     if (doc.isNull() || !doc.isArray()) return;
 
-    QMutexLocker lock(&mutex_);
-    rules_.clear();
+    QMutexLocker lock(&m_mutex);
+    m_rules.clear();
     QJsonArray arr = doc.array();
     for (const auto &val : arr) {
         if (val.isObject()) {
-            rules_.append(AlarmRule::fromJson(val.toObject()));
+            m_rules.append(AlarmRule::fromJson(val.toObject()));
         }
     }
-    qInfo() << "AlarmManager: loaded" << rules_.size() << "rules";
+    qInfo() << "AlarmManager: loaded" << m_rules.size() << "rules";
 }
 
 void AlarmManager::loadEvents()
@@ -490,28 +490,28 @@ void AlarmManager::loadEvents()
     QJsonDocument doc = readJsonFile(eventsFilePath());
     if (doc.isNull() || !doc.isObject()) return;
 
-    QMutexLocker lock(&mutex_);
-    activeEvents_.clear();
-    eventHistory_.clear();
+    QMutexLocker lock(&m_mutex);
+    m_activeEvents.clear();
+    m_eventHistory.clear();
 
     QJsonObject root = doc.object();
 
     QJsonArray active = root.value("activeAlarms").toArray();
     for (const auto &val : active) {
         if (val.isObject()) {
-            activeEvents_.append(AlarmEvent::fromJson(val.toObject()));
+            m_activeEvents.append(AlarmEvent::fromJson(val.toObject()));
         }
     }
 
     QJsonArray history = root.value("alarmHistory").toArray();
     for (const auto &val : history) {
         if (val.isObject()) {
-            eventHistory_.append(AlarmEvent::fromJson(val.toObject()));
+            m_eventHistory.append(AlarmEvent::fromJson(val.toObject()));
         }
     }
 
-    qInfo() << "AlarmManager: loaded" << activeEvents_.size()
-            << "active," << eventHistory_.size() << "history events";
+    qInfo() << "AlarmManager: loaded" << m_activeEvents.size()
+            << "active," << m_eventHistory.size() << "history events";
 }
 
 bool AlarmManager::writeJsonFile(const QString &filePath, const QJsonDocument &doc)
@@ -606,12 +606,12 @@ QJsonDocument AlarmManager::readJsonFile(const QString &filePath)
 
 QString AlarmManager::rulesFilePath() const
 {
-    return storagePath_ + "/alarm_rules.json";
+    return m_storagePath + "/alarm_rules.json";
 }
 
 QString AlarmManager::eventsFilePath() const
 {
-    return storagePath_ + "/alarm_events.json";
+    return m_storagePath + "/alarm_events.json";
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -624,9 +624,9 @@ void AlarmManager::raiseAlarm(const AlarmRule &rule, double value,
     auto event = AlarmEvent::create(rule.id, rule.tagId, value, severity, message);
 
     {
-        QMutexLocker lock(&mutex_);
-        activeEvents_.prepend(event);
-        eventHistory_.prepend(event);
+        QMutexLocker lock(&m_mutex);
+        m_activeEvents.prepend(event);
+        m_eventHistory.prepend(event);
         persistEvents();
     }
 
@@ -645,24 +645,24 @@ void AlarmManager::clearAlarmForRule(const QString &ruleId)
     qint64 now = QDateTime::currentSecsSinceEpoch();
 
     {
-        QMutexLocker lock(&mutex_);
-        for (int i = 0; i < activeEvents_.size(); ++i) {
-            if (activeEvents_[i].ruleId == ruleId && !activeEvents_[i].cleared) {
-                activeEvents_[i].cleared = true;
-                activeEvents_[i].clearedAt = now;
+        QMutexLocker lock(&m_mutex);
+        for (int i = 0; i < m_activeEvents.size(); ++i) {
+            if (m_activeEvents[i].ruleId == ruleId && !m_activeEvents[i].cleared) {
+                m_activeEvents[i].cleared = true;
+                m_activeEvents[i].clearedAt = now;
 
                 // Update history
-                for (auto &h : eventHistory_) {
-                    if (h.id == activeEvents_[i].id) {
+                for (auto &h : m_eventHistory) {
+                    if (h.id == m_activeEvents[i].id) {
                         h.cleared = true;
                         h.clearedAt = now;
                         break;
                     }
                 }
 
-                auto tagId = activeEvents_[i].tagId;
-                auto eventId = activeEvents_[i].id;
-                activeEvents_.removeAt(i);
+                auto tagId = m_activeEvents[i].tagId;
+                auto eventId = m_activeEvents[i].id;
+                m_activeEvents.removeAt(i);
                 changed = true;
                 lock.unlock();
                 persistEvents();

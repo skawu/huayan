@@ -53,7 +53,7 @@ signals:
     void filterTcChanged();
 
 private:
-    double prevFilteredValue_ = 0.0; ///< 上一周期滤波输出（一阶滤波状态）
+    double m_prevFilteredValue = 0.0; ///< 上一周期滤波输出（一阶滤波状态）
 };
 
 #endif // HUAYAN_IEC61499_BLOCKS_AIBLOCK_H

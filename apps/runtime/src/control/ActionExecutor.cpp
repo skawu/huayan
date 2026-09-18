@@ -30,7 +30,7 @@ DeviceActionExecutor::DeviceActionExecutor(QObject *parent)
 
 DeviceActionExecutor::~DeviceActionExecutor()
 {
-    qInfo() << "DeviceActionExecutor shutting down, pending:" << pendingActions_.size();
+    qInfo() << "DeviceActionExecutor shutting down, pending:" << m_pendingActions.size();
     // #1187 packet 008: invalidate the current binding identity FIRST, so even a
     // completion already queued for this object's owner thread can no longer
     // apply once it is dequeued.
@@ -62,14 +62,14 @@ void DeviceActionExecutor::setMessagingPort(
     // BEFORE the handle is replaced.  Overwriting the shared_ptr alone would
     // leave the previous port holding a `[this]` sink it could still invoke
     // after this executor is gone.
-    if (port_)
+    if (m_port)
         detachOutcomeSink();
 
-    port_ = std::move(port);
-    if (port_) {
+    m_port = std::move(port);
+    if (m_port) {
         // Controlled completion projection (#1187 req. 5), delivered through the
         // owner-thread handoff so no transport thread touches executor state.
-        port_->setActionOutcomeSink(
+        m_port->setActionOutcomeSink(
             [this, bindingEpoch](const msg::ActionOutcome &outcome) {
                 deliverOutcomeToOwnerThread(outcome, bindingEpoch);
             });
@@ -78,9 +78,9 @@ void DeviceActionExecutor::setMessagingPort(
 
 void DeviceActionExecutor::detachOutcomeSink()
 {
-    if (!port_)
+    if (!m_port)
         return;
-    port_->setActionOutcomeSink({});
+    m_port->setActionOutcomeSink({});
 }
 
 void DeviceActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outcome,
@@ -168,8 +168,8 @@ QString DeviceActionExecutor::executeActionEx(const QString &type, const QString
     QString tagPath = area + "/" + device + "/" + tag;
 
     {
-        QMutexLocker lock(&mutex_);
-        pendingActions_.append(action);
+        QMutexLocker lock(&m_mutex);
+        m_pendingActions.append(action);
     }
 
     emit pendingActionsChanged();
@@ -196,10 +196,10 @@ QString DeviceActionExecutor::setSetpoint(const QString &area, const QString &de
 
 bool DeviceActionExecutor::cancelAction(const QString &actionId)
 {
-    QMutexLocker lock(&mutex_);
-    for (int i = 0; i < pendingActions_.size(); ++i) {
-        if (pendingActions_[i].actionId == actionId) {
-            pendingActions_.removeAt(i);
+    QMutexLocker lock(&m_mutex);
+    for (int i = 0; i < m_pendingActions.size(); ++i) {
+        if (m_pendingActions[i].actionId == actionId) {
+            m_pendingActions.removeAt(i);
             emit pendingActionsChanged();
             return true;
         }
@@ -209,8 +209,8 @@ bool DeviceActionExecutor::cancelAction(const QString &actionId)
 
 void DeviceActionExecutor::clearHistory()
 {
-    QMutexLocker lock(&mutex_);
-    actionHistory_.clear();
+    QMutexLocker lock(&m_mutex);
+    m_actionHistory.clear();
     emit actionHistoryChanged();
 }
 
@@ -228,8 +228,8 @@ void DeviceActionExecutor::processActionResult(const QString &topic,
 
 bool DeviceActionExecutor::isActionPending(const QString &actionId) const
 {
-    QMutexLocker lock(&mutex_);
-    for (const auto &a : pendingActions_) {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &a : m_pendingActions) {
         if (a.actionId == actionId) return true;
     }
     return false;
@@ -237,14 +237,14 @@ bool DeviceActionExecutor::isActionPending(const QString &actionId) const
 
 void DeviceActionExecutor::setHistoryMax(int max)
 {
-    historyMax_ = qMax(10, max);
+    m_historyMax = qMax(10, max);
 }
 
 QVariantList DeviceActionExecutor::pendingActionsAsVariant() const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     QVariantList result;
-    for (const auto &a : pendingActions_) {
+    for (const auto &a : m_pendingActions) {
         QVariantMap entry;
         entry["actionId"] = a.actionId;
         entry["type"] = actionTypeToString(a.type);
@@ -265,9 +265,9 @@ QVariantList DeviceActionExecutor::pendingActionsAsVariant() const
 
 QVariantList DeviceActionExecutor::actionHistoryAsVariant() const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     QVariantList result;
-    for (const auto &h : actionHistory_) {
+    for (const auto &h : m_actionHistory) {
         QVariantMap entry;
         entry["actionId"] = h.actionId;
         entry["type"] = actionTypeToString(h.type);
@@ -296,7 +296,7 @@ void DeviceActionExecutor::doPublishAction(const PendingAction &action)
     // #1187 frozen requirement 1: submit through the protocol-neutral command
     // port.  The executor holds NO protocol/topic/transport authority and never
     // references a concrete MQTT object.
-    if (!port_) {
+    if (!m_port) {
         // Requirement 2: a missing command port is a deterministic FAILURE.
         // It must NOT be reported as simulated success, and no successful
         // history entry may be created.
@@ -309,7 +309,7 @@ void DeviceActionExecutor::doPublishAction(const PendingAction &action)
 
     // Requirement 3: simulated success only via an explicit mock selection —
     // never inferred from a missing transport/unavailable broker.
-    msg::CommandMode mode = port_->isMockSelected()
+    msg::CommandMode mode = m_port->isMockSelected()
         ? msg::CommandMode::Mock
         : msg::CommandMode::Real;
 
@@ -331,17 +331,17 @@ void DeviceActionExecutor::doPublishAction(const PendingAction &action)
     // Bind the submission to the current session generation so a stale or
     // externally injected result cannot complete it (requirement 5).
     {
-        QMutexLocker lock(&mutex_);
-        for (auto &p : pendingActions_) {
+        QMutexLocker lock(&m_mutex);
+        for (auto &p : m_pendingActions) {
             if (p.actionId == action.actionId) {
-                p.generation = port_->sessionGeneration();
+                p.generation = m_port->sessionGeneration();
                 p.mock = (mode == msg::CommandMode::Mock);
                 break;
             }
         }
     }
 
-    const msg::CommandTicket ticket = port_->submitActionTicket(command, mode);
+    const msg::CommandTicket ticket = m_port->submitActionTicket(command, mode);
     if (!ticket.accepted) {
         // Fail closed: a refused submission must not create a success entry.
         const QString detail = QString::fromStdString(ticket.detail);
@@ -356,8 +356,8 @@ void DeviceActionExecutor::doPublishAction(const PendingAction &action)
     // Bind the returned acceptance identity so only the matching completion can
     // finish it (R2-4).
     {
-        QMutexLocker lock(&mutex_);
-        for (auto &p : pendingActions_) {
+        QMutexLocker lock(&m_mutex);
+        for (auto &p : m_pendingActions) {
             if (p.actionId == action.actionId) {
                 p.correlationId = QString::fromStdString(ticket.correlationId);
                 break;
@@ -377,10 +377,10 @@ void DeviceActionExecutor::completeAction(const QString &actionId, ActionType ty
 {
     addHistory(actionId, type, tagPath, value, success, message);
     {
-        QMutexLocker lock(&mutex_);
-        for (int i = 0; i < pendingActions_.size(); ++i) {
-            if (pendingActions_[i].actionId == actionId) {
-                pendingActions_.removeAt(i);
+        QMutexLocker lock(&m_mutex);
+        for (int i = 0; i < m_pendingActions.size(); ++i) {
+            if (m_pendingActions[i].actionId == actionId) {
+                m_pendingActions.removeAt(i);
                 break;
             }
         }
@@ -408,8 +408,8 @@ void DeviceActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
     double value = 0.0;
     bool known = false;
     {
-        QMutexLocker lock(&mutex_);
-        for (const auto &p : pendingActions_) {
+        QMutexLocker lock(&m_mutex);
+        for (const auto &p : m_pendingActions) {
             if (p.actionId == actionId) {
                 // Requirement 5 / R2-4: ignore results from another session
                 // generation (stale/old session), and results whose correlation
@@ -457,11 +457,11 @@ void DeviceActionExecutor::addHistory(const QString &actionId, ActionType type,
     entry.message = message;
     entry.timestamp = QDateTime::currentSecsSinceEpoch();
 
-    actionHistory_.prepend(entry);
+    m_actionHistory.prepend(entry);
 
     // Trim history
-    while (actionHistory_.size() > historyMax_) {
-        actionHistory_.removeLast();
+    while (m_actionHistory.size() > m_historyMax) {
+        m_actionHistory.removeLast();
     }
 
     emit actionHistoryChanged();

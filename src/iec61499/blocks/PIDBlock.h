@@ -50,8 +50,8 @@ public:
     void executeAlgorithm(const QString &name) override;
 
     // ── 算法状态访问（测试用） ──────────────────────────────
-    double integralAccum() const { return integralAccum_; }
-    double prevError() const { return prevError_; }
+    double integralAccum() const { return m_integralAccum; }
+    double prevError() const { return m_prevError; }
 
     // ── 序列化 ────────────────────────────────────────────────
     QJsonObject toJson() const override;
@@ -67,9 +67,9 @@ signals:
     void kdChanged();
 
 private:
-    double integralAccum_ = 0.0;      ///< 积分累积值
-    double prevError_ = 0.0;          ///< 上一周期误差（用于微分项）
-    bool firstCycle_ = true;          ///< 首个 CYCLE 标记（微分项初始化）
+    double m_integralAccum = 0.0;      ///< 积分累积值
+    double m_prevError = 0.0;          ///< 上一周期误差（用于微分项）
+    bool m_firstCycle = true;          ///< 首个 CYCLE 标记（微分项初始化）
 };
 
 #endif // HUAYAN_IEC61499_BLOCKS_PIDBLOCK_H

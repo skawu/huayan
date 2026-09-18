@@ -110,9 +110,9 @@ private:
     void recordEntry(const QString &actionId, const QString &actionType,
                      bool success, const QString &sourceComponent);
 
-    QVector<AuditEntry> entries_;        ///< Ring-buffer storage
-    mutable QMutex mutex_;               ///< Thread-safety guard
-    QHash<QString, QString> typeCache_;  ///< actionId → actionType (for completed/failed lookups)
+    QVector<AuditEntry> m_entries;        ///< Ring-buffer storage
+    mutable QMutex m_mutex;               ///< Thread-safety guard
+    QHash<QString, QString> m_typeCache;  ///< actionId → actionType (for completed/failed lookups)
 };
 
 } // namespace audit

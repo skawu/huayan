@@ -65,7 +65,7 @@ struct ReleaseBatch {
     std::string deploymentPlanId;
     std::vector<std::string> targetRefs;
     std::string status{"ready"};   /// ready | executing | succeeded | failed | cancelled | archived
-    std::string operator_;
+    std::string m_operator;
     std::int64_t createdAt{0};
     std::int64_t updatedAt{0};
 };
@@ -166,12 +166,12 @@ struct CreateReleaseBatchRequest {
     std::string batchName;
     std::vector<std::string> targetRefs;
     std::string deploymentPlanId;
-    std::string operator_;
+    std::string m_operator;
 };
 
 struct ExecuteReleaseBatchRequest {
     std::string batchId;
-    std::string operator_;
+    std::string m_operator;
     std::string reason;
 };
 

@@ -34,23 +34,23 @@ class HUAYAN_IEC61499_MODEL_EXPORT FunctionBlock : public QObject
 
 public:
     explicit FunctionBlock(QObject *parent = nullptr)
-        : QObject(parent), name_(QStringLiteral("FB")), fbType_(FBType::BASIC) {}
+        : QObject(parent), m_name(QStringLiteral("FB")), m_fbType(FBType::BASIC) {}
     ~FunctionBlock() override = default;
 
     // ── 属性访问器 ──────────────────────────────────────────
 
-    QString name() const { return name_; }
-    void setName(const QString &n) { name_ = n; emit nameChanged(); }
+    QString name() const { return m_name; }
+    void setName(const QString &n) { m_name = n; emit nameChanged(); }
 
-    FBType fbType() const { return fbType_; }
-    void setFbType(FBType t) { fbType_ = t; emit fbTypeChanged(); }
+    FBType fbType() const { return m_fbType; }
+    void setFbType(FBType t) { m_fbType = t; emit fbTypeChanged(); }
 
     /// @brief fbType 的 int 适配（Q_PROPERTY 需要）
-    int fbTypeInt() const { return static_cast<int>(fbType_); }
-    void setFbTypeInt(int t) { fbType_ = static_cast<FBType>(t); emit fbTypeChanged(); }
+    int fbTypeInt() const { return static_cast<int>(m_fbType); }
+    void setFbTypeInt(int t) { m_fbType = static_cast<FBType>(t); emit fbTypeChanged(); }
 
-    QString typeVersion() const { return version_; }
-    void setTypeVersion(const QString &v) { version_ = v; emit typeVersionChanged(); }
+    QString typeVersion() const { return m_version; }
+    void setTypeVersion(const QString &v) { m_version = v; emit typeVersionChanged(); }
 
     // ── 端口定义 ────────────────────────────────────────────
 
@@ -70,9 +70,9 @@ public:
     virtual QJsonObject toJson() const
     {
         QJsonObject obj;
-        obj[QStringLiteral("name")] = name_;
-        obj[QStringLiteral("fbType")] = fbTypeToString(fbType_);
-        obj[QStringLiteral("typeVersion")] = version_;
+        obj[QStringLiteral("name")] = m_name;
+        obj[QStringLiteral("fbType")] = fbTypeToString(m_fbType);
+        obj[QStringLiteral("typeVersion")] = m_version;
         obj[QStringLiteral("comment")] = comment;
 
         QJsonArray eiArr, eoArr, diArr, doArr;
@@ -90,9 +90,9 @@ public:
     /// @brief 从 JSON 反序列化（工厂模式基类复用）
     virtual void fromJson(const QJsonObject &json)
     {
-        name_    = json.value(QStringLiteral("name")).toString(QStringLiteral("FB"));
-        fbType_  = fbTypeFromString(json.value(QStringLiteral("fbType")).toString());
-        version_ = json.value(QStringLiteral("typeVersion")).toString(QStringLiteral("1.0.0"));
+        m_name    = json.value(QStringLiteral("name")).toString(QStringLiteral("FB"));
+        m_fbType  = fbTypeFromString(json.value(QStringLiteral("fbType")).toString());
+        m_version = json.value(QStringLiteral("typeVersion")).toString(QStringLiteral("1.0.0"));
         comment  = json.value(QStringLiteral("comment")).toString();
 
         auto fromArray = [](const QJsonArray &arr, auto &list) {
@@ -113,9 +113,9 @@ signals:
     void typeVersionChanged();
 
 protected:
-    QString name_;
-    FBType fbType_;
-    QString version_ = QStringLiteral("1.0.0");
+    QString m_name;
+    FBType m_fbType;
+    QString m_version = QStringLiteral("1.0.0");
 };
 
 /// @brief ECC 状态
@@ -227,15 +227,15 @@ class HUAYAN_IEC61499_MODEL_EXPORT BasicFunctionBlock : public FunctionBlock
 
 public:
     explicit BasicFunctionBlock(QObject *parent = nullptr)
-        : FunctionBlock(parent) { fbType_ = FBType::BASIC; }
+        : FunctionBlock(parent) { m_fbType = FBType::BASIC; }
 
     ECCResource ecc; ///< 执行控制图资源
 
     /// @brief ECC 当前状态名称（由 ECCEngine 跟踪）
-    QString currentState_;
+    QString m_currentState;
 
     /// @brief 最近触发的输出事件名称（由 ECCEngine 设置）
-    QString lastOutputEvent_;
+    QString m_lastOutputEvent;
 
     QString initialState() const { return ecc.initialState; }
     void setInitialState(const QString &s) { ecc.initialState = s; emit initialStateChanged(); }
@@ -252,10 +252,10 @@ public:
 
     /// @brief 触发输出事件（由 ECCEngine 调用）
     ///
-    /// 设置 lastOutputEvent_ 并发射 outputEventTriggered 信号。
+    /// 设置 m_lastOutputEvent 并发射 outputEventTriggered 信号。
     void triggerOutputEvent(const QString &eventName)
     {
-        lastOutputEvent_ = eventName;
+        m_lastOutputEvent = eventName;
         emit outputEventTriggered(eventName);
     }
 
@@ -313,7 +313,7 @@ class HUAYAN_IEC61499_MODEL_EXPORT CompositeFunctionBlock : public FunctionBlock
 
 public:
     explicit CompositeFunctionBlock(QObject *parent = nullptr)
-        : FunctionBlock(parent) { fbType_ = FBType::COMPOSITE; }
+        : FunctionBlock(parent) { m_fbType = FBType::COMPOSITE; }
 
     explicit CompositeFunctionBlock(const CompositeFBTypeDefinition &def, QObject *parent = nullptr);
 
@@ -365,18 +365,18 @@ class HUAYAN_IEC61499_MODEL_EXPORT ServiceInterfaceFunctionBlock : public Functi
 
 public:
     explicit ServiceInterfaceFunctionBlock(QObject *parent = nullptr)
-        : FunctionBlock(parent) { fbType_ = FBType::SERVICE_INTERFACE; }
+        : FunctionBlock(parent) { m_fbType = FBType::SERVICE_INTERFACE; }
 
-    QString adapterType_;           ///< 适配器类型标识（"modbus", "mqtt", "opcua" 等）
+    QString m_adapterType;           ///< 适配器类型标识（"modbus", "mqtt", "opcua" 等）
     QVariantMap adapterConfig;      ///< 适配器配置参数（ModbusConfig / MqttConfig 等）
 
-    QString adapterType() const { return adapterType_; }
-    void setAdapterType(const QString &t) { adapterType_ = t; emit adapterTypeChanged(); }
+    QString adapterType() const { return m_adapterType; }
+    void setAdapterType(const QString &t) { m_adapterType = t; emit adapterTypeChanged(); }
 
     QJsonObject toJson() const override
     {
         QJsonObject obj = FunctionBlock::toJson();
-        obj[QStringLiteral("adapterType")] = adapterType_;
+        obj[QStringLiteral("adapterType")] = m_adapterType;
         obj[QStringLiteral("adapterConfig")] = QJsonObject::fromVariantMap(adapterConfig);
         return obj;
     }
@@ -384,7 +384,7 @@ public:
     void fromJson(const QJsonObject &json) override
     {
         FunctionBlock::fromJson(json);
-        adapterType_ = json.value(QStringLiteral("adapterType")).toString();
+        m_adapterType = json.value(QStringLiteral("adapterType")).toString();
         adapterConfig = json.value(QStringLiteral("adapterConfig")).toObject().toVariantMap();
     }
 
@@ -403,7 +403,7 @@ class HUAYAN_IEC61499_MODEL_EXPORT SubapplicationBlock : public FunctionBlock
 
 public:
     explicit SubapplicationBlock(QObject *parent = nullptr)
-        : FunctionBlock(parent) { fbType_ = FBType::SUBAPPLICATION; }
+        : FunctionBlock(parent) { m_fbType = FBType::SUBAPPLICATION; }
 
     QList<FunctionBlock *> children;            ///< 子功能块列表（由外部管理生命周期）
     QList<EventConnection> eventConnections;    ///< 内部事件连接

@@ -80,8 +80,8 @@ public:
 
     // Health subscription topics
     void setHealthTopics(const std::string& subscribeTopic, const std::string& responseTopic);
-    std::string healthSubscribeTopic_;
-    std::string healthResponseTopic_;
+    std::string m_healthSubscribeTopic;
+    std::string m_healthResponseTopic;
 
     // Internal callbacks
     void onConnected();
@@ -89,22 +89,22 @@ public:
     void onMessageArrived(const std::string& topic, const std::string& payload);
 
 private:
-    std::shared_ptr<mqtt::callback> callback_;
-    std::unique_ptr<mqtt::async_client> client_;
-    std::shared_ptr<mqtt::connect_options> connectOpts_;
-    std::string brokerUri_;
-    std::string clientId_;
+    std::shared_ptr<mqtt::callback> m_callback;
+    std::unique_ptr<mqtt::async_client> m_client;
+    std::shared_ptr<mqtt::connect_options> m_connectOpts;
+    std::string m_brokerUri;
+    std::string m_clientId;
     std::atomic<bool> connected_{false};
-    MqttMessageCallback messageCallback_;
+    MqttMessageCallback m_messageCallback;
 
-    bool hasWill_ = false;
-    std::string willTopic_;
-    std::string willPayload_;
-    int willQos_ = 1;
+    bool m_hasWill = false;
+    std::string m_willTopic;
+    std::string m_willPayload;
+    int m_willQos = 1;
 
     static constexpr int BASE_RECONNECT_DELAY_SEC = 1;
     static constexpr int MAX_RECONNECT_DELAY_SEC = 60;
-    int reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
+    int m_reconnectDelaySec = BASE_RECONNECT_DELAY_SEC;
 };
 
 } // namespace opcua_gateway

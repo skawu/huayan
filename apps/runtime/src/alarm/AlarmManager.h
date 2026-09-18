@@ -104,7 +104,7 @@ public:
     /// Set storage directory path.
     Q_INVOKABLE void setStoragePath(const QString &path);
 
-    QString storagePath() const { return storagePath_; }
+    QString storagePath() const { return m_storagePath; }
 
     // ── Statistics ──────────────────────────────────────────────
 
@@ -150,11 +150,11 @@ private:
     void clearAlarmForRule(const QString &ruleId);
 
     // ── State ───────────────────────────────────────────────────
-    mutable QMutex mutex_;
+    mutable QMutex m_mutex;
 
-    QVector<AlarmRule> rules_;
-    QVector<AlarmEvent> activeEvents_;   // Un-cleared alarms
-    QVector<AlarmEvent> eventHistory_;   // All events (including cleared)
+    QVector<AlarmRule> m_rules;
+    QVector<AlarmEvent> m_activeEvents;   // Un-cleared alarms
+    QVector<AlarmEvent> m_eventHistory;   // All events (including cleared)
 
     // ROC tracking: tagPath -> {previous value, previous timestamp}
     struct RocState {
@@ -162,9 +162,9 @@ private:
         qint64 previousTimestamp = 0;
         bool initialized = false;
     };
-    QHash<QString, RocState> rocStates_;
+    QHash<QString, RocState> m_rocStates;
 
-    QString storagePath_ = "./alarm_data";
+    QString m_storagePath = "./alarm_data";
 };
 
 } // namespace alarm
