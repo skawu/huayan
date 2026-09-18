@@ -924,6 +924,26 @@ def release_own_fence(repo: Path, owned_token: str | None) -> str:
     return "released"
 
 
+
+def owner_release_exact_fence(repo: Path, token: str | None,
+                               authorization_token: str | None) -> None:
+    """Owner-authorized cleanup for one proven stranded fence."""
+    if not token or token != authorization_token:
+        raise AdapterStop(WORKSPACE_FENCE_HELD,
+                          "Owner exact-token authorization mismatch; fence preserved")
+    existing = read_fence(repo)
+    if existing is None:
+        raise AdapterStop(WORKSPACE_FENCE_UNKNOWN,
+                          "authorized fence is absent")
+    if existing.get("token") != token:
+        raise AdapterStop(WORKSPACE_FENCE_HELD,
+                          "on-disk fence token differs from authorized token; fence preserved")
+    fence_path(repo).unlink()
+    if fence_path(repo).exists():
+        raise AdapterStop(WORKSPACE_FENCE_UNKNOWN,
+                          "authorized fence cleanup readback still present")
+
+
 def _utcnow() -> str:
     import datetime
 
@@ -1383,7 +1403,7 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
 
     if args.provision_executor_identity:
         return run_identity_provisioning(args, worktree, payload)
-    print("START local-execution-adapter", flush=True)
+    if args.owner_release_fence is not None or args.owner_authorization is not None:\n        try:\n            owner_release_exact_fence(worktree, args.owner_release_fence,\n                                      args.owner_authorization)\n            payload["ok"] = True\n            payload["code"] = "OWNER_EXACT_FENCE_RELEASED"\n            payload["detail"] = "Owner-authorized exact fence cleanup; zero source mutation"\n            payload["fence"] = {"state": "released", "token": ""}\n            _print_evidence(payload)\n            return 0\n        except AdapterStop as stop:\n            payload["code"] = stop.code\n            payload["detail"] = stop.detail\n            _print_evidence(payload)\n            return stop.exit_code\n    print("START local-execution-adapter", flush=True)
     print("PROGRESS resolve the single Owner-prepared packet", flush=True)
     try:
         packet, source = resolve_packet(
@@ -1569,7 +1589,7 @@ def parse_args(argv=None):
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
-    parser.add_argument("--release-fence", default=None, metavar="TOKEN")
+    parser.add_argument("--release-fence", default=None, metavar="TOKEN")\n    parser.add_argument("--owner-release-fence", default=None, metavar="TOKEN",\n                        help="Owner-only exact-token stranded-fence cleanup")\n    parser.add_argument("--owner-authorization", default=None, metavar="TOKEN",\n                        help="Exact Owner authorization token for stranded-fence cleanup")
     parser.add_argument("--provision-executor-identity", action="store_true",
                         help="Explicit bounded Owner-authorized setup: bind the "
                              "stable writer/workspace identity to THIS physical "
