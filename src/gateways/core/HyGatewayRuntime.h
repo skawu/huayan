@@ -6,13 +6,13 @@
 
 #include <memory>
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
 class HyGatewayRuntime : public HyGatewayMessageSink {
 public:
-    explicit HyGatewayRuntime(Huayan::Messaging::HyEmbeddedBus* bus = nullptr);
+    explicit HyGatewayRuntime(huayan::Messaging::HyEmbeddedBus* bus = nullptr);
 
-    void setBus(Huayan::Messaging::HyEmbeddedBus* bus);
+    void setBus(huayan::Messaging::HyEmbeddedBus* bus);
     void addAdapter(std::unique_ptr<HyGatewayAdapter> adapter);
     void start();
     void stop();
@@ -24,4 +24,4 @@ private:
     HyGatewayBusBridge m_busBridge;
 };
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

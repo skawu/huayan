@@ -2,7 +2,7 @@
 
 Status: skeleton
 
-This adapter will convert Modbus data to `Huayan::Gateway::HyProtocolMessage`.
+This adapter will convert Modbus data to `huayan::Gateway::HyProtocolMessage`.
 
 Rules:
 

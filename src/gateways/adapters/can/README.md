@@ -2,7 +2,7 @@
 
 Status: skeleton
 
-This adapter will convert field bus data to `Huayan::Gateway::HyProtocolMessage`.
+This adapter will convert field bus data to `huayan::Gateway::HyProtocolMessage`.
 
 Rules:
 

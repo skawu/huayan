@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace Huayan::Project {
+namespace huayan::Project {
 
 struct HyProjectPageRef {
     std::string pageId;
@@ -35,4 +35,4 @@ public:
     std::vector<HyProjectBindingRef> bindings;
 };
 
-} // namespace Huayan::Project
+} // namespace huayan::Project

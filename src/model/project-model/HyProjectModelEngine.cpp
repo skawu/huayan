@@ -2,7 +2,7 @@
 #include "HyProjectDocument.h"
 #include "HyRuntimeModelSnapshot.h"
 
-namespace Huayan::Project {
+namespace huayan::Project {
 
 class HyProjectModelEngine::Impl {
 public:
@@ -62,4 +62,4 @@ std::shared_ptr<HyRuntimeModelSnapshot> HyProjectModelEngine::buildRuntimeSnapsh
     return snapshot;
 }
 
-} // namespace Huayan::Project
+} // namespace huayan::Project

@@ -11,14 +11,14 @@
 #include <cmath>
 #include <vector>
 
-class CaptureBindingUpdates : public Huayan::Binding::HyBindingUpdateListener {
+class CaptureBindingUpdates : public huayan::Binding::HyBindingUpdateListener {
 public:
-    void onBindingUpdated(const Huayan::Binding::HyBindingUpdate& update) override
+    void onBindingUpdated(const huayan::Binding::HyBindingUpdate& update) override
     {
         updates.push_back(update);
     }
 
-    std::vector<Huayan::Binding::HyBindingUpdate> updates;
+    std::vector<huayan::Binding::HyBindingUpdate> updates;
 };
 
 #include <cstdio>
@@ -41,7 +41,7 @@ void check(bool condition, const char *what)
 
 int main()
 {
-    Huayan::Project::HyProjectDocument doc;
+    huayan::Project::HyProjectDocument doc;
     doc.projectId = "demo-project";
     doc.name = "Demo Project";
     doc.schemaVersion = "0.2";
@@ -55,16 +55,16 @@ int main()
         "text"
     });
 
-    Huayan::Project::HyProjectModelEngine engine;
+    huayan::Project::HyProjectModelEngine engine;
     check(engine.validateProject(doc), "engine.validateProject(doc)");
     auto snapshot = engine.buildRuntimeSnapshot(doc);
     check(snapshot != nullptr, "runtime snapshot is built from the project document");
     check(snapshot->bindings.size() == 1, "snapshot->bindings.size() == 1");
 
-    Huayan::Messaging::HyEmbeddedBus bus;
-    Huayan::Adapters::HyMockSparkplugAdapter adapter(&bus);
-    Huayan::Tags::HyTagService tagService;
-    Huayan::Binding::HyBindingService bindingService;
+    huayan::Messaging::HyEmbeddedBus bus;
+    huayan::Adapters::HyMockSparkplugAdapter adapter(&bus);
+    huayan::Tags::HyTagService tagService;
+    huayan::Binding::HyBindingService bindingService;
     CaptureBindingUpdates capture;
 
     bindingService.loadSnapshot(*snapshot);
@@ -79,7 +79,7 @@ int main()
     check(update.pageId == "main", "update.pageId == 'main'");
     check(update.componentId == "motorCurrentText", "update.componentId == 'motorCurrentText'");
     check(update.propertyName == "text", "update.propertyName == 'text'");
-    check(std::abs(Huayan::Core::toDouble(update.value) - 12.5) < 0.0001, "std::abs(Huayan::Core::toDouble(update.value) - 12.5) < 0.0001");
+    check(std::abs(huayan::Core::toDouble(update.value) - 12.5) < 0.0001, "std::abs(huayan::Core::toDouble(update.value) - 12.5) < 0.0001");
 
     if (g_failures == 0) {
         std::printf("== ALL PASS ==\n");

@@ -6,7 +6,7 @@
 
 #include <vector>
 
-namespace Huayan::Binding {
+namespace huayan::Binding {
 
 class HyBindingUpdateListener {
 public:
@@ -14,16 +14,16 @@ public:
     virtual void onBindingUpdated(const HyBindingUpdate& update) = 0;
 };
 
-class HyBindingService : public Huayan::Tags::HyTagValueListener {
+class HyBindingService : public huayan::Tags::HyTagValueListener {
 public:
-    void loadSnapshot(const Huayan::Project::HyRuntimeModelSnapshot& snapshot);
+    void loadSnapshot(const huayan::Project::HyRuntimeModelSnapshot& snapshot);
     void addListener(HyBindingUpdateListener* listener);
 
-    void onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value) override;
+    void onTagValueChanged(const std::string& tagId, const huayan::Core::HyValue& value) override;
 
 private:
-    std::vector<Huayan::Project::HyRuntimeBindingSnapshot> m_bindings;
+    std::vector<huayan::Project::HyRuntimeBindingSnapshot> m_bindings;
     std::vector<HyBindingUpdateListener*> m_listeners;
 };
 
-} // namespace Huayan::Binding
+} // namespace huayan::Binding

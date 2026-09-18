@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-using namespace Huayan::Messaging;
+using namespace huayan::Messaging;
 
 class CollectingListener : public HyBusListener {
 public:
