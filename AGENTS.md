@@ -123,14 +123,9 @@ ADS **不得规定、假设或硬编码 Agent 的固定数量、固定运行位�
 
 ### 2.5 Huayan Local Workspace Authority：固定物理仓库 + terminal 回 main
 
-Huayan 当前由 Human/Project Owner 明确授权的 mutable physical workspace **只有且只能有以下两个**：
+Huayan 当前由 Human/Project Owner 明确授权的 mutable physical workspace 集合属于本机私密执行事实，具体绝对路径不得写入 tracked source、Issue、PR 或公共 evidence。Authority 通过本机 workspace-authority receipt 验证，不通过路径字符串、角色、lease、generation 或 packet 推导。任何 Human-assigned ADS Role 都可能在其 Authority 与 capability 允许的情况下使用一个已验证 workspace，但同一时刻每个 workspace 仍只允许一个 source writer。
 
-1. `F:\workspace\scada\workbuddy\huayan`
-2. `F:\workspace\scada\vscode\huayan`
-
-这是 physical workspace allow-set，不是角色映射，也不是“Developer 专属目录”。任何 Human-assigned ADS Role 都可能在其 Authority 与 capability 允许的情况下使用其中一个 workspace，但同一时刻每个 workspace 仍只允许一个 source writer。
-
-除非 Human/Project Owner 对一个**具体新路径和具体目的**作出新的明确裁决，Owner、Dispatcher、Local Adapter、Developer、Recovery 流程都不得增加第三个 Huayan 物理仓库。
+除非 Human/Project Owner 对具体新 workspace 和具体目的作出新的明确裁决，Owner、Dispatcher、Local Adapter、Developer、Recovery 流程都不得增加新的 Huayan 物理仓库。
 
 一个授权 workspace 的生命周期固定为：
 
@@ -300,7 +295,7 @@ generic Developer trigger 的规范本地入口是 `tools/ai-governance/local_ex
 - Owner 根据自己的 ADS Role 负责 canonical branch / PR / lifecycle Authority；HR-DEV-01 只在 execution packet 指定的 branch 临时工作；
 - 默认不允许 HR-DEV-01 创建 branch；Owner 可通过 GitHub 直接准备远端 branch；
 - **每个 mutable workspace/checkout/index/HEAD 同时只允许一个 source writer**；这不是对 Agent 总数或角色数的限制；
-- Huayan reusable workspace 仅限 `F:\workspace\scada\workbuddy\huayan` 与 `F:\workspace\scada\vscode\huayan`；任何其他 `huayan*` 目录默认不是 ADS capacity；
+- Huayan reusable workspace 仅限 `[LOCAL_ONLY_HUMAN_AUTHORIZED_WORKSPACE]` 与 `[LOCAL_ONLY_HUMAN_AUTHORIZED_WORKSPACE]`；任何其他 `huayan*` 目录默认不是 ADS capacity；
 - 任何角色使用本地 workspace 时都受 exact physical-root / single-writer / clean-baseline 规则约束；
 - 任意数量 Agent 可以存在；只有当 Authority/context 不冲突且 source writer 使用不同 Human-authorized workspace 时，才允许并行 source mutation；
 - 刷新 accepted control-plane 只允许 fetch/read plumbing，**不得为了获取新规范 merge/rebase/cherry-pick main 到任务分支**；
