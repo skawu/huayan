@@ -19,6 +19,10 @@ class TerminalResult:
 class OwnerCycleSnapshot:
     candidates: tuple[Any, ...] = ()
     active_assignment: ResultIdentity | None = None
+    # A head re-freeze is not allowed to ratify another writer while the same
+    # assignment epoch still has a live mutation fence.
+    is_head_refreeze: bool = False
+    same_epoch_writer_live: bool = False
     ready_unbound: bool = False
     dispatch_requested: bool = False
     terminal_result: TerminalResult | None = None
@@ -95,6 +99,13 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
             progress(stage, detail)
 
     emit("START", "owner-cycle")
+    if snapshot.is_head_refreeze and snapshot.same_epoch_writer_live:
+        emit("FAIL", SAME_EPOCH_WRITER_LIVE)
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            "same-epoch mutation writer is live; head re-freeze is refused",
+            progress=tuple(events),
+        )
     released = None
     effective_assignment = (active_assignment if active_assignment is not None
                             else snapshot.active_assignment)
