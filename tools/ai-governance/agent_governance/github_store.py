@@ -169,15 +169,58 @@ class ActiveCarrierLease:
     carrier: str = ""
 
 
+#: GraphQL operation keywords that make a ``gh api graphql`` call a mutation.
+_GRAPHQL_WRITE_KEYWORDS = ("mutation", "subscription")
+
+
+def _graphql_is_read_only(args: Sequence[str]) -> bool | None:
+    """Classify a ``gh api graphql`` argv: ``True``/``False``, else ``None``.
+
+    F1 (#2788): ``gh api graphql`` is POST-only, so method pinning can never
+    prove a read; the operation text is the only honest signal.  A call is a
+    read iff every supplied field value carries no ``mutation``/``subscription``
+    operation.  Unknown shapes fail closed: a ``--input`` file body is not
+    inspectable here, and an argv with no readable field value is not provable.
+    """
+    lowered = [str(a).lower() for a in args]
+    if not any(a == "graphql" or a.startswith("graphql?") for a in lowered):
+        return None
+    if any(a == "--input" or a.startswith("--input=") for a in lowered):
+        return False
+
+    texts: list[str] = []
+    index = 0
+    while index < len(lowered):
+        token = lowered[index]
+        if token in ("-f", "--field", "--raw-field") and index + 1 < len(lowered):
+            texts.append(lowered[index + 1])
+            index += 2
+            continue
+        if token.startswith("--field=") or token.startswith("--raw-field="):
+            texts.append(token.split("=", 1)[1])
+        index += 1
+
+    if not texts:
+        return False
+    body = " ".join(texts)
+    return not any(keyword in body for keyword in _GRAPHQL_WRITE_KEYWORDS)
+
+
 def _is_write_argv(args: Sequence[str]) -> bool:
     """Classify a ``gh api`` argument vector as mutating (default: write).
 
     ``gh api`` infers POST whenever field args are present and no method is
-    pinned, so the only read shape is an explicit ``--method GET``/``-X GET``
-    with no field args.  The classifier is deliberately conservative: an argv it
-    cannot prove is a read is treated as a write and must be refused unless a
-    writable capability is present.
+    pinned, so for REST the only read shape is an explicit ``--method GET``/
+    ``-X GET`` with no field args.  ``gh api graphql`` is handled by
+    :func:`_graphql_is_read_only` because its transport is POST regardless of
+    intent.  The classifier is deliberately conservative: an argv it cannot
+    prove is a read is treated as a write and must be refused unless a writable
+    capability is present.
     """
+    graphql_read_only = _graphql_is_read_only(args)
+    if graphql_read_only is not None:
+        return not graphql_read_only
+
     lowered = [str(a).lower() for a in args]
     method = ""
     for index, token in enumerate(lowered):
