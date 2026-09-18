@@ -67,6 +67,8 @@ DISPATCH_REQUEST_REQUIRED = "DISPATCH_REQUEST_REQUIRED"
 CONTROL_PLANE_STALE = "CONTROL_PLANE_STALE"
 WORKSPACE_FENCE_HELD = "WORKSPACE_FENCE_HELD"
 WORKSPACE_FENCE_UNKNOWN = "WORKSPACE_FENCE_UNKNOWN"
+WORKSPACE_RECYCLED_TO_MAIN = "WORKSPACE_RECYCLED_TO_MAIN"
+WORKSPACE_RECYCLE_BLOCKED = "WORKSPACE_RECYCLE_BLOCKED"
 COMMAND_DENIED = "COMMAND_DENIED"
 CHILD_HARD_STOP = "CHILD_STALLED_OR_TIMED_OUT"
 #: Terminal state of a packet whose authorized push has already landed
@@ -105,6 +107,7 @@ EXIT_ASSIGNMENT_GENERATION_STALE = 33
 EXIT_EXECUTOR_IDENTITY_UNPROVISIONED = 34
 EXIT_EXECUTOR_IDENTITY_INVALID = 35
 EXIT_EXECUTOR_IDENTITY_MISMATCH = 36
+EXIT_WORKSPACE_RECYCLE_BLOCKED = 37
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -954,6 +957,77 @@ def _utcnow() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
+def recycle_workspace_to_main(repo: Path, accepted_commit: str) -> None:
+    """Return a terminal workspace to clean accepted main.
+
+    This is bounded lifecycle cleanup, not task selection or repair. It refuses
+    dirty trees, missing canonical origin/main, non-FF local main updates,
+    fences, and identity readback failures. It never uses reset, rebase, stash,
+    force-ref, merge-without-ff, source edits, commits or pushes.
+    """
+    if read_fence(repo) is not None:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "workspace recycle requires no writer fence")
+    if not origin_url(repo):
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "workspace recycle requires canonical origin")
+    if _git_text(repo, "status", "--porcelain") is not None:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "workspace recycle requires a clean tree and index")
+    accepted = str(accepted_commit or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", accepted):
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "workspace recycle requires a 40-hex accepted control-plane commit")
+
+    fetched = _git(repo, "fetch", "--no-tags", "origin",
+                   "refs/heads/main:refs/remotes/origin/main")
+    if fetched.returncode != 0:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            f"origin/main fresh-read failed: {fetched.stderr.strip()}")
+    remote_main = _git_text(repo, "rev-parse", "refs/remotes/origin/main")
+    if not remote_main or remote_main.lower() != accepted:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "origin/main does not equal the accepted control-plane commit")
+
+    main_ref = _git(repo, "show-ref", "--verify", "refs/heads/main")
+    if main_ref.returncode != 0:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "local main branch is absent; no implicit branch creation")
+
+    switched = _git(repo, "switch", "main")
+    if switched.returncode != 0:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            f"switch to local main failed: {switched.stderr.strip()}")
+    advanced = _git(repo, "merge", "--ff-only", "refs/remotes/origin/main")
+    if advanced.returncode != 0:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            f"FF-only main update failed: {advanced.stderr.strip()}")
+
+    if current_branch(repo) != "main" or current_head(repo) != accepted:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "workspace recycle readback did not reach accepted main")
+    if _git_text(repo, "status", "--porcelain") is not None:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "workspace recycle readback is not clean")
+    if read_fence(repo) is not None:
+        raise AdapterStop(
+            WORKSPACE_RECYCLE_BLOCKED,
+            "workspace recycle readback still has a fence")
+    _local_executor_identity(repo)
+    print(f"PROGRESS {WORKSPACE_RECYCLED_TO_MAIN}", flush=True)
+
+
 # ---------------------------------------------------------------------------
 # command classification (never executes anything)
 # ---------------------------------------------------------------------------
@@ -1307,8 +1381,17 @@ def _post_push_terminal_cleanup(worktree: Path, token: str | None,
             f"post-push terminal cleanup failed: {stop.detail}") from stop
     payload["fence"] = {"state": "released", "token": ""}
     payload["post_push_cleanup"] = "writer-fence-released"
-    print("PROGRESS post-push terminal cleanup: writer fence released",
-          flush=True)
+    try:
+        recycle_workspace_to_main(
+            worktree, str(packet.get("accepted_control_plane_commit") or ""))
+    except AdapterStop as stop:
+        payload["post_push_cleanup"] = f"failed:{stop.code}"
+        raise
+    payload["workspace_recycle"] = WORKSPACE_RECYCLED_TO_MAIN
+    payload["post_push_cleanup"] = (
+        "writer-fence-released+workspace-recycled-to-main")
+    print("PROGRESS post-push terminal cleanup: writer fence released; "
+          "workspace recycled to accepted main", flush=True)
 
 
 def _return_evidence(args, packet: dict, worktree: Path, payload: dict) -> None:
