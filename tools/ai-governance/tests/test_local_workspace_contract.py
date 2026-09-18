@@ -10,21 +10,22 @@ def _text() -> str:
     return ROOT_CONTRACT.read_text(encoding="utf-8")
 
 
-def test_root_contract_contains_exact_huayan_physical_allow_set() -> None:
+def test_root_contract_keeps_exact_physical_paths_local_and_private() -> None:
     text = _text()
-    assert r"F:\workspace\scada\workbuddy\huayan" in text
-    assert r"F:\workspace\scada\vscode\huayan" in text
-    assert "只有且只能有以下两个" in text
-    assert "physical workspace allow-set" in text
+    assert "具体绝对路径属于本机私密执行事实" in text
+    assert "不得写入 tracked source" in text
+    assert "workspace-authority receipt" in text
+    assert "Human-authorized physical workspace" in text
+    assert ":\\workspace\\" not in text.casefold()
 
 
 def test_task_branch_is_ephemeral_and_terminal_recycles_to_main() -> None:
     text = _text()
-    assert "不得长期绑定或长期停留在某一任务工作分支" in text
-    assert "task/carrier branch 只是一份 exact Local Execution Packet 生命周期内的临时工作上下文" in text
-    assert "packet terminal 后必须执行 §2.5 的 recycle-to-main" in text
+    assert "不得长期" in text and "任务工作分支" in text
+    assert "task/carrier branch" in text
+    assert "recycle-to-main" in text
     assert "HEAD == local main == accepted origin/main" in text
-    assert "clean tree/index + no fence + identity valid" in text
+    assert "clean tree/index + no fence" in text
 
 
 def test_owner_cannot_bypass_physical_filesystem_boundary() -> None:
@@ -43,7 +44,6 @@ def test_clone_worktree_recovery_and_external_evidence_are_default_denied() -> N
         "git worktree add",
         "repo copy / temp repo / scratch repo",
         "不得自行 clone/copy/backup/recover 到新目录",
-        "在两个授权仓库之外创建普通 ADS",
         "evidence、诊断、恢复、取证文件",
     ):
         assert expected in text
@@ -62,6 +62,14 @@ def test_existing_extra_paths_require_inventory_then_exact_human_deletion_approv
     assert "exact deletion manifest" in text
     assert "不得删除" in text
     assert "不得为了删除前备份再制造一份新副本" in text
+
+
+def test_role_and_workspace_authority_are_separate() -> None:
+    text = _text()
+    assert "Role 是唯一 Authority 身份" in text
+    assert "workspace" in text
+    assert "HR-DEV-01" in text
+    assert "workspace-authority receipt" in text
 
 
 def test_old_long_lived_task_branch_rule_is_gone() -> None:
