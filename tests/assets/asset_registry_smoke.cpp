@@ -8,90 +8,112 @@
 #include <huayan/application/assets/IndustrialAssetCatalog.h>
 #include <huayan/runtime/assets/BuiltinRuntimeAssets.h>
 
-#include <cassert>
 #include <string>
+
+#include <cstdio>
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool condition, const char *what)
+{
+    if (condition) {
+        std::printf("  [PASS] %s\n", what);
+    } else {
+        std::printf("  [FAIL] %s\n", what);
+        ++g_failures;
+    }
+}
+
+}  // namespace
 
 int main()
 {
     auto registry = huayan::application::assets::makeBuiltinIndustrialAssetRegistry();
 
     const auto pump = registry.findComponent("component.industrial.pump");
-    assert(pump.has_value());
-    assert(pump->type == "IndustrialPump");
-    assert(!pump->runtimeEntryUri.empty());
-    assert(!pump->bindableProperties.empty());
-    assert(!pump->actions.empty());
+    check(pump.has_value(), "pump.has_value()");
+    check(pump->type == "IndustrialPump", "pump->type == 'IndustrialPump'");
+    check(!pump->runtimeEntryUri.empty(), "!pump->runtimeEntryUri.empty()");
+    check(!pump->bindableProperties.empty(), "!pump->bindableProperties.empty()");
+    check(!pump->actions.empty(), "!pump->actions.empty()");
 
     const auto metricCard = registry.findComponentByType("IndustrialMetricCard");
-    assert(metricCard.has_value());
-    assert(metricCard->id.value == "component.industrial.metric-card");
+    check(metricCard.has_value(), "metricCard.has_value()");
+    check(metricCard->id.value == "component.industrial.metric-card", "metricCard->id.value == 'component.industrial.metric-card'");
 
     const auto kit = registry.findKit("kit.pump-station.monitoring");
-    assert(kit.has_value());
-    assert(kit->components.size() == 2);
+    check(kit.has_value(), "kit.has_value()");
+    check(kit->components.size() == 2, "kit->components.size() == 2");
     // Kit 只按 id + version 聚合已有资产，每个引用都必须显式钉住版本。
     for (const auto& reference : kit->components) {
-        assert(!reference.id.empty());
-        assert(!reference.version.empty());
+        check(!reference.id.empty(), "!reference.id.empty()");
+        check(!reference.version.empty(), "!reference.version.empty()");
     }
 
     const auto templ = registry.findTemplate("template.pump-station.overview");
-    assert(templ.has_value());
-    assert(!templ->pages.empty());
+    check(templ.has_value(), "templ.has_value()");
+    check(!templ->pages.empty(), "!templ->pages.empty()");
 
     huayan::application::assets::AssetValidator validator;
-    assert(validator.validateComponent(*pump).ok());
-    assert(validator.validateComponent(*metricCard).ok());
-    assert(validator.validateKit(*kit, registry).ok());
-    assert(validator.validateTemplate(*templ, registry).ok());
+    check(validator.validateComponent(*pump).ok(), "validator.validateComponent(*pump).ok()");
+    check(validator.validateComponent(*metricCard).ok(), "validator.validateComponent(*metricCard).ok()");
+    check(validator.validateKit(*kit, registry).ok(), "validator.validateKit(*kit, registry).ok()");
+    check(validator.validateTemplate(*templ, registry).ok(), "validator.validateTemplate(*templ, registry).ok()");
 
     // 引用缺失必须失败关闭。
     auto missingComponentKit = *kit;
     missingComponentKit.components.front().id.value = "component.industrial.does-not-exist";
-    assert(!validator.validateKit(missingComponentKit, registry).ok());
+    check(!validator.validateKit(missingComponentKit, registry).ok(), "!validator.validateKit(missingComponentKit, registry).ok()");
 
     // Component 版本错配必须失败关闭。
     auto mismatchedComponentKit = *kit;
     mismatchedComponentKit.components.front().version.value = "9.9.9";
-    assert(!validator.validateKit(mismatchedComponentKit, registry).ok());
+    check(!validator.validateKit(mismatchedComponentKit, registry).ok(), "!validator.validateKit(mismatchedComponentKit, registry).ok()");
 
     // 未钉版本的引用必须失败关闭。
     auto unversionedComponentKit = *kit;
     unversionedComponentKit.components.front().version.value.clear();
-    assert(!validator.validateKit(unversionedComponentKit, registry).ok());
+    check(!validator.validateKit(unversionedComponentKit, registry).ok(), "!validator.validateKit(unversionedComponentKit, registry).ok()");
 
     // 重复引用必须失败关闭。
     auto duplicateComponentKit = *kit;
     duplicateComponentKit.components.push_back(duplicateComponentKit.components.front());
-    assert(!validator.validateKit(duplicateComponentKit, registry).ok());
+    check(!validator.validateKit(duplicateComponentKit, registry).ok(), "!validator.validateKit(duplicateComponentKit, registry).ok()");
 
     // Kit 版本错配必须失败关闭。
     auto mismatchedKitTemplate = *templ;
     mismatchedKitTemplate.requiredKits.front().version.value = "9.9.9";
-    assert(!validator.validateTemplate(mismatchedKitTemplate, registry).ok());
+    check(!validator.validateTemplate(mismatchedKitTemplate, registry).ok(), "!validator.validateTemplate(mismatchedKitTemplate, registry).ok()");
 
     // Template 引用的 Kit 缺失必须失败关闭。
     auto missingKitTemplate = *templ;
     missingKitTemplate.requiredKits.front().id.value = "kit.does-not-exist";
-    assert(!validator.validateTemplate(missingKitTemplate, registry).ok());
+    check(!validator.validateTemplate(missingKitTemplate, registry).ok(), "!validator.validateTemplate(missingKitTemplate, registry).ok()");
 
     // Template 页面组件版本错配必须失败关闭。
     auto mismatchedComponentTemplate = *templ;
     mismatchedComponentTemplate.pages.front().starterItems.front().version.value = "9.9.9";
-    assert(!validator.validateTemplate(mismatchedComponentTemplate, registry).ok());
+    check(!validator.validateTemplate(mismatchedComponentTemplate, registry).ok(), "!validator.validateTemplate(mismatchedComponentTemplate, registry).ok()");
 
     // Template 页面重复引用必须失败关闭。
     auto duplicateStarterTemplate = *templ;
     duplicateStarterTemplate.pages.front().starterItems.push_back(
         duplicateStarterTemplate.pages.front().starterItems.front());
-    assert(!validator.validateTemplate(duplicateStarterTemplate, registry).ok());
+    check(!validator.validateTemplate(duplicateStarterTemplate, registry).ok(), "!validator.validateTemplate(duplicateStarterTemplate, registry).ok()");
 
     const auto resolved = huayan::runtime::assets::resolveDefaultBuiltinIndustrialTemplate();
-    assert(resolved.ok());
-    assert(resolved.plan.has_value());
-    assert(resolved.plan->templateId == "template.pump-station.overview");
-    assert(resolved.plan->pages.size() == 1);
-    assert(resolved.plan->pages.front().components.size() == 2);
+    check(resolved.ok(), "resolved.ok()");
+    check(resolved.plan.has_value(), "resolved.plan.has_value()");
+    check(resolved.plan->templateId == "template.pump-station.overview", "resolved.plan->templateId == 'template.pump-station.overview'");
+    check(resolved.plan->pages.size() == 1, "resolved.plan->pages.size() == 1");
+    check(resolved.plan->pages.front().components.size() == 2, "resolved.plan->pages.front().components.size() == 2");
 
-    return 0;
+    if (g_failures == 0) {
+        std::printf("== ALL PASS ==\n");
+        return 0;
+    }
+    std::printf("== FAILURES: %d ==\n", g_failures);
+    return 1;
 }
