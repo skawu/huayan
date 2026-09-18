@@ -16,7 +16,6 @@ permission to clone/copy/worktree/recover a replacement.
 from __future__ import annotations
 
 import argparse
-import datetime
 import hashlib
 import json
 import os
@@ -229,45 +228,12 @@ def require_workspace_authority(repo: str) -> WorkspaceAuthorityResult:
     return result
 
 
-def provision_workspace_authority(repo: str, *, replace: bool = False) -> WorkspaceAuthorityResult:
-    """Explicit Human/Owner setup; never an ordinary task self-repair primitive."""
-    binding = collect_workspace_binding(repo)
-    path = authority_receipt_path(repo)
-    if os.path.exists(path) and not replace:
-        raise LocalWorkspaceAuthorityError(
-            CODE_INVALID,
-            "workspace authority receipt already exists; replace requires explicit setup Authority",
-        )
-    record = {
-        "schema": SCHEMA,
-        **binding.canonical(),
-        "provisioned_at": datetime.datetime.now(
-            datetime.timezone.utc).replace(microsecond=0).isoformat(),
-    }
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(record, handle, ensure_ascii=False, indent=2, sort_keys=True)
-        handle.write("\n")
-    return require_workspace_authority(repo)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", required=True)
-    parser.add_argument(
-        "--provision-human-authority", action="store_true",
-        help="explicit bounded Human/Owner setup; writes only the local .git receipt",
-    )
-    parser.add_argument(
-        "--replace", action="store_true",
-        help="explicitly replace an existing local authority receipt during approved setup",
-    )
     args = parser.parse_args(argv)
     try:
-        if args.provision_human_authority:
-            result = provision_workspace_authority(args.repo_root, replace=args.replace)
-        else:
-            result = validate_workspace_authority(args.repo_root)
+        result = validate_workspace_authority(args.repo_root)
     except LocalWorkspaceAuthorityError as exc:
         result = WorkspaceAuthorityResult(False, exc.code, None, None, exc.detail)
     print(json.dumps(result.as_dict(), ensure_ascii=False, sort_keys=True))
