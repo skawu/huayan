@@ -204,9 +204,21 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
             return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
                                      progress=tuple(events))
         if release_capacity is None:
-            raise OwnerCycleError(
-                "terminal Result requires the canonical release callback")
-        release_capacity(result.identity)
+            emit("FAIL", "MISSING_RELEASE_CALLBACK")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "terminal Result has no canonical release callback",
+                progress=tuple(events),
+            )
+        try:
+            release_capacity(result.identity)
+        except Exception as exc:
+            emit("FAIL", f"RELEASE_CAPACITY_FAILED:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                f"canonical capacity release failed: {exc}",
+                progress=tuple(events),
+            )
         released = result.identity
         emit("PHASE", "result-consumed-and-capacity-released")
 
@@ -218,8 +230,13 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
             released=released, progress=tuple(events),
         )
     if publish_successor is None or policies_by_issue is None or pr_bodies is None:
-        raise OwnerCycleError(
-            "Owner cycle requires Store publication and fresh packet facts")
+        emit("FAIL", "MISSING_OWNER_CYCLE_CALLBACK")
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            "Owner cycle requires Store publication and fresh packet facts",
+            released=released,
+            progress=tuple(events),
+        )
 
     try:
         prepared, projections = dispatcher.prepare_one(
@@ -246,7 +263,16 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
         return OwnerCycleOutcome(status, reason, released=released,
                                  progress=tuple(events))
 
-    publish_successor(prepared)
+    try:
+        publish_successor(prepared)
+    except Exception as exc:
+        emit("FAIL", f"PUBLISH_SUCCESSOR_FAILED:{exc}")
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            f"successor publication failed: {exc}",
+            released=released,
+            progress=tuple(events),
+        )
     emit("DONE", f"dispatched-issue-{prepared.issue}")
     return OwnerCycleOutcome(
         DISPATCHED,
