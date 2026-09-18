@@ -1,3 +1,11 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// CLASSIFICATION: legacy-reference / non-production
+//   TD-05 / #2717（HR-06 Authority 冻结）：本文件**不是** Designer 生产壳，
+//   禁止作为生产 QML 入口或第二 Authority。
+//   生产 QML AUTHORITY = qrc:/designer/qml/app/HyDesignerApp.qml
+//                        -> DesignerShell.HyDesignerShell
+//   保留原因：migration-source（迁移参考材料）。启用它必须经 ADR / Atomic Task 重新裁定。
+// ─────────────────────────────────────────────────────────────────────────────
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls

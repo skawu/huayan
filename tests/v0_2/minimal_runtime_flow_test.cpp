@@ -8,7 +8,6 @@
 #include "../../src/binding/HyBindingUpdate.h"
 #include "../../src/platform/common/HyValue.h"
 
-#include <cassert>
 #include <cmath>
 #include <vector>
 
@@ -21,6 +20,24 @@ public:
 
     std::vector<Huayan::Binding::HyBindingUpdate> updates;
 };
+
+#include <cstdio>
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool condition, const char *what)
+{
+    if (condition) {
+        std::printf("  [PASS] %s\n", what);
+    } else {
+        std::printf("  [FAIL] %s\n", what);
+        ++g_failures;
+    }
+}
+
+}  // namespace
 
 int main()
 {
@@ -39,10 +56,10 @@ int main()
     });
 
     Huayan::Project::HyProjectModelEngine engine;
-    assert(engine.validateProject(doc));
+    check(engine.validateProject(doc), "engine.validateProject(doc)");
     auto snapshot = engine.buildRuntimeSnapshot(doc);
-    assert(snapshot);
-    assert(snapshot->bindings.size() == 1);
+    check(snapshot != nullptr, "runtime snapshot is built from the project document");
+    check(snapshot->bindings.size() == 1, "snapshot->bindings.size() == 1");
 
     Huayan::Messaging::HyEmbeddedBus bus;
     Huayan::Adapters::HyMockSparkplugAdapter adapter(&bus);
@@ -57,12 +74,17 @@ int main()
 
     adapter.publishSampleValue("demo.motor.current", 12.5);
 
-    assert(capture.updates.size() == 1);
+    check(capture.updates.size() == 1, "capture.updates.size() == 1");
     const auto& update = capture.updates.front();
-    assert(update.pageId == "main");
-    assert(update.componentId == "motorCurrentText");
-    assert(update.propertyName == "text");
-    assert(std::abs(Huayan::Core::toDouble(update.value) - 12.5) < 0.0001);
+    check(update.pageId == "main", "update.pageId == 'main'");
+    check(update.componentId == "motorCurrentText", "update.componentId == 'motorCurrentText'");
+    check(update.propertyName == "text", "update.propertyName == 'text'");
+    check(std::abs(Huayan::Core::toDouble(update.value) - 12.5) < 0.0001, "std::abs(Huayan::Core::toDouble(update.value) - 12.5) < 0.0001");
 
-    return 0;
+    if (g_failures == 0) {
+        std::printf("== ALL PASS ==\n");
+        return 0;
+    }
+    std::printf("== FAILURES: %d ==\n", g_failures);
+    return 1;
 }
