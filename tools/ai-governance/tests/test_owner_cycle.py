@@ -95,6 +95,31 @@ class OwnerCycleContractTest(unittest.TestCase):
             publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
         self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
 
+    def test_release_callback_error_is_fail_closed(self):
+        ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
+
+        def fail_release(_):
+            raise RuntimeError("release unavailable")
+
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                terminal_result=owner_cycle.TerminalResult("completed", ident)),
+            active_assignment=ident, release_capacity=fail_release,
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+        self.assertIn("RELEASE_CAPACITY_FAILED", out.progress[-1])
+
+    def test_successor_publish_error_is_fail_closed(self):
+        def fail_publish(_):
+            raise RuntimeError("store unavailable")
+
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(candidates=(candidate(),)),
+            publish_successor=fail_publish,
+            policies_by_issue={10: self.policy}, pr_bodies={20: "carrier body"})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
+        self.assertIn("PUBLISH_SUCCESSOR_FAILED", out.progress[-1])
+
     def test_continuous_drain_stops_at_explicit_empty_pool(self):
         snapshots = iter((
             owner_cycle.OwnerCycleSnapshot(candidates=(candidate(),)),
