@@ -125,7 +125,10 @@ int main(int argc, char** argv)
         std::cout << "FAILURES: 1\n";
         return 1;
     }
-    check(true, "real HyDesignerWindow.qml instantiates via driver");
+    // 真实契约断言（TD-16 / #2719）：旧实现为恒真占位断言 —— 即使 QML 侧产生
+    // 加载/绑定错误也恒 PASS（假绿）。这里断言真实装配结果：组件无 QML 错误。
+    check(component.errors().isEmpty(),
+          "real HyDesignerWindow.qml instantiates via driver without QML errors");
 
     auto strProp = [&](const char* n) { return driver->property(n).toString(); };
     auto jsError = [&]() { return driver->property("obsError").toString(); };
