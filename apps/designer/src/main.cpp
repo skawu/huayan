@@ -413,6 +413,10 @@ int main(int argc, char *argv[]) {
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
     engine.addImportPath(QDir(appDir).filePath(QStringLiteral("../qml")));
+    // PRODUCTION QML AUTHORITY（TD-05 / #2717，HR-06 冻结）：Designer 唯一生产 QML 入口。
+    //   HyDesignerApp.qml → DesignerShell.HyDesignerShell；
+    //   HyDesignerWindow.qml（legacy-reference）与 HyPrototypeReviewApp.qml（prototype-review）
+    //   已显式分类为 non-production，禁止在此加载为生产根。
     const QUrl url(QStringLiteral("qrc:/designer/qml/app/HyDesignerApp.qml"));
     QObject::connect(
         &engine,

@@ -28,44 +28,78 @@ if(EXISTS "${_legacy_entry}")
     message(FATAL_ERROR "[FAIL] 根 build.sh 被重新引入；公开构建入口必须唯一为 build.cmd")
 endif()
 
-# 以 HEX 读取，避免文本模式隐藏 CRLF。首行必须精确为 '#!/bin/sh\n'，
-# 且整个 polyglot 文件不得含 CR，保证 POSIX checkout 后 shebang 可直接执行。
+# 行尾契约（#2254）：`.gitattributes` 声明 `build.cmd text eol=native`，因此
+#   - POSIX checkout = LF（shebang 可直接执行）；
+#   - Windows checkout = CRLF（cmd.exe 需要 CRLF 才能解析批处理分支）。
+# 本门禁据此校验**契约本身**，而不是写死某一种行尾：
+#   1. 工作树首行必须是 `#!/bin/sh` + 当前平台原生行尾（LF 或 CRLF）；
+#   2. 除 CRLF 的 CR 外，不得出现游离 CR（混合行尾仍须失败）；
+#   3. 第二行 polyglot 头的内容必须逐字节在位（`>NUL ` 紧贴 `>/dev/null`，
+#      且不得退化为真实重定向）——内容校验与行尾无关，故对两种 checkout 同样成立。
 file(READ "${_entry}" _entry_hex HEX)
 string(TOLOWER "${_entry_hex}" _entry_hex)
-set(_expected_shebang_hex "23212f62696e2f73680a")
-string(LENGTH "${_expected_shebang_hex}" _shebang_hex_len)
-string(SUBSTRING "${_entry_hex}" 0 ${_shebang_hex_len} _actual_shebang_hex)
-if(NOT _actual_shebang_hex STREQUAL _expected_shebang_hex)
+
+set(_shebang_content_hex "23212f62696e2f7368")  # '#!/bin/sh'（9 字节）
+string(LENGTH "${_shebang_content_hex}" _shebang_content_len)
+string(SUBSTRING "${_entry_hex}" 0 ${_shebang_content_len} _actual_shebang_content)
+if(NOT _actual_shebang_content STREQUAL _shebang_content_hex)
     message(FATAL_ERROR
-        "[FAIL] build.cmd 首行必须精确为 LF 结尾的 #!/bin/sh；"
-        "实际前缀 HEX=${_actual_shebang_hex}")
+        "[FAIL] build.cmd 首行必须以 #!/bin/sh 开头；实际前缀 HEX=${_actual_shebang_content}")
 endif()
 
-# #2190 PRE-REVIEW BLOCKER 固化：第二行 polyglot echo 必须以精确 LF 字节存在，
-# 且 ">NUL " 必须紧贴 >/dev/null、不得再带反斜杠转义引号，否则 POSIX 下会把
-# ">NUL" 解析为真实重定向从而创建/截断名为 NUL 的文件。这里在入口执行前以
-# 静态 HEX 精确校验前两行，阻断回归。
-set(_expected_first2_hex
-    "23212f62696e2f73680a6563686f205c22203c3c275f5f48554159414e5f504f4c59474c4f545f5f27203e2f6465762f6e756c6c20223e4e554c20220a")
-string(LENGTH "${_expected_first2_hex}" _first2_hex_len)
-string(SUBSTRING "${_entry_hex}" 0 ${_first2_hex_len} _actual_first2_hex)
-if(NOT _actual_first2_hex STREQUAL _expected_first2_hex)
+string(SUBSTRING "${_entry_hex}" ${_shebang_content_len} 2 _shebang_eol_hex)
+if(_shebang_eol_hex STREQUAL "0a")
+    set(_native_eol "LF")
+elseif(_shebang_eol_hex STREQUAL "0d")
+    string(SUBSTRING "${_entry_hex}" ${_shebang_content_len} 4 _shebang_eol2_hex)
+    if(_shebang_eol2_hex STREQUAL "0d0a")
+        set(_native_eol "CRLF")
+    else()
+        message(FATAL_ERROR
+            "[FAIL] build.cmd 首行行尾不是 LF/CRLF；实际 HEX=${_shebang_eol2_hex}")
+    endif()
+else()
     message(FATAL_ERROR
-        "[FAIL] build.cmd 前两行必须精确为 LF 字节的 polyglot 头；"
-        "实际前缀 HEX=${_actual_first2_hex}")
+        "[FAIL] build.cmd 首行缺少行尾（应为当前平台原生行尾）；实际 HEX=${_shebang_eol_hex}")
 endif()
-string(FIND "${_entry_hex}" "0d" _cr_index)
-if(NOT _cr_index EQUAL -1)
-    message(FATAL_ERROR "[FAIL] build.cmd 含 CR 字节；POSIX polyglot 入口必须保持 LF")
+
+# 游离 CR 检查：每个 0d 必须紧跟 0a（即只允许 LF 或成对 CRLF，不允许孤立 CR / 混合行尾）。
+set(_cr_rest "${_entry_hex}")
+set(_cr_offset 0)
+while(TRUE)
+    string(FIND "${_cr_rest}" "0d" _cr_rel)
+    if(_cr_rel EQUAL -1)
+        break()
+    endif()
+    math(EXPR _cr_abs "${_cr_offset} + ${_cr_rel}")
+    math(EXPR _cr_after "${_cr_abs} + 2")
+    string(SUBSTRING "${_entry_hex}" ${_cr_after} 2 _cr_next)
+    if(NOT _cr_next STREQUAL "0a")
+        message(FATAL_ERROR
+            "[FAIL] build.cmd 存在游离/混合 CR（字节偏移 ${_cr_abs}，后随 ${_cr_next}）；"
+            "只允许 LF 或成对 CRLF")
+    endif()
+    math(EXPR _cr_offset "${_cr_abs} + 2")
+    string(SUBSTRING "${_entry_hex}" ${_cr_offset} -1 _cr_rest)
+endwhile()
+
+# 第二行 polyglot 头内容（不含行尾）必须逐字节在位。
+set(_expected_line2_hex
+    "6563686f205c22203c3c275f5f48554159414e5f504f4c59474c4f545f5f27203e2f6465762f6e756c6c20223e4e554c2022")
+string(FIND "${_entry_hex}" "${_expected_line2_hex}" _line2_index)
+if(_line2_index EQUAL -1)
+    message(FATAL_ERROR
+        "[FAIL] build.cmd 缺少精确的 polyglot 第二行内容（>NUL 必须紧贴 >/dev/null 且不得转义引号）")
 endif()
 
 if(NOT EXISTS "${_attributes}")
-    message(FATAL_ERROR "[FAIL] 缺少 .gitattributes，无法稳定保证 build.cmd LF")
+    message(FATAL_ERROR "[FAIL] 缺少 .gitattributes，无法稳定保证 build.cmd 行尾契约")
 endif()
 file(READ "${_attributes}" _attributes_text)
-string(FIND "${_attributes_text}" "build.cmd text eol=lf" _eol_rule_index)
+string(FIND "${_attributes_text}" "build.cmd text eol=native" _eol_rule_index)
 if(_eol_rule_index EQUAL -1)
-    message(FATAL_ERROR "[FAIL] .gitattributes 缺少单文件规则：build.cmd text eol=lf")
+    message(FATAL_ERROR
+        "[FAIL] .gitattributes 缺少 build.cmd 行尾契约：build.cmd text eol=native")
 endif()
 
 find_program(_git git)
@@ -160,8 +194,22 @@ foreach(_rel IN LISTS _current_entry_surfaces)
         message(FATAL_ERROR "[FAIL] current 构建入口表面不存在：${_rel}")
     endif()
     file(READ "${_path}" _text)
+
+    # 变更记录（changelog）行允许保留历史入口名以保持可追溯——这正是本脚本
+    # 头部声明的例外；只有**非历史**的现行内容才不得把 build.sh 重新写成现行入口。
+    # 若不排除，`| 1.2 | 2026-07-31 | ... 对齐新入口（build.cmd/build.sh）...` 这类
+    # 历史行会被平铺扫描误判为现行入口回归。
+    string(REPLACE "\n" ";" _text_lines "${_text}")
+    set(_scan_text "")
+    foreach(_line IN LISTS _text_lines)
+        if(_line MATCHES "20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]")
+            continue()
+        endif()
+        string(APPEND _scan_text "${_line}\n")
+    endforeach()
+
     foreach(_pattern IN LISTS _forbidden_current_entry_patterns)
-        string(FIND "${_text}" "${_pattern}" _legacy_ref)
+        string(FIND "${_scan_text}" "${_pattern}" _legacy_ref)
         if(NOT _legacy_ref EQUAL -1)
             message(FATAL_ERROR
                 "[FAIL] current 构建入口表面出现旧入口调用模式 '${_pattern}'：${_rel}")
