@@ -131,7 +131,12 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
     released = None
     if snapshot.terminal_result is not None:
         result = snapshot.terminal_result
-        _verify_result(result, active_assignment)
+        try:
+            _verify_result(result, active_assignment)
+        except OwnerCycleError as exc:
+            emit("FAIL", str(exc))
+            return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
+                                     progress=tuple(events))
         if release_capacity is None:
             raise OwnerCycleError("terminal Result requires the canonical release callback")
         release_capacity(result.identity)
@@ -146,8 +151,13 @@ def run_cycle(snapshot: OwnerCycleSnapshot, *,
     if publish_successor is None or policies_by_issue is None or pr_bodies is None:
         raise OwnerCycleError("Owner cycle requires Store publication and fresh packet facts")
 
-    prepared, projections = dispatcher.prepare_one(
-        snapshot.candidates, policies_by_issue=policies_by_issue, pr_bodies=pr_bodies)
+    try:
+        prepared, projections = dispatcher.prepare_one(
+            snapshot.candidates, policies_by_issue=policies_by_issue, pr_bodies=pr_bodies)
+    except Exception as exc:
+        emit("FAIL", str(exc))
+        return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
+                                 released=released, progress=tuple(events))
     if prepared is None:
         statuses = {item.status for item in projections}
         waiting = OwnerCycleSnapshot(
@@ -188,7 +198,9 @@ def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
     assignment = active_assignment
     for number in range(1, max_cycles + 1):
         if monotonic() - started >= deadline_seconds:
-            raise OwnerCycleError("bounded Owner-cycle deadline/liveness failure")
+            return OwnerCycleOutcome(HARD_FAIL_CLOSED,
+                                     "bounded Owner-cycle deadline/liveness failure",
+                                     cycles=number)
         snapshot = read_snapshot()
         outcome = run_cycle(
             snapshot, active_assignment=assignment, release_capacity=release_capacity,
@@ -201,7 +213,9 @@ def run_continuously(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
                                      cycles=number, progress=outcome.progress)
         # Never synthesize a new active lease locally; the next fresh read owns it.
         assignment = None
-    raise OwnerCycleError("bounded Owner-cycle limit reached before a legal Gate")
+    return OwnerCycleOutcome(HARD_FAIL_CLOSED,
+                             "bounded Owner-cycle limit reached before a legal Gate",
+                             cycles=max_cycles)
 
 
 __all__ = [
