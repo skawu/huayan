@@ -5,6 +5,14 @@
 /// through the protocol-neutral runtime command port.  It owns no MQTT topic,
 /// payload or session: the MQTT Adapter boundary is the transport authority and
 /// returns the controlled completion outcome (#1187).
+///
+/// ⚠️ **接线现状（2026-09-18 第一手复核；登记 #2751）**
+/// 本类已编入 `HuayanRuntime` 目标（`apps/runtime/CMakeLists.txt`），但**生产装配面
+/// 从未实例化**：`main.cpp` 装配的是 `src/uibridge` 的 `ActionExecutor`（数据流动作执行，
+/// 经 `setContextProperty("actionExecutor", …)` 暴露 QML），而非本设备控制执行器；
+/// 其审计接入点 `RuntimeAuditLog::watchActionExecutor` 亦**无生产调用**。
+/// ⇒ 这是**未接线能力**（有单元测试覆盖，非死文件）。在接线或退役之前，请勿据此
+/// 认为设备控制链路已可用；变更接线须同步 Owner/验收口径与发布前检查清单。
 
 #include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
