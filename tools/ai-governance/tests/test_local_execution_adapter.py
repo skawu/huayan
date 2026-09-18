@@ -156,6 +156,32 @@ class AdapterHygieneTest(unittest.TestCase):
         self.assertEqual(lea.EXIT_NO_PACKET, rc)
         self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, payload["code"])
 
+    def test_request_assignment_projects_empty_owner_pool(self):
+        with mock.patch.object(
+                lea, "resolve_packet",
+                side_effect=lea.AdapterStop(
+                    "ASSIGNMENT_NOT_FOUND",
+                    "no CURRENT assignment binds this executor/workspace")), \
+                mock.patch.object(lea.obs, "run_observable",
+                                  side_effect=AssertionError("child executed")) as runner, \
+                redirect_stdout(io.StringIO()) as buffer:
+            rc = lea.main(["--repo", str(self.repo),
+                           "--request-assignment"])
+        self.assertEqual(lea.EXIT_PACKET_NOT_ASSIGNED, rc)
+        payload = evidence_from(buffer.getvalue())
+        self.assertEqual(lea.TASK_POOL_DRAINED, payload["code"])
+        self.assertEqual("owner-resolver", payload["assignment_request"])
+        self.assertFalse(payload["mutation_authority"])
+        self.assertFalse(payload["lifecycle_authority"])
+        runner.assert_not_called()
+
+    def test_request_assignment_rejects_explicit_packet_source(self):
+        rc, payload, runner = self.run_adapter(
+            ["--request-assignment", "--packet-file", str(self.packet_file)])
+        self.assertEqual(lea.EXIT_PACKET_INVALID, rc)
+        self.assertEqual(lea.PACKET_INVALID, payload["code"])
+        runner.assert_not_called()
+
     def test_duplicate_marker_or_json_block_is_invalid(self):
         for text in (body_for(markers=2), body_for(blocks=2)):
             path = self.repo / "dup.md"
