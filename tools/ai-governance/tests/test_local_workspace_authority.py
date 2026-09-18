@@ -97,3 +97,9 @@ def test_receipt_schema_validation_fails_closed() -> None:
         assert exc.code == mod.CODE_INVALID
     else:
         raise AssertionError("invalid authority receipt must fail closed")
+
+
+def test_ordinary_tool_has_no_workspace_authority_self_provisioning() -> None:
+    assert not hasattr(mod, "provision_workspace_authority")
+    source = MODULE.read_text(encoding="utf-8")
+    assert "--provision-human-authority" not in source
