@@ -15,6 +15,7 @@
 void HistoryService::RingBuffer::append(const DataPoint &point)
 {
     data.append(point);
+    ++totalAppended;
     if (data.size() > maxSize) {
         data.removeFirst();
     }
@@ -46,6 +47,7 @@ QList<DataPoint> HistoryService::RingBuffer::latest(int count) const
 void HistoryService::RingBuffer::clear()
 {
     data.clear();
+    totalAppended = 0;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -379,7 +381,7 @@ void HistoryService::clearHistory(const QString &tagName)
     auto it = m_buffers.find(tagName);
     if (it != m_buffers.end()) {
         it->clear();
-        m_pendingWrites.remove(tagName);
+        m_flushedTotals.remove(tagName);
 
         // 删除持久化数据
         if (m_backend) {
@@ -398,7 +400,7 @@ void HistoryService::clearAll()
     m_buffers.clear();
     m_configs.clear();
     m_lastSampleTimeByConfig.clear();
-    m_pendingWrites.clear();
+    m_flushedTotals.clear();
 
     // 删除所有持久化数据
     if (m_backend) {
@@ -617,6 +619,9 @@ void HistoryService::loadFromDisk()
             buf.append(dp);
         }
 
+        // 已从磁盘加载的点视为已落盘，避免下一轮 flush 重复写入
+        m_flushedTotals[tagName] = buf.totalAppended;
+
         if (!loaded.isEmpty()) {
             totalLoaded += loaded.size();
             qDebug().noquote()
@@ -644,23 +649,42 @@ void HistoryService::flushToDisk()
     for (auto it = m_buffers.begin(); it != m_buffers.end(); ++it) {
         const QString &tagName = it.key();
         const RingBuffer &buf = it.value();
-        const int currentSize = buf.data.size();
-        const int flushedCount = m_pendingWrites.value(tagName, 0);
+
+        // 游标必须是单调递增的“已落盘样本总数”。
+        // 禁止改用 buf.data.size()：环形缓冲区满员后 size() 恒定，
+        // 会让判据 (currentSize <= flushedCount) 永久成立 ⇒ 历史永久停写。
+        const quint64 appended = buf.totalAppended;
+        const quint64 flushedTotal = m_flushedTotals.value(tagName, 0);
 
         // 没有新数据
-        if (currentSize <= flushedCount) {
+        if (appended <= flushedTotal) {
             continue;
         }
 
-        // 收集新数据点
-        QList<DataPoint> pending;
-        for (int i = flushedCount; i < currentSize; ++i) {
-            pending.append(buf.data.at(i));
+        // 当前缓冲区窗口覆盖的绝对序号下界（更早的样本已被环形淘汰）
+        const quint64 window = static_cast<quint64>(buf.data.size());
+        const quint64 windowBase = appended - window;
+
+        quint64 start = flushedTotal;
+        if (start < windowBase) {
+            const quint64 lost = windowBase - start;
+            qWarning().noquote()
+                << "[HistoryService] flushToDisk: samples overwritten before flush"
+                << "tag='" << tagName << "' lost=" << lost;
+            start = windowBase;
         }
 
-        m_backend->appendBatch(tagName, pending);
-        m_pendingWrites[tagName] = currentSize;
-        totalFlushed += pending.size();
+        // 收集新数据点（绝对序号 → 窗口内偏移）
+        QList<DataPoint> pending;
+        for (quint64 seq = start; seq < appended; ++seq) {
+            pending.append(buf.data.at(static_cast<int>(seq - windowBase)));
+        }
+
+        if (!pending.isEmpty()) {
+            m_backend->appendBatch(tagName, pending);
+            totalFlushed += pending.size();
+        }
+        m_flushedTotals[tagName] = appended;
     }
 
     if (totalFlushed > 0) {
@@ -734,7 +758,7 @@ void HistoryService::sampleTick()
             // 如果启用了采样即写入，立即持久化
             if (m_writeOnSample && m_backend) {
                 m_backend->append(cfg.tagName, point);
-                m_pendingWrites[cfg.tagName] = bufIt->data.size();
+                m_flushedTotals[cfg.tagName] = bufIt->totalAppended;
             }
 
             qDebug().noquote()

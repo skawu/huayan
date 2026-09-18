@@ -74,6 +74,14 @@ bool MockTagService::updateTagValue(const QString &name, const QVariant &value)
 
 bool MockTagService::updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality)
 {
+    // 兼容入口：无样本时间戳/来源 ⇒ 由 updateTagSample 以接收时刻与本服务默认来源补齐。
+    return updateTagSample(name, value, quality, 0, QString());
+}
+
+bool MockTagService::updateTagSample(const QString &name, const QVariant &value,
+                                     TagQuality quality, qint64 timestampMs,
+                                     const QString &source)
+{
     if (!m_tags.contains(name)) {
         qDebug() << "Tag not found:" << name;
         return false;
@@ -83,7 +91,13 @@ bool MockTagService::updateTagValueWithQuality(const QString &name, const QVaria
     TagQuality oldQuality = tagInfo.quality;
     tagInfo.value = value;
     tagInfo.quality = quality;
-    tagInfo.lastUpdate = QDateTime::currentDateTime();
+    // TD-08 / #2715：样本时间戳必须保真；timestampMs<=0 表示调用方未提供 ⇒ 退回接收时刻。
+    tagInfo.lastUpdate = timestampMs > 0
+        ? QDateTime::fromMSecsSinceEpoch(timestampMs, Qt::UTC)
+        : QDateTime::currentDateTimeUtc();
+    if (!source.isEmpty()) {
+        tagInfo.source = source;
+    }
     ++tagInfo.sequence;
 
     emit tagValueChanged(name, value);
@@ -92,7 +106,8 @@ bool MockTagService::updateTagValueWithQuality(const QString &name, const QVaria
         qDebug() << "Tag quality changed:" << name
                  << tagQualityToString(oldQuality) << "->" << tagQualityToString(quality);
     }
-    qDebug() << "Updated tag:" << name << "value:" << value << "quality:" << tagQualityToString(quality);
+    qDebug() << "Updated tag sample:" << name << "value:" << value
+             << "quality:" << tagQualityToString(quality) << "source:" << tagInfo.source;
     return true;
 }
 
