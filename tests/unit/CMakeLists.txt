@@ -74,6 +74,58 @@ add_test(NAME test_mqtt_boundary COMMAND test_mqtt_boundary)
 set_tests_properties(test_mqtt_boundary PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
+
+# TD-08 / #2715（D10=a）— 真实 broker 链路回归：外部 mosquitto_pub → 真实 paho 适配器 →
+# MqttDataBridge → RuntimeDataBridge::applySample → TagService → Alarm + History。
+#
+# 标签为 **smoke**（既有清点标签中的"运行冒烟"）——它满足全部约束：
+#   ① 必须落在 `HuayanTestLabels.cmake` 的清点标签集内（未知标签会被 test-inventory
+#      的零测试守卫判为"标签清单漂移"而失败）；
+#   ② 不属于任何 Scope 的 HUAYAN_SCOPE_REQUIRED_TEST_LABELS（非必测）；
+#   ③ `build.cmd verify` 只运行 unit/contract/integration/boundary ⇒ 本用例**不**被
+#      verify 连带执行，因此"需要本机 broker"不会影响各 Scope 的门禁结果。
+# 运行时若前置（broker / mosquitto_pub / HUAYAN_MQTT_ADAPTER=1）缺失 ⇒ **FAIL**（绝不静默跳过）。
+# 显式运行方式：ctest --test-dir <build> -L smoke
+add_executable(test_runtime_mqtt_live_link
+    test_runtime_mqtt_live_link.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h
+)
+target_link_libraries(test_runtime_mqtt_live_link
+    PRIVATE
+    HuayanShared
+    Qt6::Test
+    Qt6::Quick
+    Qt6::Qml
+    hy_messaging
+)
+target_include_directories(test_runtime_mqtt_live_link
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
+    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/adapters
+)
+if(HUAYAN_BUILD_MQTT)
+    include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
+    huayan_resolve_paho_mqtt(PAHO_LIVE_LINK_TEST_TARGET)
+    target_link_libraries(test_runtime_mqtt_live_link PRIVATE ${PAHO_LIVE_LINK_TEST_TARGET})
+    target_compile_definitions(test_runtime_mqtt_live_link PRIVATE HUAYAN_MQTT_ADAPTER=1)
+else()
+    target_compile_definitions(test_runtime_mqtt_live_link PRIVATE HUAYAN_MQTT_ADAPTER=0)
+endif()
+set_target_properties(test_runtime_mqtt_live_link PROPERTIES AUTOMOC ON)
+
+# 显式非必测标签：注册后立即恢复作用域，避免污染本目录后续用例的自动打标。
+set(_huayan_saved_test_label "${HUAYAN_TEST_LABEL}")
+set(HUAYAN_TEST_LABEL "smoke")
+add_test(NAME test_runtime_mqtt_live_link COMMAND test_runtime_mqtt_live_link)
+set_tests_properties(test_runtime_mqtt_live_link PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+set(HUAYAN_TEST_LABEL "${_huayan_saved_test_label}")
+
 huayan_add_unit_test(test_projectfilereader test_projectfilereader.cpp)
 target_compile_definitions(test_projectfilereader PRIVATE TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test_projectfilereader_data")
 huayan_add_unit_test(test_statictagservice test_statictagservice.cpp)
@@ -116,3 +168,7 @@ set_tests_properties(test_hy_embedded_bus PROPERTIES ENVIRONMENT "QT_QPA_PLATFOR
 # SIFB 注册表测试：额外链接 huayan_iec61499_model
 huayan_add_unit_test(test_sifb test_sifb.cpp)
 target_link_libraries(test_sifb PRIVATE huayan_iec61499_model)
+
+# TD-08 / #2715 runtime sample authority: four-element identity (value/timestamp/quality/source)
+# through the one authoritative path, plus fail-closed negatives (Bad/Uncertain/unregistered).
+huayan_add_unit_test(test_runtime_sample_authority test_runtime_sample_authority.cpp)

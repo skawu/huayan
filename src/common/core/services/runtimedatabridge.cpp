@@ -41,7 +41,14 @@ void RuntimeDataBridge::connectProtocolQuality(QObject *adapter)
 
 void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int quality, const QString &)
 {
-    // 范围校验：确保 quality 在 TagQuality 有效枚举范围内。
+    // 质量**域**说明（#2715 取证结论，勿混淆两个域）：
+    //   本信号 = `IProtocolAdapter::tagQualityReceived(QString,int,QString)`，
+    //   携带 **canonical `TagQuality` 的 int 值**（依据：`tagquality.h::dataQualityToInt()`
+    //   把 Good/Bad/Uncertain → Good/Bad/Stale；`MockProtocolAdapter` 的质量轮转注释为
+    //   "TagQuality 的 int 值"；`test_runtimedatabridge` 亦按 canonical 断言）。
+    //   ⇒ 此处"范围裁剪 + static_cast"是正确的，**不得**改用 `mapAdapterQuality()`
+    //   （那是 MQTT 投影路径 `applySample()` 使用的 OPC UA/Sparkplug 适配器域：
+    //     适配器 0/1/2 = Good/Bad/Uncertain，canonical 0/1/2 = Good/Stale/Bad，两者不可互换）。
     if (quality < static_cast<int>(TagQuality::Good)
         || quality > static_cast<int>(TagQuality::Disconnected)) {
         quality = static_cast<int>(TagQuality::Unknown);
@@ -105,10 +112,49 @@ QStringList RuntimeDataBridge::getAllTags() const
 
 bool RuntimeDataBridge::updateTagValue(const QString &name, const QVariant &value)
 {
+    // 兼容入口（无质量/时间戳/来源）：保留给既有 QML/测试；真实样本必须走 applySample，
+    // 否则样本四要素会在入口处丢失（#2715）。
     if (!m_tagService) {
         return false;
     }
     return m_tagService->updateTagValue(name, value);
+}
+
+TagQuality RuntimeDataBridge::mapAdapterQuality(int qualityCode)
+{
+    // 适配器/投影层质量码（MqttDataBridge::TagQuality：0=Good、1=Bad、2=Uncertain）与
+    // canonical TagQuality（Good=0/Stale=1/Bad=2/Unknown=3/Disconnected=4）**数值语义不同**：
+    // 直接 static_cast 会把 Bad(1) 静默读成 Stale(1)。故此处必须显式映射。
+    switch (qualityCode) {
+    case 0:
+        return TagQuality::Good;
+    case 1:
+        return TagQuality::Bad;
+    default:
+        // Uncertain 与任何未知码都不得伪装成 Good；canonical 当前无 Uncertain 档，
+        // 因此归入 Unknown（不为其发明新档位，避免契约扩张）。
+        return TagQuality::Unknown;
+    }
+}
+
+bool RuntimeDataBridge::applySample(const QString &name, const QVariant &value,
+                                    int qualityCode, qint64 timestampMs,
+                                    const QString &source)
+{
+    if (!m_tagService) {
+        return false;
+    }
+
+    const TagQuality quality = mapAdapterQuality(qualityCode);
+    if (!m_tagService->updateTagSample(name, value, quality, timestampMs, source)) {
+        // TD-08 fail-closed：未知 tag 既不得静默丢弃，也不得伪装成 0+Good。
+        qWarning().noquote()
+            << "[RuntimeDataBridge] sample rejected: tag is not registered in the authoritative "
+               "tag service; tag='" << name << "' quality=" << tagQualityToString(quality)
+            << "source='" << source << "'";
+        return false;
+    }
+    return true;
 }
 
 QVariantMap RuntimeDataBridge::snapshot() const
