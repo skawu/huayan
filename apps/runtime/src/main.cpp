@@ -57,15 +57,15 @@ void forceLinkBlockRegistryInit();
 
 /**
  * @file main.cpp
- * @brief Huayan SCADA ??????????????????
+ * @brief Huayan Runtime 进程入口（GUI 运行态与 --datasource 无头模式）。
+ *
+ * 装配应用身份与产品版本（HUAYAN_PRODUCT_VERSION）、加载 canonical 工程文档、
+ * 建立消息端口与数据桥接（样本经 RuntimeDataBridge::applySample 保真落入唯一
+ * 权威 ITagService），并装入 QML 运行壳；无头模式提供数据源 CLI。
+ *
+ * 注：本注释原先的中文描述因历史编码事故退化为字面问号（#2825 ③），此处重写。
  * 
- * ???SCADA???????????????????????????
- * ?????????????????????????
- * ???????????
- * 
- * ????????HyRuntimeApp.qml ???????
- *   welcome  ?  loading  ?  running
- *                              ?
+ * 运行壳页面状态：welcome -> loading -> running。
  *                           error
  */
 
@@ -109,7 +109,7 @@ int main(int argc, char *argv[])
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("runtime startup"));
 
-    // ????????????
+    // 应用身份：名称 / 版本 / 组织（#2291 身份收敛）
     app.setApplicationName("Huayan Runtime");
     app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
     app.setOrganizationName("Huayan Software");
@@ -265,18 +265,18 @@ int main(int argc, char *argv[])
     qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
     qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
 
-    // ── ??????????RuntimeDataBridge ──────────────────────
+    // ── 创建 RuntimeDataBridge（唯一数据桥接） ──────────────────
     auto *runtimeDataBridge = new RuntimeDataBridge(tagService, &app);
 
-    // ── ??????????BindingEngine???????┐?)─────────────
+    // ── 创建 BindingEngine（绑定引擎） ────────────────────────
     auto *bindingEngine = new BindingEngine(&app);
     bindingEngine->setDataBridge(runtimeDataBridge);
 
-    // ── ??????????ActionExecutor???????┐?)────────────
+    // ── 创建 ActionExecutor（动作执行器） ──────────────────────
     auto *actionExecutor = new ActionExecutor(&app);
     actionExecutor->setDataBridge(runtimeDataBridge);
 
-    // ── ??????????FlowRuntime?????????┐?)─────────
+    // ── 创建 FlowRuntime（流程运行时） ────────────────────────
     auto *flowRuntime = new FlowRuntime(bindingEngine, actionExecutor, runtimeDataBridge, &app);
     flowRuntime->initialize();
 
@@ -352,16 +352,16 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(
         "huayanProductVersion", QStringLiteral(HUAYAN_PRODUCT_VERSION));
     
-    // ????QML???·?
+    // 设置 QML 资源与相对 import 路径
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));
     
-    // ??????????·?
+    // 追加应用目录与其 qml 子目录到 import 路径
     const QString appDir = QCoreApplication::applicationDirPath();
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
     engine.addImportPath(QDir(appDir).filePath(QStringLiteral("../qml")));
-    // ?????????
+    // 捕获并记录 QML 警告
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&appendStartupLog](const QList<QQmlError> &warnings) {
         for (const QQmlError &warning : warnings) {
             appendStartupLog(QStringLiteral("qml warning: %1").arg(warning.toString()));
@@ -369,14 +369,14 @@ int main(int argc, char *argv[])
         }
     });
 
-    // ?????????HyRuntimeApp.qml ??????????t?welcome/loading/running/error ?????D??)?
+    // 加载运行壳 HyRuntimeApp.qml（页面状态 welcome/loading/running/error）
     const QUrl url(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml"));
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qWarning() << "Failed to load QML file:" << url.toString();
-        // ???????????????
+        // 根部加载失败时回退到错误页
         const QUrl errorUrl(QStringLiteral("qrc:/runtime/qml/app/HyErrorPage.qml"));
         engine.load(errorUrl);
         if (engine.rootObjects().isEmpty()) {
@@ -600,7 +600,7 @@ int main(int argc, char *argv[])
         appendStartupLog(QStringLiteral("runtime aboutToQuit"));
     });
     
-    qInfo() << "SCADA Runtime started successfully from" << url;
+    qInfo() << "Huayan Runtime started successfully from" << url;
     return app.exec();
 }
 

@@ -104,6 +104,11 @@ if(HUAYAN_PROTOTYPE_REVIEW)
         Qt6::QuickTemplates2
         Qt6::QuickLayouts
     )
+    # #2825 ②：版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION），与 HuayanDesigner/HuayanRuntime 一致，
+    # 不得在该入口内硬编码版本字面量。
+    target_compile_definitions(HuayanPrototypeReview
+        PRIVATE
+        HUAYAN_PRODUCT_VERSION=\"${HUAYAN_PRODUCT_VERSION}\")
     set_target_properties(HuayanPrototypeReview PROPERTIES
         WIN32_EXECUTABLE TRUE
     )
