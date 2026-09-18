@@ -759,7 +759,8 @@ class ConsumedTerminalTest(unittest.TestCase):
         rc, payload, runner = self._run(
             ["--stage", "pre-push", "--fence-token", "t-push",
              "--run", "git", "push", "origin",
-             "HEAD:refs/heads/governance/test-branch"])
+             "HEAD:refs/heads/governance/test-branch",
+             "--return-evidence", str(self.evidence_file)])
         self.assertEqual(0, rc)
         self.assertEqual(
             "writer-fence-released+workspace-recycled-to-main",
