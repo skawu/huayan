@@ -31,8 +31,8 @@ MqttDataBridge::MqttDataBridge(QObject *parent)
 MqttDataBridge::MqttDataBridge(
     std::shared_ptr<msg::IRuntimeMessagingPort> port, QObject *parent)
     : QObject(parent)
-    , brokerUri_("tcp://localhost:1883")
-    , port_(std::move(port))
+    , m_brokerUri("tcp://localhost:1883")
+    , m_port(std::move(port))
 {
     // Mock data timer (1 second intervals).  It is deliberately NOT started
     // here: #1187 frozen requirement 6 forbids a default construction from
@@ -48,8 +48,8 @@ MqttDataBridge::MqttDataBridge(
 
     wirePortSinks();
 
-    qInfo() << "MqttDataBridge initialized (mock mode:" << mockMode_
-            << ", adapter port:" << (port_ ? "present" : "absent") << ")";
+    qInfo() << "MqttDataBridge initialized (mock mode:" << m_mockMode
+            << ", adapter port:" << (m_port ? "present" : "absent") << ")";
 }
 
 MqttDataBridge::~MqttDataBridge()
@@ -61,32 +61,32 @@ MqttDataBridge::~MqttDataBridge()
     detachPortSinks();
 
     // The adapter boundary owns the session; disconnecting is idempotent.
-    if (port_ && port_->isConnected())
-        port_->disconnect();
+    if (m_port && m_port->isConnected())
+        m_port->disconnect();
 }
 
 void MqttDataBridge::wirePortSinks()
 {
-    if (!port_)
+    if (!m_port)
         return;
     // The sinks stay transport-thread entry points; the trampolines below
     // marshal delivery onto this bridge's thread (#1187 requirement 7).
-    port_->setTagSink([this](const msg::TagUpdate &u) { deliverTagUpdate(u); });
-    port_->setSourceSink(
+    m_port->setTagSink([this](const msg::TagUpdate &u) { deliverTagUpdate(u); });
+    m_port->setSourceSink(
         [this](const msg::SourceUpdate &u) { deliverSourceUpdate(u); });
-    port_->setStateSink(
+    m_port->setStateSink(
         [this](msg::ConnectionState s) { deliverStateChange(s); });
 }
 
 void MqttDataBridge::detachPortSinks()
 {
     sinksDetached_.store(true, std::memory_order_release);
-    if (!port_)
+    if (!m_port)
         return;
     // Drop the projections; the adapter keeps owning the session itself.
-    port_->setTagSink(msg::IRuntimeMessagingPort::TagSink{});
-    port_->setSourceSink(msg::IRuntimeMessagingPort::SourceSink{});
-    port_->setStateSink(msg::IRuntimeMessagingPort::StateSink{});
+    m_port->setTagSink(msg::IRuntimeMessagingPort::TagSink{});
+    m_port->setSourceSink(msg::IRuntimeMessagingPort::SourceSink{});
+    m_port->setStateSink(msg::IRuntimeMessagingPort::StateSink{});
 }
 
 void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update)
@@ -133,12 +133,12 @@ void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
 {
     const QString tagPath = QString::fromStdString(update.tagPath);
     {
-        QMutexLocker lock(&dataMutex_);
+        QMutexLocker lock(&m_dataMutex);
         TagDataPoint point;
         point.value = update.value;
         point.quality = static_cast<TagQuality>(update.quality);
         point.timestamp = update.timestamp;
-        tagData_.insert(tagPath, point);
+        m_tagData.insert(tagPath, point);
     }
     emit tagUpdated(tagPath, update.value, update.quality, update.timestamp);
     emit tagValueChanged(tagPath);
@@ -159,8 +159,8 @@ void MqttDataBridge::onPortSourceUpdate(const msg::SourceUpdate &update)
 
 void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
 {
-    connected_ = (state == msg::ConnectionState::Connected);
-    const SourceStatus s = connected_ ? SourceStatus::Connected
+    m_connected = (state == msg::ConnectionState::Connected);
+    const SourceStatus s = m_connected ? SourceStatus::Connected
         : (state == msg::ConnectionState::Connecting ? SourceStatus::Connecting
            : (state == msg::ConnectionState::Error ? SourceStatus::Error
                                                    : SourceStatus::Disconnected));
@@ -172,17 +172,17 @@ void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
 
 void MqttDataBridge::connectToBroker()
 {
-    if (mockMode_) {
+    if (m_mockMode) {
         qInfo() << "MqttDataBridge: in mock mode, not connecting to broker";
         return;
     }
 
-    if (connected_) {
+    if (m_connected) {
         qInfo() << "MqttDataBridge: already connected";
         return;
     }
 
-    if (!port_) {
+    if (!m_port) {
         // #1187: fail closed — no adapter boundary means no real session.
         // Never substitute mock data for a requested real connection.
         qWarning() << "MqttDataBridge: no messaging adapter port available; "
@@ -194,18 +194,18 @@ void MqttDataBridge::connectToBroker()
     }
 
     qInfo() << "MqttDataBridge: connecting via adapter to"
-            << QString::fromStdString(brokerUri_);
+            << QString::fromStdString(m_brokerUri);
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
                            SourceStatus::Connecting);
-    port_->connect(brokerUri_);
+    m_port->connect(m_brokerUri);
 }
 
 void MqttDataBridge::disconnectFromBroker()
 {
-    if (port_ && port_->isConnected())
-        port_->disconnect();
+    if (m_port && m_port->isConnected())
+        m_port->disconnect();
 
-    connected_ = false;
+    m_connected = false;
     emit connectionChanged();
 
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
@@ -220,10 +220,10 @@ void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
                                              const QString &type,
                                              SourceStatus status)
 {
-    QMutexLocker lock(&diagMutex_);
+    QMutexLocker lock(&m_diagMutex);
 
     // Try to update existing entry
-    for (auto &diag : diagnostics_) {
+    for (auto &diag : m_diagnostics) {
         if (diag.name == sourceName) {
             diag.status = status;
             diag.messageCount++;
@@ -246,7 +246,7 @@ void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
         diag.lastHeartbeat = QDateTime::currentDateTime()
             .toString("hh:mm:ss");
     }
-    diagnostics_.append(diag);
+    m_diagnostics.append(diag);
 
     emit diagnosticsChanged();
 }
@@ -255,9 +255,9 @@ void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
 
 double MqttDataBridge::tagValue(const QString &tagPath) const
 {
-    QMutexLocker lock(&dataMutex_);
-    auto it = tagData_.constFind(tagPath);
-    if (it != tagData_.constEnd()) {
+    QMutexLocker lock(&m_dataMutex);
+    auto it = m_tagData.constFind(tagPath);
+    if (it != m_tagData.constEnd()) {
         return it->value;
     }
     return 0.0;
@@ -265,9 +265,9 @@ double MqttDataBridge::tagValue(const QString &tagPath) const
 
 int MqttDataBridge::tagQuality(const QString &tagPath) const
 {
-    QMutexLocker lock(&dataMutex_);
-    auto it = tagData_.constFind(tagPath);
-    if (it != tagData_.constEnd()) {
+    QMutexLocker lock(&m_dataMutex);
+    auto it = m_tagData.constFind(tagPath);
+    if (it != m_tagData.constEnd()) {
         return static_cast<int>(it->quality);
     }
     return static_cast<int>(TagQuality::Bad);
@@ -287,12 +287,12 @@ QString MqttDataBridge::tagQualityLabel(const QString &tagPath) const
 void MqttDataBridge::publishTag(const QString &area, const QString &device,
                                  const QString &tag, double value)
 {
-    if (mockMode_) {
+    if (m_mockMode) {
         // In mock mode, update the local data store directly
         QString tagPath = area + "/" + device + "/" + tag;
         {
-            QMutexLocker lock(&dataMutex_);
-            tagData_[tagPath] = {value, TagQuality::Good,
+            QMutexLocker lock(&m_dataMutex);
+            m_tagData[tagPath] = {value, TagQuality::Good,
                                  QDateTime::currentSecsSinceEpoch()};
         }
         emit tagUpdated(tagPath, value, static_cast<int>(TagQuality::Good),
@@ -301,7 +301,7 @@ void MqttDataBridge::publishTag(const QString &area, const QString &device,
         return;
     }
 
-    if (!port_ || !port_->isConnected()) {
+    if (!m_port || !m_port->isConnected()) {
         // Fail closed: no session, no publish.  The adapter never invents one.
         qWarning() << "MqttDataBridge: no active session via adapter; "
                       "publish refused";
@@ -315,7 +315,7 @@ void MqttDataBridge::publishTag(const QString &area, const QString &device,
         + tag.toStdString();
     command.value = value;
 
-    const msg::CommandResult result = port_->publish(command);
+    const msg::CommandResult result = m_port->publish(command);
     if (!result.accepted) {
         qWarning() << "MqttDataBridge: publish refused by adapter:"
                    << QString::fromStdString(result.detail);
@@ -352,11 +352,11 @@ void MqttDataBridge::clearMockTagData()
 {
     QStringList dropped;
     {
-        QMutexLocker lock(&dataMutex_);
-        for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
-            if (!tagData_.contains(it.key()))
+        QMutexLocker lock(&m_dataMutex);
+        for (auto it = m_mockTags.constBegin(); it != m_mockTags.constEnd(); ++it) {
+            if (!m_tagData.contains(it.key()))
                 continue;
-            tagData_.remove(it.key());
+            m_tagData.remove(it.key());
             dropped.append(it.key());
         }
     }
@@ -375,30 +375,30 @@ void MqttDataBridge::clearMockTagData()
 void MqttDataBridge::initMockTags()
 {
     // Gas monitoring tags
-    mockTags_["GasMonitoring/Sensors/CH4"]  = {35.0,  0.3,  0.0, 100.0, 0};
-    mockTags_["GasMonitoring/Sensors/CO"]    = {12.5,  0.1,  0.0,  50.0, 0};
-    mockTags_["GasMonitoring/Sensors/O2"]    = {20.8, -0.05, 0.0,  25.0, 0};
-    mockTags_["GasMonitoring/Sensors/H2S"]   = {3.2,   0.05, 0.0,  20.0, 0};
-    mockTags_["GasMonitoring/Valves/V101"]   = {75.0,  0.0,  0.0, 100.0, 0};
-    mockTags_["GasMonitoring/Pumps/P101"]    = {1800,  5.0,  0.0, 3000,  0};
+    m_mockTags["GasMonitoring/Sensors/CH4"]  = {35.0,  0.3,  0.0, 100.0, 0};
+    m_mockTags["GasMonitoring/Sensors/CO"]    = {12.5,  0.1,  0.0,  50.0, 0};
+    m_mockTags["GasMonitoring/Sensors/O2"]    = {20.8, -0.05, 0.0,  25.0, 0};
+    m_mockTags["GasMonitoring/Sensors/H2S"]   = {3.2,   0.05, 0.0,  20.0, 0};
+    m_mockTags["GasMonitoring/Valves/V101"]   = {75.0,  0.0,  0.0, 100.0, 0};
+    m_mockTags["GasMonitoring/Pumps/P101"]    = {1800,  5.0,  0.0, 3000,  0};
 
     // Ventilation tags
-    mockTags_["Ventilation/Fans/F101"]       = {1450,  2.0,  0.0, 3000,  0};
-    mockTags_["Ventilation/Fans/F102"]       = {1200, -1.5,  0.0, 3000,  0};
-    mockTags_["Ventilation/Ducts/DP001"]     = {250,   1.0,  0.0, 500,   0};
-    mockTags_["Ventilation/Ducts/Temp001"]   = {28.5,  0.1, -20,   60,   0};
+    m_mockTags["Ventilation/Fans/F101"]       = {1450,  2.0,  0.0, 3000,  0};
+    m_mockTags["Ventilation/Fans/F102"]       = {1200, -1.5,  0.0, 3000,  0};
+    m_mockTags["Ventilation/Ducts/DP001"]     = {250,   1.0,  0.0, 500,   0};
+    m_mockTags["Ventilation/Ducts/Temp001"]   = {28.5,  0.1, -20,   60,   0};
 
     // Drainage tags
-    mockTags_["Drainage/Pumps/PD01"]         = {1500,  3.0,  0.0, 3000,  0};
-    mockTags_["Drainage/Tanks/TK01"]         = {65.0,  0.5,  0.0, 100.0, 0};
-    mockTags_["Drainage/Tanks/Level01"]      = {2.5,   0.05, 0.0,   5.0, 0};
-    mockTags_["Drainage/Tanks/Flow01"]       = {120,   1.0,  0.0, 300,   0};
+    m_mockTags["Drainage/Pumps/PD01"]         = {1500,  3.0,  0.0, 3000,  0};
+    m_mockTags["Drainage/Tanks/TK01"]         = {65.0,  0.5,  0.0, 100.0, 0};
+    m_mockTags["Drainage/Tanks/Level01"]      = {2.5,   0.05, 0.0,   5.0, 0};
+    m_mockTags["Drainage/Tanks/Flow01"]       = {120,   1.0,  0.0, 300,   0};
 
     // Initialize tag data from mock state
-    for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
+    for (auto it = m_mockTags.constBegin(); it != m_mockTags.constEnd(); ++it) {
         {
-            QMutexLocker lock(&dataMutex_);
-            tagData_[it.key()] = {it->value, TagQuality::Good,
+            QMutexLocker lock(&m_dataMutex);
+            m_tagData[it.key()] = {it->value, TagQuality::Good,
                                   QDateTime::currentSecsSinceEpoch()};
         }
     }
@@ -408,13 +408,13 @@ void MqttDataBridge::initMockTags()
     updateSourceDiagnostic("Modbus Gateway", "modbus", SourceStatus::Connected);
     updateSourceDiagnostic("OPC UA Gateway", "opcua", SourceStatus::Connected);
 
-    qInfo() << "MqttDataBridge: initialized" << mockTags_.size() << "mock tags";
+    qInfo() << "MqttDataBridge: initialized" << m_mockTags.size() << "mock tags";
 }
 
 void MqttDataBridge::updateMockTag(const QString &tagPath)
 {
-    auto it = mockTags_.find(tagPath);
-    if (it == mockTags_.end()) return;
+    auto it = m_mockTags.find(tagPath);
+    if (it == m_mockTags.end()) return;
 
     MockTagState &state = it.value();
     state.tick++;
@@ -443,8 +443,8 @@ void MqttDataBridge::updateMockTag(const QString &tagPath)
     }
 
     {
-        QMutexLocker lock(&dataMutex_);
-        tagData_[tagPath] = {state.value, static_cast<TagQuality>(qualityVal),
+        QMutexLocker lock(&m_dataMutex);
+        m_tagData[tagPath] = {state.value, static_cast<TagQuality>(qualityVal),
                              QDateTime::currentSecsSinceEpoch()};
     }
 
@@ -455,14 +455,14 @@ void MqttDataBridge::updateMockTag(const QString &tagPath)
 
 void MqttDataBridge::generateMockData()
 {
-    for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
+    for (auto it = m_mockTags.constBegin(); it != m_mockTags.constEnd(); ++it) {
         updateMockTag(it.key());
     }
 }
 
 void MqttDataBridge::onMockTimerTick()
 {
-    if (!mockMode_) return;
+    if (!m_mockMode) return;
     generateMockData();
 }
 
@@ -470,10 +470,10 @@ void MqttDataBridge::onMockTimerTick()
 
 void MqttDataBridge::setMockMode(bool enabled)
 {
-    if (mockMode_ == enabled) return;
-    mockMode_ = enabled;
+    if (m_mockMode == enabled) return;
+    m_mockMode = enabled;
 
-    if (mockMode_) {
+    if (m_mockMode) {
         // Explicitly selected mock: disconnect any real session, then start the
         // simulated data set.  This is the ONLY legal simulated-success path.
         disconnectFromBroker();
@@ -493,10 +493,10 @@ void MqttDataBridge::setMockMode(bool enabled)
 
 void MqttDataBridge::setBrokerUrl(const QString &url)
 {
-    if (brokerUri_ == url.toStdString()) return;
-    brokerUri_ = url.toStdString();
+    if (m_brokerUri == url.toStdString()) return;
+    m_brokerUri = url.toStdString();
 
-    if (!mockMode_ && connected_) {
+    if (!m_mockMode && m_connected) {
         // Reconnect with new URL
         disconnectFromBroker();
         connectToBroker();
@@ -507,9 +507,9 @@ void MqttDataBridge::setBrokerUrl(const QString &url)
 
 QVariantList MqttDataBridge::diagnostics() const
 {
-    QMutexLocker lock(&diagMutex_);
+    QMutexLocker lock(&m_diagMutex);
     QVariantList result;
-    for (const auto &diag : diagnostics_) {
+    for (const auto &diag : m_diagnostics) {
         QVariantMap entry;
         entry["name"] = diag.name;
         entry["type"] = diag.type;
@@ -523,10 +523,10 @@ QVariantList MqttDataBridge::diagnostics() const
 
 QVariantMap MqttDataBridge::diagnosticAt(int index) const
 {
-    QMutexLocker lock(&diagMutex_);
-    if (index < 0 || index >= diagnostics_.size()) return {};
+    QMutexLocker lock(&m_diagMutex);
+    if (index < 0 || index >= m_diagnostics.size()) return {};
 
-    const auto &diag = diagnostics_.at(index);
+    const auto &diag = m_diagnostics.at(index);
     QVariantMap entry;
     entry["name"] = diag.name;
     entry["type"] = diag.type;

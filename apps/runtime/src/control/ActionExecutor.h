@@ -149,8 +149,8 @@ public:
     QVariantList pendingActionsAsVariant() const;
     QVariantList actionHistoryAsVariant() const;
 
-    int pendingCount() const { return pendingActions_.size(); }
-    int historyMax() const { return historyMax_; }
+    int pendingCount() const { return m_pendingActions.size(); }
+    int historyMax() const { return m_historyMax; }
     void setHistoryMax(int max);
 
 signals:
@@ -245,7 +245,7 @@ private:
         std::uint64_t bindingEpoch);
 
     // ── State ───────────────────────────────────────────────────
-    std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port_;
+    std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;
 
     /// #1187 packet 008: deterministic consumer binding identity, deliberately
     /// DISTINCT from the MQTT session generation.  It identifies which port
@@ -255,10 +255,10 @@ private:
     /// transport callback thread, so it is atomic.
     std::atomic<std::uint64_t> consumerBindingEpoch_{0};
 
-    mutable QMutex mutex_;
-    QVector<PendingAction> pendingActions_;
-    QVector<HistoryEntry> actionHistory_;
-    int historyMax_ = 100;
+    mutable QMutex m_mutex;
+    QVector<PendingAction> m_pendingActions;
+    QVector<HistoryEntry> m_actionHistory;
+    int m_historyMax = 100;
 
     // NOTE (#1187): MQTT action/result topic construction is transport
     // authority and now lives in the adapter boundary — no topic prefix is

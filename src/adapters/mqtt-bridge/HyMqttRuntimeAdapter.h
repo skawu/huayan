@@ -161,13 +161,13 @@ private:
     /// delayed result from an old session cannot be treated as current.
     void discardIssuedCorrelations();
 
-    std::unique_ptr<Impl> impl_;
-    mutable std::mutex mutex_;
+    std::unique_ptr<Impl> m_impl;
+    mutable std::mutex m_mutex;
     /// Correlations this adapter issued; a completion must reference one of
     /// them, so a foreign or stale result can never complete a command.
-    mutable std::mutex correlationMutex_;
+    mutable std::mutex m_correlationMutex;
     /// correlation id -> generation it was issued under (#1187 blocker 4/5).
-    std::map<std::string, std::int64_t> issuedCorrelations_;
+    std::map<std::string, std::int64_t> m_issuedCorrelations;
     std::atomic<unsigned long long> correlationCounter_{0};
 };
 

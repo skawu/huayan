@@ -18,14 +18,14 @@ public:
         if (!isValidStorageItem(item)) {
             return false;
         }
-        items_[item.key.value] = item;
+        m_items[item.key.value] = item;
         return true;
     }
 
     [[nodiscard]] std::optional<StorageItem> read(std::string_view key) const override
     {
-        const auto it = items_.find(std::string{key});
-        if (it == items_.end()) {
+        const auto it = m_items.find(std::string{key});
+        if (it == m_items.end()) {
             return std::nullopt;
         }
         return it->second;
@@ -33,11 +33,11 @@ public:
 
     [[nodiscard]] std::size_t size() const noexcept
     {
-        return items_.size();
+        return m_items.size();
     }
 
 private:
-    std::unordered_map<std::string, StorageItem> items_;
+    std::unordered_map<std::string, StorageItem> m_items;
 };
 
 }  // namespace huayan::storage

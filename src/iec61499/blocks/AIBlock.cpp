@@ -150,10 +150,10 @@ void AIBlock::executeAlgorithm(const QString &name)
     if (filterTcVal > 0.0) {
         const double dt = 1.0;
         double alpha = dt / (filterTcVal + dt); // α = Δt / (Tc + Δt)
-        filtered = (1.0 - alpha) * prevFilteredValue_ + alpha * scaled;
-        prevFilteredValue_ = filtered;
+        filtered = (1.0 - alpha) * m_prevFilteredValue + alpha * scaled;
+        m_prevFilteredValue = filtered;
     } else {
-        prevFilteredValue_ = scaled;
+        m_prevFilteredValue = scaled;
     }
 
     // 写出输出
@@ -174,12 +174,12 @@ QJsonObject AIBlock::toJson() const
 {
     QJsonObject obj = BasicFunctionBlock::toJson();
     obj[QStringLiteral("blockType")] = QString::fromLatin1(BLOCK_TYPE);
-    obj[QStringLiteral("prevFilteredValue")] = prevFilteredValue_;
+    obj[QStringLiteral("prevFilteredValue")] = m_prevFilteredValue;
     return obj;
 }
 
 void AIBlock::fromJson(const QJsonObject &json)
 {
     BasicFunctionBlock::fromJson(json);
-    prevFilteredValue_ = json.value(QStringLiteral("prevFilteredValue")).toDouble(0.0);
+    m_prevFilteredValue = json.value(QStringLiteral("prevFilteredValue")).toDouble(0.0);
 }

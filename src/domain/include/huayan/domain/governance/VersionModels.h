@@ -114,7 +114,7 @@ struct VersionAuditRecord {
     std::string version;
     std::string scenario;
     std::string result;
-    std::string operator_;
+    std::string m_operator;
     std::int64_t createdAt{0};
 };
 
@@ -156,7 +156,7 @@ struct ListVersionRecordsRequest {
 struct UpdateVersionStatusRequest {
     std::string versionId;
     std::string newStatus;
-    std::string operator_;
+    std::string m_operator;
 };
 
 struct CreateVersionConstraintRequest {
@@ -181,7 +181,7 @@ struct CreateCompatibilityRuleRequest {
 struct UpdateCompatibilityRuleRequest {
     std::string ruleId;
     std::string newStatus;
-    std::string operator_;
+    std::string m_operator;
 };
 
 struct GetCompatibilityMatrixRequest {
@@ -200,7 +200,7 @@ struct CheckUpgradeConstraintRequest {
     std::string currentVersion;
     std::string targetVersion;
     std::string scenario;
-    std::string operator_;
+    std::string m_operator;
 };
 
 struct ListVersionAuditRecordsRequest {

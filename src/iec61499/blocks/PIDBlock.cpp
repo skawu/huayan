@@ -170,23 +170,23 @@ void PIDBlock::executeAlgorithm(const QString &name)
     // I 项（积分限幅）
     double iTerm = 0.0;
     if (ki > 0.0) {
-        integralAccum_ += ki * error * dt;
-        integralAccum_ = qBound(intLimMin, integralAccum_, intLimMax);
-        iTerm = integralAccum_;
+        m_integralAccum += ki * error * dt;
+        m_integralAccum = qBound(intLimMin, m_integralAccum, intLimMax);
+        iTerm = m_integralAccum;
     }
 
     // D 项
     double dTerm = 0.0;
-    if (kd > 0.0 && !firstCycle_) {
-        dTerm = kd * (error - prevError_) / dt;
+    if (kd > 0.0 && !m_firstCycle) {
+        dTerm = kd * (error - m_prevError) / dt;
     }
 
     // 总输出
     double output = pTerm + iTerm + dTerm;
 
     // 更新状态
-    prevError_ = error;
-    firstCycle_ = false;
+    m_prevError = error;
+    m_firstCycle = false;
 
     // 写出输出
     for (auto &dout : dataOutputs) {
@@ -211,16 +211,16 @@ QJsonObject PIDBlock::toJson() const
 {
     QJsonObject obj = BasicFunctionBlock::toJson();
     obj[QStringLiteral("blockType")] = QString::fromLatin1(BLOCK_TYPE);
-    obj[QStringLiteral("integralAccum")] = integralAccum_;
-    obj[QStringLiteral("prevError")] = prevError_;
-    obj[QStringLiteral("firstCycle")] = firstCycle_;
+    obj[QStringLiteral("integralAccum")] = m_integralAccum;
+    obj[QStringLiteral("prevError")] = m_prevError;
+    obj[QStringLiteral("firstCycle")] = m_firstCycle;
     return obj;
 }
 
 void PIDBlock::fromJson(const QJsonObject &json)
 {
     BasicFunctionBlock::fromJson(json);
-    integralAccum_ = json.value(QStringLiteral("integralAccum")).toDouble(0.0);
-    prevError_ = json.value(QStringLiteral("prevError")).toDouble(0.0);
-    firstCycle_ = json.value(QStringLiteral("firstCycle")).toBool(true);
+    m_integralAccum = json.value(QStringLiteral("integralAccum")).toDouble(0.0);
+    m_prevError = json.value(QStringLiteral("prevError")).toDouble(0.0);
+    m_firstCycle = json.value(QStringLiteral("firstCycle")).toBool(true);
 }

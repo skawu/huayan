@@ -10,12 +10,12 @@ void ECCEngine::onEvent(BasicFunctionBlock *fb, const QString &eventName)
         return;
 
     // 首次调用时初始化当前状态
-    if (fb->currentState_.isEmpty())
-        fb->currentState_ = fb->ecc.initialState;
+    if (fb->m_currentState.isEmpty())
+        fb->m_currentState = fb->ecc.initialState;
 
     // 遍历转移表，查找第一个匹配的转移
     for (const auto &t : fb->ecc.transitions) {
-        if (t.sourceState != fb->currentState_)
+        if (t.sourceState != fb->m_currentState)
             continue;
         if (t.eventInput != eventName)
             continue;
@@ -25,7 +25,7 @@ void ECCEngine::onEvent(BasicFunctionBlock *fb, const QString &eventName)
             continue;
 
         // 转移触发：更新当前状态
-        fb->currentState_ = t.targetState;
+        fb->m_currentState = t.targetState;
 
         // 执行目标状态关联的算法动作
         const ECState *target = findState(fb, t.targetState);

@@ -85,7 +85,7 @@ private slots:
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("START_EVENT"));
 
-        QCOMPARE(fb.currentState_, QStringLiteral("RUNNING"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("RUNNING"));
         QCOMPARE(fb.executedAlgorithms.size(), 1);
         QCOMPARE(fb.executedAlgorithms.at(0), QStringLiteral("runAlgo"));
     }
@@ -99,7 +99,7 @@ private slots:
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("TRIGGER"));
 
-        QCOMPARE(fb.currentState_, QStringLiteral("IDLE"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("IDLE"));
         QVERIFY(fb.executedAlgorithms.isEmpty());
     }
 
@@ -116,7 +116,7 @@ private slots:
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("TRIGGER"));
 
-        QCOMPARE(fb.currentState_, QStringLiteral("ACTIVE"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("ACTIVE"));
         QCOMPARE(fb.executedAlgorithms.size(), 1);
         QCOMPARE(fb.executedAlgorithms.at(0), QStringLiteral("activateAlgo"));
     }
@@ -148,7 +148,7 @@ private slots:
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV"));
 
-        QCOMPARE(fb.currentState_, QStringLiteral("S2"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("S2"));
         QCOMPARE(fb.executedAlgorithms.size(), 1);
     }
 
@@ -179,7 +179,7 @@ private slots:
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV"));
 
-        QCOMPARE(fb.currentState_, QStringLiteral("S1"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("S1"));
         QVERIFY(fb.executedAlgorithms.isEmpty());
     }
 
@@ -191,14 +191,14 @@ private slots:
 
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("START_EVENT"));
-        QCOMPARE(fb.currentState_, QStringLiteral("RUNNING"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("RUNNING"));
 
-        const QString savedState = fb.currentState_;
+        const QString savedState = fb.m_currentState;
         const int savedAlgoCount = fb.executedAlgorithms.size();
 
         engine.onEvent(&fb, QStringLiteral("UNKNOWN_EVENT"));
 
-        QCOMPARE(fb.currentState_, savedState);
+        QCOMPARE(fb.m_currentState, savedState);
         QCOMPARE(fb.executedAlgorithms.size(), savedAlgoCount);
     }
 
@@ -209,14 +209,14 @@ private slots:
 
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("START_EVENT"));
-        QCOMPARE(fb.currentState_, QStringLiteral("RUNNING"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("RUNNING"));
 
-        const QString savedState = fb.currentState_;
+        const QString savedState = fb.m_currentState;
         const int savedAlgoCount = fb.executedAlgorithms.size();
 
         engine.onEvent(&fb, QStringLiteral("START_EVENT"));
 
-        QCOMPARE(fb.currentState_, savedState);
+        QCOMPARE(fb.m_currentState, savedState);
         QCOMPARE(fb.executedAlgorithms.size(), savedAlgoCount);
     }
 
@@ -229,12 +229,12 @@ private slots:
         s.name = QStringLiteral("RUNNING");
         fb.ecc.states.append(s);
 
-        QVERIFY(fb.currentState_.isEmpty());
+        QVERIFY(fb.m_currentState.isEmpty());
 
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("ANY_EVENT"));
 
-        QCOMPARE(fb.currentState_, QStringLiteral("RUNNING"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("RUNNING"));
     }
 
     void nullFunctionBlockIsSafe()
@@ -251,7 +251,7 @@ private slots:
         // 不设置任何 ecc 数据 — 空的 states/transitions
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV"));
-        // 不应崩溃 — 无状态转移，currentState_ 轮空
+        // 不应崩溃 — 无状态转移，m_currentState 轮空
         QVERIFY(fb.executedAlgorithms.isEmpty());
     }
 
@@ -274,7 +274,7 @@ private slots:
 
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV")); // 任何非空事件都不匹配空名
-        QCOMPARE(fb.currentState_, QStringLiteral("S1"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("S1"));
         QVERIFY(fb.executedAlgorithms.isEmpty());
     }
 
@@ -295,8 +295,8 @@ private slots:
 
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV"));
-        // 状态机改变 currentState_，但 findState 返回 null，无算法执行
-        QCOMPARE(fb.currentState_, QStringLiteral("NON_EXISTENT"));
+        // 状态机改变 m_currentState，但 findState 返回 null，无算法执行
+        QCOMPARE(fb.m_currentState, QStringLiteral("NON_EXISTENT"));
         QVERIFY(fb.executedAlgorithms.isEmpty());
     }
 
@@ -321,7 +321,7 @@ private slots:
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV"));
         // findDataValue 返回无效 Variant → guard 返回 false → 转移被阻止
-        QCOMPARE(fb.currentState_, QStringLiteral("S1"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("S1"));
         QVERIFY(fb.executedAlgorithms.isEmpty());
     }
 
@@ -351,7 +351,7 @@ private slots:
 
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV"));
-        QCOMPARE(fb.currentState_, QStringLiteral("S2"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("S2"));
         QCOMPARE(fb.executedAlgorithms.size(), 1);
     }
 
@@ -380,7 +380,7 @@ private slots:
 
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV"));
-        QCOMPARE(fb.currentState_, QStringLiteral("S1"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("S1"));
     }
 
     void firstMatchingTransitionWins()
@@ -408,7 +408,7 @@ private slots:
 
         ECCEngine engine;
         engine.onEvent(&fb, QStringLiteral("EV"));
-        QCOMPARE(fb.currentState_, QStringLiteral("S2"));
+        QCOMPARE(fb.m_currentState, QStringLiteral("S2"));
         QCOMPARE(fb.executedAlgorithms.size(), 1);
         QCOMPARE(fb.executedAlgorithms.at(0), QStringLiteral("first"));
     }

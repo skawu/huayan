@@ -25,9 +25,9 @@ IEC61499RuntimeManager::~IEC61499RuntimeManager()
 bool IEC61499RuntimeManager::loadFromProject(const ProjectDocument &document)
 {
     // 1. 断开旧块的信号连接
-    for (auto *block : blocks_)
+    for (auto *block : m_blocks)
         disconnectBlockSignals(block);
-    blocks_.clear();
+    m_blocks.clear();
 
     // 2. Serializer::deserialize() 将 document.deviceModel (QJsonObject) 转换为 DeviceModel*
     QJsonDocument doc(document.deviceModel);
@@ -39,7 +39,7 @@ bool IEC61499RuntimeManager::loadFromProject(const ProjectDocument &document)
         return false;
     }
 
-    deviceModel_.reset(model);
+    m_deviceModel.reset(model);
 
     // 3. 遍历 DeviceModel -> Resources -> FBNetworks -> FunctionBlocks
     for (Resource *resource : model->resources) {
@@ -56,14 +56,14 @@ bool IEC61499RuntimeManager::loadFromProject(const ProjectDocument &document)
 
             BasicFunctionBlock *basic = qobject_cast<BasicFunctionBlock *>(fb);
             if (basic) {
-                blocks_.insert(basic->name(), basic);
+                m_blocks.insert(basic->name(), basic);
                 connectBlockSignals(basic);
             }
         }
     }
 
     qDebug() << "IEC61499RuntimeManager: loaded device model with"
-             << blocks_.size() << "basic function blocks";
+             << m_blocks.size() << "basic function blocks";
 
     emit deviceLoaded(true);
     return true;
@@ -77,11 +77,11 @@ bool IEC61499RuntimeManager::loadFromDeviceModel(DeviceModel *model)
         return false;
     }
 
-    for (auto *block : blocks_)
+    for (auto *block : m_blocks)
         disconnectBlockSignals(block);
-    blocks_.clear();
+    m_blocks.clear();
 
-    deviceModel_.reset(model);
+    m_deviceModel.reset(model);
 
     for (Resource *resource : model->resources) {
         if (!resource)
@@ -97,14 +97,14 @@ bool IEC61499RuntimeManager::loadFromDeviceModel(DeviceModel *model)
 
             BasicFunctionBlock *basic = qobject_cast<BasicFunctionBlock *>(fb);
             if (basic) {
-                blocks_.insert(basic->name(), basic);
+                m_blocks.insert(basic->name(), basic);
                 connectBlockSignals(basic);
             }
         }
     }
 
     qDebug() << "IEC61499RuntimeManager: loaded device model (direct) with"
-             << blocks_.size() << "basic function blocks";
+             << m_blocks.size() << "basic function blocks";
 
     emit deviceLoaded(true);
     return true;
@@ -124,7 +124,7 @@ void IEC61499RuntimeManager::stop()
 
 DeviceModel *IEC61499RuntimeManager::deviceModel() const
 {
-    return deviceModel_.get();
+    return m_deviceModel.get();
 }
 
 void IEC61499RuntimeManager::sendEvent(const QString &blockName, const QString &eventName)
@@ -151,13 +151,13 @@ void IEC61499RuntimeManager::sendEventInternal(const QString &blockName,
     }
     m_visitedBlocks.insert(visitKey);
 
-    auto it = blocks_.constFind(blockName);
-    if (it == blocks_.constEnd())
+    auto it = m_blocks.constFind(blockName);
+    if (it == m_blocks.constEnd())
         return;
 
     m_currentRoutingDepth++;
     BasicFunctionBlock *block = it.value();
-    engine_.onEvent(block, eventName);
+    m_engine.onEvent(block, eventName);
     emit blockEvent(blockName, eventName);
     m_currentRoutingDepth--;
 }
@@ -165,10 +165,10 @@ void IEC61499RuntimeManager::sendEventInternal(const QString &blockName,
 void IEC61499RuntimeManager::routeEventToTargets(const QString &sourceBlock,
                                                   const QString &sourcePort)
 {
-    if (!deviceModel_)
+    if (!m_deviceModel)
         return;
 
-    for (Resource *resource : deviceModel_->resources) {
+    for (Resource *resource : m_deviceModel->resources) {
         if (!resource)
             continue;
 
@@ -187,10 +187,10 @@ void IEC61499RuntimeManager::propagateDataToTargets(const QString &sourceBlock,
                                                      const QString &sourcePort,
                                                      const QVariant &value)
 {
-    if (!deviceModel_)
+    if (!m_deviceModel)
         return;
 
-    for (Resource *resource : deviceModel_->resources) {
+    for (Resource *resource : m_deviceModel->resources) {
         if (!resource)
             continue;
 
@@ -210,8 +210,8 @@ void IEC61499RuntimeManager::setBlockDataInput(const QString &blockName,
                                                 const QString &portName,
                                                 const QVariant &value)
 {
-    auto it = blocks_.constFind(blockName);
-    if (it == blocks_.constEnd())
+    auto it = m_blocks.constFind(blockName);
+    if (it == m_blocks.constEnd())
         return;
 
     BasicFunctionBlock *block = it.value();
@@ -249,7 +249,7 @@ void IEC61499RuntimeManager::setCycleInterval(int ms)
 
 void IEC61499RuntimeManager::onCycleTick()
 {
-    for (auto it = blocks_.constBegin(); it != blocks_.constEnd(); ++it) {
+    for (auto it = m_blocks.constBegin(); it != m_blocks.constEnd(); ++it) {
         sendEvent(it.key(), QStringLiteral("TICK"));
     }
 }

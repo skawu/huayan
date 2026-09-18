@@ -40,21 +40,21 @@ namespace {
 
 class ForwarderCallback : public virtual mqtt::callback {
 public:
-    explicit ForwarderCallback(MqttForwarder& fwd) : fwd_(fwd) {}
+    explicit ForwarderCallback(MqttForwarder& fwd) : m_fwd(fwd) {}
 
-    void connected(const std::string& /*cause*/) override { fwd_.onConnected(); }
+    void connected(const std::string& /*cause*/) override { m_fwd.onConnected(); }
 
-    void connection_lost(const std::string& cause) override { fwd_.onConnectionLost(cause); }
+    void connection_lost(const std::string& cause) override { m_fwd.onConnectionLost(cause); }
 
     void message_arrived(mqtt::const_message_ptr msg) override
     {
-        if (msg) fwd_.onMessageArrived(msg->get_topic(), msg->to_string());
+        if (msg) m_fwd.onMessageArrived(msg->get_topic(), msg->to_string());
     }
 
     void delivery_complete(mqtt::delivery_token_ptr /*token*/) override { /* no-op */ }
 
 private:
-    MqttForwarder& fwd_;
+    MqttForwarder& m_fwd;
 };
 
 // ── Data change context: holds MQTT forwarder + topic info ──────
@@ -73,21 +73,21 @@ struct SubscriptionContext {
 // ── MqttForwarder implementation ─────────────────────────────────
 
 MqttForwarder::MqttForwarder(const std::string& brokerUri, const std::string& clientId)
-    : brokerUri_(brokerUri), clientId_(clientId)
+    : m_brokerUri(brokerUri), m_clientId(clientId)
 {
-    client_ = std::make_unique<mqtt::async_client>(brokerUri_, clientId_);
-    callback_ = std::make_shared<ForwarderCallback>(*this);
-    client_->set_callback(*callback_);
+    m_client = std::make_unique<mqtt::async_client>(m_brokerUri, m_clientId);
+    m_callback = std::make_shared<ForwarderCallback>(*this);
+    m_client->set_callback(*m_callback);
 }
 
 void MqttForwarder::setWill(const std::string& willTopic,
                              const std::string& willPayload,
                              int willQos)
 {
-    hasWill_ = true;
-    willTopic_ = willTopic;
-    willPayload_ = willPayload;
-    willQos_ = willQos;
+    m_hasWill = true;
+    m_willTopic = willTopic;
+    m_willPayload = willPayload;
+    m_willQos = willQos;
 }
 
 MqttForwarder::~MqttForwarder() { disconnect(); }
@@ -98,16 +98,16 @@ bool MqttForwarder::connect()
         .keep_alive_interval(std::chrono::seconds(20))
         .clean_session(true)
         .automatic_reconnect(true);
-    if (hasWill_) {
-        builder.will(mqtt::message(willTopic_, willPayload_, willQos_, false));
+    if (m_hasWill) {
+        builder.will(mqtt::message(m_willTopic, m_willPayload, m_willQos, false));
     }
-    connectOpts_ = std::make_shared<mqtt::connect_options>(builder.finalize());
+    m_connectOpts = std::make_shared<mqtt::connect_options>(builder.finalize());
 
     try {
-        client_->connect(*connectOpts_)->wait();
+        m_client->connect(*m_connectOpts)->wait();
         connected_.store(true, std::memory_order_release);
-        reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
-        spdlog::info("[MqttForwarder] Connected to {}", brokerUri_);
+        m_reconnectDelaySec = BASE_RECONNECT_DELAY_SEC;
+        spdlog::info("[MqttForwarder] Connected to {}", m_brokerUri);
         return true;
     } catch (const mqtt::exception& e) {
         spdlog::error("[MqttForwarder] Connect failed: {}", e.what());
@@ -119,7 +119,7 @@ bool MqttForwarder::connect()
 void MqttForwarder::disconnect()
 {
     if (!connected_.load(std::memory_order_acquire)) return;
-    try { client_->disconnect()->wait(); }
+    try { m_client->disconnect()->wait(); }
     catch (const mqtt::exception& e) {
         spdlog::error("[MqttForwarder] Disconnect error: {}", e.what());
     }
@@ -131,7 +131,7 @@ bool MqttForwarder::isConnected() const { return connected_.load(std::memory_ord
 void MqttForwarder::publish(const std::string& topic, const std::string& payload)
 {
     if (!connected_.load(std::memory_order_acquire)) return;
-    try { client_->publish(topic, payload, 1, false)->wait(); }
+    try { m_client->publish(topic, payload, 1, false)->wait(); }
     catch (const mqtt::exception& e) {
         spdlog::error("[MqttForwarder] Publish error on {}: {}", topic, e.what());
     }
@@ -139,18 +139,18 @@ void MqttForwarder::publish(const std::string& topic, const std::string& payload
 
 void MqttForwarder::subscribe(const std::string& topicFilter, int qos)
 {
-    try { client_->subscribe(topicFilter, qos)->wait(); }
+    try { m_client->subscribe(topicFilter, qos)->wait(); }
     catch (const mqtt::exception& e) {
         spdlog::error("[MqttForwarder] Subscribe error: {}", e.what());
     }
 }
 
-void MqttForwarder::setMessageCallback(MqttMessageCallback cb) { messageCallback_ = std::move(cb); }
+void MqttForwarder::setMessageCallback(MqttMessageCallback cb) { m_messageCallback = std::move(cb); }
 
 void MqttForwarder::onConnected()
 {
     connected_.store(true, std::memory_order_release);
-    reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
+    m_reconnectDelaySec = BASE_RECONNECT_DELAY_SEC;
     spdlog::info("[MqttForwarder] Connection established.");
 }
 
@@ -159,18 +159,18 @@ void MqttForwarder::onConnectionLost(const std::string& cause)
     connected_.store(false, std::memory_order_release);
     spdlog::warn("[MqttForwarder] Connection lost: {}", cause);
 
-    spdlog::warn("[MqttForwarder] Reconnecting in {}s...", reconnectDelaySec_);
-    std::this_thread::sleep_for(std::chrono::seconds(reconnectDelaySec_));
-    try { client_->reconnect(); }
+    spdlog::warn("[MqttForwarder] Reconnecting in {}s...", m_reconnectDelaySec);
+    std::this_thread::sleep_for(std::chrono::seconds(m_reconnectDelaySec));
+    try { m_client->reconnect(); }
     catch (const mqtt::exception& e) {
         spdlog::error("[MqttForwarder] Reconnect failed: {}", e.what());
-        reconnectDelaySec_ = std::min(reconnectDelaySec_ * 2, MAX_RECONNECT_DELAY_SEC);
+        m_reconnectDelaySec = std::min(m_reconnectDelaySec * 2, MAX_RECONNECT_DELAY_SEC);
     }
 }
 
 void MqttForwarder::onMessageArrived(const std::string& topic, const std::string& payload)
 {
-    if (messageCallback_) messageCallback_(topic, payload);
+    if (m_messageCallback) m_messageCallback(topic, payload);
 }
 
 // ── OPC UA namespace browse ──────────────────────────────────────

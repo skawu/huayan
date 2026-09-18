@@ -14,7 +14,7 @@ public:
 class RuntimeTagUpdateSink final : public ITagUpdateSink {
 public:
     explicit RuntimeTagUpdateSink(domain::tag::TagSnapshot& target)
-        : target_(target)
+        : m_target(target)
     {
     }
 
@@ -23,12 +23,12 @@ public:
         if (!domain::tag::isValueCompatible(snapshot.definition.dataType, snapshot.value)) {
             return false;
         }
-        target_ = snapshot;
+        m_target = snapshot;
         return true;
     }
 
 private:
-    domain::tag::TagSnapshot& target_;
+    domain::tag::TagSnapshot& m_target;
 };
 
 }  // namespace huayan::gateway::tag

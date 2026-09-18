@@ -15,7 +15,7 @@ namespace audit {
 RuntimeAuditLog::RuntimeAuditLog(QObject *parent)
     : QObject(parent)
 {
-    entries_.reserve(kMaxEntries);
+    m_entries.reserve(kMaxEntries);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -24,12 +24,12 @@ RuntimeAuditLog::RuntimeAuditLog(QObject *parent)
 
 void RuntimeAuditLog::recordEntry(const AuditEntry &entry)
 {
-    const QMutexLocker lock(&mutex_);
+    const QMutexLocker lock(&m_mutex);
 
-    if (entries_.size() >= kMaxEntries) {
-        entries_.removeFirst();
+    if (m_entries.size() >= kMaxEntries) {
+        m_entries.removeFirst();
     }
-    entries_.append(entry);
+    m_entries.append(entry);
 }
 
 void RuntimeAuditLog::recordEntry(const QString &actionId, const QString &actionType,
@@ -50,16 +50,16 @@ void RuntimeAuditLog::recordEntry(const QString &actionId, const QString &action
 
 QVector<AuditEntry> RuntimeAuditLog::queryAll() const
 {
-    const QMutexLocker lock(&mutex_);
-    return entries_;
+    const QMutexLocker lock(&m_mutex);
+    return m_entries;
 }
 
 QVector<AuditEntry> RuntimeAuditLog::queryByTimeRange(qint64 fromTime, qint64 toTime) const
 {
-    const QMutexLocker lock(&mutex_);
+    const QMutexLocker lock(&m_mutex);
     QVector<AuditEntry> result;
-    result.reserve(entries_.size());
-    for (const auto &e : entries_) {
+    result.reserve(m_entries.size());
+    for (const auto &e : m_entries) {
         if (e.timestamp >= fromTime && e.timestamp <= toTime) {
             result.append(e);
         }
@@ -69,10 +69,10 @@ QVector<AuditEntry> RuntimeAuditLog::queryByTimeRange(qint64 fromTime, qint64 to
 
 QVector<AuditEntry> RuntimeAuditLog::queryByActionType(const QString &type) const
 {
-    const QMutexLocker lock(&mutex_);
+    const QMutexLocker lock(&m_mutex);
     QVector<AuditEntry> result;
-    result.reserve(entries_.size());
-    for (const auto &e : entries_) {
+    result.reserve(m_entries.size());
+    for (const auto &e : m_entries) {
         if (e.actionType == type) {
             result.append(e);
         }
@@ -86,9 +86,9 @@ QVector<AuditEntry> RuntimeAuditLog::queryByActionType(const QString &type) cons
 
 QJsonArray RuntimeAuditLog::exportJson() const
 {
-    const QMutexLocker lock(&mutex_);
+    const QMutexLocker lock(&m_mutex);
     QJsonArray arr;
-    for (const auto &e : entries_) {
+    for (const auto &e : m_entries) {
         QJsonObject obj;
         obj[QStringLiteral("actionId")]       = e.actionId;
         obj[QStringLiteral("timestamp")]      = e.timestamp;
@@ -102,15 +102,15 @@ QJsonArray RuntimeAuditLog::exportJson() const
 
 void RuntimeAuditLog::clear()
 {
-    const QMutexLocker lock(&mutex_);
-    entries_.clear();
-    typeCache_.clear();
+    const QMutexLocker lock(&m_mutex);
+    m_entries.clear();
+    m_typeCache.clear();
 }
 
 int RuntimeAuditLog::count() const
 {
-    const QMutexLocker lock(&mutex_);
-    return entries_.size();
+    const QMutexLocker lock(&m_mutex);
+    return m_entries.size();
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -121,7 +121,7 @@ void RuntimeAuditLog::onActionSubmitted(const QString &actionId, const QString &
                                         const QString &tagPath)
 {
     Q_UNUSED(tagPath);
-    typeCache_[actionId] = type;
+    m_typeCache[actionId] = type;
     recordEntry(actionId, type, true, QStringLiteral("control"));
 }
 
@@ -129,26 +129,26 @@ void RuntimeAuditLog::onActionCompleted(const QString &actionId, bool success,
                                         const QString &message)
 {
     Q_UNUSED(message);
-    const QString type = typeCache_.value(actionId);
+    const QString type = m_typeCache.value(actionId);
     recordEntry(actionId, type, success, QStringLiteral("control"));
 }
 
 void RuntimeAuditLog::onActionExecuted(const QString &actionId, const QString &type)
 {
-    typeCache_[actionId] = type;
+    m_typeCache[actionId] = type;
     recordEntry(actionId, type, true, QStringLiteral("dataflow"));
 }
 
 void RuntimeAuditLog::onActionExecuting(const QString &actionId, const QString &type)
 {
-    typeCache_[actionId] = type;
+    m_typeCache[actionId] = type;
     recordEntry(actionId, type, true, QStringLiteral("dataflow"));
 }
 
 void RuntimeAuditLog::onActionFailed(const QString &actionId, const QString &errorMessage)
 {
     Q_UNUSED(errorMessage);
-    const QString type = typeCache_.value(actionId);
+    const QString type = m_typeCache.value(actionId);
     recordEntry(actionId, type, false, QStringLiteral("control"));
 }
 

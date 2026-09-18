@@ -49,7 +49,7 @@ signals:
     void initialStateOutputChanged();
 
 private:
-    bool written_ = false;            ///< 标记是否已执行过 WRITE
+    bool m_written = false;            ///< 标记是否已执行过 WRITE
 };
 
 #endif // HUAYAN_IEC61499_BLOCKS_DOBLOCK_H
