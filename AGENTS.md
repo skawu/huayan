@@ -36,6 +36,8 @@ HR-01~HR-05 Owner 负责并直接执行其能力范围内的：
 
 Owner **不得**把自己已经能直接完成的工作转交给本地 Agent，也不得让本地 Agent代替 Owner做任务选择、Review、Acceptance、Merge、Recovery 或项目管理。
 
+**Owner 的 Authority 不能绕过本契约的本地文件系统边界。** Owner 不得以“恢复、验证、隔离、审计、并行、临时执行、取证”为理由，自行授权或指示创建未经 Human 明确批准的 sibling clone、worktree、repo copy、backup/clean/corrupt/forensic/rescue/recover/validate/exec 仓库或仓库外证据文件。
+
 ### 2.2 本地 Developer Agent 只是 Owner 的有界执行器
 
 本地 Developer Agent（包括“高级开发工程师 Agent”）只承担 Owner 当前环境无法直接完成的本地能力，例如：
@@ -61,9 +63,9 @@ ADS **不得规定、假设或硬编码本地 Agent 的固定数量**。Local Ag
 - `Local execution adapter = 1` 表示只有一套 canonical 执行适配语义/实现，不表示只能存在一个 Local Agent 实例；
 - 不允许按 Agent 编号、数量或固定 lane 构造第二任务调度语义。
 
-### 2.4 Accepted Control Plane 与工作分支彻底分离
+### 2.4 Accepted Control Plane 与任务分支彻底分离
 
-Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永远不得从该工作分支自己的旧 `AGENTS.md/.agents/tools/ai-governance` 推断**。
+Local Agent **不得长期绑定或长期停留在某一任务工作分支**。Local Agent 是 Owner 的通用、可复用本地执行能力，不属于某个 Issue、PR、任务线或固定 lane；task/carrier branch 只是一份 exact Local Execution Packet 生命周期内的临时工作上下文。
 
 唯一有效控制面是：
 
@@ -73,18 +75,61 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 
 每个 Local Execution Packet 启动前必须：
 
-1. 在**不 checkout / merge / rebase main** 的前提下刷新远端默认分支引用；Huayan 标准目标为 `refs/remotes/origin/main`；
-2. 从该 accepted commit 读取 `AGENTS.md`、`.agents/registry.json`、当前 route 所需 Rule/Skill 以及 maintained governance tool；读取使用 `git show <accepted_sha>:<path>` 或等价只读 plumbing，不依赖工作树同名文件；
-3. 用 maintained `tools/ai-governance/control_plane_guard.py` 计算 control-plane fingerprint。fingerprint 覆盖 `AGENTS.md`、`.agents` tree、`tools/ai-governance` tree；
-4. Execution Packet 必须携带 Owner 准备时看到的 `accepted_control_plane_commit`；Local Agent 将该 commit 的 fingerprint 与**最新** `origin/main` fingerprint 比较。若只是产品代码推进而 ADS fingerprint 未变化，packet 仍有效；若 ADS fingerprint 已变化，返回 `CONTROL_PLANE_STALE`，不得继续写源码；
-5. 在**首次 mutation 前**以及**commit/push 前**再次刷新 accepted ref 并执行同一 guard；发生 ADS 更新时必须 zero mutation / zero push，交回 Owner 刷新 packet 后再继续。
+1. Local workspace 先处于 §2.5 定义的 `AVAILABLE` accepted-main baseline；
+2. 刷新远端默认分支引用；Huayan 标准目标为 `refs/remotes/origin/main`；
+3. 从该 accepted commit 读取 `AGENTS.md`、`.agents/registry.json`、当前 route 所需 Rule/Skill 以及 maintained governance tool；读取使用 `git show <accepted_sha>:<path>` 或等价只读 plumbing，不依赖任务分支工作树中的同名旧文件；
+4. 用 maintained `tools/ai-governance/control_plane_guard.py` 计算 control-plane fingerprint。fingerprint 覆盖 `AGENTS.md`、`.agents` tree、`tools/ai-governance` tree；
+5. Execution Packet 必须携带 Owner 准备时看到的 `accepted_control_plane_commit`；Local Agent 将该 commit 的 fingerprint 与**最新** `origin/main` fingerprint 比较。若只是产品代码推进而 ADS fingerprint 未变化，packet 仍有效；若 ADS fingerprint 已变化，返回 `CONTROL_PLANE_STALE`，不得继续写源码；
+6. 只有上述 readback 通过后，才临时 checkout/switch 到 packet 指定的 exact carrier branch/head；不得 merge/rebase/cherry-pick main 进入任务分支；
+7. 在**首次 mutation 前**以及**commit/push 前**再次刷新 accepted ref 并执行同一 guard；发生 ADS 更新时必须 zero mutation / zero push，交回 Owner 刷新 packet 后再继续；
+8. packet terminal 后必须执行 §2.5 的 recycle-to-main，不能把“任务已经完成但仍停在任务分支”视为 AVAILABLE。
 
 这意味着：
 
-- 获取新 ADS 规范**不需要**把 main merge/rebase 到任务分支；
-- 工作分支可以长期保持自己的代码历史，而控制面始终跟随最新 accepted ADS；
+- 获取新 ADS 规范不需要把 main merge/rebase 到任务分支；
+- 任务分支只在当前 packet 内存在执行语义，terminal 后立即解除绑定；
 - ADS 自己的 candidate branch 也不能用候选规则启动自己，避免 self-hosting deadlock；
-- 无法刷新/读取最新 accepted control-plane 时 fail-closed，不能退回工作分支旧规范继续执行。
+- 无法刷新/读取 latest accepted control-plane 时 fail-closed，不能退回工作分支旧规范继续执行。
+
+### 2.5 Huayan Local Workspace Authority：固定物理仓库 + terminal 回 main
+
+Huayan 当前由 Human/Project Owner 明确授权的 Local Agent 物理仓库**只有且只能有以下两个**：
+
+1. `F:\workspace\scada\workbuddy\huayan`
+2. `F:\workspace\scada\vscode\huayan`
+
+这是 physical workspace allow-set，不是建议路径。除非 Human/Project Owner 对一个**具体新路径和具体目的**作出新的明确裁决，Owner、Dispatcher、Local Adapter、Local Agent、Recovery 流程都不得增加第三个 Huayan 物理仓库。
+
+一个授权 workspace 的生命周期固定为：
+
+`accepted main / AVAILABLE`
+`-> Owner 发布 exact packet`
+`-> 临时绑定 packet carrier branch/head`
+`-> bounded edit/build/test/commit/push/evidence`
+`-> terminal facts captured`
+`-> mutation children 全部结束`
+`-> 仅释放本 invocation 的 exact writer fence`
+`-> checkout/switch local main`
+`-> bounded fetch + fast-forward-only 更新 local main 到 accepted origin/main`
+`-> 验证 HEAD == local main == accepted origin/main + clean tree/index + no fence + identity valid`
+`-> AVAILABLE`
+
+只有完成最后一步，workspace 才重新成为可调度 capacity。任务分支、lease、generation、Issue、PR 不得成为物理 workspace 的长期身份。
+
+禁止的普通 ADS 文件系统行为包括但不限于：
+
+- `git clone` 创建第二/第三仓库；
+- `git worktree add` 创建任何额外工作树；
+- repo copy / temp repo / scratch repo；
+- `huayan-clean-*`、`huayan-corrupt-*`、`huayan-forensic-*`、`huayan-rescue-*`、`huayan-recover*`、`huayan-validate-*`、`huayan-audit-*`、`huayan-*-exec-*` 等 task/recovery/audit/validation sibling repository；
+- 为“保留现场”自动复制整个仓库；
+- 在两个授权仓库之外创建普通 ADS `.log/.txt/.md/.json` evidence、诊断、恢复、取证文件；
+- 通过换 lease、换 generation、换 writer_id 把同一物理路径伪装成多个 capacity；
+- 通过创建新目录替代 dirty/corrupt/unavailable workspace。
+
+若授权 workspace dirty、divergent、损坏、identity 不可读或无法 FF-only 回 main，必须返回稳定 fail-closed 状态，例如 `WORKSPACE_RECYCLE_BLOCKED` / `HARD_FAIL_CLOSED / HUMAN_DECISION_REQUIRED`；**不得自行 clone/copy/backup/recover 到新目录**。
+
+现存历史多余目录/文件只能先做 read-only inventory 与 provenance 分类：`ADS_CREATED | HUMAN_PREEXISTING | UNKNOWN`。未经 Human 对 exact deletion manifest 明确批准，不得删除，也不得为了删除前备份再制造一份新副本。
 
 ## 3. Local Execution Packet（Owner 准备后再执行）
 
@@ -93,6 +138,8 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 - exact Issue / PR（如适用）；
 - exact branch / expected base or head；
 - **`accepted_control_plane_commit`（Owner 准备 packet 时的 latest accepted default-branch commit）**；
+- exact `writer_id / workspace_id / lease_id / generation`；
+- 本次绑定的 physical workspace 必须属于 §2.5 Human-authorized allow-set；
 - 本次本地目标；
 - 允许修改范围与禁止范围；
 - 需要执行的 validation/build/test；
@@ -100,9 +147,9 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 - 停止条件；
 - 返回 Owner 的证据格式。
 
-**一个执行包 = 一次本地有界工作。** 完成后立即停止并把结果交回 Owner；Owner继续 Review、GitHub mutation、transition、下一任务准备。
+**一个执行包 = 一次本地有界工作。** 完成后先完成 terminal evidence/fence cleanup/recycle-to-main，再停止并把结果交回 Owner；Owner继续 Review、GitHub mutation、transition、下一任务准备。
 
-多个 Local Agent 并存时，每个 Agent 只消费其当前唯一 packet；ADS 不要求所有 Agent 同时有工作，也不要求保持“满载”。
+多个 Local Agent 并存时，每个 Agent 只消费其当前唯一 packet；ADS 不要求所有 Agent 同时有工作，也不要求保持“满载”。没有工作时保持在 accepted main 的 clean AVAILABLE baseline，而不是停留在上一任务分支等待下一任务。
 
 ### 3.1 Generic Developer trigger 的新语义
 
@@ -110,7 +157,7 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 
 它只表示：
 
-> 执行当前由 Owner 已准备好的唯一 Local Execution Packet，并先按 §2.4 切换到 latest accepted ADS control-plane 语义。
+> 从当前 Human-authorized physical workspace 执行 Owner 已准备好的唯一 Local Execution Packet，并先按 §2.4/§2.5 校验 latest accepted ADS control-plane 与 workspace Authority。
 
 若没有唯一、明确、可验证的 Owner execution packet，本地 Agent必须返回 `NO_LOCAL_EXECUTION_PACKET`，不得自行：
 
@@ -118,13 +165,14 @@ Local Agent 可以长期停留在任务工作分支，但 **ADS 运行规范永�
 - Claim / redispatch / recovery；
 - 从 Issue 优先级猜测“下一任务”；
 - 连续消费多个 Issue；
-- 为了不空闲而切换到其它任务。
+- 为了不空闲而切换到其它任务；
+- 为了获得“干净环境”创建 clone/worktree/copy/temp repo。
 
 generic trigger 的规范本地入口是 `tools/ai-governance/local_execution_adapter.py`（`bootstrap_remote_main.py` 的普通 `main()` 也路由到它）。该入口**不得**再进入自治 Self-discovery / Native-v2 queue-Claim / Result / continuation 路径；旧自治模块只保留显式 `--legacy-audit` 兼容/R4 退役用途。
 
 ## 4. 本地 Agent 明确禁止能力
 
-除非 Owner execution packet 对**纯本地 mechanical action**有明确授权，本地 Agent禁止：
+除非 Human/Project Owner 对不可逆/外部文件系统动作作出明确裁决，Local Agent禁止：
 
 - 修改 Work Control、Claim、Result、Disposition、Acceptance、Completion；
 - 发布 Owner decision / Review / Acceptance；
@@ -133,36 +181,49 @@ generic trigger 的规范本地入口是 `tools/ai-governance/local_execution_ad
 - 改任务优先级、依赖、Owner Gate、scope、round、dispatch；
 - 扫描并消费 Global Ready Queue；
 - 代替 Owner做 package 归属、产品/架构决策；
-- 创建 worktree、secondary clone、repo copy、temp repo；
+- 创建 worktree、secondary clone、repo copy、temp repo、recovery/forensic/validation/task-specific repository；
+- 在 Human-authorized repo roots 外创建 ADS evidence/log/report/diagnostic/recovery 文件；
 - 用 stash/local patch 作为普通任务隔离机制；
 - force-push、rebase 他人 active carrier、替换 canonical branch；
-- 自行生成第二套 queue / scheduler / Claim DB / Result Store / Owner FSM。
+- 自行生成第二套 queue / scheduler / Claim DB / Result Store / Owner FSM；
+- 在 workspace 损坏时自行“修复”成新 clone、新目录或备份副本。
+
+即使 Owner execution packet 错误包含上述文件系统授权，Local Agent 也必须以根契约/Human allow-set 为上位 Authority fail-closed；Owner packet 不能扩大 Human 未授予的 physical-root Authority。
 
 若执行中发现超出 execution packet 的问题：
 
 - 能在原范围内完成的 mechanical correction：继续完成；
 - 超出范围或需要 Authority：停止该部分，返回**事实 + 最小建议**给 Owner；
-- 不得自己扩 scope 或另领任务。
+- 不得自己扩 scope、另领任务或创建新的本地执行环境。
 
 ## 5. Owner → Local Agent → Owner 的唯一工作流
 
 正常路径只有：
 
 `Owner 读取任务池/事实`
+`-> Owner选择一个 §2.5 AVAILABLE 固定 workspace`
 `-> Owner读取 latest accepted ADS control-plane并准备 exact execution packet`
-`-> Local Agent刷新/校验 latest accepted control-plane`
+`-> Local Agent刷新/校验 latest accepted control-plane + physical-root Authority`
+`-> Local Agent临时切入 exact carrier`
 `-> Local Agent 执行本地代码/构建/测试`
 `-> Local Agent 在 commit/push 前再次 guard control-plane`
-`-> Local Agent 返回 evidence / commit SHA / test result`
+`-> Local Agent捕获 terminal evidence / delivery SHA`
+`-> Local Agent结束 mutation children + 释放 exact own fence`
+`-> Local Agent FF-only recycle 回 accepted main`
+`-> Local Agent 返回 evidence / commit SHA / test result / recycle proof`
 `-> Owner fresh-read并 Review`
 `-> Owner 做 GitHub/lifecycle/merge/recovery`
-`-> Owner 如仍需要本地能力，再准备下一个 execution packet`
+`-> Owner 如仍需要本地能力，再为 AVAILABLE workspace 准备下一个 execution packet`
 
 禁止把它变成：
 
-`Owner -> Agent自己找任务 -> Agent自己Claim/Result/恢复/继续下一任务 -> Owner被动等结果`。
+`Owner -> Agent自己找任务 -> Agent自己Claim/Result/恢复/继续下一任务 -> Owner被动等结果`
 
-该闭环对 Local Agent 数量中立：Owner 可以同时维护多个互不冲突的 packet，也可以只维护一个；没有固定 Agent 数量要求。
+或：
+
+`Owner/Agent -> 为每个任务/恢复/验证创建一个新 clone/worktree/copy -> 把新目录登记成 capacity`。
+
+该闭环对 Local Agent 数量中立：Owner 可以同时维护多个互不冲突的 packet，也可以只维护一个；没有固定 Agent 数量要求。但 Huayan 当前 physical capacity 只能来自 §2.5 已授权的两个现有仓库。
 
 ## 6. 本地执行必须可观察
 
@@ -191,18 +252,21 @@ generic trigger 的规范本地入口是 `tools/ai-governance/local_execution_ad
 
 `control_plane_guard.py` 属于 canonical maintained tool，不得由 Agent每轮重新生成等价临时脚本。
 
-目标是减少 helper 数量和重复 Token，而不是建立新的脚本框架。
+目标是减少 helper 数量和重复 Token，而不是建立新的脚本框架。一次性分析输出默认进入 stdout / canonical Issue/PR evidence，不得顺手落到仓库父目录成为永久垃圾文件。
 
 ## 8. Git / workspace 边界
 
-- Owner负责选择 canonical branch / PR；Local Agent只在 execution packet指定的 branch 工作；
+- Owner负责选择 canonical branch / PR；Local Agent只在 execution packet指定的 branch 临时工作；
 - 默认不允许 Local Agent创建 branch；Owner可通过 GitHub直接准备远端 branch；
 - **每个 mutable workspace/checkout/index/HEAD 同时只允许一个 source writer**；这不是对 Local Agent 总数的限制；
-- 任意数量 Local Agent 可以存在；只有当 Owner 已提供互不冲突的 packet，且 mutable writer 所在 workspace 彼此隔离时，才允许并行 source mutation；
-- 刷新 accepted control-plane 只允许 fetch/read plumbing，**不得为了获取新规范 merge/rebase/cherry-pick main 到工作分支**；
-- unknown dirty state / wrong branch / divergent history => fail-closed并报告 Owner；
-- 禁止 Agent-created worktree / secondary clone / repo copy / stash-as-isolation；
-- merge/branch cleanup/ref disposition由 Owner执行或明确授权的 mechanical executor执行后回归 Owner readback。
+- Huayan reusable workspace 仅限 `F:\workspace\scada\workbuddy\huayan` 与 `F:\workspace\scada\vscode\huayan`；任何其他 `huayan*` 目录默认不是 ADS capacity；
+- 任意数量 Local Agent 可以存在；只有当 Owner 已提供互不冲突的 packet，且 writer 使用不同 Human-authorized workspace 时，才允许并行 source mutation；
+- 刷新 accepted control-plane 只允许 fetch/read plumbing，**不得为了获取新规范 merge/rebase/cherry-pick main 到任务分支**；
+- terminal 后必须回到 local main 并 FF-only 对齐 accepted origin/main，证明 clean/no-fence 后才 AVAILABLE；
+- unknown dirty state / wrong branch / divergent history / corrupt repo => fail-closed并报告 Owner；
+- 禁止 Agent/Owner 普通路径创建 worktree / secondary clone / repo copy / stash-as-isolation / recovery clone；
+- merge/branch cleanup/ref disposition由 Owner执行或明确授权的 mechanical executor执行后回归 Owner readback；
+- 本地不可逆删除、重命名、覆盖 Human/UNKNOWN 文件必须有 exact Human approval。
 
 ## 9. GitHub 与 private CI
 
@@ -214,12 +278,15 @@ generic trigger 的规范本地入口是 `tools/ai-governance/local_execution_ad
 
 Local Agent完成 execution packet 时只返回 Owner需要的最小充分证据：
 
-- exact branch / head SHA；
+- exact authorized physical workspace path；
+- exact branch / delivered head SHA；
 - **实际使用的 accepted control-plane commit + fingerprint**；
 - 修改文件；
 - 执行命令；
 - exit code / PASS / FAIL / NOT-RUN；
-- 必要日志摘要与制品路径；
+- 必要日志摘要；普通 ADS evidence 进入 stdout / canonical Issue/PR，不在仓库父目录创建额外文件；
+- exact own-fence release 结果；
+- recycle-to-main 证明：`HEAD == local main == accepted origin/main`、clean tree/index、no fence、identity valid；
 - 未完成项或真实阻断。
 
 Local Agent不得把“建议 Owner下一步做什么”扩展成新的项目计划；Owner fresh-read后自行继续。
@@ -228,16 +295,21 @@ Local Agent不得把“建议 Owner下一步做什么”扩展成新的项目计
 
 最终 ADS 不是“让本地 Agent拥有更多自治能力”，而是：
 
-> **Owner 对项目结果负责；Owner 能做的全部由 Owner完成；Owner不能做的本地动作，准备好后交给最小能力 Local Agent快速执行；完成即回到 Owner，直至形成可验收结果。**
+> **Owner 对项目结果负责；Owner 能做的全部由 Owner完成；Owner不能做的本地动作，准备好后交给固定、Human 授权的 Local workspace 中的最小能力 Agent快速执行；完成后 workspace 回到 accepted main 并立即把控制权交回 Owner，直至形成可验收结果。**
 
-因此后续 R3/R4/R5 的验收方向统一为：
+因此后续 R3/R4/R5/R7 的验收方向统一为：
 
 - Owner outcome accountability = 1；advisory-only Owner path = 0；
 - Owner orchestration = 1；
 - Local execution adapter = 1，且能力最小；**adapter 数量不等于 Agent 实例数量**；
 - Local Agent instance cardinality = `N >= 1`，ADS 不规定固定 N；
+- Huayan physical workspace allow-set 当前 = 2 个 Human 指定现有仓库，自动新增 physical workspace = 0；
+- task/carrier branch 绑定是 packet-local 临时状态，terminal 后 branch binding 残留 = 0；
+- terminal workspace recycle-to-main = mandatory；
 - accepted ADS control-plane 与 mutable work branch 分离，work branch stale governance 不得成为 Authority；
 - Local Agent global task discovery / Claim / lifecycle mutation = 0；
 - duplicate helper / self-discovery / legacy autonomous execution = 删除或只读历史兼容；
-- branch/workspace/global queue Authority始终留在 Owner侧；
-- 任意数量 Local Agent 都只是独立 bounded executors，不自行竞争项目任务池；并行与否只由 packet/workspace/writer 冲突决定。
+- Agent/Owner ordinary sibling clone/worktree/repo-copy/recovery/forensic/validate/exec creation = 0；
+- ordinary external evidence/log/report file proliferation = 0；
+- branch/workspace/global queue Authority始终留在 Owner侧，但 Owner 也受 Human physical-root Authority 约束；
+- 任意数量 Local Agent 都只是独立 bounded executors，不自行竞争项目任务池；并行与否只由 packet/authorized-workspace/writer 冲突决定。
