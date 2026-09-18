@@ -18,6 +18,10 @@
 #   apps/designer/tests/tst_session_contamination.cpp    placeholder-true 1 → 0（真实装配断言）
 #   apps/runtime/tests/tst_canonical_load.cpp            placeholder-true 1 → 0（扫描非空且违规为 0）
 
-# 该文件的 QVERIFY(true) 由在途载体 PR #2810（#2254/#2264 边界测试契约对齐）处置；
-# 修复落地后须下调本行至 0 或删除。
-tests/unit/test_mqtt_boundary.cpp placeholder-true 5
+# tests/unit/test_mqtt_boundary.cpp 的 5 处 QVERIFY(true) 已归零（#2719 / TD-16 假绿归零）：
+#   shutdown_marks_shutting_down_before_teardown   → 新实例必须从干净状态开始（teardown 状态按实例）
+#   shutdown_drops_sink_emissions_after_teardown   → 析构不得再向 sink 发任何状态
+#   detach_waits_for_an_already_copied_projection  → 两个 worker 必须已 join（静默契约）
+#   snapshot_and_admission_are_atomic_*            → 每种投影的 admission worker 必须已 join
+#   consumer_destruction_unregisters_*             → 迟到完成不得复活投影、不得触发额外 detach
+# 均替换为真实契约断言；该 (文件, 类型) 条目已从基线删除（门禁按"未收录 = 允许 0"处理）。
