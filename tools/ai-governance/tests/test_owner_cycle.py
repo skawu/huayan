@@ -8,7 +8,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from agent_governance import owner_cycle
+import owner_cycle
 import owner_dispatcher as dispatcher
 import owner_dispatcher_orchestrator
 from agent_governance import work_control_v2 as wc
@@ -33,7 +33,7 @@ class OwnerCycleContractTest(unittest.TestCase):
     def setUp(self):
         self.policy = dispatcher.PacketPolicy(
             repository="skawu/huayan", accepted_control_plane_commit="d" * 40,
-            allowed_files=("tools/ai-governance/agent_governance/owner_cycle.py",),
+            allowed_files=("tools/ai-governance/owner_cycle.py",),
         )
 
     def test_unbound_ready_requires_owner_request(self):
@@ -55,23 +55,23 @@ class OwnerCycleContractTest(unittest.TestCase):
 
     def test_duplicate_result_is_fail_closed(self):
         ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
-        with self.assertRaises(owner_cycle.OwnerCycleError):
-            owner_cycle.run_cycle(
-                owner_cycle.OwnerCycleSnapshot(
-                    terminal_result=owner_cycle.TerminalResult(
-                        "completed", ident, consumed=True)),
-                active_assignment=ident, release_capacity=mock.Mock(),
-                publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                terminal_result=owner_cycle.TerminalResult(
+                    "completed", ident, consumed=True)),
+            active_assignment=ident, release_capacity=mock.Mock(),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
 
     def test_hard_failed_generation_is_not_retried(self):
         ident = owner_cycle.ResultIdentity("w", "ws", "l" * 32, 4)
-        with self.assertRaises(owner_cycle.OwnerCycleError):
-            owner_cycle.run_cycle(
-                owner_cycle.OwnerCycleSnapshot(
-                    terminal_result=owner_cycle.TerminalResult(
-                        "failed", ident, hard_failed=True)),
-                active_assignment=ident, release_capacity=mock.Mock(),
-                publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        out = owner_cycle.run_cycle(
+            owner_cycle.OwnerCycleSnapshot(
+                terminal_result=owner_cycle.TerminalResult(
+                    "failed", ident, hard_failed=True)),
+            active_assignment=ident, release_capacity=mock.Mock(),
+            publish_successor=mock.Mock(), policies_by_issue={}, pr_bodies={})
+        self.assertEqual(owner_cycle.HARD_FAIL_CLOSED, out.status)
 
     def test_continuous_drain_stops_at_explicit_empty_pool(self):
         snapshots = iter((
