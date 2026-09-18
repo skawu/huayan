@@ -1447,5 +1447,30 @@ class LocalExecutorIdentityProvisioningTest(unittest.TestCase):
             self.assertEqual(0, lea.main([*args, "--replace-executor-identity"]))
 
 
+
+class OwnerExactFenceCleanupTest(unittest.TestCase):
+    """Owner-only stranded-fence recovery is exact-token and zero-source."""
+
+    def test_exact_authorization_releases_only_matching_fence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            with mock.patch.object(lea, "git_dir", return_value=repo):
+                token = "289e8cad1c2f479d9b4d9e9556b7dced"
+                lea.acquire_fence(repo, token)
+                lea.owner_release_exact_fence(repo, token, token)
+                self.assertFalse(lea.fence_path(repo).exists())
+
+    def test_mismatch_preserves_fence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            with mock.patch.object(lea, "git_dir", return_value=repo):
+                token = "289e8cad1c2f479d9b4d9e9556b7dced"
+                lea.acquire_fence(repo, token)
+                with self.assertRaises(lea.AdapterStop):
+                    lea.owner_release_exact_fence(repo, token, "wrong")
+                self.assertEqual(token, lea.read_fence(repo)["token"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
