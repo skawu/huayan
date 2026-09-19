@@ -5,6 +5,13 @@ import QtQuick
 QtObject {
     // 华颜运行时样式令牌。
     // 所有产品化基础组件优先从这里取值，避免在页面模板和壳层里继续散落视觉常量。
+    //
+    // 批 1 值对齐（HR-06 D105/D106/D107 裁定，2026-09-19）：
+    //   canonical = `HyTokens`(原子值域) + `HyTheme`(语义层)。
+    //   本文件与 `HySharedDesignTokens` 属**零独有**重复源 ⇒ 值对齐到 canonical。
+    //   R1（canonical 有定义）⇒ 取 canonical 值；⚠ 项（canonical 未定义）⇒
+    //   取**消费面最大组现值**提升为 canonical（零变更优先）。
+    //   受影响文件清单与回归口径：见 #930 / #1311 登记（D107 裁定）。
 
     // Colors aligned with shared ThemeTokens (`.agents/skills/ui-ux-pro/` skill)
     readonly property color colorBgBase: "#1A1A2E"
@@ -25,10 +32,11 @@ QtObject {
     readonly property int spaceLg: 16
     readonly property int spaceXl: 24
 
+    // R1 对齐：radiusMd 10→8 · radiusLg 16→12 · radiusXl 20→16（canonical=HyTokens）
     readonly property int radiusSm: 6
-    readonly property int radiusMd: 10
-    readonly property int radiusLg: 16
-    readonly property int radiusXl: 20
+    readonly property int radiusMd: 8
+    readonly property int radiusLg: 12
+    readonly property int radiusXl: 16
 
     readonly property int borderThin: 1
     readonly property int dividerThin: 1
@@ -39,17 +47,20 @@ QtObject {
     readonly property int fontLg: 16
     readonly property int fontXl: 20
 
+    // shadowElevationLow 为 ⚠ 项（canonical 未定义）⇒ 取本组现值 0.0（零变更）。
     readonly property real shadowElevationLow: 0.0
     readonly property real shadowElevationMid: 2.0
     readonly property real shadowElevationHigh: 4.0
     readonly property real shadowElevationHighest: 8.0
-    readonly property real shadowBlurLow: 6.0
-    readonly property real shadowBlurMid: 12.0
-    readonly property real shadowBlurHigh: 20.0
-    readonly property color shadowColorBase: "#000000"
-    readonly property real shadowAlphaLow: 0.15
-    readonly property real shadowAlphaMid: 0.25
-    readonly property real shadowAlphaHigh: 0.35
+    // R1 对齐：shadowBlurLow 6→4 · Mid 12→8 · High 20→16（canonical=HyTokens）
+    readonly property real shadowBlurLow: 4
+    readonly property real shadowBlurMid: 8
+    readonly property real shadowBlurHigh: 16
+    readonly property color shadowColorBase: "#1B2633"
+    // R1 对齐：shadowAlphaLow .15→.08 · Mid .25→.12 · High .35→.16（canonical=HyTokens）
+    readonly property real shadowAlphaLow: 0.08
+    readonly property real shadowAlphaMid: 0.12
+    readonly property real shadowAlphaHigh: 0.16
 
     readonly property real opacityDisabled: 0.38
     readonly property real opacityIdle: 0.62
@@ -63,7 +74,8 @@ QtObject {
 
     readonly property color stateNormal: colorAccent
     readonly property color stateSuccess: colorSuccess
-    readonly property color stateWarning: colorWarning
+    // R1 对齐：canonical `HyTokens.stateWarning=#D88700`（原为 colorWarning 别名 ⇒ 值冲突）
+    readonly property color stateWarning: "#D88700"
     readonly property color stateDanger: colorDanger
     readonly property real statePulseSpeed: 1.2
     readonly property int stateTransitionMs: 200

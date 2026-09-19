@@ -26,16 +26,18 @@ Rectangle {
     }
 
     function severityColor(sev) {
-        if (sev === "critical") return ThemeTokens.colorDanger
-        if (sev === "warning") return ThemeTokens.colorWarning
-        if (sev === "normal") return ThemeTokens.colorSuccess
+        // PCS7 专用面（HR-06 D107-a：语义色保留 PCS7 专用面 ⇒ 告警面视觉不变）
+        if (sev === "critical") return ThemeTokens.pcs7CriticalRed
+        if (sev === "warning") return ThemeTokens.pcs7WarningYellow
+        if (sev === "normal") return ThemeTokens.pcs7NormalGreen
         return ThemeTokens.colorTextMuted
     }
 
     function severityBg(sev) {
-        if (sev === "critical") return ThemeTokens.colorDangerSoft
-        if (sev === "warning") return ThemeTokens.colorWarningSoft
-        if (sev === "normal") return ThemeTokens.colorSuccessSoft
+        // PCS7 专用面；`pcs7*Soft` 为本次补齐（原引用 colorWarningSoft/colorSuccessSoft 从未定义）
+        if (sev === "critical") return ThemeTokens.pcs7CriticalRedSoft
+        if (sev === "warning") return ThemeTokens.pcs7WarningYellowSoft
+        if (sev === "normal") return ThemeTokens.pcs7NormalGreenSoft
         return ThemeTokens.colorBgSurface
     }
 

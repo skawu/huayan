@@ -3,7 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import "../../theme"
-import "../state/HyStateColors.qml"
+// 批 3（HR-06 D105-b）：`../state/HyStateColors.qml` 为死件（仅 import、零引用）⇒ 已删除并移除导入。
 
 Item {
     id: root
