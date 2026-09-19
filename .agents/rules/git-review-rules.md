@@ -19,6 +19,16 @@
 
 涉及 rebase、非快进更新、force-push、冲突或共享分支时，按 `branch-lifecycle` Skill 和安全 Rule 停止并回写风险；不得自行覆盖远端历史。
 
+## Main 基准与完成 Authority
+
+- **`main` 是 Huayan 唯一 accepted project baseline、唯一 completion authority，也是 ADS accepted control-plane 的事实源。** 所有 Work Goal、Atomic Task、Issue、PR、milestone、release 的差异比较、验收收口和完成判定都必须 fresh-read `main`。
+- `feature/*`、`develop`、`release/*`、`hotfix/*`、PR head、review head 都只是候选、集成或发布准备载体。即使其中某个载体已通过 Review、HR-05 Acceptance、构建或测试，只要对应 accepted delivery 尚未进入 `main`，都**不得**标记 `completed`、关闭为 `completed`、完成 milestone 或创建 completion Tag。
+- Git Flow 中合入 `develop` 只表示 `INTEGRATED_CANDIDATE`；它不是 accepted，也不是 completed。`develop` 不得替代 `main` 成为 Work Control、任务完成、里程碑或 ADS control-plane 的事实源。
+- Work Control `completed`、Issue `closed/completed`、里程碑完成记录必须在 fresh-read 后机械证明：目标 PR 已 merged，精确 delivery head 与 Acceptance 绑定一致，且该 merge result 是 current `main` 的可证明 ancestor。任一事实不可读或不成立时必须 fail-closed，零 completion mutation。
+- PR 已经 Acceptance PASS 但尚未进入 `main` 时，只能保持非终态（例如 waiting-merge / accepted-for-merge）；**Acceptance 不是 Completion**。
+- milestone/release Tag 只能在对应里程碑 merge result 已进入 `main` 后创建，并且 Tag 必须指向 accepted `main` commit；不得指向未合并 PR、feature/develop/release head，也不得用 Tag 反向证明“已完成”。
+- 新工作开始、重新派发、Review、Acceptance、Merge 和 Completion 前都必须记录或 fresh-read当前 `main` SHA。Git Flow 分支拓扑可以存在，但任何分支都不能形成第二 accepted baseline。
+
 ## 仓库根目录硬门禁
 
 - `tools/ai-governance/root-directory-manifest.json` 是 repository top-level directory 的唯一机器分类事实源；目录当前已经存在，不代表未来自动获准新增同级目录。
@@ -54,8 +64,9 @@ PR 审查使用 Registry 的 `review.pr` route。审查至少覆盖：
 ## 合并后
 
 - 只有授权角色可以裁决合并。
+- 只有当 accepted delivery 已进入 `main` 后，任务才允许转 `completed`；合入非 `main` 集成分支不满足完成条件。
 - 合并后源分支必须安全删除；无法删除时创建 branch-cleanup Atomic Task。
-- Issue 完成记录必须包含 PR、验证结论、合并状态和分支清理结果。
+- Issue 完成记录必须包含 PR、验证结论、`main` inclusion 证据、merge SHA、当前 main SHA 和分支清理结果。
 
 ## CI 与验证
 

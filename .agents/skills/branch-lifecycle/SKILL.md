@@ -93,6 +93,17 @@ Stop and write back to Issue / PR when:
 - 需实际删除已合并源分支 → restricted `branch-cleanup`。
 - 受保护/release/历史重写/权限决策 → `owner-gate`。
 
+## Main baseline / Completion Gate
+
+`branch-state` 必须把 `main` 视为唯一 accepted baseline 和 completion authority：
+
+1. 每次开始工作、恢复工作、Review、Acceptance、Merge、Completion 前都 fresh-read current `main`，并把 `main` SHA 作为 branch-state / delivery evidence 的基准事实。
+2. Git Flow 的 `develop`、`feature/*`、`release/*`、`hotfix/*` 均只是候选或集成载体；合入 `develop` 仅能形成 `INTEGRATED_CANDIDATE`，绝不等价于 accepted/completed。
+3. PR 已 Review PASS / HR-05 Acceptance PASS 但尚未进入 `main` 时，任务必须保持非终态；不得以 Ready、Accepted、Tag、CI green 或 branch merge 到非-main 目标替代 main inclusion。
+4. 只有 fresh-read 能机械证明精确 accepted delivery 的 merge result 是 current `main` 的 ancestor，Work Goal/Issue 才可进入 terminal `completed`。
+5. milestone/release completion Tag 只能指向已经存在于 `main` 的 accepted commit；不得指向未合并 PR head、develop head、release head 或 feature head。
+6. ADS accepted control plane 始终读取 accepted `origin/main`；任何集成分支都不得成为第二 control-plane/baseline。
+
 ## Closure & Cleanup Gate
 
 本 Skill 输出的 `branch-state` 必须包含 Closure 维度，供执行环境与 `branch-cleanup` 在任务收口时校验。以下为冻结契约（不得绕过，即使任务标记 completed）：
