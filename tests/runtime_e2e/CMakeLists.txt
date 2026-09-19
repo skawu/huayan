@@ -125,3 +125,29 @@ add_test(NAME huayan_trend_facade_test COMMAND huayan_trend_facade_test)
 set_tests_properties(huayan_trend_facade_test
     PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# ─────────────────────────────────────────────────────────────────────
+# #2836 片 b5-2 — 告警混合外观（AlarmServiceFacade）+ 同源适配器（LegacyAlarmPortAdapter）单测
+#   证明「acknowledgeAlarm 经端口」+「其余方法与信号走既有」+「不支持方法的显式行为」。
+#   链接 HuayanShared（既有 AlarmService 本体，保证与 QML 同源）。
+# ─────────────────────────────────────────────────────────────────────
+add_executable(huayan_alarm_facade_test
+    alarm_facade_test.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm/AlarmServiceFacade.h
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm/LegacyAlarmPortAdapter.h)
+target_link_libraries(huayan_alarm_facade_test
+    PRIVATE
+    HuayanShared
+    Qt6::Test)
+target_include_directories(huayan_alarm_facade_test
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
+    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/domain/include
+    ${CMAKE_SOURCE_DIR}/src/application/include)
+set_target_properties(huayan_alarm_facade_test PROPERTIES AUTOMOC ON)
+target_compile_features(huayan_alarm_facade_test PRIVATE cxx_std_20)
+add_test(NAME huayan_alarm_facade_test COMMAND huayan_alarm_facade_test)
+set_tests_properties(huayan_alarm_facade_test
+    PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
