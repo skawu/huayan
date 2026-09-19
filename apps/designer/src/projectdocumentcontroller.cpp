@@ -1812,6 +1812,13 @@ QVariantList ProjectDocumentController::listAssets()
 {
     try {
         ensureService();
+        if (!m_assetRepository) {
+            // 会话装配不完整（例如注入了 repository 但资产仓库未初始化，#2717）：
+            // fail closed 并显式报错，**绝不**空指针解引用导致进程崩溃。
+            setLastError(QStringLiteral(
+                "asset repository is not initialized for this document session"));
+            return {};
+        }
         auto assets = m_assetRepository->listAssets();
         QVariantList result;
         for (const auto &a : assets) {
@@ -1837,6 +1844,12 @@ QVariantMap ProjectDocumentController::getAsset(const QString &assetId)
 {
     try {
         ensureService();
+        if (!m_assetRepository) {
+            // 同 listAssets()：会话未装配资产仓库时 fail closed，不做空指针解引用（#2717）。
+            setLastError(QStringLiteral(
+                "asset repository is not initialized for this document session"));
+            return {};
+        }
         auto asset = m_assetRepository->getAsset(toStd(assetId));
         if (!asset) {
             setLastError(QStringLiteral("ASSET_NOT_FOUND"));

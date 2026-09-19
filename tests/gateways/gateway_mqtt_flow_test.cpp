@@ -1,3 +1,9 @@
+// TD-16 / #2719：gateway MQTT flow 行为回归。
+//
+// 本测试**必须**在 Debug 与 Release/NDEBUG 下同样具备判失败能力。
+// 旧实现使用 C `assert()` 且恒 `return 0`：在 `NDEBUG`（Release）下断言被编译掉，
+// 测试退化为**无条件 PASS**（假绿），无法作为 V0.0 质量门禁证据。
+// 现改为本仓既有的显式判失败模式：逐条 check() + 失败计数 + 非零退出码。
 #include "../../src/model/project-model/HyProjectModelEngine.h"
 #include "../../src/model/project-model/HyProjectDocument.h"
 #include "../../src/model/project-model/HyRuntimeModelSnapshot.h"
@@ -9,24 +15,42 @@
 #include "../../src/binding/HyBindingUpdate.h"
 #include "../../src/platform/common/HyValue.h"
 
-#include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <vector>
 
-class CaptureBindingUpdates : public Huayan::Binding::HyBindingUpdateListener {
+namespace {
+
+int g_failures = 0;
+
+void check(bool condition, const char *what)
+{
+    if (condition) {
+        std::printf("  [PASS] %s\n", what);
+    } else {
+        std::printf("  [FAIL] %s\n", what);
+        ++g_failures;
+    }
+}
+
+}  // namespace
+
+class CaptureBindingUpdates : public huayan::Binding::HyBindingUpdateListener {
 public:
-    void onBindingUpdated(const Huayan::Binding::HyBindingUpdate& update) override
+    void onBindingUpdated(const huayan::Binding::HyBindingUpdate& update) override
     {
         updates.push_back(update);
     }
 
-    std::vector<Huayan::Binding::HyBindingUpdate> updates;
+    std::vector<huayan::Binding::HyBindingUpdate> updates;
 };
 
 int main()
 {
-    Huayan::Project::HyProjectDocument doc;
+    std::printf("== gateway MQTT flow behaviour regression (TD-16 / #2719) ==\n");
+
+    huayan::Project::HyProjectDocument doc;
     doc.projectId = "gateway-demo-project";
     doc.name = "Gateway Demo Project";
     doc.schemaVersion = "0.2";
@@ -40,17 +64,18 @@ int main()
         "text"
     });
 
-    Huayan::Project::HyProjectModelEngine engine;
+    huayan::Project::HyProjectModelEngine engine;
     auto snapshot = engine.buildRuntimeSnapshot(doc);
-    assert(snapshot);
+    check(snapshot != nullptr,
+          "runtime snapshot is built from the project document");
 
-    Huayan::Messaging::HyEmbeddedBus bus;
-    Huayan::Gateway::HyGatewayRuntime gatewayRuntime(&bus);
-    auto* mqttAdapter = new Huayan::Gateway::Adapters::HyMqttAdapter();
-    gatewayRuntime.addAdapter(std::unique_ptr<Huayan::Gateway::HyGatewayAdapter>(mqttAdapter));
+    huayan::Messaging::HyEmbeddedBus bus;
+    huayan::Gateway::HyGatewayRuntime gatewayRuntime(&bus);
+    auto* mqttAdapter = new huayan::Gateway::Adapters::HyMqttAdapter();
+    gatewayRuntime.addAdapter(std::unique_ptr<huayan::Gateway::HyGatewayAdapter>(mqttAdapter));
 
-    Huayan::Tags::HyTagService tagService;
-    Huayan::Binding::HyBindingService bindingService;
+    huayan::Tags::HyTagService tagService;
+    huayan::Binding::HyBindingService bindingService;
     CaptureBindingUpdates capture;
 
     bindingService.loadSnapshot(*snapshot);
@@ -61,13 +86,28 @@ int main()
     gatewayRuntime.start();
     mqttAdapter->ingestPointValue("mqtt-device", "mqtt-device.motor.current", 18.75);
 
-    assert(capture.updates.size() == 1);
-    const auto& update = capture.updates.front();
-    assert(update.pageId == "main");
-    assert(update.componentId == "motorCurrentText");
-    assert(update.propertyName == "text");
-    assert(std::abs(Huayan::Core::toDouble(update.value) - 18.75) < 0.0001);
+    // 单条 MQTT 样本必须恰好产生一次绑定更新（多/少都失败）
+    check(capture.updates.size() == 1,
+          "one MQTT point value produces exactly one binding update");
+
+    if (capture.updates.size() == 1) {
+        const auto& update = capture.updates.front();
+        check(update.pageId == "main",
+              "binding update targets page 'main'");
+        check(update.componentId == "motorCurrentText",
+              "binding update targets component 'motorCurrentText'");
+        check(update.propertyName == "text",
+              "binding update targets property 'text'");
+        check(std::abs(huayan::Core::toDouble(update.value) - 18.75) < 0.0001,
+              "binding update carries the ingested value 18.75");
+    }
 
     gatewayRuntime.stop();
-    return 0;
+
+    if (g_failures == 0) {
+        std::printf("== ALL PASS ==\n");
+        return 0;
+    }
+    std::printf("== FAILURES: %d ==\n", g_failures);
+    return 1;
 }

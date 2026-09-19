@@ -1,13 +1,13 @@
 #include "HyRuntimeBridge.h"
 
-namespace Huayan::Runtime {
+namespace huayan::Runtime {
 
 HyRuntimeBridge::HyRuntimeBridge(QObject* parent)
     : QObject(parent)
 {
 }
 
-void HyRuntimeBridge::onBindingUpdated(const Huayan::Binding::HyBindingUpdate& update)
+void HyRuntimeBridge::onBindingUpdated(const huayan::Binding::HyBindingUpdate& update)
 {
     emit propertyUpdateRequested(QString::fromStdString(update.pageId),
                                  QString::fromStdString(update.componentId),
@@ -15,7 +15,7 @@ void HyRuntimeBridge::onBindingUpdated(const Huayan::Binding::HyBindingUpdate& u
                                  toQVariant(update.value));
 }
 
-QVariant HyRuntimeBridge::toQVariant(const Huayan::Core::HyValue& value)
+QVariant HyRuntimeBridge::toQVariant(const huayan::Core::HyValue& value)
 {
     if (std::holds_alternative<std::monostate>(value)) {
         return {};
@@ -35,4 +35,4 @@ QVariant HyRuntimeBridge::toQVariant(const Huayan::Core::HyValue& value)
     return {};
 }
 
-} // namespace Huayan::Runtime
+} // namespace huayan::Runtime

@@ -23,27 +23,27 @@ public:
 
     [[nodiscard]] project::ProjectContext& projectContext() noexcept
     {
-        return projectContext_;
+        return m_projectContext;
     }
 
     [[nodiscard]] const project::ProjectContext& projectContext() const noexcept
     {
-        return projectContext_;
+        return m_projectContext;
     }
 
     [[nodiscard]] tag::TagRegistry& tagRegistry() noexcept
     {
-        return tagRegistry_;
+        return m_tagRegistry;
     }
 
     [[nodiscard]] const tag::TagRegistry& tagRegistry() const noexcept
     {
-        return tagRegistry_;
+        return m_tagRegistry;
     }
 
     bool loadProject(const domain::project::ProjectDocument& project)
     {
-        if (!projectContext_.loadProject(project)) {
+        if (!m_projectContext.loadProject(project)) {
             state_ = RuntimeState::Failed;
             return false;
         }
@@ -71,8 +71,8 @@ public:
 
 private:
     RuntimeState state_{RuntimeState::Created};
-    project::ProjectContext projectContext_;
-    tag::TagRegistry tagRegistry_;
+    project::ProjectContext m_projectContext;
+    tag::TagRegistry m_tagRegistry;
 };
 
 }  // namespace huayan::runtime::session

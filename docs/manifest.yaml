@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "1.4"
+manifest_revision: "1.5"
 baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -58,7 +58,7 @@ legacy_roots:
 topics:
   - topic: document-system-restructuring-plan
     doc_id: HY-DOC-GOV-001
-    source_path: docs/zh-CN/00-文档治理/文档体系重构实施方案.md
+    source_path: docs/zh-CN/13-过程产物/文档体系重构实施方案.md
     lifecycle_code: effective
     canonical: true
   - topic: documentation-governance
@@ -90,6 +90,11 @@ topics:
     doc_id: HY-DOC-WRITE-001
     source_path: docs/zh-CN/00-文档治理/文档编写规范.md
     lifecycle_code: effective
+    canonical: true
+  - topic: documentation-audit
+    doc_id: HY-DOC-AUDIT-001
+    source_path: docs/zh-CN/00-文档治理/文档体系审查标准.md
+    lifecycle_code: in-review
     canonical: true
   - topic: documentation-source-of-truth
     doc_id: HY-DOC-SSOT-001
@@ -425,7 +430,7 @@ topics:
       - "#1210"
   - topic: architecture-model-system-map
     doc_id: HY-ARCH-MAP-001
-    source_path: docs/zh-CN/04-系统架构/Huayan模型体系设计思维导图.md
+    source_path: docs/zh-CN/13-过程产物/Huayan模型体系设计思维导图.md
     lifecycle_code: effective
     canonical: true
   - topic: architecture-model-driven-core

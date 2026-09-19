@@ -125,7 +125,7 @@ void TestAIBlock::errorOnInvalidRange()
             break;
         }
     }
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("ERROR"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("ERROR"));
 }
 
 void TestAIBlock::serializationRoundTrip()
@@ -161,7 +161,7 @@ void TestAIBlock::rawValueAtZero()
     }
     QCOMPARE(value, 0.0);
     QVERIFY(quality);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("UPDATED"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("UPDATED"));
 }
 
 void TestAIBlock::rawValueAboveRange()
@@ -286,7 +286,7 @@ void TestAOBlock::normalOutput()
     }
     QCOMPARE(output, 50.0);
     QVERIFY(quality);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("WRITTEN"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("WRITTEN"));
 }
 
 void TestAOBlock::lowerClamp()
@@ -365,7 +365,7 @@ void TestAOBlock::errorOnInvalidRange()
     }
     engine.onEvent(&fb, QStringLiteral("WRITE"));
 
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("ERROR"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("ERROR"));
 }
 
 void TestAOBlock::propertyAccessors()
@@ -396,7 +396,7 @@ void TestAOBlock::outputTypeArbitrary()
             di.value = QVariant(50.0);
     }
     engine.onEvent(&fb, QStringLiteral("WRITE"));
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("WRITTEN"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("WRITTEN"));
 }
 
 void TestAOBlock::zeroValueWithAsymmetricRange()
@@ -420,7 +420,7 @@ void TestAOBlock::zeroValueWithAsymmetricRange()
             output = dout.value.toDouble();
     }
     QCOMPARE(output, 0.0);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("WRITTEN"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("WRITTEN"));
 }
 
 void TestAOBlock::negativeValueWithNegativeRange()
@@ -489,7 +489,7 @@ void TestDIBlock::directPass()
             value = dout.value.toBool();
     }
     QVERIFY(value);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("UPDATED"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("UPDATED"));
 }
 
 void TestDIBlock::invert()
@@ -561,7 +561,7 @@ void TestDIBlock::errorOnNegativeDebounce()
     }
     engine.onEvent(&fb, QStringLiteral("UPDATE"));
 
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("ERROR"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("ERROR"));
 }
 
 void TestDIBlock::propertyAccessors()
@@ -644,7 +644,7 @@ void TestDIBlock::debounceWithZeroMs()
             value = dout.value.toBool();
     }
     QVERIFY(value);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("UPDATED"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("UPDATED"));
 }
 
 
@@ -689,7 +689,7 @@ void TestDOBlock::normalOutput()
     }
     QVERIFY(output);
     QVERIFY(quality);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("WRITTEN"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("WRITTEN"));
 }
 
 void TestDOBlock::invertOutput()
@@ -759,7 +759,7 @@ void TestDOBlock::initialStatePersistsInDataInput()
             output = dout.value.toBool();
     }
     QVERIFY(!output);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("WRITTEN"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("WRITTEN"));
 }
 
 void TestDOBlock::writeFalseWithInvertOff()
@@ -831,7 +831,7 @@ void TestPIDBlock::pOnly()
     QCOMPARE(error, 20.0);
     QCOMPARE(pTerm, 40.0);
     QCOMPARE(output, 40.0);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("CYCLED"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("CYCLED"));
 }
 
 void TestPIDBlock::piWithIntegralClamp()
@@ -934,7 +934,7 @@ void TestPIDBlock::errorOnNegativeKp()
     }
     engine.onEvent(&fb, QStringLiteral("CYCLE"));
 
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("ERROR"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("ERROR"));
 }
 
 void TestPIDBlock::serializationWithState()
@@ -993,7 +993,7 @@ void TestPIDBlock::zeroSetpointAndPV()
     }
     QCOMPARE(error, 0.0);
     QCOMPARE(output, 0.0);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("CYCLED"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("CYCLED"));
 }
 
 void TestPIDBlock::negativeKdIsError()
@@ -1006,7 +1006,7 @@ void TestPIDBlock::negativeKdIsError()
     }
     engine.onEvent(&fb, QStringLiteral("CYCLE"));
 
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("ERROR"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("ERROR"));
 }
 
 void TestPIDBlock::allZeroGains()
@@ -1028,7 +1028,7 @@ void TestPIDBlock::allZeroGains()
         if (dout.name == QStringLiteral("OUTPUT")) output = dout.value.toDouble();
     }
     QCOMPARE(output, 0.0);
-    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("CYCLED"));
+    QCOMPARE(fb.m_lastOutputEvent, QStringLiteral("CYCLED"));
 }
 
 

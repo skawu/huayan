@@ -251,6 +251,7 @@ void legacyFallbackMechanicallyAbsent()
     const std::vector<std::string> forbidden = {
         "ProjectFileReader", "readProjectDocument", "readProject("};
     std::size_t scanned = 0;
+    std::size_t violations = 0;
     for (const auto& file : files) {
         std::ifstream in(file, std::ios::binary);
         std::stringstream buffer;
@@ -259,13 +260,17 @@ void legacyFallbackMechanicallyAbsent()
         ++scanned;
         for (const auto& token : forbidden) {
             if (code.find(token) != std::string::npos) {
+                ++violations;
                 check(false, "fallback-scan: " + file.string() + " still references " + token);
             }
         }
     }
     check(scanned == files.size(),
           "fallback-scan: scanned " + std::to_string(scanned) + " runtime source files");
-    check(true, "fallback-scan: no ProjectFileReader/legacy fallback entry remains");
+    // 真实契约断言（TD-16 / #2719）：旧实现为恒真占位断言，在**扫描集合为空**时
+    // 也会谎报"无遗留回退入口"（假绿）。这里断言：扫描非空且违规计数为 0。
+    check(!files.empty() && violations == 0,
+          "fallback-scan: no ProjectFileReader/legacy fallback entry remains");
 }
 
 }  // namespace

@@ -49,8 +49,8 @@ signals:
     void invertChanged();
 
 private:
-    bool prevRawValue_ = false;       ///< 上一次采集的原始值
-    int stableCountMs_ = 0;           ///< 当前值连续稳定毫秒数
+    bool m_prevRawValue = false;       ///< 上一次采集的原始值
+    int m_stableCountMs = 0;           ///< 当前值连续稳定毫秒数
 };
 
 #endif // HUAYAN_IEC61499_BLOCKS_DIBLOCK_H

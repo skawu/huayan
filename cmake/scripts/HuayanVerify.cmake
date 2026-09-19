@@ -135,7 +135,7 @@ function(huayan_boundary_scan _root _out_ok)
     set(_scanned 0)
 
     foreach(_rel IN LISTS _cmake_files)
-        if(_rel MATCHES "^(\\.git|build|dependence)/")
+        if(_rel MATCHES "^(\\.git|build|depends)/")
             continue()
         endif()
 

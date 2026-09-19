@@ -6,12 +6,12 @@
 #include <string>
 #include <vector>
 
-namespace Huayan::Project {
+namespace huayan::Project {
 
 struct HyRuntimeComponentSnapshot {
     std::string componentId;
     std::string type;
-    std::map<std::string, Huayan::Core::HyValue> properties;
+    std::map<std::string, huayan::Core::HyValue> properties;
 };
 
 struct HyRuntimePageSnapshot {
@@ -38,4 +38,4 @@ public:
     std::vector<HyRuntimeBindingSnapshot> bindings;
 };
 
-} // namespace Huayan::Project
+} // namespace huayan::Project

@@ -21,7 +21,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
 qt_add_executable(HuayanDesigner
-    src/designer_entry.cpp
+    src/main.cpp
     src/projectdocumentcontroller.cpp
     src/projectdocumentcontroller.h
     src/editor/DeviceModelEditorController.cpp
@@ -55,7 +55,7 @@ target_include_directories(HuayanDesigner
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         # #1222：LegacyProjectConverter（#960）经 RapidJSON DOM 解析 legacy 输入
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
 )
 
 set_target_properties(HuayanDesigner PROPERTIES
@@ -85,9 +85,14 @@ install(TARGETS HuayanDesigner
 # ── HuayanPrototypeReview 原型审核入口 ──
 option(HUAYAN_PROTOTYPE_REVIEW "Build prototype review entry" ON)
 if(HUAYAN_PROTOTYPE_REVIEW)
+    # TD-05 / #2717（裁定 D4=b）：原型评审资源与**产品资源**分离。
+    # 本目标仍需要产品 QML 依赖（HyPrototypeReviewApp.qml 导入 ../components 与 runtime/qml/app），
+    # 因此同时链接产品 resources.qrc 与**原型专用** qml/prototype_review.qrc；
+    # 产品二进制（HuayanDesigner/HuayanRuntime）不再包含该 non-production 面。
     qt_add_executable(HuayanPrototypeReview
         src/prototype_review_main.cpp
         ../../resources.qrc
+        qml/prototype_review.qrc
     )
     target_include_directories(HuayanPrototypeReview
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -99,6 +104,11 @@ if(HUAYAN_PROTOTYPE_REVIEW)
         Qt6::QuickTemplates2
         Qt6::QuickLayouts
     )
+    # #2825 ②：版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION），与 HuayanDesigner/HuayanRuntime 一致，
+    # 不得在该入口内硬编码版本字面量。
+    target_compile_definitions(HuayanPrototypeReview
+        PRIVATE
+        HUAYAN_PRODUCT_VERSION=\"${HUAYAN_PRODUCT_VERSION}\")
     set_target_properties(HuayanPrototypeReview PROPERTIES
         WIN32_EXECUTABLE TRUE
     )
@@ -262,7 +272,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         # 旧 Qt 兼容层的生成导出头（HuayanShared 的 generate_export_header 产物）
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
@@ -299,7 +309,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
         ${CMAKE_BINARY_DIR}
@@ -333,7 +343,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
         ${CMAKE_BINARY_DIR}
@@ -369,7 +379,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
         ${CMAKE_CURRENT_BINARY_DIR}
         ${CMAKE_BINARY_DIR}/src/common
         ${CMAKE_BINARY_DIR}
@@ -389,4 +399,42 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Persistence.SessionContamination PROPERTIES
         TIMEOUT 90
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # 10) #2717 TD-05：单一生产壳 Authority 分类 + 文档会话/仓库生命周期 + 乐观锁不被 ordinary 调用重置。
+    #     （只读断言：不改产品行为；不做任何"重建 repository"的虚构修复。）
+    add_executable(HuayanDesignerShellAuthoritySession
+        tests/tst_shell_authority_session.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerShellAuthoritySession PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerShellAuthoritySession PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerShellAuthoritySession PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanDesignerShellAuthoritySession PRIVATE
+        HUAYAN_REPO_ROOT="${CMAKE_SOURCE_DIR}"
+    )
+    add_test(NAME Designer.Shell.AuthoritySession
+        COMMAND HuayanDesignerShellAuthoritySession)
+    set_tests_properties(Designer.Shell.AuthoritySession PROPERTIES TIMEOUT 60)
 endif()

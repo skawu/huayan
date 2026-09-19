@@ -183,12 +183,12 @@ int main()
 
         ExecuteDeploymentPlanRequest edpr;
         edpr.planId = "plan-001";
-        edpr.operator_ = "tester";
+        edpr.m_operator = "tester";
         check(!edpr.planId.empty(), "ExecuteDeploymentPlanRequest");
 
         RollbackDeploymentRequest rdr;
         rdr.deploymentId = "deploy-001";
-        rdr.operator_ = "tester";
+        rdr.m_operator = "tester";
         check(!rdr.deploymentId.empty(), "RollbackDeploymentRequest");
     }
 

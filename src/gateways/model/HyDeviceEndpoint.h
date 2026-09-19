@@ -3,7 +3,7 @@
 #include <map>
 #include <string>
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
 class HyDeviceEndpoint {
 public:
@@ -13,4 +13,4 @@ public:
     std::map<std::string, std::string> options;
 };
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

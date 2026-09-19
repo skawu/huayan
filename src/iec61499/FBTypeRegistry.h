@@ -92,9 +92,9 @@ private:
     FBTypeRegistry(const FBTypeRegistry &) = delete;
     FBTypeRegistry &operator=(const FBTypeRegistry &) = delete;
 
-    QMap<QString, FactoryFunc> factories_;           ///< 类型名 → 工厂函数映射
-    QMap<QString, FBTypeDefinition> definitions_;    ///< 类型名 → 类型定义映射（用于导出）
-    QMap<QString, CompositeFBTypeDefinition> compositeDefs_; ///< 类型名 → 复合类型定义映射
+    QMap<QString, FactoryFunc> m_factories;           ///< 类型名 → 工厂函数映射
+    QMap<QString, FBTypeDefinition> m_definitions;    ///< 类型名 → 类型定义映射（用于导出）
+    QMap<QString, CompositeFBTypeDefinition> m_compositeDefs; ///< 类型名 → 复合类型定义映射
 };
 
 #endif // HUAYAN_IEC61499_FBTYPEREGISTRY_H

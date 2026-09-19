@@ -251,7 +251,7 @@ int main()
         huayan::domain::engineering::CreateReleaseBatchRequest breq;
         breq.releaseId = ticket.releaseId;
         breq.batchName = "批次1";
-        breq.operator_ = "tester";
+        breq.m_operator = "tester";
         breq.targetRefs.push_back("node-001");
 
         auto batch = svc->createReleaseBatch(breq);
@@ -282,13 +282,13 @@ int main()
         huayan::domain::engineering::CreateReleaseBatchRequest breq;
         breq.releaseId = ticket.releaseId;
         breq.batchName = "执行批次";
-        breq.operator_ = "tester";
+        breq.m_operator = "tester";
         breq.targetRefs.push_back("node-001");
         auto batch = svc->createReleaseBatch(breq);
 
         huayan::domain::engineering::ExecuteReleaseBatchRequest exreq;
         exreq.batchId = batch.batchId;
-        exreq.operator_ = "tester";
+        exreq.m_operator = "tester";
         auto execution = svc->executeReleaseBatch(exreq);
         check(execution.status == "succeeded", "执行状态 succeeded");
         check(execution.deploymentId == "deploy-001", "deploymentId 来自 client");
@@ -316,13 +316,13 @@ int main()
         huayan::domain::engineering::CreateReleaseBatchRequest breq;
         breq.releaseId = ticket.releaseId;
         breq.batchName = "失败批次";
-        breq.operator_ = "tester";
+        breq.m_operator = "tester";
         breq.targetRefs.push_back("node-001");
         auto batch = svc->createReleaseBatch(breq);
 
         huayan::domain::engineering::ExecuteReleaseBatchRequest exreq;
         exreq.batchId = batch.batchId;
-        exreq.operator_ = "tester";
+        exreq.m_operator = "tester";
         auto execution = svc->executeReleaseBatch(exreq);
         check(execution.status == "failed", "执行状态 failed");
         check(!execution.errorCode.empty(), "有 errorCode");
@@ -374,12 +374,12 @@ int main()
         huayan::domain::engineering::CreateReleaseBatchRequest breq;
         breq.releaseId = ticket.releaseId;
         breq.batchName = "归档批次";
-        breq.operator_ = "tester";
+        breq.m_operator = "tester";
         breq.targetRefs.push_back("node-001");
         auto batch = svc->createReleaseBatch(breq);
         huayan::domain::engineering::ExecuteReleaseBatchRequest exreq;
         exreq.batchId = batch.batchId;
-        exreq.operator_ = "tester";
+        exreq.m_operator = "tester";
         svc->executeReleaseBatch(exreq);
         auto archive = svc->archiveReleaseTicket(ticket.releaseId, "tester");
         check(archive.success == true, "归档成功");
@@ -648,12 +648,12 @@ int main()
             huayan::domain::engineering::CreateReleaseBatchRequest breq;
             breq.releaseId = ticket.releaseId;
             breq.batchName = "结果批次";
-            breq.operator_ = "tester";
+            breq.m_operator = "tester";
             breq.targetRefs.push_back("node-001");
             auto batch = svc->createReleaseBatch(breq);
             huayan::domain::engineering::ExecuteReleaseBatchRequest exreq;
             exreq.batchId = batch.batchId;
-            exreq.operator_ = "tester";
+            exreq.m_operator = "tester";
             svc->executeReleaseBatch(exreq);
         }
         {
@@ -686,12 +686,12 @@ int main()
             huayan::domain::engineering::CreateReleaseBatchRequest breq;
             breq.releaseId = ticket.releaseId;
             breq.batchName = "归档批次";
-            breq.operator_ = "tester";
+            breq.m_operator = "tester";
             breq.targetRefs.push_back("node-001");
             auto batch = svc->createReleaseBatch(breq);
             huayan::domain::engineering::ExecuteReleaseBatchRequest exreq;
             exreq.batchId = batch.batchId;
-            exreq.operator_ = "tester";
+            exreq.m_operator = "tester";
             svc->executeReleaseBatch(exreq);
             auto archive = svc->archiveReleaseTicket(ticket.releaseId, "tester");
             archiveId = archive.archiveId;
@@ -720,7 +720,7 @@ int main()
         huayan::domain::engineering::CreateReleaseBatchRequest breq;
         breq.releaseId = ticket.releaseId;
         breq.batchName = "空批次";
-        breq.operator_ = "tester";
+        breq.m_operator = "tester";
 
         bool caught = false;
         try { svc->createReleaseBatch(breq); }

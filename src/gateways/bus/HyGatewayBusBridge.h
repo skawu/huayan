@@ -3,17 +3,17 @@
 #include "../model/HyProtocolMessage.h"
 #include "../../messaging/bus/HyEmbeddedBus.h"
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
 class HyGatewayBusBridge {
 public:
-    explicit HyGatewayBusBridge(Huayan::Messaging::HyEmbeddedBus* bus = nullptr);
+    explicit HyGatewayBusBridge(huayan::Messaging::HyEmbeddedBus* bus = nullptr);
 
-    void setBus(Huayan::Messaging::HyEmbeddedBus* bus);
+    void setBus(huayan::Messaging::HyEmbeddedBus* bus);
     void publishProtocolMessage(const HyProtocolMessage& protocolMessage) const;
 
 private:
-    Huayan::Messaging::HyEmbeddedBus* m_bus = nullptr;
+    huayan::Messaging::HyEmbeddedBus* m_bus = nullptr;
 };
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

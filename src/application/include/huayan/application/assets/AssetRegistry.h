@@ -23,7 +23,7 @@ public:
             return false;
         }
         const auto id = definition.id.value;
-        templates_[id] = std::move(definition);
+        m_templates[id] = std::move(definition);
         return true;
     }
 
@@ -33,7 +33,7 @@ public:
             return false;
         }
         const auto id = definition.id.value;
-        kits_[id] = std::move(definition);
+        m_kits[id] = std::move(definition);
         return true;
     }
 
@@ -43,20 +43,20 @@ public:
             return false;
         }
         const auto id = definition.id.value;
-        const auto existing = components_.find(id);
-        if (existing != components_.end() && existing->second.type != definition.type) {
-            componentIdByType_.erase(existing->second.type);
+        const auto existing = m_components.find(id);
+        if (existing != m_components.end() && existing->second.type != definition.type) {
+            m_componentIdByType.erase(existing->second.type);
         }
         const auto type = definition.type;
-        components_[id] = std::move(definition);
-        componentIdByType_[type] = id;
+        m_components[id] = std::move(definition);
+        m_componentIdByType[type] = id;
         return true;
     }
 
     [[nodiscard]] std::optional<TemplateDefinition> findTemplate(std::string_view id) const
     {
-        const auto it = templates_.find(std::string{id});
-        if (it == templates_.end()) {
+        const auto it = m_templates.find(std::string{id});
+        if (it == m_templates.end()) {
             return std::nullopt;
         }
         return it->second;
@@ -64,8 +64,8 @@ public:
 
     [[nodiscard]] std::optional<KitDefinition> findKit(std::string_view id) const
     {
-        const auto it = kits_.find(std::string{id});
-        if (it == kits_.end()) {
+        const auto it = m_kits.find(std::string{id});
+        if (it == m_kits.end()) {
             return std::nullopt;
         }
         return it->second;
@@ -73,8 +73,8 @@ public:
 
     [[nodiscard]] std::optional<ComponentDefinition> findComponent(std::string_view id) const
     {
-        const auto it = components_.find(std::string{id});
-        if (it == components_.end()) {
+        const auto it = m_components.find(std::string{id});
+        if (it == m_components.end()) {
             return std::nullopt;
         }
         return it->second;
@@ -82,8 +82,8 @@ public:
 
     [[nodiscard]] std::optional<ComponentDefinition> findComponentByType(std::string_view type) const
     {
-        const auto it = componentIdByType_.find(std::string{type});
-        if (it == componentIdByType_.end()) {
+        const auto it = m_componentIdByType.find(std::string{type});
+        if (it == m_componentIdByType.end()) {
             return std::nullopt;
         }
         return findComponent(it->second);
@@ -92,8 +92,8 @@ public:
     [[nodiscard]] std::vector<TemplateDefinition> templates() const
     {
         std::vector<TemplateDefinition> result;
-        result.reserve(templates_.size());
-        for (const auto& [_, definition] : templates_) {
+        result.reserve(m_templates.size());
+        for (const auto& [_, definition] : m_templates) {
             result.push_back(definition);
         }
         return result;
@@ -102,8 +102,8 @@ public:
     [[nodiscard]] std::vector<KitDefinition> kits() const
     {
         std::vector<KitDefinition> result;
-        result.reserve(kits_.size());
-        for (const auto& [_, definition] : kits_) {
+        result.reserve(m_kits.size());
+        for (const auto& [_, definition] : m_kits) {
             result.push_back(definition);
         }
         return result;
@@ -112,18 +112,18 @@ public:
     [[nodiscard]] std::vector<ComponentDefinition> components() const
     {
         std::vector<ComponentDefinition> result;
-        result.reserve(components_.size());
-        for (const auto& [_, definition] : components_) {
+        result.reserve(m_components.size());
+        for (const auto& [_, definition] : m_components) {
             result.push_back(definition);
         }
         return result;
     }
 
 private:
-    std::unordered_map<std::string, TemplateDefinition> templates_;
-    std::unordered_map<std::string, KitDefinition> kits_;
-    std::unordered_map<std::string, ComponentDefinition> components_;
-    std::unordered_map<std::string, std::string> componentIdByType_;
+    std::unordered_map<std::string, TemplateDefinition> m_templates;
+    std::unordered_map<std::string, KitDefinition> m_kits;
+    std::unordered_map<std::string, ComponentDefinition> m_components;
+    std::unordered_map<std::string, std::string> m_componentIdByType;
 };
 
 }  // namespace huayan::application::assets

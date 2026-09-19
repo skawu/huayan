@@ -1,0 +1,44 @@
+# #2751 P1-3 同名类定义门禁基线（存量已登记项；**不允许增长**）
+#
+# 刷新方式（脚本自带 dump 模式，保证与判据同一套解析）：
+#   cmake -DHUAYAN_ROOT=<repo> -DHUAYAN_DUMP=1 -P cmake/scripts/tests/test_class_name_duplication.cmake
+# 判据见 test_class_name_duplication.cmake 头部：
+#   R1 新增同名（基线外、定义数 >= 2）⇒ FAIL；R2 定义数增长 ⇒ FAIL；
+#   R3 种类升级为 global-ns ⇒ FAIL；R4 扫描退化 ⇒ FAIL。
+#
+# 格式：<类名> <定义数> <种类>
+#   种类由脚本判定（启发式）：定义所在行之前在同一文件内出现过 `namespace <标识符>` ⇒ ns，否则 global。
+#     ns        全部定义位于命名空间内 —— 不同命名空间的同名类型，合法；
+#     global    全部定义为全局 —— 多为各 translation unit 的局部类型，合法；
+#     global-ns **全局定义与命名空间内定义同名** —— 误用风险最高，属技术债，不得新增。
+#
+# ✅ 原 global-ns 存量技术债 4 组已于 2026-09-19 收敛（#2751 b2b；裁定 D41 / D42 / D43）：
+#   - `AlarmEvent` / `AlarmRule` / `IAlarmService`：**全局定义已收敛进 `huayan::runtime::alarm`**
+#     （`src/common/core/services/ialarmservice.h`，D41），种类 **global-ns → ns**；
+#     （D42 的“以 domain 层为规范”经取证**不可机械套用**：domain 层 `huayan::domain::alarm::AlarmEvent`
+#      为 4 字段纯核心结构，与本层 13 字段 Qt 模型结构不同 ⇒ 模型统一另立任务，不在本次收敛内。）
+#   - `MqttConfig`：网关侧同名型按 D43 改名 `ModbusMqttConfig` / `OpcuaMqttConfig` ⇒ **冲突消失**，本基线不再登记。
+#   - 更早的同类冲突 `ActionExecutor` 已收敛为 `huayan::control::DeviceActionExecutor`。
+#   ⇒ 当前 `global-ns` 技术债 = **0 组**（本行以上为历史说明）。
+#
+# 基线快照：files=459 defs=508 collisions=20（2026-09-19，b2b 收敛后；collisions 已由 21 → 20）
+ActionRequest 2 ns
+ActionResult 2 ns
+AlarmEvent 4 ns
+AlarmRule 2 ns
+CaptureBindingUpdates 2 global
+ForwarderCallback 2 global
+HyMqttRuntimeAdapter 3 ns
+HyProjectModelEngine 2 ns
+IAlarmService 2 ns
+IPackageServiceClient 2 ns
+MockPackageClient 2 global
+ModbusRegister 2 ns
+MqttForwarder 2 ns
+OpcuaNode 2 ns
+ProjectDocument 2 ns
+RingBuffer 2 global
+ServiceConfig 12 global
+StubPackageClient 2 global
+TagInfo 2 global
+TestFunctionBlock 2 global

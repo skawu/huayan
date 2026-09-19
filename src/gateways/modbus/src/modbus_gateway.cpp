@@ -34,21 +34,21 @@ namespace {
 
 class ForwarderCallback : public virtual mqtt::callback {
 public:
-    explicit ForwarderCallback(MqttForwarder& fwd) : fwd_(fwd) {}
+    explicit ForwarderCallback(MqttForwarder& fwd) : m_fwd(fwd) {}
 
-    void connected(const std::string& /*cause*/) override { fwd_.onConnected(); }
+    void connected(const std::string& /*cause*/) override { m_fwd.onConnected(); }
 
-    void connection_lost(const std::string& cause) override { fwd_.onConnectionLost(cause); }
+    void connection_lost(const std::string& cause) override { m_fwd.onConnectionLost(cause); }
 
     void message_arrived(mqtt::const_message_ptr msg) override
     {
-        if (msg) fwd_.onMessageArrived(msg->get_topic(), msg->to_string());
+        if (msg) m_fwd.onMessageArrived(msg->get_topic(), msg->to_string());
     }
 
     void delivery_complete(mqtt::delivery_token_ptr /*token*/) override { /* no-op */ }
 
 private:
-    MqttForwarder& fwd_;
+    MqttForwarder& m_fwd;
 };
 
 } // namespace
@@ -56,21 +56,21 @@ private:
 // ── MqttForwarder implementation ─────────────────────────────────
 
 MqttForwarder::MqttForwarder(const std::string& brokerUri, const std::string& clientId)
-    : brokerUri_(brokerUri), clientId_(clientId)
+    : m_brokerUri(brokerUri), m_clientId(clientId)
 {
-    client_ = std::make_unique<mqtt::async_client>(brokerUri_, clientId_);
-    callback_ = std::make_shared<ForwarderCallback>(*this);
-    client_->set_callback(*callback_);
+    m_client = std::make_unique<mqtt::async_client>(m_brokerUri, m_clientId);
+    m_callback = std::make_shared<ForwarderCallback>(*this);
+    m_client->set_callback(*m_callback);
 }
 
 void MqttForwarder::setWill(const std::string& willTopic,
                              const std::string& willPayload,
                              int willQos)
 {
-    hasWill_ = true;
-    willTopic_ = willTopic;
-    willPayload_ = willPayload;
-    willQos_ = willQos;
+    m_hasWill = true;
+    m_willTopic = willTopic;
+    m_willPayload = willPayload;
+    m_willQos = willQos;
 }
 
 MqttForwarder::~MqttForwarder() { disconnect(); }
@@ -82,17 +82,17 @@ bool MqttForwarder::connect()
         .keep_alive_interval(std::chrono::seconds(20))
         .clean_session(true)
         .automatic_reconnect(true);
-    if (hasWill_) {
-        builder.will(mqtt::message(willTopic_, willPayload_, willQos_, false));
+    if (m_hasWill) {
+        builder.will(mqtt::message(m_willTopic, m_willPayload, m_willQos, false));
     }
-    connectOpts_ = std::make_shared<mqtt::connect_options>(builder.finalize());
+    m_connectOpts = std::make_shared<mqtt::connect_options>(builder.finalize());
 
     try {
-        client_->connect(*connectOpts_)->wait();
+        m_client->connect(*m_connectOpts)->wait();
         connected_.store(true, std::memory_order_release);
-        reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
+        m_reconnectDelaySec = BASE_RECONNECT_DELAY_SEC;
         auto log = spdlog::get("modbus");
-        if (log) log->info("Connected to {}", brokerUri_);
+        if (log) log->info("Connected to {}", m_brokerUri);
         return true;
     } catch (const mqtt::exception& e) {
         auto log = spdlog::get("modbus");
@@ -105,7 +105,7 @@ bool MqttForwarder::connect()
 void MqttForwarder::disconnect()
 {
     if (!connected_.load(std::memory_order_acquire)) return;
-    try { client_->disconnect()->wait(); }
+    try { m_client->disconnect()->wait(); }
     catch (const mqtt::exception& e) {
         auto log = spdlog::get("modbus");
         if (log) log->error("Disconnect error: {}", e.what());
@@ -118,7 +118,7 @@ bool MqttForwarder::isConnected() const { return connected_.load(std::memory_ord
 void MqttForwarder::publish(const std::string& topic, const std::string& payload)
 {
     if (!connected_.load(std::memory_order_acquire)) return;
-    try { client_->publish(topic, payload, 1, false)->wait(); }
+    try { m_client->publish(topic, payload, 1, false)->wait(); }
     catch (const mqtt::exception& e) {
         auto log = spdlog::get("modbus");
         if (log) log->error("Publish error on {}: {}", topic, e.what());
@@ -127,30 +127,30 @@ void MqttForwarder::publish(const std::string& topic, const std::string& payload
 
 void MqttForwarder::subscribe(const std::string& topicFilter, int qos)
 {
-    try { client_->subscribe(topicFilter, qos)->wait(); }
+    try { m_client->subscribe(topicFilter, qos)->wait(); }
     catch (const mqtt::exception& e) {
         auto log = spdlog::get("modbus");
         if (log) log->error("Subscribe error: {}", e.what());
     }
 }
 
-void MqttForwarder::setMessageCallback(MqttMessageCallback cb) { messageCallback_ = std::move(cb); }
+void MqttForwarder::setMessageCallback(MqttMessageCallback cb) { m_messageCallback = std::move(cb); }
 
 void MqttForwarder::setHealthTopics(const std::string& subscribeTopic, const std::string& responseTopic)
 {
-    healthSubscribeTopic_ = subscribeTopic;
-    healthResponseTopic_ = responseTopic;
+    m_healthSubscribeTopic = subscribeTopic;
+    m_healthResponseTopic = responseTopic;
 }
 
 void MqttForwarder::onConnected()
 {
     connected_.store(true, std::memory_order_release);
-    reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
+    m_reconnectDelaySec = BASE_RECONNECT_DELAY_SEC;
     auto log = spdlog::get("modbus");
     if (log) log->info("Connection established.");
-    if (!healthSubscribeTopic_.empty()) {
-        subscribe(healthSubscribeTopic_);
-        if (log) log->info("Subscribed to health topic: {}", healthSubscribeTopic_);
+    if (!m_healthSubscribeTopic.empty()) {
+        subscribe(m_healthSubscribeTopic);
+        if (log) log->info("Subscribed to health topic: {}", m_healthSubscribeTopic);
     }
 }
 
@@ -160,18 +160,18 @@ void MqttForwarder::onConnectionLost(const std::string& cause)
     auto log = spdlog::get("modbus");
     if (log) log->error("Connection lost: {}", cause);
 
-    if (log) log->warn("Reconnecting in {}s...", reconnectDelaySec_);
-    std::this_thread::sleep_for(std::chrono::seconds(reconnectDelaySec_));
-    try { client_->reconnect(); }
+    if (log) log->warn("Reconnecting in {}s...", m_reconnectDelaySec);
+    std::this_thread::sleep_for(std::chrono::seconds(m_reconnectDelaySec));
+    try { m_client->reconnect(); }
     catch (const mqtt::exception& e) {
         if (log) log->error("Reconnect failed: {}", e.what());
-        reconnectDelaySec_ = std::min(reconnectDelaySec_ * 2, MAX_RECONNECT_DELAY_SEC);
+        m_reconnectDelaySec = std::min(m_reconnectDelaySec * 2, MAX_RECONNECT_DELAY_SEC);
     }
 }
 
 void MqttForwarder::onMessageArrived(const std::string& topic, const std::string& payload)
 {
-    if (messageCallback_) messageCallback_(topic, payload);
+    if (m_messageCallback) m_messageCallback(topic, payload);
 }
 
 // ── Modbus device scan and register discovery ────────────────────
@@ -345,7 +345,7 @@ int main(int argc, char* argv[])
     if (log) log->info("=== Huayan Modbus TCP Gateway V0.4.1.0 ===");
 
     // ── Parse CLI args ───────────────────────────────────────────
-    MqttConfig mqtt{"tcp://localhost:1883", "modbus-group", "modbus-gw-01"};
+    ModbusMqttConfig mqtt{"tcp://localhost:1883", "modbus-group", "modbus-gw-01"};
     ModbusDeviceConfig dev{"127.0.0.1", 502, 0, 100, 10.0};
 
     for (int i = 1; i < argc; ++i) {
@@ -426,12 +426,12 @@ int main(int argc, char* argv[])
 
     // Set message callback to handle health requests
     mqttForwarder.setMessageCallback([&mqttForwarder](const std::string& topic, const std::string&) {
-        if (topic == mqttForwarder.healthSubscribeTopic_) {
+        if (topic == mqttForwarder.m_healthSubscribeTopic) {
             bool connected = mqttForwarder.isConnected();
             std::string response = R"({"status":")" + std::string(connected ? "ok" : "degraded") +
                 R"(","service":"huayan-modbus-gateway","version":"0.8.0.0",)"
                 R"("dependencies":{"mqtt":)" + (connected ? "true" : "false") + "}}";
-            mqttForwarder.publish(mqttForwarder.healthResponseTopic_, response);
+            mqttForwarder.publish(mqttForwarder.m_healthResponseTopic, response);
         }
     });
 

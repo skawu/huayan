@@ -2,14 +2,14 @@
 
 #include <chrono>
 
-namespace Huayan::Gateway::Adapters {
+namespace huayan::Gateway::Adapters {
 
 std::string HyMqttAdapter::adapterName() const
 {
     return "hy-adapter-mqtt";
 }
 
-void HyMqttAdapter::setMessageSink(Huayan::Gateway::HyGatewayMessageSink* sink)
+void HyMqttAdapter::setMessageSink(huayan::Gateway::HyGatewayMessageSink* sink)
 {
     m_sink = sink;
 }
@@ -26,17 +26,17 @@ void HyMqttAdapter::stop()
 
 void HyMqttAdapter::ingestPointValue(const std::string& deviceId,
                                      const std::string& pointId,
-                                     const Huayan::Core::HyValue& value)
+                                     const huayan::Core::HyValue& value)
 {
     if (!m_started || !m_sink) {
         return;
     }
 
-    Huayan::Gateway::HyProtocolMessage message;
+    huayan::Gateway::HyProtocolMessage message;
     message.topic = "gateway/mqtt/telemetry";
     message.deviceId = deviceId;
     message.pointId = pointId;
-    message.type = Huayan::Gateway::HyProtocolMessageType::Telemetry;
+    message.type = huayan::Gateway::HyProtocolMessageType::Telemetry;
     message.value = value;
     message.quality = "Good";
     message.timestamp = std::chrono::system_clock::now();
@@ -44,4 +44,4 @@ void HyMqttAdapter::ingestPointValue(const std::string& deviceId,
     m_sink->onProtocolMessage(message);
 }
 
-} // namespace Huayan::Gateway::Adapters
+} // namespace huayan::Gateway::Adapters

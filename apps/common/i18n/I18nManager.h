@@ -52,11 +52,11 @@ private:
     I18nManager(const I18nManager &) = delete;
     I18nManager &operator=(const I18nManager &) = delete;
 
-    mutable QReadWriteLock rwLock_;
-    QString baseDir_;
-    QString currentLocale_;
-    QHash<QString, QString> translations_;
-    QStringList availableLocales_;
+    mutable QReadWriteLock m_rwLock;
+    QString m_baseDir;
+    QString m_currentLocale;
+    QHash<QString, QString> m_translations;
+    QStringList m_availableLocales;
 };
 
 } // namespace huayan

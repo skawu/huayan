@@ -116,11 +116,11 @@ void DIBlock::executeAlgorithm(const QString &name)
     // 消抖逻辑：若 RAW_VALUE 未变化则递增稳定计数，变化则重置计数
     bool value = false;
     if (debounceMsVal > 0) {
-        if (rawValue == prevRawValue_) {
-            stableCountMs_ += 1; // 每次 UPDATE = 1ms 固定步进
-            if (stableCountMs_ >= debounceMsVal) {
+        if (rawValue == m_prevRawValue) {
+            m_stableCountMs += 1; // 每次 UPDATE = 1ms 固定步进
+            if (m_stableCountMs >= debounceMsVal) {
                 value = rawValue;
-                stableCountMs_ = debounceMsVal; // 饱和
+                m_stableCountMs = debounceMsVal; // 饱和
             } else {
                 // 保持上次输出不变（未达到消抖时间）
                 for (const auto &dout : dataOutputs) {
@@ -131,8 +131,8 @@ void DIBlock::executeAlgorithm(const QString &name)
                 }
             }
         } else {
-            stableCountMs_ = 1; // 从 1 开始计数，与 debounceMsVal >= 比较一致
-            prevRawValue_ = rawValue;
+            m_stableCountMs = 1; // 从 1 开始计数，与 debounceMsVal >= 比较一致
+            m_prevRawValue = rawValue;
             // 保持上次输出
             for (const auto &dout : dataOutputs) {
                 if (dout.name == QStringLiteral("VALUE")) {
@@ -167,14 +167,14 @@ QJsonObject DIBlock::toJson() const
 {
     QJsonObject obj = BasicFunctionBlock::toJson();
     obj[QStringLiteral("blockType")] = QString::fromLatin1(BLOCK_TYPE);
-    obj[QStringLiteral("prevRawValue")] = prevRawValue_;
-    obj[QStringLiteral("stableCountMs")] = stableCountMs_;
+    obj[QStringLiteral("prevRawValue")] = m_prevRawValue;
+    obj[QStringLiteral("stableCountMs")] = m_stableCountMs;
     return obj;
 }
 
 void DIBlock::fromJson(const QJsonObject &json)
 {
     BasicFunctionBlock::fromJson(json);
-    prevRawValue_ = json.value(QStringLiteral("prevRawValue")).toBool(false);
-    stableCountMs_ = json.value(QStringLiteral("stableCountMs")).toInt(0);
+    m_prevRawValue = json.value(QStringLiteral("prevRawValue")).toBool(false);
+    m_stableCountMs = json.value(QStringLiteral("stableCountMs")).toInt(0);
 }

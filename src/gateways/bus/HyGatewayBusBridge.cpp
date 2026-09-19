@@ -1,13 +1,13 @@
 #include "HyGatewayBusBridge.h"
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
-HyGatewayBusBridge::HyGatewayBusBridge(Huayan::Messaging::HyEmbeddedBus* bus)
+HyGatewayBusBridge::HyGatewayBusBridge(huayan::Messaging::HyEmbeddedBus* bus)
     : m_bus(bus)
 {
 }
 
-void HyGatewayBusBridge::setBus(Huayan::Messaging::HyEmbeddedBus* bus)
+void HyGatewayBusBridge::setBus(huayan::Messaging::HyEmbeddedBus* bus)
 {
     m_bus = bus;
 }
@@ -18,7 +18,7 @@ void HyGatewayBusBridge::publishProtocolMessage(const HyProtocolMessage& protoco
         return;
     }
 
-    Huayan::Messaging::HyBusMessage busMessage;
+    huayan::Messaging::HyBusMessage busMessage;
     busMessage.topic = protocolMessage.topic;
     busMessage.schema = "gateway.protocol.message.v1";
     busMessage.timestamp = protocolMessage.timestamp;
@@ -30,4 +30,4 @@ void HyGatewayBusBridge::publishProtocolMessage(const HyProtocolMessage& protoco
     m_bus->publish(busMessage);
 }
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

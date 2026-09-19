@@ -11,6 +11,14 @@
 #include <QSet>
 #include <QString>
 
+// #2751（D41）：告警模型已收敛到 huayan::runtime::alarm（原全局定义）；
+// 本头文件在其自身作用域内提供别名，避免污染使用方（不引入新的类型定义）。
+using huayan::runtime::alarm::AlarmCondition;
+using huayan::runtime::alarm::AlarmEvent;
+using huayan::runtime::alarm::AlarmPriority;
+using huayan::runtime::alarm::AlarmRule;
+using huayan::runtime::alarm::AlarmState;
+
 /// @brief AlarmService 告警最小状态机实现
 ///
 /// V1.1 告警状态机实现，监听 ITagService::tagValueChanged 信号，
@@ -34,7 +42,7 @@
 /// - 分级/升级 → V1.2+
 /// - 抑制/屏蔽 → V1.2+
 ///
-class HUAYANSHARED_EXPORT AlarmService : public IAlarmService
+class HUAYANSHARED_EXPORT AlarmService : public huayan::runtime::alarm::IAlarmService
 {
     Q_OBJECT
 

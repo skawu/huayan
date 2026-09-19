@@ -114,12 +114,12 @@ public:
 
     // ── Properties ──────────────────────────────────────────────
 
-    bool mockMode() const { return mockMode_; }
+    bool mockMode() const { return m_mockMode; }
     void setMockMode(bool enabled);
 
-    bool isConnected() const { return connected_; }
+    bool isConnected() const { return m_connected; }
 
-    QString brokerUrl() const { return QString::fromStdString(brokerUri_); }
+    QString brokerUrl() const { return QString::fromStdString(m_brokerUri); }
     void setBrokerUrl(const QString &url);
 
     QVariantList diagnostics() const;
@@ -182,29 +182,29 @@ private:
     void clearMockTagData();
 
     // ── State ───────────────────────────────────────────────────
-    std::string brokerUri_;
+    std::string m_brokerUri;
     /// #1187 frozen requirement 6: default construction is REAL mode.  Mock is
     /// only ever enabled explicitly (`setMockMode(true)` / explicit Mock
     /// Adapter); it is never inferred from a missing transport or an
     /// unavailable broker.  The `mockMode` Q_PROPERTY stays visible so the
     /// existing QML indicator/selector keeps working.
-    bool mockMode_ = false;
-    bool connected_ = false;
+    bool m_mockMode = false;
+    bool m_connected = false;
 
     /// Adapter-backed messaging port; the Runtime owns no protocol session.
-    std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port_;
+    std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;
 
     /// #1187 frozen requirement 7: set once teardown has begun; projections that
     /// arrive after this point are dropped instead of touching a dying bridge.
     std::atomic<bool> sinksDetached_{false};
 
     // Tag data store: tagPath -> TagDataPoint
-    mutable QMutex dataMutex_;
-    QHash<QString, TagDataPoint> tagData_;
+    mutable QMutex m_dataMutex;
+    QHash<QString, TagDataPoint> m_tagData;
 
     // Device diagnostics
-    mutable QMutex diagMutex_;
-    QVector<SourceDiagnostic> diagnostics_;
+    mutable QMutex m_diagMutex;
+    QVector<SourceDiagnostic> m_diagnostics;
     int diagnosticCounters_[3] = {0, 0, 0};  // MQTT broker, Modbus, OPC UA
 
     // Mock data timer
@@ -218,7 +218,7 @@ private:
         double max;
         int tick;
     };
-    QHash<QString, MockTagState> mockTags_;
+    QHash<QString, MockTagState> m_mockTags;
 };
 
 } // namespace dashboard

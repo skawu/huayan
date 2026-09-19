@@ -1468,7 +1468,7 @@ Adapter 不能创建模型内核新语义。
 - [Huayan 工业应用模型详细设计](Huayan工业应用模型详细设计.md)
 - [Huayan 约束、校验、版本与迁移详细设计](Huayan约束校验版本与迁移详细设计.md)
 - [Huayan 模型技术域投影详细设计](Huayan模型技术域投影详细设计.md)
-- [Huayan 模型体系 D1-D9 完整性审查报告](Huayan模型体系D1-D9完整性审查报告.md)
+- [Huayan 模型体系 D1-D9 完整性审查报告](../13-过程产物/Huayan模型体系D1-D9完整性审查报告.md)
 - GitHub Issue #1195
 
 ## 18. 修订记录

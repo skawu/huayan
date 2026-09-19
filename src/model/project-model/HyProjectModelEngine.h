@@ -3,7 +3,7 @@
 #include <memory>
 #include <string>
 
-namespace Huayan::Project {
+namespace huayan::Project {
 
 class HyProjectDocument;
 class HyRuntimeModelSnapshot;
@@ -27,4 +27,4 @@ private:
     std::unique_ptr<Impl> d;
 };
 
-} // namespace Huayan::Project
+} // namespace huayan::Project
