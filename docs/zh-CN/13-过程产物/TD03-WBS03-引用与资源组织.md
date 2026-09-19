@@ -282,13 +282,13 @@ Legacy `schemas/project.schema.json` 仅兼容输入，其 `dataSources/assets` 
   - `docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md`
   - `docs/zh-CN/04-系统架构/Huayan模型体系设计.md#0.13`（第 14～17 章）
   - `HY-OD-002 V2.1`
-  - `docs/zh-CN/04-系统架构/TD03-WBS01-ProjectDocument顶层Schema.md`
-  - `docs/zh-CN/04-系统架构/TD03-WBS02-工程子域组织结构.md`
+  - `docs/zh-CN/13-过程产物/TD03-WBS01-ProjectDocument顶层Schema.md`
+  - `docs/zh-CN/13-过程产物/TD03-WBS02-工程子域组织结构.md`
   - `TD-03 WBS-03 Coordinator Design Candidate`（#1343 comment `5302412216`）
   - TD-03/TD-04 接口分工 note（#1347 comment `5302413354`）
 - Parent WBS：`#1343`（TD-03 WBS-03 候选）/ `#1314`（TD-03 总体）
 - Cross-TD interface note：`#1347`（TD-04 WBS-01，仅接口分工，非 Authority）
-- 关联既有：`docs/zh-CN/04-系统架构/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
+- 关联既有：`docs/zh-CN/13-过程产物/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
 - 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/domain/include/huayan/domain/engineering/ProjectDocument.h`、`src/domain/include/huayan/domain/engineering/ProjectModel.h`、`src/model/project-model/HyProjectDocument.h`
 
 ## 修订记录
