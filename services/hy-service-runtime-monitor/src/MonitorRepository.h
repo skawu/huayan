@@ -43,6 +43,20 @@ public:
         std::string_view pointId, std::int64_t since = 0) const;
     domain::runtime::TrendSeries getSeries(std::string_view pointId, std::int64_t since = 0) const;
 
+    // ── 趋势订阅（注册表式；`#2836` 片 b4，**沿用** D73 Q3=A：只登记、不投递）──
+    //
+    // 与 `RuntimeRepository` 的状态订阅同构：**不保存回调、不创建线程、不主动推送**；
+    // 仓储全方法持同一把锁（`m_mutex`），持锁回调会引入自锁/重入风险。
+    // 注：`TrendSubscription::callbackInfo` 仅作**不透明字符串**原样保存（不做解释/不据此回调）。
+    domain::runtime::TrendSubscription createTrendSubscription(
+        const domain::runtime::TrendSubscription& subscription);
+    bool removeTrendSubscription(std::string_view subscriptionId);
+    std::optional<domain::runtime::TrendSubscription> getTrendSubscription(
+        std::string_view subscriptionId) const;
+    /// `pointId` 为空 ⇒ 全部。
+    std::vector<domain::runtime::TrendSubscription> listTrendSubscriptions(
+        std::string_view pointId = "") const;
+
     static std::string makeId(std::string_view prefix);
 
 private:
@@ -59,6 +73,7 @@ private:
     // 趋势
     std::map<std::string, domain::runtime::TrendPoint> m_points;
     std::map<std::string, std::vector<domain::runtime::TrendSample>> m_samples;
+    std::map<std::string, domain::runtime::TrendSubscription> m_trendSubs;
     static constexpr int kMaxSamplesPerPoint = 1000;
 };
 

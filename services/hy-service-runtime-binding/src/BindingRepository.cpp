@@ -93,6 +93,12 @@ domain::runtime::BindingEvaluation BindingRepository::evaluate(
     return eval;
 }
 
+bool BindingRepository::removeBinding(std::string_view bindingId)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_bindings.erase(std::string(bindingId)) > 0;
+}
+
 domain::runtime::BindingOutput BindingRepository::evaluateOutput(
     const domain::runtime::BindingInput& input)
 {

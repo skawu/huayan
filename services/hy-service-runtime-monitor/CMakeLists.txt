@@ -4,6 +4,8 @@ set(MONITOR_SOURCES
     src/MonitorServiceImpl.cpp
     # #2836 片3：应用层告警端口（application::runtime::IAlarmService）的显式适配实现
     src/MonitorAlarmService.cpp
+    # #2836 片 b4：应用层趋势端口（application::runtime::ITrendService）的显式适配实现
+    src/MonitorTrendService.cpp
 )
 
 add_executable(hy-service-runtime-monitor ${MONITOR_SOURCES})
@@ -37,4 +39,13 @@ if(HUAYAN_BUILD_TESTS)
       ${CMAKE_SOURCE_DIR}/src/application/include)
   target_compile_features(test_monitor_alarm_service PRIVATE cxx_std_20)
   add_test(NAME test_monitor_alarm_service COMMAND test_monitor_alarm_service)
+
+  # #2836 片 b4 — 应用层趋势端口（ITrendService）适配器
+  add_executable(test_monitor_trend_service tests/unit/test_MonitorTrendService.cpp
+      src/MonitorRepository.cpp src/MonitorTrendService.cpp)
+  target_include_directories(test_monitor_trend_service PRIVATE src
+      ${CMAKE_SOURCE_DIR}/src/domain/include
+      ${CMAKE_SOURCE_DIR}/src/application/include)
+  target_compile_features(test_monitor_trend_service PRIVATE cxx_std_20)
+  add_test(NAME test_monitor_trend_service COMMAND test_monitor_trend_service)
 endif()

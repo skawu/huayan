@@ -75,3 +75,27 @@ add_test(NAME huayan_engine_port_e2e COMMAND huayan_engine_port_e2e)
 set_tests_properties(huayan_engine_port_e2e
     PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# ─────────────────────────────────────────────────────────────────────
+# #2836 片 b4 — 集成：趋势端口（注册点/采样/最近 N/订阅）+ 绑定端口（注册/评估/列举/删除）
+# ─────────────────────────────────────────────────────────────────────
+add_executable(huayan_trend_binding_port_e2e
+    trend_binding_port_e2e.cpp
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-monitor/src/MonitorRepository.cpp
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-monitor/src/MonitorTrendService.cpp
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-binding/src/BindingRepository.cpp
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-binding/src/BindingPortService.cpp)
+target_link_libraries(huayan_trend_binding_port_e2e
+    PRIVATE
+    Qt6::Test)
+target_include_directories(huayan_trend_binding_port_e2e
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-monitor/src
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-binding/src
+    ${CMAKE_SOURCE_DIR}/src/domain/include
+    ${CMAKE_SOURCE_DIR}/src/application/include)
+target_compile_features(huayan_trend_binding_port_e2e PRIVATE cxx_std_20)
+add_test(NAME huayan_trend_binding_port_e2e COMMAND huayan_trend_binding_port_e2e)
+set_tests_properties(huayan_trend_binding_port_e2e
+    PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
