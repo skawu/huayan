@@ -75,8 +75,8 @@ trace_links: ["#1167"]
 
 ## 相关文档与追踪
 
-- [架构决策记录管理规范](../00-文档治理/架构决策记录管理规范.md)
-- [ADR 注册表](../../../.github/architecture/adr-registry.json)
+- [架构决策记录管理规范](../../00-文档治理/架构决策记录管理规范.md)
+- [ADR 注册表](../../../../.github/architecture/adr-registry.json)
 - GitHub Issue #1167
 
 ## 修订记录

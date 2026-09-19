@@ -38,6 +38,7 @@ set(HUAYAN_SCRIPT_TESTS
     test_process_artifact_placement
     test_time_unit_suffix
     test_doc_exception_vacuum
+    test_doc_links
     test_docs_binary_size)
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
     set(_name "script-${_t}")
