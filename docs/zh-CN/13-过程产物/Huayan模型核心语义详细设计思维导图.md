@@ -303,8 +303,8 @@ generated_from: null
 
 ## 相关文档与追踪
 
-- [Huayan 模型核心语义详细设计](Huayan模型核心语义详细设计.md)
-- [Huayan 模型体系设计](Huayan模型体系设计.md)
+- [Huayan 模型核心语义详细设计](../04-系统架构/Huayan模型核心语义详细设计.md)
+- [Huayan 模型体系设计](../04-系统架构/Huayan模型体系设计.md)
 - GitHub Issue #1171、#1169、#1149
 
 ## 目标读者
