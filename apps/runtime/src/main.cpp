@@ -35,6 +35,9 @@
 #include "trend/TrendServiceFacade.h"
 #include "MonitorRepository.h"
 #include "MonitorTrendService.h"
+// #2836 D91-a=A（告警混合最小接线）：端口外观 + 端口适配器（包既有 AlarmService ⇒ 同源）
+#include "alarm/AlarmServiceFacade.h"
+#include "alarm/LegacyAlarmPortAdapter.h"
 // #983：Runtime 生产加载链只消费 canonical ProjectDocument（经唯一加载入口），
 // 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
 #include "project/runtimecanonicalload.h"
@@ -287,6 +290,13 @@ int main(int argc, char *argv[])
     // ── 创建并初始化 AlarmService（告警状态机）───-----------─
     auto *alarmService = new AlarmService(tagService, &app);
 
+    // ── #2836 D91-a=A（混合最小接线）：告警端口适配器（包既有服务 ⇒ **同源**）+ 端口外观 ──
+    // 端口实参**必须**是本适配器：若改用 MonitorAlarmService（独立 MonitorRepository），
+    // 则"确认"写 A 存储、QML `activeAlarms()` 读 B 存储 ⇒ 点确认后告警不消失（分离存储缺陷）。
+    auto *alarmPortAdapter = new huayan::adapters::alarm::LegacyAlarmPortAdapter(*alarmService);
+    auto *alarmServiceFacade =
+        new huayan::runtime::alarm::AlarmServiceFacade(*alarmPortAdapter, *alarmService, &app);
+
     // ── 从项目加载告警规则 ──────────────────────────────────
     if (projectLoaded && !project.alarmRules.isEmpty()) {
         alarmService->addAlarmRules(project.alarmRules);
@@ -348,7 +358,8 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("bindingEngine", bindingEngine);
     engine.rootContext()->setContextProperty("actionExecutor", actionExecutor);
     engine.rootContext()->setContextProperty("flowRuntime", flowRuntime);
-    engine.rootContext()->setContextProperty("alarmService", alarmService);
+    // #2836 D91-a=A：QML `alarmService` 改指**端口外观**（原名不变；acknowledgeAlarm 经端口，其余走既有）。
+    engine.rootContext()->setContextProperty("alarmService", alarmServiceFacade);
     engine.rootContext()->setContextProperty("mqttDataBridge", mqttDataBridge);
     engine.rootContext()->setContextProperty("trendService", trendService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);

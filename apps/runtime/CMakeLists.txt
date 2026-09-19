@@ -78,6 +78,11 @@ qt_add_executable(HuayanRuntime
     src/trend/TrendServiceFacade.h
     ../../services/hy-service-runtime-monitor/src/MonitorRepository.cpp
     ../../services/hy-service-runtime-monitor/src/MonitorTrendService.cpp
+
+    # #2836 D91-a=A：告警端口外观（acknowledgeAlarm 经端口）+ 端口适配器（包既有 AlarmService ⇒ 同源）。
+    # 头文件即实现 ⇒ 交 AUTOMOC 处理 Q_OBJECT（AlarmServiceFacade）。
+    src/alarm/AlarmServiceFacade.h
+    src/alarm/LegacyAlarmPortAdapter.h
 )
 
 target_include_directories(HuayanRuntime
