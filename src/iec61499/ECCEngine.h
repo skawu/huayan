@@ -27,7 +27,7 @@ public:
     /// @brief 事件驱动入口
     ///
     /// 当功能块接收到事件输入时调用此方法。
-    /// 如果 currentState_ 未初始化，则使用 ecc.initialState。
+    /// 如果 m_currentState 未初始化，则使用 ecc.initialState。
     ///
     /// @param fb    目标基本功能块
     /// @param eventName 触发事件名称（与 eventInputs 端口名对应）

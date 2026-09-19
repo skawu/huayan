@@ -643,7 +643,7 @@ int main()
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
         execReq.planId = plan.planId;
-        execReq.operator_ = "tester";
+        execReq.m_operator = "tester";
         auto record = svc.executeDeploymentPlan(execReq);
         check(record.status == "succeeded", "DeploymentRecord 状态为 succeeded");
         check(!record.deploymentId.empty(), "deploymentId 非空");
@@ -691,7 +691,7 @@ int main()
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
         execReq.planId = plan.planId;
-        execReq.operator_ = "tester";
+        execReq.m_operator = "tester";
         auto record = svc.executeDeploymentPlan(execReq);
         check(record.status == "failed", "DeploymentRecord 状态为 failed");
         check(!record.errorCode.empty(), "有 errorCode");
@@ -731,13 +731,13 @@ int main()
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
         execReq.planId = plan.planId;
-        execReq.operator_ = "tester";
+        execReq.m_operator = "tester";
         auto record = svc.executeDeploymentPlan(execReq);
 
         huayan::domain::engineering::RollbackDeploymentRequest rbReq;
         rbReq.deploymentId = record.deploymentId;
         rbReq.rollbackPlanId = plan.rollbackPlanId;
-        rbReq.operator_ = "tester";
+        rbReq.m_operator = "tester";
         rbReq.reason = "回滚测试";
         auto rbRecord = svc.rollbackDeployment(rbReq);
         check(rbRecord.status == "rolled_back", "RollbackRecord 状态为 rolled_back");
@@ -781,7 +781,7 @@ int main()
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
         execReq.planId = plan.planId;
-        execReq.operator_ = "tester";
+        execReq.m_operator = "tester";
         svc.executeDeploymentPlan(execReq);
 
         // 按 nodeId 过滤
@@ -834,7 +834,7 @@ int main()
         auto plan = svc.createDeploymentPlan(req);
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
         execReq.planId = plan.planId;
-        execReq.operator_ = "tester";
+        execReq.m_operator = "tester";
         auto record = svc.executeDeploymentPlan(execReq);
         auto ar = svc.archiveDeploymentRecord(record.deploymentId, "tester");
         check(ar.success == true, "归档成功");
@@ -1039,7 +1039,7 @@ int main()
 
             huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
             execReq.planId = plan.planId;
-            execReq.operator_ = "tester";
+            execReq.m_operator = "tester";
             auto record = svc.executeDeploymentPlan(execReq);
             deployId = record.deploymentId;
         }
@@ -1090,7 +1090,7 @@ int main()
 
             huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
             execReq.planId = plan.planId;
-            execReq.operator_ = "tester";
+            execReq.m_operator = "tester";
             auto record = svc.executeDeploymentPlan(execReq);
             deployId = record.deploymentId;
         }

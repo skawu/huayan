@@ -77,9 +77,9 @@ private:
 
     static constexpr int kMaxRoutingDepth = 1000;
 
-    std::unique_ptr<DeviceModel> deviceModel_;
-    ECCEngine engine_;
-    QMap<QString, BasicFunctionBlock *> blocks_;
+    std::unique_ptr<DeviceModel> m_deviceModel;
+    ECCEngine m_engine;
+    QMap<QString, BasicFunctionBlock *> m_blocks;
     QTimer *m_cycleTimer = nullptr;
 
     QSet<QString> m_visitedBlocks;

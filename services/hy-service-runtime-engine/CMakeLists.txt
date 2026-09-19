@@ -2,8 +2,12 @@ add_executable(hy-service-runtime-engine
     src/main.cpp
     src/schema_wiring.cpp
     src/RuntimeServiceImpl.cpp
+    # #2836 片 b1：应用层端口（IEngineService + IRuleService）的显式适配实现
+    src/RuntimePortService.cpp
 )
-target_include_directories(hy-service-runtime-engine PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
+target_include_directories(hy-service-runtime-engine PRIVATE src
+    ${CMAKE_SOURCE_DIR}/src/domain/include
+    ${CMAKE_SOURCE_DIR}/src/application/include)
 target_compile_features(hy-service-runtime-engine PRIVATE cxx_std_20)
 target_link_libraries(hy-service-runtime-engine PRIVATE hy_foundation)
 install(TARGETS hy-service-runtime-engine RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -19,6 +23,16 @@ if(HUAYAN_BUILD_TESTS)
   target_include_directories(test_runtime_engine_service PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
   target_compile_features(test_runtime_engine_service PRIVATE cxx_std_20)
   add_test(NAME test_runtime_engine_service COMMAND test_runtime_engine_service)
+
+  # #2836 片 b1 — 应用层端口（IEngineService + IRuleService）适配器
+  add_executable(test_runtime_port_service
+      tests/unit/test_RuntimePortService.cpp
+      src/RuntimePortService.cpp)
+  target_include_directories(test_runtime_port_service PRIVATE src
+      ${CMAKE_SOURCE_DIR}/src/domain/include
+      ${CMAKE_SOURCE_DIR}/src/application/include)
+  target_compile_features(test_runtime_port_service PRIVATE cxx_std_20)
+  add_test(NAME test_runtime_port_service COMMAND test_runtime_port_service)
 endif()
 
 # ── schema 接线自检（T6-4）─────────────────────────────

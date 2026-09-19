@@ -28,6 +28,115 @@ endfunction()
 
 huayan_add_unit_test(test_runtimedatabridge test_runtimedatabridge.cpp)
 huayan_add_unit_test(test_bindingengine test_bindingengine.cpp)
+
+# #1187 — Runtime/Adapter MQTT boundary (unit + contract + integration + boundary).
+add_executable(test_mqtt_boundary
+    test_mqtt_boundary.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.h
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h
+)
+target_link_libraries(test_mqtt_boundary
+    PRIVATE
+    HuayanShared
+    Qt6::Test
+    Qt6::Quick
+    Qt6::Qml
+    hy_messaging
+)
+target_include_directories(test_mqtt_boundary
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
+    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/adapters
+)
+
+# #1187 R2-1: the test now exercises the real adapter, so it needs the bundled
+# paho.mqtt.**c** async library (the repository vendors paho.mqtt.c only).
+if(HUAYAN_BUILD_MQTT)
+    include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
+    huayan_resolve_paho_mqtt(PAHO_C_TEST_TARGET)
+    target_link_libraries(test_mqtt_boundary PRIVATE ${PAHO_C_TEST_TARGET})
+    target_compile_definitions(test_mqtt_boundary PRIVATE HUAYAN_MQTT_ADAPTER=1)
+else()
+    target_compile_definitions(test_mqtt_boundary PRIVATE HUAYAN_MQTT_ADAPTER=0)
+endif()
+
+target_compile_definitions(test_mqtt_boundary
+    PRIVATE
+    HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"
+)
+set_target_properties(test_mqtt_boundary PROPERTIES AUTOMOC ON)
+add_test(NAME test_mqtt_boundary COMMAND test_mqtt_boundary)
+set_tests_properties(test_mqtt_boundary PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+# #2751-b（D38=统一 m_）— 成员命名零容忍门禁：源码扫描（类体成员不得使用尾下划线形式）。
+# 判据 = 判据 A+（字符串/注释感知剥离 + 类体定位 + 成员声明匹配），与 #2751 b1 报告一致；
+# b2 已把 108 处尾下划线成员归一为 m_（44 文件）⇒ 本门禁**无需基线**，直接零容忍；
+# 含非真空守卫（扫描文件数 / m_ 成员数下限）与判据自证（合成样本负向 + 注释字符串正向）。
+huayan_add_unit_test(test_member_naming_convention test_member_naming_convention.cpp)
+target_compile_definitions(test_member_naming_convention
+    PRIVATE
+    HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"
+)
+set_target_properties(test_member_naming_convention PROPERTIES AUTOMOC ON)
+
+# TD-08 / #2715（D10=a）— 真实 broker 链路回归：外部 mosquitto_pub → 真实 paho 适配器 →
+# MqttDataBridge → RuntimeDataBridge::applySample → TagService → Alarm + History。
+#
+# 标签为 **smoke**（既有清点标签中的"运行冒烟"）——它满足全部约束：
+#   ① 必须落在 `HuayanTestLabels.cmake` 的清点标签集内（未知标签会被 test-inventory
+#      的零测试守卫判为"标签清单漂移"而失败）；
+#   ② 不属于任何 Scope 的 HUAYAN_SCOPE_REQUIRED_TEST_LABELS（非必测）；
+#   ③ `build.cmd verify` 只运行 unit/contract/integration/boundary ⇒ 本用例**不**被
+#      verify 连带执行，因此"需要本机 broker"不会影响各 Scope 的门禁结果。
+# 运行时若前置（broker / mosquitto_pub / HUAYAN_MQTT_ADAPTER=1）缺失 ⇒ **FAIL**（绝不静默跳过）。
+# 显式运行方式：ctest --test-dir <build> -L smoke
+add_executable(test_runtime_mqtt_live_link
+    test_runtime_mqtt_live_link.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h
+)
+target_link_libraries(test_runtime_mqtt_live_link
+    PRIVATE
+    HuayanShared
+    Qt6::Test
+    Qt6::Quick
+    Qt6::Qml
+    hy_messaging
+)
+target_include_directories(test_runtime_mqtt_live_link
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
+    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/adapters
+)
+if(HUAYAN_BUILD_MQTT)
+    include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
+    huayan_resolve_paho_mqtt(PAHO_LIVE_LINK_TEST_TARGET)
+    target_link_libraries(test_runtime_mqtt_live_link PRIVATE ${PAHO_LIVE_LINK_TEST_TARGET})
+    target_compile_definitions(test_runtime_mqtt_live_link PRIVATE HUAYAN_MQTT_ADAPTER=1)
+else()
+    target_compile_definitions(test_runtime_mqtt_live_link PRIVATE HUAYAN_MQTT_ADAPTER=0)
+endif()
+set_target_properties(test_runtime_mqtt_live_link PROPERTIES AUTOMOC ON)
+
+# 显式非必测标签：注册后立即恢复作用域，避免污染本目录后续用例的自动打标。
+set(_huayan_saved_test_label "${HUAYAN_TEST_LABEL}")
+set(HUAYAN_TEST_LABEL "smoke")
+add_test(NAME test_runtime_mqtt_live_link COMMAND test_runtime_mqtt_live_link)
+set_tests_properties(test_runtime_mqtt_live_link PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+set(HUAYAN_TEST_LABEL "${_huayan_saved_test_label}")
+
 huayan_add_unit_test(test_projectfilereader test_projectfilereader.cpp)
 target_compile_definitions(test_projectfilereader PRIVATE TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test_projectfilereader_data")
 huayan_add_unit_test(test_statictagservice test_statictagservice.cpp)
@@ -40,6 +149,16 @@ if(HUAYAN_BUILD_MODBUS)
     huayan_add_unit_test(test_modbusadapter test_modbusadapter.cpp)
 endif()
 huayan_add_unit_test(test_alarmservice test_alarmservice.cpp)
+
+# #2836 片2 — 告警模型适配器（核心域 domain::runtime ↔ Qt/UI 面 runtime::alarm）。
+# 口径断言：D48（ruleId 有损·双向不映射）/ D49（operatorName）/ D50 + 实证修正（秒基准 UTC）。
+huayan_add_unit_test(test_alarmmodeladapter test_alarmmodeladapter.cpp)
+target_sources(test_alarmmodeladapter PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm/AlarmModelAdapter.cpp)
+target_include_directories(test_alarmmodeladapter PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm
+    ${CMAKE_SOURCE_DIR}/src/domain/include)
 huayan_add_unit_test(test_memorytrendservice test_memorytrendservice.cpp)
 huayan_add_unit_test(test_projectvalidator test_projectvalidator.cpp)
 huayan_add_unit_test(test_historyservice test_historyservice.cpp)
@@ -70,3 +189,14 @@ set_tests_properties(test_hy_embedded_bus PROPERTIES ENVIRONMENT "QT_QPA_PLATFOR
 # SIFB 注册表测试：额外链接 huayan_iec61499_model
 huayan_add_unit_test(test_sifb test_sifb.cpp)
 target_link_libraries(test_sifb PRIVATE huayan_iec61499_model)
+
+# Engineering canonical contract (#2714): compile-time proof that ALL canonical engineering
+# headers coexist in one TU (a re-appearing duplicate definition breaks the build), plus
+# canonical semantic locking (validation pass criteria, ProjectStatus::Frozen, defaults).
+huayan_add_unit_test(test_engineering_canonical_contract test_engineering_canonical_contract.cpp)
+target_include_directories(test_engineering_canonical_contract PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/domain/include)
+
+# TD-08 / #2715 runtime sample authority: four-element identity (value/timestamp/quality/source)
+# through the one authoritative path, plus fail-closed negatives (Bad/Uncertain/unregistered).
+huayan_add_unit_test(test_runtime_sample_authority test_runtime_sample_authority.cpp)

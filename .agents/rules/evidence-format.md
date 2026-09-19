@@ -181,3 +181,24 @@ Overall 必须联合 Validation Plan 与 Executed Result 判定：
 - 附件有可访问指针；
 - Overall 和 Ready 与 Plan + Result 联合判定一致；
 - 无敏感信息泄露。
+
+## 附录 A：Validation 与证据回传（原 `AGENTS.md` §10 全文；#2745 D81-c 下沉）
+
+## 10. Validation 与证据回传
+
+HR-DEV-01 完成 execution packet 时只返回 Owner 需要的最小充分证据：
+
+- exact authorized physical workspace path（若使用本地 workspace）；
+- exact branch / delivered head SHA；
+- **实际使用的 accepted control-plane commit + fingerprint**；
+- 修改文件；
+- 执行命令；
+- exit code / PASS / FAIL / NOT-RUN；
+- 必要日志摘要；普通 ADS evidence 进入 stdout / canonical Issue/PR，不在仓库父目录创建额外文件；
+- exact own-fence release 结果；
+- recycle-to-main 证明：`HEAD == local main == accepted origin/main`、clean tree/index、no fence、identity valid；
+- 未完成项或真实阻断。
+
+本地运行的 HR-01~HR-05 Owner 则按其 Owner lifecycle 直接记录对应 Role 的 canonical Decision/Review/Disposition/Acceptance evidence，不需要伪装成 HR-DEV-01 Result。
+
+HR-DEV-01 不得把“建议 Owner下一步做什么”扩展成新的项目计划；Owner fresh-read后自行继续。

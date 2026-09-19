@@ -12,13 +12,13 @@ SIFBRegistry &SIFBRegistry::instance()
 
 void SIFBRegistry::registerType(const QString &typeName, FactoryFunc factory)
 {
-    factories_.insert(typeName, std::move(factory));
+    m_factories.insert(typeName, std::move(factory));
 }
 
 ServiceInterfaceFunctionBlock *SIFBRegistry::create(const QString &typeName, QObject *parent)
 {
-    auto it = factories_.constFind(typeName);
-    if (it == factories_.constEnd())
+    auto it = m_factories.constFind(typeName);
+    if (it == m_factories.constEnd())
         return nullptr;
 
     auto *fb = it.value()();
@@ -29,12 +29,12 @@ ServiceInterfaceFunctionBlock *SIFBRegistry::create(const QString &typeName, QOb
 
 QStringList SIFBRegistry::availableTypes() const
 {
-    return factories_.keys();
+    return m_factories.keys();
 }
 
 bool SIFBRegistry::contains(const QString &typeName) const
 {
-    return factories_.contains(typeName);
+    return m_factories.contains(typeName);
 }
 
 void SIFBRegistry::registerPredefinedTypes()
@@ -154,7 +154,7 @@ QVector<FBTypeDefinition> SIFBRegistry::builtInTypes() const
 MQTTInputSIFB::MQTTInputSIFB(QObject *parent)
     : ServiceInterfaceFunctionBlock(parent)
 {
-    adapterType_ = QStringLiteral("mqtt_input");
+    m_adapterType = QStringLiteral("mqtt_input");
 
     // 输出事件：DATA_RECEIVED（无输入事件，由外部 MQTT 数据到达触发）
     eventOutputs.append({QStringLiteral("DATA_RECEIVED"), false /* isInput */});
@@ -175,7 +175,7 @@ MQTTInputSIFB::MQTTInputSIFB(QObject *parent)
 MQTTOutputSIFB::MQTTOutputSIFB(QObject *parent)
     : ServiceInterfaceFunctionBlock(parent)
 {
-    adapterType_ = QStringLiteral("mqtt_output");
+    m_adapterType = QStringLiteral("mqtt_output");
 
     // 输入事件：SEND
     eventInputs.append({QStringLiteral("SEND"), true /* isInput */});
@@ -200,7 +200,7 @@ MQTTOutputSIFB::MQTTOutputSIFB(QObject *parent)
 InternalAdapterSIFB::InternalAdapterSIFB(QObject *parent)
     : ServiceInterfaceFunctionBlock(parent)
 {
-    adapterType_ = QStringLiteral("internal_adapter");
+    m_adapterType = QStringLiteral("internal_adapter");
 
     // 输入事件：REQUEST
     eventInputs.append({QStringLiteral("REQUEST"), true /* isInput */});

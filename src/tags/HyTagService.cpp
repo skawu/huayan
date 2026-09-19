@@ -1,13 +1,13 @@
 #include "HyTagService.h"
 
-namespace Huayan::Tags {
+namespace huayan::Tags {
 
 bool HyTagService::hasTag(const std::string& tagId) const
 {
     return m_values.find(tagId) != m_values.end();
 }
 
-Huayan::Core::HyValue HyTagService::value(const std::string& tagId) const
+huayan::Core::HyValue HyTagService::value(const std::string& tagId) const
 {
     const auto it = m_values.find(tagId);
     if (it == m_values.end()) {
@@ -32,7 +32,7 @@ void HyTagService::addListener(HyTagValueListener* listener)
     }
 }
 
-void HyTagService::onBusMessage(const Huayan::Messaging::HyBusMessage& message)
+void HyTagService::onBusMessage(const huayan::Messaging::HyBusMessage& message)
 {
     const auto tagIt = message.payload.find("tagId");
     if (tagIt == message.payload.end()) {
@@ -72,4 +72,4 @@ void HyTagService::onBusMessage(const Huayan::Messaging::HyBusMessage& message)
     }
 }
 
-} // namespace Huayan::Tags
+} // namespace huayan::Tags

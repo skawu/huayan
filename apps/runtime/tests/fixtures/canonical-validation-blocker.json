@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "6a1b2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d",
+    "name": "Fictional Runtime Fixture With Blocker",
+    "description": "Test-only canonical fixture carrying a blocking validation item (fictional)."
+  },
+  "revision": {
+    "revisionId": "7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-09-14T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "initial fictional revision with blocker"
+  },
+  "content": {
+    "presentation": {
+      "entryPageId": "page-fictional-blocked",
+      "designResolution": { "width": 1280, "height": 720 },
+      "pages": [
+        {
+          "id": "page-fictional-blocked",
+          "title": "Fictional Blocked Page",
+          "width": 1280,
+          "height": 720,
+          "items": []
+        }
+      ],
+      "theme": {}
+    }
+  },
+  "validation": {
+    "projectId": "6a1b2c3d-4e5f-4a6b-8c9d-0e1f2a3b4c5d",
+    "revision": 0,
+    "blockers": [
+      {
+        "severity": 0,
+        "code": "E-FICTIONAL-001",
+        "category": "reference",
+        "message": "fictional unresolved reference (test-only)",
+        "sourceId": "page-fictional-blocked",
+        "suggestion": "replace fiction with a resolved reference"
+      }
+    ],
+    "errors": [],
+    "warnings": [],
+    "suggestions": [],
+    "summary": "fictional blocking validation item present"
+  }
+}

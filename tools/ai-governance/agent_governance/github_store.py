@@ -53,11 +53,30 @@ class GitHubStoreError(RuntimeError):
     ``retryable`` is set only for transport-class failures (``gh`` exited
     non-zero / could not start).  A silent stall, an exhausted wall-time and an
     unparsable payload are semantic/authority failures and are never retried.
+
+    ``outcome_unknown`` (F11) marks a **mutation** whose client-side outcome is
+    unknown: the request may already have been applied even though the response
+    was lost.  Such a failure is never retried and never counted as "not done";
+    the canonical record must be fresh-read before any further action.
     """
 
-    def __init__(self, message: str, *, retryable: bool = False) -> None:
+    def __init__(self, message: str, *, retryable: bool = False,
+                 outcome_unknown: bool = False,
+                 excluded: bool = False) -> None:
         super().__init__(message)
         self.retryable = bool(retryable)
+        self.outcome_unknown = bool(outcome_unknown)
+        #: F12: the write was refused because another mutation-capable writer
+        #: holds the carrier's active source-write lease.
+        self.excluded = bool(excluded)
+
+
+#: F11 ``store_mutation_ambiguous_retry``: stable code for an ambiguous mutation
+#: outcome.  A mutation that may have been applied is reported with this code and
+#: is never blindly retried (a lost-response POST must not duplicate the canonical
+#: record; a lost-response PATCH must fresh-read instead of retrying a stale
+#: basis).
+MUTATION_OUTCOME_UNKNOWN = "MUTATION_OUTCOME_UNKNOWN"
 
 
 #: Pagination safety caps.  ``max_pages`` bounds one enumeration; a cursor that
@@ -87,6 +106,13 @@ class TransportPolicy:
     #: child is killed *during execution* and the attempt fails closed.  This is
     #: a runtime stop predicate, never a post-hoc transcript judgement.
     stall_timeout_s: float = 3.0
+    #: Bounded wait for the FIRST real child output (#2770 packet-006).  ``gh``
+    #: JSON reads are atomic/end-buffered: a healthy cold invocation may
+    #: legitimately emit nothing until the provider response completes, so the
+    #: post-output stall budget alone would misclassify cold provider latency as
+    #: a semantic stall.  Once the first real byte arrives, ``stall_timeout_s``
+    #: governs again and a later silent stall still fails closed.
+    first_output_s: float = 15.0
     max_pages: int = DEFAULT_MAX_PAGES
     max_items: int = DEFAULT_MAX_ITEMS
     per_page: int = DEFAULT_PER_PAGE
@@ -105,29 +131,96 @@ class WriteCapability:
     default-constructed or fake Store cannot accidentally become writable: the
     production call site must construct this deliberately and pass it in.  This
     keeps the Store default-deny (frozen #2687 R2 contract).
+
+    F12 ``owner_cloud_source_write_guard``: the capability may also carry the
+    stable writer/workspace and the **active** lease it believes it holds, so a
+    Store whose carrier is currently owned by a different lease can refuse a
+    second mutation-capable writer before any transport call.
     """
 
-    __slots__ = ("reason",)
+    __slots__ = ("reason", "writer_id", "workspace_id", "lease_id")
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, *, writer_id: str = "",
+                 workspace_id: str = "", lease_id: str = ""):
         value = str(reason or "").strip()
         if not value:
             raise GitHubStoreError("WriteCapability requires a non-empty reason")
         self.reason = value
+        self.writer_id = str(writer_id or "").strip()
+        self.workspace_id = str(workspace_id or "").strip()
+        self.lease_id = str(lease_id or "").strip()
 
     def __repr__(self) -> str:  # pragma: no cover - diagnostics only
         return f"WriteCapability({self.reason!r})"
+
+
+#: F12: stable code for a source/ref write refused because the carrier is held by
+#: another active mutation-capable writer (an active Local invocation lease).
+CARRIER_SOURCE_WRITE_EXCLUDED = "CARRIER_SOURCE_WRITE_EXCLUDED"
+
+
+@dataclass(frozen=True)
+class ActiveCarrierLease:
+    """The carrier's active source-write lease as observed by its reader (F12)."""
+
+    lease_id: str
+    writer_id: str = ""
+    workspace_id: str = ""
+    carrier: str = ""
+
+
+#: GraphQL operation keywords that make a ``gh api graphql`` call a mutation.
+_GRAPHQL_WRITE_KEYWORDS = ("mutation", "subscription")
+
+
+def _graphql_is_read_only(args: Sequence[str]) -> bool | None:
+    """Classify a ``gh api graphql`` argv: ``True``/``False``, else ``None``.
+
+    F1 (#2788): ``gh api graphql`` is POST-only, so method pinning can never
+    prove a read; the operation text is the only honest signal.  A call is a
+    read iff every supplied field value carries no ``mutation``/``subscription``
+    operation.  Unknown shapes fail closed: a ``--input`` file body is not
+    inspectable here, and an argv with no readable field value is not provable.
+    """
+    lowered = [str(a).lower() for a in args]
+    if not any(a == "graphql" or a.startswith("graphql?") for a in lowered):
+        return None
+    if any(a == "--input" or a.startswith("--input=") for a in lowered):
+        return False
+
+    texts: list[str] = []
+    index = 0
+    while index < len(lowered):
+        token = lowered[index]
+        if token in ("-f", "--field", "--raw-field") and index + 1 < len(lowered):
+            texts.append(lowered[index + 1])
+            index += 2
+            continue
+        if token.startswith("--field=") or token.startswith("--raw-field="):
+            texts.append(token.split("=", 1)[1])
+        index += 1
+
+    if not texts:
+        return False
+    body = " ".join(texts)
+    return not any(keyword in body for keyword in _GRAPHQL_WRITE_KEYWORDS)
 
 
 def _is_write_argv(args: Sequence[str]) -> bool:
     """Classify a ``gh api`` argument vector as mutating (default: write).
 
     ``gh api`` infers POST whenever field args are present and no method is
-    pinned, so the only read shape is an explicit ``--method GET``/``-X GET``
-    with no field args.  The classifier is deliberately conservative: an argv it
-    cannot prove is a read is treated as a write and must be refused unless a
-    writable capability is present.
+    pinned, so for REST the only read shape is an explicit ``--method GET``/
+    ``-X GET`` with no field args.  ``gh api graphql`` is handled by
+    :func:`_graphql_is_read_only` because its transport is POST regardless of
+    intent.  The classifier is deliberately conservative: an argv it cannot
+    prove is a read is treated as a write and must be refused unless a writable
+    capability is present.
     """
+    graphql_read_only = _graphql_is_read_only(args)
+    if graphql_read_only is not None:
+        return not graphql_read_only
+
     lowered = [str(a).lower() for a in args]
     method = ""
     for index, token in enumerate(lowered):
@@ -175,11 +268,19 @@ class GhTransport:
         if self.progress is not None:
             self.progress(stage, detail)
 
-    def json(self, cmd: Sequence[str], context: str) -> Any:
+    def json(self, cmd: Sequence[str], context: str, *,
+             attempts: int | None = None) -> Any:
+        """Run one call under the ONE bounded retry policy.
+
+        ``attempts`` may only **lower** the budget (F11 uses ``attempts=1`` for
+        mutations): a mutation must never be blindly retried, because the
+        request may already have been applied when its response was lost.
+        """
         if self.transport is not None:
             return self.transport(list(cmd), context)
         last: Exception | None = None
-        for attempt in range(1, self.policy.attempts + 1):
+        budget = self.policy.attempts if attempts is None else max(1, int(attempts))
+        for attempt in range(1, budget + 1):
             try:
                 self.emit("transport", f"{context} attempt={attempt}")
                 return self._run(cmd, context)
@@ -187,7 +288,7 @@ class GhTransport:
                 last = exc
                 if not exc.retryable:
                     raise  # stall / wall-time / semantic failure: never retried
-                if attempt < self.policy.attempts:
+                if attempt < budget:
                     self.emit("transport-retry", f"{context} attempt={attempt}")
                     time.sleep(self.policy.backoff(attempt))
         raise GitHubStoreError(f"gh transport failed [{context}]: {last}")
@@ -202,6 +303,15 @@ class GhTransport:
         output has been silent past ``stall_timeout_s``.  The ``timeout_s`` wall
         remains only a hard outer bound and is never the no-progress detector.
 
+        #2770 packet-006: this transport additionally opts into the bounded
+        first-output phase because ``gh ... --json`` responses are atomic and
+        end-buffered -- a healthy cold call can be silent for longer than the
+        post-output budget while the provider response is still pending.  Before
+        the first real child byte only ``first_output_s`` applies (heartbeats stay
+        liveness-only); after it, the unchanged strict stall predicate governs
+        again.  Both phases are kill-during-execution failures; neither is
+        retried to green.
+
         Synthetic heartbeats appear in the transcript for audit, but they can
         never extend a silent child's life, so a stall cannot be masked.
         """
@@ -213,7 +323,14 @@ class GhTransport:
             heartbeat_interval=self.policy.heartbeat_s,
             stream=transcript,
             no_progress_limit=self.policy.stall_timeout_s,
+            first_output_limit=self.policy.first_output_s,
         )
+        if (getattr(result, "classification", "")
+                == obs.CLASSIFICATION_FIRST_OUTPUT_TIMEOUT):
+            raise GitHubStoreError(
+                "gh transport produced no first child output within "
+                f"{self.policy.first_output_s:.1f}s (bounded provider-response "
+                f"liveness), killed at runtime [{context}]")
         if result.stalled:
             raise GitHubStoreError(
                 f"gh transport stalled {result.stall_seconds:.1f}s with no child "
@@ -249,7 +366,9 @@ class GitHubStore:
                  project_number: int | None = None,
                  write_capability: WriteCapability | None = None,
                  progress: ProgressHook | None = None,
-                 default_branch: str | None = None) -> None:
+                 default_branch: str | None = None,
+                 carrier_lease_reader: (
+                     Callable[[], ActiveCarrierLease | None] | None) = None) -> None:
         value = str(repo or "").strip()
         if value.count("/") != 1 or any(not part for part in value.split("/")):
             raise GitHubStoreError(f"repository identity must be 'owner/name': {repo!r}")
@@ -263,6 +382,10 @@ class GitHubStore:
         # Huayan's ``main`` (Generic ADS/RyRemote consumers must not inherit it).
         self.default_branch = str(default_branch or "").strip()
         self._progress = progress
+        #: F12: optional reader exposing the carrier's active source-write lease.
+        #: When it reports a live lease that is not this writer's own, every
+        #: mutation-capable method refuses before making any transport call.
+        self.carrier_lease_reader = carrier_lease_reader
         self._gh = GhTransport(policy=self.policy, progress=progress,
                                transport=transport)
         self.requests = 0
@@ -454,6 +577,65 @@ class GitHubStore:
             raise GitHubStoreError(
                 f"{action} refused: this Store is read-only "
                 "(test/fake capability; production writable capability required)")
+        self._assert_source_write_exclusion(action)
+
+    def _assert_source_write_exclusion(self, action: str) -> None:
+        """F12: refuse a second mutation-capable writer on an active carrier.
+
+        The carrier is *active* while its reader reports a live source-write
+        lease.  Only that exact lease may mutate this carrier's source/refs; any
+        other would-be writer is refused **before** the first transport call, so
+        an excluded attempt performs zero source/ref mutation.
+        """
+        reader = self.carrier_lease_reader
+        if reader is None:
+            return
+        active = reader()
+        if active is None:
+            return
+        held = str(getattr(active, "lease_id", "") or "").strip()
+        mine = str(getattr(self.write_capability, "lease_id", "") or "").strip()
+        if held and mine and held == mine:
+            return
+        carrier = str(getattr(active, "carrier", "") or "").strip() or "unknown"
+        writer = str(getattr(active, "writer_id", "") or "").strip() or "unknown"
+        workspace = str(getattr(active, "workspace_id", "") or "").strip() or "unknown"
+        raise GitHubStoreError(
+            f"{CARRIER_SOURCE_WRITE_EXCLUDED}: {action} refused: carrier "
+            f"{carrier} is held by an active source-write lease {held[:12]}… "
+            f"(writer={writer}, workspace={workspace}); a second mutation-capable "
+            "writer must not mutate the same carrier's source or refs",
+            excluded=True)
+
+    def _mutate(self, cmd: Sequence[str], context: str) -> Any:
+        """One **unretried** mutating transport call (F11).
+
+        Reads may retry, mutations must not: a mutation whose client-side
+        response was lost may already have been applied, so a retry can duplicate
+        a canonical record or re-apply a PATCH against a basis that is no longer
+        current.  The single attempt keeps the same default-deny boundary and
+        request accounting as :meth:`json`, and an ambiguous failure is surfaced
+        as :data:`MUTATION_OUTCOME_UNKNOWN` instead of being retried to green.
+        """
+        if _is_write_argv(_command_args(cmd)) and not self.allow_write:
+            raise GitHubStoreError(
+                f"{context}: mutating argv refused by the read-only Store; use "
+                "an explicit writable Store method or construct the Store with "
+                "a WriteCapability")
+        self.requests += 1
+        try:
+            return self._gh.json(list(cmd), context, attempts=1)
+        except GitHubStoreError as exc:
+            if exc.outcome_unknown:
+                raise
+            raise GitHubStoreError(
+                f"{MUTATION_OUTCOME_UNKNOWN}: {context}: {exc}",
+                outcome_unknown=True) from exc
+        except Exception as exc:  # noqa: BLE001 - any client failure on a mutation
+            # is ambiguous: the request may already have been applied.
+            raise GitHubStoreError(
+                f"{MUTATION_OUTCOME_UNKNOWN}: {context}: {exc!r}",
+                outcome_unknown=True) from exc
 
     def create_comment(self, issue: int, body: str,
                        verifier: Callable[[dict[str, Any]], bool] | None = None,
@@ -461,10 +643,12 @@ class GitHubStore:
         """Append-only publication + exact post-write readback.
 
         The readback re-reads the live comment facts and asserts the intended
-        record is present; a missing/mismatching readback fails closed.
+        record is present; a missing/mismatching readback fails closed.  A lost
+        response is never retried (that would risk a second identical comment):
+        it surfaces as ``MUTATION_OUTCOME_UNKNOWN`` for an explicit fresh-read.
         """
         self._require_write("create_comment")
-        payload = self.json(
+        payload = self._mutate(
             ["gh", "api", f"repos/{self.repo}/issues/{int(issue)}/comments",
              "-f", f"body={body}"],
             f"append comment #{issue}")
@@ -502,17 +686,34 @@ class GitHubStore:
 
     def patch_issue_body(self, issue: int, body: str, *,
                          expected_basis: str) -> ReadBack:
-        """Issue-body CAS: read basis -> fingerprint proof -> write -> readback."""
+        """Issue-body CAS: read basis -> fingerprint proof -> write -> readback.
+
+        F11: a lost response on the PATCH is **not** retried against the stale
+        basis.  The canonical body is fresh-read instead; if it already equals the
+        intended body the write demonstrably landed, otherwise the outcome stays
+        ambiguous (``MUTATION_OUTCOME_UNKNOWN``) and the caller must re-derive a
+        new basis before trying again.
+        """
         self._require_write("patch_issue_body")
         live = self.read_issue_body(issue)
         if _fingerprint(live) != _fingerprint(expected_basis):
             raise GitHubStoreError(
                 f"issue #{issue} body changed since the read basis; "
                 "refusing a non-CAS write")
-        payload = self.json(
-            ["gh", "api", "--method", "PATCH", f"repos/{self.repo}/issues/{int(issue)}",
-             "-F", f"body={body}"],
-            f"patch issue #{issue}")
+        try:
+            self._mutate(
+                ["gh", "api", "--method", "PATCH",
+                 f"repos/{self.repo}/issues/{int(issue)}",
+                 "-F", f"body={body}"],
+                f"patch issue #{issue}")
+        except GitHubStoreError as exc:
+            if not exc.outcome_unknown:
+                raise
+            recovered = self.read_issue_body(issue)
+            if _fingerprint(recovered) == _fingerprint(body):
+                return ReadBack(payload={"body": recovered},
+                                fingerprint=_fingerprint(recovered))
+            raise
         readback = self.read_issue_body(issue)
         if _fingerprint(readback) != _fingerprint(body):
             raise GitHubStoreError(
@@ -705,11 +906,14 @@ def max_stall_seconds(transcript: str) -> float:
 
 
 __all__ = [
+    "CARRIER_SOURCE_WRITE_EXCLUDED",
     "DEFAULT_MAX_ITEMS",
     "DEFAULT_MAX_PAGES",
     "DEFAULT_PER_PAGE",
     "FLAG_FIELD",
     "FLAG_QUERY",
+    "MUTATION_OUTCOME_UNKNOWN",
+    "ActiveCarrierLease",
     "GitHubStore",
     "GitHubStoreError",
     "ReadBack",

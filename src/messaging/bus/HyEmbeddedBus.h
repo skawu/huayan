@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace Huayan::Messaging {
+namespace huayan::Messaging {
 
 class HyBusListener {
 public:
@@ -51,4 +51,4 @@ private:
     std::unordered_multimap<std::string, HyBusListener*> m_subscriptions;
 };
 
-} // namespace Huayan::Messaging
+} // namespace huayan::Messaging

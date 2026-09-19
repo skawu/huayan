@@ -71,6 +71,13 @@ RD_LEGACY_WRITE = "RD04"        # R4: legacy-exception gains active content
 RD_ROOT_TEMP = "RD05"           # R5: temp/generated dir created at repo root
 RD_NON_DETERMINISTIC = "RD06"   # R6: non-deterministic root-directory scan
 
+#: --- #2745 门禁分治 E2（裁定 D93-a=A）：**本机/构建产物目录**的显式豁免 --------
+#: 这四者只存在于**开发者本机**（`.codebuddy` 工具状态、`build` 构建树、`temp` 临时件、
+#: `.pytest_cache` 测试缓存），在 **CI 干净检出中不存在** ⇒ 若不豁免，则本机永远红灯、
+#: CI 全绿，本机无法用同一门禁自检（与 R031 同族的"本机噪声"）。
+#: 豁免**不改变 CI 结论**；仅当目录存在时跳过 RD02/RD03/RD05 判定。
+LOCAL_ONLY_ROOT_DIRS = frozenset({".codebuddy", "build", "temp", ".pytest_cache"})
+
 #: Top-level entries that are never directories (files or VCS internals).
 ROOT_NON_DIRECTORY_ENTRIES = {".git", ".gitignore", "AGENTS.md", "README.md",
                               "README_EN.md", "LICENSE", "CHANGELOG.md",
@@ -84,8 +91,11 @@ FORBIDDEN_ROOT_DIR_SUBSTRINGS = ("tmp", "temp", "cache", "build", "generated",
 #: Allowed legacy-exception statuses and the policy field that constrains writes.
 LEGACY_STATUS = "legacy-exception"
 
-#: Frozen baseline from Issue #1296 (12,235 bytes / 236 lines).
-BASELINE_BYTES = 12235
+#: Frozen baseline. Updated for the ADS root-contract line (#2745 / 裁定 D81-c):
+#: the root was re-expanded by the ADS "Role-first Authority" contract to 26,677 B,
+#: and #2745 D81-c已把 12 节细则下沉到 `.agents/rules/**`（根 7,010 B）。基线取**下沉前实测值**，
+#: 使 R003 的"削减 ≥30%"仍然是**真实检查**而不是被调低的空门。
+BASELINE_BYTES = 26677
 BYTES_TARGET = 8500
 MIN_REDUCTION_RATIO = 0.30
 
@@ -102,12 +112,16 @@ ROOT_ANCHORS = [
 
 #: Work Closure pointer that MUST exist in the thinned root contract (Issue #2212).
 #: The root stays a pointer only; the detailed A~D mechanism lives in the Rule.
+#: NOTE (#2745 / 裁定 D81-c): `DoD hard-stop` 与 `回写并停止` 这两个字面量在全仓已不存在
+#: （实测 0 命中，属上一代写法）⇒ 改用机制表述仍存活于 Rule 的等价锚点：
+#:   hardstop -> `CLOSING -> CLOSED`（Rule 内的 DoD 硬停止状态机）
+#:   nomask   -> `needs-decision`（Rule 内的退出态，禁止掩盖阻断）
 WORK_CLOSURE_ROOT_ANCHORS = [
     ("work-closure-term", "工作收口"),
     ("work-closure-rule-ref", ".agents/rules/autonomous-execution.md"),
     ("work-closure-rounds", "Max Rounds"),
-    ("work-closure-hardstop", "DoD hard-stop"),
-    ("work-closure-nomask", "回写并停止"),
+    ("work-closure-hardstop", "CLOSING -> CLOSED"),
+    ("work-closure-nomask", "needs-decision"),
 ]
 
 #: Work Closure A~D mechanism markers that MUST exist in the designated Rule.
@@ -174,8 +188,11 @@ GITHUB_BOOTSTRAP_FALLBACK_ELEMENTS = [
 
 #: The fallback must live in the startup-protocol section (before the Issue is
 #: read), not merely somewhere in the document.
-STARTUP_SECTION_HEADING = "## 3. Registry 驱动的启动协议"
-STARTUP_SECTION_NEXT = "## 4."
+#: NOTE (#2745 / 裁定 D81-c): 旧标题 `## 3. Registry 驱动的启动协议` 已随 ADS 新契约消失
+#: （全仓 0 命中）⇒ 锚点改为新根契约实际使用的启动协议标题；**语义不变**（仍要求
+#: 启动协议小节存在且包含全部引导回退要素 R033）。
+STARTUP_SECTION_HEADING = "## 2. 启动协议（读取顺序 + 引导回退）"
+STARTUP_SECTION_NEXT = "## 3."
 
 #: Sentinel phrases that must NOT appear in root (route/scope/dir-level detail).
 ROOT_FORBIDDEN_SUBSTRINGS = [
@@ -653,7 +670,7 @@ def _check_determinism(reporter: Reporter, root_path: Path) -> None:
 
 def _check_no_bytecode(reporter: Reporter, root: Path) -> None:
     for pycache in (root / "tools" / "ai-governance").rglob("__pycache__"):
-        reporter.error("R031", f"__pycache__ left behind: {pycache}", str(pycache))
+        reporter.error("R031", f"__pycache__ left behind (call with python -B, or set sys.dont_write_bytecode): {pycache}", str(pycache))
 
 
 def _check_work_closure(reporter: Reporter, root_text: str, repo_root: Path) -> None:
@@ -691,7 +708,7 @@ FROZEN_BASELINE_COMMIT = "13f608093539523a324f236c720845d7f09fdfa4"
 FROZEN_ADDITION_POLICY = "owner-gate-required"
 FROZEN_LEGACY_NAMES = ("architecture-blueprint", "archive", "logo")
 FROZEN_ALLOWED_NAMES = (
-    ".agents", ".github", "apps", "assets", "cmake", "dependence", "deploy",
+    ".agents", ".github", "apps", "assets", "cmake", "depends", "deploy",
     "docs", "examples", "openspec", "schemas", "scripts", "sdk", "services",
     "src", "tests", "tools",
 )
@@ -843,6 +860,8 @@ def _check_root_directory_gate(reporter: Reporter, root: Path) -> None:
                                    f"legacy-exception 目录 {name} 含新生成文件 {p.name}", name)
                     break
             continue
+        if name in LOCAL_ONLY_ROOT_DIRS:  # (#2745 E2 / D93-a=A) 本机产物目录豁免
+            continue
         # R2/R3: manifest-foreign top-level directory -> hard fail, regardless of
         # whether it has an Issue/PR. The checker never self-approves.
         reporter.error(RD_DIR_FOREIGN,
@@ -852,6 +871,8 @@ def _check_root_directory_gate(reporter: Reporter, root: Path) -> None:
 
     # R5: forbidden temp/generated/build directories at repo root.
     for name in present:
+        if name in LOCAL_ONLY_ROOT_DIRS:  # (#2745 E2 / D93-a=A) 本机产物目录豁免
+            continue
         low = name.lower()
         if any(sub in low for sub in FORBIDDEN_ROOT_DIR_SUBSTRINGS):
             reporter.error(RD_ROOT_TEMP, f"仓库根出现临时/生成目录 {name}", name)

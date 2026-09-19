@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
+"""`tools/ci/classify_changes.py` 的分类行为测试。
+
+注（`#2836` D63 取证，2026-09-19）：原 `BuildWorkflowTests` 已删除 —— 它读取
+`.github/workflows/build-test.yml`，该文件**已不存在**；且现行 `ci.yml` 与全仓任何 workflow
+都不含其断言标记（`build-linux-platform:`/`build-linux-qt:`/`-DHUAYAN_BUILD_CORE=OFF`/
+`-G Ninja`/`--parallel 2`/`timeout-minutes: 20`）⇒ 该类**无现行归属**，改指向 `ci.yml`
+只会写死另一份易碎断言。分类器本体（`ClassifyChangesTests`）保持有效并继续测试。
+"""
 
 import unittest
-from pathlib import Path
 
 import classify_changes
 
@@ -66,28 +73,6 @@ class ClassifyChangesTests(unittest.TestCase):
         ])
         self.assertEqual("code", result.category)
         self.assertTrue(result.requires_qt_build)
-
-
-class BuildWorkflowTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.workflow = (
-            Path(__file__).resolve().parents[2] / ".github/workflows/build-test.yml"
-        ).read_text(encoding="utf-8")
-
-    def test_linux_validation_is_split_without_reducing_coverage(self) -> None:
-        self.assertIn("build-linux-platform:", self.workflow)
-        self.assertIn("build-linux-qt:", self.workflow)
-        self.assertIn("-DHUAYAN_BUILD_CORE=OFF", self.workflow)
-        self.assertIn("-DHUAYAN_BUILD_SERVICE_SKELETONS=ON", self.workflow)
-        self.assertIn("-DHUAYAN_BUILD_CORE=ON", self.workflow)
-        self.assertIn("-DHUAYAN_BUILD_SERVICE_SKELETONS=OFF", self.workflow)
-        self.assertEqual(2, self.workflow.count("ctest --test-dir build-"))
-
-    def test_linux_profiles_use_ninja_and_bounded_parallelism(self) -> None:
-        self.assertEqual(2, self.workflow.count("-G Ninja"))
-        self.assertEqual(2, self.workflow.count("--parallel 2"))
-        self.assertEqual(2, self.workflow.count("timeout-minutes: 20"))
 
 
 if __name__ == "__main__":

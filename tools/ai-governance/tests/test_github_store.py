@@ -268,12 +268,121 @@ class TestStoreWrites(unittest.TestCase):
         self.assertEqual(writes, [], "no write may happen off-basis")
 
 
+class StoreMutationAmbiguityTest(unittest.TestCase):
+    """F11 ``store_mutation_ambiguous_retry``.
+
+    Reads may retry; a mutation whose client response was lost may already have
+    been applied, so it must never be blindly retried.
+    """
+
+    def _store(self, handler):
+        return GitHubStore("demo/other", transport=_FakeTransport(handler),
+                           write_capability=WriteCapability("production owner write"))
+
+    def test_lost_response_post_is_not_retried_and_cannot_duplicate(self):
+        calls = []
+
+        def handler(cmd, context):
+            calls.append(tuple(cmd))
+            raise RuntimeError("client lost the response")
+
+        with self.assertRaises(GitHubStoreError) as ctx:
+            self._store(handler).create_comment(5, "record")
+        self.assertTrue(ctx.exception.outcome_unknown)
+        self.assertIn("MUTATION_OUTCOME_UNKNOWN", str(ctx.exception))
+        self.assertEqual(1, len(calls),
+                         "a lost-response POST must never be retried (duplication)")
+
+    def test_lost_response_patch_fresh_reads_instead_of_retrying(self):
+        state = {"body": "basis"}
+        calls = []
+
+        def handler(cmd, context):
+            calls.append(tuple(cmd))
+            if "--method" in cmd and "PATCH" in cmd:
+                state["body"] = "intended"      # the PATCH did land
+                raise RuntimeError("client lost the response")
+            return {"body": state["body"], "number": 3}
+
+        readback = self._store(handler).patch_issue_body(
+            3, "intended", expected_basis="basis")
+        self.assertEqual("intended", readback.payload["body"])
+        self.assertEqual(1, len([c for c in calls if "PATCH" in c]),
+                         "a lost-response PATCH must not be retried")
+
+    def test_lost_response_patch_that_did_not_land_stays_ambiguous(self):
+        calls = []
+
+        def handler(cmd, context):
+            calls.append(tuple(cmd))
+            if "--method" in cmd and "PATCH" in cmd:
+                raise RuntimeError("client lost the response")
+            return {"body": "basis", "number": 3}
+
+        with self.assertRaises(GitHubStoreError) as ctx:
+            self._store(handler).patch_issue_body(
+                3, "intended", expected_basis="basis")
+        self.assertTrue(ctx.exception.outcome_unknown)
+        self.assertEqual(1, len([c for c in calls if "PATCH" in c]))
+
+
+class StoreCarrierSourceWriteExclusionTest(unittest.TestCase):
+    """F12 ``owner_cloud_source_write_guard``: ONE mutation-capable writer.
+
+    Negative fixture: an active Local invocation lease exists on the carrier and
+    an outside (Owner/cloud or second Local) writer attempts a source write ⇒ the
+    write is refused with zero transport calls, i.e. zero source/ref mutation.
+    """
+
+    def test_foreign_active_lease_refuses_the_write_with_zero_calls(self):
+        transport = _FakeTransport(lambda c, x: {"id": 1})
+        store = GitHubStore(
+            "demo/other", transport=transport,
+            write_capability=WriteCapability("owner write", lease_id="mine-lease"),
+            carrier_lease_reader=lambda: _active(lease_id="other-lease"))
+        with self.assertRaises(GitHubStoreError) as ctx:
+            store.create_comment(5, "record")
+        self.assertTrue(ctx.exception.excluded)
+        self.assertIn("CARRIER_SOURCE_WRITE_EXCLUDED", str(ctx.exception))
+        self.assertEqual([], transport.calls)
+        self.assertEqual(0, store.requests)
+        with self.assertRaises(GitHubStoreError):
+            store.patch_issue_body(5, "x", expected_basis="x")
+        self.assertEqual([], transport.calls)
+
+    def test_matching_active_lease_and_no_active_lease_are_allowed(self):
+        def handler(cmd, context):
+            if "-f" in cmd and any(str(p).startswith("body=") for p in cmd):
+                return {"id": 77, "body": "record"}
+            if "/issues/comments/" in cmd[2]:
+                return {"id": 77, "body": "record"}
+            return [{"id": 77, "body": "record"}]
+
+        for reader in (lambda: _active(lease_id="mine-lease"), lambda: None):
+            store = GitHubStore(
+                "demo/other", transport=_FakeTransport(handler),
+                write_capability=WriteCapability("owner write",
+                                                 lease_id="mine-lease"),
+                carrier_lease_reader=reader)
+            readback = store.create_comment(
+                5, "record", verifier=lambda c: c.get("body") == "record")
+            self.assertEqual(77, readback.payload["id"])
+
+
+def _active(*, lease_id, writer_id="HR-DEV-01-R2-P1",
+            workspace_id="ws-1", carrier="pr:2790"):
+    from agent_governance.github_store import ActiveCarrierLease
+    return ActiveCarrierLease(lease_id=lease_id, writer_id=writer_id,
+                              workspace_id=workspace_id, carrier=carrier)
+
+
 class _FakeRunner:
     """Fabricated observable-process outcome (no real child process)."""
 
     def __init__(self, returncode=0, stdout="{}", stderr="",
                  timed_out=False, transcript="", stalled=False,
-                 stall_seconds=0.0, captured=None):
+                 stall_seconds=0.0, captured=None,
+                 first_output_timed_out=False, first_output_seconds=0.0):
         self.returncode = returncode
         self.stdout = stdout
         self.stderr = stderr
@@ -282,6 +391,8 @@ class _FakeRunner:
         self.stalled = stalled
         self.stall_seconds = stall_seconds
         self.captured = captured
+        self.first_output_timed_out = first_output_timed_out
+        self.first_output_seconds = first_output_seconds
 
     def __call__(self, argv, **kwargs):
         stream = kwargs.get("stream")
@@ -294,9 +405,13 @@ class _FakeRunner:
             "stderr": self.stderr, "timed_out": self.timed_out,
             "elapsed": 0.0, "heartbeat_count": 0,
             "classification": ("STALLED" if self.stalled else
+                               "FIRST_OUTPUT_TIMEOUT"
+                               if self.first_output_timed_out else
                                "PASS" if self.returncode == 0 else "FAIL"),
             "output_tail": "",
             "stalled": self.stalled, "stall_seconds": self.stall_seconds,
+            "first_output_timed_out": self.first_output_timed_out,
+            "first_output_seconds": self.first_output_seconds,
         })()
 
 
@@ -435,6 +550,71 @@ class TestTransportPolicy(unittest.TestCase):
                         "repos/demo/other/issues/1", "-F", "body=x"], "ctx"))
         self.assertEqual(1, len(calls))
 
+    def test_read_only_graphql_query_is_allowed_by_read_only_store(self):
+        """F1: ``gh api graphql`` is POST-only, so a query must still be a read.
+
+        A read-only Store refusing a GraphQL *query* is the F1 defect: every
+        Owner Ready admission / Work-Control publication goes through
+        ``collect_project_admission`` on a read-only Store, so the refusal closed
+        the whole programme's Ready path.
+        """
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {"data": {"viewer": {"login": "skawu"}}}
+
+        store = GitHubStore("demo/other", transport=transport)
+        payload = store.json(
+            ["gh", "api", "graphql", "-f", "query={viewer{login}}"], "ctx")
+        self.assertEqual({"data": {"viewer": {"login": "skawu"}}}, payload)
+        self.assertEqual(1, len(calls), "a read query must reach transport")
+        self.assertEqual(1, store.requests)
+
+    def test_graphql_mutation_is_refused_with_zero_transport_calls(self):
+        """The GraphQL carve-out must not weaken default-deny for mutations."""
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {}
+
+        store = GitHubStore("demo/other", transport=transport)
+        with self.assertRaises(GitHubStoreError):
+            store.json(
+                ["gh", "api", "graphql", "-f",
+                 "query=mutation {addComment(input:{body:\"x\"}){clientMutationId}}"],
+                "ctx")
+        self.assertEqual([], calls)
+        self.assertEqual(0, store.requests)
+
+    def test_graphql_input_file_body_stays_a_write(self):
+        """An uninspectable ``--input`` body must fail closed as a write."""
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {}
+
+        store = GitHubStore("demo/other", transport=transport)
+        with self.assertRaises(GitHubStoreError):
+            store.json(["gh", "api", "graphql", "--input", "body.json"], "ctx")
+        self.assertEqual([], calls)
+
+    def test_rest_field_argv_stays_a_write(self):
+        """The REST default-deny path is unchanged by the GraphQL carve-out."""
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return {}
+
+        store = GitHubStore("demo/other", transport=transport)
+        with self.assertRaises(GitHubStoreError):
+            store.json(["gh", "api", "repos/demo/other/issues/1", "-f",
+                        "title=x"], "ctx")
+        self.assertEqual([], calls)
+
     def test_store_arms_the_runtime_no_progress_predicate(self):
         """The Store must arm the primitive's runtime stop predicate.
 
@@ -468,6 +648,71 @@ class TestTransportPolicy(unittest.TestCase):
         self.assertEqual(policy.backoff(1), 0.5)
         self.assertEqual(policy.backoff(2), 1.0)
         self.assertEqual(policy.backoff(9), 0.0)
+
+
+class FirstResponseLivenessTest(unittest.TestCase):
+    """#2770 packet-006: the ONE Store transport must distinguish a cold
+    provider-response wait from a genuine post-output stall."""
+
+    PY = sys.executable
+
+    def _transport(self, **over):
+        from agent_governance import github_store as gs
+
+        settings = dict(attempts=1, timeout_s=60.0, heartbeat_s=0.2,
+                        stall_timeout_s=3.0)
+        settings.update(over)
+        return gs, gs.GhTransport(policy=gs.TransportPolicy(**settings))
+
+    def test_end_buffered_response_after_cold_wait_is_not_a_stall(self):
+        # Default policy: a healthy atomic provider response that stays silent
+        # past the post-output budget (~3.5s > 3.0s) must still succeed.
+        gs, transport = self._transport()
+        script = ("import json,time; time.sleep(3.5); "
+                  "print(json.dumps({'ok': 1}))")
+        self.assertEqual({"ok": 1},
+                         transport.json([self.PY, "-c", script], "cold"))
+
+    def test_first_output_budget_is_finite_and_more_generous_than_the_stall_budget(self):
+        gs, _ = self._transport()
+        policy = gs.TransportPolicy()
+        self.assertIsInstance(policy.first_output_s, float)
+        self.assertGreater(policy.first_output_s, policy.stall_timeout_s)
+
+    def test_transport_arms_the_bounded_first_output_phase(self):
+        captured = []
+        runner = _FakeRunner(0, "{}", captured=captured)
+        from unittest import mock
+
+        from agent_governance import github_store as gs
+
+        store = GitHubStore("demo/other",
+                            policy=TransportPolicy(stall_timeout_s=3.0))
+        with mock.patch.object(gs.obs, "run_observable", runner):
+            store.json(["gh", "api", "x"], "ctx")
+        self.assertEqual(1, len(captured))
+        self.assertEqual(3.0, captured[0].get("no_progress_limit"))
+        self.assertEqual(TransportPolicy().first_output_s,
+                         captured[0].get("first_output_limit"))
+
+    def test_no_first_output_fails_closed_with_a_distinct_diagnostic(self):
+        gs, transport = self._transport(first_output_s=0.8)
+        with self.assertRaises(gs.GitHubStoreError) as ctx:
+            transport.json([self.PY, "-c", "import time; time.sleep(30)"],
+                           "mute")
+        message = str(ctx.exception)
+        self.assertIn("first child output", message)
+        self.assertNotIn("stalled", message)
+        self.assertFalse(ctx.exception.retryable)
+
+    def test_post_output_stall_still_fails_closed(self):
+        gs, transport = self._transport(first_output_s=15.0, stall_timeout_s=0.8)
+        script = ("import sys,time; sys.stdout.write('partial'); "
+                  "sys.stdout.flush(); time.sleep(30)")
+        with self.assertRaises(gs.GitHubStoreError) as ctx:
+            transport.json([self.PY, "-c", script], "half")
+        self.assertIn("stalled", str(ctx.exception))
+        self.assertFalse(ctx.exception.retryable)
 
 
 if __name__ == "__main__":

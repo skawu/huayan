@@ -25,6 +25,11 @@ public:
     domain::runtime::BindingEvaluation evaluate(const domain::runtime::BindingInput& input);
     domain::runtime::BindingOutput evaluateOutput(const domain::runtime::BindingInput& input);
 
+    /// 删除绑定；不存在 ⇒ `false`。
+    /// `#2836` 片 b4：`application::runtime::IBindingService::removeBinding` 需要落地能力，
+    /// 而仓储此前**无删除入口**（端口签名为 `void` ⇒ 适配层将忽略返回值，未知 id 作静默 no-op）。
+    bool removeBinding(std::string_view bindingId);
+
     static std::string makeId(std::string_view prefix);
     static int64_t nowSec();
 

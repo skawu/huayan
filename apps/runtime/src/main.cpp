@@ -31,16 +31,32 @@
 #include "uibridge/flowruntime.h"
 #include "core/services/impl/alarmservice.h"
 #include "core/services/impl/historyservice.h"
-#include "core/project/projectdocument.h"
-#include "core/project/projectfilereader.h"
+// #2836 D89（最小真实接线）：趋势端口外观 + 运行监控端口实现（MonitorRepository / MonitorTrendService）
+#include "trend/TrendServiceFacade.h"
+#include "MonitorRepository.h"
+#include "MonitorTrendService.h"
+// #2836 D91-a=A（告警混合最小接线）：端口外观 + 端口适配器（包既有 AlarmService ⇒ 同源）
+#include "alarm/AlarmServiceFacade.h"
+#include "alarm/LegacyAlarmPortAdapter.h"
+// #983：Runtime 生产加载链只消费 canonical ProjectDocument（经唯一加载入口），
+// 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
+#include "project/runtimecanonicalload.h"
+#include "project/runtimeprojectview.h"
+#include "core/project/projectmodel.h"
 #include "core/project/projecttagmodel.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
 #include "core/widgets/widgetmetaregistry.h"
 #include "core/iec61499/IEC61499RuntimeManager.h"
 #include "dashboard/MqttDataBridge.h"
+// #1187: concrete MQTT session boundary (owns paho.mqtt.c; not visible to QML).
+#include "mqtt-bridge/HyMqttRuntimeAdapter.h"
 
 #include <QMetaType>
+
+#include <filesystem>
+#include <string>
+#include <vector>
 
 // IEC 61499 block registry — force linker to include static init
 // IEC 61499 block registry — force-link to include static init
@@ -48,20 +64,31 @@ void forceLinkBlockRegistryInit();
 
 /**
  * @file main.cpp
- * @brief Huayan SCADA ??????????????????
+ * @brief Huayan Runtime 进程入口（GUI 运行态与 --datasource 无头模式）。
+ *
+ * 装配应用身份与产品版本（HUAYAN_PRODUCT_VERSION）、加载 canonical 工程文档、
+ * 建立消息端口与数据桥接（样本经 RuntimeDataBridge::applySample 保真落入唯一
+ * 权威 ITagService），并装入 QML 运行壳；无头模式提供数据源 CLI。
+ *
+ * 注：本注释原先的中文描述因历史编码事故退化为字面问号（#2825 ③），此处重写。
  * 
- * ???SCADA???????????????????????????
- * ?????????????????????????
- * ???????????
- * 
- * ????????HyRuntimeApp.qml ???????
- *   welcome  ?  loading  ?  running
- *                              ?
+ * 运行壳页面状态：welcome -> loading -> running。
  *                           error
  */
 
 // ── Forward declarations ───────────────────────────────────────
 static int runDatasourceCli(int argc, char *argv[]);
+
+/// #983：QString 路径 → std::filesystem::path（Windows 走 UTF-16，POSIX 走 UTF-8），
+/// 保证含空格/非 ASCII 的工程路径在 canonical 读缝上无损往返。
+static std::filesystem::path filesystemPathFromQString(const QString &path)
+{
+#ifdef Q_OS_WIN
+    return std::filesystem::path(path.toStdWString());
+#else
+    return std::filesystem::path(path.toUtf8().constData());
+#endif
+}
 
 int main(int argc, char *argv[])
 {
@@ -88,14 +115,14 @@ int main(int argc, char *argv[])
     };
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("runtime startup"));
-    
-    // ????????????
-    app.setApplicationName("Huayan SCADA Runtime");
-    app.setApplicationVersion("V1.0.0.0");
-    app.setOrganizationName("Huayan Tech");
+
+    // 应用身份：名称 / 版本 / 组织（#2291 身份收敛）
+    app.setApplicationName("Huayan Runtime");
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
+    app.setOrganizationName("Huayan Software");
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Huayan SCADA Runtime"));
+    parser.setApplicationDescription(QStringLiteral("Huayan Runtime"));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOption(QCommandLineOption(
@@ -162,37 +189,50 @@ int main(int argc, char *argv[])
 
     WidgetFactory widgetFactory(&app);
 
+    // #983：Runtime 工程 Authority = committed canonical ProjectDocument（唯一加载入口）。
+    //         下游 Qt/QVariant 表示只是派生视图，绝不构成第二持久化根，且不存在
+    //         legacy fallback（legacy/未迁移输入一律 fail-closed 为 migration-required）。
     QVariantMap projectDocument;
-    ProjectDocument document;
     ProjectModel project;
     bool projectLoaded = false;
     QString projectPath;
-    QString projectErrorMessage;
+    QString projectLoadState = QStringLiteral("no-project-requested");
+    QString projectLoadMessage;
+    QString projectLoadDetail;
     if (parser.isSet(QStringLiteral("project"))) {
         projectPath = parser.value(QStringLiteral("project"));
-        if (ProjectFileReader::readProjectDocument(projectPath, &document, &projectErrorMessage)) {
-            projectLoaded = true;
-            project = document.project;
-            projectDocument = document.toVariantMap();
-            qInfo() << "Loaded runtime project document from" << projectPath
-                    << "with" << project.pages.size() << "page(s)";
+        const auto load = huayan::runtime::loadRuntimeProjectFromCanonicalPath(
+            filesystemPathFromQString(projectPath));
+        for (const std::string &line : huayan::runtime::runtimeProjectLoadLogLines(load)) {
+            const QString text = QString::fromStdString(line);
+            qInfo().noquote() << text;
+            appendStartupLog(text);
+        }
+        projectLoadState = QString::fromUtf8(
+            huayan::runtime::runtimeProjectLoadStateToken(load.state));
+        projectLoadMessage = QString::fromUtf8(
+            huayan::runtime::runtimeProjectPrimaryMessage(load.state));
+        projectLoadDetail = QString::fromStdString(load.detail);
 
-            // IEC61499: load device model and initialize block execution engine (V0.2.3.0)
-            auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
-            if (iec61499Mgr->loadFromProject(document)) {
-                iec61499Mgr->start();
-                qInfo() << "IEC61499 Runtime Engine: device model loaded and started";
-            } else {
-                qInfo() << "IEC61499 Runtime Engine: project has no device model, skipping";
-            }
-            engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
-        } else if (ProjectFileReader::readProject(projectPath, &project, &projectErrorMessage)) {
+        if (load.ok()) {
             projectLoaded = true;
-            projectDocument = project.toVariantMap();
-            qInfo() << "Loaded runtime project legacy format from" << projectPath
-                    << "with" << project.pages.size() << "page(s)";
+            projectDocument = huayan::runtime::runtimeProjectView(load.document);
+            project = ProjectModel::fromVariantMap(projectDocument);
+            qInfo().noquote()
+                << QStringLiteral("Loaded canonical project document from %1 with %2 page(s)")
+                       .arg(projectPath).arg(project.pages.size());
+
+            // IEC61499：canonical 工程不携带 device model（#960 矩阵中非空 deviceModel
+            // 无授权 canonical 落点），RuntimeSession 装配属后续任务，故此处只提供管理器。
+            auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
+            qInfo() << "IEC61499 Runtime Engine: canonical project carries no device model, "
+                       "assembly is out of scope for this load chain";
+            engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
         } else {
-            qWarning() << "Failed to load runtime project from" << projectPath << ":" << projectErrorMessage;
+            // fail-closed：不加载、不预览、不回落 legacy。
+            qWarning().noquote()
+                << QStringLiteral("Runtime project load failed: state=%1 detail=%2")
+                       .arg(projectLoadState, projectLoadDetail);
         }
     }
 
@@ -229,26 +269,33 @@ int main(int argc, char *argv[])
         tagService = new MockTagService(&app);
     }
 
-    qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
-    qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
+    qmlRegisterType<MockTagService>("Huayan.TagService", 1, 0, "MockTagService");
+    qmlRegisterType<StaticTagService>("Huayan.TagService", 1, 0, "StaticTagService");
 
-    // ── ??????????RuntimeDataBridge ──────────────────────
+    // ── 创建 RuntimeDataBridge（唯一数据桥接） ──────────────────
     auto *runtimeDataBridge = new RuntimeDataBridge(tagService, &app);
 
-    // ── ??????????BindingEngine???????┐?)─────────────
+    // ── 创建 BindingEngine（绑定引擎） ────────────────────────
     auto *bindingEngine = new BindingEngine(&app);
     bindingEngine->setDataBridge(runtimeDataBridge);
 
-    // ── ??????????ActionExecutor???????┐?)────────────
+    // ── 创建 ActionExecutor（动作执行器） ──────────────────────
     auto *actionExecutor = new ActionExecutor(&app);
     actionExecutor->setDataBridge(runtimeDataBridge);
 
-    // ── ??????????FlowRuntime?????????┐?)─────────
+    // ── 创建 FlowRuntime（流程运行时） ────────────────────────
     auto *flowRuntime = new FlowRuntime(bindingEngine, actionExecutor, runtimeDataBridge, &app);
     flowRuntime->initialize();
 
     // ── 创建并初始化 AlarmService（告警状态机）───-----------─
     auto *alarmService = new AlarmService(tagService, &app);
+
+    // ── #2836 D91-a=A（混合最小接线）：告警端口适配器（包既有服务 ⇒ **同源**）+ 端口外观 ──
+    // 端口实参**必须**是本适配器：若改用 MonitorAlarmService（独立 MonitorRepository），
+    // 则"确认"写 A 存储、QML `activeAlarms()` 读 B 存储 ⇒ 点确认后告警不消失（分离存储缺陷）。
+    auto *alarmPortAdapter = new huayan::adapters::alarm::LegacyAlarmPortAdapter(*alarmService);
+    auto *alarmServiceFacade =
+        new huayan::runtime::alarm::AlarmServiceFacade(*alarmPortAdapter, *alarmService, &app);
 
     // ── 从项目加载告警规则 ──────────────────────────────────
     if (projectLoaded && !project.alarmRules.isEmpty()) {
@@ -258,18 +305,37 @@ int main(int argc, char *argv[])
     }
 
     // ── 创建 MqttDataBridge 并连接到 RuntimeDataBridge ──────
-    // 数据流: MqttDataBridge → RuntimeDataBridge → ITagService → AlarmService
-    auto *mqttDataBridge = new huayan::dashboard::MqttDataBridge(&app);
+    // 数据流: adapter 边界(MQTT 会话) → IRuntimeMessagingPort →
+    //         MqttDataBridge(投影) → RuntimeDataBridge → ITagService → AlarmService
+    // #1187：Runtime 不再持有 MQTT 会话；协议会话由已批准的 adapter 边界
+    // (src/adapters/mqtt-bridge, paho.mqtt.c) 拥有，此处仅注入 Qt-free port。
+    auto messagingPort =
+        std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+    auto *mqttDataBridge =
+        new huayan::dashboard::MqttDataBridge(std::move(messagingPort), &app);
     QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
-        [runtimeDataBridge](const QString &tagPath, double value, int /*quality*/, qint64 /*timestamp*/) {
-            runtimeDataBridge->updateTagValue(tagPath, QVariant(value));
+        [runtimeDataBridge](const QString &tagPath, double value, int quality, qint64 timestamp) {
+            // TD-08 / #2715：样本四要素（value + timestamp + quality + source）必须同源穿越边界。
+            // 旧实现在此处丢弃 quality/timestamp 并调用无质量重载 ⇒ 权威 tag 状态只剩 value，
+            // 下游（AlarmService/HistoryService/Binding）一律只见默认 Good 且无样本时间。
+            // 质量码→canonical TagQuality 的转换由 applySample 显式完成（禁止直接类型转换）。
+            runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
+                                           QStringLiteral("mqtt"));
         });
 
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───
-    auto *trendService = new HistoryService(tagService, &app);
+    // #2836 D89（最小真实接线）：trendService 经应用层端口 ITrendService。
+    // 端口实现 = MonitorTrendService（片 b4）；既有 HistoryService 仅承担端口未覆盖能力
+    // （setProjectDir 历史落盘目录）。QML 未消费 trendService ⇒ 无 UI 行为变更。
+    auto *trendLegacy = new HistoryService(tagService, &app);
+    auto *trendPortRepo = new huayan::infrastructure::runtime::MonitorRepository(
+        (QDir::tempPath() + QStringLiteral("/huayan_runtime_monitor")).toStdString());
+    auto *trendPortImpl = new huayan::infrastructure::runtime::MonitorTrendService(*trendPortRepo);
+    auto *trendService =
+        new huayan::runtime::trend::TrendServiceFacade(*trendPortImpl, trendLegacy, &app);
     if (!projectPath.isEmpty()) {
         const QString projectDir = QFileInfo(projectPath).absolutePath();
-        trendService->setProjectDir(projectDir);
+        trendLegacy->setProjectDir(projectDir);
     }
 
     qInfo() << "Core services initialized:"
@@ -292,23 +358,33 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("bindingEngine", bindingEngine);
     engine.rootContext()->setContextProperty("actionExecutor", actionExecutor);
     engine.rootContext()->setContextProperty("flowRuntime", flowRuntime);
-    engine.rootContext()->setContextProperty("alarmService", alarmService);
+    // #2836 D91-a=A：QML `alarmService` 改指**端口外观**（原名不变；acknowledgeAlarm 经端口，其余走既有）。
+    engine.rootContext()->setContextProperty("alarmService", alarmServiceFacade);
     engine.rootContext()->setContextProperty("mqttDataBridge", mqttDataBridge);
     engine.rootContext()->setContextProperty("trendService", trendService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
     engine.rootContext()->setContextProperty("runtimeProjectDocument", projectDocument);
+    // #983：把 canonical 加载状态显式交给 QML，使 CLI/日志/错误 UI 使用同一事实
+    // （legacy-migration-required / unsupported / invalid / I-O 都会进入 Error 态）。
+    engine.rootContext()->setContextProperty("runtimeProjectLoadState", projectLoadState);
+    engine.rootContext()->setContextProperty("runtimeProjectLoadMessage", projectLoadMessage);
+    engine.rootContext()->setContextProperty("runtimeProjectLoadDetail", projectLoadDetail);
+    // #2727：产品版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION）交给 QML，
+    // 避免欢迎页保留与真实制品不符的硬编码版本字符串。
+    engine.rootContext()->setContextProperty(
+        "huayanProductVersion", QStringLiteral(HUAYAN_PRODUCT_VERSION));
     
-    // ????QML???·?
+    // 设置 QML 资源与相对 import 路径
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));
     
-    // ??????????·?
+    // 追加应用目录与其 qml 子目录到 import 路径
     const QString appDir = QCoreApplication::applicationDirPath();
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
     engine.addImportPath(QDir(appDir).filePath(QStringLiteral("../qml")));
-    // ?????????
+    // 捕获并记录 QML 警告
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&appendStartupLog](const QList<QQmlError> &warnings) {
         for (const QQmlError &warning : warnings) {
             appendStartupLog(QStringLiteral("qml warning: %1").arg(warning.toString()));
@@ -316,14 +392,14 @@ int main(int argc, char *argv[])
         }
     });
 
-    // ?????????HyRuntimeApp.qml ??????????t?welcome/loading/running/error ?????D??)?
+    // 加载运行壳 HyRuntimeApp.qml（页面状态 welcome/loading/running/error）
     const QUrl url(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml"));
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qWarning() << "Failed to load QML file:" << url.toString();
-        // ???????????????
+        // 根部加载失败时回退到错误页
         const QUrl errorUrl(QStringLiteral("qrc:/runtime/qml/app/HyErrorPage.qml"));
         engine.load(errorUrl);
         if (engine.rootObjects().isEmpty()) {
@@ -547,7 +623,7 @@ int main(int argc, char *argv[])
         appendStartupLog(QStringLiteral("runtime aboutToQuit"));
     });
     
-    qInfo() << "SCADA Runtime started successfully from" << url;
+    qInfo() << "Huayan Runtime started successfully from" << url;
     return app.exec();
 }
 
@@ -556,11 +632,18 @@ int main(int argc, char *argv[])
 static int runDatasourceCli(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
-    app.setApplicationName("Huayan SCADA Datasource CLI");
-    app.setApplicationVersion(QStringLiteral("V1.0.0.0"));
+    // #2291：应用身份收敛（去退役前缀 SCADA），与本 PR 对 Designer/Runtime 两个 GUI 入口
+    // 采用的变换一致。该模式下不使用应用名派生路径（无 QStandardPaths/QSettings 依赖），
+    // 因此改名只影响显示/日志标识。
+    // #2825 ④（裁定 D23=C / D24）：本文件上方的 QML 模块 URI 已由旧名（唯一带 SCADA 前缀者，
+    // 且仓内零消费者）收敛为 `Huayan.TagService`，与 `Huayan.DesignSystem` / `Huayan.Online` 的
+    // `Huayan.<域>` 惯例一致；旧名回流由 cmake/scripts/tests/test_qml_module_uri.cmake 门禁拦截。
+    app.setApplicationName("Huayan Datasource CLI");
+    app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Huayan SCADA --datasource headless mode"));
+    parser.setApplicationDescription(
+        QStringLiteral("Huayan Datasource CLI --datasource headless mode"));
     parser.addHelpOption();
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("p") << QStringLiteral("project"),
@@ -585,13 +668,22 @@ static int runDatasourceCli(int argc, char *argv[])
         return 1;
     }
 
-    // Load project
-    ProjectModel project;
-    QString error;
-    if (!ProjectFileReader::readProject(projectPath, &project, &error)) {
-        qCritical().noquote() << "Failed to load project:" << error;
-        return 1;
+    // Load project —— #983：与 GUI 路径共用同一个 canonical-only 加载入口，
+    // 不存在 legacy fallback；失败按稳定状态 fail-closed 并返回稳定退出码。
+    const auto load = huayan::runtime::loadRuntimeProjectFromCanonicalPath(
+        filesystemPathFromQString(projectPath));
+    for (const std::string &line : huayan::runtime::runtimeProjectLoadLogLines(load)) {
+        qInfo().noquote() << QString::fromStdString(line);
     }
+    if (!load.ok()) {
+        qCritical().noquote()
+            << QStringLiteral("Datasource CLI refuses to run non-canonical project: state=%1 detail=%2")
+                   .arg(QString::fromUtf8(huayan::runtime::runtimeProjectLoadStateToken(load.state)),
+                        QString::fromStdString(load.detail));
+        return huayan::runtime::runtimeProjectLoadExitCode(load);
+    }
+    const ProjectModel project = ProjectModel::fromVariantMap(
+        huayan::runtime::runtimeProjectView(load.document));
 
     if (project.dataSources.isEmpty()) {
         qWarning().noquote() << "No data sources found in project — nothing to do.";

@@ -132,7 +132,7 @@ int main()
 
         ExecuteReleaseBatchRequest ereq;
         ereq.batchId = "batch-001";
-        ereq.operator_ = "tester";
+        ereq.m_operator = "tester";
         check(!ereq.batchId.empty(), "ExecuteReleaseBatchRequest");
     }
 

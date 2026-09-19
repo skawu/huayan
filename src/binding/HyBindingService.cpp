@@ -1,8 +1,8 @@
 #include "HyBindingService.h"
 
-namespace Huayan::Binding {
+namespace huayan::Binding {
 
-void HyBindingService::loadSnapshot(const Huayan::Project::HyRuntimeModelSnapshot& snapshot)
+void HyBindingService::loadSnapshot(const huayan::Project::HyRuntimeModelSnapshot& snapshot)
 {
     m_bindings = snapshot.bindings;
 }
@@ -14,7 +14,7 @@ void HyBindingService::addListener(HyBindingUpdateListener* listener)
     }
 }
 
-void HyBindingService::onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value)
+void HyBindingService::onTagValueChanged(const std::string& tagId, const huayan::Core::HyValue& value)
 {
     for (const auto& binding : m_bindings) {
         if (binding.sourceTagId != tagId) {
@@ -35,4 +35,4 @@ void HyBindingService::onTagValueChanged(const std::string& tagId, const Huayan:
     }
 }
 
-} // namespace Huayan::Binding
+} // namespace huayan::Binding

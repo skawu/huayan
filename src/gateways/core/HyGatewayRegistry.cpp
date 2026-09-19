@@ -1,6 +1,6 @@
 #include "HyGatewayRegistry.h"
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
 void HyGatewayRegistry::addAdapter(std::unique_ptr<HyGatewayAdapter> adapter)
 {
@@ -19,4 +19,4 @@ std::vector<HyGatewayAdapter*> HyGatewayRegistry::adapters() const
     return result;
 }
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

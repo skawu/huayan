@@ -2,24 +2,31 @@
 /// Huayan V0.5.2.0 — Action Executor for Device Control.
 ///
 /// QObject that dispatches device control actions (toggle, ramp, pulse, setpoint)
-/// via MQTT write-back to the protocol gateway:
-///   huayan/v1/action/{area}/{device}/{tag}
+/// through the protocol-neutral runtime command port.  It owns no MQTT topic,
+/// payload or session: the MQTT Adapter boundary is the transport authority and
+/// returns the controlled completion outcome (#1187).
 ///
-/// Action confirmation is received via MQTT subscription to:
-///   huayan/v1/action/result/{area}/{device}/{tag}
-///
-/// Integrates with MqttDataBridge for MQTT publish access.
+/// ⚠️ **接线现状（2026-09-18 第一手复核；登记 #2751）**
+/// 本类已编入 `HuayanRuntime` 目标（`apps/runtime/CMakeLists.txt`），但**生产装配面
+/// 从未实例化**：`main.cpp` 装配的是 `src/uibridge` 的 `ActionExecutor`（数据流动作执行，
+/// 经 `setContextProperty("actionExecutor", …)` 暴露 QML），而非本设备控制执行器；
+/// 其审计接入点 `RuntimeAuditLog::watchActionExecutor` 亦**无生产调用**。
+/// ⇒ 这是**未接线能力**（有单元测试覆盖，非死文件）。在接线或退役之前，请勿据此
+/// 认为设备控制链路已可用；变更接线须同步 Owner/验收口径与发布前检查清单。
+
+#include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
 #include <QObject>
 #include <QString>
-#include <QJsonObject>
-#include <QJsonDocument>
 #include <QUuid>
 #include <QHash>
 #include <QDateTime>
 #include <QMutex>
 #include <QVector>
+#include <atomic>
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string_view>
 
@@ -79,28 +86,29 @@ struct ActionResult {
 } // namespace control
 } // namespace huayan
 
-/// Forward declaration
-namespace huayan {
-namespace dashboard { class MqttDataBridge; }
-} // namespace huayan
+/// #1187: the executor talks to the protocol-neutral runtime command port, not
+/// to a protocol/transport object.  The MQTT Adapter implements this port.
+namespace huayan::runtime::messaging { class IRuntimeMessagingPort; }
 
 namespace huayan {
 namespace control {
 
-class ActionExecutor : public QObject {
+class DeviceActionExecutor : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList pendingActions READ pendingActionsAsVariant NOTIFY pendingActionsChanged)
     Q_PROPERTY(QVariantList actionHistory READ actionHistoryAsVariant NOTIFY actionHistoryChanged)
 
 public:
-    explicit ActionExecutor(QObject *parent = nullptr);
-    ~ActionExecutor() override;
+    explicit DeviceActionExecutor(QObject *parent = nullptr);
+    ~DeviceActionExecutor() override;
 
-    ActionExecutor(const ActionExecutor&) = delete;
-    ActionExecutor& operator=(const ActionExecutor&) = delete;
+    DeviceActionExecutor(const DeviceActionExecutor&) = delete;
+    DeviceActionExecutor& operator=(const DeviceActionExecutor&) = delete;
 
-    /// Set the MQTT bridge for publishing actions
-    void setMqttBridge(huayan::dashboard::MqttDataBridge *bridge);
+    /// #1187: inject the protocol-neutral command port.  No protocol/transport
+    /// type is referenced here; the adapter boundary owns the session.
+    void setMessagingPort(
+        std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port);
 
     /// ── QML-accessible methods ──────────────────────────────────
 
@@ -141,8 +149,8 @@ public:
     QVariantList pendingActionsAsVariant() const;
     QVariantList actionHistoryAsVariant() const;
 
-    int pendingCount() const { return pendingActions_.size(); }
-    int historyMax() const { return historyMax_; }
+    int pendingCount() const { return m_pendingActions.size(); }
+    int historyMax() const { return m_historyMax; }
     void setHistoryMax(int max);
 
 signals:
@@ -176,6 +184,14 @@ private:
         QString source;
         qint64 submittedAt = 0;
         int retryCount = 0;
+        /// Session generation that submitted this action (#1187 req. 5): an
+        /// outcome from another generation is stale and must not complete it.
+        qint64 generation = 0;
+        /// True when this action was submitted through the explicit mock path.
+        bool mock = false;
+        /// Acceptance identity from the ticket (R2-4): only a completion that
+        /// echoes this correlation may finish the action.
+        QString correlationId;
     };
 
     struct HistoryEntry {
@@ -188,23 +204,65 @@ private:
         qint64 timestamp = 0;
     };
 
+    /// #1187 frozen requirement 5: submission carries typed controlled
+    /// parameters only — this layer builds no payload document and encodes no
+    /// wire representation (the adapter boundary owns JSON/topic/wire).
     void doPublishAction(const PendingAction &action);
-    void doPublishActionJson(const PendingAction &action, const QJsonObject &payload);
     QString generateActionId();
     void addHistory(const QString &actionId, ActionType type, const QString &tagPath,
                     double value, bool success, const QString &message);
 
+    /// Complete a pending action (removes from pending, emits signals, records
+    /// history) — shared by failure and confirmed paths.
+    void completeAction(const QString &actionId, ActionType type,
+                        const QString &tagPath, double value, bool success,
+                        const QString &message);
+
+    /// Controlled completion from the adapter boundary: only a result bound to
+    /// the session that submitted the action may complete it (#1187 req. 5).
+    void onActionOutcome(const huayan::runtime::messaging::ActionOutcome &outcome,
+                         std::uint64_t bindingEpoch);
+
+    /// #1187 packet 007: unregister the controlled completion projection from
+    /// the currently bound port.  After this returns (the port's null setter
+    /// waits for its own quiescence) no callback holding this object's `[this]`
+    /// sink can begin or remain in flight.
+    void detachOutcomeSink();
+
+    /// #1187 packet 007: bring a completion onto this QObject's thread before
+    /// any pending/history mutation or Qt signal emission.  A completion already
+    /// on the owner thread is applied directly; one arriving on the transport
+    /// (Paho) callback thread is marshalled through a context-bound queued Qt
+    /// delivery, so a pending invocation is discarded automatically when this
+    /// object is destroyed.
+    ///
+    /// #1187 packet 008: `bindingEpoch` is the consumer binding identity the
+    /// completion was admitted under.  It is re-checked here and again after the
+    /// handoff, so a completion queued under a superseded port binding is
+    /// dropped instead of completing an action the new binding never admitted.
+    void deliverOutcomeToOwnerThread(
+        const huayan::runtime::messaging::ActionOutcome &outcome,
+        std::uint64_t bindingEpoch);
+
     // ── State ───────────────────────────────────────────────────
-    huayan::dashboard::MqttDataBridge *mqttBridge_ = nullptr;
+    std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;
 
-    mutable QMutex mutex_;
-    QVector<PendingAction> pendingActions_;
-    QVector<HistoryEntry> actionHistory_;
-    int historyMax_ = 100;
+    /// #1187 packet 008: deterministic consumer binding identity, deliberately
+    /// DISTINCT from the MQTT session generation.  It identifies which port
+    /// binding admitted a completion; replacement/destruction bump it so a
+    /// completion already admitted (or already queued for the owner thread)
+    /// under the previous binding can no longer be applied.  Read from the
+    /// transport callback thread, so it is atomic.
+    std::atomic<std::uint64_t> consumerBindingEpoch_{0};
 
-    // Default MQTT topic prefix for actions
-    QString actionTopicPrefix_ = "huayan/v1/action";
-    QString actionResultPrefix_ = "huayan/v1/action/result";
+    mutable QMutex m_mutex;
+    QVector<PendingAction> m_pendingActions;
+    QVector<HistoryEntry> m_actionHistory;
+    int m_historyMax = 100;
+
+    // NOTE (#1187): MQTT action/result topic construction is transport
+    // authority and now lives in the adapter boundary — no topic prefix is
+    // kept here.
 };
 
 } // namespace control

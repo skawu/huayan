@@ -5,22 +5,22 @@
 
 #include <string>
 
-namespace Huayan::Gateway::Adapters {
+namespace huayan::Gateway::Adapters {
 
-class HyMqttAdapter : public Huayan::Gateway::HyGatewayAdapter {
+class HyMqttAdapter : public huayan::Gateway::HyGatewayAdapter {
 public:
     std::string adapterName() const override;
-    void setMessageSink(Huayan::Gateway::HyGatewayMessageSink* sink) override;
+    void setMessageSink(huayan::Gateway::HyGatewayMessageSink* sink) override;
     void start() override;
     void stop() override;
 
     void ingestPointValue(const std::string& deviceId,
                           const std::string& pointId,
-                          const Huayan::Core::HyValue& value);
+                          const huayan::Core::HyValue& value);
 
 private:
-    Huayan::Gateway::HyGatewayMessageSink* m_sink = nullptr;
+    huayan::Gateway::HyGatewayMessageSink* m_sink = nullptr;
     bool m_started = false;
 };
 
-} // namespace Huayan::Gateway::Adapters
+} // namespace huayan::Gateway::Adapters

@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
 class HyGatewayConfig {
 public:
@@ -13,4 +13,4 @@ public:
     std::vector<HyDeviceEndpoint> endpoints;
 };
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

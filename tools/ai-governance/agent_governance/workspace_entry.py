@@ -32,6 +32,7 @@ Stable gate codes (151..158 band reserved for this gate; never reused):
 """
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
@@ -396,3 +397,233 @@ def evaluate_workspace_entry(
                    "fresh remote base, canonical task branch checked out"),
         "evidence": {**_ev(), "resume_or_reuse": True},
     }
+
+
+# ---------------------------------------------------------------------------
+# #2770 V4-R2 packet-007: workspace-bound LOCAL EXECUTOR IDENTITY.
+#
+# One-time local capability/config, deliberately NOT canonical lifecycle
+# Authority and NOT a second registry: it lives in this physical workspace's
+# Git metadata directory (``git rev-parse --git-path``), never in tracked task
+# source, never in the Store, and never carries lease/generation.  Its only job
+# is to let a fresh process recover the stable executor identity
+# (``writer_id + workspace_id``) without Human/chat/session relay, while
+# mechanically rejecting a copy/replay into another physical workspace or
+# repository.
+# ---------------------------------------------------------------------------
+IDENTITY_FILENAME = "huayan-local-executor-identity.json"
+IDENTITY_SCHEMA = "huayan.local-executor-identity/v1"
+
+EXECUTOR_IDENTITY_UNPROVISIONED = "EXECUTOR_IDENTITY_UNPROVISIONED"
+EXECUTOR_IDENTITY_INVALID = "EXECUTOR_IDENTITY_INVALID"
+EXECUTOR_IDENTITY_MISMATCH = "EXECUTOR_IDENTITY_MISMATCH"
+
+
+class ExecutorIdentityError(RuntimeError):
+    """Fail-closed local executor-identity outcome carrying a stable code."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(detail or code)
+        self.code = code
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class LocalExecutorIdentity:
+    """Stable local executor identity bound to ONE physical workspace."""
+
+    writer_id: str
+    workspace_id: str
+    repository: str
+    repo_root: str
+    git_dir: str
+    git_common_dir: str
+    provisioned_at: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "writer_id": self.writer_id,
+            "workspace_id": self.workspace_id,
+            "repository": self.repository,
+            "repo_root": self.repo_root,
+            "git_dir": self.git_dir,
+            "git_common_dir": self.git_common_dir,
+            "provisioned_at": self.provisioned_at,
+        }
+
+    def argv(self) -> list[str]:
+        """Bounded discovery flags: stable identity only (never lease)."""
+        return ["--writer-id", self.writer_id,
+                "--workspace-id", self.workspace_id]
+
+
+def _git_text(repo: str | os.PathLike[str], *args: str) -> str:
+    proc = _run_git(["-C", str(repo), *args])
+    if proc.returncode != 0:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_INVALID,
+            f"git {' '.join(args)} failed: "
+            f"{(proc.stderr or proc.stdout or '').strip()[:200]}")
+    return (proc.stdout or "").strip()
+
+
+def _repository_slug(repo: str | os.PathLike[str]) -> str:
+    """``owner/name`` of the canonical origin, or ``""`` when unresolvable."""
+    try:
+        text = _git_text(repo, "remote", "get-url", "origin")
+    except ExecutorIdentityError:
+        return ""
+    text = text.removesuffix(".git")
+    head = text.split("/", 1)[0]
+    if ":" in head:
+        text = text.split(":", 1)[1]
+    parts = [part for part in text.split("/") if part]
+    if len(parts) < 2:
+        return ""
+    return f"{parts[-2]}/{parts[-1]}"
+
+
+def _identity_binding(repo: str | os.PathLike[str]) -> dict[str, str]:
+    """Mechanically resolved facts that bind identity to THIS physical workspace.
+
+    ``git_dir``/``git_common_dir`` are per-worktree Git metadata locations, so a
+    receipt copied into another clone (or another worktree of the same clone)
+    can never keep validating here.
+    """
+    root = os.path.realpath(str(repo))
+    git_dir = _git_text(repo, "rev-parse", "--absolute-git-dir")
+    common = _git_text(repo, "rev-parse", "--git-common-dir")
+    if not os.path.isabs(common):
+        common = os.path.join(root, common)
+    return {
+        "repository": _repository_slug(repo),
+        "repo_root": _norm(root),
+        "git_dir": _norm(os.path.realpath(git_dir)),
+        "git_common_dir": _norm(os.path.realpath(common)),
+    }
+
+
+def identity_path(repo: str | os.PathLike[str]) -> str:
+    """Git-metadata path of the local identity receipt for this workspace."""
+    try:
+        raw = _git_text(repo, "rev-parse", "--git-path", IDENTITY_FILENAME)
+    except ExecutorIdentityError:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_INVALID, "workspace is not a git checkout") from None
+    if not os.path.isabs(raw):
+        raw = os.path.join(os.path.realpath(str(repo)), raw)
+    return raw
+
+
+def read_executor_identity(
+    repo: str | os.PathLike[str],
+) -> LocalExecutorIdentity | None:
+    """Return the provisioned identity, or ``None`` when none is present.
+
+    A receipt that exists but is unreadable / off-schema fails closed as
+    ``EXECUTOR_IDENTITY_INVALID`` instead of being treated as unprovisioned.
+    """
+    path = identity_path(repo)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_INVALID,
+            f"local executor identity is unreadable ({exc})") from exc
+    if not isinstance(record, dict) or record.get("schema") != IDENTITY_SCHEMA:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_INVALID,
+            "local executor identity does not carry the canonical schema")
+    fields = ("writer_id", "workspace_id", "repository", "repo_root",
+              "git_dir", "git_common_dir", "provisioned_at")
+    values: dict[str, str] = {}
+    for name in fields:
+        value = record.get(name)
+        if not isinstance(value, str) or not value.strip():
+            raise ExecutorIdentityError(
+                EXECUTOR_IDENTITY_INVALID,
+                f"local executor identity field {name!r} is missing")
+        values[name] = value.strip()
+    return LocalExecutorIdentity(**values)
+
+
+def validate_executor_identity(
+    repo: str | os.PathLike[str],
+) -> LocalExecutorIdentity:
+    """Recover the receipt for THIS physical workspace or fail closed.
+
+    Distinct outcomes: unprovisioned (no receipt), invalid (unreadable /
+    off-schema) and mismatch (a receipt that belongs to another physical
+    workspace or repository, i.e. a copied/replayed capability artifact).
+    """
+    identity = read_executor_identity(repo)
+    if identity is None:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_UNPROVISIONED,
+            "no local executor identity is provisioned for this workspace")
+    binding = _identity_binding(repo)
+    if not binding["repository"]:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_MISMATCH,
+            "canonical origin is unresolvable; local identity cannot be bound")
+    mismatched: list[str] = []
+    if identity.repository != binding["repository"]:
+        mismatched.append("repository")
+    for name in ("repo_root", "git_dir", "git_common_dir"):
+        if _norm(identity.as_dict()[name]) != binding[name]:
+            mismatched.append(name)
+    if mismatched:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_MISMATCH,
+            "local executor identity belongs to another physical "
+            f"workspace/repository ({', '.join(sorted(mismatched))})")
+    return identity
+
+
+def provision_executor_identity(
+    repo: str | os.PathLike[str],
+    *,
+    writer_id: str,
+    workspace_id: str,
+    replace: bool = False,
+) -> LocalExecutorIdentity:
+    """Explicitly bind a stable executor identity to this physical workspace.
+
+    This is bounded Owner-authorized setup: it requires explicit identity values,
+    refuses to silently overwrite an existing receipt, never writes lease or
+    generation, and re-reads its own result so a partial write cannot be
+    mistaken for a provisioned capability.
+    """
+    writer = str(writer_id or "").strip()
+    workspace = str(workspace_id or "").strip()
+    if not writer or not workspace:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_INVALID,
+            "provisioning requires an explicit writer_id and workspace_id")
+    path = identity_path(repo)
+    if os.path.isfile(path) and not replace:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_INVALID,
+            "this workspace already carries a local executor identity; "
+            "re-provisioning is an explicit replace")
+    binding = _identity_binding(repo)
+    if not binding["repository"]:
+        raise ExecutorIdentityError(
+            EXECUTOR_IDENTITY_INVALID,
+            "canonical origin is unresolvable; refusing to provision identity")
+    record = {
+        "schema": IDENTITY_SCHEMA,
+        "writer_id": writer,
+        "workspace_id": workspace,
+        **binding,
+        "provisioned_at": datetime.datetime.now(
+            datetime.timezone.utc).replace(microsecond=0).isoformat(),
+    }
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
+    return validate_executor_identity(repo)

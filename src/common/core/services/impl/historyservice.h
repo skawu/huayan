@@ -195,6 +195,7 @@ private:
     struct RingBuffer {
         QList<DataPoint> data;  ///< 数据点列表（FIFO 顺序）
         int maxSize = 3600;     ///< 容量上限
+        quint64 totalAppended = 0;  ///< 累计追加样本数（单调递增；增量落盘游标的唯一正确基准）
 
         void append(const DataPoint &point);
 
@@ -240,7 +241,7 @@ private:
     QString m_projectDirPath;                        ///< 项目目录路径（空 = 禁用持久化）
     std::unique_ptr<IHistoryBackend> m_backend;      ///< 持久化后端
     QTimer *m_flushTimer = nullptr;                  ///< 定期刷新定时器（5s）
-    QHash<QString, int> m_pendingWrites;             ///< tagName → 待写入的点数
+    QHash<QString, quint64> m_flushedTotals;         ///< tagName → 已落盘样本总数（单调序号游标；禁止改用环形缓冲区 size()）
     bool m_writeOnSample = false;                    ///< 是否每次采样立即写入
 };
 

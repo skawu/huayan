@@ -421,7 +421,7 @@ std::string ReleaseRepository::serializeBatch(const domain::engineering::Release
     oss << "{\"batchId\":" << quote(b.batchId) << ",\"releaseId\":" << quote(b.releaseId)
         << ",\"batchName\":" << quote(b.batchName) << ",\"deploymentPlanId\":" << quote(b.deploymentPlanId)
         << ",\"targetRefs\":" << serializeStringArray(b.targetRefs)
-        << ",\"status\":" << quote(b.status) << ",\"operator_\":" << quote(b.operator_)
+        << ",\"status\":" << quote(b.status) << ",\"operator_\":" << quote(b.m_operator)
         << ",\"createdAt\":" << b.createdAt << ",\"updatedAt\":" << b.updatedAt << "}";
     return oss.str();
 }
@@ -435,7 +435,7 @@ domain::engineering::ReleaseBatch ReleaseRepository::deserializeBatch(const std:
     b.deploymentPlanId = findString(json, "deploymentPlanId");
     b.targetRefs = parseStringArray(findRaw(json, "targetRefs"));
     b.status = findString(json, "status");
-    b.operator_ = findString(json, "operator_");
+    b.m_operator = findString(json, "operator_");
     b.createdAt = findInt(json, "createdAt");
     b.updatedAt = findInt(json, "updatedAt");
     return b;

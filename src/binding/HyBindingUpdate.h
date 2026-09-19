@@ -4,14 +4,14 @@
 
 #include <string>
 
-namespace Huayan::Binding {
+namespace huayan::Binding {
 
 class HyBindingUpdate {
 public:
     std::string pageId;
     std::string componentId;
     std::string propertyName;
-    Huayan::Core::HyValue value;
+    huayan::Core::HyValue value;
 };
 
-} // namespace Huayan::Binding
+} // namespace huayan::Binding

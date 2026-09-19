@@ -122,7 +122,7 @@ struct DeploymentRecord {
     std::string profileId;
     std::string status;  /// executing | succeeded | failed | rollback_required | rolled_back | archived
     std::vector<DeploymentStepRecord> stepRecords;
-    std::string operator_;
+    std::string m_operator;
     std::string errorCode;
     std::string message;
     std::int64_t startedAt{0};
@@ -137,7 +137,7 @@ struct RollbackRecord {
     std::string rollbackPlanId;
     std::string status;  /// rolling_back | rolled_back | failed
     std::vector<DeploymentStepRecord> stepRecords;
-    std::string operator_;
+    std::string m_operator;
     std::string errorCode;
     std::string message;
     std::int64_t startedAt{0};
@@ -218,14 +218,14 @@ struct CreateDeploymentPlanRequest {
 
 struct ExecuteDeploymentPlanRequest {
     std::string planId;
-    std::string operator_;
+    std::string m_operator;
     std::string reason;
 };
 
 struct RollbackDeploymentRequest {
     std::string deploymentId;
     std::string rollbackPlanId;
-    std::string operator_;
+    std::string m_operator;
     std::string reason;
 };
 

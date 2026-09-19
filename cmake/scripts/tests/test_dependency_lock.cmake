@@ -7,7 +7,7 @@
 # 负向：锁文件不存在 / 非法 JSON / 缺 dependencies / 空数组 / 缺 name /
 #       缺 commit / 重复依赖 / 目录缺失 / commit 漂移 —— 均必须 _ok=FALSE。
 #
-# 注意：huayan_check_dependencies 读取 ${HUAYAN_ROOT}/dependence/dependencies.lock.json。
+# 注意：huayan_check_dependencies 读取 ${HUAYAN_ROOT}/depends/dependencies.lock.json。
 # 本测试把 HUAYAN_ROOT 指向临时工作区（拷贝真实锁 + 必要 submodule），逐个改写
 # 锁文件做负向用例，最后恢复真实锁验证正向。
 cmake_minimum_required(VERSION 3.22)
@@ -18,12 +18,12 @@ endif()
 
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanScriptUtils.cmake")
 
-set(_real_lock "${HUAYAN_ROOT}/dependence/dependencies.lock.json")
+set(_real_lock "${HUAYAN_ROOT}/depends/dependencies.lock.json")
 if(NOT EXISTS "${_real_lock}")
     message(FATAL_ERROR "缺少真实锁文件： ${_real_lock}")
 endif()
 
-# 临时工作区：<tmp>/dependence/dependencies.lock.json，并把真实 submodule 目录
+# 临时工作区：<tmp>/depends/dependencies.lock.json，并把真实 submodule 目录
 # 以硬链接/拷贝方式放入（dependency 函数只检查目录非空，用占位文件即可满足存在性）。
 # 注意：Script Mode（cmake -P）下 CMAKE_CURRENT_BINARY_DIR 就是调用时的工作目录，
 # 直接在其下建临时目录会把 dep_test_work/ 拉进仓库工作区（污染 git status）。
@@ -37,7 +37,7 @@ if(NOT _tmp)
 endif()
 set(_tmp "${_tmp}/huayan_dep_test_work")
 file(REMOVE_RECURSE "${_tmp}")
-file(MAKE_DIRECTORY "${_tmp}/dependence")
+file(MAKE_DIRECTORY "${_tmp}/depends")
 
 # 真实依赖目录名清单（从真实锁解析，避免硬编码）
 file(READ "${_real_lock}" _real_json)
@@ -47,8 +47,8 @@ foreach(_i RANGE ${_last})
     string(JSON _dep GET "${_real_json}" dependencies ${_i})
     string(JSON _ld ERROR_VARIABLE _eld GET "${_dep}" localDir)
     if(NOT _eld AND NOT _ld STREQUAL "")
-        file(MAKE_DIRECTORY "${_tmp}/dependence/${_ld}")
-        file(WRITE "${_tmp}/dependence/${_ld}/.placeholder" "x")
+        file(MAKE_DIRECTORY "${_tmp}/depends/${_ld}")
+        file(WRITE "${_tmp}/depends/${_ld}/.placeholder" "x")
     endif()
 endforeach()
 
@@ -56,7 +56,7 @@ endforeach()
 set(HUAYAN_ROOT "${_tmp}")
 
 function(_write_lock _content)
-    file(WRITE "${_tmp}/dependence/dependencies.lock.json" "${_content}")
+    file(WRITE "${_tmp}/depends/dependencies.lock.json" "${_content}")
 endfunction()
 
 # 断言函数：期望 ok 与 _expect 一致
@@ -81,7 +81,7 @@ _write_lock("${_real_json}")
 _assert_ok(TRUE "真实锁文件（backend-local，必需 submodule 占位存在）")
 
 # ── 1. 锁文件不存在 ────────────────────────────────────────────────────────
-file(REMOVE "${_tmp}/dependence/dependencies.lock.json")
+file(REMOVE "${_tmp}/depends/dependencies.lock.json")
 _assert_ok(FALSE "锁文件不存在")
 
 # ── 2. 非法 JSON ──────────────────────────────────────────────────────────

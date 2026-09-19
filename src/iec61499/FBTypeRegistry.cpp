@@ -15,13 +15,13 @@ FBTypeRegistry &FBTypeRegistry::instance()
 
 void FBTypeRegistry::registerType(const QString &typeName, FactoryFunc factory)
 {
-    factories_.insert(typeName, std::move(factory));
+    m_factories.insert(typeName, std::move(factory));
 }
 
 FunctionBlock *FBTypeRegistry::create(const QString &typeName, QObject *parent)
 {
-    auto it = factories_.constFind(typeName);
-    if (it == factories_.constEnd())
+    auto it = m_factories.constFind(typeName);
+    if (it == m_factories.constEnd())
         return nullptr;
 
     auto *fb = it.value()();
@@ -32,20 +32,20 @@ FunctionBlock *FBTypeRegistry::create(const QString &typeName, QObject *parent)
 
 QStringList FBTypeRegistry::availableTypes() const
 {
-    return factories_.keys();
+    return m_factories.keys();
 }
 
 bool FBTypeRegistry::contains(const QString &typeName) const
 {
-    return factories_.contains(typeName);
+    return m_factories.contains(typeName);
 }
 
 bool FBTypeRegistry::unregisterType(const QString &typeName)
 {
-    if (!factories_.contains(typeName))
+    if (!m_factories.contains(typeName))
         return false;
-    factories_.remove(typeName);
-    definitions_.remove(typeName);
+    m_factories.remove(typeName);
+    m_definitions.remove(typeName);
     return true;
 }
 
@@ -58,11 +58,11 @@ void FBTypeRegistry::registerType(const CompositeFBTypeDefinition &def)
     if (def.meta.typeName.isEmpty())
         return;
 
-    compositeDefs_.insert(def.meta.typeName, def);
-    definitions_.insert(def.meta.typeName, def.meta);
-    factories_.insert(def.meta.typeName, [this, typeName = def.meta.typeName]() -> FunctionBlock * {
-        auto it = compositeDefs_.constFind(typeName);
-        if (it != compositeDefs_.constEnd()) {
+    m_compositeDefs.insert(def.meta.typeName, def);
+    m_definitions.insert(def.meta.typeName, def.meta);
+    m_factories.insert(def.meta.typeName, [this, typeName = def.meta.typeName]() -> FunctionBlock * {
+        auto it = m_compositeDefs.constFind(typeName);
+        if (it != m_compositeDefs.constEnd()) {
             return new CompositeFunctionBlock(it.value());
         }
         return nullptr;
@@ -71,7 +71,7 @@ void FBTypeRegistry::registerType(const CompositeFBTypeDefinition &def)
 
 QVector<CompositeFBTypeDefinition> FBTypeRegistry::compositeDefinitions() const
 {
-    return compositeDefs_.values();
+    return m_compositeDefs.values();
 }
 
 void FBTypeRegistry::registerType(const FBTypeDefinition &def)
@@ -80,10 +80,10 @@ void FBTypeRegistry::registerType(const FBTypeDefinition &def)
         return;
 
     // 存储定义用于导出
-    definitions_.insert(def.typeName, def);
+    m_definitions.insert(def.typeName, def);
 
     // 注册工厂：创建 BasicFunctionBlock 并根据定义填充端口
-    factories_.insert(def.typeName, [def]() -> FunctionBlock * {
+    m_factories.insert(def.typeName, [def]() -> FunctionBlock * {
         auto *fb = new BasicFunctionBlock();
         fb->setName(def.typeName);
 
@@ -125,7 +125,7 @@ void FBTypeRegistry::registerType(const FBTypeDefinition &def)
 
 QVector<FBTypeDefinition> FBTypeRegistry::registeredTypes() const
 {
-    return definitions_.values();
+    return m_definitions.values();
 }
 
 void FBTypeRegistry::loadFromDefinitions(const QVector<FBTypeDefinition> &types)
