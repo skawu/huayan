@@ -50,6 +50,35 @@ from agent_governance.adapter_render import (
     load_projection_adapters,
     render_agent_adapter,
 )
+
+from agent_governance.runtime_gate import (
+    ACTION_DISPATCH_ROUND,
+    ACTION_SCOPE_MUTATION,
+    ActionRequest,
+    StaticWorkStateResolver,
+    resolve_runtime_gate,
+)
+
+
+#: --- #2745 门禁分治 A1（裁定 D93-b=A）：经授权的**写入自检**上下文 ----------------
+#: A122/A123/A152/A153 四项自检依赖 `atomic_write_target` 的写入安全守卫（#2297 变更边界）。
+#: 此前以**旧签名**调用（缺必填 kw-only 的 `resolver` / `req`）⇒ `TypeError` ⇒ 四项自检
+#: **从未真正执行**。此处按 `tools/ai-governance/tests/test_agent_adapter_render.py` 的既有
+#: 范式补齐：**静态** Work State（不读取真实仓库状态）+ 请求 + 回执（与单元测试同源）。
+#: 调用仍仅作用于**夹具临时目录**，不触碰任何真实目标文件。
+def _mutation_probe_context():
+    resolver = StaticWorkStateResolver({
+        "status": "active",
+        "work_goal_id": "AI-L4-AUTHORITY-RECEIPT-01",
+        "allowed_next_actions": {ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION},
+        "current_round": 1,
+        "max_rounds": 2,
+        "active_branch": "chore/l4-authority-receipt-2297",
+    })
+    req = ActionRequest(ACTION_DISPATCH_ROUND, issue=2297)
+    return resolver, req, resolve_runtime_gate(req, resolver.resolve(issue=2297))
+
+
 from agent_governance.diagnostics import Reporter
 from agent_governance.registry import Registry
 
@@ -252,7 +281,8 @@ def _check_b2(reporter: Reporter, registry: Registry) -> None:
         status, _ = classify_target(reg, r)
         if status != "foreign-marker":
             reporter.error("A121", f"foreign static marker expected foreign-marker, got {status}", str(tmp))
-        ok, _ = atomic_write_target(reg, r)
+        _res, _req, _rcpt = _mutation_probe_context()
+        ok, _ = atomic_write_target(reg, r, resolver=_res, req=_req, gate_receipt=_rcpt)
         if ok:
             reporter.error("A122", "foreign-owned target was overwritten", str(tmp))
 
@@ -263,7 +293,7 @@ def _check_b2(reporter: Reporter, registry: Registry) -> None:
         status, _ = classify_target(reg, r)
         if status != "blocked":
             reporter.error("A123", f"own+foreign expected blocked, got {status}", str(tmp))
-        ok, _ = atomic_write_target(reg, r)
+        ok, _ = atomic_write_target(reg, r, resolver=_res, req=_req, gate_receipt=_rcpt)
         if ok:
             reporter.error("A123", "own+foreign target was overwritten", str(tmp))
 
@@ -386,10 +416,11 @@ def _check_b5(reporter: Reporter, registry: Registry) -> None:
         if r2.blocked:
             reporter.error("A152", f"fixture render blocked: {r2.diagnostics}", str(tmp2))
             return
-        ok, _ = atomic_write_target(reg, r2)
+        _res2, _req2, _rcpt2 = _mutation_probe_context()
+        ok, _ = atomic_write_target(reg, r2, resolver=_res2, req=_req2, gate_receipt=_rcpt2)
         if not ok:
             reporter.error("A152", "fixture first write failed", str(tmp2))
-        ok2, msg2 = atomic_write_target(reg, r2)
+        ok2, msg2 = atomic_write_target(reg, r2, resolver=_res2, req=_req2, gate_receipt=_rcpt2)
         if not ok2 or not msg2.startswith("CURRENT"):
             reporter.error("A153", f"second write expected CURRENT, got: {msg2}", str(tmp2))
     finally:
