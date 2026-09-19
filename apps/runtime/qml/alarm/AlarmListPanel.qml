@@ -3,8 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../theme"
-
+import "../theme" as Theme
 /*!
     \qmltype AlarmListPanel
     \brief Alarm list display panel for the Huayan Runtime dashboard.
@@ -16,6 +15,7 @@ import "../theme"
 */
 
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -34,15 +34,15 @@ Rectangle {
 
     /// Background colors
     property color panelColor: "#0D1B2A"
-    property color borderColor: "#1B2838"
+    property color borderColor: tokens.pageSurfaceRaised
     property color headerColor: "#0A1628"
-    property color rowColor: "#0F1F2F"
-    property color rowAltColor: "#142838"
-    property color textColor: "#E0E0E0"
+    property color rowColor: tokens.pageSurfaceRaised
+    property color rowAltColor: tokens.pageSurfaceRaised
+    property color textColor: tokens.colorTextPrimary
     property color mutedTextColor: "#7E97AC"
-    property color ackColor: "#4CAF50"
-    property color criticalColor: "#F44336"
-    property color warningColor: "#FFA500"
+    property color ackColor: tokens.colorSuccess
+    property color criticalColor: tokens.pageDanger
+    property color warningColor: tokens.colorWarning
     property color emergencyColor: "#D32F2F"
 
     // ── Signals ────────────────────────────────────────────────
@@ -184,7 +184,7 @@ Rectangle {
                     width: 24
                     height: 24
                     radius: 4
-                    color: "#1A293F"
+                    color: tokens.pageSurfaceRaised
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
@@ -214,7 +214,7 @@ Rectangle {
             width: parent.width
             height: 28
             radius: 4
-            color: "#1A293F"
+            color: tokens.pageSurfaceRaised
             visible: alarmService && alarmService.activeAlarms().length > 0
 
             Row {
@@ -336,7 +336,7 @@ Rectangle {
                         Text {
                             anchors.centerIn: parent
                             text: "确认"
-                            color: isAcknowledged(modelData.state) ? "#9E9E9E" : "white"
+                            color: isAcknowledged(modelData.state) ? tokens.colorTextSecondary : "white"
                             font.pixelSize: 10
                             font.family: "Noto Sans SC"
                         }
@@ -428,7 +428,7 @@ Rectangle {
         if (severity === "emergency") return "#3D0000"
         if (severity === "critical")  return "#2A1500"
         if (severity === "warning")   return "#1A2A00"
-        return "#1A1A2E"
+        return tokens.colorBgBase
     }
 
     function severityLabel(severity) {

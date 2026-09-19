@@ -5,7 +5,10 @@ import QtQuick.Controls
 import QtQuick.Window
 import "../components" as RuntimeComponents
 
+import "../theme" as Theme
+
 Item {
+    property var tokens: Theme.HyDesignTokens {}
     id: runtimeWindow
     width: 1280
     height: 800
@@ -46,7 +49,7 @@ Item {
                 templateType: "overview",
                 width: 2200,
                 height: 1080,
-                background: { color: "#08111a" },
+                background: { color: tokens.pageSurfaceDeep },
                 items: []
             },
             {
@@ -55,7 +58,7 @@ Item {
                 templateType: "process-p0",
                 width: 2200,
                 height: 1080,
-                background: { color: "#08111a" },
+                background: { color: tokens.pageSurfaceDeep },
                 items: []
             },
             {
@@ -64,7 +67,7 @@ Item {
                 templateType: "detail",
                 width: 2200,
                 height: 1080,
-                background: { color: "#08111a" },
+                background: { color: tokens.pageSurfaceDeep },
                 items: []
             },
             {
@@ -73,7 +76,7 @@ Item {
                 templateType: "video",
                 width: 2200,
                 height: 1080,
-                background: { color: "#08111a" },
+                background: { color: tokens.pageSurfaceDeep },
                 items: []
             },
             {
@@ -82,7 +85,7 @@ Item {
                 templateType: "overview-p0",
                 width: 2200,
                 height: 1080,
-                background: { color: "#08111a" },
+                background: { color: tokens.pageSurfaceDeep },
                 items: []
             },
             {
@@ -91,7 +94,7 @@ Item {
                 templateType: "video-p0",
                 width: 2200,
                 height: 1080,
-                background: { color: "#08111a" },
+                background: { color: tokens.pageSurfaceDeep },
                 items: []
             }
         ]
@@ -235,7 +238,7 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: "Industrial Layout Preview"
-                        color: "#dbe8f2"
+                        color: tokens.pageTextPrimary
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -434,7 +437,7 @@ Item {
                     spacing: 8
                     Text {
                         text: "Runtime Diagnostics"
-                        color: "#dfeaf4"
+                        color: tokens.pageTextPrimary
                         font.pixelSize: 14
                         font.bold: true
                     }
@@ -485,22 +488,22 @@ Item {
                 // ── Tag stats ──
                 Column {
                     width: parent.width; spacing: 4
-                    Text { text: "Tags: " + diagnosticsOverlay.totalTags; color: "#dfeaf4"; font.pixelSize: 12; font.bold: true }
+                    Text { text: "Tags: " + diagnosticsOverlay.totalTags; color: tokens.pageTextPrimary; font.pixelSize: 12; font.bold: true }
                     Row {
                         width: parent.width; spacing: 4
                         Text { text: "Good"; color: "#6fcf97"; font.pixelSize: 11 }
-                        Text { text: diagnosticsOverlay.goodCount; color: "#dfeaf4"; font.pixelSize: 11 }
+                        Text { text: diagnosticsOverlay.goodCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                         Item { width: 1; height: 1 }
                         Text { text: "Stale"; color: "#f0c040"; font.pixelSize: 11 }
-                        Text { text: diagnosticsOverlay.staleCount; color: "#dfeaf4"; font.pixelSize: 11 }
+                        Text { text: diagnosticsOverlay.staleCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                     }
                     Row {
                         width: parent.width; spacing: 4
                         Text { text: "Bad"; color: "#e74c3c"; font.pixelSize: 11 }
-                        Text { text: diagnosticsOverlay.badCount; color: "#dfeaf4"; font.pixelSize: 11 }
+                        Text { text: diagnosticsOverlay.badCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                         Item { width: 1; height: 1 }
                         Text { text: "Offline"; color: "#95a5a6"; font.pixelSize: 11 }
-                        Text { text: diagnosticsOverlay.offlineCount; color: "#dfeaf4"; font.pixelSize: 11 }
+                        Text { text: diagnosticsOverlay.offlineCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                     }
                     Text { text: "Unknown: " + diagnosticsOverlay.unknownCount; color: "#7f8c8d"; font.pixelSize: 11 }
                 }
@@ -512,7 +515,7 @@ Item {
                     width: parent.width; spacing: 8
                     Text { text: "Bindings:"; color: "#9bb8da"; font.pixelSize: 12 }
                     Item { width: 1; height: 1 }
-                    Text { text: diagnosticsOverlay.bindingTotal; color: "#dfeaf4"; font.pixelSize: 12; font.bold: true }
+                    Text { text: diagnosticsOverlay.bindingTotal; color: tokens.pageTextPrimary; font.pixelSize: 12; font.bold: true }
                 }
             }
         }

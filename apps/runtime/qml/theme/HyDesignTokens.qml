@@ -90,4 +90,19 @@ QtObject {
     readonly property int lineHeightTight: 14
     readonly property int lineHeightNormal: 18
     readonly property int lineHeightRelaxed: 24
+
+    // ── 产品页面色板（`page*`，D111-a=A）：由 Runtime/Designer 页面存量散值**反推**，
+    //    取值 = 该族最高频值（零视觉变更优先）；与 canonical（`HyTokens`/`HyTheme`）
+    //    是**并存的一套页面级色板**（canonical 管设计系统部件，`page*` 管页面壳/画布）。
+    //    ⚠️ 三个宿主（本文件 / `HySharedDesignTokens` / `ThemeTokens`）必须保持同值。
+    readonly property color pageSurfaceDeep: "#08111A"
+    readonly property color pageSurfaceRaised: "#1B2838"
+    readonly property color pageAccentPrimary: "#4EB2FF"
+    readonly property color pageAccentStrong: "#2563EB"
+    readonly property color pageSuccess: "#24D18B"
+    readonly property color pageDanger: "#F44336"
+    readonly property color pageWarning: "#FF9F43"
+    readonly property color pageWarningAmber: "#FFC107"
+    readonly property color pageTextPrimary: "#E6F0FB"
+    readonly property color pageTextSecondary: "#8DA5BF"
 }

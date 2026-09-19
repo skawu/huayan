@@ -12,17 +12,17 @@ Rectangle {
     property string trend: "stable"
     property string iconName: ""
     property bool emphasis: false
-    property color toneColor: "#2196F3"
-    property color panelColor: "#16213E"
-    property color lineColor: "#2A3A55"
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#9E9E9E"
+    property color toneColor: ThemeTokens.colorAccent
+    property color panelColor: ThemeTokens.pageSurfaceRaised
+    property color lineColor: ThemeTokens.colorBorder
+    property color textColor: ThemeTokens.colorTextPrimary
+    property color mutedTextColor: ThemeTokens.colorTextSecondary
     property color valueColor: textColor
 
     readonly property color statusColor: {
-        if (status === "alarm" || status === "danger")   return "#FF4444"
-        if (status === "warning") return "#FFA500"
-        if (status === "offline" || status === "disabled") return "#9E9E9E"
+        if (status === "alarm" || status === "danger")   return ThemeTokens.colorDanger
+        if (status === "warning") return ThemeTokens.colorWarning
+        if (status === "offline" || status === "disabled") return ThemeTokens.colorTextSecondary
         return toneColor
     }
 
@@ -33,8 +33,8 @@ Rectangle {
     }
 
     readonly property color trendColor: {
-        if (trend === "up")    return "#4CAF50"
-        if (trend === "down")  return "#FF4444"
+        if (trend === "up")    return ThemeTokens.colorSuccess
+        if (trend === "down")  return ThemeTokens.colorDanger
         return mutedTextColor
     }
 

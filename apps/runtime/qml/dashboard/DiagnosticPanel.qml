@@ -3,8 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../theme"
-
+import "../theme" as Theme
 /*!
     \qmltype DiagnosticPanel
     \brief Device link health status panel for the real-time dashboard.
@@ -15,6 +14,7 @@ import "../theme"
 */
 
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -30,10 +30,10 @@ Rectangle {
     implicitHeight: 200
 
     // ── Status colors ──────────────────────────────────────────
-    readonly property color statusConnected:    "#4CAF50"
-    readonly property color statusConnecting:   "#FFC107"
-    readonly property color statusDisconnected: "#F44336"
-    readonly property color statusError:        "#F44336"
+    readonly property color statusConnected:    tokens.colorSuccess
+    readonly property color statusConnecting:   tokens.pageWarningAmber
+    readonly property color statusDisconnected: tokens.pageDanger
+    readonly property color statusError:        tokens.pageDanger
 
     readonly property var __statusColors: [
         statusDisconnected,  // 0: Disconnected
@@ -65,7 +65,7 @@ Rectangle {
     color: "#0D1B2A"
     radius: 8
     border.width: 1
-    border.color: "#1B2838"
+    border.color: tokens.pageSurfaceRaised
 
     ColumnLayout {
         anchors.fill: parent
@@ -77,13 +77,13 @@ Rectangle {
             text: root.title
             font.pixelSize: 13
             font.bold: true
-            color: "#E0E0E0"
+            color: tokens.colorTextPrimary
         }
 
         Rectangle {
             Layout.fillWidth: true
             height: 1
-            color: "#1B2838"
+            color: tokens.pageSurfaceRaised
         }
 
         // ── Diagnostic entries ─────────────────────────────────
@@ -106,9 +106,9 @@ Rectangle {
                 Rectangle {
                     anchors.fill: parent
                     radius: 6
-                    color: "#152238"
+                    color: tokens.pageSurfaceRaised
                     border.width: 1
-                    border.color: "#1B2838"
+                    border.color: tokens.pageSurfaceRaised
 
                     RowLayout {
                         anchors.fill: parent
@@ -152,7 +152,7 @@ Rectangle {
                                 text: modelData.name || "Unknown"
                                 font.pixelSize: 12
                                 font.bold: true
-                                color: "#E0E0E0"
+                                color: tokens.colorTextPrimary
                                 elide: Text.ElideRight
                             }
 
@@ -213,7 +213,7 @@ Rectangle {
                                 var s = modelData.status !== undefined ? modelData.status : 0
                                 if (s >= 0 && s < root.__statusColors.length)
                                     return root.__statusColors[s]
-                                return "#F44336"
+                                return tokens.pageDanger
                             }
                         }
                     }
