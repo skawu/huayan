@@ -84,16 +84,58 @@ def check_self_discovery_v2_entry() -> tuple[bool, str]:
 
 
 def check_global_inventory_pagination() -> tuple[bool, str]:
-    src = _src("self_discovery.py")
-    required = (
-        "def _paged_native_v2_gh_json" in src
-        and "&page={page}" in src
-        and "if len(batch) < 100:" in src
-        and "return out" in src
-        and "gh_json=_paged_native_v2_gh_json" in src
-        and "pagination exceeded safety cap" in src
+    """#2687 R2 之后的正确断言：分页是**单一事实源**，入口只委托、不重复实现。
+
+    #2745 分治归类（**stale check**）：本检查原断言 `self_discovery.py` 内含**本地**分页循环
+    （`&page={page}` / `if len(batch) < 100:` / `return out` / `pagination exceeded safety cap`）。
+    `#2687 R2` 已**刻意**把分页收敛到唯一权威实现（见 `self_discovery.py` 该函数 docstring）
+    ⇒ 旧断言必然失败：缺失的四个子串是"迁移到新归属"的**结果**，不是缺陷。
+
+    现断言**收敛后的三层事实**，并加**反向断言**禁止把分页实现搬回入口：
+      L1 委托层：`self_discovery.py` 仅委托，且分页函数体内**不得**出现 `&page=`（零重复实现）；
+      L2 适配层：`_bootstrap_remote_main_impl._read_open_issue_pages` 经单一分页器 +
+                 **拒绝部分快照**（`GitHubStoreError` → `BootstrapError`）；
+      L3 权威层：`agent_governance/github_store.py` 的单一分页器具备 页上限 / 总量上限 /
+                 **游标不前进即失败** / 查询旗标语义。
+    """
+    entry = _src("self_discovery.py")
+    impl = _src("_bootstrap_remote_main_impl.py")
+    store = _src("agent_governance/github_store.py")
+
+    # L1：入口只委托 + 反向断言（入口内不得再出现第二套分页实现）
+    chunks = entry.split("def _paged_native_v2_gh_json", 1)
+    delegated = (
+        len(chunks) == 2
+        and "from bootstrap_remote_main import _read_open_issue_pages" in entry
+        and "gh_json=_paged_native_v2_gh_json" in entry
     )
-    return required, "ordinary Native-v2 entry inventories all OPEN Issue pages"
+    no_local_pagination = False
+    if len(chunks) == 2:
+        fn_body = chunks[1].split("\ndef ", 1)[0]
+        no_local_pagination = "&page=" not in fn_body
+
+    # L2：适配层 → 单一分页器 + 拒绝部分快照
+    adapter = (
+        "def _read_open_issue_pages(" in impl
+        and "_gs.paginate(" in impl
+        and "TransportPolicy(max_pages=max_pages)" in impl
+        and "raise BootstrapError(str(exc)) from exc" in impl
+    )
+
+    # L3：权威层不变量（页上限 / 总量上限 / 游标不前进即失败 / 查询旗标 / 拒绝部分快照）
+    canonical = (
+        "def paginate(" in store
+        and "FLAG_QUERY" in store
+        and ".policy.max_pages" in store
+        and ".policy.max_items" in store
+        and "pagination not advancing" in store
+        and "partial snapshot refused" in store
+    )
+
+    ok = bool(delegated and no_local_pagination and adapter and canonical)
+    return ok, ("single-source pagination: entry delegates (no local loop), "
+                "adapter refuses partial snapshot, canonical paginator caps pages/items "
+                "and fails closed when the cursor stops advancing")
 
 
 def check_bounded_legacy_audit_only() -> tuple[bool, str]:
