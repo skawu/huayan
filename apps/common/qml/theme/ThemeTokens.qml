@@ -3,14 +3,35 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 QtObject {
-    // ── Background hierarchy (industrial dark: skill standard) ──
-    readonly property color colorBgBase: "#0A1F3A"       // Siemens PCS7 dark blue
-    readonly property color colorBgSurface: "#0A1F3A"    // Siemens PCS7 dark blue
-    readonly property color colorBgPanel: "#0A1F3A"      // Siemens PCS7 dark blue
-    readonly property color colorSuccess: "#00FF00"      // Siemens PCS7 normal-green
-    readonly property color colorWarning: "#FFFF00"      // Siemens PCS7 warning-yellow
-    readonly property color colorDanger: "#FF0000"       // Siemens PCS7 critical-red
+    // 批 2 值对齐 + 缺陷修复（HR-06 D105/D106/D107 裁定，2026-09-19）：
+    //   * 值对齐：本文件与 canonical（`HyTokens`+`HyTheme`）冲突项按裁定改值；
+    //   * PCS7 语义面保留：原 PCS7 工业色改为 `pcs7*` 专用 token（供告警面使用），
+    //     `colorSuccess/colorWarning/colorDanger` 回归 canonical 值；
+    //   * 缺陷修复：`fontBody` 原被重复声明（int 与 string 同名）⇒ 字族项改名 `fontFamilyBody`。
+    //   ⚠ 已知未决（F7，待裁）：本文件被外部引用的 43 个名字中约 11 个从未定义
+    //     （colorAccent/colorAccentHover/colorAccentSoft/colorBgOverlay/colorBorderHover/
+    //      colorWarningSoft/colorSuccessSoft/fontXs/fontSm/pipeFlow/statusText）
+    //     ⇒ 属**既有绑定缺陷**，本批**不臆造**，待裁定后补齐。
+
+    // ── Background hierarchy ──
+    // 值对齐：PCS7 dark blue #0A1F3A → canonical（#1A1A2E / #16213E）
+    readonly property color colorBgBase: "#1A1A2E"
+    readonly property color colorBgSurface: "#16213E"
+    readonly property color colorBgPanel: "#16213E"
+
+    // 值对齐：语义色回归 canonical；PCS7 原色移入 `pcs7*` 专用面
+    readonly property color colorSuccess: "#4CAF50"
+    readonly property color colorWarning: "#FFA500"
+    readonly property color colorDanger: "#FF4444"
     readonly property color colorDangerSoft: "#7A0000"   // danger dark bg
+
+    // ── PCS7 专用面（工业图元/告警面使用；不参与 canonical 对齐） ──
+    readonly property color pcs7NormalGreen: "#00FF00"       // Siemens PCS7 normal-green
+    readonly property color pcs7WarningYellow: "#FFFF00"     // Siemens PCS7 warning-yellow
+    readonly property color pcs7CriticalRed: "#FF0000"       // Siemens PCS7 critical-red
+    readonly property color pcs7CriticalRedSoft: "#7A0000"
+    readonly property color pcs7WarningYellowSoft: "#5A4A00"
+    readonly property color pcs7NormalGreenSoft: "#003A00"
 
     readonly property color colorDisabled: "#9E9E9E"     // disabled-gray (skill)
 
@@ -21,8 +42,9 @@ QtObject {
     readonly property color colorTextDisabled: "#616161" // disabled text
 
     // ── Spacing (skill: container 16, card 12, gap 8) ──
+    // 值对齐：spaceXs 6 → 4（canonical）
     readonly property int spaceXxs: 4
-    readonly property int spaceXs: 6
+    readonly property int spaceXs: 4
     readonly property int spaceSm: 8     // skill: component gap
     readonly property int spaceMd: 12    // skill: card internal padding
     readonly property int spaceLg: 16    // skill: container padding
@@ -30,7 +52,8 @@ QtObject {
     readonly property int spaceXxl: 32
 
     // ── Border radius ──
-    readonly property int radiusSm: 4
+    // 值对齐：radiusSm 4 → 6（canonical）
+    readonly property int radiusSm: 6
     readonly property int radiusMd: 8
     readonly property int radiusLg: 12
     readonly property int radiusXl: 16
@@ -43,27 +66,32 @@ QtObject {
     // ── Font sizes (skill: 8/10/12/18/24 pt) ──
     readonly property int fontAux: 10     // 8pt → ~10px auxiliary
     readonly property int fontLabel: 12   // 10pt → ~12px label
-    readonly property int fontBody: 14    // 12pt → ~14px body
-    readonly property int fontMd: 14
+    readonly property int fontBodyPx: 14  // 12pt → ~14px body（原 `fontBody` 数值位；见下）
+    readonly property int fontMd: 13      // 值对齐：14 → 13（canonical）
     readonly property int fontLg: 16
-    readonly property int fontXl: 21     // 18pt → ~21px title
+    readonly property int fontXl: 20     // 值对齐：21 → 20（canonical）
     readonly property int fontXxl: 28    // 24pt → ~28px card value
     readonly property int fontDisplay: 32
     readonly property int fontHero: 42
 
     // ── Font families (skill: Noto Sans SC) ──
+    // 缺陷修复：原 `fontBody` 同时被声明为 int 与 string（duplicated-name）
+    // ⇒ 字族项改为 `fontFamily*`；数值项保留为 `fontBody`（兼容既有 6 处按字号消费）
+    readonly property int fontBody: 14
+    readonly property string fontFamilyHeading: "Noto Sans SC"
+    readonly property string fontFamilyBody: "Noto Sans SC"
     readonly property string fontHeading: "Noto Sans SC"
-    readonly property string fontBody: "Noto Sans SC"
     readonly property string fontMono: "Noto Sans Mono"
 
     // ── Shadow elevation ──
-    readonly property real shadowElevationLow: 1.0
-    readonly property real shadowElevationMid: 3.0
-    readonly property real shadowElevationHigh: 6.0
-    readonly property real shadowBlurLow: 8.0
-    readonly property real shadowBlurMid: 16.0
-    readonly property real shadowBlurHigh: 24.0
-    readonly property color shadowColor: "#000000"
+    // 值对齐：1.0/3.0/6.0 → 0.0/2.0/4.0；blur 8/16/24 → 4/8/16；shadowColor → #1B2633（canonical）
+    readonly property real shadowElevationLow: 0.0
+    readonly property real shadowElevationMid: 2.0
+    readonly property real shadowElevationHigh: 4.0
+    readonly property real shadowBlurLow: 4
+    readonly property real shadowBlurMid: 8
+    readonly property real shadowBlurHigh: 16
+    readonly property color shadowColor: "#1B2633"
     readonly property real shadowOpacityLow: 0.2
     readonly property real shadowOpacityMid: 0.3
     readonly property real shadowOpacityHigh: 0.4

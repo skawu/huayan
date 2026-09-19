@@ -1,4 +1,3 @@
 ﻿module Huayan.Shared.Components.State
-HyStateColors 1.0 HyStateColors.qml
 HyStateAnimations 1.0 HyStateAnimations.qml
 HyStateLayer 1.0 HyStateLayer.qml

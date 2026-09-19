@@ -265,7 +265,6 @@
         <file>apps/common/qml/components/status/qmldir</file>
         <file>apps/common/qml/components/video/IndustrialVideoTile.qml</file>
         <file>apps/common/qml/components/video/qmldir</file>
-        <file>apps/common/qml/components/state/HyStateColors.qml</file>
         <file>apps/common/qml/components/state/HyStateAnimations.qml</file>
         <file>apps/common/qml/components/state/HyStateLayer.qml</file>
         <file>apps/common/qml/components/state/qmldir</file>
