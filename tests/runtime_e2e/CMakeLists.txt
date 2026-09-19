@@ -99,3 +99,29 @@ add_test(NAME huayan_trend_binding_port_e2e COMMAND huayan_trend_binding_port_e2
 set_tests_properties(huayan_trend_binding_port_e2e
     PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# ─────────────────────────────────────────────────────────────────────
+# #2836 片 b5 — 趋势端口外观（TrendServiceFacade）逐方法转发单测
+#   测试替身（FakeTrendPort）证明「外观 → ITrendService」转发正确性；
+#   不编译仓储/端口实现（属 test_MonitorTrendService / huayan_trend_binding_port_e2e 职责）。
+#   链接 HuayanShared 以解析 `setProjectDir` 转发的既有 HistoryService 符号。
+# ─────────────────────────────────────────────────────────────────────
+add_executable(huayan_trend_facade_test
+    trend_facade_test.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/trend/TrendServiceFacade.h)
+target_link_libraries(huayan_trend_facade_test
+    PRIVATE
+    HuayanShared
+    Qt6::Test)
+target_include_directories(huayan_trend_facade_test
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/domain/include
+    ${CMAKE_SOURCE_DIR}/src/application/include
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src)
+set_target_properties(huayan_trend_facade_test PROPERTIES AUTOMOC ON)
+target_compile_features(huayan_trend_facade_test PRIVATE cxx_std_20)
+add_test(NAME huayan_trend_facade_test COMMAND huayan_trend_facade_test)
+set_tests_properties(huayan_trend_facade_test
+    PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
