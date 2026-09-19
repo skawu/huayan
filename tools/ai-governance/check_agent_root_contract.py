@@ -84,8 +84,11 @@ FORBIDDEN_ROOT_DIR_SUBSTRINGS = ("tmp", "temp", "cache", "build", "generated",
 #: Allowed legacy-exception statuses and the policy field that constrains writes.
 LEGACY_STATUS = "legacy-exception"
 
-#: Frozen baseline from Issue #1296 (12,235 bytes / 236 lines).
-BASELINE_BYTES = 12235
+#: Frozen baseline. Updated for the ADS root-contract line (#2745 / 裁定 D81-c):
+#: the root was re-expanded by the ADS "Role-first Authority" contract to 26,677 B,
+#: and #2745 D81-c已把 12 节细则下沉到 `.agents/rules/**`（根 7,010 B）。基线取**下沉前实测值**，
+#: 使 R003 的"削减 ≥30%"仍然是**真实检查**而不是被调低的空门。
+BASELINE_BYTES = 26677
 BYTES_TARGET = 8500
 MIN_REDUCTION_RATIO = 0.30
 
@@ -102,12 +105,16 @@ ROOT_ANCHORS = [
 
 #: Work Closure pointer that MUST exist in the thinned root contract (Issue #2212).
 #: The root stays a pointer only; the detailed A~D mechanism lives in the Rule.
+#: NOTE (#2745 / 裁定 D81-c): `DoD hard-stop` 与 `回写并停止` 这两个字面量在全仓已不存在
+#: （实测 0 命中，属上一代写法）⇒ 改用机制表述仍存活于 Rule 的等价锚点：
+#:   hardstop -> `CLOSING -> CLOSED`（Rule 内的 DoD 硬停止状态机）
+#:   nomask   -> `needs-decision`（Rule 内的退出态，禁止掩盖阻断）
 WORK_CLOSURE_ROOT_ANCHORS = [
     ("work-closure-term", "工作收口"),
     ("work-closure-rule-ref", ".agents/rules/autonomous-execution.md"),
     ("work-closure-rounds", "Max Rounds"),
-    ("work-closure-hardstop", "DoD hard-stop"),
-    ("work-closure-nomask", "回写并停止"),
+    ("work-closure-hardstop", "CLOSING -> CLOSED"),
+    ("work-closure-nomask", "needs-decision"),
 ]
 
 #: Work Closure A~D mechanism markers that MUST exist in the designated Rule.
@@ -174,8 +181,11 @@ GITHUB_BOOTSTRAP_FALLBACK_ELEMENTS = [
 
 #: The fallback must live in the startup-protocol section (before the Issue is
 #: read), not merely somewhere in the document.
-STARTUP_SECTION_HEADING = "## 3. Registry 驱动的启动协议"
-STARTUP_SECTION_NEXT = "## 4."
+#: NOTE (#2745 / 裁定 D81-c): 旧标题 `## 3. Registry 驱动的启动协议` 已随 ADS 新契约消失
+#: （全仓 0 命中）⇒ 锚点改为新根契约实际使用的启动协议标题；**语义不变**（仍要求
+#: 启动协议小节存在且包含全部引导回退要素 R033）。
+STARTUP_SECTION_HEADING = "## 2. 启动协议（读取顺序 + 引导回退）"
+STARTUP_SECTION_NEXT = "## 3."
 
 #: Sentinel phrases that must NOT appear in root (route/scope/dir-level detail).
 ROOT_FORBIDDEN_SUBSTRINGS = [

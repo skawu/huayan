@@ -99,3 +99,20 @@ PR 审查使用 Registry 的 `review.pr` route。审查至少覆盖：
 - CI 状态不能替代本地验证，也不能被笼统归类为“与本次无关”。
 - 失败必须分类为本次回归、既存缺陷、环境问题或基础设施问题，并附可复核证据。
 - 未完成要求验证时不得声明 ready-for-merge。
+
+## 附录 A：Git / workspace 边界（原 `AGENTS.md` §8 全文；#2745 D81-c 下沉）
+
+## 8. Git / workspace 边界
+
+- Owner 根据自己的 ADS Role 负责 canonical branch / PR / lifecycle Authority；HR-DEV-01 只在 execution packet 指定的 branch 临时工作；
+- 默认不允许 HR-DEV-01 创建 branch；Owner 可通过 GitHub 直接准备远端 branch；
+- **每个 mutable workspace/checkout/index/HEAD 同时只允许一个 source writer**；这不是对 Agent 总数或角色数的限制；
+- Huayan reusable workspace 仅限 `F:\workspace\scada\workbuddy\huayan` 与 `F:\workspace\scada\vscode\huayan`；任何其他 `huayan*` 目录默认不是 ADS capacity；
+- 任何角色使用本地 workspace 时都受 exact physical-root / single-writer / clean-baseline 规则约束；
+- 任意数量 Agent 可以存在；只有当 Authority/context 不冲突且 source writer 使用不同 Human-authorized workspace 时，才允许并行 source mutation；
+- 刷新 accepted control-plane 只允许 fetch/read plumbing，**不得为了获取新规范 merge/rebase/cherry-pick main 到任务分支**；
+- terminal 后必须回到 local main 并 FF-only 对齐 accepted origin/main，证明 clean/no-fence 后才 AVAILABLE；
+- unknown dirty state / wrong branch / divergent history / corrupt repo => fail-closed并报告对应 Owner；
+- 禁止 Agent/Owner 普通路径创建 worktree / secondary clone / repo copy / stash-as-isolation / recovery clone；
+- merge/branch cleanup/ref disposition由对应 Authority Owner执行，或由其明确授权的 mechanical executor执行后回归 Owner readback；
+- 本地不可逆删除、重命名、覆盖 Human/UNKNOWN 文件必须有 exact Human approval。
