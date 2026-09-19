@@ -1,18 +1,33 @@
 #pragma once
+/// Huayan V0.5.x — 运行引擎仓储（统一管理 实例/状态/规则/动作）。
+///
+/// `#2836`（裁定 **D68** = 时间基准统一为「秒」；**D69** = 合并孤儿实现的快照/加锁能力后删除孤儿）：
+///   1. **时间基准统一为秒**：`nowMs()` → `nowSec()`（原为全仓唯一 live 毫秒 outlier；15 个服务与
+///      Qt 侧告警/仪表链路均为秒，D51/片2 适配器亦按秒）。
+///   2. **并发安全**：全部公有方法加 `std::mutex` 保护（此前 live 版本**无锁**；能力取自孤儿实现）。
+///      ⚠️ 由此本类**不可拷贝/移动**（含 mutex）——请以引用或 `unique_ptr` 持有。
+///   3. **状态快照**：新增 `getInstanceState()` / `snapshotState()` / `getSnapshot()`
+///      （供 `application::runtime::IStateService` 的 `listStateValues`/`createSnapshot`/`getSnapshot`
+///       在片 `b3` 落地；能力与命名对齐原孤儿实现，并**额外持久化快照**以便按 id 取回）。
+///   4. 规则表达式解析修复：`trim` 前后空白（原实现只左去空白，导致 `"temp > 100"` 取到 `"temp "`）。
+
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
 #include <huayan/domain/runtime/RuntimeModels.h>
 
 namespace huayan::infrastructure::runtime {
 
-/// @brief 运行引擎仓储 — 统一管理实例/状态/规则/动作
+/// @brief 运行引擎仓储 — 统一管理实例/状态/规则/动作（全方法互斥保护）
 class RuntimeRepository {
 public:
     explicit RuntimeRepository(std::filesystem::path instancesRoot,
@@ -25,16 +40,21 @@ public:
         loadFromDisk();
     }
 
+    RuntimeRepository(const RuntimeRepository&) = delete;
+    RuntimeRepository& operator=(const RuntimeRepository&) = delete;
+
     // ── 实例管理 ──
     domain::runtime::RuntimeInstance loadPackage(const domain::runtime::RuntimeLoadRequest& req) {
         validateId(req.packageId, "packageId");
+        std::lock_guard<std::mutex> lock(m_mutex);
+
         domain::runtime::RuntimeInstance inst;
         inst.instanceId     = makeId("inst");
         inst.packageId      = req.packageId;
         inst.packageVersion = "1.0.0";
         inst.profileId      = req.profileId;
         inst.status         = "loaded";
-        inst.createdAt      = nowMs();
+        inst.createdAt      = nowSec();
         inst.updatedAt      = inst.createdAt;
         m_instances[inst.instanceId] = inst;
 
@@ -50,11 +70,13 @@ public:
 
     std::optional<domain::runtime::RuntimeInstance> getInstance(std::string_view id) const {
         validateId(id, "instanceId");
+        std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_instances.find(std::string(id));
         return (it != m_instances.end()) ? std::optional{it->second} : std::nullopt;
     }
 
     std::vector<domain::runtime::RuntimeInstance> listInstances() const {
+        std::lock_guard<std::mutex> lock(m_mutex);
         std::vector<domain::runtime::RuntimeInstance> result;
         for (const auto& [_, v] : m_instances) result.push_back(v);
         return result;
@@ -62,6 +84,7 @@ public:
 
     domain::runtime::RuntimeStatus getStatus(std::string_view instanceId) const {
         validateId(instanceId, "instanceId");
+        std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_statuses.find(std::string(instanceId));
         if (it != m_statuses.end()) return it->second;
         return domain::runtime::RuntimeStatus{std::string(instanceId)};
@@ -69,10 +92,11 @@ public:
 
     bool stopInstance(std::string_view instanceId) {
         validateId(instanceId, "instanceId");
+        std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_instances.find(std::string(instanceId));
         if (it == m_instances.end()) return false;
-        it->second.status  = "stopped";
-        it->second.updatedAt = nowMs();
+        it->second.status    = "stopped";
+        it->second.updatedAt = nowSec();
 
         auto stIt = m_statuses.find(std::string(instanceId));
         if (stIt != m_statuses.end()) {
@@ -84,10 +108,11 @@ public:
 
     bool unloadInstance(std::string_view instanceId) {
         validateId(instanceId, "instanceId");
+        std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_instances.find(std::string(instanceId));
         if (it == m_instances.end()) return false;
         it->second.status    = "unloaded";
-        it->second.updatedAt = nowMs();
+        it->second.updatedAt = nowSec();
 
         auto stIt = m_statuses.find(std::string(instanceId));
         if (stIt != m_statuses.end()) {
@@ -99,52 +124,92 @@ public:
 
     // ── 状态操作 ──
     void setStateValue(const domain::runtime::RuntimeStateValue& val) {
-        auto key = stateKey(val.instanceId, val.name);
-        m_stateTable[key] = val;
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_stateTable[stateKey(val.instanceId, val.name)] = val;
     }
 
     std::optional<domain::runtime::RuntimeStateValue> getStateValue(
         std::string_view instanceId, std::string_view name) const
     {
-        auto key = stateKey(instanceId, name);
-        auto it  = m_stateTable.find(key);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_stateTable.find(stateKey(instanceId, name));
         return (it != m_stateTable.end()) ? std::optional{it->second} : std::nullopt;
+    }
+
+    /// 某实例的全部状态值（按 `instanceId/name` 前缀扫描）。
+    /// `#2836`（D69 合并自孤儿实现；供片 `b3` 的 `IStateService::listStateValues` 落地）。
+    std::vector<domain::runtime::RuntimeStateValue> getInstanceState(
+        std::string_view instanceId) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        std::vector<domain::runtime::RuntimeStateValue> result;
+        for (const auto& [k, v] : m_stateTable) {
+            if (k.compare(0, instanceId.size(), instanceId) == 0) result.push_back(v);
+        }
+        return result;
+    }
+
+    /// 生成并**保存**某实例的状态快照（`createdAt` = 秒基准）。
+    /// 与孤儿实现相比：本实现额外把快照存入 `m_snapshots`，使 `getSnapshot(id)` 可回取（服务片 `b3`）。
+    domain::runtime::RuntimeStateSnapshot snapshotState(std::string_view instanceId) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        domain::runtime::RuntimeStateSnapshot snap;
+        snap.snapshotId = makeId("snap");
+        snap.instanceId = std::string(instanceId);
+        snap.createdAt  = nowSec();
+        for (const auto& [k, v] : m_stateTable) {
+            if (k.compare(0, instanceId.size(), instanceId) == 0) snap.values.push_back(v);
+        }
+        m_snapshots[snap.snapshotId] = snap;
+        return snap;
+    }
+
+    std::optional<domain::runtime::RuntimeStateSnapshot> getSnapshot(
+        std::string_view snapshotId) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_snapshots.find(std::string(snapshotId));
+        return (it != m_snapshots.end()) ? std::optional{it->second} : std::nullopt;
     }
 
     // ── 规则 ──
     void registerRule(const domain::runtime::RuntimeRule& rule) {
+        std::lock_guard<std::mutex> lock(m_mutex);
         m_rules[rule.ruleId] = rule;
     }
 
     std::optional<domain::runtime::RuntimeRule> getRule(std::string_view ruleId) const {
+        std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_rules.find(std::string(ruleId));
         return (it != m_rules.end()) ? std::optional{it->second} : std::nullopt;
     }
 
     std::vector<domain::runtime::RuntimeRule> listRules() const {
+        std::lock_guard<std::mutex> lock(m_mutex);
         std::vector<domain::runtime::RuntimeRule> result;
         for (const auto& [_, v] : m_rules) result.push_back(v);
         return result;
     }
 
     /// 设置规则状态（`active` / `disabled`）；规则不存在 ⇒ `false`（no-op）。
-    /// `#2836` 片 `b1`：为 `application::runtime::IRuleService::enableRule/disableRule` 提供落地点
-    /// （`RuntimeRule.status` 字段本就存在，此前无写入入口）。
+    /// `#2836` 片 `b1`：为 `application::runtime::IRuleService::enableRule/disableRule` 提供落地点。
     bool setRuleStatus(std::string_view ruleId, std::string_view status) {
+        std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_rules.find(std::string(ruleId));
         if (it == m_rules.end()) return false;
         it->second.status    = std::string(status);
-        it->second.updatedAt = nowMs();
+        it->second.updatedAt = nowSec();
         return true;
     }
 
     domain::runtime::RuleEvaluationResult evaluateRule(
         const domain::runtime::RuleEvaluationRequest& req)
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         domain::runtime::RuleEvaluationResult result;
         result.evaluationId = makeId("eval");
         result.ruleId       = req.ruleId;
-        result.evaluatedAt  = nowMs();
+        result.evaluatedAt  = nowSec();
 
         auto ruleIt = m_rules.find(req.ruleId);
         if (ruleIt == m_rules.end()) {
@@ -160,10 +225,12 @@ public:
 
     // ── 动作 ──
     void registerAction(const domain::runtime::RuntimeAction& action) {
+        std::lock_guard<std::mutex> lock(m_mutex);
         m_actions[action.actionId] = action;
     }
 
     std::optional<domain::runtime::RuntimeAction> getAction(std::string_view actionId) const {
+        std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_actions.find(std::string(actionId));
         return (it != m_actions.end()) ? std::optional{it->second} : std::nullopt;
     }
@@ -171,13 +238,14 @@ public:
     /// 执行动作请求；返回新建的执行体（`#2836` 片 b2：原返回 `void`，端口
     /// `IActionService::requestAction → ActionExecution` 需要执行体 ⇒ 改为返回值，调用方忽略亦兼容）。
     domain::runtime::ActionExecution executeAction(const domain::runtime::ActionRequest& req) {
+        std::lock_guard<std::mutex> lock(m_mutex);
         domain::runtime::ActionExecution exec;
         exec.executionId = makeId("aex");
         exec.actionId    = req.actionId;
         exec.status      = "succeeded";
         exec.result      = "ok";
         exec.requestedBy = req.requestedBy;
-        exec.createdAt   = nowMs();
+        exec.createdAt   = nowSec();
         exec.finishedAt  = exec.createdAt;
         m_executions[exec.executionId] = exec;
         ++m_actionExecCount;
@@ -187,15 +255,16 @@ public:
     std::optional<domain::runtime::ActionExecution> getExecution(
         std::string_view executionId) const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_executions.find(std::string(executionId));
         return (it != m_executions.end()) ? std::optional{it->second} : std::nullopt;
     }
 
     /// 按 `actionId` 列出执行体；`actionId` 为空 ⇒ 返回全部（与 `listActiveAlarms("")` 同约定）。
-    /// `#2836` 片 b2：为 `IActionService::listActionExecutions` 提供落地点。
     std::vector<domain::runtime::ActionExecution> listExecutions(
         std::string_view actionId = "") const
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
         std::vector<domain::runtime::ActionExecution> result;
         for (const auto& [_, exec] : m_executions) {
             if (actionId.empty() || exec.actionId == actionId) result.push_back(exec);
@@ -207,6 +276,7 @@ public:
     /// 已是 `succeeded` ⇒ 幂等成功；`cancelled`/`failed`/`timedout` ⇒ 拒绝；未知 id ⇒ 失败。
     /// 端口 `IActionService::confirmAction` 的 `operator_` 在核心模型中**无落地位点**（D65 登记有损）。
     domain::runtime::ActionResult confirmExecution(std::string_view executionId) {
+        std::lock_guard<std::mutex> lock(m_mutex);
         domain::runtime::ActionResult result;
         result.executionId = std::string(executionId);
         auto it = m_executions.find(std::string(executionId));
@@ -227,7 +297,7 @@ public:
             return result;
         }
         exec.status     = "succeeded";
-        exec.finishedAt = nowMs();
+        exec.finishedAt = nowSec();
         result.success  = true;
         result.message  = "confirmed";
         return result;
@@ -237,6 +307,7 @@ public:
     /// 已 `cancelled` ⇒ 幂等成功；`succeeded`/`failed`/`timedout` ⇒ 拒绝；未知 id ⇒ 失败。
     /// 同样**不落地**操作者（D65 登记有损）。
     domain::runtime::ActionResult cancelExecution(std::string_view executionId) {
+        std::lock_guard<std::mutex> lock(m_mutex);
         domain::runtime::ActionResult result;
         result.executionId = std::string(executionId);
         auto it = m_executions.find(std::string(executionId));
@@ -257,7 +328,7 @@ public:
             return result;
         }
         exec.status     = "cancelled";
-        exec.finishedAt = nowMs();
+        exec.finishedAt = nowSec();
         result.success  = true;
         result.message  = "cancelled";
         return result;
@@ -266,8 +337,7 @@ public:
     static std::string makeId(std::string_view prefix) {
         static std::atomic<std::int64_t> s_counter{0};
         auto n = ++s_counter;
-        auto t = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::system_clock::now().time_since_epoch()).count();
+        auto t = nowSec();
         return std::string(prefix) + "_" + std::to_string(t) + "_" + std::to_string(n);
     }
 
@@ -279,9 +349,10 @@ private:
         return key;
     }
 
-    static int64_t nowMs() {
+    /// 秒基准 epoch（`#2836` D68：全仓统一为秒；原 `nowMs()` 已移除）。
+    static int64_t nowSec() {
         return static_cast<int64_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count());
     }
 
@@ -341,6 +412,7 @@ private:
         m_instances.clear();
         m_statuses.clear();
         m_stateTable.clear();
+        m_snapshots.clear();
         m_rules.clear();
         m_actions.clear();
         m_executions.clear();
@@ -348,17 +420,20 @@ private:
 
     static void validateId(std::string_view id, const char* label) {
         if (id.empty()) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " is empty");
-        if (id.find('/')  != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " contains '/'");
-        if (id.find('\\') != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " contains '\\'");
-        if (id.find("..") != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " contains '..'");
+        if (id.find('/')  != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " must not contain '/'");
+        if (id.find('\\') != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " must not contain '\\'");
+        if (id.find("..") != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " must not contain '..'");
     }
 
     std::filesystem::path m_instancesRoot;
     std::filesystem::path m_contextsRoot;
 
+    mutable std::mutex m_mutex;
+
     std::unordered_map<std::string, domain::runtime::RuntimeInstance> m_instances;
     std::unordered_map<std::string, domain::runtime::RuntimeStatus>   m_statuses;
     std::unordered_map<std::string, domain::runtime::RuntimeStateValue> m_stateTable;
+    std::unordered_map<std::string, domain::runtime::RuntimeStateSnapshot> m_snapshots;
     std::unordered_map<std::string, domain::runtime::RuntimeRule>     m_rules;
     std::unordered_map<std::string, domain::runtime::RuntimeAction>   m_actions;
     std::unordered_map<std::string, domain::runtime::ActionExecution> m_executions;
