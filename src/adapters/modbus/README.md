@@ -20,4 +20,5 @@ Status: **skeleton**（规划占位；无实现，目录当前仅含 `.gitkeep`�
 
 ## 规则
 - 新增实现前必须先确认上表"权威实现层"口径（`#2745` P1-8，待 HR-02）；
+- 对侧说明见 `src/gateways/adapters/modbus/README.md`（其已含互引节；按裁定 **D81-a「两侧保留 + 互引」**，**不得删除任一侧**）；
 - 本目录不得存放产品事实源文档；实现完成后请以 `hy_adapters` 目标接入（沿用 `src/adapters/CMakeLists.txt` 范式）。
