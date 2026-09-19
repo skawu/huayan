@@ -127,6 +127,17 @@ public:
         return result;
     }
 
+    /// 设置规则状态（`active` / `disabled`）；规则不存在 ⇒ `false`（no-op）。
+    /// `#2836` 片 `b1`：为 `application::runtime::IRuleService::enableRule/disableRule` 提供落地点
+    /// （`RuntimeRule.status` 字段本就存在，此前无写入入口）。
+    bool setRuleStatus(std::string_view ruleId, std::string_view status) {
+        auto it = m_rules.find(std::string(ruleId));
+        if (it == m_rules.end()) return false;
+        it->second.status    = std::string(status);
+        it->second.updatedAt = nowMs();
+        return true;
+    }
+
     domain::runtime::RuleEvaluationResult evaluateRule(
         const domain::runtime::RuleEvaluationRequest& req)
     {
@@ -206,11 +217,15 @@ private:
     {
         // 支持 "var op value" 格式，op: > < >= <= == !=
         std::string e(expr);
-        // 去除前后空白
-        auto trimLeft = [](std::string& s) {
+        // 去除前后空白（`#2836` 片 b1 修复：原实现只有 `trimLeft`，导致 `"temp > 100"` 这类
+        // 自然写法取到的变量名带尾随空格 ⇒ `inputs.find("temp ")` 必然失败并报
+        // "variable not found: temp "。该处注释本就声明"去除前后空白"，属实现遗漏。）
+        auto trim = [](std::string& s) {
             s.erase(0, s.find_first_not_of(" \t\n\r"));
+            if (s.empty()) return;
+            s.erase(s.find_last_not_of(" \t\n\r") + 1);
         };
-        trimLeft(e);
+        trim(e);
         if (e.empty()) { errors.push_back("empty expression"); return false; }
 
         // 按优先级匹配双字符运算符
@@ -222,8 +237,8 @@ private:
             if (pos == std::string::npos) continue;
             std::string var  = e.substr(0, pos);
             std::string valStr = e.substr(pos + o.raw.size());
-            trimLeft(var);
-            trimLeft(valStr);
+            trim(var);
+            trim(valStr);
             try {
                 double threshold = std::stod(valStr);
                 auto it = inputs.find(var);

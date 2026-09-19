@@ -55,3 +55,23 @@ add_test(NAME huayan_alarm_pipeline_e2e COMMAND huayan_alarm_pipeline_e2e)
 set_tests_properties(huayan_alarm_pipeline_e2e
     PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# ─────────────────────────────────────────────────────────────────────
+# #2836 片 b1 — 集成：装载 → 状态 → 规则评估 → 启停 → 卸载（真实仓储 + 端口适配器）
+# ─────────────────────────────────────────────────────────────────────
+add_executable(huayan_engine_port_e2e
+    engine_port_e2e.cpp
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-engine/src/RuntimePortService.cpp)
+target_link_libraries(huayan_engine_port_e2e
+    PRIVATE
+    Qt6::Test)
+target_include_directories(huayan_engine_port_e2e
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-engine/src
+    ${CMAKE_SOURCE_DIR}/src/domain/include
+    ${CMAKE_SOURCE_DIR}/src/application/include)
+target_compile_features(huayan_engine_port_e2e PRIVATE cxx_std_20)
+add_test(NAME huayan_engine_port_e2e COMMAND huayan_engine_port_e2e)
+set_tests_properties(huayan_engine_port_e2e
+    PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
