@@ -2,15 +2,17 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     property string bodyFontFamily: "Segoe UI"
     radius: 14
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#182a3a" }
-        GradientStop { position: 1.0; color: "#0f1e2c" }
+        GradientStop { position: 0.0; color: tokens.pageSurfaceRaised }
+        GradientStop { position: 1.0; color: tokens.pageSurfaceRaised }
     }
     border.width: 1
-    border.color: "#2b5676"
+    border.color: tokens.pageSurfacePanel
     layer.enabled: true
     layer.effect: DropShadow {
         horizontalOffset: 0; verticalOffset: 3; radius: 12; samples: 13
@@ -25,16 +27,16 @@ Rectangle {
 
         Text {
             text: "系统控制"
-            color: "#e6f0fb"
+            color: tokens.pageTextPrimary
             font.pixelSize: 15
             font.bold: true
         }
 
         RowLayout {
             spacing: 10
-            ControlButton { label: "启动系统"; fillColor: "#24d18b" }
+            ControlButton { label: "启动系统"; fillColor: tokens.pageSuccess }
             ControlButton { label: "停止系统"; fillColor: "#ef5350" }
-            ControlButton { label: "故障复位"; fillColor: "#4eb2ff" }
+            ControlButton { label: "故障复位"; fillColor: tokens.pageAccentPrimary }
             ControlButton { label: "消音"; fillColor: "#6b7886" }
         }
     }
@@ -42,7 +44,7 @@ Rectangle {
     component ControlButton: Rectangle {
         id: cb
         property string label: "按钮"
-        property color fillColor: "#4eb2ff"
+        property color fillColor: tokens.pageAccentPrimary
         property bool pressed: false
         property string bodyFontFamily: "Segoe UI"
         width: 104
@@ -64,7 +66,7 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             text: cb.label
-            color: "#061018"
+            color: tokens.pageSurfaceDeep
             font.pixelSize: 12
             font.bold: true
             font.family: bodyFontFamily

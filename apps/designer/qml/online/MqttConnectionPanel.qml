@@ -8,14 +8,16 @@ import Huayan.Online 1.0
 /// @brief 在线模式 MQTT 连接配置面板。
 ///
 /// 提供 broker URI 输入、连接/断开操作、状态指示、自动重连开关。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
-    property color panelColor: "#101a26"
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#2563eb"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color accentColor: tokens.pageAccentStrong
     property color dangerColor: "#ef4444"
     property color warningColor: "#f59e0b"
     property string headingFontFamily: "Segoe UI"
@@ -66,7 +68,7 @@ Rectangle {
                 font.pixelSize: 12
                 font.family: root.monoFontFamily
                 background: Rectangle {
-                    color: "#0d1622"
+                    color: tokens.pageSurfaceDeep
                     radius: 4
                     border.width: 1
                     border.color: brokerUriInput.activeFocus ? root.accentColor : root.borderColor
@@ -136,7 +138,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: connectBtn.text
-                    color: connectBtn.enabled ? "#e6f0fb" : "#505050"
+                    color: connectBtn.enabled ? tokens.pageTextPrimary : "#505050"
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -145,7 +147,7 @@ Rectangle {
 
                 background: Rectangle {
                     color: {
-                        if (!connectBtn.enabled) return "#1a2533"
+                        if (!connectBtn.enabled) return tokens.pageSurfaceRaised
                         if (MqttConnectionManager.connectionState === 2) return "#7f1d1d"
                         return root.accentColor
                     }
@@ -201,7 +203,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: testBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -262,7 +264,7 @@ Rectangle {
                 font.pixelSize: 12
                 font.family: root.monoFontFamily
                 background: Rectangle {
-                    color: "#0d1622"
+                    color: tokens.pageSurfaceDeep
                     radius: 4
                     border.width: 1
                     border.color: clientIdInput.activeFocus ? root.accentColor : root.borderColor

@@ -4,7 +4,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 ToolBar {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     property string currentProjectName: ""
@@ -18,11 +20,11 @@ ToolBar {
     property bool leftPanelVisible: true
     property bool rightPanelVisible: true
     property color panelColor: "#0d1d2b"
-    property color panelAltColor: "#132332"
+    property color panelAltColor: tokens.pageSurfaceRaised
     property color panelSoftColor: "#153a54"
     property color borderColor: "#214767"
     property color highlightColor: "#60a5fa"
-    property color inkColor: "#dbe8f2"
+    property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: "#7e97ac"
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
@@ -79,7 +81,7 @@ ToolBar {
                 Text {
                     anchors.centerIn: parent
                     text: headerBtn.iconFallback
-                    color: headerBtn.down ? "#08111b" : (headerBtn.enabled ? root.highlightColor : root.mutedInkColor)
+                    color: headerBtn.down ? tokens.pageSurfaceDeep : (headerBtn.enabled ? root.highlightColor : root.mutedInkColor)
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: 17
@@ -92,7 +94,7 @@ ToolBar {
             Text {
                 Layout.alignment: Qt.AlignHCenter
                 text: headerBtn.text
-                color: headerBtn.down ? "#08111b" : (headerBtn.enabled ? "#dbe6f3" : root.mutedInkColor)
+                color: headerBtn.down ? tokens.pageSurfaceDeep : (headerBtn.enabled ? tokens.pageTextPrimary : root.mutedInkColor)
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 font.pixelSize: 11

@@ -64,14 +64,14 @@ Rectangle {
     // ── Colors ─────────────────────────────────────────────────
     property var tagColors: [
         tokens.colorAccent, tokens.colorSuccess, tokens.colorWarning, tokens.colorDanger,
-        "#9C27B0", "#00BCD4", "#FFEB3B", "#795548",
-        "#607D8B", "#E91E63"
+        tokens.chartSeries3, tokens.chartSeries2, "#FFEB3B", "#795548",
+        "#607D8B", tokens.chartSeries4
     ]
 
     readonly property color colorBg: "#0D1B2A"
     readonly property color colorGrid: tokens.pageSurfaceRaised
     readonly property color colorGridLine: tokens.pageSurfaceRaised
-    readonly property color colorText: "#90A4AE"
+    readonly property color colorText: tokens.pageTextMutedAlt
     readonly property color colorTextValue: tokens.colorTextPrimary
     readonly property color colorBorder: tokens.pageSurfaceRaised
 
@@ -200,7 +200,7 @@ Rectangle {
                             anchors.centerIn: parent
                             text: hours + "h"
                             font.pixelSize: 11
-                            color: root.rangeHours === hours ? tokens.colorTextPrimary : "#78909C"
+                            color: root.rangeHours === hours ? tokens.colorTextPrimary : tokens.pageTextMuted
                         }
 
                         MouseArea {
@@ -228,7 +228,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: "↻"
                     font.pixelSize: 14
-                    color: "#78909C"
+                    color: tokens.pageTextMuted
                 }
 
                 MouseArea {
@@ -402,7 +402,7 @@ Rectangle {
                 }
 
                 // Y-axis labels
-                ctx.fillStyle = "#546E7A"
+                ctx.fillStyle = tokens.pageTextDim
                 ctx.font = "10px 'Noto Sans SC'"
                 ctx.textAlign = "right"
                 for (var yi = 0; yi <= 5; yi++) {
@@ -455,7 +455,7 @@ Rectangle {
             // ── Draw loading indicator ──────────────────────────
             function drawLoading(ctx, w, h) {
                 if (!root.loading) return
-                ctx.fillStyle = "#90A4AE"
+                ctx.fillStyle = tokens.pageTextMutedAlt
                 ctx.font = "13px 'Noto Sans SC'"
                 ctx.textAlign = "center"
                 ctx.fillText("Loading...", w / 2, h / 2)
@@ -466,7 +466,7 @@ Rectangle {
                 var activeTags = root.__activeTags
                 if (activeTags && activeTags.length > 0) return
                 if (root.loading) return
-                ctx.fillStyle = "#546E7A"
+                ctx.fillStyle = tokens.pageTextDim
                 ctx.font = "13px 'Noto Sans SC'"
                 ctx.textAlign = "center"
                 ctx.fillText("No data — select tags and time range", w / 2, h / 2 - 10)
@@ -506,7 +506,7 @@ Rectangle {
             Text {
                 text: "Tags:"
                 font.pixelSize: 11
-                color: "#78909C"
+                color: tokens.pageTextMuted
             }
 
             Repeater {
@@ -533,7 +533,7 @@ Rectangle {
                         anchors.centerIn: parent
                         text: root.tagLabels[tagName] || tagName
                         font.pixelSize: 10
-                        color: isActive ? "#FFFFFF" : "#546E7A"
+                        color: isActive ? "#FFFFFF" : tokens.pageTextDim
                     }
 
                     MouseArea {
@@ -560,7 +560,7 @@ Rectangle {
             Text {
                 text: root.loading ? "⟳" : ""
                 font.pixelSize: 14
-                color: "#78909C"
+                color: tokens.pageTextMuted
                 visible: root.loading
             }
         }

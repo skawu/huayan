@@ -2,11 +2,13 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: tn
     property string title: "转载点"
     property string statusText: "运行"
-    property color statusColor: "#24d18b"
+    property color statusColor: tokens.pageSuccess
     property bool running: statusText === "运行"
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
@@ -15,8 +17,8 @@ Rectangle {
     height: 120
     radius: 12
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#1a2d42" }
-        GradientStop { position: 1.0; color: "#13202e" }
+        GradientStop { position: 0.0; color: tokens.pageSurfaceRaised }
+        GradientStop { position: 1.0; color: tokens.pageSurfaceRaised }
     }
     border.width: 1
     border.color: "#345f80"
@@ -64,7 +66,7 @@ Rectangle {
 
             // Hopper funnel
             ctx.fillStyle = "#1e3a52"
-            ctx.strokeStyle = "#4eb2ff"
+            ctx.strokeStyle = tokens.pageAccentPrimary
             ctx.lineWidth = 1.5
             ctx.beginPath()
             ctx.moveTo(20, 0)
@@ -121,7 +123,7 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 8
         text: tn.title
-        color: "#e6f0fb"
+        color: tokens.pageTextPrimary
         font.pixelSize: 13
         font.bold: true
         font.family: bodyFontFamily
@@ -137,7 +139,7 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             text: tn.statusText
-            color: "#061018"
+            color: tokens.pageSurfaceDeep
             font.pixelSize: 11
             font.bold: true
         }

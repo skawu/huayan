@@ -16,7 +16,9 @@ import "../theme"
     - Quality-aware disabled state
 */
 
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -141,8 +143,8 @@ Item {
     // ── State colors ───────────────────────────────────────────
     readonly property color __baseColor:
         disabled ? "#616161" :
-        buttonStyle === "start" ? "#4CAF50" :
-        buttonStyle === "stop"  ? "#F44336" :
+        buttonStyle === "start" ? tokens.colorSuccess :
+        buttonStyle === "stop"  ? tokens.pageDanger :
         buttonStyle === "primary" ? "#1976D2" :
         "#37474F"
 
@@ -150,7 +152,7 @@ Item {
         disabled ? "#616161" :
         buttonStyle === "start" ? "#66BB6A" :
         buttonStyle === "stop"  ? "#EF5350" :
-        buttonStyle === "primary" ? "#2196F3" :
+        buttonStyle === "primary" ? tokens.chartSeries1 :
         "#455A64"
 
     readonly property color __pressedColor:
@@ -158,7 +160,7 @@ Item {
         buttonStyle === "start" ? "#388E3C" :
         buttonStyle === "stop"  ? "#D32F2F" :
         buttonStyle === "primary" ? "#1565C0" :
-        "#263238"
+        tokens.pageSurfaceRaised
 
     // ── Visual ─────────────────────────────────────────────────
     Rectangle {
@@ -169,9 +171,9 @@ Item {
                toggled && !isMomentary ? __pressedColor :
                __baseColor
         border.width: disabled || tagQuality === 1 ? 2 : 1
-        border.color: tagQuality === 1 ? "#F44336" :
-                      tagQuality === 2 ? "#FFC107" :
-                      "#90A4AE"
+        border.color: tagQuality === 1 ? tokens.pageDanger :
+                      tagQuality === 2 ? tokens.pageWarningAmber :
+                      tokens.pageTextMutedAlt
 
         Behavior on color {
             ColorAnimation { duration: 100 }
@@ -197,7 +199,7 @@ Item {
                 text: root.text
                 font.pixelSize: 12
                 font.bold: true
-                color: disabled ? "#9E9E9E" : "white"
+                color: disabled ? tokens.colorTextSecondary : "white"
             }
         }
 
@@ -210,8 +212,8 @@ Item {
             height: 6
             radius: 3
             visible: tagQuality !== 0
-            color: tagQuality === 1 ? "#F44336" :
-                   tagQuality === 2 ? "#FFC107" : "transparent"
+            color: tagQuality === 1 ? tokens.pageDanger :
+                   tagQuality === 2 ? tokens.pageWarningAmber : "transparent"
         }
 
         MouseArea {

@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: propertiesPanel
     property var selectedItem
     property var selectedComponentMetadata
@@ -183,7 +185,7 @@ Item {
                                 enabled: selectedItem !== null
                                 text: String(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : ""))
                                 color: inkColor
-                                selectedTextColor: "#08111b"
+                                selectedTextColor: tokens.pageSurfaceDeep
                                 selectionColor: highlightColor
                                 background: Rectangle {
                                     radius: 10
@@ -257,7 +259,7 @@ Item {
                         enabled: selectedItem !== null
                         text: selectedItem ? selectedItem.nodeLabel : ""
                         color: inkColor
-                        selectedTextColor: "#08111b"
+                        selectedTextColor: tokens.pageSurfaceDeep
                         selectionColor: highlightColor
                         background: Rectangle {
                             radius: 10
@@ -470,7 +472,7 @@ Item {
                             enabled: selectedItem !== null
                             text: selectedItem ? String(selectedItem.nodeFill) : "#000000"
                             color: inkColor
-                            selectedTextColor: "#08111b"
+                            selectedTextColor: tokens.pageSurfaceDeep
                             selectionColor: highlightColor
                             font.family: bodyFontFamily
                             font.pixelSize: 11
@@ -568,7 +570,7 @@ Item {
                         enabled: selectedItem !== null
                         text: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties ? String(selectedItem.nodeData.properties.tagBinding) : ""
                         color: inkColor
-                        selectedTextColor: "#08111b"
+                        selectedTextColor: tokens.pageSurfaceDeep
                         selectionColor: highlightColor
                         font.family: bodyFontFamily
                         font.pixelSize: 11
@@ -598,7 +600,7 @@ Item {
                         enabled: selectedItem !== null
                         text: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties ? String(selectedItem.nodeData.properties.dataSource) : ""
                         color: inkColor
-                        selectedTextColor: "#08111b"
+                        selectedTextColor: tokens.pageSurfaceDeep
                         selectionColor: highlightColor
                         font.family: bodyFontFamily
                         font.pixelSize: 11
@@ -689,7 +691,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: visibleSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    color: visibleSwitch.enabled ? tokens.pageTextPrimary : "#5a6a7a"
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }
@@ -734,7 +736,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: enabledSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    color: enabledSwitch.enabled ? tokens.pageTextPrimary : "#5a6a7a"
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }
@@ -779,7 +781,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: lockedSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    color: lockedSwitch.enabled ? tokens.pageTextPrimary : "#5a6a7a"
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }

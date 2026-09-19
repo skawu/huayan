@@ -14,7 +14,9 @@ import QtQuick.Layouts
  * 入口：可通过 Runtime 调试面板或状态栏加载。
  * 关联：#428、#422、#410
  */
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     property var tagService: null
@@ -140,7 +142,7 @@ Item {
                 id: nameLabel
                 font.bold: true
                 font.pixelSize: 12
-                color: "#e0e0e0"
+                color: tokens.colorTextPrimary
                 text: "—"
             }
 

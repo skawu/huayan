@@ -2,11 +2,13 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: conv
     property string title: "皮带机"
     property string statusText: "运行"
-    property color statusColor: "#24d18b"
+    property color statusColor: tokens.pageSuccess
     property string speed: "0.00 m/s"
     property string current: "0.0 A"
     property bool selected: false
@@ -42,11 +44,11 @@ Item {
         anchors.fill: parent
         radius: 10
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#182a3a" }
-            GradientStop { position: 1.0; color: "#0f1e2c" }
+            GradientStop { position: 0.0; color: tokens.pageSurfaceRaised }
+            GradientStop { position: 1.0; color: tokens.pageSurfaceRaised }
         }
         border.width: 1
-        border.color: conv.selected ? "#4eb2ff" : "#2b5676"
+        border.color: conv.selected ? tokens.pageAccentPrimary : tokens.pageSurfacePanel
         layer.enabled: true
         layer.effect: DropShadow {
             horizontalOffset: 0; verticalOffset: 3; radius: 10; samples: 13
@@ -79,7 +81,7 @@ Item {
             model: 10
             delegate: Text {
                 text: index % 3 === 0 ? "●" : "▶"
-                color: index % 3 === 0 ? "#3a2f22" : "#4eb2ff"
+                color: index % 3 === 0 ? "#3a2f22" : tokens.pageAccentPrimary
                 font.pixelSize: index % 3 === 0 ? 7 : 10
                 opacity: 0.5 + 0.5 * Math.abs(Math.sin((index / 10) * Math.PI * 2 + flowPhase.phase))
             }
@@ -94,11 +96,11 @@ Item {
         height: 44
         radius: 6
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#152536" }
-            GradientStop { position: 1.0; color: "#0a151e" }
+            GradientStop { position: 0.0; color: tokens.pageSurfaceRaised }
+            GradientStop { position: 1.0; color: tokens.pageSurfaceDeep }
         }
         border.width: 1
-        border.color: conv.running ? "#24d18b" : "#4eb2ff"
+        border.color: conv.running ? tokens.pageSuccess : tokens.pageAccentPrimary
         // 运行中发光
         Rectangle {
             anchors.fill: parent
@@ -106,7 +108,7 @@ Item {
             radius: parent.radius + 3
             color: "transparent"
             border.width: 1
-            border.color: "#24d18b"
+            border.color: tokens.pageSuccess
             opacity: conv.running ? 0.4 : 0.15
             visible: true
         }
@@ -123,7 +125,7 @@ Item {
         x: 14
         y: 6
         text: conv.title
-        color: "#e6f0fb"
+        color: tokens.pageTextPrimary
         font.pixelSize: 13
         font.bold: true
         font.family: bodyFontFamily
@@ -140,7 +142,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: conv.statusText
-            color: "#061018"
+            color: tokens.pageSurfaceDeep
             font.pixelSize: 11
             font.bold: true
         }
@@ -170,7 +172,7 @@ Item {
         anchors.margins: -6
         color: "transparent"
         border.width: 2
-        border.color: "#4eb2ff"
+        border.color: tokens.pageAccentPrimary
         radius: 14
     }
 }

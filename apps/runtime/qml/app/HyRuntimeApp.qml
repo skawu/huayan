@@ -20,13 +20,15 @@ import QtQuick.Layouts
  * 可以把这里的 assetPreviewProjectDocument 替换为 C++ 运行计划生成结果。
  */
 
+import "../theme" as Theme
 ApplicationWindow {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
     title: "Huayan Runtime"
     width: 1280
     height: 800
     visible: true
-    color: "#081119"
+    color: tokens.pageSurfaceDeep
     flags: Qt.Window
 
     enum State {
@@ -54,7 +56,7 @@ ApplicationWindow {
                     templateType: "overview-p0",
                     width: 1920,
                     height: 1080,
-                    background: { color: "#08111a" },
+                    background: { color: tokens.pageSurfaceDeep },
                     items: [
                         {
                             id: "asset-metric-pressure",
@@ -173,7 +175,7 @@ ApplicationWindow {
                     templateType: "detail",
                     width: 1920,
                     height: 1080,
-                    background: { color: "#08111a" },
+                    background: { color: tokens.pageSurfaceDeep },
                     items: []
                 }
             ]
@@ -241,7 +243,7 @@ ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 0
-        color: "#081119"
+        color: tokens.pageSurfaceDeep
 
         Column {
             anchors.centerIn: parent
@@ -256,7 +258,7 @@ ApplicationWindow {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Huayan Runtime"
-                color: "#dbe8f2"
+                color: tokens.pageTextPrimary
                 font.pixelSize: 32
                 font.bold: true
             }
@@ -264,7 +266,7 @@ ApplicationWindow {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "No project loaded. Builtin industrial asset preview is available."
-                color: "#94afc3"
+                color: tokens.pageTextSecondary
                 font.pixelSize: 14
             }
 
@@ -283,7 +285,7 @@ ApplicationWindow {
                 }
                 contentItem: Text {
                     text: parent.text
-                    color: "#dbe8f2"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 14
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -295,7 +297,7 @@ ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 1
-        color: "#081119"
+        color: tokens.pageSurfaceDeep
 
         Column {
             anchors.centerIn: parent
@@ -304,7 +306,7 @@ ApplicationWindow {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Loading project..."
-                color: "#dbe8f2"
+                color: tokens.pageTextPrimary
                 font.pixelSize: 20
             }
 
@@ -325,7 +327,7 @@ ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 3
-        color: "#1a1a2e"
+        color: tokens.colorBgBase
 
         ColumnLayout {
             anchors.centerIn: parent

@@ -7,14 +7,16 @@ import QtQuick.Layouts
 /// @brief AI 服务配置面板
 ///
 /// 提供 AI 服务地址配置、模型选择、输入/输出 Tag 映射管理。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
-    property color panelColor: "#101a26"
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#2563eb"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color accentColor: tokens.pageAccentStrong
     property color dangerColor: "#ef4444"
     property color warningColor: "#f59e0b"
     property string headingFontFamily: "Segoe UI"
@@ -85,7 +87,7 @@ Rectangle {
                 font.pixelSize: 12
                 font.family: root.monoFontFamily
                 background: Rectangle {
-                    color: "#0d1622"
+                    color: tokens.pageSurfaceDeep
                     radius: 4
                     border.width: 1
                     border.color: urlInput.activeFocus ? root.accentColor : root.borderColor
@@ -116,7 +118,7 @@ Rectangle {
                 implicitWidth: 60
                 contentItem: Text {
                     text: testBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -167,7 +169,7 @@ Rectangle {
                 }
 
                 background: Rectangle {
-                    color: "#0d1622"
+                    color: tokens.pageSurfaceDeep
                     radius: 4
                     border.width: 1
                     border.color: modelSelector.activeFocus ? root.accentColor : root.borderColor
@@ -187,7 +189,7 @@ Rectangle {
                     }
 
                     background: Rectangle {
-                        color: "#0d1622"
+                        color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
                         border.color: root.borderColor
@@ -206,7 +208,7 @@ Rectangle {
                         leftPadding: 8
                     }
                     background: Rectangle {
-                        color: modelSelector.highlightedIndex === index ? "#1a2a3a" : "transparent"
+                        color: modelSelector.highlightedIndex === index ? tokens.pageSurfaceRaised : "transparent"
                     }
                 }
             }
@@ -218,7 +220,7 @@ Rectangle {
                 implicitWidth: 32
                 contentItem: Text {
                     text: refreshBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 14
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -235,7 +237,7 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
-            color: "#0d1622"
+            color: tokens.pageSurfaceDeep
             radius: 4
 
             RowLayout {
@@ -261,7 +263,7 @@ Rectangle {
                     implicitWidth: 60
                     contentItem: Text {
                         text: addMappingBtn.text
-                        color: "#e6f0fb"
+                        color: tokens.pageTextPrimary
                         font.pixelSize: 11
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -290,7 +292,7 @@ Rectangle {
             delegate: Rectangle {
                 width: mappingList.width
                 height: 48
-                color: "#0d1622"
+                color: tokens.pageSurfaceDeep
                 radius: 4
                 border.width: 1
                 border.color: root.borderColor

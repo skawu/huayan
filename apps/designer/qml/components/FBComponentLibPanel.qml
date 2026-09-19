@@ -9,20 +9,22 @@ import QtQuick.Layouts
 /// 在 FB Editor 模式下显示功能块组件分类列表。
 /// 支持按类别浏览（BasicFB / CompositeFB / SIFB）和搜索过滤。
 /// 组件可拖拽到 FBCanvasItem 上创建新实例。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     // ── 公共属性 ──
     property var controller: null
 
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#0d1621"
-    property color panelSoftColor: "#152534"
-    property color borderColor: "#23425f"
-    property color accentColor: "#2563eb"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.pageSurfaceDeep
+    property color panelSoftColor: tokens.pageSurfaceRaised
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color accentColor: tokens.pageAccentStrong
     property color accentSoftColor: "#172554"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property color highlightColor: "#2f9cff"
     property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
@@ -350,7 +352,7 @@ Rectangle {
                             }
                             color: {
                                 if (modelData.category === "basic") return root.accentColor
-                                if (modelData.category === "composite") return "#4dabf7"
+                                if (modelData.category === "composite") return tokens.pageAccentPrimary
                                 return "#9775fa"
                             }
                             font.pixelSize: 12
@@ -415,7 +417,7 @@ Rectangle {
                                         id: tagText2
                                         anchors.centerIn: parent
                                         text: modelData.name
-                                        color: "#4dabf7"
+                                        color: tokens.pageAccentPrimary
                                         font.pixelSize: 7
                                         font.family: root.monoFont
                                     }

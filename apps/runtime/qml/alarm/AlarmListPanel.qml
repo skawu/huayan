@@ -258,8 +258,8 @@ Rectangle {
                 color: {
                     if (!isAcknowledged(modelData.state)) {
                         var sev = mapSeverity(modelData.priority || "")
-                        if (sev === "emergency") return "#3D0000"
-                        if (sev === "critical") return "#2A1500"
+                        if (sev === "emergency") return tokens.pageSurfaceAlarmDeep
+                        if (sev === "critical") return tokens.pageSurfaceWarnDeep
                         return index % 2 === 0 ? root.rowColor : root.rowAltColor
                     }
                     return index % 2 === 0 ? root.rowColor : root.rowAltColor
@@ -425,8 +425,8 @@ Rectangle {
     }
 
     function severityBg(severity) {
-        if (severity === "emergency") return "#3D0000"
-        if (severity === "critical")  return "#2A1500"
+        if (severity === "emergency") return tokens.pageSurfaceAlarmDeep
+        if (severity === "critical")  return tokens.pageSurfaceWarnDeep
         if (severity === "warning")   return "#1A2A00"
         return tokens.colorBgBase
     }
