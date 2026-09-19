@@ -288,6 +288,9 @@
   "retired_addition_roots": [
     "archive"
   ],
+  "_deprecated_keys": {
+    "legacy_roots": "【已废弃，恒为空】#2745 P1-5 残余（裁定 D77-a=A）：该键保留仅为兼容历史工具，必须恒为空数组；任何新增条目都会被 cmake/scripts/tests/test_doc_exception_vacuum.cmake 的 V2 规则拒绝。已下线路径统一登记在 retired_roots。"
+  },
   "retired_roots": [
     "docs/05-ai-project-os",
     "docs/00-project",
