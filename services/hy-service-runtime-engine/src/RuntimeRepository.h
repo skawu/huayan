@@ -13,6 +13,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <deque>
 #include <filesystem>
 #include <map>
 #include <mutex>
@@ -42,6 +43,10 @@ public:
 
     RuntimeRepository(const RuntimeRepository&) = delete;
     RuntimeRepository& operator=(const RuntimeRepository&) = delete;
+
+    /// 每实例快照保留上限（`#2836` 片 b3 / D73 Q2=C；FIFO 淘汰）。
+    /// 注：必须**在首个使用点之前**声明（MSVC 对类内后置使用的 `static constexpr` 报 C2065）。
+    static constexpr std::size_t kMaxSnapshotsPerInstance = 16;
 
     // ── 实例管理 ──
     domain::runtime::RuntimeInstance loadPackage(const domain::runtime::RuntimeLoadRequest& req) {
@@ -151,6 +156,8 @@ public:
 
     /// 生成并**保存**某实例的状态快照（`createdAt` = 秒基准）。
     /// 与孤儿实现相比：本实现额外把快照存入 `m_snapshots`，使 `getSnapshot(id)` 可回取（服务片 `b3`）。
+    /// **容量上限**（`#2836` 片 b3，裁定 D73 Q2=C）：每实例最多保留 `kMaxSnapshotsPerInstance` 份，
+    /// 超出按**插入顺序**淘汰最旧（此前 `m_snapshots` 无上限，属 D69 登记的已知限制）。
     domain::runtime::RuntimeStateSnapshot snapshotState(std::string_view instanceId) {
         std::lock_guard<std::mutex> lock(m_mutex);
         domain::runtime::RuntimeStateSnapshot snap;
@@ -161,6 +168,13 @@ public:
             if (k.compare(0, instanceId.size(), instanceId) == 0) snap.values.push_back(v);
         }
         m_snapshots[snap.snapshotId] = snap;
+
+        auto& order = m_snapshotOrder[snap.instanceId];
+        order.push_back(snap.snapshotId);
+        while (order.size() > kMaxSnapshotsPerInstance) {
+            m_snapshots.erase(order.front());
+            order.pop_front();
+        }
         return snap;
     }
 
@@ -170,6 +184,51 @@ public:
         std::lock_guard<std::mutex> lock(m_mutex);
         auto it = m_snapshots.find(std::string(snapshotId));
         return (it != m_snapshots.end()) ? std::optional{it->second} : std::nullopt;
+    }
+
+    // ── 状态订阅（注册表式；`#2836` 片 b3 / D73 Q3=A：**只登记、不投递**）──
+    //
+    // 设计取舍（D73 Q3=A 明确选择）：仓储**不**保存回调、**不**创建线程、**不**主动推送；
+    // 订阅只是一条"谁关心哪些值"的登记记录，取值仍由调用方经
+    // `getStateValue`/`getInstanceState` 拉取。理由：仓储**全方法持同一把锁**，
+    // 任何"持锁回调"都会引入自锁/重入风险；且投递语义（线程、背压、关闭顺序）
+    // 属应用层/架构口径，不应下沉到 infrastructure。
+    domain::runtime::StateSubscription createSubscription(
+        const domain::runtime::StateSubscription& subscription)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        domain::runtime::StateSubscription sub = subscription;
+        if (sub.subscriptionId.empty()) sub.subscriptionId = makeId("subs");
+        if (sub.status.empty()) sub.status = "active";
+        sub.createdAt = nowSec();
+        m_subscriptions[sub.subscriptionId] = sub;
+        return sub;
+    }
+
+    /// 注销订阅；不存在 ⇒ `false`（调用方端口签名为 `void`，将忽略该结果）。
+    bool removeSubscription(std::string_view subscriptionId) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_subscriptions.erase(std::string(subscriptionId)) > 0;
+    }
+
+    std::optional<domain::runtime::StateSubscription> getSubscription(
+        std::string_view subscriptionId) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_subscriptions.find(std::string(subscriptionId));
+        return (it != m_subscriptions.end()) ? std::optional{it->second} : std::nullopt;
+    }
+
+    /// 列出订阅；`instanceId` 为空 ⇒ 全部。
+    std::vector<domain::runtime::StateSubscription> listSubscriptions(
+        std::string_view instanceId = "") const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        std::vector<domain::runtime::StateSubscription> result;
+        for (const auto& [_, s] : m_subscriptions) {
+            if (instanceId.empty() || s.instanceId == instanceId) result.push_back(s);
+        }
+        return result;
     }
 
     // ── 规则 ──
@@ -413,6 +472,8 @@ private:
         m_statuses.clear();
         m_stateTable.clear();
         m_snapshots.clear();
+        m_snapshotOrder.clear();
+        m_subscriptions.clear();
         m_rules.clear();
         m_actions.clear();
         m_executions.clear();
@@ -434,6 +495,9 @@ private:
     std::unordered_map<std::string, domain::runtime::RuntimeStatus>   m_statuses;
     std::unordered_map<std::string, domain::runtime::RuntimeStateValue> m_stateTable;
     std::unordered_map<std::string, domain::runtime::RuntimeStateSnapshot> m_snapshots;
+    /// 每实例快照 id 的**插入顺序**（用于 FIFO 淘汰；见 `kMaxSnapshotsPerInstance`）。
+    std::unordered_map<std::string, std::deque<std::string>> m_snapshotOrder;
+    std::unordered_map<std::string, domain::runtime::StateSubscription> m_subscriptions;
     std::unordered_map<std::string, domain::runtime::RuntimeRule>     m_rules;
     std::unordered_map<std::string, domain::runtime::RuntimeAction>   m_actions;
     std::unordered_map<std::string, domain::runtime::ActionExecution> m_executions;

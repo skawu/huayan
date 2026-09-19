@@ -18,11 +18,14 @@
 using huayan::application::runtime::IActionService;
 using huayan::application::runtime::IEngineService;
 using huayan::application::runtime::IRuleService;
+using huayan::application::runtime::IStateService;
 using huayan::domain::runtime::ActionRequest;
 using huayan::domain::runtime::RuleEvaluationRequest;
 using huayan::domain::runtime::RuntimeAction;
 using huayan::domain::runtime::RuntimeLoadRequest;
 using huayan::domain::runtime::RuntimeRule;
+using huayan::domain::runtime::RuntimeStateValue;
+using huayan::domain::runtime::StateSubscription;
 using huayan::infrastructure::runtime::RuntimePortService;
 using huayan::infrastructure::runtime::RuntimeRepository;
 
@@ -132,6 +135,38 @@ private Q_SLOTS:
         QVERIFY(actions.confirmAction(exec.executionId, QStringLiteral("e2e").toStdString()).success);
         QVERIFY(!actions.cancelAction(exec.executionId, QStringLiteral("e2e").toStdString()).success);
         QVERIFY(!actions.confirmAction("no-such-exec", "e2e").success);
+    }
+
+    /// 片 b3：状态端口链路 —— 写入 → 复合 id 取回 → 列举 → 快照 → 订阅登记/注销（Q1=A/Q2=C/Q3=A）
+    void state_port_flow()
+    {
+        IStateService& state = *port;
+
+        RuntimeStateValue value;
+        value.instanceId = QStringLiteral("inst-state-e2e").toStdString();
+        value.name = QStringLiteral("temp").toStdString();
+        value.value = QStringLiteral("77").toStdString();
+        state.putStateValue(value);
+
+        const auto fetched = state.getStateValue(QStringLiteral("inst-state-e2e/temp").toStdString());
+        QVERIFY(fetched.has_value());
+        QCOMPARE(QString::fromStdString(fetched->value), QStringLiteral("77"));
+        // Q1=A：不含 '/' 的 id 形状非法 ⇒ 视作不存在
+        QVERIFY(!state.getStateValue("temp").has_value());
+        QCOMPARE(state.listStateValues(QStringLiteral("inst-state-e2e").toStdString()).size(), 1u);
+
+        const auto snapshot = state.createSnapshot(QStringLiteral("inst-state-e2e").toStdString());
+        QVERIFY(!snapshot.snapshotId.empty());
+        QVERIFY(state.getSnapshot(snapshot.snapshotId).has_value());
+
+        StateSubscription spec;
+        spec.instanceId = QStringLiteral("inst-state-e2e").toStdString();
+        spec.valueNames = {QStringLiteral("temp").toStdString()};
+        const auto subscribed = state.createSubscription(spec);
+        QVERIFY(!subscribed.subscriptionId.empty());
+        QCOMPARE(QString::fromStdString(subscribed.status), QStringLiteral("active"));
+        state.removeSubscription(subscribed.subscriptionId);
+        state.removeSubscription("no-such-subscription");  // 未知 ⇒ 静默 no-op
     }
 
     /// 错误语义：非法/未知输入不得外泄异常，而应以失败结果或空值表达
