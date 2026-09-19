@@ -63,7 +63,29 @@ struct AlarmRule {
 };
 
 /// @brief 告警事件
-struct AlarmEvent {
+///
+/// `Q_GADGET` + `Q_PROPERTY`（`#2836` 片3）：`apps/runtime/qml/alarm/*.qml` 已按
+/// `eventData.id` / `.tagName` / `.priority` / `.message` / `.triggeredAt` 读取本结构字段，
+/// 但此前**未注册元对象** ⇒ QML 实际读到的一律是 `undefined`，QML 侧又用 `|| ""` 兜底
+/// ⇒ **静默降级**为"无字段的通知"。此处补齐元对象信息，使既有 QML 代码按设计意图工作；
+/// 属**只增不改**（无字段增删、无签名变化）的兼容性补齐。
+/// 未暴露：`condition` / `state`（QML 当前不消费；`state` 为 `enum class`，暴露需 `Q_ENUM`，
+/// 待有消费需求时再加）。
+/// 注：加 `HUAYANSHARED_EXPORT` 是因为 `Q_GADGET` 会生成 `staticMetaObject` 等静态成员，
+/// 跨 DLL 边界（`HuayanShared` → `HuayanRuntime` 等）使用时必须导出，否则链接期报未解析符号。
+struct HUAYANSHARED_EXPORT AlarmEvent {
+    Q_GADGET
+    Q_PROPERTY(QString id MEMBER id)
+    Q_PROPERTY(QString ruleId MEMBER ruleId)
+    Q_PROPERTY(QString tagName MEMBER tagName)
+    Q_PROPERTY(double tagValue MEMBER tagValue)
+    Q_PROPERTY(double threshold MEMBER threshold)
+    Q_PROPERTY(QString priority MEMBER priority)
+    Q_PROPERTY(QString message MEMBER message)
+    Q_PROPERTY(QDateTime triggeredAt MEMBER triggeredAt)
+    Q_PROPERTY(QString operatorName MEMBER operatorName)
+
+public:
     QString id;                    ///< 告警事件唯一标识
     QString ruleId;                ///< 关联的规则 ID
     QString tagName;               ///< 触发告警的 tag 名称
@@ -166,5 +188,9 @@ signals:
 };
 
 }  // namespace huayan::runtime::alarm
+
+// `#2836` 片3：注册为元类型，使 `AlarmEvent` 可作为 `QVariant`/信号参数跨越 QML 边界
+// 并被 QML 按属性访问（配合上面的 `Q_GADGET`/`Q_PROPERTY`）。
+Q_DECLARE_METATYPE(huayan::runtime::alarm::AlarmEvent)
 
 #endif // HUAYAN_CORE_SERVICES_IALARMSERVICE_H

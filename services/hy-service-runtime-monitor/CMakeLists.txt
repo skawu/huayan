@@ -2,10 +2,14 @@ set(MONITOR_SOURCES
     src/main.cpp
     src/MonitorRepository.cpp
     src/MonitorServiceImpl.cpp
+    # #2836 片3：应用层告警端口（application::runtime::IAlarmService）的显式适配实现
+    src/MonitorAlarmService.cpp
 )
 
 add_executable(hy-service-runtime-monitor ${MONITOR_SOURCES})
-target_include_directories(hy-service-runtime-monitor PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
+target_include_directories(hy-service-runtime-monitor PRIVATE src
+    ${CMAKE_SOURCE_DIR}/src/domain/include
+    ${CMAKE_SOURCE_DIR}/src/application/include)
 target_compile_features(hy-service-runtime-monitor PRIVATE cxx_std_20)
 target_link_libraries(hy-service-runtime-monitor PRIVATE hy_foundation)
 install(TARGETS hy-service-runtime-monitor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -24,4 +28,13 @@ if(HUAYAN_BUILD_TESTS)
   target_include_directories(test_monitor_service PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
   target_compile_features(test_monitor_service PRIVATE cxx_std_20)
   add_test(NAME test_monitor_service COMMAND test_monitor_service)
+
+  # #2836 片3 — 应用层告警端口（IAlarmService）适配器
+  add_executable(test_monitor_alarm_service tests/unit/test_MonitorAlarmService.cpp
+      src/MonitorRepository.cpp src/MonitorAlarmService.cpp)
+  target_include_directories(test_monitor_alarm_service PRIVATE src
+      ${CMAKE_SOURCE_DIR}/src/domain/include
+      ${CMAKE_SOURCE_DIR}/src/application/include)
+  target_compile_features(test_monitor_alarm_service PRIVATE cxx_std_20)
+  add_test(NAME test_monitor_alarm_service COMMAND test_monitor_alarm_service)
 endif()
