@@ -1,11 +1,12 @@
 #pragma once
-/// Huayan V0.5.x — 运行引擎**端口适配器**（`#2836` 片 `b1` / `b2`；裁定 D61/D64/D65）
+/// Huayan V0.5.x — 运行引擎**端口适配器**（`#2836` 片 `b1` / `b2` / `b3`；裁定 D61/D64/D65/D73）
 ///
 /// 角色：把 `huayan::infrastructure::runtime::RuntimeRepository`（进程内运行引擎仓储）
 ///       适配为**应用层端口**：
 ///         - `huayan::application::runtime::IEngineService`（实例装载/查询/卸载）（片 `b1`）
 ///         - `huayan::application::runtime::IRuleService`（规则注册/查询/评估/启停）（片 `b1`）
 ///         - `huayan::application::runtime::IActionService`（动作注册/请求/查询/确认/取消）（片 `b2`）
+///         - `huayan::application::runtime::IStateService`（状态写入/查询/快照/订阅登记）（片 `b3`）
 ///
 /// 为什么取"显式适配"而非"让仓储直接实现端口"（与片3 `MonitorAlarmService` 同范式）：
 ///   - **语义不一致**：仓储 `loadPackage → RuntimeInstance`、`unloadInstance → bool`，
@@ -36,6 +37,17 @@
 /// | `confirmAction(id, operator_) → ActionResult` | `repo.confirmExecution()`；`operator_` **不落地**（有损点 4） |
 /// | `cancelAction(id, operator_) → ActionResult` | `repo.cancelExecution()`；`operator_` **不落地**（有损点 4） |
 ///
+/// 片 `b3`（`IStateService`）方法 → 落地实现（口径按裁定 **D73**：Q1=A / Q2=C / Q3=A）：
+/// | 端口 | 落地 |
+/// |---|---|
+/// | `putStateValue(v)` | `repo.setStateValue(v)`；**仓储按键 `instanceId/name` 存值，忽略 `v.valueId`**（有损点 6） |
+/// | `getStateValue(valueId) → optional` | **Q1=A 约定**：`valueId = "<instanceId>/<name>"`（与仓储 `stateKey()` 一致）⇒ 适配器按**首个 `/`** 拆分后调 `repo.getStateValue(instanceId, name)`；不含 `/` ⇒ `nullopt` |
+/// | `listStateValues(instanceId)` | `repo.getInstanceState(instanceId)`（前缀扫描） |
+/// | `createSnapshot(instanceId) → RuntimeStateSnapshot` | `repo.snapshotState(instanceId)`；**Q2=C**：每实例最多 `RuntimeRepository::kMaxSnapshotsPerInstance`(16) 份，FIFO 淘汰 |
+/// | `getSnapshot(id) → optional` | `repo.getSnapshot(id)` |
+/// | `createSubscription(sub) → StateSubscription` | `repo.createSubscription(sub)`；**Q3=A**：只登记（补 `subscriptionId`/`status`/`createdAt`），**不投递、无线程、无回调**（有损点 7） |
+/// | `removeSubscription(id)` | `repo.removeSubscription(id)`；未知 id ⇒ **静默 no-op**（端口签名为 `void`） |
+///
 /// 已登记的**有损点**（显式、不静默；口径按裁定 **D65** = "先登记有损，暂不改契约"）：
 ///   1. `unloadRuntimeInstance.requestedBy` 在核心 `RuntimeInstance`/`RuntimeLoadResult` 中**无落地位点**
 ///      ⇒ 本适配器不持久化该操作者信息（同片3 `AlarmAck::comment` 族）；如需审计，须先扩展核心模型（另开载体）。
@@ -62,10 +74,11 @@
 
 namespace huayan::infrastructure::runtime {
 
-/// 应用层端口实现（`b1`：`IEngineService` + `IRuleService`；`b2`：`IActionService`）。
+/// 应用层端口实现（`b1`：`IEngineService` + `IRuleService`；`b2`：`IActionService`；`b3`：`IStateService`）。
 class RuntimePortService final : public application::runtime::IEngineService,
                                  public application::runtime::IRuleService,
-                                 public application::runtime::IActionService
+                                 public application::runtime::IActionService,
+                                 public application::runtime::IStateService
 {
 public:
     explicit RuntimePortService(RuntimeRepository& repository) noexcept
@@ -123,6 +136,27 @@ public:
 
     [[nodiscard]] domain::runtime::ActionResult cancelAction(
         std::string_view executionId, std::string_view operator_) override;
+
+    // ── IStateService（b3）────────────────────────────────────────
+
+    void putStateValue(const domain::runtime::RuntimeStateValue& value) override;
+
+    [[nodiscard]] std::optional<domain::runtime::RuntimeStateValue> getStateValue(
+        std::string_view valueId) const override;
+
+    [[nodiscard]] std::vector<domain::runtime::RuntimeStateValue> listStateValues(
+        std::string_view instanceId) const override;
+
+    [[nodiscard]] domain::runtime::RuntimeStateSnapshot createSnapshot(
+        std::string_view instanceId) override;
+
+    [[nodiscard]] std::optional<domain::runtime::RuntimeStateSnapshot> getSnapshot(
+        std::string_view snapshotId) const override;
+
+    [[nodiscard]] domain::runtime::StateSubscription createSubscription(
+        const domain::runtime::StateSubscription& subscription) override;
+
+    void removeSubscription(std::string_view subscriptionId) override;
 
 private:
     RuntimeRepository& m_repo;

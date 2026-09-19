@@ -24,6 +24,7 @@ using huayan::domain::runtime::RuntimeAction;
 using huayan::domain::runtime::RuntimeLoadRequest;
 using huayan::domain::runtime::RuntimeRule;
 using huayan::domain::runtime::RuntimeStateValue;
+using huayan::domain::runtime::StateSubscription;
 using huayan::infrastructure::runtime::RuntimePortService;
 using huayan::infrastructure::runtime::RuntimeRepository;
 
@@ -239,6 +240,46 @@ int main()
     const auto fetchedSnap = repo.getSnapshot(snap.snapshotId);
     CHECK(fetchedSnap.has_value(), "snapshot: retrievable by id (本实现的新增能力)");
     CHECK(!repo.getSnapshot("no-such-snapshot").has_value(), "snapshot: unknown id ⇒ nullopt");
+
+    // ── ⑧ 状态端口（片 b3；裁定 D73：Q1=A 复合 id / Q2=C 快照上限 / Q3=A 订阅只登记）──
+    huayan::application::runtime::IStateService& state = impl;
+
+    RuntimeStateValue pv;
+    pv.instanceId = instId;
+    pv.name = "flow";
+    pv.value = "42";
+    pv.valueId = "ignored-by-repo";  // 有损点 6：仓储忽略 valueId（按键 instanceId/name 存值）
+    state.putStateValue(pv);
+
+    const auto byComposite = state.getStateValue(instId + "/flow");
+    CHECK(byComposite.has_value() && byComposite->value == "42",
+          "state port: get by '<instanceId>/<name>'");
+    CHECK(!state.getStateValue("flow").has_value(), "state port: no '/' ⇒ nullopt");
+    CHECK(!state.getStateValue("/flow").has_value(), "state port: empty instanceId ⇒ nullopt");
+    CHECK(!state.getStateValue(instId + "/").has_value(), "state port: empty name ⇒ nullopt");
+    CHECK(state.listStateValues(instId).size() == 3, "state port: listStateValues sees new value");
+
+    const auto portSnap = state.createSnapshot(instId);
+    CHECK(!portSnap.snapshotId.empty(), "state port: snapshot created");
+    CHECK(state.getSnapshot(portSnap.snapshotId).has_value(), "state port: snapshot retrievable");
+
+    // Q2=C：每实例上限 16 份（FIFO）⇒ 再建 20 份后，最早的 portSnap 必被淘汰
+    for (int i = 0; i < 20; ++i) {
+        (void)state.createSnapshot(instId);
+    }
+    CHECK(!state.getSnapshot(portSnap.snapshotId).has_value(),
+          "state port: oldest snapshot evicted (kMaxSnapshotsPerInstance)");
+
+    // Q3=A：订阅只登记（无投递/无线程），可注册/回取/列举/注销
+    StateSubscription subSpec;
+    subSpec.instanceId = instId;
+    subSpec.valueNames = {"temp", "pressure"};
+    const auto sub = state.createSubscription(subSpec);
+    CHECK(!sub.subscriptionId.empty(), "state port: subscription id generated");
+    CHECK(sub.status == "active", "state port: subscription active");
+    CHECK(sub.valueNames.size() == 2, "state port: valueNames preserved");
+    state.removeSubscription(sub.subscriptionId);
+    state.removeSubscription("no-such-sub");  // 未知 ⇒ 静默 no-op（端口签名为 void）
 
     std::cout << "test_RuntimePortService: passed=" << passed << " failed=" << failed << std::endl;
     return failed == 0 ? 0 : 1;

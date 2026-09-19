@@ -171,4 +171,58 @@ domain::runtime::ActionResult RuntimePortService::cancelAction(
     return m_repo.cancelExecution(executionId);
 }
 
+// ─────────────────────────────────────────────────────────────────────
+//  IStateService（片 b3；口径按裁定 D73：Q1=A / Q2=C / Q3=A）
+// ─────────────────────────────────────────────────────────────────────
+
+void RuntimePortService::putStateValue(const domain::runtime::RuntimeStateValue& value)
+{
+    // 有损点 6：仓储按 `stateKey(instanceId, name)` 存值，入参 `valueId` **不参与**存储/检索。
+    m_repo.setStateValue(value);
+}
+
+std::optional<domain::runtime::RuntimeStateValue> RuntimePortService::getStateValue(
+    std::string_view valueId) const
+{
+    // Q1=A：`valueId = "<instanceId>/<name>"`（与仓储 `stateKey()` 同一约定）。
+    // 出于仓储 `validateId` 禁止 instanceId 含 '/'，按**首个** '/' 拆分唯一确定。
+    const auto slash = valueId.find('/');
+    if (slash == std::string_view::npos || slash == 0 || slash + 1 >= valueId.size()) {
+        return std::nullopt;  // 形状非法 ⇒ 视作"不存在"（端口语义，不抛错）
+    }
+    return m_repo.getStateValue(valueId.substr(0, slash), valueId.substr(slash + 1));
+}
+
+std::vector<domain::runtime::RuntimeStateValue> RuntimePortService::listStateValues(
+    std::string_view instanceId) const
+{
+    return m_repo.getInstanceState(instanceId);
+}
+
+domain::runtime::RuntimeStateSnapshot RuntimePortService::createSnapshot(
+    std::string_view instanceId)
+{
+    // Q2=C：仓储侧按 `kMaxSnapshotsPerInstance` 做 FIFO 淘汰。
+    return m_repo.snapshotState(instanceId);
+}
+
+std::optional<domain::runtime::RuntimeStateSnapshot> RuntimePortService::getSnapshot(
+    std::string_view snapshotId) const
+{
+    return m_repo.getSnapshot(snapshotId);
+}
+
+domain::runtime::StateSubscription RuntimePortService::createSubscription(
+    const domain::runtime::StateSubscription& subscription)
+{
+    // Q3=A（有损点 7）：只登记（补 id/status/createdAt），**不投递、无线程、无回调**。
+    return m_repo.createSubscription(subscription);
+}
+
+void RuntimePortService::removeSubscription(std::string_view subscriptionId)
+{
+    // 端口签名为 void ⇒ 未知 id 的失败结果被忽略（静默 no-op）。
+    (void)m_repo.removeSubscription(subscriptionId);
+}
+
 }  // namespace huayan::infrastructure::runtime
