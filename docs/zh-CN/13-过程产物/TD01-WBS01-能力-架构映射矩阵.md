@@ -342,15 +342,15 @@ V0.1~V1.0 定版版本规划中未含 3D/数字孪生正式交付。架构要求
 
 ## 相关文档与追踪
 
-- [HY-OD-002 总体设计与系统架构](HY-OD-002/README.md)
-- [产品能力地图（HY-PROD-CAP-001）](../../02-产品定义/产品能力地图.md)
-- [逻辑视图](逻辑视图.md)
-- [部署视图](部署视图.md)
-- [Runtime 架构](Runtime架构.md)
-- [Designer 架构](Designer架构.md)
-- [ADR-HY-007 服务能力与成熟度目录](ADR/ADR-HY-007-服务能力与成熟度目录.md)
-- [ADR-HY-008 ProjectDocument 持久化契约](ADR/ADR-HY-008-ProjectDocument持久化契约.md)
-- [ADR-HY-011 业务逻辑引擎定位与架构边界](ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md)
+- [HY-OD-002 总体设计与系统架构](../04-系统架构/README.md)
+- [产品能力地图（HY-PROD-CAP-001）](../02-产品定义/产品能力地图.md)
+- [逻辑视图](../04-系统架构/逻辑视图.md)
+- [部署视图](../04-系统架构/部署视图.md)
+- [Runtime 架构](../04-系统架构/Runtime架构.md)
+- [Designer 架构](../04-系统架构/Designer架构.md)
+- [ADR-HY-007 服务能力与成熟度目录](../04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md)
+- [ADR-HY-008 ProjectDocument 持久化契约](../04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md)
+- [ADR-HY-011 业务逻辑引擎定位与架构边界](../04-系统架构/ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md)
 - GitHub Issue #1332、#1312
 
 ## 修订记录

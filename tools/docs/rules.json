@@ -33,7 +33,8 @@
         "09-部署运维",
         "10-测试验收",
         "11-版本发布",
-        "12-用户文档"
+        "12-用户文档",
+        "13-过程产物"
       ],
       "statuses": {
         "draft": "草稿",
@@ -94,7 +95,8 @@
         "09-operations",
         "10-validation",
         "11-release",
-        "12-user-guides"
+        "12-user-guides",
+        "13-process-artifacts"
       ],
       "statuses": {
         "draft": "Draft",
@@ -135,7 +137,8 @@
         "09-betrieb",
         "10-validierung",
         "11-freigabe",
-        "12-benutzerhilfe"
+        "12-benutzerhilfe",
+        "13-prozessartefakte"
       ],
       "statuses": {
         "draft": "Entwurf",
@@ -176,7 +179,8 @@
         "09-эксплуатация",
         "10-верификация-валидация",
         "11-релизы",
-        "12-пользователям"
+        "12-пользователям",
+        "13-артефакты-процесса"
       ],
       "statuses": {
         "draft": "Черновик",

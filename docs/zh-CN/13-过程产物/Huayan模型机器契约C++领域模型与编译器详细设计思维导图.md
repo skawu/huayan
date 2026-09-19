@@ -477,7 +477,7 @@ generated_from: null
 
 ## 相关文档与追踪
 
-- [Huayan 模型机器契约、C++ 领域模型与编译器详细设计](Huayan模型机器契约C++领域模型与编译器详细设计.md)
+- [Huayan 模型机器契约、C++ 领域模型与编译器详细设计](../04-系统架构/Huayan模型机器契约C++领域模型与编译器详细设计.md)
 - [Huayan 模型体系 D1-D9 完整性审查报告](Huayan模型体系D1-D9完整性审查报告.md)
 - GitHub Issue #1195
 
