@@ -16,3 +16,12 @@ jobs:
 
       - name: Run repository structure guard
         run: python tools/ci/structure_guard.py
+
+      # #2836（D58 取证 → D59=A / D60）：门禁自身的回归与负向证明。
+      # 四项校验（必选/禁止目录、退役根冲突、服务命名、清单白名单）各有夹具负向用例，
+      # 防止"清单再次与治理事实源漂移"导致结构门禁长期红灯。
+      - name: Run structure guard unit tests
+        # 只跑本门禁的测试文件：`tools/ci/test_classify_changes.py` 存在**既有**失败
+        # （其 BuildWorkflowTests 读取已不存在的 `.github/workflows/build-test.yml`，
+        #   与本门禁无关，已单独登记为相邻发现）。
+        run: python tools/ci/test_structure_guard.py -v
