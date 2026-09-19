@@ -337,6 +337,15 @@ topics:
       - "#1015"
       - "PR #1052"
       - "#1194"
+  - topic: code-style-naming
+    doc_id: HY-DEV-STYLE-001
+    source_path: docs/zh-CN/07-开发指南/代码风格与命名规范.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#2750"
+      - "#2751"
+      - "#2762"
   - topic: release-build-validation
     doc_id: HY-REL-BUILD-001
     source_path: docs/zh-CN/11-版本发布/发布构建与制品验证规范.md
