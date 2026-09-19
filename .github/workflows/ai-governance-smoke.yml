@@ -38,6 +38,30 @@ jobs:
         # `-B`：与 I5 一致，避免只读检查器产生 __pycache__（否则反过来触发 R031）。
         run: python -B -m unittest discover -s tools/ai-governance/tests -p "test_*.py"
 
+      - name: Run governance pytest suite
+        id: pytest
+        continue-on-error: true
+        env:
+          # #2745（裁定 D95-a=A）：`tools/ai-governance/tests/` 内有 **6 个 pytest 风格**文件
+          # （`import pytest` + 模块级 `assert`，**无 `unittest.TestCase` 子类**），
+          # `unittest discover -p "test_*.py"` **永远收不到它们** ⇒ 覆盖面为"假绿"。
+          # 实测这 6 个文件共可收集 **137 个用例**（此前 CI 0 收集）。本步骤用 pytest 真跑它们。
+          # PYTHONPATH 同 T1：发现根目录不在 sys.path（`agent_governance` 在其父目录）。
+          PYTHONPATH: tools/ai-governance
+        run: |
+          python -m pip install --quiet pytest
+          python -B -m pytest -q -p no:cacheprovider \
+            tools/ai-governance/tests/test_agent_result.py \
+            tools/ai-governance/tests/test_prepare_ready.py \
+            tools/ai-governance/tests/test_prepare_ready_v2.py \
+            tools/ai-governance/tests/test_ready_admission.py \
+            tools/ai-governance/tests/test_runtime_action_gate.py \
+            tools/ai-governance/tests/test_workspace_entry.py
+          # 注：新增 pytest 风格文件时须同步加入本列表（待本域测试框架统一后改为整目录收集）；
+          # 另有 4 个"既非 pytest 亦无 TestCase"的文件（local_workspace_authority /
+          # local_workspace_contract / owner_delegation_gate / role_authority_neutrality）
+          # 尚未纳入任何 runner ⇒ 待逐个定性后再定其归属（本步骤不掩盖该缺口）。
+
       - name: Check text encoding
         id: encoding
         if: always()
