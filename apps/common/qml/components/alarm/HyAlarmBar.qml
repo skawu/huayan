@@ -35,7 +35,7 @@ Item {
             }
             border.width: 1
             border.color: {
-                if (!modelData.isAcknowledged && modelData.level === "紧急") return "#F44336"
+                if (!modelData.isAcknowledged && modelData.level === "紧急") return ThemeTokens.pageDanger
                 return ThemeTokens.colorBorder
             }
 
@@ -50,15 +50,15 @@ Item {
                     radius: 4
                     anchors.verticalCenter: parent.verticalCenter
                     color: {
-                        if (modelData.level === "紧急") return "#F44336"
+                        if (modelData.level === "紧急") return ThemeTokens.pageDanger
                         if (modelData.level === "重要") return "#FF9800"
-                        return "#FFC107"
+                        return ThemeTokens.pageWarningAmber
                     }
                     SequentialAnimation on color {
                         running: !modelData.isAcknowledged && modelData.level === "紧急" && root.isFlashing
                         loops: Animation.Infinite
                         ColorAnimation { to: "#FFFFFF"; duration: 250 }
-                        ColorAnimation { to: "#F44336"; duration: 250 }
+                        ColorAnimation { to: ThemeTokens.pageDanger; duration: 250 }
                     }
                 }
 
@@ -75,9 +75,9 @@ Item {
                     font.pixelSize: ThemeTokens.fontXs
                     font.bold: true
                     color: {
-                        if (modelData.level === "紧急") return "#F44336"
+                        if (modelData.level === "紧急") return ThemeTokens.pageDanger
                         if (modelData.level === "重要") return "#FF9800"
-                        return "#FFC107"
+                        return ThemeTokens.pageWarningAmber
                     }
                     width: 50
                     anchors.verticalCenter: parent.verticalCenter
@@ -108,7 +108,7 @@ Item {
                 width: 50
                 height: 20
                 radius: 3
-                color: modelData.isAcknowledged ? "#E0E0E0" : "#4CAF50"
+                color: modelData.isAcknowledged ? ThemeTokens.colorTextPrimary : ThemeTokens.colorSuccess
                 visible: !modelData.isAcknowledged
                 Text {
                     anchors.centerIn: parent

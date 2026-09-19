@@ -3,8 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../theme"
-
+import "../theme" as Theme
 /*!
     \qmltype HyTrendPanel
     \brief Full-size historical trend chart for Huayan Runtime.
@@ -23,6 +22,7 @@ import "../theme"
 */
 
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -63,17 +63,17 @@ Rectangle {
 
     // ── Colors ─────────────────────────────────────────────────
     property var tagColors: [
-        "#2196F3", "#4CAF50", "#FFA500", "#FF4444",
+        tokens.colorAccent, tokens.colorSuccess, tokens.colorWarning, tokens.colorDanger,
         "#9C27B0", "#00BCD4", "#FFEB3B", "#795548",
         "#607D8B", "#E91E63"
     ]
 
     readonly property color colorBg: "#0D1B2A"
-    readonly property color colorGrid: "#1A2A3A"
-    readonly property color colorGridLine: "#1B2838"
+    readonly property color colorGrid: tokens.pageSurfaceRaised
+    readonly property color colorGridLine: tokens.pageSurfaceRaised
     readonly property color colorText: "#90A4AE"
-    readonly property color colorTextValue: "#E0E0E0"
-    readonly property color colorBorder: "#1B2838"
+    readonly property color colorTextValue: tokens.colorTextPrimary
+    readonly property color colorBorder: tokens.pageSurfaceRaised
 
     implicitWidth: 600
     implicitHeight: 400
@@ -191,16 +191,16 @@ Rectangle {
                         Layout.preferredWidth: label.width + 16
                         Layout.preferredHeight: 24
                         radius: 4
-                        color: root.rangeHours === hours ? "#1565C0" : "#1A2A3A"
+                        color: root.rangeHours === hours ? "#1565C0" : tokens.pageSurfaceRaised
                         border.width: 1
-                        border.color: root.rangeHours === hours ? "#1976D2" : "#263238"
+                        border.color: root.rangeHours === hours ? "#1976D2" : tokens.pageSurfaceRaised
 
                         Text {
                             id: label
                             anchors.centerIn: parent
                             text: hours + "h"
                             font.pixelSize: 11
-                            color: root.rangeHours === hours ? "#E0E0E0" : "#78909C"
+                            color: root.rangeHours === hours ? tokens.colorTextPrimary : "#78909C"
                         }
 
                         MouseArea {
@@ -220,9 +220,9 @@ Rectangle {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 24
                 radius: 4
-                color: "#1A2A3A"
+                color: tokens.pageSurfaceRaised
                 border.width: 1
-                border.color: "#263238"
+                border.color: tokens.pageSurfaceRaised
 
                 Text {
                     anchors.centerIn: parent
@@ -279,7 +279,7 @@ Rectangle {
 
                 // Horizontal grid lines
                 var gridLines = 5
-                ctx.strokeStyle = "#132233"
+                ctx.strokeStyle = tokens.pageSurfaceRaised
                 ctx.lineWidth = 0.5
                 for (var i = 0; i <= gridLines; i++) {
                     var y = top + (h * i / gridLines)
@@ -300,7 +300,7 @@ Rectangle {
                 }
 
                 // Border
-                ctx.strokeStyle = "#1B2838"
+                ctx.strokeStyle = tokens.pageSurfaceRaised
                 ctx.lineWidth = 1
                 ctx.strokeRect(left, top, w, h)
             }
@@ -379,7 +379,7 @@ Rectangle {
                         // Draw quality markers for bad/uncertain
                         if (sp.quality && sp.quality !== 0) {
                             ctx.save()
-                            ctx.fillStyle = sp.quality === 1 ? "#F44336" : "#FFC107"
+                            ctx.fillStyle = sp.quality === 1 ? tokens.pageDanger : tokens.pageWarningAmber
                             ctx.beginPath()
                             ctx.arc(px, py, 3, 0, 2 * Math.PI)
                             ctx.fill()
@@ -445,7 +445,7 @@ Rectangle {
                     ctx.fillRect(x, y - 6, 10, 10)
 
                     // Label
-                    ctx.fillStyle = "#E0E0E0"
+                    ctx.fillStyle = tokens.colorTextPrimary
                     var displayLabel = label + (unit ? " (" + unit + ")" : "")
                     ctx.fillText(displayLabel, x + 14, y + 2)
                     x += ctx.measureText(displayLabel).width + 28
@@ -523,10 +523,10 @@ Rectangle {
                     Layout.preferredHeight: 22
                     radius: 4
                     color: isActive ? root.tagColors[index % root.tagColors.length]
-                                    : "#1A2A3A"
+                                    : tokens.pageSurfaceRaised
                     border.width: 1
                     border.color: isActive ? root.tagColors[index % root.tagColors.length]
-                                           : "#263238"
+                                           : tokens.pageSurfaceRaised
 
                     Text {
                         id: tagLabel

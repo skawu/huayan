@@ -94,4 +94,16 @@ QtObject {
     readonly property color stateDanger: colorDanger
     readonly property real statePulseSpeed: 1.2
     readonly property int stateTransitionMs: 200
+
+    // ── 产品页面色板（`page*`，D111-a=A）：与 `HyDesignTokens`/`ThemeTokens` **同值**（三宿主需保持一致）。
+    readonly property color pageSurfaceDeep: "#08111A"
+    readonly property color pageSurfaceRaised: "#1B2838"
+    readonly property color pageAccentPrimary: "#4EB2FF"
+    readonly property color pageAccentStrong: "#2563EB"
+    readonly property color pageSuccess: "#24D18B"
+    readonly property color pageDanger: "#F44336"
+    readonly property color pageWarning: "#FF9F43"
+    readonly property color pageWarningAmber: "#FFC107"
+    readonly property color pageTextPrimary: "#E6F0FB"
+    readonly property color pageTextSecondary: "#8DA5BF"
 }

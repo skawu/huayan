@@ -6,43 +6,46 @@ import QtQuick.Layouts
 import "../prototype"
 import "../prototype/device-library/components"
 
+import "../../../../apps/common/qml/theme" as SharedTokens
+
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     // ── Device mock data ──
     readonly property var _devices: [
         // PLC
-        { name: "SIEMENS S7-1200", brand: "SIEMENS", protocol: "PROFINET", icon: "▣", iconColor: "#4eb2ff", cat: "PLC" },
-        { name: "SIEMENS S7-1500", brand: "SIEMENS", protocol: "PROFINET", icon: "▣", iconColor: "#4eb2ff", cat: "PLC" },
-        { name: "Mitsubishi FX5U", brand: "Mitsubishi", protocol: "EtherNet/IP", icon: "▣", iconColor: "#ff9f43", cat: "PLC" },
-        { name: "Omron NX1P", brand: "Omron", protocol: "EtherCAT", icon: "▣", iconColor: "#4eb2ff", cat: "PLC" },
-        { name: "Schneider M221", brand: "Schneider", protocol: "Modbus TCP", icon: "▣", iconColor: "#2563eb", cat: "PLC" },
+        { name: "SIEMENS S7-1200", brand: "SIEMENS", protocol: "PROFINET", icon: "▣", iconColor: tokens.pageAccentPrimary, cat: "PLC" },
+        { name: "SIEMENS S7-1500", brand: "SIEMENS", protocol: "PROFINET", icon: "▣", iconColor: tokens.pageAccentPrimary, cat: "PLC" },
+        { name: "Mitsubishi FX5U", brand: "Mitsubishi", protocol: "EtherNet/IP", icon: "▣", iconColor: tokens.pageWarning, cat: "PLC" },
+        { name: "Omron NX1P", brand: "Omron", protocol: "EtherCAT", icon: "▣", iconColor: tokens.pageAccentPrimary, cat: "PLC" },
+        { name: "Schneider M221", brand: "Schneider", protocol: "Modbus TCP", icon: "▣", iconColor: tokens.pageAccentStrong, cat: "PLC" },
         { name: "Beckhoff CX9020", brand: "Beckhoff", protocol: "EtherCAT", icon: "▣", iconColor: "#ef5350", cat: "PLC" },
         // 变频器
-        { name: "SIEMENS G120", brand: "SIEMENS", protocol: "PROFINET", icon: "⚡", iconColor: "#2563eb", cat: "变频器" },
-        { name: "ABB ACS580", brand: "ABB", protocol: "Modbus RTU", icon: "⚡", iconColor: "#ff9f43", cat: "变频器" },
+        { name: "SIEMENS G120", brand: "SIEMENS", protocol: "PROFINET", icon: "⚡", iconColor: tokens.pageAccentStrong, cat: "变频器" },
+        { name: "ABB ACS580", brand: "ABB", protocol: "Modbus RTU", icon: "⚡", iconColor: tokens.pageWarning, cat: "变频器" },
         { name: "Danfoss FC302", brand: "Danfoss", protocol: "PROFIBUS", icon: "⚡", iconColor: "#ef5350", cat: "变频器" },
-        { name: "Schneider ATV630", brand: "Schneider", protocol: "Modbus TCP", icon: "⚡", iconColor: "#2563eb", cat: "变频器" },
+        { name: "Schneider ATV630", brand: "Schneider", protocol: "Modbus TCP", icon: "⚡", iconColor: tokens.pageAccentStrong, cat: "变频器" },
         // 仪表
-        { name: "E+H Promag 300", brand: "E+H", protocol: "HART", icon: "◉", iconColor: "#4eb2ff", cat: "仪表" },
-        { name: "Rosemount 3051", brand: "Emerson", protocol: "HART", icon: "◉", iconColor: "#2563eb", cat: "仪表" },
-        { name: "Yokogawa EJX110", brand: "Yokogawa", protocol: "BRAIN", icon: "◉", iconColor: "#ff9f43", cat: "仪表" },
+        { name: "E+H Promag 300", brand: "E+H", protocol: "HART", icon: "◉", iconColor: tokens.pageAccentPrimary, cat: "仪表" },
+        { name: "Rosemount 3051", brand: "Emerson", protocol: "HART", icon: "◉", iconColor: tokens.pageAccentStrong, cat: "仪表" },
+        { name: "Yokogawa EJX110", brand: "Yokogawa", protocol: "BRAIN", icon: "◉", iconColor: tokens.pageWarning, cat: "仪表" },
         // 传感器
-        { name: "SICK WL12-3P", brand: "SICK", protocol: "IO-Link", icon: "◎", iconColor: "#24d18b", cat: "传感器" },
-        { name: "Turck BIM-IKT", brand: "Turck", protocol: "IO-Link", icon: "◎", iconColor: "#4eb2ff", cat: "传感器" },
-        { name: "Balluff BTL7", brand: "Balluff", protocol: "IO-Link", icon: "◎", iconColor: "#ff9f43", cat: "传感器" },
-        { name: "IFM SM8000", brand: "IFM", protocol: "IO-Link", icon: "◎", iconColor: "#2563eb", cat: "传感器" },
+        { name: "SICK WL12-3P", brand: "SICK", protocol: "IO-Link", icon: "◎", iconColor: tokens.pageSuccess, cat: "传感器" },
+        { name: "Turck BIM-IKT", brand: "Turck", protocol: "IO-Link", icon: "◎", iconColor: tokens.pageAccentPrimary, cat: "传感器" },
+        { name: "Balluff BTL7", brand: "Balluff", protocol: "IO-Link", icon: "◎", iconColor: tokens.pageWarning, cat: "传感器" },
+        { name: "IFM SM8000", brand: "IFM", protocol: "IO-Link", icon: "◎", iconColor: tokens.pageAccentStrong, cat: "传感器" },
         // 执行器
-        { name: "AUMA SQ 14.2", brand: "AUMA", protocol: "Modbus RTU", icon: "⊞", iconColor: "#ff9f43", cat: "执行器" },
-        { name: "Festo DFPD", brand: "Festo", protocol: "IO-Link", icon: "⊞", iconColor: "#4eb2ff", cat: "执行器" },
-        { name: "Rotork IQ3", brand: "Rotork", protocol: "Modbus RTU", icon: "⊞", iconColor: "#2563eb", cat: "执行器" },
+        { name: "AUMA SQ 14.2", brand: "AUMA", protocol: "Modbus RTU", icon: "⊞", iconColor: tokens.pageWarning, cat: "执行器" },
+        { name: "Festo DFPD", brand: "Festo", protocol: "IO-Link", icon: "⊞", iconColor: tokens.pageAccentPrimary, cat: "执行器" },
+        { name: "Rotork IQ3", brand: "Rotork", protocol: "Modbus RTU", icon: "⊞", iconColor: tokens.pageAccentStrong, cat: "执行器" },
         // 通信模块
-        { name: "MGate MB3170", brand: "Moxa", protocol: "Modbus TCP", icon: "⬡", iconColor: "#ff9f43", cat: "通信模块" },
-        { name: "PB-G ETHCAN", brand: "HMS", protocol: "CANopen", icon: "⬡", iconColor: "#4eb2ff", cat: "通信模块" },
-        { name: "LM Gateway404", brand: "LerTech", protocol: "MQTT", icon: "⬡", iconColor: "#2563eb", cat: "通信模块" },
+        { name: "MGate MB3170", brand: "Moxa", protocol: "Modbus TCP", icon: "⬡", iconColor: tokens.pageWarning, cat: "通信模块" },
+        { name: "PB-G ETHCAN", brand: "HMS", protocol: "CANopen", icon: "⬡", iconColor: tokens.pageAccentPrimary, cat: "通信模块" },
+        { name: "LM Gateway404", brand: "LerTech", protocol: "MQTT", icon: "⬡", iconColor: tokens.pageAccentStrong, cat: "通信模块" },
         // 其他
-        { name: "TP1200 Comfort", brand: "SIEMENS", protocol: "PROFINET", icon: "▢", iconColor: "#4eb2ff", cat: "其他" },
-        { name: "Quint-S-24DC/20", brand: "Phoenix", protocol: "-", icon: "▢", iconColor: "#8da5bf", cat: "其他" }
+        { name: "TP1200 Comfort", brand: "SIEMENS", protocol: "PROFINET", icon: "▢", iconColor: tokens.pageAccentPrimary, cat: "其他" },
+        { name: "Quint-S-24DC/20", brand: "Phoenix", protocol: "-", icon: "▢", iconColor: tokens.pageTextSecondary, cat: "其他" }
     ]
 
     property int _viewMode: 0  // 0 = grid, 1 = list
