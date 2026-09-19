@@ -121,6 +121,24 @@ bool MonitorRepository::acknowledge(std::string_view alarmId, std::string_view b
     return true;
 }
 
+std::optional<domain::runtime::AlarmState> MonitorRepository::findAlarmState(
+    std::string_view alarmId) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    auto it = m_alarmStates.find(std::string(alarmId));
+    if (it == m_alarmStates.end()) return std::nullopt;
+    return it->second;
+}
+
+std::optional<domain::runtime::AlarmEvent> MonitorRepository::latestEvent(
+    std::string_view alarmId) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    auto it = m_alarmEvents.find(std::string(alarmId));
+    if (it == m_alarmEvents.end() || it->second.empty()) return std::nullopt;
+    return it->second.back();
+}
+
 // ═══════════════════════════════════════════════
 //  趋势
 // ═══════════════════════════════════════════════

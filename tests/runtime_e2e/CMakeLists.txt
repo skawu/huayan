@@ -26,3 +26,32 @@ function(huayan_add_unit_test target source)
 endfunction()
 
 huayan_add_unit_test(huayan_runtime_e2e runtime_e2e.cpp)
+
+# ─────────────────────────────────────────────────────────────────────
+# #2836 片3 — 端到端：Tag → 规则 → 告警 →（片2 适配器 / 片3 核心端口）→ QML
+# 直接编译所需实现（适配器、仓储、端口）以避免为一个测试引入新的库目标。
+# ─────────────────────────────────────────────────────────────────────
+find_package(Qt6 REQUIRED COMPONENTS Test Quick)
+
+add_executable(huayan_alarm_pipeline_e2e
+    alarm_pipeline_e2e.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm/AlarmModelAdapter.cpp
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-monitor/src/MonitorRepository.cpp
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-monitor/src/MonitorAlarmService.cpp)
+target_link_libraries(huayan_alarm_pipeline_e2e
+    PRIVATE
+    HuayanShared
+    Qt6::Test
+    Qt6::Quick)
+target_include_directories(huayan_alarm_pipeline_e2e
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/domain/include
+    ${CMAKE_SOURCE_DIR}/src/application/include
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm
+    ${CMAKE_SOURCE_DIR}/services/hy-service-runtime-monitor/src)
+target_compile_features(huayan_alarm_pipeline_e2e PRIVATE cxx_std_20)
+add_test(NAME huayan_alarm_pipeline_e2e COMMAND huayan_alarm_pipeline_e2e)
+set_tests_properties(huayan_alarm_pipeline_e2e
+    PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

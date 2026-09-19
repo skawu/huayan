@@ -25,6 +25,16 @@ public:
     std::vector<domain::runtime::AlarmState> listActiveAlarms(std::string_view instanceId = "") const;
     bool acknowledge(std::string_view alarmId, std::string_view by, std::string_view comment);
 
+    /// 查询告警状态；**不存在** ⇒ `std::nullopt`。
+    /// 与 `getAlarmState`（对未知 id 返回"空状态"）的区别：本方法可区分
+    /// "不存在"与"存在但未激活"，供 `application::runtime::IAlarmService` 端口适配层使用。
+    std::optional<domain::runtime::AlarmState> findAlarmState(std::string_view alarmId) const;
+
+    /// 最近一次事件；无事件 ⇒ `std::nullopt`。
+    /// 用途：把"已内部记录事件"的操作（如 `raiseAlarm`）的结果事件回传给端口调用方，
+    /// 避免调用方重复 `recordEvent` 造成重复事件。
+    std::optional<domain::runtime::AlarmEvent> latestEvent(std::string_view alarmId) const;
+
     // ── 趋势 ──
     domain::runtime::TrendPoint registerPoint(const domain::runtime::TrendPoint& pt);
     std::optional<domain::runtime::TrendPoint> getPoint(std::string_view pointId) const;
