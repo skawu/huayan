@@ -23,6 +23,7 @@ using huayan::domain::runtime::RuleEvaluationRequest;
 using huayan::domain::runtime::RuntimeAction;
 using huayan::domain::runtime::RuntimeLoadRequest;
 using huayan::domain::runtime::RuntimeRule;
+using huayan::domain::runtime::RuntimeStateValue;
 using huayan::infrastructure::runtime::RuntimePortService;
 using huayan::infrastructure::runtime::RuntimeRepository;
 
@@ -30,11 +31,6 @@ static int passed = 0, failed = 0;
 #define CHECK(c, m) do { if(c)++passed; else{++failed;std::cerr<<"FAIL:"<<m<<std::endl;} } while(0)
 
 namespace {
-
-RuntimeRepository makeRepo()
-{
-    return RuntimeRepository("./_test_runtime_port_instances", "./_test_runtime_port_contexts");
-}
 
 RuntimeRule makeRule(const std::string& id, const std::string& expr)
 {
@@ -51,7 +47,8 @@ RuntimeRule makeRule(const std::string& id, const std::string& expr)
 
 int main()
 {
-    RuntimeRepository repo = makeRepo();
+    // 注（#2836 D69）：仓储已加互斥量保护 ⇒ **不可拷贝/移动**，直接就地构造。
+    RuntimeRepository repo("./_test_runtime_port_instances", "./_test_runtime_port_contexts");
     RuntimePortService impl(repo);
 
     // ① 经基类引用调用 —— 证明端口契约（而非仅具体类）可用
@@ -219,6 +216,29 @@ int main()
         threwRequest = true;
     }
     CHECK(threwRequest, "request action with empty id: throws invalid_argument");
+
+    // ── ⑦ 状态与快照（#2836 D69：合并自孤儿实现的能力；服务片 b3）────
+    const std::string instId = loaded.instanceId;
+    RuntimeStateValue v1;
+    v1.instanceId = instId;
+    v1.name = "temp";
+    v1.value = "95";
+    repo.setStateValue(v1);
+    RuntimeStateValue v2 = v1;
+    v2.name = "pressure";
+    v2.value = "3";
+    repo.setStateValue(v2);
+
+    CHECK(repo.getInstanceState(instId).size() == 2, "state: prefix scan finds instance values");
+    CHECK(repo.getInstanceState("other-instance").empty(), "state: other instance empty");
+
+    const auto snap = repo.snapshotState(instId);
+    CHECK(!snap.snapshotId.empty(), "snapshot: id generated");
+    CHECK(snap.values.size() == 2, "snapshot: captured both values");
+    CHECK(snap.createdAt > 0, "snapshot: createdAt stamped (seconds epoch)");
+    const auto fetchedSnap = repo.getSnapshot(snap.snapshotId);
+    CHECK(fetchedSnap.has_value(), "snapshot: retrievable by id (本实现的新增能力)");
+    CHECK(!repo.getSnapshot("no-such-snapshot").has_value(), "snapshot: unknown id ⇒ nullopt");
 
     std::cout << "test_RuntimePortService: passed=" << passed << " failed=" << failed << std::endl;
     return failed == 0 ? 0 : 1;
