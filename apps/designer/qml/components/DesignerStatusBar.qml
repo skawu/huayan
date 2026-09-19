@@ -5,7 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.Online 1.0
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     property string currentTool: "select"
@@ -22,9 +24,9 @@ Rectangle {
     property bool modeOnline: false
 
     height: 30
-    color: "#0b1219"
+    color: tokens.pageSurfaceDeep
     border.width: 1
-    border.color: "#162633"
+    border.color: tokens.pageSurfaceRaised
 
     component StatusSeparator: Rectangle {
         Layout.preferredWidth: 1
@@ -47,7 +49,7 @@ Rectangle {
 
         Label {
             text: root.hasProject ? "就绪" : "无工程"
-            color: root.hasProject ? "#dce7ef" : "#ffb24d"
+            color: root.hasProject ? tokens.pageTextPrimary : "#ffb24d"
             font.pixelSize: 11
             font.family: root.monoFontFamily
             font.bold: true

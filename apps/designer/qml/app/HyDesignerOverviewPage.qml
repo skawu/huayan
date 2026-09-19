@@ -4,7 +4,9 @@ import QtQuick.Layouts
 import "../components" as DesignerComponents
 import "../prototype"
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     readonly property color sidebarBg: HyPrototypeTheme.panel
@@ -149,7 +151,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 36
-                    color: "#262636"
+                    color: tokens.pageSurfaceRaised
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 8
@@ -245,7 +247,7 @@ Item {
                             }
                         }
                         PropRow { lbl: "边框颜色"; val: "#4A90E2"; showColor: true; colorValue: "#4A90E2" }
-                        PropRow { lbl: "背景颜色"; val: "#1E2A38"; showColor: true; colorValue: "#1E2A38" }
+                        PropRow { lbl: "背景颜色"; val: tokens.pageSurfaceRaised; showColor: true; colorValue: tokens.pageSurfaceRaised }
                         PropRow { lbl: "边框半径"; val: "4"; showSteppers: true }
                         PropRow { lbl: "不透明度"; val: "100%"; showSteppers: true }
 

@@ -445,7 +445,7 @@ Item {
                     Text {
                         id: closeBtn
                         text: "✕"
-                        color: "#9bb8da"
+                        color: tokens.pageAccentSoft
                         font.pixelSize: 14
                         MouseArea {
                             anchors.fill: parent
@@ -461,7 +461,7 @@ Item {
                 // ── Runtime state ──
                 Row {
                     width: parent.width; spacing: 8
-                    Text { text: "Runtime:"; color: "#9bb8da"; font.pixelSize: 12 }
+                    Text { text: "Runtime:"; color: tokens.pageAccentSoft; font.pixelSize: 12 }
                     Item { width: 1; height: 1 }
                     Text {
                         text: runtimeWindow.runtimeState
@@ -474,7 +474,7 @@ Item {
                 // ── DataBridge ──
                 Row {
                     width: parent.width; spacing: 8
-                    Text { text: "DataBridge:"; color: "#9bb8da"; font.pixelSize: 12 }
+                    Text { text: "DataBridge:"; color: tokens.pageAccentSoft; font.pixelSize: 12 }
                     Item { width: 1; height: 1 }
                     Text {
                         text: runtimeWindow.dataConnected ? "connected" : "disconnected"
@@ -513,7 +513,7 @@ Item {
                 // ── Binding stats ──
                 Row {
                     width: parent.width; spacing: 8
-                    Text { text: "Bindings:"; color: "#9bb8da"; font.pixelSize: 12 }
+                    Text { text: "Bindings:"; color: tokens.pageAccentSoft; font.pixelSize: 12 }
                     Item { width: 1; height: 1 }
                     Text { text: diagnosticsOverlay.bindingTotal; color: tokens.pageTextPrimary; font.pixelSize: 12; font.bold: true }
                 }

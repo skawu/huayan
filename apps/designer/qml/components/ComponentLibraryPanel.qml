@@ -11,20 +11,22 @@ import QtQuick.Layouts
 /// 2. widgetFactory.availableWidgets()：现有 WidgetMetaRegistry 组件目录。
 ///
 /// 这样可以在不破坏现有拖拽组件库的前提下，逐步迁移为资产驱动。
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     property var assetComponents: []
     property var allWidgets: root.effectiveWidgets()
 
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#0d1621"
-    property color panelSoftColor: "#152534"
-    property color borderColor: "#23425f"
-    property color accentColor: "#2563eb"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.pageSurfaceDeep
+    property color panelSoftColor: tokens.pageSurfaceRaised
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color accentColor: tokens.pageAccentStrong
     property color accentSoftColor: "#172554"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property color highlightColor: "#2f9cff"
     property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
@@ -82,9 +84,9 @@ Item {
     function categoryColor(cat) {
         switch (cat) {
         case "数据组件":
-        case "数据展示":   return "#4dabf7"
+        case "数据展示":   return tokens.pageAccentPrimary
         case "状态反馈":   return "#fcc419"
-        case "操作入口":   return "#2563eb"
+        case "操作入口":   return tokens.pageAccentStrong
         case "设备组件":
         case "工业设备":   return "#9775fa"
         case "告警组件":   return "#ff6f6f"

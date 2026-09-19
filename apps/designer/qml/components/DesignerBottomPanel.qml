@@ -122,9 +122,9 @@ Rectangle {
                     implicitWidth: 210
                     implicitHeight: 26
                     radius: 4
-                    color: "#0b1219"
+                    color: tokens.pageSurfaceDeep
                     border.width: 1
-                    border.color: "#162633"
+                    border.color: tokens.pageSurfaceRaised
 
                     RowLayout {
                         anchors.fill: parent
@@ -192,9 +192,9 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 0
-            color: "#0b1219"
+            color: tokens.pageSurfaceDeep
             border.width: tokens.borderThin
-            border.color: "#162633"
+            border.color: tokens.pageSurfaceRaised
 
             TextArea {
                 anchors.fill: parent

@@ -140,4 +140,28 @@ QtObject {
     readonly property color pageWarningAmber: "#FFC107"
     readonly property color pageTextPrimary: "#E6F0FB"
     readonly property color pageTextSecondary: "#8DA5BF"
+    readonly property color pageTextMuted: "#78909C"
+    readonly property color pageTextDim: "#546E7A"
+    readonly property color pageTextMutedAlt: "#90A4AE"
+    readonly property color pageAccentSoft: "#9BB8DA"
+    readonly property color pageSurfacePanel: "#2B5676"
+    readonly property color pageSurfacePanelRaised: "#23425F"
+    readonly property color pageSurfaceAlarmDeep: "#3D0000"
+    readonly property color pageSurfaceWarnDeep: "#2A1500"
+
+    // ── 设备/场景状态底（`stateBg*`，D112-a=A）：浅色状态底为**工业设备状态表达**，语义保留、只去硬编码。
+    readonly property color stateBgAlarm: "#FFEBEE"
+    readonly property color stateBgWarn: "#FFF8E1"
+    readonly property color stateBgOk: "#E8F5E9"
+    readonly property color stateBgIdle: "#F5F5F5"
+    readonly property color stateBorderAlarm: "#FFCDD2"
+    readonly property color stateBorderWarn: "#FFE0B2"
+
+    // ── 图表序列色（`chartSeries1..6`，D112-a=A）
+    readonly property color chartSeries1: "#2196F3"
+    readonly property color chartSeries2: "#00BCD4"
+    readonly property color chartSeries3: "#9C27B0"
+    readonly property color chartSeries4: "#E91E63"
+    readonly property color chartSeries5: "#26C6DA"
+    readonly property color chartSeries6: "#AB47BC"
 }

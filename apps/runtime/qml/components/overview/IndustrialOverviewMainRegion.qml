@@ -4,7 +4,9 @@ import QtQuick
 import "../common" as CommonComponents
 import "../process" as ProcessComponents
 
+import "../../theme" as Theme
 CommonComponents.IndustrialRegionPanel {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     property var theme
@@ -35,7 +37,7 @@ CommonComponents.IndustrialRegionPanel {
         width: parent.width - 48
         height: 34
         radius: 10
-        color: "#0f2331"
+        color: tokens.pageSurfaceRaised
         border.width: 1
         border.color: root.theme.themeSoftLine
 
@@ -56,7 +58,7 @@ CommonComponents.IndustrialRegionPanel {
         width: 1148
         height: 360
         radius: 18
-        color: "#0a1823"
+        color: tokens.pageSurfaceDeep
         border.width: 1
         border.color: root.theme.themeLine
     }
@@ -67,7 +69,7 @@ CommonComponents.IndustrialRegionPanel {
         width: 1116
         height: 332
         radius: 14
-        color: "#081520"
+        color: tokens.pageSurfaceDeep
         border.width: 1
         border.color: root.theme.themeSoftLine
         opacity: 0.95
@@ -91,7 +93,7 @@ CommonComponents.IndustrialRegionPanel {
         width: 392
         height: 192
         radius: 18
-        color: "#102638"
+        color: tokens.pageSurfaceRaised
         border.width: 1
         border.color: root.theme.themeSoftLine
         opacity: 0.96
@@ -138,7 +140,7 @@ CommonComponents.IndustrialRegionPanel {
             width: 182
             height: 24
             radius: 8
-            color: "#10283a"
+            color: tokens.pageSurfaceRaised
             border.width: 1
             border.color: root.theme.themeLine
 
@@ -199,7 +201,7 @@ CommonComponents.IndustrialRegionPanel {
         title: "Yard Mainline"
         statusText: "Running"
         state: "normal"
-        panelColor: "#12273a"
+        panelColor: tokens.pageSurfaceRaised
         lineColor: root.theme.themeLine
         textColor: root.theme.themeText
         mutedTextColor: root.theme.themeMuted
@@ -213,7 +215,7 @@ CommonComponents.IndustrialRegionPanel {
         title: "Crusher Hub"
         subtitle: "Auto dispatch"
         state: "normal"
-        panelColor: "#12273a"
+        panelColor: tokens.pageSurfaceRaised
         lineColor: root.theme.themeLine
         textColor: root.theme.themeText
         mutedTextColor: root.theme.themeMuted
@@ -231,7 +233,7 @@ CommonComponents.IndustrialRegionPanel {
             width: 154
             height: 24
             radius: 8
-            color: "#0f2331"
+            color: tokens.pageSurfaceRaised
             border.width: 1
             border.color: root.theme.themeSoftLine
 
@@ -259,7 +261,7 @@ CommonComponents.IndustrialRegionPanel {
         width: 404
         height: 32
         radius: 10
-        color: "#0f2434"
+        color: tokens.pageSurfaceRaised
         border.width: 1
         border.color: root.theme.themeSoftLine
 
@@ -282,7 +284,7 @@ CommonComponents.IndustrialRegionPanel {
         valueText: "72%"
         levelRatio: 0.72
         state: "normal"
-        panelColor: "#12273a"
+        panelColor: tokens.pageSurfaceRaised
         lineColor: root.theme.themeLine
         textColor: root.theme.themeText
         mutedTextColor: root.theme.themeMuted
@@ -327,7 +329,7 @@ CommonComponents.IndustrialRegionPanel {
             width: overviewCard.modelData.w
             height: overviewCard.modelData.h
             radius: 12
-            color: "#0c1824"
+            color: tokens.pageSurfaceDeep
             border.width: 1
             border.color: root.theme.themeSoftLine
 

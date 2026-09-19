@@ -2,17 +2,19 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
     radius: 12
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#182a3a" }
-        GradientStop { position: 1.0; color: "#0f1e2c" }
+        GradientStop { position: 0.0; color: tokens.pageSurfaceRaised }
+        GradientStop { position: 1.0; color: tokens.pageSurfaceRaised }
     }
     border.width: 1
-    border.color: "#2b5676"
+    border.color: tokens.pageSurfacePanel
     layer.enabled: true
     layer.effect: DropShadow {
         horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
@@ -27,7 +29,7 @@ Rectangle {
 
         Text {
             text: "水泵房"
-            color: "#e6f0fb"
+            color: tokens.pageTextPrimary
             font.pixelSize: 17
             font.bold: true
             font.family: headingFontFamily
@@ -35,7 +37,7 @@ Rectangle {
 
         RowLayout {
             spacing: 12
-            PumpUnit { title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: "#24d18b" }
+            PumpUnit { title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: tokens.pageSuccess }
             PumpUnit { title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: "#ef5350" }
         }
     }
@@ -46,14 +48,14 @@ Rectangle {
         property string status: "运行"
         property string pressure: "0.00 MPa"
         property string current: "0.0 A"
-        property color statusColor: "#24d18b"
+        property color statusColor: tokens.pageSuccess
         property string monoFontFamily: "Cascadia Mono"
         width: 220
         height: 98
         radius: 10
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#152536" }
-            GradientStop { position: 1.0; color: "#0a151e" }
+            GradientStop { position: 0.0; color: tokens.pageSurfaceRaised }
+            GradientStop { position: 1.0; color: tokens.pageSurfaceDeep }
         }
         border.width: 1
         border.color: "#345f80"
@@ -75,7 +77,7 @@ Rectangle {
                 spacing: 4
                 Text {
                     text: pump.title
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 13
                     font.bold: true
                 }
@@ -103,7 +105,7 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: pump.status
-                    color: "#061018"
+                    color: tokens.pageSurfaceDeep
                     font.pixelSize: 10
                     font.bold: true
                 }

@@ -41,7 +41,7 @@ Rectangle {
     property color panelAlt: tokens.pageSurfaceRaised
     property color panelAltColor: panelAlt
     property color panelSoftColor: panelAlt
-    property color border: "#23425f"
+    property color border: tokens.pageSurfacePanelRaised
     property color borderColor: border
     property color ink: tokens.pageTextPrimary
     property color inkColor: ink
@@ -430,7 +430,7 @@ Rectangle {
         property color panelColor: tokens.pageSurfaceDeep
         property color panelAltColor: tokens.pageSurfaceRaised
         property color panelSoftColor: tokens.pageSurfaceRaised
-        property color borderColor: "#23425f"
+        property color borderColor: tokens.pageSurfacePanelRaised
         property color accentColor: tokens.pageAccentStrong
         property color highlightColor: tokens.pageAccentPrimary
         property string headingFontFamily: "Segoe UI"
@@ -478,7 +478,7 @@ Rectangle {
         radius: 10
         color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
+        border.color: tokens.pageSurfacePanel
         Text { x: 16; y: 12; text: panelRoot.title; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
         StatusRow { x: 16; y: 50; label: "系统运行"; value: "正常"; dotColor: tokens.pageSuccess }
         StatusRow { x: 16; y: 82; label: "总启/总停"; value: "已启用"; dotColor: tokens.pageSuccess }
@@ -490,7 +490,7 @@ Rectangle {
         radius: 10
         color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
+        border.color: tokens.pageSurfacePanel
         Text { x: 16; y: 12; text: "生产统计"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
         MetricLine { x: 16; y: 54; label: "瞬时流量"; value: "1250.6 t/h" }
         MetricLine { x: 16; y: 86; label: "累计产量"; value: "12580.3 t" }
@@ -536,7 +536,7 @@ Rectangle {
         radius: 12
         color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
+        border.color: tokens.pageSurfacePanel
         Text { x: 18; y: 14; text: "水泵房"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
         PumpUnit { x: 28; y: 62; title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: tokens.pageSuccess }
         PumpUnit { x: 260; y: 62; title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: "#ef5350" }
@@ -562,7 +562,7 @@ Rectangle {
         radius: 12
         color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
+        border.color: tokens.pageSurfacePanel
         Text { x: 18; y: 14; text: "煤仓料位"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
         Rectangle { x: 86; y: 58; width: 128; height: 150; radius: 10; color: "#233949"; border.width: 2; border.color: "#6aa5c8" }
         Rectangle { x: 92; y: 124; width: 116; height: 78; radius: 8; color: "#3f4850" }
@@ -582,7 +582,7 @@ Rectangle {
         radius: 14
         color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
+        border.color: tokens.pageSurfacePanel
         Text { x: 18; y: 12; text: "系统控制"; color: tokens.pageTextPrimary; font.pixelSize: 16; font.bold: true }
         ControlButton { x: 24; y: 44; label: "启动系统"; fillColor: tokens.pageSuccess }
         ControlButton { x: 152; y: 44; label: "停止系统"; fillColor: "#ef5350" }

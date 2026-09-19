@@ -8,7 +8,9 @@ import QtQuick.Layouts
 ///
 /// 显示 Validator 运行后的所有验证结果，按严重程度分栏显示。
 /// 支持一键重新验证和清除结果。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     // ── Properties ──
@@ -19,14 +21,14 @@ Rectangle {
     property var validationWarnings: []
     property var validationInfos: []
 
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#0d1621"
-    property color panelSoftColor: "#152534"
-    property color borderColor: "#23425f"
-    property color accentColor: "#2563eb"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.pageSurfaceDeep
+    property color panelSoftColor: tokens.pageSurfaceRaised
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color accentColor: tokens.pageAccentStrong
     property color accentSoftColor: "#172554"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property color highlightColor: "#2f9cff"
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
@@ -146,7 +148,7 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? "#1a2a3d" : "transparent"
+                    color: parent.checked ? tokens.pageSurfaceRaised : "transparent"
                     radius: 4
                 }
                 contentItem: Text {

@@ -8,14 +8,16 @@ import QtQuick.Layouts
 ///
 /// 提供 MES 端点地址、API 密钥、轮询间隔配置，以及 Tag 映射管理
 /// 和连接测试功能。遵循现有 Designer 面板设计规范。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
-    property color panelColor: "#101a26"
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#2563eb"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color accentColor: tokens.pageAccentStrong
     property color dangerColor: "#ef4444"
     property color warningColor: "#f59e0b"
     property string headingFontFamily: "Segoe UI"
@@ -81,7 +83,7 @@ Rectangle {
                 font.pixelSize: 12
                 font.family: root.monoFontFamily
                 background: Rectangle {
-                    color: "#0d1622"
+                    color: tokens.pageSurfaceDeep
                     radius: 4
                     border.width: 1
                     border.color: urlInput.activeFocus ? root.accentColor : root.borderColor
@@ -112,7 +114,7 @@ Rectangle {
                 implicitWidth: 60
                 contentItem: Text {
                     text: testBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -152,7 +154,7 @@ Rectangle {
                 font.family: root.monoFontFamily
                 echoMode: TextInput.Password
                 background: Rectangle {
-                    color: "#0d1622"
+                    color: tokens.pageSurfaceDeep
                     radius: 4
                     border.width: 1
                     border.color: apiKeyInput.activeFocus ? root.accentColor : root.borderColor
@@ -197,7 +199,7 @@ Rectangle {
                 }
 
                 background: Rectangle {
-                    color: "#0d1622"
+                    color: tokens.pageSurfaceDeep
                     radius: 4
                     border.width: 1
                     border.color: pollingSpinBox.activeFocus ? root.accentColor : root.borderColor
@@ -215,7 +217,7 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
-            color: "#0d1622"
+            color: tokens.pageSurfaceDeep
             radius: 4
 
             RowLayout {
@@ -241,7 +243,7 @@ Rectangle {
                     implicitWidth: 60
                     contentItem: Text {
                         text: addMappingBtn.text
-                        color: "#e6f0fb"
+                        color: tokens.pageTextPrimary
                         font.pixelSize: 11
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -269,7 +271,7 @@ Rectangle {
             delegate: Rectangle {
                 width: mappingList.width
                 height: 48
-                color: "#0d1622"
+                color: tokens.pageSurfaceDeep
                 radius: 4
                 border.width: 1
                 border.color: root.borderColor

@@ -15,7 +15,9 @@ import "../theme"
     - Smooth pointer animation on value changes
 */
 
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -54,17 +56,17 @@ Item {
     implicitHeight: 180
 
     // ── Color helpers ──────────────────────────────────────────
-    readonly property color colorGood:    "#4CAF50"
-    readonly property color colorBad:     "#F44336"
-    readonly property color colorUncertain: "#FFC107"
+    readonly property color colorGood:    tokens.colorSuccess
+    readonly property color colorBad:     tokens.pageDanger
+    readonly property color colorUncertain: tokens.pageWarningAmber
 
-    readonly property color qualityBadBg:    "#FFEBEE"
-    readonly property color qualityUncertainBg: "#FFF8E1"
-    readonly property color qualityGoodBg:    "#E8F5E9"
+    readonly property color qualityBadBg:    tokens.stateBgAlarm
+    readonly property color qualityUncertainBg: tokens.stateBgWarn
+    readonly property color qualityGoodBg:    tokens.stateBgOk
 
-    readonly property color colorNormal:  "#4CAF50"
+    readonly property color colorNormal:  tokens.colorSuccess
     readonly property color colorWarning: "#FF9800"
-    readonly property color colorAlarm:   "#F44336"
+    readonly property color colorAlarm:   tokens.pageDanger
 
     // ── Computed status colors ─────────────────────────────────
     readonly property color __valueColor:
@@ -131,14 +133,14 @@ Item {
                 var alarmStartAngle = arcStart + ((root.alarmHigh - root.rangeMin) / (root.rangeMax - root.rangeMin)) * arcRange
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, warnStartAngle, alarmStartAngle)
-                ctx.strokeStyle = "#FFE0B2"
+                ctx.strokeStyle = tokens.stateBorderWarn
                 ctx.lineWidth = 10
                 ctx.stroke()
 
                 // Alarm zone (red)
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, alarmStartAngle, arcEnd)
-                ctx.strokeStyle = "#FFCDD2"
+                ctx.strokeStyle = tokens.stateBorderAlarm
                 ctx.lineWidth = 10
                 ctx.stroke()
 
@@ -160,7 +162,7 @@ Item {
                     ctx.beginPath()
                     ctx.moveTo(cx + Math.cos(tickAngle) * (r - 8), cy + Math.sin(tickAngle) * (r - 8))
                     ctx.lineTo(cx + Math.cos(tickAngle) * (r + 2), cy + Math.sin(tickAngle) * (r + 2))
-                    ctx.strokeStyle = "#78909C"
+                    ctx.strokeStyle = tokens.pageTextMuted
                     ctx.lineWidth = i % 5 === 0 ? 2 : 1
                     ctx.stroke()
                 }
