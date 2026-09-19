@@ -188,6 +188,13 @@ jobs:
         continue-on-error: true
         run: python -B tools/ai-governance/check_pr_writeback.py --template
 
+      # HR-06 `设计系统.md:98`「无样式散值」（裁定 D105-b=A）：白名单 + 基线，只挡新增。
+      - name: QML style scatter (no new hardcoded colors outside token sources)
+        id: qml_style_scatter
+        if: always()
+        continue-on-error: true
+        run: python -B tools/ai-governance/check_qml_style_scatter.py --root .
+
       - name: Fail closed when any governance check failed
         if: always()
         env:
@@ -212,6 +219,7 @@ jobs:
           COLLABORATION: ${{ steps.collaboration.outcome }}
           POLICY_COVERAGE: ${{ steps.policy_coverage.outcome }}
           PR_TEMPLATE: ${{ steps.pr_template.outcome }}
+          QML_STYLE_SCATTER: ${{ steps.qml_style_scatter.outcome }}
         run: |
           set -euo pipefail
           failed=0
@@ -236,7 +244,8 @@ jobs:
             "memory=$MEMORY" \
             "collaboration=$COLLABORATION" \
             "policy_coverage=$POLICY_COVERAGE" \
-            "pr_template=$PR_TEMPLATE"; do
+            "pr_template=$PR_TEMPLATE" \
+            "qml_style_scatter=$QML_STYLE_SCATTER"; do
             echo "$item"
             if [[ "${item#*=}" != "success" ]]; then
               failed=1
