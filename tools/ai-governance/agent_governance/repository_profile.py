@@ -17,7 +17,10 @@ ENV_REPOSITORY = "HUAYAN_REPOSITORY"
 ENV_PROJECT_NUMBER = "HUAYAN_PROJECT_NUMBER"
 DEFAULT_REPOSITORY = "skawu/huayan"
 DEFAULT_PROJECT_NUMBER = 2
-_PROFILE_PATH = Path(__file__).resolve().parents[2] / ".agents" / "project-profile.json"
+# 本文件位于 tools/ai-governance/agent_governance/ ⇒ parents[3] 才是仓库根
+# （原 parents[2] 指向 <repo>/tools，导致 15 个既有测试在收集期报
+#  "generic project profile unavailable"；D102-b=A 折叠切片时的整合修复）。
+_PROFILE_PATH = Path(__file__).resolve().parents[3] / ".agents" / "project-profile.json"
 
 
 class RepositoryProfile(NamedTuple):
