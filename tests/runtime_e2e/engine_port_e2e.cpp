@@ -15,9 +15,12 @@
 
 #include "RuntimePortService.h"
 
+using huayan::application::runtime::IActionService;
 using huayan::application::runtime::IEngineService;
 using huayan::application::runtime::IRuleService;
+using huayan::domain::runtime::ActionRequest;
 using huayan::domain::runtime::RuleEvaluationRequest;
+using huayan::domain::runtime::RuntimeAction;
 using huayan::domain::runtime::RuntimeLoadRequest;
 using huayan::domain::runtime::RuntimeRule;
 using huayan::infrastructure::runtime::RuntimePortService;
@@ -98,6 +101,37 @@ private Q_SLOTS:
         const auto afterUnload = engine.getRuntimeInstance(instanceId);
         QVERIFY(afterUnload.has_value());
         QCOMPARE(QString::fromStdString(afterUnload->status), QStringLiteral("unloaded"));
+    }
+
+    /// 片 b2：动作端口链路 —— 注册 → 请求（同步成功）→ 查询/列举 → 确认（幂等）→ 取消（拒绝）
+    void action_port_flow()
+    {
+        IActionService& actions = *port;
+
+        RuntimeAction act;
+        act.actionId = QStringLiteral("act.valve.open").toStdString();
+        act.actionName = QStringLiteral("open valve").toStdString();
+        act.params["target"] = QStringLiteral("V-01").toStdString();
+        act.createdBy = QStringLiteral("e2e").toStdString();
+        const auto registered = actions.registerAction(act);
+        QCOMPARE(QString::fromStdString(registered.actionId), QStringLiteral("act.valve.open"));
+
+        ActionRequest req;
+        req.actionId = act.actionId;
+        req.requestedBy = QStringLiteral("e2e").toStdString();
+        const auto exec = actions.requestAction(req);
+        QVERIFY(!exec.executionId.empty());
+        QCOMPARE(QString::fromStdString(exec.status), QStringLiteral("succeeded"));
+        QCOMPARE(QString::fromStdString(exec.actionId), QStringLiteral("act.valve.open"));
+
+        QVERIFY(actions.getActionExecution(exec.executionId).has_value());
+        QCOMPARE(actions.listActionExecutions(act.actionId).size(), 1u);
+        QVERIFY(actions.listActionExecutions("act.absent").empty());
+
+        // 已 succeeded ⇒ 确认幂等成功、取消被拒绝
+        QVERIFY(actions.confirmAction(exec.executionId, QStringLiteral("e2e").toStdString()).success);
+        QVERIFY(!actions.cancelAction(exec.executionId, QStringLiteral("e2e").toStdString()).success);
+        QVERIFY(!actions.confirmAction("no-such-exec", "e2e").success);
     }
 
     /// 错误语义：非法/未知输入不得外泄异常，而应以失败结果或空值表达

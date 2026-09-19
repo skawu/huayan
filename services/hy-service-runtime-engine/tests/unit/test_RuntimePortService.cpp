@@ -16,7 +16,11 @@
 #include <stdexcept>
 #include <string>
 
+using huayan::domain::runtime::ActionExecution;
+using huayan::domain::runtime::ActionRequest;
+using huayan::domain::runtime::ActionResult;
 using huayan::domain::runtime::RuleEvaluationRequest;
+using huayan::domain::runtime::RuntimeAction;
 using huayan::domain::runtime::RuntimeLoadRequest;
 using huayan::domain::runtime::RuntimeRule;
 using huayan::infrastructure::runtime::RuntimePortService;
@@ -161,6 +165,60 @@ int main()
         threw = true;
     }
     CHECK(threw, "register empty rule id: throws invalid_argument");
+
+    // ── ⑥ 动作端口（片 b2）────────────────────────────────────────
+    huayan::application::runtime::IActionService& actions = impl;
+
+    RuntimeAction act;
+    act.actionId = "act.pump.start";
+    act.actionName = "start pump";
+    act.params["speed"] = "50";
+    act.createdBy = "unit-test";
+    const RuntimeAction registeredAct = actions.registerAction(act);
+    CHECK(registeredAct.actionId == "act.pump.start", "register action: id round-trip");
+
+    ActionRequest actReq;
+    actReq.actionId = act.actionId;
+    actReq.requestedBy = "operator0";
+    actReq.reason = "startup";
+    const ActionExecution exec = actions.requestAction(actReq);
+    CHECK(!exec.executionId.empty(), "request action: execution id generated");
+    // 实证行为：仓储 `executeAction` 同步完成（status 直接为 succeeded）
+    CHECK(exec.status == "succeeded", "request action: synchronous success (repo semantics)");
+    CHECK(actions.getActionExecution(exec.executionId).has_value(), "get execution: exists");
+    CHECK(actions.listActionExecutions(act.actionId).size() == 1, "list executions by action: one");
+    CHECK(actions.listActionExecutions("act.unknown").empty(), "list executions by unknown action: empty");
+    CHECK(actions.listActionExecutions("").size() == 1, "list executions with empty filter: all");
+
+    // 确认：已 succeeded ⇒ 幂等成功；取消：已 succeeded ⇒ 拒绝
+    CHECK(actions.confirmAction(exec.executionId, "operator1").success,
+          "confirm succeeded execution: idempotent success");
+    const ActionResult cancelAfterSuccess = actions.cancelAction(exec.executionId, "operator2");
+    CHECK(!cancelAfterSuccess.success, "cancel succeeded execution: rejected");
+    CHECK(cancelAfterSuccess.message.find("cannot cancel") != std::string::npos,
+          "cancel: reason message");
+
+    // 未知执行体 ⇒ 失败结果（不外泄异常）
+    const ActionResult unknownConfirm = actions.confirmAction("no-such-exec", "operator3");
+    CHECK(!unknownConfirm.success, "confirm unknown execution: failure");
+    CHECK(unknownConfirm.message == "execution not found", "confirm unknown: message");
+
+    // 端口无失败通道 ⇒ 空 id 抛 std::invalid_argument
+    bool threwRegister = false;
+    try {
+        (void)actions.registerAction(RuntimeAction{});
+    } catch (const std::invalid_argument&) {
+        threwRegister = true;
+    }
+    CHECK(threwRegister, "register action with empty id: throws invalid_argument");
+
+    bool threwRequest = false;
+    try {
+        (void)actions.requestAction(ActionRequest{});
+    } catch (const std::invalid_argument&) {
+        threwRequest = true;
+    }
+    CHECK(threwRequest, "request action with empty id: throws invalid_argument");
 
     std::cout << "test_RuntimePortService: passed=" << passed << " failed=" << failed << std::endl;
     return failed == 0 ? 0 : 1;

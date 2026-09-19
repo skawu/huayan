@@ -168,7 +168,9 @@ public:
         return (it != m_actions.end()) ? std::optional{it->second} : std::nullopt;
     }
 
-    void executeAction(const domain::runtime::ActionRequest& req) {
+    /// 执行动作请求；返回新建的执行体（`#2836` 片 b2：原返回 `void`，端口
+    /// `IActionService::requestAction → ActionExecution` 需要执行体 ⇒ 改为返回值，调用方忽略亦兼容）。
+    domain::runtime::ActionExecution executeAction(const domain::runtime::ActionRequest& req) {
         domain::runtime::ActionExecution exec;
         exec.executionId = makeId("aex");
         exec.actionId    = req.actionId;
@@ -179,6 +181,7 @@ public:
         exec.finishedAt  = exec.createdAt;
         m_executions[exec.executionId] = exec;
         ++m_actionExecCount;
+        return exec;
     }
 
     std::optional<domain::runtime::ActionExecution> getExecution(
@@ -186,6 +189,78 @@ public:
     {
         auto it = m_executions.find(std::string(executionId));
         return (it != m_executions.end()) ? std::optional{it->second} : std::nullopt;
+    }
+
+    /// 按 `actionId` 列出执行体；`actionId` 为空 ⇒ 返回全部（与 `listActiveAlarms("")` 同约定）。
+    /// `#2836` 片 b2：为 `IActionService::listActionExecutions` 提供落地点。
+    std::vector<domain::runtime::ActionExecution> listExecutions(
+        std::string_view actionId = "") const
+    {
+        std::vector<domain::runtime::ActionExecution> result;
+        for (const auto& [_, exec] : m_executions) {
+            if (actionId.empty() || exec.actionId == actionId) result.push_back(exec);
+        }
+        return result;
+    }
+
+    /// 确认执行体 —— `pending`/`executing` ⇒ 置 `succeeded`（并写 `finishedAt`）；
+    /// 已是 `succeeded` ⇒ 幂等成功；`cancelled`/`failed`/`timedout` ⇒ 拒绝；未知 id ⇒ 失败。
+    /// 端口 `IActionService::confirmAction` 的 `operator_` 在核心模型中**无落地位点**（D65 登记有损）。
+    domain::runtime::ActionResult confirmExecution(std::string_view executionId) {
+        domain::runtime::ActionResult result;
+        result.executionId = std::string(executionId);
+        auto it = m_executions.find(std::string(executionId));
+        if (it == m_executions.end()) {
+            result.success = false;
+            result.message = "execution not found";
+            return result;
+        }
+        auto& exec = it->second;
+        if (exec.status == "succeeded") {
+            result.success = true;
+            result.message = "already completed";
+            return result;
+        }
+        if (exec.status == "cancelled" || exec.status == "failed" || exec.status == "timedout") {
+            result.success = false;
+            result.message = "cannot confirm execution in status: " + exec.status;
+            return result;
+        }
+        exec.status     = "succeeded";
+        exec.finishedAt = nowMs();
+        result.success  = true;
+        result.message  = "confirmed";
+        return result;
+    }
+
+    /// 取消执行体 —— `pending`/`executing` ⇒ 置 `cancelled`（并写 `finishedAt`）；
+    /// 已 `cancelled` ⇒ 幂等成功；`succeeded`/`failed`/`timedout` ⇒ 拒绝；未知 id ⇒ 失败。
+    /// 同样**不落地**操作者（D65 登记有损）。
+    domain::runtime::ActionResult cancelExecution(std::string_view executionId) {
+        domain::runtime::ActionResult result;
+        result.executionId = std::string(executionId);
+        auto it = m_executions.find(std::string(executionId));
+        if (it == m_executions.end()) {
+            result.success = false;
+            result.message = "execution not found";
+            return result;
+        }
+        auto& exec = it->second;
+        if (exec.status == "cancelled") {
+            result.success = true;
+            result.message = "already cancelled";
+            return result;
+        }
+        if (exec.status == "succeeded" || exec.status == "failed" || exec.status == "timedout") {
+            result.success = false;
+            result.message = "cannot cancel execution in status: " + exec.status;
+            return result;
+        }
+        exec.status     = "cancelled";
+        exec.finishedAt = nowMs();
+        result.success  = true;
+        result.message  = "cancelled";
+        return result;
     }
 
     static std::string makeId(std::string_view prefix) {

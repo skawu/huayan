@@ -119,4 +119,56 @@ void RuntimePortService::disableRule(std::string_view ruleId)
     (void)m_repo.setRuleStatus(ruleId, "disabled");
 }
 
+// ─────────────────────────────────────────────────────────────────────
+//  IActionService（片 b2）
+// ─────────────────────────────────────────────────────────────────────
+
+domain::runtime::RuntimeAction RuntimePortService::registerAction(
+    const domain::runtime::RuntimeAction& action)
+{
+    // 端口无失败通道 ⇒ 空 actionId 直接拒绝（同 registerRule）。
+    if (action.actionId.empty()) {
+        throw std::invalid_argument("IActionService::registerAction: actionId is empty");
+    }
+    m_repo.registerAction(action);
+    return action;
+}
+
+domain::runtime::ActionExecution RuntimePortService::requestAction(
+    const domain::runtime::ActionRequest& request)
+{
+    if (request.actionId.empty()) {
+        throw std::invalid_argument("IActionService::requestAction: actionId is empty");
+    }
+    // 有损点 5：不校验动作是否已注册（仓储既有语义：直接执行并记为 succeeded）。
+    return m_repo.executeAction(request);
+}
+
+std::optional<domain::runtime::ActionExecution> RuntimePortService::getActionExecution(
+    std::string_view executionId) const
+{
+    return m_repo.getExecution(executionId);
+}
+
+std::vector<domain::runtime::ActionExecution> RuntimePortService::listActionExecutions(
+    std::string_view actionId) const
+{
+    return m_repo.listExecutions(actionId);
+}
+
+domain::runtime::ActionResult RuntimePortService::confirmAction(
+    std::string_view executionId, std::string_view operator_)
+{
+    // 有损点 4（D65）：`operator_` 在核心 `ActionExecution` 中无落地位点 ⇒ 不落地。
+    (void)operator_;
+    return m_repo.confirmExecution(executionId);
+}
+
+domain::runtime::ActionResult RuntimePortService::cancelAction(
+    std::string_view executionId, std::string_view operator_)
+{
+    (void)operator_;
+    return m_repo.cancelExecution(executionId);
+}
+
 }  // namespace huayan::infrastructure::runtime
