@@ -297,8 +297,13 @@ ADS **不得规定、假设或硬编码 Agent 的固定数量、固定运行位�
 
 Huayan 当前由 Human/Project Owner 明确授权的 mutable physical workspace **只有且只能有以下两个**：
 
-1. `F:\workspace\scada\workbuddy\huayan`
-2. `F:\workspace\scada\vscode\huayan`
+1. `[LOCAL_ONLY_HUMAN_AUTHORIZED_WORKSPACE]`
+2. `[LOCAL_ONLY_HUMAN_AUTHORIZED_WORKSPACE]`
+
+> **路径私密（F27 `#2805`/`#2807`）**：tracked source **只承载规则，不承载任何 Human 工作站路径**（上列槽位为两个授权 workspace 的占位）。
+> 精确授权由**本机 receipt**（`<git-path>/huayan-local-workspace-authority.json`，schema `huayan.local-workspace-authority/v2`）持有，
+> 并由 `tools/ai-governance/check_local_workspace_authority.py --repo-root <root>` 校验；无 receipt 时 **fail-closed**（`LOCAL_WORKSPACE_UNPROVISIONED`）。
+> receipt 只能由 Human 在**授权 workspace 本机** provision，**不得**由任何 Agent、packet、Issue/PR 文本或校验器自行写入/扩权。
 
 这是 physical workspace allow-set，不是角色映射，也不是“Developer 专属目录”。任何 Human-assigned ADS Role 都可能在其 Authority 与 capability 允许的情况下使用其中一个 workspace，但同一时刻每个 workspace 仍只允许一个 source writer。
 

@@ -107,7 +107,7 @@ PR 审查使用 Registry 的 `review.pr` route。审查至少覆盖：
 - Owner 根据自己的 ADS Role 负责 canonical branch / PR / lifecycle Authority；HR-DEV-01 只在 execution packet 指定的 branch 临时工作；
 - 默认不允许 HR-DEV-01 创建 branch；Owner 可通过 GitHub 直接准备远端 branch；
 - **每个 mutable workspace/checkout/index/HEAD 同时只允许一个 source writer**；这不是对 Agent 总数或角色数的限制；
-- Huayan reusable workspace 仅限 `F:\workspace\scada\workbuddy\huayan` 与 `F:\workspace\scada\vscode\huayan`；任何其他 `huayan*` 目录默认不是 ADS capacity；
+- Huayan reusable workspace 仅限 `[LOCAL_ONLY_HUMAN_AUTHORIZED_WORKSPACE]` 与 `[LOCAL_ONLY_HUMAN_AUTHORIZED_WORKSPACE]`；任何其他 `huayan*` 目录默认不是 ADS capacity；
 - 任何角色使用本地 workspace 时都受 exact physical-root / single-writer / clean-baseline 规则约束；
 - 任意数量 Agent 可以存在；只有当 Authority/context 不冲突且 source writer 使用不同 Human-authorized workspace 时，才允许并行 source mutation；
 - 刷新 accepted control-plane 只允许 fetch/read plumbing，**不得为了获取新规范 merge/rebase/cherry-pick main 到任务分支**；
