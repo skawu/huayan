@@ -741,7 +741,7 @@ tests
 
 ### 15.1 范围（本次修订）
 
-- 唯一允许修改文件：`docs/zh-CN/04-系统架构/TD02-WBS03-实现层类型职责规范.md`；
+- 唯一允许修改文件：`docs/zh-CN/13-过程产物/TD02-WBS03-实现层类型职责规范.md`；
 - 保持 `document_revision = 0.1`、`lifecycle = in-review`（评审中）、PR = OPEN / Draft；
 - 重建 Evidence Universe（90 项）、Evidence Ledger（15 字段）、两轴 Verdict、闭合 Decision Tree、分层 Mechanical Gate、Gap Ledger 重算；
 - 验证命令真实路径与 Validation 结果记录。

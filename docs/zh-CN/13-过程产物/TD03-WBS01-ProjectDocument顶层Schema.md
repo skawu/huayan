@@ -267,7 +267,7 @@ WBS-01 只冻结职责：
   - `docs/zh-CN/04-系统架构/Huayan模型体系设计.md#0.13`
   - `TD-03 WBS-01 Design Candidate`（#1341 comment `5301833680`）
 - Parent：`#1341`（TD-03 总体）
-- 关联既有：`docs/zh-CN/04-系统架构/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
+- 关联既有：`docs/zh-CN/13-过程产物/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
 - 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/model/project-model/HyProjectDocument.h`
 
 ## 修订记录

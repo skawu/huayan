@@ -226,10 +226,10 @@ Legacy `schemas/project.schema.json` 仅兼容输入：`pages/theme/designResolu
   - `docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md`
   - `docs/zh-CN/04-系统架构/Huayan模型体系设计.md#0.13`（第 14～17 章）
   - `HY-OD-002 V2.1`
-  - `docs/zh-CN/04-系统架构/TD03-WBS01-ProjectDocument顶层Schema.md`
+  - `docs/zh-CN/13-过程产物/TD03-WBS01-ProjectDocument顶层Schema.md`
   - `TD-03 WBS-02 Design Candidate`（#1342 comment `5302010335`）
 - Parent：`#1342`（TD-03 WBS-02 候选）/ `#1314`（TD-03 总体）
-- 关联既有：`docs/zh-CN/04-系统架构/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
+- 关联既有：`docs/zh-CN/13-过程产物/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
 - 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/domain/include/huayan/domain/engineering/ProjectDocument.h`、`src/domain/include/huayan/domain/engineering/ProjectModel.h`、`src/model/project-model/HyProjectDocument.h`
 
 ## 修订记录
