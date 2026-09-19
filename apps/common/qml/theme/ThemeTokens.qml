@@ -25,6 +25,16 @@ QtObject {
     readonly property color colorDanger: "#FF4444"
     readonly property color colorDangerSoft: "#7A0000"   // danger dark bg
 
+    // ── F7 补齐（D109-a=A：修复"被引用但从未定义"的运行时绑定缺陷） ──
+    readonly property color colorAccent: "#2196F3"        // 主强调色（与 HDT/HSDT `colorAccent` 同值 ⇒ 零冲突）
+    readonly property color colorAccentHover: "#1976D2"   // 同族加深（Material Blue 700）
+    readonly property color colorAccentSoft: "#1E3A5F"    // 选中态低饱和强调底（暗主题适配）
+    readonly property color colorBgOverlay: "#1B2633"     // 等同 canonical `surfaceOverlay`
+    readonly property color colorBorderHover: "#3A4A6B"   // 相对 `colorBorder #2A3A55` 提亮
+    // F7 同类第 10/11 项（首轮清单漏列，本次精确重算发现）：10 处引用为 undefined ⇒ 同规则补零冲突值
+    readonly property color colorBorder: "#2A3A55"        // 与 HDT/HSDT `colorBorder` 同值
+    readonly property color colorBorderSoft: "#1E2D45"    // 与 HDT/HSDT `colorBorderSoft` 同值
+
     // ── PCS7 专用面（工业图元/告警面使用；不参与 canonical 对齐） ──
     readonly property color pcs7NormalGreen: "#00FF00"       // Siemens PCS7 normal-green
     readonly property color pcs7WarningYellow: "#FFFF00"     // Siemens PCS7 warning-yellow
@@ -32,6 +42,10 @@ QtObject {
     readonly property color pcs7CriticalRedSoft: "#7A0000"
     readonly property color pcs7WarningYellowSoft: "#5A4A00"
     readonly property color pcs7NormalGreenSoft: "#003A00"
+
+    // ── 工业/过程语义（F7 补齐） ──
+    readonly property color pipeFlow: "#4FC3F7"    // 管道流动介质色（`components/process/` 图元域）
+    readonly property color statusText: "#9E9E9E"  // 状态文本色（等同 colorTextSecondary）
 
     readonly property color colorDisabled: "#9E9E9E"     // disabled-gray (skill)
 
@@ -64,6 +78,9 @@ QtObject {
     readonly property int borderThick: 3
 
     // ── Font sizes (skill: 8/10/12/18/24 pt) ──
+    // F7 补齐：与 HDT/HSDT 及 canonical `fontSizeCaption` 一致
+    readonly property int fontXs: 10
+    readonly property int fontSm: 11
     readonly property int fontAux: 10     // 8pt → ~10px auxiliary
     readonly property int fontLabel: 12   // 10pt → ~12px label
     readonly property int fontBodyPx: 14  // 12pt → ~14px body（原 `fontBody` 数值位；见下）
