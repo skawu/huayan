@@ -23,5 +23,5 @@ jobs:
       - name: Run structure guard unit tests
         # 覆盖 `tools/ci` 全部测试：结构门禁（12 用例，含六类夹具负向证明）与
         # `classify_changes` 分类器行为测试。原 `test_classify_changes.BuildWorkflowTests`
-        # 读取已不存在的 `.github/workflows/build-test.yml`，经 D63 取证后删除（无现行归属）。
+        # 读取已不存在的 `build-test.yml`（已删除），经 D63 取证后删除（无现行归属）。
         run: python -m unittest discover -s tools/ci -p "test_*.py" -v

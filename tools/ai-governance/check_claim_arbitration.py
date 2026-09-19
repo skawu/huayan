@@ -18,6 +18,10 @@ an integration layer may feed already-fetched comments/PR/remote-head facts in.
 
 Contract source: #2274 `huayan_claim` v1 block.
 """
+import sys as _sys
+
+# I5（#2745 门禁分治 E）：只读检查器不得生成 __pycache__ 字节码（否则自我触发 R031）。
+_sys.dont_write_bytecode = True
 import argparse
 import json
 import re

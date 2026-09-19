@@ -663,7 +663,7 @@ def _check_determinism(reporter: Reporter, root_path: Path) -> None:
 
 def _check_no_bytecode(reporter: Reporter, root: Path) -> None:
     for pycache in (root / "tools" / "ai-governance").rglob("__pycache__"):
-        reporter.error("R031", f"__pycache__ left behind: {pycache}", str(pycache))
+        reporter.error("R031", f"__pycache__ left behind (call with python -B, or set sys.dont_write_bytecode): {pycache}", str(pycache))
 
 
 def _check_work_closure(reporter: Reporter, root_text: str, repo_root: Path) -> None:

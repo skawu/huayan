@@ -32,7 +32,7 @@ Huayan documentation spans product, architecture, development, AI governance, re
 2. For each file, check the metadata and lifecycle fields required by `docs/zh-CN/00-文档治理/文档编号与元数据规范.md` and `docs/zh-CN/00-文档治理/文档状态与评审规范.md`. Flag missing, stale, or conflicting fields.
 3. Check **bilingual pairs**: for every `*_EN.md`, verify a corresponding `*_CN.md` exists and their last-updated dates are within reasonable proximity. Vice versa for `_CN.md → _EN.md`.
 4. Check **index freshness**: changed files must be reflected in `docs/zh-CN/04-系统架构/README.md` and `docs/zh-CN/README.md` if they are top-level entries or new sections.
-5. Check **content accuracy**: skim for broken cross-references (`[link](./nonexistent.md)`), outdated version numbers, claim-vs-status mismatches (e.g. "production-ready" in a V0.1 doc).
+5. Check **content accuracy**: skim for broken cross-references (`坏链示例（此处不写真实或占位路径）`), outdated version numbers, claim-vs-status mismatches (e.g. "production-ready" in a V0.1 doc).
 6. Check **governance compliance**: no document outside approved directories; no retired root is restored; file naming and placement follow the effective `docs/zh-CN/00-文档治理/` standards and `tools/docs/rules.json`.
 7. Report findings by file and severity. Keep findings strictly within the PR scope.
 
