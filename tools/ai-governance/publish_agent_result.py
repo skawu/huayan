@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Publish one canonical ``agent-result/v1`` record and exact-read it back.
+"""Publish one canonical agent-result/v1 record and exact-read it back.
 
 This is the mandatory terminal gate for Developer execution. Chat may summarize
 only after this command returns RESULT0. Publication failure is fail-closed and
 must never be replaced by asking the user to relay a result.
+
+The script uses the canonical writable Store explicitly; it does not own a
+second retry, timeout, pagination, or mutation policy.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -24,34 +26,47 @@ from agent_governance.agent_result import (  # noqa: E402
     parse_result_comment,
     serialize_result,
 )
+from agent_governance.diagnostics import Reporter  # noqa: E402
+from agent_governance.github_store import (  # noqa: E402
+    GitHubStore,
+    GitHubStoreError,
+    WriteCapability,
+)
 
 
 class PublishError(Exception):
     pass
 
 
-def _gh(cmd: Sequence[str]) -> tuple[int, str, str]:
-    proc = subprocess.run(list(cmd), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
-    return proc.returncode, proc.stdout, proc.stderr
+def publish(
+    repo: str,
+    issue: int,
+    status: str,
+    summary: str,
+    *,
+    current_round: int = 1,
+    active_pr: int | None = None,
+    head_sha: str | None = None,
+    reason: str | None = None,
+    evidence: list[str] | None = None,
+    store: GitHubStore | None = None,
+    reporter: Reporter | None = None,
+) -> dict:
+    own_store = store is None
+    if own_store:
+        store = GitHubStore(
+            repo,
+            write_capability=WriteCapability("publish canonical agent-result"),
+        )
+    assert store is not None
 
-
-def _json(cmd: Sequence[str], context: str):
-    rc, out, err = _gh(cmd)
-    if rc != 0:
-        raise PublishError(f"{context} failed: {(err or out or 'gh failed').strip()}")
+    if reporter is not None:
+        reporter.phase(f"read Issue #{issue}")
     try:
-        return json.loads(out)
-    except json.JSONDecodeError as exc:
-        raise PublishError(f"{context} invalid JSON: {exc}") from exc
-
-
-def publish(repo: str, issue: int, status: str, summary: str,
-            *, current_round: int = 1, active_pr: int | None = None,
-            head_sha: str | None = None, reason: str | None = None,
-            evidence: list[str] | None = None) -> dict:
-    issue_data = _json(["gh", "api", f"repos/{repo}/issues/{issue}"], "Issue read")
-    body = str(issue_data.get("body") or "") if isinstance(issue_data, dict) else ""
+        issue_data = store.read_issue(issue)
+    except GitHubStoreError as exc:
+        raise PublishError(f"Issue read failed: {exc}") from exc
+    body = str(issue_data.get("body") or "")
     try:
         ctx = context_from_issue(issue, body)
         result = build_result(
@@ -64,18 +79,19 @@ def publish(repo: str, issue: int, status: str, summary: str,
     except AgentResultError as exc:
         raise PublishError(str(exc)) from exc
 
-    created = _json([
-        "gh", "api", f"repos/{repo}/issues/{issue}/comments",
-        "-X", "POST", "-f", f"body={comment_body}",
-    ], "agent-result publication")
-    comment_id = created.get("id") if isinstance(created, dict) else None
+    if reporter is not None:
+        reporter.phase(f"append canonical result Issue #{issue}")
+    try:
+        readback = store.create_comment(issue, comment_body)
+    except GitHubStoreError as exc:
+        raise PublishError(f"agent-result publication/readback failed: {exc}") from exc
+    comment_id = readback.payload.get("id")
     if not isinstance(comment_id, int):
         raise PublishError("agent-result publication returned no comment id")
 
-    readback = _json([
-        "gh", "api", f"repos/{repo}/issues/comments/{comment_id}"
-    ], "agent-result exact read-back")
-    readback_body = str(readback.get("body") or "") if isinstance(readback, dict) else ""
+    if reporter is not None:
+        reporter.phase(f"verify result comment={comment_id}")
+    readback_body = str(readback.payload.get("body") or "")
     try:
         verified = parse_result_comment(readback_body, context=ctx)
     except AgentResultError as exc:
@@ -109,18 +125,30 @@ def main(argv=None) -> int:
     p.add_argument("--evidence", action="append", default=[])
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
+
+    reporter = Reporter()
+    reporter.begin("publish canonical agent-result", stream=sys.stderr)
     try:
         result = publish(
             args.repo, args.issue, args.status, args.summary,
             current_round=args.current_round, active_pr=args.active_pr,
             head_sha=args.head_sha, reason=args.reason, evidence=args.evidence,
+            reporter=reporter,
         )
-    except PublishError as exc:
-        out = {"ok": False, "code": "RESULT-PUBLISH-BLOCK",
-               "issue": args.issue, "reason": str(exc)}
+    except (PublishError, GitHubStoreError) as exc:
+        reporter.error("RESULT-PUBLISH-BLOCK", str(exc))
+        reporter.finish(stream=sys.stderr)
+        out = {
+            "ok": False,
+            "code": "RESULT-PUBLISH-BLOCK",
+            "issue": args.issue,
+            "reason": str(exc),
+        }
         print(json.dumps(out, ensure_ascii=False, indent=2) if args.json
               else f"BLOCK [RESULT-PUBLISH] {exc}")
         return 1
+    reporter.info("RESULT0", f"Issue #{args.issue} canonical result published")
+    reporter.finish(stream=sys.stderr)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json
           else f"PASS [RESULT0] Issue #{args.issue} canonical result published")
     return 0

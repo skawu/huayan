@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Ready Admission Gate CLI (TD19-WBS08-01, Issue #2338).
 
-Single machine entry: mechanically prove that a ``state=ready`` execution
-package is admitted to the canonical Project exactly once with matching
-Owner-defined facts BEFORE the first task-branch tracked write. Both Explicit
-Task Mode and Self-discovery Mode consume this same gate in Preflight.
+Single machine entry: mechanically prove that a state=ready execution package
+is admitted to the canonical Project exactly once with matching Owner-defined
+facts BEFORE the first task-branch tracked write. Both Explicit Task Mode and
+Self-discovery Mode consume this same gate in Preflight.
 
 Facts come from canonical GitHub surfaces only (Issue body expectations +
 Project GraphQL readback); any unreadable/ambiguous fact fails closed with a
@@ -26,6 +26,8 @@ from typing import Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from agent_governance.diagnostics import Reporter  # noqa: E402
+from agent_governance.github_store import make_gh_cmd  # noqa: E402
 from agent_governance.ready_admission import (  # noqa: E402
     ReadyAdmissionError,
     collect_project_admission,
@@ -34,14 +36,9 @@ from agent_governance.ready_admission import (  # noqa: E402
 )
 
 
-def _gh(cmd: Sequence[str]) -> tuple[int, str, str]:
-    import subprocess
-
-    proc = subprocess.run(
-        list(cmd), capture_output=True, text=True, encoding="utf-8",
-        errors="replace",
-    )
-    return proc.returncode, proc.stdout, proc.stderr
+# Keep the injectable function seam used by focused tests, but delegate all
+# production subprocess policy to the canonical Store transport.
+_gh = make_gh_cmd()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -68,13 +65,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit JSON receipt")
     args = parser.parse_args(argv)
 
-    rc, out, err = _gh(["gh", "api", f"repos/{args.repo}/issues/{args.issue}"])
+    reporter = Reporter()
+    reporter.begin("ready admission", stream=sys.stderr)
+    reporter.phase(f"read issue={args.issue}")
+    rc, out, err = _gh(
+        ["gh", "api", f"repos/{args.repo}/issues/{args.issue}"]
+    )
     if rc != 0:
-        print(f"BLOCK [GATE161] issue read failed: {(err or out or 'gh failed').strip()}")
+        reason = (err or out or "gh failed").strip()
+        reporter.error("GATE161", f"issue read failed: {reason}")
+        reporter.finish(stream=sys.stderr)
+        print(f"BLOCK [GATE161] issue read failed: {reason}")
         return 1
     try:
         issue_data = json.loads(out)
     except json.JSONDecodeError as exc:
+        reporter.error("GATE161", f"issue payload invalid JSON: {exc}")
+        reporter.finish(stream=sys.stderr)
         print(f"BLOCK [GATE161] issue payload invalid JSON: {exc}")
         return 1
 
@@ -83,6 +90,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ReadyAdmissionError as exc:
         # Owner expectations unreadable is a usage-level failure: the gate
         # cannot even know what to compare against (needs-decision).
+        reporter.error("GATE161", str(exc))
+        reporter.finish(stream=sys.stderr)
         print(f"BLOCK [GATE161] {exc}")
         return 2
 
@@ -94,6 +103,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ("field_product_version", args.field_product_version),
         ) if value
     }
+    reporter.phase(f"read project admission issue={args.issue}")
     try:
         facts = collect_project_admission(
             args.issue, args.project_number,
@@ -103,6 +113,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             field_titles=field_titles,
         )
     except ReadyAdmissionError as exc:
+        reporter.error("GATE161", str(exc))
+        reporter.finish(stream=sys.stderr)
         if args.json:
             print(json.dumps({
                 "ok": False, "code": "GATE161", "reason": str(exc),
@@ -119,6 +131,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         verdict = "PASS" if decision["ok"] else "BLOCK"
         print(f"{verdict} [{decision['code']}] {decision['reason']}")
+    if decision["ok"]:
+        reporter.info("GATE0", decision["reason"])
+    else:
+        reporter.error(str(decision["code"]), decision["reason"])
+    reporter.finish(stream=sys.stderr)
     return 0 if decision["ok"] else 1
 
 
