@@ -37,6 +37,12 @@ from agent_governance.ready_admission import (  # noqa: E402
 
 EXEC_MARKER = "<!-- huayan-execution:v1 -->"
 READY_MARKER = "<!-- ready-publication:v1 -->"
+# `_READY_RE` 原已被 profile 驱动重构删除定义、但 165-166 行仍在引用 ⇒ NameError。
+# 这里按 READY_MARKER 重建（等价原语义：匹配整个 ready-publication 代码块）。
+_READY_RE = re.compile(
+    re.escape(READY_MARKER) + r"\s*```(?:json)?\s*.*?\s*```",
+    re.DOTALL,
+)
 
 class PrepareReadyError(Exception):
     """Fail-closed Owner Ready preparation error."""
@@ -114,7 +120,7 @@ def _publish_ready_body(body: str, issue: int, expected,
     marker = repository_profile.execution_carrier_marker()
     execution_re = re.compile(
         r"(" + re.escape(marker)
-        + r"\\s*```(?:json)?\\s*)(\\{.*?\\})(\\s*```)",
+        + r"\s*```(?:json)?\s*)(\{.*?\})(\s*```)",
         re.DOTALL,
     )
     matches = list(execution_re.finditer(body))
