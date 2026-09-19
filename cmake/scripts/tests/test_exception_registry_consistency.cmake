@@ -19,6 +19,10 @@
 #   R3（登记必须落在已准入目录）治理路径的首段必须已在 manifest 中登记，且其 `status`
 #      ∈ {allowed, legacy-exception}（否则例外落在未登记目录下）；
 #   R4（非真空守卫）各集合数量不得低于下限（防"把清单清空即通过"的假绿）。
+#   R5（legacy 必须有主/有期/有退出条件；#2745 P1-7 / 裁定 D79-a=A）`status=legacy-exception`
+#      的顶层目录必须同时具备非空 `legacy_policy` / `owner` / `deadline` / `exit_condition` /
+#      `owner_gate_evidence`，且 `migration_issues` 至少 1 条（防"无主 legacy 目录"长期存活，
+#      与 `final-switch-plan` 的"零无主"表述保持事实一致）。
 #
 # 仅做可机械验证的一致性；**不**裁决 `qt_legacy_exceptions` 的粒度语义（属 HR-02 架构口径）。
 cmake_minimum_required(VERSION 3.22)
@@ -88,14 +92,37 @@ endif()
 
 # ── manifest：顶层目录 → status ────────────────────────────────────
 set(_dir_names "")
+set(_n_legacy_dirs 0)
 math(EXPR _last "${_n_dirs}-1")
 foreach(_i RANGE 0 ${_last})
     string(JSON _dn GET "${_mjson}" directories ${_i} name)
     string(JSON _ds GET "${_mjson}" directories ${_i} status)
     list(APPEND _dir_names "${_dn}")
     set("_STATUS_${_dn}" "${_ds}")
+    if(_ds STREQUAL "legacy-exception")
+        math(EXPR _n_legacy_dirs "${_n_legacy_dirs} + 1")
+    endif()
     if(NOT _ds STREQUAL "allowed" AND NOT _ds STREQUAL "legacy-exception")
         list(APPEND _violations "R3 manifest 目录 '${_dn}' 的 status='${_ds}' 不在 {allowed, legacy-exception}")
+    endif()
+
+    # ── R5：legacy-exception 必须有主 / 有期 / 有退出条件（#2745 P1-7）──────
+    if(_ds STREQUAL "legacy-exception")
+        foreach(_k IN ITEMS legacy_policy owner deadline exit_condition owner_gate_evidence)
+            string(JSON _v ERROR_VARIABLE _e GET "${_mjson}" directories ${_i} ${_k})
+            if(NOT "${_e}" STREQUAL "NOTFOUND" AND NOT "${_e}" STREQUAL "")
+                list(APPEND _violations
+                     "R5 legacy-exception 目录 '${_dn}' 缺字段 `${_k}`（无主/无期限/无退出条件）")
+            elseif("${_v}" STREQUAL "")
+                list(APPEND _violations "R5 legacy-exception 目录 '${_dn}' 的 `${_k}` 为空")
+            endif()
+        endforeach()
+        string(JSON _n_mi ERROR_VARIABLE _e LENGTH "${_mjson}" directories ${_i} migration_issues)
+        if(NOT "${_e}" STREQUAL "NOTFOUND" AND NOT "${_e}" STREQUAL "")
+            list(APPEND _violations "R5 legacy-exception 目录 '${_dn}' 缺 `migration_issues`（无追踪 Issue）")
+        elseif(_n_mi LESS 1)
+            list(APPEND _violations "R5 legacy-exception 目录 '${_dn}' 的 `migration_issues` 为空")
+        endif()
     endif()
 endforeach()
 
@@ -147,4 +174,7 @@ endif()
 message(NOTICE
     "[OK]   例外清单一致：qt_forbidden_roots=${_n_forbidden} qt_legacy_exceptions=${_n_qtexc}"
     " governance=${_n_gov} manifest_dirs=${_n_dirs}")
+message(NOTICE
+    "  [OK] legacy-exception 目录 ${_n_legacy_dirs} 个：均有 policy/owner/deadline/exit_condition/"
+    "owner_gate_evidence/migration_issues（R5）")
 message(NOTICE "  [OK] test_exception_registry_consistency 通过")
