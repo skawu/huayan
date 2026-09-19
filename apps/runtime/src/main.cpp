@@ -31,6 +31,10 @@
 #include "uibridge/flowruntime.h"
 #include "core/services/impl/alarmservice.h"
 #include "core/services/impl/historyservice.h"
+// #2836 D89（最小真实接线）：趋势端口外观 + 运行监控端口实现（MonitorRepository / MonitorTrendService）
+#include "trend/TrendServiceFacade.h"
+#include "MonitorRepository.h"
+#include "MonitorTrendService.h"
 // #983：Runtime 生产加载链只消费 canonical ProjectDocument（经唯一加载入口），
 // 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
 #include "project/runtimecanonicalload.h"
@@ -310,10 +314,18 @@ int main(int argc, char *argv[])
         });
 
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───
-    auto *trendService = new HistoryService(tagService, &app);
+    // #2836 D89（最小真实接线）：trendService 经应用层端口 ITrendService。
+    // 端口实现 = MonitorTrendService（片 b4）；既有 HistoryService 仅承担端口未覆盖能力
+    // （setProjectDir 历史落盘目录）。QML 未消费 trendService ⇒ 无 UI 行为变更。
+    auto *trendLegacy = new HistoryService(tagService, &app);
+    auto *trendPortRepo = new huayan::infrastructure::runtime::MonitorRepository(
+        (QDir::tempPath() + QStringLiteral("/huayan_runtime_monitor")).toStdString());
+    auto *trendPortImpl = new huayan::infrastructure::runtime::MonitorTrendService(*trendPortRepo);
+    auto *trendService =
+        new huayan::runtime::trend::TrendServiceFacade(*trendPortImpl, trendLegacy, &app);
     if (!projectPath.isEmpty()) {
         const QString projectDir = QFileInfo(projectPath).absolutePath();
-        trendService->setProjectDir(projectDir);
+        trendLegacy->setProjectDir(projectDir);
     }
 
     qInfo() << "Core services initialized:"
