@@ -34,31 +34,31 @@ jobs:
         id: encoding
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_text_encoding.py --strict
+        run: python -B tools/ai-governance/check_text_encoding.py --strict
 
       - name: Check Registry and asset closure
         id: assets
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_assets.py --strict
+        run: python -B tools/ai-governance/check_agent_assets.py --strict
 
       - name: Check Scoped Instruction assembly and conflicts
         id: scopes
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_instruction_scopes.py
+        run: python -B tools/ai-governance/check_agent_instruction_scopes.py
 
       - name: Check Agent Context frozen matrix
         id: context
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_context.py
+        run: python -B tools/ai-governance/check_agent_context.py
 
       - name: Check Agent Projection frozen matrix
         id: projection
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_projection.py
+        run: python -B tools/ai-governance/check_agent_projection.py
 
       - name: Check AT-06 phase-aware Skill loading matrix
         id: phase_loading
@@ -70,25 +70,25 @@ jobs:
         id: adapter_render
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_adapter_render.py
+        run: python -B tools/ai-governance/check_agent_adapter_render.py
 
       - name: Check Agent root contract frozen matrix
         id: root_contract
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_root_contract.py
+        run: python -B tools/ai-governance/check_agent_root_contract.py
 
       - name: Check active references
         id: references
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_references.py
+        run: python -B tools/ai-governance/check_agent_references.py
 
       - name: Check Skill lifecycle format
         id: skills
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_skill_format.py
+        run: python -B tools/ai-governance/check_agent_skill_format.py
 
       - name: Check Core Skill contract boundaries
         id: core_skill_boundaries
@@ -112,25 +112,25 @@ jobs:
         id: routes
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_routes.py
+        run: python -B tools/ai-governance/check_agent_routes.py
 
       - name: Check command freshness
         id: commands
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_command_freshness.py
+        run: python -B tools/ai-governance/check_agent_command_freshness.py
 
       - name: Check tool neutrality
         id: neutrality
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_tool_neutrality.py
+        run: python -B tools/ai-governance/check_agent_tool_neutrality.py
 
       - name: Check shared memory boundaries
         id: memory
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_memory.py
+        run: python -B tools/ai-governance/check_agent_memory.py
 
       - name: Check Agent collaboration relay/result contract
         id: collaboration
@@ -148,7 +148,7 @@ jobs:
         id: pr_template
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_pr_writeback.py --template
+        run: python -B tools/ai-governance/check_pr_writeback.py --template
 
       - name: Fail closed when any governance check failed
         if: always()
