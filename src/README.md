@@ -25,3 +25,33 @@ Qt 代码只允许位于 apps 或名称与职责明确的 Qt Adapter。src/appli
 - src/platform、src/model 等目录逐项确认稳定层或目标迁移层。
 
 迁移目录不是新代码的架构模板。移动实现前必须先建立稳定端口和回归测试。
+
+## 目标态占位目录（`#2745` P1-8；登记于 2026-09-19）
+
+以下 **18 个目录**当前仅含占位文件（`.gitkeep`）、**未进入构建图**（无 `CMakeLists.txt`、无目标引用）。
+复核依据：`ADR-HY-006` 对 `adapters` / `messaging` / `model` 三个族均有**族级**能力提及；
+其中 `src/adapters/{modbus,opcua}` 另有 `TD01-WBS01` 能力族 `adapter.modbus/mqtt/opcua` 明文依据。
+据此判定为 **目标态占位（planned），非残留** ⇒ **保留**；删除须 Human 对精确清单明确批准。
+
+| 目录 | 目标态定位 | 实现现状 |
+|---|---|---|
+| `src/adapters/can` | 场总线适配器（进程内适配层） | 占位 |
+| `src/adapters/modbus` | 同上；`TD01-WBS01` 明文能力族 | 占位 |
+| `src/adapters/opcua` | 同上；`TD01-WBS01` 明文能力族 | 占位 |
+| `src/adapters/rest` | HTTP/REST 适配器 | 占位 |
+| `src/adapters/static-sparkplug` | 静态 Sparkplug 载荷适配器 | 占位 |
+| `src/adapters/video-platform` | 视频平台适配器 | 占位 |
+| `src/messaging/bus/embedded` · `bus/remote` | 消息总线（嵌入式 / 远端通道） | 占位 |
+| `src/messaging/mqtt/{broker,client,session}` | MQTT 代理 / 客户端 / 会话 | 占位 |
+| `src/messaging/sparkplug/{codec,lifecycle,mapping,payload,topic}` | Sparkplug 编解码 / 生命周期 / 映射 / 载荷 / 主题 | 占位 |
+| `src/model/project-model/{api,engine,model,package}` | 项目模型对外 API / 引擎 / 模型 / 打包 | 占位 |
+
+### 与相邻层的消歧（`adapters` 同名两层，**双方均保留**）
+
+- `src/adapters/*` = **进程内适配器实现层**，由 `src/adapters/CMakeLists.txt` 的 `hy_adapters` 目标承载；
+- `src/gateways/adapters/*` = **网关侧骨架**（面向 `huayan::Gateway::HyProtocolMessage`）——
+  其 `can` / `modbus` / `opcua` 三个 README 已由迁移台账登记为 **`retain`（原位保留）**，
+  `mqtt/` 含真实实现 `HyMqttAdapter.{h,cpp}`（被 `tests/gateways/gateway_mqtt_flow_test.cpp` 引用）。
+
+**权威实现层尚未裁定**（`#2745` P1-8 ②）：裁定前**不得删除任一侧、不得新增实现**。
+本表为**现状登记**，不构成实现授权；新增实现前请先确认权威实现层与目标态定位。
