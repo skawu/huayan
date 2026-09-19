@@ -42,10 +42,10 @@ jobs:
         id: pytest
         continue-on-error: true
         env:
-          # #2745（裁定 D95-a=A）：`tools/ai-governance/tests/` 内有 **6 个 pytest 风格**文件
-          # （`import pytest` + 模块级 `assert`，**无 `unittest.TestCase` 子类**），
+          # #2745（裁定 D95-a=A）：`tools/ai-governance/tests/` 内有 **10 个 pytest 可收集**文件
+          # （**均无 `unittest.TestCase` 子类**：6 个显式 `import pytest`，另 4 个虽未显式 import、但同为 pytest 风格的模块级函数测试），
           # `unittest discover -p "test_*.py"` **永远收不到它们** ⇒ 覆盖面为"假绿"。
-          # 实测这 6 个文件共可收集 **137 个用例**（此前 CI 0 收集）。本步骤用 pytest 真跑它们。
+          # 实测这 10 个文件共可收集 **167 个用例**（此前 CI 收集数 = 0）；其中 **7 项真实失败**（见本步骤注释）——由 `continue-on-error` 保持信息性。
           # PYTHONPATH 同 T1：发现根目录不在 sys.path（`agent_governance` 在其父目录）。
           PYTHONPATH: tools/ai-governance
         run: |
@@ -56,11 +56,17 @@ jobs:
             tools/ai-governance/tests/test_prepare_ready_v2.py \
             tools/ai-governance/tests/test_ready_admission.py \
             tools/ai-governance/tests/test_runtime_action_gate.py \
-            tools/ai-governance/tests/test_workspace_entry.py
-          # 注：新增 pytest 风格文件时须同步加入本列表（待本域测试框架统一后改为整目录收集）；
-          # 另有 4 个"既非 pytest 亦无 TestCase"的文件（local_workspace_authority /
-          # local_workspace_contract / owner_delegation_gate / role_authority_neutrality）
-          # 尚未纳入任何 runner ⇒ 待逐个定性后再定其归属（本步骤不掩盖该缺口）。
+            tools/ai-governance/tests/test_workspace_entry.py \
+            tools/ai-governance/tests/test_local_workspace_authority.py \
+            tools/ai-governance/tests/test_local_workspace_contract.py \
+            tools/ai-governance/tests/test_owner_delegation_gate.py \
+            tools/ai-governance/tests/test_role_authority_neutrality.py
+          # 注：新增"无 TestCase 子类"的测试文件时须同步加入本列表（待本域测试框架统一后
+          # 改为整目录收集）。判据修正（#2745 T96）：**不要求显式 `import pytest`** ——
+          # pytest 按 `test_*.py` + `test_*` 函数收集，故最初仅按 `import pytest` 判据会漏掉 4 个文件。
+          # 已知 7 项真实失败（`test_local_workspace_contract.py` 6 项契约文本断言 +
+          # `test_role_authority_neutrality.py` 1 项），属"文档契约文本已演进、断言未同步"
+          # ⇒ 需单独取证定性（本步骤**如实显示红灯，不掩盖**）。
 
       - name: Check text encoding
         id: encoding
