@@ -21,7 +21,7 @@ jobs:
       # 四项校验（必选/禁止目录、退役根冲突、服务命名、清单白名单）各有夹具负向用例，
       # 防止"清单再次与治理事实源漂移"导致结构门禁长期红灯。
       - name: Run structure guard unit tests
-        # 只跑本门禁的测试文件：`tools/ci/test_classify_changes.py` 存在**既有**失败
-        # （其 BuildWorkflowTests 读取已不存在的 `.github/workflows/build-test.yml`，
-        #   与本门禁无关，已单独登记为相邻发现）。
-        run: python tools/ci/test_structure_guard.py -v
+        # 覆盖 `tools/ci` 全部测试：结构门禁（12 用例，含六类夹具负向证明）与
+        # `classify_changes` 分类器行为测试。原 `test_classify_changes.BuildWorkflowTests`
+        # 读取已不存在的 `.github/workflows/build-test.yml`，经 D63 取证后删除（无现行归属）。
+        run: python -m unittest discover -s tools/ci -p "test_*.py" -v
