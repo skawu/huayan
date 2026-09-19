@@ -196,4 +196,46 @@ domain::runtime::TrendSeries MonitorRepository::getSeries(std::string_view point
     return series;
 }
 
+// ─────────────────────────────────────────────────────────────────────
+//  趋势订阅（注册表式；`#2836` 片 b4，沿用 D73 Q3=A：只登记、不投递）
+// ─────────────────────────────────────────────────────────────────────
+
+domain::runtime::TrendSubscription MonitorRepository::createTrendSubscription(
+    const domain::runtime::TrendSubscription& subscription)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    domain::runtime::TrendSubscription sub = subscription;
+    if (sub.subscriptionId.empty()) sub.subscriptionId = makeId("tsub");
+    if (sub.status.empty()) sub.status = "active";
+    sub.createdAt = nowSec();
+    m_trendSubs[sub.subscriptionId] = sub;
+    return sub;
+}
+
+bool MonitorRepository::removeTrendSubscription(std::string_view subscriptionId)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_trendSubs.erase(std::string(subscriptionId)) > 0;
+}
+
+std::optional<domain::runtime::TrendSubscription> MonitorRepository::getTrendSubscription(
+    std::string_view subscriptionId) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    auto it = m_trendSubs.find(std::string(subscriptionId));
+    if (it == m_trendSubs.end()) return std::nullopt;
+    return it->second;
+}
+
+std::vector<domain::runtime::TrendSubscription> MonitorRepository::listTrendSubscriptions(
+    std::string_view pointId) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    std::vector<domain::runtime::TrendSubscription> result;
+    for (const auto& [_, s] : m_trendSubs) {
+        if (pointId.empty() || s.pointId == pointId) result.push_back(s);
+    }
+    return result;
+}
+
 }  // namespace huayan::infrastructure::runtime
