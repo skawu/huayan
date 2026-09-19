@@ -73,12 +73,19 @@ qt_add_executable(HuayanRuntime
     # exactly three unresolved IEC61499RuntimeManager symbols at link time.
     src/core/iec61499/IEC61499RuntimeManager.h
     src/core/iec61499/IEC61499RuntimeManager.cpp
+
+    # #2836 D89（最小真实接线）：趋势端口外观 + 运行监控端口实现（Trend→ITrendService）。
+    src/trend/TrendServiceFacade.h
+    ../../services/hy-service-runtime-monitor/src/MonitorRepository.cpp
+    ../../services/hy-service-runtime-monitor/src/MonitorTrendService.cpp
 )
 
 target_include_directories(HuayanRuntime
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        # #2836 D89：运行监控端口实现（MonitorRepository / MonitorTrendService）头文件
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-runtime-monitor/src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
