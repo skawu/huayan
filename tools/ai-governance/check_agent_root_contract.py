@@ -71,6 +71,13 @@ RD_LEGACY_WRITE = "RD04"        # R4: legacy-exception gains active content
 RD_ROOT_TEMP = "RD05"           # R5: temp/generated dir created at repo root
 RD_NON_DETERMINISTIC = "RD06"   # R6: non-deterministic root-directory scan
 
+#: --- #2745 门禁分治 E2（裁定 D93-a=A）：**本机/构建产物目录**的显式豁免 --------
+#: 这四者只存在于**开发者本机**（`.codebuddy` 工具状态、`build` 构建树、`temp` 临时件、
+#: `.pytest_cache` 测试缓存），在 **CI 干净检出中不存在** ⇒ 若不豁免，则本机永远红灯、
+#: CI 全绿，本机无法用同一门禁自检（与 R031 同族的"本机噪声"）。
+#: 豁免**不改变 CI 结论**；仅当目录存在时跳过 RD02/RD03/RD05 判定。
+LOCAL_ONLY_ROOT_DIRS = frozenset({".codebuddy", "build", "temp", ".pytest_cache"})
+
 #: Top-level entries that are never directories (files or VCS internals).
 ROOT_NON_DIRECTORY_ENTRIES = {".git", ".gitignore", "AGENTS.md", "README.md",
                               "README_EN.md", "LICENSE", "CHANGELOG.md",
@@ -853,6 +860,8 @@ def _check_root_directory_gate(reporter: Reporter, root: Path) -> None:
                                    f"legacy-exception 目录 {name} 含新生成文件 {p.name}", name)
                     break
             continue
+        if name in LOCAL_ONLY_ROOT_DIRS:  # (#2745 E2 / D93-a=A) 本机产物目录豁免
+            continue
         # R2/R3: manifest-foreign top-level directory -> hard fail, regardless of
         # whether it has an Issue/PR. The checker never self-approves.
         reporter.error(RD_DIR_FOREIGN,
@@ -862,6 +871,8 @@ def _check_root_directory_gate(reporter: Reporter, root: Path) -> None:
 
     # R5: forbidden temp/generated/build directories at repo root.
     for name in present:
+        if name in LOCAL_ONLY_ROOT_DIRS:  # (#2745 E2 / D93-a=A) 本机产物目录豁免
+            continue
         low = name.lower()
         if any(sub in low for sub in FORBIDDEN_ROOT_DIR_SUBSTRINGS):
             reporter.error(RD_ROOT_TEMP, f"仓库根出现临时/生成目录 {name}", name)
