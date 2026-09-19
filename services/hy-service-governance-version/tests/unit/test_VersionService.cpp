@@ -197,7 +197,7 @@ int main() {
         huayan::domain::governance::UpdateVersionStatusRequest ureq;
         ureq.versionId = record.versionId;
         ureq.newStatus = "active";
-        ureq.operator_ = "admin";
+        ureq.m_operator = "admin";
         auto updated = svc.updateVersionStatus(ureq);
         check(updated.status == "active", "status=active");
 
@@ -228,7 +228,7 @@ int main() {
         huayan::domain::governance::UpdateVersionStatusRequest ureq;
         ureq.versionId = record.versionId;
         ureq.newStatus = "archived"; // registered → archived is allowed per state machine
-        ureq.operator_ = "admin";
+        ureq.m_operator = "admin";
 
         // Try a truly invalid transition: archived → active
         auto activeRec = svc.updateVersionStatus(ureq);
@@ -305,7 +305,7 @@ int main() {
         huayan::domain::governance::UpdateCompatibilityRuleRequest ureq;
         ureq.ruleId = rule.ruleId;
         ureq.newStatus = "disabled";
-        ureq.operator_ = "admin";
+        ureq.m_operator = "admin";
         auto updated = svc.updateCompatibilityRule(ureq);
         check(updated.status == "disabled", "status=disabled");
 
@@ -431,7 +431,7 @@ int main() {
         req.currentVersion = "1.0.0";
         req.targetVersion = "2.0.0";
         req.scenario = "upgrade";
-        req.operator_ = "tester";
+        req.m_operator = "tester";
 
         auto result = svc.checkUpgradeConstraint(req);
         check(result.passed == true, "passed=true");
@@ -451,7 +451,7 @@ int main() {
         req.currentVersion = "2.0.0";
         req.targetVersion = "1.0.0"; // downgrade
         req.scenario = "upgrade";
-        req.operator_ = "tester";
+        req.m_operator = "tester";
 
         auto result = svc.checkUpgradeConstraint(req);
         check(result.passed == false, "passed=false (downgrade blocked)");
@@ -491,7 +491,7 @@ int main() {
         req.currentVersion = "1.0.0";
         req.targetVersion = "2.0.0";
         req.scenario = "upgrade";
-        req.operator_ = "tester";
+        req.m_operator = "tester";
         svc.checkUpgradeConstraint(req);
 
         auto audits = svc.listVersionAuditRecords("", "");
@@ -517,7 +517,7 @@ int main() {
         huayan::domain::governance::UpdateVersionStatusRequest ureq;
         ureq.versionId = record.versionId;
         ureq.newStatus = "active";
-        ureq.operator_ = "admin";
+        ureq.m_operator = "admin";
         svc.updateVersionStatus(ureq);
 
         ureq.newStatus = "deprecated";
@@ -622,7 +622,7 @@ int main() {
             huayan::domain::governance::UpdateVersionStatusRequest ureq;
             ureq.versionId = record->versionId;
             ureq.newStatus = "blocked";
-            ureq.operator_ = "admin";
+            ureq.m_operator = "admin";
             svc.updateVersionStatus(ureq);
             areq.archivedBy = "admin";
             svc.archiveVersionRecord(areq);
@@ -750,7 +750,7 @@ int main() {
         req.currentVersion = "1.0.0";
         req.targetVersion = "1.6.0";
         req.scenario = "upgrade";
-        req.operator_ = "tester";
+        req.m_operator = "tester";
 
         auto result = svc.checkUpgradeConstraint(req);
         check(result.passed == false, "blockedRange 命中时 passed=false");
@@ -777,7 +777,7 @@ int main() {
         req.currentVersion = "1.0.0";
         req.targetVersion = "3.5.0";
         req.scenario = "upgrade";
-        req.operator_ = "tester";
+        req.m_operator = "tester";
         auto result = svc.checkUpgradeConstraint(req);
         check(result.passed == false, "targetVersion 超 maxVersion 时 passed=false");
 
@@ -809,7 +809,7 @@ int main() {
         req.currentVersion = "1.0.0";
         req.targetVersion = "2.5.0";
         req.scenario = "upgrade";
-        req.operator_ = "tester";
+        req.m_operator = "tester";
         auto result = svc.checkUpgradeConstraint(req);
         check(result.passed == false, "targetVersion 不在 allowedRange 时 passed=false");
 

@@ -18,6 +18,10 @@ an integration layer may feed already-fetched comments/PR/remote-head facts in.
 
 Contract source: #2274 `huayan_claim` v1 block.
 """
+import sys as _sys
+
+# I5（#2745 门禁分治 E）：只读检查器不得生成 __pycache__ 字节码（否则自我触发 R031）。
+_sys.dont_write_bytecode = True
 import argparse
 import json
 import re
@@ -337,8 +341,17 @@ def main(argv=None):
                         help="Read-only; never writes any state")
     args = parser.parse_args(argv)
 
-    raw = sys.stdin.read() if args.claims == "-" else open(args.claims, encoding="utf-8").read()
-    claims = json.loads(raw)
+    # #2745 门禁分治 A（裁定 D93-b=A）：缺参/空输入/非法 JSON 一律 **fail-closed + 用法提示**。
+    # 此前 `--claims` 缺省 `-` 且 stdin 为空时 `json.loads("")` 抛 JSONDecodeError（traceback）。
+    try:
+        raw = (sys.stdin.read() if args.claims == "-"
+               else open(args.claims, encoding="utf-8").read())
+        claims = json.loads(raw)
+    except (OSError, json.JSONDecodeError) as exc:
+        print("[ERROR] claims 读取失败（--claims=%s）：%s" % (args.claims, exc), file=sys.stderr)
+        print("        用法：--claims <claims.json> 或经 stdin 传入 JSON 数组（--claims - < claims.json）",
+              file=sys.stderr)
+        return 2
     now = _parse_utc(args.now) if args.now else datetime.now(timezone.utc)
 
     # Remote-main safety: fail closed on any supplied actual SHA mismatch.

@@ -62,7 +62,7 @@ private:
     SIFBRegistry(const SIFBRegistry &) = delete;
     SIFBRegistry &operator=(const SIFBRegistry &) = delete;
 
-    QMap<QString, FactoryFunc> factories_; ///< 类型名 → 工厂函数映射
+    QMap<QString, FactoryFunc> m_factories; ///< 类型名 → 工厂函数映射
 };
 
 // ═══════════════════════════════════════════════════════════════

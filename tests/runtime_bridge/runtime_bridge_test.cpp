@@ -9,10 +9,10 @@ class HyRuntimeBridgeTest : public QObject {
 private slots:
     void emitsQtPropertyUpdateFromCoreBindingUpdate()
     {
-        Huayan::Runtime::HyRuntimeBridge bridge;
+        huayan::Runtime::HyRuntimeBridge bridge;
         QSignalSpy spy(&bridge, SIGNAL(propertyUpdateRequested(QString,QString,QString,QVariant)));
 
-        Huayan::Binding::HyBindingUpdate update;
+        huayan::Binding::HyBindingUpdate update;
         update.pageId = "main";
         update.componentId = "motorCurrentText";
         update.propertyName = "text";

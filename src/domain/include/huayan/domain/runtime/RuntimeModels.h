@@ -190,7 +190,7 @@ struct AlarmEvent {
     std::string eventId;
     std::string alarmId;
     std::string eventType;        /// raised | recovered | acknowledged | suppressed
-    std::string operator_;
+    std::string m_operator;
     std::int64_t createdAt{0};
 };
 

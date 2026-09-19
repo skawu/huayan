@@ -90,7 +90,7 @@ jobs:
               continue
             fi
 
-            if [[ "$file" == build.cmd || "$file" == CMakePresets.json || "$file" == dependence/dependencies.lock.json ]]; then
+            if [[ "$file" == build.cmd || "$file" == CMakePresets.json || "$file" == depends/dependencies.lock.json ]]; then
               # 构建体系变更必须触发构建。唯一入口脚本、Presets 与依赖锁在这里覆盖；
               # cmake/* 与 CMakeLists.txt 已由上面的代码规则覆盖。
               docs_only="false"

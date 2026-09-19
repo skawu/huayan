@@ -24,11 +24,11 @@ class HUAYAN_IEC61499_MODEL_EXPORT FBNetwork : public QObject
 
 public:
     explicit FBNetwork(QObject *parent = nullptr)
-        : QObject(parent), name_(QStringLiteral("FBNetwork")) {}
+        : QObject(parent), m_name(QStringLiteral("FBNetwork")) {}
     ~FBNetwork() override = default;
 
-    QString name() const { return name_; }
-    void setName(const QString &n) { name_ = n; emit nameChanged(); }
+    QString name() const { return m_name; }
+    void setName(const QString &n) { m_name = n; emit nameChanged(); }
 
     QList<FunctionBlock *> functionBlocks;      ///< 功能块实例列表（QObject 子对象）
     QList<EventConnection> eventConnections;    ///< 事件连接列表
@@ -42,7 +42,7 @@ public:
     QJsonObject toJson() const
     {
         QJsonObject obj;
-        obj[QStringLiteral("name")] = name_;
+        obj[QStringLiteral("name")] = m_name;
         QJsonArray fbArr, ecArr, dcArr;
         for (const auto *fb : functionBlocks)
             if (fb) fbArr.append(fb->toJson());
@@ -56,7 +56,7 @@ public:
 
     void fromJson(const QJsonObject &json)
     {
-        name_ = json.value(QStringLiteral("name")).toString(QStringLiteral("FBNetwork"));
+        m_name = json.value(QStringLiteral("name")).toString(QStringLiteral("FBNetwork"));
         const QJsonArray ecArr = json.value(QStringLiteral("eventConnections")).toArray();
         const QJsonArray dcArr = json.value(QStringLiteral("dataConnections")).toArray();
         eventConnections.clear();
@@ -69,7 +69,7 @@ signals:
     void nameChanged();
 
 protected:
-    QString name_;
+    QString m_name;
 };
 
 /// @brief 资源（Resource）
@@ -84,11 +84,11 @@ class HUAYAN_IEC61499_MODEL_EXPORT Resource : public QObject
 
 public:
     explicit Resource(QObject *parent = nullptr)
-        : QObject(parent), name_(QStringLiteral("Resource")), fbNetwork_(nullptr) {}
+        : QObject(parent), m_name(QStringLiteral("Resource")), fbNetwork_(nullptr) {}
     ~Resource() override = default;
 
-    QString name() const { return name_; }
-    void setName(const QString &n) { name_ = n; emit nameChanged(); }
+    QString name() const { return m_name; }
+    void setName(const QString &n) { m_name = n; emit nameChanged(); }
 
     FBNetwork *fbNetwork()
     {
@@ -99,14 +99,14 @@ public:
     QJsonObject toJson() const
     {
         QJsonObject obj;
-        obj[QStringLiteral("name")] = name_;
+        obj[QStringLiteral("name")] = m_name;
         if (fbNetwork_) obj[QStringLiteral("fbNetwork")] = fbNetwork_->toJson();
         return obj;
     }
 
     void fromJson(const QJsonObject &json)
     {
-        name_ = json.value(QStringLiteral("name")).toString(QStringLiteral("Resource"));
+        m_name = json.value(QStringLiteral("name")).toString(QStringLiteral("Resource"));
         if (json.contains(QStringLiteral("fbNetwork")))
             fbNetwork()->fromJson(json.value(QStringLiteral("fbNetwork")).toObject());
     }
@@ -115,7 +115,7 @@ signals:
     void nameChanged();
 
 protected:
-    QString name_;
+    QString m_name;
     FBNetwork *fbNetwork_;
 };
 
@@ -135,14 +135,14 @@ class HUAYAN_IEC61499_MODEL_EXPORT DeviceModel : public QObject
 
 public:
     explicit DeviceModel(QObject *parent = nullptr)
-        : QObject(parent), name_(QStringLiteral("Device")), deviceId_(QStringLiteral("")) {}
+        : QObject(parent), m_name(QStringLiteral("Device")), m_deviceId(QStringLiteral("")) {}
     ~DeviceModel() override = default;
 
-    QString name() const { return name_; }
-    void setName(const QString &n) { name_ = n; emit nameChanged(); }
+    QString name() const { return m_name; }
+    void setName(const QString &n) { m_name = n; emit nameChanged(); }
 
-    QString deviceId() const { return deviceId_; }
-    void setDeviceId(const QString &id) { deviceId_ = id; emit deviceIdChanged(); }
+    QString deviceId() const { return m_deviceId; }
+    void setDeviceId(const QString &id) { m_deviceId = id; emit deviceIdChanged(); }
 
     QString description;
     QList<Resource *> resources;
@@ -155,8 +155,8 @@ public:
     QJsonObject toJson() const
     {
         QJsonObject obj;
-        obj[QStringLiteral("name")] = name_;
-        obj[QStringLiteral("deviceId")] = deviceId_;
+        obj[QStringLiteral("name")] = m_name;
+        obj[QStringLiteral("deviceId")] = m_deviceId;
         obj[QStringLiteral("description")] = description;
         QJsonArray rArr;
         for (const auto *r : resources)
@@ -167,8 +167,8 @@ public:
 
     void fromJson(const QJsonObject &json)
     {
-        name_       = json.value(QStringLiteral("name")).toString(QStringLiteral("Device"));
-        deviceId_   = json.value(QStringLiteral("deviceId")).toString();
+        m_name       = json.value(QStringLiteral("name")).toString(QStringLiteral("Device"));
+        m_deviceId   = json.value(QStringLiteral("deviceId")).toString();
         description = json.value(QStringLiteral("description")).toString();
         qDeleteAll(resources);
         resources.clear();
@@ -185,8 +185,8 @@ signals:
     void deviceIdChanged();
 
 protected:
-    QString name_;
-    QString deviceId_;
+    QString m_name;
+    QString m_deviceId;
 };
 
 #endif // HUAYAN_IEC61499_DEVICEMODEL_H

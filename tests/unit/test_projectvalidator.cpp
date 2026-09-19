@@ -12,6 +12,13 @@
 #include "core/services/ialarmservice.h"
 #include "core/services/ihistoryservice.h"
 
+// #2751（D41）：告警模型已收敛到 huayan::runtime::alarm（原全局定义）。
+using huayan::runtime::alarm::AlarmCondition;
+using huayan::runtime::alarm::AlarmEvent;
+using huayan::runtime::alarm::AlarmPriority;
+using huayan::runtime::alarm::AlarmRule;
+using huayan::runtime::alarm::AlarmState;
+
 class TestProjectValidator : public QObject
 {
     Q_OBJECT

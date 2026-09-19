@@ -1,53 +1,142 @@
-# Huayan
+<div align="center">
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+<img src="logo/huayan-software-horizontal.png" alt="Huayan" width="380">
 
-> An open-source, model-driven industrial application platform for industrial sites and engineering delivery.
+**Open-source, model-driven industrial application platform**
+
+Structured engineering models as the single core of truth across design, runtime, service integration, and delivery.
+
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)](#quick-start)
+[![Qt](https://img.shields.io/badge/Qt-6.8.3-41CD52.svg)](#quick-start)
+[![CMake](https://img.shields.io/badge/CMake-%E2%89%A5%203.22-064F8C.svg)](#quick-start)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-4C8CBF.svg)](#quick-start)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/PULL_REQUEST_TEMPLATE.md)
 
 [简体中文](README.md) | English
+
+</div>
 
 ---
 
 ## What Huayan is
 
-Huayan is a model-driven industrial application platform, not a conventional SCADA/HMI product. Structured engineering models drive application design, runtime execution, service integration, and engineering delivery.
+Huayan is a **model-driven industrial application platform**. Modeling, runtime execution, service integration, and engineering delivery revolve around engineering models, forming a chain that can be validated, reproduced, and reused.
 
-## Repository map
-
-| Path | Purpose |
+| Dimension | How Huayan does it |
 |---|---|
-| `apps/` | User-facing applications and UI adapters |
-| `services/` | Service process entrypoints, configuration, APIs, and lifecycle assembly |
-| `src/` | Reusable domain, application, runtime, gateway, storage, protocol, and infrastructure code |
-| `schemas/` | Machine-readable contracts shared across modules and processes |
-| `deploy/` | Deployment and delivery assets |
-| `docs/` | Controlled lifecycle documentation and multilingual entrypoints |
-| `tools/` | Repository governance, CI, and engineering tools |
-| `tests/` | Test suites and validation fixtures |
-| `assets/` | Shared design and product assets |
+| Core of truth | Structured engineering models and machine-readable contracts (`schemas/`) |
+| Deliverable | Validated, publishable runtime artifacts (RuntimePackage) |
+| Reuse | Compose models with industry asset baselines |
+| Extension | Explicit layer boundaries plus controlled protocol gateways and services |
 
-## Documentation
+Product semantics and capability statements follow the [product definition](docs/zh-CN/02-产品定义/Huayan产品定义.md), [product boundaries and non-goals](docs/zh-CN/02-产品定义/产品边界与非目标.md), and [capability map](docs/zh-CN/02-产品定义/产品能力地图.md).
 
-- [Documentation center](docs/README.md)
-- [English documentation root](docs/en-US/README.md)
-- [Source boundaries](src/README.md)
-- [Services](services/README.md)
-- [AI agent entry](AGENTS.md)
+## Capabilities
 
-The Chinese canonical documentation tree is the sole current human-readable source. Only documents marked `effective` and registered as canonical are authoritative. Machine-readable contracts, code, CMake, and tests take precedence for field-level facts; dynamic work and validation evidence belong in GitHub Issues and Pull Requests.
+| Area | Content |
+|---|---|
+| Engineering modeling (Designer) | Project and asset modeling, screen and asset composition, binding, actions and alarms, history and trends, validation, publishing |
+| Runtime execution | Runtime artifact loading and execution, state subscription, action closed loop, alarm trends, diagnostics |
+| Platform services | Controlled services for engineering, assets, runtime, protocol adapters, publishing, governance (`services/hy-*`) |
+| Protocol integration | Modbus, OPC UA, and MQTT adapters and gateways (CAN is a candidate capability) |
+| Machine contracts | `schemas/` as the single contract source across modules, processes, and project files |
+| Engineering governance | Unified build entry, layered testing, structure-boundary gates, documentation governance, AI collaboration rules |
 
-## Build
+## Architecture at a glance
 
-Use the [unified build guide](docs/zh-CN/07-开发指南/统一构建使用指南.md) and the current CMake configuration as the build source of truth.
+```mermaid
+flowchart LR
+  S["schemas/<br/>machine contracts"] --> C["src/<br/>domain · application · runtime · gateways · storage"]
+  C --> V["services/hy-*<br/>process assembly"]
+  V --> A["apps/<br/>Designer · Runtime"]
+  S -.->|contract constraints| A
+```
+
+Dependencies point inward, and Qt appears only in `apps/` or explicitly named adapters. The full definition of responsibilities, prohibitions, and the release-to-runtime chain lives in the [logical view](docs/zh-CN/04-系统架构/逻辑视图.md) and [HY-OD-002 overall design](docs/zh-CN/04-系统架构/HY-OD-002/README.md).
+
+## Quick start
+
+| Item | Requirement |
+|---|---|
+| Compiler | Windows: Visual Studio 2022 or the Qt-bundled MinGW; Linux: host GCC |
+| Qt | **6.8.3** (required for Designer/Runtime; backend and gateways need no Qt) |
+| CMake | ≥ 3.22; Ninja is taken from the Qt SDK when present |
+| Dependencies | Prepared through submodules and offline artifacts; **no network download by default** |
+
+The build chain needs no Python, PowerShell, or third-party package manager.
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
 cd huayan
-cmake -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3 -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+
+# Windows
+build.cmd doctor
+build.cmd dev --scope designer
+build.cmd dev --scope runtime-minimal
+
+# Linux
+./build.cmd doctor
+./build.cmd dev --scope designer
+./build.cmd dev --scope runtime-minimal
 ```
 
-## License
+The actual Designer/Runtime artifact path depends on the selected platform, configuration, and build preset; **do not assume a fixed `build/bin` directory**. Follow the paths printed by the current `build.cmd` invocation and the supported artifact/run guidance in the [unified build guide](docs/zh-CN/07-开发指南/统一构建使用指南.md).
 
-Huayan is released under the [Apache License 2.0](LICENSE).
+> `HuayanRuntime --project` is the current development/compatibility entry; the production chain is fixed as `Release Baseline → RuntimeSnapshot → RuntimePackage → Admission / Activation`, and the production Runtime loads only admitted RuntimePackages.
+
+For backend or gateway work a narrow scope shortens the loop: `./build.cmd dev --scope backend-local` (options: `backend-local`, `gateway-dev`, `designer`, `runtime-minimal`, `desktop-core`, `full-platform`). See the [unified build guide](docs/zh-CN/07-开发指南/统一构建使用指南.md) for all commands, options, and troubleshooting.
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `apps/` | User applications and UI adapters: `designer/`, `runtime/`, `common/` |
+| `services/` | `hy-*` service entrypoints and lifecycle assembly |
+| `src/` | Reusable platform code: domain, application, runtime, gateways, storage, and more |
+| `schemas/` | Machine-readable contracts shared across modules and processes |
+| `dependence/` | Controlled third-party sources and offline artifacts |
+| `deploy/` | Deployment and delivery assets (compose, k8s, k3s, charts, package) |
+| `docs/` | Controlled documentation (`zh-CN` is canonical; en-US, de-DE, ru-RU entries exist) |
+| `examples/` | Minimal sample, capability demos, and industry scenarios |
+| `tests/` | Unit, contract, integration, gateway, end-to-end, benchmark, and smoke tests |
+| `tools/` | Documentation gates, repository governance, and engineering tooling |
+| `assets/` | Shared resources and design assets |
+
+## Documentation
+
+| Entry | Content |
+|---|---|
+| [Documentation center](docs/README.md) | All documentation entries and source-of-truth rules |
+| [Chinese canonical documentation](docs/zh-CN/README.md) | Canonical human-readable source of truth, indexed by role |
+| [Product definition](docs/zh-CN/02-产品定义/README.md) · [Requirements](docs/zh-CN/03-需求规格/README.md) | Positioning, capabilities, boundaries, formal requirements |
+| [System architecture](docs/zh-CN/04-系统架构/README.md) · [Software design](docs/zh-CN/05-软件设计/README.md) | Architecture views, model system, layered design |
+| [Development guide](docs/zh-CN/07-开发指南/README.md) | Quick start, unified build, boundary reference |
+| [Deployment and operations](docs/zh-CN/09-部署运维/README.md) | Installation, offline deployment, configuration, upgrade/rollback, troubleshooting |
+| [Testing and acceptance](docs/zh-CN/10-测试验收/README.md) · [User documentation](docs/zh-CN/12-用户文档/README.md) | Test and acceptance criteria, Designer/Runtime guides |
+| [English documentation](docs/en-US/README.md) | English documentation entry |
+
+## Project status and sources of truth
+
+- The project is under active development; release content follows the [CHANGELOG](CHANGELOG.md) and release notes.
+- Only documents with `lifecycle_code: effective` and `source_role: canonical` are authoritative.
+- Field-level facts come from `schemas/`, code, CMake, and tests; dynamic work and validation evidence belong in GitHub Issues and Pull Requests.
+
+## Contributing
+
+1. Open an Issue (atomic task) first, then an independent branch and pull request.
+2. Respect the architecture boundaries and [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md); never bypass gates.
+3. Choose the supported validation route/profile/Scope that matches the changed surface and run the **narrowest sufficient** checks. Documentation, governance, and other narrow changes do not use bare `build.cmd verify` as a universal minimum; when product/build surfaces are affected, run `build.cmd verify` with the applicable Scope.
+4. Add scope-specific verification (contract, integration, QML launch, install-tree smoke) as required; local results only prove the current host environment.
+5. Changes are reviewed by the owners in `.github/CODEOWNERS`, and CI must pass.
+
+AI tools may participate in development, but must enter through the root [AGENTS.md](AGENTS.md) and follow the `.agents/` rules (it is the only AI agent root entry).
+
+## Security
+
+Please do not disclose security vulnerabilities through public issues; follow [SECURITY.md](SECURITY.md).
+
+## License and third parties
+
+- Huayan is released under the [Apache License 2.0](LICENSE).
+- Third-party components and licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

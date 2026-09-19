@@ -1,7 +1,24 @@
 #include <huayan/foundation/config/Config.h>
 
-#include <cassert>
 #include <string>
+
+#include <cstdio>
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool condition, const char *what)
+{
+    if (condition) {
+        std::printf("  [PASS] %s\n", what);
+    } else {
+        std::printf("  [FAIL] %s\n", what);
+        ++g_failures;
+    }
+}
+
+}  // namespace
 
 int main()
 {
@@ -27,24 +44,24 @@ int main()
     auto cfg = huayan::foundation::config::Config::loadFromString(json);
 
     // 原始字符串读取（不展开）
-    assert(cfg.getString("serviceName") == "demo");
-    assert(cfg.getString("storageRoot") == "${HUAYAN_TEST_ROOT}/projects");
-    assert(cfg.getString("missing", "def") == "def");
+    check(cfg.getString("serviceName") == "demo", "cfg.getString('serviceName') == 'demo'");
+    check(cfg.getString("storageRoot") == "${HUAYAN_TEST_ROOT}/projects", "cfg.getString('storageRoot') == '${HUAYAN_TEST_ROOT}/projects'");
+    check(cfg.getString("missing", "def") == "def", "cfg.getString('missing', 'def') == 'def'");
 
     // 环境变量展开
-    assert(cfg.getStringExpanded("storageRoot") == envRoot + "/projects");
-    assert(cfg.getStringExpanded("nested.path") == envRoot + "/nested");
+    check(cfg.getStringExpanded("storageRoot") == envRoot + "/projects", "cfg.getStringExpanded('storageRoot') == envRoot + '/projects'");
+    check(cfg.getStringExpanded("nested.path") == envRoot + "/nested", "cfg.getStringExpanded('nested.path') == envRoot + '/nested'");
 
     // 类型化读取
-    assert(cfg.getBool("healthCheckEnabled") == true);
-    assert(cfg.getInt("port") == 8080);
-    assert(cfg.getDouble("ratio") == 0.75);
+    check(cfg.getBool("healthCheckEnabled") == true, "cfg.getBool('healthCheckEnabled') == true");
+    check(cfg.getInt("port") == 8080, "cfg.getInt('port') == 8080");
+    check(cfg.getDouble("ratio") == 0.75, "cfg.getDouble('ratio') == 0.75");
 
     // 默认值与 contains
-    assert(cfg.contains("serviceName"));
-    assert(!cfg.contains("missing"));
-    assert(cfg.getInt("missing", 99) == 99);
-    assert(cfg.getBool("missing", true) == true);
+    check(cfg.contains("serviceName"), "cfg.contains('serviceName')");
+    check(!cfg.contains("missing"), "!cfg.contains('missing')");
+    check(cfg.getInt("missing", 99) == 99, "cfg.getInt('missing', 99) == 99");
+    check(cfg.getBool("missing", true) == true, "cfg.getBool('missing', true) == true");
 
     // 解析错误应抛异常
     bool threw = false;
@@ -53,7 +70,12 @@ int main()
     } catch (const std::exception&) {
         threw = true;
     }
-    assert(threw);
+    check(threw, "threw");
 
-    return 0;
+    if (g_failures == 0) {
+        std::printf("== ALL PASS ==\n");
+        return 0;
+    }
+    std::printf("== FAILURES: %d ==\n", g_failures);
+    return 1;
 }

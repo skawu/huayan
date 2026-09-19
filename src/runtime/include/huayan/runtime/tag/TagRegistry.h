@@ -24,7 +24,7 @@ public:
         auto snapshot = domain::tag::TagSnapshot{};
         snapshot.definition = definition;
         snapshot.quality = domain::tag::TagQuality::Unknown;
-        tags_[definition.id.value] = std::move(snapshot);
+        m_tags[definition.id.value] = std::move(snapshot);
         return true;
     }
 
@@ -37,15 +37,15 @@ public:
             return false;
         }
 
-        tags_[snapshot.definition.id.value] = snapshot;
+        m_tags[snapshot.definition.id.value] = snapshot;
         return true;
     }
 
     [[nodiscard]] std::optional<domain::tag::TagSnapshot> findById(
         std::string_view tagId) const override
     {
-        const auto it = tags_.find(std::string{tagId});
-        if (it == tags_.end()) {
+        const auto it = m_tags.find(std::string{tagId});
+        if (it == m_tags.end()) {
             return std::nullopt;
         }
         return it->second;
@@ -53,11 +53,11 @@ public:
 
     [[nodiscard]] std::size_t size() const noexcept
     {
-        return tags_.size();
+        return m_tags.size();
     }
 
 private:
-    std::unordered_map<std::string, domain::tag::TagSnapshot> tags_;
+    std::unordered_map<std::string, domain::tag::TagSnapshot> m_tags;
 };
 
 }  // namespace huayan::runtime::tag

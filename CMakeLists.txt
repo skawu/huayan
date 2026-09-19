@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
-project(HuayanSCADA VERSION 0.0.0.0 LANGUAGES C CXX)
+# 产品版本权威值（#2745 P1-8 版本口径；裁定 D90-a=A：与 CHANGELOG 当前版本线对齐）。
+# 该值经 HUAYAN_PRODUCT_VERSION 编译期定义贯通 apps/designer 与 apps/runtime
+# （setApplicationVersion + QML huayanProductVersion）；变更会改变产物版本串。
+# 发布新版本时：先更新 CHANGELOG.md 顶部条目，再同步本行。
+project(HuayanSCADA VERSION 0.8.2.1 LANGUAGES C CXX)
 
 # Product Version is one build-time authority consumed by all official products.
 # Keep this separate from CMake subproject PROJECT_VERSION values.
@@ -51,7 +55,7 @@ option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 option(HUAYAN_BUILD_MODBUS "Build libmodbus-backed Modbus components" OFF)
 option(HUAYAN_BUILD_MQTT "Build Paho MQTT-backed components" OFF)
 option(HUAYAN_BUILD_OPCUA "Build open62541-backed OPC UA components" OFF)
-option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from dependence/libmodbus" ON)
+option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from depends/libmodbus" ON)
 option(HUAYAN_USE_SYSTEM_LIBMODBUS "Use a system libmodbus instead of the bundled submodule" OFF)
 option(HUAYAN_USE_BUNDLED_PAHO "Use bundled/offline Paho MQTT archives" OFF)
 option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
@@ -256,7 +260,7 @@ if(HUAYAN_BUILD_CORE)
         elseif(HUAYAN_USE_BUNDLED_LIBMODBUS)
             include(cmake/dependencies/LibModbus.cmake)
             huayan_add_bundled_libmodbus(
-                "${CMAKE_CURRENT_SOURCE_DIR}/dependence/libmodbus"
+                "${CMAKE_CURRENT_SOURCE_DIR}/depends/libmodbus"
             )
         else()
             message(FATAL_ERROR

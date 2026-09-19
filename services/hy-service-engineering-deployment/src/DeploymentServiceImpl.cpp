@@ -286,7 +286,7 @@ domain::engineering::DeploymentRecord DeploymentServiceImpl::executeDeploymentPl
     const domain::engineering::ExecuteDeploymentPlanRequest& request)
 {
     requireNotEmpty(request.planId, "DEPLOYMENT_PARAM_ERROR: planId is empty");
-    requireNotEmpty(request.operator_, "DEPLOYMENT_PARAM_ERROR: operator is empty");
+    requireNotEmpty(request.m_operator, "DEPLOYMENT_PARAM_ERROR: operator is empty");
 
     auto plan = m_repository->getDeploymentPlan(request.planId);
     if (!plan.has_value())
@@ -303,7 +303,7 @@ domain::engineering::DeploymentRecord DeploymentServiceImpl::executeDeploymentPl
     record.packageId = plan->packageId;
     record.profileId = plan->profileId;
     record.status = "executing";
-    record.operator_ = std::string(request.operator_);
+    record.m_operator = std::string(request.m_operator);
     record.startedAt = now;
 
     // 更新计划状态
@@ -377,7 +377,7 @@ domain::engineering::RollbackRecord DeploymentServiceImpl::rollbackDeployment(
 {
     requireNotEmpty(request.deploymentId, "DEPLOYMENT_PARAM_ERROR: deploymentId is empty");
     requireNotEmpty(request.rollbackPlanId, "DEPLOYMENT_PARAM_ERROR: rollbackPlanId is empty");
-    requireNotEmpty(request.operator_, "DEPLOYMENT_PARAM_ERROR: operator is empty");
+    requireNotEmpty(request.m_operator, "DEPLOYMENT_PARAM_ERROR: operator is empty");
     requireNotEmpty(request.reason, "DEPLOYMENT_PARAM_ERROR: reason is empty");
 
     auto record = m_repository->getDeploymentRecord(request.deploymentId);
@@ -398,7 +398,7 @@ domain::engineering::RollbackRecord DeploymentServiceImpl::rollbackDeployment(
     rbRecord.deploymentId = std::string(request.deploymentId);
     rbRecord.rollbackPlanId = std::string(request.rollbackPlanId);
     rbRecord.status = "rolling_back";
-    rbRecord.operator_ = std::string(request.operator_);
+    rbRecord.m_operator = std::string(request.m_operator);
     rbRecord.startedAt = now;
 
     // 更新原记录

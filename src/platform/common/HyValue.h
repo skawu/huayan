@@ -4,7 +4,7 @@
 #include <string>
 #include <variant>
 
-namespace Huayan::Core {
+namespace huayan::Core {
 
 using HyValue = std::variant<std::monostate, bool, std::int64_t, double, std::string>;
 
@@ -19,4 +19,4 @@ inline double toDouble(const HyValue& value, double fallback = 0.0)
     return fallback;
 }
 
-} // namespace Huayan::Core
+} // namespace huayan::Core

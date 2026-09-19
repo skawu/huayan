@@ -28,37 +28,75 @@ jobs:
       - name: Run governance unit and negative-fixture tests
         id: tests
         continue-on-error: true
-        run: python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"
+        env:
+          # #2745（裁定 D94-a=A）：`discover -s tools/ai-governance/tests` 会把**发现根目录**置于
+          # `sys.path[0]`，而 `agent_governance` 包位于其**父目录** ⇒ 未做（或做错）路径引导的测试
+          # 模块在导入期即 `ModuleNotFoundError: No module named 'agent_governance'`
+          # （已确证：`test_runtime_action_gate.py:22`、`test_machine_authority_receipt.py:18`）。
+          # 显式给 PYTHONPATH **一行覆盖全部 58 个模块**，无需逐个改测试文件。
+          PYTHONPATH: tools/ai-governance
+        # `-B`：与 I5 一致，避免只读检查器产生 __pycache__（否则反过来触发 R031）。
+        run: python -B -m unittest discover -s tools/ai-governance/tests -p "test_*.py"
+
+      - name: Run governance pytest suite
+        id: pytest
+        continue-on-error: true
+        env:
+          # #2745（裁定 D95-a=A）：`tools/ai-governance/tests/` 内有 **10 个 pytest 可收集**文件
+          # （**均无 `unittest.TestCase` 子类**：6 个显式 `import pytest`，另 4 个虽未显式 import、但同为 pytest 风格的模块级函数测试），
+          # `unittest discover -p "test_*.py"` **永远收不到它们** ⇒ 覆盖面为"假绿"。
+          # 实测这 10 个文件共可收集 **167 个用例**（此前 CI 收集数 = 0）；其中 **7 项真实失败**（见本步骤注释）——由 `continue-on-error` 保持信息性。
+          # PYTHONPATH 同 T1：发现根目录不在 sys.path（`agent_governance` 在其父目录）。
+          PYTHONPATH: tools/ai-governance
+        run: |
+          python -m pip install --quiet pytest
+          python -B -m pytest -q -p no:cacheprovider \
+            tools/ai-governance/tests/test_agent_result.py \
+            tools/ai-governance/tests/test_prepare_ready.py \
+            tools/ai-governance/tests/test_prepare_ready_v2.py \
+            tools/ai-governance/tests/test_ready_admission.py \
+            tools/ai-governance/tests/test_runtime_action_gate.py \
+            tools/ai-governance/tests/test_workspace_entry.py \
+            tools/ai-governance/tests/test_local_workspace_authority.py \
+            tools/ai-governance/tests/test_local_workspace_contract.py \
+            tools/ai-governance/tests/test_owner_delegation_gate.py \
+            tools/ai-governance/tests/test_role_authority_neutrality.py
+          # 注：新增"无 TestCase 子类"的测试文件时须同步加入本列表（待本域测试框架统一后
+          # 改为整目录收集）。判据修正（#2745 T96）：**不要求显式 `import pytest`** ——
+          # pytest 按 `test_*.py` + `test_*` 函数收集，故最初仅按 `import pytest` 判据会漏掉 4 个文件。
+          # 已知 7 项真实失败（`test_local_workspace_contract.py` 6 项契约文本断言 +
+          # `test_role_authority_neutrality.py` 1 项），属"文档契约文本已演进、断言未同步"
+          # ⇒ 需单独取证定性（本步骤**如实显示红灯，不掩盖**）。
 
       - name: Check text encoding
         id: encoding
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_text_encoding.py --strict
+        run: python -B tools/ai-governance/check_text_encoding.py --strict
 
       - name: Check Registry and asset closure
         id: assets
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_assets.py --strict
+        run: python -B tools/ai-governance/check_agent_assets.py --strict
 
       - name: Check Scoped Instruction assembly and conflicts
         id: scopes
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_instruction_scopes.py
+        run: python -B tools/ai-governance/check_agent_instruction_scopes.py
 
       - name: Check Agent Context frozen matrix
         id: context
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_context.py
+        run: python -B tools/ai-governance/check_agent_context.py
 
       - name: Check Agent Projection frozen matrix
         id: projection
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_projection.py
+        run: python -B tools/ai-governance/check_agent_projection.py
 
       - name: Check AT-06 phase-aware Skill loading matrix
         id: phase_loading
@@ -70,25 +108,25 @@ jobs:
         id: adapter_render
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_adapter_render.py
+        run: python -B tools/ai-governance/check_agent_adapter_render.py
 
       - name: Check Agent root contract frozen matrix
         id: root_contract
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_root_contract.py
+        run: python -B tools/ai-governance/check_agent_root_contract.py
 
       - name: Check active references
         id: references
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_references.py
+        run: python -B tools/ai-governance/check_agent_references.py
 
       - name: Check Skill lifecycle format
         id: skills
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_skill_format.py
+        run: python -B tools/ai-governance/check_agent_skill_format.py
 
       - name: Check Core Skill contract boundaries
         id: core_skill_boundaries
@@ -112,25 +150,25 @@ jobs:
         id: routes
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_routes.py
+        run: python -B tools/ai-governance/check_agent_routes.py
 
       - name: Check command freshness
         id: commands
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_command_freshness.py
+        run: python -B tools/ai-governance/check_agent_command_freshness.py
 
       - name: Check tool neutrality
         id: neutrality
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_tool_neutrality.py
+        run: python -B tools/ai-governance/check_agent_tool_neutrality.py
 
       - name: Check shared memory boundaries
         id: memory
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_agent_memory.py
+        run: python -B tools/ai-governance/check_agent_memory.py
 
       - name: Check Agent collaboration relay/result contract
         id: collaboration
@@ -148,7 +186,7 @@ jobs:
         id: pr_template
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_pr_writeback.py --template
+        run: python -B tools/ai-governance/check_pr_writeback.py --template
 
       - name: Fail closed when any governance check failed
         if: always()

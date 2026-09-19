@@ -3,9 +3,9 @@
 
 #include <chrono>
 
-namespace Huayan::Adapters {
+namespace huayan::Adapters {
 
-HyMockSparkplugAdapter::HyMockSparkplugAdapter(Huayan::Messaging::HyEmbeddedBus* bus)
+HyMockSparkplugAdapter::HyMockSparkplugAdapter(huayan::Messaging::HyEmbeddedBus* bus)
     : m_bus(bus)
 {
 }
@@ -16,7 +16,7 @@ void HyMockSparkplugAdapter::publishSampleValue(const std::string& tagId, double
         return;
     }
 
-    Huayan::Messaging::HyBusMessage message;
+    huayan::Messaging::HyBusMessage message;
     message.topic = "spBv1.0/huayan/DDATA/mock-node/mock-device";
     message.schema = "sparkplug.metric.sample.v1";
     message.timestamp = std::chrono::system_clock::now();
@@ -27,4 +27,4 @@ void HyMockSparkplugAdapter::publishSampleValue(const std::string& tagId, double
     m_bus->publish(message);
 }
 
-} // namespace Huayan::Adapters
+} // namespace huayan::Adapters

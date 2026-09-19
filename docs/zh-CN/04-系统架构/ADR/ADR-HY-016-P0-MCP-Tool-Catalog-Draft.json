@@ -1,0 +1,121 @@
+{
+  "schema": "huayan.mcp-tool-contract/design-draft-v1",
+  "lifecycle": "design-draft",
+  "canonical": false,
+  "contractVersion": "0.1.0-draft",
+  "authority": {
+    "adr": "ADR-HY-016",
+    "issue": "#2798",
+    "pullRequest": "#2800",
+    "humanDecision": "D2=A / P0 read-only only"
+  },
+  "deployment": {
+    "logicalBoundary": "src/protocols/mcp",
+    "newDeploymentUnitAllowed": false,
+    "mandatoryCloudDependency": false,
+    "externalInterfaceListenByDefault": false,
+    "transports": ["stdio", "local-ipc"]
+  },
+  "globalPolicy": {
+    "readOnly": true,
+    "idempotent": true,
+    "sideEffectsAllowed": false,
+    "defaultDenyAuthorization": true,
+    "mandatoryAudit": true,
+    "boundedResponses": true,
+    "controlLoopParticipation": false,
+    "fieldDeviceWriteAllowed": false,
+    "safetyControlWriteAllowed": false
+  },
+  "commonFailures": [
+    "permission_denied",
+    "resource_not_found",
+    "not_connected",
+    "invalid_argument",
+    "bounded_query_rejected",
+    "rate_limited",
+    "timeout",
+    "temporarily_unavailable",
+    "contract_version_unsupported"
+  ],
+  "audit": {
+    "required": true,
+    "fields": ["subject", "tool", "resourceScopeSummary", "resultClass", "durationMs", "correlationId"],
+    "agentMayDisable": false,
+    "fullSensitivePayloadLogging": false
+  },
+  "tools": {
+    "list_projects": {
+      "firstProductOwner": "V0.8.10.0",
+      "factSource": "project-service-seam",
+      "authorizationScopes": ["project:list"],
+      "readOnly": true,
+      "idempotent": true,
+      "sideEffects": false,
+      "input": {"type": "object", "additionalProperties": false},
+      "output": {"type": "object", "required": ["projects"], "properties": {"projects": {"type": "array"}}},
+      "limits": {"maxItems": 256}
+    },
+    "get_project_model": {
+      "firstProductOwner": "V0.8.10.0",
+      "factSource": "ProjectDocument",
+      "authorizationScopes": ["project:read"],
+      "readOnly": true,
+      "idempotent": true,
+      "sideEffects": false,
+      "input": {"type": "object", "required": ["projectId"], "properties": {"projectId": {"type": "string"}, "selector": {"type": "string"}}, "additionalProperties": false},
+      "output": {"type": "object", "required": ["projectId", "model"], "properties": {"projectId": {"type": "string"}, "model": {"type": "object"}}},
+      "limits": {"boundedSubtreeRequired": true, "maxResponseBytes": 1048576}
+    },
+    "read_tag_values": {
+      "firstProductOwner": "V0.8.11.0",
+      "factSource": "tag-runtime-binding-seam",
+      "authorizationScopes": ["tag:read"],
+      "readOnly": true,
+      "idempotent": true,
+      "sideEffects": false,
+      "input": {"type": "object", "required": ["tagIds"], "properties": {"tagIds": {"type": "array", "items": {"type": "string"}, "maxItems": 256}}, "additionalProperties": false},
+      "output": {"type": "object", "required": ["values"], "properties": {"values": {"type": "array"}}},
+      "limits": {"maxTagIds": 256}
+    },
+    "query_history": {
+      "firstProductOwner": "V0.8.11.0",
+      "factSource": "history-fact-owner",
+      "authorizationScopes": ["history:read", "tag:read"],
+      "readOnly": true,
+      "idempotent": true,
+      "sideEffects": false,
+      "input": {"type": "object", "required": ["tagIds", "from", "to"], "properties": {"tagIds": {"type": "array", "items": {"type": "string"}, "maxItems": 64}, "from": {"type": "string"}, "to": {"type": "string"}, "cursor": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 1000}}, "additionalProperties": false},
+      "output": {"type": "object", "required": ["samples"], "properties": {"samples": {"type": "array"}, "nextCursor": {"type": ["string", "null"]}}},
+      "limits": {"maxTagIds": 64, "maxPageItems": 1000, "paginationRequired": true}
+    },
+    "list_alarms": {
+      "firstProductOwner": "V0.8.11.0",
+      "factSource": "alarm-event-fact-owner",
+      "authorizationScopes": ["alarm:read"],
+      "readOnly": true,
+      "idempotent": true,
+      "sideEffects": false,
+      "input": {"type": "object", "properties": {"state": {"type": "string"}, "cursor": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 500}}, "additionalProperties": false},
+      "output": {"type": "object", "required": ["alarms"], "properties": {"alarms": {"type": "array"}, "nextCursor": {"type": ["string", "null"]}}},
+      "limits": {"maxPageItems": 500, "paginationRequired": true},
+      "forbiddenActions": ["acknowledge", "shelve", "close", "create_case", "execute_action"]
+    },
+    "get_runtime_status": {
+      "firstProductOwner": "V0.8.11.0",
+      "factSource": "runtime-monitor-fact-owner",
+      "authorizationScopes": ["runtime:read"],
+      "readOnly": true,
+      "idempotent": true,
+      "sideEffects": false,
+      "input": {"type": "object", "required": ["runtimeId"], "properties": {"runtimeId": {"type": "string"}}, "additionalProperties": false},
+      "output": {"type": "object", "required": ["runtimeId", "status"], "properties": {"runtimeId": {"type": "string"}, "status": {"type": "object"}}},
+      "limits": {"maxResponseBytes": 262144}
+    }
+  },
+  "futureCandidates": {
+    "P1EngineeringProposal": {"approved": false, "requiresSeparateProductAndDesignGate": true},
+    "P2ControlledWrite": {"approved": false, "requiresSeparateProductSecurityAndSiteGate": true},
+    "permanentlyExcluded": ["safety-interlock-write", "SIS-write", "safety-PLC-write", "emergency-stop-write", "hard-real-time-direct-control"]
+  }
+}

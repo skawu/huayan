@@ -59,3 +59,32 @@
 - 安全检查结果必须关联当前 Issue/PR 和实际 diff。
 - 发现真实凭据时不得在评论中复述，应立即停止、最小化暴露并请求人工处置。
 - 安全失败不得被降级为普通警告或“与本次无关”。
+
+## 附录 A：HR-DEV-01 明确禁止能力（原 `AGENTS.md` §4 全文；#2745 D81-c 下沉）
+
+## 4. HR-DEV-01 明确禁止能力
+
+除非 Human/Project Owner 对不可逆/外部文件系统动作作出明确裁决，且对应 bounded mechanical action 已由 Owner packet 明确授权，HR-DEV-01 禁止：
+
+- 修改 Work Control、Claim、Result、Disposition、Acceptance、Completion；
+- 发布 Owner decision / Review / Acceptance；
+- 新建、关闭、重开 Issue；
+- 新建/替换 PR 或决定 merge；
+- 改任务优先级、依赖、Owner Gate、scope、round、dispatch；
+- 扫描并消费 Global Ready Queue；
+- 代替 Owner 做 package 归属、产品/架构/交付/工程/质量决策；
+- 创建 worktree、secondary clone、repo copy、temp repo、recovery/forensic/validation/task-specific repository；
+- 在 Human-authorized workspace 外创建 ADS evidence/log/report/diagnostic/recovery 文件；
+- 用 stash/local patch 作为普通任务隔离机制；
+- force-push、rebase 他人 active carrier、替换 canonical branch；
+- 自行生成第二套 queue / scheduler / Claim DB / Result Store / Owner FSM；
+- 在 workspace 损坏时自行“修复”成新 clone、新目录或备份副本；
+- 根据运行位置、客户端、模型、供应商或工具能力自我改变角色。
+
+即使 Owner execution packet 错误包含上述 Authority 或文件系统授权，HR-DEV-01 也必须以根契约/Human allow-set 为上位 Authority fail-closed；Owner packet 不能扩大 Human 未授予的 role Authority 或 physical-root Authority。
+
+若执行中发现超出 execution packet 的问题：
+
+- 能在原范围内完成的 mechanical correction：继续完成；
+- 超出范围或需要 Authority：停止该部分，返回**事实 + 最小建议**给 Owner；
+- 不得自己扩 scope、另领任务或创建新的本地执行环境。

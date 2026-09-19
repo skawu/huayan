@@ -11,6 +11,11 @@ migrated once by Owner action; Local Agent self-repair is never authorized.
 """
 from __future__ import annotations
 
+import sys as _sys
+
+# I5（#2745 门禁分治 E）：只读检查器不得生成 __pycache__ 字节码（否则自我触发 R031）。
+_sys.dont_write_bytecode = True
+
 import argparse
 import ast
 import json

@@ -5,7 +5,7 @@
 #include <memory>
 #include <vector>
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
 class HyGatewayRegistry {
 public:
@@ -17,4 +17,4 @@ private:
     std::vector<std::unique_ptr<HyGatewayAdapter>> m_adapters;
 };
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

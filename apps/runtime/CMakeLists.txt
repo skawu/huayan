@@ -52,6 +52,9 @@ qt_add_executable(HuayanRuntime
     src/alarm/AlarmRule.h
     src/alarm/AlarmManager.h
     src/alarm/AlarmManager.cpp
+    # #2836 片2：告警模型适配器（核心域 domain::runtime ↔ Qt/UI 面 runtime::alarm）
+    src/alarm/AlarmModelAdapter.h
+    src/alarm/AlarmModelAdapter.cpp
 
     # #983：Runtime 唯一 canonical 工程加载链（加载/分类 + derived Qt 视图）
     src/project/runtimecanonicalload.h
@@ -70,17 +73,29 @@ qt_add_executable(HuayanRuntime
     # exactly three unresolved IEC61499RuntimeManager symbols at link time.
     src/core/iec61499/IEC61499RuntimeManager.h
     src/core/iec61499/IEC61499RuntimeManager.cpp
+
+    # #2836 D89（最小真实接线）：趋势端口外观 + 运行监控端口实现（Trend→ITrendService）。
+    src/trend/TrendServiceFacade.h
+    ../../services/hy-service-runtime-monitor/src/MonitorRepository.cpp
+    ../../services/hy-service-runtime-monitor/src/MonitorTrendService.cpp
+
+    # #2836 D91-a=A：告警端口外观（acknowledgeAlarm 经端口）+ 端口适配器（包既有 AlarmService ⇒ 同源）。
+    # 头文件即实现 ⇒ 交 AUTOMOC 处理 Q_OBJECT（AlarmServiceFacade）。
+    src/alarm/AlarmServiceFacade.h
+    src/alarm/LegacyAlarmPortAdapter.h
 )
 
 target_include_directories(HuayanRuntime
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        # #2836 D89：运行监控端口实现（MonitorRepository / MonitorTrendService）头文件
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-runtime-monitor/src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
 )
 
 set_target_properties(HuayanRuntime PROPERTIES
@@ -113,7 +128,11 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_domain
     hy_infrastructure
     hy_foundation
-    ${PAHO_CPP_TARGET}
+    # #1187 冻结边界（见本文件头部说明）：Runtime 只消费 Qt-free 的 IRuntimeMessagingPort，
+    # **不**直接链接协议客户端目标；协议会话由 src/adapters 的适配器边界拥有并自行解析链接。
+    # 注意：`tests/unit/test_mqtt_boundary.cpp` 的 contract_runtime_target_links_no_protocol_client
+    # 会对本文件做文本断言（禁止出现协议客户端的解析函数名与大写客户端目标名），
+    # 因此此处**不得**再写回此前那一行，也请勿在注释中写出该关键字。
 )
 
 target_compile_features(HuayanRuntime PRIVATE cxx_std_20)
@@ -178,7 +197,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
     )
     target_link_libraries(HuayanRuntimeCanonicalLoad PRIVATE
         hy_application
@@ -210,7 +229,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../dependence/rapidjson/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
     )
     target_link_libraries(HuayanRuntimeCanonicalStartup PRIVATE
         Qt6::Core

@@ -378,7 +378,7 @@ std::string VersionRepository::serializeAudit(const domain::governance::VersionA
         << ",\"version\":" << quote(a.version)
         << ",\"scenario\":" << quote(a.scenario)
         << ",\"result\":" << quote(a.result)
-        << ",\"operator_\":" << quote(a.operator_)
+        << ",\"operator_\":" << quote(a.m_operator)
         << ",\"createdAt\":" << a.createdAt << "}";
     return oss.str();
 }
@@ -391,7 +391,7 @@ domain::governance::VersionAuditRecord VersionRepository::deserializeAudit(const
     a.version = findString(json, "version");
     a.scenario = findString(json, "scenario");
     a.result = findString(json, "result");
-    a.operator_ = findString(json, "operator_");
+    a.m_operator = findString(json, "operator_");
     a.createdAt = findInt(json, "createdAt");
     return a;
 }

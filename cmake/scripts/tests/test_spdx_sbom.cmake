@@ -22,7 +22,7 @@ huayan_write_sbom("${HUAYAN_ROOT}" "${_out}")
 file(READ "${_out}" _json)
 
 # 期望依赖数 = 锁文件 dependencies 数组长度
-set(_lock "${HUAYAN_ROOT}/dependence/dependencies.lock.json")
+set(_lock "${HUAYAN_ROOT}/depends/dependencies.lock.json")
 file(READ "${_lock}" _lock_json)
 string(JSON _n_deps LENGTH "${_lock_json}" dependencies)
 math(EXPR _expected_pkgs "${_n_deps} + 1")

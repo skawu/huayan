@@ -18,7 +18,7 @@ function(huayan_resolve_paho_mqtt out_target)
             "#1187: the MQTT session boundary requires the paho.mqtt.c ASYNC "
             "library (MQTTAsync_* lives in paho-mqtt3a / paho-mqtt3a-static), "
             "but no async target was produced by "
-            "${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.c. Falling back to the "
+            "${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c. Falling back to the "
             "synchronous paho-mqtt3c* target cannot resolve MQTTAsync_* "
             "references, so this is a deterministic configuration error.")
     endif()
@@ -38,10 +38,10 @@ if(TARGET paho-mqtt3c-static OR TARGET paho-mqtt3c)
     return()
 endif()
 
-if(NOT EXISTS "${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.c/CMakeLists.txt")
+if(NOT EXISTS "${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c/CMakeLists.txt")
     message(FATAL_ERROR
         "paho.mqtt.c submodule is not initialized at "
-        "${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.c. "
+        "${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c. "
         "Run: git submodule update --init --recursive")
 endif()
 
@@ -86,7 +86,7 @@ set(CMAKE_AUTOMOC OFF)
 set(CMAKE_AUTOUIC OFF)
 set(CMAKE_AUTORCC OFF)
 
-add_subdirectory(${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.c
+add_subdirectory(${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c
                  ${CMAKE_BINARY_DIR}/_deps/paho-mqtt-c)
 
 set(CMAKE_AUTOMOC "${_huayan_paho_saved_automoc}")

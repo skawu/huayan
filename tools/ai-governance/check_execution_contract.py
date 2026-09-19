@@ -21,6 +21,10 @@ for that issue/PR number; missing, unknown, open, or inaccessible facts are
 fail-closed excluded.  The absence of a dependency from an Open list is never
 interpreted as completion on its own.
 """
+import sys as _sys
+
+# I5（#2745 门禁分治 E）：只读检查器不得生成 __pycache__ 字节码（否则自我触发 R031）。
+_sys.dont_write_bytecode = True
 import argparse
 import json
 import sys
@@ -344,19 +348,27 @@ def main(argv=None):
                         help="Read-only; never writes any state")
     args = parser.parse_args(argv)
 
-    if args.input:
-        with open(args.input, encoding="utf-8") as fh:
-            issues = json.load(fh)
-    else:
-        issues = json.load(sys.stdin)
+    # #2745 门禁分治 A（裁定 D93-b=A）：输入缺失/空 JSON/非法 JSON 一律 **fail-closed + 用法提示**，
+    # 不再抛 traceback（此前空输入 ⇒ JSONDecodeError 崩溃）。
+    try:
+        if args.input:
+            with open(args.input, encoding="utf-8") as fh:
+                issues = json.load(fh)
+        else:
+            issues = json.load(sys.stdin)
 
-    with open(args.registry, encoding="utf-8") as fh:
-        registry = json.load(fh)
+        with open(args.registry, encoding="utf-8") as fh:
+            registry = json.load(fh)
 
-    dependency_facts = {}
-    if args.dependency_facts:
-        with open(args.dependency_facts, encoding="utf-8") as fh:
-            dependency_facts = json.load(fh)
+        dependency_facts = {}
+        if args.dependency_facts:
+            with open(args.dependency_facts, encoding="utf-8") as fh:
+                dependency_facts = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        print("[ERROR] 输入读取失败：%s" % (exc,), file=sys.stderr)
+        print("        用法：--input <issues.json>（或经 stdin）与 --registry <registry.json> 必传，"
+              "且必须为合法 JSON", file=sys.stderr)
+        return 2
 
     result = resolve(issues, registry, executor_profile=args.profile,
                      dependency_facts=dependency_facts)

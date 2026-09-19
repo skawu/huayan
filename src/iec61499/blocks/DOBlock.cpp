@@ -96,7 +96,7 @@ void DOBlock::executeAlgorithm(const QString &name)
     bool output = invertVal ? !value : value;
 
     // 首次 WRITE 标记
-    written_ = true;
+    m_written = true;
 
     for (auto &dout : dataOutputs) {
         if (dout.name == QStringLiteral("CURRENT_OUTPUT"))
@@ -114,12 +114,12 @@ QJsonObject DOBlock::toJson() const
 {
     QJsonObject obj = BasicFunctionBlock::toJson();
     obj[QStringLiteral("blockType")] = QString::fromLatin1(BLOCK_TYPE);
-    obj[QStringLiteral("written")] = written_;
+    obj[QStringLiteral("written")] = m_written;
     return obj;
 }
 
 void DOBlock::fromJson(const QJsonObject &json)
 {
     BasicFunctionBlock::fromJson(json);
-    written_ = json.value(QStringLiteral("written")).toBool(false);
+    m_written = json.value(QStringLiteral("written")).toBool(false);
 }

@@ -212,7 +212,7 @@ endfunction()
 
 # ── 依赖锁校验（替代 dependency.py）─────────────────────────────────────────
 #
-# 事实源为 dependence/dependencies.lock.json：每条依赖自带 required 与 scopes，
+# 事实源为 depends/dependencies.lock.json：每条依赖自带 required 与 scopes，
 # 因此「当前 Scope 需要哪些依赖」由锁文件决定，脚本不再硬编码任何依赖名单。
 #
 # huayan_check_dependencies(<scope> <out-ok> [STRICT] [QUIET])
@@ -238,7 +238,7 @@ function(huayan_check_dependencies _scope _ok_var)
     # 但末尾必置 FALSE。
     set(_fatal_structure FALSE)
 
-    set(_lock "${HUAYAN_ROOT}/dependence/dependencies.lock.json")
+    set(_lock "${HUAYAN_ROOT}/depends/dependencies.lock.json")
     if(NOT EXISTS "${_lock}")
         list(APPEND _problems "锁文件不存在：${_lock}")
         set(_fatal_structure TRUE)
@@ -417,7 +417,7 @@ function(huayan_check_dependencies _scope _ok_var)
             # ── 目录存在性（当前 Scope 必需目录缺失即失败；required=false 不强制）─
             # 注意：仅对 required=true 的依赖做目录存在性强制。可选依赖缺目录属于
             # “功能未启用”，不是锁文件结构性缺陷，不应让整条链失败。
-            set(_dir "${HUAYAN_ROOT}/dependence/${_local}")
+            set(_dir "${HUAYAN_ROOT}/depends/${_local}")
             file(GLOB _entries "${_dir}/*")
             if(NOT EXISTS "${_dir}" OR _entries STREQUAL "")
                 if(_required)
@@ -481,7 +481,7 @@ function(huayan_check_dependencies _scope _ok_var)
             message(NOTICE "       - ${_p}")
         endforeach()
         message(NOTICE
-            "       请检查 dependence/dependencies.lock.json 与 submodule 检出状态；\n"
+            "       请检查 depends/dependencies.lock.json 与 submodule 检出状态；\n"
             "       若确需变更依赖版本，应同步更新锁文件。")
         set(${_ok_var} FALSE PARENT_SCOPE)
     else()

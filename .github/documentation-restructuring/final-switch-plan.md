@@ -33,7 +33,11 @@
 > F6：PR #1140 merged-main（5cf4432e）；control-only completion record  
 > F6 evidence corrective：PR #1144 merged-main（a62e8fc4）；真实断链、无主项与重复事实源已闭环  
 > F6 P1 residual corrective：PR #1143 merged-main（1cb65f2f）；回流快照、台账外旧文档与孤立元数据已移除  
-> F6：completed（1192/1192 closed；零真实断链、零无主、零重复中央事实源、零非法文档目录）  
+> F6：completed（1192/1192 closed；零真实断链、零无主、零重复中央事实源、零非法文档目录）
+> ⚠️ 后续复核修正（`#2745` P1-7 / 裁定 D79-a=A，2026-09-19）：上文"零无主"为 **F6 时点结论**；彼时三个
+> `legacy-exception` 顶层目录（`architecture-blueprint` / `archive` / `logo`）**未登记 owner / 期限 / 退出条件**（`owner_gate_evidence` 为 `null`）。
+> 该缺口已在 `tools/ai-governance/root-directory-manifest.json` 补齐（`owner` / `deadline` / `exit_condition` /
+> `migration_issues` / `owner_gate_evidence`），并由 `script-test_exception_registry_consistency` 的新增 **R5** 规则持续守卫。  
 > F6 post-review corrective：#1146（archive 增量冻结与 OpenSpec 活动上下文修正，随纠正 PR 合入完成）
 
 ## 目标

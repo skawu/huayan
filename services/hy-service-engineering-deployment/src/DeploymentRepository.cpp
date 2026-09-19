@@ -697,7 +697,7 @@ std::string DeploymentRepository::serializeRecord(const domain::engineering::Dep
     std::ostringstream oss;
     oss << "{\"deploymentId\":" << quote(r.deploymentId) << ",\"planId\":" << quote(r.planId)
         << ",\"packageId\":" << quote(r.packageId) << ",\"profileId\":" << quote(r.profileId)
-        << ",\"status\":" << quote(r.status) << ",\"operator_\":" << quote(r.operator_)
+        << ",\"status\":" << quote(r.status) << ",\"operator_\":" << quote(r.m_operator)
         << ",\"errorCode\":" << quote(r.errorCode) << ",\"message\":" << quote(r.message)
         << ",\"startedAt\":" << r.startedAt << ",\"finishedAt\":" << r.finishedAt << "}";
     return oss.str();
@@ -711,7 +711,7 @@ domain::engineering::DeploymentRecord DeploymentRepository::deserializeRecord(co
     r.packageId = findString(json, "packageId");
     r.profileId = findString(json, "profileId");
     r.status = findString(json, "status");
-    r.operator_ = findString(json, "operator_");
+    r.m_operator = findString(json, "operator_");
     r.errorCode = findString(json, "errorCode");
     r.message = findString(json, "message");
     r.startedAt = findInt(json, "startedAt");
@@ -724,7 +724,7 @@ std::string DeploymentRepository::serializeRollbackRecord(const domain::engineer
     std::ostringstream oss;
     oss << "{\"rollbackId\":" << quote(r.rollbackId) << ",\"deploymentId\":" << quote(r.deploymentId)
         << ",\"rollbackPlanId\":" << quote(r.rollbackPlanId) << ",\"status\":" << quote(r.status)
-        << ",\"operator_\":" << quote(r.operator_) << ",\"errorCode\":" << quote(r.errorCode)
+        << ",\"operator_\":" << quote(r.m_operator) << ",\"errorCode\":" << quote(r.errorCode)
         << ",\"message\":" << quote(r.message) << ",\"startedAt\":" << r.startedAt
         << ",\"finishedAt\":" << r.finishedAt << "}";
     return oss.str();
@@ -737,7 +737,7 @@ domain::engineering::RollbackRecord DeploymentRepository::deserializeRollbackRec
     r.deploymentId = findString(json, "deploymentId");
     r.rollbackPlanId = findString(json, "rollbackPlanId");
     r.status = findString(json, "status");
-    r.operator_ = findString(json, "operator_");
+    r.m_operator = findString(json, "operator_");
     r.errorCode = findString(json, "errorCode");
     r.message = findString(json, "message");
     r.startedAt = findInt(json, "startedAt");

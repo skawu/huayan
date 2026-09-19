@@ -8,15 +8,15 @@
 #include <QString>
 #include <QVariant>
 
-namespace Huayan::Runtime {
+namespace huayan::Runtime {
 
-class HyRuntimeBridge : public QObject, public Huayan::Binding::HyBindingUpdateListener {
+class HyRuntimeBridge : public QObject, public huayan::Binding::HyBindingUpdateListener {
     Q_OBJECT
 
 public:
     explicit HyRuntimeBridge(QObject* parent = nullptr);
 
-    void onBindingUpdated(const Huayan::Binding::HyBindingUpdate& update) override;
+    void onBindingUpdated(const huayan::Binding::HyBindingUpdate& update) override;
 
 signals:
     void propertyUpdateRequested(const QString& pageId,
@@ -25,7 +25,7 @@ signals:
                                  const QVariant& value);
 
 private:
-    static QVariant toQVariant(const Huayan::Core::HyValue& value);
+    static QVariant toQVariant(const huayan::Core::HyValue& value);
 };
 
-} // namespace Huayan::Runtime
+} // namespace huayan::Runtime

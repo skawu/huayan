@@ -69,7 +69,7 @@ void TestSIFB::testCreateMQTTInputSIFB()
     // 验证适配器类型
     auto *inputSifb = qobject_cast<MQTTInputSIFB *>(sifb);
     QVERIFY2(inputSifb != nullptr, "Should be castable to MQTTInputSIFB");
-    QCOMPARE(inputSifb->adapterType_, QStringLiteral("mqtt_input"));
+    QCOMPARE(inputSifb->m_adapterType, QStringLiteral("mqtt_input"));
 
     delete sifb;
 }
@@ -110,7 +110,7 @@ void TestSIFB::testCreateInternalAdapterSIFB()
     // 验证适配器类型
     auto *adapterSifb = qobject_cast<InternalAdapterSIFB *>(sifb);
     QVERIFY2(adapterSifb != nullptr, "Should be castable to InternalAdapterSIFB");
-    QCOMPARE(adapterSifb->adapterType_, QStringLiteral("internal_adapter"));
+    QCOMPARE(adapterSifb->m_adapterType, QStringLiteral("internal_adapter"));
 
     delete sifb;
 }
