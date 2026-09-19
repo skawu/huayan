@@ -18,7 +18,7 @@ schemas/project
   -> src/domain/project
   -> src/application/project
   -> src/runtime/project
-  -> services/hy-project-service
+  -> services/hy-service-engineering-project
 ```
 
 本契约只描述工程文档和交换边界，不承载运行时行为。
