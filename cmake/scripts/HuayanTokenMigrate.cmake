@@ -40,6 +40,10 @@ if(NOT DEFINED HUAYAN_ROOT OR HUAYAN_ROOT STREQUAL "")
     message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
 endif()
 file(TO_CMAKE_PATH "${HUAYAN_ROOT}" _tm_root)
+# **必须规范化根路径**：CTest 注册时传的是 `${CMAKE_CURRENT_LIST_DIR}/../../..`（含 `..`），
+# 而可达性判定做的是**路径前缀字符串比较** ⇒ 规范化缺失会让"可达"被误判为不可达
+# （直接以 `-DHUAYAN_ROOT=$PWD` 运行则看不出问题，故曾漏过；CTest 下才暴露）。
+get_filename_component(_tm_root "${_tm_root}" ABSOLUTE)
 
 set(_TM_MODE "report")
 if(DEFINED HUAYAN_TOKEN_MIGRATE_MODE AND NOT HUAYAN_TOKEN_MIGRATE_MODE STREQUAL "")
@@ -119,6 +123,9 @@ foreach(_f IN LISTS _tm_all_qml)
             string(TOLOWER "${CMAKE_MATCH_3}" _v)
             list(APPEND _TM_VAL_NAMES "${_v}|${CMAKE_MATCH_2}")
             list(APPEND _TM_TOKEN_NAMES "${CMAKE_MATCH_2}")
+            # 记录**声明宿主文件**：用途是判断"某个使用点是否真的能解析到该令牌名"
+            # （值→令牌可选，但若宿主模块对使用点**不可达**，迁移就会造出 F7 类缺陷）。
+            list(APPEND _TM_VAL_HOSTS "${_v}|${CMAKE_MATCH_2}|${_rel}")
         endif()
     endforeach()
 endforeach()
@@ -138,6 +145,53 @@ function(_tm_candidates _value _out)
     list(REMOVE_DUPLICATES _c)
     list(SORT _c)
     set(${_out} "${_c}" PARENT_SCOPE)
+endfunction()
+
+# 可达性：该文件通过**相对路径 import** 能解析到的模块目录中，是否有宿主声明了该令牌名。
+# 这是"迁移是否会造出无法解析的引用"的判据（实测：`#ffffff` 的同值令牌 `textOnAccent` 只存在于
+# canonical 宿主 `common/qml/Huayan/DesignSystem/HyTokens.qml`，而绝大多数使用点并未导入该模块
+# ⇒ 按值迁移会**破坏引用**）。**不做新增 import**（那属改模块边界，须另案）。
+function(_tm_reachable _file_rel _name _out)
+    set(_found FALSE)
+    get_filename_component(_fdir "${_file_rel}" DIRECTORY)
+    file(STRINGS "${_tm_root}/${_file_rel}" _lines)
+    foreach(_l IN LISTS _lines)
+        string(REPLACE "\r" "" _l "${_l}")
+        string(STRIP "${_l}" _s)
+        if(NOT _s MATCHES "^import")
+            continue()
+        endif()
+        string(FIND "${_s}" "\"" _q1)
+        if(_q1 EQUAL -1)
+            continue()
+        endif()
+        string(SUBSTRING "${_s}" ${_q1} -1 _tail)
+        string(SUBSTRING "${_tail}" 1 -1 _tail2)
+        string(FIND "${_tail2}" "\"" _q2)
+        if(_q2 EQUAL -1)
+            continue()
+        endif()
+        string(SUBSTRING "${_tail2}" 0 ${_q2} _path)
+        if(NOT _path MATCHES "^\\.\\.")
+            continue()   # 只处理相对路径导入（模块 URI 导入无法在此静态解析）
+        endif()
+        # 规范化（折叠 `..`）：用 `get_filename_component(... ABSOLUTE BASE_DIR ...)`。
+        # （注：首版曾用 `cmake_path(NORMAL_PATH ...)` 并误以为它不可靠——真因其实是**夹具里的
+        #  相对路径写错**，本校验**正确地**判其不可达。此处保留更直白的写法。）
+        get_filename_component(_abs "${_fdir}/${_path}" ABSOLUTE BASE_DIR "${_tm_root}")
+        foreach(_h IN LISTS _TM_VAL_HOSTS)
+            if(NOT _h MATCHES "\\|${_name}\\|")
+                continue()
+            endif()
+            string(REPLACE "|" ";" _hp "${_h}")
+            list(GET _hp 2 _hrel)
+            string(FIND "${_tm_root}/${_hrel}" "${_abs}/" _pre)
+            if(_pre EQUAL 0)
+                set(_found TRUE)
+            endif()
+        endforeach()
+    endforeach()
+    set(${_out} "${_found}" PARENT_SCOPE)
 endfunction()
 
 # 令牌名按语义分组（仅用于报告可读性，**不**作为自动改写依据）
@@ -210,6 +264,8 @@ set(_tm_sites 0)
 set(_tm_files_hit 0)
 set(_tm_migratable 0)
 set(_tm_no_token 0)
+set(_tm_unreach 0)
+set(_tm_skip_unreach 0)
 foreach(_f IN LISTS _tm_all_qml)
     file(RELATIVE_PATH _rel "${_tm_root}" "${_f}")
     if(_rel MATCHES "/(\\.git|build|__pycache__)/")
@@ -320,7 +376,20 @@ foreach(_f IN LISTS _tm_all_qml)
         else()
             math(EXPR _tm_migratable "${_tm_migratable} + 1")
             _tm_split_family("${_cand}" _fg _bg)
-            message(NOTICE "    L${_s_ln}  ${_s_val}  ${_s_pre}  ⇒ 候选=${_cand}；前景族=${_fg}；底面族=${_bg}")
+            # 逐候选判定"宿主模块是否对本文件可达" ⇒ 只有可达者才**真的**可迁移
+            set(_reach "")
+            foreach(_n IN LISTS _cand)
+                _tm_reachable("${_rel}" "${_n}" _isr)
+                if(_isr)
+                    list(APPEND _reach "${_n}")
+                endif()
+            endforeach()
+            if(_reach STREQUAL "")
+                math(EXPR _tm_unreach "${_tm_unreach} + 1")
+            endif()
+            message(NOTICE
+                "    L${_s_ln}  ${_s_val}  ${_s_pre}  ⇒ 候选=${_cand}；前景族=${_fg}；底面族=${_bg}"
+                "；**可达=${_reach}**")
         endif()
     endforeach()
 endforeach()
@@ -353,6 +422,15 @@ if(_TM_MODE STREQUAL "apply")
             string(FIND "${_new}" "import" _has_import)
             string(FIND "${_new}" "as ${_alias}" _has_alias)
             if(_has_import EQUAL -1 OR _has_alias EQUAL -1)
+                continue()
+            endif()
+            # ③②b **宿主可达性**：该文件所导入的模块里必须真有宿主声明该令牌名，否则迁移会
+            # 造出**无法解析的引用**（F7 类缺陷）⇒ 跳过并计数（不做新增 import）。
+            list(GET _rp 1 _tname)
+            _tm_reachable("${_rel}" "${_tname}" _isreach)
+            if(NOT _isreach)
+                math(EXPR _tm_skip_unreach "${_tm_skip_unreach} + 1")
+                message(NOTICE "[skip] ${_rel}: 目标令牌 ${_tname} 的宿主模块**不可达**（不新增 import）")
                 continue()
             endif()
             if(_new MATCHES "\"${_ev}\"")
@@ -411,7 +489,8 @@ list(LENGTH _TM_VAL_NAMES _tm_val_n)
 message(NOTICE
     "token-migrate|mode=${_TM_MODE}|hosts=${_tm_host_n}|token_names=${_tm_val_n}|sites=${_tm_sites}"
     "|files=${_tm_files_hit}|migratable=${_tm_migratable}|no-token=${_tm_no_token}"
-    "|changed=${_tm_changed}|skipped_no_import=${_tm_skipped_noimport}")
+    "|unreachable=${_tm_unreach}|changed=${_tm_changed}"
+    "|skipped_no_import=${_tm_skipped_noimport}|skipped_unreachable=${_tm_skip_unreach}")
 if(_tm_migratable GREATER 0 AND _TM_MODE STREQUAL "report")
     message(NOTICE
         "  ⇒ 报告模式：${_tm_migratable} 处存在同值令牌，但**全部为多候选**（值→令牌非单射）"
