@@ -48,6 +48,9 @@ QtObject {
 
     // --- Light Theme Properties (for Designer white/light pages) ---
     readonly property color bgLight: "#FFFFFF"
+    // 强调底上的文字色（与 common/runtime 两模块同名同值；裁定 D125b=A：原型侧也补，使
+    // 仅导入本模块的 designer 原型文件在令牌迁移时"宿主可达"，而不必改 import）。
+    readonly property color onAccentText: "#ffffff"
     readonly property color panelLight: "#FAFAFA"
     readonly property color textPrimary: "#262626"
     readonly property color textSecondary: "#595959"

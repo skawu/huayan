@@ -56,7 +56,7 @@ Item {
                     SequentialAnimation on color {
                         running: !modelData.isAcknowledged && modelData.level === "紧急" && root.isFlashing
                         loops: Animation.Infinite
-                        ColorAnimation { to: "#FFFFFF"; duration: 250 }
+                        ColorAnimation { to: ThemeTokens.onAccentText; duration: 250 }
                         ColorAnimation { to: ThemeTokens.pageDanger; duration: 250 }
                     }
                 }

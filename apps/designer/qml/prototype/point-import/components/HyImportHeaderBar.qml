@@ -44,7 +44,7 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: "新建点位"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.family: HyPrototypeTheme.bodyFont
                 }
@@ -67,7 +67,7 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: "从文件导入"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.family: HyPrototypeTheme.bodyFont
                 }
@@ -90,7 +90,7 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: "删除所选"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.family: HyPrototypeTheme.bodyFont
                 }
@@ -114,7 +114,7 @@ Rectangle {
                 implicitWidth: 140
                 implicitHeight: 30
                 radius: 4
-                color: "#FFFFFF"
+                color: HyPrototypeTheme.onAccentText
                 border.width: 1
                 border.color: HyPrototypeTheme.borderLight
 
@@ -151,7 +151,7 @@ Rectangle {
                 implicitWidth: 140
                 implicitHeight: 30
                 radius: 4
-                color: "#FFFFFF"
+                color: HyPrototypeTheme.onAccentText
                 border.width: 1
                 border.color: HyPrototypeTheme.borderLight
 
@@ -188,7 +188,7 @@ Rectangle {
                 implicitWidth: 220
                 implicitHeight: 30
                 radius: 4
-                color: "#FFFFFF"
+                color: HyPrototypeTheme.onAccentText
                 border.width: 1
                 border.color: HyPrototypeTheme.borderLight
 
@@ -215,7 +215,7 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: "查询"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.family: HyPrototypeTheme.bodyFont
                 }

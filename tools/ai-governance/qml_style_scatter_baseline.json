@@ -1,13 +1,8 @@
 ﻿{
-  "baseline_total": 30,
-  "file_count": 20,
+  "baseline_total": 15,
+  "file_count": 13,
   "files": {
-    "apps/common/qml/components/alarm/HyAlarmBar.qml": 1,
     "apps/common/qml/components/display/HyLabeledValue.qml": 1,
-    "apps/common/qml/components/display/HyTrend.qml": 1,
-    "apps/designer/qml/app/HyTemplateMarketPage.qml": 3,
-    "apps/designer/qml/components/DesignerBindingActionPrototype.qml": 1,
-    "apps/designer/qml/components/DesignerDeviceModelPrototype.qml": 1,
     "apps/designer/qml/components/DesignerPropertiesPanel.qml": 2,
     "apps/designer/qml/components/DesignerRealWidgetHost.qml": 1,
     "apps/designer/qml/components/OverviewConveyorBlock.qml": 1,
@@ -17,8 +12,6 @@
     "apps/designer/qml/components/OverviewSiloPanel.qml": 1,
     "apps/designer/qml/components/OverviewStatusPanel.qml": 1,
     "apps/designer/qml/components/OverviewTransferNode.qml": 1,
-    "apps/designer/qml/prototype/point-import/components/HyImportHeaderBar.qml": 7,
-    "apps/designer/qml/prototype/template-market/components/HyTemplateCard.qml": 1,
     "apps/runtime/qml/components/RuntimeStatusBar.qml": 1,
     "apps/runtime/qml/components/TagMetadataDisplay.qml": 1,
     "apps/runtime/qml/dashboard/HyTrendPanel.qml": 1

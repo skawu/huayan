@@ -359,7 +359,7 @@ Item {
                         font.pixelSize: ThemeTokens.fontAux
                         font.family: ThemeTokens.fontBody
                         color: root.__selectedRangeIndex === index
-                               ? "#FFFFFF"
+                               ? ThemeTokens.onAccentText
                                : ThemeTokens.colorTextSecondary
                     }
 
