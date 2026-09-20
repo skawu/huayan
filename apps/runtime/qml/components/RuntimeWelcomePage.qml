@@ -62,12 +62,15 @@ Rectangle {
             component RuntimeButton: Rectangle {
                 id: btn
                 required property string label
+                // 悬停反馈：根是 `Rectangle`（无 `hovered`），原 `btn.hovered` 恒为 undefined
+                // ⇒ 悬停边框色静默失效（qmllint `missing-property`）。改用 `HoverHandler`。
+                HoverHandler { id: btnHover }
                 implicitWidth: 320
                 implicitHeight: 48
                 radius: 10
                 color: panelAltColor
                 border.width: 1
-                border.color: btn.hovered ? accentColor : borderColor
+                border.color: btnHover.hovered ? accentColor : borderColor
 
                 RowLayout {
                     anchors.fill: parent

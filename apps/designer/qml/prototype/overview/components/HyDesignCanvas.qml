@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../../HyPrototypeTheme.qml" as Theme
+import "../.." as Theme
 
 import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
