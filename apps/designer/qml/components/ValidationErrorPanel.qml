@@ -26,10 +26,10 @@ Rectangle {
     property color panelSoftColor: tokens.pageSurfaceRaised
     property color borderColor: tokens.pageSurfacePanelRaised
     property color accentColor: tokens.pageAccentStrong
-    property color accentSoftColor: "#172554"
+    property color accentSoftColor: tokens.colorBgPanelAlt
     property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: tokens.pageTextSecondary
-    property color highlightColor: "#2f9cff"
+    property color highlightColor: tokens.colorAccent
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
@@ -181,7 +181,7 @@ Rectangle {
                         required property var modelData
                         width: ListView.view.width
                         implicitHeight: 48
-                        color: "#1a0d0d"
+                        color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
                         border.color: "#3d1a1a"
@@ -229,7 +229,7 @@ Rectangle {
                         required property var modelData
                         width: ListView.view.width
                         implicitHeight: 48
-                        color: "#1a1a0d"
+                        color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
                         border.color: "#3d341a"
@@ -277,10 +277,10 @@ Rectangle {
                         required property var modelData
                         width: ListView.view.width
                         implicitHeight: 48
-                        color: "#0d1a2a"
+                        color: tokens.colorBgBase
                         radius: 4
                         border.width: 1
-                        border.color: "#1a3d5a"
+                        border.color: tokens.pageSurfacePanelRaised
 
                         ColumnLayout {
                             anchors.fill: parent

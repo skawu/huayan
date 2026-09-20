@@ -7,11 +7,13 @@ import QtQuick.Layouts
 /// @brief 在线模式工作区面板。
 ///
 /// 包含在线模式专用的子面板：连接配置、Runtime 状态、数据源配置。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#0d1622"
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.pageSurfaceDeep
     property color borderColor: "#23425f"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
@@ -63,7 +65,7 @@ Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 36
                         radius: 6
-                        color: root.activeOnlineSection === modelData.key ? "#1e3a5f" : "transparent"
+                        color: root.activeOnlineSection === modelData.key ? tokens.pageSurfacePanelRaised : "transparent"
 
                         RowLayout {
                             anchors.fill: parent

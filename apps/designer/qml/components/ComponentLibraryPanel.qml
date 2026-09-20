@@ -24,10 +24,10 @@ Item {
     property color panelSoftColor: tokens.pageSurfaceRaised
     property color borderColor: tokens.pageSurfacePanelRaised
     property color accentColor: tokens.pageAccentStrong
-    property color accentSoftColor: "#172554"
+    property color accentSoftColor: tokens.colorBgPanelAlt
     property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: tokens.pageTextSecondary
-    property color highlightColor: "#2f9cff"
+    property color highlightColor: tokens.colorAccent
     property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"
@@ -85,12 +85,12 @@ Item {
         switch (cat) {
         case "数据组件":
         case "数据展示":   return tokens.pageAccentPrimary
-        case "状态反馈":   return "#fcc419"
+        case "状态反馈":   return tokens.pageWarningAmber
         case "操作入口":   return tokens.pageAccentStrong
         case "设备组件":
         case "工业设备":   return "#9775fa"
         case "告警组件":   return "#ff6f6f"
-        case "趋势组件":   return "#60a5fa"
+        case "趋势组件":   return tokens.pageAccentPrimary
         case "视频组件":   return "#4bd6a3"
         default:           return root.accentColor
         }

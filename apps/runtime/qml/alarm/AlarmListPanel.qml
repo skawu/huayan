@@ -33,13 +33,13 @@ Rectangle {
     property var alarmService: null
 
     /// Background colors
-    property color panelColor: "#0D1B2A"
+    property color panelColor: tokens.colorBgBase
     property color borderColor: tokens.pageSurfaceRaised
-    property color headerColor: "#0A1628"
+    property color headerColor: tokens.pageSurfaceDeep
     property color rowColor: tokens.pageSurfaceRaised
     property color rowAltColor: tokens.pageSurfaceRaised
     property color textColor: tokens.colorTextPrimary
-    property color mutedTextColor: "#7E97AC"
+    property color mutedTextColor: tokens.pageTextMuted
     property color ackColor: tokens.colorSuccess
     property color criticalColor: tokens.pageDanger
     property color warningColor: tokens.colorWarning
@@ -318,7 +318,7 @@ Rectangle {
                         width: parent.width * 0.35
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.message || ""
-                        color: "#CBD5E1"
+                        color: tokens.colorTextPrimary
                         font.pixelSize: 10
                         font.family: "Noto Sans SC"
                         elide: Text.ElideRight
@@ -330,7 +330,7 @@ Rectangle {
                         height: 22
                         radius: 4
                         anchors.verticalCenter: parent.verticalCenter
-                        color: isAcknowledged(modelData.state) ? "#424242" : root.ackColor
+                        color: isAcknowledged(modelData.state) ? tokens.colorBorder : root.ackColor
                         visible: !isAcknowledged(modelData.state)
 
                         Text {
@@ -397,7 +397,7 @@ Rectangle {
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    onEntered: parent.color = "#1A3050"
+                    onEntered: parent.color = tokens.colorBorderSoft
                     onExited: parent.color = index % 2 === 0 ? root.rowColor : root.rowAltColor
                 }
             }

@@ -94,10 +94,10 @@ Item {
             qualityIndicator.color = "#00cc66"
             qualityLabel.text = "fresh"
         } else if (q.state === "stale") {
-            qualityIndicator.color = "#ffaa00"
+            qualityIndicator.color = tokens.colorWarning
             qualityLabel.text = "stale"
         } else if (q.state === "offline") {
-            qualityIndicator.color = "#ff3333"
+            qualityIndicator.color = tokens.pageDanger
             qualityLabel.text = q.label  // "bad" or "offline"
         } else {
             qualityIndicator.color = "#808080"

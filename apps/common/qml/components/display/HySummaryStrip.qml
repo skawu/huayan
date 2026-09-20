@@ -9,7 +9,7 @@ Rectangle {
     property real blockSpacing: 16
     property color panelColor: "#16213E"
     property color lineColor: "#2A3A55"
-    property color blockColor: "#0F3460"
+    property color blockColor: ThemeTokens.colorAccentSoft
     property color blockLineColor: "#2A3A55"
     property color textColor: "#E0E0E0"
     property color mutedTextColor: "#9E9E9E"

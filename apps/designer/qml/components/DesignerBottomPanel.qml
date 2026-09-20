@@ -91,9 +91,9 @@ Rectangle {
                                 implicitWidth: 18
                                 implicitHeight: 16
                                 radius: 8
-                                color: modelData.key === "problems" ? "#5a1f22" : modelData.key === "validation" ? "#5a451c" : "#1d3a54"
+                                color: modelData.key === "problems" ? "#5a1f22" : modelData.key === "validation" ? "#5a451c" : tokens.pageSurfacePanelRaised
                                 border.width: 1
-                                border.color: modelData.key === "problems" ? "#ef5350" : modelData.key === "validation" ? "#f2b84b" : root.highlightColor
+                                border.color: modelData.key === "problems" ? tokens.colorDanger : modelData.key === "validation" ? "#f2b84b" : root.highlightColor
 
                                 Text {
                                     anchors.centerIn: parent

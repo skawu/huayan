@@ -9,8 +9,8 @@ Rectangle {
     property var rows: []
     property color panelColor: "#16213E"
     property color lineColor: "#2A3A55"
-    property color rowColor: "#0F3460"
-    property color rowAltColor: "#1A2540"
+    property color rowColor: ThemeTokens.colorAccentSoft
+    property color rowAltColor: ThemeTokens.colorBgSurface
     property color textColor: "#E0E0E0"
     property color mutedTextColor: "#9E9E9E"
     readonly property var normalizedRows: normalizeRows(rows)
@@ -76,7 +76,7 @@ Rectangle {
             width: parent.width
             height: 32
             radius: 6
-            color: "#1A293F"
+            color: ThemeTokens.colorBorderSoft
 
             Row {
                 anchors.fill: parent
@@ -152,7 +152,7 @@ Rectangle {
                         width: parent.width - 212
                         anchors.verticalCenter: parent.verticalCenter
                         text: alarmRow.modelData.message ? alarmRow.modelData.message : "No alarm message."
-                        color: "#CBD5E1"
+                        color: ThemeTokens.colorTextPrimary
                         font.pixelSize: 11
                         font.family: "Noto Sans SC"
                         elide: Text.ElideRight
@@ -162,7 +162,7 @@ Rectangle {
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    onEntered: parent.color = "#233150"
+                    onEntered: parent.color = ThemeTokens.colorBorder
                     onExited: parent.color = index % 2 === 0 ? root.rowColor : root.rowAltColor
                 }
             }

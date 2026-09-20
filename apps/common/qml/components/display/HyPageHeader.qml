@@ -13,7 +13,7 @@ Rectangle {
     property color accentColor: "#2196F3"
     property color textColor: "#E0E0E0"
     property color mutedTextColor: "#9E9E9E"
-    property color statusPanelColor: "#0F3460"
+    property color statusPanelColor: ThemeTokens.colorAccentSoft
     property color statusLineColor: "#2A3A55"
 
     radius: 12

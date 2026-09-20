@@ -15,7 +15,9 @@ import QtQuick.Controls
     Properties identical to the existing component conventions — Item root,
     property-based API, signal-based interaction.
 */
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public API ──
@@ -60,14 +62,14 @@ Item {
     })
 
     // ── Color palette (dark sidebar theme) ──
-    readonly property color _bgColor:           "#0E1A2F"
-    readonly property color _bgHeader:          "#12243F"
-    readonly property color _bgItemHover:       "#1A2F4F"
-    readonly property color _bgItemSelected:    "#0A1929"
+    readonly property color _bgColor:           tokens.colorBgBase
+    readonly property color _bgHeader:          tokens.colorBgPanel
+    readonly property color _bgItemHover:       tokens.colorBorderSoft
+    readonly property color _bgItemSelected:    tokens.pageSurfaceDeep
     readonly property color _accentColor:       "#00E5C6"
-    readonly property color _textColor:         "#C8D6E5"
+    readonly property color _textColor:         tokens.colorTextPrimary
     readonly property color _textMuted:         "#5A7B9C"
-    readonly property color _dividerColor:      "#1A3050"
+    readonly property color _dividerColor:      tokens.colorBorderSoft
 
     // ── Build flat item list from pages + expanded state ──
     readonly property var _flatItems: {

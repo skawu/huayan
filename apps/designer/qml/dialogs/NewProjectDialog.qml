@@ -13,8 +13,8 @@ Popup {
 
     property color panelColor: tokens.pageSurfaceDeep
     property color panelAltColor: tokens.pageSurfaceRaised
-    property color borderColor: "#244761"
-    property color highlightColor: "#60a5fa"
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color highlightColor: tokens.pageAccentPrimary
     property color accentColor: tokens.pageAccentStrong
     property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: tokens.pageTextSecondary
@@ -276,7 +276,7 @@ Popup {
                     selectionColor: dialog.highlightColor
                     background: Rectangle {
                         radius: 10
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
                     }
@@ -300,7 +300,7 @@ Popup {
                     selectionColor: dialog.highlightColor
                     background: Rectangle {
                         radius: 10
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
                     }
@@ -324,7 +324,7 @@ Popup {
                     wrapMode: Text.WordWrap
                     background: Rectangle {
                         radius: 10
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
                     }
@@ -346,7 +346,7 @@ Popup {
                     selectionColor: dialog.highlightColor
                     background: Rectangle {
                         radius: 10
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
                     }
@@ -356,7 +356,7 @@ Popup {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 12
-                    color: "#0d1c2a"
+                    color: tokens.colorBgBase
                     border.width: 1
                     border.color: dialog.borderColor
 
@@ -423,7 +423,7 @@ Popup {
                         width: ListView.view.width
                         height: 76
                         radius: 12
-                        color: templateListView.currentIndex === index ? Qt.rgba(0.12, 0.45, 0.70, 0.24) : "#0d1c2a"
+                        color: templateListView.currentIndex === index ? Qt.rgba(0.12, 0.45, 0.70, 0.24) : tokens.colorBgBase
                         border.width: 1
                         border.color: templateListView.currentIndex === index ? dialog.highlightColor : dialog.borderColor
 
@@ -514,7 +514,7 @@ Popup {
                         width: kitGrid.cellWidth - 8
                         height: 76
                         radius: 12
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
 

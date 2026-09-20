@@ -15,7 +15,9 @@ import "../theme"
     and listens for \c alarmTriggered signals.
 */
 
+import "../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -174,7 +176,7 @@ Rectangle {
                 Text {
                     width: parent.width
                     text: root.currentNotification ? root.currentNotification.message || "" : ""
-                    color: "#CBD5E1"
+                    color: tokens.colorTextPrimary
                     font.pixelSize: 11
                     font.family: "Noto Sans SC"
                     wrapMode: Text.WordWrap

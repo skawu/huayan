@@ -21,7 +21,7 @@ Rectangle {
         GradientStop { position: 1.0; color: tokens.pageSurfaceRaised }
     }
     border.width: 1
-    border.color: "#345f80"
+    border.color: tokens.pageSurfacePanel
     layer.enabled: true
     layer.effect: DropShadow {
         horizontalOffset: 0; verticalOffset: 3; radius: 10; samples: 13
@@ -53,7 +53,7 @@ Rectangle {
             ctx.clearRect(0, 0, width, height)
 
             // Support legs
-            ctx.strokeStyle = "#4a6a84"
+            ctx.strokeStyle = tokens.pageTextDim
             ctx.lineWidth = 2
             ctx.beginPath()
             ctx.moveTo(30, 40)
@@ -65,7 +65,7 @@ Rectangle {
             ctx.stroke()
 
             // Hopper funnel
-            ctx.fillStyle = "#1e3a52"
+            ctx.fillStyle = tokens.colorBorder
             ctx.strokeStyle = tokens.pageAccentPrimary
             ctx.lineWidth = 1.5
             ctx.beginPath()
@@ -78,7 +78,7 @@ Rectangle {
             ctx.stroke()
 
             // Coal pile at the base
-            ctx.fillStyle = "#2a2118"
+            ctx.fillStyle = tokens.colorBgBase
             ctx.beginPath()
             ctx.moveTo(10, height)
             ctx.quadraticCurveTo(width / 2, height - 32, width - 10, height)
@@ -94,7 +94,7 @@ Rectangle {
             ctx.fill()
 
             // Top rim of hopper
-            ctx.fillStyle = "#2a4a64"
+            ctx.fillStyle = tokens.pageSurfacePanelRaised
             ctx.beginPath()
             ctx.ellipse(width / 2, 0, width / 2 - 18, 6)
             ctx.fill()

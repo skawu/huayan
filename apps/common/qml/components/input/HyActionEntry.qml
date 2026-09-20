@@ -13,13 +13,13 @@ Rectangle {
     property string actionName: ""
     property bool disabled: false
     property color accentColor: "#2dc6ff"
-    property color panelColor: "#102637"
-    property color lineColor: "#214767"
-    property color textColor: "#dbe8f2"
-    property color mutedTextColor: "#7e97ac"
-    property color disabledColor: "#3e4a55"
-    property color hoverColor: "#153246"
-    property color pressedColor: "#1d425e"
+    property color panelColor: ThemeTokens.colorBgSurface
+    property color lineColor: ThemeTokens.pageSurfacePanelRaised
+    property color textColor: ThemeTokens.pageTextPrimary
+    property color mutedTextColor: ThemeTokens.pageTextMuted
+    property color disabledColor: ThemeTokens.colorBorder
+    property color hoverColor: ThemeTokens.colorBorderSoft
+    property color pressedColor: ThemeTokens.pageSurfacePanelRaised
 
     signal actionTriggered()
 

@@ -231,7 +231,7 @@ Item {
                     radius: 12
                     color: "#66112536"
                     border.width: 1
-                    border.color: "#2e6288"
+                    border.color: tokens.pageSurfacePanel
                     implicitWidth: 220
                     implicitHeight: 38
 
@@ -422,7 +422,7 @@ Item {
             radius: 12
             color: "#d915263a"
             border.width: 1
-            border.color: "#6090b0"
+            border.color: tokens.pageTextMuted
             width: 300
             height: childrenRect.height + 32
 
@@ -456,7 +456,7 @@ Item {
                     }
                 }
 
-                Rectangle { width: parent.width; height: 1; color: "#406b88" }
+                Rectangle { width: parent.width; height: 1; color: tokens.pageTextDim }
 
                 // ── Runtime state ──
                 Row {
@@ -466,7 +466,7 @@ Item {
                     Text {
                         text: runtimeWindow.runtimeState
                         color: runtimeState === "running" ? "#6fcf97"
-                             : runtimeState === "error" ? "#e74c3c" : "#f0c040"
+                             : runtimeState === "error" ? tokens.pageDanger : "#f0c040"
                         font.pixelSize: 12; font.bold: true
                     }
                 }
@@ -478,12 +478,12 @@ Item {
                     Item { width: 1; height: 1 }
                     Text {
                         text: runtimeWindow.dataConnected ? "connected" : "disconnected"
-                        color: runtimeWindow.dataConnected ? "#6fcf97" : "#e74c3c"
+                        color: runtimeWindow.dataConnected ? "#6fcf97" : tokens.pageDanger
                         font.pixelSize: 12; font.bold: true
                     }
                 }
 
-                Rectangle { width: parent.width; height: 1; color: "#304b60" }
+                Rectangle { width: parent.width; height: 1; color: tokens.pageSurfacePanelRaised }
 
                 // ── Tag stats ──
                 Column {
@@ -499,16 +499,16 @@ Item {
                     }
                     Row {
                         width: parent.width; spacing: 4
-                        Text { text: "Bad"; color: "#e74c3c"; font.pixelSize: 11 }
+                        Text { text: "Bad"; color: tokens.pageDanger; font.pixelSize: 11 }
                         Text { text: diagnosticsOverlay.badCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                         Item { width: 1; height: 1 }
-                        Text { text: "Offline"; color: "#95a5a6"; font.pixelSize: 11 }
+                        Text { text: "Offline"; color: tokens.pageTextMutedAlt; font.pixelSize: 11 }
                         Text { text: diagnosticsOverlay.offlineCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                     }
-                    Text { text: "Unknown: " + diagnosticsOverlay.unknownCount; color: "#7f8c8d"; font.pixelSize: 11 }
+                    Text { text: "Unknown: " + diagnosticsOverlay.unknownCount; color: tokens.pageTextMuted; font.pixelSize: 11 }
                 }
 
-                Rectangle { width: parent.width; height: 1; color: "#304b60" }
+                Rectangle { width: parent.width; height: 1; color: tokens.pageSurfacePanelRaised }
 
                 // ── Binding stats ──
                 Row {
