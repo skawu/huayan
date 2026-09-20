@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 /**
@@ -132,8 +131,8 @@ Item {
 
             Rectangle {
                 id: qualityIndicator
-                width: 10
-                height: 10
+                Layout.preferredWidth: 10
+                Layout.preferredHeight: 10
                 radius: 5
                 color: tokens.pageTextNeutral
             }

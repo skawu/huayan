@@ -1,7 +1,5 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-import Qt5Compat.GraphicalEffects
 
 import "../../../../common/qml/theme" as SharedTokens
 
@@ -68,8 +66,8 @@ Item {
         RowLayout {
             spacing: 12
             Rectangle {
-                width: 44
-                height: 44
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
                 radius: 10
                 color: Qt.rgba(0.18, 0.29, 0.40, 0.8)
                 border.width: 1
@@ -132,8 +130,8 @@ Item {
                     font.family: root.bodyFontFamily
                 }
                 Rectangle {
-                    width: 22
-                    height: 22
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
                     radius: 11
                     color: root.accentColor
                     Text {

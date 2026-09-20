@@ -113,8 +113,8 @@ Item {
         Image {
             visible: root.iconSource !== ""
             source: root.iconSource
-            width: HyTokens.iconSizeSm
-            height: HyTokens.iconSizeSm
+            Layout.preferredWidth: HyTokens.iconSizeSm
+            Layout.preferredHeight: HyTokens.iconSizeSm
             fillMode: Image.PreserveAspectFit
             mipmap: true
         }

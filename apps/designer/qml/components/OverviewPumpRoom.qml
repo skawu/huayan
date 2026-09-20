@@ -66,8 +66,8 @@ Rectangle {
             spacing: 10
 
             Image {
-                width: 64
-                height: 64
+                Layout.preferredWidth: 64
+                Layout.preferredHeight: 64
                 source: "qrc:/assets/primitives/devices/fluid/device-pump-generic.svg"
                 fillMode: Image.PreserveAspectFit
                 smooth: true
@@ -98,8 +98,8 @@ Rectangle {
             Item { Layout.fillWidth: true }
 
             Rectangle {
-                width: 48
-                height: 22
+                Layout.preferredWidth: 48
+                Layout.preferredHeight: 22
                 radius: 11
                 color: pump.statusColor
                 Text {

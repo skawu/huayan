@@ -115,8 +115,8 @@ Item {
         Shape {
             id: spinner
             visible: root.busy
-            width: HyTokens.iconSizeSm
-            height: HyTokens.iconSizeSm
+            Layout.preferredWidth: HyTokens.iconSizeSm
+            Layout.preferredHeight: HyTokens.iconSizeSm
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 strokeColor: root.resolvedText

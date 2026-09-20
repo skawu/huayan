@@ -40,8 +40,8 @@ Rectangle {
         // 2. Status indicator: colored circle dot
         Rectangle {
             id: statusDot
-            width: 12
-            height: 12
+            Layout.preferredWidth: 12
+            Layout.preferredHeight: 12
             radius: width / 2
             color: root.statusDotColor
             Layout.alignment: Qt.AlignVCenter
@@ -53,8 +53,8 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
 
             Rectangle {
-                width: 20
-                height: 20
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
                 radius: width / 2
                 color: tokens.colorDanger
             }

@@ -55,8 +55,8 @@ Rectangle {
                     spacing: 10
                     property bool isBadge: !!modelData.isBadge
                     Rectangle {
-                        width: isBadge ? Math.max(48, badgeText.implicitWidth + 16) : 10
-                        height: isBadge ? 20 : 10
+                        Layout.preferredWidth: isBadge ? Math.max(48, badgeText.implicitWidth + 16) : 10
+                        Layout.preferredHeight: isBadge ? 20 : 10
                         radius: isBadge ? 4 : 5
                         color: modelData.dotColor
                         visible: !modelData.hideDot

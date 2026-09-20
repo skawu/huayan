@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import "../../../../designer/qml/prototype"
 
 import "../../theme" as Theme

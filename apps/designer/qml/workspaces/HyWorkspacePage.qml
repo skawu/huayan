@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 
@@ -97,8 +96,8 @@ Item {
 
                     Rectangle {
                         Layout.alignment: Qt.AlignHCenter
-                        width: 56
-                        height: 56
+                        Layout.preferredWidth: 56
+                        Layout.preferredHeight: 56
                         radius: HyTokens.radiusLg
                         color: HyTokens.brandSoft
                         border.color: HyTokens.brandPrimary
@@ -155,8 +154,8 @@ Item {
                                     spacing: HyTokens.spaceXs
 
                                     Rectangle {
-                                        width: HyTokens.statusDotSize
-                                        height: HyTokens.statusDotSize
+                                        Layout.preferredWidth: HyTokens.statusDotSize
+                                        Layout.preferredHeight: HyTokens.statusDotSize
                                         radius: width / 2
                                         color: modelData.color
                                     }

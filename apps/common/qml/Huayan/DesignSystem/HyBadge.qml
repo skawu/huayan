@@ -60,8 +60,8 @@ Item {
         anchors.rightMargin: HyTokens.badgePaddingX
         spacing: HyTokens.spaceXs
         Rectangle {
-            width: HyTokens.statusDotSizeSm
-            height: HyTokens.statusDotSizeSm
+            Layout.preferredWidth: HyTokens.statusDotSizeSm
+            Layout.preferredHeight: HyTokens.statusDotSizeSm
             radius: width / 2
             color: root.toneColor
             visible: root.enabled

@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../qml/components/common" as CommonComponents
-import "../qml/components/process" as ProcessComponents
 
 Item {
     id: chuteDecorRoot

@@ -200,8 +200,8 @@ Rectangle {
 
                 Image {
                     source: "qrc:/assets/primitives/icons/toolbar/toolbar-publish.svg"
-                    width: 20
-                    height: 20
+                    Layout.preferredWidth: 20
+                    Layout.preferredHeight: 20
                     fillMode: Image.PreserveAspectFit
                 }
 

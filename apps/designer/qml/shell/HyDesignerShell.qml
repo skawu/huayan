@@ -212,8 +212,8 @@ ApplicationWindow {
             spacing: HyTokens.spaceMd
 
             Image {
-                width: 32
-                height: 32
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
                 source: "qrc:/apps/designer/qml/shell/logo.png"
                 fillMode: Image.PreserveAspectFit
                 smooth: true
@@ -241,8 +241,8 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.leftMargin: HyTokens.spaceMd
-                width: 1
-                height: 28
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 28
                 color: HyTokens.borderSubtle
             }
 
@@ -437,7 +437,7 @@ ApplicationWindow {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 1
+                    Layout.preferredHeight: 1
                     color: HyTokens.borderSubtle
                 }
 
@@ -564,7 +564,7 @@ ApplicationWindow {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        height: 1
+                        Layout.preferredHeight: 1
                         color: HyTokens.borderSubtle
                         visible: root.problemsVisible
                     }
@@ -619,7 +619,7 @@ ApplicationWindow {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 1
+                    Layout.preferredHeight: 1
                     color: HyTokens.borderSubtle
                 }
 

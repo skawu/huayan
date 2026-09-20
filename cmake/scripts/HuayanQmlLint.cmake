@@ -80,6 +80,12 @@ foreach(_f IN LISTS _ql_files)
             set(_skip TRUE)
         endif()
     endforeach()
+    # 测试文件豁免（与散值门禁 D114-c=A 口径一致）：`tst_*` / `tests/` 下的是**测试夹具**，
+    # 其布局/颜色写法属harness 代码而非产品样式（例：`StateMatrixPage.qml` 单行紧凑夹具）。
+    get_filename_component(_ql_base "${_rel}" NAME)
+    if(_ql_base MATCHES "^tst_" OR _rel MATCHES "(^|/)tests/")
+        set(_skip TRUE)
+    endif()
     if(NOT _skip)
         list(APPEND _ql_inputs "${_f}")
     endif()

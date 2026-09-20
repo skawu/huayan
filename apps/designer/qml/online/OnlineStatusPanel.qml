@@ -48,8 +48,8 @@ Rectangle {
             Item { Layout.fillWidth: true }
 
             Rectangle {
-                width: 10
-                height: 10
+                Layout.preferredWidth: 10
+                Layout.preferredHeight: 10
                 radius: 5
                 color: OnlineConfigManager.runtimeOnline ? root.accentColor : root.dangerColor
             }
@@ -161,8 +161,8 @@ Rectangle {
                     spacing: 8
 
                     Rectangle {
-                        width: 10
-                        height: 10
+                        Layout.preferredWidth: 10
+                        Layout.preferredHeight: 10
                         radius: 5
                         color: modelData.online ? root.accentColor : root.dangerColor
                     }
