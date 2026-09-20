@@ -1,0 +1,23 @@
+# 设计令牌迁移映射（裁定 D123a=A → D124a=① → D124b=onAccentText）
+#
+# 格式：`<#RRGGBB> => <前缀>.<令牌名>`
+#   * 前缀必须是**该文件可解析**的引用：`import … as <前缀>` 的别名，或未用别名的目录导入
+#     所对应的**宿主类型名**（如 `import "../../theme"` ⇒ `ThemeTokens.onAccentText`）。
+#   * 工具强制 **同值契约**：`#RRGGBB` 必须等于目标令牌的书写值 ⇒ 迁移后**视觉零变化**；
+#     任何"改值"（= 改设计）都会被拒绝。
+#   * 工具强制 **宿主可达性**：目标令牌的声明宿主必须落在该文件导入的模块内，否则**跳过**
+#     （不新增 import、不改模块边界）。
+#
+# 背景（为什么先加令牌再迁移）：19 处 `#ffffff` 的语义正确同值令牌原先只存在于 canonical
+# 模块 `apps/common/qml/Huayan/DesignSystem/HyTokens.qml`（`textOnAccent`），而使用点**均未
+# 导入该模块** ⇒ 按值迁移会造出无法解析的引用（F7 类缺陷）。故先在 `common/qml/theme`
+# （`ThemeTokens.qml` / `HySharedDesignTokens.qml`）与 `runtime/qml/theme/HyDesignTokens.qml`
+# **仅新增**同值令牌 `onAccentText: "#ffffff"`，再执行迁移。
+#
+# 用法（构建体系原生，零 Python）：
+#   cmake -DHUAYAN_ROOT=<repo> -DHUAYAN_TOKEN_MIGRATE_MODE=apply \
+#         -DHUAYAN_TOKEN_MIGRATE_MAP=cmake/token-migration.map \
+#         -P cmake/scripts/HuayanTokenMigrate.cmake
+#ffffff => SharedTokens.onAccentText
+#ffffff => Theme.onAccentText
+#ffffff => ThemeTokens.onAccentText

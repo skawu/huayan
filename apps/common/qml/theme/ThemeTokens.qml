@@ -27,7 +27,10 @@ QtObject {
     readonly property color colorDangerSoft: "#7A0000"   // danger dark bg
 
     // ── F7 补齐（D109-a=A：修复"被引用但从未定义"的运行时绑定缺陷） ──
-    readonly property color colorAccent: "#2196F3"        // 主强调色（与 HDT/HSDT `colorAccent` 同值 ⇒ 零冲突）
+    readonly property color colorAccent: "#2196F3"
+    // 强调底（accent/主色块）上的**文字色**。新增（裁定 D124a=① / D124b=onAccentText）：
+    // 为 19 处 `#ffffff` 散值提供**本模块内可达**的同值令牌 ⇒ 迁移后视觉零变化、且不新增 import。
+    readonly property color onAccentText: "#ffffff"        // 主强调色（与 HDT/HSDT `colorAccent` 同值 ⇒ 零冲突）
     readonly property color colorAccentHover: "#1976D2"   // 同族加深（Material Blue 700）
     readonly property color colorAccentSoft: "#1E3A5F"    // 选中态低饱和强调底（暗主题适配）
     readonly property color colorBgOverlay: "#1B2633"     // 等同 canonical `surfaceOverlay`
