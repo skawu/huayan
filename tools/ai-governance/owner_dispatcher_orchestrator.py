@@ -445,50 +445,10 @@ def dispatch_from_owner_read_path(
     return readback, prepared, projections, items
 
 
-def run_owner_cycle(
-    read_snapshot,
-    *,
-    active_assignment=None,
-    consume_result=None,
-    release_capacity=None,
-    claim_request=None,
-    claim_for_dispatch=None,
-    publish_successor=None,
-    policies_by_issue=None,
-    pr_bodies_for=None,
-    max_cycles=100,
-    deadline_seconds=60.0,
-    progress=None,
-):
-    """Canonical Owner-Orchestrator entry for the bounded Owner cycle.
-
-    The import is local to avoid a module cycle: owner_cycle delegates packet
-    preparation back to this existing orchestrator, while this function is the
-    production Owner entry that owns fresh snapshots, Result CAS readback,
-    release and successor publication.
-    """
-    from agent_governance import owner_cycle
-
-    return owner_cycle.run_continuously(
-        read_snapshot,
-        active_assignment=active_assignment,
-        consume_result=consume_result,
-        release_capacity=release_capacity,
-        claim_request=claim_request,
-        claim_for_dispatch=claim_for_dispatch,
-        publish_successor=publish_successor,
-        policies_by_issue=policies_by_issue,
-        pr_bodies_for=pr_bodies_for,
-        max_cycles=max_cycles,
-        deadline_seconds=deadline_seconds,
-        progress=progress,
-    )
-
-
 __all__ = [
     "OwnerCandidate", "OwnerResourceFacts", "PreparedDispatch",
     "OwnerDispatchOrchestrationError", "facts_from_candidate",
     "candidate_from_owner_readback", "collect_owner_candidates",
     "prepare_one", "prepare_many", "publish_prepared", "prepare_from_owner_read_path",
-    "dispatch_from_owner_read_path", "run_owner_cycle",
+    "dispatch_from_owner_read_path",
 ]

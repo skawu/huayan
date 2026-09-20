@@ -27,7 +27,6 @@ from typing import Any, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from agent_governance import repository_profile  # noqa: E402
 from agent_governance.ready_admission import (  # noqa: E402
     ReadyAdmissionError,
     collect_project_admission,
@@ -37,12 +36,15 @@ from agent_governance.ready_admission import (  # noqa: E402
 
 EXEC_MARKER = "<!-- huayan-execution:v1 -->"
 READY_MARKER = "<!-- ready-publication:v1 -->"
-# `_READY_RE` 原已被 profile 驱动重构删除定义、但 165-166 行仍在引用 ⇒ NameError。
-# 这里按 READY_MARKER 重建（等价原语义：匹配整个 ready-publication 代码块）。
-_READY_RE = re.compile(
-    re.escape(READY_MARKER) + r"\s*```(?:json)?\s*.*?\s*```",
+_EXEC_RE = re.compile(
+    r"(<!--\s*huayan-execution:v1\s*-->\s*```(?:json)?\s*)(\{.*?\})(\s*```)",
     re.DOTALL,
 )
+_READY_RE = re.compile(
+    r"<!--\s*ready-publication:v1\s*-->\s*```(?:json)?\s*.*?\s*```",
+    re.DOTALL,
+)
+
 
 class PrepareReadyError(Exception):
     """Fail-closed Owner Ready preparation error."""
@@ -115,26 +117,18 @@ def _ensure_native_parent(repo: str, child: int, parent: int,
 
 def _publish_ready_body(body: str, issue: int, expected,
                         project_number: int, ready_epoch: str) -> str:
-    carrier_keys = repository_profile.execution_carrier_keys()
-    carrier_key = carrier_keys[0]
-    marker = repository_profile.execution_carrier_marker()
-    execution_re = re.compile(
-        r"(" + re.escape(marker)
-        + r"\s*```(?:json)?\s*)(\{.*?\})(\s*```)",
-        re.DOTALL,
-    )
-    matches = list(execution_re.finditer(body))
+    matches = list(_EXEC_RE.finditer(body))
     if len(matches) != 1:
         raise PrepareReadyError(
-            f"expected exactly one {carrier_key} carrier, found {len(matches)}")
+            f"expected exactly one huayan-execution carrier, found {len(matches)}")
     match = matches[0]
     try:
         wrapper = json.loads(match.group(2))
     except json.JSONDecodeError as exc:
-        raise PrepareReadyError(f"{carrier_key} JSON invalid: {exc}") from exc
-    execution = wrapper.get(carrier_key)
+        raise PrepareReadyError(f"huayan-execution JSON invalid: {exc}") from exc
+    execution = wrapper.get("huayan_execution")
     if not isinstance(execution, dict):
-        raise PrepareReadyError(f"{carrier_key} object missing")
+        raise PrepareReadyError("huayan_execution object missing")
     if execution.get("state") not in ("defined", "admission-pending"):
         raise PrepareReadyError(
             "Ready publication requires defined/admission-pending, got "
@@ -170,9 +164,9 @@ def _publish_ready_body(body: str, issue: int, expected,
     )
     if _READY_RE.search(updated):
         return _READY_RE.sub(receipt_block, updated, count=1)
-    pos = updated.find(marker)
+    pos = updated.find(EXEC_MARKER)
     if pos < 0:
-        raise PrepareReadyError(f"{carrier_key} marker disappeared")
+        raise PrepareReadyError("huayan-execution marker disappeared")
     return updated[:pos] + receipt_block + "\n\n" + updated[pos:]
 
 

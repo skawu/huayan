@@ -156,35 +156,6 @@ class AdapterHygieneTest(unittest.TestCase):
         self.assertEqual(lea.EXIT_NO_PACKET, rc)
         self.assertEqual(lea.NO_LOCAL_EXECUTION_PACKET, payload["code"])
 
-    def test_request_assignment_projects_empty_owner_pool(self):
-        with mock.patch.object(
-                lea, "resolve_packet",
-                side_effect=lea.AdapterStop(
-                    "ASSIGNMENT_NOT_FOUND",
-                    "no CURRENT assignment binds this executor/workspace")), \
-                mock.patch.object(lea.obs, "run_observable",
-                                  side_effect=AssertionError("child executed")) as runner, \
-                redirect_stdout(io.StringIO()) as buffer:
-            rc = lea.main(["--repo", str(self.repo),
-                           "--request-assignment"])
-        self.assertEqual(lea.EXIT_PACKET_NOT_ASSIGNED, rc)
-        payload = evidence_from(buffer.getvalue())
-        self.assertEqual(lea.DISPATCH_REQUEST_REQUIRED, payload["code"])
-        self.assertEqual("owner-resolver", payload["assignment_request"])
-        self.assertIn("claim_request", payload)
-        self.assertEqual("", payload["claim_request"]["lease_id"])
-        self.assertIsNone(payload["claim_request"]["issue"])
-        self.assertFalse(payload["mutation_authority"])
-        self.assertFalse(payload["lifecycle_authority"])
-        runner.assert_not_called()
-
-    def test_request_assignment_rejects_explicit_packet_source(self):
-        rc, payload, runner = self.run_adapter(
-            ["--request-assignment", "--packet-file", str(self.packet_file)])
-        self.assertEqual(lea.EXIT_PACKET_INVALID, rc)
-        self.assertEqual(lea.PACKET_INVALID, payload["code"])
-        runner.assert_not_called()
-
     def test_duplicate_marker_or_json_block_is_invalid(self):
         for text in (body_for(markers=2), body_for(blocks=2)):
             path = self.repo / "dup.md"
@@ -558,7 +529,6 @@ class OwnFenceTerminalCleanupTest(unittest.TestCase):
                 mock.patch.object(lea, "_control_plane_snapshot",
                                   return_value=snapshot_for()), \
                 mock.patch.object(lea, "git_dir", return_value=self.repo), \
-                mock.patch.object(lea, "recycle_workspace_to_main"), \
                 mock.patch.object(lea.obs, "run_observable", runner):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
@@ -656,61 +626,6 @@ class StageGuardAdvanceTest(unittest.TestCase):
         self.assertEqual(lea.PACKET_HEAD_MISMATCH, payload["code"])
 
 
-class WorkspaceRecycleTest(unittest.TestCase):
-    def test_recycle_uses_only_bounded_fetch_switch_ff_and_readback(self):
-        repo = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, repo, ignore_errors=True)
-        accepted = "a" * 40
-        calls = []
-
-        def fake_git(_repo, *args):
-            calls.append(args)
-            if args == ("fetch", "--no-tags", "origin",
-                        "refs/heads/main:refs/remotes/origin/main"):
-                return subprocess.CompletedProcess(args, 0, "", "")
-            if args == ("rev-parse", "refs/remotes/origin/main"):
-                return subprocess.CompletedProcess(args, 0, accepted + "\n", "")
-            if args == ("show-ref", "--verify", "refs/heads/main"):
-                return subprocess.CompletedProcess(args, 0,
-                                                   "a" * 40 + " refs/heads/main\n", "")
-            if args == ("switch", "main"):
-                return subprocess.CompletedProcess(args, 0, "", "")
-            if args == ("merge", "--ff-only", "refs/remotes/origin/main"):
-                return subprocess.CompletedProcess(args, 0, "", "")
-            if args == ("status", "--porcelain"):
-                return subprocess.CompletedProcess(args, 0, "", "")
-            raise AssertionError(args)
-
-        with mock.patch.object(lea, "_git", side_effect=fake_git), \
-                mock.patch.object(lea, "origin_url", return_value="https://github.com/o/r.git"), \
-                mock.patch.object(lea, "read_fence", side_effect=[None, None]), \
-                mock.patch.object(lea, "current_branch", return_value="main"), \
-                mock.patch.object(lea, "current_head", return_value=accepted), \
-                mock.patch.object(lea, "_local_executor_identity"):
-            lea.recycle_workspace_to_main(repo, accepted)
-
-        self.assertIn(("switch", "main"), calls)
-        self.assertIn(("merge", "--ff-only", "refs/remotes/origin/main"), calls)
-        self.assertFalse(any(args and args[0] in {
-            "reset", "rebase", "stash", "cherry-pick", "push", "commit",
-        } for args in calls))
-
-    def test_recycle_blocks_dirty_workspace_before_switch(self):
-        repo = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, repo, ignore_errors=True)
-
-        def dirty_git(_repo, *args):
-            if args == ("status", "--porcelain"):
-                return subprocess.CompletedProcess(args, 0, " M tracked.py\n", "")
-            raise AssertionError(args)
-
-        with mock.patch.object(lea, "_git", side_effect=dirty_git), \
-                mock.patch.object(lea, "origin_url", return_value="https://github.com/o/r.git"), \
-                mock.patch.object(lea, "read_fence", return_value=None):
-            with self.assertRaises(lea.AdapterStop) as ctx:
-                lea.recycle_workspace_to_main(repo, "a" * 40)
-        self.assertEqual(lea.WORKSPACE_RECYCLE_BLOCKED, ctx.exception.code)
-
 class ConsumedTerminalTest(unittest.TestCase):
     """HR-05 bounded correction: explicit consumed terminal, zero mutation.
 
@@ -741,7 +656,6 @@ class ConsumedTerminalTest(unittest.TestCase):
                 mock.patch.object(lea, "_control_plane_snapshot",
                                   return_value=snapshot_for()), \
                 mock.patch.object(lea, "git_dir", return_value=self.repo), \
-                mock.patch.object(lea, "recycle_workspace_to_main"), \
                 mock.patch.object(lea.obs, "run_observable", runner):
             buffer = io.StringIO()
             with redirect_stdout(buffer):
@@ -758,20 +672,13 @@ class ConsumedTerminalTest(unittest.TestCase):
             return lea.read_fence(self.repo)
 
     def test_successful_push_releases_the_fence_in_flow(self):
-        # The invocation must OWN the token it releases: acquiring it here (rather
-        # than receiving a foreign token) is the flow the terminal cleanup
-        # supports, and it is what a real single-invocation delivery does.
+        self._fence(lea.acquire_fence, "t-push")
         rc, payload, runner = self._run(
-            ["--stage", "pre-push", "--acquire-fence", "--fence-token", "t-push",
+            ["--stage", "pre-push", "--fence-token", "t-push",
              "--run", "git", "push", "origin",
-             "HEAD:refs/heads/governance/test-branch",
-             "--return-evidence", str(self.evidence_file)])
+             "HEAD:refs/heads/governance/test-branch"])
         self.assertEqual(0, rc)
-        self.assertEqual(
-            "writer-fence-released+workspace-recycled-to-main",
-            payload["post_push_cleanup"])
-        self.assertEqual(lea.WORKSPACE_RECYCLED_TO_MAIN,
-                         payload["workspace_recycle"])
+        self.assertEqual("writer-fence-released", payload["post_push_cleanup"])
         self.assertEqual("released", payload["fence"]["state"])
         self.assertEqual(1, runner.call_count)
         self.assertIsNone(self._fence_record())
@@ -1538,31 +1445,6 @@ class LocalExecutorIdentityProvisioningTest(unittest.TestCase):
                          evidence_from(buffer.getvalue())["code"])
         with redirect_stdout(io.StringIO()):
             self.assertEqual(0, lea.main([*args, "--replace-executor-identity"]))
-
-
-
-class OwnerExactFenceCleanupTest(unittest.TestCase):
-    """Owner-only stranded-fence recovery is exact-token and zero-source."""
-
-    def test_exact_authorization_releases_only_matching_fence(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
-            with mock.patch.object(lea, "git_dir", return_value=repo):
-                token = "289e8cad1c2f479d9b4d9e9556b7dced"
-                lea.acquire_fence(repo, token)
-                lea.owner_release_exact_fence(repo, token, token)
-                self.assertFalse(lea.fence_path(repo).exists())
-
-    def test_mismatch_preserves_fence(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
-            with mock.patch.object(lea, "git_dir", return_value=repo):
-                token = "289e8cad1c2f479d9b4d9e9556b7dced"
-                lea.acquire_fence(repo, token)
-                with self.assertRaises(lea.AdapterStop):
-                    lea.owner_release_exact_fence(repo, token, "wrong")
-                self.assertEqual(token, lea.read_fence(repo)["token"])
-
 
 
 if __name__ == "__main__":

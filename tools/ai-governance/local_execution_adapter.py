@@ -62,13 +62,9 @@ PACKET_REPO_MISMATCH = "PACKET_REPO_MISMATCH"
 PACKET_BRANCH_MISMATCH = "PACKET_BRANCH_MISMATCH"
 PACKET_HEAD_MISMATCH = "PACKET_HEAD_MISMATCH"
 PACKET_NOT_ASSIGNED = "PACKET_NOT_ASSIGNED"
-TASK_POOL_DRAINED = "TASK_POOL_DRAINED"
-DISPATCH_REQUEST_REQUIRED = "DISPATCH_REQUEST_REQUIRED"
 CONTROL_PLANE_STALE = "CONTROL_PLANE_STALE"
 WORKSPACE_FENCE_HELD = "WORKSPACE_FENCE_HELD"
 WORKSPACE_FENCE_UNKNOWN = "WORKSPACE_FENCE_UNKNOWN"
-WORKSPACE_RECYCLED_TO_MAIN = "WORKSPACE_RECYCLED_TO_MAIN"
-WORKSPACE_RECYCLE_BLOCKED = "WORKSPACE_RECYCLE_BLOCKED"
 COMMAND_DENIED = "COMMAND_DENIED"
 CHILD_HARD_STOP = "CHILD_STALLED_OR_TIMED_OUT"
 #: Terminal state of a packet whose authorized push has already landed
@@ -93,8 +89,6 @@ EXIT_CHILD_HARD_STOP = 27
 EXIT_PACKET_CONSUMED = 28
 EXIT_EVIDENCE_RETURN_FAILED = 29
 EXIT_PACKET_NOT_ASSIGNED = 30
-# A request with no admissible Owner assignment is a normal bounded stop,
-# represented through the existing packet-not-assigned exit family.
 # #2770 V4-R2 packet-003: executor-specific assignment readback outcomes are
 # kept distinct from "no packet", so an unreadable or ambiguous assignment can
 # never masquerade as an empty task pool.
@@ -107,7 +101,6 @@ EXIT_ASSIGNMENT_GENERATION_STALE = 33
 EXIT_EXECUTOR_IDENTITY_UNPROVISIONED = 34
 EXIT_EXECUTOR_IDENTITY_INVALID = 35
 EXIT_EXECUTOR_IDENTITY_MISMATCH = 36
-EXIT_WORKSPACE_RECYCLE_BLOCKED = 37
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -931,103 +924,10 @@ def release_own_fence(repo: Path, owned_token: str | None) -> str:
     return "released"
 
 
-
-def owner_release_exact_fence(repo: Path, token: str | None,
-                               authorization_token: str | None) -> None:
-    """Owner-authorized cleanup for one proven stranded fence."""
-    if not token or token != authorization_token:
-        raise AdapterStop(WORKSPACE_FENCE_HELD,
-                          "Owner exact-token authorization mismatch; fence preserved")
-    existing = read_fence(repo)
-    if existing is None:
-        raise AdapterStop(WORKSPACE_FENCE_UNKNOWN,
-                          "authorized fence is absent")
-    if existing.get("token") != token:
-        raise AdapterStop(WORKSPACE_FENCE_HELD,
-                          "on-disk fence token differs from authorized token; fence preserved")
-    fence_path(repo).unlink()
-    if fence_path(repo).exists():
-        raise AdapterStop(WORKSPACE_FENCE_UNKNOWN,
-                          "authorized fence cleanup readback still present")
-
-
 def _utcnow() -> str:
     import datetime
 
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
-
-
-def recycle_workspace_to_main(repo: Path, accepted_commit: str) -> None:
-    """Return a terminal workspace to clean accepted main.
-
-    This is bounded lifecycle cleanup, not task selection or repair. It refuses
-    dirty trees, missing canonical origin/main, non-FF local main updates,
-    fences, and identity readback failures. It never uses reset, rebase, stash,
-    force-ref, merge-without-ff, source edits, commits or pushes.
-    """
-    if read_fence(repo) is not None:
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "workspace recycle requires no writer fence")
-    if not origin_url(repo):
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "workspace recycle requires canonical origin")
-    status = _git(repo, "status", "--porcelain")
-    if status.returncode != 0 or status.stdout.strip():
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "workspace recycle requires a clean tree and index")
-    accepted = str(accepted_commit or "").strip().lower()
-    if not re.fullmatch(r"[0-9a-f]{40}", accepted):
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "workspace recycle requires a 40-hex accepted control-plane commit")
-
-    fetched = _git(repo, "fetch", "--no-tags", "origin",
-                   "refs/heads/main:refs/remotes/origin/main")
-    if fetched.returncode != 0:
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            f"origin/main fresh-read failed: {fetched.stderr.strip()}")
-    remote_main = _git_text(repo, "rev-parse", "refs/remotes/origin/main")
-    if not remote_main or remote_main.lower() != accepted:
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "origin/main does not equal the accepted control-plane commit")
-
-    main_ref = _git(repo, "show-ref", "--verify", "refs/heads/main")
-    if main_ref.returncode != 0:
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "local main branch is absent; no implicit branch creation")
-
-    switched = _git(repo, "switch", "main")
-    if switched.returncode != 0:
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            f"switch to local main failed: {switched.stderr.strip()}")
-    advanced = _git(repo, "merge", "--ff-only", "refs/remotes/origin/main")
-    if advanced.returncode != 0:
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            f"FF-only main update failed: {advanced.stderr.strip()}")
-
-    if current_branch(repo) != "main" or current_head(repo) != accepted:
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "workspace recycle readback did not reach accepted main")
-    status = _git(repo, "status", "--porcelain")
-    if status.returncode != 0 or status.stdout.strip():
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "workspace recycle readback is not clean")
-    if read_fence(repo) is not None:
-        raise AdapterStop(
-            WORKSPACE_RECYCLE_BLOCKED,
-            "workspace recycle readback still has a fence")
-    _local_executor_identity(repo)
-    print(f"PROGRESS {WORKSPACE_RECYCLED_TO_MAIN}", flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1364,36 +1264,13 @@ def _is_push_command(argv) -> bool:
 
 def _post_push_terminal_cleanup(worktree: Path, token: str | None,
                                 payload: dict, packet: dict) -> None:
-    """Capture delivery facts; terminal evidence must precede recycle.
+    """HR-05 item 2: a successful packet-authorized push releases the fence.
 
-    The fence remains held and the physical workspace remains unavailable until
-    packet-authorized terminal evidence has been returned successfully.  This
-    preserves the ordering: delivery -> evidence -> release -> recycle.
+    The release happens **inside the same adapter invocation** as the push, so
+    no later step has to re-enter through the (now stale) packet starting head.
     """
     if not packet.get("stop_after_push"):
         return
-    if not token:
-        payload["post_push_cleanup"] = "no-fence-token"
-        return
-    head = current_head(worktree)
-    if not head:
-        raise AdapterStop(
-            WORKSPACE_FENCE_UNKNOWN,
-            "successful delivery has no readable exact HEAD for terminal facts")
-    payload["delivery_facts"] = {
-        "carrier": packet.get("pr") or packet.get("issue"),
-        "head": head,
-        "packet_id": packet.get("packet_id"),
-    }
-    payload["terminal_delivery_captured"] = True
-    payload["post_push_cleanup"] = "delivery-facts-captured-awaiting-terminal-evidence"
-    print("PROGRESS post-push terminal cleanup: delivery facts captured; "
-          "awaiting terminal evidence before fence release", flush=True)
-
-
-def _complete_terminal_cleanup(worktree: Path, token: str | None,
-                               payload: dict, packet: dict) -> None:
-    """Release the exact own fence and recycle only after terminal evidence."""
     if not token:
         payload["post_push_cleanup"] = "no-fence-token"
         return
@@ -1403,20 +1280,11 @@ def _complete_terminal_cleanup(worktree: Path, token: str | None,
         payload["post_push_cleanup"] = f"failed:{stop.code}"
         raise AdapterStop(
             stop.code,
-            f"terminal cleanup failed: {stop.detail}") from stop
+            f"post-push terminal cleanup failed: {stop.detail}") from stop
     payload["fence"] = {"state": "released", "token": ""}
     payload["post_push_cleanup"] = "writer-fence-released"
-    try:
-        recycle_workspace_to_main(
-            worktree, str(packet.get("accepted_control_plane_commit") or ""))
-    except AdapterStop as stop:
-        payload["post_push_cleanup"] = f"failed:{stop.code}"
-        raise
-    payload["workspace_recycle"] = WORKSPACE_RECYCLED_TO_MAIN
-    payload["post_push_cleanup"] = (
-        "writer-fence-released+workspace-recycled-to-main")
-    print("PROGRESS terminal cleanup: evidence complete; writer fence released; "
-          "workspace recycled to accepted main", flush=True)
+    print("PROGRESS post-push terminal cleanup: writer fence released",
+          flush=True)
 
 
 def _return_evidence(args, packet: dict, worktree: Path, payload: dict) -> None:
@@ -1462,20 +1330,21 @@ def run_consumed_terminal(args, packet: dict, worktree: Path,
             PACKET_CONSUMED,
             "packet already consumed by its authorized push (stop_after_push): a "
             "consumed packet authorizes no child execution and no mutation")
-    if args.return_evidence:
-        _return_evidence(args, packet, worktree, payload)
-        print("PROGRESS consumed terminal: evidence returned to the carrier",
-              flush=True)
     if args.release_fence:
         release_fence(worktree, args.release_fence)
         payload["fence"] = {"state": "released", "token": ""}
         print("PROGRESS consumed terminal: writer fence released", flush=True)
-    try:
-        recycle_workspace_to_main(
-            worktree, str(packet.get("accepted_control_plane_commit") or ""))
-    except AdapterStop:
-        raise
-    payload["workspace_recycle"] = WORKSPACE_RECYCLED_TO_MAIN
+    elif args.return_evidence:
+        existing = read_fence(worktree)
+        payload["fence"] = {
+            "state": "held" if existing else "released",
+            "token": (existing or {}).get("token", ""),
+        }
+    if args.return_evidence:
+        _return_evidence(args, packet, worktree, payload)
+        payload["fence"] = {"state": "released", "token": ""}
+        print("PROGRESS consumed terminal: evidence returned to the carrier",
+              flush=True)
     payload["ok"] = True
     payload["code"] = PACKET_CONSUMED
     payload["mutation_authority"] = False
@@ -1514,28 +1383,6 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
 
     if args.provision_executor_identity:
         return run_identity_provisioning(args, worktree, payload)
-    if args.request_assignment and args.packet_file:
-        payload["code"] = PACKET_INVALID
-        payload["detail"] = (
-            "--request-assignment cannot be combined with an explicit packet "
-            "source; the Owner resolver must supply the CURRENT packet")
-        _print_evidence(payload)
-        return EXIT_PACKET_INVALID
-    if args.owner_release_fence is not None or args.owner_authorization is not None:
-        try:
-            owner_release_exact_fence(worktree, args.owner_release_fence,
-                                      args.owner_authorization)
-            payload["ok"] = True
-            payload["code"] = "OWNER_EXACT_FENCE_RELEASED"
-            payload["detail"] = "Owner-authorized exact fence cleanup; zero source mutation"
-            payload["fence"] = {"state": "released", "token": ""}
-            _print_evidence(payload)
-            return 0
-        except AdapterStop as stop:
-            payload["code"] = stop.code
-            payload["detail"] = stop.detail
-            _print_evidence(payload)
-            return stop.exit_code
     print("START local-execution-adapter", flush=True)
     print("PROGRESS resolve the single Owner-prepared packet", flush=True)
     try:
@@ -1652,40 +1499,11 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         # ignore --return-evidence after the normal stage guard.
         if args.return_evidence:
             _return_evidence(args, packet, worktree, payload)
-        if payload.get("terminal_delivery_captured"):
-            _complete_terminal_cleanup(worktree, owned_token, payload, packet)
 
         _print_evidence(payload)
         print("DONE local-execution-adapter", flush=True)
         return 0
     except AdapterStop as stop:
-        if args.request_assignment and stop.code == "ASSIGNMENT_NOT_FOUND":
-            payload["ok"] = True
-            payload["code"] = DISPATCH_REQUEST_REQUIRED
-            payload["detail"] = (
-                "Owner Resolver request emitted; no CURRENT assignment was "
-                "read back. Owner must classify the canonical Ready pool as "
-                "WAITING_WRITER/WAITING_* or TASK_POOL_DRAINED and publish a "
-                "packet when legally admissible")
-            payload["assignment_request"] = "owner-resolver"
-            writer = str(args.writer_id or os.environ.get(WRITER_ID_ENV_VAR) or "").strip()
-            workspace = str(args.workspace_id or os.environ.get(WORKSPACE_ID_ENV_VAR) or "").strip()
-            if writer and workspace:
-                payload["claim_request"] = {
-                    "request_id": f"claim:{writer}:{workspace}",
-                    "writer_id": writer,
-                    "workspace_id": workspace,
-                    "lease_id": "",
-                    "issue": None,
-                }
-                payload["detail"] = (
-                    "Owner Resolver claim request emitted for an unbound Ready task; "
-                    "no lease or task binding exists until Owner accepts this request")
-            payload["mutation_authority"] = False
-            payload["lifecycle_authority"] = False
-            _print_evidence(payload)
-            print("DONE local-execution-adapter DISPATCH_REQUEST_REQUIRED", flush=True)
-            return EXIT_PACKET_NOT_ASSIGNED
         payload["ok"] = False
         payload["code"] = stop.code
         payload["detail"] = stop.detail
@@ -1749,17 +1567,9 @@ def parse_args(argv=None):
                              "assignment generation; when supplied it must match "
                              "the canonical CURRENT packet or fail closed")
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
-    parser.add_argument("--request-assignment", action="store_true",
-                        help="Ask the single Owner Resolver for one CURRENT "
-                             "assignment; no admissible assignment returns "
-                             "TASK_POOL_DRAINED without child or mutation")
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
     parser.add_argument("--release-fence", default=None, metavar="TOKEN")
-    parser.add_argument("--owner-release-fence", default=None, metavar="TOKEN",
-                        help="Owner-only exact-token stranded-fence cleanup")
-    parser.add_argument("--owner-authorization", default=None, metavar="TOKEN",
-                        help="Exact Owner authorization token for stranded-fence cleanup")
     parser.add_argument("--provision-executor-identity", action="store_true",
                         help="Explicit bounded Owner-authorized setup: bind the "
                              "stable writer/workspace identity to THIS physical "

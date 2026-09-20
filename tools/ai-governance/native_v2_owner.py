@@ -187,26 +187,19 @@ _gh_cmd_adapter = github_store.make_gh_cmd()
 
 
 def structural_admission_for(facts: dict[str, Any]) -> wc.StructuralAdmissionResult:
-    """Collect Project facts only when the active Profile requires them."""
-    expected = {
-        "issue": facts["issue"],
-        "work_type": facts["work_type"],
-        "product_stage": facts["product_stage"],
-        "product_version": facts["product_version"],
-        "parent_issue": facts["parent_issue"],
-        "owner_gate": facts["owner_gate"],
-        "project_admission_required":
-            repository_profile.project_admission_required(),
-    }
-    if not expected["project_admission_required"]:
-        return wc.structural_admission(
-            expected, {"issue": int(facts["issue"]),
-                       "project_admission": "optional"})
+    """Collect live Project facts and run the ready-independent admission."""
     collected = ready_admission.collect_project_admission(
         int(facts["issue"]), PROJECT_NUMBER,
         parent_issue=facts.get("parent_issue"),
         gh_cmd=_gh_cmd_adapter)
-    return wc.structural_admission(expected, collected.as_dict())
+    return wc.structural_admission(
+        {"issue": facts["issue"],
+         "work_type": facts["work_type"],
+         "product_stage": facts["product_stage"],
+         "product_version": facts["product_version"],
+         "parent_issue": facts["parent_issue"],
+         "owner_gate": facts["owner_gate"]},
+        collected.as_dict())
 
 
 # --------------------------------------------------------------------------- #

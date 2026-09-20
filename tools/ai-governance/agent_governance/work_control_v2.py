@@ -252,18 +252,6 @@ def structural_admission(expected_static: dict[str, Any],
         return StructuralAdmissionResult(
             False, "SA-ISSUE-DRIFT",
             f"facts.issue={facts.get('issue')!r} != expected {issue!r}", evidence)
-    # ProjectV2 is an optional project capability.  A consumer Profile may
-    # explicitly set project_admission_required=false (for example HyRemote);
-    # that removes only Project-specific checks, never the Owner Gate or the
-    # generic Issue contract.
-    if expected_static.get("project_admission_required", True) is False:
-        if owner_gate not in EXECUTABLE_GATES:
-            return StructuralAdmissionResult(
-                False, "SA-OWNER-GATE-UNSET",
-                f"owner_gate={owner_gate!r} is not executable", evidence)
-        evidence["project_admission"] = "optional"
-        return StructuralAdmissionResult(
-            True, "SA-PASS-NO-PROJECT", "optional Project admission", evidence)
     if facts.get("item_count") != 1:
         return StructuralAdmissionResult(
             False, "SA-ITEM-NOT-EXACTLY-ONCE",

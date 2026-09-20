@@ -1,33 +1,43 @@
 #!/usr/bin/env python3
-"""Backward-compatible identity facade backed by the generic Project Profile.
+"""Repository/project identity profile (V3-REF R2 / #2687).
 
-The public RepositoryProfile shape remains stable for existing Owner/Store
-consumers, while the values now come from the project's profile contract.
-This module owns no lifecycle, resolver, queue, or admission behavior.
+The Store boundary takes repository identity as an explicit constructor input and
+embeds no Huayan constant.  Production consumers still need *one* place that
+answers "which repository/project is this execution bound to?" without each
+consumer carrying its own literal.
+
+This module is that single place.  Consumers resolve identity here instead of
+hard-coding ``"skawu/huayan"``; an execution environment may override it via the
+documented environment inputs, and tests inject their own profile.
+
+Scope discipline (do not widen):
+  * This is a *profile*, not a second fact Store and not a policy engine.
+  * It resolves identity only -- no lifecycle, no resolver, no admission rules.
+  * Legacy read-only CLIs may keep an argparse default; the prohibition is on
+    *canonical Store / production consumer* hard-codes.
 """
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from typing import NamedTuple
 
-from agent_governance.project_profile import ProjectProfileError, load_profile
-
+#: Environment override for the repository full name (``owner/name``).
 ENV_REPOSITORY = "HUAYAN_REPOSITORY"
+#: Environment override for the native Project (v2) number in that repository.
 ENV_PROJECT_NUMBER = "HUAYAN_PROJECT_NUMBER"
+
+#: The Huayan execution profile's default identity.  This is the ONLY literal
+#: that names the repository inside the governance tree; every production
+#: consumer resolves through this module instead of repeating it.
 DEFAULT_REPOSITORY = "skawu/huayan"
 DEFAULT_PROJECT_NUMBER = 2
-# 本文件位于 tools/ai-governance/agent_governance/ ⇒ parents[3] 才是仓库根
-# （原 parents[2] 指向 <repo>/tools，导致 15 个既有测试在收集期报
-#  "generic project profile unavailable"；D102-b=A 折叠切片时的整合修复）。
-_PROFILE_PATH = Path(__file__).resolve().parents[3] / ".agents" / "project-profile.json"
 
 
 class RepositoryProfile(NamedTuple):
-    """Resolved repository identity and optional Project identity."""
+    """Resolved repository + Project identity for one execution."""
 
     repository: str
-    project_number: int | None
+    project_number: int
 
     @property
     def owner(self) -> str:
@@ -51,71 +61,38 @@ def _validate(repository: str) -> str:
     return value
 
 
-def _profile_identity() -> tuple[str, int | None]:
-    try:
-        profile = load_profile(_PROFILE_PATH)
-    except ProjectProfileError as exc:
-        raise ValueError(f"generic project profile unavailable: {_PROFILE_PATH}") from exc
-    return profile.repository_full_name, profile.project_number
-
-
 def resolve_profile(*, repository: str | None = None,
                     project_number: int | None = None) -> RepositoryProfile:
-    """Resolve explicit test/injection values, then env, then Project Profile."""
-    profile_repo, profile_number = _profile_identity()
-    repo = repository if repository is not None else (
-        os.environ.get(ENV_REPOSITORY) or profile_repo)
+    """Resolve the active profile: explicit args > environment > default."""
+    repo = repository
+    if repo is None:
+        repo = os.environ.get(ENV_REPOSITORY) or DEFAULT_REPOSITORY
     number = project_number
     if number is None:
         raw = os.environ.get(ENV_PROJECT_NUMBER)
-        number = int(raw) if raw and str(raw).strip().isdigit() else profile_number
-    return RepositoryProfile(repository=_validate(repo), project_number=number)
+        number = int(raw) if raw and str(raw).strip().isdigit() \
+            else DEFAULT_PROJECT_NUMBER
+    return RepositoryProfile(repository=_validate(repo),
+                             project_number=int(number))
 
 
 def repository() -> str:
-    """Full name of the active repository from the Project Profile."""
+    """Full name of the active repository (``owner/name``)."""
     return resolve_profile().repository
 
 
-def project_number() -> int | None:
-    """Optional native Project number from the active Project Profile."""
+def project_number() -> int:
+    """Native Project (v2) number for the active profile."""
     return resolve_profile().project_number
 
 
-def execution_carrier_keys() -> tuple[str, ...]:
-    """Return canonical and read-only compatibility carrier keys for the profile."""
-    profile = load_profile(_PROFILE_PATH)
-    execution = profile.execution
-    canonical = str(execution.get("canonical_key")
-                    or execution.get("carrier_namespace") or "").strip()
-    aliases = execution.get("read_compatibility_aliases", ())
-    if not isinstance(aliases, list | tuple):
-        raise ValueError("execution.read_compatibility_aliases must be a list")
-    keys = [canonical, *(str(item).strip() for item in aliases)]
-    result = tuple(dict.fromkeys(key for key in keys if key))
-    if not result:
-        raise ValueError("execution carrier keys are empty")
-    return result
-
-def execution_carrier_marker() -> str:
-    """Return the canonical HTML carrier marker from the active profile."""
-    profile = load_profile(_PROFILE_PATH)
-    marker = str(profile.execution.get("canonical_marker") or "").strip()
-    if marker:
-        return "<!-- " + marker + " -->"
-    return "<!-- " + execution_carrier_keys()[0].replace("_", "-") + ":v1 -->"
-
-def project_admission_required() -> bool:
-    """Whether this project's Profile requires native Project admission."""
-    profile = load_profile(_PROFILE_PATH)
-    project = profile.github_project
-    if project is None:
-        return False
-    return bool(project.get("required", project.get("number") is not None))
-
-
 __all__ = [
-    "DEFAULT_PROJECT_NUMBER", "DEFAULT_REPOSITORY", "ENV_PROJECT_NUMBER",
-    "ENV_REPOSITORY", "RepositoryProfile", "project_number", "repository",
-    "resolve_profile", "execution_carrier_keys", "execution_carrier_marker", "project_admission_required",
+    "DEFAULT_PROJECT_NUMBER",
+    "DEFAULT_REPOSITORY",
+    "ENV_PROJECT_NUMBER",
+    "ENV_REPOSITORY",
+    "RepositoryProfile",
+    "project_number",
+    "repository",
+    "resolve_profile",
 ]
