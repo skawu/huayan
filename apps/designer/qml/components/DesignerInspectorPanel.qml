@@ -35,14 +35,16 @@ Rectangle {
     property string actionTarget: ""
     property string actionProperty: ""
     property string actionValue: ""
-    property string panelColor: "#0d1d2b"
-    property string panelAltColor: "#132332"
-    property string panelSoftColor: "#153a54"
-    property string borderColor: "#214767"
-    property string highlightColor: "#60a5fa"
-    property string inkColor: "#dbe8f2"
-    property string mutedInkColor: "#7e97ac"
-    property string accentColor: "#2563eb"
+    // D114-b=A：这些是**颜色**而非字符串（原 `property string` 属既存缺陷，token 化会产生
+    // `string ← QColor` 类型错误）⇒ 类型修正为 `property color` 并 token 化。
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.shadowColorBase
+    property color panelSoftColor: tokens.colorBgPanelAlt
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color highlightColor: tokens.pageAccentPrimary
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextMuted
+    property color accentColor: tokens.pageAccentStrong
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
@@ -694,7 +696,7 @@ Rectangle {
                             Layout.fillWidth: true
                             visible: root.selectedItem !== null && !root.actionCanApply
                             text: root.actionValidationHint
-                            color: "#f59e0b"
+                            color: tokens.colorWarning
                             font.pixelSize: 10
                             font.family: root.bodyFontFamily
                             wrapMode: Text.WordWrap

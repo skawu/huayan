@@ -15,12 +15,12 @@ Rectangle {
     // ── 公共属性 ──
     property string fbName: "FB"
     property string fbTypeLabel: "BASIC"
-    property color accentColor: "#2563eb"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color borderColor: "#23425f"
-    property color selectionColor: "#2f9cff"
-    property color panelColor: "#152534"
+    property color accentColor: tokens.pageAccentStrong
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color selectionColor: tokens.colorAccent
+    property color panelColor: tokens.shadowColorBase
     property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"
@@ -143,7 +143,7 @@ Rectangle {
                             required property var modelData
                             required property int index
                             portLabel: modelData.name || ""
-                            portColor: "#4dabf7"
+                            portColor: tokens.pageAccentPrimary
                             side: "left"
                             bodyFont: root.bodyFont
                             mutedInkColor: root.mutedInkColor
@@ -342,10 +342,10 @@ Rectangle {
     component FBPortAnchor: Item {
         id: portItem
         property string portLabel: ""
-        property string portColor: "#4dabf7"
+        property string portColor: tokens.pageAccentPrimary
         property string side: "left"
         property string bodyFont: "Segoe UI"
-        property color mutedInkColor: "#8da5bf"
+        property color mutedInkColor: tokens.pageTextSecondary
         signal portClicked()
 
         implicitWidth: portLabel.length > 0 ? portDot.width + label.implicitWidth + 6 : portDot.width

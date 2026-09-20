@@ -4,6 +4,12 @@
 契约：
   * **token 事实源之外的 QML 不得新增硬编码色值**（`#RRGGBB`）；
   * **白名单**（工业图元/设备本体色、Runtime 模板/场景）整体豁免；
+  * **测试文件豁免**（裁定 D114-c=A，2026-09-20）：`apps/*/tests/**` 与 `tst_*.qml` 内的
+    色字面值是**测试期望值（契约）**而非 UI 样式，不属"散值"。若把期望值计入"待收敛散值"，
+    会诱导把断言替换成 token 引用（**断言自证**：`compare(actual, "#eaf2ff")` →
+    `compare(actual, tokens.pageTextPrimary)`），从而掩盖真实回归——批 3 首轮即踩此坑
+    （`tst_controls.qml` 被改 ⇒ `Designer.DesignSystem.StateMatrix` 由绿转红）。故整体豁免、
+    并禁止对测试文件做任何 token 化替换。
   * **基线**：产品 UI 存量散值按文件计数冻结（`qml_style_scatter_baseline.json`），
     **只挡新增 / 只挡超基线**，不改存量、不阻断既有文件；
   * 本检查器**只读**：不会自动改写基线（避免'自我放宽'）。
@@ -59,8 +65,20 @@ def _qml_files(root: Path) -> list[Path]:
     return sorted(found)
 
 
+def is_test_qml(rel: str) -> bool:
+    """测试文件豁免（裁定 D114-c=A）：其色字面值是**期望值（契约）**，不是 UI 样式。
+
+    对测试文件做 token 化替换会把断言改成自证（掩盖真实回归），故这类文件既不计入
+    散值基线、也禁止被替换。
+    """
+    name = Path(rel).name
+    return name.startswith("tst_") or "/tests/" in rel or rel.startswith("tests/")
+
+
 def is_exempt(rel: str) -> bool:
     if Path(rel).name in TOKEN_FILES:
+        return True
+    if is_test_qml(rel):
         return True
     return rel.startswith(WHITELIST_PREFIXES)
 
