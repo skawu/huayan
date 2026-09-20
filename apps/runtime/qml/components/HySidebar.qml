@@ -66,9 +66,9 @@ Item {
     readonly property color _bgHeader:          tokens.colorBgPanel
     readonly property color _bgItemHover:       tokens.colorBorderSoft
     readonly property color _bgItemSelected:    tokens.pageSurfaceDeep
-    readonly property color _accentColor:       "#00E5C6"
+    readonly property color _accentColor:       tokens.chartSeries5
     readonly property color _textColor:         tokens.colorTextPrimary
-    readonly property color _textMuted:         "#5A7B9C"
+    readonly property color _textMuted:         tokens.pageTextMuted
     readonly property color _dividerColor:      tokens.colorBorderSoft
 
     // ── Build flat item list from pages + expanded state ──

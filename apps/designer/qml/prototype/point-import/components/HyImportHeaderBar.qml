@@ -199,7 +199,7 @@ Rectangle {
                         leftMargin: 10
                     }
                     text: "搜索名称/编号..."
-                    color: "#BFBFBF"
+                    color: tokens.colorTextPrimary
                     font.pixelSize: 12
                     font.family: HyPrototypeTheme.bodyFont
                 }

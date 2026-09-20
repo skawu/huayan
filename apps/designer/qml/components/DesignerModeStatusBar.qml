@@ -39,7 +39,7 @@ Rectangle {
 
         Text {
             text: "V0.1 — target: separated deployment"
-            color: "#505050"
+            color: tokens.pageTextNeutral
             font.pixelSize: 9
             font.family: "Segoe UI"
         }

@@ -86,7 +86,7 @@ Rectangle {
             ctx.fill()
 
             // Coal highlight
-            ctx.fillStyle = "#3a2f22"
+            ctx.fillStyle = tokens.shadowColorBase
             ctx.beginPath()
             ctx.moveTo(18, height)
             ctx.quadraticCurveTo(width / 2 + 5, height - 22, width - 18, height)
@@ -113,7 +113,7 @@ Rectangle {
             model: 3
             delegate: Rectangle {
                 width: 4; height: 4; radius: 2
-                color: "#5a4a3a"
+                color: tokens.pageSurfaceWarnDeep
                 opacity: 0.5 + 0.5 * Math.abs(Math.sin(flowPhase.phase + index * 2.1))
             }
         }

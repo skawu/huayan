@@ -91,7 +91,7 @@ Item {
         case "工业设备":   return tokens.chartSeries7
         case "告警组件":   return tokens.pageDangerSoft
         case "趋势组件":   return tokens.pageAccentPrimary
-        case "视频组件":   return "#4bd6a3"
+        case "视频组件":   return tokens.pageSuccess
         default:           return root.accentColor
         }
     }

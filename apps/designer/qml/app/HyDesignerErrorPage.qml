@@ -63,7 +63,7 @@ Window {
                 text: "Exit Application"
                 onClicked: Qt.quit()
                 background: Rectangle {
-                    color: parent.pressed ? "#cc5555" : tokens.pageDangerSoft
+                    color: parent.pressed ? tokens.pageDanger : tokens.pageDangerSoft
                     radius: 4
                 }
                 contentItem: Text {

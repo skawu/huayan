@@ -11,7 +11,7 @@ Item {
     property var componentProperties: ({})
     property var theme: null
     property bool selected: false
-    property color fallbackFill: "#3f8ed8"
+    property color fallbackFill: tokens.colorAccent
     property string componentKind: ""
 
     readonly property string runtimeEntry: componentMetadata && componentMetadata.runtimeEntry

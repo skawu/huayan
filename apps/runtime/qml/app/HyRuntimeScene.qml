@@ -62,7 +62,7 @@ Item {
     readonly property color themeSoftLine: tokens.colorBorderSoft
     readonly property color themeAccent: tokens.pageAccentCyan
     readonly property color themeAccentSoft: tokens.colorBgPanelAlt
-    readonly property color themeSuccess: "#4bd6a3"
+    readonly property color themeSuccess: tokens.pageSuccess
     readonly property color themeWarning: tokens.pageWarning
     readonly property color themeDanger: tokens.pageDangerSoft
     readonly property color themeText: tokens.pageTextPrimary

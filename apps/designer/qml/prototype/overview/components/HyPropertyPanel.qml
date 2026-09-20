@@ -114,10 +114,10 @@ Rectangle {
                         radius: 3
                         border.width: 1
                         border.color: HyPrototypeTheme.border
-                        color: "#2d6da8"
+                        color: tokens.pageTextDim
                     }
                     Label {
-                        text: "#2d6da8"
+                        text: tokens.pageTextDim
                         color: HyPrototypeTheme.ink
                         font.pixelSize: 12
                         font.family: HyPrototypeTheme.monoFont

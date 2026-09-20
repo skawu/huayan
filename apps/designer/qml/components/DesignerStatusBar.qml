@@ -74,7 +74,7 @@ Rectangle {
             width: 9
             height: 9
             radius: 5
-            color: "#58d36b"
+            color: tokens.colorSuccess
         }
 
         Label {

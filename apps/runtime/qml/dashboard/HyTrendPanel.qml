@@ -64,7 +64,7 @@ Rectangle {
     // ── Colors ─────────────────────────────────────────────────
     property var tagColors: [
         tokens.colorAccent, tokens.colorSuccess, tokens.colorWarning, tokens.colorDanger,
-        tokens.chartSeries3, tokens.chartSeries2, "#FFEB3B", "#795548",
+        tokens.chartSeries3, tokens.chartSeries2, tokens.pageWarningSoft, tokens.shadowColorBase,
         tokens.pageTextDim, tokens.chartSeries4
     ]
 
@@ -191,9 +191,9 @@ Rectangle {
                         Layout.preferredWidth: label.width + 16
                         Layout.preferredHeight: 24
                         radius: 4
-                        color: root.rangeHours === hours ? "#1565C0" : tokens.pageSurfaceRaised
+                        color: root.rangeHours === hours ? tokens.pageAccentStrong : tokens.pageSurfaceRaised
                         border.width: 1
-                        border.color: root.rangeHours === hours ? "#1976D2" : tokens.pageSurfaceRaised
+                        border.color: root.rangeHours === hours ? tokens.pageAccentStrong : tokens.pageSurfaceRaised
 
                         Text {
                             id: label

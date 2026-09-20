@@ -91,7 +91,7 @@ Item {
 
         var q = resolveQuality(info)
         if (q.state === "fresh") {
-            qualityIndicator.color = "#00cc66"
+            qualityIndicator.color = tokens.pageSuccess
             qualityLabel.text = "fresh"
         } else if (q.state === "stale") {
             qualityIndicator.color = tokens.colorWarning
@@ -174,7 +174,7 @@ Item {
             Text {
                 id: timestampLabel
                 font.pixelSize: 10
-                color: "#c0c0c0"
+                color: tokens.colorTextPrimary
                 text: "—"
             }
 
@@ -182,7 +182,7 @@ Item {
             Text {
                 id: sourceLabel
                 font.pixelSize: 10
-                color: "#c0c0c0"
+                color: tokens.colorTextPrimary
                 text: "—"
             }
 
@@ -190,7 +190,7 @@ Item {
             Text {
                 id: sequenceLabel
                 font.pixelSize: 10
-                color: "#c0c0c0"
+                color: tokens.colorTextPrimary
                 text: "—"
             }
         }

@@ -30,7 +30,7 @@ Item {
             radius: ThemeTokens.radiusSm
             color: {
                 if (!modelData.isAcknowledged && modelData.level === "紧急") return ThemeTokens.stateBgAlarm
-                if (modelData.level === "紧急") return "#FFF3E0"
+                if (modelData.level === "紧急") return ThemeTokens.stateBgWarn
                 return ThemeTokens.colorBgSurface
             }
             border.width: 1

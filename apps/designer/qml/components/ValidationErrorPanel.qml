@@ -112,7 +112,7 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? "#3d1a1a" : "transparent"
+                    color: parent.checked ? tokens.pageSurfaceAlarmDeep : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
@@ -130,12 +130,12 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? "#3d341a" : "transparent"
+                    color: parent.checked ? tokens.pageSurfaceWarnDeep : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
                     text: parent.text + " (" + root.validationWarnings.length + ")"
-                    color: parent.checked ? "#f0c065" : root.mutedInkColor
+                    color: parent.checked ? tokens.pageWarning : root.mutedInkColor
                     font: parent.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -184,7 +184,7 @@ Rectangle {
                         color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
-                        border.color: "#3d1a1a"
+                        border.color: tokens.pageSurfaceAlarmDeep
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -232,7 +232,7 @@ Rectangle {
                         color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
-                        border.color: "#3d341a"
+                        border.color: tokens.pageSurfaceWarnDeep
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -241,7 +241,7 @@ Rectangle {
 
                             Text {
                                 text: modelData.message || ""
-                                color: "#f0c065"
+                                color: tokens.pageWarning
                                 font.pixelSize: 11
                                 font.family: root.bodyFontFamily
                                 wrapMode: Text.WordWrap

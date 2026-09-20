@@ -459,7 +459,7 @@ Dialog {
                 Layout.preferredWidth: 80
                 Layout.preferredHeight: 36
                 radius: 6
-                color: "#B71C1C"
+                color: tokens.pageDanger
                 visible: root.editRuleId.length > 0
 
                 Text {

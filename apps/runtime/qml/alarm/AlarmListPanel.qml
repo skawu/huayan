@@ -43,7 +43,7 @@ Rectangle {
     property color ackColor: tokens.colorSuccess
     property color criticalColor: tokens.pageDanger
     property color warningColor: tokens.colorWarning
-    property color emergencyColor: "#D32F2F"
+    property color emergencyColor: tokens.pageDanger
 
     // ── Signals ────────────────────────────────────────────────
 
@@ -149,7 +149,7 @@ Rectangle {
                     width: ackAllText.width + 16
                     height: 24
                     radius: 4
-                    color: "#1B5E20"
+                    color: tokens.shadowColorBase
                     visible: root.unacknowledgedCount() > 0
                     anchors.verticalCenter: parent.verticalCenter
 
@@ -157,7 +157,7 @@ Rectangle {
                         id: ackAllText
                         anchors.centerIn: parent
                         text: "全部确认"
-                        color: "#A5D6A7"
+                        color: tokens.pageSuccessSoft
                         font.pixelSize: 10
                         font.family: "Noto Sans SC"
                     }
@@ -359,7 +359,7 @@ Rectangle {
                         width: 50
                         anchors.verticalCenter: parent.verticalCenter
                         text: "已确认"
-                        color: "#616161"
+                        color: tokens.pageTextNeutral
                         font.pixelSize: 10
                         font.family: "Noto Sans SC"
                         visible: isAcknowledged(modelData.state)
@@ -427,7 +427,7 @@ Rectangle {
     function severityBg(severity) {
         if (severity === "emergency") return tokens.pageSurfaceAlarmDeep
         if (severity === "critical")  return tokens.pageSurfaceWarnDeep
-        if (severity === "warning")   return "#1A2A00"
+        if (severity === "warning")   return tokens.pageSurfaceDeep
         return tokens.colorBgBase
     }
 

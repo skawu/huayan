@@ -242,7 +242,7 @@ Dialog {
 
                 contentItem: Text {
                     text: deployBtn.text
-                    color: deployBtn.enabled ? tokens.pageTextPrimary : "#505050"
+                    color: deployBtn.enabled ? tokens.pageTextPrimary : tokens.pageTextNeutral
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter

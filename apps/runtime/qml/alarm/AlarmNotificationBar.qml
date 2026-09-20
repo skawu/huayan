@@ -39,7 +39,7 @@ Rectangle {
     property color borderColor: tokens.colorBorder
     property color textColor: tokens.colorTextPrimary
     property color mutedTextColor: tokens.colorTextSecondary
-    property color emergencyColor: "#D32F2F"
+    property color emergencyColor: tokens.pageDanger
     property color criticalColor: tokens.pageDanger
     property color warningColor: tokens.colorWarning
 

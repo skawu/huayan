@@ -142,24 +142,24 @@ Item {
 
     // ── State colors ───────────────────────────────────────────
     readonly property color __baseColor:
-        disabled ? "#616161" :
+        disabled ? tokens.pageTextNeutral :
         buttonStyle === "start" ? tokens.colorSuccess :
         buttonStyle === "stop"  ? tokens.pageDanger :
-        buttonStyle === "primary" ? "#1976D2" :
+        buttonStyle === "primary" ? tokens.pageAccentStrong :
         tokens.colorBorder
 
     readonly property color __hoverColor:
-        disabled ? "#616161" :
-        buttonStyle === "start" ? "#66BB6A" :
+        disabled ? tokens.pageTextNeutral :
+        buttonStyle === "start" ? tokens.colorSuccess :
         buttonStyle === "stop"  ? tokens.colorDanger :
         buttonStyle === "primary" ? tokens.chartSeries1 :
         tokens.pageTextDim
 
     readonly property color __pressedColor:
-        disabled ? "#616161" :
-        buttonStyle === "start" ? "#388E3C" :
-        buttonStyle === "stop"  ? "#D32F2F" :
-        buttonStyle === "primary" ? "#1565C0" :
+        disabled ? tokens.pageTextNeutral :
+        buttonStyle === "start" ? tokens.colorSuccess :
+        buttonStyle === "stop"  ? tokens.pageDanger :
+        buttonStyle === "primary" ? tokens.pageAccentStrong :
         tokens.pageSurfaceRaised
 
     // ── Visual ─────────────────────────────────────────────────
