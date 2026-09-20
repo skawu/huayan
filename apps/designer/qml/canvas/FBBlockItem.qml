@@ -9,7 +9,9 @@ import QtQuick.Controls
 /// 在 FBCanvasItem 上显示单个功能块的视觉表示。
 /// 包含名称、类型标签、事件端口（顶部/底部）和数据端口（左右两侧）。
 /// 支持拖拽移动、选中高亮和端口锚点连接。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     // ── 公共属性 ──
@@ -164,7 +166,7 @@ Rectangle {
                             required property var modelData
                             required property int index
                             portLabel: modelData.name || ""
-                            portColor: "#9775fa"
+                            portColor: tokens.chartSeries7
                             side: "right"
                             bodyFont: root.bodyFont
                             mutedInkColor: root.mutedInkColor

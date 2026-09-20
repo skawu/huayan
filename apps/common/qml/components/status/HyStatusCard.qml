@@ -11,18 +11,18 @@ Rectangle {
     property string subtitle: ""
     property string severity: "normal"
     property string iconName: ""
-    property color toneColor: "#4CAF50"
+    property color toneColor: ThemeTokens.colorSuccess
     property color panelColor: ThemeTokens.colorAccentSoft
-    property color lineColor: "#2A3A55"
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#9E9E9E"
+    property color lineColor: ThemeTokens.colorBorder
+    property color textColor: ThemeTokens.colorTextPrimary
+    property color mutedTextColor: ThemeTokens.statusText
 
     readonly property string statusText: status.length > 0 ? status : value
 
     readonly property color severityColor: {
-        if (severity === "alarm" || severity === "danger")   return "#FF4444"
-        if (severity === "warning" || severity === "stopped") return "#FFA500"
-        if (severity === "disabled" || severity === "offline") return "#9E9E9E"
+        if (severity === "alarm" || severity === "danger")   return ThemeTokens.colorDanger
+        if (severity === "warning" || severity === "stopped") return ThemeTokens.colorWarning
+        if (severity === "disabled" || severity === "offline") return ThemeTokens.statusText
         return toneColor
     }
 

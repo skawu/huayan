@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // T6-1 提取：画布节点组件（原 HyDesignerWindow.qml 的 canvasNodeComponent）
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: node
     property string nodeId: ""
     property string nodeLabel: "Component"

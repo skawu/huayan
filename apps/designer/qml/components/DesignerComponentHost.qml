@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: host
 
     property var componentMetadata: ({})
@@ -98,7 +100,7 @@ Item {
         visible: host.selected
         color: "transparent"
         border.width: 2
-        border.color: "#4eb2ff"
+        border.color: tokens.pageAccentPrimary
         radius: 14
     }
 }

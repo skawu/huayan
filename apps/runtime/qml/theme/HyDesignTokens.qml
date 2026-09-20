@@ -130,4 +130,15 @@ QtObject {
     readonly property color chartSeries4: "#E91E63"
     readonly property color chartSeries5: "#26C6DA"
     readonly property color chartSeries6: "#AB47BC"
+
+    // ── C 类扩展族（D115-b=A，2026-09-20）：值 = 该族最高频残余色（零变更优先）
+    readonly property color pageAccentLight: "#9FD3FF"
+    readonly property color pageAccentCyan: "#2DC6FF"
+    readonly property color pageTextNeutral: "#808080"
+    readonly property color pageDangerSoft: "#FF6B6B"
+    readonly property color pageSuccessSoft: "#7DD3A7"
+    readonly property color pageWarningSoft: "#FBBF24"
+    readonly property color chartSeries7: "#9775FA"
+    readonly property color pageSurfaceViolet: "#444466"
+    // 注：`#FFFFFF`/`#000000` **不建 token**（纯白/纯黑=语义极值；门禁已保护）
 }

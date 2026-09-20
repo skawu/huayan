@@ -3,7 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../common" as CommonComponents
 
+import "../../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     property var theme

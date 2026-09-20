@@ -83,13 +83,13 @@ Rectangle {
                 }
                 Text {
                     text: pump.pressure
-                    color: "#9fd3ff"
+                    color: tokens.pageAccentLight
                     font.pixelSize: 12
                     font.family: monoFontFamily
                 }
                 Text {
                     text: pump.current
-                    color: "#9fd3ff"
+                    color: tokens.pageAccentLight
                     font.pixelSize: 12
                     font.family: monoFontFamily
                 }

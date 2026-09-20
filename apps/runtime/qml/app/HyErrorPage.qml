@@ -2,17 +2,19 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../theme" as Theme
 Window {
+    property var tokens: Theme.HyDesignTokens {}
     id: errorPage
     title: "Huayan Runtime - Error"
     width: 640
     height: 480
     visible: true
-    color: "#1a1a2e"
+    color: tokens.colorBgBase
 
     Rectangle {
         anchors.fill: parent
-        color: "#1a1a2e"
+        color: tokens.colorBgBase
 
         ColumnLayout {
             anchors.centerIn: parent
@@ -30,13 +32,13 @@ Window {
                 text: "Runtime Startup Error"
                 font.pixelSize: 24
                 font.bold: true
-                color: "#ff6b6b"
+                color: tokens.pageDangerSoft
             }
 
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
-                color: "#444466"
+                color: tokens.pageSurfaceViolet
             }
 
             Text {
@@ -61,7 +63,7 @@ Window {
                 text: "Exit Application"
                 onClicked: Qt.quit()
                 background: Rectangle {
-                    color: parent.pressed ? "#cc5555" : "#ff6b6b"
+                    color: parent.pressed ? "#cc5555" : tokens.pageDangerSoft
                     radius: 4
                 }
                 contentItem: Text {

@@ -70,9 +70,9 @@ Item {
         ThemeTokens.colorAccent,  // blue
         ThemeTokens.colorSuccess,  // green
         "#FF9800",  // orange
-        "#E91E63",  // pink
-        "#9C27B0",  // purple
-        "#00BCD4"   // cyan
+        ThemeTokens.chartSeries4,  // pink
+        ThemeTokens.chartSeries3,  // purple
+        ThemeTokens.chartSeries2   // cyan
     ]
 
     /*! Time range presets displayed as selector buttons. */

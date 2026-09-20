@@ -5,7 +5,9 @@ import QtQuick.Layouts
 import "../.."
 import "."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: chainPanel
     Layout.fillWidth: true
     Layout.fillHeight: true

@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     required property var sceneRoot
@@ -25,7 +27,7 @@ Item {
         anchors.fill: parent
         gradient: Gradient {
             GradientStop { position: 0.0; color: "#060d14" }
-            GradientStop { position: 0.65; color: "#08111a" }
+            GradientStop { position: 0.65; color: tokens.pageSurfaceDeep }
             GradientStop { position: 1.0; color: "#061019" }
         }
     }

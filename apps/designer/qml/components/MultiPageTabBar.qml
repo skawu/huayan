@@ -14,8 +14,8 @@ Item {
     property color panelAltColor: tokens.shadowColorBase
     property color borderColor: tokens.pageSurfacePanelRaised
     property color highlightColor: tokens.pageAccentPrimary
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property string bodyFontFamily: "Segoe UI"
 
     // ── Model / State ──

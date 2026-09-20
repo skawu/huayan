@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     property string title: ""

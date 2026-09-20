@@ -152,7 +152,7 @@ Item {
         x: parent.width - 170
         y: 6
         text: "带速 " + conv.speed
-        color: "#9fd3ff"
+        color: tokens.pageAccentLight
         font.pixelSize: 12
         font.family: monoFontFamily
     }
@@ -161,7 +161,7 @@ Item {
         x: parent.width - 80
         y: 6
         text: "电流 " + conv.current
-        color: "#9fd3ff"
+        color: tokens.pageAccentLight
         font.pixelSize: 12
         font.family: monoFontFamily
     }

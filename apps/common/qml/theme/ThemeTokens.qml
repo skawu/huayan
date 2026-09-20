@@ -164,4 +164,14 @@ QtObject {
     readonly property color chartSeries4: "#E91E63"
     readonly property color chartSeries5: "#26C6DA"
     readonly property color chartSeries6: "#AB47BC"
+
+    // ── C 类扩展族（D115-b=A，2026-09-20）：与 `HyDesignTokens`/`HySharedDesignTokens` **同值**
+    readonly property color pageAccentLight: "#9FD3FF"
+    readonly property color pageAccentCyan: "#2DC6FF"
+    readonly property color pageTextNeutral: "#808080"
+    readonly property color pageDangerSoft: "#FF6B6B"
+    readonly property color pageSuccessSoft: "#7DD3A7"
+    readonly property color pageWarningSoft: "#FBBF24"
+    readonly property color chartSeries7: "#9775FA"
+    readonly property color pageSurfaceViolet: "#444466"
 }

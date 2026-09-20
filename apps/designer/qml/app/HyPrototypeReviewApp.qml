@@ -24,11 +24,11 @@ ApplicationWindow {
 
     property color panel: tokens.colorBgBase
     property color panelAlt: tokens.shadowColorBase
-    property color border: "#23425f"
-    property color ink: "#e6f0fb"
-    property color muted: "#8da5bf"
-    property color accent: "#2563eb"
-    property color highlight: "#4eb2ff"
+    property color border: tokens.pageSurfacePanelRaised
+    property color ink: tokens.pageTextPrimary
+    property color muted: tokens.pageTextSecondary
+    property color accent: tokens.pageAccentStrong
+    property color highlight: tokens.pageAccentPrimary
     property string bodyFont: "Segoe UI"
     property string headingFont: "Segoe UI"
 

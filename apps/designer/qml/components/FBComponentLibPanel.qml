@@ -353,7 +353,7 @@ Rectangle {
                             color: {
                                 if (modelData.category === "basic") return root.accentColor
                                 if (modelData.category === "composite") return tokens.pageAccentPrimary
-                                return "#9775fa"
+                                return tokens.chartSeries7
                             }
                             font.pixelSize: 12
                             font.bold: true

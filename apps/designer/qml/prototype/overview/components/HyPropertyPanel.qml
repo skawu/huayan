@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../.."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     width: 300
@@ -139,10 +141,10 @@ Rectangle {
                         radius: 3
                         border.width: 1
                         border.color: HyPrototypeTheme.border
-                        color: "#4eb2ff"
+                        color: tokens.pageAccentPrimary
                     }
                     Label {
-                        text: "#4eb2ff"
+                        text: tokens.pageAccentPrimary
                         color: HyPrototypeTheme.ink
                         font.pixelSize: 12
                         font.family: HyPrototypeTheme.monoFont
@@ -228,10 +230,10 @@ Rectangle {
                         radius: 3
                         border.width: 1
                         border.color: HyPrototypeTheme.border
-                        color: "#e6f0fb"
+                        color: tokens.pageTextPrimary
                     }
                     Label {
-                        text: "#e6f0fb"
+                        text: tokens.pageTextPrimary
                         color: HyPrototypeTheme.ink
                         font.pixelSize: 12
                         font.family: HyPrototypeTheme.monoFont

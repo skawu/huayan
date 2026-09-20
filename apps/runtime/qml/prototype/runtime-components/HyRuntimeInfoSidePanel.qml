@@ -7,7 +7,9 @@ import "../../../../designer/qml/prototype"
 import "../../alarm"
 import "../../components/common"
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
     Layout.preferredWidth: 340
     Layout.fillHeight: true

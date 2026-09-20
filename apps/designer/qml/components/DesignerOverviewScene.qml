@@ -17,7 +17,7 @@ Item {
     property color panelColor: tokens.pageSurfaceDeep
     property color panelAltColor: tokens.pageSurfaceRaised
     property color panelSoftColor: tokens.pageSurfaceRaised
-    property color borderColor: "#23425f"
+    property color borderColor: tokens.pageSurfacePanelRaised
     property color accentColor: tokens.pageAccentStrong
     property color highlightColor: tokens.pageAccentPrimary
     property string headingFontFamily: "Segoe UI"

@@ -79,7 +79,7 @@ Rectangle {
 
         Label {
             text: "运行中(仿真)"
-            color: "#7dd3a7"
+            color: tokens.pageSuccessSoft
             font.pixelSize: 11
             font.family: root.monoFontFamily
             font.bold: true
@@ -94,10 +94,10 @@ Rectangle {
             height: 8
             radius: 4
             color: {
-                if (!root.modeOnline) return "#808080"
+                if (!root.modeOnline) return tokens.pageTextNeutral
                 switch (MqttConnectionManager.connectionState) {
-                case 2: return "#7dd3a7"   // Connected
-                case 1: return "#fbbf24"   // Connecting
+                case 2: return tokens.pageSuccessSoft   // Connected
+                case 1: return tokens.pageWarningSoft   // Connecting
                 default: return tokens.pageDanger   // Disconnected
                 }
             }
@@ -112,8 +112,8 @@ Rectangle {
             }
             color: {
                 if (!root.modeOnline) return tokens.pageTextSecondary
-                if (MqttConnectionManager.connectionState === 2) return "#7dd3a7"
-                if (MqttConnectionManager.connectionState === 1) return "#fbbf24"
+                if (MqttConnectionManager.connectionState === 2) return tokens.pageSuccessSoft
+                if (MqttConnectionManager.connectionState === 1) return tokens.pageWarningSoft
                 return tokens.pageDanger
             }
             font.pixelSize: 11
@@ -125,7 +125,7 @@ Rectangle {
 
         Label {
             text: root.hasProject ? (root.projectDirty ? "未保存" : "已保存") : "无工程"
-            color: root.hasProject ? (root.projectDirty ? "#fbbf24" : "#7dd3a7") : tokens.pageWarning
+            color: root.hasProject ? (root.projectDirty ? tokens.pageWarningSoft : tokens.pageSuccessSoft) : tokens.pageWarning
             font.pixelSize: 11
             font.bold: true
             font.family: root.monoFontFamily

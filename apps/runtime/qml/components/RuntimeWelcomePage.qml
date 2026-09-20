@@ -4,12 +4,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     property color panelColor: "#07111a"
     property color panelAltColor: "#0d1d2b"
-    property color accentColor: "#2dc6ff"
+    property color accentColor: tokens.pageAccentCyan
     property color borderColor: "#214767"
     property color inkColor: "#dbe8f2"
     property color mutedInkColor: "#7e97ac"

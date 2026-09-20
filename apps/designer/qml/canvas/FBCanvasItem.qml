@@ -22,10 +22,10 @@ Rectangle {
 
     property color panelColor: tokens.pageSurfaceDeep
     property color panelSoftColor: tokens.shadowColorBase
-    property color borderColor: "#23425f"
-    property color accentColor: "#2563eb"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color accentColor: tokens.pageAccentStrong
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property color selectionColor: tokens.colorAccent
     property color gridColor: Qt.rgba(0.14, 0.26, 0.42, 0.4)
     property color canvasBackgroundColor: tokens.pageSurfaceDeep

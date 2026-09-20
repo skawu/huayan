@@ -24,7 +24,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 70
-        color: currentState === 2 ? "#FFEBEE" : currentState === 3 ? "#FFF8E1" : "#F5F5F5"
+        color: currentState === 2 ? ThemeTokens.stateBgAlarm : currentState === 3 ? ThemeTokens.stateBgWarn : ThemeTokens.stateBgIdle
         border.width: 2
         border.color: currentState === 0 ? ThemeTokens.colorSuccess : currentState === 2 ? ThemeTokens.pageDanger : currentState === 3 ? ThemeTokens.pageWarningAmber : ThemeTokens.colorTextSecondary
 
@@ -48,7 +48,7 @@ Item {
                 var alarmStart = Math.PI * 0.75 + (root.alarmHigh - root.rangeMin) / (root.rangeMax - root.rangeMin) * Math.PI * 1.5
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, alarmStart, Math.PI * 2.25)
-                ctx.strokeStyle = "#FFCDD2"
+                ctx.strokeStyle = ThemeTokens.stateBorderAlarm
                 ctx.lineWidth = 12
                 ctx.stroke()
 
@@ -56,7 +56,7 @@ Item {
                 var warnStart = Math.PI * 0.75 + (root.warnHigh - root.rangeMin) / (root.rangeMax - root.rangeMin) * Math.PI * 1.5
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, warnStart, alarmStart)
-                ctx.strokeStyle = "#FFE0B2"
+                ctx.strokeStyle = ThemeTokens.stateBorderWarn
                 ctx.lineWidth = 12
                 ctx.stroke()
 

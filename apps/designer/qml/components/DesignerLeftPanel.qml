@@ -17,12 +17,12 @@ Rectangle {
     property string activeSection: "project"
     property bool panelExpanded: true
     property string libraryTab: "templates"
-    property color accentColor: "#2563eb"
+    property color accentColor: tokens.pageAccentStrong
     property color accentSoftColor: tokens.colorBgPanelAlt
     property color panelColor: tokens.colorBgBase
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"

@@ -6,7 +6,9 @@ import QtQuick.Layouts
 import "../prototype"
 import "../prototype/binding-action/components" as BAct
 
+import "../../../common/qml/theme" as SharedTokens
 Dialog {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
     modal: true
     closePolicy: Popup.NoAutoClose

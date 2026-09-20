@@ -53,7 +53,7 @@ ColumnLayout {
 
             Label {
                 text: leaf ? "" : (expanded ? "\u25BC" : "\u25B6")
-                color: "#8da5bf"
+                color: tokens.pageTextSecondary
                 font.pixelSize: 9
                 visible: !leaf
                 Layout.preferredWidth: 12
@@ -61,14 +61,14 @@ ColumnLayout {
 
             Label {
                 text: root.iconFor(title)
-                color: active ? "#9fd3ff" : tokens.pageTextMuted
+                color: active ? tokens.pageAccentLight : tokens.pageTextMuted
                 font.pixelSize: 12
                 Layout.preferredWidth: 16
             }
 
             Label {
                 text: title
-                color: active ? "#e6f0fb" : "#8da5bf"
+                color: active ? tokens.pageTextPrimary : tokens.pageTextSecondary
                 font.pixelSize: 12
                 font.bold: active
                 Layout.fillWidth: true
@@ -107,7 +107,7 @@ ColumnLayout {
 
                     Label {
                         text: root.iconFor(modelData.title)
-                        color: modelData.active ? "#9fd3ff" : tokens.pageTextMuted
+                        color: modelData.active ? tokens.pageAccentLight : tokens.pageTextMuted
                         font.pixelSize: 12
                         Layout.preferredWidth: 16
                     }
@@ -115,7 +115,7 @@ ColumnLayout {
                     Label {
                         Layout.fillWidth: true
                         text: modelData.title || ""
-                        color: modelData.active ? "#e6f0fb" : "#8da5bf"
+                        color: modelData.active ? tokens.pageTextPrimary : tokens.pageTextSecondary
                         font.pixelSize: 12
                         font.bold: modelData.active || false
                     }

@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: prodPanel
     property var metrics: []
     property string headingFontFamily: "Segoe UI"
@@ -11,7 +13,7 @@ Rectangle {
     radius: 12
     color: "#132332"
     border.width: 1
-    border.color: "#2b5676"
+    border.color: tokens.pageSurfacePanel
     layer.enabled: true
     layer.effect: DropShadow {
         horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
@@ -26,7 +28,7 @@ Rectangle {
 
         Text {
             text: "生产统计"
-            color: "#e6f0fb"
+            color: tokens.pageTextPrimary
             font.pixelSize: 17
             font.bold: true
             font.family: headingFontFamily
@@ -47,7 +49,7 @@ Rectangle {
                     }
                     Text {
                         text: modelData.value
-                        color: "#9fd3ff"
+                        color: tokens.pageAccentLight
                         font.pixelSize: 13
                         font.bold: true
                         font.family: monoFontFamily

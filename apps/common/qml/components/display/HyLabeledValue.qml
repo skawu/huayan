@@ -14,7 +14,7 @@ Rectangle {
     property color lineColor: ThemeTokens.pageSurfacePanelRaised
     property color labelColor: ThemeTokens.pageTextMuted
     property color valueColor: emphasis ? "#ffffff" : ThemeTokens.pageTextPrimary
-    property color unitColor: "#2dc6ff"
+    property color unitColor: ThemeTokens.pageAccentCyan
     readonly property color statusColor: {
         if (status === "alarm") {
             return "#ff6f6f"

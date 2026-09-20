@@ -60,7 +60,7 @@ Item {
     readonly property color themeSurfaceDeep: tokens.pageSurfaceDeep
     readonly property color themeLine: tokens.pageSurfacePanelRaised
     readonly property color themeSoftLine: tokens.colorBorderSoft
-    readonly property color themeAccent: "#2dc6ff"
+    readonly property color themeAccent: tokens.pageAccentCyan
     readonly property color themeAccentSoft: tokens.colorBgPanelAlt
     readonly property color themeSuccess: "#4bd6a3"
     readonly property color themeWarning: tokens.pageWarning
