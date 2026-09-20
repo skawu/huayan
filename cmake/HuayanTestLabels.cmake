@@ -182,6 +182,18 @@ function(huayan_register_source_gates)
                      "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
                      -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanQmlStyleScatter.cmake")
 
+    # 设计令牌**受控迁移**工具（裁定 D120-b=A：与 P2 同归构建体系；`HuayanTokenConsistency.cmake`
+    # 头部声明"改写属另案"即本项）。此处**只跑报告模式**（只读）：① 打印每处散值点的同值令牌
+    # 候选集（前景族/底面族分开）；② 与散值门禁基线**逐项对齐**（sites/files 必须相等 ⇒ 两侧不发散）。
+    # **不改写任何源码**：改写须显式给出映射表（`-DHUAYAN_TOKEN_MIGRATE_MODE=apply
+    # -DHUAYAN_TOKEN_MIGRATE_MAP=<file>`）——"值 → 令牌"非单射（实测 21 处同值点**全部为多
+    # 候选**，另 12 处无同值令牌），按值自动改写必然猜错语义。
+    add_test(NAME huayan.token-migrate
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                     -DHUAYAN_TOKEN_MIGRATE_ASSERT=ON
+                     -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanTokenMigrate.cmake")
+
     # QML 静态检查门禁（qmllint；裁定 D121-a=A）。**只对声明使用 Qt 的 Scope 注册**
     # （`HUAYAN_SCOPE_QT_USAGE_<scope>` 非空 = Scope 事实源；非 Qt Scope 无 QML 可言）。
     # 规则集限定为"不依赖类型解析"的类别（排除缺 `.qmltypes` 造成的 missing-property/
