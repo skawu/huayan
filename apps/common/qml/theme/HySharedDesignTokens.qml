@@ -21,6 +21,8 @@ QtObject {
     readonly property color colorBorder: "#2A3A55"
     readonly property color colorBorderSoft: "#1E2D45"
     readonly property color colorAccent: "#2196F3"
+    // 强调底上的文字色（同 `ThemeTokens.onAccentText`；裁定 D124a=①）。
+    readonly property color onAccentText: "#ffffff"
     readonly property color colorSuccess: "#4CAF50"
     readonly property color colorWarning: "#FFA500"
     readonly property color colorDanger: "#FF4444"
