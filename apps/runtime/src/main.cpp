@@ -393,14 +393,14 @@ int main(int argc, char *argv[])
     });
 
     // 加载运行壳 HyRuntimeApp.qml（页面状态 welcome/loading/running/error）
-    const QUrl url(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml"));
+    const QUrl url(QStringLiteral("qrc:/apps/runtime/qml/app/HyRuntimeApp.qml"));
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qWarning() << "Failed to load QML file:" << url.toString();
         // 根部加载失败时回退到错误页
-        const QUrl errorUrl(QStringLiteral("qrc:/runtime/qml/app/HyErrorPage.qml"));
+        const QUrl errorUrl(QStringLiteral("qrc:/apps/runtime/qml/app/HyErrorPage.qml"));
         engine.load(errorUrl);
         if (engine.rootObjects().isEmpty()) {
             appendStartupLog(QStringLiteral("error page also failed to load"));

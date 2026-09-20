@@ -37,7 +37,13 @@ set(_ql_ruleset
     "unused-imports"
     "use-proper-function"
     "Quick.layout-positioning"
-    "Quick.property-changes-parsed")
+    "Quick.property-changes-parsed"
+    # ── 类型检查（2026-09-20 自决纳入）：此前因"qrc 与文件系统两套路径约定"导致大量伪报
+    #    （`missing-property` 996 / `import` 170）。根因已治（qrc 与 fs **同一约定**：`/apps/...`；
+    #    见 `resources.qrc` 与 `apps/runtime/tests/tst_qml_shell_construction.cpp` 的单约定回归断言），
+    #    伪报降至可判定规模 ⇒ 纳入规则集、按存量基线**只挡新增**（真正的类型/成员检查）。
+    "missing-property"
+    "unresolved-type")
 
 set(_ql_excluded_dirs ".git" "build" "__pycache__")
 set(_ql_baseline_file "${_ql_root}/cmake/qml_lint_baseline.json")

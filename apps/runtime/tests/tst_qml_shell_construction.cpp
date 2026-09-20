@@ -63,11 +63,15 @@ int main(int argc, char** argv)
     check(!QFile::exists(QStringLiteral(
               ":/common/qml/components/display/HyPageHeader.qml")),
           "no /common/qml/components/display alias (confirms root cause)");
-    check(QFile::exists(QStringLiteral(":/runtime/qml/app/HyRuntimeApp.qml")),
-          "shell entry qrc:/runtime/qml/app/HyRuntimeApp.qml exists");
+    check(QFile::exists(QStringLiteral(":/apps/runtime/qml/app/HyRuntimeApp.qml")),
+          "shell entry qrc:/apps/runtime/qml/app/HyRuntimeApp.qml exists");
     check(QFile::exists(QStringLiteral(
-              ":/runtime/qml/components/common/HyPageHeader.qml")),
-          "runtime HyPageHeader registered at runtime/qml/components/common");
+              ":/apps/runtime/qml/components/common/HyPageHeader.qml")),
+          "runtime HyPageHeader registered at apps/runtime/qml/components/common");
+    // qrc 与文件系统**同一约定**（`/apps/...`）：旧的 `/runtime/...` 别名不得再存在，
+    // 否则又会出现"qrc 与 fs 各一套路径"的双约定（本测试即为其回归门禁）。
+    check(!QFile::exists(QStringLiteral(":/runtime/qml/app/HyRuntimeApp.qml")),
+          "no legacy /runtime/qml alias (single qrc<->fs convention)");
 
     QQmlEngine engine;
     engine.addImportPath(QStringLiteral("qrc:/"));
@@ -76,20 +80,20 @@ int main(int argc, char** argv)
     // ── 证据 2：每个被修组件都能从 qrc 编译就绪（import 可解析）──
     // 这些正是本提交修复的 14 个组件（shared 组件导入面）。
     const char* kFixedComponents[] = {
-        "qrc:/runtime/qml/components/common/HyPageHeader.qml",
-        "qrc:/runtime/qml/components/common/HyLabeledValue.qml",
-        "qrc:/runtime/qml/components/common/HyMetricCard.qml",
-        "qrc:/runtime/qml/components/common/HySummaryStrip.qml",
-        "qrc:/runtime/qml/components/common/HyPanelSurface.qml",
-        "qrc:/runtime/qml/components/common/HyStatusCard.qml",
-        "qrc:/runtime/qml/components/common/HyStatusLight.qml",
-        "qrc:/runtime/qml/components/common/HyAlarmTable.qml",
-        "qrc:/runtime/qml/components/common/HyActionEntry.qml",
-        "qrc:/runtime/qml/components/process/IndustrialConveyorSegment.qml",
-        "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
-        "qrc:/runtime/qml/components/process/IndustrialFlowConnector.qml",
-        "qrc:/runtime/qml/components/process/IndustrialSiloUnit.qml",
-        "qrc:/runtime/qml/components/video/IndustrialVideoTile.qml",
+        "qrc:/apps/runtime/qml/components/common/HyPageHeader.qml",
+        "qrc:/apps/runtime/qml/components/common/HyLabeledValue.qml",
+        "qrc:/apps/runtime/qml/components/common/HyMetricCard.qml",
+        "qrc:/apps/runtime/qml/components/common/HySummaryStrip.qml",
+        "qrc:/apps/runtime/qml/components/common/HyPanelSurface.qml",
+        "qrc:/apps/runtime/qml/components/common/HyStatusCard.qml",
+        "qrc:/apps/runtime/qml/components/common/HyStatusLight.qml",
+        "qrc:/apps/runtime/qml/components/common/HyAlarmTable.qml",
+        "qrc:/apps/runtime/qml/components/common/HyActionEntry.qml",
+        "qrc:/apps/runtime/qml/components/process/IndustrialConveyorSegment.qml",
+        "qrc:/apps/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+        "qrc:/apps/runtime/qml/components/process/IndustrialFlowConnector.qml",
+        "qrc:/apps/runtime/qml/components/process/IndustrialSiloUnit.qml",
+        "qrc:/apps/runtime/qml/components/video/IndustrialVideoTile.qml",
     };
 
     for (const char* path : kFixedComponents) {
@@ -127,7 +131,7 @@ int main(int argc, char** argv)
     // 因此断言：不得存在指向 Runtime/修后路径的 "no such directory" 错误。
     {
         QQmlComponent shellComp(&engine, QUrl(QStringLiteral(
-            "qrc:/runtime/qml/app/HyRuntimeApp.qml")));
+            "qrc:/apps/runtime/qml/app/HyRuntimeApp.qml")));
         const QString errs = errorsToString(shellComp.errors());
 
         const bool hasNoSuchDir =

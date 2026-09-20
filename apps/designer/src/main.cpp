@@ -417,7 +417,7 @@ int main(int argc, char *argv[]) {
     //   HyDesignerApp.qml → DesignerShell.HyDesignerShell；
     //   HyDesignerWindow.qml（legacy-reference）与 HyPrototypeReviewApp.qml（prototype-review）
     //   已显式分类为 non-production，禁止在此加载为生产根。
-    const QUrl url(QStringLiteral("qrc:/designer/qml/app/HyDesignerApp.qml"));
+    const QUrl url(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml"));
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreated,
@@ -443,7 +443,7 @@ int main(int argc, char *argv[]) {
         qCritical() << "Failed to load designer UI:" << url;
         // fallback error page：主界面加载失败时展示兜底页并进入事件循环，
         // 与 runtime/main.cpp 一致（避免静默退出且无法提示用户）。
-        const QUrl errorUrl(QStringLiteral("qrc:/designer/qml/app/HyDesignerErrorPage.qml"));
+        const QUrl errorUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerErrorPage.qml"));
         engine.load(errorUrl);
         if (engine.rootObjects().isEmpty()) {
             appendStartupLog(QStringLiteral("error page also failed to load"));

@@ -214,7 +214,7 @@ ApplicationWindow {
             Image {
                 width: 32
                 height: 32
-                source: "qrc:/designer/qml/shell/logo.png"
+                source: "qrc:/apps/designer/qml/shell/logo.png"
                 fillMode: Image.PreserveAspectFit
                 smooth: true
                 mipmap: true
