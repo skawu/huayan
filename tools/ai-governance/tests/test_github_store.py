@@ -692,6 +692,70 @@ class TestTransportPolicy(unittest.TestCase):
                          "the production admission query must reach transport")
         self.assertEqual(1, store.requests)
 
+    # --- RC-1 (#2840 review): only the *real* endpoint token may activate the
+    # GraphQL carve-out; an argv-wide token scan is not proof.
+
+    def test_graphql_endpoint_must_be_the_real_endpoint_token(self):
+        """A non-endpoint ``graphql`` token must not activate the carve-out."""
+        for argv in (
+            ["gh", "api", "repos/demo/issues/1", "--hostname", "graphql",
+             "-f", "query={viewer{login}}"],
+            ["gh", "api", "repos/demo/issues/1", "graphql",
+             "-f", "query={viewer{login}}"],
+        ):
+            with self.subTest(argv=" ".join(argv)):
+                self._assert_graphql_refused(argv)
+
+    def test_graphql_like_endpoint_spellings_stay_a_write(self):
+        """Case variants and path/query forms are never the inspectable endpoint."""
+        for endpoint in ("GraphQL", "GRAPHQL",
+                         "graphql?query={viewer{login}}", "graphql/query"):
+            with self.subTest(endpoint=endpoint):
+                self._assert_graphql_refused(["gh", "api", endpoint])
+
+    # --- RC-2 (#2840 review): recognized field options must be structurally
+    # complete, and malformed ones fail closed instead of being skipped.
+
+    def test_malformed_recognized_field_options_stay_a_write(self):
+        """A valid raw query must not survive a malformed trailing field flag."""
+        for flag in ("-f", "--raw-field", "-F", "--field"):
+            with self.subTest(flag=flag):
+                self._assert_graphql_refused(
+                    ["gh", "api", "graphql", "-f", "query={viewer{login}}",
+                     flag])
+        for attached in ("--raw-field=", "--field=", "--raw-field=query",
+                         "--field=query", "-f=query=x", "-F=query=x"):
+            with self.subTest(attached=attached):
+                self._assert_graphql_refused(
+                    ["gh", "api", "graphql", "-f", "query={viewer{login}}",
+                     attached])
+
+    def test_recognized_field_option_with_unparseable_argument_stays_a_write(self):
+        """``name`` must be non-empty and ``=`` must be present."""
+        for value in ("query", "=x", " =x"):
+            with self.subTest(value=value):
+                self._assert_graphql_refused(
+                    ["gh", "api", "graphql", "-f", value])
+
+    # --- remaining required security negatives
+
+    def test_subscription_operation_stays_a_write(self):
+        self._assert_graphql_refused(
+            ["gh", "api", "graphql", "-f",
+             "query=subscription{viewer{login}}"])
+
+    def test_typed_query_file_and_stdin_values_stay_a_write(self):
+        """Typed ``@file`` / ``@-`` query values are not inspectable here."""
+        for value in ("query=@query.graphql", "query=@-"):
+            with self.subTest(value=value):
+                self._assert_graphql_refused(["gh", "api", "graphql", "-F", value])
+
+    def test_raw_plus_typed_query_stays_a_write(self):
+        """A typed query channel is never neutralised by a raw one."""
+        self._assert_graphql_refused(
+            ["gh", "api", "graphql", "-f", "query={viewer{login}}",
+             "-F", "query={viewer{name}}"])
+
     def test_store_arms_the_runtime_no_progress_predicate(self):
         """The Store must arm the primitive's runtime stop predicate.
 
