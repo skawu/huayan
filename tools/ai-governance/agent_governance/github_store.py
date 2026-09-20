@@ -172,37 +172,76 @@ class ActiveCarrierLease:
 #: GraphQL operation keywords that make a ``gh api graphql`` call a mutation.
 _GRAPHQL_WRITE_KEYWORDS = ("mutation", "subscription")
 
+#: The only endpoint this classifier can inspect, and the only channel it can
+#: prove an operation class from: an explicitly **raw** ``query`` field value.
+_GRAPHQL_ENDPOINT = "graphql"
+_GRAPHQL_QUERY_FIELD = "query"
+_GRAPHQL_RAW_FLAGS = ("-f", "--raw-field")
+_GRAPHQL_TYPED_FLAGS = ("-F", "--field")
+
+
+def _field_name(value: str) -> str:
+    """Field name of a ``name=value`` gh api field argument (lowercased)."""
+    return value.split("=", 1)[0].strip().lower()
+
 
 def _graphql_is_read_only(args: Sequence[str]) -> bool | None:
     """Classify a ``gh api graphql`` argv: ``True``/``False``, else ``None``.
 
-    F1 (#2788): ``gh api graphql`` is POST-only, so method pinning can never
-    prove a read; the operation text is the only honest signal.  A call is a
-    read iff every supplied field value carries no ``mutation``/``subscription``
-    operation.  Unknown shapes fail closed: a ``--input`` file body is not
-    inspectable here, and an argv with no readable field value is not provable.
+    F1 (#2788/#2840): ``gh api graphql`` is POST-only, so method pinning can
+    never prove a read; only a directly inspectable operation text can.  This
+    classifier is deliberately minimal and fails closed for every shape it
+    cannot prove:
+
+    * the endpoint must be exactly ``graphql`` -- ``graphql?...`` and other
+      graphql-like paths carry parameters this classifier cannot inspect;
+    * exactly one **raw** ``query`` field (``-f``/``--raw-field``) may prove the
+      operation class; a typed ``-F``/``--field query=...`` value is not
+      inspectable and fails closed (raw/typed identity is never collapsed);
+    * ``--input`` bodies, missing or multiple query channels, and any
+      ``mutation``/``subscription`` operation text fail closed;
+    * other channels (e.g. ``variables``) may coexist but prove nothing.
     """
-    lowered = [str(a).lower() for a in args]
-    if not any(a == "graphql" or a.startswith("graphql?") for a in lowered):
+    raw_args = [str(a) for a in args]
+    lowered = [a.lower() for a in raw_args]
+    if not any(a == _GRAPHQL_ENDPOINT for a in lowered):
+        if any(a.startswith(_GRAPHQL_ENDPOINT) for a in lowered):
+            # ``graphql?...`` / ``graphql/...``: graphql-like, not inspectable.
+            return False
         return None
     if any(a == "--input" or a.startswith("--input=") for a in lowered):
         return False
 
-    texts: list[str] = []
+    raw_fields: list[str] = []
+    typed_fields: list[str] = []
     index = 0
-    while index < len(lowered):
-        token = lowered[index]
-        if token in ("-f", "--field", "--raw-field") and index + 1 < len(lowered):
-            texts.append(lowered[index + 1])
+    while index < len(raw_args):
+        token = raw_args[index]
+        if token in _GRAPHQL_RAW_FLAGS and index + 1 < len(raw_args):
+            raw_fields.append(raw_args[index + 1])
             index += 2
             continue
-        if token.startswith("--field=") or token.startswith("--raw-field="):
-            texts.append(token.split("=", 1)[1])
+        if token in _GRAPHQL_TYPED_FLAGS and index + 1 < len(raw_args):
+            typed_fields.append(raw_args[index + 1])
+            index += 2
+            continue
+        if token.startswith("--raw-field="):
+            raw_fields.append(token.split("=", 1)[1])
+        elif token.startswith("--field="):
+            typed_fields.append(token.split("=", 1)[1])
         index += 1
 
-    if not texts:
+    if any(_field_name(value) == _GRAPHQL_QUERY_FIELD for value in typed_fields):
         return False
-    body = " ".join(texts)
+
+    queries = [
+        value.split("=", 1)[1]
+        for value in raw_fields
+        if "=" in value and _field_name(value) == _GRAPHQL_QUERY_FIELD
+    ]
+    if len(queries) != 1:
+        return False
+    body = queries[0].lower()
     return not any(keyword in body for keyword in _GRAPHQL_WRITE_KEYWORDS)
 
 

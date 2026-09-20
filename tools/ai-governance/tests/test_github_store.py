@@ -615,6 +615,83 @@ class TestTransportPolicy(unittest.TestCase):
                         "title=x"], "ctx")
         self.assertEqual([], calls)
 
+    # --- F1 (#2840): the GraphQL carve-out is proven only by exactly one
+    # directly inspectable **raw** ``query`` field; every other shape is a write.
+
+    def _graphql_store(self, payload=None):
+        calls = []
+
+        def transport(cmd, ctx):
+            calls.append(list(cmd))
+            return payload if payload is not None else {}
+
+        return GitHubStore("demo/other", transport=transport), calls
+
+    def _assert_graphql_refused(self, argv):
+        store, calls = self._graphql_store()
+        with self.assertRaises(GitHubStoreError):
+            store.json(argv, "ctx")
+        self.assertEqual([], calls,
+                         "a refused read must make zero transport calls")
+        self.assertEqual(0, store.requests)
+
+    def test_graphql_query_string_endpoint_stays_a_write(self):
+        """``graphql?...`` carries a channel this classifier cannot inspect."""
+        self._assert_graphql_refused(
+            ["gh", "api", "graphql?query={viewer{login}}"])
+
+    def test_graphql_typed_query_field_stays_a_write(self):
+        """A typed ``-F query=...`` value cannot prove the operation class."""
+        self._assert_graphql_refused(
+            ["gh", "api", "graphql", "-F", "query=query{viewer{login}}"])
+
+    def test_graphql_missing_query_channel_stays_a_write(self):
+        """No raw ``query`` channel => the operation class is not provable."""
+        self._assert_graphql_refused(
+            ["gh", "api", "graphql", "-f", "variables={\"login\":\"skawu\"}"])
+
+    def test_graphql_multiple_query_channels_stay_a_write(self):
+        """Ambiguous/multiple query channels fail closed."""
+        self._assert_graphql_refused(
+            ["gh", "api", "graphql", "-f", "query={viewer{login}}",
+             "-f", "query={viewer{name}}"])
+
+    def test_graphql_typed_variables_without_raw_query_stays_a_write(self):
+        """Coexisting channels never substitute for the raw query proof."""
+        self._assert_graphql_refused(
+            ["gh", "api", "graphql", "-F", "variables={\"a\":1}"])
+
+    def test_read_only_graphql_query_with_variables_is_allowed(self):
+        """Normal ``variables`` may coexist with the proving raw query."""
+        store, calls = self._graphql_store({"data": {"viewer": {"login": "x"}}})
+        payload = store.json(
+            ["gh", "api", "graphql", "-f", "query=query{viewer{login}}",
+             "-f", "variables={\"a\":1}"], "ctx")
+        self.assertEqual({"data": {"viewer": {"login": "x"}}}, payload)
+        self.assertEqual(1, len(calls))
+        self.assertEqual(1, store.requests)
+
+    def test_production_admission_graphql_argv_stays_a_read(self):
+        """Production-shaped: the real Ready-admission argv.
+
+        ``collect_project_admission`` sends one raw ``query`` field together
+        with raw and typed non-query channels; only the raw ``query`` value may
+        prove the operation class, and it must keep working.
+        """
+        store, calls = self._graphql_store({"data": {}})
+        argv = [
+            "gh", "api", "graphql",
+            "-f", "query=query($owner:String!){repository(owner:$owner){id}}",
+            "-f", "owner=demo",
+            "-f", "repo=other",
+            "-F", "issue=1",
+            "-F", "parent=2",
+        ]
+        self.assertEqual({"data": {}}, store.json(argv, "ctx"))
+        self.assertEqual(1, len(calls),
+                         "the production admission query must reach transport")
+        self.assertEqual(1, store.requests)
+
     def test_store_arms_the_runtime_no_progress_predicate(self):
         """The Store must arm the primitive's runtime stop predicate.
 
