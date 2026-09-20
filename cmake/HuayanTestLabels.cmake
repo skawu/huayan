@@ -194,6 +194,16 @@ function(huayan_register_source_gates)
                      -DHUAYAN_TOKEN_MIGRATE_ASSERT=ON
                      -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanTokenMigrate.cmake")
 
+    # 门禁清单（P3）：把"有哪些门禁 · 归属哪一侧 · 入口是什么"变成**可派生、可校验**的事实源，
+    # 并**守住治理边界**——构建链不得依赖 Python、不得执行 `tools/ai-governance/*`（既有张力以
+    # 「例外登记制」显式登记并披露，新增一律拦下）。派生自注册点 ⇒ 不存在"清单与事实漂移"。
+    add_test(NAME huayan.gate-inventory
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                     -DHUAYAN_GATE_INVENTORY_ASSERT=ON
+                     -DHUAYAN_GATE_INVENTORY_EXPECT_CANONICAL=ON
+                     -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanGateInventory.cmake")
+
     # QML 静态检查门禁（qmllint；裁定 D121-a=A）。**只对声明使用 Qt 的 Scope 注册**
     # （`HUAYAN_SCOPE_QT_USAGE_<scope>` 非空 = Scope 事实源；非 Qt Scope 无 QML 可言）。
     # 规则集限定为"不依赖类型解析"的类别（排除缺 `.qmltypes` 造成的 missing-property/
