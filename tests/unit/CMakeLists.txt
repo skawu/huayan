@@ -30,50 +30,65 @@ huayan_add_unit_test(test_runtimedatabridge test_runtimedatabridge.cpp)
 huayan_add_unit_test(test_bindingengine test_bindingengine.cpp)
 
 # #1187 — Runtime/Adapter MQTT boundary (unit + contract + integration + boundary).
-add_executable(test_mqtt_boundary
-    test_mqtt_boundary.cpp
-    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
-    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
-    ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.cpp
-    ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.h
-    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp
-    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h
-)
-target_link_libraries(test_mqtt_boundary
-    PRIVATE
-    HuayanShared
-    Qt6::Test
-    Qt6::Quick
-    Qt6::Qml
-    hy_messaging
-)
-target_include_directories(test_mqtt_boundary
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/apps/runtime/src
-    ${CMAKE_SOURCE_DIR}/src/common
-    ${CMAKE_SOURCE_DIR}/src/adapters
-)
-
-# #1187 R2-1: the test now exercises the real adapter, so it needs the bundled
-# paho.mqtt.**c** async library (the repository vendors paho.mqtt.c only).
+#
+# 注册前提（#931 构建体系缺陷修复后才显形的**测试归属缺陷**，裁定 D119-b=A）：
+# 本测试**直接编译并驱动 Runtime 的 MQTT 适配器**（`MqttDataBridge` /
+# `HyMqttRuntimeAdapter` / `ActionExecutor`），并按 `HUAYAN_MQTT_ADAPTER` 断言适配器边界
+# 契约。该前提由 **Scope 事实源**决定：
+#   * `HUAYAN_SCOPE_FEATURES_designer = platform-core;designer-core`（**无 runtime-core**）
+#     ⇒ `cmake/HuayanOptions.cmake` 不打开 `HUAYAN_BUILD_MQTT`（顶层 `CMakeLists.txt` 对
+#     含 Runtime 的 Scope 强制 ON）；
+#   ⇒ 在 `designer` 下本测试以 `HUAYAN_MQTT_ADAPTER=0` 编译并**中止**（实测 `exit=3`，
+#     即 CRT `abort()` 语义；因 abort 丢弃 stdout 缓冲，故"失败且零输出"）；
+#   * `desktop-core` / `full-platform` 下 MQTT 为 ON，**同一测试通过**
+#     （`build.cmd verify --scope desktop-core` 11 阶段全绿可证）。
+# 故按 Scope 事实源把注册限定到 MQTT 开启的 Scope。**不删测试、不放宽断言**
+# （构建使用指南·禁止事项）。回归门禁见 `script-test_scope_target_truth`。
 if(HUAYAN_BUILD_MQTT)
+    add_executable(test_mqtt_boundary
+        test_mqtt_boundary.cpp
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.cpp
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.h
+        ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp
+        ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h
+    )
+    target_link_libraries(test_mqtt_boundary
+        PRIVATE
+        HuayanShared
+        Qt6::Test
+        Qt6::Quick
+        Qt6::Qml
+        hy_messaging
+    )
+    target_include_directories(test_mqtt_boundary
+        PRIVATE
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src
+        ${CMAKE_SOURCE_DIR}/src/common
+        ${CMAKE_SOURCE_DIR}/src/adapters
+    )
+    # #1187 R2-1: the test now exercises the real adapter, so it needs the bundled
+    # paho.mqtt.**c** async library (the repository vendors paho.mqtt.c only).
     include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
     huayan_resolve_paho_mqtt(PAHO_C_TEST_TARGET)
     target_link_libraries(test_mqtt_boundary PRIVATE ${PAHO_C_TEST_TARGET})
     target_compile_definitions(test_mqtt_boundary PRIVATE HUAYAN_MQTT_ADAPTER=1)
-else()
-    target_compile_definitions(test_mqtt_boundary PRIVATE HUAYAN_MQTT_ADAPTER=0)
-endif()
 
-target_compile_definitions(test_mqtt_boundary
-    PRIVATE
-    HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"
-)
-set_target_properties(test_mqtt_boundary PROPERTIES AUTOMOC ON)
-add_test(NAME test_mqtt_boundary COMMAND test_mqtt_boundary)
-set_tests_properties(test_mqtt_boundary PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-)
+    target_compile_definitions(test_mqtt_boundary
+        PRIVATE
+        HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}"
+    )
+    set_target_properties(test_mqtt_boundary PROPERTIES AUTOMOC ON)
+    add_test(NAME test_mqtt_boundary COMMAND test_mqtt_boundary)
+    set_tests_properties(test_mqtt_boundary PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+else()
+    message(NOTICE
+        "  [SKIP] test_mqtt_boundary：Scope '${HUAYAN_SCOPE}' 未启用 MQTT（缺 runtime-core），"
+        "该测试的 Runtime/MQTT 适配器前提不成立。")
+endif()
 
 # #2751-b（D38=统一 m_）— 成员命名零容忍门禁：源码扫描（类体成员不得使用尾下划线形式）。
 # 判据 = 判据 A+（字符串/注释感知剥离 + 类体定位 + 成员声明匹配），与 #2751 b1 报告一致；
