@@ -77,9 +77,40 @@ foreach(_f IN LISTS _ql_files)
 endforeach()
 list(LENGTH _ql_inputs _ql_input_count)
 
+# ── 导入根（`-I`）：由每个 `module A.B.C` 反推（模块目录 = <根>/A/B/C ⇒ 根为其前缀）──
+# 实测：不传 `-I` 时 `import Huayan.DesignSystem` 会被判为 "Failed to import … import paths
+# set up properly" 而污染结果（例如 HyBadge.qml 的 2 条导入告警在传入根后归零）。
+# 目录式导入（qmldir 无 `module` 行，如 theme/）不受 `-I` 影响，其告警由声明一致性解决。
+set(_ql_import_roots "")
+file(GLOB_RECURSE _ql_qmldirs LIST_DIRECTORIES FALSE "${_ql_root}/apps/qmldir")
+foreach(_qd IN LISTS _ql_qmldirs)
+    file(STRINGS "${_qd}" _ql_mod_lines REGEX "^[ \t]*module[ \t]+[A-Za-z0-9_.]+")
+    if(_ql_mod_lines STREQUAL "")
+        continue()
+    endif()
+    string(REGEX REPLACE "^[ \t]*module[ \t]+([A-Za-z0-9_.]+).*$" "\\1" _ql_mod "${_ql_mod_lines}")
+    string(REPLACE "." "/" _ql_modpath "${_ql_mod}")
+    get_filename_component(_ql_dir "${_qd}" DIRECTORY)
+    string(LENGTH "${_ql_modpath}" _ql_modlen)
+    string(LENGTH "${_ql_dir}" _ql_dirlen)
+    math(EXPR _ql_cut "${_ql_dirlen} - ${_ql_modlen}")
+    if(_ql_cut GREATER 0)
+        string(SUBSTRING "${_ql_dir}" 0 ${_ql_cut} _ql_rootcand)
+        string(REGEX REPLACE "/$" "" _ql_rootcand "${_ql_rootcand}")
+        list(APPEND _ql_import_roots "${_ql_rootcand}")
+    endif()
+endforeach()
+if(_ql_import_roots)
+    list(REMOVE_DUPLICATES _ql_import_roots)
+endif()
+set(_ql_iargs "")
+foreach(_r IN LISTS _ql_import_roots)
+    list(APPEND _ql_iargs "-I" "${_r}")
+endforeach()
+
 # ── 运行 qmllint（一次，全部文件；两路输出都合并）──────────────────────────────
 execute_process(
-    COMMAND "${_ql_exe}" ${_ql_inputs}
+    COMMAND "${_ql_exe}" ${_ql_iargs} ${_ql_inputs}
     OUTPUT_VARIABLE _ql_stdout ERROR_VARIABLE _ql_stderr RESULT_VARIABLE _ql_rc
     WORKING_DIRECTORY "${_ql_root}")
 set(_ql_out "${_ql_stdout}${_ql_stderr}")

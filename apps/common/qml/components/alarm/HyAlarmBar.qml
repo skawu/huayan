@@ -1,7 +1,6 @@
 ﻿pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import "../../theme"
 // 批 3（HR-06 D105-b）：`../state/HyStateColors.qml` 为死件（仅 import、零引用）⇒ 已删除并移除导入。
 
