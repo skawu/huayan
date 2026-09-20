@@ -246,7 +246,11 @@ Item {
             drawArrowHead(ctx, 700, 540, 0)             // 3# -> silo right
         }
 
-        NumberAnimation on dashOffset {
+        // 显式动画（非值源）：`property real dashOffset: 0` 已是对本属性的**绑定**，而 QML 规定
+        // **值源与绑定不可并存**（qmllint `duplicate-property-binding`）⇒ 原 `NumberAnimation
+        // on dashOffset` 会静默禁用其中之一。改显式动画后初值绑定与动画同时成立（D121-b=A）。
+        NumberAnimation {
+            target: flowCanvas; property: "dashOffset"
             from: 0
             to: 48
             duration: 1500

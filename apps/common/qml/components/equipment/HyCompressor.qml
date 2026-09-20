@@ -141,15 +141,21 @@ Item {
             border.color: "#37474F"
 
             property real pistonOffset: 0
-            SequentialAnimation on pistonOffset {
+            // 显式动画（非值源）：`property real pistonOffset: 0` 已是对本属性的**绑定**，而 QML 规定
+            // **值源与绑定不可并存**（qmllint `duplicate-property-binding`）⇒ 原 `SequentialAnimation on
+            // pistonOffset` 写法会静默禁用其中之一（动画或初值）。改为显式动画后初值绑定与动画同时成立
+            // （D121-b=A；子动画显式指定 target/property，避免组继承歧义）。
+            SequentialAnimation {
                 running: root.isRunning
                 loops: Animation.Infinite
                 NumberAnimation {
+                    target: piston; property: "pistonOffset"
                     from: 0; to: 54;
                     duration: Math.max(200, 1200 - root.speed * 0.4);
                     easing.type: Easing.Linear
                 }
                 NumberAnimation {
+                    target: piston; property: "pistonOffset"
                     from: 54; to: 0;
                     duration: Math.max(200, 1200 - root.speed * 0.4);
                     easing.type: Easing.Linear
@@ -180,10 +186,11 @@ Item {
             x: 92 + 5 * Math.cos(crankAngle * Math.PI / 180) - 2
             y: 49 + 5 * Math.sin(crankAngle * Math.PI / 180) - 2
 
-            SequentialAnimation on crankAngle {
+            SequentialAnimation {
                 running: root.isRunning
                 loops: Animation.Infinite
                 NumberAnimation {
+                    target: crankPin; property: "crankAngle"
                     from: 0; to: 360;
                     duration: Math.max(500, 2000 - root.speed * 0.5);
                     easing.type: Easing.Linear

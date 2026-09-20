@@ -111,11 +111,12 @@ Item {
     // ── Flow animation (0→1 looping) ──
     property real __flowPos: 0
 
-    SequentialAnimation on __flowPos {
+    SequentialAnimation {
         running: root.flowAnimationEnabled && root.edges.length > 0
         loops: Animation.Infinite
 
         NumberAnimation {
+            target: root; property: "__flowPos"
             from: 0
             to: 1
             duration: 3000 / Math.max(0.1, root.animationSpeed)
