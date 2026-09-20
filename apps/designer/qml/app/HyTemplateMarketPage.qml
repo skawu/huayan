@@ -313,7 +313,7 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: index + 1
-                            color: (index + 1 === currentPage) ? "#FFFFFF" : HyPrototypeTheme.muted
+                            color: (index + 1 === currentPage) ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.muted
                             font.pixelSize: 13
                             font.bold: index + 1 === currentPage
                             font.family: HyPrototypeTheme.bodyFont
@@ -535,7 +535,7 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: "安装模板"
-                        color: "#FFFFFF"
+                        color: HyPrototypeTheme.onAccentText
                         font.pixelSize: 13
                         font.bold: true
                         font.family: HyPrototypeTheme.bodyFont
@@ -577,7 +577,7 @@ Item {
             id: label
             anchors.centerIn: parent
             text: parent.text
-            color: active ? "#FFFFFF" : HyPrototypeTheme.muted
+            color: active ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.muted
             font.pixelSize: 13
             font.bold: active
             font.family: HyPrototypeTheme.bodyFont

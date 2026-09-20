@@ -116,7 +116,7 @@ Dialog {
 
                 Button {
                     text: "确定"
-                    contentItem: Text { text: parent.text; color: "#ffffff" }
+                    contentItem: Text { text: parent.text; color: HyPrototypeTheme.onAccentText }
                     background: Rectangle { radius: 4; color: HyPrototypeTheme.primaryBlue }
                 }
             }

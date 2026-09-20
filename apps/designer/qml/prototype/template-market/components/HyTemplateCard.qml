@@ -122,7 +122,7 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: "安装"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.bold: true
                     font.family: HyPrototypeTheme.bodyFont
