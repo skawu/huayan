@@ -50,7 +50,9 @@ Rectangle {
             Text {
                 anchors.fill: parent
                 anchors.margins: HyPrototypeTheme.marginPage
-                text: "规则预览\ntrue  → #ef5350 故障红\nfalse + run=true → #24d18b 运行绿\nfalse + run=false → #6b7886 停止灰"
+                // 说明文本不写十六进制色值：对使用者是噪声，且会被「散值门禁」按词法计为散值
+                // （它并非样式值）。语义保留（故障红/运行绿/停止灰）。
+                text: "规则预览\ntrue  → 故障红\nfalse + run=true → 运行绿\nfalse + run=false → 停止灰"
                 color: HyPrototypeTheme.muted
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.monoFont

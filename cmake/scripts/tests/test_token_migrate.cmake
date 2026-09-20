@@ -45,25 +45,32 @@ QtObject {
 # ① 多候选 + 已导入别名（可被 apply）
 file(WRITE "${_fx}/apps/demo/One.qml"
 "import QtQuick
-import \"../../common/qml/theme\" as Tokens
+import \"../common/qml/theme\" as Tokens
 Rectangle { color: \"#ffffff\" }
 ")
 # ② 唯一候选 + 已导入别名（可被 apply）
 file(WRITE "${_fx}/apps/demo/Unique.qml"
 "import QtQuick
-import \"../../common/qml/theme\" as Tokens
+import \"../common/qml/theme\" as Tokens
 Rectangle { color: \"#abcdef\" }
 ")
 # ③ 无同值令牌（映射表未列出 ⇒ 必须保持不动；已导入别名以便 T2b 验证"映射为权威"）
 file(WRITE "${_fx}/apps/demo/None.qml"
 "import QtQuick
-import \"../../common/qml/theme\" as Tokens
+import \"../common/qml/theme\" as Tokens
 Rectangle { color: \"#000000\" }
 ")
 # ④ 有同值令牌但**未导入别名** ⇒ apply 必须跳过且**不新增 import**
 file(WRITE "${_fx}/apps/demo/NoImport.qml"
 "import QtQuick
 Rectangle { color: \"#ef5350\" }
+")
+# ⑥ 导入路径**解析不到**令牌宿主（`../../…` 从 apps/demo 出发落到 `<root>/common/…`）⇒
+#    可达性校验必须判"不可达"，apply 时**跳过**（否则会造出无法解析的引用 = F7 类缺陷）
+file(WRITE "${_fx}/apps/demo/Far.qml"
+"import QtQuick
+import \"../../common/qml/theme\" as Tokens
+Rectangle { color: \"#ffffff\" }
 ")
 # ⑤ 8 位十六进制串：**不算**散值（与门禁 `\\b` 口径一致）
 file(WRITE "${_fx}/apps/demo/Wide.qml"
@@ -128,7 +135,7 @@ run_tool("" "" _rc _out)
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "[FAIL] T1 report 应成功退出，实际 rc=${_rc}\n${_out}")
 endif()
-expect_contains("${_out}" "sites=4|files=4" "T1 散值点应恰为 4 处 / 4 文件（8 位十六进制串不计）")
+expect_contains("${_out}" "sites=5|files=5" "T1 散值点应恰为 5 处 / 5 文件（8 位十六进制串不计）")
 expect_contains("${_out}" "#ffffff" "T1 应报告多候选散值点 #ffffff")
 expect_contains("${_out}" "候选=" "T1 应给出候选集")
 expect_contains("${_out}" "textOnAccent" "T1 #ffffff 的候选应含 textOnAccent")
@@ -173,6 +180,9 @@ if(NOT _ni_n EQUAL 1)
 endif()
 # ③ 未列出的值不动
 expect_file_has("${_fx}/apps/demo/None.qml" "\"#000000\"" "T2 映射表未列出的值必须保持不动")
+# ⑥ 宿主模块**不可达** ⇒ 必须跳过（不得造出无法解析的引用）
+expect_file_has("${_fx}/apps/demo/Far.qml" "\"#ffffff\"" "T2 宿主不可达的文件必须跳过（不新增 import、不改引用）")
+expect_contains("${_out}" "不可达" "T2 跳过原因须明确为"宿主不可达"")
 message(NOTICE "[OK]   T2 apply 受控（只改映射项 / 缺 import 跳过且不新增 import / 未列出者不动）")
 
 # ── T3 幂等：再次 apply = no-op ──────────────────────────────────────────────
