@@ -137,6 +137,55 @@ function(_huayan_prepend_tool_dir _dir)
     endif()
 endfunction()
 
+# 为 win-msvc 注入 MSVC **Debug CRT** 与 **UCRT** 目录（Debug 配置）。
+#
+# 为什么必须由统一入口做：Debug 构建的 Qt GUI DLL（如 Qt6Gui.dll）**传递依赖** *D 版 CRT
+# （MSVCP140D / MSVCP140_1D / MSVCP140_2D / VCRUNTIME140D / ucrtbased）。这些 DLL 不在
+# Qt Kit bin 下，只在 VS 的 `VC/Redist/MSVC/*/debug_nonredist/<arch>/Microsoft.VC14*.DebugCRT`
+# 与 Windows SDK 的 `bin/<ver>/<arch>/ucrt` 目录下。入口若不注入，CTest 阶段就会以
+# 0xC0000135（STATUS_DLL_NOT_FOUND）失败，调用方只能手改 PATH 绕过——那正是构建使用指南
+# "禁止事项"明文禁止的做法。故此处按**已解析编译器**推导并注入（属受控构建行为）。
+function(_huayan_prepend_msvc_crt_dirs _cl_path)
+    if(NOT CMAKE_HOST_WIN32 OR NOT HUAYAN_PLATFORM STREQUAL "win-msvc")
+        return()
+    endif()
+    string(TOLOWER "${HUAYAN_CONFIG}" _crt_cfg_lower)
+    if(_crt_cfg_lower STREQUAL "release")
+        return()
+    endif()
+    if(_cl_path STREQUAL "" OR NOT EXISTS "${_cl_path}")
+        return()
+    endif()
+
+    # win-msvc preset 全部是 x64（见 CMakePresets hy-plat-win-msvc 描述）。
+    set(_crt_arch "x64")
+    file(TO_CMAKE_PATH "${_cl_path}" _cl_norm)
+
+    # cl.exe → <VS>： <VS>/VC/Tools/MSVC/<ver>/bin/HostX64/x64/cl.exe
+    set(_vs_root "${_cl_norm}")
+    string(REGEX REPLACE "/VC/Tools/MSVC/.*$" "" _vs_root "${_vs_root}")
+    if(NOT _vs_root STREQUAL "${_cl_norm}")
+        file(GLOB _crt_dirs
+             "${_vs_root}/VC/Redist/MSVC/*/debug_nonredist/${_crt_arch}/Microsoft.VC14*.DebugCRT")
+        list(SORT _crt_dirs)
+        list(LENGTH _crt_dirs _crt_n)
+        if(_crt_n GREATER 0)
+            list(GET _crt_dirs -1 _crt_dir)
+            _huayan_prepend_tool_dir("${_crt_dir}")
+        endif()
+    endif()
+
+    # UCRT（ucrtbased.dll）来自 Windows SDK。
+    file(GLOB _ucrt_dirs
+         "C:/Program Files (x86)/Windows Kits/10/bin/*/${_crt_arch}/ucrt")
+    list(SORT _ucrt_dirs)
+    list(LENGTH _ucrt_dirs _ucrt_n)
+    if(_ucrt_n GREATER 0)
+        list(GET _ucrt_dirs -1 _ucrt_dir)
+        _huayan_prepend_tool_dir("${_ucrt_dir}")
+    endif()
+endfunction()
+
 function(huayan_doctor_run _out_ok)
     set(_hy_ok TRUE)
     set(_hy_lines)
@@ -186,6 +235,8 @@ function(huayan_doctor_run _out_ok)
         find_program(_cl NAMES cl NO_CACHE)
         if(_cl)
             _hy_check("编译器 MSVC" TRUE "${_cl}; source=Visual Studio/PATH")
+            # Debug 配置下同时注入 MSVC Debug CRT 与 UCRT 目录（Qt GUI DLL 的传递依赖）。
+            _huayan_prepend_msvc_crt_dirs("${_cl}")
         else()
             _hy_check("编译器 MSVC" FALSE
                       "未找到 cl.exe。请在 “x64 Native Tools Command Prompt for VS 2022” 中运行本命令")
@@ -242,12 +293,21 @@ function(huayan_doctor_run _out_ok)
         _hy_check("Qt" TRUE "${_qt_version} (${_qt_prefix})")
         huayan_qt_abi_matches("${_qt_mkspec}" "${HUAYAN_PLATFORM}" _abi_ok)
         if(_abi_ok)
-            # 把 doctor 的有效 Qt Kit 发现结果贯通到后续 configure 子进程。
-            # CMake 3.22 已支持 <PackageName>_ROOT 环境变量；使用 Qt6_ROOT 比
-            # 全局污染 CMAKE_PREFIX_PATH 更精确，并保持显式 --qt-prefix 路径优先。
-            set(ENV{Qt6_ROOT} "${_qt_prefix}")
-            _hy_check("Qt configure hint" TRUE "Qt6_ROOT=${_qt_prefix}")
-            _hy_check("Qt ABI" TRUE "${_qt_mkspec} 与平台 ${HUAYAN_PLATFORM} 匹配")
+           # 把 doctor 的有效 Qt Kit 发现结果贯通到后续 configure 子进程。
+           # CMake 3.22 已支持 <PackageName>_ROOT 环境变量；使用 Qt6_ROOT 比
+           # 全局污染 CMAKE_PREFIX_PATH 更精确，并保持显式 --qt-prefix 路径优先。
+           set(ENV{Qt6_ROOT} "${_qt_prefix}")
+           _hy_check("Qt configure hint" TRUE "Qt6_ROOT=${_qt_prefix}")
+           _hy_check("Qt ABI" TRUE "${_qt_mkspec} 与平台 ${HUAYAN_PLATFORM} 匹配")
+
+           # 把已解析 Qt Kit 的 bin 注入后续子进程（configure/build/**ctest**）环境。
+           # 理由：Windows 上 Qt 运行时 DLL（Qt6Core.dll 等）只存在于 Kit/bin；缺失会让
+           # 所有 Qt 链接的 test 可执行文件以 0xC0000135（STATUS_DLL_NOT_FOUND）退出，
+           # 使 dev/verify 在 CTest 阶段整体失败。这是统一入口的真实缺陷，修复点必须在
+           # 这里（统一注入），调用方**不得**手改 PATH 绕过（构建使用指南·禁止事项）。
+           if(EXISTS "${_qt_prefix}/bin")
+               _huayan_prepend_tool_dir("${_qt_prefix}/bin")
+           endif()
         else()
             _hy_check("Qt ABI" FALSE
                       "Qt mkspec '${_qt_mkspec}' 与平台 ${HUAYAN_PLATFORM} 不匹配，请改用对应 ABI 的 Qt Kit")
