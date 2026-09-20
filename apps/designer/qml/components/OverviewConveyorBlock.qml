@@ -25,7 +25,11 @@ Item {
     QtObject {
         id: flowPhase
         property real phase: 0
-        NumberAnimation on phase {
+        // 显式动画（非值源）：`property real phase: 0` 已是对本属性的**绑定**，而 QML 规定
+        // **值源与绑定不可并存**（qmllint `duplicate-property-binding`）⇒ 原 `NumberAnimation
+        // on phase` 会静默禁用其中之一。改显式动画后初值绑定与动画同时成立（D121-b=A）。
+        NumberAnimation {
+            target: flowPhase; property: "phase"
             from: 0
             to: Math.PI * 2
             duration: 2000

@@ -181,6 +181,31 @@ function(huayan_register_source_gates)
              COMMAND "${CMAKE_COMMAND}"
                      "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
                      -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanQmlStyleScatter.cmake")
+
+    # QML 静态检查门禁（qmllint；裁定 D121-a=A）。**只对声明使用 Qt 的 Scope 注册**
+    # （`HUAYAN_SCOPE_QT_USAGE_<scope>` 非空 = Scope 事实源；非 Qt Scope 无 QML 可言）。
+    # 规则集限定为"不依赖类型解析"的类别（排除缺 `.qmltypes` 造成的 missing-property/
+    # unresolved-type/import 伪报族与纯风格 unqualified），按存量基线
+    # `cmake/qml_lint_baseline.json` 只挡新增。见 cmake/scripts/HuayanQmlLint.cmake。
+    set(_hy_qt_usage "${HUAYAN_SCOPE_QT_USAGE_${HUAYAN_SCOPE}}")
+    if(NOT _hy_qt_usage STREQUAL "")
+        # qmllint 路径：优先由 Qt6_DIR 推导（<qt>/lib/cmake/Qt6 ⇒ <qt>/bin/qmllint[.exe]）；
+        # 推导失败则由门禁脚本再从子进程 PATH 查找（doctor 已把 Qt Kit bin 注入）。
+        set(_hy_qmllint "")
+        if(DEFINED Qt6_DIR AND NOT Qt6_DIR STREQUAL "")
+            get_filename_component(_hy_qt_root "${Qt6_DIR}/../../.." ABSOLUTE)
+            if(EXISTS "${_hy_qt_root}/bin/qmllint.exe")
+                set(_hy_qmllint "${_hy_qt_root}/bin/qmllint.exe")
+            elseif(EXISTS "${_hy_qt_root}/bin/qmllint")
+                set(_hy_qmllint "${_hy_qt_root}/bin/qmllint")
+            endif()
+        endif()
+        add_test(NAME huayan.qml-lint
+                 COMMAND "${CMAKE_COMMAND}"
+                         "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                         "-DHUAYAN_QMLLINT=${_hy_qmllint}"
+                         -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanQmlLint.cmake")
+    endif()
 endfunction()
 
 # huayan_test_label_summary()

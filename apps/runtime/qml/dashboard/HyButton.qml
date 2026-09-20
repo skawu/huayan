@@ -115,7 +115,12 @@ Item {
 
         if (actionId && actionId.length > 0 && callback) {
             // Connect to actionCompleted/actionFailed for the callback
-            var completedConn = function(aid, ok, msg) {
+            // 先声明后赋值：`completedConn` 的函数体引用了 `failedConn`，若在同一条
+            // `var ... = function` 链中声明晚于引用点，qmllint 会报 `var-used-before-declaration`
+            // （D121-b=A）。提前声明不改语义：两个回调都在下方 connect 之前完成赋值。
+            var completedConn
+            var failedConn
+            completedConn = function(aid, ok, msg) {
                 if (aid === actionId) {
                     root.actionCompleted.disconnect(completedConn)
                     root.actionFailed.disconnect(failedConn)
@@ -123,7 +128,7 @@ Item {
                     callback(aid, ok, msg)
                 }
             }
-            var failedConn = function(aid, err) {
+            failedConn = function(aid, err) {
                 if (aid === actionId) {
                     root.actionCompleted.disconnect(completedConn)
                     root.actionFailed.disconnect(failedConn)

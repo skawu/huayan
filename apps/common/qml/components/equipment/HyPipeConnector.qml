@@ -87,11 +87,12 @@ Item {
     // -- flow animation (0→1 → 0→1 …) --
     property real __flowPos: 0
 
-    SequentialAnimation on __flowPos {
+    SequentialAnimation {
         running: root.isFlowing && root.__len > 2
         loops:   Animation.Infinite
 
         NumberAnimation {
+            target: root; property: "__flowPos"
             from:      0
             to:        1
             duration:  2000

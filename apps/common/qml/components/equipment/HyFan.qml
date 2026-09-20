@@ -98,10 +98,11 @@ Item {
                                         root.currentState === 2 ? "#FF0000" :
                                         root.currentState === 3 ? "#FFA500" : "#00AA55"
 
-            SequentialAnimation on bladeAngle {
+            SequentialAnimation {
                 running: root.isRunning
                 loops: Animation.Infinite
                 NumberAnimation {
+                    target: bladeGroup; property: "bladeAngle"
                     from: 0; to: 360;
                     duration: Math.max(500, 3000 - root.speed * 2);
                     easing.type: Easing.Linear
