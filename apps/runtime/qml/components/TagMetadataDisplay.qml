@@ -100,7 +100,7 @@ Item {
             qualityIndicator.color = tokens.pageDanger
             qualityLabel.text = q.label  // "bad" or "offline"
         } else {
-            qualityIndicator.color = "#808080"
+            qualityIndicator.color = tokens.pageTextNeutral
             qualityLabel.text = q.label  // "unknown" or raw unrecognised string
         }
 
@@ -112,7 +112,7 @@ Item {
     function setOfflineDisplay() {
         nameLabel.text = root.tagName
         valueLabel.text = "—"
-        qualityIndicator.color = "#808080"
+        qualityIndicator.color = tokens.pageTextNeutral
         qualityLabel.text = "offline"
         timestampLabel.text = "—"
         sourceLabel.text = "—"
@@ -135,7 +135,7 @@ Item {
                 width: 10
                 height: 10
                 radius: 5
-                color: "#808080"
+                color: tokens.pageTextNeutral
             }
 
             Text {
@@ -162,7 +162,7 @@ Item {
             columnSpacing: 8
             rowSpacing: 1
 
-            Text { text: "Status:"; font.pixelSize: 10; color: "#808080" }
+            Text { text: "Status:"; font.pixelSize: 10; color: tokens.pageTextNeutral }
             Text {
                 id: qualityLabel
                 font.pixelSize: 10
@@ -170,7 +170,7 @@ Item {
                 text: "—"
             }
 
-            Text { text: "Timestamp:"; font.pixelSize: 10; color: "#808080" }
+            Text { text: "Timestamp:"; font.pixelSize: 10; color: tokens.pageTextNeutral }
             Text {
                 id: timestampLabel
                 font.pixelSize: 10
@@ -178,7 +178,7 @@ Item {
                 text: "—"
             }
 
-            Text { text: "Source:"; font.pixelSize: 10; color: "#808080" }
+            Text { text: "Source:"; font.pixelSize: 10; color: tokens.pageTextNeutral }
             Text {
                 id: sourceLabel
                 font.pixelSize: 10
@@ -186,7 +186,7 @@ Item {
                 text: "—"
             }
 
-            Text { text: "Sequence:"; font.pixelSize: 10; color: "#808080" }
+            Text { text: "Sequence:"; font.pixelSize: 10; color: tokens.pageTextNeutral }
             Text {
                 id: sequenceLabel
                 font.pixelSize: 10

@@ -13,9 +13,9 @@ Popup {
     property color panelAltColor: tokens.shadowColorBase
     property color borderColor: tokens.pageSurfacePanelRaised
     property color highlightColor: tokens.pageAccentPrimary
-    property color accentColor: "#2563eb"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color accentColor: tokens.pageAccentStrong
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 

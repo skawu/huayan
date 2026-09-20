@@ -14,10 +14,10 @@ Rectangle {
     id: root
 
     property color panelColor: tokens.colorBgBase
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#2563eb"
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color accentColor: tokens.pageAccentStrong
     property color dangerColor: tokens.pageDanger
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
@@ -75,7 +75,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: scanBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -100,7 +100,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: refreshBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter

@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // T6-1 提取：总览页（原 HyDesignerWindow.qml 的 overviewPage）
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     anchors.fill: parent
     color: Qt.darker(panel, 1.08)
     clip: true

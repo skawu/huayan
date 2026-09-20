@@ -281,7 +281,7 @@ ApplicationWindow {
                     color: parent.pressed ? tokens.pageSurfacePanelRaised : tokens.colorBgPanel
                     radius: 6
                     border.width: 1
-                    border.color: "#2dc6ff"
+                    border.color: tokens.pageAccentCyan
                 }
                 contentItem: Text {
                     text: parent.text
@@ -345,13 +345,13 @@ ApplicationWindow {
                 text: "Runtime Startup Error"
                 font.pixelSize: 24
                 font.bold: true
-                color: "#ff6b6b"
+                color: tokens.pageDangerSoft
             }
 
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
-                color: "#444466"
+                color: tokens.pageSurfaceViolet
             }
 
             Text {
@@ -370,7 +370,7 @@ ApplicationWindow {
                 text: "Exit Application"
                 onClicked: Qt.quit()
                 background: Rectangle {
-                    color: parent.pressed ? "#cc5555" : "#ff6b6b"
+                    color: parent.pressed ? "#cc5555" : tokens.pageDangerSoft
                     radius: 4
                 }
                 contentItem: Text {

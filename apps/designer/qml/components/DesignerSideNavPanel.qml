@@ -11,12 +11,12 @@ Rectangle {
     property string activeSection: "project"
     property bool panelExpanded: true
     property bool modeOnline: false
-    property color accentColor: "#2563eb"
+    property color accentColor: tokens.pageAccentStrong
     property color accentSoftColor: tokens.colorBgPanelAlt
     property color panelColor: tokens.colorBgBase
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property string headingFontFamily: "Segoe UI"
 
     signal sectionSelected(string sectionKey)
@@ -154,7 +154,7 @@ Rectangle {
                             anchors.fill: parent
                             text: onlineNavItem.modelData.icon.startsWith("qrc:") ? "" : onlineNavItem.modelData.icon
                             visible: !onlineNavItem.modelData.icon.startsWith("qrc:")
-                            color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : "#2563eb"
+                            color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : tokens.pageAccentStrong
                             font.pixelSize: 16
                             font.bold: true
                             horizontalAlignment: Text.AlignHCenter
@@ -164,7 +164,7 @@ Rectangle {
 
                     Text {
                         text: onlineNavItem.modelData.label
-                        color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : "#2563eb"
+                        color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : tokens.pageAccentStrong
                         font.pixelSize: 12
                         font.family: root.headingFontFamily
                         Layout.fillWidth: true
@@ -188,9 +188,9 @@ Rectangle {
             implicitHeight: 44
             visible: root.modeOnline
             radius: 10
-            color: Qt.darker("#2563eb", 1.4)
+            color: Qt.darker(tokens.pageAccentStrong, 1.4)
             border.width: 1
-            border.color: "#2563eb"
+            border.color: tokens.pageAccentStrong
 
             RowLayout {
                 anchors.fill: parent
@@ -207,7 +207,7 @@ Rectangle {
 
                 Text {
                     text: "部署项目"
-                    color: "#2563eb"
+                    color: tokens.pageAccentStrong
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     Layout.fillWidth: true

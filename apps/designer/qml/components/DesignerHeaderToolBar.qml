@@ -240,7 +240,7 @@ ToolBar {
                     Text {
                         anchors.centerIn: parent
                         text: root.modeOnline ? "在线模式" : "离线设计"
-                        color: root.modeOnline ? "#7dd3a7" : root.mutedInkColor
+                        color: root.modeOnline ? tokens.pageSuccessSoft : root.mutedInkColor
                         font.pixelSize: 10
                         font.family: root.bodyFontFamily
                     }

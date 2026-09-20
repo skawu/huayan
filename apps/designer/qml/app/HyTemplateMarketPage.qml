@@ -5,7 +5,9 @@ import QtQuick.Layouts
 import "../prototype"
 import "../prototype/template-market/components"
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
     anchors.fill: parent
 

@@ -4,7 +4,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     property color panelColor: "#07111a"
@@ -13,7 +15,7 @@ Rectangle {
     property color borderColor: "#214767"
     property color inkColor: "#dbe8f2"
     property color mutedInkColor: "#7e97ac"
-    property color highlightColor: "#2dc6ff"
+    property color highlightColor: tokens.pageAccentCyan
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 

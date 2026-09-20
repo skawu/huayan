@@ -35,13 +35,13 @@ Rectangle {
     property int slideDurationMs: 300
 
     /// Colors
-    property color bgColor: "#1A1A2E"
-    property color borderColor: "#2A3A55"
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#9E9E9E"
+    property color bgColor: tokens.colorBgBase
+    property color borderColor: tokens.colorBorder
+    property color textColor: tokens.colorTextPrimary
+    property color mutedTextColor: tokens.colorTextSecondary
     property color emergencyColor: "#D32F2F"
-    property color criticalColor: "#F44336"
-    property color warningColor: "#FFA500"
+    property color criticalColor: tokens.pageDanger
+    property color warningColor: tokens.colorWarning
 
     // ── Internal State ─────────────────────────────────────────
 

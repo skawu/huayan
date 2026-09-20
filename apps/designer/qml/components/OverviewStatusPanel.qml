@@ -14,7 +14,7 @@ Rectangle {
     radius: 12
     color: tokens.shadowColorBase
     border.width: 1
-    border.color: "#2b5676"
+    border.color: tokens.pageSurfacePanel
     layer.enabled: true
     layer.effect: DropShadow {
         horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
@@ -41,7 +41,7 @@ Rectangle {
 
         Text {
             text: panelRoot.title
-            color: "#e6f0fb"
+            color: tokens.pageTextPrimary
             font.pixelSize: 17
             font.bold: true
             font.family: headingFontFamily
@@ -80,7 +80,7 @@ Rectangle {
                     }
                     Text {
                         text: isBadge ? "" : modelData.value
-                        color: "#e6f0fb"
+                        color: tokens.pageTextPrimary
                         font.pixelSize: 13
                         font.bold: true
                         font.family: bodyFontFamily

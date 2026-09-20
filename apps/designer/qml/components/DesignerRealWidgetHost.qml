@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // T6-1 提取：真实控件渲染宿主（原 HyDesignerWindow.qml 的 realWidgetComponent）
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: widgetHost
     required property string nodeId
     required property string nodeLabel
@@ -35,7 +37,7 @@ Item {
         visible: widgetHost.selected
         color: "transparent"
         border.width: 2
-        border.color: "#4eb2ff"
+        border.color: tokens.pageAccentPrimary
         radius: 4
     }
 

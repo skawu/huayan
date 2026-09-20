@@ -85,7 +85,7 @@ Rectangle {
                 Text {
                     anchors.centerIn: parent
                     text: "3.25 m"
-                    color: "#9fd3ff"
+                    color: tokens.pageAccentLight
                     font.pixelSize: 14
                     font.bold: true
                     font.family: monoFontFamily
@@ -95,7 +95,7 @@ Rectangle {
 
         Text {
             text: "料位 " + (silo.fillLevel * 100).toFixed(0) + "%"
-            color: "#9fd3ff"
+            color: tokens.pageAccentLight
             font.pixelSize: 16
             font.bold: true
             font.family: monoFontFamily

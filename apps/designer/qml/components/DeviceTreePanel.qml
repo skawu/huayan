@@ -18,10 +18,10 @@ Rectangle {
     property var controller: null
     property color panelColor: tokens.colorBgBase
     property color panelAltColor: tokens.pageSurfaceDeep
-    property color borderColor: "#23425f"
-    property color accentColor: "#2563eb"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color accentColor: tokens.pageAccentStrong
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property color highlightColor: tokens.colorAccent
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"

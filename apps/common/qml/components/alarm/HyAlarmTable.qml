@@ -7,12 +7,12 @@ Rectangle {
 
     property string title: "告警列表"
     property var rows: []
-    property color panelColor: "#16213E"
-    property color lineColor: "#2A3A55"
+    property color panelColor: ThemeTokens.colorBgSurface
+    property color lineColor: ThemeTokens.colorBorder
     property color rowColor: ThemeTokens.colorAccentSoft
     property color rowAltColor: ThemeTokens.colorBgSurface
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#9E9E9E"
+    property color textColor: ThemeTokens.colorTextPrimary
+    property color mutedTextColor: ThemeTokens.statusText
     readonly property var normalizedRows: normalizeRows(rows)
 
     function normalizeRows(inputRows) {
@@ -58,7 +58,7 @@ Rectangle {
                 width: 4
                 height: 18
                 radius: 2
-                color: "#FF4444"
+                color: ThemeTokens.colorDanger
                 anchors.verticalCenter: parent.verticalCenter
             }
 

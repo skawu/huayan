@@ -48,7 +48,7 @@ Item {
         case "数据展示":   return tokens.pageAccentPrimary
         case "状态反馈":   return "#fcc419"
         case "操作入口":   return tokens.pageAccentStrong
-        case "工业设备":   return "#9775fa"
+        case "工业设备":   return tokens.chartSeries7
         default:           return root.accentColor
         }
     }

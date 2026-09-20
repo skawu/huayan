@@ -5,7 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../../../../designer/qml/prototype"
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     width: 460

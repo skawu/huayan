@@ -37,14 +37,14 @@ Dialog {
     property string dialogTitle: editRuleId.length > 0 ? "编辑告警规则" : "新建告警规则"
 
     // ── Colors ─────────────────────────────────────────────────
-    property color bgColor: "#16213E"
-    property color panelColor: "#0F3460"
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#9E9E9E"
-    property color accentColor: "#2196F3"
-    property color borderColor: "#2A3A55"
+    property color bgColor: tokens.colorBgPanel
+    property color panelColor: tokens.colorBgPanelAlt
+    property color textColor: tokens.colorTextPrimary
+    property color mutedTextColor: tokens.colorTextSecondary
+    property color accentColor: tokens.colorAccent
+    property color borderColor: tokens.colorBorder
     property color inputBgColor: tokens.colorBgPanel
-    property color dangerColor: "#F44336"
+    property color dangerColor: tokens.pageDanger
 
     // ── Signals ────────────────────────────────────────────────
 

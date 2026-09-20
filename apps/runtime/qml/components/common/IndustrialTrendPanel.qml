@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     property string title: ""
@@ -11,7 +13,7 @@ Rectangle {
     property url trendIconSource: "qrc:/assets/primitives/process/proc_flow_arrow.svg"
     property color panelColor: "#102637"
     property color lineColor: "#214767"
-    property color accentColor: "#2dc6ff"
+    property color accentColor: tokens.pageAccentCyan
     property color textColor: "#dbe8f2"
     property color mutedTextColor: "#7e97ac"
 

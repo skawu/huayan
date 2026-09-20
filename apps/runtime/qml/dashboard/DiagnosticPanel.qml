@@ -56,9 +56,9 @@ Rectangle {
     ]
 
     readonly property var __typeColors: [
-        "#26C6DA",  // mqtt - cyan
+        tokens.chartSeries5,  // mqtt - cyan
         "#FFA726",  // modbus - orange
-        "#AB47BC"   // opcua - purple
+        tokens.chartSeries6   // opcua - purple
     ]
 
     // ── Visual ─────────────────────────────────────────────────
@@ -122,10 +122,10 @@ Rectangle {
                             radius: 12
                             color: {
                                 var type = modelData.type || "mqtt"
-                                if (type === "mqtt")  return "#26C6DA"
+                                if (type === "mqtt")  return tokens.chartSeries5
                                 if (type === "modbus") return "#FFA726"
-                                if (type === "opcua")  return "#AB47BC"
-                                return "#78909C"
+                                if (type === "opcua")  return tokens.chartSeries6
+                                return tokens.pageTextMuted
                             }
 
                             Text {
@@ -161,7 +161,7 @@ Rectangle {
                                       ? "Heartbeat: " + modelData.lastHeartbeat
                                       : "No heartbeat"
                                 font.pixelSize: 10
-                                color: "#78909C"
+                                color: tokens.pageTextMuted
                             }
                         }
 
@@ -171,7 +171,7 @@ Rectangle {
                                   ? modelData.messageCount + " msg"
                                   : "—"
                             font.pixelSize: 10
-                            color: "#546E7A"
+                            color: tokens.pageTextDim
                             Layout.alignment: Qt.AlignVCenter
                         }
 
@@ -226,7 +226,7 @@ Rectangle {
                 visible: diagListView.count === 0
                 text: "No data sources detected"
                 font.pixelSize: 12
-                color: "#546E7A"
+                color: tokens.pageTextDim
             }
         }
     }

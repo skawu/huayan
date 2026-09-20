@@ -12,7 +12,7 @@ Rectangle {
     property string actionId: ""
     property string actionName: ""
     property bool disabled: false
-    property color accentColor: "#2dc6ff"
+    property color accentColor: ThemeTokens.pageAccentCyan
     property color panelColor: ThemeTokens.colorBgSurface
     property color lineColor: ThemeTokens.pageSurfacePanelRaised
     property color textColor: ThemeTokens.pageTextPrimary

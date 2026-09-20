@@ -513,8 +513,8 @@ Rectangle {
         Rectangle { x: 0; y: 18; width: 98; height: 58; radius: 8; color: tokens.colorBorderSoft; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: "M"; color: "#ffc857"; font.pixelSize: 24; font.bold: true } }
         Rectangle { x: 110; y: -10; width: 118; height: 28; radius: 6; color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: conv.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont } }
         Rectangle { x: 238; y: -10; width: 72; height: 28; radius: 14; color: conv.statusColor; opacity: 0.9; Text { anchors.centerIn: parent; text: conv.statusText; color: tokens.pageSurfaceDeep; font.pixelSize: 13; font.bold: true } }
-        Text { x: 322; y: -6; text: "带速 " + conv.speed; color: "#9fd3ff"; font.pixelSize: 14; font.family: root.monoFont }
-        Text { x: 452; y: -6; text: "电流 " + conv.current; color: "#9fd3ff"; font.pixelSize: 14; font.family: root.monoFont }
+        Text { x: 322; y: -6; text: "带速 " + conv.speed; color: tokens.pageAccentLight; font.pixelSize: 14; font.family: root.monoFont }
+        Text { x: 452; y: -6; text: "电流 " + conv.current; color: tokens.pageAccentLight; font.pixelSize: 14; font.family: root.monoFont }
         Rectangle { visible: conv.selected; x: -10; y: -18; width: conv.width + 20; height: conv.height + 30; color: "transparent"; border.width: 2; border.color: tokens.pageAccentPrimary }
         Repeater { visible: conv.selected; model: 8; Rectangle { required property int index; width: 10; height: 10; color: tokens.pageAccentPrimary; border.width: 1; border.color: tokens.pageTextPrimary; x: index % 3 === 0 ? -15 : (index % 3 === 1 ? conv.width / 2 - 5 : conv.width + 5); y: index < 3 ? -23 : (index < 6 ? conv.height / 2 - 5 : conv.height + 8) } }
     }
@@ -553,8 +553,8 @@ Rectangle {
         color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageSurfacePanel
         Rectangle { x: 16; y: 26; width: 48; height: 48; radius: 24; color: tokens.pageSurfacePanel; border.width: 2; border.color: "#58d6c4"; Text { anchors.centerIn: parent; text: "P"; color: tokens.pageTextPrimary; font.pixelSize: 22; font.bold: true } }
         Text { x: 78; y: 16; text: pump.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true }
-        Text { x: 78; y: 40; text: pump.pressure; color: "#9fd3ff"; font.pixelSize: 12; font.family: root.monoFont }
-        Text { x: 78; y: 61; text: pump.current; color: "#9fd3ff"; font.pixelSize: 12; font.family: root.monoFont }
+        Text { x: 78; y: 40; text: pump.pressure; color: tokens.pageAccentLight; font.pixelSize: 12; font.family: root.monoFont }
+        Text { x: 78; y: 61; text: pump.current; color: tokens.pageAccentLight; font.pixelSize: 12; font.family: root.monoFont }
         Rectangle { x: 138; y: 16; width: 48; height: 22; radius: 11; color: pump.statusColor; Text { anchors.centerIn: parent; text: pump.status; color: tokens.pageSurfaceDeep; font.pixelSize: 11; font.bold: true } }
     }
 
@@ -566,7 +566,7 @@ Rectangle {
         Text { x: 18; y: 14; text: "煤仓料位"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
         Rectangle { x: 86; y: 58; width: 128; height: 150; radius: 10; color: tokens.colorBorder; border.width: 2; border.color: "#6aa5c8" }
         Rectangle { x: 92; y: 124; width: 116; height: 78; radius: 8; color: tokens.colorBorder }
-        Text { x: 92; y: 220; text: "料位 3.25 m"; color: "#9fd3ff"; font.pixelSize: 18; font.bold: true; font.family: root.monoFont }
+        Text { x: 92; y: 220; text: "料位 3.25 m"; color: tokens.pageAccentLight; font.pixelSize: 18; font.bold: true; font.family: root.monoFont }
     }
 
     component CameraTag: Rectangle {
@@ -616,6 +616,6 @@ Rectangle {
         property string value: ""
         width: 260; height: 24
         Text { x: 0; y: 2; text: metric.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
-        Text { x: 120; y: 2; text: metric.value; color: "#9fd3ff"; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
+        Text { x: 120; y: 2; text: metric.value; color: tokens.pageAccentLight; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
     }
 }
