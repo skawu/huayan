@@ -1,6 +1,6 @@
 {
-  "baseline_total": 522,
-  "file_count": 109,
+  "baseline_total": 493,
+  "file_count": 107,
   "files": {
     "apps/common/qml/components/alarm/HyAlarmBar.qml": 5,
     "apps/common/qml/components/alarm/HyAlarmTable.qml": 5,
@@ -25,7 +25,7 @@
     "apps/designer/qml/app/HyTreeNode.qml": 7,
     "apps/designer/qml/app/SessionContaminationDriver.qml": 1,
     "apps/designer/qml/canvas/ConnectionLine.qml": 6,
-    "apps/designer/qml/canvas/FBBlockItem.qml": 10,
+    "apps/designer/qml/canvas/FBBlockItem.qml": 1,
     "apps/designer/qml/canvas/FBCanvasItem.qml": 4,
     "apps/designer/qml/components/ComponentLibraryPanel.qml": 3,
     "apps/designer/qml/components/DesignerBindingActionPrototype.qml": 1,
@@ -37,7 +37,6 @@
     "apps/designer/qml/components/DesignerComponentPalette.qml": 4,
     "apps/designer/qml/components/DesignerDeviceModelPrototype.qml": 3,
     "apps/designer/qml/components/DesignerHeaderToolBar.qml": 1,
-    "apps/designer/qml/components/DesignerInspectorPanel.qml": 9,
     "apps/designer/qml/components/DesignerLeftPanel.qml": 4,
     "apps/designer/qml/components/DesignerLibraryPanel.qml": 3,
     "apps/designer/qml/components/DesignerModeStatusBar.qml": 3,
@@ -80,7 +79,6 @@
     "apps/designer/qml/prototype/point-import/components/HyImportHeaderBar.qml": 8,
     "apps/designer/qml/prototype/point-import/components/HyPointPreviewRow.qml": 2,
     "apps/designer/qml/prototype/template-market/components/HyTemplateCard.qml": 2,
-    "apps/designer/tests/qml/tst_controls.qml": 11,
     "apps/runtime/qml/alarm/AlarmConfigDialog.qml": 8,
     "apps/runtime/qml/alarm/AlarmListPanel.qml": 5,
     "apps/runtime/qml/alarm/AlarmNotificationBar.qml": 7,
