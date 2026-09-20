@@ -62,7 +62,7 @@ Rectangle {
     ]
 
     // ── Visual ─────────────────────────────────────────────────
-    color: "#0D1B2A"
+    color: tokens.colorBgBase
     radius: 8
     border.width: 1
     border.color: tokens.pageSurfaceRaised

@@ -4,16 +4,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
-    property color panelColor: "#0d1d2b"
-    property color panelAltColor: "#132332"
-    property color accentColor: "#60a5fa"
-    property color titleColor: "#34d399"
-    property color borderColor: "#214767"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.shadowColorBase
+    property color accentColor: tokens.pageAccentPrimary
+    property color titleColor: tokens.pageSuccess
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextMuted
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 

@@ -4,7 +4,9 @@ import QtQuick.Layouts
 
 // Non-recursive tree node: renders itself and its immediate children as flat items.
 // Grandchildren are NOT expandable (leaf only) to avoid self-referencing issues.
+import "../../../common/qml/theme" as SharedTokens
 ColumnLayout {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
     property var node: ({ title: "", leaf: false, expanded: false, active: false, children: [] })
     property string title: node.title || ""
@@ -41,7 +43,7 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: 26
         radius: 4
-        color: active ? "#153a54" : "transparent"
+        color: active ? tokens.colorBgPanelAlt : "transparent"
 
         RowLayout {
             anchors.fill: parent
@@ -59,7 +61,7 @@ ColumnLayout {
 
             Label {
                 text: root.iconFor(title)
-                color: active ? "#9fd3ff" : "#6a8aa8"
+                color: active ? "#9fd3ff" : tokens.pageTextMuted
                 font.pixelSize: 12
                 Layout.preferredWidth: 16
             }
@@ -95,7 +97,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 implicitHeight: 26
                 radius: 4
-                color: modelData.active ? "#153a54" : "transparent"
+                color: modelData.active ? tokens.colorBgPanelAlt : "transparent"
 
                 RowLayout {
                     anchors.fill: parent
@@ -105,7 +107,7 @@ ColumnLayout {
 
                     Label {
                         text: root.iconFor(modelData.title)
-                        color: modelData.active ? "#9fd3ff" : "#6a8aa8"
+                        color: modelData.active ? "#9fd3ff" : tokens.pageTextMuted
                         font.pixelSize: 12
                         Layout.preferredWidth: 16
                     }

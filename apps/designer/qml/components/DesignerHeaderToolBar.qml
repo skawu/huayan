@@ -19,13 +19,13 @@ ToolBar {
     property int themeIndex: 0
     property bool leftPanelVisible: true
     property bool rightPanelVisible: true
-    property color panelColor: "#0d1d2b"
+    property color panelColor: tokens.colorBgBase
     property color panelAltColor: tokens.pageSurfaceRaised
-    property color panelSoftColor: "#153a54"
-    property color borderColor: "#214767"
-    property color highlightColor: "#60a5fa"
+    property color panelSoftColor: tokens.colorBgPanelAlt
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color highlightColor: tokens.pageAccentPrimary
     property color inkColor: tokens.pageTextPrimary
-    property color mutedInkColor: "#7e97ac"
+    property color mutedInkColor: tokens.pageTextMuted
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
@@ -231,7 +231,7 @@ ToolBar {
 
                 Rectangle {
                     radius: 10
-                    color: root.modeOnline ? "#16352d" : "#2b3138"
+                    color: root.modeOnline ? tokens.pageSurfaceRaised : tokens.colorBorderSoft
                     border.width: 1
                     border.color: root.modeOnline ? root.accentColor : root.borderColor
                     implicitHeight: 20

@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: panelRoot
     property string title: "系统状态"
     property var rows: []
@@ -10,7 +12,7 @@ Rectangle {
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
     radius: 12
-    color: "#132332"
+    color: tokens.shadowColorBase
     border.width: 1
     border.color: "#2b5676"
     layer.enabled: true
@@ -63,7 +65,7 @@ Rectangle {
                             anchors.centerIn: parent
                             visible: isBadge
                             text: modelData.value
-                            color: "#061018"
+                            color: tokens.pageSurfaceDeep
                             font.pixelSize: 11
                             font.bold: true
                             font.family: bodyFontFamily
@@ -71,7 +73,7 @@ Rectangle {
                     }
                     Text {
                         text: modelData.label
-                        color: "#9fb3c8"
+                        color: tokens.pageTextSecondary
                         font.pixelSize: 13
                         font.family: bodyFontFamily
                         Layout.preferredWidth: 90

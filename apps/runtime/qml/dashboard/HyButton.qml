@@ -146,14 +146,14 @@ Item {
         buttonStyle === "start" ? tokens.colorSuccess :
         buttonStyle === "stop"  ? tokens.pageDanger :
         buttonStyle === "primary" ? "#1976D2" :
-        "#37474F"
+        tokens.colorBorder
 
     readonly property color __hoverColor:
         disabled ? "#616161" :
         buttonStyle === "start" ? "#66BB6A" :
-        buttonStyle === "stop"  ? "#EF5350" :
+        buttonStyle === "stop"  ? tokens.colorDanger :
         buttonStyle === "primary" ? tokens.chartSeries1 :
-        "#455A64"
+        tokens.pageTextDim
 
     readonly property color __pressedColor:
         disabled ? "#616161" :

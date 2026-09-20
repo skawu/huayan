@@ -12,7 +12,7 @@ Rectangle {
     property string severity: "normal"
     property string iconName: ""
     property color toneColor: "#4CAF50"
-    property color panelColor: "#0F3460"
+    property color panelColor: ThemeTokens.colorAccentSoft
     property color lineColor: "#2A3A55"
     property color textColor: "#E0E0E0"
     property color mutedTextColor: "#9E9E9E"

@@ -65,10 +65,10 @@ Rectangle {
     property var tagColors: [
         tokens.colorAccent, tokens.colorSuccess, tokens.colorWarning, tokens.colorDanger,
         tokens.chartSeries3, tokens.chartSeries2, "#FFEB3B", "#795548",
-        "#607D8B", tokens.chartSeries4
+        tokens.pageTextDim, tokens.chartSeries4
     ]
 
-    readonly property color colorBg: "#0D1B2A"
+    readonly property color colorBg: tokens.colorBgBase
     readonly property color colorGrid: tokens.pageSurfaceRaised
     readonly property color colorGridLine: tokens.pageSurfaceRaised
     readonly property color colorText: tokens.pageTextMutedAlt
@@ -274,7 +274,7 @@ Rectangle {
             // ── Draw grid ───────────────────────────────────────
             function drawGrid(ctx, left, top, w, h) {
                 // Background
-                ctx.fillStyle = "#0A1628"
+                ctx.fillStyle = tokens.pageSurfaceDeep
                 ctx.fillRect(left, top, w, h)
 
                 // Horizontal grid lines

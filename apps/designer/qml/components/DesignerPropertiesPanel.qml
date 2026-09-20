@@ -681,7 +681,7 @@ Item {
                                 x: visibleSwitch.leftPadding
                                 y: visibleSwitch.topPadding + (visibleSwitch.availableHeight - height) / 2
                                 radius: 11
-                                color: visibleSwitch.checked ? accentColor : "#2a3a4a"
+                                color: visibleSwitch.checked ? accentColor : tokens.colorBorder
                                 border.width: 1
                                 border.color: visibleSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
 
@@ -691,7 +691,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: visibleSwitch.enabled ? tokens.pageTextPrimary : "#5a6a7a"
+                                    color: visibleSwitch.enabled ? tokens.pageTextPrimary : tokens.pageTextDim
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }
@@ -726,7 +726,7 @@ Item {
                                 x: enabledSwitch.leftPadding
                                 y: enabledSwitch.topPadding + (enabledSwitch.availableHeight - height) / 2
                                 radius: 11
-                                color: enabledSwitch.checked ? accentColor : "#2a3a4a"
+                                color: enabledSwitch.checked ? accentColor : tokens.colorBorder
                                 border.width: 1
                                 border.color: enabledSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
 
@@ -736,7 +736,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: enabledSwitch.enabled ? tokens.pageTextPrimary : "#5a6a7a"
+                                    color: enabledSwitch.enabled ? tokens.pageTextPrimary : tokens.pageTextDim
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }
@@ -771,7 +771,7 @@ Item {
                                 x: lockedSwitch.leftPadding
                                 y: lockedSwitch.topPadding + (lockedSwitch.availableHeight - height) / 2
                                 radius: 11
-                                color: lockedSwitch.checked ? accentColor : "#2a3a4a"
+                                color: lockedSwitch.checked ? accentColor : tokens.colorBorder
                                 border.width: 1
                                 border.color: lockedSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
 
@@ -781,7 +781,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: lockedSwitch.enabled ? tokens.pageTextPrimary : "#5a6a7a"
+                                    color: lockedSwitch.enabled ? tokens.pageTextPrimary : tokens.pageTextDim
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }

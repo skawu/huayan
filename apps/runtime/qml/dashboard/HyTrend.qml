@@ -16,7 +16,9 @@ import "../theme"
     - Smooth updates
 */
 
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -66,9 +68,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 6
-        color: "#1a2a3a"
+        color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#37474F"
+        border.color: tokens.colorBorder
 
         // Sparkline canvas
         Canvas {
@@ -110,7 +112,7 @@ Item {
                 maxVal += padding
 
                 // Draw grid line
-                ctx.strokeStyle = "#263238"
+                ctx.strokeStyle = tokens.pageSurfaceRaised
                 ctx.lineWidth = 0.5
                 ctx.beginPath()
                 ctx.moveTo(0, h / 2)

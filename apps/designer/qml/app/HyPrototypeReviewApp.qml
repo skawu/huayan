@@ -12,16 +12,18 @@ import QtQuick.Layouts
 import "../components" as DesignerComponents
 import "../../../runtime/qml/app" as RuntimeApp
 
+import "../../../common/qml/theme" as SharedTokens
 ApplicationWindow {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
     width: 1440
     height: 900
     visible: true
     title: "Huayan Designer"
-    color: "#0b1320"
+    color: tokens.pageSurfaceDeep
 
-    property color panel: "#101a26"
-    property color panelAlt: "#162332"
+    property color panel: tokens.colorBgBase
+    property color panelAlt: tokens.shadowColorBase
     property color border: "#23425f"
     property color ink: "#e6f0fb"
     property color muted: "#8da5bf"
@@ -37,7 +39,7 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 68
-            color: "#0b1219"
+            color: tokens.pageSurfaceDeep
             border.width: 1
             border.color: root.border
 

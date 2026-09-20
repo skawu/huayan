@@ -64,7 +64,7 @@ Item {
                 var valAngle = Math.PI * 0.75 + ((root.value - root.rangeMin) / (root.rangeMax - root.rangeMin)) * Math.PI * 1.5
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, Math.PI * 0.75, Math.min(valAngle, Math.PI * 2.25))
-                ctx.strokeStyle = root.value > root.alarmHigh ? ThemeTokens.pageDanger : root.value > root.warnHigh ? "#FF9800" : ThemeTokens.colorSuccess
+                ctx.strokeStyle = root.value > root.alarmHigh ? ThemeTokens.pageDanger : root.value > root.warnHigh ? ThemeTokens.colorWarning : ThemeTokens.colorSuccess
                 ctx.lineWidth = 12
                 ctx.lineCap = "round"
                 ctx.stroke()
@@ -89,7 +89,7 @@ Item {
             width: 4
             height: 50
             radius: 2
-            color: currentState === 1 ? ThemeTokens.colorTextSecondary : currentState === 2 ? ThemeTokens.pageDanger : "#333333"
+            color: currentState === 1 ? ThemeTokens.colorTextSecondary : currentState === 2 ? ThemeTokens.pageDanger : ThemeTokens.colorBorderSoft
             transformOrigin: Item.Bottom
             rotation: 135 + ((root.value - root.rangeMin) / (root.rangeMax - root.rangeMin)) * 270
 
@@ -114,7 +114,7 @@ Item {
             text: root.value.toFixed(root.decimals)
             font.pixelSize: 18
             font.bold: true
-            color: currentState === 2 ? ThemeTokens.pageDanger : currentState === 4 ? "#FF9800" : "#333"
+            color: currentState === 2 ? ThemeTokens.pageDanger : currentState === 4 ? ThemeTokens.colorWarning : "#333"
         }
         Text {
             anchors.top: parent.verticalCenter

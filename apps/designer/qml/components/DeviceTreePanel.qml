@@ -9,18 +9,20 @@ import QtQml.Models
 ///
 /// 展示 Device → Resource → FBNetwork → FunctionBlock 三级树结构。
 /// 选中树节点后通过信号通知外部（设备树浏览时导航，选中 FB 时在属性面板显示）。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     // ── Properties ──
     property var controller: null
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#0d1621"
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.pageSurfaceDeep
     property color borderColor: "#23425f"
     property color accentColor: "#2563eb"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
-    property color highlightColor: "#2f9cff"
+    property color highlightColor: tokens.colorAccent
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 

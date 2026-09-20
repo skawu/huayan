@@ -3,15 +3,17 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     property string activeSection: "project"
     property bool panelExpanded: true
     property bool modeOnline: false
     property color accentColor: "#2563eb"
-    property color accentSoftColor: "#172554"
-    property color panelColor: "#101a26"
+    property color accentSoftColor: tokens.colorBgPanelAlt
+    property color panelColor: tokens.colorBgBase
     property color borderColor: "#23425f"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"

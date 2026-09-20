@@ -12,21 +12,23 @@ import QtQuick.Controls
 /// - Drag & Drop 接入（从 FBComponentLibPanel 拖入新 FB）
 /// - 拖拽连接预览线（从端口拖出连线）
 /// - 右键菜单（删除选中、清空画布）
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     // ── 公共属性 ──
     property var controller: null
 
-    property color panelColor: "#0d1621"
-    property color panelSoftColor: "#152534"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelSoftColor: tokens.shadowColorBase
     property color borderColor: "#23425f"
     property color accentColor: "#2563eb"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
-    property color selectionColor: "#2f9cff"
+    property color selectionColor: tokens.colorAccent
     property color gridColor: Qt.rgba(0.14, 0.26, 0.42, 0.4)
-    property color canvasBackgroundColor: "#0a111a"
+    property color canvasBackgroundColor: tokens.pageSurfaceDeep
     property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"

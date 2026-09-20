@@ -34,8 +34,8 @@ Rectangle {
     property int currentPageHeight: 1080
     property color currentPageBackgroundColor: tokens.pageSurfaceDeep
     property color canvasTone: tokens.pageSurfaceDeep
-    property color canvasGrid: "#193750"
-    property color canvasFrame: "#234560"
+    property color canvasGrid: tokens.colorBorderSoft
+    property color canvasFrame: tokens.pageSurfacePanelRaised
     property color panel: tokens.pageSurfaceDeep
     property color panelColor: panel
     property color panelAlt: tokens.pageSurfaceRaised
@@ -408,7 +408,7 @@ Rectangle {
         padding: 0
         contentItem: Text {
             text: canvasButton.text
-            color: canvasButton.enabled ? "#d7e2ef" : "#5e7389"
+            color: canvasButton.enabled ? tokens.colorTextPrimary : tokens.pageTextDim
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 12
@@ -456,7 +456,7 @@ Rectangle {
 
         ConveyorBlock { x: 470; y: 165; width: 620; height: 92; title: "1#皮带机"; statusText: "运行"; statusColor: tokens.pageSuccess; speed: "2.35 m/s"; current: "56.3 A"; selected: true }
         ConveyorBlock { x: 600; y: 380; width: 640; height: 92; title: "2#皮带机"; statusText: "运行"; statusColor: tokens.pageSuccess; speed: "2.30 m/s"; current: "54.1 A" }
-        ConveyorBlock { x: 470; y: 615; width: 650; height: 92; title: "3#皮带机"; statusText: "停止"; statusColor: "#ef5350"; speed: "0.00 m/s"; current: "0.0 A" }
+        ConveyorBlock { x: 470; y: 615; width: 650; height: 92; title: "3#皮带机"; statusText: "停止"; statusColor: tokens.colorDanger; speed: "0.00 m/s"; current: "0.0 A" }
 
         TransferNode { x: 1125; y: 155; title: "转载点1"; statusText: "运行"; statusColor: tokens.pageSuccess }
         TransferNode { x: 1280; y: 370; title: "转载点2"; statusText: "故障"; statusColor: tokens.pageWarning }
@@ -482,7 +482,7 @@ Rectangle {
         Text { x: 16; y: 12; text: panelRoot.title; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
         StatusRow { x: 16; y: 50; label: "系统运行"; value: "正常"; dotColor: tokens.pageSuccess }
         StatusRow { x: 16; y: 82; label: "总启/总停"; value: "已启用"; dotColor: tokens.pageSuccess }
-        StatusRow { x: 16; y: 114; label: "故障"; value: "2"; dotColor: "#ef5350" }
+        StatusRow { x: 16; y: 114; label: "故障"; value: "2"; dotColor: tokens.colorDanger }
         StatusRow { x: 16; y: 146; label: "报警"; value: "5"; dotColor: tokens.pageWarning }
     }
 
@@ -507,10 +507,10 @@ Rectangle {
         property string current: "0.0 A"
         property bool selected: false
 
-        Rectangle { x: 0; y: 34; width: parent.width; height: 28; radius: 14; color: "#26394a"; border.width: 2; border.color: "#6d8497" }
+        Rectangle { x: 0; y: 34; width: parent.width; height: 28; radius: 14; color: tokens.colorBorder; border.width: 2; border.color: tokens.pageTextMuted }
         Rectangle { x: 22; y: 42; width: parent.width - 44; height: 12; radius: 6; color: tokens.pageSurfaceDeep }
-        Repeater { model: 9; Rectangle { required property int index; x: 48 + index * ((conv.width - 96) / 8); y: 25; width: 16; height: 46; radius: 8; color: "#52697d"; border.width: 1; border.color: tokens.pageTextSecondary } }
-        Rectangle { x: 0; y: 18; width: 98; height: 58; radius: 8; color: "#1c3448"; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: "M"; color: "#ffc857"; font.pixelSize: 24; font.bold: true } }
+        Repeater { model: 9; Rectangle { required property int index; x: 48 + index * ((conv.width - 96) / 8); y: 25; width: 16; height: 46; radius: 8; color: tokens.pageTextDim; border.width: 1; border.color: tokens.pageTextSecondary } }
+        Rectangle { x: 0; y: 18; width: 98; height: 58; radius: 8; color: tokens.colorBorderSoft; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: "M"; color: "#ffc857"; font.pixelSize: 24; font.bold: true } }
         Rectangle { x: 110; y: -10; width: 118; height: 28; radius: 6; color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: conv.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont } }
         Rectangle { x: 238; y: -10; width: 72; height: 28; radius: 14; color: conv.statusColor; opacity: 0.9; Text { anchors.centerIn: parent; text: conv.statusText; color: tokens.pageSurfaceDeep; font.pixelSize: 13; font.bold: true } }
         Text { x: 322; y: -6; text: "带速 " + conv.speed; color: "#9fd3ff"; font.pixelSize: 14; font.family: root.monoFont }
@@ -525,9 +525,9 @@ Rectangle {
         property string statusText: "运行"
         property color statusColor: tokens.pageSuccess
         width: 160; height: 110; radius: 12
-        color: tokens.pageSurfaceRaised; border.width: 1; border.color: "#345f80"
-        Rectangle { x: 18; y: 38; width: 124; height: 26; radius: 4; color: "#2b3d4e" }
-        Rectangle { x: 52; y: 66; width: 56; height: 28; radius: 4; color: "#1f5678" }
+        color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageSurfacePanel
+        Rectangle { x: 18; y: 38; width: 124; height: 26; radius: 4; color: tokens.colorBorder }
+        Rectangle { x: 52; y: 66; width: 56; height: 28; radius: 4; color: tokens.pageSurfacePanel }
         Text { anchors.horizontalCenter: parent.horizontalCenter; y: 10; text: tn.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont }
         Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 82; width: 72; height: 22; radius: 11; color: tn.statusColor; Text { anchors.centerIn: parent; text: tn.statusText; color: tokens.pageSurfaceDeep; font.pixelSize: 12; font.bold: true } }
     }
@@ -539,7 +539,7 @@ Rectangle {
         border.color: tokens.pageSurfacePanel
         Text { x: 18; y: 14; text: "水泵房"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
         PumpUnit { x: 28; y: 62; title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: tokens.pageSuccess }
-        PumpUnit { x: 260; y: 62; title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: "#ef5350" }
+        PumpUnit { x: 260; y: 62; title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: tokens.colorDanger }
     }
 
     component PumpUnit: Rectangle {
@@ -550,8 +550,8 @@ Rectangle {
         property string current: "0.0 A"
         property color statusColor: tokens.pageSuccess
         width: 200; height: 98; radius: 10
-        color: tokens.pageSurfaceRaised; border.width: 1; border.color: "#345f80"
-        Rectangle { x: 16; y: 26; width: 48; height: 48; radius: 24; color: "#1e5d74"; border.width: 2; border.color: "#58d6c4"; Text { anchors.centerIn: parent; text: "P"; color: tokens.pageTextPrimary; font.pixelSize: 22; font.bold: true } }
+        color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageSurfacePanel
+        Rectangle { x: 16; y: 26; width: 48; height: 48; radius: 24; color: tokens.pageSurfacePanel; border.width: 2; border.color: "#58d6c4"; Text { anchors.centerIn: parent; text: "P"; color: tokens.pageTextPrimary; font.pixelSize: 22; font.bold: true } }
         Text { x: 78; y: 16; text: pump.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true }
         Text { x: 78; y: 40; text: pump.pressure; color: "#9fd3ff"; font.pixelSize: 12; font.family: root.monoFont }
         Text { x: 78; y: 61; text: pump.current; color: "#9fd3ff"; font.pixelSize: 12; font.family: root.monoFont }
@@ -564,8 +564,8 @@ Rectangle {
         border.width: 1
         border.color: tokens.pageSurfacePanel
         Text { x: 18; y: 14; text: "煤仓料位"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
-        Rectangle { x: 86; y: 58; width: 128; height: 150; radius: 10; color: "#233949"; border.width: 2; border.color: "#6aa5c8" }
-        Rectangle { x: 92; y: 124; width: 116; height: 78; radius: 8; color: "#3f4850" }
+        Rectangle { x: 86; y: 58; width: 128; height: 150; radius: 10; color: tokens.colorBorder; border.width: 2; border.color: "#6aa5c8" }
+        Rectangle { x: 92; y: 124; width: 116; height: 78; radius: 8; color: tokens.colorBorder }
         Text { x: 92; y: 220; text: "料位 3.25 m"; color: "#9fd3ff"; font.pixelSize: 18; font.bold: true; font.family: root.monoFont }
     }
 
@@ -585,9 +585,9 @@ Rectangle {
         border.color: tokens.pageSurfacePanel
         Text { x: 18; y: 12; text: "系统控制"; color: tokens.pageTextPrimary; font.pixelSize: 16; font.bold: true }
         ControlButton { x: 24; y: 44; label: "启动系统"; fillColor: tokens.pageSuccess }
-        ControlButton { x: 152; y: 44; label: "停止系统"; fillColor: "#ef5350" }
+        ControlButton { x: 152; y: 44; label: "停止系统"; fillColor: tokens.colorDanger }
         ControlButton { x: 280; y: 44; label: "故障复位"; fillColor: tokens.pageAccentPrimary }
-        ControlButton { x: 408; y: 44; label: "消音"; fillColor: "#6b7886" }
+        ControlButton { x: 408; y: 44; label: "消音"; fillColor: tokens.pageTextDim }
     }
 
     component ControlButton: Rectangle {
@@ -606,7 +606,7 @@ Rectangle {
         property color dotColor: tokens.pageSuccess
         width: 260; height: 24
         Rectangle { x: 0; y: 7; width: 10; height: 10; radius: 5; color: rowRoot.dotColor }
-        Text { x: 20; y: 2; text: rowRoot.label; color: "#9fb3c8"; font.pixelSize: 13; font.family: root.bodyFont }
+        Text { x: 20; y: 2; text: rowRoot.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
         Text { x: 168; y: 2; text: rowRoot.value; color: tokens.pageTextPrimary; font.pixelSize: 13; font.bold: true; font.family: root.bodyFont }
     }
 
@@ -615,7 +615,7 @@ Rectangle {
         property string label: ""
         property string value: ""
         width: 260; height: 24
-        Text { x: 0; y: 2; text: metric.label; color: "#9fb3c8"; font.pixelSize: 13; font.family: root.bodyFont }
+        Text { x: 0; y: 2; text: metric.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
         Text { x: 120; y: 2; text: metric.value; color: "#9fd3ff"; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
     }
 }

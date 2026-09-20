@@ -31,11 +31,11 @@ Rectangle {
     component StatusSeparator: Rectangle {
         Layout.preferredWidth: 1
         Layout.preferredHeight: 18
-        color: "#22384b"
+        color: tokens.colorBorder
     }
 
     component StatusLabel: Label {
-        color: "#9fb3c8"
+        color: tokens.pageTextSecondary
         font.pixelSize: 11
         font.family: root.monoFontFamily
         verticalAlignment: Text.AlignVCenter
@@ -49,7 +49,7 @@ Rectangle {
 
         Label {
             text: root.hasProject ? "就绪" : "无工程"
-            color: root.hasProject ? tokens.pageTextPrimary : "#ffb24d"
+            color: root.hasProject ? tokens.pageTextPrimary : tokens.pageWarning
             font.pixelSize: 11
             font.family: root.monoFontFamily
             font.bold: true
@@ -98,7 +98,7 @@ Rectangle {
                 switch (MqttConnectionManager.connectionState) {
                 case 2: return "#7dd3a7"   // Connected
                 case 1: return "#fbbf24"   // Connecting
-                default: return "#ef4444"   // Disconnected
+                default: return tokens.pageDanger   // Disconnected
                 }
             }
         }
@@ -111,10 +111,10 @@ Rectangle {
                 return "未连接"
             }
             color: {
-                if (!root.modeOnline) return "#9fb3c8"
+                if (!root.modeOnline) return tokens.pageTextSecondary
                 if (MqttConnectionManager.connectionState === 2) return "#7dd3a7"
                 if (MqttConnectionManager.connectionState === 1) return "#fbbf24"
-                return "#ef4444"
+                return tokens.pageDanger
             }
             font.pixelSize: 11
             font.family: root.monoFontFamily
@@ -125,7 +125,7 @@ Rectangle {
 
         Label {
             text: root.hasProject ? (root.projectDirty ? "未保存" : "已保存") : "无工程"
-            color: root.hasProject ? (root.projectDirty ? "#fbbf24" : "#7dd3a7") : "#ffb24d"
+            color: root.hasProject ? (root.projectDirty ? "#fbbf24" : "#7dd3a7") : tokens.pageWarning
             font.pixelSize: 11
             font.bold: true
             font.family: root.monoFontFamily

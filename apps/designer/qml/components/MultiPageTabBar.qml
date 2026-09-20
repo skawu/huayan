@@ -4,14 +4,16 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: tabBar
 
     // ── Theme colors ──
-    property color panelColor: "#0f1a25"
-    property color panelAltColor: "#132332"
-    property color borderColor: "#214767"
-    property color highlightColor: "#60a5fa"
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.shadowColorBase
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color highlightColor: tokens.pageAccentPrimary
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
     property string bodyFontFamily: "Segoe UI"
@@ -140,7 +142,7 @@ Item {
 
                         color: {
                             if (closeBtn.containsMouse) {
-                                return tabBar._isCurrent ? "#ff4d4f" : Qt.lighter(tabBar.panelAltColor, 1.5)
+                                return tabBar._isCurrent ? tokens.colorDanger : Qt.lighter(tabBar.panelAltColor, 1.5)
                             }
                             return "transparent"
                         }

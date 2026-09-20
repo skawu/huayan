@@ -8,7 +8,9 @@ import QtQuick.Shapes
 /// 在 FBCanvasItem 上绘制两个功能块端口之间的 Bezier 曲线连接。
 /// 事件连接为绿色，数据连接为蓝色。
 /// 支持选中高亮、悬停效果和删除操作。
+import "../../../common/qml/theme" as SharedTokens
 Shape {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
     // ── 公共属性 ──
@@ -20,7 +22,7 @@ Shape {
     property string connectionType: "event"  // "event" | "data"
     property bool isSelected: false
     property color accentColor: "#2563eb"
-    property color selectionColor: "#2f9cff"
+    property color selectionColor: tokens.colorAccent
     property color inkColor: "#e6f0fb"
 
     // 是否处于拖拽连接中（预览线）
@@ -39,7 +41,7 @@ Shape {
     readonly property color lineColor: {
         if (root.isPreview) return Qt.rgba(0.5, 0.5, 0.5, 0.5)
         if (root.connectionType === "event") return "#2563eb"
-        if (root.connectionType === "data") return "#4dabf7"
+        if (root.connectionType === "data") return tokens.pageAccentPrimary
         return "#8da5bf"
     }
 
@@ -152,7 +154,7 @@ Shape {
         width: tooltipText.implicitWidth + 12
         height: 24
         radius: 4
-        color: "#1a2634"
+        color: tokens.shadowColorBase
         border.width: 1
         border.color: "#23425f"
         x: (root.x1 + root.x2) / 2 - width / 2

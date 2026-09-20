@@ -39,7 +39,7 @@ Rectangle {
                 implicitWidth: 88
                 implicitHeight: 32
                 radius: 4
-                color: hoverArea1.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+                color: hoverArea1.hovered ? tokens.pageAccentPrimary : HyPrototypeTheme.primaryBlue
 
                 Text {
                     anchors.centerIn: parent
@@ -62,7 +62,7 @@ Rectangle {
                 implicitWidth: 88
                 implicitHeight: 32
                 radius: 4
-                color: hoverArea2.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+                color: hoverArea2.hovered ? tokens.pageAccentPrimary : HyPrototypeTheme.primaryBlue
 
                 Text {
                     anchors.centerIn: parent
@@ -85,7 +85,7 @@ Rectangle {
                 implicitWidth: 88
                 implicitHeight: 32
                 radius: 4
-                color: hoverArea3.hovered ? "#FF4D4F" : HyPrototypeTheme.dangerRed
+                color: hoverArea3.hovered ? tokens.colorDanger : HyPrototypeTheme.dangerRed
 
                 Text {
                     anchors.centerIn: parent
@@ -210,7 +210,7 @@ Rectangle {
                 implicitWidth: 64
                 implicitHeight: 30
                 radius: 4
-                color: queryHover.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+                color: queryHover.hovered ? tokens.pageAccentPrimary : HyPrototypeTheme.primaryBlue
 
                 Text {
                     anchors.centerIn: parent

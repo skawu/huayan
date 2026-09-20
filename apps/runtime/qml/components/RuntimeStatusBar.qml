@@ -4,7 +4,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     property string status: "normal"
@@ -12,14 +14,14 @@ Rectangle {
     property bool dataConnected: true
     property string projectName: ""
     property string currentPage: ""
-    property color panelColor: "#0b1219"
-    property color borderColor: "#162633"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color borderColor: tokens.shadowColorBase
     property color normalColor: "#4bd6a3"
-    property color warningColor: "#ffb24d"
+    property color warningColor: tokens.pageWarning
     property color errorColor: "#ff6f6f"
-    property color offlineColor: "#6b7280"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
+    property color offlineColor: tokens.pageTextDim
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextMuted
     property string monoFontFamily: "Consolas"
 
     height: 28

@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../.."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: inspectPanel
     Layout.preferredWidth: 330
     Layout.fillHeight: true
@@ -16,7 +18,7 @@ Rectangle {
     property string targetProp: "fillColor"
     property string dataSource: "Belt101.faultState"
     property string ruleType: "枚举映射"
-    property string defaultValue: "#6b7886"
+    property string defaultValue: tokens.pageTextDim
 
     ColumnLayout {
         anchors.fill: parent
@@ -60,7 +62,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 132
             radius: HyPrototypeTheme.radiusMd
-            color: "#1c242b"
+            color: tokens.shadowColorBase
             border.width: 1
             border.color: "#f2b84b"
 

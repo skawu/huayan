@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Window {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: errorPage
     title: "Huayan Designer - Error"
     width: 640
@@ -50,7 +52,7 @@ Window {
                       "Please check the startup log for details:\n" +
                       "%TEMP%/huayan-designer-startup.log"
                 font.pixelSize: 14
-                color: "#aabbcc"
+                color: tokens.pageAccentSoft
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
                 lineHeight: 1.5

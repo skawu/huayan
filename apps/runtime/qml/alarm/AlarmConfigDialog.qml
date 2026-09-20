@@ -14,7 +14,9 @@ import "../theme"
     Connects to the C++ IAlarmService context property named \c alarmService.
 */
 
+import "../theme" as Theme
 Dialog {
+    property var tokens: Theme.HyDesignTokens {}
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -41,7 +43,7 @@ Dialog {
     property color mutedTextColor: "#9E9E9E"
     property color accentColor: "#2196F3"
     property color borderColor: "#2A3A55"
-    property color inputBgColor: "#0A1F3A"
+    property color inputBgColor: tokens.colorBgPanel
     property color dangerColor: "#F44336"
 
     // ── Signals ────────────────────────────────────────────────
@@ -113,7 +115,7 @@ Dialog {
     header: Rectangle {
         width: parent.width
         height: 48
-        color: "#0A1628"
+        color: tokens.pageSurfaceDeep
         radius: 12
         radiusBottomLeft: 0
         radiusBottomRight: 0
@@ -489,7 +491,7 @@ Dialog {
                 Layout.preferredWidth: 80
                 Layout.preferredHeight: 36
                 radius: 6
-                color: "#37474F"
+                color: tokens.colorBorder
 
                 Text {
                     anchors.centerIn: parent

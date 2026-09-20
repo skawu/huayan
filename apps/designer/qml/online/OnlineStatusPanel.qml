@@ -8,15 +8,17 @@ import Huayan.Online 1.0
 /// @brief 在线模式 runtime 状态总览面板。
 ///
 /// 显示已发现的 runtime 服务列表、在线状态、版本信息。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: root
 
-    property color panelColor: "#101a26"
+    property color panelColor: tokens.colorBgBase
     property color borderColor: "#23425f"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
     property color accentColor: "#2563eb"
-    property color dangerColor: "#ef4444"
+    property color dangerColor: tokens.pageDanger
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
 
@@ -81,7 +83,7 @@ Rectangle {
                 }
 
                 background: Rectangle {
-                    color: "#1e3a5f"
+                    color: tokens.pageSurfacePanelRaised
                     radius: 4
                 }
 
@@ -106,7 +108,7 @@ Rectangle {
                 }
 
                 background: Rectangle {
-                    color: "#1e3a5f"
+                    color: tokens.pageSurfacePanelRaised
                     radius: 4
                 }
 
@@ -149,7 +151,7 @@ Rectangle {
                 width: runtimeList.width
                 height: 48
                 radius: 6
-                color: "#0d1622"
+                color: tokens.pageSurfaceDeep
                 border.width: 1
                 border.color: root.borderColor
 

@@ -278,7 +278,7 @@ ApplicationWindow {
                     root.enterRunning()
                 }
                 background: Rectangle {
-                    color: parent.pressed ? "#1a4a6a" : "#0d2a3a"
+                    color: parent.pressed ? tokens.pageSurfacePanelRaised : tokens.colorBgPanel
                     radius: 6
                     border.width: 1
                     border.color: "#2dc6ff"
@@ -359,7 +359,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: root.errorMessage
                 font.pixelSize: 14
-                color: "#aabbcc"
+                color: tokens.pageAccentSoft
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
                 lineHeight: 1.5
