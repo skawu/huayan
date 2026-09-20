@@ -119,7 +119,7 @@ Rectangle {
                                 height: 34
                                 color: {
                                     if (root._selectedKey === catName) return HyPrototypeTheme.rowActive
-                                    if (catHover.hovered && root._selectedKey !== catName) return Qt.rgba(1, 1, 1, 0.04)
+                                    if (catHover.containsMouse && root._selectedKey !== catName) return Qt.rgba(1, 1, 1, 0.04)
                                     return "transparent"
                                 }
 
@@ -209,7 +209,7 @@ Rectangle {
                                         property string itemKey: catName + "/" + modelData
                                         color: {
                                             if (root._selectedKey === itemKey) return HyPrototypeTheme.rowActive
-                                            if (itemHover.hovered && root._selectedKey !== itemKey) return Qt.rgba(1, 1, 1, 0.03)
+                                            if (itemHover.containsMouse && root._selectedKey !== itemKey) return Qt.rgba(1, 1, 1, 0.03)
                                             return "transparent"
                                         }
 
