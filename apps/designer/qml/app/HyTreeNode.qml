@@ -6,7 +6,7 @@ import QtQuick.Layouts
 // Grandchildren are NOT expandable (leaf only) to avoid self-referencing issues.
 import "../../../common/qml/theme" as SharedTokens
 ColumnLayout {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
     property var node: ({ title: "", leaf: false, expanded: false, active: false, children: [] })
     property string title: node.title || ""

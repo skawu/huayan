@@ -11,7 +11,7 @@ import QtQml.Models
 /// 选中树节点后通过信号通知外部（设备树浏览时导航，选中 FB 时在属性面板显示）。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── Properties ──

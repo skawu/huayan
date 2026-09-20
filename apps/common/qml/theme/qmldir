@@ -1,3 +1,3 @@
 # Shared Design Tokens Module
-HySharedDesignTokens 1.0 HySharedDesignTokens.qml
-ThemeTokens 1.0 ThemeTokens.qml
+singleton HySharedDesignTokens 1.0 HySharedDesignTokens.qml
+singleton ThemeTokens 1.0 ThemeTokens.qml

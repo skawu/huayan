@@ -6,7 +6,7 @@ import "../../theme" as Theme
 Rectangle {
     id: root
 
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     property string timeText: ""
     property string levelText: ""
     property string sourceText: ""

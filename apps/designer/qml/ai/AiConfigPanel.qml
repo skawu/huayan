@@ -9,7 +9,7 @@ import QtQuick.Layouts
 /// 提供 AI 服务地址配置、模型选择、输入/输出 Tag 映射管理。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property color panelColor: tokens.pageSurfaceDeep

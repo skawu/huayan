@@ -4,7 +4,7 @@ import Qt5Compat.GraphicalEffects
 
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"

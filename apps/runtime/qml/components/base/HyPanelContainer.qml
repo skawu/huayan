@@ -6,7 +6,7 @@ import "../../theme" as Theme
 Rectangle {
     id: root
 
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     property color panelColor: tokens.colorBgPanel
     property color borderColor: tokens.colorBorder
     property int cornerRadius: tokens.radiusLg

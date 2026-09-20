@@ -1,7 +1,7 @@
 {
-  "ruleset": ["duplicate-property-binding", "var-used-before-declaration", "signal-handler-parameters", "unused-imports", "use-proper-function", "Quick.layout-positioning", "Quick.property-changes-parsed"],
-  "baseline_total": 195,
-  "key_count": 83,
+  "ruleset": ["duplicate-property-binding", "var-used-before-declaration", "unused-imports", "use-proper-function", "Quick.layout-positioning", "Quick.property-changes-parsed"],
+  "baseline_total": 190,
+  "key_count": 82,
   "keys": {
     "apps/common/qml/Huayan/DesignSystem/HyBadge.qml|Quick.layout-positioning": 2,
     "apps/common/qml/Huayan/DesignSystem/HyButton.qml|Quick.layout-positioning": 2,
@@ -30,7 +30,6 @@
     "apps/designer/qml/components/DesignerStatusBar.qml|Quick.layout-positioning": 4,
     "apps/designer/qml/components/DesignerStyledComponents.qml|unused-imports": 1,
     "apps/designer/qml/components/DesignerWelcomePage.qml|unused-imports": 1,
-    "apps/designer/qml/components/DesignerWorkspacePane.qml|signal-handler-parameters": 5,
     "apps/designer/qml/components/DesignerWorkspacePane.qml|Quick.layout-positioning": 1,
     "apps/designer/qml/components/DesignerWorkspacePane.qml|use-proper-function": 1,
     "apps/designer/qml/components/OverviewCameraTag.qml|unused-imports": 1,

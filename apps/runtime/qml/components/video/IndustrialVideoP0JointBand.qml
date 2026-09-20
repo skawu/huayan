@@ -8,7 +8,7 @@ Item {
 
     property var theme
     property var items: []
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
 
     function bandAt(index) {
         return index < root.items.length ? root.items[index] : { title: "", tone: root.tokens.colorAccent, description: "" }

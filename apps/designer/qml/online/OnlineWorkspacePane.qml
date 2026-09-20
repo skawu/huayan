@@ -9,7 +9,7 @@ import QtQuick.Layouts
 /// 包含在线模式专用的子面板：连接配置、Runtime 状态、数据源配置。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property color panelColor: tokens.colorBgBase

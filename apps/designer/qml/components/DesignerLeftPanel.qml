@@ -6,7 +6,7 @@ import "../components" as DesignerComponents
 
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: leftPanel
     Layout.preferredWidth: panelExpanded ? 324 : 58
     Layout.fillHeight: true

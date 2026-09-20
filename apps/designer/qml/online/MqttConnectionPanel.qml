@@ -10,7 +10,7 @@ import Huayan.Online 1.0
 /// 提供 broker URI 输入、连接/断开操作、状态指示、自动重连开关。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property color panelColor: tokens.pageSurfaceDeep

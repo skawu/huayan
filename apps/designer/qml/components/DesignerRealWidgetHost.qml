@@ -4,7 +4,7 @@ import QtQuick
 // T6-1 提取：真实控件渲染宿主（原 HyDesignerWindow.qml 的 realWidgetComponent）
 import "../../../common/qml/theme" as SharedTokens
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: widgetHost
     required property string nodeId
     required property string nodeLabel

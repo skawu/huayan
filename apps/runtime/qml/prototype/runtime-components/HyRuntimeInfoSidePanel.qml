@@ -9,7 +9,7 @@ import "../../components/common"
 
 import "../../theme" as Theme
 Rectangle {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: root
     Layout.preferredWidth: 340
     Layout.fillHeight: true

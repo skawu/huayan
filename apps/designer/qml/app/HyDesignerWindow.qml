@@ -25,7 +25,7 @@ import "DesignerLogic.js" as Logic
 
 import "../../../common/qml/theme" as SharedTokens
 ApplicationWindow {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: designerWindow
     width: 1600
     height: 900

@@ -11,7 +11,7 @@ import QtQuick.Layouts
 /// 组件可拖拽到 FBCanvasItem 上创建新实例。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── 公共属性 ──

@@ -22,7 +22,7 @@ import QtQuick.Layouts
 
 import "../theme" as Theme
 ApplicationWindow {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: root
     title: "Huayan Runtime"
     width: 1280

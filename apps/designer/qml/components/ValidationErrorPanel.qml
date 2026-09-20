@@ -10,7 +10,7 @@ import QtQuick.Layouts
 /// 支持一键重新验证和清除结果。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── Properties ──

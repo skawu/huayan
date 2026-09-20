@@ -6,7 +6,7 @@ import "../components" as DesignerComponents
 
 import "../../../common/qml/theme" as SharedTokens
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: libraryPanel
     property var libraryModel
     property var assetModel

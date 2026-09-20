@@ -8,7 +8,7 @@ Item {
 
     property var theme
     property var summaryItems: []
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
 
     Rectangle {
         anchors.fill: parent

@@ -7,7 +7,7 @@ import "../../../apps/common/qml/theme" as SharedTokens
 Rectangle {
     id: root
 
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     property string title: ""
     property string body: ""
     property color inkColor: tokens.colorTextPrimary

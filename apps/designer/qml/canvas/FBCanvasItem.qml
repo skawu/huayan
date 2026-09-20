@@ -14,7 +14,7 @@ import QtQuick.Controls
 /// - 右键菜单（删除选中、清空画布）
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── 公共属性 ──

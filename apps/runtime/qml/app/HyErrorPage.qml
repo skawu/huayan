@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 import "../theme" as Theme
 Window {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: errorPage
     title: "Huayan Runtime - Error"
     width: 640

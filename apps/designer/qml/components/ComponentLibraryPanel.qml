@@ -13,7 +13,7 @@ import QtQuick.Layouts
 /// 这样可以在不破坏现有拖拽组件库的前提下，逐步迁移为资产驱动。
 import "../../../common/qml/theme" as SharedTokens
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property var assetComponents: []

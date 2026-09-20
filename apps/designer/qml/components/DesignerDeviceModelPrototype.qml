@@ -7,7 +7,7 @@ import "../prototype"
 
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
     color: HyPrototypeTheme.bgLight
 

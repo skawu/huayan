@@ -11,7 +11,7 @@ import QtQuick.Layouts
 /// 右侧显示选中端口的详细参数。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── Properties ──

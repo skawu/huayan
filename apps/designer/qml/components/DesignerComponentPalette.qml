@@ -11,7 +11,7 @@ import QtQuick.Layouts
 /// 也可双击以默认位置插入。
 import "../../../common/qml/theme" as SharedTokens
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── 公共属性 ──

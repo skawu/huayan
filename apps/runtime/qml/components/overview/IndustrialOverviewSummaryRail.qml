@@ -11,7 +11,7 @@ CommonComponents.IndustrialPanelSurface {
     property var theme
     property var sideStatusItems: []
     property var alarmRows: []
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
 
     title: "Operations State Rail"
     subtitle: "State priority / alarm queue / event posture"

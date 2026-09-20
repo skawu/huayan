@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 import "../../../common/qml/theme" as SharedTokens
 Window {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: errorPage
     title: "Huayan Designer - Error"
     width: 640

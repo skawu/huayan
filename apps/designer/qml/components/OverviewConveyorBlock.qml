@@ -4,7 +4,7 @@ import Qt5Compat.GraphicalEffects
 
 import "../../../common/qml/theme" as SharedTokens
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: conv
     property string title: "皮带机"
     property string statusText: "运行"

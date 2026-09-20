@@ -6,7 +6,7 @@ import QtQuick.Layouts
 
 import "../../../common/qml/theme" as SharedTokens
 ComboBox {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: styledComboBox
     implicitHeight: 38
 

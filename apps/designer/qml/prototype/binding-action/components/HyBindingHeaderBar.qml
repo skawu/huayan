@@ -6,7 +6,7 @@ import "../.."
 
 import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: headerBar
     Layout.fillWidth: true
     implicitHeight: 56

@@ -6,7 +6,7 @@ import "../../../../designer/qml/prototype"
 
 import "../../theme" as Theme
 Rectangle {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property string title: "转载点"

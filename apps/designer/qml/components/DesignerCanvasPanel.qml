@@ -8,7 +8,7 @@ import "../components" as DesignerComponents
 import "../../../../apps/common/qml/theme" as SharedTokens
 
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     readonly property alias canvasViewportItem: canvasViewport

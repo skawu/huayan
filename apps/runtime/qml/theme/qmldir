@@ -1,2 +1,2 @@
 module Huayan.Runtime.Theme
-HyDesignTokens 1.0 HyDesignTokens.qml
+singleton HyDesignTokens 1.0 HyDesignTokens.qml
