@@ -184,8 +184,8 @@ Rectangle {
                 }
                 Item { Layout.fillWidth: true }
                 Rectangle {
-                    width: 64
-                    height: 26
+                    Layout.preferredWidth: 64
+                    Layout.preferredHeight: 26
                     radius: 8
                     color: root.panelAltColor
                     border.width: 1

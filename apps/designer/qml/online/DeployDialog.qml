@@ -128,8 +128,8 @@ Dialog {
                     }
 
                     Rectangle {
-                        width: 8
-                        height: 8
+                        Layout.preferredWidth: 8
+                        Layout.preferredHeight: 8
                         radius: 4
                         color: modelData.online ? root.accentColor : root.dangerColor
                     }
@@ -151,7 +151,7 @@ Dialog {
         // ── 部署状态 ──
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: root.borderColor
         }
 
@@ -160,8 +160,8 @@ Dialog {
             spacing: 8
 
             Rectangle {
-                width: 10
-                height: 10
+                Layout.preferredWidth: 10
+                Layout.preferredHeight: 10
                 radius: 5
                 color: {
                     switch (OnlineConfigManager.deployState) {

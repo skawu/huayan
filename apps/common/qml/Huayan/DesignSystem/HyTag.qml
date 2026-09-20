@@ -69,8 +69,8 @@ Item {
         spacing: HyTokens.spaceXs
         // 语义状态线索一：状态色点。
         Rectangle {
-            width: HyTokens.statusDotSize
-            height: HyTokens.statusDotSize
+            Layout.preferredWidth: HyTokens.statusDotSize
+            Layout.preferredHeight: HyTokens.statusDotSize
             radius: width / 2
             color: root.toneColor
             visible: root.enabled

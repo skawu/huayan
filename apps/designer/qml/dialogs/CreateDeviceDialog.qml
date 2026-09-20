@@ -68,8 +68,8 @@ Popup {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 16
-            anchors.margins: 20
-            anchors.topMargin: 16
+            Layout.margins: 20
+            Layout.topMargin: 16
 
             // Device Name
             Label {

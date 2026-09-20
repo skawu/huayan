@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {

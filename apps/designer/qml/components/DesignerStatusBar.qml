@@ -71,8 +71,8 @@ Rectangle {
         StatusSeparator {}
 
         Rectangle {
-            width: 9
-            height: 9
+            Layout.preferredWidth: 9
+            Layout.preferredHeight: 9
             radius: 5
             color: tokens.colorSuccess
         }
@@ -90,8 +90,8 @@ Rectangle {
         // ── Online mode connection indicator ──
         Rectangle {
             id: onlineIndicator
-            width: 8
-            height: 8
+            Layout.preferredWidth: 8
+            Layout.preferredHeight: 8
             radius: 4
             color: {
                 if (!root.modeOnline) return tokens.pageTextNeutral

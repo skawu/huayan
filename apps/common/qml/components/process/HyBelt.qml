@@ -1,7 +1,6 @@
 ﻿pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../theme"
 
 Item {
     id: root

@@ -354,7 +354,7 @@ Item {
                     Rectangle {
                         visible: showColor
                         Layout.alignment: Qt.AlignVCenter
-                        width: 14; height: 14; radius: 3
+                        Layout.preferredWidth: 14; Layout.preferredHeight: 14; radius: 3
                         color: colorValue
                         border.width: 1; border.color: tokens.pageTextDim
                     }

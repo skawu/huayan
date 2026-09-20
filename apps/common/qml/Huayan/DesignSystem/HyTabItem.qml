@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import Huayan.DesignSystem
 
 // HyTabItem —— 可选择标签原语（可点击，必须覆盖 pressed）。

@@ -260,7 +260,8 @@ RowLayout {
 
         // Device model editor panels
         ColumnLayout {
-            anchors.fill: parent
+            Layout.fillWidth: true;
+            Layout.fillHeight: true
             visible: root.designerContext.activeSidebarSection === "deviceModel"
             spacing: 6
 

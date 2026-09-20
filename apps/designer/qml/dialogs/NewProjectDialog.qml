@@ -433,8 +433,8 @@ Popup {
                             spacing: 10
 
                             Rectangle {
-                                width: 36
-                                height: 36
+                                Layout.preferredWidth: 36
+                                Layout.preferredHeight: 36
                                 radius: 8
                                 color: templateListView.currentIndex === index ? dialog.highlightColor : tokens.pageSurfaceRaised
 

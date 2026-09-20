@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme" as Theme
 /*!
@@ -106,11 +105,11 @@ Rectangle {
 
                 // Title bar
                 Rectangle {
-                    width: 4
-                    height: 18
+                    Layout.preferredWidth: 4
+                    Layout.preferredHeight: 18
                     radius: 2
                     color: root.criticalColor
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 Text {
@@ -119,17 +118,17 @@ Rectangle {
                     font.pixelSize: 14
                     font.bold: true
                     font.family: "Noto Sans SC"
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 // Unacknowledged count badge
                 Rectangle {
                     visible: root.unacknowledgedCount() > 0
-                    width: badgeText.width + 12
-                    height: 20
+                    Layout.preferredWidth: badgeText.width + 12
+                    Layout.preferredHeight: 20
                     radius: 10
                     color: root.criticalColor
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
 
                     Text {
                         id: badgeText
@@ -141,17 +140,17 @@ Rectangle {
                     }
                 }
 
-                Item { width: 1; height: 1; Layout.fillWidth: true }
+                Item { Layout.preferredWidth: 1; Layout.preferredHeight: 1; Layout.fillWidth: true }
 
                 // Acknowledge all button
                 Rectangle {
                     id: ackAllBtn
-                    width: ackAllText.width + 16
-                    height: 24
+                    Layout.preferredWidth: ackAllText.width + 16
+                    Layout.preferredHeight: 24
                     radius: 4
                     color: tokens.shadowColorBase
                     visible: root.unacknowledgedCount() > 0
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
 
                     Text {
                         id: ackAllText
@@ -181,11 +180,11 @@ Rectangle {
                 // Refresh button
                 Rectangle {
                     id: refreshBtn
-                    width: 24
-                    height: 24
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
                     radius: 4
                     color: tokens.pageSurfaceRaised
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
 
                     Text {
                         anchors.centerIn: parent
@@ -273,10 +272,10 @@ Rectangle {
 
                     // Severity indicator
                     Rectangle {
-                        width: 40
-                        height: 22
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 22
                         radius: 4
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.alignment: Qt.AlignVCenter
                         color: severityBg(mapSeverity(modelData.priority || "warning"))
                         border.width: 1
                         border.color: severityColor(mapSeverity(modelData.priority || "warning"))
@@ -293,8 +292,8 @@ Rectangle {
 
                     // Timestamp
                     Text {
-                        width: 56
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.preferredWidth: 56
+                        Layout.alignment: Qt.AlignVCenter
                         text: formatAlarmTime(modelData.triggeredAt)
                         color: root.mutedTextColor
                         font.pixelSize: 10
@@ -303,8 +302,8 @@ Rectangle {
 
                     // Tag path
                     Text {
-                        width: parent.width * 0.2
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.preferredWidth: parent.width * 0.2
+                        Layout.alignment: Qt.AlignVCenter
                         text: modelData.tagName || "?"
                         color: root.textColor
                         font.pixelSize: 11
@@ -315,8 +314,8 @@ Rectangle {
 
                     // Message
                     Text {
-                        width: parent.width * 0.35
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.preferredWidth: parent.width * 0.35
+                        Layout.alignment: Qt.AlignVCenter
                         text: modelData.message || ""
                         color: tokens.colorTextPrimary
                         font.pixelSize: 10
@@ -326,10 +325,10 @@ Rectangle {
 
                     // Acknowledge button
                     Rectangle {
-                        width: 50
-                        height: 22
+                        Layout.preferredWidth: 50
+                        Layout.preferredHeight: 22
                         radius: 4
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.alignment: Qt.AlignVCenter
                         color: isAcknowledged(modelData.state) ? tokens.colorBorder : root.ackColor
                         visible: !isAcknowledged(modelData.state)
 
@@ -356,8 +355,8 @@ Rectangle {
 
                     // Acknowledged indicator
                     Text {
-                        width: 50
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.preferredWidth: 50
+                        Layout.alignment: Qt.AlignVCenter
                         text: "已确认"
                         color: tokens.pageTextNeutral
                         font.pixelSize: 10

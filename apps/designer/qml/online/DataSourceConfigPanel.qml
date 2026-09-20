@@ -76,8 +76,8 @@ Rectangle {
 
                     // 状态灯
                     Rectangle {
-                        width: 10
-                        height: 10
+                        Layout.preferredWidth: 10
+                        Layout.preferredHeight: 10
                         radius: 5
                         color: {
                             switch (modelData.status) {
@@ -107,7 +107,7 @@ Rectangle {
 
                             Rectangle {
                                 visible: modelData.type && modelData.type.length > 0
-                                height: 18
+                                Layout.preferredHeight: 18
                                 implicitWidth: labelMetrics.width + 10
                                 radius: 3
                                 color: tokens.pageSurfacePanelRaised
@@ -188,7 +188,7 @@ Rectangle {
         // ── 分隔线 ──
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: root.borderColor
         }
 

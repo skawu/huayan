@@ -9,8 +9,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
-import QtQuick.Layouts
 import QtQuick.Window
 import "../components" as DesignerComponents
 import "../dialogs" as DesignerDialogs
