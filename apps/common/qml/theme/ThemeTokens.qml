@@ -157,6 +157,16 @@ QtObject {
     readonly property color stateBorderAlarm: "#FFCDD2"
     readonly property color stateBorderWarn: "#FFE0B2"
 
+    // R1 对齐：canonical `HyTokens.stateWarning=#D88700`（`stateWarning` 属 `state*` 族，
+    // 三宿主须同值；此前本宿主缺失 ⇒ P4 一致性门禁抓到的不一致，D122-a=A 修复）。
+    readonly property color stateWarning: "#D88700"
+
+    // 三宿主同值补齐（D122-a=A / P4 门禁 TOK001）：`stateNormal`/`stateSuccess`/`stateDanger`
+    // 此前仅存在于 `HySharedDesignTokens` 与 `HyDesignTokens`（同为裸别名形式）⇒ 本宿主补齐同形定义。
+    readonly property color stateNormal: colorAccent
+    readonly property color stateSuccess: colorSuccess
+    readonly property color stateDanger: colorDanger
+
     // ── 图表序列色（`chartSeries1..6`，D112-a=A）
     readonly property color chartSeries1: "#2196F3"
     readonly property color chartSeries2: "#00BCD4"
