@@ -120,13 +120,13 @@ int main()
     const std::string entryFullPath = "apps/designer/" + entryPath;
     const std::string entry =
         entryPath.empty() ? std::string() : readAll(repoFile(entryFullPath.c_str()));
-    check(contains(entry, "qrc:/designer/qml/app/HyDesignerApp.qml"),
+    check(contains(entry, "qrc:/apps/designer/qml/app/HyDesignerApp.qml"),
           "production entry loads HyDesignerApp.qml");
     check(contains(entry, "PRODUCTION QML AUTHORITY"),
           "production entry declares its single PRODUCTION QML AUTHORITY");
-    check(!contains(entry, "qrc:/designer/qml/app/HyDesignerWindow.qml"),
+    check(!contains(entry, "qrc:/apps/designer/qml/app/HyDesignerWindow.qml"),
           "legacy HyDesignerWindow.qml is not a production entry target");
-    check(!contains(entry, "qrc:/designer/qml/app/HyPrototypeReviewApp.qml"),
+    check(!contains(entry, "qrc:/apps/designer/qml/app/HyPrototypeReviewApp.qml"),
           "prototype review app is not a production entry target");
 
     const std::string appShell =

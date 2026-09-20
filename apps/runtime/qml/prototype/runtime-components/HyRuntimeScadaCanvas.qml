@@ -4,8 +4,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../../../designer/qml/prototype"
-import "../../../../apps/common/qml/components/process"
-import "../../../../apps/common/qml/components/equipment"
+import "../../../../common/qml/components/process"
+import "../../../../common/qml/components/equipment"
 
 import "../../theme" as Theme
 Rectangle {

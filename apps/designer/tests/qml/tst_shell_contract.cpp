@@ -62,7 +62,7 @@ int main(int argc, char* argv[])
 
     QQmlApplicationEngine engine;
     engine.addImportPath(QStringLiteral("qrc:/"));
-    engine.load(QUrl(QStringLiteral("qrc:/designer/qml/app/HyDesignerApp.qml")));
+    engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
 
     if (!require(!engine.rootObjects().isEmpty(), "AT-02 shell root failed to load")) {
         return 1;

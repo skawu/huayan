@@ -35,7 +35,7 @@ int main(int argc, char *argv[]) {
                 qWarning() << "QML warning:" << w.toString();
         });
 
-    const QUrl url(QStringLiteral("qrc:/designer/qml/app/HyPrototypeReviewApp.qml"));
+    const QUrl url(QStringLiteral("qrc:/apps/designer/qml/app/HyPrototypeReviewApp.qml"));
 
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreated, &app,

@@ -4,6 +4,6 @@
      alias 与产品 QRC 保持一致，使原型入口 URL 不变。 -->
 <RCC>
     <qresource prefix="/">
-        <file alias="designer/qml/app/HyPrototypeReviewApp.qml">app/HyPrototypeReviewApp.qml</file>
+        <file alias="apps/designer/qml/app/HyPrototypeReviewApp.qml">app/HyPrototypeReviewApp.qml</file>
     </qresource>
 </RCC>

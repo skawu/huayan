@@ -1,7 +1,7 @@
 <RCC>
     <qresource prefix="/">
-        <file alias="designer/qml/shell/HyDesignerShell.qml">HyDesignerShell.qml</file>
-        <file alias="designer/qml/workspaces/HyWorkspacePage.qml">../workspaces/HyWorkspacePage.qml</file>
-        <file alias="designer/qml/shell/logo.png">../../../../logo/huayan-logo-single.png</file>
+        <file alias="apps/designer/qml/shell/HyDesignerShell.qml">HyDesignerShell.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyWorkspacePage.qml">../workspaces/HyWorkspacePage.qml</file>
+        <file alias="apps/designer/qml/shell/logo.png">../../../../logo/huayan-logo-single.png</file>
     </qresource>
 </RCC>

@@ -100,7 +100,7 @@ ShellAttempt startRuntimeApp(const huayan::runtime::RuntimeProjectLoadResult* lo
     engine.rootContext()->setContextProperty("runtimeProjectLoadMessage", message);
     engine.rootContext()->setContextProperty("runtimeProjectLoadDetail", detail);
 
-    engine.load(QUrl(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml")));
+    engine.load(QUrl(QStringLiteral("qrc:/apps/runtime/qml/app/HyRuntimeApp.qml")));
     if (engine.rootObjects().isEmpty()) {
         return attempt;
     }

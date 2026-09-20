@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
-import "../../../../apps/common/qml/theme" as SharedTokens
+import "../../../../common/qml/theme" as SharedTokens
 
 Item {
     property var tokens: SharedTokens.HySharedDesignTokens
