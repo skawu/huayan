@@ -81,7 +81,7 @@ CommonComponents.IndustrialRegionPanel {
         width: 456
         height: 234
         radius: 24
-        color: "#0a1a27"
+        color: tokens.pageSurfaceDeep
         border.width: 1
         border.color: root.theme.themeLine
         opacity: 1.0
@@ -105,7 +105,7 @@ CommonComponents.IndustrialRegionPanel {
         width: 174
         height: 214
         radius: 16
-        color: "#0c1b28"
+        color: tokens.colorBgBase
         border.width: 1
         border.color: root.theme.themeSoftLine
         opacity: 0.84
@@ -160,7 +160,7 @@ CommonComponents.IndustrialRegionPanel {
         width: 156
         height: 22
         radius: 7
-        color: "#113148"
+        color: tokens.colorBorderSoft
         border.width: 1
         border.color: root.theme.themeSoftLine
 

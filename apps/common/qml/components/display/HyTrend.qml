@@ -69,7 +69,7 @@ Item {
     readonly property var __curveColors: [
         ThemeTokens.colorAccent,  // blue
         ThemeTokens.colorSuccess,  // green
-        "#FF9800",  // orange
+        ThemeTokens.colorWarning,  // orange
         ThemeTokens.chartSeries4,  // pink
         ThemeTokens.chartSeries3,  // purple
         ThemeTokens.chartSeries2   // cyan

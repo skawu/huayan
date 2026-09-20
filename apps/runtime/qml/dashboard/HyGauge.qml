@@ -65,7 +65,7 @@ Item {
     readonly property color qualityGoodBg:    tokens.stateBgOk
 
     readonly property color colorNormal:  tokens.colorSuccess
-    readonly property color colorWarning: "#FF9800"
+    readonly property color colorWarning: tokens.colorWarning
     readonly property color colorAlarm:   tokens.pageDanger
 
     // ── Computed status colors ─────────────────────────────────
@@ -124,7 +124,7 @@ Item {
                 // Background arc
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, arcStart, arcEnd)
-                ctx.strokeStyle = "#37474F"
+                ctx.strokeStyle = tokens.colorBorder
                 ctx.lineWidth = 10
                 ctx.stroke()
 
@@ -175,7 +175,7 @@ Item {
                 ctx.fillText(root.value.toFixed(root.decimals), cx, cy - 6)
 
                 // Unit
-                ctx.fillStyle = "#B0BEC5"
+                ctx.fillStyle = tokens.pageAccentSoft
                 ctx.font = "11px 'Noto Sans SC'"
                 ctx.fillText(root.unit, cx, cy + 16)
             }
@@ -225,7 +225,7 @@ Item {
             anchors.bottomMargin: 4
             text: root.label
             font.pixelSize: 11
-            color: "#B0BEC5"
+            color: tokens.pageAccentSoft
             elide: Text.ElideRight
             width: parent.width - 16
             horizontalAlignment: Text.AlignHCenter

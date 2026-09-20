@@ -57,7 +57,7 @@ Rectangle {
 
     readonly property var __typeColors: [
         tokens.chartSeries5,  // mqtt - cyan
-        "#FFA726",  // modbus - orange
+        tokens.pageWarningSoft,  // modbus - orange
         tokens.chartSeries6   // opcua - purple
     ]
 
@@ -123,7 +123,7 @@ Rectangle {
                             color: {
                                 var type = modelData.type || "mqtt"
                                 if (type === "mqtt")  return tokens.chartSeries5
-                                if (type === "modbus") return "#FFA726"
+                                if (type === "modbus") return tokens.pageWarningSoft
                                 if (type === "opcua")  return tokens.chartSeries6
                                 return tokens.pageTextMuted
                             }

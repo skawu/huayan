@@ -41,7 +41,7 @@ Rectangle {
                     }
                     background: Rectangle {
                         radius: 4
-                        color: parent.hovered ? "#1a3854" : "transparent"
+                        color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
                     }
                     onClicked: designerState = "welcome"
                 }

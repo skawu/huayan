@@ -51,7 +51,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     color: {
                         if (modelData.level === "紧急") return ThemeTokens.pageDanger
-                        if (modelData.level === "重要") return "#FF9800"
+                        if (modelData.level === "重要") return ThemeTokens.colorWarning
                         return ThemeTokens.pageWarningAmber
                     }
                     SequentialAnimation on color {
@@ -76,7 +76,7 @@ Item {
                     font.bold: true
                     color: {
                         if (modelData.level === "紧急") return ThemeTokens.pageDanger
-                        if (modelData.level === "重要") return "#FF9800"
+                        if (modelData.level === "重要") return ThemeTokens.colorWarning
                         return ThemeTokens.pageWarningAmber
                     }
                     width: 50

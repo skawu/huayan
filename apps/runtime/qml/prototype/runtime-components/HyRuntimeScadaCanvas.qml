@@ -14,9 +14,9 @@ Rectangle {
 
     Layout.fillWidth: true
     Layout.fillHeight: true
-    color: "#08131f"
+    color: tokens.pageSurfaceDeep
     border.width: 1
-    border.color: "#17334b"
+    border.color: tokens.colorBorderSoft
 
     Item {
         anchors.fill: parent

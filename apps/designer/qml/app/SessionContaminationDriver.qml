@@ -150,7 +150,7 @@ Item {
     function metadataBindablePropertyNames(m) { return [] }
     function templateMeta(templateKey) {
         return { key: templateKey || "overview",
-                 shortLabel: "Page", background: "#101a26" }
+                 shortLabel: "Page", background: tokens.colorBgBase }
     }
     function templateLabel(templateKey) { return String(templateKey || "overview") }
     function kindDefaultSize(kind) { return { width: 140, height: 92 } }

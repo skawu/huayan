@@ -41,7 +41,7 @@ Rectangle {
 
         ActionButton { text: "校验绑定" }
         ActionButton { text: "模拟执行" }
-        ActionButton { text: "应用"; fill: HyPrototypeTheme.accent; textColor: "#061018" }
+        ActionButton { text: "应用"; fill: HyPrototypeTheme.accent; textColor: tokens.pageSurfaceDeep }
     }
 
     component ActionButton: Rectangle {

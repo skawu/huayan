@@ -20,11 +20,11 @@ Item {
         { name: "Mitsubishi FX5U", brand: "Mitsubishi", protocol: "EtherNet/IP", icon: "▣", iconColor: tokens.pageWarning, cat: "PLC" },
         { name: "Omron NX1P", brand: "Omron", protocol: "EtherCAT", icon: "▣", iconColor: tokens.pageAccentPrimary, cat: "PLC" },
         { name: "Schneider M221", brand: "Schneider", protocol: "Modbus TCP", icon: "▣", iconColor: tokens.pageAccentStrong, cat: "PLC" },
-        { name: "Beckhoff CX9020", brand: "Beckhoff", protocol: "EtherCAT", icon: "▣", iconColor: "#ef5350", cat: "PLC" },
+        { name: "Beckhoff CX9020", brand: "Beckhoff", protocol: "EtherCAT", icon: "▣", iconColor: tokens.colorDanger, cat: "PLC" },
         // 变频器
         { name: "SIEMENS G120", brand: "SIEMENS", protocol: "PROFINET", icon: "⚡", iconColor: tokens.pageAccentStrong, cat: "变频器" },
         { name: "ABB ACS580", brand: "ABB", protocol: "Modbus RTU", icon: "⚡", iconColor: tokens.pageWarning, cat: "变频器" },
-        { name: "Danfoss FC302", brand: "Danfoss", protocol: "PROFIBUS", icon: "⚡", iconColor: "#ef5350", cat: "变频器" },
+        { name: "Danfoss FC302", brand: "Danfoss", protocol: "PROFIBUS", icon: "⚡", iconColor: tokens.colorDanger, cat: "变频器" },
         { name: "Schneider ATV630", brand: "Schneider", protocol: "Modbus TCP", icon: "⚡", iconColor: tokens.pageAccentStrong, cat: "变频器" },
         // 仪表
         { name: "E+H Promag 300", brand: "E+H", protocol: "HART", icon: "◉", iconColor: tokens.pageAccentPrimary, cat: "仪表" },

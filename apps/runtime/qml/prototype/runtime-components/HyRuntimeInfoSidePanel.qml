@@ -229,7 +229,7 @@ Rectangle {
             radius: HyPrototypeTheme.radiusSm
             color: HyPrototypeTheme.bgDarker
             border.width: 1
-            border.color: "#345f80"
+            border.color: tokens.pageSurfacePanel
             Text {
                 anchors.centerIn: parent
                 text: "Camera101  1#皮带机头"

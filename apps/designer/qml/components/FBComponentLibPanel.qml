@@ -22,10 +22,10 @@ Rectangle {
     property color panelSoftColor: tokens.pageSurfaceRaised
     property color borderColor: tokens.pageSurfacePanelRaised
     property color accentColor: tokens.pageAccentStrong
-    property color accentSoftColor: "#172554"
+    property color accentSoftColor: tokens.colorBgPanelAlt
     property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: tokens.pageTextSecondary
-    property color highlightColor: "#2f9cff"
+    property color highlightColor: tokens.colorAccent
     property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"

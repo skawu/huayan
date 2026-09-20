@@ -59,7 +59,7 @@ Rectangle {
                 radius: 4
                 color: tokens.pageSurfaceRaised
                 border.width: 1
-                border.color: "#3d617a"
+                border.color: tokens.pageSurfacePanel
 
                 Rectangle {
                     anchors.bottom: parent.bottom
@@ -68,7 +68,7 @@ Rectangle {
                     anchors.margins: 2
                     height: (parent.height - 4) * silo.fillLevel
                     radius: 3
-                    color: silo.fillLevel > 0.8 ? "#ef5350" : (silo.fillLevel > 0.5 ? tokens.pageWarning : tokens.pageSuccess)
+                    color: silo.fillLevel > 0.8 ? tokens.colorDanger : (silo.fillLevel > 0.5 ? tokens.pageWarning : tokens.pageSuccess)
                 }
             }
 
@@ -81,7 +81,7 @@ Rectangle {
                 radius: 6
                 color: tokens.pageSurfaceRaised
                 border.width: 1
-                border.color: "#3d617a"
+                border.color: tokens.pageSurfacePanel
                 Text {
                     anchors.centerIn: parent
                     text: "3.25 m"

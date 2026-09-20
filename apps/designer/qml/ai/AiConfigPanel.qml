@@ -17,8 +17,8 @@ Rectangle {
     property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: tokens.pageTextSecondary
     property color accentColor: tokens.pageAccentStrong
-    property color dangerColor: "#ef4444"
-    property color warningColor: "#f59e0b"
+    property color dangerColor: tokens.pageDanger
+    property color warningColor: tokens.colorWarning
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
     property int labelWidth: 110
@@ -125,7 +125,7 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
-                    color: "#1e3a5f"
+                    color: tokens.pageSurfacePanelRaised
                     radius: 4
                 }
                 onClicked: root.testConnection()
@@ -226,7 +226,7 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
-                    color: "#1e3a5f"
+                    color: tokens.pageSurfacePanelRaised
                     radius: 4
                 }
                 onClicked: root.refreshModels()
@@ -343,7 +343,7 @@ Rectangle {
                             verticalAlignment: Text.AlignVCenter
                         }
                         background: Rectangle {
-                            color: "#1a1a1a"
+                            color: tokens.pageSurfaceDeep
                             radius: 3
                             border.width: 1
                             border.color: root.dangerColor

@@ -18,7 +18,7 @@ Dialog {
     property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: tokens.pageTextSecondary
     property color accentColor: tokens.pageAccentStrong
-    property color dangerColor: "#ef4444"
+    property color dangerColor: tokens.pageDanger
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
     /// 当前打开的 project JSON 字符串

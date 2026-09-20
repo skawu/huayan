@@ -9,11 +9,11 @@ Rectangle {
 
     property string title: ""
     property string subtitle: ""
-    property color panelColor: "#0d1d2b"
-    property color lineColor: "#214767"
+    property color panelColor: tokens.colorBgBase
+    property color lineColor: tokens.pageSurfacePanelRaised
     property color accentColor: tokens.pageAccentCyan
-    property color textColor: "#dbe8f2"
-    property color mutedTextColor: "#7e97ac"
+    property color textColor: tokens.pageTextPrimary
+    property color mutedTextColor: tokens.pageTextMuted
 
     radius: 18
     color: panelColor

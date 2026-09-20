@@ -239,7 +239,7 @@ Rectangle {
                 onPaint: {
                     var ctx = getContext("2d");
                     ctx.clearRect(0, 0, width, height);
-                    ctx.strokeStyle = "#a0b0c0";
+                    ctx.strokeStyle = tokens.pageTextMutedAlt;
                     ctx.lineWidth = 1.5;
 
                     var pairs = [
@@ -271,7 +271,7 @@ Rectangle {
                         var dx = dst.x + dst.width / 2;
                         var dy = dst.y;
                         var angle = Math.atan2(dy - sy, dx - sx);
-                        ctx.fillStyle = "#a0b0c0";
+                        ctx.fillStyle = tokens.pageTextMutedAlt;
                         ctx.beginPath();
                         ctx.arc(dx, dy, 4, 0, Math.PI * 2);
                         ctx.fill();

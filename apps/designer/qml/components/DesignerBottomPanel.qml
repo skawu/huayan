@@ -131,9 +131,9 @@ Rectangle {
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
                         spacing: 6
-                        Text { text: "✕ 错误 1"; color: "#ff7474"; font.pixelSize: 11; font.family: root.bodyFontFamily }
+                        Text { text: "✕ 错误 1"; color: tokens.pageDangerSoft; font.pixelSize: 11; font.family: root.bodyFontFamily }
                         Text { text: "△ 警告 1"; color: "#f6c15b"; font.pixelSize: 11; font.family: root.bodyFontFamily }
-                        Text { text: "ⓘ 信息 3"; color: "#8dbdff"; font.pixelSize: 11; font.family: root.bodyFontFamily }
+                        Text { text: "ⓘ 信息 3"; color: tokens.pageAccentLight; font.pixelSize: 11; font.family: root.bodyFontFamily }
                     }
                 }
 

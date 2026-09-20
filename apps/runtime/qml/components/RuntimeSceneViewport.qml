@@ -26,15 +26,15 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#060d14" }
+            GradientStop { position: 0.0; color: tokens.pageSurfaceDeep }
             GradientStop { position: 0.65; color: tokens.pageSurfaceDeep }
-            GradientStop { position: 1.0; color: "#061019" }
+            GradientStop { position: 1.0; color: tokens.pageSurfaceDeep }
         }
     }
 
     Rectangle {
         anchors.fill: parent
-        color: "#040a10"
+        color: tokens.pageSurfaceDeep
         opacity: 0.42
     }
 
@@ -43,9 +43,9 @@ Item {
         y: root.viewportY
         width: Math.max(root.designWidth * root.stageScale, root.hasCurrentPage ? 320 : 0)
         height: Math.max(root.designHeight * root.stageScale, root.hasCurrentPage ? 200 : 0)
-        color: "#0b141d"
+        color: tokens.pageSurfaceDeep
         border.width: root.hasCurrentPage ? 1 : 0
-        border.color: "#1f4462"
+        border.color: tokens.pageSurfacePanelRaised
         clip: true
         visible: root.hasCurrentPage
 

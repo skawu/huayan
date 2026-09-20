@@ -17,7 +17,7 @@ Button {
 
     contentItem: Text {
         text: root.text
-        color: root.buttonType === "primary" ? "#08111b" : ThemeTokens.colorTextPrimary
+        color: root.buttonType === "primary" ? ThemeTokens.pageSurfaceDeep : ThemeTokens.colorTextPrimary
         font.pixelSize: ThemeTokens.fontMd
         font.family: ThemeTokens.fontBody
         font.bold: true

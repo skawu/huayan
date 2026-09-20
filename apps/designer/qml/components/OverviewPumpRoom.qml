@@ -38,7 +38,7 @@ Rectangle {
         RowLayout {
             spacing: 12
             PumpUnit { title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: tokens.pageSuccess }
-            PumpUnit { title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: "#ef5350" }
+            PumpUnit { title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: tokens.colorDanger }
         }
     }
 
@@ -58,7 +58,7 @@ Rectangle {
             GradientStop { position: 1.0; color: tokens.pageSurfaceDeep }
         }
         border.width: 1
-        border.color: "#345f80"
+        border.color: tokens.pageSurfacePanel
 
         RowLayout {
             anchors.fill: parent
