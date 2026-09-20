@@ -7,7 +7,7 @@ import "../../../../apps/common/qml/components/display"
 
 import "../../theme" as Theme
 Item {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property list<var> kpiModel: [

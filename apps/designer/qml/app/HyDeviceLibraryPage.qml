@@ -9,7 +9,7 @@ import "../prototype/device-library/components"
 import "../../../../apps/common/qml/theme" as SharedTokens
 
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── Device mock data ──

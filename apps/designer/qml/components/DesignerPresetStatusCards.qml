@@ -3,7 +3,7 @@ import QtQuick.Layouts 1.15
 
 import "../../../common/qml/theme" as SharedTokens
 ColumnLayout {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property string pageTemplateKey: ""

@@ -8,7 +8,7 @@ import "../components" as RuntimeComponents
 import "../theme" as Theme
 
 Item {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: runtimeWindow
     width: 1280
     height: 800

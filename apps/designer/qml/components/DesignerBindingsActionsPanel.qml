@@ -8,7 +8,7 @@ import "../../../../apps/common/qml/theme" as SharedTokens
 Rectangle {
     id: root
 
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     property var selectedComponentMetadata: ({})
     property var selectedItem: null
     property var bindingPropertyOptions: []

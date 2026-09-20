@@ -17,7 +17,7 @@ import QtQuick.Controls
 */
 import "../theme" as Theme
 Item {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     // ── Public API ──

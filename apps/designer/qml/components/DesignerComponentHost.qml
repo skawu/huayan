@@ -4,7 +4,7 @@ import QtQuick
 
 import "../../../common/qml/theme" as SharedTokens
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: host
 
     property var componentMetadata: ({})

@@ -6,7 +6,7 @@ import "../../theme" as Theme
 Rectangle {
     id: root
 
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     property string text: ""
     property color toneColor: tokens.colorAccent
     property color backgroundColor: Qt.rgba(toneColor.r, toneColor.g, toneColor.b, 0.16)

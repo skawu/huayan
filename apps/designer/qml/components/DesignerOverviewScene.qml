@@ -6,7 +6,7 @@ import Qt5Compat.GraphicalEffects
 import "../../../../apps/common/qml/theme" as SharedTokens
 
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     implicitWidth: 1920

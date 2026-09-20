@@ -10,7 +10,7 @@ import QtQuick.Shapes
 /// 支持选中高亮、悬停效果和删除操作。
 import "../../../common/qml/theme" as SharedTokens
 Shape {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── 公共属性 ──

@@ -4,7 +4,7 @@ import "DesignerProjectIO.js" as ProjectIO
 
 import "../../../common/qml/theme" as SharedTokens
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: driverRoot
 
     // ── 生产 JS 模块（真实文件）──

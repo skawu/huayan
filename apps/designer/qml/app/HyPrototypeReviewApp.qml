@@ -14,7 +14,7 @@ import "../../../runtime/qml/app" as RuntimeApp
 
 import "../../../common/qml/theme" as SharedTokens
 ApplicationWindow {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
     width: 1440
     height: 900

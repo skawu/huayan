@@ -10,7 +10,7 @@ import Huayan.Online 1.0
 /// 选择目标 runtime 并部署当前 project。
 import "../../../common/qml/theme" as SharedTokens
 Dialog {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property color panelColor: tokens.pageSurfaceDeep

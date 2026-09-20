@@ -6,7 +6,7 @@ import "../process" as ProcessComponents
 
 import "../../theme" as Theme
 CommonComponents.IndustrialRegionPanel {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property var theme

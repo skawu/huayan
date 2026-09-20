@@ -8,7 +8,7 @@ import "../../theme" as Theme
 HyPanelContainer {
     id: root
 
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     property string title: ""
     property string subtitle: ""
     property string actionLabel: ""

@@ -3,7 +3,7 @@ import QtQuick.Layouts
 
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: cam
     property string text: "摄像头"
     property string bodyFontFamily: "Segoe UI"

@@ -10,7 +10,7 @@ import Huayan.Online 1.0
 /// 显示已注册数据源列表，支持添加、编辑、删除、测试连接。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property color panelColor: tokens.pageSurfaceDeep

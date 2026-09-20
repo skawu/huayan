@@ -10,7 +10,7 @@ import QtQuick.Layouts
 /// 和连接测试功能。遵循现有 Designer 面板设计规范。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property color panelColor: tokens.pageSurfaceDeep

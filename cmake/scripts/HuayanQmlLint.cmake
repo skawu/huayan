@@ -8,6 +8,10 @@
 #     `unresolved-type`(73)/`import`(170) 绝大多数是**伪报**（报错打的都是 `panelColor`/
 #     `lineColor`/`title` 等我们自己的属性）；把伪报固化进基线会掩盖真实回归。
 #     纯风格类 `unqualified`(2327) 亦不计入门禁（量大且属风格选择）。
+#     **`signal-handler-parameters` 亦已移除（2026-09-20 取证决定）**：该族 5 处**全部是伪报** ——
+#     宿主 `DesignerWorkspacePane.qml` 的 `designerContext` 是 `property var`（动态注入、无静态类型），
+#     qmllint 无从得知信号签名，于是把带参 handler（如 `function(name)`）判为"形参多于信号"；
+#     按它"修"会**删掉真实参数、破坏行为**。⇒ 规则集只保留**不依赖类型解析**的类别。
 #   * **类型信息工程（生成/维护 `.qmltypes`）是后续立项**——它能解锁 `missing-property`/
 #     `unresolved-type` 的真实检测能力，届时再把这两类纳入规则集。
 #   * 与非 Qt Scope 无关：仅对 `HUAYAN_SCOPE_QT_USAGE_<scope>` 非空的 Scope 注册（见
@@ -30,7 +34,6 @@ file(TO_CMAKE_PATH "${HUAYAN_ROOT}" _ql_root)
 set(_ql_ruleset
     "duplicate-property-binding"
     "var-used-before-declaration"
-    "signal-handler-parameters"
     "unused-imports"
     "use-proper-function"
     "Quick.layout-positioning"

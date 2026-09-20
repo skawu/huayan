@@ -4,7 +4,7 @@ import Qt5Compat.GraphicalEffects
 
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: panelRoot
     property string title: "系统状态"
     property var rows: []

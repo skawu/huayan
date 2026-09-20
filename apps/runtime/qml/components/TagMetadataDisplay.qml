@@ -16,7 +16,7 @@ import QtQuick.Layouts
  */
 import "../theme" as Theme
 Item {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property var tagService: null

@@ -6,7 +6,7 @@ import QtQuick.Layouts
 // T6-1 提取：离线/在线模式状态栏（原 HyDesignerWindow.qml 的 modeStatusBar）
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: modeStatusBar
     anchors.left: parent.left
     anchors.right: parent.right

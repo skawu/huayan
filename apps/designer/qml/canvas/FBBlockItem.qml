@@ -11,7 +11,7 @@ import QtQuick.Controls
 /// 支持拖拽移动、选中高亮和端口锚点连接。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── 公共属性 ──

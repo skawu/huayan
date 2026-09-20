@@ -8,7 +8,7 @@ import "../app/DesignerAssetTemplateFactory.js" as DesignerAssetTemplateFactory
 
 import "../../../common/qml/theme" as SharedTokens
 Popup {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: dialog
 
     property color panelColor: tokens.pageSurfaceDeep

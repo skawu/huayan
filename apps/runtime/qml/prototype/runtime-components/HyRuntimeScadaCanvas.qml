@@ -9,7 +9,7 @@ import "../../../../apps/common/qml/components/equipment"
 
 import "../../theme" as Theme
 Rectangle {
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     Layout.fillWidth: true

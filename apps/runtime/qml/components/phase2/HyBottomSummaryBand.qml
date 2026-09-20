@@ -7,7 +7,7 @@ import "../../theme" as Theme
 HyPanelContainer {
     id: root
 
-    property var tokens: Theme.HyDesignTokens {}
+    property var tokens: Theme.HyDesignTokens
     property list<var> items: []
 
     panelColor: tokens.colorBgPanelAlt

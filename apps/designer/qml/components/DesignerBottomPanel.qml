@@ -12,7 +12,7 @@ Rectangle {
     property string activeBottomPanel: "output"
     property string bottomPanelTitle: "输出"
     property string bottomPanelText: ""
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     property color panelColor: tokens.colorBgPanelAlt
     property color panelSoftColor: tokens.colorBgPanel
     property color borderColor: tokens.colorBorder

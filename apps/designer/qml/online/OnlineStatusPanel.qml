@@ -10,7 +10,7 @@ import Huayan.Online 1.0
 /// 显示已发现的 runtime 服务列表、在线状态、版本信息。
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property color panelColor: tokens.colorBgBase
