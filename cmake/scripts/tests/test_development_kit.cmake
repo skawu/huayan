@@ -187,6 +187,30 @@ if(_doctor_crt_inject EQUAL -1 OR _doctor_crt_dir EQUAL -1)
     message(FATAL_ERROR
         "doctor 未注入 MSVC Debug CRT/UCRT 目录：win-msvc Debug 测试会因传递依赖缺失 0xC0000135")
 endif()
+# ── 缺口 0c：注入之后必须**校验可解析性**（注入 ≠ 可解析）──────────────────────────
+# 仅注入目录不足以避免 0xC0000135：目录里可能没有所需 DLL（Qt 静态 Kit、只装 headers、
+# VS 工作负载不全、Windows SDK 无 UCRT Debug）。故 doctor 必须把"注入结果"作为可判定项
+# 报出，失败时给出与 cl.exe 缺失同级的指引——而不是把失败留给 CTest 阶段由调用方猜。
+string(FIND "${_doctor}" "_huayan_prepend_msvc_crt_dirs(\"\${_cl}\" _crt_status)" _doctor_crt_status)
+string(FIND "${_doctor}" "MSVC Debug CRT/UCRT" _doctor_crt_report)
+if(_doctor_crt_status EQUAL -1 OR _doctor_crt_report EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未回传/未报出 MSVC Debug CRT 注入结果：注入≠可解析，缺失会推迟到 CTest 阶段 0xC0000135（缺口 0c）")
+endif()
+string(FIND "${_doctor}" "msvcp140d.dll" _doctor_crt_dll_probe)
+string(FIND "${_doctor}" "ucrtbased.dll" _doctor_ucrt_dll_probe)
+if(_doctor_crt_dll_probe EQUAL -1 OR _doctor_ucrt_dll_probe EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未对 CRT/UCRT 目录做 DLL 存在性校验（msvcp140d.dll / ucrtbased.dll）：缺口 0c 未闭环")
+endif()
+string(FIND "${_doctor}" "Qt runtime bin" _doctor_qt_runtime_report)
+string(FIND "${_doctor}" "Qt6Cored.dll" _doctor_qt_debug_dll_probe)
+if(_doctor_qt_runtime_report EQUAL -1 OR _doctor_qt_debug_dll_probe EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未对 Qt Kit bin 做运行时 DLL 存在性校验（Qt6Core[d].dll / Qt6Gui[d].dll）：缺口 0c 未闭环")
+endif()
+message(NOTICE "[OK]   doctor 已校验 Qt bin 与（Debug）CRT/UCRT 的运行时 DLL 可解析性（缺口 0c）")
+
 message(NOTICE "[OK]   bootstrap/doctor 已把 Ninja 与 Qt Kit（含运行时 bin）贯通到真实 CMake configure")
 
 # 5. 最低兼容基线不得因默认开发工具来源改变。
