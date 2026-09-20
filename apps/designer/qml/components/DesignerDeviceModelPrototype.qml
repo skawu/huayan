@@ -611,7 +611,7 @@ Rectangle {
                         Rectangle {
                             implicitWidth: 76; implicitHeight: 32
                             radius: 5
-                            color: cancelBtnHover.hovered ? HyPrototypeTheme.borderLight : "#F0F0F0"
+                            color: cancelBtnHover.hovered ? HyPrototypeTheme.borderLight : tokens.pageTextPrimary
                             border.width: 1
                             border.color: HyPrototypeTheme.borderLight
                             HoverHandler { id: cancelBtnHover }

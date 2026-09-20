@@ -17,7 +17,7 @@ Rectangle {
     property color unitColor: ThemeTokens.pageAccentCyan
     readonly property color statusColor: {
         if (status === "alarm") {
-            return "#ff6f6f"
+            return ThemeTokens.pageDangerSoft
         }
         if (status === "warning") {
             return ThemeTokens.pageWarning

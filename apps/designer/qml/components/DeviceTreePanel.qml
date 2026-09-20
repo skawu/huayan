@@ -86,7 +86,7 @@ Rectangle {
                 }
                 contentItem: Text {
                     text: deleteButton.text
-                    color: "#f06565"
+                    color: tokens.pageDangerSoft
                     font: deleteButton.font
                     verticalAlignment: Text.AlignVCenter
                 }

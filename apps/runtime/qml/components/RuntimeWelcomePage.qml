@@ -9,12 +9,12 @@ Rectangle {
     property var tokens: Theme.HyDesignTokens {}
     id: root
 
-    property color panelColor: "#07111a"
-    property color panelAltColor: "#0d1d2b"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.colorBgBase
     property color accentColor: tokens.pageAccentCyan
-    property color borderColor: "#214767"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextMuted
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 

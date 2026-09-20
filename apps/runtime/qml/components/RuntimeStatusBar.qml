@@ -18,7 +18,7 @@ Rectangle {
     property color borderColor: tokens.shadowColorBase
     property color normalColor: "#4bd6a3"
     property color warningColor: tokens.pageWarning
-    property color errorColor: "#ff6f6f"
+    property color errorColor: tokens.pageDangerSoft
     property color offlineColor: tokens.pageTextDim
     property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: tokens.pageTextMuted

@@ -60,7 +60,7 @@ Rectangle {
             radius: tokens.radiusMd
             color: actionButton.hovered ? Qt.lighter(root.panelSoftColor, 1.05) : root.panelColor
             border.width: tokens.borderThin
-            border.color: actionButton.enabled ? root.borderColor : "#162634"
+            border.color: actionButton.enabled ? root.borderColor : tokens.shadowColorBase
         }
     }
 

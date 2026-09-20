@@ -18,8 +18,8 @@ Rectangle {
     property color inkColor: tokens.pageTextPrimary
     property color mutedInkColor: tokens.pageTextSecondary
     property color accentColor: tokens.pageAccentStrong
-    property color dangerColor: "#ef4444"
-    property color warningColor: "#f59e0b"
+    property color dangerColor: tokens.pageDanger
+    property color warningColor: tokens.colorWarning
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
     property int labelWidth: 100
@@ -211,7 +211,7 @@ Rectangle {
                 }
 
                 background: Rectangle {
-                    color: "#1e3a5f"
+                    color: tokens.pageSurfacePanelRaised
                     radius: 4
                 }
 

@@ -63,7 +63,7 @@ Rectangle {
                     var i = root.validationInfos.length
                     return e + " 错误  |  " + w + " 警告  |  " + i + " 信息"
                 }
-                color: root.validationErrors.length > 0 ? "#f06565" : mutedInkColor
+                color: root.validationErrors.length > 0 ? tokens.pageDangerSoft : mutedInkColor
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
                 Layout.fillWidth: true
@@ -117,7 +117,7 @@ Rectangle {
                 }
                 contentItem: Text {
                     text: parent.text + " (" + root.validationErrors.length + ")"
-                    color: parent.checked ? "#f06565" : root.mutedInkColor
+                    color: parent.checked ? tokens.pageDangerSoft : root.mutedInkColor
                     font: parent.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -193,7 +193,7 @@ Rectangle {
 
                             Text {
                                 text: modelData.message || ""
-                                color: "#f06565"
+                                color: tokens.pageDangerSoft
                                 font.pixelSize: 11
                                 font.family: root.bodyFontFamily
                                 wrapMode: Text.WordWrap

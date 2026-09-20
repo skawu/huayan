@@ -12,7 +12,7 @@ Rectangle {
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     height: 20
-    color: "#0f1a25"
+    color: tokens.colorBgBase
     visible: designerState !== "welcome" && designerState !== "overview"
 
     RowLayout {

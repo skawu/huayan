@@ -89,7 +89,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: host.componentKind.length > 0 ? host.componentKind : "Component"
-            color: "#dbe8f2"
+            color: tokens.pageTextPrimary
             font.pixelSize: 12
             font.bold: true
         }

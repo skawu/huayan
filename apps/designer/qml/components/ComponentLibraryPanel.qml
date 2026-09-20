@@ -89,7 +89,7 @@ Item {
         case "操作入口":   return tokens.pageAccentStrong
         case "设备组件":
         case "工业设备":   return tokens.chartSeries7
-        case "告警组件":   return "#ff6f6f"
+        case "告警组件":   return tokens.pageDangerSoft
         case "趋势组件":   return tokens.pageAccentPrimary
         case "视频组件":   return "#4bd6a3"
         default:           return root.accentColor

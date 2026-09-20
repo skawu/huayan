@@ -465,7 +465,7 @@ Item {
                     Item { width: 1; height: 1 }
                     Text {
                         text: runtimeWindow.runtimeState
-                        color: runtimeState === "running" ? "#6fcf97"
+                        color: runtimeState === "running" ? tokens.pageSuccessSoft
                              : runtimeState === "error" ? tokens.pageDanger : "#f0c040"
                         font.pixelSize: 12; font.bold: true
                     }
@@ -478,7 +478,7 @@ Item {
                     Item { width: 1; height: 1 }
                     Text {
                         text: runtimeWindow.dataConnected ? "connected" : "disconnected"
-                        color: runtimeWindow.dataConnected ? "#6fcf97" : tokens.pageDanger
+                        color: runtimeWindow.dataConnected ? tokens.pageSuccessSoft : tokens.pageDanger
                         font.pixelSize: 12; font.bold: true
                     }
                 }
@@ -491,7 +491,7 @@ Item {
                     Text { text: "Tags: " + diagnosticsOverlay.totalTags; color: tokens.pageTextPrimary; font.pixelSize: 12; font.bold: true }
                     Row {
                         width: parent.width; spacing: 4
-                        Text { text: "Good"; color: "#6fcf97"; font.pixelSize: 11 }
+                        Text { text: "Good"; color: tokens.pageSuccessSoft; font.pixelSize: 11 }
                         Text { text: diagnosticsOverlay.goodCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                         Item { width: 1; height: 1 }
                         Text { text: "Stale"; color: "#f0c040"; font.pixelSize: 11 }

@@ -158,7 +158,7 @@ Item {
         rows: [
             { label: "系统运行", value: "正常", dotColor: tokens.pageSuccess },
             { label: "总启/总停", value: "已启用", dotColor: tokens.pageSuccess, isBadge: true },
-            { label: "故障", value: "2", dotColor: "#ef5350", isBadge: true },
+            { label: "故障", value: "2", dotColor: tokens.colorDanger, isBadge: true },
             { label: "报警", value: "5", dotColor: tokens.pageWarning, isBadge: true }
         ]
     }
@@ -289,7 +289,7 @@ Item {
         height: 92
         title: "3#皮带机"
         statusText: "停止"
-        statusColor: "#ef5350"
+        statusColor: tokens.colorDanger
         speed: "0.00 m/s"
         current: "0.0 A"
     }

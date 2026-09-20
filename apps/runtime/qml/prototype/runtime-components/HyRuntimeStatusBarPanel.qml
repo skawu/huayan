@@ -56,7 +56,7 @@ Rectangle {
                 width: 20
                 height: 20
                 radius: width / 2
-                color: "#FF4D4F"
+                color: tokens.colorDanger
             }
 
             Label {

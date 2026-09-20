@@ -53,7 +53,7 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             text: root.status
-            color: "#061018"
+            color: tokens.pageSurfaceDeep
             font.pixelSize: 12
             font.bold: true
         }

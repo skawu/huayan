@@ -15,7 +15,7 @@ Item {
     required property int nodeZIndex
     required property bool nodeLocked
     required property bool nodeVisible
-    property color nodeFill: "#36a2eb"
+    property color nodeFill: tokens.colorAccent
 
     width: 140; height: 92
     z: nodeZIndex

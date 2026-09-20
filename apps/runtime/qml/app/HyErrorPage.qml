@@ -52,7 +52,7 @@ Window {
                       "Please check the startup log for details:\n" +
                       "%TEMP%/huayan-runtime-startup.log"
                 font.pixelSize: 14
-                color: "#aabbcc"
+                color: tokens.pageAccentSoft
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
                 lineHeight: 1.5

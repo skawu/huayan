@@ -24,7 +24,7 @@ Item {
             State { name: "offline"; when: currentState === 3
                 PropertyChanges { target: overlay; color: ThemeTokens.pageWarningAmber; visible: true } },
             State { name: "expired"; when: currentState === 4
-                PropertyChanges { target: overlay; color: "#FF9800"; visible: true } },
+                PropertyChanges { target: overlay; color: ThemeTokens.colorWarning; visible: true } },
             State { name: "normal"; when: currentState <= 1
                 PropertyChanges { target: overlay; color: "transparent"; visible: false } }
         ]

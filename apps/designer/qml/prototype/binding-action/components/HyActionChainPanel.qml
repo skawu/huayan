@@ -72,7 +72,7 @@ Rectangle {
             radius: HyPrototypeTheme.radiusMd
             color: HyPrototypeTheme.bgDarker
             border.width: 1
-            border.color: "#1e3448"
+            border.color: tokens.colorBorderSoft
 
             Text {
                 anchors.fill: parent

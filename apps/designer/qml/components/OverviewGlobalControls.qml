@@ -35,9 +35,9 @@ Rectangle {
         RowLayout {
             spacing: 10
             ControlButton { label: "启动系统"; fillColor: tokens.pageSuccess }
-            ControlButton { label: "停止系统"; fillColor: "#ef5350" }
+            ControlButton { label: "停止系统"; fillColor: tokens.colorDanger }
             ControlButton { label: "故障复位"; fillColor: tokens.pageAccentPrimary }
-            ControlButton { label: "消音"; fillColor: "#6b7886" }
+            ControlButton { label: "消音"; fillColor: tokens.pageTextDim }
         }
     }
 
