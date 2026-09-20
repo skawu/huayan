@@ -14,7 +14,7 @@ Rectangle {
     property int alarmCount: 5
     property string currentTime: "2026/06/24 10:24:36"
     property string connectionText: "通信正常"
-    property color statusDotColor: "#52C41A"
+    property color statusDotColor: tokens.colorSuccess
 
     Layout.fillWidth: true
     implicitHeight: 64

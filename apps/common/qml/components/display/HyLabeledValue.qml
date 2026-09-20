@@ -22,7 +22,7 @@ Rectangle {
         if (status === "warning") {
             return ThemeTokens.pageWarning
         }
-        return "#4bd6a3"
+        return ThemeTokens.pageSuccess
     }
 
     radius: 10

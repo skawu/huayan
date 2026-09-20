@@ -16,7 +16,7 @@ Rectangle {
     property string currentPage: ""
     property color panelColor: tokens.pageSurfaceDeep
     property color borderColor: tokens.shadowColorBase
-    property color normalColor: "#4bd6a3"
+    property color normalColor: tokens.pageSuccess
     property color warningColor: tokens.pageWarning
     property color errorColor: tokens.pageDangerSoft
     property color offlineColor: tokens.pageTextDim

@@ -64,13 +64,13 @@ Rectangle {
             radius: HyPrototypeTheme.radiusMd
             color: tokens.shadowColorBase
             border.width: 1
-            border.color: "#f2b84b"
+            border.color: tokens.pageWarning
 
             Text {
                 anchors.fill: parent
                 anchors.margins: HyPrototypeTheme.marginPage
                 text: "校验结果\n✓ 数据源存在\n✓ 类型匹配 bool\n△ 动作链第 3 步需要二次确认\n✓ 联动视频 Camera101 已配置"
-                color: "#ffd27a"
+                color: tokens.pageWarning
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont
                 wrapMode: Text.WordWrap

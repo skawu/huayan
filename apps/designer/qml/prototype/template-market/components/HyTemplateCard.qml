@@ -116,7 +116,7 @@ Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 34
                 radius: 6
-                color: btnHover.hovered ? "#3a8fd6" : HyPrototypeTheme.highlight
+                color: btnHover.hovered ? tokens.colorAccent : HyPrototypeTheme.highlight
 
                 Behavior on color { ColorAnimation { duration: 120 } }
 

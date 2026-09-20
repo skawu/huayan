@@ -412,7 +412,7 @@ Item {
                     implicitWidth: 28
                     implicitHeight: 28
                     radius: 14
-                    color: closeHover.hovered ? "#3a1f1f" : "transparent"
+                    color: closeHover.hovered ? tokens.shadowColorBase : "transparent"
 
                     Text {
                         anchors.centerIn: parent
@@ -528,7 +528,7 @@ Item {
                     implicitWidth: 110
                     implicitHeight: 36
                     radius: 6
-                    color: installDetailHover.hovered ? "#3a8fd6" : HyPrototypeTheme.highlight
+                    color: installDetailHover.hovered ? tokens.colorAccent : HyPrototypeTheme.highlight
 
                     Behavior on color { ColorAnimation { duration: 120 } }
 

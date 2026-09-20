@@ -466,7 +466,7 @@ Item {
                     Text {
                         text: runtimeWindow.runtimeState
                         color: runtimeState === "running" ? tokens.pageSuccessSoft
-                             : runtimeState === "error" ? tokens.pageDanger : "#f0c040"
+                             : runtimeState === "error" ? tokens.pageDanger : tokens.pageWarningSoft
                         font.pixelSize: 12; font.bold: true
                     }
                 }
@@ -494,7 +494,7 @@ Item {
                         Text { text: "Good"; color: tokens.pageSuccessSoft; font.pixelSize: 11 }
                         Text { text: diagnosticsOverlay.goodCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                         Item { width: 1; height: 1 }
-                        Text { text: "Stale"; color: "#f0c040"; font.pixelSize: 11 }
+                        Text { text: "Stale"; color: tokens.pageWarningSoft; font.pixelSize: 11 }
                         Text { text: diagnosticsOverlay.staleCount; color: tokens.pageTextPrimary; font.pixelSize: 11 }
                     }
                     Row {

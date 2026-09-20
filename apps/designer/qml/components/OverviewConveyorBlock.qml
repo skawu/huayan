@@ -81,7 +81,7 @@ Item {
             model: 10
             delegate: Text {
                 text: index % 3 === 0 ? "●" : "▶"
-                color: index % 3 === 0 ? "#3a2f22" : tokens.pageAccentPrimary
+                color: index % 3 === 0 ? tokens.shadowColorBase : tokens.pageAccentPrimary
                 font.pixelSize: index % 3 === 0 ? 7 : 10
                 opacity: 0.5 + 0.5 * Math.abs(Math.sin((index / 10) * Math.PI * 2 + flowPhase.phase))
             }
@@ -115,7 +115,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: "M"
-            color: "#ffc857"
+            color: tokens.pageWarning
             font.pixelSize: 20
             font.bold: true
         }

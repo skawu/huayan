@@ -34,7 +34,7 @@ Rectangle {
                     var ctx = getContext("2d");
                     var spacing = 24;
                     var dotRadius = 1.2;
-                    ctx.fillStyle = "#c0c8d0";
+                    ctx.fillStyle = tokens.colorTextPrimary;
                     ctx.clearRect(0, 0, width, height);
                     for (var x = 0; x < width; x += spacing) {
                         for (var y = 0; y < height; y += spacing) {

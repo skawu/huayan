@@ -138,7 +138,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: connectBtn.text
-                    color: connectBtn.enabled ? tokens.pageTextPrimary : "#505050"
+                    color: connectBtn.enabled ? tokens.pageTextPrimary : tokens.pageTextNeutral
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -148,7 +148,7 @@ Rectangle {
                 background: Rectangle {
                     color: {
                         if (!connectBtn.enabled) return tokens.pageSurfaceRaised
-                        if (MqttConnectionManager.connectionState === 2) return "#7f1d1d"
+                        if (MqttConnectionManager.connectionState === 2) return tokens.pageSurfaceAlarmDeep
                         return root.accentColor
                     }
                     radius: 4

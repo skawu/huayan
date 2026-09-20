@@ -23,7 +23,9 @@ import "DesignerProjectIO.js" as ProjectIO
 import "DesignerLogic.js" as Logic
 
 
+import "../../../common/qml/theme" as SharedTokens
 ApplicationWindow {
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     id: designerWindow
     width: 1600
     height: 900
@@ -31,12 +33,12 @@ ApplicationWindow {
     color: themeBase
     palette.windowText: ink
     palette.text: ink
-    palette.buttonText: "#08111b"
-    palette.base: "#0f1a25"
+    palette.buttonText: tokens.pageSurfaceDeep
+    palette.base: tokens.colorBgBase
     palette.alternateBase: panelAlt
     palette.window: panel
     palette.highlight: highlight
-    palette.highlightedText: "#08111b"
+    palette.highlightedText: tokens.pageSurfaceDeep
 
     // T6-1 第七刀：注入窗口实例与模块依赖到 DesignerLogic.js（须在属性求值前完成）
     property bool _designerLogicReady: (Logic.init(designerWindow, Metadata, Catalogs, Presets, ProjectIO, widgetFactory, MqttConnectionManager, designerAutomationRef), true)
@@ -100,10 +102,10 @@ ApplicationWindow {
     }
     readonly property color modeColor: {
         if (MqttConnectionManager.connectionState === 2)
-            return "#00cc66"
+            return tokens.pageSuccess
         if (MqttConnectionManager.connectionState === 1)
-            return "#fbbf24"
-        return "#808080"
+            return tokens.pageWarningSoft
+        return tokens.pageTextNeutral
     }
 
     property string activeBottomPanel: "output"
@@ -119,7 +121,7 @@ ApplicationWindow {
     property string selectedLibraryDetail: ""
     property string selectedLibrarySourceType: "widget"
     property string selectedLibraryAssetFile: ""
-    property color selectedLibraryFill: "#4eb2ff"
+    property color selectedLibraryFill: tokens.pageAccentPrimary
     property string selectedTemplateKey: "video-p0"
     property int selectedAssetIndex: -1
     property var p0PresetConfigs: ({
@@ -219,26 +221,26 @@ ApplicationWindow {
     function hasRuntimeEntry(kind) { return Logic.hasRuntimeEntry(kind) }
 
 
-    readonly property color themeBase: themeIndex === 1 ? "#0a1017" : themeIndex === 2 ? "#10161f" : "#0b1320"
-    readonly property color themePanel: themeIndex === 1 ? "#111b25" : themeIndex === 2 ? "#162130" : "#101a26"
-    readonly property color themePanelAlt: themeIndex === 1 ? "#152232" : themeIndex === 2 ? "#1a2837" : "#162332"
-    readonly property color themePanelSoft: themeIndex === 1 ? "#1a2a39" : themeIndex === 2 ? "#203243" : "#1b2c3d"
-    readonly property color themeBorder: themeIndex === 1 ? "#27455e" : themeIndex === 2 ? "#30506b" : "#23425f"
-    readonly property color themeHighlight: themeIndex === 1 ? "#57d1ff" : themeIndex === 2 ? "#8ec5ff" : "#4eb2ff"
-    readonly property color themeAccent: themeIndex === 1 ? "#3b82f6" : themeIndex === 2 ? "#60a5fa" : "#2563eb"
-    readonly property color themeAlert: themeIndex === 1 ? "#ff8c42" : themeIndex === 2 ? "#ff9f43" : "#ff8a3d"
-    readonly property color ink: "#e6f0fb"
-    readonly property color mutedInk: "#8da5bf"
+    readonly property color themeBase: themeIndex === 1 ? tokens.pageSurfaceDeep : themeIndex === 2 ? tokens.pageSurfaceDeep : tokens.pageSurfaceDeep
+    readonly property color themePanel: themeIndex === 1 ? tokens.colorBgBase : themeIndex === 2 ? tokens.shadowColorBase : tokens.colorBgBase
+    readonly property color themePanelAlt: themeIndex === 1 ? tokens.shadowColorBase : themeIndex === 2 ? tokens.pageSurfaceRaised : tokens.shadowColorBase
+    readonly property color themePanelSoft: themeIndex === 1 ? tokens.pageSurfaceRaised : themeIndex === 2 ? tokens.colorBorderSoft : tokens.pageSurfaceRaised
+    readonly property color themeBorder: themeIndex === 1 ? tokens.pageSurfacePanelRaised : themeIndex === 2 ? tokens.pageSurfacePanel : tokens.pageSurfacePanelRaised
+    readonly property color themeHighlight: themeIndex === 1 ? tokens.pageAccentPrimary : themeIndex === 2 ? tokens.pageAccentLight : tokens.pageAccentPrimary
+    readonly property color themeAccent: themeIndex === 1 ? tokens.colorAccent : themeIndex === 2 ? tokens.pageAccentPrimary : tokens.pageAccentStrong
+    readonly property color themeAlert: themeIndex === 1 ? tokens.pageWarning : themeIndex === 2 ? tokens.pageWarning : tokens.pageWarning
+    readonly property color ink: tokens.pageTextPrimary
+    readonly property color mutedInk: tokens.pageTextSecondary
     readonly property color panel: themePanel
     readonly property color panelAlt: themePanelAlt
     readonly property color panelSoft: themePanelSoft
     readonly property color border: themeBorder
     readonly property color accent: themeAccent
-    readonly property color accentSoft: "#172554"
+    readonly property color accentSoft: tokens.colorBgPanelAlt
     readonly property color highlight: themeHighlight
     readonly property color canvasTone: themeBase
-    readonly property color canvasGrid: themeIndex === 1 ? "#1e3d56" : themeIndex === 2 ? "#274159" : "#193750"
-    readonly property color canvasFrame: themeIndex === 1 ? "#254963" : themeIndex === 2 ? "#345774" : "#234560"
+    readonly property color canvasGrid: themeIndex === 1 ? tokens.pageSurfacePanelRaised : themeIndex === 2 ? tokens.pageSurfacePanelRaised : tokens.colorBorderSoft
+    readonly property color canvasFrame: themeIndex === 1 ? tokens.pageSurfacePanelRaised : themeIndex === 2 ? tokens.pageSurfacePanel : tokens.pageSurfacePanelRaised
     readonly property string headingFont: "Segoe UI"
     readonly property string bodyFont: "Segoe UI"
     readonly property string monoFont: "Cascadia Mono"

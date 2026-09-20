@@ -246,7 +246,7 @@ Item {
                                 height: 1; color: tokens.colorBorder
                             }
                         }
-                        PropRow { lbl: "边框颜色"; val: "#4A90E2"; showColor: true; colorValue: "#4A90E2" }
+                        PropRow { lbl: "边框颜色"; val: tokens.pageAccentPrimary; showColor: true; colorValue: tokens.pageAccentPrimary }
                         PropRow { lbl: "背景颜色"; val: tokens.pageSurfaceRaised; showColor: true; colorValue: tokens.pageSurfaceRaised }
                         PropRow { lbl: "边框半径"; val: "4"; showSteppers: true }
                         PropRow { lbl: "不透明度"; val: "100%"; showSteppers: true }

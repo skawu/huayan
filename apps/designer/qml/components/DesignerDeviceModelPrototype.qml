@@ -170,7 +170,7 @@ Rectangle {
                                         font.pixelSize: 12
                                         font.family: HyPrototypeTheme.bodyFont
                                         color: {
-                                            if (devStatus === "运行") return "#52C41A"
+                                            if (devStatus === "运行") return tokens.colorSuccess
                                             if (devStatus === "故障") return HyPrototypeTheme.dangerRed
                                             return HyPrototypeTheme.textSecondary
                                         }
