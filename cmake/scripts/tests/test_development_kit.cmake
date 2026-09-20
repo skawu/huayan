@@ -167,7 +167,27 @@ string(FIND "${_doctor}" "Qt configure hint" _doctor_qt_configure_hint)
 if(_doctor_sdk_hint EQUAL -1 OR _doctor_qt_root_export EQUAL -1 OR _doctor_qt_configure_hint EQUAL -1)
     message(FATAL_ERROR "doctor 未把 Qt SDK Root/Kit 自动发现结果贯通到后续 configure")
 endif()
-message(NOTICE "[OK]   bootstrap/doctor 已把 Ninja 与 Qt Kit 贯通到真实 CMake configure")
+
+# doctor 还必须把已解析 **Qt Kit 的 bin** 注入后续子进程 PATH（#931 缺陷回归门禁）。
+# 该目录是 Windows 上 Qt 运行时 DLL（Qt6Core.dll 等）的唯一来源；缺失时所有 Qt 链接的
+# test 可执行文件以 0xC0000135（STATUS_DLL_NOT_FOUND）退出，dev/verify 会在 CTest 阶段
+# 整体失败，而调用方只能手改 PATH 绕过——这正是构建使用指南明文禁止的做法。
+string(FIND "${_doctor}" "_huayan_prepend_tool_dir(\"\${_qt_prefix}/bin\")" _doctor_qt_bin_inject)
+if(_doctor_qt_bin_inject EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未把 Qt Kit bin 注入后续子进程 PATH：Qt 链接的测试会以 0xC0000135 失败（#931）")
+endif()
+
+# win-msvc + Debug 下还必须注入 MSVC Debug CRT 与 UCRT 目录：Qt GUI DLL（Qt6Gui.dll 等）
+# 传递依赖 *D 版 CRT（MSVCP140D / MSVCP140_1D / MSVCP140_2D / VCRUNTIME140D / ucrtbased），
+# 它们不在 Qt Kit bin 下。缺失时同样以 0xC0000135 失败（表现为"大部分通过、个别失败"）。
+string(FIND "${_doctor}" "_huayan_prepend_msvc_crt_dirs(" _doctor_crt_inject)
+string(FIND "${_doctor}" "debug_nonredist" _doctor_crt_dir)
+if(_doctor_crt_inject EQUAL -1 OR _doctor_crt_dir EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未注入 MSVC Debug CRT/UCRT 目录：win-msvc Debug 测试会因传递依赖缺失 0xC0000135")
+endif()
+message(NOTICE "[OK]   bootstrap/doctor 已把 Ninja 与 Qt Kit（含运行时 bin）贯通到真实 CMake configure")
 
 # 5. 最低兼容基线不得因默认开发工具来源改变。
 file(READ "${HUAYAN_ROOT}/CMakePresets.json" _presets)

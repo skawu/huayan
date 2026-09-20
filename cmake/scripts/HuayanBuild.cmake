@@ -225,6 +225,17 @@ if(HUAYAN_ACTION STREQUAL "doctor")
     endif()
 endif()
 
+# ── 2.5 阶段失败出口：先落盘报告，再失败 ─────────────────────────────────────
+# CMake Script Mode 下 message(FATAL_ERROR) 会立即终止脚本 ⇒ 动作末尾的 report 阶段
+# 不会执行 ⇒ 失败运行没有 build/reports/latest.json。而构建使用指南要求"无法完成环境
+# 修复时，任务状态必须写为 blocked，并附 build/reports/latest.json 与日志路径"。
+# 因此所有**阶段级**失败统一走本函数：先写 failure 报告（含 failedStage 与已完成阶段），
+# 再 FATAL_ERROR。参数校验类失败（尚未进入任何阶段）保持原样。
+function(huayan_stage_fail _stage _message)
+    huayan_write_failure_report("${_stage}" "${_message}")
+    message(FATAL_ERROR "[FAIL] ${_message}")
+endfunction()
+
 # ── 3. 阶段实现 ─────────────────────────────────────────────────────────────
 
 # environment：工具链体检（doctor 的非致命子集）
@@ -232,8 +243,8 @@ function(huayan_stage_environment)
     huayan_stage_begin("environment")
     huayan_doctor_run(_ok QUIET)
     if(NOT _ok)
-        message(FATAL_ERROR
-            "[FAIL] environment 阶段失败。请先运行 `build.cmd doctor` 查看详细诊断。")
+        huayan_stage_fail("environment"
+            "environment 阶段失败。请先运行 `build.cmd doctor` 查看详细诊断。")
     endif()
     huayan_stage_end("environment")
 endfunction()
@@ -246,8 +257,8 @@ function(huayan_stage_dependency)
     huayan_stage_begin("dependency")
     huayan_check_dependencies("${HUAYAN_SCOPE}" _dep_ok STRICT)
     if(NOT _dep_ok)
-        message(FATAL_ERROR
-            "[FAIL] dependency 阶段失败：依赖未就绪或未停在锁定提交。")
+        huayan_stage_fail("dependency"
+            "dependency 阶段失败：依赖未就绪或未停在锁定提交。")
     endif()
     huayan_stage_end("dependency")
 endfunction()
@@ -279,7 +290,7 @@ function(huayan_stage_tests _label)
     huayan_stage_begin("${_label}")
     huayan_ctest_label("${_label}" _rc)
     if(NOT _rc EQUAL 0)
-        message(FATAL_ERROR "[FAIL] ${_label} 测试未通过（ctest 退出码 ${_rc}）。")
+        huayan_stage_fail("${_label}" "${_label} 测试未通过（ctest 退出码 ${_rc}）。")
     endif()
     huayan_stage_end("${_label}")
 endfunction()
@@ -298,11 +309,12 @@ function(huayan_stage_install_smoke)
     huayan_stage_begin("install-smoke")
     huayan_smoke_install("${HUAYAN_INSTALL_DIR}" "${HUAYAN_SCOPE}" _ok)
     if(NOT _ok)
-        message(FATAL_ERROR "[FAIL] install-smoke 未通过。")
+        huayan_stage_fail("install-smoke" "install-smoke 未通过。")
     endif()
     huayan_smoke_tree_clean("${HUAYAN_INSTALL_DIR}" "${HUAYAN_ROOT}" _clean)
     if(NOT _clean)
-        message(FATAL_ERROR "[FAIL] 安装树洁净检查未通过：检测到开发期路径泄漏或构建内部文件。")
+        huayan_stage_fail("install-smoke"
+            "安装树洁净检查未通过：检测到开发期路径泄漏或构建内部文件。")
     endif()
     huayan_write_install_report("${HUAYAN_INSTALL_DIR}" "${HUAYAN_REPORT_DIR}/install-report.json")
     huayan_stage_end("install-smoke")
@@ -321,7 +333,7 @@ function(huayan_stage_package_smoke)
     huayan_stage_begin("package-smoke")
     huayan_smoke_package("${HUAYAN_ARTIFACT_DIR}" "${HUAYAN_SCOPE}" _ok)
     if(NOT _ok)
-        message(FATAL_ERROR "[FAIL] package-smoke 未通过。")
+        huayan_stage_fail("package-smoke" "package-smoke 未通过。")
     endif()
     huayan_stage_end("package-smoke")
 endfunction()
@@ -498,8 +510,8 @@ function(huayan_stage_test_inventory)
         if(_allow_empty)
             message(WARNING "[WARNING] 零测试守卫命中，但因逃生口启用仅告警：\n       - ${_failed_text}")
         else()
-            message(FATAL_ERROR
-                "[FAIL] 零测试守卫未通过（Scope=${HUAYAN_SCOPE} Action=${HUAYAN_ACTION}）：\n"
+            huayan_stage_fail("test-inventory"
+                "零测试守卫未通过（Scope=${HUAYAN_SCOPE} Action=${HUAYAN_ACTION}）：\n"
                 "       - ${_failed_text}\n"
                 "       零测试伪通过被禁止：必需标签匹配 0 个用例不得记为成功。")
         endif()

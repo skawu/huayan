@@ -23,6 +23,7 @@ set(HUAYAN_SCRIPT_TESTS
     test_single_build_entry
     test_cmake_322_baseline
     test_development_kit
+    test_build_failure_report
     test_unattended_ctest
     test_product_version
     test_qml_source_boundary
