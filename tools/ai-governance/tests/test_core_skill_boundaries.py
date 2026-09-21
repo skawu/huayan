@@ -377,6 +377,43 @@ class CoreSkillBoundariesTest(unittest.TestCase):
         self._save_registry(data)
         self.assertIn("CSB033", self._errors_after())
 
+    # --- F28 #2812：ONE exact governance scope migration，freeze 不放松 ----------
+    def _governance_scope_paths(self, data: dict) -> list:
+        for s in data.get("instruction_scopes", []):
+            if isinstance(s, dict) and s.get("id") == "scope.governance-assets":
+                return s.setdefault("selectors", {})["paths"]
+        raise AssertionError("scope.governance-assets missing")
+
+    def test_f28_governance_scope_path_removal_fails_closed(self) -> None:
+        # F28 added exactly .github/workflows/ai-branch-lifecycle.yml; removing
+        # it again must still fail the frozen structure projection.
+        data = self._registry_data()
+        paths = self._governance_scope_paths(data)
+        self.assertIn(".github/workflows/ai-branch-lifecycle.yml", paths)
+        paths.remove(".github/workflows/ai-branch-lifecycle.yml")
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    def test_f28_governance_scope_extra_wildcard_fails_closed(self) -> None:
+        # The F28 migration was ONE exact path, never a wildcard expansion of
+        # .github/workflows/** into the governance scope.
+        data = self._registry_data()
+        self._governance_scope_paths(data).append(".github/workflows/**")
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    def test_f28_other_scope_path_drift_fails_closed(self) -> None:
+        # Any other instruction scope stays frozen: only the single F28 path
+        # was authorized, so unrelated scope drift must fail closed.
+        data = self._registry_data()
+        target = next(s for s in data.get("instruction_scopes", [])
+                      if isinstance(s, dict)
+                      and s.get("id") != "scope.governance-assets")
+        target.setdefault("selectors", {})["paths"].append(
+            ".github/workflows/extra.yml")
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
     # --- F1：Rule owner / conflicts_with 漂移 ----------------------------------
     def test_rule_owner_drift(self) -> None:
         data = self._registry_data()
