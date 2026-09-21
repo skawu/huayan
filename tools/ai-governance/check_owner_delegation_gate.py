@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Owner Direct Execution First / Delegation Necessity Gate (#2568).
 
-This gate decides only whether an HR-01..HR-05 Owner may delegate a bounded
+This gate decides only whether an HR-01..HR-06 Owner may delegate a bounded
 mechanical execution step to HR-DEV-01. It does not create a second queue,
 state store, or Authority and it never authorizes product/architecture/quality
 semantics to move to the Developer.
@@ -18,7 +18,7 @@ import json
 from dataclasses import dataclass, asdict
 from typing import Sequence
 
-OWNER_ROLES = frozenset({"HR-01", "HR-02", "HR-03", "HR-04", "HR-05"})
+OWNER_ROLES = frozenset({"HR-01", "HR-02", "HR-03", "HR-04", "HR-05", "HR-06"})
 EXECUTOR_PROFILE = "HR-DEV-01"
 WORK_NATURES = frozenset({"authority", "owner-executable", "local-execution"})
 OWNER_CAPABILITIES = frozenset({"available", "unavailable"})
@@ -67,7 +67,7 @@ def evaluate_delegation(*, authority_role: str, work_nature: str,
 
     if authority_role not in OWNER_ROLES or executor_profile != EXECUTOR_PROFILE:
         return Decision(False, ODG101,
-                        "delegation identity invalid: Owner must be HR-01..HR-05 and executor HR-DEV-01",
+                        "delegation identity invalid: Owner must be HR-01..HR-06 and executor HR-DEV-01",
                         facts)
     if work_nature not in WORK_NATURES or owner_capability not in OWNER_CAPABILITIES:
         return Decision(False, ODG106, "invalid work_nature/owner_capability", facts)

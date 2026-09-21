@@ -137,7 +137,7 @@ class PolicyCoverageTest(unittest.TestCase):
         _, out = self._run(); self.assertIn("PC002", out)
 
     def test_wrong_class_fails(self) -> None:
-        d = self._data(); self._policy(d, "git.default_base")["class"] = "owner-decision"; self._save(d)
+        d = self._data(); self._policy(d, "git.branch_edges")["class"] = "owner-decision"; self._save(d)
         _, out = self._run(); self.assertIn("PC002", out)
 
     def test_dangling_source_fails(self) -> None:
@@ -165,11 +165,11 @@ class PolicyCoverageTest(unittest.TestCase):
         _, out = self._run(); self.assertIn("PC006", out)
 
     def test_owner_gate_cannot_cover_mechanical_rule(self) -> None:
-        d = self._data(); p=self._policy(d,"git.direct_main_write_allowed"); p["executors"].append({"type":"owner-gate","ref":"skill:owner-gate"}); self._save(d)
+        d = self._data(); p=self._policy(d,"git.direct_long_lived_write_allowed"); p["executors"].append({"type":"owner-gate","ref":"skill:owner-gate"}); self._save(d)
         _, out = self._run(); self.assertIn("PC007", out)
 
     def test_git_policy_key_coverage_missing_fails(self) -> None:
-        d = self._data(); p=self._policy(d,"git.branch_pattern"); p["source_refs"]=["file:AGENTS.md"]; self._save(d)
+        d = self._data(); p=self._policy(d,"git.branch_patterns"); p["source_refs"]=["file:AGENTS.md"]; self._save(d)
         _, out = self._run(); self.assertIn("PC008", out)
 
     def test_core_binding_missing_fails(self) -> None:

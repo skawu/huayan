@@ -49,10 +49,16 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_pr_writeback.py --template",
     COLLAB_CMD,
 )
+# F28 (#2812) CONTRACT MIGRATION (mechanical rebaseline, deliberate): coverage is
+# now required for the strict Git Flow machine policy fields, including the
+# separated commit types / branch classes / edges / canonical merge method and the
+# long-lived direct-write prohibition.
 GIT_POLICY_KEYS = (
-    "default_base", "branch_pattern", "branch_types", "one_issue_one_active_branch",
-    "one_issue_one_open_pr", "draft_pr_required", "default_merge_method",
-    "delete_source_branch_after_merge", "direct_main_write_allowed",
+    "development_truth_branch", "release_truth_branch", "commit_types",
+    "branch_classes", "branch_patterns", "branch_edges",
+    "canonical_merge_method", "forbidden_merge_methods",
+    "one_issue_one_active_branch", "one_issue_one_open_pr", "draft_pr_required",
+    "delete_source_branch_after_merge", "direct_long_lived_write_allowed",
     "routine_force_push_allowed", "published_branch_history_rewrite_allowed",
     "existing_branches_grandfathered",
 )

@@ -34,7 +34,12 @@ ACTION_OWNERSHIP_FIELD: dict[str, str] = {
     "implement": "execution_role",
 }
 
-_ROLE_CODE_RE = re.compile(r"HR-(?:0[0-5]|DEV-01)")
+#: F28 (#2812): HR-06 is a machine-accepted Owner role (IA/UX/UI + Experience
+#: Acceptance).  It is an outcome-accountable Owner, NOT an advisory role, and it
+#: never inherits HR-05 release Acceptance: the release Acceptance authority stays
+#: with the field owner (``acceptance_role``), so a task that keeps
+#: ``Acceptance Role: HR-05`` cannot be released-accepted by HR-06.
+_ROLE_CODE_RE = re.compile(r"HR-(?:0[0-6]|DEV-01)")
 
 _LINES = {
     "primary_responsible_role": re.compile(

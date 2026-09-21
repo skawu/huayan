@@ -81,7 +81,7 @@ Huayan 是**模型驱动工业应用平台**（model-driven industrial applicati
 因此后续 R3/R4/R5/R7 的验收方向统一为：
 
 - Role-first Authority = 1；location/model/provider-derived Authority = 0；
-- HR-01~HR-05 Owner outcome accountability = 1；advisory-only Owner path = 0；
+- HR-01~HR-06 Owner outcome accountability = 1；advisory-only Owner path = 0；
 - Owner orchestration = 1；
 - HR-DEV-01 delegated execution role = bounded；Owner Authority leakage = 0；
 - Local execution adapter = 1，且只是 execution substrate guard；**adapter 数量不等于 Agent 实例数量，也不等于角色数量**；

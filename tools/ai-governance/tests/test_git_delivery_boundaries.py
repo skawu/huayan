@@ -266,7 +266,7 @@ class GitDeliveryBoundariesTest(unittest.TestCase):
     # --- git_policy 冻结 ------------------------------------------------------
     def test_git_policy_branch_types_drift(self) -> None:
         data = self._registry_data()
-        data["governance_policies"]["git_policy"]["branch_types"] = ["feat", "fix"]
+        data["governance_policies"]["git_policy"]["commit_types"] = ["feat", "fix"]
         self._save_registry(data)
         self.assertIn("GDB030", self._errors_after())
 
@@ -411,10 +411,26 @@ def _ready_state(**kw) -> m.DeliveryState:
 class GitDeliveryPolicyTest(unittest.TestCase):
     # --- branch name ------------------------------------------------------
     def test_branch_name_valid(self) -> None:
-        st = m.DeliveryState(branches=[m.BranchFact(name="governance/1307-git-delivery-boundaries")])
-        d = m.evaluate_branch_name(st)
-        self.assertTrue(d.ok)
-        self.assertEqual("", d.code)
+        # F28 (#2812): NEW work uses the declared branch classes only.
+        for name in ("feature/1307-git-delivery-boundaries",
+                     "hotfix/1307-legacy-carrier-repair",
+                     "release/1.2.3.4", "release/ads-v4.0"):
+            with self.subTest(name=name):
+                st = m.DeliveryState(branches=[m.BranchFact(name=name)])
+                d = m.evaluate_branch_name(st)
+                self.assertTrue(d.ok, name)
+                self.assertEqual("", d.code)
+
+    def test_old_flat_prefix_is_only_grandfathered_legacy(self) -> None:
+        name = "governance/2689-V3REF-R4-LEGACY-RETIREMENT"
+        flat = m.DeliveryState(branches=[m.BranchFact(name=name)])
+        self.assertEqual("GDB300", m.evaluate_branch_name(flat).code)
+        legacy = m.DeliveryState(branches=[m.BranchFact(
+            name=name, is_legacy=True, grandfathered=True)])
+        self.assertTrue(m.evaluate_branch_name(legacy).ok)
+        unclassified = m.DeliveryState(branches=[m.BranchFact(
+            name=name, is_legacy=True, grandfathered=False)])
+        self.assertEqual("GDB300", m.evaluate_branch_name(unclassified).code)
 
     def test_branch_name_illegal(self) -> None:
         st = m.DeliveryState(branches=[m.BranchFact(name="main")])
@@ -593,10 +609,18 @@ class GitDeliveryPolicyTest(unittest.TestCase):
 
     # --- merge authorization ----------------------------------------------
     def test_merge_wrong_method(self) -> None:
-        st = _ready_state(merge=m.MergeRequest(method="merge", expected_head="abc123", current_head="abc123"))
-        d = m.evaluate_merge_authorization(st)
-        self.assertFalse(d.ok)
-        self.assertEqual("GDB315", d.code)
+        # F28 (#2812): the canonical merge method is ``merge``; squash/rebase are
+        # forbidden canonical edges and fail closed in the policy evaluator.
+        for method in ("squash", "rebase"):
+            with self.subTest(method=method):
+                st = _ready_state(merge=m.MergeRequest(
+                    method=method, expected_head="abc123", current_head="abc123"))
+                d = m.evaluate_merge_method(st)
+                self.assertFalse(d.ok)
+                self.assertEqual("GDB348", d.code)
+        ok = _ready_state(merge=m.MergeRequest(
+            method="merge", expected_head="abc123", current_head="abc123"))
+        self.assertTrue(m.evaluate_merge_method(ok).ok)
 
     def test_merge_expected_head_missing(self) -> None:
         st = _ready_state(merge=m.MergeRequest(method="squash", expected_head=None, current_head="abc123"))

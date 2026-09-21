@@ -227,27 +227,78 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python -B tools/ai-governance/check_policy_enforcement_coverage.py",
 )
 # Frozen git_policy (matrix 12), field order frozen.
+#
+# F28 (#2812) CONTRACT MIGRATION (mechanical rebaseline, deliberate): the pre-F28
+# flat taxonomy (``default_base`` / ``branch_pattern`` / ``branch_types`` /
+# ``default_merge_method=squash``) can no longer express two long-lived truth
+# branches, branch classes, legal edges or the canonical merge method.  The
+# rebaseline below covers exactly that migration: commit types are now SEPARATE
+# from branch classes, development/release truth branches are explicit, edges and
+# the canonical ``merge`` method are machine facts, and ordinary direct writes to
+# the two long-lived branches are prohibited as one contract.  No unrelated
+# frozen fact was relaxed.
 GIT_POLICY_FIELD_ORDER: tuple[str, ...] = (
-    "default_base", "branch_pattern", "branch_types", "one_issue_one_active_branch",
-    "one_issue_one_open_pr", "draft_pr_required", "default_merge_method",
-    "delete_source_branch_after_merge", "direct_main_write_allowed",
+    "development_truth_branch", "release_truth_branch", "commit_types",
+    "branch_classes", "branch_patterns", "branch_edges",
+    "canonical_merge_method", "forbidden_merge_methods",
+    "one_issue_one_active_branch", "one_issue_one_open_pr", "draft_pr_required",
+    "delete_source_branch_after_merge", "direct_long_lived_write_allowed",
     "routine_force_push_allowed", "published_branch_history_rewrite_allowed",
     "existing_branches_grandfathered",
 )
 GIT_POLICY_EXPECTED: dict[str, Any] = {
-    "default_base": "main",
-    "branch_pattern": r"^(feat|fix|docs|test|build|chore|refactor|design|governance)/[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*$",
-    "branch_types": ["feat", "fix", "docs", "test", "build", "chore", "refactor",
+    "development_truth_branch": "develop",
+    "release_truth_branch": "main",
+    "commit_types": ["feat", "fix", "docs", "test", "build", "chore", "refactor",
                      "design", "governance"],
+    "branch_classes": ["feature", "release", "hotfix"],
+    "branch_patterns": {
+        "feature": r"^feature/[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "hotfix": r"^hotfix/[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "release_product": r"^release/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$",
+        "release_ads": r"^release/ads-v[0-9]+\.[0-9]+$",
+    },
+    "branch_edges": {
+        "feature": {"source_truth": "develop", "base": "develop",
+                    "target": "develop", "merge_method": "merge"},
+        "release": {"source_truth": "develop", "base": "develop",
+                    "target": "main", "merge_method": "merge"},
+        "hotfix": {"source_truth": "main", "base": "main", "target": "main",
+                   "merge_method": "merge", "sync_to": "develop"},
+        "main_sync": {"source": "main", "base": "main", "target": "develop",
+                      "merge_method": "merge"},
+    },
+    "canonical_merge_method": "merge",
+    "forbidden_merge_methods": ["squash", "rebase"],
     "one_issue_one_active_branch": True,
     "one_issue_one_open_pr": True,
     "draft_pr_required": True,
-    "default_merge_method": "squash",
     "delete_source_branch_after_merge": True,
-    "direct_main_write_allowed": False,
+    "direct_long_lived_write_allowed": False,
     "routine_force_push_allowed": False,
     "published_branch_history_rewrite_allowed": False,
     "existing_branches_grandfathered": True,
+}
+
+#: F28 (#2812) Tag taxonomy: the single machine tag policy, same Registry.
+TAG_POLICY_FIELD_ORDER: tuple[str, ...] = (
+    "patterns", "annotated_required", "immutable", "release_truth_branch",
+    "fresh_absence_required_before_create", "exact_main_target_required",
+    "move_existing_tag_allowed", "delete_existing_tag_allowed",
+)
+TAG_POLICY_EXPECTED: dict[str, Any] = {
+    "patterns": {
+        "product": r"^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$",
+        "ads": r"^ads-v[0-9]+\.[0-9]+$",
+        "milestone": r"^milestone/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$",
+    },
+    "annotated_required": True,
+    "immutable": True,
+    "release_truth_branch": "main",
+    "fresh_absence_required_before_create": True,
+    "exact_main_target_required": True,
+    "move_existing_tag_allowed": False,
+    "delete_existing_tag_allowed": False,
 }
 
 CONTRACT_FIELDS = ("contract_version", "ownership", "consumes", "produces", "handoff_to")
@@ -653,6 +704,26 @@ def _matrix12_git_policy_frozen(root: Path, reporter: Reporter) -> None:
                 "GDB030", f"git_policy.{field} must equal {expected!r}: got {actual!r}",
                 ".agents/registry.json",
             )
+    # F28 (#2812): the tag taxonomy is the SAME single machine policy store.
+    tag_policy = registry.policies.get("tag_policy")
+    if not isinstance(tag_policy, dict):
+        reporter.error("GDB028", "governance_policies.tag_policy must be an object",
+                       ".agents/registry.json")
+        return
+    tag_keys = list(tag_policy)
+    if tag_keys != list(TAG_POLICY_FIELD_ORDER):
+        reporter.error(
+            "GDB029",
+            f"tag_policy field order must be {list(TAG_POLICY_FIELD_ORDER)}: got {tag_keys}",
+            ".agents/registry.json",
+        )
+    for field, expected in TAG_POLICY_EXPECTED.items():
+        actual = tag_policy.get(field)
+        if actual != expected:
+            reporter.error(
+                "GDB030", f"tag_policy.{field} must equal {expected!r}: got {actual!r}",
+                ".agents/registry.json",
+            )
     # governance may ONLY gain this checker; remaining checks equal base in order.
     gov = _governance_checks(data)
     checker_cmd = "python -B tools/ai-governance/check_git_delivery_boundaries.py"
@@ -825,6 +896,12 @@ class BranchFact:
     name: str
     is_legacy: bool = False
     grandfathered: bool = False
+    #: F28 (#2812) post-activation topology facts.
+    branch_class: str = ""        # feature | release | hotfix | main_sync
+    base: str = ""
+    target: str = ""
+    merge_method: str = ""
+    new_work: bool = False        # created for NEW work after activation
 
 
 @dataclass(frozen=True)
@@ -845,12 +922,29 @@ class Evidence:
 
 
 @dataclass(frozen=True)
+class AuthorityDisposition:
+    """One canonical Authority record for the candidate head (F28 exact head)."""
+
+    role: str = ""
+    state: str = ""              # REVIEW_PASS | ENGINEERING_HOLD | ACCEPTED ...
+    head: str = ""
+    positive: bool = False
+    recorded_at: str = ""
+
+
+@dataclass(frozen=True)
 class MergeRequest:
-    method: str = "squash"
+    method: str = "merge"
     expected_head: str | None = None
     current_head: str = ""
     authorized_by: OwnerRecord | None = None
     authorization_record: OwnerRecord | None = None
+    #: F28 (#2812): the required roles come from the Work/Issue contract, never
+    #: from a hardcoded project role list.
+    required_authority_roles: tuple[str, ...] = ()
+    dispositions: tuple[AuthorityDisposition, ...] = ()
+    acceptance_required: bool = False
+    acceptance: AuthorityDisposition | None = None
 
 
 @dataclass(frozen=True)
@@ -880,22 +974,47 @@ class DeliveryState:
     merge: MergeRequest | None = None
     post_merge: PostMergeFact | None = None
     git_policy: dict[str, Any] = field(default_factory=lambda: dict(GIT_POLICY_EXPECTED))
+    tag_policy: dict[str, Any] = field(default_factory=lambda: dict(TAG_POLICY_EXPECTED))
     force_override: OwnerRecord | None = None
     now_iso: str | None = None
+    #: F28 (#2812) strict Git Flow / tag / stage-aware completion facts.
+    mergeable: bool = False
+    direct_long_lived_write: bool = False
+    owner_blocker: bool = False
+    dependency_blocker: bool = False
+    scope_blocker: bool = False
+    completion_level: str = ""
+    develop_ref_exists: bool = False
+    merged_in_develop: bool = False
+    merged_in_release_truth: bool = False
+    result_chain_exact: bool = False
+    release_commit: str = ""
+    tag_action: str = ""          # create | move | delete
+    tag_object_type: str = ""     # tag (annotated) | commit (lightweight)
+    tag_target_commit: str = ""
+    tag_absent: bool = False
+    tags: tuple[str, ...] = ()
 
 
 def _branch_allowed(branch: str, policy: dict[str, Any]) -> bool:
-    pattern = policy.get("branch_pattern", "")
-    if not pattern:
-        return False
-    return re.match(pattern, branch) is not None
+    """F28: NEW work must match a declared branch class pattern.
+
+    Commit types never authorise branch prefixes, and the flat pre-F28 prefixes
+    are only recognisable as explicitly grandfathered legacy carriers.
+    """
+    patterns = policy.get("branch_patterns") or {}
+    for pattern in patterns.values():
+        if pattern and re.match(str(pattern), str(branch)):
+            return True
+    return False
 
 
 def evaluate_branch_name(state: DeliveryState) -> Decision:
     for b in state.branches:
         if _branch_allowed(b.name, state.git_policy):
             continue
-        if b.is_legacy and state.git_policy.get("existing_branches_grandfathered") and b.grandfathered:
+        if (b.is_legacy and b.grandfathered
+                and state.git_policy.get("existing_branches_grandfathered")):
             continue
         return Decision(False, "GDB300", f"illegal branch name: {b.name}")
     return Decision(True, "", "branch names accepted")
@@ -1014,8 +1133,6 @@ def evaluate_merge_authorization(state: DeliveryState) -> Decision:
     req = state.merge
     if req is None:
         return Decision(True, "", "no merge requested")
-    if req.method != "squash":
-        return Decision(False, "GDB315", "merge must be squash")
     if req.expected_head is None or not req.expected_head:
         return Decision(False, "GDB317", "merge expected head missing")
     if req.expected_head != req.current_head:
@@ -1024,6 +1141,203 @@ def evaluate_merge_authorization(state: DeliveryState) -> Decision:
     if not auth.ok:
         return auth
     return Decision(True, "", "merge authorization valid")
+
+
+# --------------------------------------------------------------------------- #
+# F28 (#2812): strict Git Flow edges, exact-head merge eligibility, tag policy
+# and the ONE stage-aware completion truth selector.
+# --------------------------------------------------------------------------- #
+
+
+def _edge_class_for(fact: BranchFact, policy: dict[str, Any]) -> str:
+    if fact.branch_class:
+        return str(fact.branch_class)
+    patterns = policy.get("branch_patterns") or {}
+    for name, pattern in patterns.items():
+        if pattern and re.match(str(pattern), str(fact.name)):
+            return "release" if str(name).startswith("release") else str(name)
+    return ""
+
+
+def evaluate_branch_edge(state: DeliveryState) -> Decision:
+    """Post-activation class/base/target/merge-method legality (fail closed)."""
+    policy = state.git_policy or {}
+    edges = policy.get("branch_edges") or {}
+    for fact in state.branches:
+        cls = _edge_class_for(fact, policy)
+        rule = edges.get(cls) if cls else None
+        if rule is None:
+            if not fact.is_legacy:
+                return Decision(False, "GDB340",
+                                f"illegal branch class/name: {fact.name}")
+            if not (fact.grandfathered
+                    and policy.get("existing_branches_grandfathered")):
+                return Decision(
+                    False, "GDB341",
+                    f"legacy branch {fact.name} requires explicit grandfathering")
+            if fact.new_work:
+                return Decision(
+                    False, "GDB342",
+                    f"grandfathering never authorises new work: {fact.name}")
+            continue
+        if fact.is_legacy and not (fact.grandfathered
+                                   and policy.get("existing_branches_grandfathered")):
+            return Decision(
+                False, "GDB341",
+                f"legacy branch {fact.name} requires explicit grandfathering")
+        if fact.base and fact.base != rule.get("base"):
+            return Decision(False, "GDB343",
+                            f"{cls} base must be {rule.get('base')!r}: got {fact.base!r}")
+        if fact.target and fact.target != rule.get("target"):
+            return Decision(False, "GDB344",
+                            f"{cls} target must be {rule.get('target')!r}: got {fact.target!r}")
+        if fact.merge_method and fact.merge_method != rule.get("merge_method"):
+            return Decision(False, "GDB345",
+                            f"{cls} merge method must be {rule.get('merge_method')!r}")
+    return Decision(True, "", "branch edges legal")
+
+
+def evaluate_long_lived_write(state: DeliveryState) -> Decision:
+    policy = state.git_policy or {}
+    if state.direct_long_lived_write and not policy.get("direct_long_lived_write_allowed"):
+        return Decision(False, "GDB346",
+                        "ordinary direct write to a long-lived truth branch is prohibited")
+    return Decision(True, "", "no ordinary long-lived direct write")
+
+
+def evaluate_merge_method(state: DeliveryState) -> Decision:
+    req = state.merge
+    if req is None:
+        return Decision(True, "", "no merge requested")
+    policy = state.git_policy or {}
+    canonical = str(policy.get("canonical_merge_method") or "")
+    forbidden = tuple(str(m) for m in (policy.get("forbidden_merge_methods") or ()))
+    if not canonical:
+        return Decision(False, "GDB347", "canonical merge method missing from policy")
+    method = str(req.method or "")
+    if method != canonical or method in forbidden:
+        return Decision(False, "GDB348",
+                        f"merge method {method!r} is not the canonical {canonical!r}")
+    return Decision(True, "", f"merge method {method!r} is canonical")
+
+
+def _tag_name_allowed(name: str, tag_policy: dict[str, Any]) -> bool:
+    patterns = tag_policy.get("patterns") or {}
+    return any(re.match(str(p), str(name)) for p in patterns.values() if p)
+
+
+def evaluate_merge_eligibility(state: DeliveryState) -> Decision:
+    """F28 exact-head merge eligibility.
+
+    ``github mergeable=true`` NEVER equals ``merge_eligible=true``: the semantic
+    gate re-derives every requirement from the exact live head, the required
+    Authority roles of the current Work/Issue contract, the surviving (latest)
+    disposition per role and the exact-head Acceptance record.
+    """
+    req = state.merge
+    if req is None:
+        return Decision(True, "", "no merge requested")
+    if not state.mergeable:
+        return Decision(False, "GDB349",
+                        "GitHub mergeable=false: semantic eligibility not proven")
+    required = tuple(str(r) for r in (req.required_authority_roles or ()))
+    if not required:
+        return Decision(False, "GDB350", "required_authority_roles must not be empty")
+    latest: dict[str, AuthorityDisposition] = {}
+    for record in req.dispositions:
+        role = str(record.role)
+        if role in required:
+            latest[role] = record       # recency: a later record supersedes
+    for role in required:
+        record = latest.get(role)
+        if record is None:
+            return Decision(False, "GDB351",
+                            f"missing required Authority disposition for {role}")
+        if record.head != state.current_head:
+            return Decision(False, "GDB352",
+                            f"{role} disposition binds {record.head}, not the live head")
+        if not record.positive:
+            return Decision(False, "GDB353",
+                            f"{role} latest disposition is {record.state!r}: fail closed")
+    if req.acceptance_required:
+        accept = req.acceptance
+        if accept is None:
+            return Decision(False, "GDB354", "required Acceptance record is missing")
+        if accept.head != state.current_head:
+            return Decision(False, "GDB355", "Acceptance is not bound to the live head")
+        if not accept.positive:
+            return Decision(False, "GDB356",
+                            f"Acceptance state {accept.state!r} is not positive")
+    if req.expected_head != state.current_head:
+        return Decision(False, "GDB318", "expected head != live head")
+    if not state.validation.valid or state.validation.head != state.current_head:
+        return Decision(False, "GDB357", "validation does not bind the live head")
+    if not state.review.valid or state.review.blocking_findings:
+        return Decision(False, "GDB358", "review is stale or has blocking findings")
+    if state.owner_blocker or state.dependency_blocker or state.scope_blocker:
+        return Decision(False, "GDB359",
+                        "unresolved owner/dependency/scope blocker present")
+    return Decision(True, "", "merge eligible on the exact live head")
+
+
+def evaluate_tag_policy(state: DeliveryState) -> Decision:
+    tag_policy = state.tag_policy or dict(TAG_POLICY_EXPECTED)
+    if state.tag_action == "move" and not tag_policy.get("move_existing_tag_allowed"):
+        return Decision(False, "GDB360", "moving an existing tag is prohibited")
+    if state.tag_action == "delete" and not tag_policy.get("delete_existing_tag_allowed"):
+        return Decision(False, "GDB361", "deleting an existing immutable tag is prohibited")
+    for name in state.tags:
+        if not _tag_name_allowed(str(name), tag_policy):
+            return Decision(False, "GDB362", f"malformed tag name: {name}")
+    if (state.tag_action == "create"
+            and tag_policy.get("fresh_absence_required_before_create")
+            and not state.tag_absent):
+        return Decision(False, "GDB365",
+                        "fresh tag absence must be proven before create")
+    if state.tag_object_type == "commit" and tag_policy.get("annotated_required"):
+        return Decision(False, "GDB363",
+                        "lightweight tag cannot satisfy the release contract")
+    if state.tag_object_type == "tag":
+        if state.tag_target_commit != state.release_commit:
+            return Decision(False, "GDB364",
+                            "annotated tag does not resolve to the release commit")
+    return Decision(True, "", "tag policy satisfied")
+
+
+def evaluate_completion_truth(state: DeliveryState) -> Decision:
+    """The ONE stage-aware completion truth selector (fail closed).
+
+    Pre-activation (no canonical development ref) keeps the accepted main
+    completion behaviour.  Post-activation the Completion Level is REQUIRED and
+    is never inferred from the default branch, workspace, client, model or
+    runtime location.
+    """
+    policy = state.git_policy or {}
+    develop = str(policy.get("development_truth_branch") or "develop")
+    main = str(policy.get("release_truth_branch") or "main")
+    if not state.develop_ref_exists:
+        return Decision(True, "GDB366",
+                        f"pre-activation: completion truth stays on {main}")
+    level = str(state.completion_level or "")
+    if level == "development":
+        if not (state.merged_in_develop and state.result_chain_exact):
+            return Decision(False, "GDB367",
+                            f"DEVELOPMENT_COMPLETE requires inclusion in {develop}")
+        return Decision(True, "", f"DEVELOPMENT_COMPLETE on {develop}")
+    if level == "release-accepted":
+        if not state.merged_in_release_truth:
+            return Decision(False, "GDB368",
+                            f"RELEASE_ACCEPTED requires inclusion in {main}")
+        return Decision(True, "", f"RELEASE_ACCEPTED on {main}")
+    if level == "released":
+        if not state.merged_in_release_truth:
+            return Decision(False, "GDB369", "RELEASED requires main inclusion")
+        if state.tag_object_type != "tag" or state.tag_target_commit != state.release_commit:
+            return Decision(False, "GDB370",
+                            "RELEASED requires an exact annotated tag readback")
+        return Decision(True, "", "RELEASED with main inclusion + annotated tag")
+    return Decision(False, "GDB371",
+                    f"missing/unknown Completion Level: {level!r}")
 
 
 def evaluate_post_merge(state: DeliveryState) -> list[Decision]:
@@ -1052,6 +1366,12 @@ def evaluate_delivery(state: DeliveryState) -> list[Decision]:
     decisions.append(evaluate_force(state))
     decisions.append(evaluate_ready_gate(state))
     decisions.append(evaluate_merge_authorization(state))
+    decisions.append(evaluate_branch_edge(state))
+    decisions.append(evaluate_long_lived_write(state))
+    decisions.append(evaluate_merge_method(state))
+    decisions.append(evaluate_merge_eligibility(state))
+    decisions.append(evaluate_tag_policy(state))
+    decisions.append(evaluate_completion_truth(state))
     decisions.extend(evaluate_post_merge(state))
     return decisions
 
