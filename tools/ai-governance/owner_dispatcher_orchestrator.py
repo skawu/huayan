@@ -10,10 +10,18 @@ publish it through the ONE existing writable GitHub Store CAS/readback method.
 GitHub Pull Requests are issue resources for body mutation in the REST API, so
 publication deliberately reuses ``GitHubStore.patch_issue_body(pr_number, ...)``
 instead of adding a second PR-body transport/CAS implementation.
+
+This module is also the ONE connected Owner-cycle entry (#2789): it sequences
+fresh Owner reads, exact terminal-Result consumption/readback, exact capacity
+release, dependency recomputation and at most one successor publication. It owns
+no queue, no Result store, no scheduler, no daemon and no Local lifecycle; every
+canonical fact arrives through a fresh read callback and every mutation goes
+through an injected canonical Store/CAS callback.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from time import monotonic
 from typing import Any, Callable, Mapping, Sequence
 
 import native_v2
@@ -445,10 +453,639 @@ def dispatch_from_owner_read_path(
     return readback, prepared, projections, items
 
 
+# --------------------------------------------------------------------------- #
+# Connected bounded Owner cycle (#2789)
+# --------------------------------------------------------------------------- #
+
+DISPATCHED = "DISPATCHED"
+DISPATCH_REQUEST_REQUIRED = "DISPATCH_REQUEST_REQUIRED"
+IN_FLIGHT = "IN_FLIGHT"
+TASK_POOL_DRAINED = "TASK_POOL_DRAINED"
+OWNER_DECISION_REQUIRED = "OWNER_DECISION_REQUIRED"
+WAITING_EXTERNAL_CAPABILITY = "WAITING_EXTERNAL_CAPABILITY"
+WAITING_REVIEW = dispatcher.WAITING_REVIEW
+WAITING_DEPENDENCY = dispatcher.WAITING_DEPENDENCY
+WAITING_WRITER = dispatcher.WAITING_WRITER
+WAITING_CONFLICT = dispatcher.WAITING_CONFLICT
+HARD_FAIL_CLOSED = "HARD_FAIL_CLOSED"
+
+#: Fail-closed Owner-cycle reasons (projection reasons, never new lifecycles).
+SAME_EPOCH_WRITER_LIVE = "SAME_EPOCH_WRITER_LIVE"
+DUPLICATE_TERMINAL_RESULT = "DUPLICATE_TERMINAL_RESULT"
+DUPLICATE_AUTHORITY = "DUPLICATE_AUTHORITY"
+DUPLICATE_SUCCESSOR_ATTEMPT = "DUPLICATE_SUCCESSOR_ATTEMPT"
+REENTRANT_WAKEUP_AMBIGUOUS = "REENTRANT_WAKEUP_AMBIGUOUS"
+REENTRANT_WAKEUP_COALESCED = "REENTRANT_WAKEUP_COALESCED"
+
+#: Projections that end a bounded Owner drain (everything except DISPATCHED).
+OWNER_CYCLE_STOP_STATES = frozenset({
+    DISPATCH_REQUEST_REQUIRED,
+    IN_FLIGHT,
+    TASK_POOL_DRAINED,
+    OWNER_DECISION_REQUIRED,
+    WAITING_EXTERNAL_CAPABILITY,
+    WAITING_REVIEW,
+    WAITING_DEPENDENCY,
+    WAITING_WRITER,
+    WAITING_CONFLICT,
+    HARD_FAIL_CLOSED,
+})
+
+TERMINAL_RESULT_STATUSES = frozenset({"completed", "failed", "blocked", "cancelled"})
+
+#: Internal bounded-drain continuation marker.  It is deliberately NOT a public
+#: Owner projection: ``drain_owner_cycles`` turns it into the next bounded cycle
+#: and never returns it, and it is absent from ``__all__``.
+_CONTINUE_NEXT_CYCLE = "_CONTINUE_NEXT_CYCLE"
+
+
+class OwnerCycleError(OwnerDispatchOrchestrationError):
+    """Fail-closed Owner-cycle contract violation."""
+
+
+@dataclass(frozen=True)
+class ResultIdentity:
+    """Exact active assignment identity a terminal Result must match."""
+
+    writer_id: str
+    workspace_id: str
+    lease_id: str
+    generation: int
+
+
+@dataclass(frozen=True)
+class TerminalResult:
+    """One terminal Local Result offered to the Owner read path."""
+
+    status: str
+    identity: ResultIdentity
+    result_id: str = ""
+    consumed: bool = False
+    hard_failed: bool = False
+
+
+@dataclass(frozen=True)
+class ResultConsumptionReadback:
+    """Canonical Store/CAS readback proving one Result was consumed."""
+
+    identity: ResultIdentity
+    consumed: bool
+
+
+@dataclass(frozen=True)
+class ClaimRequest:
+    """Stable Local claim request; it carries no lease or task binding."""
+
+    request_id: str
+    writer_id: str
+    workspace_id: str
+
+    def validate(self) -> None:
+        if (not self.request_id.strip() or not self.writer_id.strip()
+                or not self.workspace_id.strip()):
+            raise OwnerCycleError(
+                "claim request requires request_id, writer_id and workspace_id")
+
+
+@dataclass(frozen=True)
+class OwnerCycleSnapshot:
+    """Fresh Owner read for one cycle; carries no Local lifecycle state."""
+
+    candidates: tuple[Any, ...] = ()
+    active_assignment: ResultIdentity | None = None
+    is_head_refreeze: bool = False
+    same_epoch_writer_live: bool = False
+    reentrant_wakeup: bool = False
+    active_workspace_id: str = ""
+    wake_workspace_id: str = ""
+    duplicate_authority: bool = False
+    successor_already_published: bool = False
+    ready_unbound: bool = False
+    dispatch_requested: bool = False
+    claim_request: ClaimRequest | None = None
+    terminal_result: TerminalResult | None = None
+    terminal_results: tuple[TerminalResult, ...] = ()
+    owner_decision_required: bool = False
+    external_capability_blocked: bool = False
+    dependency_wait: bool = False
+    review_wait: bool = False
+    writer_wait: bool = False
+    conflict_wait: bool = False
+
+
+@dataclass(frozen=True)
+class OwnerCycleOutcome:
+    """One bounded Owner-cycle projection plus its evidence.
+
+    ``released`` is the identity released by the returning cycle;
+    ``released_identities`` is the drain-level ledger of every exact release that
+    happened before the returning projection.
+    """
+
+    status: str
+    reason: str
+    prepared: Any | None = None
+    released: ResultIdentity | None = None
+    cycles: int = 1
+    progress: tuple[str, ...] = ()
+    released_identities: tuple[ResultIdentity, ...] = ()
+    #: Drain-internal continuation buffer: the exact canonical fresh read that
+    #: must seed the NEXT bounded cycle (populated only together with the private
+    #: ``_CONTINUE_NEXT_CYCLE`` marker).
+    resume_snapshot: OwnerCycleSnapshot | None = None
+
+
+def _check_result_identity(identity: ResultIdentity) -> None:
+    if not all(str(v).strip() for v in
+               (identity.writer_id, identity.workspace_id, identity.lease_id)):
+        raise OwnerCycleError(
+            "terminal Result has an incomplete assignment identity")
+    if isinstance(identity.generation, bool) or not isinstance(identity.generation, int):
+        raise OwnerCycleError("terminal Result generation is not an integer")
+    if identity.generation <= 0:
+        raise OwnerCycleError("terminal Result generation must be positive")
+
+
+def _verify_terminal_result(result: TerminalResult,
+                            active: ResultIdentity | None) -> None:
+    """Only an exact current-generation active assignment may be consumed."""
+    if result.status not in TERMINAL_RESULT_STATUSES:
+        raise OwnerCycleError(f"non-terminal Result status={result.status!r}")
+    _check_result_identity(result.identity)
+    if result.consumed:
+        raise OwnerCycleError("terminal Result was already consumed")
+    if result.hard_failed:
+        raise OwnerCycleError("hard-failed generation cannot be retried")
+    if active is None or result.identity != active:
+        raise OwnerCycleError(
+            "terminal Result does not match the active assignment")
+
+
+def _cycle_wait_status(waiting: OwnerCycleSnapshot) -> tuple[str, str]:
+    if waiting.owner_decision_required:
+        return OWNER_DECISION_REQUIRED, "Owner decision is required"
+    if waiting.external_capability_blocked:
+        return WAITING_EXTERNAL_CAPABILITY, "external capability is blocked"
+    if waiting.review_wait:
+        return WAITING_REVIEW, "Owner review/acceptance is pending"
+    if waiting.dependency_wait:
+        return WAITING_DEPENDENCY, "canonical dependencies are not satisfied"
+    if waiting.conflict_wait:
+        return WAITING_CONFLICT, "source/build conflict is local to this task"
+    if waiting.writer_wait:
+        return WAITING_WRITER, "no compatible physical writer capacity is available"
+    return TASK_POOL_DRAINED, "no admissible unbound task remains"
+
+
+def _terminal_results(snapshot: OwnerCycleSnapshot) -> tuple[TerminalResult, ...]:
+    """Every terminal Result visible in one fresh Owner read."""
+    results = snapshot.terminal_results
+    if snapshot.terminal_result is not None:
+        results = results + (snapshot.terminal_result,)
+    return results
+
+
+def _guarded_verdict(snapshot: OwnerCycleSnapshot
+                     ) -> tuple[str, str, str] | None:
+    """Shared fail-closed guards, re-evaluated after every fresh Owner read.
+
+    Returns ``(status, reason, detail)`` when the snapshot cannot proceed, else
+    ``None``.  Duplicate authority, same-epoch live writer with head re-freeze,
+    already-published successor, ambiguous reentrant wake-up and duplicate
+    terminal Result are all derived from the read that is being evaluated, so a
+    fresh read can only tighten this verdict, never relax it.
+    """
+    if snapshot.is_head_refreeze and snapshot.same_epoch_writer_live:
+        return (HARD_FAIL_CLOSED,
+                f"{SAME_EPOCH_WRITER_LIVE}: same-epoch mutation writer is live; "
+                "head re-freeze is refused",
+                SAME_EPOCH_WRITER_LIVE)
+    if snapshot.duplicate_authority:
+        return (HARD_FAIL_CLOSED,
+                f"{DUPLICATE_AUTHORITY}: duplicate mutation authority is "
+                "visible; no successor mutation",
+                DUPLICATE_AUTHORITY)
+    if snapshot.successor_already_published:
+        return (HARD_FAIL_CLOSED,
+                f"{DUPLICATE_SUCCESSOR_ATTEMPT}: successor publication was "
+                "already observed for this cycle",
+                DUPLICATE_SUCCESSOR_ATTEMPT)
+    if snapshot.reentrant_wakeup:
+        if (snapshot.active_workspace_id
+                and snapshot.active_workspace_id == snapshot.wake_workspace_id):
+            return (WAITING_WRITER,
+                    "reentrant wake-up coalesced onto the active physical "
+                    "workspace",
+                    REENTRANT_WAKEUP_COALESCED)
+        return (HARD_FAIL_CLOSED,
+                f"{REENTRANT_WAKEUP_AMBIGUOUS}: reentrant wake-up lacks one "
+                "exact active physical workspace",
+                REENTRANT_WAKEUP_AMBIGUOUS)
+    if len(_terminal_results(snapshot)) > 1:
+        return (HARD_FAIL_CLOSED,
+                f"{DUPLICATE_TERMINAL_RESULT}: more than one unconsumed terminal "
+                "Result is visible",
+                DUPLICATE_TERMINAL_RESULT)
+    return None
+
+
+def run_owner_cycle(snapshot: OwnerCycleSnapshot, *,
+                    active_assignment: ResultIdentity | None = None,
+                    consume_result: Callable[[TerminalResult], object] | None = None,
+                    release_capacity: Callable[[ResultIdentity], None] | None = None,
+                    read_snapshot: Callable[[], OwnerCycleSnapshot] | None = None,
+                    claim_request: ClaimRequest | None = None,
+                    claim_for_dispatch: Callable[
+                        [ClaimRequest, tuple[Any, ...]], tuple[Any, ...]] | None = None,
+                    publish_successor: Callable[[Any], object] | None = None,
+                    policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
+                    pr_bodies: Mapping[int, str] | None = None,
+                    pr_bodies_for: Callable[
+                        [OwnerCycleSnapshot], Mapping[int, str]] | None = None,
+                    progress: Callable[[str, str], None] | None = None
+                    ) -> OwnerCycleOutcome:
+    """Run exactly one bounded Owner cycle on fresh canonical facts.
+
+    Frozen order: fail-closed guards -> exact terminal-Result validation ->
+    canonical consume -> exact consume readback -> exact capacity release ->
+    **post-release fresh canonical Owner read** -> recompute dependencies,
+    conflicts, capacity, readiness, candidate set and carrier body basis -> at
+    most one successor publication.
+
+    A released snapshot's candidates and PR-body basis are never reused: the
+    successor decision always runs on facts read AFTER the release, through the
+    same reader the drain owns (no second reader).  At most one terminal Result
+    is consumed per bounded cycle; when the post-release read already carries the
+    NEXT terminal Result, that exact read is buffered for the next bounded cycle
+    (``resume_snapshot`` + the private continuation marker) so a continuous drain
+    keeps making progress without dropping the Result, without projecting
+    IN_FLIGHT and without a Human relay.  Capacity is released only after a
+    successful consume/readback, a failed consume or release is never followed by
+    a fresh read or a publication, and any failure publishes no successor.
+    """
+    events: list[str] = []
+
+    def emit(stage: str, detail: str) -> None:
+        events.append(f"{stage}:{detail}")
+        if progress:
+            progress(stage, detail)
+
+    emit("START", "owner-cycle")
+    guard = _guarded_verdict(snapshot)
+    if guard is not None:
+        status, reason, detail = guard
+        emit("FAIL" if status == HARD_FAIL_CLOSED else "DONE", detail)
+        return OwnerCycleOutcome(status, reason, progress=tuple(events))
+
+    results = _terminal_results(snapshot)
+
+    released = None
+    effective_assignment = (active_assignment if active_assignment is not None
+                            else snapshot.active_assignment)
+    in_flight = False
+    if results:
+        result = results[0]
+        try:
+            _verify_terminal_result(result, effective_assignment)
+        except OwnerCycleError as exc:
+            emit("FAIL", str(exc))
+            return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
+                                     progress=tuple(events))
+        if consume_result is None:
+            emit("FAIL", "MISSING_RESULT_CONSUME_CALLBACK")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "terminal Result has no canonical Store/CAS consume callback",
+                progress=tuple(events),
+            )
+        if release_capacity is None:
+            emit("FAIL", "MISSING_RELEASE_CALLBACK")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "terminal Result has no canonical release callback",
+                progress=tuple(events),
+            )
+        try:
+            readback = consume_result(result)
+            if isinstance(readback, ResultConsumptionReadback):
+                consumed_identity = readback.identity
+                consumed = readback.consumed
+            elif isinstance(readback, Mapping):
+                consumed_identity = ResultIdentity(
+                    str(readback.get("writer_id") or ""),
+                    str(readback.get("workspace_id") or ""),
+                    str(readback.get("lease_id") or ""),
+                    int(readback.get("generation") or 0),
+                )
+                consumed = bool(readback.get("consumed"))
+            else:
+                raise OwnerCycleError(
+                    "canonical Result consume callback returned unreadable readback")
+            if not consumed or consumed_identity != result.identity:
+                raise OwnerCycleError(
+                    "canonical Result consume readback does not match exact generation")
+        except Exception as exc:
+            emit("FAIL", f"RESULT_CONSUME_FAILED:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                f"canonical Result consume/readback failed: {exc}",
+                progress=tuple(events),
+            )
+        emit("PHASE", "result-consumed-readback")
+        try:
+            release_capacity(result.identity)
+        except Exception as exc:
+            emit("FAIL", f"RELEASE_CAPACITY_FAILED:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                f"canonical capacity release failed: {exc}",
+                progress=tuple(events),
+            )
+        released = result.identity
+        emit("PHASE", "capacity-released")
+    elif effective_assignment is not None:
+        # An active assignment without a terminal Result is still in flight:
+        # remote-head silence is never evidence that the task ended.
+        in_flight = True
+
+    if released is not None:
+        # RC-1: capacity has been released, so the successor/wait decision must
+        # come from a NEW canonical Owner read.  Pre-release candidates and the
+        # pre-release PR-body basis are never reused.
+        if read_snapshot is None:
+            emit("FAIL", "POST_RELEASE_FRESH_READ_REQUIRED")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "post-release successor selection requires a fresh canonical "
+                "Owner read",
+                released=released, progress=tuple(events),
+            )
+        try:
+            fresh = read_snapshot()
+        except Exception as exc:
+            emit("FAIL", f"POST_RELEASE_FRESH_READ_FAILED:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                f"post-release fresh Owner read failed: {exc}",
+                released=released, progress=tuple(events),
+            )
+        if not isinstance(fresh, OwnerCycleSnapshot):
+            emit("FAIL", "POST_RELEASE_FRESH_READ_INVALID")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "post-release fresh Owner read returned an illegal snapshot",
+                released=released, progress=tuple(events),
+            )
+        emit("PHASE", "post-release-fresh-read")
+        guard = _guarded_verdict(fresh)
+        if guard is not None:
+            status, reason, detail = guard
+            emit("FAIL" if status == HARD_FAIL_CLOSED else "DONE", detail)
+            return OwnerCycleOutcome(status, reason, released=released,
+                                     progress=tuple(events))
+        if _terminal_results(fresh):
+            # Liveness (§6/§8): the next generation Result is ALREADY terminal in
+            # the post-release read, but one bounded cycle consumes at most one
+            # Result.  Buffer this exact canonical read for the next bounded
+            # cycle instead of dropping it, projecting IN_FLIGHT, or publishing a
+            # successor on pre-terminal facts.
+            emit("PHASE", "fresh-terminal-result-buffered")
+            return OwnerCycleOutcome(
+                _CONTINUE_NEXT_CYCLE,
+                "post-release read already carries the next terminal Result; "
+                "handed to the next bounded cycle",
+                released=released, progress=tuple(events),
+                resume_snapshot=fresh,
+            )
+        snapshot = fresh
+        if pr_bodies_for is not None:
+            # RC-2: the published packet must use the body basis of the very
+            # snapshot that decided the successor.
+            try:
+                pr_bodies = pr_bodies_for(snapshot)
+            except Exception as exc:
+                emit("FAIL", f"FRESH_BODY_BASIS_FAILED:{exc}")
+                return OwnerCycleOutcome(
+                    HARD_FAIL_CLOSED,
+                    f"fresh carrier-body basis failed: {exc}",
+                    released=released, progress=tuple(events),
+                )
+            emit("PHASE", "fresh-body-read")
+        in_flight = snapshot.active_assignment is not None
+
+    if in_flight:
+        emit("DONE", "in-flight")
+        return OwnerCycleOutcome(
+            IN_FLIGHT,
+            "one active assignment is in flight without a terminal Result",
+            released=released, progress=tuple(events),
+        )
+
+    if snapshot.ready_unbound:
+        request = claim_request or snapshot.claim_request
+        if request is None:
+            emit("DONE", "dispatch-request-required")
+            return OwnerCycleOutcome(
+                DISPATCH_REQUEST_REQUIRED,
+                "Ready work is unbound; Local claim request is required",
+                released=released, progress=tuple(events),
+            )
+        try:
+            request.validate()
+        except Exception as exc:
+            emit("FAIL", f"CLAIM_REQUEST_INVALID:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED, str(exc), released=released,
+                progress=tuple(events),
+            )
+        if claim_for_dispatch is None:
+            emit("FAIL", "CLAIM_RESOLVER_UNAVAILABLE")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "Owner claim resolver is required before temporary binding",
+                released=released, progress=tuple(events),
+            )
+        try:
+            claimed = tuple(claim_for_dispatch(request, snapshot.candidates))
+        except Exception as exc:
+            emit("FAIL", f"CLAIM_BIND_FAILED:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED, str(exc), released=released,
+                progress=tuple(events),
+            )
+        if not claimed:
+            emit("DONE", "claim-waiting-writer")
+            return OwnerCycleOutcome(
+                WAITING_WRITER,
+                "claim request has no compatible available workspace",
+                released=released, progress=tuple(events),
+            )
+        snapshot = replace(
+            snapshot, candidates=claimed, ready_unbound=False,
+            dispatch_requested=True, claim_request=request,
+        )
+        emit("PHASE", f"claim-accepted:{request.request_id}")
+
+    if publish_successor is None or policies_by_issue is None or pr_bodies is None:
+        emit("FAIL", "MISSING_OWNER_CYCLE_CALLBACK")
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            "Owner cycle requires Store publication and fresh packet facts",
+            released=released,
+            progress=tuple(events),
+        )
+
+    try:
+        prepared, projections = prepare_one(
+            snapshot.candidates,
+            policies_by_issue=policies_by_issue,
+            pr_bodies=pr_bodies,
+        )
+    except Exception as exc:
+        emit("FAIL", str(exc))
+        return OwnerCycleOutcome(HARD_FAIL_CLOSED, str(exc),
+                                 released=released, progress=tuple(events))
+    if prepared is None:
+        # Waiting projections come from the existing dispatcher projections;
+        # the fresh Owner snapshot may add its own waiting facts but never
+        # removes a canonical one.
+        statuses = {item.status for item in projections}
+        waiting = OwnerCycleSnapshot(
+            owner_decision_required=snapshot.owner_decision_required,
+            external_capability_blocked=snapshot.external_capability_blocked,
+            review_wait=(snapshot.review_wait
+                         or dispatcher.WAITING_REVIEW in statuses),
+            dependency_wait=(snapshot.dependency_wait
+                             or dispatcher.WAITING_DEPENDENCY in statuses),
+            writer_wait=(snapshot.writer_wait
+                         or dispatcher.WAITING_WRITER in statuses),
+            conflict_wait=(snapshot.conflict_wait
+                           or dispatcher.WAITING_CONFLICT in statuses),
+        )
+        status, reason = _cycle_wait_status(waiting)
+        emit("DONE", status.lower())
+        return OwnerCycleOutcome(status, reason, released=released,
+                                 progress=tuple(events))
+
+    try:
+        publish_successor(prepared)
+    except Exception as exc:
+        emit("FAIL", f"PUBLISH_SUCCESSOR_FAILED:{exc}")
+        return OwnerCycleOutcome(
+            HARD_FAIL_CLOSED,
+            f"successor publication failed: {exc}",
+            released=released,
+            progress=tuple(events),
+        )
+    emit("DONE", f"dispatched-issue-{prepared.issue}")
+    return OwnerCycleOutcome(
+        DISPATCHED,
+        "one successor packet published by Owner CAS/readback",
+        prepared=prepared, released=released, progress=tuple(events),
+    )
+
+
+def drain_owner_cycles(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
+                       active_assignment: ResultIdentity | None = None,
+                       consume_result: Callable[[TerminalResult], object] | None = None,
+                       release_capacity: Callable[[ResultIdentity], None] | None = None,
+                       claim_request: ClaimRequest | None = None,
+                       claim_for_dispatch: Callable[
+                           [ClaimRequest, tuple[Any, ...]], tuple[Any, ...]] | None = None,
+                       publish_successor: Callable[[Any], object] | None = None,
+                       policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
+                       pr_bodies_for: Callable[
+                           [OwnerCycleSnapshot], Mapping[int, str]] | None = None,
+                       max_cycles: int = 100,
+                       deadline_seconds: float = 60.0,
+                       progress: Callable[[str, str], None] | None = None
+                       ) -> OwnerCycleOutcome:
+    """Continue fresh Owner cycles until a real stop projection.
+
+    Bounded by construction: ``max_cycles`` and ``deadline_seconds`` both stop
+    the drain deterministically, so a normal path never needs a Human "continue"
+    relay between tasks.
+    """
+    if (isinstance(max_cycles, bool) or not isinstance(max_cycles, int)
+            or max_cycles <= 0):
+        raise OwnerCycleError("max_cycles must be a positive integer")
+    if deadline_seconds <= 0:
+        raise OwnerCycleError("deadline_seconds must be positive")
+
+    started = monotonic()
+    assignment = active_assignment
+    released_total: tuple[ResultIdentity, ...] = ()
+    pending: OwnerCycleSnapshot | None = None
+    for number in range(1, max_cycles + 1):
+        if monotonic() - started >= deadline_seconds:
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "bounded Owner-cycle deadline/liveness failure",
+                cycles=number,
+                released_identities=released_total,
+            )
+        snapshot = pending if pending is not None else read_snapshot()
+        pending = None
+        effective_assignment = (assignment if assignment is not None
+                                else snapshot.active_assignment)
+        outcome = run_owner_cycle(
+            snapshot,
+            active_assignment=effective_assignment,
+            consume_result=consume_result,
+            release_capacity=release_capacity,
+            # the drain owns exactly ONE reader: the post-release successor
+            # decision reuses it instead of introducing a second read path.
+            read_snapshot=read_snapshot,
+            claim_request=claim_request or snapshot.claim_request,
+            claim_for_dispatch=claim_for_dispatch,
+            publish_successor=publish_successor,
+            policies_by_issue=policies_by_issue,
+            pr_bodies=(pr_bodies_for(snapshot) if pr_bodies_for else {}),
+            # the fresh body basis for the successor decision
+            pr_bodies_for=pr_bodies_for,
+            progress=progress,
+        )
+        if outcome.released is not None:
+            released_total = released_total + (outcome.released,)
+        if outcome.status == _CONTINUE_NEXT_CYCLE:
+            # Liveness (§6/§8): the post-release read already carried the next
+            # terminal Result, so the buffered canonical snapshot seeds the next
+            # bounded cycle directly -- no lost Result, no redundant read, no
+            # Human relay and no new public projection.
+            pending = outcome.resume_snapshot
+            assignment = None
+            continue
+        if outcome.status != DISPATCHED:
+            return OwnerCycleOutcome(
+                outcome.status, outcome.reason,
+                prepared=outcome.prepared,
+                released=outcome.released,
+                cycles=number,
+                progress=outcome.progress,
+                released_identities=released_total,
+            )
+        assignment = None
+
+    return OwnerCycleOutcome(
+        HARD_FAIL_CLOSED,
+        "bounded Owner-cycle max_cycles exhausted before a terminal gate",
+        cycles=max_cycles,
+        released_identities=released_total,
+    )
+
+
 __all__ = [
     "OwnerCandidate", "OwnerResourceFacts", "PreparedDispatch",
     "OwnerDispatchOrchestrationError", "facts_from_candidate",
     "candidate_from_owner_readback", "collect_owner_candidates",
     "prepare_one", "prepare_many", "publish_prepared", "prepare_from_owner_read_path",
     "dispatch_from_owner_read_path",
+    # connected bounded Owner cycle (#2789)
+    "OwnerCycleError", "ResultIdentity", "TerminalResult",
+    "ResultConsumptionReadback", "ClaimRequest", "OwnerCycleSnapshot",
+    "OwnerCycleOutcome", "run_owner_cycle", "drain_owner_cycles",
+    "DISPATCHED", "DISPATCH_REQUEST_REQUIRED", "IN_FLIGHT", "TASK_POOL_DRAINED",
+    "OWNER_DECISION_REQUIRED", "WAITING_EXTERNAL_CAPABILITY", "WAITING_REVIEW",
+    "WAITING_DEPENDENCY", "WAITING_WRITER", "WAITING_CONFLICT",
+    "HARD_FAIL_CLOSED", "TERMINAL_RESULT_STATUSES", "OWNER_CYCLE_STOP_STATES",
 ]
