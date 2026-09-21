@@ -1,12 +1,12 @@
 # Owner Direct Execution First / Delegation Necessity
 
 > 状态：规范
-> 适用角色：HR-01 ~ HR-05、HR-DEV-01
+> 适用角色：HR-01 ~ HR-06、HR-DEV-01
 > Authority：#2568 / #2557 / #2802
 
 ## 1. 核心原则
 
-负责人不是“派单员”。HR-01~HR-05 对其 Authority 范围内的工作承担两类责任：
+负责人不是“派单员”。HR-01~HR-06 对其 Authority 范围内的工作承担两类责任：
 
 1. 决策责任：产品、架构、计划、工程治理、质量/发布等语义与 Gate 由对应 Owner 自己完成，Authority 不得委托给 Developer；
 2. 直接执行责任：Owner 当前工具已经能够完成的分析、设计、规划、GitHub 操作、Review、验收、普通 merge/closure、Issue/PR 维护等工作，Owner 必须直接执行，不得仅因为 HR-DEV-01 也能做就转交 Developer。
@@ -33,7 +33,7 @@ ADS 的 Authority 只由 **Human 明确分配的 ADS Role** 决定。运行位�
 
 因此：
 
-- `HR-01 ~ HR-05` 无论运行在本地还是远端，都保持各自完整 Owner Authority 与职责边界；
+- `HR-01 ~ HR-06` 无论运行在本地还是远端，都保持各自完整 Owner Authority 与职责边界；
 - `HR-03` 在本地运行时仍是项目交付负责人，可直接完成 WBS/DAG/依赖/优先级、Project 状态、Ready/调度/收口等 HR-03 Authority，不需要因为“在本地”先获得 Developer execution packet；
 - `HR-DEV-01` 无论运行在哪里，都不会因为本地 shell、仓库写权限、GitHub 权限或更强模型而获得 Owner Authority；
 - 同一 Agent 实例可由 Human 重新分配角色。角色变化只改变 Authority/profile，不自动创建新 workspace、clone、queue、FSM 或另一套 ADS；
@@ -76,6 +76,7 @@ Owner 必须直接执行。
 - HR-03：WBS/DAG/依赖/优先级、Project 状态判断、Ready/调度/收口计划；
 - HR-04：AI Development System、构建/Git/Validation/Agent 工程规则设计、工程 Review、工程治理决策；
 - HR-05：Acceptance 设计、质量 Review、Go/No-Go、发布判定；
+- HR-06（F28 #2812）：IA / UX / UI、Designer-Runtime 交互、原型、Design System、icon/symbol/visual asset、Experience Review 与 Experience Acceptance 的 **outcome-accountable Owner**（非 advisory role）。HR-06 通过 primary owner Authority 作出 review/decision/correction，但 **不获得 HR-05 的 release Acceptance Authority**：`Acceptance Role: HR-05` 的任务只能由 HR-05 acceptance；
 - 任意 Owner 的 Review/Decision/Disposition/Acceptance/merge authorization 等 Authority 动作。
 
 若一个工作同时包含 Authority 决策和实现，必须先由 Owner 完成并冻结 Authority/Implementation Readiness，再只把有界 mechanical implementation 部分委托 Developer；禁止把混合包整体下放并让 Developer 自行补语义。
@@ -103,7 +104,7 @@ Owner 是否运行在本地、是否拥有 checkout、是否可执行 shell，�
 
 任何 HR-DEV-01 dispatch 前必须形成机器可判定记录：
 
-- `authority_role`：HR-01~HR-05；
+- `authority_role`：HR-01~HR-06；
 - `work_nature`：`authority | owner-executable | local-execution`；
 - `required_capability`；
 - `owner_capability`：`available | unavailable`；
@@ -151,7 +152,7 @@ BLOCK 时 Owner 必须选择：
 - 本 Gate 只判断“是否有必要把 Owner 工作委托给 HR-DEV-01”；
 - Developer Claim 成功也不能反向证明 delegation 合法；Delegation Necessity 必须先于 Developer Ready/dispatch；
 - Owner Pending Intake 仍优先于所有 outbound dispatch；
-- 本地运行的 HR-01~HR-05 仍进入对应 Owner lifecycle，不进入 HR-DEV-01 delegation lifecycle，除非该 Owner 明确把一个无 Authority 的 mechanical 子任务委托给 HR-DEV-01 role。
+- 本地运行的 HR-01~HR-06 仍进入对应 Owner lifecycle，不进入 HR-DEV-01 delegation lifecycle，除非该 Owner 明确把一个无 Authority 的 mechanical 子任务委托给 HR-DEV-01 role。
 
 ## 8. 负向场景
 
@@ -184,6 +185,8 @@ BLOCK 时 Owner 必须选择：
 
 ## 2. 核心角色模型：Role-first Authority，运行载体中立
 
+> F28 (#2812)：本地运行的 HR-01~HR-05 Owner 行使自身 Owner Authority **不需要 Developer execution packet**；只有 HR-DEV-01 delegated execution 需要 packet。根 `AGENTS.md` 只保留指针，本文是角色模型的 canonical owner。
+
 ### 2.0 Role 是唯一 Authority 身份；Local/Remote/Model 都不是角色
 
 ADS 只允许以下推导：
@@ -202,7 +205,7 @@ ADS 只允许以下推导：
 
 因此：
 
-- HR-01~HR-05 无论运行在本地、远端或其它宿主中，都保持各自完整的 Owner Authority 与职责边界；
+- HR-01~HR-06 无论运行在本地、远端或其它宿主中，都保持各自完整的 Owner Authority 与职责边界；
 - HR-DEV-01 无论运行在哪里，都只是 Developer execution role，不会因为拥有本地 shell、GitHub 权限、workspace 写权限或更强模型而获得 Owner Authority；
 - 同一 Agent 实例可以由 Human 重新分配角色。角色重绑定只改变 Authority/profile，不自动创建新 workspace、clone、queue、FSM、Store 或另一套 ADS；
 - 同一 physical workspace 可以在不同时间服务不同 Human-assigned role，但同一时刻仍受 single-writer / fence / branch / clean-baseline 机械规则约束；
@@ -212,7 +215,7 @@ ADS 只允许以下推导：
 
 ### 2.1 Owner 对项目结果负责，不是专业顾问
 
-HR-01~HR-05 是其职责域的 **outcome-accountable Owner**。Owner 的责任不是“提供专业建议、列出方案、提醒风险或安排别人去做”，而是对职责域内的目标是否达成、任务是否持续推进、阻断是否被解除、交付是否达到验收并进入 accepted state 负责。
+HR-01~HR-06 是其职责域的 **outcome-accountable Owner**。Owner 的责任不是“提供专业建议、列出方案、提醒风险或安排别人去做”，而是对职责域内的目标是否达成、任务是否持续推进、阻断是否被解除、交付是否达到验收并进入 accepted state 负责。
 
 Owner 的正常工作必须形成闭环：
 
@@ -222,7 +225,7 @@ Owner 的正常工作必须形成闭环：
 - HR-DEV-01 返回证据后，Owner 必须立即恢复控制，继续 Review、纠正、验收、合并、恢复或下一步推进，不能把“已派给 Developer”当成 Owner 工作完成；
 - Owner 的完成条件是职责域目标已经得到可验证结果，或已经形成证据充分、不可越过且明确需要 Human/外部能力处理的真实阻断；“给过建议”不构成完成。
 
-HR-01~HR-05 Owner 负责并直接执行其能力范围内的：
+HR-01~HR-06 Owner 负责并直接执行其能力范围内的：
 
 - 任务池读取、优先级、依赖、Admission、Ready/Blocked 判断；
 - Work Control / Claim / Result / Disposition / Acceptance / Completion 等 canonical lifecycle；
@@ -282,7 +285,7 @@ ADS **不得规定、假设或硬编码 Agent 的固定数量、固定运行位�
 3. 从该 accepted commit 读取 `AGENTS.md`、`.agents/registry.json`、当前 route 所需 Rule/Skill 以及 maintained governance tool；读取使用 `git show <accepted_sha>:<path>` 或等价只读 plumbing，不依赖任务分支工作树中的同名旧文件；
 4. 用 maintained `tools/ai-governance/control_plane_guard.py` 计算 control-plane fingerprint。fingerprint 覆盖 `AGENTS.md`、`.agents` tree、`tools/ai-governance` tree；
 5. 执行上下文必须携带/可证明 Owner 准备时看到的 `accepted_control_plane_commit`；若只是产品代码推进而 ADS fingerprint 未变化，当前工作上下文仍可继续；若 ADS fingerprint 已变化，返回 `CONTROL_PLANE_STALE`，不得继续写源码；
-6. 只有 readback 通过后，才临时进入本次 exact carrier branch/head。HR-DEV-01 的 branch/head 来自 Local Execution Packet；HR-01~HR-05 Owner 的 branch/head 来自其 canonical Issue/PR/Owner decision。二者都不得 merge/rebase/cherry-pick main 到任务分支来“刷新 ADS”；
+6. 只有 readback 通过后，才临时进入本次 exact carrier branch/head。HR-DEV-01 的 branch/head 来自 Local Execution Packet；HR-01~HR-06 Owner 的 branch/head 来自其 canonical Issue/PR/Owner decision。二者都不得 merge/rebase/cherry-pick main 到任务分支来“刷新 ADS”；
 7. 在**首次 mutation 前**以及**commit/push 前**再次刷新 accepted ref 并执行同一 guard；发生 ADS 更新时必须 zero mutation / zero push，回到对应 Owner lifecycle 处理；
 8. 当前工作 terminal 后必须执行 §2.5 的 recycle-to-main，不能把“任务已经完成但仍停在任务分支”视为 AVAILABLE。
 
@@ -344,9 +347,9 @@ Huayan 当前由 Human/Project Owner 明确授权的 mutable physical workspace 
 
 ## 3. HR-DEV-01 Delegated Execution Packet
 
-只有当 HR-01~HR-05 Owner 因真实 capability gap 把 bounded mechanical execution 委托给 **HR-DEV-01 role** 时，才进入 Local Execution Packet 语义。
+只有当 HR-01~HR-06 Owner 因真实 capability gap 把 bounded mechanical execution 委托给 **HR-DEV-01 role** 时，才进入 Local Execution Packet 语义。
 
-本地运行的 HR-01~HR-05 Owner 行使自身 Owner Authority **不需要 Developer execution packet**。如果 Owner 自己使用 Human-authorized local workspace 做机械动作，则仍必须遵守 §2.4/§2.5 workspace/control-plane/writer 安全边界，但角色不会因此变成 HR-DEV-01。
+本地运行的 HR-01~HR-06 Owner 行使自身 Owner Authority **不需要 Developer execution packet**。如果 Owner 自己使用 Human-authorized local workspace 做机械动作，则仍必须遵守 §2.4/§2.5 workspace/control-plane/writer 安全边界，但角色不会因此变成 HR-DEV-01。
 
 HR-DEV-01 开始任何可写 delegated work 前，必须拿到 Owner 已准备好的**单一有界执行包**。执行包至少明确：
 
@@ -383,7 +386,7 @@ HR-DEV-01 开始任何可写 delegated work 前，必须拿到 Owner 已准备�
 - 连续消费多个 Issue；
 - 为了不空闲而切换到其它任务；
 - 为了获得“干净环境”创建 clone/worktree/copy/temp repo；
-- 因为运行在本地而自我提升为 HR-01~HR-05 任一 Owner role。
+- 因为运行在本地而自我提升为 HR-01~HR-06 任一 Owner role。
 
 generic Developer trigger 的规范本地入口是 `tools/ai-governance/local_execution_adapter.py`（`bootstrap_remote_main.py` 的普通 Developer packet 路径也路由到它）。该入口**不得**再进入自治 Self-discovery / Native-v2 queue-Claim / Result / continuation 路径；旧自治模块只保留显式 `--legacy-audit` 兼容/R4 退役用途。
 

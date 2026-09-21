@@ -142,7 +142,11 @@ FROZEN_CORE_CONTRACTS: dict[str, dict[str, str]] = {
 # objects, all Route structure, and Profile id/canonical_source/required_checks.
 # governance required_checks is normalized only for the AT-09B coverage checker;
 # exact governance list/order remains independently fail-closed in matrix 10.
-BASE_STRUCT_HASH = "e4c9f8a08abadb94366e9d1bd51d9542698c0a71055817cf6b758a1f6be6f865"
+# F28 #2812 mechanical rebaseline: scope.governance-assets.selectors.paths gained
+# exactly .github/workflows/ai-branch-lifecycle.yml; no other frozen Registry
+# structure is relaxed (lifecycle/redirect/route/profile/scope projections and
+# every other expected fact are unchanged).
+BASE_STRUCT_HASH = "de9dbbd0cabb6f309860859e5dc0ac5f7b3fbcc5530d49996f92792ff4f2bfdb"
 
 # Base governance required_checks (before this task adds the lifecycle checker),
 # original order. The governance Profile must equal this list plus exactly one

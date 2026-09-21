@@ -197,7 +197,11 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # Frozen Registry structure projection hash (matrix 5 baseline). Rebaselined for
 # #1309: current origin/main + AT-08 lifecycle checker (mechanical rebaseline only,
 # same base as git-delivery F1).
-BASE_STRUCT_HASH = "1857bd70da556637e594d307077894af5c398d08a3794ae36d4693cab0aa99e6"
+# F28 #2812 mechanical rebaseline: scope.governance-assets.selectors.paths gained
+# exactly .github/workflows/ai-branch-lifecycle.yml; no other frozen Registry
+# structure is relaxed (matrix 5 projection algorithm and every other guard keep
+# their previous expected facts).
+BASE_STRUCT_HASH = "155e9d4757170bc70dc857046719a4b5adf1c67c9e3ca5480fd5745b575d2f52"
 
 # Base governance required_checks, original order. Rebaselined for #1309 to current
 # origin/main + AT-08 lifecycle checker (mechanical rebaseline only): current

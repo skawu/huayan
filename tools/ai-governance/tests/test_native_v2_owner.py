@@ -1297,5 +1297,206 @@ class ClaimResultOrderingTest(unittest.TestCase):
                                         "2026-09-06T07:58:50.933426+08:00"))
 
 
+class F28ProductionCompletionProofTest(unittest.TestCase):
+    """F28 (#2812) §38-§43: the REAL production completion proof executes.
+
+    Every canonical seam ``native_v2_owner._require_completion_facts`` reads is
+    injected with explicit facts, so this class proves the production path
+    (not only the pure selector).
+    """
+
+    HEAD = "a" * 40
+    MERGE = "b" * 40
+    MAIN = "c" * 40
+    DEVELOP = "d" * 40
+    PR = 2907
+    ISSUE = 2812
+    DEVELOP_REF = [{"ref": "refs/heads/develop", "object": {"sha": "d" * 40}}]
+
+    def _tag(self, *, name="ads-v4.0", target=None, object_type="tag",
+             ref=None):
+        return adapter.TagIdentity(
+            name=name, ref=ref or f"refs/tags/{name}", object_sha="e" * 40,
+            object_type=object_type, target_commit=target or self.MERGE)
+
+    def _run(self, *, body, develop_refs=None, proven=True, decision=None,
+             evaluation=None, pr_detail=None, tag="ok"):
+        import acceptance_decision as acc
+        import native_v2_result as nvr
+        import task_evaluation as tev
+        from types import SimpleNamespace
+
+        control = SimpleNamespace(dispatch_id="f" * 32)
+        result = {"status": wc.RESULT_WAITING_REVIEW, "active_pr": self.PR,
+                  "head_sha": self.HEAD, "result_id": "r1"}
+
+        def fake_tag(name, gh_json, patterns=None):
+            if not name:
+                raise adapter.CompletionTruthError(
+                    "release tag fact missing (fail closed)")
+            if not adapter.validate_release_tag_name(name, patterns or ()):
+                raise adapter.CompletionTruthError(
+                    f"illegal release tag name {name!r}")
+            if tag == "wrong_target":
+                return self._tag(target="9" * 40)
+            if tag == "lightweight":
+                return self._tag(object_type="commit")
+            if tag == "raise":
+                raise adapter.CompletionTruthError("tag readback failed")
+            return self._tag()
+
+        patches = [
+            mock.patch.object(wc, "parse_work_control",
+                              lambda text: (control, wc.WC2_OK, "")),
+            mock.patch.object(adapter, "read_issue_comments",
+                              lambda issue: []),
+            mock.patch.object(nvr, "parse_results",
+                              lambda comments: (True, [result])),
+            mock.patch.object(nvr, "current_dispatch_result",
+                              lambda results, dispatch: (result, None)),
+            mock.patch.object(acc, "parse_decisions",
+                              lambda comments: (True, [])),
+            mock.patch.object(acc, "decision_for",
+                              lambda r, d: (decision if decision is not None
+                                            else {"verdict": "PASS"})),
+            mock.patch.object(nv_mod, "read_pr",
+                              lambda pr, gh_json=None: (
+                                  pr_detail if pr_detail is not None else
+                                  {"merged": True,
+                                   "merge_commit_sha": self.MERGE,
+                                   "head": {"sha": self.HEAD}})),
+            mock.patch.object(adapter, "read_truth_ref_sha",
+                              lambda gh_json, branch: self.MAIN),
+            mock.patch.object(adapter, "read_develop_refs",
+                              lambda gh_json, branch=None: (
+                                  list(develop_refs) if develop_refs is not None
+                                  else [])),
+            mock.patch.object(nv_mod, "ancestry_status",
+                              lambda start, head, gh_json: (True, proven)),
+            mock.patch.object(tev, "parse_evaluations",
+                              lambda comments: (True, [])),
+            mock.patch.object(tev, "exact_evaluation",
+                              lambda issue, evaluations: (
+                                  evaluation if evaluation is not None else
+                                  {"outcome": "PASS", "result_id": "r1",
+                                   "merge_sha": self.MERGE})),
+            mock.patch.object(adapter, "read_tag_identity", fake_tag),
+        ]
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            return adapter._require_completion_facts(self.ISSUE, body,
+                                                     pr=self.PR)
+
+    def _body(self, *extra):
+        return "\n".join([issue_body(), *extra])
+
+    # --- 39: pre-activation main proof ------------------------------------ #
+    def test_pre_activation_path_switches_only_the_mode(self):
+        facts = self._run(body=self._body())
+        self.assertEqual("PRE_ACTIVATION_MAIN", facts["mode"])
+        self.assertEqual(adapter.PRE_ACTIVATION_STAGE, facts["stage"])
+
+    def test_pre_activation_without_main_proof_fails_closed(self):
+        with self.assertRaises(adapter.OwnerAdapterError):
+            self._run(body=self._body(), proven=False)
+
+    # --- 40: development --------------------------------------------------- #
+    def test_development_production_path(self):
+        facts = self._run(body=self._body("Completion Level: development"),
+                          develop_refs=self.DEVELOP_REF, proven=True)
+        self.assertEqual("DEVELOPMENT_COMPLETE", facts["mode"])
+
+    def test_development_without_develop_inclusion_fails_closed(self):
+        with self.assertRaises(adapter.OwnerAdapterError):
+            self._run(body=self._body("Completion Level: development"),
+                      develop_refs=self.DEVELOP_REF, proven=False)
+
+    # --- 41: release-accepted --------------------------------------------- #
+    def test_release_accepted_production_path(self):
+        facts = self._run(body=self._body("Completion Level: release-accepted"),
+                          develop_refs=self.DEVELOP_REF, proven=True)
+        self.assertEqual("RELEASE_ACCEPTED", facts["mode"])
+
+    def test_release_accepted_without_main_inclusion_fails_closed(self):
+        with self.assertRaises(adapter.OwnerAdapterError):
+            self._run(body=self._body("Completion Level: release-accepted"),
+                      develop_refs=self.DEVELOP_REF, proven=False)
+
+    # --- 42: released ------------------------------------------------------ #
+    def test_released_production_path(self):
+        facts = self._run(
+            body=self._body("Completion Level: released",
+                            "Release Tag: ads-v4.0"),
+            develop_refs=self.DEVELOP_REF, proven=True, tag="ok")
+        self.assertEqual("RELEASED", facts["mode"])
+
+    # --- 43: production negatives ----------------------------------------- #
+    def test_production_negatives_fail_closed(self):
+        cases = {
+            "missing-level": dict(body=self._body(),
+                                  develop_refs=self.DEVELOP_REF),
+            "unknown-level": dict(body=self._body("Completion Level: shipped"),
+                                  develop_refs=self.DEVELOP_REF),
+            "released-missing-tag-fact": dict(
+                body=self._body("Completion Level: released"),
+                develop_refs=self.DEVELOP_REF),
+            "released-malformed-tag-name": dict(
+                body=self._body("Completion Level: released",
+                                "Release Tag: ads-v4"),
+                develop_refs=self.DEVELOP_REF),
+            "released-lightweight": dict(
+                body=self._body("Completion Level: released",
+                                "Release Tag: ads-v4.0"),
+                develop_refs=self.DEVELOP_REF, tag="lightweight"),
+            "released-wrong-target": dict(
+                body=self._body("Completion Level: released",
+                                "Release Tag: ads-v4.0"),
+                develop_refs=self.DEVELOP_REF, tag="wrong_target"),
+            "released-without-main-inclusion": dict(
+                body=self._body("Completion Level: released",
+                                "Release Tag: ads-v4.0"),
+                develop_refs=self.DEVELOP_REF, proven=False),
+            "pr-head-drift": dict(
+                body=self._body(),
+                pr_detail={"merged": True, "merge_commit_sha": self.MERGE,
+                           "head": {"sha": "9" * 40}}),
+            "acceptance-not-pass": dict(body=self._body(),
+                                        decision={"verdict": "FAIL"}),
+            "evaluation-wrong-merge": dict(
+                body=self._body(),
+                evaluation={"outcome": "PASS", "result_id": "r1",
+                            "merge_sha": "9" * 40}),
+            "evaluation-wrong-outcome": dict(
+                body=self._body(),
+                evaluation={"outcome": "FAIL", "result_id": "r1",
+                            "merge_sha": self.MERGE}),
+        }
+        for label, over in cases.items():
+            with self.subTest(case=label):
+                with self.assertRaises(adapter.OwnerAdapterError):
+                    self._run(**over)
+
+    def test_completion_policy_comes_from_the_registry(self):
+        policy = adapter.load_completion_policy()
+        self.assertTrue(policy.development_truth_branch)
+        self.assertTrue(policy.release_truth_branch)
+        self.assertNotEqual(policy.development_truth_branch,
+                            policy.release_truth_branch)
+        self.assertTrue(policy.tag_patterns)
+        # an injected registry value drives the helpers (no hardcode)
+        self.assertEqual(adapter.PRE_ACTIVATION_STAGE,
+                         adapter.resolve_completion_stage([], branch="trunk"))
+        self.assertEqual(adapter.POST_ACTIVATION_STAGE,
+                         adapter.resolve_completion_stage(
+                             [{"ref": "refs/heads/trunk",
+                               "object": {"sha": self.DEVELOP}}],
+                             branch="trunk"))
+        self.assertFalse(adapter.validate_release_tag_name(
+            "ads-v4.0-extra", policy.tag_patterns))
+        self.assertTrue(adapter.validate_release_tag_name(
+            "ads-v4.0", policy.tag_patterns))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -31,6 +31,7 @@ Huayan 是**模型驱动工业应用平台**（model-driven industrial applicati
   **全文见** `.agents/rules/owner-execution-delegation.md` 附录 A/B/C。
 - **Work Closure（工作收口）**：机制与字段以 `.agents/rules/autonomous-execution.md` 为唯一事实源；
   根文件只保留指针：`Max Rounds = 5`、DoD 硬停止 `CLOSING -> CLOSED`、退出态含 `needs-decision`。
+- **Git Flow 运行面（F28 #2812）**：在 F28 完成 Git Flow activation 前，Huayan 当前为 `origin/main` 控制面；activation 后 development / release truth 由 `.agents/rules/git-review-rules.md` 指定的**唯一** maintained stage-aware selector 选择，绝不从 repository default branch、workspace、client、provider 或模型推断 Authority level。
 
 ## 6. 本地执行必须可观察
 
@@ -81,7 +82,7 @@ Huayan 是**模型驱动工业应用平台**（model-driven industrial applicati
 因此后续 R3/R4/R5/R7 的验收方向统一为：
 
 - Role-first Authority = 1；location/model/provider-derived Authority = 0；
-- HR-01~HR-05 Owner outcome accountability = 1；advisory-only Owner path = 0；
+- HR-01~HR-06 Owner outcome accountability = 1；advisory-only Owner path = 0；
 - Owner orchestration = 1；
 - HR-DEV-01 delegated execution role = bounded；Owner Authority leakage = 0；
 - Local execution adapter = 1，且只是 execution substrate guard；**adapter 数量不等于 Agent 实例数量，也不等于角色数量**；

@@ -203,7 +203,9 @@ class OwnerScanTest(unittest.TestCase):
         ctl = control()
         body = wc_body(ctl) + "\n" + BODY + "\n"
         r = result()
-        listing = [{"number": 1, "title": "t"}]
+        # the canonical scan projects the Work Control from the LIST payload, so
+        # the fixture carries the real body/state instead of a bodyless stub.
+        listing = [{"number": 1, "title": "t", "state": "open", "body": body}]
         comments = [comment_of(nvr_marker(), nvr_key(), r)]
 
         def gh_json(cmd, context):
@@ -227,7 +229,7 @@ class OwnerScanTest(unittest.TestCase):
         ctl = control()
         body = wc_body(ctl) + "\n" + BODY + "\n"
         r = result()
-        listing = [{"number": 1}]
+        listing = [{"number": 1, "state": "open", "body": body}]
         comments = [comment_of(nvr_marker(), nvr_key(), r)]
         items = owner_v2.scan(lambda c, x: listing,
                               lambda i: {"number": i, "state": "open",
@@ -309,6 +311,48 @@ class CorrectionAuthorizationTest(unittest.TestCase):
             with self.assertRaisesRegex(wco.OwnerTransitionError,
                                         "state=ready"):
                 adapter.prepare_action(self._args(), body, {})
+
+
+class HR06MachineRoleLockTest(unittest.TestCase):
+    """F28 (#2812): HR-06 is a machine-accepted Owner role (IA/UX/UI +
+    Experience Acceptance) that never inherits HR-05 release Acceptance."""
+
+    HR06_BODY = ("Primary Responsible Role: HR-06\n"
+                 "Execution Role: HR-DEV-01 after Readiness PASS\n"
+                 "Acceptance Role: HR-05\n")
+
+    def test_hr06_primary_owner_parses_and_owns_owner_actions(self):
+        ownership = roles.parse_static_ownership(self.HR06_BODY)
+        self.assertEqual("HR-06", ownership["primary_responsible_role"])
+        self.assertEqual("HR-05", ownership["acceptance_role"])
+        for action in ("review", "decision", "correction"):
+            with self.subTest(action=action):
+                self.assertTrue(
+                    roles.action_authorized("HR-06", action, ownership))
+
+    def test_hr06_never_inherits_the_field_acceptance_authority(self):
+        ownership = roles.parse_static_ownership(self.HR06_BODY)
+        self.assertFalse(roles.action_authorized("HR-06", "acceptance",
+                                                 ownership))
+        self.assertTrue(roles.action_authorized("HR-05", "acceptance",
+                                                ownership))
+        self.assertFalse(roles.action_authorized("HR-05", "correction",
+                                                 ownership))
+        hr06_owned = roles.parse_static_ownership(
+            self.HR06_BODY.replace("Acceptance Role: HR-05",
+                                   "Acceptance Role: HR-06"))
+        self.assertTrue(roles.action_authorized("HR-06", "acceptance",
+                                                hr06_owned))
+
+    def test_non_roles_and_free_text_fail_closed(self):
+        for value in ("HR-07", "HR-99", "the quality owner"):
+            with self.subTest(value=value):
+                ownership = roles.parse_static_ownership(
+                    self.HR06_BODY.replace("Primary Responsible Role: HR-06",
+                                           f"Primary Responsible Role: {value}"))
+                self.assertIsNone(ownership["primary_responsible_role"])
+                self.assertFalse(roles.action_authorized("HR-06", "review",
+                                                         ownership))
 
 
 if __name__ == "__main__":

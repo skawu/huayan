@@ -199,6 +199,6 @@ HR-DEV-01 完成 execution packet 时只返回 Owner 需要的最小充分证据
 - recycle-to-main 证明：`HEAD == local main == accepted origin/main`、clean tree/index、no fence、identity valid；
 - 未完成项或真实阻断。
 
-本地运行的 HR-01~HR-05 Owner 则按其 Owner lifecycle 直接记录对应 Role 的 canonical Decision/Review/Disposition/Acceptance evidence，不需要伪装成 HR-DEV-01 Result。
+本地运行的 HR-01~HR-06 Owner 则按其 Owner lifecycle 直接记录对应 Role 的 canonical Decision/Review/Disposition/Acceptance evidence，不需要伪装成 HR-DEV-01 Result。
 
 HR-DEV-01 不得把“建议 Owner下一步做什么”扩展成新的项目计划；Owner fresh-read后自行继续。

@@ -640,5 +640,83 @@ class RootDirectoryGateTests(unittest.TestCase):
                       "若偏离则 REPO_ROOT 未指向 PR worktree")
 
 
+class F28GovernanceScopeMigrationTest(unittest.TestCase):
+    """F28 (#2812): the ONLY allowed frozen-scope delta is one workflow path.
+
+    The governance scope must cover the strict Git Flow branch-lifecycle
+    workflow, so ``FROZEN_SCOPES`` was rebaselined by exactly one entry.  These
+    tests keep ``R025`` (and its siblings) fully in force: any other scope
+    mutation - removing the F28 entry, widening to ``.github/workflows/**`` or
+    touching another frozen scope - must still fail closed.
+    """
+
+    PRE_F28_PATHS = [".agents/**", "tools/ai-governance/**",
+                     ".github/workflows/ai-governance*.yml"]
+    F28_PATH = ".github/workflows/ai-branch-lifecycle.yml"
+
+    def setUp(self) -> None:
+        self.fx = _build_fixture()
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.fx, ignore_errors=True)
+
+    def _data(self) -> dict:
+        return json.loads(_read(self.fx / ".agents/registry.json"))
+
+    def _save(self, data: dict) -> None:
+        (self.fx / ".agents/registry.json").write_text(
+            json.dumps(data, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8")
+
+    def _codes(self) -> set[str]:
+        return {item.code for item in mod.check(self.fx).items
+                if item.severity == "ERROR"}
+
+    def _paths(self, data: dict) -> list[str]:
+        for scope in data.get("instruction_scopes", []):
+            if scope.get("id") == "scope.governance-assets":
+                return list(scope.get("selectors", {}).get("paths", []))
+        return []
+
+    def test_migrated_snapshot_matches_registry_with_only_one_delta(self) -> None:
+        data = self._data()
+        registry_paths = self._paths(data)
+        frozen = list(mod.FROZEN_SCOPES["scope.governance-assets"][3])
+        self.assertEqual(registry_paths, frozen)
+        # ONLY_FROZEN_SCOPE_DELTA = one exact workflow path, nothing removed.
+        self.assertEqual([p for p in frozen if p not in self.PRE_F28_PATHS],
+                         [self.F28_PATH])
+        self.assertEqual([p for p in self.PRE_F28_PATHS if p not in frozen], [])
+        codes = self._codes()
+        for code in ("R022", "R023", "R024", "R025", "R026"):
+            self.assertNotIn(code, codes, sorted(codes))
+
+    def test_removing_the_f28_workflow_path_still_fails_r025(self) -> None:
+        data = self._data()
+        for scope in data["instruction_scopes"]:
+            if scope["id"] == "scope.governance-assets":
+                scope["selectors"]["paths"] = [
+                    p for p in scope["selectors"]["paths"] if p != self.F28_PATH]
+        self._save(data)
+        self.assertIn("R025", self._codes())
+
+    def test_widening_to_a_workflow_glob_still_fails_r025(self) -> None:
+        data = self._data()
+        for scope in data["instruction_scopes"]:
+            if scope["id"] == "scope.governance-assets":
+                scope["selectors"]["paths"] = [
+                    *self.PRE_F28_PATHS, ".github/workflows/**"]
+        self._save(data)
+        self.assertIn("R025", self._codes())
+
+    def test_other_frozen_scope_change_still_fails(self) -> None:
+        data = self._data()
+        for scope in data["instruction_scopes"]:
+            if scope["id"] == "scope.qt-qml":
+                scope["selectors"]["paths"] = ["apps/**"]
+        self._save(data)
+        self.assertIn("R025", self._codes())
+
+
 if __name__ == "__main__":
     unittest.main()

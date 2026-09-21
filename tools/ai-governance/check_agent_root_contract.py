@@ -323,12 +323,20 @@ FROZEN_ROUTES = {
 }
 
 #: Frozen scope snapshot: id -> (enforcement, routes, phases, paths, rules).
+#: NOTE (F28 #2812 legal contract migration): ONLY
+#: ``scope.governance-assets.selectors.paths`` gained exactly one entry,
+#: ``.github/workflows/ai-branch-lifecycle.yml``, so the strict Git Flow branch
+#: lifecycle workflow is governed by the existing governance scope (no second
+#: instruction scope, no ``.github/workflows/**`` widening).  This is a
+#: deliberate, minimal rebaseline of the AT-05 snapshot - ``R025`` remains fully
+#: in force, and no other frozen scope / route / phase / rule identity changed.
 FROZEN_SCOPES = {
     "scope.governance-assets": (
         "shadow",
         ["governance.agent-assets"],
         ["intake", "plan", "implement", "validate", "review", "deliver", "complete"],
-        [".agents/**", "tools/ai-governance/**", ".github/workflows/ai-governance*.yml"],
+        [".agents/**", "tools/ai-governance/**", ".github/workflows/ai-governance*.yml",
+         ".github/workflows/ai-branch-lifecycle.yml"],
         ["documentation-governance", "git-review"],
     ),
     "scope.qt-qml": (

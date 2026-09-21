@@ -82,8 +82,11 @@ def test_active_rule_freezes_role_first_runtime_model_neutrality() -> None:
         assert phrase in text, phrase
 
 
-def test_root_contract_is_role_first_and_runtime_neutral() -> None:
-    text = ROOT_CONTRACT.read_text(encoding="utf-8")
+def test_role_first_contract_lives_in_its_canonical_rule() -> None:
+    """F28 (#2812) corrects the stale expectation: #2745 D81-c already sank the
+    former ``AGENTS.md`` §2 role model into the delegation Rule, so the root
+    contract stays a minimal pointer and the Rule is the canonical owner."""
+    text = RULE.read_text(encoding="utf-8")
     required = (
         "## 2. 核心角色模型：Role-first Authority，运行载体中立",
         "### 2.0 Role 是唯一 Authority 身份；Local/Remote/Model 都不是角色",
@@ -95,6 +98,9 @@ def test_root_contract_is_role_first_and_runtime_neutral() -> None:
     )
     for phrase in required:
         assert phrase in text, phrase
+    root = ROOT_CONTRACT.read_text(encoding="utf-8")
+    assert "## 2. 核心角色模型" not in root
+    assert ".agents/rules/owner-execution-delegation.md" in root
 
 
 def test_root_contract_does_not_equate_local_with_developer_or_remote_with_owner() -> None:
@@ -116,3 +122,34 @@ def test_runtime_location_or_model_is_not_a_delegation_reason() -> None:
         for reason in reasons
         for fragment in forbidden_fragments
     )
+
+
+def test_hr06_authority_is_independent_of_runtime_client_and_model() -> None:
+    """F28 (#2812): HR-06 is a machine role, not a location/client/model fact."""
+    assert "HR-06" in odg.OWNER_ROLES
+    params = set(inspect.signature(odg.evaluate_delegation).parameters)
+    for forbidden in ("runtime_location", "locality", "client", "provider",
+                      "model", "workspace"):
+        assert forbidden not in params
+    decision = odg.evaluate_delegation(
+        authority_role="HR-06",
+        work_nature="authority",
+        required_capability="local-build",
+        owner_capability="available",
+        delegation_reason="LOCAL_BUILD_REQUIRED",
+        executor_profile="HR-DEV-01",
+        evidence="HR-06 runtime/model neutrality regression",
+    )
+    assert decision.ok is False
+    assert decision.code == odg.ODG102
+    executable = odg.evaluate_delegation(
+        authority_role="HR-06",
+        work_nature="local-execution",
+        required_capability="local-file-mutation",
+        owner_capability="unavailable",
+        delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
+        executor_profile="HR-DEV-01",
+        evidence="HR-06 bounded local mutation regardless of runtime",
+    )
+    assert executable.ok is True
+    assert executable.code == odg.ODG_OK

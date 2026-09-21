@@ -96,6 +96,39 @@ class SkillLifecycleTests(unittest.TestCase):
         reporter = self._check()
         self.assertEqual(reporter.error_count, 0, [d.render() for d in reporter.items])
 
+    # -- F28 #2812: ONE exact governance scope migration, freeze not relaxed --
+    def _governance_scope_paths(self, data: dict) -> list:
+        for s in data.get("instruction_scopes", []):
+            if isinstance(s, dict) and s.get("id") == "scope.governance-assets":
+                return s.setdefault("selectors", {})["paths"]
+        raise AssertionError("scope.governance-assets missing")
+
+    def test_f28_governance_scope_path_removal_fails_closed(self) -> None:
+        # F28 added exactly .github/workflows/ai-branch-lifecycle.yml; removing
+        # it must fail the frozen structure projection.
+        data = _load_registry_data(self.fx)
+        paths = self._governance_scope_paths(data)
+        self.assertIn(".github/workflows/ai-branch-lifecycle.yml", paths)
+        paths.remove(".github/workflows/ai-branch-lifecycle.yml")
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC011", self._errors())
+
+    def test_f28_governance_scope_extra_wildcard_fails_closed(self) -> None:
+        data = _load_registry_data(self.fx)
+        self._governance_scope_paths(data).append(".github/workflows/**")
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC011", self._errors())
+
+    def test_f28_other_scope_path_drift_fails_closed(self) -> None:
+        data = _load_registry_data(self.fx)
+        target = next(s for s in data.get("instruction_scopes", [])
+                      if isinstance(s, dict)
+                      and s.get("id") != "scope.governance-assets")
+        target.setdefault("selectors", {})["paths"].append(
+            ".github/workflows/extra.yml")
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC011", self._errors())
+
     # -- Machine gate 1: needs-review must be zero (resurrection fails).
     def test_needs_review_resurrection_fails(self) -> None:
         data = _load_registry_data(self.fx)
