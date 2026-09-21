@@ -493,6 +493,11 @@ OWNER_CYCLE_STOP_STATES = frozenset({
 
 TERMINAL_RESULT_STATUSES = frozenset({"completed", "failed", "blocked", "cancelled"})
 
+#: Internal bounded-drain continuation marker.  It is deliberately NOT a public
+#: Owner projection: ``drain_owner_cycles`` turns it into the next bounded cycle
+#: and never returns it, and it is absent from ``__all__``.
+_CONTINUE_NEXT_CYCLE = "_CONTINUE_NEXT_CYCLE"
+
 
 class OwnerCycleError(OwnerDispatchOrchestrationError):
     """Fail-closed Owner-cycle contract violation."""
@@ -584,6 +589,10 @@ class OwnerCycleOutcome:
     cycles: int = 1
     progress: tuple[str, ...] = ()
     released_identities: tuple[ResultIdentity, ...] = ()
+    #: Drain-internal continuation buffer: the exact canonical fresh read that
+    #: must seed the NEXT bounded cycle (populated only together with the private
+    #: ``_CONTINUE_NEXT_CYCLE`` marker).
+    resume_snapshot: OwnerCycleSnapshot | None = None
 
 
 def _check_result_identity(identity: ResultIdentity) -> None:
@@ -706,11 +715,13 @@ def run_owner_cycle(snapshot: OwnerCycleSnapshot, *,
     A released snapshot's candidates and PR-body basis are never reused: the
     successor decision always runs on facts read AFTER the release, through the
     same reader the drain owns (no second reader).  At most one terminal Result
-    is consumed per bounded cycle; a Result that only becomes visible in the
-    post-release read belongs to the next fresh Owner cycle.  Capacity is
-    released only after a successful consume/readback, a failed consume or
-    release is never followed by a fresh read or a publication, and any failure
-    publishes no successor.
+    is consumed per bounded cycle; when the post-release read already carries the
+    NEXT terminal Result, that exact read is buffered for the next bounded cycle
+    (``resume_snapshot`` + the private continuation marker) so a continuous drain
+    keeps making progress without dropping the Result, without projecting
+    IN_FLIGHT and without a Human relay.  Capacity is released only after a
+    successful consume/readback, a failed consume or release is never followed by
+    a fresh read or a publication, and any failure publishes no successor.
     """
     events: list[str] = []
 
@@ -832,9 +843,21 @@ def run_owner_cycle(snapshot: OwnerCycleSnapshot, *,
             emit("FAIL" if status == HARD_FAIL_CLOSED else "DONE", detail)
             return OwnerCycleOutcome(status, reason, released=released,
                                      progress=tuple(events))
-        # at most one terminal Result per bounded cycle (RC-1): a Result that
-        # only appears in the post-release read is left to the next cycle.
-        snapshot = replace(fresh, terminal_result=None, terminal_results=())
+        if _terminal_results(fresh):
+            # Liveness (§6/§8): the next generation Result is ALREADY terminal in
+            # the post-release read, but one bounded cycle consumes at most one
+            # Result.  Buffer this exact canonical read for the next bounded
+            # cycle instead of dropping it, projecting IN_FLIGHT, or publishing a
+            # successor on pre-terminal facts.
+            emit("PHASE", "fresh-terminal-result-buffered")
+            return OwnerCycleOutcome(
+                _CONTINUE_NEXT_CYCLE,
+                "post-release read already carries the next terminal Result; "
+                "handed to the next bounded cycle",
+                released=released, progress=tuple(events),
+                resume_snapshot=fresh,
+            )
+        snapshot = fresh
         if pr_bodies_for is not None:
             # RC-2: the published packet must use the body basis of the very
             # snapshot that decided the successor.
@@ -992,6 +1015,7 @@ def drain_owner_cycles(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
     started = monotonic()
     assignment = active_assignment
     released_total: tuple[ResultIdentity, ...] = ()
+    pending: OwnerCycleSnapshot | None = None
     for number in range(1, max_cycles + 1):
         if monotonic() - started >= deadline_seconds:
             return OwnerCycleOutcome(
@@ -1000,7 +1024,8 @@ def drain_owner_cycles(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
                 cycles=number,
                 released_identities=released_total,
             )
-        snapshot = read_snapshot()
+        snapshot = pending if pending is not None else read_snapshot()
+        pending = None
         effective_assignment = (assignment if assignment is not None
                                 else snapshot.active_assignment)
         outcome = run_owner_cycle(
@@ -1022,6 +1047,14 @@ def drain_owner_cycles(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
         )
         if outcome.released is not None:
             released_total = released_total + (outcome.released,)
+        if outcome.status == _CONTINUE_NEXT_CYCLE:
+            # Liveness (§6/§8): the post-release read already carried the next
+            # terminal Result, so the buffered canonical snapshot seeds the next
+            # bounded cycle directly -- no lost Result, no redundant read, no
+            # Human relay and no new public projection.
+            pending = outcome.resume_snapshot
+            assignment = None
+            continue
         if outcome.status != DISPATCHED:
             return OwnerCycleOutcome(
                 outcome.status, outcome.reason,

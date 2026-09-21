@@ -939,6 +939,88 @@ class OwnerCycleContractTest(unittest.TestCase):
         self.assertEqual([], self.published)
         self.assertEqual(["consume", "release", "fresh-read"], self.calls)
 
+    # 11 (clarified): a fresh terminal Result is buffered, never IN_FLIGHT
+    def test_fresh_terminal_result_is_buffered_not_in_flight(self):
+        active_a = identity(lease=LEASE_A, generation=1)
+        active_b = identity(lease=LEASE_B, generation=2)
+        fresh = orch.OwnerCycleSnapshot(
+            active_assignment=active_b,
+            terminal_result=orch.TerminalResult("completed", active_b))
+        out = orch.run_owner_cycle(
+            orch.OwnerCycleSnapshot(
+                active_assignment=active_a,
+                terminal_result=orch.TerminalResult("completed", active_a)),
+            consume_result=self._consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(fresh),
+            publish_successor=self._publish,
+            policies_by_issue=POLICIES, pr_bodies=BODIES)
+        self.assertNotEqual(orch.IN_FLIGHT, out.status)
+        self.assertNotEqual(orch.TASK_POOL_DRAINED, out.status)
+        self.assertEqual(active_a, out.released)
+        # exactly one Result per bounded cycle: B was NOT consumed here
+        self.assertEqual(["consume", "release", "fresh-read"], self.calls)
+        self.assertEqual([], self.published)
+        self.assertIs(fresh, out.resume_snapshot)
+        self.assertIn("PHASE:fresh-terminal-result-buffered", out.progress)
+
+    # 10. post-release fresh terminal Result chains into the next bounded cycle
+    def test_fresh_terminal_result_chains_into_next_bounded_cycle(self):
+        """A is consumed/released, the post-release read already carries a
+        terminal B, then B is consumed by the NEXT bounded cycle of the SAME
+        drain invocation: no Human relay, no lost Result, no redundant re-read."""
+        active_a = identity(lease=LEASE_A, generation=1)
+        active_b = identity(lease=LEASE_B, generation=2)
+        ledger = []
+        state = {
+            "snapshot": orch.OwnerCycleSnapshot(
+                active_assignment=active_a,
+                terminal_result=orch.TerminalResult("completed", active_a)),
+            "released": False,
+        }
+
+        def consume(result):
+            ledger.append(f"consume:{result.identity.lease_id}")
+            return orch.ResultConsumptionReadback(result.identity, True)
+
+        def release(ident):
+            ledger.append(f"release:{ident.lease_id}")
+            self.released.append(ident)
+            state["released"] = True
+            # the next generation is ALREADY terminal in the very next read
+            state["snapshot"] = orch.OwnerCycleSnapshot(
+                active_assignment=(active_b if ident == active_a else None),
+                terminal_result=(orch.TerminalResult("completed", active_b)
+                                 if ident == active_a else None))
+
+        def publish(prepared):
+            ledger.append(f"publish:{prepared.issue}")
+            self.published.append(prepared)
+
+        def read_snapshot():
+            ledger.append("fresh-read" if state["released"] else "read")
+            return state["snapshot"]
+
+        out = orch.drain_owner_cycles(
+            read_snapshot, consume_result=consume, release_capacity=release,
+            publish_successor=publish, policies_by_issue=POLICIES,
+            pr_bodies_for=lambda snap: BODIES, max_cycles=5,
+            deadline_seconds=30.0)
+
+        self.assertEqual(orch.TASK_POOL_DRAINED, out.status)
+        self.assertNotEqual(orch.IN_FLIGHT, out.status)
+        self.assertEqual((active_a, active_b), out.released_identities)
+        self.assertEqual(
+            [f"consume:{LEASE_A}", f"release:{LEASE_A}", "fresh-read",
+             f"consume:{LEASE_B}", f"release:{LEASE_B}", "fresh-read"],
+            [item for item in ledger if item != "read"])
+        self.assertEqual(1, ledger.count(f"consume:{LEASE_A}"))
+        self.assertEqual(1, ledger.count(f"release:{LEASE_A}"))
+        self.assertEqual(1, ledger.count(f"consume:{LEASE_B}"))
+        self.assertEqual(1, ledger.count(f"release:{LEASE_B}"))
+        # the buffered post-release read seeded cycle 2: exactly ONE drain read
+        self.assertEqual(1, ledger.count("read"))
+        self.assertEqual([], self.published)
+
     # 11.E/F/G fresh dependency/conflict/capacity facts override the old candidate
     def test_fresh_waiting_facts_override_old_candidate(self):
         active = identity()
