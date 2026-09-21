@@ -1,10 +1,35 @@
 name: AI Branch Lifecycle
 
+# F28 (#2812) strict Git Flow activation.  This is the ONE automated branch
+# lifecycle enforcement surface (policy id: git.delete_source_branch_after_merge).
+#
+# The workflow is triggered from the DEFAULT BRANCH through
+# `pull_request_target`, so it always executes trusted workflow code.  It never
+# checks out, sources or evaluates pull-request controlled content: every event
+# value is read as inert data through `$GITHUB_EVENT_PATH` + `jq` and is always
+# quoted.  Repository auto-delete (`delete_branch_on_merge`) remains the
+# preferred first mechanism, so "the ref is already gone" is a normal PASS.
+
 on:
+  pull_request_target:
+    types: [closed]
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Exact terminal pull request number
+        required: true
+      source_branch:
+        description: Exact source branch ref name (Owner recovery only)
+        required: true
+      expected_sha:
+        description: Exact expected source ref SHA; drift fails closed
+        required: true
+      disposition:
+        description: safe-delete | retain | needs-recovery | owner-only
+        required: true
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: read
   issues: read
 
@@ -13,11 +38,162 @@ defaults:
     shell: bash
 
 jobs:
-  dry-run:
-    name: Branch lifecycle dry-run
+  branch-lifecycle:
+    name: Branch lifecycle classification
     runs-on: ubuntu-latest
+    outputs:
+      decision: ${{ steps.classify.outputs.decision }}
+      source_branch: ${{ steps.classify.outputs.source_branch }}
+      expected_sha: ${{ steps.classify.outputs.expected_sha }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Explain manual-only governance
+      - name: Classify terminal pull request (data only, zero mutation)
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REPOSITORY_NAME: ${{ github.repository }}
+          INPUT_PR_NUMBER: ${{ github.event.inputs.pr_number }}
+          INPUT_SOURCE_BRANCH: ${{ github.event.inputs.source_branch }}
+          INPUT_EXPECTED_SHA: ${{ github.event.inputs.expected_sha }}
+          INPUT_DISPOSITION: ${{ github.event.inputs.disposition }}
         run: |
-          echo "Manual-only: inspect branch lifecycle on demand. This workflow does not delete branches."
+          set -euo pipefail
+
+          event_path="${GITHUB_EVENT_PATH:-}"
+          if [ -z "${event_path}" ] || [ ! -f "${event_path}" ]; then
+            echo "RESULT=UNREADABLE_EVENT"
+            exit 1
+          fi
+
+          repo_full="$(jq -r '.repository.full_name // ""' "${event_path}")"
+          merged="$(jq -r '.pull_request.merged // false' "${event_path}")"
+          pr_number="$(jq -r '.pull_request.number // 0' "${event_path}")"
+          head_ref="$(jq -r '.pull_request.head.ref // ""' "${event_path}")"
+          head_sha="$(jq -r '.pull_request.head.sha // ""' "${event_path}")"
+          head_repo="$(jq -r '.pull_request.head.repo.full_name // ""' "${event_path}")"
+          mode="event"
+
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            mode="manual"
+            pr_number="${INPUT_PR_NUMBER}"
+            head_ref="${INPUT_SOURCE_BRANCH}"
+            head_sha="${INPUT_EXPECTED_SHA}"
+            head_repo="${GITHUB_REPOSITORY_NAME}"
+            disposition="${INPUT_DISPOSITION}"
+            if [ "${disposition}" != "safe-delete" ]; then
+              echo "RESULT=MANUAL_DISPOSITION_HOLD disposition=${disposition}"
+              echo "decision=NONE" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+          fi
+
+          emit_none() {
+            echo "decision=NONE" >> "${GITHUB_OUTPUT}"
+          }
+
+          # --- repository scope ------------------------------------------------
+          if [ "${repo_full}" != "${GITHUB_REPOSITORY_NAME}" ]; then
+            echo "RESULT=FOREIGN_REPOSITORY_ZERO_DELETE repo=${repo_full}"
+            emit_none
+            exit 0
+          fi
+
+          # --- fork safety (§26): never delete a fork-owned branch -------------
+          if [ "${head_repo}" != "${GITHUB_REPOSITORY_NAME}" ]; then
+            echo "RESULT=FORK_NO_DELETE source_repo=${head_repo}"
+            emit_none
+            exit 0
+          fi
+
+          # --- protected long-lived refs (§27): unconditional zero mutation ----
+          case "${head_ref}" in
+            main|develop)
+              echo "RESULT=PROTECTED_NO_DELETE branch=${head_ref}"
+              emit_none
+              exit 0
+              ;;
+          esac
+
+          # --- closed-unmerged (§25): never a safe-delete ----------------------
+          if [ "${mode}" = "event" ] && [ "${merged}" != "true" ]; then
+            echo "RESULT=CLOSED_UNMERGED_ZERO_DELETE pr=${pr_number}"
+            emit_none
+            exit 0
+          fi
+
+          # --- repository setting audit (§24): fresh GET, setting drift stops --
+          setting="$(gh api "repos/${GITHUB_REPOSITORY_NAME}" --jq '.delete_branch_on_merge')"
+          if [ "${setting}" != "true" ]; then
+            echo "RESULT=SETTING_DRIFT delete_branch_on_merge=${setting} ZERO_DELETE"
+            emit_none
+            exit 0
+          fi
+
+          # --- exact ref readback (§29): drift or absence are both explicit ----
+          ref_sha=""
+          if ref_sha="$(gh api "repos/${GITHUB_REPOSITORY_NAME}/git/ref/heads/${head_ref}" --jq '.object.sha' 2>/dev/null)"; then
+            :
+          else
+            ref_sha=""
+          fi
+          if [ -z "${ref_sha}" ]; then
+            echo "RESULT=ALREADY_DELETED_NOOP_PASS branch=${head_ref} pr=${pr_number}"
+            emit_none
+            exit 0
+          fi
+          if [ -z "${head_sha}" ] || [ "${ref_sha}" != "${head_sha}" ]; then
+            echo "RESULT=REF_DRIFT_ZERO_DELETE branch=${head_ref} ref=${ref_sha} expected=${head_sha}"
+            emit_none
+            exit 0
+          fi
+
+          # --- open PR usage (§30): a live PR still owns the ref ---------------
+          open_prs="$(gh api "repos/${GITHUB_REPOSITORY_NAME}/pulls?state=open&head=${GITHUB_REPOSITORY_NAME%%/*}:${head_ref}" --jq 'length')"
+          if [ "${open_prs}" != "0" ]; then
+            echo "RESULT=OPEN_PR_ZERO_DELETE branch=${head_ref} open_prs=${open_prs}"
+            emit_none
+            exit 0
+          fi
+
+          # --- class fallback (§31) vs grandfathered carriers (§32) -----------
+          case "${head_ref}" in
+            feature/*|release/*|hotfix/*)
+              echo "RESULT=SAFE_DELETE_FALLBACK branch=${head_ref} class=${head_ref%%/*}"
+              echo "decision=SAFE_DELETE" >> "${GITHUB_OUTPUT}"
+              echo "source_branch=${head_ref}" >> "${GITHUB_OUTPUT}"
+              echo "expected_sha=${head_sha}" >> "${GITHUB_OUTPUT}"
+              exit 0
+              ;;
+            governance/*|fix/*|docs/*|test/*|build/*|chore/*|refactor/*|design/*|*)
+              echo "RESULT=OWNER_CLASSIFICATION_REQUIRED branch=${head_ref}"
+              emit_none
+              exit 0
+              ;;
+          esac
+
+      - name: Delete the exact safe source ref and prove remote absence
+        if: steps.classify.outputs.decision == 'SAFE_DELETE'
+        env:
+          SOURCE_BRANCH: ${{ steps.classify.outputs.source_branch }}
+          EXPECTED_SHA: ${{ steps.classify.outputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          # Re-prove the exact ref immediately before the only mutation.
+          current_sha="$(gh api "repos/${GITHUB_REPOSITORY_NAME:-$(jq -r '.repository.full_name' "${GITHUB_EVENT_PATH}")}/git/ref/heads/${SOURCE_BRANCH}" --jq '.object.sha')"
+          if [ "${current_sha}" != "${EXPECTED_SHA}" ]; then
+            echo "RESULT=REF_DRIFT_ZERO_DELETE branch=${SOURCE_BRANCH}"
+            exit 1
+          fi
+          gh api -X DELETE "repos/$(jq -r '.repository.full_name' "${GITHUB_EVENT_PATH}")/git/refs/heads/${SOURCE_BRANCH}"
+          # DELETE success is NOT completion: the exact ref must now be absent.
+          if gh api "repos/$(jq -r '.repository.full_name' "${GITHUB_EVENT_PATH}")/git/ref/heads/${SOURCE_BRANCH}" >/dev/null 2>&1; then
+            echo "RESULT=DELETE_READBACK_FAIL branch=${SOURCE_BRANCH}"
+            exit 1
+          fi
+          echo "RESULT=REMOTE_ABSENCE_READBACK=PASS branch=${SOURCE_BRANCH}"
+
+      - name: Report zero-mutation outcome
+        if: steps.classify.outputs.decision != 'SAFE_DELETE'
+        run: |
+          echo "RESULT=ZERO_DELETE_NOOP classification=${DECISION:-none}"
+        env:
+          DECISION: ${{ steps.classify.outputs.decision }}

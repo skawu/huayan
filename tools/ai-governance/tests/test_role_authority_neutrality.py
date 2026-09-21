@@ -116,3 +116,34 @@ def test_runtime_location_or_model_is_not_a_delegation_reason() -> None:
         for reason in reasons
         for fragment in forbidden_fragments
     )
+
+
+def test_hr06_authority_is_independent_of_runtime_client_and_model() -> None:
+    """F28 (#2812): HR-06 is a machine role, not a location/client/model fact."""
+    assert "HR-06" in odg.OWNER_ROLES
+    params = set(inspect.signature(odg.evaluate_delegation).parameters)
+    for forbidden in ("runtime_location", "locality", "client", "provider",
+                      "model", "workspace"):
+        assert forbidden not in params
+    decision = odg.evaluate_delegation(
+        authority_role="HR-06",
+        work_nature="authority",
+        required_capability="local-build",
+        owner_capability="available",
+        delegation_reason="LOCAL_BUILD_REQUIRED",
+        executor_profile="HR-DEV-01",
+        evidence="HR-06 runtime/model neutrality regression",
+    )
+    assert decision.ok is False
+    assert decision.code == odg.ODG102
+    executable = odg.evaluate_delegation(
+        authority_role="HR-06",
+        work_nature="local-execution",
+        required_capability="local-file-mutation",
+        owner_capability="unavailable",
+        delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
+        executor_profile="HR-DEV-01",
+        evidence="HR-06 bounded local mutation regardless of runtime",
+    )
+    assert executable.ok is True
+    assert executable.code == odg.ODG_OK

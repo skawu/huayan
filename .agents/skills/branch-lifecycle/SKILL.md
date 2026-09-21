@@ -118,6 +118,20 @@ Stop and write back to Issue / PR when:
 9. 未合入 develop 的 ADS feature/PR head永远不是 Authority。F28 Git Flow activation 前继续使用现行 accepted `origin/main` control plane；activation 后 development projection 必须由**一个 maintained stage-aware selector**明确选择，不能从 repository default branch、workspace、Agent/model 猜测。
 10. ADS V4.0 Freeze / release truth 必须最终来自 main + `ads-v4.0` annotated Tag。
 
+### Canonical edges & merge method（F28 #2812）
+
+New work 只允许 **`feature/*`、`release/*`、`hotfix/*`** 三类（机器事实源：`git_policy.branch_classes`）。分支 class 与 commit message type（`git_policy.commit_types`）是两个**不同**事实，不得互相推导。
+
+| class | base | target | merge method |
+|---|---|---|---|
+| `feature/*` | fresh `develop` | `develop` | `git_policy.canonical_merge_method`（merge / no-ff 等价） |
+| `release/*` | 已验收 `develop` candidate | `main` | merge / no-ff 等价 |
+| `hotfix/*` | fresh `main` | `main` | merge / no-ff 等价 |
+| controlled sync | `main` | `develop` | merge / no-ff 等价（`main -> develop` 收口边） |
+
+- post-F28 **不得再把 squash 视作 canonical merge method**；canonical/forbidden merge method 一律以 `git_policy` 为准。
+- grandfathered 旧 carrier（`governance/*`、`fix/*`、`docs/*`、`test/*`、`build/*`、`chore/*`、`refactor/*`、`design/*` 及其它 legacy）**只允许显式列名** grandfather，绝不因前缀自动获得新工作授权。
+
 ## Closure & Cleanup Gate
 
 本 Skill 输出的 `branch-state` 必须包含 Closure 维度，供执行环境与 `branch-cleanup` 在任务收口时校验。以下为冻结契约（不得绕过，即使任务标记 completed）：
@@ -139,7 +153,8 @@ Stop and write back to Issue / PR when:
 
 ### Branch & tag taxonomy
 - merged 源分支：PR 合并后由 `branch-cleanup` 删除 remote + local。
-- closed-unmerged 分支：保留（preservation），不删，等 Owner 归档或显式裁决。
+- closed-unmerged 分支：必须做 **terminal classification** —— `safe-delete` / `retain` / `needs-recovery` / `owner-only`；**不得默认一律 preservation**。只有 exact Owner disposition = `safe-delete` 才进入删除候选。
+- 被任何 open PR 使用的分支：**永不删除**；PR closed 之后仍必须 fresh-read 是否另有 open PR 使用同一分支。
 - release tag（`v*` / `ads-v*`）：唯一、受保护、annotated，不得移动或删除。
 - milestone tag（`milestone/*`）：仅预声明 milestone 在 release truth 达成后创建，不得移动或删除。
 - task temp tag（如 `tmp/<agent>/<task>`）：禁止创建；若发现必须清除并追责。
@@ -150,3 +165,5 @@ Stop and write back to Issue / PR when:
 - feature PR 的正常目标是 develop；release/hotfix PR 的正常目标是 main。
 - 合并后源分支清理（见 `branch-cleanup`）；无法安全删除时建 branch-cleanup Atomic Task。
 - 分支删除前必须确认所有关联 PR 已 closed/merged，且分支未被任何 open PR 使用。
+- 删除候选还必须 fresh-prove：源分支不是 `main`/`develop`、same repository（非 fork）、exact ref SHA == closed PR head SHA、repository setting `delete_branch_on_merge=true`；删除后必须 exact **absence readback**。
+- 自动 cleanup 只允许 `feature/*`、`release/*`、`hotfix/*`；legacy/grandfathered 前缀一律交 Owner 分类（`OWNER_CLASSIFICATION_REQUIRED`）。

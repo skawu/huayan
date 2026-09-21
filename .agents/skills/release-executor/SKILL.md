@@ -48,6 +48,14 @@ Authorized outputs:
 - 仅在明确授权时，准备版本号修改建议、tag 建议、release notes 文案或发布资产清单。
 - 即使已授权准备内容，也不得自动创建 tag、GitHub Release 或上传资产，除非 Owner 明确要求执行该具体动作。
 
+## Release Tag gate（F28 #2812）
+
+- tag 命名以 `governance_policies.tag_policy.patterns` 为唯一事实源：product `vA.B.C.D`、ADS `ads-vA.B`、milestone `milestone/<programme>/<milestone>`；不匹配即 fail closed。
+- 该 Skill 仍是 **manual Owner surface**：它可在明确授权下执行 exact tag action，但不得自行决定版本、自行 Release GO、绕过 HR-05 Acceptance，或上传/发布其它资产。
+- **creation gate（逐项 fail closed）**：explicit Owner action；HR-05 Acceptance；exact main release commit；fresh tag absence（`fresh_absence_required_before_create=true`）；annotated tag only（`annotated_required=true`）；不得 move 既有 tag（`move_existing_tag_allowed=false`）；不得 delete immutable tag（`delete_existing_tag_allowed=false`）。
+- **post-create readback**：ref readback（`refs/tags/<name>` exactly one）→ annotated tag object readback（`object.type == "tag"`）→ exact commit target readback（tag object 指向 exact accepted release commit）。
+- **Tag 不能替代 main inclusion**：未进入 `main` 的内容不能打 release/completion tag；Tag 也不能反向把未发布内容变成发布事实。
+
 ## Permission model
 
 ### Manual-only by default

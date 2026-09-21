@@ -168,22 +168,27 @@ NORMATIVE_SECTIONS = (
     "GitHub write-back", "Contract", "Handoff",
 )
 
-# Base snapshot at ``origin/main@5764ab42`` (before this task). BASE_HASH is used
-# for real base/head evidence: the five Skill bodies legitimately change; every
-# other file under .agents and AGENTS.md must be byte-identical.
+# Base snapshot for the five Skill bodies.  Deliberately rebaselined for the
+# F28 #2812 contract migration (strict Git Flow edges, canonical merge method,
+# terminal branch classification, release tag gate, no disposable-worktree
+# semantics): those bodies legitimately carry the migrated contract, so the
+# frozen baseline tracks them; every other file under .agents and AGENTS.md must
+# still be byte identical.  The invariant is now "no unrelated expansion" - the
+# total may not grow beyond this F28 baseline (never "must be shorter than a
+# multi-year-old snapshot").
 BASE_BYTES: dict[str, int] = {
-    "branch-lifecycle": 7156,
-    "git-commit": 6790,
-    "pr": 2967,
-    "code-review": 7300,
-    "owner-gate": 2908,
+    "branch-lifecycle": 11946,
+    "git-commit": 5717,
+    "pr": 6310,
+    "code-review": 13573,
+    "owner-gate": 4558,
 }
 BASE_HASH: dict[str, str] = {
-    "branch-lifecycle": "2d9d1834b5b593d38a94bcfa92c9f3945438bc6812018a1acdb3805ac303ee66",
-    "git-commit": "83ceb96b1408b4bb217cdd85ce56028f49404716bcbd8cedad43365d4453489a",
-    "pr": "9b82fb8f0649ec3f62322c1621d31f89670199d984596e1d6e1e59055bf3f057",
-    "code-review": "96437ecbb00fdc0af367590064c7bb639ade9a044bc693d8239ea589433f08c7",
-    "owner-gate": "d764033e0c65e9f3d13ff5d586dca0dece186519f744f695fed9e9f0a6e9567c",
+    "branch-lifecycle": "6b64eb6bffee350a5ccdf3842117c8c7fed9d1e3dd249f02cd64549561cedf4a",
+    "git-commit": "f7711eeaed899d4c94932b3c9e1cdc35cb18a8eb52e6005e050c137a0f73b7e3",
+    "pr": "c97f7015690db6cb5c2e5f2cd3a5798d0659fb4b3e29926318f0d14680caaa6b",
+    "code-review": "1464295c5a10d22f0e53552cf52d0714b07ebe38b6cc4399fae4a4c29188fd8f",
+    "owner-gate": "0e0b75e5b3b3c7f3389e9da998894b3a8e3bc87728de21ce24493ae1a8b45490",
 }
 BASE_TOTAL = sum(BASE_BYTES.values())
 
@@ -867,9 +872,12 @@ def _matrix16_bytes_delta(paths: dict[str, Path], reporter: Reporter) -> dict[st
             f".agents/skills/{skill_id}/SKILL.md",
         )
     total = sum(current.values())
-    if total >= BASE_TOTAL:
+    if total > BASE_TOTAL:
         reporter.error(
-            "GDB031", f"five-Skill total {total} must be below base {BASE_TOTAL}", ".agents/skills/"
+            "GDB031",
+            f"five-Skill total {total} exceeds the F28 baseline {BASE_TOTAL}: "
+            "unrelated expansion is not allowed",
+            ".agents/skills/",
         )
     return deltas
 
@@ -977,19 +985,22 @@ class DeliveryState:
     tag_policy: dict[str, Any] = field(default_factory=lambda: dict(TAG_POLICY_EXPECTED))
     force_override: OwnerRecord | None = None
     now_iso: str | None = None
-    #: F28 (#2812) strict Git Flow / tag / stage-aware completion facts.
+    #: F28 (#2812) strict Git Flow / tag policy facts.  The stage-aware
+    #: completion decision is deliberately NOT modelled here: its ONE semantic
+    #: owner is the production Owner adapter (enforced statically by
+    #: ``evaluate_completion_truth_owner``), so no second completion state
+    #: machine can drift from production.
     mergeable: bool = False
     direct_long_lived_write: bool = False
     owner_blocker: bool = False
     dependency_blocker: bool = False
     scope_blocker: bool = False
-    completion_level: str = ""
-    develop_ref_exists: bool = False
-    merged_in_develop: bool = False
-    merged_in_release_truth: bool = False
-    result_chain_exact: bool = False
     release_commit: str = ""
     tag_action: str = ""          # create | move | delete
+    tag_claimed: bool = False     # an exact tag identity is asserted
+    tag_name: str = ""
+    tag_ref: str = ""
+    tag_object_sha: str = ""
     tag_object_type: str = ""     # tag (annotated) | commit (lightweight)
     tag_target_commit: str = ""
     tag_absent: bool = False
@@ -1226,13 +1237,59 @@ def _tag_name_allowed(name: str, tag_policy: dict[str, Any]) -> bool:
     return any(re.match(str(p), str(name)) for p in patterns.values() if p)
 
 
-def evaluate_merge_eligibility(state: DeliveryState) -> Decision:
-    """F28 exact-head merge eligibility.
+_ISO_TS_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
 
-    ``github mergeable=true`` NEVER equals ``merge_eligible=true``: the semantic
-    gate re-derives every requirement from the exact live head, the required
-    Authority roles of the current Work/Issue contract, the surviving (latest)
-    disposition per role and the exact-head Acceptance record.
+
+def _disposition_recency(record: AuthorityDisposition) -> str:
+    return str(record.recorded_at or "").strip()
+
+
+def latest_dispositions(
+        required: tuple[str, ...],
+        dispositions: tuple[AuthorityDisposition, ...]
+) -> tuple[dict[str, AuthorityDisposition], tuple[str, str] | None]:
+    """Deterministic per-role recency over ``recorded_at`` (fail closed).
+
+    The caller's input order is NEVER chronology: each required role is ordered
+    independently by its own canonical timestamp, so reversing the input tuple
+    cannot change the surviving disposition.  A malformed timestamp fails
+    closed, and equal-time records that disagree about (state, positive, head)
+    are an ambiguity that fails closed.
+    """
+    grouped: dict[str, list[AuthorityDisposition]] = {}
+    for record in dispositions or ():
+        role = str(record.role)
+        if role in required:
+            grouped.setdefault(role, []).append(record)
+    latest: dict[str, AuthorityDisposition] = {}
+    for role, records in grouped.items():
+        stamps = [_disposition_recency(r) for r in records]
+        if any(not _ISO_TS_RE.match(stamp) for stamp in stamps):
+            return {}, ("GDB374",
+                        f"{role} Authority disposition carries a malformed "
+                        "recorded_at: recency unprovable (fail closed)")
+        newest = max(stamps)
+        contenders = [r for r in records if _disposition_recency(r) == newest]
+        identities = {(r.state, r.positive, r.head) for r in contenders}
+        if len(identities) > 1:
+            return {}, ("GDB375",
+                        f"{role} has equal-time conflicting dispositions: "
+                        "recency ambiguous (fail closed)")
+        latest[role] = contenders[0]
+    return latest, None
+
+
+def evaluate_merge_eligibility(state: DeliveryState) -> Decision:
+    """F28 exact-head merge eligibility — the ONE machine merge gate.
+
+    ``github mergeable=true`` NEVER equals ``merge_eligible=true``: this gate is
+    self-sufficient, so it composes the other semantic evaluators instead of
+    relying on a caller that might forget one of them.
+
+    Recency is deterministic canonical ordering on ``recorded_at`` (never the
+    caller's list order); malformed or equal-time-conflicting records fail
+    closed.  Review and validation must both bind the exact live head.
     """
     req = state.merge
     if req is None:
@@ -1240,14 +1297,17 @@ def evaluate_merge_eligibility(state: DeliveryState) -> Decision:
     if not state.mergeable:
         return Decision(False, "GDB349",
                         "GitHub mergeable=false: semantic eligibility not proven")
+    for compose in (evaluate_branch_edge, evaluate_merge_method,
+                    evaluate_merge_authorization):
+        decision = compose(state)
+        if not decision.ok:
+            return decision
     required = tuple(str(r) for r in (req.required_authority_roles or ()))
     if not required:
         return Decision(False, "GDB350", "required_authority_roles must not be empty")
-    latest: dict[str, AuthorityDisposition] = {}
-    for record in req.dispositions:
-        role = str(record.role)
-        if role in required:
-            latest[role] = record       # recency: a later record supersedes
+    latest, failure = latest_dispositions(required, req.dispositions)
+    if failure:
+        return Decision(False, failure[0], failure[1])
     for role in required:
         record = latest.get(role)
         if record is None:
@@ -1274,6 +1334,9 @@ def evaluate_merge_eligibility(state: DeliveryState) -> Decision:
         return Decision(False, "GDB357", "validation does not bind the live head")
     if not state.review.valid or state.review.blocking_findings:
         return Decision(False, "GDB358", "review is stale or has blocking findings")
+    if state.review.head != state.current_head:
+        return Decision(False, "GDB358",
+                        "review record does not bind the exact live head")
     if state.owner_blocker or state.dependency_blocker or state.scope_blocker:
         return Decision(False, "GDB359",
                         "unresolved owner/dependency/scope blocker present")
@@ -1304,40 +1367,86 @@ def evaluate_tag_policy(state: DeliveryState) -> Decision:
     return Decision(True, "", "tag policy satisfied")
 
 
-def evaluate_completion_truth(state: DeliveryState) -> Decision:
-    """The ONE stage-aware completion truth selector (fail closed).
+def evaluate_tag_identity(state: DeliveryState) -> Decision:
+    """F28 (#2812) §14: a claimed tag identity must be bound to exact facts.
 
-    Pre-activation (no canonical development ref) keeps the accepted main
-    completion behaviour.  Post-activation the Completion Level is REQUIRED and
-    is never inferred from the default branch, workspace, client, model or
-    runtime location.
+    A RELEASED projection can never be satisfied by ``tags=()`` or by a tag
+    object type without a concrete name/ref/object-sha/target binding; the
+    authoritative RELEASED decision itself lives in the production Owner
+    selector (``native_v2_owner``), which requires the same identity.
     """
-    policy = state.git_policy or {}
-    develop = str(policy.get("development_truth_branch") or "develop")
-    main = str(policy.get("release_truth_branch") or "main")
-    if not state.develop_ref_exists:
-        return Decision(True, "GDB366",
-                        f"pre-activation: completion truth stays on {main}")
-    level = str(state.completion_level or "")
-    if level == "development":
-        if not (state.merged_in_develop and state.result_chain_exact):
-            return Decision(False, "GDB367",
-                            f"DEVELOPMENT_COMPLETE requires inclusion in {develop}")
-        return Decision(True, "", f"DEVELOPMENT_COMPLETE on {develop}")
-    if level == "release-accepted":
-        if not state.merged_in_release_truth:
-            return Decision(False, "GDB368",
-                            f"RELEASE_ACCEPTED requires inclusion in {main}")
-        return Decision(True, "", f"RELEASE_ACCEPTED on {main}")
-    if level == "released":
-        if not state.merged_in_release_truth:
-            return Decision(False, "GDB369", "RELEASED requires main inclusion")
-        if state.tag_object_type != "tag" or state.tag_target_commit != state.release_commit:
-            return Decision(False, "GDB370",
-                            "RELEASED requires an exact annotated tag readback")
-        return Decision(True, "", "RELEASED with main inclusion + annotated tag")
-    return Decision(False, "GDB371",
-                    f"missing/unknown Completion Level: {level!r}")
+    if not state.tag_claimed:
+        return Decision(True, "", "no tag identity claimed")
+    missing = [label for label, value in (
+        ("tag_name", state.tag_name),
+        ("tag_ref", state.tag_ref),
+        ("tag_object_sha", state.tag_object_sha),
+        ("tag_target_commit", state.tag_target_commit),
+    ) if not str(value or "").strip()]
+    if missing:
+        return Decision(False, "GDB376",
+                        f"tag identity is incomplete: missing {missing}")
+    if state.tag_ref != f"refs/tags/{state.tag_name}":
+        return Decision(False, "GDB377",
+                        "tag ref does not bind the claimed tag name")
+    if state.tag_object_type == "commit":
+        return Decision(False, "GDB363",
+                        "lightweight tag cannot satisfy the release contract")
+    if state.tag_object_type != "tag":
+        return Decision(False, "GDB378",
+                        "tag object type must be annotated (tag)")
+    if str(state.tag_target_commit).lower() != str(state.release_commit).lower():
+        return Decision(False, "GDB364",
+                        "annotated tag does not resolve to the release commit")
+    return Decision(True, "", "tag identity is exact, annotated and on target")
+
+
+# --------------------------------------------------------------------------- #
+# F28 (#2812): the stage-aware completion selector has exactly ONE semantic
+# owner: the production Owner adapter.  This checker must never maintain a
+# second completion / branch state machine, so it only asserts that single-owner
+# invariant mechanically over the governance source tree.
+# --------------------------------------------------------------------------- #
+
+COMPLETION_SELECTOR_OWNER = "tools/ai-governance/native_v2_owner.py"
+COMPLETION_SELECTOR_NAME = "evaluate_completion_truth"
+STAGE_AWARE_SELECTOR_COUNT = 1
+_SELECTOR_DEF_RE = re.compile(
+    rf"^def {COMPLETION_SELECTOR_NAME}\(", re.MULTILINE)
+_SELECTOR_SCAN_ROOT = "tools/ai-governance"
+_SELECTOR_SCAN_SKIP = ("tools/ai-governance/tests/",)
+
+
+def completion_selector_sources(root: Path) -> list[str]:
+    """Repository-relative modules defining a completion truth selector."""
+    base = root / _SELECTOR_SCAN_ROOT
+    if not base.is_dir():
+        return []
+    hits: list[str] = []
+    for path in sorted(base.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith(_SELECTOR_SCAN_SKIP):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if _SELECTOR_DEF_RE.search(text):
+            hits.append(rel)
+    return hits
+
+
+def evaluate_completion_truth_owner(root: Path) -> Decision:
+    """STAGE_AWARE_SELECTOR_COUNT=1: no second completion state machine."""
+    hits = completion_selector_sources(root)
+    if hits != [COMPLETION_SELECTOR_OWNER]:
+        return Decision(
+            False, "GDB372",
+            "stage-aware completion selector ownership must be exactly "
+            f"['{COMPLETION_SELECTOR_OWNER}']: found {hits}")
+    return Decision(
+        True, "GDB373",
+        f"stage-aware completion selector owned by {COMPLETION_SELECTOR_OWNER}")
 
 
 def evaluate_post_merge(state: DeliveryState) -> list[Decision]:
@@ -1371,7 +1480,7 @@ def evaluate_delivery(state: DeliveryState) -> list[Decision]:
     decisions.append(evaluate_merge_method(state))
     decisions.append(evaluate_merge_eligibility(state))
     decisions.append(evaluate_tag_policy(state))
-    decisions.append(evaluate_completion_truth(state))
+    decisions.append(evaluate_tag_identity(state))
     decisions.extend(evaluate_post_merge(state))
     return decisions
 

@@ -47,10 +47,10 @@ Provide a minimal, reusable procedure for Huayan branch-cleanup atomic tasks.
 
 本 Skill 在合并后清理源分支时，必须遵守以下冻结收口边界（来自 `branch-lifecycle` Closure Gate，不得绕过）：
 
-1. **Disposable worktree removal**：若任务在 isolated worktree 执行，清理完成后必须 `git worktree remove` 该 worktree；残留 worktree 不得遗留于 primary。
+1. **No disposable worktree semantics（F25/F27 frozen）**：clone / worktree / repo-copy 都不是合法容量或 ordinary cleanup 对象；`clone_created=0`、`worktree_created=0`、`repo_copy_created=0`。禁止把 `git worktree remove` 当作普通任务收口步骤。
 2. **Local task branch deletion**：PR 合并且 remote 源分支已删后，删除本地 task branch（`git branch -d`；未合并则 `git branch -D` 需显式授权）。remote PR branch 保留供 review。
 3. **Stale tracking ref prune**：`git fetch --prune` 清理本地 stale `origin/*` tracking ref。
-4. **Task temp cleanup**：任务产生的临时文件、临时 worktree、临时 tag 必须清零（temp=0, task temp tags=0）；不得遗留于工作区或 `.codebuddy/` 非保护区外。
+4. **Task temp cleanup**：任务产生的临时文件与临时 tag 必须清零（temp=0, task temp tags=0）；不得遗留于工作区或 `.codebuddy/` 非保护区外；也不得为此创建 clone / worktree / repo-copy。
 5. **Unknown HOLD**：pre-existing untracked 文件 / user branch / 外部 tag 一律 HOLD，不自动删除或改写。
 6. **Tag taxonomy**：
    - release tag（`v*`）：唯一、受保护，禁止移动/删除。
@@ -59,7 +59,15 @@ Provide a minimal, reusable procedure for Huayan branch-cleanup atomic tasks.
    - 未知 tag：HOLD，不自动删除。
 7. **merged vs closed-unmerged**：
    - merged 源分支：remote + local 均删。
-   - closed-unmerged 分支：preservation，不删，等 Owner 归档或裁决。
+   - closed-unmerged 分支：必须做 **terminal classification**（`safe-delete` / `retain` / `needs-recovery` / `owner-only`）；不得默认一律 preservation。只有 exact Owner disposition = `safe-delete` 才进入删除候选，其它 disposition 一律 zero deletion。
+8. **Exact safe-delete preconditions**（全部 fresh-prove，任一不满足即 zero mutation）：
+   - 源分支不是 `main` / `develop`（受保护分支无条件不删，即使 manual dispatch 也不行）；
+   - 有 open PR 使用该分支 → 永不删除；
+   - 必须是 same repository source（fork 分支不删）；
+   - exact ref SHA == expected / closed-PR head SHA（drift 则 `REF_DRIFT_ZERO_DELETE`）；
+   - repository setting `delete_branch_on_merge=true`（false 时 `SETTING_DRIFT` + fail closed + zero delete）；
+   - ref 已不存在时按 `ALREADY_DELETED_NOOP_PASS` 处理，不报错。
+9. **Remote absence readback**：DELETE 成功不算完成；必须再次 exact ref read，只有 ref absent 才算 PASS，否则 `DELETE_READBACK_FAIL`。
 8. **completed can't bypass closure**：标记 completed 不得用于跳过上述任一清理步骤。
 
 ## Validation

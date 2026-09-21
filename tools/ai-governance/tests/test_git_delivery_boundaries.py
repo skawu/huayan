@@ -103,9 +103,13 @@ class GitDeliveryBoundariesTest(unittest.TestCase):
     def test_positive_contract_clean(self) -> None:
         self.assertEqual(set(), self.free, sorted(self.free))
 
-    def test_total_below_base(self) -> None:
+    def test_total_within_f28_contract_baseline(self) -> None:
+        # F28 #2812 contract migration: the frozen baseline now tracks the
+        # migrated Skill bodies, so the invariant is "no unrelated expansion"
+        # (the total must stay within the F28 baseline) instead of "must be
+        # shorter than a multi-year-old snapshot".
         total = sum(self._skill(s).stat().st_size for s in SKILL_PATHS)
-        self.assertLess(total, check_git_delivery_boundaries.BASE_TOTAL)
+        self.assertLessEqual(total, check_git_delivery_boundaries.BASE_TOTAL)
 
     def test_hash_evidence_reported(self) -> None:
         infos = {i.code for i in self.reporter.items if i.severity == "INFO"}
@@ -846,6 +850,312 @@ class GitDeliveryBodyContractTest(unittest.TestCase):
         self.assertIn("<ID>", cr)
         self.assertIn("<Severity>", cr)
         self.assertIn("<Blocking>", cr)
+
+
+class F28StrictGitFlowContractTest(unittest.TestCase):
+    """F28 (#2812): ONE self-sufficient merge gate, deterministic disposition
+    recency, exact tag identity, the real #2807 incident lock, the single
+    completion-selector owner and the branch-lifecycle workflow contract."""
+
+    HEAD = "a" * 40
+    OLD = "b" * 40
+    ISSUE = "2812"
+    WORKFLOW = ".github/workflows/ai-branch-lifecycle.yml"
+
+    def _evidence(self, head, blocking=False):
+        return check_git_delivery_boundaries.Evidence(
+            head=head, valid=True, blocking_findings=blocking)
+
+    def _disp(self, role, state, positive, at, head=None):
+        return check_git_delivery_boundaries.AuthorityDisposition(
+            role=role, state=state, head=head or self.HEAD, positive=positive,
+            recorded_at=at)
+
+    def _merge(self, **over):
+        base = dict(
+            method="merge", expected_head=self.HEAD, current_head=self.HEAD,
+            authorization_record=check_git_delivery_boundaries.OwnerRecord(
+                state="approved", maker="HR-04", source="issue#2812",
+                applies_to=self.ISSUE, boundary="merge eligible on exact head"),
+            required_authority_roles=("HR-04", "HR-05"),
+            dispositions=(self._disp("HR-04", "REVIEW_PASS", True,
+                                     "2026-09-21T01:00:00Z"),
+                          self._disp("HR-05", "ACCEPTED", True,
+                                     "2026-09-21T02:00:00Z")),
+            acceptance_required=True,
+            acceptance=self._disp("HR-05", "ACCEPTED", True,
+                                  "2026-09-21T02:00:00Z"),
+        )
+        base.update(over)
+        return check_git_delivery_boundaries.MergeRequest(**base)
+
+    def _state(self, **over):
+        base = dict(issue_id=self.ISSUE, current_head=self.HEAD,
+                    review=self._evidence(self.HEAD),
+                    validation=self._evidence(self.HEAD), mergeable=True,
+                    merge=self._merge())
+        base.update(over)
+        return check_git_delivery_boundaries.DeliveryState(**base)
+
+    def _branch(self, cls, base, target, method="merge", name="feature/2812-x"):
+        return check_git_delivery_boundaries.BranchFact(
+            name=name, branch_class=cls, base=base, target=target,
+            merge_method=method)
+
+    def _ok(self, state):
+        return check_git_delivery_boundaries.evaluate_merge_eligibility(state).ok
+
+    # --- 1..10: positive composition ------------------------------------- #
+    def test_positive_merge_matrix(self) -> None:
+        cases = {
+            "feature->develop": self._branch("feature", "develop", "develop"),
+            "release-product->main": self._branch("release", "develop", "main"),
+            "release-ads->main": self._branch("release", "develop", "main"),
+            "hotfix->main": self._branch("hotfix", "main", "main"),
+            "controlled-main->develop": self._branch("main_sync", "main",
+                                                     "develop"),
+            "no-branch-facts": None,
+        }
+        for label, fact in cases.items():
+            with self.subTest(case=label):
+                branches = [] if fact is None else [fact]
+                self.assertTrue(self._ok(self._state(branches=branches)))
+
+    def test_grandfathered_carrier_requires_explicit_grandfathering(self) -> None:
+        explicit = check_git_delivery_boundaries.BranchFact(
+            name="governance/2812-ads-v4-f28-strict-git-flow", is_legacy=True,
+            grandfathered=True)
+        self.assertTrue(self._ok(self._state(branches=[explicit])))
+        implied = check_git_delivery_boundaries.BranchFact(
+            name="governance/2812-ads-v4-f28-strict-git-flow", is_legacy=True,
+            grandfathered=False)
+        self.assertFalse(self._ok(self._state(branches=[implied])))
+        new_work = check_git_delivery_boundaries.BranchFact(
+            name="governance/2812-ads-v4-f28-strict-git-flow", is_legacy=True,
+            grandfathered=True, new_work=True)
+        self.assertFalse(self._ok(self._state(branches=[new_work])))
+
+    # --- 11..31: negative matrix ------------------------------------------ #
+    def test_negative_merge_matrix(self) -> None:
+        cases = {
+            "feature->main": self._state(branches=[self._branch(
+                "feature", "develop", "main")]),
+            "release->develop": self._state(branches=[self._branch(
+                "release", "develop", "develop")]),
+            "hotfix->develop": self._state(branches=[self._branch(
+                "hotfix", "main", "develop")]),
+            "hotfix-base-develop": self._state(branches=[self._branch(
+                "hotfix", "develop", "main")]),
+            "squash-method": self._state(merge=self._merge(method="squash")),
+            "rebase-method": self._state(merge=self._merge(method="rebase")),
+            "expected-head-missing": self._state(
+                merge=self._merge(expected_head=None)),
+            "expected-head-mismatch": self._state(
+                merge=self._merge(expected_head=self.OLD)),
+            "stale-validation": self._state(
+                validation=self._evidence(self.OLD)),
+            "stale-review-head": self._state(review=self._evidence(self.OLD)),
+            "blocking-review": self._state(
+                review=self._evidence(self.HEAD, blocking=True)),
+            "missing-authority": self._state(merge=self._merge(
+                dispositions=(self._disp("HR-04", "REVIEW_PASS", True,
+                                         "2026-09-21T01:00:00Z"),))),
+            "missing-acceptance": self._state(
+                merge=self._merge(acceptance=None)),
+            "acceptance-wrong-head": self._state(merge=self._merge(
+                acceptance=self._disp("HR-05", "ACCEPTED", True,
+                                      "2026-09-21T02:00:00Z", head=self.OLD))),
+            "later-hold": self._state(merge=self._merge(dispositions=(
+                self._disp("HR-04", "REVIEW_PASS", True, "2026-09-21T01:00:00Z"),
+                self._disp("HR-04", "ENGINEERING_HOLD", False,
+                           "2026-09-21T03:00:00Z"),
+                self._disp("HR-05", "ACCEPTED", True,
+                           "2026-09-21T02:00:00Z")))),
+            "later-hold-reversed-input": self._state(merge=self._merge(
+                dispositions=(
+                    self._disp("HR-05", "ACCEPTED", True,
+                               "2026-09-21T02:00:00Z"),
+                    self._disp("HR-04", "ENGINEERING_HOLD", False,
+                               "2026-09-21T03:00:00Z"),
+                    self._disp("HR-04", "REVIEW_PASS", True,
+                               "2026-09-21T01:00:00Z")))),
+            "equal-time-ambiguity": self._state(merge=self._merge(dispositions=(
+                self._disp("HR-04", "REVIEW_PASS", True, "2026-09-21T01:00:00Z"),
+                self._disp("HR-04", "ENGINEERING_HOLD", False,
+                           "2026-09-21T01:00:00Z"),
+                self._disp("HR-05", "ACCEPTED", True,
+                           "2026-09-21T02:00:00Z")))),
+            "malformed-timestamp": self._state(merge=self._merge(dispositions=(
+                self._disp("HR-04", "REVIEW_PASS", True, "yesterday"),
+                self._disp("HR-05", "ACCEPTED", True,
+                           "2026-09-21T02:00:00Z")))),
+            "owner-blocker": self._state(owner_blocker=True),
+            "dependency-blocker": self._state(dependency_blocker=True),
+            "scope-blocker": self._state(scope_blocker=True),
+            "github-not-mergeable": self._state(mergeable=False),
+        }
+        for label, state in cases.items():
+            with self.subTest(case=label):
+                self.assertFalse(self._ok(state))
+        # 17/18: direct long-lived writes are rejected by the full gate chain.
+        for label, state in {
+            "direct-main-write": self._state(direct_long_lived_write=True),
+            "direct-develop-write": self._state(direct_long_lived_write=True),
+        }.items():
+            with self.subTest(case=label):
+                chain = check_git_delivery_boundaries.evaluate_delivery(state)
+                self.assertTrue(any(not d.ok for d in chain))
+
+    def test_github_mergeable_never_replaces_semantic_eligibility(self) -> None:
+        state = self._state(mergeable=True, merge=self._merge(dispositions=(
+            self._disp("HR-04", "ENGINEERING_HOLD", False,
+                       "2026-09-21T03:00:00Z"),
+            self._disp("HR-05", "ACCEPTED", True, "2026-09-21T02:00:00Z"))))
+        self.assertTrue(state.mergeable)
+        self.assertFalse(self._ok(state))
+
+    # --- 20: real #2807 incident lock ------------------------------------- #
+    def test_real_2807_incident_hold_lock(self) -> None:
+        incident = self._state(
+            mergeable=True,
+            merge=self._merge(
+                required_authority_roles=("HR-04", "HR-05"),
+                dispositions=(
+                    self._disp("HR-04", "REVIEW_PASS", True,
+                               "2026-09-21T01:00:00Z"),
+                    self._disp("HR-04", "ENGINEERING_HOLD", False,
+                               "2026-09-21T02:30:00Z")),
+                acceptance_required=False, acceptance=None))
+        self.assertFalse(self._ok(incident))
+        # PASS -> later HOLD with the input tuple reversed stays HOLD.
+        reversed_input = self._state(
+            merge=self._merge(dispositions=(
+                self._disp("HR-04", "ENGINEERING_HOLD", False,
+                           "2026-09-21T02:30:00Z"),
+                self._disp("HR-04", "REVIEW_PASS", True,
+                           "2026-09-21T01:00:00Z"),
+                self._disp("HR-05", "ACCEPTED", True,
+                           "2026-09-21T03:00:00Z"))))
+        self.assertFalse(self._ok(reversed_input))
+        # head moved X -> Y after PASS: still not eligible.
+        moved = self._state(merge=self._merge(dispositions=(
+            self._disp("HR-04", "REVIEW_PASS", True, "2026-09-21T01:00:00Z",
+                       head=self.OLD),
+            self._disp("HR-05", "ACCEPTED", True, "2026-09-21T02:00:00Z"))))
+        self.assertFalse(self._ok(moved))
+
+    # --- 46: tag policy + tag identity ------------------------------------ #
+    def test_tag_policy_matrix(self) -> None:
+        for name in ("v1.2.3.4", "ads-v4.0", "milestone/ads-v4.0/r1"):
+            with self.subTest(tag=name):
+                state = self._state(tags=(name,))
+                self.assertTrue(
+                    check_git_delivery_boundaries.evaluate_tag_policy(state).ok)
+        for name in ("v1.2.3", "ads-v4", "milestone//r1", "unknown-tag"):
+            with self.subTest(tag=name):
+                state = self._state(tags=(name,))
+                self.assertFalse(
+                    check_git_delivery_boundaries.evaluate_tag_policy(state).ok)
+        for label, over in {
+            "move-existing": dict(tag_action="move"),
+            "delete-immutable": dict(tag_action="delete"),
+            "create-without-fresh-absence": dict(tag_action="create",
+                                                 tag_absent=False),
+        }.items():
+            with self.subTest(case=label):
+                state = self._state(**over)
+                self.assertFalse(
+                    check_git_delivery_boundaries.evaluate_tag_policy(state).ok)
+        self.assertTrue(check_git_delivery_boundaries.evaluate_tag_policy(
+            self._state(tag_action="create", tag_absent=True)).ok)
+
+    def test_tag_identity_must_be_exact(self) -> None:
+        release = "c" * 40
+        good = dict(
+            release_commit=release, tag_claimed=True, tag_name="ads-v4.0",
+            tag_ref="refs/tags/ads-v4.0", tag_object_sha="d" * 40,
+            tag_object_type="tag", tag_target_commit=release)
+        self.assertTrue(check_git_delivery_boundaries.evaluate_tag_identity(
+            self._state(**good)).ok)
+        for label, over in {
+            "lightweight": dict(tag_object_type="commit"),
+            "wrong-target": dict(tag_target_commit="e" * 40),
+            "missing-name": dict(tag_name=""),
+            "missing-ref": dict(tag_ref=""),
+            "missing-object-sha": dict(tag_object_sha=""),
+            "ref-name-mismatch": dict(tag_ref="refs/tags/v9.9.9.9"),
+            "unknown-object-type": dict(tag_object_type="blob"),
+        }.items():
+            with self.subTest(case=label):
+                fields = dict(good)
+                fields.update(over)
+                self.assertFalse(
+                    check_git_delivery_boundaries.evaluate_tag_identity(
+                        self._state(**fields)).ok)
+
+    # --- 6: ONE stage-aware completion selector owner --------------------- #
+    def test_stage_aware_completion_selector_has_one_owner(self) -> None:
+        decision = check_git_delivery_boundaries.evaluate_completion_truth_owner(
+            REPO_ROOT)
+        self.assertTrue(decision.ok, decision.reason)
+        self.assertEqual(
+            1, check_git_delivery_boundaries.STAGE_AWARE_SELECTOR_COUNT)
+        self.assertEqual(
+            ["tools/ai-governance/native_v2_owner.py"],
+            check_git_delivery_boundaries.completion_selector_sources(REPO_ROOT))
+        # no second completion state machine may live in this checker.
+        self.assertFalse(
+            hasattr(check_git_delivery_boundaries, "evaluate_completion_truth"))
+
+    # --- 47: branch lifecycle workflow static contract -------------------- #
+    def test_branch_lifecycle_workflow_contract(self) -> None:
+        text = (REPO_ROOT / self.WORKFLOW).read_text(encoding="utf-8")
+        required = (
+            "name: AI Branch Lifecycle",
+            "pull_request_target:",
+            "types: [closed]",
+            "workflow_dispatch:",
+            "contents: write",
+            "pull-requests: read",
+            "issues: read",
+            "$GITHUB_EVENT_PATH",
+            "jq -r '.repository.full_name",
+            "jq -r '.pull_request.merged",
+            "jq -r '.pull_request.head.sha",
+            "jq -r '.pull_request.head.repo.full_name",
+            "delete_branch_on_merge",
+            "RESULT=SETTING_DRIFT",
+            "RESULT=CLOSED_UNMERGED_ZERO_DELETE",
+            "RESULT=FORK_NO_DELETE",
+            "RESULT=PROTECTED_NO_DELETE",
+            "RESULT=ALREADY_DELETED_NOOP_PASS",
+            "RESULT=REF_DRIFT_ZERO_DELETE",
+            "RESULT=OPEN_PR_ZERO_DELETE",
+            "RESULT=SAFE_DELETE_FALLBACK",
+            "RESULT=OWNER_CLASSIFICATION_REQUIRED",
+            "REMOTE_ABSENCE_READBACK=PASS",
+            "DELETE_READBACK_FAIL",
+            "safe-delete",
+            "feature/*|release/*|hotfix/*",
+            "gh api -X DELETE",
+        )
+        for token in required:
+            with self.subTest(token=token):
+                self.assertIn(token, text)
+        forbidden = (
+            "actions: write",
+            "checks: write",
+            "statuses: write",
+            "packages: write",
+            "id-token: write",
+            "uses: actions/checkout",
+            "eval ",
+            "bash -c",
+            "github.event.pull_request.head.ref }}",
+        )
+        for token in forbidden:
+            with self.subTest(forbidden=token):
+                self.assertNotIn(token, text)
 
 
 if __name__ == "__main__":

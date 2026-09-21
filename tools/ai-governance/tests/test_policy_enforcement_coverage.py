@@ -41,7 +41,8 @@ def _registry() -> dict:
         "skills": [{"id": sid, "path": f".agents/skills/{sid}/SKILL.md"} for sid in skills],
         "instruction_scopes": [],
         "task_routes": [],
-        "governance_policies": {"git_policy": {key: True for key in c.GIT_POLICY_KEYS}},
+        "governance_policies": {"git_policy": {key: True for key in c.GIT_POLICY_KEYS},
+                                "tag_policy": {key: True for key in c.TAG_POLICY_KEYS}},
         "validation_profiles": [
             {"id": "governance", "required_checks": [*c.BASE_GOVERNANCE_CHECKS, c.CHECKER_CMD]},
             {"id": "review", "required_checks": []},
@@ -71,6 +72,14 @@ def _write_fixture(root: Path) -> None:
                     parts = ref.split()
                     script = next(x for x in parts if x.endswith(".py"))
                     paths.add(script)
+            elif etype == "workflow":
+                # F28 (#2812): a workflow executor binds an existing step id.
+                name, step = ref.split("#", 1)
+                wf = root / ".github" / "workflows" / name
+                wf.parent.mkdir(parents=True, exist_ok=True)
+                wf.write_text(
+                    f"jobs:\n  lifecycle:\n    steps:\n      - id: {step}\n",
+                    encoding="utf-8")
     paths.add("tools/ai-governance/check_policy_enforcement_coverage.py")
     for rel in paths:
         path = root / rel
@@ -206,6 +215,46 @@ class PolicyCoverageTest(unittest.TestCase):
         self.assertEqual(before, after)
         self.assertFalse(any(x.name == "__pycache__" for x in self.root.rglob("*")))
         self.assertFalse(any(x.suffix == ".pyc" for x in self.root.rglob("*")))
+
+
+class TagPolicyCoverageTest(unittest.TestCase):
+    """F28 (#2812): the release tag policy is covered like the git policy."""
+
+    def test_tag_policy_keys_are_required_and_bound_exactly(self) -> None:
+        for key in c.TAG_POLICY_KEYS:
+            with self.subTest(key=key):
+                pid = f"tag.{key}"
+                self.assertIn(pid, c.REQUIRED_POLICY_IDS)
+                self.assertEqual("git-policy", c.required_class(pid))
+                sources, executors = c.required_binding(pid)
+                self.assertEqual(
+                    [f"registry:governance_policies.tag_policy.{key}"], sources)
+                self.assertIn(
+                    ("checker",
+                     "python -B tools/ai-governance/check_git_delivery_boundaries.py"),
+                    executors)
+                if key in c.TAG_ACTION_KEYS:
+                    self.assertIn(("evidence", "skill:release-executor"),
+                                  executors)
+
+    def test_delete_source_branch_policy_binds_the_workflow_surface(self) -> None:
+        sources, executors = c.required_binding(
+            "git.delete_source_branch_after_merge")
+        self.assertEqual(
+            ["registry:governance_policies.git_policy.delete_source_branch_after_merge"],
+            sources)
+        self.assertIn(("workflow", "ai-branch-lifecycle.yml#classify"), executors)
+
+    def test_tag_policy_group_guard_reports_missing_coverage(self) -> None:
+        data = _registry()
+        data["governance_policies"]["tag_policy"] = {}
+        policies = [policy for policy in data["enforcement_coverage"]["policies"]
+                    if not str(policy["id"]).startswith("tag.")]
+        reporter = c.Reporter()
+        by_id = c._matrix(data, policies, reporter)
+        c._group_guards(data, by_id, reporter)
+        codes = {item.code for item in reporter.items}
+        self.assertIn("PC014", codes)
 
 
 if __name__ == "__main__":

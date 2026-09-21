@@ -49,7 +49,7 @@ Do not use this Skill on `main` except to inspect status and stop.
 1. **Confirm branch safety**：结合 `branch-state` 确认当前分支为安全任务分支。若为 `main` 立即停止；若为 release/stable/protected/long-lived 分支，停止并请求 Owner Gate。确认分支已关联 Issue/PR。
 2. **Review staged diff**：审查 staged diff 与 changed files，确认无无关文件、生成垃圾、密钥、构建制品、本地配置或越界文件。
 3. **Secret and authorization check**：检查 staged diff 中是否含密钥、密码、token、私有 URL、客户数据或生产配置；核对 staged 文件是否属 Issue 允许范围。
-4. **Craft commit message**：使用冻结格式 `<type>(<scope>): <summary>` + `Refs #<issue>`。`type` 与 `git_policy.branch_types` 一致；`Closes #N` 只写 PR，不要求写入每个 Commit。
+4. **Craft commit message**：使用冻结格式 `<type>(<scope>): <summary>` + `Refs #<issue>`。commit message `type` 必须来自 `git_policy.commit_types`；分支 class 必须来自 `git_policy.branch_classes` —— 两者是**不同**的事实，不得用 commit type 推导或授权分支前缀。`Closes #N` 只写 PR，不要求写入每个 Commit。
 5. **Commit only on safe branch**：仅当分支为任务分支且检查通过时 commit；不 skip hooks；未经明确授权不 amend 或重写共享历史。
 6. **Verify**：确认 commit 保留在任务分支上，输出 `commit-record` 并交 `pr`，不推送到 `main`。
 
@@ -60,7 +60,7 @@ Do not use this Skill on `main` except to inspect status and stop.
 - Staged diff matches the linked Issue/PR scope.
 - Secret and production-config checks are clean.
 - Commit message references the linked Issue and uses `git_policy` type.
-- PR path is used for integration into `main`.
+- PR path follows the declared edge: `feature -> develop`；`release/hotfix -> main`（不存在 universal main 集成路径）。
 
 ## GitHub write-back
 

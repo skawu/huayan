@@ -62,6 +62,21 @@ GIT_POLICY_KEYS = (
     "routine_force_push_allowed", "published_branch_history_rewrite_allowed",
     "existing_branches_grandfathered",
 )
+# F28 (#2812) TAG POLICY ENFORCEMENT: the release tag policy is machine-enforced
+# too.  Every declared ``tag_policy`` field must be covered by a hard policy whose
+# source is the exact registry field, enforced by the git-delivery checker; the
+# tag ACTION fields additionally point at the existing manual release surface
+# (``skill:release-executor``).  No second tag checker / Skill is introduced.
+TAG_POLICY_KEYS = (
+    "patterns", "annotated_required", "immutable", "release_truth_branch",
+    "fresh_absence_required_before_create", "exact_main_target_required",
+    "move_existing_tag_allowed", "delete_existing_tag_allowed",
+)
+TAG_ACTION_KEYS = frozenset({
+    "annotated_required", "immutable", "fresh_absence_required_before_create",
+    "exact_main_target_required", "move_existing_tag_allowed",
+    "delete_existing_tag_allowed",
+})
 CORE_SKILLS = (
     "atomic-task-gate", "planning", "coding", "validation",
     "branch-lifecycle", "git-commit", "pr", "code-review", "owner-gate",
@@ -87,6 +102,7 @@ REQUIRED_POLICY_IDS = frozenset(
     set(STATIC_CLASS)
     | {f"core.{x}" for x in CORE_SKILLS}
     | {f"git.{x}" for x in GIT_POLICY_KEYS}
+    | {f"tag.{x}" for x in TAG_POLICY_KEYS}
 )
 OWNER_ALLOWED_CLASSES = frozenset({"owner-decision", "external-capability", "semantic-change"})
 ENFORCING_TYPES = frozenset({"checker", "workflow", "owner-gate", "protection"})
@@ -98,6 +114,8 @@ def required_class(pid: str) -> str | None:
         return "core-skill"
     if pid.startswith("git.") and pid[4:] in GIT_POLICY_KEYS:
         return "git-policy"
+    if pid.startswith("tag.") and pid[4:] in TAG_POLICY_KEYS:
+        return "git-policy"
     return STATIC_CLASS.get(pid)
 
 
@@ -108,7 +126,18 @@ def required_binding(pid: str) -> tuple[list[str], list[tuple[str, str]]]:
         return [f"skill:{skill}"], [("checker", cmd)]
     if pid.startswith("git.") and pid[4:] in GIT_POLICY_KEYS:
         key = pid[4:]
-        return [f"registry:governance_policies.git_policy.{key}"], [("checker", GIT_CMD)]
+        executors = [("checker", GIT_CMD)]
+        if key == "delete_source_branch_after_merge":
+            # F28 (#2812): the branch-lifecycle workflow is the runtime
+            # enforcement / readback surface for post-merge source cleanup.
+            executors.append(("workflow", "ai-branch-lifecycle.yml#classify"))
+        return [f"registry:governance_policies.git_policy.{key}"], executors
+    if pid.startswith("tag.") and pid[4:] in TAG_POLICY_KEYS:
+        key = pid[4:]
+        executors = [("checker", GIT_CMD)]
+        if key in TAG_ACTION_KEYS:
+            executors.append(("evidence", "skill:release-executor"))
+        return [f"registry:governance_policies.tag_policy.{key}"], executors
     table = {
         "authority.root":(["file:AGENTS.md"],[("checker",ROOT_CMD)]),
         "authority.registry":(["file:.agents/registry.json"],[("checker",ASSETS_CMD)]),
@@ -250,6 +279,12 @@ def _group_guards(data:dict[str,Any],by_id:dict[str,dict[str,Any]],reporter:Repo
         for k in GIT_POLICY_KEYS:
             p=by_id.get(f"git.{k}"); ref=f"registry:governance_policies.git_policy.{k}"
             if p is None or ref not in p.get("source_refs",[]):reporter.error("PC008",f"git_policy key not covered: {k}",REGISTRY_PATH)
+    tag = gp.get("tag_policy") if isinstance(gp,dict) else None
+    if not isinstance(tag,dict):reporter.error("PC014","governance_policies.tag_policy missing",REGISTRY_PATH)
+    else:
+        for k in TAG_POLICY_KEYS:
+            p=by_id.get(f"tag.{k}"); ref=f"registry:governance_policies.tag_policy.{k}"
+            if p is None or ref not in p.get("source_refs",[]):reporter.error("PC014",f"tag_policy key not covered: {k}",REGISTRY_PATH)
     for s in CORE_SKILLS:
         p=by_id.get(f"core.{s}")
         if p is None or f"skill:{s}" not in p.get("source_refs",[]):reporter.error("PC009",f"core ownership/handoff coverage missing: {s}",REGISTRY_PATH)

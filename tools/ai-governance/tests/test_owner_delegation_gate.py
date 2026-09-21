@@ -84,3 +84,52 @@ def test_other_tooling_gap_requires_exact_reason_mapping():
         evidence="Exact tool error: required mutation is unavailable in Owner runtime",
     )
     assert d.ok is True
+
+
+# --------------------------------------------------------------------------- #
+# F28 (#2812) HR-06 machine role lock: HR-06 is an Owner like HR-01..HR-05 -
+# it may delegate a bounded mechanical capability gap, and it may never delegate
+# Authority work or bypass a capability it already has.
+# --------------------------------------------------------------------------- #
+
+
+def test_hr06_owner_may_delegate_a_real_local_capability_gap() -> None:
+    decision = MOD.evaluate_delegation(
+        authority_role="HR-06",
+        work_nature="local-execution",
+        required_capability="local-file-mutation",
+        owner_capability="unavailable",
+        delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
+        executor_profile="HR-DEV-01",
+        evidence="F28 #2812 HR-06 bounded local mutation",
+    )
+    assert decision.ok is True
+    assert decision.code == MOD.ODG_OK
+
+
+def test_hr06_authority_work_can_never_be_delegated() -> None:
+    decision = MOD.evaluate_delegation(
+        authority_role="HR-06",
+        work_nature="authority",
+        required_capability="local-file-mutation",
+        owner_capability="unavailable",
+        delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
+        executor_profile="HR-DEV-01",
+        evidence="HR-06 Authority is not delegable",
+    )
+    assert decision.ok is False
+    assert decision.code == MOD.ODG102
+
+
+def test_hr06_available_owner_capability_blocks_delegation() -> None:
+    decision = MOD.evaluate_delegation(
+        authority_role="HR-06",
+        work_nature="local-execution",
+        required_capability="local-file-mutation",
+        owner_capability="available",
+        delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
+        executor_profile="HR-DEV-01",
+        evidence="HR-06 can execute directly, so delegation is not allowed",
+    )
+    assert decision.ok is False
+    assert decision.code == MOD.ODG103

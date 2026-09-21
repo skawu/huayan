@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
@@ -237,6 +239,200 @@ def _require_contract_args(args: argparse.Namespace, facts: dict) -> dict:
     }
 
 
+# --------------------------------------------------------------------------- #
+# F28 (#2812): the ONE stage-aware completion truth selector.
+#
+# Stage (pre/post activation) is a MODE fact read from the exact remote
+# ``refs/heads/develop`` ref; it is NEVER completion evidence by itself.  The
+# Completion Level is a canonical Work/Issue static fact; it is never derived
+# from the repository default branch, the current workspace branch, a PR base
+# guess, the client, the provider, the model or a runtime location.
+# --------------------------------------------------------------------------- #
+
+COMPLETION_LEVEL_FACT = "Completion Level"
+COMPLETION_LEVELS: tuple[str, ...] = ("development", "release-accepted", "released")
+DEVELOP_TRUTH_BRANCH = "develop"
+DEVELOP_TRUTH_REF = "refs/heads/develop"
+RELEASE_TAG_FACT = "Release Tag"
+PRE_ACTIVATION_STAGE = "pre-activation"
+POST_ACTIVATION_STAGE = "post-activation"
+
+_COMPLETION_LEVEL_RE = re.compile(
+    rf"^{COMPLETION_LEVEL_FACT}\s*[:：]\s*(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
+_RELEASE_TAG_RE = re.compile(
+    rf"^{RELEASE_TAG_FACT}\s*[:：]\s*(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+class CompletionTruthError(OwnerAdapterError):
+    """Fail-closed stage-aware completion contract violation."""
+
+
+@dataclass(frozen=True)
+class TagIdentity:
+    """Exact annotated release tag identity (a CLI string is never Authority)."""
+
+    name: str = ""
+    ref: str = ""
+    object_sha: str = ""
+    object_type: str = ""
+    target_commit: str = ""
+
+    def complete(self) -> bool:
+        return bool(self.name and self.ref and self.object_sha
+                    and self.object_type and self.target_commit)
+
+
+@dataclass(frozen=True)
+class CompletionTruth:
+    """Selector decision: stage, projection mode, ok and fail-closed reason."""
+
+    ok: bool
+    stage: str
+    mode: str
+    reason: str
+
+
+def parse_completion_level(body: str) -> str | None:
+    """Canonical ``Completion Level: <level>`` fact; else ``None``."""
+    match = _COMPLETION_LEVEL_RE.search(str(body or ""))
+    return match.group(1).strip().lower() if match else None
+
+
+def parse_release_tag_name(body: str) -> str | None:
+    """Canonical ``Release Tag: <name>`` fact; else ``None``."""
+    match = _RELEASE_TAG_RE.search(str(body or ""))
+    return match.group(1).strip() if match else None
+
+
+def read_develop_refs(gh_json: Callable[[list[str], str], Any]) -> list:
+    """Exact ``refs/heads/develop`` readback through the canonical transport."""
+    data = gh_json(
+        ["gh", "api", f"repos/{REPO}/git/matching-refs/heads/{DEVELOP_TRUTH_BRANCH}"],
+        "develop truth ref readback")
+    if not isinstance(data, list):
+        raise CompletionTruthError("develop ref readback malformed (fail closed)")
+    return data
+
+
+def _exact_develop_refs(refs: list) -> list:
+    return [item for item in refs if isinstance(item, dict)
+            and str(item.get("ref") or "") == DEVELOP_TRUTH_REF]
+
+
+def develop_ref_sha(refs: list) -> str:
+    """The exact ``refs/heads/develop`` commit sha; ambiguity fails closed."""
+    exact = _exact_develop_refs(refs)
+    if not exact:
+        raise CompletionTruthError("no exact refs/heads/develop to read")
+    if len(exact) > 1:
+        raise CompletionTruthError("multiple refs/heads/develop (fail closed)")
+    sha = str(((exact[0].get("object") or {}).get("sha")) or "").lower()
+    if not sha:
+        raise CompletionTruthError("develop ref carries no object sha")
+    return sha
+
+
+def resolve_completion_stage(refs: list) -> str:
+    """0 exact develop refs -> pre-activation; 1 -> post-activation."""
+    exact = _exact_develop_refs(refs)
+    if len(exact) == 0:
+        return PRE_ACTIVATION_STAGE
+    if len(exact) == 1:
+        return POST_ACTIVATION_STAGE
+    raise CompletionTruthError("ambiguous develop ref readback (fail closed)")
+
+
+def read_tag_identity(name: str,
+                      gh_json: Callable[[list[str], str], Any]) -> TagIdentity:
+    """Exact annotated tag readback: ref -> tag object -> target commit."""
+    if not name:
+        raise CompletionTruthError("release tag fact missing (fail closed)")
+    ref_data = gh_json(["gh", "api", f"repos/{REPO}/git/ref/tags/{name}"],
+                       f"tag ref {name}")
+    if not isinstance(ref_data, dict):
+        raise CompletionTruthError(f"tag ref {name} unreadable (fail closed)")
+    if str(ref_data.get("ref") or "") != f"refs/tags/{name}":
+        raise CompletionTruthError(f"tag ref identity mismatch for {name}")
+    obj = ref_data.get("object") or {}
+    object_sha = str(obj.get("sha") or "")
+    object_type = str(obj.get("type") or "")
+    identity = TagIdentity(name=name, ref=f"refs/tags/{name}",
+                           object_sha=object_sha, object_type=object_type)
+    if object_type == "commit":
+        return identity          # lightweight tag: never a release identity
+    if object_type != "tag" or not object_sha:
+        raise CompletionTruthError(f"tag {name} is not an annotated tag object")
+    tag_obj = gh_json(["gh", "api", f"repos/{REPO}/git/tags/{object_sha}"],
+                      f"tag object {name}")
+    if not isinstance(tag_obj, dict):
+        raise CompletionTruthError(f"annotated tag object {name} unreadable")
+    target = tag_obj.get("object") or {}
+    if str(target.get("type") or "") != "commit":
+        raise CompletionTruthError(
+            f"annotated tag {name} does not target a commit")
+    return TagIdentity(name=name, ref=f"refs/tags/{name}", object_sha=object_sha,
+                       object_type="tag",
+                       target_commit=str(target.get("sha") or "").lower())
+
+
+def evaluate_completion_truth(*, stage: str, completion_level: str | None,
+                              merged_in_truth: bool, result_chain_exact: bool,
+                              tag: TagIdentity | None = None,
+                              release_commit: str = "",
+                              truth_branch: str = "main") -> CompletionTruth:
+    """The ONE stage-aware completion selector (pure, fail closed).
+
+    Pre-activation keeps the accepted production proof: the absence of
+    ``develop`` only selects ``PRE_ACTIVATION_MAIN`` mode and can never prove
+    completion, so the real main inclusion must still be proven.  Post
+    activation the Completion Level is REQUIRED; a missing or unknown level
+    fails closed, ``development`` must be included in ``develop``, and
+    ``released`` additionally requires the exact annotated tag identity.
+    """
+    if stage not in (PRE_ACTIVATION_STAGE, POST_ACTIVATION_STAGE):
+        return CompletionTruth(False, str(stage), "", "unknown stage: fail closed")
+    if stage == PRE_ACTIVATION_STAGE:
+        if not (result_chain_exact and merged_in_truth):
+            return CompletionTruth(
+                False, stage, "PRE_ACTIVATION_MAIN",
+                f"pre-activation still requires the real {truth_branch} "
+                "inclusion proof")
+        return CompletionTruth(
+            True, stage, "PRE_ACTIVATION_MAIN",
+            f"pre-activation completion proven on {truth_branch}")
+    if not completion_level:
+        return CompletionTruth(
+            False, stage, "POST_ACTIVATION_UNKNOWN_LEVEL",
+            "post-activation requires a canonical Completion Level")
+    if str(completion_level).lower() not in COMPLETION_LEVELS:
+        return CompletionTruth(
+            False, stage, "POST_ACTIVATION_UNKNOWN_LEVEL",
+            f"unknown Completion Level: {completion_level!r}")
+    level = str(completion_level).lower()
+    if level == "development":
+        if not (result_chain_exact and merged_in_truth):
+            return CompletionTruth(
+                False, stage, "DEVELOPMENT_COMPLETE",
+                f"DEVELOPMENT_COMPLETE requires inclusion in {DEVELOP_TRUTH_BRANCH}")
+        return CompletionTruth(True, stage, "DEVELOPMENT_COMPLETE",
+                               "development completion proven on develop")
+    if not (result_chain_exact and merged_in_truth):
+        return CompletionTruth(
+            False, stage, level.upper().replace("-", "_"),
+            f"{level} requires inclusion in {truth_branch}")
+    if level == "release-accepted":
+        return CompletionTruth(True, stage, "RELEASE_ACCEPTED",
+                               "release-accepted proven by main inclusion")
+    if tag is None or not tag.complete() or tag.object_type != "tag" \
+            or tag.target_commit != str(release_commit or "").lower():
+        return CompletionTruth(
+            False, stage, "RELEASED",
+            "RELEASED requires the exact annotated tag identity (name/ref/"
+            "object sha/tag object/exact accepted release commit)")
+    return CompletionTruth(True, stage, "RELEASED",
+                           "RELEASED proven by main inclusion + annotated tag")
+
+
 def _require_completion_facts(issue: int, body: str, *, pr: int) -> dict[str, Any]:
     """RB-05: prove the ordered-closure evidence chain BEFORE completion.
 
@@ -291,13 +487,30 @@ def _require_completion_facts(issue: int, body: str, *, pr: int) -> dict[str, An
         raise OwnerAdapterError("merged PR head drifted from the Result head")
     if not merge_sha:
         raise OwnerAdapterError("merged PR carries no merge_sha")
+    # F28 (#2812): the stage is a MODE fact (pre/post activation) selected by the
+    # exact remote develop ref; the Completion Level is a canonical Issue static
+    # fact.  Neither is ever inferred from the default branch, the workspace or a
+    # runtime/client/provider/model property.
     main_sha = _nv2.fetch_remote_main_sha(_gh_json)
-    readable, proven = _nv2.ancestry_status(merge_sha, main_sha, _gh_json)
+    develop_refs = read_develop_refs(_gh_json)
+    stage = resolve_completion_stage(develop_refs)
+    level = parse_completion_level(body)
+    if stage == POST_ACTIVATION_STAGE and level == "development":
+        truth_branch = DEVELOP_TRUTH_BRANCH
+        truth_sha = develop_ref_sha(develop_refs)
+    else:
+        truth_branch = "main"
+        truth_sha = main_sha
+    if truth_branch == "main":
+        readable, proven = _nv2.ancestry_status(merge_sha, main_sha, _gh_json)
+    else:
+        readable, proven = _nv2.ancestry_status(merge_sha, truth_sha, _gh_json)
     if not readable:
-        raise OwnerAdapterError("main ancestry unreadable (fail-closed)")
+        raise OwnerAdapterError(
+            f"{truth_branch} ancestry unreadable (fail-closed)")
     if not proven:
         raise OwnerAdapterError(
-            "merge_sha is not a proven ancestor of current main")
+            f"merge_sha is not a proven ancestor of current {truth_branch}")
     ev_readable, evaluations = tev.parse_evaluations(comments)
     if not ev_readable:
         raise OwnerAdapterError("Task Evaluation facts unreadable")
@@ -313,8 +526,17 @@ def _require_completion_facts(issue: int, body: str, *, pr: int) -> dict[str, An
             str(evaluation.get("merge_sha")) != merge_sha:
         raise OwnerAdapterError(
             "Task Evaluation is not bound to the exact Result/merge_sha")
+    tag = (read_tag_identity(parse_release_tag_name(body) or "", _gh_json)
+           if level == "released" else None)
+    truth = evaluate_completion_truth(
+        stage=stage, completion_level=level, merged_in_truth=bool(proven),
+        result_chain_exact=True, tag=tag, release_commit=main_sha,
+        truth_branch=truth_branch)
+    if not truth.ok:
+        raise OwnerAdapterError(f"completion truth rejected: {truth.reason}")
     return {"result": result, "decision": decision, "evaluation": evaluation,
-            "merge_sha": merge_sha}
+            "merge_sha": merge_sha, "stage": truth.stage, "mode": truth.mode,
+            "completion_level": level or ""}
 
 
 def _require_correction_facts(issue: int, facts: dict[str, Any], body: str,
