@@ -960,6 +960,77 @@ class F28StrictGitFlowContractTest(unittest.TestCase):
             merge_method="merge")
         self.assertFalse(self._ok(self._state(branches=[new_work])))
 
+    # --- F28-004: omitted topology facts fail closed ------------------------ #
+    def _edge(self, fact):
+        return check_git_delivery_boundaries.evaluate_branch_edge(
+            check_git_delivery_boundaries.DeliveryState(branches=[fact]))
+
+    def test_missing_base_fails_closed(self) -> None:
+        # GDB382: base is a required machine fact, never inferred from the name
+        # and never defaulted from the class rule.
+        decision = self._edge(self._branch("feature", "", "develop"))
+        self.assertFalse(decision.ok)
+        self.assertEqual("GDB382", decision.code)
+        self.assertIn("base", decision.reason)
+
+    def test_missing_target_fails_closed(self) -> None:
+        decision = self._edge(self._branch("feature", "develop", ""))
+        self.assertFalse(decision.ok)
+        self.assertEqual("GDB382", decision.code)
+        self.assertIn("target", decision.reason)
+
+    def test_missing_branch_merge_method_fails_closed(self) -> None:
+        decision = self._edge(self._branch("feature", "develop", "develop",
+                                           method=""))
+        self.assertFalse(decision.ok)
+        self.assertEqual("GDB382", decision.code)
+        self.assertIn("merge_method", decision.reason)
+
+    def test_explicit_topology_positive_matrix(self) -> None:
+        # Every semantic class passes only with explicit legal topology facts.
+        cases = {
+            "feature": self._branch("feature", "develop", "develop"),
+            "release": self._branch("release", "develop", "main"),
+            "hotfix": self._branch("hotfix", "main", "main"),
+            "main_sync": self._branch("main_sync", "main", "develop"),
+        }
+        for label, fact in cases.items():
+            with self.subTest(case=label):
+                decision = self._edge(fact)
+                self.assertTrue(decision.ok, decision.reason)
+
+    def test_merge_gate_requires_explicit_topology_facts(self) -> None:
+        # The ONE semantic merge gate is self-sufficient: omitting a topology
+        # fact alone must block merge even though GitHub mergeable=true.
+        missing = {
+            "base": self._branch("feature", "", "develop"),
+            "target": self._branch("feature", "develop", ""),
+            "merge_method": self._branch("feature", "develop", "develop",
+                                         method=""),
+        }
+        for label, fact in missing.items():
+            with self.subTest(missing=label):
+                decision = check_git_delivery_boundaries.evaluate_merge_eligibility(
+                    self._state(branches=[fact]))
+                self.assertFalse(decision.ok)
+                self.assertEqual("GDB382", decision.code)
+
+    def test_grandfather_does_not_waive_missing_topology(self) -> None:
+        # Grandfathering waives the legacy NAME only: base/target/merge_method
+        # stay mandatory for a grandfathered carrier.
+        kwargs = dict(name="governance/2689-example", is_legacy=True,
+                      grandfathered=True, branch_class="feature",
+                      base="develop", target="develop", merge_method="merge")
+        name_only = check_git_delivery_boundaries.BranchFact(**kwargs)
+        self.assertTrue(self._edge(name_only).ok)
+        for field_name in ("base", "target", "merge_method"):
+            with self.subTest(missing=field_name):
+                over = dict(kwargs)
+                over[field_name] = ""
+                decision = self._edge(check_git_delivery_boundaries.BranchFact(**over))
+                self.assertFalse(decision.ok)
+                self.assertEqual("GDB382", decision.code)
+
     # --- 11..31: negative matrix ------------------------------------------ #
     def test_negative_merge_matrix(self) -> None:
         cases = {

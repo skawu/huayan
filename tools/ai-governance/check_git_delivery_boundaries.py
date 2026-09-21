@@ -1182,6 +1182,12 @@ def evaluate_branch_edge(state: DeliveryState) -> Decision:
     (``feature`` / ``release`` / ``hotfix`` / ``main_sync``) and is then
     validated against that class's base / target / merge-method edge exactly
     like new work, so no legacy carrier can keep a pre-F28 topology.
+
+    F28 (#2812): ``base`` / ``target`` / ``merge_method`` are REQUIRED machine
+    facts, never inferred from the branch name and never defaulted to the rule
+    value.  A missing (or blank) fact fails closed with GDB382 before the
+    exact-match comparisons run, so an omitted fact can never silently skip
+    topology validation.
     """
     policy = state.git_policy or {}
     edges = policy.get("branch_edges") or {}
@@ -1207,13 +1213,21 @@ def evaluate_branch_edge(state: DeliveryState) -> Decision:
         if rule is None:
             return Decision(False, "GDB340",
                             f"illegal branch class/name: {fact.name}")
-        if fact.base and fact.base != rule.get("base"):
+        # F28 (#2812): required topology facts must be explicit. A blank field is
+        # a missing fact - never a silent skip and never a default from the rule.
+        for field_name in ("base", "target", "merge_method"):
+            if not str(getattr(fact, field_name) or "").strip():
+                return Decision(
+                    False, "GDB382",
+                    f"missing required topology fact: {field_name} "
+                    f"(branch {fact.name} must declare it explicitly)")
+        if fact.base != rule.get("base"):
             return Decision(False, "GDB343",
                             f"{cls} base must be {rule.get('base')!r}: got {fact.base!r}")
-        if fact.target and fact.target != rule.get("target"):
+        if fact.target != rule.get("target"):
             return Decision(False, "GDB344",
                             f"{cls} target must be {rule.get('target')!r}: got {fact.target!r}")
-        if fact.merge_method and fact.merge_method != rule.get("merge_method"):
+        if fact.merge_method != rule.get("merge_method"):
             return Decision(False, "GDB345",
                             f"{cls} merge method must be {rule.get('merge_method')!r}")
     return Decision(True, "", "branch edges legal")
