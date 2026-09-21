@@ -80,6 +80,9 @@ EXECUTOR_IDENTITY_PROVISIONED = "EXECUTOR_IDENTITY_PROVISIONED"
 #: #2926 §8.2: a NON_SOURCE_VALIDATION packet can never obtain tracked
 #: source/ref mutation authority, under any stage/fence combination.
 NON_SOURCE_MUTATION_FORBIDDEN = "NON_SOURCE_MUTATION_FORBIDDEN"
+#: #2926 stable code: the exact ``truth_ref@truth_head`` runtime binding could not
+#: be proven - stale, wrong or unreadable local/remote truth fails closed.
+NON_SOURCE_TRUTH_MISMATCH = "NON_SOURCE_TRUTH_MISMATCH"
 
 EXIT_NO_PACKET = 20
 EXIT_PACKET_INVALID = 21
@@ -107,6 +110,8 @@ EXIT_EXECUTOR_IDENTITY_MISMATCH = 36
 # #2926: a NON_SOURCE_VALIDATION packet that tries to reach source/ref mutation
 # authority stops with its own stable code.
 EXIT_NON_SOURCE_MUTATION_FORBIDDEN = 37
+# #2926: an unprovable NON_SOURCE truth binding stops before any child.
+EXIT_NON_SOURCE_TRUTH_MISMATCH = 38
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -122,6 +127,7 @@ _CODE_EXITS = {
     CHILD_HARD_STOP: EXIT_CHILD_HARD_STOP,
     PACKET_CONSUMED: EXIT_PACKET_CONSUMED,
     NON_SOURCE_MUTATION_FORBIDDEN: EXIT_NON_SOURCE_MUTATION_FORBIDDEN,
+    NON_SOURCE_TRUTH_MISMATCH: EXIT_NON_SOURCE_TRUTH_MISMATCH,
     EVIDENCE_RETURN_FAILED: EXIT_EVIDENCE_RETURN_FAILED,
     "ASSIGNMENT_READBACK_UNAVAILABLE": EXIT_ASSIGNMENT_READBACK_UNAVAILABLE,
     "ASSIGNMENT_AMBIGUOUS": EXIT_ASSIGNMENT_AMBIGUOUS,
@@ -136,6 +142,10 @@ _CODE_EXITS = {
 PACKET_STATE_ALIGNED = "aligned"
 PACKET_STATE_CONSUMED = "consumed"
 PACKET_STATE_DIVERGED = "diverged"
+#: #2926: a NON_SOURCE_VALIDATION assignment has no source branch and no push,
+#: so the SOURCE branch-movement/consumed state machine never applies to it.  Its
+#: runtime guard is the exact ``truth_ref@truth_head`` binding instead.
+PACKET_STATE_TRUTH_BOUND = "truth_bound"
 
 # --- canonical packet marker / schema ---------------------------------------
 PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
@@ -302,6 +312,26 @@ def remote_branch_head(repo: Path, branch: str) -> str | None:
     return fields[0] if fields else None
 
 
+def local_ref_head(repo: Path, ref: str) -> str | None:
+    """Local remote-tracking head of ``ref`` (``None`` when absent/unreadable)."""
+    return _git_text(repo, "rev-parse", "--verify", "--quiet",
+                     f"refs/remotes/origin/{ref}")
+
+
+def packet_carrier_kind(packet: dict) -> str:
+    """Canonical carrier kind of one packet; an unknown kind fails closed."""
+    kind = str(packet.get("carrier_kind") or "SOURCE").strip().upper()
+    if kind not in ("SOURCE", "NON_SOURCE_VALIDATION"):
+        raise AdapterStop(
+            PACKET_INVALID, f"packet carrier_kind {kind!r} is not canonical")
+    return kind
+
+
+def is_non_source_packet(packet: dict) -> bool:
+    """True for a #2926 NON_SOURCE_VALIDATION assignment."""
+    return packet_carrier_kind(packet) == "NON_SOURCE_VALIDATION"
+
+
 def git_dir(repo: Path) -> Path | None:
     text = _git_text(repo, "rev-parse", "--absolute-git-dir")
     return Path(text) if text else None
@@ -342,7 +372,14 @@ def classify_branch_movement(packet: dict, *, repo: Path,
     * ``diverged`` — everything else: remote-only advance, local-only mismatch at
       entry, rewrite, rewind, divergence or an unreadable remote.  None of these
       may ever be mistaken for the packet's own terminal state (fail closed).
+
+    #2926: a NON_SOURCE_VALIDATION packet binds ``truth_ref@truth_head`` and can
+    never push, so the SOURCE branch-movement state machine (and therefore any
+    read of the SOURCE-only ``branch`` / ``expected_remote_head`` facts) is never
+    entered for it.
     """
+    if is_non_source_packet(packet):
+        return PACKET_STATE_TRUTH_BOUND
     resolver = remote_head_resolver or remote_branch_head
     expected = packet["expected_remote_head"]
     remote = resolver(repo, packet["branch"])
@@ -770,6 +807,106 @@ def _control_plane_snapshot(repo: Path, packet_commit: str,
             f"accepted control-plane unreadable: {exc}") from exc
 
 
+#: #2926: NON_SOURCE truth refs are the maintained truth branches only.
+_NON_SOURCE_TRUTH_REFS = frozenset({"develop", "main"})
+
+
+def _require_repository_binding(packet: dict, repo: Path) -> None:
+    declared_repo = packet.get("repository")
+    if not declared_repo:
+        return
+    actual_repo = _normalize_repo(origin_url(repo))
+    if _normalize_repo(str(declared_repo)) != actual_repo:
+        raise AdapterStop(
+            PACKET_REPO_MISMATCH,
+            f"packet repository {declared_repo!r} != checkout {actual_repo!r}")
+
+
+def _validate_non_source_truth_binding(
+    packet: dict, *, repo: Path, accepted_ref: str, resolver, reader,
+    local_ref_resolver=None,
+) -> dict:
+    """Prove the NON_SOURCE ``truth_ref@truth_head`` runtime state (fail closed).
+
+    #2926 §8.2: a NON_SOURCE_VALIDATION assignment binds no source branch and may
+    never move one, so its guard is an exact truth binding instead of SOURCE
+    branch/head equality:
+
+    * ``truth_ref`` is a maintained truth branch and ``truth_head`` an exact
+      40-hex commit;
+    * the fresh remote truth head equals ``truth_head`` (stale/wrong/unreadable
+      remote truth fails closed);
+    * the local execution state is exactly the truth commit: the checked-out
+      ``HEAD`` and the local ``origin/<truth_ref>`` tracking ref both equal
+      ``truth_head`` (stale/wrong/unreadable local truth fails closed);
+    * the accepted control plane is still current.
+
+    The returned fact shape carries no SOURCE-only branch/remote-head facts, so no
+    caller can index an absent SOURCE field for this carrier kind.
+    """
+    truth_ref = str(packet.get("truth_ref") or "").strip()
+    truth_head = str(packet.get("truth_head") or "").strip().lower()
+    if truth_ref not in _NON_SOURCE_TRUTH_REFS:
+        raise AdapterStop(
+            NON_SOURCE_TRUTH_MISMATCH,
+            f"non-source truth_ref {truth_ref!r} is not a maintained truth branch")
+    if not re.fullmatch(r"[0-9a-f]{40}", truth_head):
+        raise AdapterStop(
+            NON_SOURCE_TRUTH_MISMATCH,
+            "non-source truth_head must be an exact 40-hex commit")
+    head = current_head(repo)
+    if head is None:
+        raise AdapterStop(NON_SOURCE_TRUTH_MISMATCH,
+                          "checkout has no readable HEAD")
+    if head.lower() != truth_head:
+        raise AdapterStop(
+            NON_SOURCE_TRUTH_MISMATCH,
+            f"checkout HEAD {head} != non-source truth_head {truth_head}")
+    local_reader = local_ref_resolver or local_ref_head
+    local = local_reader(repo, truth_ref)
+    if not local:
+        raise AdapterStop(
+            NON_SOURCE_TRUTH_MISMATCH,
+            f"local truth ref origin/{truth_ref} is unreadable (fail closed)")
+    if local.strip().lower() != truth_head:
+        raise AdapterStop(
+            NON_SOURCE_TRUTH_MISMATCH,
+            f"local truth ref origin/{truth_ref} {local.strip()} != truth_head "
+            f"{truth_head}")
+    remote = resolver(repo, truth_ref)
+    if not remote:
+        raise AdapterStop(
+            NON_SOURCE_TRUTH_MISMATCH,
+            f"remote truth branch {truth_ref!r} is unreadable (fail closed)")
+    if remote.strip().lower() != truth_head:
+        raise AdapterStop(
+            NON_SOURCE_TRUTH_MISMATCH,
+            f"remote truth {truth_ref} head {remote.strip()} != truth_head "
+            f"{truth_head}")
+    snapshot = reader(repo, packet["accepted_control_plane_commit"], accepted_ref)
+    if snapshot.get("packet_control_plane_stale") is True:
+        raise AdapterStop(
+            CONTROL_PLANE_STALE,
+            "packet accepted_control_plane_commit is no longer the accepted "
+            "control plane; Owner must refresh the packet")
+    branch = current_branch(repo)
+    return {
+        "head": head,
+        "branch": branch,
+        "remote_head": None,
+        "checkout": "attached" if branch else "detached",
+        "carrier_kind": "NON_SOURCE_VALIDATION",
+        "truth_ref": truth_ref,
+        "truth_head": truth_head,
+        "packet_state": PACKET_STATE_TRUTH_BOUND,
+        "accepted_control_plane_commit": snapshot.get("accepted_commit"),
+        "accepted_fingerprint": snapshot.get("accepted_fingerprint"),
+        "packet_control_plane_stale": snapshot.get("packet_control_plane_stale"),
+        "worktree_control_plane_stale": snapshot.get(
+            "worktree_control_plane_stale"),
+    }
+
+
 def validate_packet_binding(
     packet: dict,
     *,
@@ -779,6 +916,7 @@ def validate_packet_binding(
     snapshot_reader=None,
     allow_local_advance: bool = False,
     packet_state: str = PACKET_STATE_ALIGNED,
+    local_ref_resolver=None,
 ) -> dict:
     """Validate repository / branch / head / control-plane binding.
 
@@ -792,15 +930,16 @@ def validate_packet_binding(
     """
     resolver = remote_head_resolver or remote_branch_head
     reader = snapshot_reader or _control_plane_snapshot
-    expected = packet["expected_remote_head"]
-    declared_repo = packet.get("repository")
-    if declared_repo:
-        actual_repo = _normalize_repo(origin_url(repo))
-        if _normalize_repo(str(declared_repo)) != actual_repo:
-            raise AdapterStop(
-                PACKET_REPO_MISMATCH,
-                f"packet repository {declared_repo!r} != checkout {actual_repo!r}")
+    _require_repository_binding(packet, repo)
+    if is_non_source_packet(packet):
+        # #2926 §8.2: no source branch, no branch movement, no consumed
+        # semantics.  The runtime guard is the exact truth_ref@truth_head state,
+        # and no SOURCE-only field is indexed for this carrier kind.
+        return _validate_non_source_truth_binding(
+            packet, repo=repo, accepted_ref=accepted_ref, resolver=resolver,
+            reader=reader, local_ref_resolver=local_ref_resolver)
 
+    expected = packet["expected_remote_head"]
     head = current_head(repo)
     if head is None:
         raise AdapterStop(PACKET_HEAD_MISMATCH, "checkout has no readable HEAD")
@@ -872,7 +1011,8 @@ def run_stage_guard(stage: str, packet: dict, *, repo: Path,
                     accepted_ref: str = DEFAULT_ACCEPTED_REF,
                     remote_head_resolver=None,
                     snapshot_reader=None,
-                    packet_state: str = PACKET_STATE_ALIGNED) -> dict:
+                    packet_state: str = PACKET_STATE_ALIGNED,
+                    local_ref_resolver=None) -> dict:
     """Re-run the guard for one stage (``entry`` / ``pre-write`` / ``pre-push``)."""
     if stage not in STAGES:
         raise AdapterStop(PACKET_INVALID, f"unknown stage {stage!r}")
@@ -881,8 +1021,11 @@ def run_stage_guard(stage: str, packet: dict, *, repo: Path,
         remote_head_resolver=remote_head_resolver,
         snapshot_reader=snapshot_reader,
         allow_local_advance=stage in ("pre-write", "pre-push"),
-        packet_state=packet_state)
-    if stage in ("pre-write", "pre-push"):
+        packet_state=packet_state,
+        local_ref_resolver=local_ref_resolver)
+    # #2926 §8.2: the writer fence guards mutation authority.  A NON_SOURCE
+    # assignment has zero mutation authority, so it is never asked to hold one.
+    if stage in ("pre-write", "pre-push") and not is_non_source_packet(packet):
         require_fence(repo, fence_token)
     facts["stage"] = stage
     return facts
@@ -1003,16 +1146,26 @@ def _deny(reason: str):
 
 
 def _require_mutation_binding(command_class: str, stage: str,
-                              token: str | None, repo: Path) -> None:
+                              token: str | None, repo: Path,
+                              packet: dict | None = None) -> None:
     """Bind a mutation-capable child to the right stage and live writer fence.
 
     R2 P0 ``5710996285`` finding B: a tracked-file/ref-mutating command must never
     run at ``stage=entry`` and must never run without this invocation holding the
     workspace writer fence, so ``mutation_authority`` can no longer stay false
     while a mutating child is actually allowed.
+
+    #2926 §8.2: for a NON_SOURCE_VALIDATION assignment the denial is stronger and
+    unconditional - no stage and no fence can ever admit a mutation class, because
+    the carrier carries zero tracked source/ref mutation authority.
     """
     if command_class not in _PRIVILEGED_MUTATION_CLASSES:
         return
+    if packet is not None and is_non_source_packet(packet):
+        raise AdapterStop(
+            NON_SOURCE_MUTATION_FORBIDDEN,
+            f"{command_class} command refused: a NON_SOURCE_VALIDATION assignment "
+            "carries zero source/ref mutation authority under any stage/fence")
     if stage not in _MUTATION_STAGES:
         raise AdapterStop(
             COMMAND_DENIED,
@@ -1310,8 +1463,18 @@ def _print_evidence(payload: dict) -> None:
 def _guard_facts_into(payload: dict, packet: dict, facts: dict) -> dict:
     payload["packet_id"] = packet["packet_id"]
     payload["packet_issue"] = packet.get("issue")
-    payload["packet_branch"] = packet["branch"]
-    payload["expected_remote_head"] = packet["expected_remote_head"]
+    kind = packet_carrier_kind(packet)
+    payload["carrier_kind"] = kind
+    if kind == "NON_SOURCE_VALIDATION":
+        # #2926: a non-source packet carries no SOURCE-only branch/head facts, so
+        # the evidence projection must never index them.
+        payload["packet_branch"] = None
+        payload["expected_remote_head"] = None
+        payload["packet_truth_ref"] = packet["truth_ref"]
+        payload["packet_truth_head"] = packet["truth_head"]
+    else:
+        payload["packet_branch"] = packet["branch"]
+        payload["expected_remote_head"] = packet["expected_remote_head"]
     payload["accepted_control_plane_commit"] = packet[
         "accepted_control_plane_commit"]
     payload["temporary_helper_budget"] = packet["temporary_helper_budget"]
@@ -1473,11 +1636,16 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         payload["packet_state"] = state
         print(f"PROGRESS packet state {state}", flush=True)
         if state == PACKET_STATE_DIVERGED:
+            # #2926: the diverged message is kind-aware - a NON_SOURCE packet has
+            # no SOURCE branch/head facts to index.
             raise AdapterStop(
                 PACKET_HEAD_MISMATCH,
-                f"branch {packet['branch']!r} is neither on the packet starting "
-                f"head {packet['expected_remote_head']} nor a fast-forward "
-                "advance of it (fail closed)")
+                (f"non-source truth {packet.get('truth_ref')}@"
+                 f"{packet.get('truth_head')} is not provable at entry (fail closed)"
+                 if is_non_source_packet(packet) else
+                 f"branch {packet['branch']!r} is neither on the packet starting "
+                 f"head {packet['expected_remote_head']} nor a fast-forward "
+                 "advance of it (fail closed)"))
         if state == PACKET_STATE_CONSUMED:
             return run_consumed_terminal(args, packet, worktree, payload)
         facts = validate_packet_binding(
@@ -1505,7 +1673,9 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
             }
         if token:
             payload["fence"] = {"state": "held", "token": token}
-            payload["mutation_authority"] = True
+            # #2926 §8.2: a NON_SOURCE_VALIDATION assignment keeps zero mutation
+            # authority even while a writer fence happens to be held.
+            payload["mutation_authority"] = not is_non_source_packet(packet)
 
         facts = run_stage_guard(args.stage, packet, repo=worktree,
                                 fence_token=token,
@@ -1522,7 +1692,7 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
                                   "class": command_class, "reason": reason}
             if command_class == "FORBIDDEN_MUTATION":
                 raise AdapterStop(COMMAND_DENIED, reason)
-            _require_mutation_binding(command_class, args.stage, token, worktree)
+            _require_mutation_binding(command_class, args.stage, token, worktree, packet)
             print(f"PROGRESS run {command_class}: {reason}", flush=True)
             result = execute_command(
                 args.run, command_class, repo=worktree,

@@ -68,9 +68,158 @@ def body_for(pkt: dict | None = None, *, markers: int = 1,
     return text
 
 
+class NonSourceRuntimeBindingTest(unittest.TestCase):
+    """#2926 generation-2: NON_SOURCE runtime binding through the real entry.
+
+    The correction under test is the ACTUAL Adapter control flow (entry guard,
+    branch-movement classification, command classification and evidence
+    projection) - not only ``validate_packet_shape()``.
+    """
+
+    TRUTH = "d" * 40
+    _UNSET = object()
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name)
+        self.packet_file = self.repo / "non-source-packet.md"
+        self.packet_file.write_text(body_for(self.non_source()), encoding="utf-8")
+
+    def non_source(self, **over) -> dict:
+        base = dict(carrier_kind="NON_SOURCE_VALIDATION", truth_ref="develop",
+                    truth_head=self.TRUTH, allow_commit=False, allow_push=False,
+                    stop_after_push=False, issue=2926)
+        base.update(over)
+        pkt = packet(**base)
+        # NON_SOURCE binds an exact truth ref/head, never SOURCE branch facts.
+        pkt.pop("branch", None)
+        pkt.pop("expected_remote_head", None)
+        return pkt
+
+    def drive(self, *, head=_UNSET, remote=_UNSET, local=_UNSET, run=None,
+              stage="entry", pkt=None, snapshot=None, execute=None):
+        if pkt is not None:
+            self.packet_file.write_text(body_for(pkt), encoding="utf-8")
+        runner = execute if execute is not None else mock.Mock(
+            side_effect=AssertionError("child executed"))
+        unset = self._UNSET
+        head_value = self.TRUTH if head is unset else head
+        remote_value = self.TRUTH if remote is unset else remote
+        local_value = self.TRUTH if local is unset else local
+        argv = ["--repo", str(self.repo), "--packet-file", str(self.packet_file),
+                "--stage", stage]
+        if run:
+            argv += ["--run", *run]
+        with mock.patch.object(lea, "current_head",
+                               return_value=head_value), \
+                mock.patch.object(lea, "current_branch", return_value=None), \
+                mock.patch.object(lea, "remote_branch_head",
+                                  return_value=remote_value), \
+                mock.patch.object(lea, "local_ref_head",
+                                  return_value=local_value), \
+                mock.patch.object(lea, "_control_plane_snapshot",
+                                  return_value=(snapshot if snapshot is not None
+                                                else snapshot_for())), \
+                mock.patch.object(lea, "git_dir", return_value=self.repo), \
+                mock.patch.object(lea.obs, "run_observable", runner):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = lea.main(argv)
+        return rc, evidence_from(buffer.getvalue()), runner
+
+    # --- positive: exact truth binding reaches an allowed child ---------------
+    def test_exact_truth_binding_reaches_an_allowed_child(self):
+        def fake_run(argv, **kwargs):
+            return obs.ObservableResult(
+                rc=0, classification=obs.CLASSIFICATION_PASS, stdout="",
+                stderr="", output_tail="", elapsed=0.01, timed_out=False,
+                heartbeat_count=1)
+
+        rc, payload, _ = self.drive(run=["python", "-m", "pytest", "-q"],
+                                    stage="pre-write", execute=fake_run)
+        self.assertEqual(0, rc)
+        self.assertEqual("PACKET-OK", payload["code"])
+        self.assertEqual("NON_SOURCE_VALIDATION", payload["carrier_kind"])
+        self.assertEqual("truth_bound", payload["packet_state"])
+        self.assertEqual("develop", payload["packet_truth_ref"])
+        self.assertEqual(self.TRUTH, payload["packet_truth_head"])
+        # kind-aware projection: no SOURCE-only field is indexed or invented
+        self.assertIsNone(payload["packet_branch"])
+        self.assertIsNone(payload["expected_remote_head"])
+        self.assertFalse(payload["mutation_authority"])
+        self.assertEqual("BUILD_TEST", payload["command"]["class"])
+
+    def test_non_source_entry_never_enters_source_branch_movement(self):
+        rc, payload, _ = self.drive()
+        self.assertEqual(0, rc)
+        self.assertEqual("truth_bound", payload["packet_state"])
+
+    # --- negatives -----------------------------------------------------------
+    def test_wrong_local_checkout_truth_fails_closed(self):
+        rc, payload, runner = self.drive(head="e" * 40)
+        self.assertEqual(lea.EXIT_NON_SOURCE_TRUTH_MISMATCH, rc)
+        self.assertEqual(lea.NON_SOURCE_TRUTH_MISMATCH, payload["code"])
+        runner.assert_not_called()
+
+    def test_stale_local_truth_ref_fails_closed(self):
+        rc, payload, runner = self.drive(local="f" * 40)
+        self.assertEqual(lea.EXIT_NON_SOURCE_TRUTH_MISMATCH, rc)
+        self.assertEqual(lea.NON_SOURCE_TRUTH_MISMATCH, payload["code"])
+        runner.assert_not_called()
+
+    def test_wrong_remote_truth_fails_closed(self):
+        rc, payload, runner = self.drive(remote="1" * 40)
+        self.assertEqual(lea.EXIT_NON_SOURCE_TRUTH_MISMATCH, rc)
+        self.assertEqual(lea.NON_SOURCE_TRUTH_MISMATCH, payload["code"])
+        runner.assert_not_called()
+
+    def test_unreadable_truth_fails_closed(self):
+        for remote, local in ((None, self.TRUTH), (self.TRUTH, None)):
+            with self.subTest(remote=remote, local=local):
+                rc, payload, runner = self.drive(remote=remote, local=local)
+                self.assertEqual(lea.EXIT_NON_SOURCE_TRUTH_MISMATCH, rc)
+                self.assertEqual(lea.NON_SOURCE_TRUTH_MISMATCH, payload["code"])
+                runner.assert_not_called()
+
+    def test_source_field_injection_fails_closed_at_entry(self):
+        pkt = self.non_source()
+        pkt["branch"] = "feature/2926-non-source-local-assignment"
+        pkt["expected_remote_head"] = self.TRUTH
+        rc, payload, runner = self.drive(pkt=pkt)
+        self.assertEqual(lea.EXIT_NON_SOURCE_MUTATION_FORBIDDEN, rc)
+        self.assertEqual(lea.NON_SOURCE_MUTATION_FORBIDDEN, payload["code"])
+        runner.assert_not_called()
+
+    def test_mutation_class_is_refused_under_any_stage_and_fence(self):
+        for stage in ("entry", "pre-write", "pre-push"):
+            for command_class in (lea.CLASS_EDIT, lea.CLASS_VCS_WRITE):
+                with self.subTest(stage=stage, cls=command_class):
+                    with self.assertRaises(lea.AdapterStop) as ctx:
+                        lea._require_mutation_binding(
+                            command_class, stage, "c" * 32, self.repo,
+                            self.non_source())
+                    self.assertEqual(lea.NON_SOURCE_MUTATION_FORBIDDEN,
+                                     ctx.exception.code)
+
+    def test_non_source_commit_child_never_executes(self):
+        rc, payload, runner = self.drive(run=["git", "commit", "-m", "x"],
+                                         stage="pre-write")
+        runner.assert_not_called()
+        self.assertNotEqual(0, rc)
+        self.assertIn(payload["code"], (lea.COMMAND_DENIED,
+                                        lea.NON_SOURCE_MUTATION_FORBIDDEN))
+
+    def test_source_packet_runtime_binding_is_unchanged(self):
+        rc, payload, _ = self.drive(pkt=packet(pr=2927), head=HEAD, remote=HEAD)
+        self.assertEqual(0, rc)
+        self.assertEqual("SOURCE", payload["carrier_kind"])
+        self.assertEqual(HEAD, payload["expected_remote_head"])
+        self.assertEqual("governance/test-branch", payload["packet_branch"])
+
+
 class NonSourceCarrierGuardTest(unittest.TestCase):
     """#2926 §8.2: NON_SOURCE_VALIDATION carries zero source/ref mutation."""
-
     def non_source(self, **over) -> dict:
         base = dict(carrier_kind="NON_SOURCE_VALIDATION", truth_ref="develop",
                     truth_head=HEAD, allow_commit=False, allow_push=False,
