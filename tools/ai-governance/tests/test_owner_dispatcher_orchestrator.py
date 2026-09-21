@@ -543,23 +543,34 @@ class OwnerCycleContractTest(unittest.TestCase):
         self.calls.append("consume")
         return orch.ResultConsumptionReadback(result.identity, True)
 
-    # 1. terminal Result -> exact consume readback -> release -> successor
+    def _fresh_reader(self, snapshot):
+        """One-shot post-release reader on the drain's single read path."""
+        def read():
+            self.calls.append("fresh-read")
+            return snapshot
+        return read
+
+    # 1. terminal Result -> exact consume readback -> release -> FRESH read -> successor
     def test_terminal_result_consumes_releases_then_publishes_successor(self):
         active = identity()
+        # no candidate is visible before the release: the successor can only come
+        # from the post-release fresh read
         out = orch.run_owner_cycle(
-            orch.OwnerCycleSnapshot(candidates=(cycle_candidate(),),
-                                    active_assignment=active,
+            orch.OwnerCycleSnapshot(active_assignment=active,
                                     terminal_result=orch.TerminalResult("completed", active)),
             consume_result=self._consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(
+                orch.OwnerCycleSnapshot(candidates=(cycle_candidate(),))),
             publish_successor=self._publish,
             policies_by_issue=POLICIES, pr_bodies=BODIES)
         self.assertEqual(orch.DISPATCHED, out.status)
         self.assertEqual(active, out.released)
-        self.assertEqual(["consume", "release", "publish"], self.calls)
+        self.assertEqual(["consume", "release", "fresh-read", "publish"],
+                         self.calls)
         self.assertEqual([100], [item.issue for item in self.published])
         self.assertEqual([active], self.released)
 
-    # 2. consume failure => zero release
+    # 2. consume failure => zero release, zero fresh read, zero publish
     def test_consume_failure_releases_no_capacity(self):
         active = identity()
         def consume(_result):
@@ -570,12 +581,35 @@ class OwnerCycleContractTest(unittest.TestCase):
                                     active_assignment=active,
                                     terminal_result=orch.TerminalResult("completed", active)),
             consume_result=consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(
+                orch.OwnerCycleSnapshot(candidates=(cycle_candidate(),))),
             publish_successor=self._publish,
             policies_by_issue=POLICIES, pr_bodies=BODIES)
         self.assertEqual(orch.HARD_FAIL_CLOSED, out.status)
         self.assertIsNone(out.released)
         self.assertEqual(["consume"], self.calls)
         self.assertIn("RESULT_CONSUME_FAILED", out.progress[-1])
+
+    # 11.J release failure => zero fresh read, zero publish
+    def test_release_failure_stops_before_refresh_and_publish(self):
+        active = identity()
+        def release(_ident):
+            self.calls.append("release")
+            raise RuntimeError("release CAS failed")
+        out = orch.run_owner_cycle(
+            orch.OwnerCycleSnapshot(candidates=(cycle_candidate(),),
+                                    active_assignment=active,
+                                    terminal_result=orch.TerminalResult("completed", active)),
+            consume_result=self._consume, release_capacity=release,
+            read_snapshot=self._fresh_reader(
+                orch.OwnerCycleSnapshot(candidates=(cycle_candidate(),))),
+            publish_successor=self._publish,
+            policies_by_issue=POLICIES, pr_bodies=BODIES)
+        self.assertEqual(orch.HARD_FAIL_CLOSED, out.status)
+        self.assertIsNone(out.released)
+        self.assertEqual(["consume", "release"], self.calls)
+        self.assertEqual([], self.published)
+        self.assertIn("RELEASE_CAPACITY_FAILED", out.progress[-1])
 
     def test_readback_mismatch_releases_no_capacity(self):
         active = identity()
@@ -795,26 +829,198 @@ class OwnerCycleContractTest(unittest.TestCase):
         self.assertIn(orch.REENTRANT_WAKEUP_AMBIGUOUS, ambiguous.progress[-1])
         self.assertEqual([], self.calls)
 
-    # 17. valid same-physical-workspace serial reuse
+    # 17. valid same-physical-workspace serial reuse (post-release fresh facts)
     def test_same_physical_workspace_is_serially_reused(self):
         active = identity(lease=LEASE_A, generation=1)
+        stale = cycle_candidate()                       # admissible, but PRE-release
         successor = cycle_candidate(issue=101, dispatch_id=DISPATCH_B,
                                     lease_id=LEASE_B, head=HEAD_B)
         out = orch.run_owner_cycle(
             orch.OwnerCycleSnapshot(
-                candidates=(successor,), active_assignment=active,
+                candidates=(stale,), active_assignment=active,
                 terminal_result=orch.TerminalResult("completed", active)),
             consume_result=self._consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(
+                orch.OwnerCycleSnapshot(candidates=(successor,))),
             publish_successor=self._publish,
             policies_by_issue=POLICIES, pr_bodies=BODIES)
         self.assertEqual(orch.DISPATCHED, out.status)
-        self.assertEqual(["consume", "release", "publish"], self.calls)
+        self.assertEqual(["consume", "release", "fresh-read", "publish"],
+                         self.calls)
         self.assertEqual([active], self.released)
+        self.assertEqual([101], [item.issue for item in self.published])
         facts = self.published[0].selected.facts
         self.assertEqual(WORKSPACE_ID, facts.workspace_id)
         self.assertEqual(LEASE_B, facts.lease_id)
         self.assertEqual(DISPATCH_B, facts.dispatch_id)
         self.assertNotEqual(active.lease_id, facts.lease_id)
+
+    # 11.A stale pre-release candidate is never published
+    def test_stale_pre_release_candidate_is_never_published(self):
+        active = identity()
+        out = orch.run_owner_cycle(
+            orch.OwnerCycleSnapshot(
+                candidates=(cycle_candidate(),), active_assignment=active,
+                terminal_result=orch.TerminalResult("completed", active)),
+            consume_result=self._consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(orch.OwnerCycleSnapshot()),
+            publish_successor=self._publish,
+            policies_by_issue=POLICIES, pr_bodies=BODIES)
+        self.assertEqual(orch.TASK_POOL_DRAINED, out.status)
+        self.assertEqual(active, out.released)
+        self.assertEqual([], self.published)
+        self.assertEqual(["consume", "release", "fresh-read"], self.calls)
+
+    # 11.B post-release fresh read failures publish nothing
+    def test_post_release_refresh_failures_publish_nothing(self):
+        active = identity()
+
+        def boom():
+            self.calls.append("fresh-read")
+            raise RuntimeError("canonical read unavailable")
+
+        cases = (
+            ("reader-missing", None, "POST_RELEASE_FRESH_READ_REQUIRED"),
+            ("reader-raises", boom, "POST_RELEASE_FRESH_READ_FAILED"),
+            ("illegal-snapshot", lambda: {"not": "a snapshot"},
+             "POST_RELEASE_FRESH_READ_INVALID"),
+        )
+        for label, reader, detail in cases:
+            with self.subTest(label=label):
+                self.setUp()
+                kwargs = {}
+                if reader is not None:
+                    kwargs["read_snapshot"] = reader
+                out = orch.run_owner_cycle(
+                    orch.OwnerCycleSnapshot(
+                        candidates=(cycle_candidate(),), active_assignment=active,
+                        terminal_result=orch.TerminalResult("completed", active)),
+                    consume_result=self._consume, release_capacity=self._release,
+                    publish_successor=self._publish,
+                    policies_by_issue=POLICIES, pr_bodies=BODIES, **kwargs)
+                self.assertEqual(orch.HARD_FAIL_CLOSED, out.status)
+                self.assertEqual(active, out.released)
+                self.assertEqual([], self.published)
+                self.assertIn(detail, out.progress[-1])
+
+    # 11.C fresh duplicate authority can never be overridden by the old read
+    def test_fresh_duplicate_authority_publishes_no_successor(self):
+        active = identity()
+        out = orch.run_owner_cycle(
+            orch.OwnerCycleSnapshot(
+                candidates=(cycle_candidate(),), active_assignment=active,
+                terminal_result=orch.TerminalResult("completed", active)),
+            consume_result=self._consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(orch.OwnerCycleSnapshot(
+                candidates=(cycle_candidate(),), duplicate_authority=True)),
+            publish_successor=self._publish,
+            policies_by_issue=POLICIES, pr_bodies=BODIES)
+        self.assertEqual(orch.HARD_FAIL_CLOSED, out.status)
+        self.assertEqual([], self.published)
+        self.assertIn(orch.DUPLICATE_AUTHORITY, out.progress[-1])
+
+    # 11.D fresh active assignment without a Result is IN_FLIGHT
+    def test_fresh_active_assignment_without_result_is_in_flight(self):
+        active_a = identity(lease=LEASE_A, generation=1)
+        active_b = identity(lease=LEASE_B, generation=2)
+        successor = cycle_candidate(issue=101, dispatch_id=DISPATCH_B,
+                                    lease_id=LEASE_B, head=HEAD_B)
+        out = orch.run_owner_cycle(
+            orch.OwnerCycleSnapshot(
+                candidates=(successor,), active_assignment=active_a,
+                terminal_result=orch.TerminalResult("completed", active_a)),
+            consume_result=self._consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(orch.OwnerCycleSnapshot(
+                candidates=(successor,), active_assignment=active_b)),
+            publish_successor=self._publish,
+            policies_by_issue=POLICIES, pr_bodies=BODIES)
+        self.assertEqual(orch.IN_FLIGHT, out.status)
+        self.assertEqual(active_a, out.released)
+        self.assertEqual([], self.published)
+        self.assertEqual(["consume", "release", "fresh-read"], self.calls)
+
+    # 11.E/F/G fresh dependency/conflict/capacity facts override the old candidate
+    def test_fresh_waiting_facts_override_old_candidate(self):
+        active = identity()
+        cases = (
+            ({"dependencies_satisfied": False}, orch.WAITING_DEPENDENCY),
+            ({"source_conflict": True}, orch.WAITING_CONFLICT),
+            ({"writer_available": False}, orch.WAITING_WRITER),
+        )
+        for overrides, expected in cases:
+            with self.subTest(expected=expected):
+                self.setUp()
+                fields = {
+                    "control": control(issue=100),
+                    "dependencies_satisfied": True,
+                    "writer_available": True,
+                    "writer_id": WRITER_ID,
+                    "workspace_id": WORKSPACE_ID,
+                    "lease_id": LEASE_ID,
+                    "carrier": carrier(100),
+                }
+                fields.update(overrides)
+                out = orch.run_owner_cycle(
+                    orch.OwnerCycleSnapshot(
+                        candidates=(cycle_candidate(),), active_assignment=active,
+                        terminal_result=orch.TerminalResult("completed", active)),
+                    consume_result=self._consume, release_capacity=self._release,
+                    read_snapshot=self._fresh_reader(orch.OwnerCycleSnapshot(
+                        candidates=(orch.OwnerCandidate(**fields),))),
+                    publish_successor=self._publish,
+                    policies_by_issue=POLICIES, pr_bodies=BODIES)
+                self.assertEqual(expected, out.status)
+                self.assertEqual([], self.published)
+
+    # 11.H + 11.K the published packet uses the FRESH body basis, in the frozen order
+    def test_fresh_pr_body_basis_is_used_after_release(self):
+        active = identity()
+        stale_body = "# stale carrier body\n"
+        fresh_body = "# fresh carrier body\n"
+        seen = []
+
+        def bodies_for(snapshot):
+            self.calls.append("fresh-body-read")
+            seen.append(snapshot)
+            return {1100: fresh_body}
+
+        out = orch.run_owner_cycle(
+            orch.OwnerCycleSnapshot(
+                candidates=(cycle_candidate(),), active_assignment=active,
+                terminal_result=orch.TerminalResult("completed", active)),
+            consume_result=self._consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(
+                orch.OwnerCycleSnapshot(candidates=(cycle_candidate(),))),
+            publish_successor=self._publish,
+            policies_by_issue=POLICIES,
+            pr_bodies={1100: stale_body}, pr_bodies_for=bodies_for)
+        self.assertEqual(orch.DISPATCHED, out.status)
+        self.assertEqual(
+            ["consume", "release", "fresh-read", "fresh-body-read", "publish"],
+            self.calls)
+        self.assertEqual(1, len(seen))
+        self.assertEqual(fresh_body, self.published[0].expected_pr_body)
+        self.assertIn(fresh_body, self.published[0].updated_pr_body)
+        self.assertNotIn(stale_body, self.published[0].updated_pr_body)
+
+    def test_fresh_body_basis_failure_publishes_no_successor(self):
+        active = identity()
+        def bodies_for(_snapshot):
+            self.calls.append("fresh-body-read")
+            raise RuntimeError("fresh body read failed")
+        out = orch.run_owner_cycle(
+            orch.OwnerCycleSnapshot(
+                candidates=(cycle_candidate(),), active_assignment=active,
+                terminal_result=orch.TerminalResult("completed", active)),
+            consume_result=self._consume, release_capacity=self._release,
+            read_snapshot=self._fresh_reader(
+                orch.OwnerCycleSnapshot(candidates=(cycle_candidate(),))),
+            publish_successor=self._publish,
+            policies_by_issue=POLICIES,
+            pr_bodies={1100: "# stale carrier body\n"}, pr_bodies_for=bodies_for)
+        self.assertEqual(orch.HARD_FAIL_CLOSED, out.status)
+        self.assertEqual([], self.published)
+        self.assertIn("FRESH_BODY_BASIS_FAILED", out.progress[-1])
 
     # 18. bounded cycle/deadline stop
     def test_drain_rejects_invalid_bounds_and_stops_deterministically(self):
@@ -842,14 +1048,24 @@ class OwnerCycleContractTest(unittest.TestCase):
 
     # 19/23. N=1 connected drain: no Human relay, serial reuse, exact release
     def test_n1_connected_drain_without_human_relay(self):
-        """One physical capacity: serial reuse, one successor per cycle."""
+        """One physical capacity, corrected proof: the PRE-release snapshot only
+        carries Result A plus a stale admissible candidate, and the real
+        successor candidate B becomes visible ONLY through the post-release fresh
+        read."""
         active_a = identity(lease=LEASE_A, generation=1)
         active_b = identity(lease=LEASE_B, generation=2)
+        stale_issue = 999                       # admissible, must never publish
+        stale = cycle_candidate(issue=stale_issue, dispatch_id="9" * 32,
+                                lease_id="9" * 32, head=HEAD_B)
         successor = cycle_candidate(issue=101, dispatch_id=DISPATCH_B,
                                     lease_id=LEASE_B, head=HEAD_B)
         request = orch.ClaimRequest("claim-1", WRITER_ID, WORKSPACE_ID)
+        policies = dict(POLICIES)
+        policies[stale_issue] = policy()
+        bodies = dict(BODIES)
+        bodies[stale_issue + 1000] = "# stale carrier body\n"
         ledger = []
-        current = {"snapshot": None}
+        current = {"snapshot": None, "released": False}
 
         def consume(result):
             ledger.append(f"consume:{result.identity.lease_id}")
@@ -858,23 +1074,31 @@ class OwnerCycleContractTest(unittest.TestCase):
         def release(ident):
             ledger.append(f"release:{ident.lease_id}")
             self.released.append(ident)
+            current["released"] = True
+            # the next generation candidate only becomes visible NOW
+            current["snapshot"] = (orch.OwnerCycleSnapshot(candidates=(successor,))
+                                   if ident == active_a
+                                   else orch.OwnerCycleSnapshot())
 
         def publish(prepared):
             ledger.append(f"publish:{prepared.issue}")
             self.published.append(prepared)
-            # the published packet is visible to the very next fresh read: the
-            # successor is now an in-flight assignment without a Result yet.
+            current["released"] = False
             current["snapshot"] = orch.OwnerCycleSnapshot(
-                candidates=(successor,),
+                candidates=(stale,),
                 active_assignment=(active_a if prepared.issue == 100 else active_b))
+
+        def read_snapshot():
+            ledger.append("read-after-release" if current["released"] else "read")
+            return current["snapshot"]
 
         def drain(snapshot):
             current["snapshot"] = snapshot
             return orch.drain_owner_cycles(
-                lambda: current["snapshot"],
+                read_snapshot,
                 consume_result=consume, release_capacity=release,
-                publish_successor=publish, policies_by_issue=POLICIES,
-                pr_bodies_for=lambda snap: BODIES,
+                publish_successor=publish, policies_by_issue=policies,
+                pr_bodies_for=lambda snap: bodies,
                 claim_for_dispatch=lambda req, candidates: (cycle_candidate(),),
                 max_cycles=4, deadline_seconds=30.0)
 
@@ -883,38 +1107,47 @@ class OwnerCycleContractTest(unittest.TestCase):
                                               ready_unbound=True))
         self.assertEqual(orch.DISPATCH_REQUEST_REQUIRED, first.status)
         self.assertEqual(1, first.cycles)
-        # (b) legitimate request -> temporary exact binding -> one dispatch, and
-        #     the connected drain then projects IN_FLIGHT without a Human relay
+        # (b) legitimate request -> temporary exact binding -> one dispatch, then
+        #     IN_FLIGHT without any Human relay
         second = drain(orch.OwnerCycleSnapshot(
-            candidates=(cycle_candidate(),), ready_unbound=True, claim_request=request))
+            candidates=(cycle_candidate(),), ready_unbound=True,
+            claim_request=request))
         self.assertEqual(orch.IN_FLIGHT, second.status)
         self.assertEqual(2, second.cycles)
         self.assertEqual([100], [item.issue for item in self.published])
-        # (c) active assignment without a terminal Result is not "drained"
-        third = drain(orch.OwnerCycleSnapshot(candidates=(successor,),
+        # (c) active assignment without a terminal Result stays IN_FLIGHT even
+        #     though a candidate is visible
+        third = drain(orch.OwnerCycleSnapshot(candidates=(stale,),
                                               active_assignment=active_a))
         self.assertEqual(orch.IN_FLIGHT, third.status)
         self.assertEqual(1, third.cycles)
-        # (d) exact terminal Result -> consume -> release -> successor on the
-        #     SAME physical workspace, then IN_FLIGHT again
+        self.assertEqual([100], [item.issue for item in self.published])
+        # (d) exact Result A -> consume -> release -> FRESH read reveals B ->
+        #     publish B on the SAME physical workspace -> IN_FLIGHT again
         fourth = drain(orch.OwnerCycleSnapshot(
-            candidates=(successor,), active_assignment=active_a,
+            candidates=(stale,), active_assignment=active_a,
             terminal_result=orch.TerminalResult("completed", active_a)))
         self.assertEqual(orch.IN_FLIGHT, fourth.status)
         self.assertEqual(2, fourth.cycles)
         self.assertEqual((active_a,), fourth.released_identities)
         self.assertEqual([100, 101], [item.issue for item in self.published])
-        # (e) exact Result for the reuse generation, no admissible task left
+        # (e) exact Result B -> consume -> release -> fresh read -> truly drained
         fifth = drain(orch.OwnerCycleSnapshot(
             active_assignment=active_b,
             terminal_result=orch.TerminalResult("completed", active_b)))
         self.assertEqual(orch.TASK_POOL_DRAINED, fifth.status)
         self.assertEqual((active_b,), fifth.released_identities)
 
+        # 11.K frozen order, mechanically: consume -> release -> fresh read ->
+        # publish, with one fresh read per released Result
         self.assertEqual(
-            ["publish:100", f"consume:{LEASE_A}", f"release:{LEASE_A}",
-             "publish:101", f"consume:{LEASE_B}", f"release:{LEASE_B}"],
-            ledger)
+            ["publish:100",
+             f"consume:{LEASE_A}", f"release:{LEASE_A}", "read-after-release",
+             "publish:101",
+             f"consume:{LEASE_B}", f"release:{LEASE_B}", "read-after-release"],
+            [item for item in ledger
+             if item.startswith(("consume", "release", "publish",
+                                 "read-after-release"))])
         facts_a = self.published[0].selected.facts
         facts_b = self.published[1].selected.facts
         self.assertEqual(WORKSPACE_ID, facts_a.workspace_id)
@@ -922,9 +1155,11 @@ class OwnerCycleContractTest(unittest.TestCase):
         self.assertNotEqual(facts_a.lease_id, facts_b.lease_id)
         self.assertNotEqual(facts_a.dispatch_id, facts_b.dispatch_id)
         self.assertNotEqual(active_a.lease_id, facts_b.lease_id)
-        # the successor never inherits the predecessor packet/claim identity
+        # the successor never inherits the predecessor packet/claim identity,
+        # and the stale candidate was never published
         self.assertEqual(2, len({item.packet["packet_id"]
                                  for item in self.published}))
+        self.assertNotIn(stale_issue, [item.issue for item in self.published])
 
     # 20. readiness never provisions or mints Owner/Local Authority
     def test_readiness_projection_never_mints_authority(self):

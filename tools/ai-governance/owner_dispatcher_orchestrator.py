@@ -628,25 +628,89 @@ def _cycle_wait_status(waiting: OwnerCycleSnapshot) -> tuple[str, str]:
     return TASK_POOL_DRAINED, "no admissible unbound task remains"
 
 
+def _terminal_results(snapshot: OwnerCycleSnapshot) -> tuple[TerminalResult, ...]:
+    """Every terminal Result visible in one fresh Owner read."""
+    results = snapshot.terminal_results
+    if snapshot.terminal_result is not None:
+        results = results + (snapshot.terminal_result,)
+    return results
+
+
+def _guarded_verdict(snapshot: OwnerCycleSnapshot
+                     ) -> tuple[str, str, str] | None:
+    """Shared fail-closed guards, re-evaluated after every fresh Owner read.
+
+    Returns ``(status, reason, detail)`` when the snapshot cannot proceed, else
+    ``None``.  Duplicate authority, same-epoch live writer with head re-freeze,
+    already-published successor, ambiguous reentrant wake-up and duplicate
+    terminal Result are all derived from the read that is being evaluated, so a
+    fresh read can only tighten this verdict, never relax it.
+    """
+    if snapshot.is_head_refreeze and snapshot.same_epoch_writer_live:
+        return (HARD_FAIL_CLOSED,
+                f"{SAME_EPOCH_WRITER_LIVE}: same-epoch mutation writer is live; "
+                "head re-freeze is refused",
+                SAME_EPOCH_WRITER_LIVE)
+    if snapshot.duplicate_authority:
+        return (HARD_FAIL_CLOSED,
+                f"{DUPLICATE_AUTHORITY}: duplicate mutation authority is "
+                "visible; no successor mutation",
+                DUPLICATE_AUTHORITY)
+    if snapshot.successor_already_published:
+        return (HARD_FAIL_CLOSED,
+                f"{DUPLICATE_SUCCESSOR_ATTEMPT}: successor publication was "
+                "already observed for this cycle",
+                DUPLICATE_SUCCESSOR_ATTEMPT)
+    if snapshot.reentrant_wakeup:
+        if (snapshot.active_workspace_id
+                and snapshot.active_workspace_id == snapshot.wake_workspace_id):
+            return (WAITING_WRITER,
+                    "reentrant wake-up coalesced onto the active physical "
+                    "workspace",
+                    REENTRANT_WAKEUP_COALESCED)
+        return (HARD_FAIL_CLOSED,
+                f"{REENTRANT_WAKEUP_AMBIGUOUS}: reentrant wake-up lacks one "
+                "exact active physical workspace",
+                REENTRANT_WAKEUP_AMBIGUOUS)
+    if len(_terminal_results(snapshot)) > 1:
+        return (HARD_FAIL_CLOSED,
+                f"{DUPLICATE_TERMINAL_RESULT}: more than one unconsumed terminal "
+                "Result is visible",
+                DUPLICATE_TERMINAL_RESULT)
+    return None
+
+
 def run_owner_cycle(snapshot: OwnerCycleSnapshot, *,
                     active_assignment: ResultIdentity | None = None,
                     consume_result: Callable[[TerminalResult], object] | None = None,
                     release_capacity: Callable[[ResultIdentity], None] | None = None,
+                    read_snapshot: Callable[[], OwnerCycleSnapshot] | None = None,
                     claim_request: ClaimRequest | None = None,
                     claim_for_dispatch: Callable[
                         [ClaimRequest, tuple[Any, ...]], tuple[Any, ...]] | None = None,
                     publish_successor: Callable[[Any], object] | None = None,
                     policies_by_issue: Mapping[int, dispatcher.PacketPolicy] | None = None,
                     pr_bodies: Mapping[int, str] | None = None,
+                    pr_bodies_for: Callable[
+                        [OwnerCycleSnapshot], Mapping[int, str]] | None = None,
                     progress: Callable[[str, str], None] | None = None
                     ) -> OwnerCycleOutcome:
     """Run exactly one bounded Owner cycle on fresh canonical facts.
 
-    Order is fixed: fail-closed guards, exact terminal-Result consume/readback,
-    exact capacity release, in-flight detection, unbound-Ready request handling,
-    dependency recomputation, then at most one successor publication. Capacity is
-    released only after a successful consume/readback, and a failure never
-    releases capacity.
+    Frozen order: fail-closed guards -> exact terminal-Result validation ->
+    canonical consume -> exact consume readback -> exact capacity release ->
+    **post-release fresh canonical Owner read** -> recompute dependencies,
+    conflicts, capacity, readiness, candidate set and carrier body basis -> at
+    most one successor publication.
+
+    A released snapshot's candidates and PR-body basis are never reused: the
+    successor decision always runs on facts read AFTER the release, through the
+    same reader the drain owns (no second reader).  At most one terminal Result
+    is consumed per bounded cycle; a Result that only becomes visible in the
+    post-release read belongs to the next fresh Owner cycle.  Capacity is
+    released only after a successful consume/readback, a failed consume or
+    release is never followed by a fresh read or a publication, and any failure
+    publishes no successor.
     """
     events: list[str] = []
 
@@ -656,58 +720,13 @@ def run_owner_cycle(snapshot: OwnerCycleSnapshot, *,
             progress(stage, detail)
 
     emit("START", "owner-cycle")
-    if snapshot.is_head_refreeze and snapshot.same_epoch_writer_live:
-        emit("FAIL", SAME_EPOCH_WRITER_LIVE)
-        return OwnerCycleOutcome(
-            HARD_FAIL_CLOSED,
-            f"{SAME_EPOCH_WRITER_LIVE}: same-epoch mutation writer is live; "
-            "head re-freeze is refused",
-            progress=tuple(events),
-        )
-    if snapshot.duplicate_authority:
-        emit("FAIL", DUPLICATE_AUTHORITY)
-        return OwnerCycleOutcome(
-            HARD_FAIL_CLOSED,
-            f"{DUPLICATE_AUTHORITY}: duplicate mutation authority is visible; "
-            "no successor mutation",
-            progress=tuple(events),
-        )
-    if snapshot.successor_already_published:
-        emit("FAIL", DUPLICATE_SUCCESSOR_ATTEMPT)
-        return OwnerCycleOutcome(
-            HARD_FAIL_CLOSED,
-            f"{DUPLICATE_SUCCESSOR_ATTEMPT}: successor publication was already "
-            "observed for this cycle",
-            progress=tuple(events),
-        )
-    if snapshot.reentrant_wakeup:
-        if (snapshot.active_workspace_id
-                and snapshot.active_workspace_id == snapshot.wake_workspace_id):
-            emit("DONE", REENTRANT_WAKEUP_COALESCED)
-            return OwnerCycleOutcome(
-                WAITING_WRITER,
-                "reentrant wake-up coalesced onto the active physical workspace",
-                progress=tuple(events),
-            )
-        emit("FAIL", REENTRANT_WAKEUP_AMBIGUOUS)
-        return OwnerCycleOutcome(
-            HARD_FAIL_CLOSED,
-            f"{REENTRANT_WAKEUP_AMBIGUOUS}: reentrant wake-up lacks one exact "
-            "active physical workspace",
-            progress=tuple(events),
-        )
+    guard = _guarded_verdict(snapshot)
+    if guard is not None:
+        status, reason, detail = guard
+        emit("FAIL" if status == HARD_FAIL_CLOSED else "DONE", detail)
+        return OwnerCycleOutcome(status, reason, progress=tuple(events))
 
-    results = snapshot.terminal_results
-    if snapshot.terminal_result is not None:
-        results = results + (snapshot.terminal_result,)
-    if len(results) > 1:
-        emit("FAIL", DUPLICATE_TERMINAL_RESULT)
-        return OwnerCycleOutcome(
-            HARD_FAIL_CLOSED,
-            f"{DUPLICATE_TERMINAL_RESULT}: more than one unconsumed terminal "
-            "Result is visible",
-            progress=tuple(events),
-        )
+    results = _terminal_results(snapshot)
 
     released = None
     effective_assignment = (active_assignment if active_assignment is not None
@@ -777,6 +796,59 @@ def run_owner_cycle(snapshot: OwnerCycleSnapshot, *,
         # An active assignment without a terminal Result is still in flight:
         # remote-head silence is never evidence that the task ended.
         in_flight = True
+
+    if released is not None:
+        # RC-1: capacity has been released, so the successor/wait decision must
+        # come from a NEW canonical Owner read.  Pre-release candidates and the
+        # pre-release PR-body basis are never reused.
+        if read_snapshot is None:
+            emit("FAIL", "POST_RELEASE_FRESH_READ_REQUIRED")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "post-release successor selection requires a fresh canonical "
+                "Owner read",
+                released=released, progress=tuple(events),
+            )
+        try:
+            fresh = read_snapshot()
+        except Exception as exc:
+            emit("FAIL", f"POST_RELEASE_FRESH_READ_FAILED:{exc}")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                f"post-release fresh Owner read failed: {exc}",
+                released=released, progress=tuple(events),
+            )
+        if not isinstance(fresh, OwnerCycleSnapshot):
+            emit("FAIL", "POST_RELEASE_FRESH_READ_INVALID")
+            return OwnerCycleOutcome(
+                HARD_FAIL_CLOSED,
+                "post-release fresh Owner read returned an illegal snapshot",
+                released=released, progress=tuple(events),
+            )
+        emit("PHASE", "post-release-fresh-read")
+        guard = _guarded_verdict(fresh)
+        if guard is not None:
+            status, reason, detail = guard
+            emit("FAIL" if status == HARD_FAIL_CLOSED else "DONE", detail)
+            return OwnerCycleOutcome(status, reason, released=released,
+                                     progress=tuple(events))
+        # at most one terminal Result per bounded cycle (RC-1): a Result that
+        # only appears in the post-release read is left to the next cycle.
+        snapshot = replace(fresh, terminal_result=None, terminal_results=())
+        if pr_bodies_for is not None:
+            # RC-2: the published packet must use the body basis of the very
+            # snapshot that decided the successor.
+            try:
+                pr_bodies = pr_bodies_for(snapshot)
+            except Exception as exc:
+                emit("FAIL", f"FRESH_BODY_BASIS_FAILED:{exc}")
+                return OwnerCycleOutcome(
+                    HARD_FAIL_CLOSED,
+                    f"fresh carrier-body basis failed: {exc}",
+                    released=released, progress=tuple(events),
+                )
+            emit("PHASE", "fresh-body-read")
+        in_flight = snapshot.active_assignment is not None
 
     if in_flight:
         emit("DONE", "in-flight")
@@ -936,11 +1008,16 @@ def drain_owner_cycles(read_snapshot: Callable[[], OwnerCycleSnapshot], *,
             active_assignment=effective_assignment,
             consume_result=consume_result,
             release_capacity=release_capacity,
+            # the drain owns exactly ONE reader: the post-release successor
+            # decision reuses it instead of introducing a second read path.
+            read_snapshot=read_snapshot,
             claim_request=claim_request or snapshot.claim_request,
             claim_for_dispatch=claim_for_dispatch,
             publish_successor=publish_successor,
             policies_by_issue=policies_by_issue,
             pr_bodies=(pr_bodies_for(snapshot) if pr_bodies_for else {}),
+            # the fresh body basis for the successor decision
+            pr_bodies_for=pr_bodies_for,
             progress=progress,
         )
         if outcome.released is not None:
