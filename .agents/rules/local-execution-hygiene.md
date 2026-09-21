@@ -91,3 +91,43 @@ Local Agent 发现自己准备创建未授权临时 helper 时，必须停止该
 - stage guards：`entry` / `pre-write` / `pre-push`。
 
 本文件 + exact packet 仍是强制运行契约；R3 之后由上述 canonical adapter 机械执行本语义。
+
+## 8. CURRENT assignment carrier：SOURCE 与 NON_SOURCE_VALIDATION
+
+ADS 普通执行只有一个 Owner Dispatcher、一个 accepted bootstrap、一个 Local Execution Adapter 和一个 `agent-result/v1` 终态出口；**carrier 类型不能扩张成第二套 Queue / Store / FSM / scheduler**。
+
+### 8.1 SOURCE assignment
+
+需要修改 tracked source/ref 的 ordinary work 使用 SOURCE carrier：
+
+- canonical carrier = exactly one **OPEN PR body**；
+- packet 绑定 exact source branch + starting remote head；
+- `allow_commit` / `allow_push` 只能由 Owner packet 显式授权；
+- Local Agent 仍不得自行创建/替换 branch、PR、worktree、clone、tag 或 lifecycle；
+- source delivery 进入 Review/Acceptance/merge 后，原 PR 可以关闭，不能为了后续验证伪造 no-op commit 或假 PR。
+
+### 8.2 NON_SOURCE_VALIDATION assignment
+
+当 source delivery 已进入 Development/Release Truth，而仍需要真实 local build/test/runtime/readback 时，Owner 可发布 NON_SOURCE_VALIDATION：
+
+- canonical carrier = exactly one **OPEN canonical Issue body**，不是 Issue comment；
+- packet 必须绑定 exact Work Goal、truth ref（例如 `develop` / `main`）和 exact truth head；
+- `allow_commit=false`、`allow_push=false`；
+- 不得取得 tracked source/ref mutation Authority；
+- 不得创建或删除 branch/ref/tag，不得 merge/rebase/cherry-pick/reset/stash/clean/worktree/clone，不得为了获得 carrier 制造 no-op commit、空 PR 或假 release；
+- 允许的执行只限 packet 授权的 read/build/test/runtime/readback surface，且继续受 writer/workspace identity、assignment generation、control-plane freshness、writer fence、observable execution 与 helper-budget 约束；
+- terminal 结果仍必须先发布并 exact read-back canonical `agent-result/v1`，Owner 通过既有 result discovery 消费；Human/chat relay 不成为正常 Result channel。
+
+### 8.3 唯一 assignment 与 fail-closed
+
+Local Agent 的普通 generic trigger 只携带/恢复稳定 `writer_id + workspace_id`；accepted assignment resolver 必须 fresh-read canonical carriers，并机械保证：
+
+- SOURCE 与 NON_SOURCE_VALIDATION 合并计数后恰好 **1** 个 CURRENT assignment 才可执行；
+- 0 个 => `NO_LOCAL_EXECUTION_PACKET`；
+- >1 个（包括 PR + Issue 各一个）=> `ASSIGNMENT_AMBIGUOUS`；
+- stale generation、wrong repository、wrong Work Goal、wrong carrier、wrong truth ref/head、unreadable/incomplete enumeration => fail closed before child execution；
+- Local Agent 不因 generic trigger 获得 Global Ready Queue scan、task selection、Claim、next-task continuation 或 Owner lifecycle Authority。
+
+### 8.4 自举验收
+
+NON_SOURCE_VALIDATION 只有在真实 production-shaped black-box 中才算生效：Owner 发布 canonical Issue assignment 后，HR-DEV-01 只收到泛化指令“从 AGENTS.md 开始执行当前 Ready 工作”，不获得 Issue/PR/comment/packet relay；本地执行完成后先发布 `agent-result/v1`，Owner 仅从 canonical GitHub facts 发现 Result 并继续 lifecycle。

@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 
 from agent_governance.agent_result import (  # noqa: E402
     AgentResultError, ResultContext, build_result, context_from_issue,
-    parse_result_comment, serialize_result,
+    context_from_packet, parse_result_comment, serialize_result,
 )
 
 
@@ -28,6 +28,45 @@ def test_context_binds_ready_epoch():
     ctx = context_from_issue(2376, _issue_body())
     assert ctx.work_goal_id == "GOAL-1"
     assert ctx.ready_epoch == "epoch-1"
+
+
+def _packet_body(*, issue=2926, work_goal_id="GOAL-2926", generation=1):
+    import json
+
+    packet = {
+        "schema": "huayan-local-execution-packet/v1",
+        "packet_id": "2926-NON-SOURCE-ASSIGNMENT-BOOTSTRAP-001",
+        "issue": issue,
+        "work_goal_id": work_goal_id,
+        "assignment_generation": generation,
+        "carrier_kind": "NON_SOURCE_VALIDATION",
+        "allow_commit": False,
+        "allow_push": False,
+        "truth_ref": "develop",
+        "truth_head": "a" * 40,
+    }
+    return ("<!-- huayan-local-execution-packet:v1 -->\n```json\n"
+            + json.dumps(packet) + "\n```\n")
+
+
+def test_context_binds_work_goal_from_the_canonical_packet():
+    # #2926: a NON_SOURCE carrier (or the SOURCE bootstrap) binds the result
+    # identity from the canonical CURRENT packet, never from chat/comment relay.
+    ctx = context_from_packet(2926, _packet_body())
+    assert ctx.issue == 2926
+    assert ctx.work_goal_id == "GOAL-2926"
+    assert ctx.ready_epoch is None
+
+
+def test_context_from_packet_fails_closed():
+    for body, issue in (
+        ("no packet here", 2926),
+        (_packet_body(issue=999), 2926),
+        (_packet_body(work_goal_id=""), 2926),
+        (_packet_body(generation="stale"), 2926),
+    ):
+        with pytest.raises(AgentResultError):
+            context_from_packet(issue, body)
 
 
 def test_roundtrip_result_is_thin_and_bound():

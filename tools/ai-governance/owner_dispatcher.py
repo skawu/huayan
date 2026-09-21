@@ -24,6 +24,14 @@ from agent_governance import work_control_v2 as wc
 PACKET_MARKER = "<!-- huayan-local-execution-packet:v1 -->"
 PACKET_SCHEMA = "huayan-local-execution-packet/v1"
 
+#: #2926 canonical carrier kinds. ONE Owner Dispatcher resolves both kinds; this
+#: is not a second queue/store/FSM/scheduler.
+CARRIER_KIND_SOURCE = "SOURCE"
+CARRIER_KIND_NON_SOURCE = "NON_SOURCE_VALIDATION"
+CARRIER_KINDS = frozenset({CARRIER_KIND_SOURCE, CARRIER_KIND_NON_SOURCE})
+#: NON_SOURCE truth refs are the maintained truth branches only.
+NON_SOURCE_TRUTH_REFS = frozenset({"develop", "main"})
+
 READY_DISPATCH = "READY_DISPATCH"
 WAITING_DEPENDENCY = "WAITING_DEPENDENCY"
 WAITING_REVIEW = "WAITING_REVIEW"
@@ -63,15 +71,41 @@ class OwnerDispatchError(RuntimeError):
 
 @dataclass(frozen=True)
 class CarrierFacts:
-    """Existing canonical carrier proven by Owner-side GitHub readback."""
+    """Existing canonical carrier proven by Owner-side GitHub readback.
+
+    ``pr`` is the carrier *number*: for a SOURCE assignment it is the OPEN PR
+    number, for a #2926 NON_SOURCE_VALIDATION assignment it is the OPEN canonical
+    Issue number (the publication seam is the same Issue resource).
+    """
 
     pr: int
     branch: str
     head_sha: str
+    #: #2926 canonical carrier kind (SOURCE when omitted).
+    carrier_kind: str = CARRIER_KIND_SOURCE
+    #: #2926 NON_SOURCE truth ref (``develop``/``main``); empty for SOURCE.
+    truth_ref: str = ""
 
     def validate(self) -> None:
         if self.pr <= 0:
             raise OwnerDispatchError("carrier PR must be a positive integer")
+        if self.carrier_kind not in CARRIER_KINDS:
+            raise OwnerDispatchError(
+                f"carrier kind {self.carrier_kind!r} is not canonical")
+        if self.carrier_kind == CARRIER_KIND_NON_SOURCE:
+            # #2926 §8.2: the binding fact of a NON_SOURCE carrier is an exact
+            # truth ref/head, never a source branch, and it can never authorize
+            # source/ref mutation.
+            if self.branch.strip():
+                raise OwnerDispatchError(
+                    "non-source carrier must not bind a source branch")
+            if self.truth_ref.strip() not in NON_SOURCE_TRUTH_REFS:
+                raise OwnerDispatchError(
+                    "non-source carrier requires a maintained truth ref")
+            if not _HEX40.fullmatch(self.head_sha.lower()):
+                raise OwnerDispatchError(
+                    "non-source carrier truth head must be a 40-hex commit")
+            return
         if not self.branch.strip():
             raise OwnerDispatchError("carrier branch is required")
         if not _HEX40.fullmatch(self.head_sha.lower()):
@@ -134,6 +168,11 @@ class PacketPolicy:
     #: published packet carries it so an executor can prove which assignment
     #: generation it consumed and cannot reuse a stale session snapshot.
     assignment_generation: int = 1
+    #: #2926 canonical carrier kind of the packet being built.
+    carrier_kind: str = CARRIER_KIND_SOURCE
+    #: #2926 NON_SOURCE truth binding (required only for NON_SOURCE packets).
+    truth_ref: str = ""
+    truth_head: str = ""
 
 
 def _validate_generation(facts: DispatchFacts) -> None:
@@ -323,6 +362,22 @@ def _require_packet_policy(policy: PacketPolicy) -> None:
             or not isinstance(policy.assignment_generation, int)
             or policy.assignment_generation <= 0):
         raise OwnerDispatchError("assignment_generation must be a positive integer")
+    # #2926: a NON_SOURCE_VALIDATION packet can never authorize source/ref
+    # mutation, and it must bind an exact truth ref/head.  These are Owner-policy
+    # facts, so an invalid policy must fail before any packet is published.
+    if policy.carrier_kind not in CARRIER_KINDS:
+        raise OwnerDispatchError(
+            f"packet carrier_kind {policy.carrier_kind!r} is not canonical")
+    if policy.carrier_kind == CARRIER_KIND_NON_SOURCE:
+        if policy.allow_commit or policy.allow_push:
+            raise OwnerDispatchError(
+                "non-source policy must forbid commit and push")
+        if policy.truth_ref.strip() not in NON_SOURCE_TRUTH_REFS:
+            raise OwnerDispatchError(
+                "non-source policy requires a maintained truth_ref")
+        if not _HEX40.fullmatch(str(policy.truth_head or "").strip().lower()):
+            raise OwnerDispatchError(
+                "non-source policy truth_head must be a 40-hex commit")
 
 
 def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str, Any]:
@@ -351,11 +406,14 @@ def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str
         f"{facts.issue}-{facts.work_goal_id}-r{facts.round}-"
         f"{dispatch_id[:12]}-{lease_id[:12]}"
     )
+    non_source = carrier.carrier_kind == CARRIER_KIND_NON_SOURCE
+    if non_source != (policy.carrier_kind == CARRIER_KIND_NON_SOURCE):
+        raise OwnerDispatchError(
+            "carrier kind and packet policy carrier_kind must agree")
     packet: dict[str, Any] = {
         "schema": PACKET_SCHEMA,
         "packet_id": packet_id,
         "issue": facts.issue,
-        "pr": carrier.pr,
         "repository": policy.repository,
         "work_goal_id": facts.work_goal_id,
         "package_id": facts.package_id,
@@ -364,8 +422,6 @@ def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str
         "writer_id": facts.writer_id,
         "workspace_id": facts.workspace_id,
         "lease_id": lease_id,
-        "branch": carrier.branch,
-        "expected_remote_head": carrier.head_sha.lower(),
         "accepted_control_plane_commit": policy.accepted_control_plane_commit.lower(),
         "temporary_helper_budget": policy.temporary_helper_budget,
         "forbidden_generated_helpers": bool(policy.forbidden_generated_helpers),
@@ -374,6 +430,20 @@ def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str
         "stop_after_push": bool(policy.stop_after_push),
         "assignment_generation": int(policy.assignment_generation),
     }
+    if non_source:
+        # #2926 §8.2: the canonical carrier is exactly this OPEN Issue body.  The
+        # packet binds the exact truth ref/head and carries ZERO source mutation
+        # authority (no pr/branch/expected_remote_head facts at all).
+        packet.update({
+            "carrier_kind": CARRIER_KIND_NON_SOURCE,
+            "truth_ref": policy.truth_ref.strip(),
+            "truth_head": policy.truth_head.strip().lower(),
+            "stop_after_push": False,
+        })
+    else:
+        packet["pr"] = carrier.pr
+        packet["branch"] = carrier.branch
+        packet["expected_remote_head"] = carrier.head_sha.lower()
     if policy.edit_mechanism:
         packet["edit_mechanism"] = policy.edit_mechanism
     if policy.allowed_maintained_tools:
@@ -435,6 +505,10 @@ ASSIGNMENT_NOT_FOUND = "NO_LOCAL_EXECUTION_PACKET"
 ASSIGNMENT_AMBIGUOUS = "ASSIGNMENT_AMBIGUOUS"
 ASSIGNMENT_MISMATCH = "ASSIGNMENT_MISMATCH"
 ASSIGNMENT_GENERATION_STALE = "ASSIGNMENT_GENERATION_STALE"
+#: #2926: a NON_SOURCE_VALIDATION carrier that tries to claim source/ref
+#: mutation authority, or whose truth binding is missing/inconsistent, is
+#: invalid - never a silently downgraded SOURCE assignment.
+ASSIGNMENT_NON_SOURCE_INVALID = "ASSIGNMENT_NON_SOURCE_INVALID"
 
 
 class AssignmentReadbackError(RuntimeError):
@@ -454,6 +528,71 @@ class ExecutorAssignment:
     carrier: int
     source: str
     assignment_generation: int
+    #: #2926 carrier kind of the resolved assignment (SOURCE when absent).
+    carrier_kind: str = CARRIER_KIND_SOURCE
+
+
+def packet_carrier_kind(packet: Mapping[str, Any]) -> str:
+    """The packet's canonical carrier kind; absent means SOURCE (#2926).
+
+    A packet that predates #2926 carries no ``carrier_kind`` and therefore keeps
+    behaving as a SOURCE (OPEN-PR-body) assignment, so the source path stays
+    regression-free.  An unknown kind fails closed instead of being coerced.
+    """
+    raw = packet.get("carrier_kind")
+    if raw is None or not str(raw).strip():
+        return CARRIER_KIND_SOURCE
+    kind = str(raw).strip().upper()
+    if kind not in CARRIER_KINDS:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            f"packet carrier_kind {raw!r} is not a canonical carrier kind")
+    return kind
+
+
+def _validate_non_source_assignment(packet: Mapping[str, Any], carrier: int) -> None:
+    """Prove a NON_SOURCE_VALIDATION packet carries zero source mutation authority.
+
+    #2926 §8.2: the canonical carrier is exactly one OPEN Issue body; the packet
+    is bound to the exact Work Goal plus an exact truth ref/head, and it can
+    never authorize commit/push/branch/ref mutation.
+    """
+    if packet.get("issue") != carrier:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NON_SOURCE_INVALID,
+            "non-source assignment carrier Issue does not match the body it was "
+            "read from")
+    if packet.get("pr") not in (None, 0):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NON_SOURCE_INVALID,
+            "non-source assignment must not bind a pull request carrier")
+    if str(packet.get("branch") or "").strip():
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NON_SOURCE_INVALID,
+            "non-source assignment must not bind a source branch")
+    if packet.get("allow_commit") is not False:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NON_SOURCE_INVALID,
+            "non-source assignment must declare allow_commit=false")
+    if packet.get("allow_push") is not False:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NON_SOURCE_INVALID,
+            "non-source assignment must declare allow_push=false")
+    truth_ref = str(packet.get("truth_ref") or "").strip()
+    if truth_ref not in NON_SOURCE_TRUTH_REFS:
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NON_SOURCE_INVALID,
+            f"non-source assignment truth_ref {truth_ref!r} is not a maintained "
+            "truth branch")
+    truth_head = str(packet.get("truth_head") or "").strip().lower()
+    if not _HEX40.fullmatch(truth_head):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NON_SOURCE_INVALID,
+            "non-source assignment truth_head must be an exact 40-hex commit")
+    if not str(packet.get("work_goal_id") or "").strip():
+        raise AssignmentReadbackError(
+            ASSIGNMENT_NON_SOURCE_INVALID,
+            "non-source assignment must bind an exact Work Goal")
 
 
 def packet_from_body(body: str | None) -> dict[str, Any] | None:
@@ -600,7 +739,13 @@ def resolve_executor_assignment(
     generation: int | None = None,
     limit: int = 100,
 ) -> ExecutorAssignment:
-    """Fresh-read OPEN carrier PR bodies and resolve this executor's ONE assignment.
+    """Fresh-read OPEN carriers and resolve this executor's ONE assignment.
+
+    #2926: both canonical carrier kinds are enumerated through the same bounded
+    Store primitive - SOURCE assignments from OPEN PR bodies and
+    NON_SOURCE_VALIDATION assignments from OPEN canonical Issue bodies - and the
+    combined cardinality must be exactly one; a PR+Issue duplicate binding is
+    ``ASSIGNMENT_AMBIGUOUS`` rather than a silently preferred carrier.
 
     The OPEN-carrier enumeration must be *exhaustive*: it goes through the ONE
     GitHub Store bounded pagination primitive (``GithubStore.paginate``), so a
@@ -619,44 +764,73 @@ def resolve_executor_assignment(
             ASSIGNMENT_MISMATCH,
             "fresh assignment readback needs repository=owner/name plus "
             "writer_id and workspace_id")
-    try:
-        pages = _store.paginate(
-            gh_json,
-            ["api", f"repos/{repository}/pulls?state=open"],
-            "fresh executor assignment readback",
-            per_page=int(limit),
-            page_flag=_store.FLAG_QUERY,
-        )
-    except _store.GitHubStoreError as exc:
-        raise AssignmentReadbackError(
-            ASSIGNMENT_READBACK_UNAVAILABLE,
-            f"canonical assignment readback is not exhaustive: {exc}") from exc
-    except Exception as exc:  # noqa: BLE001 - fail closed on any transport failure
-        raise AssignmentReadbackError(
-            ASSIGNMENT_READBACK_UNAVAILABLE,
-            f"canonical assignment readback unavailable: {exc}") from exc
-    rows: list[Any] = [row for page in pages for row in page]
-    if not isinstance(rows, list):
-        raise AssignmentReadbackError(
-            ASSIGNMENT_READBACK_UNAVAILABLE,
-            "canonical assignment readback returned no carrier list")
-    matches: list[tuple[int, dict[str, Any]]] = []
-    for row in rows:
-        if not isinstance(row, Mapping):
-            continue
-        body = row.get("body")
-        packet = packet_from_body(body if isinstance(body, str) else "")
-        if packet is None:
-            continue
-        if (packet.get("writer_id") == writer_id
-                and packet.get("workspace_id") == workspace_id):
-            try:
-                carrier = int(row.get("number"))
-            except (TypeError, ValueError):
-                raise AssignmentReadbackError(
-                    ASSIGNMENT_MISMATCH,
-                    "carrier PR number is not an integer") from None
-            matches.append((carrier, packet))
+    def _enumerate(endpoint: str) -> list[Any]:
+        try:
+            pages = _store.paginate(
+                gh_json,
+                ["api", endpoint],
+                "fresh executor assignment readback",
+                per_page=int(limit),
+                page_flag=_store.FLAG_QUERY,
+            )
+        except _store.GitHubStoreError as exc:
+            raise AssignmentReadbackError(
+                ASSIGNMENT_READBACK_UNAVAILABLE,
+                f"canonical assignment readback is not exhaustive: {exc}") from exc
+        except Exception as exc:  # noqa: BLE001 - fail closed on any transport failure
+            raise AssignmentReadbackError(
+                ASSIGNMENT_READBACK_UNAVAILABLE,
+                f"canonical assignment readback unavailable: {exc}") from exc
+        rows: list[Any] = [row for page in pages for row in page]
+        if not isinstance(rows, list):
+            raise AssignmentReadbackError(
+                ASSIGNMENT_READBACK_UNAVAILABLE,
+                "canonical assignment readback returned no carrier list")
+        return rows
+
+    def _collect(rows: list[Any], *, kind: str) -> list[tuple[int, dict[str, Any], str]]:
+        found: list[tuple[int, dict[str, Any], str]] = []
+        for row in rows:
+            if not isinstance(row, Mapping):
+                continue
+            body = row.get("body")
+            packet = packet_from_body(body if isinstance(body, str) else "")
+            if packet is None:
+                continue
+            if (packet.get("writer_id") == writer_id
+                    and packet.get("workspace_id") == workspace_id):
+                try:
+                    carrier = int(row.get("number"))
+                except (TypeError, ValueError):
+                    raise AssignmentReadbackError(
+                        ASSIGNMENT_MISMATCH,
+                        "carrier PR number is not an integer") from None
+                live_kind = packet_carrier_kind(packet)
+                if live_kind != kind:
+                    if live_kind == CARRIER_KIND_NON_SOURCE:
+                        # A NON_SOURCE_VALIDATION packet can never ride in a PR
+                        # body: its canonical carrier is an OPEN Issue body.
+                        raise AssignmentReadbackError(
+                            ASSIGNMENT_MISMATCH,
+                            f"carrier {carrier} publishes a non-source packet "
+                            f"in a {kind} carrier")
+                    # A SOURCE packet read through the Issue endpoint is simply
+                    # not a non-source carrier; the SOURCE path owns it.
+                    continue
+                found.append((carrier, packet, kind))
+        return found
+
+    matches = _collect(_enumerate(f"repos/{repository}/pulls?state=open"),
+                       kind=CARRIER_KIND_SOURCE)
+    # #2926: the canonical Issue endpoint is the NON_SOURCE_VALIDATION carrier
+    # source. It also returns pull requests; those are the SOURCE carriers
+    # already enumerated above, so PR rows are skipped here (a PR body still
+    # resolves only through the SOURCE path).
+    issue_rows = [
+        row for row in _enumerate(f"repos/{repository}/issues?state=open")
+        if not (isinstance(row, Mapping) and row.get("pull_request"))
+    ]
+    matches.extend(_collect(issue_rows, kind=CARRIER_KIND_NON_SOURCE))
     if not matches:
         raise AssignmentReadbackError(
             ASSIGNMENT_NOT_FOUND,
@@ -665,15 +839,18 @@ def resolve_executor_assignment(
         raise AssignmentReadbackError(
             ASSIGNMENT_AMBIGUOUS,
             f"{len(matches)} CURRENT assignments bind this executor/workspace")
-    carrier, packet = matches[0]
+    carrier, packet, carrier_kind = matches[0]
     if packet.get("repository") != repository:
         raise AssignmentReadbackError(
             ASSIGNMENT_MISMATCH,
             "assignment repository does not match this executor's repository")
-    if packet.get("pr") != carrier:
-        raise AssignmentReadbackError(
-            ASSIGNMENT_MISMATCH,
-            "assignment carrier PR does not match the body it was read from")
+    if carrier_kind == CARRIER_KIND_SOURCE:
+        if packet.get("pr") != carrier:
+            raise AssignmentReadbackError(
+                ASSIGNMENT_MISMATCH,
+                "assignment carrier PR does not match the body it was read from")
+    else:
+        _validate_non_source_assignment(packet, carrier)
     if lease_id is not None and packet.get("lease_id") != lease_id:
         raise AssignmentReadbackError(
             ASSIGNMENT_MISMATCH,
@@ -688,10 +865,13 @@ def resolve_executor_assignment(
             ASSIGNMENT_GENERATION_STALE,
             f"local assignment generation {generation} is stale against "
             f"canonical generation {live_generation}")
+    carrier_prefix = ("pr" if carrier_kind == CARRIER_KIND_SOURCE else "issue")
     return ExecutorAssignment(
         packet=dict(packet), carrier=carrier,
-        source=f"pr:{carrier}#assignment-generation-{live_generation}",
-        assignment_generation=live_generation)
+        source=(f"{carrier_prefix}:{carrier}"
+                f"#assignment-generation-{live_generation}"),
+        assignment_generation=live_generation,
+        carrier_kind=carrier_kind)
 
 
 __all__ = [
@@ -704,5 +884,7 @@ __all__ = [
     "packet_from_body", "resolve_executor_assignment",
     "ASSIGNMENT_READBACK_UNAVAILABLE", "ASSIGNMENT_NOT_FOUND",
     "ASSIGNMENT_AMBIGUOUS", "ASSIGNMENT_MISMATCH",
-    "ASSIGNMENT_GENERATION_STALE",
+    "ASSIGNMENT_GENERATION_STALE", "ASSIGNMENT_NON_SOURCE_INVALID",
+    "CARRIER_KIND_SOURCE", "CARRIER_KIND_NON_SOURCE", "CARRIER_KINDS",
+    "NON_SOURCE_TRUTH_REFS", "packet_carrier_kind",
 ]

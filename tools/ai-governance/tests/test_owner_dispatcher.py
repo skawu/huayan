@@ -273,6 +273,130 @@ class OwnerDispatcherAssignmentReadbackTest(unittest.TestCase):
             generation=over.pop("generation", None),
         )
 
+    # --- #2926: NON_SOURCE_VALIDATION canonical Issue carrier ----------------
+
+    def dual_reader(self, *, prs=(), issues=()):
+        """Endpoint-aware reader: SOURCE PR rows and NON_SOURCE Issue rows."""
+        calls = []
+
+        def read(command, context):
+            calls.append((list(command), context))
+            endpoint = str(command[1])
+            return list(prs) if "/pulls?" in endpoint else list(issues)
+
+        return read, calls
+
+    def non_source_packet(self, *, issue=300, policy=None):
+        """One canonical NON_SOURCE_VALIDATION packet bound to an Issue carrier."""
+        carrier = od.CarrierFacts(
+            pr=issue, branch="", head_sha=HEAD_B,
+            carrier_kind=od.CARRIER_KIND_NON_SOURCE, truth_ref="develop")
+        over = dict(carrier_kind=od.CARRIER_KIND_NON_SOURCE,
+                    truth_ref="develop", truth_head=HEAD_B,
+                    allow_commit=False, allow_push=False)
+        over.update(policy or {})
+        packet = od.build_packet(
+            od.classify(facts(issue=issue, carrier=carrier)), self.policy(**over))
+        return od.render_packet(packet), packet
+
+    def test_non_source_issue_assignment_resolves_with_exact_truth_binding(self):
+        body, _ = self.non_source_packet()
+        read, calls = self.dual_reader(issues=[{"number": 300, "body": body}])
+        assignment = self.resolve(read)
+        self.assertEqual(od.CARRIER_KIND_NON_SOURCE, assignment.carrier_kind)
+        self.assertEqual(300, assignment.carrier)
+        self.assertIn("issue:300", assignment.source)
+        self.assertIs(False, assignment.packet["allow_commit"])
+        self.assertIs(False, assignment.packet["allow_push"])
+        self.assertEqual("develop", assignment.packet["truth_ref"])
+        self.assertEqual(HEAD_B, assignment.packet["truth_head"])
+        self.assertNotIn("branch", assignment.packet)
+        self.assertEqual(2, len(calls))
+
+    def test_non_source_packet_in_a_pr_body_fails_closed(self):
+        # A non-source packet must never ride in a PR body: its canonical carrier
+        # is an OPEN Issue body.
+        body, _ = self.non_source_packet()
+        read, _ = self.dual_reader(prs=[{"number": 300, "body": body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_MISMATCH, ctx.exception.code)
+
+    def test_pr_and_issue_duplicate_binding_is_ambiguous(self):
+        source_body, _ = self.body()
+        issue_body, _ = self.non_source_packet(issue=300)
+        read, _ = self.dual_reader(
+            prs=[{"number": 200, "body": source_body}],
+            issues=[{"number": 300, "body": issue_body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_AMBIGUOUS, ctx.exception.code)
+
+    def test_source_packet_on_an_issue_carrier_is_not_an_assignment(self):
+        # A packet without carrier_kind stays SOURCE, so an Issue row can never
+        # resolve it (the source path owns PR carriers only).
+        source_body, _ = self.body()
+        read, _ = self.dual_reader(issues=[{"number": 200, "body": source_body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_NOT_FOUND, ctx.exception.code)
+
+    def test_issue_without_a_packet_is_not_found(self):
+        read, _ = self.dual_reader(issues=[{"number": 301, "body": "no packet"}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_NOT_FOUND, ctx.exception.code)
+
+    def test_non_source_packet_cannot_claim_source_authority(self):
+        _, packet = self.non_source_packet()
+        packet["allow_commit"] = True
+        read, _ = self.dual_reader(
+            issues=[{"number": 300, "body": od.render_packet(packet)}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_NON_SOURCE_INVALID, ctx.exception.code)
+
+    def test_non_source_packet_requires_exact_truth_ref_and_head(self):
+        for over in ({"truth_ref": "feature/2926-x"}, {"truth_head": "not-a-sha"}):
+            with self.subTest(over=over):
+                _, packet = self.non_source_packet()
+                packet.update(over)
+                read, _ = self.dual_reader(
+                    issues=[{"number": 300, "body": od.render_packet(packet)}])
+                with self.assertRaises(od.AssignmentReadbackError) as ctx:
+                    self.resolve(read)
+                self.assertEqual(od.ASSIGNMENT_NON_SOURCE_INVALID,
+                                 ctx.exception.code)
+
+    def test_non_source_packet_must_bind_its_own_carrier_issue(self):
+        _, packet = self.non_source_packet()
+        packet["issue"] = 999
+        read, _ = self.dual_reader(
+            issues=[{"number": 300, "body": od.render_packet(packet)}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read)
+        self.assertEqual(od.ASSIGNMENT_NON_SOURCE_INVALID, ctx.exception.code)
+
+    def test_stale_generation_cannot_consume_a_non_source_assignment(self):
+        body, _ = self.non_source_packet()
+        read, _ = self.dual_reader(issues=[{"number": 300, "body": body}])
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self.resolve(read, generation=2)
+        self.assertEqual(od.ASSIGNMENT_GENERATION_STALE, ctx.exception.code)
+
+    def test_non_source_policy_cannot_authorize_source_mutation(self):
+        with self.assertRaises(od.OwnerDispatchError):
+            od.build_packet(
+                od.classify(facts(
+                    issue=300,
+                    carrier=od.CarrierFacts(
+                        pr=300, branch="", head_sha=HEAD_B,
+                        carrier_kind=od.CARRIER_KIND_NON_SOURCE,
+                        truth_ref="develop"))),
+                self.policy(carrier_kind=od.CARRIER_KIND_NON_SOURCE,
+                            truth_ref="develop", truth_head=HEAD_B,
+                            allow_commit=True, allow_push=False))
+
     def test_single_assignment_resolves_with_one_bounded_read(self):
         body, packet = self.body()
         read, calls = self.reader([{"number": 200, "body": body}])
@@ -281,12 +405,18 @@ class OwnerDispatcherAssignmentReadbackTest(unittest.TestCase):
         self.assertEqual(200, assignment.carrier)
         self.assertEqual(3, assignment.assignment_generation)
         self.assertIn("pr:200", assignment.source)
-        self.assertEqual(1, len(calls))
+        # #2926: SOURCE (OPEN PR bodies) and NON_SOURCE_VALIDATION (OPEN canonical
+        # Issue bodies) are resolved through the SAME bounded Store pagination
+        # primitive - one exhaustive enumeration each, never a fixed-size read.
+        self.assertEqual(2, len(calls))
         # R2 P0 (`5711020849`): the OPEN-carrier enumeration goes through the ONE
         # bounded pagination primitive, so the endpoint carries page/per_page.
         self.assertEqual(
             ["api", "repos/skawu/huayan/pulls?state=open&per_page=100&page=1"],
             calls[0][0])
+        self.assertEqual(
+            ["api", "repos/skawu/huayan/issues?state=open&per_page=100&page=1"],
+            calls[1][0])
 
     def test_assignment_beyond_the_first_page_is_resolved(self):
         # A single fixed-size read could silently truncate at 100 carriers and

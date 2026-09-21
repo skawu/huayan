@@ -32,6 +32,13 @@ _RESULT_RE = re.compile(
     r"<!--\s*agent-result/v1\s*-->\s*```(?:json)?\s*(.*?)\s*```",
     re.DOTALL,
 )
+#: #2926: the canonical CURRENT Local Execution Packet carried by a SOURCE PR
+#: body or by a NON_SOURCE_VALIDATION canonical Issue body.
+_PACKET_RE = re.compile(
+    r"<!--\s*huayan-local-execution-packet:v1\s*-->\s*```(?:json)?\s*(.*?)\s*```",
+    re.DOTALL,
+)
+PACKET_SCHEMA = "huayan-local-execution-packet/v1"
 
 
 class AgentResultError(Exception):
@@ -89,6 +96,34 @@ def context_from_issue(issue: int, body: str) -> ResultContext:
     # available; publication validates identity, not invented values.
     return ResultContext(
         issue=int(issue), work_goal_id=work_goal_id, ready_epoch=ready_epoch,
+        current_round=1, active_pr=None, head_sha=None,
+    )
+
+
+def context_from_packet(issue: int, body: str) -> ResultContext:
+    """Bind the terminal result to the canonical CURRENT packet of this carrier.
+
+    #2926: a NON_SOURCE_VALIDATION carrier is an OPEN canonical Issue body whose
+    packet *is* the assignment, and the one-time SOURCE bootstrap publishes its
+    result from the fresh-read carrier packet.  Identity is taken from that
+    canonical packet only - never from chat, a comment, or a caller-supplied Work
+    Goal - and the packet's ``issue`` must be the publication Issue.
+    """
+    packet = _json_block(_PACKET_RE, body, "local-execution-packet")
+    if packet is None:
+        raise AgentResultError("canonical local-execution packet missing")
+    if packet.get("schema") != PACKET_SCHEMA:
+        raise AgentResultError("local-execution packet schema mismatch")
+    if packet.get("issue") != int(issue):
+        raise AgentResultError("local-execution packet Issue mismatch")
+    work_goal_id = packet.get("work_goal_id")
+    if not isinstance(work_goal_id, str) or not work_goal_id.strip():
+        raise AgentResultError("local-execution packet work_goal_id missing")
+    generation = packet.get("assignment_generation")
+    if isinstance(generation, bool) or not isinstance(generation, int):
+        raise AgentResultError("local-execution packet assignment_generation missing")
+    return ResultContext(
+        issue=int(issue), work_goal_id=work_goal_id.strip(), ready_epoch=None,
         current_round=1, active_pr=None, head_sha=None,
     )
 
