@@ -2,9 +2,10 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property var designerWindow
@@ -17,7 +18,7 @@ Item {
 
         contentItem: Text {
             text: toolbarButton.text
-            color: toolbarButton.down ? "#08111b" : "#dbe6f3"
+            color: toolbarButton.down ? tokens.pageSurfaceDeep : tokens.pageTextPrimary
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 13

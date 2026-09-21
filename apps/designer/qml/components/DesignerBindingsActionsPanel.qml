@@ -3,12 +3,12 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../../../../apps/common/qml/theme" as SharedTokens
+import "../../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     id: root
 
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     property var selectedComponentMetadata: ({})
     property var selectedItem: null
     property var bindingPropertyOptions: []
@@ -103,12 +103,12 @@ Rectangle {
                             implicitWidth: 10
                             implicitHeight: 10
                             radius: 5
-                            color: "#22c55e"
+                            color: tokens.colorSuccess
                         }
 
                         Text {
                             text: "Live"
-                            color: "#22c55e"
+                            color: tokens.colorSuccess
                             font.pixelSize: tokens.fontXs
                             font.family: root.bodyFontFamily
                         }

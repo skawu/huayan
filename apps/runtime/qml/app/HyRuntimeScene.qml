@@ -5,7 +5,9 @@ import "../components" as RuntimeComponents
 import "../../templates" as Templates
 import "RuntimeTemplateResolver.js" as RuntimeTemplateResolver
 
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens
     id: sceneRoot
     objectName: "runtimeScene"
 
@@ -50,21 +52,21 @@ Item {
         if (currentPage && currentPage.background && currentPage.background.color) {
             return currentPage.background.color
         }
-        return "#0d1722"
+        return tokens.pageSurfaceDeep
     }
-    readonly property color themeBase: "#07111a"
-    readonly property color themeSurface: "#0d1d2b"
-    readonly property color themeSurfaceAlt: "#102637"
-    readonly property color themeSurfaceDeep: "#0b1722"
-    readonly property color themeLine: "#214767"
-    readonly property color themeSoftLine: "#17364d"
-    readonly property color themeAccent: "#2dc6ff"
-    readonly property color themeAccentSoft: "#153a54"
-    readonly property color themeSuccess: "#4bd6a3"
-    readonly property color themeWarning: "#ffb24d"
-    readonly property color themeDanger: "#ff6f6f"
-    readonly property color themeText: "#dbe8f2"
-    readonly property color themeMuted: "#7e97ac"
+    readonly property color themeBase: tokens.pageSurfaceDeep
+    readonly property color themeSurface: tokens.colorBgBase
+    readonly property color themeSurfaceAlt: tokens.pageSurfaceRaised
+    readonly property color themeSurfaceDeep: tokens.pageSurfaceDeep
+    readonly property color themeLine: tokens.pageSurfacePanelRaised
+    readonly property color themeSoftLine: tokens.colorBorderSoft
+    readonly property color themeAccent: tokens.pageAccentCyan
+    readonly property color themeAccentSoft: tokens.colorBgPanelAlt
+    readonly property color themeSuccess: tokens.pageSuccess
+    readonly property color themeWarning: tokens.pageWarning
+    readonly property color themeDanger: tokens.pageDangerSoft
+    readonly property color themeText: tokens.pageTextPrimary
+    readonly property color themeMuted: tokens.pageTextMuted
 
     property real designWidth: 1280
     property real designHeight: 720

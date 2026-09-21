@@ -1,10 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-import "../theme"
-
+import "../theme" as Theme
 /*!
     \qmltype AlarmListPanel
     \brief Alarm list display panel for the Huayan Runtime dashboard.
@@ -16,6 +14,7 @@ import "../theme"
 */
 
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -33,17 +32,17 @@ Rectangle {
     property var alarmService: null
 
     /// Background colors
-    property color panelColor: "#0D1B2A"
-    property color borderColor: "#1B2838"
-    property color headerColor: "#0A1628"
-    property color rowColor: "#0F1F2F"
-    property color rowAltColor: "#142838"
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#7E97AC"
-    property color ackColor: "#4CAF50"
-    property color criticalColor: "#F44336"
-    property color warningColor: "#FFA500"
-    property color emergencyColor: "#D32F2F"
+    property color panelColor: tokens.colorBgBase
+    property color borderColor: tokens.pageSurfaceRaised
+    property color headerColor: tokens.pageSurfaceDeep
+    property color rowColor: tokens.pageSurfaceRaised
+    property color rowAltColor: tokens.pageSurfaceRaised
+    property color textColor: tokens.colorTextPrimary
+    property color mutedTextColor: tokens.pageTextMuted
+    property color ackColor: tokens.colorSuccess
+    property color criticalColor: tokens.pageDanger
+    property color warningColor: tokens.colorWarning
+    property color emergencyColor: tokens.pageDanger
 
     // ── Signals ────────────────────────────────────────────────
 
@@ -106,11 +105,11 @@ Rectangle {
 
                 // Title bar
                 Rectangle {
-                    width: 4
-                    height: 18
+                    Layout.preferredWidth: 4
+                    Layout.preferredHeight: 18
                     radius: 2
                     color: root.criticalColor
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 Text {
@@ -119,17 +118,17 @@ Rectangle {
                     font.pixelSize: 14
                     font.bold: true
                     font.family: "Noto Sans SC"
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 // Unacknowledged count badge
                 Rectangle {
                     visible: root.unacknowledgedCount() > 0
-                    width: badgeText.width + 12
-                    height: 20
+                    Layout.preferredWidth: badgeText.width + 12
+                    Layout.preferredHeight: 20
                     radius: 10
                     color: root.criticalColor
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
 
                     Text {
                         id: badgeText
@@ -141,23 +140,23 @@ Rectangle {
                     }
                 }
 
-                Item { width: 1; height: 1; Layout.fillWidth: true }
+                Item { Layout.preferredWidth: 1; Layout.preferredHeight: 1; Layout.fillWidth: true }
 
                 // Acknowledge all button
                 Rectangle {
                     id: ackAllBtn
-                    width: ackAllText.width + 16
-                    height: 24
+                    Layout.preferredWidth: ackAllText.width + 16
+                    Layout.preferredHeight: 24
                     radius: 4
-                    color: "#1B5E20"
+                    color: tokens.shadowColorBase
                     visible: root.unacknowledgedCount() > 0
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
 
                     Text {
                         id: ackAllText
                         anchors.centerIn: parent
                         text: "全部确认"
-                        color: "#A5D6A7"
+                        color: tokens.pageSuccessSoft
                         font.pixelSize: 10
                         font.family: "Noto Sans SC"
                     }
@@ -181,11 +180,11 @@ Rectangle {
                 // Refresh button
                 Rectangle {
                     id: refreshBtn
-                    width: 24
-                    height: 24
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
                     radius: 4
-                    color: "#1A293F"
-                    anchors.verticalCenter: parent.verticalCenter
+                    color: tokens.pageSurfaceRaised
+                    Layout.alignment: Qt.AlignVCenter
 
                     Text {
                         anchors.centerIn: parent
@@ -214,7 +213,7 @@ Rectangle {
             width: parent.width
             height: 28
             radius: 4
-            color: "#1A293F"
+            color: tokens.pageSurfaceRaised
             visible: alarmService && alarmService.activeAlarms().length > 0
 
             Row {
@@ -258,8 +257,8 @@ Rectangle {
                 color: {
                     if (!isAcknowledged(modelData.state)) {
                         var sev = mapSeverity(modelData.priority || "")
-                        if (sev === "emergency") return "#3D0000"
-                        if (sev === "critical") return "#2A1500"
+                        if (sev === "emergency") return tokens.pageSurfaceAlarmDeep
+                        if (sev === "critical") return tokens.pageSurfaceWarnDeep
                         return index % 2 === 0 ? root.rowColor : root.rowAltColor
                     }
                     return index % 2 === 0 ? root.rowColor : root.rowAltColor
@@ -273,10 +272,10 @@ Rectangle {
 
                     // Severity indicator
                     Rectangle {
-                        width: 40
-                        height: 22
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 22
                         radius: 4
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.alignment: Qt.AlignVCenter
                         color: severityBg(mapSeverity(modelData.priority || "warning"))
                         border.width: 1
                         border.color: severityColor(mapSeverity(modelData.priority || "warning"))
@@ -293,8 +292,8 @@ Rectangle {
 
                     // Timestamp
                     Text {
-                        width: 56
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.preferredWidth: 56
+                        Layout.alignment: Qt.AlignVCenter
                         text: formatAlarmTime(modelData.triggeredAt)
                         color: root.mutedTextColor
                         font.pixelSize: 10
@@ -303,8 +302,8 @@ Rectangle {
 
                     // Tag path
                     Text {
-                        width: parent.width * 0.2
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.preferredWidth: parent.width * 0.2
+                        Layout.alignment: Qt.AlignVCenter
                         text: modelData.tagName || "?"
                         color: root.textColor
                         font.pixelSize: 11
@@ -315,10 +314,10 @@ Rectangle {
 
                     // Message
                     Text {
-                        width: parent.width * 0.35
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.preferredWidth: parent.width * 0.35
+                        Layout.alignment: Qt.AlignVCenter
                         text: modelData.message || ""
-                        color: "#CBD5E1"
+                        color: tokens.colorTextPrimary
                         font.pixelSize: 10
                         font.family: "Noto Sans SC"
                         elide: Text.ElideRight
@@ -326,17 +325,17 @@ Rectangle {
 
                     // Acknowledge button
                     Rectangle {
-                        width: 50
-                        height: 22
+                        Layout.preferredWidth: 50
+                        Layout.preferredHeight: 22
                         radius: 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: isAcknowledged(modelData.state) ? "#424242" : root.ackColor
+                        Layout.alignment: Qt.AlignVCenter
+                        color: isAcknowledged(modelData.state) ? tokens.colorBorder : root.ackColor
                         visible: !isAcknowledged(modelData.state)
 
                         Text {
                             anchors.centerIn: parent
                             text: "确认"
-                            color: isAcknowledged(modelData.state) ? "#9E9E9E" : "white"
+                            color: isAcknowledged(modelData.state) ? tokens.colorTextSecondary : "white"
                             font.pixelSize: 10
                             font.family: "Noto Sans SC"
                         }
@@ -356,10 +355,10 @@ Rectangle {
 
                     // Acknowledged indicator
                     Text {
-                        width: 50
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.preferredWidth: 50
+                        Layout.alignment: Qt.AlignVCenter
                         text: "已确认"
-                        color: "#616161"
+                        color: tokens.pageTextNeutral
                         font.pixelSize: 10
                         font.family: "Noto Sans SC"
                         visible: isAcknowledged(modelData.state)
@@ -397,7 +396,7 @@ Rectangle {
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    onEntered: parent.color = "#1A3050"
+                    onEntered: parent.color = tokens.colorBorderSoft
                     onExited: parent.color = index % 2 === 0 ? root.rowColor : root.rowAltColor
                 }
             }
@@ -425,10 +424,10 @@ Rectangle {
     }
 
     function severityBg(severity) {
-        if (severity === "emergency") return "#3D0000"
-        if (severity === "critical")  return "#2A1500"
-        if (severity === "warning")   return "#1A2A00"
-        return "#1A1A2E"
+        if (severity === "emergency") return tokens.pageSurfaceAlarmDeep
+        if (severity === "critical")  return tokens.pageSurfaceWarnDeep
+        if (severity === "warning")   return tokens.pageSurfaceDeep
+        return tokens.colorBgBase
     }
 
     function severityLabel(severity) {

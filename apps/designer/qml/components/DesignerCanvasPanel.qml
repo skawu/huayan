@@ -5,7 +5,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 
+import "../../../../common/qml/theme" as SharedTokens
+
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     readonly property alias canvasViewportItem: canvasViewport
@@ -29,22 +32,22 @@ Rectangle {
     property real canvasPanY: 0
     property int currentPageWidth: 1920
     property int currentPageHeight: 1080
-    property color currentPageBackgroundColor: "#08111b"
-    property color canvasTone: "#0b1320"
-    property color canvasGrid: "#193750"
-    property color canvasFrame: "#234560"
-    property color panel: "#101a26"
+    property color currentPageBackgroundColor: tokens.pageSurfaceDeep
+    property color canvasTone: tokens.pageSurfaceDeep
+    property color canvasGrid: tokens.colorBorderSoft
+    property color canvasFrame: tokens.pageSurfacePanelRaised
+    property color panel: tokens.pageSurfaceDeep
     property color panelColor: panel
-    property color panelAlt: "#162332"
+    property color panelAlt: tokens.pageSurfaceRaised
     property color panelAltColor: panelAlt
     property color panelSoftColor: panelAlt
-    property color border: "#23425f"
+    property color border: tokens.pageSurfacePanelRaised
     property color borderColor: border
-    property color ink: "#e6f0fb"
+    property color ink: tokens.pageTextPrimary
     property color inkColor: ink
-    property color mutedInk: "#8da5bf"
+    property color mutedInk: tokens.pageTextSecondary
     property color mutedInkColor: mutedInk
-    property color accent: "#2563eb"
+    property color accent: tokens.pageAccentStrong
     property color accentColor: accent
     property color highlightColor: accent
     property string headingFont: "Segoe UI"
@@ -405,7 +408,7 @@ Rectangle {
         padding: 0
         contentItem: Text {
             text: canvasButton.text
-            color: canvasButton.enabled ? "#d7e2ef" : "#5e7389"
+            color: canvasButton.enabled ? tokens.colorTextPrimary : tokens.pageTextDim
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 12
@@ -416,20 +419,20 @@ Rectangle {
             radius: 10
             color: canvasButton.hovered ? Qt.lighter(panelAlt, 1.05) : panel
             border.width: 1
-            border.color: canvasButton.enabled ? border : "#162634"
+            border.color: canvasButton.enabled ? border : tokens.pageSurfaceRaised
         }
     }
 
     component DesignerOverviewReplica: Item {
         id: scene
-        property color inkColor: "#e6f0fb"
-        property color mutedInkColor: "#8da5bf"
-        property color panelColor: "#101a26"
-        property color panelAltColor: "#162332"
-        property color panelSoftColor: "#1b2c3d"
-        property color borderColor: "#23425f"
-        property color accentColor: "#2563eb"
-        property color highlightColor: "#4eb2ff"
+        property color inkColor: tokens.pageTextPrimary
+        property color mutedInkColor: tokens.pageTextSecondary
+        property color panelColor: tokens.pageSurfaceDeep
+        property color panelAltColor: tokens.pageSurfaceRaised
+        property color panelSoftColor: tokens.pageSurfaceRaised
+        property color borderColor: tokens.pageSurfacePanelRaised
+        property color accentColor: tokens.pageAccentStrong
+        property color highlightColor: tokens.pageAccentPrimary
         property string headingFontFamily: "Segoe UI"
         property string bodyFontFamily: "Segoe UI"
         property string monoFontFamily: "Cascadia Mono"
@@ -451,13 +454,13 @@ Rectangle {
         StatusPanel { x: 56; y: 110; width: 300; height: 178; title: "系统状态" }
         ProductionPanel { x: 56; y: 306; width: 300; height: 190 }
 
-        ConveyorBlock { x: 470; y: 165; width: 620; height: 92; title: "1#皮带机"; statusText: "运行"; statusColor: "#24d18b"; speed: "2.35 m/s"; current: "56.3 A"; selected: true }
-        ConveyorBlock { x: 600; y: 380; width: 640; height: 92; title: "2#皮带机"; statusText: "运行"; statusColor: "#24d18b"; speed: "2.30 m/s"; current: "54.1 A" }
-        ConveyorBlock { x: 470; y: 615; width: 650; height: 92; title: "3#皮带机"; statusText: "停止"; statusColor: "#ef5350"; speed: "0.00 m/s"; current: "0.0 A" }
+        ConveyorBlock { x: 470; y: 165; width: 620; height: 92; title: "1#皮带机"; statusText: "运行"; statusColor: tokens.pageSuccess; speed: "2.35 m/s"; current: "56.3 A"; selected: true }
+        ConveyorBlock { x: 600; y: 380; width: 640; height: 92; title: "2#皮带机"; statusText: "运行"; statusColor: tokens.pageSuccess; speed: "2.30 m/s"; current: "54.1 A" }
+        ConveyorBlock { x: 470; y: 615; width: 650; height: 92; title: "3#皮带机"; statusText: "停止"; statusColor: tokens.colorDanger; speed: "0.00 m/s"; current: "0.0 A" }
 
-        TransferNode { x: 1125; y: 155; title: "转载点1"; statusText: "运行"; statusColor: "#24d18b" }
-        TransferNode { x: 1280; y: 370; title: "转载点2"; statusText: "故障"; statusColor: "#ff9f43" }
-        TransferNode { x: 1150; y: 605; title: "转载点3"; statusText: "运行"; statusColor: "#24d18b" }
+        TransferNode { x: 1125; y: 155; title: "转载点1"; statusText: "运行"; statusColor: tokens.pageSuccess }
+        TransferNode { x: 1280; y: 370; title: "转载点2"; statusText: "故障"; statusColor: tokens.pageWarning }
+        TransferNode { x: 1150; y: 605; title: "转载点3"; statusText: "运行"; statusColor: tokens.pageSuccess }
 
         PumpRoom { x: 140; y: 770; width: 500; height: 190 }
         SiloPanel { x: 1340; y: 560; width: 300; height: 260 }
@@ -473,22 +476,22 @@ Rectangle {
         id: panelRoot
         property string title: "系统状态"
         radius: 10
-        color: "#132332"
+        color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
-        Text { x: 16; y: 12; text: panelRoot.title; color: "#e6f0fb"; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
-        StatusRow { x: 16; y: 50; label: "系统运行"; value: "正常"; dotColor: "#24d18b" }
-        StatusRow { x: 16; y: 82; label: "总启/总停"; value: "已启用"; dotColor: "#24d18b" }
-        StatusRow { x: 16; y: 114; label: "故障"; value: "2"; dotColor: "#ef5350" }
-        StatusRow { x: 16; y: 146; label: "报警"; value: "5"; dotColor: "#ff9f43" }
+        border.color: tokens.pageSurfacePanel
+        Text { x: 16; y: 12; text: panelRoot.title; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
+        StatusRow { x: 16; y: 50; label: "系统运行"; value: "正常"; dotColor: tokens.pageSuccess }
+        StatusRow { x: 16; y: 82; label: "总启/总停"; value: "已启用"; dotColor: tokens.pageSuccess }
+        StatusRow { x: 16; y: 114; label: "故障"; value: "2"; dotColor: tokens.colorDanger }
+        StatusRow { x: 16; y: 146; label: "报警"; value: "5"; dotColor: tokens.pageWarning }
     }
 
     component ProductionPanel: Rectangle {
         radius: 10
-        color: "#132332"
+        color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
-        Text { x: 16; y: 12; text: "生产统计"; color: "#e6f0fb"; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
+        border.color: tokens.pageSurfacePanel
+        Text { x: 16; y: 12; text: "生产统计"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
         MetricLine { x: 16; y: 54; label: "瞬时流量"; value: "1250.6 t/h" }
         MetricLine { x: 16; y: 86; label: "累计产量"; value: "12580.3 t" }
         MetricLine { x: 16; y: 118; label: "运行时间"; value: "236.5 h" }
@@ -499,44 +502,44 @@ Rectangle {
         id: conv
         property string title: "皮带机"
         property string statusText: "运行"
-        property color statusColor: "#24d18b"
+        property color statusColor: tokens.pageSuccess
         property string speed: "0.00 m/s"
         property string current: "0.0 A"
         property bool selected: false
 
-        Rectangle { x: 0; y: 34; width: parent.width; height: 28; radius: 14; color: "#26394a"; border.width: 2; border.color: "#6d8497" }
-        Rectangle { x: 22; y: 42; width: parent.width - 44; height: 12; radius: 6; color: "#0d141c" }
-        Repeater { model: 9; Rectangle { required property int index; x: 48 + index * ((conv.width - 96) / 8); y: 25; width: 16; height: 46; radius: 8; color: "#52697d"; border.width: 1; border.color: "#8da5bf" } }
-        Rectangle { x: 0; y: 18; width: 98; height: 58; radius: 8; color: "#1c3448"; border.width: 1; border.color: "#4eb2ff"; Text { anchors.centerIn: parent; text: "M"; color: "#ffc857"; font.pixelSize: 24; font.bold: true } }
-        Rectangle { x: 110; y: -10; width: 118; height: 28; radius: 6; color: "#10283c"; border.width: 1; border.color: "#4eb2ff"; Text { anchors.centerIn: parent; text: conv.title; color: "#e6f0fb"; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont } }
-        Rectangle { x: 238; y: -10; width: 72; height: 28; radius: 14; color: conv.statusColor; opacity: 0.9; Text { anchors.centerIn: parent; text: conv.statusText; color: "#061018"; font.pixelSize: 13; font.bold: true } }
-        Text { x: 322; y: -6; text: "带速 " + conv.speed; color: "#9fd3ff"; font.pixelSize: 14; font.family: root.monoFont }
-        Text { x: 452; y: -6; text: "电流 " + conv.current; color: "#9fd3ff"; font.pixelSize: 14; font.family: root.monoFont }
-        Rectangle { visible: conv.selected; x: -10; y: -18; width: conv.width + 20; height: conv.height + 30; color: "transparent"; border.width: 2; border.color: "#4eb2ff" }
-        Repeater { visible: conv.selected; model: 8; Rectangle { required property int index; width: 10; height: 10; color: "#4eb2ff"; border.width: 1; border.color: "#e6f0fb"; x: index % 3 === 0 ? -15 : (index % 3 === 1 ? conv.width / 2 - 5 : conv.width + 5); y: index < 3 ? -23 : (index < 6 ? conv.height / 2 - 5 : conv.height + 8) } }
+        Rectangle { x: 0; y: 34; width: parent.width; height: 28; radius: 14; color: tokens.colorBorder; border.width: 2; border.color: tokens.pageTextMuted }
+        Rectangle { x: 22; y: 42; width: parent.width - 44; height: 12; radius: 6; color: tokens.pageSurfaceDeep }
+        Repeater { model: 9; Rectangle { required property int index; x: 48 + index * ((conv.width - 96) / 8); y: 25; width: 16; height: 46; radius: 8; color: tokens.pageTextDim; border.width: 1; border.color: tokens.pageTextSecondary } }
+        Rectangle { x: 0; y: 18; width: 98; height: 58; radius: 8; color: tokens.colorBorderSoft; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: "M"; color: tokens.pageWarning; font.pixelSize: 24; font.bold: true } }
+        Rectangle { x: 110; y: -10; width: 118; height: 28; radius: 6; color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: conv.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont } }
+        Rectangle { x: 238; y: -10; width: 72; height: 28; radius: 14; color: conv.statusColor; opacity: 0.9; Text { anchors.centerIn: parent; text: conv.statusText; color: tokens.pageSurfaceDeep; font.pixelSize: 13; font.bold: true } }
+        Text { x: 322; y: -6; text: "带速 " + conv.speed; color: tokens.pageAccentLight; font.pixelSize: 14; font.family: root.monoFont }
+        Text { x: 452; y: -6; text: "电流 " + conv.current; color: tokens.pageAccentLight; font.pixelSize: 14; font.family: root.monoFont }
+        Rectangle { visible: conv.selected; x: -10; y: -18; width: conv.width + 20; height: conv.height + 30; color: "transparent"; border.width: 2; border.color: tokens.pageAccentPrimary }
+        Repeater { visible: conv.selected; model: 8; Rectangle { required property int index; width: 10; height: 10; color: tokens.pageAccentPrimary; border.width: 1; border.color: tokens.pageTextPrimary; x: index % 3 === 0 ? -15 : (index % 3 === 1 ? conv.width / 2 - 5 : conv.width + 5); y: index < 3 ? -23 : (index < 6 ? conv.height / 2 - 5 : conv.height + 8) } }
     }
 
     component TransferNode: Rectangle {
         id: tn
         property string title: "转载点"
         property string statusText: "运行"
-        property color statusColor: "#24d18b"
+        property color statusColor: tokens.pageSuccess
         width: 160; height: 110; radius: 12
-        color: "#16283a"; border.width: 1; border.color: "#345f80"
-        Rectangle { x: 18; y: 38; width: 124; height: 26; radius: 4; color: "#2b3d4e" }
-        Rectangle { x: 52; y: 66; width: 56; height: 28; radius: 4; color: "#1f5678" }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 10; text: tn.title; color: "#e6f0fb"; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont }
-        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 82; width: 72; height: 22; radius: 11; color: tn.statusColor; Text { anchors.centerIn: parent; text: tn.statusText; color: "#061018"; font.pixelSize: 12; font.bold: true } }
+        color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageSurfacePanel
+        Rectangle { x: 18; y: 38; width: 124; height: 26; radius: 4; color: tokens.colorBorder }
+        Rectangle { x: 52; y: 66; width: 56; height: 28; radius: 4; color: tokens.pageSurfacePanel }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 10; text: tn.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont }
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 82; width: 72; height: 22; radius: 11; color: tn.statusColor; Text { anchors.centerIn: parent; text: tn.statusText; color: tokens.pageSurfaceDeep; font.pixelSize: 12; font.bold: true } }
     }
 
     component PumpRoom: Rectangle {
         radius: 12
-        color: "#132332"
+        color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
-        Text { x: 18; y: 14; text: "水泵房"; color: "#e6f0fb"; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
-        PumpUnit { x: 28; y: 62; title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: "#24d18b" }
-        PumpUnit { x: 260; y: 62; title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: "#ef5350" }
+        border.color: tokens.pageSurfacePanel
+        Text { x: 18; y: 14; text: "水泵房"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
+        PumpUnit { x: 28; y: 62; title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: tokens.pageSuccess }
+        PumpUnit { x: 260; y: 62; title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: tokens.colorDanger }
     }
 
     component PumpUnit: Rectangle {
@@ -545,66 +548,66 @@ Rectangle {
         property string status: "运行"
         property string pressure: "0.00 MPa"
         property string current: "0.0 A"
-        property color statusColor: "#24d18b"
+        property color statusColor: tokens.pageSuccess
         width: 200; height: 98; radius: 10
-        color: "#0f1e2c"; border.width: 1; border.color: "#345f80"
-        Rectangle { x: 16; y: 26; width: 48; height: 48; radius: 24; color: "#1e5d74"; border.width: 2; border.color: "#58d6c4"; Text { anchors.centerIn: parent; text: "P"; color: "#e6f0fb"; font.pixelSize: 22; font.bold: true } }
-        Text { x: 78; y: 16; text: pump.title; color: "#e6f0fb"; font.pixelSize: 14; font.bold: true }
-        Text { x: 78; y: 40; text: pump.pressure; color: "#9fd3ff"; font.pixelSize: 12; font.family: root.monoFont }
-        Text { x: 78; y: 61; text: pump.current; color: "#9fd3ff"; font.pixelSize: 12; font.family: root.monoFont }
-        Rectangle { x: 138; y: 16; width: 48; height: 22; radius: 11; color: pump.statusColor; Text { anchors.centerIn: parent; text: pump.status; color: "#061018"; font.pixelSize: 11; font.bold: true } }
+        color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageSurfacePanel
+        Rectangle { x: 16; y: 26; width: 48; height: 48; radius: 24; color: tokens.pageSurfacePanel; border.width: 2; border.color: tokens.pageSuccessSoft; Text { anchors.centerIn: parent; text: "P"; color: tokens.pageTextPrimary; font.pixelSize: 22; font.bold: true } }
+        Text { x: 78; y: 16; text: pump.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true }
+        Text { x: 78; y: 40; text: pump.pressure; color: tokens.pageAccentLight; font.pixelSize: 12; font.family: root.monoFont }
+        Text { x: 78; y: 61; text: pump.current; color: tokens.pageAccentLight; font.pixelSize: 12; font.family: root.monoFont }
+        Rectangle { x: 138; y: 16; width: 48; height: 22; radius: 11; color: pump.statusColor; Text { anchors.centerIn: parent; text: pump.status; color: tokens.pageSurfaceDeep; font.pixelSize: 11; font.bold: true } }
     }
 
     component SiloPanel: Rectangle {
         radius: 12
-        color: "#132332"
+        color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
-        Text { x: 18; y: 14; text: "煤仓料位"; color: "#e6f0fb"; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
-        Rectangle { x: 86; y: 58; width: 128; height: 150; radius: 10; color: "#233949"; border.width: 2; border.color: "#6aa5c8" }
-        Rectangle { x: 92; y: 124; width: 116; height: 78; radius: 8; color: "#3f4850" }
-        Text { x: 92; y: 220; text: "料位 3.25 m"; color: "#9fd3ff"; font.pixelSize: 18; font.bold: true; font.family: root.monoFont }
+        border.color: tokens.pageSurfacePanel
+        Text { x: 18; y: 14; text: "煤仓料位"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
+        Rectangle { x: 86; y: 58; width: 128; height: 150; radius: 10; color: tokens.colorBorder; border.width: 2; border.color: tokens.pageTextSecondary }
+        Rectangle { x: 92; y: 124; width: 116; height: 78; radius: 8; color: tokens.colorBorder }
+        Text { x: 92; y: 220; text: "料位 3.25 m"; color: tokens.pageAccentLight; font.pixelSize: 18; font.bold: true; font.family: root.monoFont }
     }
 
     component CameraTag: Rectangle {
         id: cam
         property string text: "摄像头"
         width: 110; height: 34; radius: 17
-        color: "#10283c"; border.width: 1; border.color: "#4eb2ff"
-        Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: "◉"; color: "#4eb2ff"; font.pixelSize: 13 }
-        Text { x: 34; anchors.verticalCenter: parent.verticalCenter; text: cam.text; color: "#dbe8f2"; font.pixelSize: 12; font.family: root.bodyFont }
+        color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageAccentPrimary
+        Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: "◉"; color: tokens.pageAccentPrimary; font.pixelSize: 13 }
+        Text { x: 34; anchors.verticalCenter: parent.verticalCenter; text: cam.text; color: tokens.pageTextPrimary; font.pixelSize: 12; font.family: root.bodyFont }
     }
 
     component GlobalControls: Rectangle {
         radius: 14
-        color: "#132332"
+        color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#2b5676"
-        Text { x: 18; y: 12; text: "系统控制"; color: "#e6f0fb"; font.pixelSize: 16; font.bold: true }
-        ControlButton { x: 24; y: 44; label: "启动系统"; fillColor: "#24d18b" }
-        ControlButton { x: 152; y: 44; label: "停止系统"; fillColor: "#ef5350" }
-        ControlButton { x: 280; y: 44; label: "故障复位"; fillColor: "#4eb2ff" }
-        ControlButton { x: 408; y: 44; label: "消音"; fillColor: "#6b7886" }
+        border.color: tokens.pageSurfacePanel
+        Text { x: 18; y: 12; text: "系统控制"; color: tokens.pageTextPrimary; font.pixelSize: 16; font.bold: true }
+        ControlButton { x: 24; y: 44; label: "启动系统"; fillColor: tokens.pageSuccess }
+        ControlButton { x: 152; y: 44; label: "停止系统"; fillColor: tokens.colorDanger }
+        ControlButton { x: 280; y: 44; label: "故障复位"; fillColor: tokens.pageAccentPrimary }
+        ControlButton { x: 408; y: 44; label: "消音"; fillColor: tokens.pageTextDim }
     }
 
     component ControlButton: Rectangle {
         id: cb
         property string label: "按钮"
-        property color fillColor: "#4eb2ff"
+        property color fillColor: tokens.pageAccentPrimary
         width: 104; height: 34; radius: 6
         color: cb.fillColor
-        Text { anchors.centerIn: parent; text: cb.label; color: "#061018"; font.pixelSize: 13; font.bold: true; font.family: root.bodyFont }
+        Text { anchors.centerIn: parent; text: cb.label; color: tokens.pageSurfaceDeep; font.pixelSize: 13; font.bold: true; font.family: root.bodyFont }
     }
 
     component StatusRow: Item {
         id: rowRoot
         property string label: ""
         property string value: ""
-        property color dotColor: "#24d18b"
+        property color dotColor: tokens.pageSuccess
         width: 260; height: 24
         Rectangle { x: 0; y: 7; width: 10; height: 10; radius: 5; color: rowRoot.dotColor }
-        Text { x: 20; y: 2; text: rowRoot.label; color: "#9fb3c8"; font.pixelSize: 13; font.family: root.bodyFont }
-        Text { x: 168; y: 2; text: rowRoot.value; color: "#e6f0fb"; font.pixelSize: 13; font.bold: true; font.family: root.bodyFont }
+        Text { x: 20; y: 2; text: rowRoot.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
+        Text { x: 168; y: 2; text: rowRoot.value; color: tokens.pageTextPrimary; font.pixelSize: 13; font.bold: true; font.family: root.bodyFont }
     }
 
     component MetricLine: Item {
@@ -612,7 +615,7 @@ Rectangle {
         property string label: ""
         property string value: ""
         width: 260; height: 24
-        Text { x: 0; y: 2; text: metric.label; color: "#9fb3c8"; font.pixelSize: 13; font.family: root.bodyFont }
-        Text { x: 120; y: 2; text: metric.value; color: "#9fd3ff"; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
+        Text { x: 0; y: 2; text: metric.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
+        Text { x: 120; y: 2; text: metric.value; color: tokens.pageAccentLight; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
     }
 }

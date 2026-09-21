@@ -3,11 +3,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../../HyPrototypeTheme.qml" as Theme
+import "../.." as Theme
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
-    color: "#f5f5f5"
+    color: tokens.stateBgIdle
     anchors.fill: parent
 
     Flickable {
@@ -32,7 +34,7 @@ Rectangle {
                     var ctx = getContext("2d");
                     var spacing = 24;
                     var dotRadius = 1.2;
-                    ctx.fillStyle = "#c0c8d0";
+                    ctx.fillStyle = tokens.colorTextPrimary;
                     ctx.clearRect(0, 0, width, height);
                     for (var x = 0; x < width; x += spacing) {
                         for (var y = 0; y < height; y += spacing) {
@@ -237,7 +239,7 @@ Rectangle {
                 onPaint: {
                     var ctx = getContext("2d");
                     ctx.clearRect(0, 0, width, height);
-                    ctx.strokeStyle = "#a0b0c0";
+                    ctx.strokeStyle = tokens.pageTextMutedAlt;
                     ctx.lineWidth = 1.5;
 
                     var pairs = [
@@ -269,7 +271,7 @@ Rectangle {
                         var dx = dst.x + dst.width / 2;
                         var dy = dst.y;
                         var angle = Math.atan2(dy - sy, dx - sx);
-                        ctx.fillStyle = "#a0b0c0";
+                        ctx.fillStyle = tokens.pageTextMutedAlt;
                         ctx.beginPath();
                         ctx.arc(dx, dy, 4, 0, Math.PI * 2);
                         ctx.fill();

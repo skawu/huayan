@@ -8,15 +8,17 @@ import Huayan.Online 1.0
 /// @brief 项目部署对话框。
 ///
 /// 选择目标 runtime 并部署当前 project。
+import "../../../common/qml/theme" as SharedTokens
 Dialog {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
-    property color panelColor: "#101a26"
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#2563eb"
-    property color dangerColor: "#ef4444"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color accentColor: tokens.pageAccentStrong
+    property color dangerColor: tokens.pageDanger
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
     /// 当前打开的 project JSON 字符串
@@ -38,7 +40,7 @@ Dialog {
 
     header: Rectangle {
         height: 40
-        color: "#0d1622"
+        color: tokens.pageSurfaceDeep
         radius: 8
 
         Text {
@@ -89,7 +91,7 @@ Dialog {
                 width: runtimeSelectList.width
                 height: 40
                 radius: 6
-                color: "#0d1622"
+                color: tokens.pageSurfaceDeep
                 border.width: 1
                 border.color: root.borderColor
 
@@ -126,8 +128,8 @@ Dialog {
                     }
 
                     Rectangle {
-                        width: 8
-                        height: 8
+                        Layout.preferredWidth: 8
+                        Layout.preferredHeight: 8
                         radius: 4
                         color: modelData.online ? root.accentColor : root.dangerColor
                     }
@@ -149,7 +151,7 @@ Dialog {
         // ── 部署状态 ──
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: root.borderColor
         }
 
@@ -158,8 +160,8 @@ Dialog {
             spacing: 8
 
             Rectangle {
-                width: 10
-                height: 10
+                Layout.preferredWidth: 10
+                Layout.preferredHeight: 10
                 radius: 5
                 color: {
                     switch (OnlineConfigManager.deployState) {
@@ -213,7 +215,7 @@ Dialog {
 
                 contentItem: Text {
                     text: cancelBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -221,7 +223,7 @@ Dialog {
                 }
 
                 background: Rectangle {
-                    color: "#1a2533"
+                    color: tokens.pageSurfaceRaised
                     radius: 4
                     border.width: 1
                     border.color: root.borderColor
@@ -240,7 +242,7 @@ Dialog {
 
                 contentItem: Text {
                     text: deployBtn.text
-                    color: deployBtn.enabled ? "#e6f0fb" : "#505050"
+                    color: deployBtn.enabled ? tokens.pageTextPrimary : tokens.pageTextNeutral
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -248,7 +250,7 @@ Dialog {
                 }
 
                 background: Rectangle {
-                    color: deployBtn.enabled ? root.accentColor : "#1a2533"
+                    color: deployBtn.enabled ? root.accentColor : tokens.pageSurfaceRaised
                     radius: 4
                 }
 

@@ -5,14 +5,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../../../../designer/qml/prototype"
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property string systemTitle: "Huayan Runtime"
     property int alarmCount: 5
     property string currentTime: "2026/06/24 10:24:36"
     property string connectionText: "通信正常"
-    property color statusDotColor: "#52C41A"
+    property color statusDotColor: tokens.colorSuccess
 
     Layout.fillWidth: true
     implicitHeight: 64
@@ -38,8 +40,8 @@ Rectangle {
         // 2. Status indicator: colored circle dot
         Rectangle {
             id: statusDot
-            width: 12
-            height: 12
+            Layout.preferredWidth: 12
+            Layout.preferredHeight: 12
             radius: width / 2
             color: root.statusDotColor
             Layout.alignment: Qt.AlignVCenter
@@ -51,10 +53,10 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
 
             Rectangle {
-                width: 20
-                height: 20
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
                 radius: width / 2
-                color: "#FF4D4F"
+                color: tokens.colorDanger
             }
 
             Label {

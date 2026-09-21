@@ -4,13 +4,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // T6-1 提取：离线/在线模式状态栏（原 HyDesignerWindow.qml 的 modeStatusBar）
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: modeStatusBar
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     height: 20
-    color: "#0f1a25"
+    color: tokens.colorBgBase
     visible: designerState !== "welcome" && designerState !== "overview"
 
     RowLayout {
@@ -20,15 +22,15 @@ Rectangle {
         spacing: 4
 
         Rectangle {
-            width: 8
-            height: 8
+            Layout.preferredWidth: 8
+            Layout.preferredHeight: 8
             radius: 4
             color: modeColor
         }
 
         Text {
             text: modeStatusMessage
-            color: "#808080"
+            color: tokens.pageTextNeutral
             font.pixelSize: 10
             font.family: "Segoe UI"
         }
@@ -37,7 +39,7 @@ Rectangle {
 
         Text {
             text: "V0.1 — target: separated deployment"
-            color: "#505050"
+            color: tokens.pageTextNeutral
             font.pixelSize: 9
             font.family: "Segoe UI"
         }

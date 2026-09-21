@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: panelRoot
     property string title: "系统状态"
     property var rows: []
@@ -10,9 +12,9 @@ Rectangle {
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
     radius: 12
-    color: "#132332"
+    color: tokens.shadowColorBase
     border.width: 1
-    border.color: "#2b5676"
+    border.color: tokens.pageSurfacePanel
     layer.enabled: true
     layer.effect: DropShadow {
         horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
@@ -39,7 +41,7 @@ Rectangle {
 
         Text {
             text: panelRoot.title
-            color: "#e6f0fb"
+            color: tokens.pageTextPrimary
             font.pixelSize: 17
             font.bold: true
             font.family: headingFontFamily
@@ -53,8 +55,8 @@ Rectangle {
                     spacing: 10
                     property bool isBadge: !!modelData.isBadge
                     Rectangle {
-                        width: isBadge ? Math.max(48, badgeText.implicitWidth + 16) : 10
-                        height: isBadge ? 20 : 10
+                        Layout.preferredWidth: isBadge ? Math.max(48, badgeText.implicitWidth + 16) : 10
+                        Layout.preferredHeight: isBadge ? 20 : 10
                         radius: isBadge ? 4 : 5
                         color: modelData.dotColor
                         visible: !modelData.hideDot
@@ -63,7 +65,7 @@ Rectangle {
                             anchors.centerIn: parent
                             visible: isBadge
                             text: modelData.value
-                            color: "#061018"
+                            color: tokens.pageSurfaceDeep
                             font.pixelSize: 11
                             font.bold: true
                             font.family: bodyFontFamily
@@ -71,14 +73,14 @@ Rectangle {
                     }
                     Text {
                         text: modelData.label
-                        color: "#9fb3c8"
+                        color: tokens.pageTextSecondary
                         font.pixelSize: 13
                         font.family: bodyFontFamily
                         Layout.preferredWidth: 90
                     }
                     Text {
                         text: isBadge ? "" : modelData.value
-                        color: "#e6f0fb"
+                        color: tokens.pageTextPrimary
                         font.pixelSize: 13
                         font.bold: true
                         font.family: bodyFontFamily

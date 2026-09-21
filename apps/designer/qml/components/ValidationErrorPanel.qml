@@ -8,7 +8,9 @@ import QtQuick.Layouts
 ///
 /// 显示 Validator 运行后的所有验证结果，按严重程度分栏显示。
 /// 支持一键重新验证和清除结果。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── Properties ──
@@ -19,15 +21,15 @@ Rectangle {
     property var validationWarnings: []
     property var validationInfos: []
 
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#0d1621"
-    property color panelSoftColor: "#152534"
-    property color borderColor: "#23425f"
-    property color accentColor: "#2563eb"
-    property color accentSoftColor: "#172554"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color highlightColor: "#2f9cff"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.pageSurfaceDeep
+    property color panelSoftColor: tokens.pageSurfaceRaised
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color accentColor: tokens.pageAccentStrong
+    property color accentSoftColor: tokens.colorBgPanelAlt
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color highlightColor: tokens.colorAccent
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
@@ -61,7 +63,7 @@ Rectangle {
                     var i = root.validationInfos.length
                     return e + " 错误  |  " + w + " 警告  |  " + i + " 信息"
                 }
-                color: root.validationErrors.length > 0 ? "#f06565" : mutedInkColor
+                color: root.validationErrors.length > 0 ? tokens.pageDangerSoft : mutedInkColor
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
                 Layout.fillWidth: true
@@ -110,12 +112,12 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? "#3d1a1a" : "transparent"
+                    color: parent.checked ? tokens.pageSurfaceAlarmDeep : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
                     text: parent.text + " (" + root.validationErrors.length + ")"
-                    color: parent.checked ? "#f06565" : root.mutedInkColor
+                    color: parent.checked ? tokens.pageDangerSoft : root.mutedInkColor
                     font: parent.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -128,12 +130,12 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? "#3d341a" : "transparent"
+                    color: parent.checked ? tokens.pageSurfaceWarnDeep : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
                     text: parent.text + " (" + root.validationWarnings.length + ")"
-                    color: parent.checked ? "#f0c065" : root.mutedInkColor
+                    color: parent.checked ? tokens.pageWarning : root.mutedInkColor
                     font: parent.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -146,7 +148,7 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? "#1a2a3d" : "transparent"
+                    color: parent.checked ? tokens.pageSurfaceRaised : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
@@ -179,10 +181,10 @@ Rectangle {
                         required property var modelData
                         width: ListView.view.width
                         implicitHeight: 48
-                        color: "#1a0d0d"
+                        color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
-                        border.color: "#3d1a1a"
+                        border.color: tokens.pageSurfaceAlarmDeep
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -191,7 +193,7 @@ Rectangle {
 
                             Text {
                                 text: modelData.message || ""
-                                color: "#f06565"
+                                color: tokens.pageDangerSoft
                                 font.pixelSize: 11
                                 font.family: root.bodyFontFamily
                                 wrapMode: Text.WordWrap
@@ -227,10 +229,10 @@ Rectangle {
                         required property var modelData
                         width: ListView.view.width
                         implicitHeight: 48
-                        color: "#1a1a0d"
+                        color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
-                        border.color: "#3d341a"
+                        border.color: tokens.pageSurfaceWarnDeep
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -239,7 +241,7 @@ Rectangle {
 
                             Text {
                                 text: modelData.message || ""
-                                color: "#f0c065"
+                                color: tokens.pageWarning
                                 font.pixelSize: 11
                                 font.family: root.bodyFontFamily
                                 wrapMode: Text.WordWrap
@@ -275,10 +277,10 @@ Rectangle {
                         required property var modelData
                         width: ListView.view.width
                         implicitHeight: 48
-                        color: "#0d1a2a"
+                        color: tokens.colorBgBase
                         radius: 4
                         border.width: 1
-                        border.color: "#1a3d5a"
+                        border.color: tokens.pageSurfacePanelRaised
 
                         ColumnLayout {
                             anchors.fill: parent

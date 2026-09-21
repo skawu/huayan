@@ -169,15 +169,161 @@ class ActiveCarrierLease:
     carrier: str = ""
 
 
+#: GraphQL operation keywords that make a ``gh api graphql`` call a mutation.
+_GRAPHQL_WRITE_KEYWORDS = ("mutation", "subscription")
+
+#: The only endpoint this classifier can inspect, and the only channel it can
+#: prove an operation class from: an explicitly **raw** ``query`` field value.
+_GRAPHQL_ENDPOINT = "graphql"
+_GRAPHQL_QUERY_FIELD = "query"
+_GRAPHQL_RAW_FLAGS = ("-f", "--raw-field")
+_GRAPHQL_TYPED_FLAGS = ("-F", "--field")
+_GH_API_SUBCOMMAND = "api"
+
+#: ``gh api`` options that consume a following value in the separated form.
+#: The endpoint proof must skip these, otherwise an option *value* equal to
+#: ``graphql`` could masquerade as the endpoint token (RC-1).
+_VALUE_TAKING_OPTIONS = frozenset({
+    "-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header",
+    "-q", "--jq", "-t", "--template", "--input", "--hostname", "--cache",
+    "-p", "--preview", "-R", "--repo", "--log",
+})
+
+
+def _api_endpoint(args: Sequence[str]) -> str | None:
+    """Return the positional endpoint token of a ``gh api`` argv, else ``None``.
+
+    RC-1: the GraphQL carve-out may only be activated by the *real* endpoint
+    token.  An argv-wide token scan would let an option value (for example
+    ``--hostname graphql``) or an unrelated positional argument activate it.
+
+    Both canonical argv shapes are handled: the raw ``["gh", "api", ...]`` form
+    and the ``_command_args()`` normalized ``[<endpoint>, ...]`` form the Store
+    actually hands to :func:`_is_write_argv`.
+    """
+    tokens = [str(a) for a in args]
+    if tokens[:2] == ["gh", _GH_API_SUBCOMMAND]:
+        index = 2
+    elif tokens[:1] == [_GH_API_SUBCOMMAND]:
+        index = 1
+    else:
+        index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token.startswith("-"):
+            index += 2 if token in _VALUE_TAKING_OPTIONS else 1
+            continue
+        return token
+    return None
+
+
+def _field_name(value: str) -> str:
+    """Field name of a ``name=value`` gh api field argument (lowercased)."""
+    return value.split("=", 1)[0].strip().lower()
+
+
+def _is_field_arg(value: str) -> bool:
+    """A recognized field option must carry a parseable ``name=value`` (RC-2)."""
+    return "=" in value and bool(_field_name(value))
+
+
+def _graphql_is_read_only(args: Sequence[str]) -> bool | None:
+    """Classify a ``gh api graphql`` argv: ``True``/``False``, else ``None``.
+
+    F1 (#2788/#2840): ``gh api graphql`` is POST-only, so method pinning can
+    never prove a read; only a directly inspectable operation text can.  This
+    classifier is deliberately minimal and fails closed for every shape it
+    cannot prove:
+
+    * the **endpoint token** must be exactly ``graphql`` (case-sensitive);
+      ``GraphQL``, ``graphql?...`` and ``graphql/...`` are graphql-like but not
+      inspectable, and neither an option value nor another positional argument
+      equal to ``graphql`` may activate the carve-out;
+    * exactly one **raw** ``query`` field (``-f``/``--raw-field``) may prove the
+      operation class; a typed ``-F``/``--field query=...`` value is not
+      inspectable and fails closed (raw/typed identity is never collapsed);
+    * a recognized field option whose argument is missing or is not a parseable
+      ``name=value`` fails closed instead of being silently skipped;
+    * ``--input`` bodies, missing or multiple query channels, and any
+      ``mutation``/``subscription`` operation text fail closed;
+    * other channels (e.g. ``variables``) may coexist but prove nothing.
+    """
+    endpoint = _api_endpoint(args)
+    if endpoint is None:
+        return None
+    if endpoint != _GRAPHQL_ENDPOINT:
+        if endpoint.lower().startswith(_GRAPHQL_ENDPOINT):
+            # ``GraphQL`` / ``graphql?...`` / ``graphql/...``: graphql-like but
+            # not the inspectable endpoint -> fail closed, never the REST path.
+            return False
+        return None
+
+    raw_args = [str(a) for a in args]
+    lowered = [a.lower() for a in raw_args]
+    if any(a == "--input" or a.startswith("--input=") for a in lowered):
+        return False
+
+    raw_fields: list[str] = []
+    typed_fields: list[str] = []
+    index = 0
+    while index < len(raw_args):
+        token = raw_args[index]
+        if token in _GRAPHQL_RAW_FLAGS:
+            if index + 1 >= len(raw_args) or not _is_field_arg(raw_args[index + 1]):
+                return False
+            raw_fields.append(raw_args[index + 1])
+            index += 2
+            continue
+        if token in _GRAPHQL_TYPED_FLAGS:
+            if index + 1 >= len(raw_args) or not _is_field_arg(raw_args[index + 1]):
+                return False
+            typed_fields.append(raw_args[index + 1])
+            index += 2
+            continue
+        if token.startswith("-f=") or token.startswith("-F="):
+            # undocumented attached short-form shapes are never inspectable
+            return False
+        if token.startswith("--raw-field="):
+            value = token.split("=", 1)[1]
+            if not _is_field_arg(value):
+                return False
+            raw_fields.append(value)
+        elif token.startswith("--field="):
+            value = token.split("=", 1)[1]
+            if not _is_field_arg(value):
+                return False
+            typed_fields.append(value)
+        index += 1
+
+    if any(_field_name(value) == _GRAPHQL_QUERY_FIELD for value in typed_fields):
+        return False
+
+    queries = [
+        value.split("=", 1)[1]
+        for value in raw_fields
+        if _field_name(value) == _GRAPHQL_QUERY_FIELD
+    ]
+    if len(queries) != 1:
+        return False
+    body = queries[0].lower()
+    return not any(keyword in body for keyword in _GRAPHQL_WRITE_KEYWORDS)
+
+
 def _is_write_argv(args: Sequence[str]) -> bool:
     """Classify a ``gh api`` argument vector as mutating (default: write).
 
     ``gh api`` infers POST whenever field args are present and no method is
-    pinned, so the only read shape is an explicit ``--method GET``/``-X GET``
-    with no field args.  The classifier is deliberately conservative: an argv it
-    cannot prove is a read is treated as a write and must be refused unless a
-    writable capability is present.
+    pinned, so for REST the only read shape is an explicit ``--method GET``/
+    ``-X GET`` with no field args.  ``gh api graphql`` is handled by
+    :func:`_graphql_is_read_only` because its transport is POST regardless of
+    intent.  The classifier is deliberately conservative: an argv it cannot
+    prove is a read is treated as a write and must be refused unless a writable
+    capability is present.
     """
+    graphql_read_only = _graphql_is_read_only(args)
+    if graphql_read_only is not None:
+        return not graphql_read_only
+
     lowered = [str(a).lower() for a in args]
     method = ""
     for index, token in enumerate(lowered):

@@ -17,34 +17,34 @@ public:
         if (!domain::project::isValidProject(project)) {
             return false;
         }
-        project_ = project;
+        m_project = project;
         return true;
     }
 
     bool addTagReference(std::string_view tagId) override
     {
-        if (!project_ || tagId.empty()) {
+        if (!m_project || tagId.empty()) {
             return false;
         }
-        if (domain::project::referencesTag(*project_, tagId)) {
+        if (domain::project::referencesTag(*m_project, tagId)) {
             return true;
         }
-        project_->tagIds.emplace_back(std::string{tagId});
+        m_project->tagIds.emplace_back(std::string{tagId});
         return true;
     }
 
     [[nodiscard]] std::optional<domain::project::ProjectDocument> currentProject() const override
     {
-        return project_;
+        return m_project;
     }
 
     [[nodiscard]] bool hasTag(std::string_view tagId) const override
     {
-        return project_ && domain::project::referencesTag(*project_, tagId);
+        return m_project && domain::project::referencesTag(*m_project, tagId);
     }
 
 private:
-    std::optional<domain::project::ProjectDocument> project_;
+    std::optional<domain::project::ProjectDocument> m_project;
 };
 
 }  // namespace huayan::runtime::project

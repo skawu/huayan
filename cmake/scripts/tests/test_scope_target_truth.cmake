@@ -61,5 +61,38 @@ foreach(_p IN LISTS _all_products)
     endif()
 endforeach()
 
+# ── MQTT 专属测试的注册前提（#931 修复后才显形的归属缺陷；裁定 D119-b=A）────────
+# `test_mqtt_boundary`（#1187 Runtime/Adapter MQTT 边界）直接编译并驱动 Runtime 的 MQTT
+# 适配器，其前提是 Scope 启用 MQTT；`designer` 的 feature 清单**不含 runtime-core**
+# ⇒ 该测试在 designer 下以 `HUAYAN_MQTT_ADAPTER=0` 编译并**中止**（实测 exit=3 = CRT abort，
+# 因 abort 丢弃 stdout 缓冲故"失败且零输出"）。
+# 故本门禁锁住两件事：① designer 不得含 runtime-core（门控前提本身）；
+#                     ② `tests/unit/CMakeLists.txt` 必须以 `if(HUAYAN_BUILD_MQTT)` 包裹其注册。
+if("runtime-core" IN_LIST HUAYAN_SCOPE_FEATURES_designer)
+    message(FATAL_ERROR
+        "[FAIL] designer scope 不应含 runtime-core：否则 MQTT 专属测试的注册门控前提改变")
+endif()
+
+file(READ "${HUAYAN_ROOT}/tests/unit/CMakeLists.txt" _unit_cmake)
+string(FIND "${_unit_cmake}" "add_executable(test_mqtt_boundary" _mqtt_add)
+if(_mqtt_add EQUAL -1)
+    message(FATAL_ERROR "[FAIL] tests/unit/CMakeLists.txt 未注册 test_mqtt_boundary")
+endif()
+string(SUBSTRING "${_unit_cmake}" 0 ${_mqtt_add} _mqtt_prefix)
+string(LENGTH "${_mqtt_prefix}" _mqtt_plen)
+if(_mqtt_plen GREATER 400)
+    math(EXPR _mqtt_pstart "${_mqtt_plen} - 400")
+    string(SUBSTRING "${_mqtt_prefix}" ${_mqtt_pstart} -1 _mqtt_near)
+else()
+    set(_mqtt_near "${_mqtt_prefix}")
+endif()
+string(FIND "${_mqtt_near}" "if(HUAYAN_BUILD_MQTT)" _mqtt_guard)
+if(_mqtt_guard EQUAL -1)
+    message(FATAL_ERROR
+        "[FAIL] test_mqtt_boundary 必须在 if(HUAYAN_BUILD_MQTT) 内注册"
+        "（designer scope 无 runtime-core ⇒ 该测试前提不成立，会以 exit=3 中止）")
+endif()
+message(NOTICE "[OK]   test_mqtt_boundary 注册受 HUAYAN_BUILD_MQTT 门控（与 Scope 事实源一致）")
+
 message(NOTICE "[OK]   六 Scope 产品边界与 target 映射数据一致")
 message(NOTICE "  [OK] test_scope_target_truth 通过")

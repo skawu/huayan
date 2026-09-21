@@ -116,12 +116,26 @@ bool StaticTagService::updateTagValue(const QString &name, const QVariant &value
 
 bool StaticTagService::updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality)
 {
+    // 兼容入口：无样本时间戳/来源 ⇒ 由 updateTagSample 以接收时刻与本服务默认来源补齐。
+    return updateTagSample(name, value, quality, 0, QString());
+}
+
+bool StaticTagService::updateTagSample(const QString &name, const QVariant &value,
+                                       TagQuality quality, qint64 timestampMs,
+                                       const QString &source)
+{
     auto it = m_tags.find(name);
     if (it == m_tags.end()) return false;
     const TagQuality oldQuality = it->quality;
     it->value = normalizeValueForType(it->dataType, value);
     it->quality = quality;
-    it->lastUpdate = QDateTime::currentDateTimeUtc();
+    // TD-08 / #2715：样本时间戳必须保真；timestampMs<=0 表示调用方未提供 ⇒ 退回接收时刻。
+    it->lastUpdate = timestampMs > 0
+        ? QDateTime::fromMSecsSinceEpoch(timestampMs, Qt::UTC)
+        : QDateTime::currentDateTimeUtc();
+    if (!source.isEmpty()) {
+        it->source = source;
+    }
     ++it->sequence;
     emit tagValueChanged(name, it->value);
     if (oldQuality != it->quality) {

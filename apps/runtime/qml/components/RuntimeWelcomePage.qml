@@ -1,18 +1,19 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
-    property color panelColor: "#07111a"
-    property color panelAltColor: "#0d1d2b"
-    property color accentColor: "#2dc6ff"
-    property color borderColor: "#214767"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.colorBgBase
+    property color accentColor: tokens.pageAccentCyan
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextMuted
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 
@@ -61,12 +62,15 @@ Rectangle {
             component RuntimeButton: Rectangle {
                 id: btn
                 required property string label
+                // 悬停反馈：根是 `Rectangle`（无 `hovered`），原 `btn.hovered` 恒为 undefined
+                // ⇒ 悬停边框色静默失效（qmllint `missing-property`）。改用 `HoverHandler`。
+                HoverHandler { id: btnHover }
                 implicitWidth: 320
                 implicitHeight: 48
                 radius: 10
                 color: panelAltColor
                 border.width: 1
-                border.color: btn.hovered ? accentColor : borderColor
+                border.color: btnHover.hovered ? accentColor : borderColor
 
                 RowLayout {
                     anchors.fill: parent

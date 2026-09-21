@@ -2,7 +2,7 @@
 
 #include <unordered_set>
 
-namespace Huayan::Messaging {
+namespace huayan::Messaging {
 
 std::vector<std::string> TopicMatcher::splitLevels(const std::string& path)
 {
@@ -129,4 +129,4 @@ void HyEmbeddedBus::publish(const HyBusMessage& message) const
     }
 }
 
-} // namespace Huayan::Messaging
+} // namespace huayan::Messaging

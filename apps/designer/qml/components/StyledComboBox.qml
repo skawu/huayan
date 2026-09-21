@@ -2,18 +2,19 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 ComboBox {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: styledComboBox
     implicitHeight: 38
 
-    property color inkColor: "#dbe6f3"
-    property color panelSoftColor: "#1e2d42"
-    property color panelColor: "#101a26"
-    property color highlightColor: "#2563eb"
-    property color borderColor: "#1e2d42"
-    property color panelAltColor: "#182538"
+    property color inkColor: tokens.pageTextPrimary
+    property color panelSoftColor: tokens.colorBorderSoft
+    property color panelColor: tokens.colorBgBase
+    property color highlightColor: tokens.pageAccentStrong
+    property color borderColor: tokens.colorBorderSoft
+    property color panelAltColor: tokens.pageSurfaceRaised
     property string bodyFontFamily: "Noto Sans CJK SC"
 
     delegate: ItemDelegate {

@@ -1,19 +1,20 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
-    property color panelColor: "#0d1d2b"
-    property color panelAltColor: "#132332"
-    property color accentColor: "#60a5fa"
-    property color titleColor: "#34d399"
-    property color borderColor: "#214767"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.shadowColorBase
+    property color accentColor: tokens.pageAccentPrimary
+    property color titleColor: tokens.pageSuccess
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextMuted
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
@@ -62,13 +63,17 @@ Rectangle {
             component WelcomeButton: Rectangle {
                 id: btn
                 required property string label
+                // 悬停反馈：本内联组件的根是 `Rectangle`（**没有** `hovered` 属性），原写法
+                // `btn.hovered` 恒为 undefined ⇒ 悬停配色静默失效（qmllint `missing-property` 命中）。
+                // 改用 `HoverHandler`（Qt 6 推荐、被动不抢事件）作为唯一悬停源。
+                HoverHandler { id: btnHover }
                 property string iconName: ""
                 implicitWidth: 320
                 implicitHeight: 52
                 radius: 12
-                color: btn.hovered ? Qt.lighter(panelAltColor, 1.08) : panelAltColor
+                color: btnHover.hovered ? Qt.lighter(panelAltColor, 1.08) : panelAltColor
                 border.width: 1
-                border.color: btn.hovered ? accentColor : borderColor
+                border.color: btnHover.hovered ? accentColor : borderColor
 
                 RowLayout {
                     anchors.fill: parent
@@ -79,8 +84,8 @@ Rectangle {
                         implicitWidth: 28
                         implicitHeight: 28
                         radius: 14
-                        color: btn.hovered ? Qt.lighter(accentColor, 1.2) : accentColor
-                        opacity: btn.hovered ? 0.25 : 0.18
+                        color: btnHover.hovered ? Qt.lighter(accentColor, 1.2) : accentColor
+                        opacity: btnHover.hovered ? 0.25 : 0.18
                     }
 
                     Text {
@@ -95,7 +100,7 @@ Rectangle {
 
                     Text {
                         text: "→"
-                        color: btn.hovered ? accentColor : mutedInkColor
+                        color: btnHover.hovered ? accentColor : mutedInkColor
                         font.pixelSize: 16
                     }
                 }

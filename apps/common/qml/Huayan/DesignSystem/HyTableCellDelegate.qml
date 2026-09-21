@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import Huayan.DesignSystem
 
 // HyTableCellDelegate —— 表格单元格原语。

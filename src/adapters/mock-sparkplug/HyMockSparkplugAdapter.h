@@ -2,20 +2,20 @@
 
 #include <string>
 
-namespace Huayan::Messaging {
+namespace huayan::Messaging {
 class HyEmbeddedBus;
 }
 
-namespace Huayan::Adapters {
+namespace huayan::Adapters {
 
 class HyMockSparkplugAdapter {
 public:
-    explicit HyMockSparkplugAdapter(Huayan::Messaging::HyEmbeddedBus* bus);
+    explicit HyMockSparkplugAdapter(huayan::Messaging::HyEmbeddedBus* bus);
 
     void publishSampleValue(const std::string& tagId, double value);
 
 private:
-    Huayan::Messaging::HyEmbeddedBus* m_bus = nullptr;
+    huayan::Messaging::HyEmbeddedBus* m_bus = nullptr;
 };
 
-} // namespace Huayan::Adapters
+} // namespace huayan::Adapters

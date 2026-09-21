@@ -5,7 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.Online 1.0
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property string currentTool: "select"
@@ -22,18 +24,18 @@ Rectangle {
     property bool modeOnline: false
 
     height: 30
-    color: "#0b1219"
+    color: tokens.pageSurfaceDeep
     border.width: 1
-    border.color: "#162633"
+    border.color: tokens.pageSurfaceRaised
 
     component StatusSeparator: Rectangle {
         Layout.preferredWidth: 1
         Layout.preferredHeight: 18
-        color: "#22384b"
+        color: tokens.colorBorder
     }
 
     component StatusLabel: Label {
-        color: "#9fb3c8"
+        color: tokens.pageTextSecondary
         font.pixelSize: 11
         font.family: root.monoFontFamily
         verticalAlignment: Text.AlignVCenter
@@ -47,7 +49,7 @@ Rectangle {
 
         Label {
             text: root.hasProject ? "就绪" : "无工程"
-            color: root.hasProject ? "#dce7ef" : "#ffb24d"
+            color: root.hasProject ? tokens.pageTextPrimary : tokens.pageWarning
             font.pixelSize: 11
             font.family: root.monoFontFamily
             font.bold: true
@@ -69,15 +71,15 @@ Rectangle {
         StatusSeparator {}
 
         Rectangle {
-            width: 9
-            height: 9
+            Layout.preferredWidth: 9
+            Layout.preferredHeight: 9
             radius: 5
-            color: "#58d36b"
+            color: tokens.colorSuccess
         }
 
         Label {
             text: "运行中(仿真)"
-            color: "#7dd3a7"
+            color: tokens.pageSuccessSoft
             font.pixelSize: 11
             font.family: root.monoFontFamily
             font.bold: true
@@ -88,15 +90,15 @@ Rectangle {
         // ── Online mode connection indicator ──
         Rectangle {
             id: onlineIndicator
-            width: 8
-            height: 8
+            Layout.preferredWidth: 8
+            Layout.preferredHeight: 8
             radius: 4
             color: {
-                if (!root.modeOnline) return "#808080"
+                if (!root.modeOnline) return tokens.pageTextNeutral
                 switch (MqttConnectionManager.connectionState) {
-                case 2: return "#7dd3a7"   // Connected
-                case 1: return "#fbbf24"   // Connecting
-                default: return "#ef4444"   // Disconnected
+                case 2: return tokens.pageSuccessSoft   // Connected
+                case 1: return tokens.pageWarningSoft   // Connecting
+                default: return tokens.pageDanger   // Disconnected
                 }
             }
         }
@@ -109,10 +111,10 @@ Rectangle {
                 return "未连接"
             }
             color: {
-                if (!root.modeOnline) return "#9fb3c8"
-                if (MqttConnectionManager.connectionState === 2) return "#7dd3a7"
-                if (MqttConnectionManager.connectionState === 1) return "#fbbf24"
-                return "#ef4444"
+                if (!root.modeOnline) return tokens.pageTextSecondary
+                if (MqttConnectionManager.connectionState === 2) return tokens.pageSuccessSoft
+                if (MqttConnectionManager.connectionState === 1) return tokens.pageWarningSoft
+                return tokens.pageDanger
             }
             font.pixelSize: 11
             font.family: root.monoFontFamily
@@ -123,7 +125,7 @@ Rectangle {
 
         Label {
             text: root.hasProject ? (root.projectDirty ? "未保存" : "已保存") : "无工程"
-            color: root.hasProject ? (root.projectDirty ? "#fbbf24" : "#7dd3a7") : "#ffb24d"
+            color: root.hasProject ? (root.projectDirty ? tokens.pageWarningSoft : tokens.pageSuccessSoft) : tokens.pageWarning
             font.pixelSize: 11
             font.bold: true
             font.family: root.monoFontFamily

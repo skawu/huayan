@@ -1,7 +1,6 @@
 ﻿pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import "../../theme"
 
 /*!
@@ -67,12 +66,12 @@ Item {
 
     /*! Distinct curve colours visible against the dark card surface. */
     readonly property var __curveColors: [
-        "#2196F3",  // blue
-        "#4CAF50",  // green
-        "#FF9800",  // orange
-        "#E91E63",  // pink
-        "#9C27B0",  // purple
-        "#00BCD4"   // cyan
+        ThemeTokens.colorAccent,  // blue
+        ThemeTokens.colorSuccess,  // green
+        ThemeTokens.colorWarning,  // orange
+        ThemeTokens.chartSeries4,  // pink
+        ThemeTokens.chartSeries3,  // purple
+        ThemeTokens.chartSeries2   // cyan
     ]
 
     /*! Time range presets displayed as selector buttons. */
@@ -360,7 +359,7 @@ Item {
                         font.pixelSize: ThemeTokens.fontAux
                         font.family: ThemeTokens.fontBody
                         color: root.__selectedRangeIndex === index
-                               ? "#FFFFFF"
+                               ? ThemeTokens.onAccentText
                                : ThemeTokens.colorTextSecondary
                     }
 
@@ -489,7 +488,7 @@ Item {
                     var th = root.thresholdLines[ti]
                     var thy = root.__valueToY(th.value, yRange, ph)
                     if (thy < pt || thy > pt + ph) continue
-                    ctx.strokeStyle = th.color || "#F44336"
+                    ctx.strokeStyle = th.color || ThemeTokens.pageDanger
                     ctx.beginPath()
                     ctx.moveTo(pl, thy)
                     ctx.lineTo(pl + pw, thy)
@@ -497,7 +496,7 @@ Item {
 
                     // Threshold label
                     ctx.setLineDash([])
-                    ctx.fillStyle = th.color || "#F44336"
+                    ctx.fillStyle = th.color || ThemeTokens.pageDanger
                     ctx.font = ThemeTokens.fontAux + "px " + ThemeTokens.fontMono
                     ctx.textAlign = "left"
                     ctx.textBaseline = "bottom"
@@ -554,7 +553,7 @@ Item {
                 if (zw > 5) {
                     ctx.fillStyle = "rgba(33, 150, 243, 0.12)"
                     ctx.fillRect(zx1, pt, zw, ph)
-                    ctx.strokeStyle = "#2196F3"
+                    ctx.strokeStyle = ThemeTokens.colorAccent
                     ctx.lineWidth = 1
                     ctx.setLineDash([3, 3])
                     ctx.strokeRect(zx1, pt, zw, ph)

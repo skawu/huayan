@@ -1,10 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../.."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: rowItem
     Layout.fillWidth: true
     implicitHeight: 34
@@ -16,7 +17,7 @@ Rectangle {
 
     color: active ? HyPrototypeTheme.rowActive : (rowHover.hovered ? Qt.lighter(HyPrototypeTheme.rowInactive, 1.1) : HyPrototypeTheme.rowInactive)
     border.width: 1
-    border.color: active ? HyPrototypeTheme.highlight : (rowHover.hovered ? HyPrototypeTheme.highlight : "#1e3448")
+    border.color: active ? HyPrototypeTheme.highlight : (rowHover.hovered ? HyPrototypeTheme.highlight : tokens.colorBorderSoft)
     Behavior on color { ColorAnimation { duration: 100 } }
 
     HoverHandler { id: rowHover }

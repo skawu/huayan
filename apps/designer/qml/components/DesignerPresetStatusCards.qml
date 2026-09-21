@@ -1,15 +1,17 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
 
+import "../../../common/qml/theme" as SharedTokens
 ColumnLayout {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property string pageTemplateKey: ""
     property string selectedLibrarySourceType: ""
-    property color inkColor: "#e6edf3"
-    property color mutedInkColor: "#94a3b8"
-    property color panelColor: "#162234"
-    property color borderColor: "#24364d"
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color panelColor: tokens.shadowColorBase
+    property color borderColor: tokens.colorBorder
     property string headingFontFamily: "Microsoft YaHei UI"
     property string bodyFontFamily: "Microsoft YaHei UI"
 

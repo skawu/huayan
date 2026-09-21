@@ -5,7 +5,9 @@ import QtQuick.Layouts
 import "../.."
 import "."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: chainPanel
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -70,7 +72,7 @@ Rectangle {
             radius: HyPrototypeTheme.radiusMd
             color: HyPrototypeTheme.bgDarker
             border.width: 1
-            border.color: "#1e3448"
+            border.color: tokens.colorBorderSoft
 
             Text {
                 anchors.fill: parent

@@ -7,7 +7,9 @@ import "../../../../designer/qml/prototype"
 import "../../alarm"
 import "../../components/common"
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
     Layout.preferredWidth: 340
     Layout.fillHeight: true
@@ -227,7 +229,7 @@ Rectangle {
             radius: HyPrototypeTheme.radiusSm
             color: HyPrototypeTheme.bgDarker
             border.width: 1
-            border.color: "#345f80"
+            border.color: tokens.pageSurfacePanel
             Text {
                 anchors.centerIn: parent
                 text: "Camera101  1#皮带机头"

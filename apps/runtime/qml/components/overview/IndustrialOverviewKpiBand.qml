@@ -12,7 +12,7 @@ Item {
     property real cardWidth: 244
     property real cardHeight: 116
     property real cardSpacing: 16
-    readonly property var tokens: Theme.HyDesignTokens {}
+    readonly property var tokens: Theme.HyDesignTokens
 
     BaseComponents.HyPanelContainer {
         anchors.fill: parent

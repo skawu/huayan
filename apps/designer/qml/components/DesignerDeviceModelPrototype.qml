@@ -5,7 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
     color: HyPrototypeTheme.bgLight
 
@@ -168,7 +170,7 @@ Rectangle {
                                         font.pixelSize: 12
                                         font.family: HyPrototypeTheme.bodyFont
                                         color: {
-                                            if (devStatus === "运行") return "#52C41A"
+                                            if (devStatus === "运行") return tokens.colorSuccess
                                             if (devStatus === "故障") return HyPrototypeTheme.dangerRed
                                             return HyPrototypeTheme.textSecondary
                                         }
@@ -609,7 +611,7 @@ Rectangle {
                         Rectangle {
                             implicitWidth: 76; implicitHeight: 32
                             radius: 5
-                            color: cancelBtnHover.hovered ? HyPrototypeTheme.borderLight : "#F0F0F0"
+                            color: cancelBtnHover.hovered ? HyPrototypeTheme.borderLight : tokens.pageTextPrimary
                             border.width: 1
                             border.color: HyPrototypeTheme.borderLight
                             HoverHandler { id: cancelBtnHover }
@@ -630,7 +632,7 @@ Rectangle {
                             Text {
                                 anchors.centerIn: parent
                                 text: "保存"
-                                color: "#FFFFFF"
+                                color: HyPrototypeTheme.onAccentText
                                 font.pixelSize: 13
                                 font.bold: true
                                 font.family: HyPrototypeTheme.bodyFont

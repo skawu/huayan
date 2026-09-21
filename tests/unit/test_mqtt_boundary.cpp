@@ -453,10 +453,10 @@ private slots:
 
     void cmd_no_port_is_deterministic_failure()
     {
-        huayan::control::ActionExecutor ex;
-        QSignalSpy failed(&ex, &huayan::control::ActionExecutor::actionFailed);
+        huayan::control::DeviceActionExecutor ex;
+        QSignalSpy failed(&ex, &huayan::control::DeviceActionExecutor::actionFailed);
         QSignalSpy completed(&ex,
-                             &huayan::control::ActionExecutor::actionCompleted);
+                             &huayan::control::DeviceActionExecutor::actionCompleted);
 
         ex.executeAction(QStringLiteral("setpoint"), QStringLiteral("a"),
                          QStringLiteral("b"), QStringLiteral("c"), 1.0);
@@ -473,10 +473,10 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->acceptConnect = false;
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
-        QSignalSpy failed(&ex, &huayan::control::ActionExecutor::actionFailed);
+        QSignalSpy failed(&ex, &huayan::control::DeviceActionExecutor::actionFailed);
         ex.executeAction(QStringLiteral("toggle"), QStringLiteral("a"),
                          QStringLiteral("b"), QStringLiteral("c"), 1.0);
 
@@ -489,7 +489,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");   // real live session
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         const QString id = ex.executeAction(
@@ -507,11 +507,11 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->mockSelected = true;          // explicit selection only
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         QSignalSpy completed(
-            &ex, &huayan::control::ActionExecutor::actionCompleted);
+            &ex, &huayan::control::DeviceActionExecutor::actionCompleted);
         ex.executeAction(QStringLiteral("toggle"), QStringLiteral("a"),
                          QStringLiteral("b"), QStringLiteral("c"), 1.0);
 
@@ -538,7 +538,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");   // real live session
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         const QString id = ex.executeAction(
@@ -659,12 +659,21 @@ private slots:
         // does), so the adapter stays usable for an explicit reconnect.
         QVERIFY(!adapter->isShuttingDown());
         adapter.reset();   // destructor: must not crash or emit after teardown
-        QVERIFY(true);
+        // Real assertion (replaces a placeholder-true, #2719 / TD-16 假绿归零):
+        // teardown state must be PER INSTANCE — if the destructor latched a
+        // static/global "shutting down" flag, the next session could never
+        // connect again.  A fresh adapter therefore has to start clean.
+        auto fresh = std::make_unique<
+            huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+        QVERIFY2(!fresh->isShuttingDown(),
+                 "teardown state must be per instance, not a global latch");
+        QVERIFY(!fresh->isConnected());
     }
 
     void shutdown_drops_sink_emissions_after_teardown()
     {
         int stateEmits = 0;
+        int afterDisconnect = 0;
         {
             huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
             adapter.setStateSink([&stateEmits](msg::ConnectionState) {
@@ -674,13 +683,15 @@ private slots:
             const int before = stateEmits;
             adapter.disconnect();
             // disconnect() may emit Disconnected; the destructor must not emit.
-            const int afterDisconnect = stateEmits;
+            afterDisconnect = stateEmits;
             QVERIFY(afterDisconnect >= before);
             QVERIFY(adapter.isShuttingDown() == false);
         }
-        // After destruction no further emission can reach the (now dangling)
-        // lambda; reaching here without a crash is the safety proof.
-        QVERIFY(true);
+        // Real assertion (replaces a placeholder-true, #2719 / TD-16 假绿归零):
+        // destruction must not push any further state through the sink — the
+        // captured lambda is dangling by then — so the emit counter is frozen at
+        // the value observed right after the explicit disconnect().
+        QCOMPARE(stateEmits, afterDisconnect);
     }
 
     void shutdown_stale_callback_counter_exists_and_starts_zero()
@@ -1112,7 +1123,12 @@ private slots:
 
         // Only now may the owner be destroyed: no old projection can run again.
         adapter.reset();
-        QVERIFY(true);
+        // Real assertion (replaces a placeholder-true, #2719 / TD-16 假绿归零):
+        // quiescence is proven by both workers having actually terminated — a
+        // detacher still blocked on the in-flight projection would remain
+        // joinable here (and the test would hang instead of silently passing).
+        QVERIFY2(!detacher.joinable() && !deliverer.joinable(),
+                 "both workers must be fully joined before the owner is destroyed");
     }
 
     /// #1187 packet 006: the snapshot and the in-flight registration must be ONE
@@ -1174,6 +1190,10 @@ private slots:
 
         // The same shared admission rule must hold for the source and state
         // projections (packet 006: "exercise the shared rule for tag/source/state").
+        // Workers are declared OUTSIDE the loop so the post-loop assertion can
+        // still observe their lifetime (#2719 / TD-16 假绿归零).
+        std::thread t;
+        std::thread d;
         for (int round = 0; round < 2; ++round) {
             const bool sourceRound = (round == 0);
             const auto trigger = [&adapter, sourceRound] {
@@ -1192,14 +1212,14 @@ private slots:
             releaseAdmission.store(false);
             detachReturned.store(false);
 
-            std::thread t(trigger);
+            t = std::thread(trigger);
             for (int i = 0; i < 200 && !admissionEntered.load(); ++i)
                 QTest::qWait(5);
             QVERIFY2(admissionEntered.load(),
                      "every projection kind must admit atomically");
             QCOMPARE(adapter->sinkInFlightForSeam(), 1);
 
-            std::thread d([&adapter, &detachReturned] {
+            d = std::thread([&adapter, &detachReturned] {
                 adapter->detachSinks();
                 detachReturned.store(true);
             });
@@ -1215,7 +1235,12 @@ private slots:
 
         adapter->setAdmissionHookForSeam(nullptr);
         adapter.reset();
-        QVERIFY(true);
+        // Real assertion (replaces a placeholder-true, #2719 / TD-16 假绿归零):
+        // every projection kind must have finished — a detacher still blocked on
+        // an admitted projection would remain joinable here (and the test would
+        // hang rather than silently pass).
+        QVERIFY2(!t.joinable() && !d.joinable(),
+                 "every admission worker must be joined before teardown");
     }
 
     // ── R2-3/R2-5: wire semantics + correlation ─────────────────────────
@@ -1286,7 +1311,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         const QString id = ex.executeAction(
@@ -1308,7 +1333,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
-        huayan::control::ActionExecutor ex;
+        huayan::control::DeviceActionExecutor ex;
         ex.setMessagingPort(port);
 
         const QString id = ex.executeAction(
@@ -1332,7 +1357,8 @@ private slots:
             "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
         QVERIFY2(src.contains(QStringLiteral("nextCorrelationId")),
                  "the adapter must mint a correlation identity per submission");
-        QVERIFY2(src.contains(QStringLiteral("issuedCorrelations_")),
+        // #2751-b（D38）：成员前缀统一为 m_（本用例钉住的成员名同步更新）
+        QVERIFY2(src.contains(QStringLiteral("m_issuedCorrelations")),
                  "completions must be checked against issued correlations");
     }
 
@@ -1560,7 +1586,7 @@ private slots:
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
         {
-            huayan::control::ActionExecutor executor;
+            huayan::control::DeviceActionExecutor executor;
             executor.setMessagingPort(port);
             QVERIFY(port->hasOutcomeSink());
             const QString id = executor.executeAction(
@@ -1575,12 +1601,18 @@ private slots:
         QVERIFY(port->sinkDetachCount >= 1);
 
         // ... so a completion arriving afterwards reaches nobody at all.
+        const int detachCountBefore = port->sinkDetachCount;
         msg::ActionOutcome late;
         late.actionId = "act_late";
         late.success = true;
         late.generation = port->sessionGeneration();
         port->deliverOutcome(late);   // no-op, never a dangling dereference
-        QVERIFY(true);
+        // Real assertion (replaces a placeholder-true, #2719 / TD-16 假绿归零):
+        // a late completion must reach NOBODY — it must not resurrect the
+        // unregistered projection, nor trigger a second detach.
+        QVERIFY2(!port->hasOutcomeSink(),
+                 "a late completion must not resurrect the outcome projection");
+        QCOMPARE(port->sinkDetachCount, detachCountBefore);
     }
 
     void port_replacement_detaches_the_old_port_first()
@@ -1590,7 +1622,7 @@ private slots:
         oldPort->connect("tcp://localhost:1883");
         newPort->connect("tcp://localhost:1883");
 
-        huayan::control::ActionExecutor executor;
+        huayan::control::DeviceActionExecutor executor;
         executor.setMessagingPort(oldPort);
         const QString staleId = executor.executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
@@ -1616,7 +1648,7 @@ private slots:
 
         // ... while a new-port completion still finishes the right action once.
         QSignalSpy completed(&executor,
-                             &huayan::control::ActionExecutor::actionCompleted);
+                             &huayan::control::DeviceActionExecutor::actionCompleted);
         const QString id = executor.executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
             QStringLiteral("b"), QStringLiteral("c"), 2.0);
@@ -1642,7 +1674,7 @@ private slots:
     {
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
-        huayan::control::ActionExecutor executor;
+        huayan::control::DeviceActionExecutor executor;
         executor.setMessagingPort(port);
 
         const QString id = executor.executeAction(
@@ -1683,7 +1715,7 @@ private slots:
         oldPort->connect("tcp://localhost:1883");
         newPort->connect("tcp://localhost:1883");
 
-        huayan::control::ActionExecutor executor;
+        huayan::control::DeviceActionExecutor executor;
         executor.setMessagingPort(oldPort);
         const QString pendingId = executor.executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
@@ -1716,7 +1748,7 @@ private slots:
 
         // The new binding still completes its own action exactly once ...
         QSignalSpy completed(&executor,
-                             &huayan::control::ActionExecutor::actionCompleted);
+                             &huayan::control::DeviceActionExecutor::actionCompleted);
         const QString id = executor.executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
             QStringLiteral("b"), QStringLiteral("c"), 2.0);
@@ -1753,7 +1785,7 @@ private slots:
         oldPort->connect("tcp://localhost:1883");
         newPort->connect("tcp://localhost:1883");
 
-        auto executor = std::make_shared<huayan::control::ActionExecutor>();
+        auto executor = std::make_shared<huayan::control::DeviceActionExecutor>();
         executor->setMessagingPort(oldPort);
         const QString pendingId = executor->executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),
@@ -1810,7 +1842,7 @@ private slots:
         auto port = std::make_shared<FakeMessagingPort>();
         port->connect("tcp://localhost:1883");
 
-        auto executor = std::make_shared<huayan::control::ActionExecutor>();
+        auto executor = std::make_shared<huayan::control::DeviceActionExecutor>();
         executor->setMessagingPort(port);
         const QString id = executor->executeAction(
             QStringLiteral("setpoint"), QStringLiteral("a"),

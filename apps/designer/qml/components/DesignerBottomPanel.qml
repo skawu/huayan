@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../../../apps/common/qml/theme" as SharedTokens
+import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     id: root
@@ -12,7 +12,7 @@ Rectangle {
     property string activeBottomPanel: "output"
     property string bottomPanelTitle: "输出"
     property string bottomPanelText: ""
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     property color panelColor: tokens.colorBgPanelAlt
     property color panelSoftColor: tokens.colorBgPanel
     property color borderColor: tokens.colorBorder
@@ -91,14 +91,14 @@ Rectangle {
                                 implicitWidth: 18
                                 implicitHeight: 16
                                 radius: 8
-                                color: modelData.key === "problems" ? "#5a1f22" : modelData.key === "validation" ? "#5a451c" : "#1d3a54"
+                                color: modelData.key === "problems" ? tokens.pageSurfaceAlarmDeep : modelData.key === "validation" ? tokens.pageSurfaceWarnDeep : tokens.pageSurfacePanelRaised
                                 border.width: 1
-                                border.color: modelData.key === "problems" ? "#ef5350" : modelData.key === "validation" ? "#f2b84b" : root.highlightColor
+                                border.color: modelData.key === "problems" ? tokens.colorDanger : modelData.key === "validation" ? tokens.pageWarning : root.highlightColor
 
                                 Text {
                                     anchors.centerIn: parent
                                     text: modelData.badge
-                                    color: modelData.key === "problems" ? "#ff8f8f" : modelData.key === "validation" ? "#ffd27a" : root.inkColor
+                                    color: modelData.key === "problems" ? tokens.pageDangerSoft : modelData.key === "validation" ? tokens.pageWarning : root.inkColor
                                     font.pixelSize: 10
                                     font.family: root.bodyFontFamily
                                     font.bold: true
@@ -122,18 +122,18 @@ Rectangle {
                     implicitWidth: 210
                     implicitHeight: 26
                     radius: 4
-                    color: "#0b1219"
+                    color: tokens.pageSurfaceDeep
                     border.width: 1
-                    border.color: "#162633"
+                    border.color: tokens.pageSurfaceRaised
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
                         spacing: 6
-                        Text { text: "✕ 错误 1"; color: "#ff7474"; font.pixelSize: 11; font.family: root.bodyFontFamily }
-                        Text { text: "△ 警告 1"; color: "#f6c15b"; font.pixelSize: 11; font.family: root.bodyFontFamily }
-                        Text { text: "ⓘ 信息 3"; color: "#8dbdff"; font.pixelSize: 11; font.family: root.bodyFontFamily }
+                        Text { text: "✕ 错误 1"; color: tokens.pageDangerSoft; font.pixelSize: 11; font.family: root.bodyFontFamily }
+                        Text { text: "△ 警告 1"; color: tokens.pageWarning; font.pixelSize: 11; font.family: root.bodyFontFamily }
+                        Text { text: "ⓘ 信息 3"; color: tokens.pageAccentLight; font.pixelSize: 11; font.family: root.bodyFontFamily }
                     }
                 }
 
@@ -192,9 +192,9 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 0
-            color: "#0b1219"
+            color: tokens.pageSurfaceDeep
             border.width: tokens.borderThin
-            border.color: "#162633"
+            border.color: tokens.pageSurfaceRaised
 
             TextArea {
                 anchors.fill: parent
@@ -202,7 +202,7 @@ Rectangle {
                 readOnly: true
                 wrapMode: TextArea.WrapAnywhere
                 text: root.bottomPanelText.length > 0 ? root.bottomPanelText : "10:24:01.123  信息  运行  工程加载成功\n10:24:02.345  信息  仿真  仿真已启动\n10:24:05.678  警告  校验  点位 设备.电流 在 3#皮带机 中未绑定\n10:24:06.789  错误  绑定  绑定表达式错误：设备.带速 对象不存在\n10:24:10.234  信息  发布  发布配置检查完成，未发现问题"
-                color: "#c4d2df"
+                color: tokens.pageTextPrimary
                 selectByMouse: true
                 font.pixelSize: tokens.fontSm
                 font.family: "Cascadia Mono"

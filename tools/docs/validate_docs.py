@@ -111,7 +111,7 @@ def validate_structure(
         if locale == "zh-CN":
             missing = sorted(set(allowed) - set(actual))
             if missing:
-                errors.append(f"中文十三类骨架不完整：{', '.join(missing)}")
+                errors.append(f"中文十四类骨架不完整：{', '.join(missing)}")
 
     for retired in rules.get("retired_roots", []):
         retired_path = root / retired

@@ -7,7 +7,7 @@ CompositeFunctionBlock::CompositeFunctionBlock(const CompositeFBTypeDefinition &
     : FunctionBlock(parent)
     , m_definition(def)
 {
-    fbType_ = FBType::COMPOSITE;
+    m_fbType = FBType::COMPOSITE;
 
     // Set event input ports from type definition
     for (const auto &p : def.meta.eventInputs) {

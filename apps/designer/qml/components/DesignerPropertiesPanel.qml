@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: propertiesPanel
     property var selectedItem
     property var selectedComponentMetadata
@@ -183,7 +185,7 @@ Item {
                                 enabled: selectedItem !== null
                                 text: String(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : ""))
                                 color: inkColor
-                                selectedTextColor: "#08111b"
+                                selectedTextColor: tokens.pageSurfaceDeep
                                 selectionColor: highlightColor
                                 background: Rectangle {
                                     radius: 10
@@ -257,7 +259,7 @@ Item {
                         enabled: selectedItem !== null
                         text: selectedItem ? selectedItem.nodeLabel : ""
                         color: inkColor
-                        selectedTextColor: "#08111b"
+                        selectedTextColor: tokens.pageSurfaceDeep
                         selectionColor: highlightColor
                         background: Rectangle {
                             radius: 10
@@ -470,7 +472,7 @@ Item {
                             enabled: selectedItem !== null
                             text: selectedItem ? String(selectedItem.nodeFill) : "#000000"
                             color: inkColor
-                            selectedTextColor: "#08111b"
+                            selectedTextColor: tokens.pageSurfaceDeep
                             selectionColor: highlightColor
                             font.family: bodyFontFamily
                             font.pixelSize: 11
@@ -568,7 +570,7 @@ Item {
                         enabled: selectedItem !== null
                         text: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties ? String(selectedItem.nodeData.properties.tagBinding) : ""
                         color: inkColor
-                        selectedTextColor: "#08111b"
+                        selectedTextColor: tokens.pageSurfaceDeep
                         selectionColor: highlightColor
                         font.family: bodyFontFamily
                         font.pixelSize: 11
@@ -598,7 +600,7 @@ Item {
                         enabled: selectedItem !== null
                         text: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties ? String(selectedItem.nodeData.properties.dataSource) : ""
                         color: inkColor
-                        selectedTextColor: "#08111b"
+                        selectedTextColor: tokens.pageSurfaceDeep
                         selectionColor: highlightColor
                         font.family: bodyFontFamily
                         font.pixelSize: 11
@@ -679,7 +681,7 @@ Item {
                                 x: visibleSwitch.leftPadding
                                 y: visibleSwitch.topPadding + (visibleSwitch.availableHeight - height) / 2
                                 radius: 11
-                                color: visibleSwitch.checked ? accentColor : "#2a3a4a"
+                                color: visibleSwitch.checked ? accentColor : tokens.colorBorder
                                 border.width: 1
                                 border.color: visibleSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
 
@@ -689,7 +691,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: visibleSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    color: visibleSwitch.enabled ? tokens.pageTextPrimary : tokens.pageTextDim
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }
@@ -724,7 +726,7 @@ Item {
                                 x: enabledSwitch.leftPadding
                                 y: enabledSwitch.topPadding + (enabledSwitch.availableHeight - height) / 2
                                 radius: 11
-                                color: enabledSwitch.checked ? accentColor : "#2a3a4a"
+                                color: enabledSwitch.checked ? accentColor : tokens.colorBorder
                                 border.width: 1
                                 border.color: enabledSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
 
@@ -734,7 +736,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: enabledSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    color: enabledSwitch.enabled ? tokens.pageTextPrimary : tokens.pageTextDim
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }
@@ -769,7 +771,7 @@ Item {
                                 x: lockedSwitch.leftPadding
                                 y: lockedSwitch.topPadding + (lockedSwitch.availableHeight - height) / 2
                                 radius: 11
-                                color: lockedSwitch.checked ? accentColor : "#2a3a4a"
+                                color: lockedSwitch.checked ? accentColor : tokens.colorBorder
                                 border.width: 1
                                 border.color: lockedSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
 
@@ -779,7 +781,7 @@ Item {
                                     width: 18
                                     height: 18
                                     radius: 9
-                                    color: lockedSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    color: lockedSwitch.enabled ? tokens.pageTextPrimary : tokens.pageTextDim
                                     Behavior on x { NumberAnimation { duration: 120 } }
                                 }
                             }

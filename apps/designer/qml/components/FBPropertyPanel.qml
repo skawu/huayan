@@ -9,7 +9,9 @@ import QtQuick.Layouts
 /// 显示当前选中 FB 的详细信息及可编辑属性。
 /// 左侧显示端口列表（事件输入/输出，数据输入/输出），
 /// 右侧显示选中端口的详细参数。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── Properties ──
@@ -20,15 +22,15 @@ Rectangle {
     property var selectedFBEventOutputs: []
     property var controller: null
 
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#0d1621"
-    property color panelSoftColor: "#152534"
-    property color borderColor: "#23425f"
-    property color accentColor: "#2563eb"
-    property color accentSoftColor: "#172554"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color highlightColor: "#2f9cff"
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.pageSurfaceDeep
+    property color panelSoftColor: tokens.shadowColorBase
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color accentColor: tokens.pageAccentStrong
+    property color accentSoftColor: tokens.colorBgPanelAlt
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color highlightColor: tokens.colorAccent
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"

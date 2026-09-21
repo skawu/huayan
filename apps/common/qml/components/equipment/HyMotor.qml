@@ -29,7 +29,8 @@ Item {
     // ── Shaft rotation animation ──
     property real __shaftAngle: 0
 
-    NumberAnimation on __shaftAngle {
+    NumberAnimation {
+        target: root; property: "__shaftAngle"
         from: 0
         to: 360
         // Higher rpm → faster rotation (shorter duration per full spin)

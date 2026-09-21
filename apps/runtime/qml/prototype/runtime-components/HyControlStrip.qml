@@ -1,11 +1,12 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../../../../designer/qml/prototype"
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     width: 460
@@ -22,7 +23,7 @@ Rectangle {
         ControlButton { label: "启动"; fill: HyPrototypeTheme.success }
         ControlButton { label: "停止"; fill: HyPrototypeTheme.danger }
         ControlButton { label: "复位"; fill: HyPrototypeTheme.info }
-        ControlButton { label: "静音"; fill: "#6b7886" }
+        ControlButton { label: "静音"; fill: tokens.pageTextDim }
     }
 
     component ControlButton: Rectangle {
@@ -41,7 +42,7 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             text: parent.label
-            color: "#061018"
+            color: tokens.pageSurfaceDeep
             font.pixelSize: 13
             font.bold: true
             font.family: HyPrototypeTheme.bodyFont

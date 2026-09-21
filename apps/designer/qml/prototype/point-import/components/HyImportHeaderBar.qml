@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../.."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
     Layout.fillWidth: true
     implicitHeight: 80
@@ -37,12 +39,12 @@ Rectangle {
                 implicitWidth: 88
                 implicitHeight: 32
                 radius: 4
-                color: hoverArea1.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+                color: hoverArea1.containsMouse ? tokens.pageAccentPrimary : HyPrototypeTheme.primaryBlue
 
                 Text {
                     anchors.centerIn: parent
                     text: "新建点位"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.family: HyPrototypeTheme.bodyFont
                 }
@@ -60,12 +62,12 @@ Rectangle {
                 implicitWidth: 88
                 implicitHeight: 32
                 radius: 4
-                color: hoverArea2.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+                color: hoverArea2.containsMouse ? tokens.pageAccentPrimary : HyPrototypeTheme.primaryBlue
 
                 Text {
                     anchors.centerIn: parent
                     text: "从文件导入"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.family: HyPrototypeTheme.bodyFont
                 }
@@ -83,12 +85,12 @@ Rectangle {
                 implicitWidth: 88
                 implicitHeight: 32
                 radius: 4
-                color: hoverArea3.hovered ? "#FF4D4F" : HyPrototypeTheme.dangerRed
+                color: hoverArea3.containsMouse ? tokens.colorDanger : HyPrototypeTheme.dangerRed
 
                 Text {
                     anchors.centerIn: parent
                     text: "删除所选"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.family: HyPrototypeTheme.bodyFont
                 }
@@ -112,7 +114,7 @@ Rectangle {
                 implicitWidth: 140
                 implicitHeight: 30
                 radius: 4
-                color: "#FFFFFF"
+                color: HyPrototypeTheme.onAccentText
                 border.width: 1
                 border.color: HyPrototypeTheme.borderLight
 
@@ -149,7 +151,7 @@ Rectangle {
                 implicitWidth: 140
                 implicitHeight: 30
                 radius: 4
-                color: "#FFFFFF"
+                color: HyPrototypeTheme.onAccentText
                 border.width: 1
                 border.color: HyPrototypeTheme.borderLight
 
@@ -186,7 +188,7 @@ Rectangle {
                 implicitWidth: 220
                 implicitHeight: 30
                 radius: 4
-                color: "#FFFFFF"
+                color: HyPrototypeTheme.onAccentText
                 border.width: 1
                 border.color: HyPrototypeTheme.borderLight
 
@@ -197,7 +199,7 @@ Rectangle {
                         leftMargin: 10
                     }
                     text: "搜索名称/编号..."
-                    color: "#BFBFBF"
+                    color: tokens.colorTextPrimary
                     font.pixelSize: 12
                     font.family: HyPrototypeTheme.bodyFont
                 }
@@ -208,12 +210,12 @@ Rectangle {
                 implicitWidth: 64
                 implicitHeight: 30
                 radius: 4
-                color: queryHover.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+                color: queryHover.containsMouse ? tokens.pageAccentPrimary : HyPrototypeTheme.primaryBlue
 
                 Text {
                     anchors.centerIn: parent
                     text: "查询"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.family: HyPrototypeTheme.bodyFont
                 }

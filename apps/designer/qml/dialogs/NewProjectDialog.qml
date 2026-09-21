@@ -6,16 +6,18 @@ import QtQuick.Layouts
 import "../app/DesignerAssetProjectCreator.js" as DesignerAssetProjectCreator
 import "../app/DesignerAssetTemplateFactory.js" as DesignerAssetTemplateFactory
 
+import "../../../common/qml/theme" as SharedTokens
 Popup {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: dialog
 
-    property color panelColor: "#0b1622"
-    property color panelAltColor: "#102233"
-    property color borderColor: "#244761"
-    property color highlightColor: "#60a5fa"
-    property color accentColor: "#2563eb"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.pageSurfaceRaised
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color highlightColor: tokens.pageAccentPrimary
+    property color accentColor: tokens.pageAccentStrong
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
@@ -270,11 +272,11 @@ Popup {
                     Layout.fillWidth: true
                     text: "矿用生产集控原型"
                     color: dialog.inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: dialog.highlightColor
                     background: Rectangle {
                         radius: 10
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
                     }
@@ -294,11 +296,11 @@ Popup {
                     placeholderText: "可选"
                     placeholderTextColor: Qt.lighter(dialog.mutedInkColor, 1.2)
                     color: dialog.inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: dialog.highlightColor
                     background: Rectangle {
                         radius: 10
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
                     }
@@ -317,12 +319,12 @@ Popup {
                     Layout.preferredHeight: 96
                     text: "Designer / Runtime 工业化原型工程：模板、套件、组件、变量绑定和运行画面最小闭环。"
                     color: dialog.inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: dialog.highlightColor
                     wrapMode: Text.WordWrap
                     background: Rectangle {
                         radius: 10
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
                     }
@@ -340,11 +342,11 @@ Popup {
                     Layout.fillWidth: true
                     text: "0.4.0-assets"
                     color: dialog.inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: dialog.highlightColor
                     background: Rectangle {
                         radius: 10
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
                     }
@@ -354,7 +356,7 @@ Popup {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 12
-                    color: "#0d1c2a"
+                    color: tokens.colorBgBase
                     border.width: 1
                     border.color: dialog.borderColor
 
@@ -421,7 +423,7 @@ Popup {
                         width: ListView.view.width
                         height: 76
                         radius: 12
-                        color: templateListView.currentIndex === index ? Qt.rgba(0.12, 0.45, 0.70, 0.24) : "#0d1c2a"
+                        color: templateListView.currentIndex === index ? Qt.rgba(0.12, 0.45, 0.70, 0.24) : tokens.colorBgBase
                         border.width: 1
                         border.color: templateListView.currentIndex === index ? dialog.highlightColor : dialog.borderColor
 
@@ -431,15 +433,15 @@ Popup {
                             spacing: 10
 
                             Rectangle {
-                                width: 36
-                                height: 36
+                                Layout.preferredWidth: 36
+                                Layout.preferredHeight: 36
                                 radius: 8
-                                color: templateListView.currentIndex === index ? dialog.highlightColor : "#122b3c"
+                                color: templateListView.currentIndex === index ? dialog.highlightColor : tokens.pageSurfaceRaised
 
                                 Text {
                                     anchors.centerIn: parent
                                     text: templateListView.currentIndex === index ? "✓" : "模"
-                                    color: templateListView.currentIndex === index ? "#07111b" : dialog.mutedInkColor
+                                    color: templateListView.currentIndex === index ? tokens.pageSurfaceDeep : dialog.mutedInkColor
                                     font.bold: true
                                 }
                             }
@@ -512,7 +514,7 @@ Popup {
                         width: kitGrid.cellWidth - 8
                         height: 76
                         radius: 12
-                        color: "#0d1c2a"
+                        color: tokens.colorBgBase
                         border.width: 1
                         border.color: dialog.borderColor
 
@@ -593,7 +595,7 @@ Popup {
 
                     contentItem: Text {
                         text: createBtn.text
-                        color: "#08111b"
+                        color: tokens.pageSurfaceDeep
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 12

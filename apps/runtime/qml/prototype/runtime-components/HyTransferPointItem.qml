@@ -1,10 +1,11 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import "../../../../designer/qml/prototype"
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property string title: "转载点"
@@ -51,7 +52,7 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             text: root.status
-            color: "#061018"
+            color: tokens.pageSurfaceDeep
             font.pixelSize: 12
             font.bold: true
         }

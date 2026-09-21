@@ -4,16 +4,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Popup {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: dialog
 
-    property color panelColor: "#0f1a25"
-    property color panelAltColor: "#132332"
-    property color borderColor: "#214767"
-    property color highlightColor: "#60a5fa"
-    property color accentColor: "#2563eb"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.shadowColorBase
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color highlightColor: tokens.pageAccentPrimary
+    property color accentColor: tokens.pageAccentStrong
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
@@ -66,8 +68,8 @@ Popup {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 16
-            anchors.margins: 20
-            anchors.topMargin: 16
+            Layout.margins: 20
+            Layout.topMargin: 16
 
             // Device Name
             Label {
@@ -82,7 +84,7 @@ Popup {
                 placeholderText: "请输入设备名称"
                 placeholderTextColor: Qt.lighter(dialog.mutedInkColor, 1.3)
                 color: dialog.inkColor
-                selectedTextColor: "#08111b"
+                selectedTextColor: tokens.pageSurfaceDeep
                 selectionColor: dialog.highlightColor
                 background: Rectangle {
                     radius: 10
@@ -226,7 +228,7 @@ Popup {
 
                     contentItem: Text {
                         text: confirmBtn.text
-                        color: "#08111b"
+                        color: tokens.pageSurfaceDeep
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 12

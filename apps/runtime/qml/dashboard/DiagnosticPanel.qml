@@ -1,10 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-import "../theme"
-
+import "../theme" as Theme
 /*!
     \qmltype DiagnosticPanel
     \brief Device link health status panel for the real-time dashboard.
@@ -15,6 +13,7 @@ import "../theme"
 */
 
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -30,10 +29,10 @@ Rectangle {
     implicitHeight: 200
 
     // ── Status colors ──────────────────────────────────────────
-    readonly property color statusConnected:    "#4CAF50"
-    readonly property color statusConnecting:   "#FFC107"
-    readonly property color statusDisconnected: "#F44336"
-    readonly property color statusError:        "#F44336"
+    readonly property color statusConnected:    tokens.colorSuccess
+    readonly property color statusConnecting:   tokens.pageWarningAmber
+    readonly property color statusDisconnected: tokens.pageDanger
+    readonly property color statusError:        tokens.pageDanger
 
     readonly property var __statusColors: [
         statusDisconnected,  // 0: Disconnected
@@ -56,16 +55,16 @@ Rectangle {
     ]
 
     readonly property var __typeColors: [
-        "#26C6DA",  // mqtt - cyan
-        "#FFA726",  // modbus - orange
-        "#AB47BC"   // opcua - purple
+        tokens.chartSeries5,  // mqtt - cyan
+        tokens.pageWarningSoft,  // modbus - orange
+        tokens.chartSeries6   // opcua - purple
     ]
 
     // ── Visual ─────────────────────────────────────────────────
-    color: "#0D1B2A"
+    color: tokens.colorBgBase
     radius: 8
     border.width: 1
-    border.color: "#1B2838"
+    border.color: tokens.pageSurfaceRaised
 
     ColumnLayout {
         anchors.fill: parent
@@ -77,13 +76,13 @@ Rectangle {
             text: root.title
             font.pixelSize: 13
             font.bold: true
-            color: "#E0E0E0"
+            color: tokens.colorTextPrimary
         }
 
         Rectangle {
             Layout.fillWidth: true
-            height: 1
-            color: "#1B2838"
+            Layout.preferredHeight: 1
+            color: tokens.pageSurfaceRaised
         }
 
         // ── Diagnostic entries ─────────────────────────────────
@@ -106,9 +105,9 @@ Rectangle {
                 Rectangle {
                     anchors.fill: parent
                     radius: 6
-                    color: "#152238"
+                    color: tokens.pageSurfaceRaised
                     border.width: 1
-                    border.color: "#1B2838"
+                    border.color: tokens.pageSurfaceRaised
 
                     RowLayout {
                         anchors.fill: parent
@@ -122,10 +121,10 @@ Rectangle {
                             radius: 12
                             color: {
                                 var type = modelData.type || "mqtt"
-                                if (type === "mqtt")  return "#26C6DA"
-                                if (type === "modbus") return "#FFA726"
-                                if (type === "opcua")  return "#AB47BC"
-                                return "#78909C"
+                                if (type === "mqtt")  return tokens.chartSeries5
+                                if (type === "modbus") return tokens.pageWarningSoft
+                                if (type === "opcua")  return tokens.chartSeries6
+                                return tokens.pageTextMuted
                             }
 
                             Text {
@@ -152,7 +151,7 @@ Rectangle {
                                 text: modelData.name || "Unknown"
                                 font.pixelSize: 12
                                 font.bold: true
-                                color: "#E0E0E0"
+                                color: tokens.colorTextPrimary
                                 elide: Text.ElideRight
                             }
 
@@ -161,7 +160,7 @@ Rectangle {
                                       ? "Heartbeat: " + modelData.lastHeartbeat
                                       : "No heartbeat"
                                 font.pixelSize: 10
-                                color: "#78909C"
+                                color: tokens.pageTextMuted
                             }
                         }
 
@@ -171,7 +170,7 @@ Rectangle {
                                   ? modelData.messageCount + " msg"
                                   : "—"
                             font.pixelSize: 10
-                            color: "#546E7A"
+                            color: tokens.pageTextDim
                             Layout.alignment: Qt.AlignVCenter
                         }
 
@@ -213,7 +212,7 @@ Rectangle {
                                 var s = modelData.status !== undefined ? modelData.status : 0
                                 if (s >= 0 && s < root.__statusColors.length)
                                     return root.__statusColors[s]
-                                return "#F44336"
+                                return tokens.pageDanger
                             }
                         }
                     }
@@ -226,7 +225,7 @@ Rectangle {
                 visible: diagListView.count === 0
                 text: "No data sources detected"
                 font.pixelSize: 12
-                color: "#546E7A"
+                color: tokens.pageTextDim
             }
         }
     }

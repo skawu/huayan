@@ -1,21 +1,22 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 /// @brief 在线模式工作区面板。
 ///
 /// 包含在线模式专用的子面板：连接配置、Runtime 状态、数据源配置。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#0d1622"
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#2563eb"
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.pageSurfaceDeep
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color accentColor: tokens.pageAccentStrong
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
 
@@ -63,7 +64,7 @@ Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 36
                         radius: 6
-                        color: root.activeOnlineSection === modelData.key ? "#1e3a5f" : "transparent"
+                        color: root.activeOnlineSection === modelData.key ? tokens.pageSurfacePanelRaised : "transparent"
 
                         RowLayout {
                             anchors.fill: parent

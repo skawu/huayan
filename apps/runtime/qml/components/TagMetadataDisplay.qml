@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 /**
@@ -14,7 +13,9 @@ import QtQuick.Layouts
  * 入口：可通过 Runtime 调试面板或状态栏加载。
  * 关联：#428、#422、#410
  */
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property var tagService: null
@@ -89,16 +90,16 @@ Item {
 
         var q = resolveQuality(info)
         if (q.state === "fresh") {
-            qualityIndicator.color = "#00cc66"
+            qualityIndicator.color = tokens.pageSuccess
             qualityLabel.text = "fresh"
         } else if (q.state === "stale") {
-            qualityIndicator.color = "#ffaa00"
+            qualityIndicator.color = tokens.colorWarning
             qualityLabel.text = "stale"
         } else if (q.state === "offline") {
-            qualityIndicator.color = "#ff3333"
+            qualityIndicator.color = tokens.pageDanger
             qualityLabel.text = q.label  // "bad" or "offline"
         } else {
-            qualityIndicator.color = "#808080"
+            qualityIndicator.color = tokens.pageTextNeutral
             qualityLabel.text = q.label  // "unknown" or raw unrecognised string
         }
 
@@ -110,7 +111,7 @@ Item {
     function setOfflineDisplay() {
         nameLabel.text = root.tagName
         valueLabel.text = "—"
-        qualityIndicator.color = "#808080"
+        qualityIndicator.color = tokens.pageTextNeutral
         qualityLabel.text = "offline"
         timestampLabel.text = "—"
         sourceLabel.text = "—"
@@ -130,17 +131,17 @@ Item {
 
             Rectangle {
                 id: qualityIndicator
-                width: 10
-                height: 10
+                Layout.preferredWidth: 10
+                Layout.preferredHeight: 10
                 radius: 5
-                color: "#808080"
+                color: tokens.pageTextNeutral
             }
 
             Text {
                 id: nameLabel
                 font.bold: true
                 font.pixelSize: 12
-                color: "#e0e0e0"
+                color: tokens.colorTextPrimary
                 text: "—"
             }
 
@@ -160,7 +161,7 @@ Item {
             columnSpacing: 8
             rowSpacing: 1
 
-            Text { text: "Status:"; font.pixelSize: 10; color: "#808080" }
+            Text { text: "Status:"; font.pixelSize: 10; color: tokens.pageTextNeutral }
             Text {
                 id: qualityLabel
                 font.pixelSize: 10
@@ -168,27 +169,27 @@ Item {
                 text: "—"
             }
 
-            Text { text: "Timestamp:"; font.pixelSize: 10; color: "#808080" }
+            Text { text: "Timestamp:"; font.pixelSize: 10; color: tokens.pageTextNeutral }
             Text {
                 id: timestampLabel
                 font.pixelSize: 10
-                color: "#c0c0c0"
+                color: tokens.colorTextPrimary
                 text: "—"
             }
 
-            Text { text: "Source:"; font.pixelSize: 10; color: "#808080" }
+            Text { text: "Source:"; font.pixelSize: 10; color: tokens.pageTextNeutral }
             Text {
                 id: sourceLabel
                 font.pixelSize: 10
-                color: "#c0c0c0"
+                color: tokens.colorTextPrimary
                 text: "—"
             }
 
-            Text { text: "Sequence:"; font.pixelSize: 10; color: "#808080" }
+            Text { text: "Sequence:"; font.pixelSize: 10; color: tokens.pageTextNeutral }
             Text {
                 id: sequenceLabel
                 font.pixelSize: 10
-                color: "#c0c0c0"
+                color: tokens.colorTextPrimary
                 text: "—"
             }
         }

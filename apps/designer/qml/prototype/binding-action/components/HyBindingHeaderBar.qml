@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../.."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: headerBar
     Layout.fillWidth: true
     implicitHeight: 56
@@ -39,7 +41,7 @@ Rectangle {
 
         ActionButton { text: "校验绑定" }
         ActionButton { text: "模拟执行" }
-        ActionButton { text: "应用"; fill: HyPrototypeTheme.accent; textColor: "#061018" }
+        ActionButton { text: "应用"; fill: HyPrototypeTheme.accent; textColor: tokens.pageSurfaceDeep }
     }
 
     component ActionButton: Rectangle {

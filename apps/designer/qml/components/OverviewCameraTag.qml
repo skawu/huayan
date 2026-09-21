@@ -1,7 +1,8 @@
 import QtQuick
-import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: cam
     property string text: "摄像头"
     property string bodyFontFamily: "Segoe UI"
@@ -9,11 +10,11 @@ Rectangle {
     height: 34
     radius: 17
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#153048" }
-        GradientStop { position: 1.0; color: "#0a1a28" }
+        GradientStop { position: 0.0; color: tokens.colorBorderSoft }
+        GradientStop { position: 1.0; color: tokens.pageSurfaceDeep }
     }
     border.width: 1
-    border.color: "#4eb2ff"
+    border.color: tokens.pageAccentPrimary
 
     Image {
         x: 8
@@ -29,7 +30,7 @@ Rectangle {
         x: 32
         anchors.verticalCenter: parent.verticalCenter
         text: cam.text
-        color: "#dbe8f2"
+        color: tokens.pageTextPrimary
         font.pixelSize: 12
         font.family: bodyFontFamily
     }

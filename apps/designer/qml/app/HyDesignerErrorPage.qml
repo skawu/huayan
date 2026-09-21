@@ -2,17 +2,19 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../../../common/qml/theme" as SharedTokens
 Window {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: errorPage
-    title: "Huayan SCADA Designer - Error"
+    title: "Huayan Designer - Error"
     width: 640
     height: 480
     visible: true
-    color: "#1a1a2e"
+    color: tokens.colorBgBase
 
     Rectangle {
         anchors.fill: parent
-        color: "#1a1a2e"
+        color: tokens.colorBgBase
 
         ColumnLayout {
             anchors.centerIn: parent
@@ -30,13 +32,13 @@ Window {
                 text: "Designer Startup Error"
                 font.pixelSize: 24
                 font.bold: true
-                color: "#ff6b6b"
+                color: tokens.pageDangerSoft
             }
 
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
-                color: "#444466"
+                color: tokens.pageSurfaceViolet
             }
 
             Text {
@@ -50,7 +52,7 @@ Window {
                       "Please check the startup log for details:\n" +
                       "%TEMP%/huayan-designer-startup.log"
                 font.pixelSize: 14
-                color: "#aabbcc"
+                color: tokens.pageAccentSoft
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
                 lineHeight: 1.5
@@ -61,7 +63,7 @@ Window {
                 text: "Exit Application"
                 onClicked: Qt.quit()
                 background: Rectangle {
-                    color: parent.pressed ? "#cc5555" : "#ff6b6b"
+                    color: parent.pressed ? tokens.pageDanger : tokens.pageDangerSoft
                     radius: 4
                 }
                 contentItem: Text {

@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: leftPanel
     Layout.preferredWidth: panelExpanded ? 324 : 58
     Layout.fillHeight: true
@@ -15,12 +17,12 @@ Rectangle {
     property string activeSection: "project"
     property bool panelExpanded: true
     property string libraryTab: "templates"
-    property color accentColor: "#2563eb"
-    property color accentSoftColor: "#172554"
-    property color panelColor: "#101a26"
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
+    property color accentColor: tokens.pageAccentStrong
+    property color accentSoftColor: tokens.colorBgPanelAlt
+    property color panelColor: tokens.colorBgBase
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
@@ -687,9 +689,9 @@ Rectangle {
     property var p0PresetConfigs
     property var p0OverviewPresetConfigs
     property var p0VideoPresetConfigs
-    property color panelAltColor: "#0d1621"
-    property color panelSoftColor: "#152534"
-    property color highlightColor: "#2f9cff"
+    property color panelAltColor: tokens.pageSurfaceDeep
+    property color panelSoftColor: tokens.shadowColorBase
+    property color highlightColor: tokens.colorAccent
     // Project panel metadata properties
     property string projectPanelName: ""
     property string projectPanelAuthor: ""

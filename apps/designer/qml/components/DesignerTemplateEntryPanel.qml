@@ -3,12 +3,12 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../../../apps/common/qml/theme" as SharedTokens
+import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     id: root
 
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     property var templateModel: null
     property string selectedTemplateKey: ""
     property string selectedTemplateLabel: ""
@@ -60,7 +60,7 @@ Rectangle {
             radius: tokens.radiusMd
             color: actionButton.hovered ? Qt.lighter(root.panelSoftColor, 1.05) : root.panelColor
             border.width: tokens.borderThin
-            border.color: actionButton.enabled ? root.borderColor : "#162634"
+            border.color: actionButton.enabled ? root.borderColor : tokens.shadowColorBase
         }
     }
 

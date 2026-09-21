@@ -8,7 +8,9 @@ import QtQuick.Shapes
 /// 在 FBCanvasItem 上绘制两个功能块端口之间的 Bezier 曲线连接。
 /// 事件连接为绿色，数据连接为蓝色。
 /// 支持选中高亮、悬停效果和删除操作。
+import "../../../common/qml/theme" as SharedTokens
 Shape {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     // ── 公共属性 ──
@@ -19,9 +21,9 @@ Shape {
 
     property string connectionType: "event"  // "event" | "data"
     property bool isSelected: false
-    property color accentColor: "#2563eb"
-    property color selectionColor: "#2f9cff"
-    property color inkColor: "#e6f0fb"
+    property color accentColor: tokens.pageAccentStrong
+    property color selectionColor: tokens.colorAccent
+    property color inkColor: tokens.pageTextPrimary
 
     // 是否处于拖拽连接中（预览线）
     property bool isPreview: false
@@ -38,9 +40,9 @@ Shape {
     // ── 颜色 ──
     readonly property color lineColor: {
         if (root.isPreview) return Qt.rgba(0.5, 0.5, 0.5, 0.5)
-        if (root.connectionType === "event") return "#2563eb"
-        if (root.connectionType === "data") return "#4dabf7"
-        return "#8da5bf"
+        if (root.connectionType === "event") return tokens.pageAccentStrong
+        if (root.connectionType === "data") return tokens.pageAccentPrimary
+        return tokens.pageTextSecondary
     }
 
     readonly property real lineWidth: root.isSelected ? 3 : 2
@@ -152,9 +154,9 @@ Shape {
         width: tooltipText.implicitWidth + 12
         height: 24
         radius: 4
-        color: "#1a2634"
+        color: tokens.shadowColorBase
         border.width: 1
-        border.color: "#23425f"
+        border.color: tokens.pageSurfacePanelRaised
         x: (root.x1 + root.x2) / 2 - width / 2
         y: (root.y1 + root.y2) / 2 - height - 10
         z: 100
@@ -170,7 +172,7 @@ Shape {
         Text {
             id: tooltipText
             anchors.centerIn: parent
-            color: "#e6f0fb"
+            color: tokens.pageTextPrimary
             font.pixelSize: 9
             font.family: "Segoe UI"
         }

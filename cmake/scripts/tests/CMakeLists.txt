@@ -23,9 +23,27 @@ set(HUAYAN_SCRIPT_TESTS
     test_single_build_entry
     test_cmake_322_baseline
     test_development_kit
+    test_build_failure_report
     test_unattended_ctest
-    test_product_version)
-
+    test_product_version
+    test_qml_source_boundary
+    test_no_false_green
+    test_resource_surface
+    test_engineering_canonical_contract
+    test_gateway_build_truth
+    test_qml_module_uri
+    test_class_name_duplication
+    test_root_namespace_case
+    test_qml_module_dup_types
+    test_exception_registry_consistency
+    test_process_artifact_placement
+    test_time_unit_suffix
+    test_doc_exception_vacuum
+    test_doc_links
+    test_docs_binary_size
+    test_qml_style_scatter_equivalence
+    test_token_migrate
+    test_gate_inventory)
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
     set(_name "script-${_t}")
     # HUAYAN_ROOT 必须是仓库根。cmake/scripts/tests 相对仓库根是 ../../..，

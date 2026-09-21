@@ -1,10 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../.."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property int rowIndex: 0
@@ -45,8 +46,8 @@ Rectangle {
             Layout.preferredWidth: 72; Layout.fillHeight: true; color: "transparent"
             RowLayout {
                 anchors.centerIn: parent; spacing: 8
-                Text { text: "编辑"; color: "#1890FF"; font.pixelSize: 12 }
-                Text { text: "删除"; color: "#FF4D4F"; font.pixelSize: 12 }
+                Text { text: "编辑"; color: tokens.colorAccent; font.pixelSize: 12 }
+                Text { text: "删除"; color: tokens.colorDanger; font.pixelSize: 12 }
             }
         }
     }

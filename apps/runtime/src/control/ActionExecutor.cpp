@@ -1,4 +1,4 @@
-/// Huayan V0.5.2.0 — ActionExecutor implementation.
+/// Huayan V0.5.2.0 — DeviceActionExecutor implementation.
 ///
 /// Dispatches device control actions through the protocol-neutral runtime
 /// command port (#1187).  Topic construction, payload encoding and
@@ -22,15 +22,15 @@ namespace control {
 // Construction / Destruction
 // ══════════════════════════════════════════════════════════════════
 
-ActionExecutor::ActionExecutor(QObject *parent)
+DeviceActionExecutor::DeviceActionExecutor(QObject *parent)
     : QObject(parent)
 {
-    qInfo() << "ActionExecutor initialized";
+    qInfo() << "DeviceActionExecutor initialized";
 }
 
-ActionExecutor::~ActionExecutor()
+DeviceActionExecutor::~DeviceActionExecutor()
 {
-    qInfo() << "ActionExecutor shutting down, pending:" << pendingActions_.size();
+    qInfo() << "DeviceActionExecutor shutting down, pending:" << m_pendingActions.size();
     // #1187 packet 008: invalidate the current binding identity FIRST, so even a
     // completion already queued for this object's owner thread can no longer
     // apply once it is dequeued.
@@ -47,7 +47,7 @@ ActionExecutor::~ActionExecutor()
 // Public API
 // ══════════════════════════════════════════════════════════════════
 
-void ActionExecutor::setMessagingPort(
+void DeviceActionExecutor::setMessagingPort(
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port)
 {
     // #1187 packet 008: mint the binding identity for the NEW port first, which
@@ -62,28 +62,28 @@ void ActionExecutor::setMessagingPort(
     // BEFORE the handle is replaced.  Overwriting the shared_ptr alone would
     // leave the previous port holding a `[this]` sink it could still invoke
     // after this executor is gone.
-    if (port_)
+    if (m_port)
         detachOutcomeSink();
 
-    port_ = std::move(port);
-    if (port_) {
+    m_port = std::move(port);
+    if (m_port) {
         // Controlled completion projection (#1187 req. 5), delivered through the
         // owner-thread handoff so no transport thread touches executor state.
-        port_->setActionOutcomeSink(
+        m_port->setActionOutcomeSink(
             [this, bindingEpoch](const msg::ActionOutcome &outcome) {
                 deliverOutcomeToOwnerThread(outcome, bindingEpoch);
             });
     }
 }
 
-void ActionExecutor::detachOutcomeSink()
+void DeviceActionExecutor::detachOutcomeSink()
 {
-    if (!port_)
+    if (!m_port)
         return;
-    port_->setActionOutcomeSink({});
+    m_port->setActionOutcomeSink({});
 }
 
-void ActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outcome,
+void DeviceActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outcome,
                                                  std::uint64_t bindingEpoch)
 {
     // #1187 packet 008: a completion admitted by a superseded port binding is
@@ -127,14 +127,14 @@ void ActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome &outco
         Qt::QueuedConnection);
 }
 
-QString ActionExecutor::executeAction(const QString &type, const QString &area,
+QString DeviceActionExecutor::executeAction(const QString &type, const QString &area,
                                        const QString &device, const QString &tag,
                                        double value, const QString &source)
 {
     return executeActionEx(type, area, device, tag, value, 0.0, 5.0, 500, source);
 }
 
-QString ActionExecutor::executeActionEx(const QString &type, const QString &area,
+QString DeviceActionExecutor::executeActionEx(const QString &type, const QString &area,
                                          const QString &device, const QString &tag,
                                          double value, double rampTarget,
                                          double rampDuration, int pulseDurationMs,
@@ -143,7 +143,7 @@ QString ActionExecutor::executeActionEx(const QString &type, const QString &area
     auto optType = stringToActionType(type);
     if (!optType.has_value()) {
         QString err = QString("Unknown action type: %1").arg(type);
-        qWarning() << "ActionExecutor:" << err;
+        qWarning() << "DeviceActionExecutor:" << err;
         emit actionFailed(QString(), err);
         return {};
     }
@@ -168,38 +168,38 @@ QString ActionExecutor::executeActionEx(const QString &type, const QString &area
     QString tagPath = area + "/" + device + "/" + tag;
 
     {
-        QMutexLocker lock(&mutex_);
-        pendingActions_.append(action);
+        QMutexLocker lock(&m_mutex);
+        m_pendingActions.append(action);
     }
 
     emit pendingActionsChanged();
     emit actionSubmitted(actionId, type, tagPath);
 
-    qInfo() << "ActionExecutor: submitting" << type << "action" << actionId
+    qInfo() << "DeviceActionExecutor: submitting" << type << "action" << actionId
             << "for" << tagPath << "value=" << value;
 
     doPublishAction(action);
     return actionId;
 }
 
-QString ActionExecutor::toggleTag(const QString &area, const QString &device,
+QString DeviceActionExecutor::toggleTag(const QString &area, const QString &device,
                                    const QString &tag, bool state)
 {
     return executeAction("toggle", area, device, tag, state ? 1.0 : 0.0);
 }
 
-QString ActionExecutor::setSetpoint(const QString &area, const QString &device,
+QString DeviceActionExecutor::setSetpoint(const QString &area, const QString &device,
                                      const QString &tag, double targetValue)
 {
     return executeAction("setpoint", area, device, tag, targetValue);
 }
 
-bool ActionExecutor::cancelAction(const QString &actionId)
+bool DeviceActionExecutor::cancelAction(const QString &actionId)
 {
-    QMutexLocker lock(&mutex_);
-    for (int i = 0; i < pendingActions_.size(); ++i) {
-        if (pendingActions_[i].actionId == actionId) {
-            pendingActions_.removeAt(i);
+    QMutexLocker lock(&m_mutex);
+    for (int i = 0; i < m_pendingActions.size(); ++i) {
+        if (m_pendingActions[i].actionId == actionId) {
+            m_pendingActions.removeAt(i);
             emit pendingActionsChanged();
             return true;
         }
@@ -207,10 +207,10 @@ bool ActionExecutor::cancelAction(const QString &actionId)
     return false;
 }
 
-void ActionExecutor::clearHistory()
+void DeviceActionExecutor::clearHistory()
 {
-    QMutexLocker lock(&mutex_);
-    actionHistory_.clear();
+    QMutexLocker lock(&m_mutex);
+    m_actionHistory.clear();
     emit actionHistoryChanged();
 }
 
@@ -219,32 +219,32 @@ void ActionExecutor::clearHistory()
 // controlled adapter projection (`onActionOutcome`), which binds the result
 // to the session generation that submitted the action.  This entry point is
 // kept for API compatibility and deliberately does nothing.
-void ActionExecutor::processActionResult(const QString &topic,
+void DeviceActionExecutor::processActionResult(const QString &topic,
                                          const QString &payload)
 {
     Q_UNUSED(topic)
     Q_UNUSED(payload)
 }
 
-bool ActionExecutor::isActionPending(const QString &actionId) const
+bool DeviceActionExecutor::isActionPending(const QString &actionId) const
 {
-    QMutexLocker lock(&mutex_);
-    for (const auto &a : pendingActions_) {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &a : m_pendingActions) {
         if (a.actionId == actionId) return true;
     }
     return false;
 }
 
-void ActionExecutor::setHistoryMax(int max)
+void DeviceActionExecutor::setHistoryMax(int max)
 {
-    historyMax_ = qMax(10, max);
+    m_historyMax = qMax(10, max);
 }
 
-QVariantList ActionExecutor::pendingActionsAsVariant() const
+QVariantList DeviceActionExecutor::pendingActionsAsVariant() const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     QVariantList result;
-    for (const auto &a : pendingActions_) {
+    for (const auto &a : m_pendingActions) {
         QVariantMap entry;
         entry["actionId"] = a.actionId;
         entry["type"] = actionTypeToString(a.type);
@@ -263,11 +263,11 @@ QVariantList ActionExecutor::pendingActionsAsVariant() const
     return result;
 }
 
-QVariantList ActionExecutor::actionHistoryAsVariant() const
+QVariantList DeviceActionExecutor::actionHistoryAsVariant() const
 {
-    QMutexLocker lock(&mutex_);
+    QMutexLocker lock(&m_mutex);
     QVariantList result;
-    for (const auto &h : actionHistory_) {
+    for (const auto &h : m_actionHistory) {
         QVariantMap entry;
         entry["actionId"] = h.actionId;
         entry["type"] = actionTypeToString(h.type);
@@ -289,18 +289,18 @@ QVariantList ActionExecutor::actionHistoryAsVariant() const
 /// the adapter boundary typed, controlled parameters only; the adapter decides
 /// the JSON body, topic and wire form, so no Runtime-side document can carry
 /// protocol/presentation detail into the transport.
-void ActionExecutor::doPublishAction(const PendingAction &action)
+void DeviceActionExecutor::doPublishAction(const PendingAction &action)
 {
     const QString tagPath = action.area + "/" + action.device + "/" + action.tag;
 
     // #1187 frozen requirement 1: submit through the protocol-neutral command
     // port.  The executor holds NO protocol/topic/transport authority and never
     // references a concrete MQTT object.
-    if (!port_) {
+    if (!m_port) {
         // Requirement 2: a missing command port is a deterministic FAILURE.
         // It must NOT be reported as simulated success, and no successful
         // history entry may be created.
-        qWarning() << "ActionExecutor: no command port; action refused"
+        qWarning() << "DeviceActionExecutor: no command port; action refused"
                    << action.actionId;
         completeAction(action.actionId, action.type, tagPath, action.value,
                        false, "No command port available");
@@ -309,7 +309,7 @@ void ActionExecutor::doPublishAction(const PendingAction &action)
 
     // Requirement 3: simulated success only via an explicit mock selection —
     // never inferred from a missing transport/unavailable broker.
-    msg::CommandMode mode = port_->isMockSelected()
+    msg::CommandMode mode = m_port->isMockSelected()
         ? msg::CommandMode::Mock
         : msg::CommandMode::Real;
 
@@ -331,21 +331,21 @@ void ActionExecutor::doPublishAction(const PendingAction &action)
     // Bind the submission to the current session generation so a stale or
     // externally injected result cannot complete it (requirement 5).
     {
-        QMutexLocker lock(&mutex_);
-        for (auto &p : pendingActions_) {
+        QMutexLocker lock(&m_mutex);
+        for (auto &p : m_pendingActions) {
             if (p.actionId == action.actionId) {
-                p.generation = port_->sessionGeneration();
+                p.generation = m_port->sessionGeneration();
                 p.mock = (mode == msg::CommandMode::Mock);
                 break;
             }
         }
     }
 
-    const msg::CommandTicket ticket = port_->submitActionTicket(command, mode);
+    const msg::CommandTicket ticket = m_port->submitActionTicket(command, mode);
     if (!ticket.accepted) {
         // Fail closed: a refused submission must not create a success entry.
         const QString detail = QString::fromStdString(ticket.detail);
-        qWarning() << "ActionExecutor: action refused:" << detail;
+        qWarning() << "DeviceActionExecutor: action refused:" << detail;
         completeAction(action.actionId, action.type, tagPath, action.value,
                        false, detail.isEmpty()
                            ? QStringLiteral("Action refused by command port")
@@ -356,8 +356,8 @@ void ActionExecutor::doPublishAction(const PendingAction &action)
     // Bind the returned acceptance identity so only the matching completion can
     // finish it (R2-4).
     {
-        QMutexLocker lock(&mutex_);
-        for (auto &p : pendingActions_) {
+        QMutexLocker lock(&m_mutex);
+        for (auto &p : m_pendingActions) {
             if (p.actionId == action.actionId) {
                 p.correlationId = QString::fromStdString(ticket.correlationId);
                 break;
@@ -365,22 +365,22 @@ void ActionExecutor::doPublishAction(const PendingAction &action)
         }
     }
 
-    qInfo() << "ActionExecutor: action submitted via command port"
+    qInfo() << "DeviceActionExecutor: action submitted via command port"
             << action.actionId << "(mock:" << action.mock << ")";
     // Real submissions complete on the controlled adapter outcome; mock
     // submissions complete deterministically through the same path.
 }
 
-void ActionExecutor::completeAction(const QString &actionId, ActionType type,
+void DeviceActionExecutor::completeAction(const QString &actionId, ActionType type,
                                     const QString &tagPath, double value,
                                     bool success, const QString &message)
 {
     addHistory(actionId, type, tagPath, value, success, message);
     {
-        QMutexLocker lock(&mutex_);
-        for (int i = 0; i < pendingActions_.size(); ++i) {
-            if (pendingActions_[i].actionId == actionId) {
-                pendingActions_.removeAt(i);
+        QMutexLocker lock(&m_mutex);
+        for (int i = 0; i < m_pendingActions.size(); ++i) {
+            if (m_pendingActions[i].actionId == actionId) {
+                m_pendingActions.removeAt(i);
                 break;
             }
         }
@@ -392,7 +392,7 @@ void ActionExecutor::completeAction(const QString &actionId, ActionType type,
         emit actionFailed(actionId, message);
 }
 
-void ActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
+void DeviceActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
                                      std::uint64_t bindingEpoch)
 {
     // Packet 009: the binding identity is checked before pending/history
@@ -408,8 +408,8 @@ void ActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
     double value = 0.0;
     bool known = false;
     {
-        QMutexLocker lock(&mutex_);
-        for (const auto &p : pendingActions_) {
+        QMutexLocker lock(&m_mutex);
+        for (const auto &p : m_pendingActions) {
             if (p.actionId == actionId) {
                 // Requirement 5 / R2-4: ignore results from another session
                 // generation (stale/old session), and results whose correlation
@@ -439,12 +439,12 @@ void ActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
                    QString::fromStdString(outcome.message));
 }
 
-QString ActionExecutor::generateActionId()
+QString DeviceActionExecutor::generateActionId()
 {
     return "act_" + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
 }
 
-void ActionExecutor::addHistory(const QString &actionId, ActionType type,
+void DeviceActionExecutor::addHistory(const QString &actionId, ActionType type,
                                  const QString &tagPath, double value,
                                  bool success, const QString &message)
 {
@@ -457,11 +457,11 @@ void ActionExecutor::addHistory(const QString &actionId, ActionType type,
     entry.message = message;
     entry.timestamp = QDateTime::currentSecsSinceEpoch();
 
-    actionHistory_.prepend(entry);
+    m_actionHistory.prepend(entry);
 
     // Trim history
-    while (actionHistory_.size() > historyMax_) {
-        actionHistory_.removeLast();
+    while (m_actionHistory.size() > m_historyMax) {
+        m_actionHistory.removeLast();
     }
 
     emit actionHistoryChanged();

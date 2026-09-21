@@ -1,22 +1,23 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-import Qt5Compat.GraphicalEffects
+
+import "../../../../common/qml/theme" as SharedTokens
 
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     implicitWidth: 1920
     implicitHeight: 1080
 
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color panelColor: "#101a26"
-    property color panelAltColor: "#162332"
-    property color panelSoftColor: "#1b2c3d"
-    property color borderColor: "#23425f"
-    property color accentColor: "#2563eb"
-    property color highlightColor: "#4eb2ff"
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.pageSurfaceRaised
+    property color panelSoftColor: tokens.pageSurfaceRaised
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color accentColor: tokens.pageAccentStrong
+    property color highlightColor: tokens.pageAccentPrimary
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
@@ -25,9 +26,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#0c1824" }
-            GradientStop { position: 0.5; color: "#0a1520" }
-            GradientStop { position: 1.0; color: "#07101a" }
+            GradientStop { position: 0.0; color: tokens.pageSurfaceDeep }
+            GradientStop { position: 0.5; color: tokens.pageSurfaceDeep }
+            GradientStop { position: 1.0; color: tokens.pageSurfaceDeep }
         }
     }
 
@@ -65,8 +66,8 @@ Item {
         RowLayout {
             spacing: 12
             Rectangle {
-                width: 44
-                height: 44
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
                 radius: 10
                 color: Qt.rgba(0.18, 0.29, 0.40, 0.8)
                 border.width: 1
@@ -129,14 +130,14 @@ Item {
                     font.family: root.bodyFontFamily
                 }
                 Rectangle {
-                    width: 22
-                    height: 22
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
                     radius: 11
                     color: root.accentColor
                     Text {
                         anchors.centerIn: parent
                         text: "E"
-                        color: "#061018"
+                        color: tokens.pageSurfaceDeep
                         font.pixelSize: 11
                         font.bold: true
                     }
@@ -153,10 +154,10 @@ Item {
         height: 178
         title: "系统状态"
         rows: [
-            { label: "系统运行", value: "正常", dotColor: "#24d18b" },
-            { label: "总启/总停", value: "已启用", dotColor: "#24d18b", isBadge: true },
-            { label: "故障", value: "2", dotColor: "#ef5350", isBadge: true },
-            { label: "报警", value: "5", dotColor: "#ff9f43", isBadge: true }
+            { label: "系统运行", value: "正常", dotColor: tokens.pageSuccess },
+            { label: "总启/总停", value: "已启用", dotColor: tokens.pageSuccess, isBadge: true },
+            { label: "故障", value: "2", dotColor: tokens.colorDanger, isBadge: true },
+            { label: "报警", value: "5", dotColor: tokens.pageWarning, isBadge: true }
         ]
     }
 
@@ -193,7 +194,7 @@ Item {
             ctx.lineTo(-headLen, -headLen / 2)
             ctx.lineTo(-headLen, headLen / 2)
             ctx.closePath()
-            ctx.fillStyle = "#4eb2ff"
+            ctx.fillStyle = tokens.pageAccentPrimary
             ctx.fill()
             ctx.restore()
         }
@@ -243,7 +244,11 @@ Item {
             drawArrowHead(ctx, 700, 540, 0)             // 3# -> silo right
         }
 
-        NumberAnimation on dashOffset {
+        // 显式动画（非值源）：`property real dashOffset: 0` 已是对本属性的**绑定**，而 QML 规定
+        // **值源与绑定不可并存**（qmllint `duplicate-property-binding`）⇒ 原 `NumberAnimation
+        // on dashOffset` 会静默禁用其中之一。改显式动画后初值绑定与动画同时成立（D121-b=A）。
+        NumberAnimation {
+            target: flowCanvas; property: "dashOffset"
             from: 0
             to: 48
             duration: 1500
@@ -260,7 +265,7 @@ Item {
         height: 92
         title: "1#皮带机"
         statusText: "运行"
-        statusColor: "#24d18b"
+        statusColor: tokens.pageSuccess
         speed: "2.35 m/s"
         current: "56.3 A"
         selected: true
@@ -273,7 +278,7 @@ Item {
         height: 92
         title: "2#皮带机"
         statusText: "运行"
-        statusColor: "#24d18b"
+        statusColor: tokens.pageSuccess
         speed: "2.30 m/s"
         current: "54.1 A"
         rotation: 8
@@ -286,7 +291,7 @@ Item {
         height: 92
         title: "3#皮带机"
         statusText: "停止"
-        statusColor: "#ef5350"
+        statusColor: tokens.colorDanger
         speed: "0.00 m/s"
         current: "0.0 A"
     }
@@ -297,7 +302,7 @@ Item {
         y: 130
         title: "转载点1"
         statusText: "运行"
-        statusColor: "#24d18b"
+        statusColor: tokens.pageSuccess
     }
 
     OverviewTransferNode {
@@ -305,7 +310,7 @@ Item {
         y: 340
         title: "转载点2"
         statusText: "故障"
-        statusColor: "#ff9f43"
+        statusColor: tokens.pageWarning
     }
 
     OverviewTransferNode {
@@ -313,7 +318,7 @@ Item {
         y: 580
         title: "转载点3"
         statusText: "运行"
-        statusColor: "#24d18b"
+        statusColor: tokens.pageSuccess
     }
 
     // Pump room

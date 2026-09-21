@@ -11,7 +11,7 @@ Item {
     property var monitorItems: []
     property var eventItems: []
     property var alarmRows: []
-    readonly property var tokens: Theme.HyDesignTokens {}
+    readonly property var tokens: Theme.HyDesignTokens
 
     anchors.fill: parent
 

@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: libraryPanel
     property var libraryModel
     property var assetModel
@@ -387,7 +389,7 @@ Item {
 
         contentItem: Text {
             text: canvasButton.text
-            color: canvasButton.enabled ? "#d7e2ef" : "#5e7389"
+            color: canvasButton.enabled ? tokens.pageTextPrimary : tokens.pageTextDim
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 12
@@ -399,7 +401,7 @@ Item {
             radius: 10
             color: canvasButton.hovered ? Qt.lighter(panelSoftColor, 1.05) : panelColor
             border.width: 1
-            border.color: canvasButton.enabled ? borderColor : "#162634"
+            border.color: canvasButton.enabled ? borderColor : tokens.shadowColorBase
         }
     }
 }

@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: projectPanel
     property string currentProjectName
     property string currentProjectAuthor
@@ -66,7 +68,7 @@ Item {
                     Layout.fillWidth: true
                     text: currentProjectName
                     color: inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: highlightColor
                     background: Rectangle {
                         radius: 10
@@ -154,7 +156,7 @@ Item {
                     Layout.fillWidth: true
                     text: currentProjectAuthor
                     color: inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: highlightColor
                     background: Rectangle {
                         radius: 10
@@ -172,7 +174,7 @@ Item {
                     Layout.fillWidth: true
                     text: currentProjectVersion
                     color: inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: highlightColor
                     background: Rectangle {
                         radius: 10
@@ -190,7 +192,7 @@ Item {
                     Layout.fillWidth: true
                     text: currentProjectDescription
                     color: inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: highlightColor
                     background: Rectangle {
                         radius: 10
@@ -348,7 +350,7 @@ Item {
                     enabled: selectedProjectTagIndex >= 0
                     text: selectedProjectTagIndex >= 0 ? projectTags[selectedProjectTagIndex].name : ""
                     color: inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: highlightColor
                     background: Rectangle {
                         radius: 10
@@ -389,7 +391,7 @@ Item {
                     enabled: selectedProjectTagIndex >= 0
                     text: selectedProjectTagIndex >= 0 && projectTags[selectedProjectTagIndex].value !== undefined ? String(projectTags[selectedProjectTagIndex].value) : ""
                     color: inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: highlightColor
                     background: Rectangle {
                         radius: 10
@@ -410,7 +412,7 @@ Item {
                     enabled: selectedProjectTagIndex >= 0
                     text: selectedProjectTagIndex >= 0 ? projectTags[selectedProjectTagIndex].description : ""
                     color: inkColor
-                    selectedTextColor: "#08111b"
+                    selectedTextColor: tokens.pageSurfaceDeep
                     selectionColor: highlightColor
                     background: Rectangle {
                         radius: 10

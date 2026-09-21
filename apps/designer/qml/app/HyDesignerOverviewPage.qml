@@ -4,7 +4,9 @@ import QtQuick.Layouts
 import "../components" as DesignerComponents
 import "../prototype"
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     readonly property color sidebarBg: HyPrototypeTheme.panel
@@ -149,7 +151,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 36
-                    color: "#262636"
+                    color: tokens.pageSurfaceRaised
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 8
@@ -202,7 +204,7 @@ Item {
                             }
                             Rectangle {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12 }
-                                height: 1; color: "#3a3a4a"
+                                height: 1; color: tokens.colorBorder
                             }
                         }
                         PropRow { lbl: "对象名称"; val: "Conveyor_1" }
@@ -221,7 +223,7 @@ Item {
                             }
                             Rectangle {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12 }
-                                height: 1; color: "#3a3a4a"
+                                height: 1; color: tokens.colorBorder
                             }
                         }
                         PropRow { lbl: "X"; val: "320"; showSteppers: true }
@@ -241,11 +243,11 @@ Item {
                             }
                             Rectangle {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12 }
-                                height: 1; color: "#3a3a4a"
+                                height: 1; color: tokens.colorBorder
                             }
                         }
-                        PropRow { lbl: "边框颜色"; val: "#4A90E2"; showColor: true; colorValue: "#4A90E2" }
-                        PropRow { lbl: "背景颜色"; val: "#1E2A38"; showColor: true; colorValue: "#1E2A38" }
+                        PropRow { lbl: "边框颜色"; val: tokens.pageAccentPrimary; showColor: true; colorValue: tokens.pageAccentPrimary }
+                        PropRow { lbl: "背景颜色"; val: tokens.pageSurfaceRaised; showColor: true; colorValue: tokens.pageSurfaceRaised }
                         PropRow { lbl: "边框半径"; val: "4"; showSteppers: true }
                         PropRow { lbl: "不透明度"; val: "100%"; showSteppers: true }
 
@@ -260,7 +262,7 @@ Item {
                             }
                             Rectangle {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12 }
-                                height: 1; color: "#3a3a4a"
+                                height: 1; color: tokens.colorBorder
                             }
                         }
 
@@ -280,7 +282,7 @@ Item {
                             }
                             Rectangle {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12 }
-                                height: 1; color: "#3a3a4a"
+                                height: 1; color: tokens.colorBorder
                             }
                         }
                         PropRow { lbl: "动作"; val: "无"; showDropdown: true }
@@ -341,8 +343,8 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 22; radius: 3
-                color: "#1e1e2a"
-                border { width: 1; color: "#3a3a4a" }
+                color: tokens.colorBgBase
+                border { width: 1; color: tokens.colorBorder }
 
                 RowLayout {
                     anchors.fill: parent
@@ -352,9 +354,9 @@ Item {
                     Rectangle {
                         visible: showColor
                         Layout.alignment: Qt.AlignVCenter
-                        width: 14; height: 14; radius: 3
+                        Layout.preferredWidth: 14; Layout.preferredHeight: 14; radius: 3
                         color: colorValue
-                        border.width: 1; border.color: "#5a5a6a"
+                        border.width: 1; border.color: tokens.pageTextDim
                     }
 
                     Label {
@@ -371,12 +373,12 @@ Item {
                         spacing: 0
                         Rectangle {
                             width: 16; height: 16; radius: 2
-                            color: "#2a2a3a"
+                            color: tokens.colorBorderSoft
                             Text { anchors.centerIn: parent; text: "−"; color: root.muted; font.pixelSize: 10 }
                         }
                         Rectangle {
                             width: 16; height: 16; radius: 2
-                            color: "#2a2a3a"
+                            color: tokens.colorBorderSoft
                             Text { anchors.centerIn: parent; text: "+"; color: root.muted; font.pixelSize: 10 }
                         }
                     }
@@ -409,7 +411,7 @@ Item {
         Layout.fillWidth: true
         Layout.leftMargin: 12; Layout.rightMargin: 12
         Layout.topMargin: 4
-        implicitHeight: 24; radius: 4; color: "#1e1e2a"
+        implicitHeight: 24; radius: 4; color: tokens.colorBgBase
 
         RowLayout {
             anchors.fill: parent

@@ -8,15 +8,17 @@ import Huayan.Online 1.0
 /// @brief 在线模式 runtime 状态总览面板。
 ///
 /// 显示已发现的 runtime 服务列表、在线状态、版本信息。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
-    property color panelColor: "#101a26"
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#2563eb"
-    property color dangerColor: "#ef4444"
+    property color panelColor: tokens.colorBgBase
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color accentColor: tokens.pageAccentStrong
+    property color dangerColor: tokens.pageDanger
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
 
@@ -46,8 +48,8 @@ Rectangle {
             Item { Layout.fillWidth: true }
 
             Rectangle {
-                width: 10
-                height: 10
+                Layout.preferredWidth: 10
+                Layout.preferredHeight: 10
                 radius: 5
                 color: OnlineConfigManager.runtimeOnline ? root.accentColor : root.dangerColor
             }
@@ -73,7 +75,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: scanBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -81,7 +83,7 @@ Rectangle {
                 }
 
                 background: Rectangle {
-                    color: "#1e3a5f"
+                    color: tokens.pageSurfacePanelRaised
                     radius: 4
                 }
 
@@ -98,7 +100,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: refreshBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter
@@ -106,7 +108,7 @@ Rectangle {
                 }
 
                 background: Rectangle {
-                    color: "#1e3a5f"
+                    color: tokens.pageSurfacePanelRaised
                     radius: 4
                 }
 
@@ -149,7 +151,7 @@ Rectangle {
                 width: runtimeList.width
                 height: 48
                 radius: 6
-                color: "#0d1622"
+                color: tokens.pageSurfaceDeep
                 border.width: 1
                 border.color: root.borderColor
 
@@ -159,8 +161,8 @@ Rectangle {
                     spacing: 8
 
                     Rectangle {
-                        width: 10
-                        height: 10
+                        Layout.preferredWidth: 10
+                        Layout.preferredHeight: 10
                         radius: 5
                         color: modelData.online ? root.accentColor : root.dangerColor
                     }

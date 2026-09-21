@@ -3,8 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
-import "../theme"
 
 /*!
     \qmltype AlarmConfigDialog
@@ -14,7 +12,9 @@ import "../theme"
     Connects to the C++ IAlarmService context property named \c alarmService.
 */
 
+import "../theme" as Theme
 Dialog {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -35,14 +35,14 @@ Dialog {
     property string dialogTitle: editRuleId.length > 0 ? "编辑告警规则" : "新建告警规则"
 
     // ── Colors ─────────────────────────────────────────────────
-    property color bgColor: "#16213E"
-    property color panelColor: "#0F3460"
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#9E9E9E"
-    property color accentColor: "#2196F3"
-    property color borderColor: "#2A3A55"
-    property color inputBgColor: "#0A1F3A"
-    property color dangerColor: "#F44336"
+    property color bgColor: tokens.colorBgPanel
+    property color panelColor: tokens.colorBgPanelAlt
+    property color textColor: tokens.colorTextPrimary
+    property color mutedTextColor: tokens.colorTextSecondary
+    property color accentColor: tokens.colorAccent
+    property color borderColor: tokens.colorBorder
+    property color inputBgColor: tokens.colorBgPanel
+    property color dangerColor: tokens.pageDanger
 
     // ── Signals ────────────────────────────────────────────────
 
@@ -113,7 +113,7 @@ Dialog {
     header: Rectangle {
         width: parent.width
         height: 48
-        color: "#0A1628"
+        color: tokens.pageSurfaceDeep
         radius: 12
         radiusBottomLeft: 0
         radiusBottomRight: 0
@@ -457,7 +457,7 @@ Dialog {
                 Layout.preferredWidth: 80
                 Layout.preferredHeight: 36
                 radius: 6
-                color: "#B71C1C"
+                color: tokens.pageDanger
                 visible: root.editRuleId.length > 0
 
                 Text {
@@ -489,7 +489,7 @@ Dialog {
                 Layout.preferredWidth: 80
                 Layout.preferredHeight: 36
                 radius: 6
-                color: "#37474F"
+                color: tokens.colorBorder
 
                 Text {
                     anchors.centerIn: parent

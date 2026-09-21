@@ -13,7 +13,7 @@ Item {
     property string subtitle: ""
     property var statusItems: []
     property string sectionTag: "OVERVIEW P0"
-    readonly property var tokens: Theme.HyDesignTokens {}
+    readonly property var tokens: Theme.HyDesignTokens
 
     BaseComponents.HyPanelContainer {
         anchors.fill: parent

@@ -8,15 +8,17 @@ import Huayan.Online 1.0
 /// @brief 在线模式数据源配置面板（CRUD）。
 ///
 /// 显示已注册数据源列表，支持添加、编辑、删除、测试连接。
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
-    property color panelColor: "#101a26"
-    property color borderColor: "#23425f"
-    property color inkColor: "#e6f0fb"
-    property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#2563eb"
-    property color dangerColor: "#ef4444"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextSecondary
+    property color accentColor: tokens.pageAccentStrong
+    property color dangerColor: tokens.pageDanger
     property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
 
@@ -63,7 +65,7 @@ Rectangle {
                 width: dsListView.width
                 height: 56
                 radius: 6
-                color: "#0d1622"
+                color: tokens.pageSurfaceDeep
                 border.width: 1
                 border.color: root.borderColor
 
@@ -74,8 +76,8 @@ Rectangle {
 
                     // 状态灯
                     Rectangle {
-                        width: 10
-                        height: 10
+                        Layout.preferredWidth: 10
+                        Layout.preferredHeight: 10
                         radius: 5
                         color: {
                             switch (modelData.status) {
@@ -105,10 +107,10 @@ Rectangle {
 
                             Rectangle {
                                 visible: modelData.type && modelData.type.length > 0
-                                height: 18
+                                Layout.preferredHeight: 18
                                 implicitWidth: labelMetrics.width + 10
                                 radius: 3
-                                color: "#1e3a5f"
+                                color: tokens.pageSurfacePanelRaised
 
                                 Text {
                                     id: labelMetrics
@@ -138,7 +140,7 @@ Rectangle {
 
                         contentItem: Text {
                             text: "测试"
-                            color: "#e6f0fb"
+                            color: tokens.pageTextPrimary
                             font.pixelSize: 10
                             font.family: root.headingFontFamily
                             horizontalAlignment: Text.AlignHCenter
@@ -146,7 +148,7 @@ Rectangle {
                         }
 
                         background: Rectangle {
-                            color: "#1e3a5f"
+                            color: tokens.pageSurfacePanelRaised
                             radius: 4
                         }
 
@@ -171,7 +173,7 @@ Rectangle {
                         }
 
                         background: Rectangle {
-                            color: "#2d1a1a"
+                            color: tokens.colorBgBase
                             radius: 4
                         }
 
@@ -186,7 +188,7 @@ Rectangle {
         // ── 分隔线 ──
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            Layout.preferredHeight: 1
             color: root.borderColor
         }
 
@@ -218,7 +220,7 @@ Rectangle {
                     placeholderTextColor: mutedInkColor
                     font.pixelSize: 11
                     font.family: root.monoFontFamily
-                    background: Rectangle { color: "#0d1622"; radius: 4; border.width: 1; border.color: root.borderColor }
+                    background: Rectangle { color: tokens.pageSurfaceDeep; radius: 4; border.width: 1; border.color: root.borderColor }
                 }
 
                 Text { text: "类型"; color: mutedInkColor; font.pixelSize: 11; font.family: root.monoFontFamily }
@@ -230,7 +232,7 @@ Rectangle {
                     currentIndex: 0
                     font.pixelSize: 11
                     font.family: root.monoFontFamily
-                    background: Rectangle { color: "#0d1622"; radius: 4; border.width: 1; border.color: root.borderColor }
+                    background: Rectangle { color: tokens.pageSurfaceDeep; radius: 4; border.width: 1; border.color: root.borderColor }
                 }
 
                 Text { text: "端点"; color: mutedInkColor; font.pixelSize: 11; font.family: root.monoFontFamily }
@@ -243,7 +245,7 @@ Rectangle {
                     placeholderTextColor: mutedInkColor
                     font.pixelSize: 11
                     font.family: root.monoFontFamily
-                    background: Rectangle { color: "#0d1622"; radius: 4; border.width: 1; border.color: root.borderColor }
+                    background: Rectangle { color: tokens.pageSurfaceDeep; radius: 4; border.width: 1; border.color: root.borderColor }
                 }
 
                 Text { text: "描述"; color: mutedInkColor; font.pixelSize: 11; font.family: root.monoFontFamily }
@@ -256,7 +258,7 @@ Rectangle {
                     placeholderTextColor: mutedInkColor
                     font.pixelSize: 11
                     font.family: root.monoFontFamily
-                    background: Rectangle { color: "#0d1622"; radius: 4; border.width: 1; border.color: root.borderColor }
+                    background: Rectangle { color: tokens.pageSurfaceDeep; radius: 4; border.width: 1; border.color: root.borderColor }
                 }
             }
 
@@ -269,7 +271,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: addBtn.text
-                    color: "#e6f0fb"
+                    color: tokens.pageTextPrimary
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     horizontalAlignment: Text.AlignHCenter

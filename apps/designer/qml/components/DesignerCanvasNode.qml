@@ -2,12 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // T6-1 提取：画布节点组件（原 HyDesignerWindow.qml 的 canvasNodeComponent）
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: node
     property string nodeId: ""
     property string nodeLabel: "Component"
     property string nodeKind: "indicator"
-    property color nodeFill: "#36a2eb"
+    property color nodeFill: tokens.colorAccent
     property int nodeZIndex: 0
     property bool nodeLocked: false
     property bool nodeVisible: true
@@ -105,7 +107,7 @@ Rectangle {
 
         Text {
             text: node.nodeKind
-            color: "#52606d"
+            color: tokens.pageTextDim
             font.pixelSize: 12
         }
 

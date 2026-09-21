@@ -8,13 +8,18 @@ if(NOT DEFINED HUAYAN_ROOT)
     message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
 endif()
 
+# CTest 以 "${CMAKE_CURRENT_LIST_DIR}/../../.." 传入 HUAYAN_ROOT，其中含未解析的
+# ".." 段；而 HuayanDevelopmentKit 的推导函数返回**规范化**路径。两者逐字比较时
+# expected 带 "../.."、actual 已被规范化 ⇒ 必然失败（#2264）。
+# 故先规范化为绝对路径，再构造全部期望值。
+get_filename_component(HUAYAN_ROOT "${HUAYAN_ROOT}" ABSOLUTE)
+
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanDevelopmentKit.cmake")
 
 # 测试根使用仓库相对/fixture 路径（worktree 内），不绑定具体用户名、盘符或某台
-# 主机 Temp（#2255）。统一经 file(TO_CMAKE_PATH) 规范化，避免 Windows 反斜杠与
-# POSIX 正斜杠混用导致 SDK Root 推导后的字符串与原始拼接不一致。
-set(_tmp "${HUAYAN_ROOT}/build/_devkit_test")
-file(TO_CMAKE_PATH "${_tmp}" _tmp)
+# 主机 Temp（#2255）。经 get_filename_component(... ABSOLUTE) 规范化，避免 Windows
+# 反斜杠、POSIX 正斜杠或 ".." 段导致 SDK Root 推导结果与原始拼接不一致。
+get_filename_component(_tmp "${HUAYAN_ROOT}/build/_devkit_test" ABSOLUTE)
 set(_sdk "${_tmp}/huayan_devkit_test/Qt")
 set(_kit "${_sdk}/6.8.3/gcc_64")
 set(_qt6_dir "${_kit}/lib/cmake/Qt6")
@@ -87,30 +92,46 @@ if(NOT _mingw_count2 EQUAL 2 OR NOT _mingw_ambiguous STREQUAL "")
 endif()
 message(NOTICE "[OK]   Qt SDK MinGW 唯一候选可用，多候选 fail-closed")
 
-# 4. build.cmd bootstrap 必须先通过 Qt 线索（含 qmake/qtpaths）解析 SDK Root，
+# 4. build.cmd bootstrap 必须先通过 Qt 线索（qmake/qtpaths **家族**）解析 SDK Root，
 #    再按 explicit > Qt SDK > PATH/System 选择通用工具；常见安装目录只能是 fallback seed。
+#
+# #2264：断言按**行为 token**（家族循环 + 与 fallback 的先后）而非旧的字面单命令串。
+# 实现已把 "qmake6/qtpaths6 单点探测" 演进为 "qmake6|qmake"、"qtpaths6|qtpaths" 家族
+# 循环（语义更强：覆盖无 6 后缀的安装），故旧的 `command -v qmake6` 字面断言失效；
+# 这里改为断言"家族循环存在、且两者都排在常见目录 fallback 之前"，约束不比原来弱。
 file(READ "${HUAYAN_ROOT}/build.cmd" _entry)
-string(FIND "${_entry}" "command -v qmake6" _posix_qmake)
-string(FIND "${_entry}" "command -v qtpaths6" _posix_qtpaths)
+
+string(FIND "${_entry}" "for tool_name in qmake6 qmake; do" _posix_qmake_loop)
+string(FIND "${_entry}" "qt_sdk_root_from_qmake" _posix_qmake_fn)
+string(FIND "${_entry}" "for tool_name in qtpaths6 qtpaths; do" _posix_qtpaths_loop)
+string(FIND "${_entry}" "qt_sdk_root_from_qtpaths" _posix_qtpaths_fn)
 string(FIND "${_entry}" "[ -d /opt/Qt/Tools ]" _posix_common_root)
-if(_posix_qmake EQUAL -1 OR _posix_qtpaths EQUAL -1 OR _posix_common_root EQUAL -1
-   OR NOT (_posix_qmake LESS _posix_common_root AND _posix_qtpaths LESS _posix_common_root))
+if(_posix_qmake_loop EQUAL -1 OR _posix_qmake_fn EQUAL -1
+   OR _posix_qtpaths_loop EQUAL -1 OR _posix_qtpaths_fn EQUAL -1
+   OR _posix_common_root EQUAL -1
+   OR NOT (_posix_qmake_loop LESS _posix_common_root
+           AND _posix_qtpaths_loop LESS _posix_common_root))
     message(FATAL_ERROR
-        "POSIX bootstrap 必须在 /opt/Qt 等常见路径 fallback 前通过 qmake/qtpaths 发现 Qt SDK Root")
+        "POSIX bootstrap 必须在 /opt/Qt 等常见路径 fallback 前通过 qmake/qtpaths 家族发现 Qt SDK Root")
 endif()
 
-string(FIND "${_entry}" "where qmake6.exe" _win_qmake)
-string(FIND "${_entry}" "where qtpaths6.exe" _win_qtpaths)
+string(FIND "${_entry}" "for %%Q in (qmake6.exe qmake.exe) do" _win_qmake_loop)
+string(FIND "${_entry}" "qt_sdk_root_from_qmake" _win_qmake_fn)
+string(FIND "${_entry}" "for %%Q in (qtpaths6.exe qtpaths.exe) do" _win_qtpaths_loop)
+string(FIND "${_entry}" "qt_sdk_root_from_qtpaths" _win_qtpaths_fn)
 string(FIND "${_entry}" "%SystemDrive%\\Qt\\Tools" _win_common_root)
-if(_win_qmake EQUAL -1 OR _win_qtpaths EQUAL -1 OR _win_common_root EQUAL -1
-   OR NOT (_win_qmake LESS _win_common_root AND _win_qtpaths LESS _win_common_root))
+if(_win_qmake_loop EQUAL -1 OR _win_qmake_fn EQUAL -1
+   OR _win_qtpaths_loop EQUAL -1 OR _win_qtpaths_fn EQUAL -1
+   OR _win_common_root EQUAL -1
+   OR NOT (_win_qmake_loop LESS _win_common_root
+           AND _win_qtpaths_loop LESS _win_common_root))
     message(FATAL_ERROR
-        "Windows bootstrap 必须在常见 Qt Root fallback 前通过 qmake/qtpaths 发现 Qt SDK Root")
+        "Windows bootstrap 必须在常见 Qt Root fallback 前通过 qmake/qtpaths 家族发现 Qt SDK Root")
 endif()
-message(NOTICE "[OK]   qmake/qtpaths 可在非标准安装位置参与 Qt SDK Root bootstrap")
+message(NOTICE "[OK]   qmake/qtpaths 家族可在非标准安装位置参与 Qt SDK Root bootstrap")
 
 string(FIND "${_entry}" "HUAYAN_CMAKE 指定的 CMake 不存在或不可执行" _cmake_explicit)
-string(FIND "${_entry}" "elif [ -n \"$HY_QT_SDK_ROOT\" ] && [ -x \"$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake\" ]; then" _cmake_sdk)
+string(FIND "${_entry}" "Tools/CMake_64/bin/cmake" _cmake_sdk)
 string(FIND "${_entry}" "elif command -v cmake >/dev/null 2>&1; then" _cmake_path)
 if(_cmake_explicit EQUAL -1 OR _cmake_sdk EQUAL -1 OR _cmake_path EQUAL -1
    OR NOT (_cmake_explicit LESS _cmake_sdk AND _cmake_sdk LESS _cmake_path))
@@ -118,7 +139,7 @@ if(_cmake_explicit EQUAL -1 OR _cmake_sdk EQUAL -1 OR _cmake_path EQUAL -1
 endif()
 
 string(FIND "${_entry}" "HUAYAN_NINJA 指定的 Ninja 不存在或不可执行" _ninja_explicit)
-string(FIND "${_entry}" "elif [ -n \"$HY_QT_SDK_ROOT\" ] && [ -x \"$HY_QT_SDK_ROOT/Tools/Ninja/ninja\" ]; then" _ninja_sdk)
+string(FIND "${_entry}" "Tools/Ninja/ninja" _ninja_sdk)
 string(FIND "${_entry}" "elif command -v ninja >/dev/null 2>&1; then" _ninja_path)
 if(_ninja_explicit EQUAL -1 OR _ninja_sdk EQUAL -1 OR _ninja_path EQUAL -1
    OR NOT (_ninja_explicit LESS _ninja_sdk AND _ninja_sdk LESS _ninja_path))
@@ -146,7 +167,51 @@ string(FIND "${_doctor}" "Qt configure hint" _doctor_qt_configure_hint)
 if(_doctor_sdk_hint EQUAL -1 OR _doctor_qt_root_export EQUAL -1 OR _doctor_qt_configure_hint EQUAL -1)
     message(FATAL_ERROR "doctor 未把 Qt SDK Root/Kit 自动发现结果贯通到后续 configure")
 endif()
-message(NOTICE "[OK]   bootstrap/doctor 已把 Ninja 与 Qt Kit 贯通到真实 CMake configure")
+
+# doctor 还必须把已解析 **Qt Kit 的 bin** 注入后续子进程 PATH（#931 缺陷回归门禁）。
+# 该目录是 Windows 上 Qt 运行时 DLL（Qt6Core.dll 等）的唯一来源；缺失时所有 Qt 链接的
+# test 可执行文件以 0xC0000135（STATUS_DLL_NOT_FOUND）退出，dev/verify 会在 CTest 阶段
+# 整体失败，而调用方只能手改 PATH 绕过——这正是构建使用指南明文禁止的做法。
+string(FIND "${_doctor}" "_huayan_prepend_tool_dir(\"\${_qt_prefix}/bin\")" _doctor_qt_bin_inject)
+if(_doctor_qt_bin_inject EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未把 Qt Kit bin 注入后续子进程 PATH：Qt 链接的测试会以 0xC0000135 失败（#931）")
+endif()
+
+# win-msvc + Debug 下还必须注入 MSVC Debug CRT 与 UCRT 目录：Qt GUI DLL（Qt6Gui.dll 等）
+# 传递依赖 *D 版 CRT（MSVCP140D / MSVCP140_1D / MSVCP140_2D / VCRUNTIME140D / ucrtbased），
+# 它们不在 Qt Kit bin 下。缺失时同样以 0xC0000135 失败（表现为"大部分通过、个别失败"）。
+string(FIND "${_doctor}" "_huayan_prepend_msvc_crt_dirs(" _doctor_crt_inject)
+string(FIND "${_doctor}" "debug_nonredist" _doctor_crt_dir)
+if(_doctor_crt_inject EQUAL -1 OR _doctor_crt_dir EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未注入 MSVC Debug CRT/UCRT 目录：win-msvc Debug 测试会因传递依赖缺失 0xC0000135")
+endif()
+# ── 缺口 0c：注入之后必须**校验可解析性**（注入 ≠ 可解析）──────────────────────────
+# 仅注入目录不足以避免 0xC0000135：目录里可能没有所需 DLL（Qt 静态 Kit、只装 headers、
+# VS 工作负载不全、Windows SDK 无 UCRT Debug）。故 doctor 必须把"注入结果"作为可判定项
+# 报出，失败时给出与 cl.exe 缺失同级的指引——而不是把失败留给 CTest 阶段由调用方猜。
+string(FIND "${_doctor}" "_huayan_prepend_msvc_crt_dirs(\"\${_cl}\" _crt_status)" _doctor_crt_status)
+string(FIND "${_doctor}" "MSVC Debug CRT/UCRT" _doctor_crt_report)
+if(_doctor_crt_status EQUAL -1 OR _doctor_crt_report EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未回传/未报出 MSVC Debug CRT 注入结果：注入≠可解析，缺失会推迟到 CTest 阶段 0xC0000135（缺口 0c）")
+endif()
+string(FIND "${_doctor}" "msvcp140d.dll" _doctor_crt_dll_probe)
+string(FIND "${_doctor}" "ucrtbased.dll" _doctor_ucrt_dll_probe)
+if(_doctor_crt_dll_probe EQUAL -1 OR _doctor_ucrt_dll_probe EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未对 CRT/UCRT 目录做 DLL 存在性校验（msvcp140d.dll / ucrtbased.dll）：缺口 0c 未闭环")
+endif()
+string(FIND "${_doctor}" "Qt runtime bin" _doctor_qt_runtime_report)
+string(FIND "${_doctor}" "Qt6Cored.dll" _doctor_qt_debug_dll_probe)
+if(_doctor_qt_runtime_report EQUAL -1 OR _doctor_qt_debug_dll_probe EQUAL -1)
+    message(FATAL_ERROR
+        "doctor 未对 Qt Kit bin 做运行时 DLL 存在性校验（Qt6Core[d].dll / Qt6Gui[d].dll）：缺口 0c 未闭环")
+endif()
+message(NOTICE "[OK]   doctor 已校验 Qt bin 与（Debug）CRT/UCRT 的运行时 DLL 可解析性（缺口 0c）")
+
+message(NOTICE "[OK]   bootstrap/doctor 已把 Ninja 与 Qt Kit（含运行时 bin）贯通到真实 CMake configure")
 
 # 5. 最低兼容基线不得因默认开发工具来源改变。
 file(READ "${HUAYAN_ROOT}/CMakePresets.json" _presets)

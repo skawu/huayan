@@ -258,7 +258,7 @@ domain::engineering::ReleaseBatch ReleaseServiceImpl::createReleaseBatch(
 {
     requireNotEmpty(request.releaseId, "RELEASE_PARAM_ERROR: releaseId is empty");
     requireNotEmpty(request.batchName, "RELEASE_PARAM_ERROR: batchName is empty");
-    requireNotEmpty(request.operator_, "RELEASE_PARAM_ERROR: operator is empty");
+    requireNotEmpty(request.m_operator, "RELEASE_PARAM_ERROR: operator is empty");
 
     if (request.targetRefs.empty())
         throw std::runtime_error("RELEASE_TARGET_INVALID: targetRefs is empty");
@@ -284,7 +284,7 @@ domain::engineering::ReleaseBatch ReleaseServiceImpl::createReleaseBatch(
         }
         try {
             auto plan = m_deploymentClient->createDeploymentPlan(
-                ticket->packageId, ticket->profileId, targetRefs, request.operator_);
+                ticket->packageId, ticket->profileId, targetRefs, request.m_operator);
             deploymentPlanId = plan.planId;
         } catch (const std::exception&) {
             throw std::runtime_error("RELEASE_DEPLOYMENT_PLAN_FAILED: failed to create deployment plan");
@@ -298,7 +298,7 @@ domain::engineering::ReleaseBatch ReleaseServiceImpl::createReleaseBatch(
     batch.deploymentPlanId = deploymentPlanId;
     batch.targetRefs = request.targetRefs;
     batch.status = "ready";
-    batch.operator_ = std::string(request.operator_);
+    batch.m_operator = std::string(request.m_operator);
     batch.createdAt = now;
     batch.updatedAt = now;
 
@@ -317,7 +317,7 @@ domain::engineering::ReleaseExecution ReleaseServiceImpl::executeReleaseBatch(
     const domain::engineering::ExecuteReleaseBatchRequest& request)
 {
     requireNotEmpty(request.batchId, "RELEASE_PARAM_ERROR: batchId is empty");
-    requireNotEmpty(request.operator_, "RELEASE_PARAM_ERROR: operator is empty");
+    requireNotEmpty(request.m_operator, "RELEASE_PARAM_ERROR: operator is empty");
 
     auto batch = m_repository->getReleaseBatch(request.batchId);
     if (!batch.has_value())
@@ -350,7 +350,7 @@ domain::engineering::ReleaseExecution ReleaseServiceImpl::executeReleaseBatch(
 
     try {
         auto deployRecord = m_deploymentClient->executeDeploymentPlan(
-            batch->deploymentPlanId, request.operator_, request.reason);
+            batch->deploymentPlanId, request.m_operator, request.reason);
 
         execution.deploymentId = deployRecord.deploymentId;
 

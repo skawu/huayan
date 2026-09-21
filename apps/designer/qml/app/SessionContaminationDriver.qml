@@ -2,7 +2,9 @@ import QtQuick
 import "DesignerLogic.js" as Logic
 import "DesignerProjectIO.js" as ProjectIO
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: driverRoot
 
     // ── 生产 JS 模块（真实文件）──
@@ -148,7 +150,7 @@ Item {
     function metadataBindablePropertyNames(m) { return [] }
     function templateMeta(templateKey) {
         return { key: templateKey || "overview",
-                 shortLabel: "Page", background: "#101a26" }
+                 shortLabel: "Page", background: tokens.colorBgBase }
     }
     function templateLabel(templateKey) { return String(templateKey || "overview") }
     function kindDefaultSize(kind) { return { width: 140, height: 92 } }

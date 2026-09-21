@@ -8,23 +8,40 @@
 #include "../../src/binding/HyBindingUpdate.h"
 #include "../../src/platform/common/HyValue.h"
 
-#include <cassert>
 #include <cmath>
 #include <vector>
 
-class CaptureBindingUpdates : public Huayan::Binding::HyBindingUpdateListener {
+class CaptureBindingUpdates : public huayan::Binding::HyBindingUpdateListener {
 public:
-    void onBindingUpdated(const Huayan::Binding::HyBindingUpdate& update) override
+    void onBindingUpdated(const huayan::Binding::HyBindingUpdate& update) override
     {
         updates.push_back(update);
     }
 
-    std::vector<Huayan::Binding::HyBindingUpdate> updates;
+    std::vector<huayan::Binding::HyBindingUpdate> updates;
 };
+
+#include <cstdio>
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool condition, const char *what)
+{
+    if (condition) {
+        std::printf("  [PASS] %s\n", what);
+    } else {
+        std::printf("  [FAIL] %s\n", what);
+        ++g_failures;
+    }
+}
+
+}  // namespace
 
 int main()
 {
-    Huayan::Project::HyProjectDocument doc;
+    huayan::Project::HyProjectDocument doc;
     doc.projectId = "demo-project";
     doc.name = "Demo Project";
     doc.schemaVersion = "0.2";
@@ -38,16 +55,16 @@ int main()
         "text"
     });
 
-    Huayan::Project::HyProjectModelEngine engine;
-    assert(engine.validateProject(doc));
+    huayan::Project::HyProjectModelEngine engine;
+    check(engine.validateProject(doc), "engine.validateProject(doc)");
     auto snapshot = engine.buildRuntimeSnapshot(doc);
-    assert(snapshot);
-    assert(snapshot->bindings.size() == 1);
+    check(snapshot != nullptr, "runtime snapshot is built from the project document");
+    check(snapshot->bindings.size() == 1, "snapshot->bindings.size() == 1");
 
-    Huayan::Messaging::HyEmbeddedBus bus;
-    Huayan::Adapters::HyMockSparkplugAdapter adapter(&bus);
-    Huayan::Tags::HyTagService tagService;
-    Huayan::Binding::HyBindingService bindingService;
+    huayan::Messaging::HyEmbeddedBus bus;
+    huayan::Adapters::HyMockSparkplugAdapter adapter(&bus);
+    huayan::Tags::HyTagService tagService;
+    huayan::Binding::HyBindingService bindingService;
     CaptureBindingUpdates capture;
 
     bindingService.loadSnapshot(*snapshot);
@@ -57,12 +74,17 @@ int main()
 
     adapter.publishSampleValue("demo.motor.current", 12.5);
 
-    assert(capture.updates.size() == 1);
+    check(capture.updates.size() == 1, "capture.updates.size() == 1");
     const auto& update = capture.updates.front();
-    assert(update.pageId == "main");
-    assert(update.componentId == "motorCurrentText");
-    assert(update.propertyName == "text");
-    assert(std::abs(Huayan::Core::toDouble(update.value) - 12.5) < 0.0001);
+    check(update.pageId == "main", "update.pageId == 'main'");
+    check(update.componentId == "motorCurrentText", "update.componentId == 'motorCurrentText'");
+    check(update.propertyName == "text", "update.propertyName == 'text'");
+    check(std::abs(huayan::Core::toDouble(update.value) - 12.5) < 0.0001, "std::abs(huayan::Core::toDouble(update.value) - 12.5) < 0.0001");
 
-    return 0;
+    if (g_failures == 0) {
+        std::printf("== ALL PASS ==\n");
+        return 0;
+    }
+    std::printf("== FAILURES: %d ==\n", g_failures);
+    return 1;
 }

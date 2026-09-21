@@ -319,7 +319,7 @@
   ],
   "excluded_path_names": [
     "build",
-    "dependence",
+    "depends",
     "depends",
     "thirdpart",
     "third_party",

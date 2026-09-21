@@ -1,3 +1,9 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// CLASSIFICATION: prototype-review / non-production
+//   TD-05 / #2717（HR-06 Authority 冻结）：本文件仅用于原型评审证据采集，
+//   **不是** Designer 生产壳/生产入口，不得进入产品出厂路径。
+//   生产 QML AUTHORITY = qrc:/apps/designer/qml/app/HyDesignerApp.qml
+// ─────────────────────────────────────────────────────────────────────────────
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -6,21 +12,23 @@ import QtQuick.Layouts
 import "../components" as DesignerComponents
 import "../../../runtime/qml/app" as RuntimeApp
 
+import "../../../common/qml/theme" as SharedTokens
 ApplicationWindow {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
     width: 1440
     height: 900
     visible: true
     title: "Huayan Designer"
-    color: "#0b1320"
+    color: tokens.pageSurfaceDeep
 
-    property color panel: "#101a26"
-    property color panelAlt: "#162332"
-    property color border: "#23425f"
-    property color ink: "#e6f0fb"
-    property color muted: "#8da5bf"
-    property color accent: "#2563eb"
-    property color highlight: "#4eb2ff"
+    property color panel: tokens.colorBgBase
+    property color panelAlt: tokens.shadowColorBase
+    property color border: tokens.pageSurfacePanelRaised
+    property color ink: tokens.pageTextPrimary
+    property color muted: tokens.pageTextSecondary
+    property color accent: tokens.pageAccentStrong
+    property color highlight: tokens.pageAccentPrimary
     property string bodyFont: "Segoe UI"
     property string headingFont: "Segoe UI"
 
@@ -31,7 +39,7 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 68
-            color: "#0b1219"
+            color: tokens.pageSurfaceDeep
             border.width: 1
             border.color: root.border
 

@@ -89,7 +89,6 @@ generated_from: null
 - [中文文档中心](../README.md)
 - [事实源与基线管理规范](../00-文档治理/事实源与基线管理规范.md)
 - `docs/manifest.yaml`
-- `.github/documentation-restructuring/p0-coverage.yaml`
 - GitHub Issue #969
 
 ## 修订记录

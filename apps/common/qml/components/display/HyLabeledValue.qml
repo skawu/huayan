@@ -10,19 +10,19 @@ Rectangle {
     property string unit: ""
     property string status: "normal"
     property bool emphasis: false
-    property color panelColor: "#0d1d2b"
-    property color lineColor: "#214767"
-    property color labelColor: "#7e97ac"
-    property color valueColor: emphasis ? "#ffffff" : "#dbe8f2"
-    property color unitColor: "#2dc6ff"
+    property color panelColor: ThemeTokens.colorBgBase
+    property color lineColor: ThemeTokens.pageSurfacePanelRaised
+    property color labelColor: ThemeTokens.pageTextMuted
+    property color valueColor: emphasis ? "#ffffff" : ThemeTokens.pageTextPrimary
+    property color unitColor: ThemeTokens.pageAccentCyan
     readonly property color statusColor: {
         if (status === "alarm") {
-            return "#ff6f6f"
+            return ThemeTokens.pageDangerSoft
         }
         if (status === "warning") {
-            return "#ffb24d"
+            return ThemeTokens.pageWarning
         }
-        return "#4bd6a3"
+        return ThemeTokens.pageSuccess
     }
 
     radius: 10

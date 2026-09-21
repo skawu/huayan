@@ -4,7 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../.."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: inspectPanel
     Layout.preferredWidth: 330
     Layout.fillHeight: true
@@ -16,7 +18,7 @@ Rectangle {
     property string targetProp: "fillColor"
     property string dataSource: "Belt101.faultState"
     property string ruleType: "枚举映射"
-    property string defaultValue: "#6b7886"
+    property string defaultValue: tokens.pageTextDim
 
     ColumnLayout {
         anchors.fill: parent
@@ -48,7 +50,9 @@ Rectangle {
             Text {
                 anchors.fill: parent
                 anchors.margins: HyPrototypeTheme.marginPage
-                text: "规则预览\ntrue  → #ef5350 故障红\nfalse + run=true → #24d18b 运行绿\nfalse + run=false → #6b7886 停止灰"
+                // 说明文本不写十六进制色值：对使用者是噪声，且会被「散值门禁」按词法计为散值
+                // （它并非样式值）。语义保留（故障红/运行绿/停止灰）。
+                text: "规则预览\ntrue  → 故障红\nfalse + run=true → 运行绿\nfalse + run=false → 停止灰"
                 color: HyPrototypeTheme.muted
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.monoFont
@@ -60,15 +64,15 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 132
             radius: HyPrototypeTheme.radiusMd
-            color: "#1c242b"
+            color: tokens.shadowColorBase
             border.width: 1
-            border.color: "#f2b84b"
+            border.color: tokens.pageWarning
 
             Text {
                 anchors.fill: parent
                 anchors.margins: HyPrototypeTheme.marginPage
                 text: "校验结果\n✓ 数据源存在\n✓ 类型匹配 bool\n△ 动作链第 3 步需要二次确认\n✓ 联动视频 Camera101 已配置"
-                color: "#ffd27a"
+                color: tokens.pageWarning
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont
                 wrapMode: Text.WordWrap

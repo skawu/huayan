@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 
+import "../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: silo
     property real fillLevel: 0.72
     property string headingFontFamily: "Segoe UI"
@@ -10,11 +12,11 @@ Rectangle {
     property string monoFontFamily: "Cascadia Mono"
     radius: 12
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#182a3a" }
-        GradientStop { position: 1.0; color: "#0f1e2c" }
+        GradientStop { position: 0.0; color: tokens.pageSurfaceRaised }
+        GradientStop { position: 1.0; color: tokens.pageSurfaceRaised }
     }
     border.width: 1
-    border.color: "#2b5676"
+    border.color: tokens.pageSurfacePanel
     layer.enabled: true
     layer.effect: DropShadow {
         horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
@@ -29,7 +31,7 @@ Rectangle {
 
         Text {
             text: "煤仓料位"
-            color: "#e6f0fb"
+            color: tokens.pageTextPrimary
             font.pixelSize: 17
             font.bold: true
             font.family: headingFontFamily
@@ -55,9 +57,9 @@ Rectangle {
                 width: 8
                 height: 120
                 radius: 4
-                color: "#1a2b3a"
+                color: tokens.pageSurfaceRaised
                 border.width: 1
-                border.color: "#3d617a"
+                border.color: tokens.pageSurfacePanel
 
                 Rectangle {
                     anchors.bottom: parent.bottom
@@ -66,7 +68,7 @@ Rectangle {
                     anchors.margins: 2
                     height: (parent.height - 4) * silo.fillLevel
                     radius: 3
-                    color: silo.fillLevel > 0.8 ? "#ef5350" : (silo.fillLevel > 0.5 ? "#ff9f43" : "#24d18b")
+                    color: silo.fillLevel > 0.8 ? tokens.colorDanger : (silo.fillLevel > 0.5 ? tokens.pageWarning : tokens.pageSuccess)
                 }
             }
 
@@ -77,13 +79,13 @@ Rectangle {
                 width: 96
                 height: 30
                 radius: 6
-                color: "#0f1e2c"
+                color: tokens.pageSurfaceRaised
                 border.width: 1
-                border.color: "#3d617a"
+                border.color: tokens.pageSurfacePanel
                 Text {
                     anchors.centerIn: parent
                     text: "3.25 m"
-                    color: "#9fd3ff"
+                    color: tokens.pageAccentLight
                     font.pixelSize: 14
                     font.bold: true
                     font.family: monoFontFamily
@@ -93,7 +95,7 @@ Rectangle {
 
         Text {
             text: "料位 " + (silo.fillLevel * 100).toFixed(0) + "%"
-            color: "#9fd3ff"
+            color: tokens.pageAccentLight
             font.pixelSize: 16
             font.bold: true
             font.family: monoFontFamily

@@ -1,0 +1,9 @@
+<!DOCTYPE RCC>
+<!-- TD-05 / #2717（裁定 D4=b）：原型评审（non-production）专用资源。
+     仅由原型评审目标 HuayanPrototypeReview 链接；**不进入**产品 resources.qrc。
+     alias 与产品 QRC 保持一致，使原型入口 URL 不变。 -->
+<RCC>
+    <qresource prefix="/">
+        <file alias="apps/designer/qml/app/HyPrototypeReviewApp.qml">app/HyPrototypeReviewApp.qml</file>
+    </qresource>
+</RCC>

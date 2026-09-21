@@ -14,10 +14,10 @@ if(TARGET open62541 OR TARGET open62541::open62541)
     return()
 endif()
 
-if(NOT EXISTS "${CMAKE_SOURCE_DIR}/dependence/open62541/CMakeLists.txt")
+if(NOT EXISTS "${CMAKE_SOURCE_DIR}/depends/open62541/CMakeLists.txt")
     message(FATAL_ERROR
         "open62541 submodule is not initialized at "
-        "${CMAKE_SOURCE_DIR}/dependence/open62541. "
+        "${CMAKE_SOURCE_DIR}/depends/open62541. "
         "Run: git submodule update --init --recursive")
 endif()
 
@@ -78,5 +78,5 @@ if(NOT DEFINED UA_ENABLE_AMALGAMATION)
     set(UA_ENABLE_AMALGAMATION OFF CACHE BOOL "" FORCE)
 endif()
 
-add_subdirectory(${CMAKE_SOURCE_DIR}/dependence/open62541
+add_subdirectory(${CMAKE_SOURCE_DIR}/depends/open62541
                  ${CMAKE_BINARY_DIR}/_deps/open62541)

@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace Huayan::Gateway {
+namespace huayan::Gateway {
 
 class HyGatewayMessageSink {
 public:
@@ -22,4 +22,4 @@ public:
     virtual void stop() = 0;
 };
 
-} // namespace Huayan::Gateway
+} // namespace huayan::Gateway

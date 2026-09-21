@@ -3,7 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../common" as CommonComponents
 
+import "../../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property var theme
@@ -28,7 +30,7 @@ Item {
             width: parent.width
             height: 34
             radius: 12
-            color: "#091623"
+            color: tokens.pageSurfaceDeep
             border.width: 1
             border.color: root.theme.themeSoftLine
 
@@ -155,7 +157,7 @@ Item {
                 width: 540
                 height: 110
                 radius: 16
-                color: "#0b1722"
+                color: tokens.pageSurfaceDeep
                 border.width: 1
                 border.color: root.theme.themeSoftLine
 
@@ -191,7 +193,7 @@ Item {
 
                         Text {
                             text: "JOINT WATCH  " + root.tileAt(5).statusText
-                            color: root.tileAt(5).state === "offline" ? "#9aa9b6" : root.theme.themeAccent
+                            color: root.tileAt(5).state === "offline" ? tokens.pageTextMutedAlt : root.theme.themeAccent
                             font.pixelSize: 11
                             font.bold: true
                         }

@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
-import "../theme"
 
 /*!
     \qmltype AlarmNotificationBar
@@ -15,7 +13,9 @@ import "../theme"
     and listens for \c alarmTriggered signals.
 */
 
+import "../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -33,13 +33,13 @@ Rectangle {
     property int slideDurationMs: 300
 
     /// Colors
-    property color bgColor: "#1A1A2E"
-    property color borderColor: "#2A3A55"
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#9E9E9E"
-    property color emergencyColor: "#D32F2F"
-    property color criticalColor: "#F44336"
-    property color warningColor: "#FFA500"
+    property color bgColor: tokens.colorBgBase
+    property color borderColor: tokens.colorBorder
+    property color textColor: tokens.colorTextPrimary
+    property color mutedTextColor: tokens.colorTextSecondary
+    property color emergencyColor: tokens.pageDanger
+    property color criticalColor: tokens.pageDanger
+    property color warningColor: tokens.colorWarning
 
     // ── Internal State ─────────────────────────────────────────
 
@@ -174,7 +174,7 @@ Rectangle {
                 Text {
                     width: parent.width
                     text: root.currentNotification ? root.currentNotification.message || "" : ""
-                    color: "#CBD5E1"
+                    color: tokens.colorTextPrimary
                     font.pixelSize: 11
                     font.family: "Noto Sans SC"
                     wrapMode: Text.WordWrap

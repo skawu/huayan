@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../../../apps/common/qml/theme" as SharedTokens
+import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     id: root
@@ -15,7 +15,7 @@ Rectangle {
     property bool selectedLibraryActive: false
     property bool bottomPanelVisible: false
     property int canvasZoom: 100
-    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property var tokens: SharedTokens.HySharedDesignTokens
     property color panelColor: tokens.colorBgPanel
     property color panelAltColor: tokens.colorBgPanelAlt
     property color borderColor: tokens.colorBorder

@@ -2,14 +2,16 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: host
 
     property var componentMetadata: ({})
     property var componentProperties: ({})
     property var theme: null
     property bool selected: false
-    property color fallbackFill: "#3f8ed8"
+    property color fallbackFill: tokens.colorAccent
     property string componentKind: ""
 
     readonly property string runtimeEntry: componentMetadata && componentMetadata.runtimeEntry
@@ -87,7 +89,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: host.componentKind.length > 0 ? host.componentKind : "Component"
-            color: "#dbe8f2"
+            color: tokens.pageTextPrimary
             font.pixelSize: 12
             font.bold: true
         }
@@ -98,7 +100,7 @@ Item {
         visible: host.selected
         color: "transparent"
         border.width: 2
-        border.color: "#4eb2ff"
+        border.color: tokens.pageAccentPrimary
         radius: 14
     }
 }

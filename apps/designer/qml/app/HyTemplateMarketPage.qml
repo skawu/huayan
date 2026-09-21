@@ -5,7 +5,9 @@ import QtQuick.Layouts
 import "../prototype"
 import "../prototype/template-market/components"
 
+import "../../../common/qml/theme" as SharedTokens
 Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
     anchors.fill: parent
 
@@ -311,7 +313,7 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: index + 1
-                            color: (index + 1 === currentPage) ? "#FFFFFF" : HyPrototypeTheme.muted
+                            color: (index + 1 === currentPage) ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.muted
                             font.pixelSize: 13
                             font.bold: index + 1 === currentPage
                             font.family: HyPrototypeTheme.bodyFont
@@ -410,7 +412,7 @@ Item {
                     implicitWidth: 28
                     implicitHeight: 28
                     radius: 14
-                    color: closeHover.hovered ? "#3a1f1f" : "transparent"
+                    color: closeHover.hovered ? tokens.shadowColorBase : "transparent"
 
                     Text {
                         anchors.centerIn: parent
@@ -526,14 +528,14 @@ Item {
                     implicitWidth: 110
                     implicitHeight: 36
                     radius: 6
-                    color: installDetailHover.hovered ? "#3a8fd6" : HyPrototypeTheme.highlight
+                    color: installDetailHover.hovered ? tokens.colorAccent : HyPrototypeTheme.highlight
 
                     Behavior on color { ColorAnimation { duration: 120 } }
 
                     Text {
                         anchors.centerIn: parent
                         text: "安装模板"
-                        color: "#FFFFFF"
+                        color: HyPrototypeTheme.onAccentText
                         font.pixelSize: 13
                         font.bold: true
                         font.family: HyPrototypeTheme.bodyFont
@@ -575,7 +577,7 @@ Item {
             id: label
             anchors.centerIn: parent
             text: parent.text
-            color: active ? "#FFFFFF" : HyPrototypeTheme.muted
+            color: active ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.muted
             font.pixelSize: 13
             font.bold: active
             font.family: HyPrototypeTheme.bodyFont

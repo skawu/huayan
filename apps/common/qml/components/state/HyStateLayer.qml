@@ -20,11 +20,11 @@ Item {
 
         states: [
             State { name: "alarm"; when: currentState === 2 && !isAcknowledged
-                PropertyChanges { target: overlay; color: "#F44336"; visible: true } },
+                PropertyChanges { target: overlay; color: ThemeTokens.pageDanger; visible: true } },
             State { name: "offline"; when: currentState === 3
-                PropertyChanges { target: overlay; color: "#FFC107"; visible: true } },
+                PropertyChanges { target: overlay; color: ThemeTokens.pageWarningAmber; visible: true } },
             State { name: "expired"; when: currentState === 4
-                PropertyChanges { target: overlay; color: "#FF9800"; visible: true } },
+                PropertyChanges { target: overlay; color: ThemeTokens.colorWarning; visible: true } },
             State { name: "normal"; when: currentState <= 1
                 PropertyChanges { target: overlay; color: "transparent"; visible: false } }
         ]
@@ -35,11 +35,14 @@ Item {
             Transition { from: "*"; to: "offline"; ColorAnimation { duration: 400 } }
         ]
 
-        SequentialAnimation on opacity {
+        // 显式动画（非值源）：`opacity: 0.15` 是本属性的绑定（非闪烁时的暗底值），而 QML 规定
+        // **值源与绑定不可并存**（qmllint `duplicate-property-binding`）⇒ 原 `SequentialAnimation on
+        // opacity` 会静默禁用其中之一（闪烁动画或暗底初值）。改显式动画后二者同时成立（D121-b=A）。
+        SequentialAnimation {
             running: isFlashing && !isAcknowledged
             loops: Animation.Infinite
-            NumberAnimation { to: 0.3; duration: 250; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: 0.15; duration: 250; easing.type: Easing.InOutQuad }
+            NumberAnimation { target: overlay; property: "opacity"; to: 0.3; duration: 250; easing.type: Easing.InOutQuad }
+            NumberAnimation { target: overlay; property: "opacity"; to: 0.15; duration: 250; easing.type: Easing.InOutQuad }
         }
     }
 }

@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import "../theme"
 
 /*!
     \qmltype HyButton
@@ -16,7 +15,9 @@ import "../theme"
     - Quality-aware disabled state
 */
 
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -113,7 +114,12 @@ Item {
 
         if (actionId && actionId.length > 0 && callback) {
             // Connect to actionCompleted/actionFailed for the callback
-            var completedConn = function(aid, ok, msg) {
+            // 先声明后赋值：`completedConn` 的函数体引用了 `failedConn`，若在同一条
+            // `var ... = function` 链中声明晚于引用点，qmllint 会报 `var-used-before-declaration`
+            // （D121-b=A）。提前声明不改语义：两个回调都在下方 connect 之前完成赋值。
+            var completedConn
+            var failedConn
+            completedConn = function(aid, ok, msg) {
                 if (aid === actionId) {
                     root.actionCompleted.disconnect(completedConn)
                     root.actionFailed.disconnect(failedConn)
@@ -121,7 +127,7 @@ Item {
                     callback(aid, ok, msg)
                 }
             }
-            var failedConn = function(aid, err) {
+            failedConn = function(aid, err) {
                 if (aid === actionId) {
                     root.actionCompleted.disconnect(completedConn)
                     root.actionFailed.disconnect(failedConn)
@@ -140,25 +146,25 @@ Item {
 
     // ── State colors ───────────────────────────────────────────
     readonly property color __baseColor:
-        disabled ? "#616161" :
-        buttonStyle === "start" ? "#4CAF50" :
-        buttonStyle === "stop"  ? "#F44336" :
-        buttonStyle === "primary" ? "#1976D2" :
-        "#37474F"
+        disabled ? tokens.pageTextNeutral :
+        buttonStyle === "start" ? tokens.colorSuccess :
+        buttonStyle === "stop"  ? tokens.pageDanger :
+        buttonStyle === "primary" ? tokens.pageAccentStrong :
+        tokens.colorBorder
 
     readonly property color __hoverColor:
-        disabled ? "#616161" :
-        buttonStyle === "start" ? "#66BB6A" :
-        buttonStyle === "stop"  ? "#EF5350" :
-        buttonStyle === "primary" ? "#2196F3" :
-        "#455A64"
+        disabled ? tokens.pageTextNeutral :
+        buttonStyle === "start" ? tokens.colorSuccess :
+        buttonStyle === "stop"  ? tokens.colorDanger :
+        buttonStyle === "primary" ? tokens.chartSeries1 :
+        tokens.pageTextDim
 
     readonly property color __pressedColor:
-        disabled ? "#616161" :
-        buttonStyle === "start" ? "#388E3C" :
-        buttonStyle === "stop"  ? "#D32F2F" :
-        buttonStyle === "primary" ? "#1565C0" :
-        "#263238"
+        disabled ? tokens.pageTextNeutral :
+        buttonStyle === "start" ? tokens.colorSuccess :
+        buttonStyle === "stop"  ? tokens.pageDanger :
+        buttonStyle === "primary" ? tokens.pageAccentStrong :
+        tokens.pageSurfaceRaised
 
     // ── Visual ─────────────────────────────────────────────────
     Rectangle {
@@ -169,9 +175,9 @@ Item {
                toggled && !isMomentary ? __pressedColor :
                __baseColor
         border.width: disabled || tagQuality === 1 ? 2 : 1
-        border.color: tagQuality === 1 ? "#F44336" :
-                      tagQuality === 2 ? "#FFC107" :
-                      "#90A4AE"
+        border.color: tagQuality === 1 ? tokens.pageDanger :
+                      tagQuality === 2 ? tokens.pageWarningAmber :
+                      tokens.pageTextMutedAlt
 
         Behavior on color {
             ColorAnimation { duration: 100 }
@@ -197,7 +203,7 @@ Item {
                 text: root.text
                 font.pixelSize: 12
                 font.bold: true
-                color: disabled ? "#9E9E9E" : "white"
+                color: disabled ? tokens.colorTextSecondary : "white"
             }
         }
 
@@ -210,8 +216,8 @@ Item {
             height: 6
             radius: 3
             visible: tagQuality !== 0
-            color: tagQuality === 1 ? "#F44336" :
-                   tagQuality === 2 ? "#FFC107" : "transparent"
+            color: tagQuality === 1 ? tokens.pageDanger :
+                   tagQuality === 2 ? tokens.pageWarningAmber : "transparent"
         }
 
         MouseArea {

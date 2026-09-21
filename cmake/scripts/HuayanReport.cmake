@@ -95,6 +95,23 @@ function(huayan_write_report _out_path)
     get_filename_component(_dir "${_out_path}" DIRECTORY)
     file(MAKE_DIRECTORY "${_dir}")
 
+    # 可选参数 ARGV1/ARGV2/ARGV3：result / failedStage / failureMessage。
+    # 缺省即成功路径（保持既有调用语义：huayan_write_report(<path>)）。
+    # 失败路径同样必须落盘——构建使用指南要求不可修复的环境/任务必须能附上
+    # build/reports/latest.json；CMake Script Mode 下 FATAL_ERROR 会立即终止脚本，
+    # 因此阶段失败时必须先写报告再失败（见 huayan_stage_fail）。
+    set(_result "${ARGV1}")
+    if(_result STREQUAL "")
+        set(_result "success")
+    endif()
+    set(_failure_json "")
+    if(NOT _result STREQUAL "success")
+        huayan_json_escape("${ARGV2}" _failed_stage_e)
+        huayan_json_escape("${ARGV3}" _failed_message_e)
+        set(_failure_json
+",\n  \"failedStage\": \"${_failed_stage_e}\",\n  \"failureMessage\": \"${_failed_message_e}\"")
+    endif()
+
     huayan_now_iso(_ts)
     huayan_gather_repository("${HUAYAN_ROOT}" _commit _branch _dirty)
 
@@ -140,10 +157,19 @@ function(huayan_write_report _out_path)
   \"buildDir\": \"${_bdir_e}\",
   \"installDir\": \"${_idir_e}\",
   \"stages\": ${_stages_json},
-  \"result\": \"success\"
+  \"result\": \"${_result}\"${_failure_json}
 }
 ")
     message(NOTICE "  报告已写入： ${_out_path}")
+endfunction()
+
+# 失败路径报告（写同一路径 build/reports/latest.json）。
+#
+# CMake Script Mode 下 message(FATAL_ERROR) 会立即终止脚本，末尾的 report 阶段永远不会
+# 执行；若不在这里落盘，失败运行就没有任何机器事实，违反构建使用指南"无法修复环境/任务
+# 时必须能附 build/reports/latest.json"的要求。阶段失败统一由 huayan_stage_fail 调用本函数。
+function(huayan_write_failure_report _stage _message)
+    huayan_write_report("${HUAYAN_REPORT_DIR}/latest.json" "failure" "${_stage}" "${_message}")
 endfunction()
 
 # ── 安装报告（替代 report.write_install_report）─────────────────────────────
@@ -288,7 +314,7 @@ function(huayan_write_sbom _root _out_path)
     list(APPEND _all_spdxids "${_root_spdxid}")
 
     # ── 锁定依赖 packages ────────────────────────────────────────────────
-    set(_lock "${_root}/dependence/dependencies.lock.json")
+    set(_lock "${_root}/depends/dependencies.lock.json")
     set(_dep_source_type "")
     set(_dep_local_dir "")
     if(EXISTS "${_lock}")
@@ -529,7 +555,7 @@ function(huayan_collect_licenses _root _out_dir _out_count)
     endforeach()
 
     # 2. 各依赖 submodule 自带的许可证
-    file(GLOB _deps LIST_DIRECTORIES true "${_root}/dependence/*")
+    file(GLOB _deps LIST_DIRECTORIES true "${_root}/depends/*")
     foreach(_d IN LISTS _deps)
         if(NOT IS_DIRECTORY "${_d}")
             continue()

@@ -7,12 +7,12 @@ Rectangle {
 
     property string title: "告警列表"
     property var rows: []
-    property color panelColor: "#16213E"
-    property color lineColor: "#2A3A55"
-    property color rowColor: "#0F3460"
-    property color rowAltColor: "#1A2540"
-    property color textColor: "#E0E0E0"
-    property color mutedTextColor: "#9E9E9E"
+    property color panelColor: ThemeTokens.colorBgSurface
+    property color lineColor: ThemeTokens.colorBorder
+    property color rowColor: ThemeTokens.colorAccentSoft
+    property color rowAltColor: ThemeTokens.colorBgSurface
+    property color textColor: ThemeTokens.colorTextPrimary
+    property color mutedTextColor: ThemeTokens.statusText
     readonly property var normalizedRows: normalizeRows(rows)
 
     function normalizeRows(inputRows) {
@@ -26,16 +26,18 @@ Rectangle {
     }
 
     function severityColor(sev) {
-        if (sev === "critical") return ThemeTokens.colorDanger
-        if (sev === "warning") return ThemeTokens.colorWarning
-        if (sev === "normal") return ThemeTokens.colorSuccess
+        // PCS7 专用面（HR-06 D107-a：语义色保留 PCS7 专用面 ⇒ 告警面视觉不变）
+        if (sev === "critical") return ThemeTokens.pcs7CriticalRed
+        if (sev === "warning") return ThemeTokens.pcs7WarningYellow
+        if (sev === "normal") return ThemeTokens.pcs7NormalGreen
         return ThemeTokens.colorTextMuted
     }
 
     function severityBg(sev) {
-        if (sev === "critical") return ThemeTokens.colorDangerSoft
-        if (sev === "warning") return ThemeTokens.colorWarningSoft
-        if (sev === "normal") return ThemeTokens.colorSuccessSoft
+        // PCS7 专用面；`pcs7*Soft` 为本次补齐（原引用 colorWarningSoft/colorSuccessSoft 从未定义）
+        if (sev === "critical") return ThemeTokens.pcs7CriticalRedSoft
+        if (sev === "warning") return ThemeTokens.pcs7WarningYellowSoft
+        if (sev === "normal") return ThemeTokens.pcs7NormalGreenSoft
         return ThemeTokens.colorBgSurface
     }
 
@@ -56,7 +58,7 @@ Rectangle {
                 width: 4
                 height: 18
                 radius: 2
-                color: "#FF4444"
+                color: ThemeTokens.colorDanger
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -74,7 +76,7 @@ Rectangle {
             width: parent.width
             height: 32
             radius: 6
-            color: "#1A293F"
+            color: ThemeTokens.colorBorderSoft
 
             Row {
                 anchors.fill: parent
@@ -150,7 +152,7 @@ Rectangle {
                         width: parent.width - 212
                         anchors.verticalCenter: parent.verticalCenter
                         text: alarmRow.modelData.message ? alarmRow.modelData.message : "No alarm message."
-                        color: "#CBD5E1"
+                        color: ThemeTokens.colorTextPrimary
                         font.pixelSize: 11
                         font.family: "Noto Sans SC"
                         elide: Text.ElideRight
@@ -160,7 +162,7 @@ Rectangle {
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    onEntered: parent.color = "#233150"
+                    onEntered: parent.color = ThemeTokens.colorBorder
                     onExited: parent.color = index % 2 === 0 ? root.rowColor : root.rowAltColor
                 }
             }

@@ -1,19 +1,20 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
+import "../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
-    property color panelColor: "#07111a"
-    property color panelAltColor: "#0d1d2b"
-    property color accentColor: "#ff6f6f"
-    property color borderColor: "#214767"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
-    property color highlightColor: "#2dc6ff"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color panelAltColor: tokens.colorBgBase
+    property color accentColor: tokens.pageDangerSoft
+    property color borderColor: tokens.pageSurfacePanelRaised
+    property color inkColor: tokens.pageTextPrimary
+    property color mutedInkColor: tokens.pageTextMuted
+    property color highlightColor: tokens.pageAccentCyan
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 

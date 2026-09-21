@@ -1,10 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../.."
 
+import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
     id: card
 
     // ── Public properties ──
@@ -114,14 +115,14 @@ Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 34
                 radius: 6
-                color: btnHover.hovered ? "#3a8fd6" : HyPrototypeTheme.highlight
+                color: btnHover.hovered ? tokens.colorAccent : HyPrototypeTheme.highlight
 
                 Behavior on color { ColorAnimation { duration: 120 } }
 
                 Text {
                     anchors.centerIn: parent
                     text: "安装"
-                    color: "#FFFFFF"
+                    color: HyPrototypeTheme.onAccentText
                     font.pixelSize: 13
                     font.bold: true
                     font.family: HyPrototypeTheme.bodyFont

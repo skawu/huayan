@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
-import "../theme"
 
 /*!
     \qmltype HyTrend
@@ -16,7 +14,9 @@ import "../theme"
     - Smooth updates
 */
 
+import "../theme" as Theme
 Item {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     // ── Public Properties ──────────────────────────────────────
@@ -46,15 +46,15 @@ Item {
     property real alarmHigh: 90.0
 
     /// Display color override
-    property color lineColor: "#2196F3"
+    property color lineColor: tokens.colorAccent
 
     implicitWidth: 200
     implicitHeight: 80
 
     // ── Quality colors ─────────────────────────────────────────
-    readonly property color colorGood:    "#4CAF50"
-    readonly property color colorBad:     "#F44336"
-    readonly property color colorUncertain: "#FFC107"
+    readonly property color colorGood:    tokens.colorSuccess
+    readonly property color colorBad:     tokens.pageDanger
+    readonly property color colorUncertain: tokens.pageWarningAmber
 
     readonly property color __qualityColor:
         tagQuality === 0 ? colorGood :
@@ -66,9 +66,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 6
-        color: "#1a2a3a"
+        color: tokens.pageSurfaceRaised
         border.width: 1
-        border.color: "#37474F"
+        border.color: tokens.colorBorder
 
         // Sparkline canvas
         Canvas {
@@ -85,7 +85,7 @@ Item {
 
                 var data = root.dataPoints
                 if (!data || data.length < 2) {
-                    ctx.fillStyle = "#546E7A"
+                    ctx.fillStyle = tokens.pageTextDim
                     ctx.font = "11px 'Noto Sans SC'"
                     ctx.textAlign = "center"
                     ctx.fillText("No data", w / 2, h / 2 + 4)
@@ -110,7 +110,7 @@ Item {
                 maxVal += padding
 
                 // Draw grid line
-                ctx.strokeStyle = "#263238"
+                ctx.strokeStyle = tokens.pageSurfaceRaised
                 ctx.lineWidth = 0.5
                 ctx.beginPath()
                 ctx.moveTo(0, h / 2)
@@ -159,7 +159,7 @@ Item {
             anchors.margins: 6
             text: root.label
             font.pixelSize: 10
-            color: "#90A4AE"
+            color: tokens.pageTextMutedAlt
         }
 
         // Value (top-right)

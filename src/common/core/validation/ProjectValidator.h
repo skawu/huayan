@@ -57,7 +57,7 @@ public:
     static ValidationResult validatePage(const PageModel &page);
 
     /// @brief 校验 alarm 规则
-    static ValidationResult validateAlarmRules(const QList<AlarmRule> &rules);
+    static ValidationResult validateAlarmRules(const QList<huayan::runtime::alarm::AlarmRule> &rules);
 
     /// @brief 校验 trend 配置
     static ValidationResult validateTrendConfigs(const QList<TrendConfig> &configs);

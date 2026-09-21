@@ -2,15 +2,17 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import "../../theme" as Theme
 Rectangle {
+    property var tokens: Theme.HyDesignTokens
     id: root
 
     property string title: ""
     property var events: []
-    property color panelColor: "#0b1722"
-    property color lineColor: "#17364d"
-    property color rowColor: "#0b1722"
-    property color textColor: "#dbe8f2"
+    property color panelColor: tokens.pageSurfaceDeep
+    property color lineColor: tokens.colorBorderSoft
+    property color rowColor: tokens.pageSurfaceDeep
+    property color textColor: tokens.pageTextPrimary
 
     radius: 18
     color: panelColor

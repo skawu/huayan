@@ -20,7 +20,7 @@
 #   smoke        安装 / 运行冒烟
 #   benchmark    性能基准（默认不参与 verify 门禁）
 #   boundary     Qt / 标准 C++ 源码树静态门禁
-#   thirdparty   dependence/ 下的第三方自带测试（不参与本项目门禁）
+#   thirdparty   depends/ 下的第三方自带测试（不参与本项目门禁）
 #
 # 目录映射之外，测试 CMakeLists 可在 add_test() 之前写
 #   set(HUAYAN_TEST_LABEL integration)
@@ -41,7 +41,7 @@ set(HUAYAN_TEST_LABEL_RULES
     "tests/smoke|smoke"
     "tests/benchmark|benchmark"
     "services|unit"
-    "dependence|thirdparty"
+    "depends|thirdparty"
     CACHE INTERNAL "Huayan CTest 目录分层规则"
 )
 
@@ -62,7 +62,7 @@ function(_huayan_resolve_test_label _name _out)
     file(RELATIVE_PATH _rel "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
 
     # 第三方目录不参与本项目分层，先行判定，避免其命名误入 contract。
-    if(_rel MATCHES "^dependence(/|$)")
+    if(_rel MATCHES "^depends(/|$)")
         set(${_out} "thirdparty" PARENT_SCOPE)
         return()
     endif()
@@ -167,6 +167,75 @@ function(huayan_register_source_gates)
     # 说明：文本编码 / 乱码门禁不在此注册。它是文档治理资产
     # （tools/ai-governance/check_text_encoding.py），由治理侧与 CI 直接执行，
     # 构建链不重复实现，详见 cmake/scripts/HuayanVerify.cmake 头部说明。
+    #
+    # QML 散值门禁（`设计系统.md:98` 的实现；裁定 D120-a=A）**在此注册**，因为它是
+    # **构建体系原生实现**（`cmake/scripts/HuayanQmlStyleScatter.cmake`，不调用 Python），
+    # 与治理侧 Python 版（`tools/ai-governance/check_qml_style_scatter.py`）**共用同一基线**
+    # `tools/ai-governance/qml_style_scatter_baseline.json`、只挡新增。
+    # 与上文编码门禁先例的**理由差异**：编码门禁依赖 Unicode 字符类正则，CMake `string(REGEX)`
+    # 按字节匹配、**无法等价表达**；而散值门禁的规则是**纯 ASCII 可精确表达**的
+    # （`#[0-9A-Fa-f]{6}\b` 的无损推导见该脚本头部），故不存在"低保真第二实现"问题。
+    # 等价性由脚本测试 `script-test_qml_style_scatter_equivalence` 在**同一真实源码树**上
+    # 逐文件比对两实现计数，以及在合成夹具上比对边界语义（7 位串 / 后接字词字符 / 相邻色值等）。
+    add_test(NAME huayan.qml-style-scatter
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                     -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanQmlStyleScatter.cmake")
+
+    # 设计令牌**受控迁移**工具（裁定 D120-b=A：与 P2 同归构建体系；`HuayanTokenConsistency.cmake`
+    # 头部声明"改写属另案"即本项）。此处**只跑报告模式**（只读）：① 打印每处散值点的同值令牌
+    # 候选集（前景族/底面族分开）；② 与散值门禁基线**逐项对齐**（sites/files 必须相等 ⇒ 两侧不发散）。
+    # **不改写任何源码**：改写须显式给出映射表（`-DHUAYAN_TOKEN_MIGRATE_MODE=apply
+    # -DHUAYAN_TOKEN_MIGRATE_MAP=<file>`）——"值 → 令牌"非单射（实测 21 处同值点**全部为多
+    # 候选**，另 12 处无同值令牌），按值自动改写必然猜错语义。
+    add_test(NAME huayan.token-migrate
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                     -DHUAYAN_TOKEN_MIGRATE_ASSERT=ON
+                     -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanTokenMigrate.cmake")
+
+    # 门禁清单（P3）：把"有哪些门禁 · 归属哪一侧 · 入口是什么"变成**可派生、可校验**的事实源，
+    # 并**守住治理边界**——构建链不得依赖 Python、不得执行 `tools/ai-governance/*`（既有张力以
+    # 「例外登记制」显式登记并披露，新增一律拦下）。派生自注册点 ⇒ 不存在"清单与事实漂移"。
+    add_test(NAME huayan.gate-inventory
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                     -DHUAYAN_GATE_INVENTORY_ASSERT=ON
+                     -DHUAYAN_GATE_INVENTORY_EXPECT_CANONICAL=ON
+                     -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanGateInventory.cmake")
+
+    # QML 静态检查门禁（qmllint；裁定 D121-a=A）。**只对声明使用 Qt 的 Scope 注册**
+    # （`HUAYAN_SCOPE_QT_USAGE_<scope>` 非空 = Scope 事实源；非 Qt Scope 无 QML 可言）。
+    # 规则集限定为"不依赖类型解析"的类别（排除缺 `.qmltypes` 造成的 missing-property/
+    # unresolved-type/import 伪报族与纯风格 unqualified），按存量基线
+    # `cmake/qml_lint_baseline.json` 只挡新增。见 cmake/scripts/HuayanQmlLint.cmake。
+    set(_hy_qt_usage "${HUAYAN_SCOPE_QT_USAGE_${HUAYAN_SCOPE}}")
+    if(NOT _hy_qt_usage STREQUAL "")
+        # qmllint 路径：优先由 Qt6_DIR 推导（<qt>/lib/cmake/Qt6 ⇒ <qt>/bin/qmllint[.exe]）；
+        # 推导失败则由门禁脚本再从子进程 PATH 查找（doctor 已把 Qt Kit bin 注入）。
+        set(_hy_qmllint "")
+        if(DEFINED Qt6_DIR AND NOT Qt6_DIR STREQUAL "")
+            get_filename_component(_hy_qt_root "${Qt6_DIR}/../../.." ABSOLUTE)
+            if(EXISTS "${_hy_qt_root}/bin/qmllint.exe")
+                set(_hy_qmllint "${_hy_qt_root}/bin/qmllint.exe")
+            elseif(EXISTS "${_hy_qt_root}/bin/qmllint")
+                set(_hy_qmllint "${_hy_qt_root}/bin/qmllint")
+            endif()
+        endif()
+        add_test(NAME huayan.qml-lint
+                 COMMAND "${CMAKE_COMMAND}"
+                         "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                         "-DHUAYAN_QMLLINT=${_hy_qmllint}"
+                         -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanQmlLint.cmake")
+    endif()
+
+    # 设计令牌一致性门禁（裁定 D122-a=A）：三宿主同值（`page*`/`state*`/`chart*`）· 引用可解析
+    # （`ThemeTokens.x` 等 F7 同类缺陷）· 命名与族完整性。**只读、无批量改写能力**；
+    # 纯源码树静态检查（不需要 Qt 工具）⇒ 与 `huayan.boundary` 一样对各 Scope 无条件注册。
+    add_test(NAME huayan.token-consistency
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                     -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanTokenConsistency.cmake")
 endfunction()
 
 # huayan_test_label_summary()
