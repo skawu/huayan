@@ -131,3 +131,49 @@ Local Agent 的普通 generic trigger 只携带/恢复稳定 `writer_id + worksp
 ### 8.4 自举验收
 
 NON_SOURCE_VALIDATION 只有在真实 production-shaped black-box 中才算生效：Owner 发布 canonical Issue assignment 后，HR-DEV-01 只收到泛化指令“从 AGENTS.md 开始执行当前 Ready 工作”，不获得 Issue/PR/comment/packet relay；本地执行完成后先发布 `agent-result/v1`，Owner 仅从 canonical GitHub facts 发现 Result 并继续 lifecycle。
+
+## 9. Generic assignment entry：idle main 到 exact assigned state
+
+稳定 Local capacity 的正常空闲态始终是 **Human-authorized clean accepted `main`**。generic Developer trigger 不得要求 Human/Agent 在入口前手工把 workspace 预先 checkout 到某个任务状态；assignment discovery 之后必须由同一个 canonical execution path 机械完成 exact state materialization。
+
+### 9.1 SOURCE materialization
+
+当唯一 CURRENT assignment 为 SOURCE 时，允许的入口转换只有：
+
+`clean authorized idle main -> bounded fetch -> exact existing packet branch@expected_remote_head -> entry guard`
+
+要求：
+
+- branch 必须已由 Owner 创建且与 packet 完全一致；Local Agent 不得创建/替换 remote branch；
+- 只允许进入 exact packet branch/head，不允许从 packet 派生、猜测或选择其它 ref；
+- dirty tree/index、Git operation、foreign fence、remote head mismatch/divergence、不可 fast-forward/readback 等状态在 checkout 前 fail closed；
+- 禁止 reset/rebase/stash/clean/pull/force-ref/worktree/clone/repository-copy 作为入口修复；
+- materialization 不赋予 packet 之外的新 Authority；进入后仍由 SOURCE stage/fence/mutation guards 控制。
+
+### 9.2 NON_SOURCE truth materialization
+
+当唯一 CURRENT assignment 为 NON_SOURCE_VALIDATION 时，允许的入口转换只有：
+
+`clean authorized idle main -> bounded fetch -> exact packet truth_ref@truth_head -> truth guard`
+
+要求：
+
+- `truth_ref` 只能是维护的 Development/Release Truth ref（当前为 `develop|main`），且 fresh remote ref 必须精确等于 `truth_head`；
+- Local Agent 只可物化这个 exact truth state；不得 checkout arbitrary/legacy/task ref；
+- 允许 detached 或等价只读 truth materialization，但不得通过 reset/rebase/cherry-pick/force-ref 改写本地/远端 ref；
+- transition 本身不产生 source/ref mutation Authority；NON_SOURCE 在任意 stage/fence 下仍禁止 EDIT/VCS_WRITE/git add/commit/push/tag/ref lifecycle mutation；
+- validation 终态后必须回收至 clean accepted `main`，然后物理 workspace 才重新 AVAILABLE。
+
+### 9.3 Read-only maintained validators
+
+NON_SOURCE 必须能执行 Owner packet 明确授权的 maintained read-only checker/validator，但**不能**因为工具是 tracked Python 就自动取得 EDIT Authority。
+
+- canonical Adapter 应具有明确的只读 maintained-validator 分类/allowlist 语义；
+- 只有 Owner packet `allowed_maintained_tools` 中的 exact maintained tool 且该工具属于 accepted read-only validator surface 时，才可归类为 READ/BUILD_TEST/VALIDATION 类；
+- arbitrary tracked Python、rewrite/edit helper、未知工具继续默认按 EDIT/deny 处理；
+- 工具执行前后的 tracked tree/index/ref 不变是 NON_SOURCE evidence，不是事后补救 source mutation 的许可；
+- Root Contract / Git Delivery / Policy Enforcement 等真实 workspace checker 必须走这条 canonical path，不能绕过 Adapter 直接执行来伪造 self-hosting PASS。
+
+### 9.4 Black-box requirement
+
+最终 generic-entry 验收从 clean authorized idle main 开始。Human 只提供角色级触发“从 AGENTS.md 开始执行当前 Ready 工作”，不提供 Issue/PR/comment/branch/head/packet/checkout/command relay。Local Adapter 必须自行完成唯一 assignment 解析、exact state materialization、guard、bounded execution、`agent-result/v1`、终态 recycle；Owner 仅从 canonical GitHub facts 恢复后续 lifecycle。
