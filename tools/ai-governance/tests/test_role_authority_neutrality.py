@@ -82,8 +82,11 @@ def test_active_rule_freezes_role_first_runtime_model_neutrality() -> None:
         assert phrase in text, phrase
 
 
-def test_root_contract_is_role_first_and_runtime_neutral() -> None:
-    text = ROOT_CONTRACT.read_text(encoding="utf-8")
+def test_role_first_contract_lives_in_its_canonical_rule() -> None:
+    """F28 (#2812) corrects the stale expectation: #2745 D81-c already sank the
+    former ``AGENTS.md`` §2 role model into the delegation Rule, so the root
+    contract stays a minimal pointer and the Rule is the canonical owner."""
+    text = RULE.read_text(encoding="utf-8")
     required = (
         "## 2. 核心角色模型：Role-first Authority，运行载体中立",
         "### 2.0 Role 是唯一 Authority 身份；Local/Remote/Model 都不是角色",
@@ -95,6 +98,9 @@ def test_root_contract_is_role_first_and_runtime_neutral() -> None:
     )
     for phrase in required:
         assert phrase in text, phrase
+    root = ROOT_CONTRACT.read_text(encoding="utf-8")
+    assert "## 2. 核心角色模型" not in root
+    assert ".agents/rules/owner-execution-delegation.md" in root
 
 
 def test_root_contract_does_not_equate_local_with_developer_or_remote_with_owner() -> None:

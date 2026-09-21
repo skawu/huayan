@@ -11,16 +11,6 @@ Huayan 是**模型驱动工业应用平台**（model-driven industrial applicati
 - **执行指令优先级**：Human/Project Owner 明确裁决 > latest accepted control-plane 根 `AGENTS.md`（本文件）> 当前 GitHub Issue/PR 与 canonical machine facts（含 `tools/ai-governance/` 下的机器事实源）> Registry / Rule / Skill / memory。
 - 执行指令优先级不得与**产品事实源优先级**混为一谈（后者见 `docs/README.md`）。
 
-## 2. 核心角色模型：Role-first Authority，运行载体中立
-
-### 2.0 Role 是唯一 Authority 身份；Local/Remote/Model 都不是角色
-
-- Authority 链固定为 **Human role assignment -> ADS Role -> semantic Authority**；仓库位置、运行位置、宿主客户端、连接器、供应商或模型名称都不产生 Authority。
-- 本地 HR-03 可以直接完成 WBS/DAG/依赖/优先级、Project 状态、Ready/调度/收口；本地运行的 HR-01~HR-05 Owner 行使自身 Owner Authority **不需要 Developer execution packet**。
-- Local Execution Adapter 是 execution substrate guard，不是角色系统。
-- 运行位置、宿主客户端、workspace、连接器/工具、供应商、Agent 产品名、模型名称只允许作为 capability/runtime/diagnostic metadata。
-- **Git Flow 运行面（F28 #2812）**：在 F28 完成 Git Flow activation 前，Huayan 当前为 `origin/main` 控制面；activation 后由**唯一** maintained stage-aware selector 选择 development / release truth，绝不从 repository default branch、workspace、client、provider 或模型推断 Authority level。
-
 ## 2. 启动协议（读取顺序 + 引导回退）
 
 启动时按序读取：本文件 → `.agents/registry.json` 的 `task_routes` → route 所需 Rule/Skill → 当前 Issue/PR 事实。
@@ -41,6 +31,7 @@ Huayan 是**模型驱动工业应用平台**（model-driven industrial applicati
   **全文见** `.agents/rules/owner-execution-delegation.md` 附录 A/B/C。
 - **Work Closure（工作收口）**：机制与字段以 `.agents/rules/autonomous-execution.md` 为唯一事实源；
   根文件只保留指针：`Max Rounds = 5`、DoD 硬停止 `CLOSING -> CLOSED`、退出态含 `needs-decision`。
+- **Git Flow 运行面（F28 #2812）**：在 F28 完成 Git Flow activation 前，Huayan 当前为 `origin/main` 控制面；activation 后 development / release truth 由 `.agents/rules/git-review-rules.md` 指定的**唯一** maintained stage-aware selector 选择，绝不从 repository default branch、workspace、client、provider 或模型推断 Authority level。
 
 ## 6. 本地执行必须可观察
 

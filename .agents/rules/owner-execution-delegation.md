@@ -185,6 +185,8 @@ BLOCK 时 Owner 必须选择：
 
 ## 2. 核心角色模型：Role-first Authority，运行载体中立
 
+> F28 (#2812)：本地运行的 HR-01~HR-05 Owner 行使自身 Owner Authority **不需要 Developer execution packet**；只有 HR-DEV-01 delegated execution 需要 packet。根 `AGENTS.md` 只保留指针，本文是角色模型的 canonical owner。
+
 ### 2.0 Role 是唯一 Authority 身份；Local/Remote/Model 都不是角色
 
 ADS 只允许以下推导：
