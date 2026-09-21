@@ -507,6 +507,56 @@ class RootDirectoryGateTests(unittest.TestCase):
         (self.fx / "tmp_gen").mkdir()
         self.assertIn(mod.RD_ROOT_TEMP, self._codes())
 
+    # --- #2918: developer-local ignored tool-state roots are exempt -----------
+    def test_r2_r3_r5_local_only_tool_state_dirs_do_not_fire(self) -> None:
+        # Issue #2918: each developer-local, gitignored, untracked tool-state
+        # root must be skipped for RD02/RD03/RD05 while staying OUT of the
+        # canonical root-directory manifest (it is not a repository root).
+        for name in (".codegraph", ".huayan", ".vscode"):
+            with self.subTest(local_only=name):
+                d = self.fx / name
+                d.mkdir(parents=True, exist_ok=True)
+                (d / "local-state.txt").write_text("local\n", encoding="utf-8")
+                codes = self._codes()
+                self.assertNotIn(mod.RD_DIR_FOREIGN, codes)
+                self.assertNotIn(mod.RD_ADD_NO_GATE, codes)
+                self.assertNotIn(mod.RD_ROOT_TEMP, codes)
+
+    def test_r2_r3_exemption_keeps_foreign_root_failing_closed(self) -> None:
+        # Extending the exemption must not weaken R2/R3 for a truly foreign root.
+        for name in (".codegraph", ".huayan", ".vscode"):
+            (self.fx / name).mkdir(exist_ok=True)
+        (self.fx / "zzz_foreign_root").mkdir()
+        codes = self._codes()
+        self.assertIn(mod.RD_DIR_FOREIGN, codes)
+        self.assertIn(mod.RD_ADD_NO_GATE, codes)
+
+    def test_r2_r3_exemption_is_exact_name_only(self) -> None:
+        # Similar-but-unknown names are NOT exempt: the mechanism matches exact
+        # directory names, never prefixes or globs.
+        for name in (".codegraphx", ".huayany", ".vscode_backup"):
+            with self.subTest(unknown=name):
+                (self.fx / name).mkdir(exist_ok=True)
+        codes = self._codes()
+        self.assertIn(mod.RD_DIR_FOREIGN, codes)
+        self.assertIn(mod.RD_ADD_NO_GATE, codes)
+
+    def test_r5_temp_like_root_still_fires_with_local_only_dirs_present(self) -> None:
+        for name in (".codegraph", ".huayan", ".vscode"):
+            (self.fx / name).mkdir(exist_ok=True)
+        (self.fx / "tmp_gen").mkdir()
+        self.assertIn(mod.RD_ROOT_TEMP, self._codes())
+
+    def test_local_only_exemption_is_one_canonical_mechanism(self) -> None:
+        # #2745 E2 mechanism, extended by exactly the three #2918 roots: no
+        # second exemption path, and the canonical manifest stays untouched.
+        self.assertEqual(mod.LOCAL_ONLY_ROOT_DIRS,
+                         frozenset({".codebuddy", "build", "temp", ".pytest_cache",
+                                    ".codegraph", ".huayan", ".vscode"}))
+        manifest_names = {entry.get("name")
+                          for entry in self._manifest_data()["directories"]}
+        self.assertFalse({".codegraph", ".huayan", ".vscode"} & manifest_names)
+
     # --- R6: determinism ------------------------------------------------------
     def test_r6_scan_is_deterministic(self) -> None:
         rep1 = mod.check(self.fx)

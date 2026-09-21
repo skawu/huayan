@@ -72,11 +72,21 @@ RD_ROOT_TEMP = "RD05"           # R5: temp/generated dir created at repo root
 RD_NON_DETERMINISTIC = "RD06"   # R6: non-deterministic root-directory scan
 
 #: --- #2745 门禁分治 E2（裁定 D93-a=A）：**本机/构建产物目录**的显式豁免 --------
-#: 这四者只存在于**开发者本机**（`.codebuddy` 工具状态、`build` 构建树、`temp` 临时件、
-#: `.pytest_cache` 测试缓存），在 **CI 干净检出中不存在** ⇒ 若不豁免，则本机永远红灯、
-#: CI 全绿，本机无法用同一门禁自检（与 R031 同族的"本机噪声"）。
+#: 这些目录只存在于**开发者本机**（`.codebuddy` 工具状态、`build` 构建树、`temp` 临时件、
+#: `.pytest_cache` 测试缓存；#2918 追加 `.codegraph`/`.huayan`/`.vscode` 本机工具状态），
+#: 在 **CI 干净检出中不存在** ⇒ 若不豁免，则本机永远红灯、CI 全绿，本机无法用同一门禁
+#: 自检（与 R031 同族的"本机噪声"）。
 #: 豁免**不改变 CI 结论**；仅当目录存在时跳过 RD02/RD03/RD05 判定。
-LOCAL_ONLY_ROOT_DIRS = frozenset({".codebuddy", "build", "temp", ".pytest_cache"})
+#:
+#: #2918（Route governance.agent-assets / 裁定 D93-a=A 的机制**复用**，不新增第二套豁免）：
+#: `.codegraph`（代码图谱索引）、`.huayan`（本机构建/工具状态）、`.vscode`（编辑器工作区）三者
+#: 均为 **gitignored + untracked + 开发者本机** 的工具状态根，**不是**仓库一级目录事实源：
+#: - 它们**绝不**写入 `root-directory-manifest.json`（manifest 仍是真实仓库一级目录的唯一分类源）；
+#: - 匹配为**精确目录名**（无前缀/通配），因此任何相似但未登记的一级目录仍 fail-closed；
+#: - 除本豁免外，R1..R6 / RD01..RD06 语义**完全不变**（foreign root、legacy 写入、根临时目录、
+#:   扫描确定性一律照旧判定）。
+LOCAL_ONLY_ROOT_DIRS = frozenset({".codebuddy", "build", "temp", ".pytest_cache",
+                                  ".codegraph", ".huayan", ".vscode"})
 
 #: Top-level entries that are never directories (files or VCS internals).
 ROOT_NON_DIRECTORY_ENTRIES = {".git", ".gitignore", "AGENTS.md", "README.md",
