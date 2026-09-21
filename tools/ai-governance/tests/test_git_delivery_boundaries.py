@@ -893,6 +893,8 @@ class F28StrictGitFlowContractTest(unittest.TestCase):
         base = dict(issue_id=self.ISSUE, current_head=self.HEAD,
                     review=self._evidence(self.HEAD),
                     validation=self._evidence(self.HEAD), mergeable=True,
+                    pr_is_draft=False,
+                    branches=[self._branch("feature", "develop", "develop")],
                     merge=self._merge())
         base.update(over)
         return check_git_delivery_boundaries.DeliveryState(**base)
@@ -914,25 +916,48 @@ class F28StrictGitFlowContractTest(unittest.TestCase):
             "hotfix->main": self._branch("hotfix", "main", "main"),
             "controlled-main->develop": self._branch("main_sync", "main",
                                                      "develop"),
-            "no-branch-facts": None,
         }
         for label, fact in cases.items():
             with self.subTest(case=label):
-                branches = [] if fact is None else [fact]
-                self.assertTrue(self._ok(self._state(branches=branches)))
+                self.assertTrue(self._ok(self._state(branches=[fact])))
 
-    def test_grandfathered_carrier_requires_explicit_grandfathering(self) -> None:
-        explicit = check_git_delivery_boundaries.BranchFact(
-            name="governance/2812-ads-v4-f28-strict-git-flow", is_legacy=True,
-            grandfathered=True)
-        self.assertTrue(self._ok(self._state(branches=[explicit])))
+    def test_grandfathered_carrier_keeps_modern_topology(self) -> None:
+        # F28 (#2812) §12/§46: grandfathering waives the legacy NAME only; the
+        # carrier must still declare one modern semantic class and legal
+        # base/target/merge method.
+        legacy_name = "governance/2689-v3ref-r4-legacy-retirement"
+        modern = check_git_delivery_boundaries.BranchFact(
+            name=legacy_name, is_legacy=True, grandfathered=True,
+            branch_class="feature", base="develop", target="develop",
+            merge_method="merge")
+        self.assertTrue(self._ok(self._state(branches=[modern])))
+        no_class = check_git_delivery_boundaries.BranchFact(
+            name=legacy_name, is_legacy=True, grandfathered=True)
+        self.assertFalse(self._ok(self._state(branches=[no_class])))
+        wrong_base = check_git_delivery_boundaries.BranchFact(
+            name=legacy_name, is_legacy=True, grandfathered=True,
+            branch_class="feature", base="main", target="develop",
+            merge_method="merge")
+        self.assertFalse(self._ok(self._state(branches=[wrong_base])))
+        wrong_target = check_git_delivery_boundaries.BranchFact(
+            name=legacy_name, is_legacy=True, grandfathered=True,
+            branch_class="feature", base="develop", target="main",
+            merge_method="merge")
+        self.assertFalse(self._ok(self._state(branches=[wrong_target])))
+        wrong_method = check_git_delivery_boundaries.BranchFact(
+            name=legacy_name, is_legacy=True, grandfathered=True,
+            branch_class="feature", base="develop", target="develop",
+            merge_method="squash")
+        self.assertFalse(self._ok(self._state(branches=[wrong_method])))
         implied = check_git_delivery_boundaries.BranchFact(
-            name="governance/2812-ads-v4-f28-strict-git-flow", is_legacy=True,
-            grandfathered=False)
+            name=legacy_name, is_legacy=True, grandfathered=False,
+            branch_class="feature", base="develop", target="develop",
+            merge_method="merge")
         self.assertFalse(self._ok(self._state(branches=[implied])))
         new_work = check_git_delivery_boundaries.BranchFact(
-            name="governance/2812-ads-v4-f28-strict-git-flow", is_legacy=True,
-            grandfathered=True, new_work=True)
+            name=legacy_name, is_legacy=True, grandfathered=True, new_work=True,
+            branch_class="feature", base="develop", target="develop",
+            merge_method="merge")
         self.assertFalse(self._ok(self._state(branches=[new_work])))
 
     # --- 11..31: negative matrix ------------------------------------------ #
@@ -993,18 +1018,110 @@ class F28StrictGitFlowContractTest(unittest.TestCase):
             "dependency-blocker": self._state(dependency_blocker=True),
             "scope-blocker": self._state(scope_blocker=True),
             "github-not-mergeable": self._state(mergeable=False),
+            "draft-pr": self._state(pr_is_draft=True),
+            "zero-branch-facts": self._state(branches=[]),
+            "multiple-branch-facts": self._state(branches=[
+                self._branch("feature", "develop", "develop"),
+                self._branch("feature", "develop", "develop",
+                             name="feature/2812-second")]),
+            "conflict": self._state(conflict=True),
+            "diverged": self._state(diverged=True),
+            "non-fast-forward": self._state(non_fast_forward=True),
         }
         for label, state in cases.items():
             with self.subTest(case=label):
                 self.assertFalse(self._ok(state))
-        # 17/18: direct long-lived writes are rejected by the full gate chain.
+        # 17/18: direct long-lived writes are rejected by the semantic gate
+        # ITSELF (not only by the outer delivery chain).
         for label, state in {
             "direct-main-write": self._state(direct_long_lived_write=True),
             "direct-develop-write": self._state(direct_long_lived_write=True),
         }.items():
             with self.subTest(case=label):
+                self.assertFalse(self._ok(state))
                 chain = check_git_delivery_boundaries.evaluate_delivery(state)
                 self.assertTrue(any(not d.ok for d in chain))
+
+    def test_merge_gate_is_self_sufficient(self) -> None:
+        """No caller may need an extra evaluator: the gate composes them."""
+        for label, state in {
+            "conflict+mergeable": self._state(mergeable=True, conflict=True),
+            "diverged+mergeable": self._state(mergeable=True, diverged=True),
+            "non-ff+mergeable": self._state(mergeable=True,
+                                            non_fast_forward=True),
+        }.items():
+            with self.subTest(case=label):
+                self.assertTrue(state.mergeable)
+                self.assertFalse(self._ok(state))
+
+    def test_disposition_recency_uses_real_instants(self) -> None:
+        """§17-§19: 08:00+08:00 == 00:00Z, so the later HOLD must win."""
+        later_hold = self._disp("HR-04", "ENGINEERING_HOLD", False,
+                                "2026-09-21T00:30:00Z")
+        earlier_pass = self._disp("HR-04", "REVIEW_PASS", True,
+                                  "2026-09-21T08:00:00+08:00")
+        accept = self._disp("HR-05", "ACCEPTED", True, "2026-09-21T01:00:00Z")
+        for label, dispositions in {
+            "chronological": (earlier_pass, later_hold, accept),
+            "reversed": (accept, later_hold, earlier_pass),
+        }.items():
+            with self.subTest(order=label):
+                self.assertFalse(self._ok(self._state(merge=self._merge(
+                    dispositions=dispositions))))
+        # equal absolute instant with conflicting identity => ambiguous
+        equal_instant = self._state(merge=self._merge(dispositions=(
+            self._disp("HR-04", "REVIEW_PASS", True,
+                       "2026-09-21T08:00:00+08:00"),
+            self._disp("HR-04", "ENGINEERING_HOLD", False,
+                       "2026-09-21T00:00:00Z"),
+            accept)))
+        latest, failure = check_git_delivery_boundaries.latest_dispositions(
+            ("HR-04", "HR-05"), equal_instant.merge.dispositions)
+        self.assertEqual((), tuple(latest))
+        self.assertEqual("GDB375", failure[0])
+        self.assertFalse(self._ok(equal_instant))
+        # equal instant with identical identity is duplicate-equivalent
+        duplicate = self._state(merge=self._merge(dispositions=(
+            self._disp("HR-04", "REVIEW_PASS", True,
+                       "2026-09-21T08:00:00+08:00"),
+            self._disp("HR-04", "REVIEW_PASS", True,
+                       "2026-09-21T00:00:00Z"),
+            accept)))
+        self.assertTrue(self._ok(duplicate))
+        # a naive timestamp can never be ordered
+        naive = self._state(merge=self._merge(dispositions=(
+            self._disp("HR-04", "REVIEW_PASS", True, "2026-09-21T00:00:00"),
+            accept)))
+        latest, failure = check_git_delivery_boundaries.latest_dispositions(
+            ("HR-04", "HR-05"), naive.merge.dispositions)
+        self.assertEqual("GDB374", failure[0])
+
+    def test_workflow_manual_safe_delete_source_contract(self) -> None:
+        """§20-§27: the manual path proves terminal PR + exact bindings."""
+        text = (REPO_ROOT / self.WORKFLOW).read_text(encoding="utf-8")
+        for token in (
+            'gh api "repos/${REPO}/pulls/${pr_number}"',
+            'pr_state="$(printf',
+            '.head.ref // ""',
+            '.head.sha // ""',
+            '.head.repo.full_name // ""',
+            '[ "${pr_state}" != "closed" ]',
+            'RESULT=MANUAL_PR_BINDING_MISMATCH',
+            'RESULT=MANUAL_INPUT_INVALID',
+            "'^[0-9a-f]{40}$'",
+            "safe-delete|retain|needs-recovery|owner-only",
+            "RESULT=MANUAL_LEGACY_SAFE_DELETE",
+            "RESULT=OWNER_CLASSIFICATION_REQUIRED",
+            "RESULT=MANUAL_DISPOSITION_HOLD",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, text)
+        # setting drift is an operational failure, never a green no-op
+        drift = text.split("RESULT=SETTING_DRIFT", 1)[1]
+        self.assertIn("exit 1", drift.split("fi", 1)[0])
+        # protected refs stay untouched in BOTH modes (checked before mode work)
+        protected = text.split("PROTECTED_NO_DELETE", 1)[0]
+        self.assertIn('case "${head_ref}" in', protected)
 
     def test_github_mergeable_never_replaces_semantic_eligibility(self) -> None:
         state = self._state(mergeable=True, merge=self._merge(dispositions=(

@@ -66,6 +66,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -200,7 +201,10 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # gain this checker command exactly once in original order.
 # Frozen Registry structure projection hash (matrix 13). Rebaselined for
 # #1309: current origin/main + AT-08 lifecycle checker (mechanical rebaseline only).
-BASE_STRUCT_HASH = "1857bd70da556637e594d307077894af5c398d08a3794ae36d4693cab0aa99e6"
+# Rebaselined again for F28 #2812: the governance instruction scope gained the
+# exact branch-lifecycle workflow path (scope.governance-assets.selectors.paths),
+# which is part of this structure projection.  Mechanical, scope-migration-only.
+BASE_STRUCT_HASH = "155e9d4757170bc70dc857046719a4b5adf1c67c9e3ca5480fd5745b575d2f52"
 
 # Base governance required_checks (excluding this checker itself; GDB333 compares
 # the registry's governance checks after removing this command). Rebaselined for
@@ -1171,16 +1175,19 @@ def _edge_class_for(fact: BranchFact, policy: dict[str, Any]) -> str:
 
 
 def evaluate_branch_edge(state: DeliveryState) -> Decision:
-    """Post-activation class/base/target/merge-method legality (fail closed)."""
+    """Post-activation class/base/target/merge-method legality (fail closed).
+
+    Grandfathering waives the legacy branch NAME only.  A grandfathered legacy
+    carrier must still declare exactly one modern semantic class
+    (``feature`` / ``release`` / ``hotfix`` / ``main_sync``) and is then
+    validated against that class's base / target / merge-method edge exactly
+    like new work, so no legacy carrier can keep a pre-F28 topology.
+    """
     policy = state.git_policy or {}
     edges = policy.get("branch_edges") or {}
     for fact in state.branches:
         cls = _edge_class_for(fact, policy)
-        rule = edges.get(cls) if cls else None
-        if rule is None:
-            if not fact.is_legacy:
-                return Decision(False, "GDB340",
-                                f"illegal branch class/name: {fact.name}")
+        if fact.is_legacy:
             if not (fact.grandfathered
                     and policy.get("existing_branches_grandfathered")):
                 return Decision(
@@ -1190,12 +1197,16 @@ def evaluate_branch_edge(state: DeliveryState) -> Decision:
                 return Decision(
                     False, "GDB342",
                     f"grandfathering never authorises new work: {fact.name}")
-            continue
-        if fact.is_legacy and not (fact.grandfathered
-                                   and policy.get("existing_branches_grandfathered")):
-            return Decision(
-                False, "GDB341",
-                f"legacy branch {fact.name} requires explicit grandfathering")
+            if not cls or cls not in edges:
+                return Decision(
+                    False, "GDB381",
+                    f"grandfathered legacy carrier {fact.name} must declare one "
+                    "modern semantic branch class (feature|release|hotfix|"
+                    "main_sync): grandfathering waives the NAME only")
+        rule = edges.get(cls) if cls else None
+        if rule is None:
+            return Decision(False, "GDB340",
+                            f"illegal branch class/name: {fact.name}")
         if fact.base and fact.base != rule.get("base"):
             return Decision(False, "GDB343",
                             f"{cls} base must be {rule.get('base')!r}: got {fact.base!r}")
@@ -1237,25 +1248,36 @@ def _tag_name_allowed(name: str, tag_policy: dict[str, Any]) -> bool:
     return any(re.match(str(p), str(name)) for p in patterns.values() if p)
 
 
-_ISO_TS_RE = re.compile(
-    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
+def _disposition_instant(record: AuthorityDisposition) -> datetime:
+    """The canonical timezone-aware instant of one Authority record.
 
-
-def _disposition_recency(record: AuthorityDisposition) -> str:
-    return str(record.recorded_at or "").strip()
+    ``Z`` and explicit ``+HH:MM`` / ``-HH:MM`` offsets are both supported and
+    normalised to the same absolute instant, so ordering is by real chronology
+    and never by string comparison.  A naive or malformed value fails closed.
+    """
+    raw = str(record.recorded_at or "").strip()
+    text = f"{raw[:-1]}+00:00" if raw[-1:] in ("Z", "z") else raw
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"malformed recorded_at {raw!r}") from exc
+    if parsed.tzinfo is None:
+        raise ValueError(f"recorded_at is not timezone aware: {raw!r}")
+    return parsed.astimezone(timezone.utc)
 
 
 def latest_dispositions(
         required: tuple[str, ...],
         dispositions: tuple[AuthorityDisposition, ...]
 ) -> tuple[dict[str, AuthorityDisposition], tuple[str, str] | None]:
-    """Deterministic per-role recency over ``recorded_at`` (fail closed).
+    """Deterministic per-role recency over real aware instants (fail closed).
 
     The caller's input order is NEVER chronology: each required role is ordered
-    independently by its own canonical timestamp, so reversing the input tuple
-    cannot change the surviving disposition.  A malformed timestamp fails
-    closed, and equal-time records that disagree about (state, positive, head)
-    are an ambiguity that fails closed.
+    independently by its own absolute instant (``Z`` and explicit offsets are
+    normalised), so reversing the input tuple cannot change the survivor.  A
+    malformed / naive timestamp fails closed, and equal-INSTANT records that
+    disagree about (state, positive, head) are an ambiguity that fails closed -
+    equal instants with identical identity are duplicate-equivalent.
     """
     grouped: dict[str, list[AuthorityDisposition]] = {}
     for record in dispositions or ():
@@ -1264,44 +1286,72 @@ def latest_dispositions(
             grouped.setdefault(role, []).append(record)
     latest: dict[str, AuthorityDisposition] = {}
     for role, records in grouped.items():
-        stamps = [_disposition_recency(r) for r in records]
-        if any(not _ISO_TS_RE.match(stamp) for stamp in stamps):
+        try:
+            instants = [_disposition_instant(r) for r in records]
+        except ValueError as exc:
             return {}, ("GDB374",
-                        f"{role} Authority disposition carries a malformed "
-                        "recorded_at: recency unprovable (fail closed)")
-        newest = max(stamps)
-        contenders = [r for r in records if _disposition_recency(r) == newest]
+                        f"{role} Authority disposition timestamp is unusable: "
+                        f"{exc}")
+        newest = max(instants)
+        contenders = [r for r, instant in zip(records, instants)
+                      if instant == newest]
         identities = {(r.state, r.positive, r.head) for r in contenders}
         if len(identities) > 1:
             return {}, ("GDB375",
-                        f"{role} has equal-time conflicting dispositions: "
+                        f"{role} has equal-instant conflicting dispositions: "
                         "recency ambiguous (fail closed)")
         latest[role] = contenders[0]
     return latest, None
 
 
+def delivery_source_facts(state: DeliveryState) -> list[BranchFact]:
+    """The current canonical delivery source facts for a real merge request.
+
+    Grandfathering waives a legacy branch NAME only, so every fact counts here:
+    zero or multiple current facts can never prove one exact delivery source.
+    """
+    return [fact for fact in state.branches if str(fact.name or "").strip()]
+
+
 def evaluate_merge_eligibility(state: DeliveryState) -> Decision:
-    """F28 exact-head merge eligibility — the ONE machine merge gate.
+    """F28 (#2812) - the ONE self-sufficient semantic merge gate (fail closed).
 
-    ``github mergeable=true`` NEVER equals ``merge_eligible=true``: this gate is
-    self-sufficient, so it composes the other semantic evaluators instead of
-    relying on a caller that might forget one of them.
+    ``github mergeable=true`` NEVER equals ``merge_eligible=true``, and no caller
+    may be required to run another evaluator first: this gate composes
+    repository mergeability (conflict / divergence / non-fast-forward),
+    one-issue activity, branch topology, long-lived direct write, merge method
+    and merge authorization itself, then requires exactly one current delivery
+    branch fact, a non-Draft PR, the exact live head and the exact-head
+    Authority / Acceptance / validation / review records.
 
-    Recency is deterministic canonical ordering on ``recorded_at`` (never the
-    caller's list order); malformed or equal-time-conflicting records fail
-    closed.  Review and validation must both bind the exact live head.
+    Recency is deterministic ordering on real timezone-aware instants (never the
+    caller's list order); malformed or equal-instant-conflicting records fail
+    closed.
     """
     req = state.merge
     if req is None:
         return Decision(True, "", "no merge requested")
+    for compose in (evaluate_mergeability, evaluate_one_issue_activity,
+                    evaluate_branch_edge, evaluate_long_lived_write,
+                    evaluate_merge_method, evaluate_merge_authorization):
+        produced = compose(state)
+        for decision in (produced if isinstance(produced, list) else [produced]):
+            if not decision.ok:
+                return decision
+    facts = delivery_source_facts(state)
+    if len(facts) != 1:
+        return Decision(
+            False, "GDB379",
+            "merge requires exactly one current canonical delivery source "
+            f"branch fact: found {len(facts)}")
+    if state.pr_is_draft:
+        return Decision(
+            False, "GDB380",
+            "a Draft PR may exist without full validation, but a Draft PR is "
+            "never merge eligible")
     if not state.mergeable:
         return Decision(False, "GDB349",
                         "GitHub mergeable=false: semantic eligibility not proven")
-    for compose in (evaluate_branch_edge, evaluate_merge_method,
-                    evaluate_merge_authorization):
-        decision = compose(state)
-        if not decision.ok:
-            return decision
     required = tuple(str(r) for r in (req.required_authority_roles or ()))
     if not required:
         return Decision(False, "GDB350", "required_authority_roles must not be empty")

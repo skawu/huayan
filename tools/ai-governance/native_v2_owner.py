@@ -251,11 +251,120 @@ def _require_contract_args(args: argparse.Namespace, facts: dict) -> dict:
 
 COMPLETION_LEVEL_FACT = "Completion Level"
 COMPLETION_LEVELS: tuple[str, ...] = ("development", "release-accepted", "released")
-DEVELOP_TRUTH_BRANCH = "develop"
-DEVELOP_TRUTH_REF = "refs/heads/develop"
 RELEASE_TAG_FACT = "Release Tag"
 PRE_ACTIVATION_STAGE = "pre-activation"
 POST_ACTIVATION_STAGE = "post-activation"
+#: The ONE canonical machine policy file (never a second policy source).
+REGISTRY_PATH = ".agents/registry.json"
+
+
+@dataclass(frozen=True)
+class CompletionPolicy:
+    """Registry-owned Git Flow / tag policy facts (never hardcoded literals)."""
+
+    development_truth_branch: str
+    release_truth_branch: str
+    tag_patterns: tuple[str, ...]
+
+
+def load_completion_policy(
+        repo_root: Path | str | None = None) -> CompletionPolicy:
+    """Read + validate the completion policy from the canonical Registry.
+
+    Read-only and fail closed: a malformed or missing policy raises
+    :class:`CompletionTruthError` instead of falling back to a literal branch
+    name, so no production truth branch can come from an independent hardcode or
+    an environment override.  This is a small fact loader, not a second Git Flow
+    evaluator.
+    """
+    from agent_governance import registry as registry_module
+
+    root = Path(repo_root) if repo_root is not None else ROOT.parents[1]
+    try:
+        registry = registry_module.Registry.load(root, REGISTRY_PATH)
+        policies = registry.policies
+    except Exception as exc:
+        raise CompletionTruthError(
+            f"completion policy registry unreadable: {exc}") from exc
+    if not isinstance(policies, dict):
+        raise CompletionTruthError("governance_policies must be an object")
+    git_policy = policies.get("git_policy")
+    tag_policy = policies.get("tag_policy")
+    if not isinstance(git_policy, dict):
+        raise CompletionTruthError("governance_policies.git_policy must be an object")
+    if not isinstance(tag_policy, dict):
+        raise CompletionTruthError("governance_policies.tag_policy must be an object")
+    develop = str(git_policy.get("development_truth_branch") or "").strip()
+    release = str(git_policy.get("release_truth_branch") or "").strip()
+    if not develop or not release:
+        raise CompletionTruthError(
+            "development_truth_branch and release_truth_branch must be non-empty")
+    if develop == release:
+        raise CompletionTruthError(
+            "development_truth_branch and release_truth_branch must differ")
+    patterns = tag_policy.get("patterns")
+    if not isinstance(patterns, dict) or not patterns:
+        raise CompletionTruthError("tag_policy.patterns must be a non-empty object")
+    compiled: list[str] = []
+    for key, pattern in patterns.items():
+        text = str(pattern or "")
+        if not text:
+            raise CompletionTruthError(f"tag_policy pattern {key!r} is empty")
+        try:
+            re.compile(text)
+        except re.error as exc:
+            raise CompletionTruthError(
+                f"tag_policy pattern {key!r} is invalid: {exc}") from exc
+        compiled.append(text)
+    if (tag_policy.get("annotated_required") is not True
+            or tag_policy.get("immutable") is not True
+            or tag_policy.get("exact_main_target_required") is not True
+            or tag_policy.get("move_existing_tag_allowed") is not False
+            or tag_policy.get("delete_existing_tag_allowed") is not False):
+        raise CompletionTruthError(
+            "tag_policy must keep annotated_required / immutable / "
+            "exact_main_target_required true and move / delete false")
+    return CompletionPolicy(development_truth_branch=develop,
+                            release_truth_branch=release,
+                            tag_patterns=tuple(compiled))
+
+
+def validate_release_tag_name(name: str, patterns: tuple[str, ...]) -> bool:
+    """True ONLY when the tag name fully matches one canonical pattern."""
+    text = str(name or "")
+    if not text:
+        return False
+    return any(re.fullmatch(pattern, text) for pattern in patterns or ())
+
+
+def develop_truth_ref(branch: str) -> str:
+    return f"refs/heads/{branch}"
+
+
+def truth_branch_ref(branch: str) -> str:
+    return f"refs/heads/{branch}"
+
+
+def read_truth_ref_sha(gh_json: Callable[[list[str], str], Any],
+                       branch: str) -> str:
+    """Exact commit sha of ``refs/heads/<branch>`` (registry-provided branch)."""
+    name = str(branch or "").strip()
+    if not name:
+        raise CompletionTruthError("truth branch name is empty (fail closed)")
+    data = gh_json(
+        ["gh", "api", f"repos/{REPO}/git/matching-refs/heads/{name}"],
+        f"truth ref {name} readback")
+    if not isinstance(data, list):
+        raise CompletionTruthError(f"truth ref {name} readback malformed")
+    exact = [item for item in data if isinstance(item, dict)
+             and str(item.get("ref") or "") == truth_branch_ref(name)]
+    if len(exact) != 1:
+        raise CompletionTruthError(
+            f"refs/heads/{name} is not exactly-one readable ref")
+    sha = str(((exact[0].get("object") or {}).get("sha")) or "").lower()
+    if not sha:
+        raise CompletionTruthError(f"refs/heads/{name} carries no object sha")
+    return sha
 
 _COMPLETION_LEVEL_RE = re.compile(
     rf"^{COMPLETION_LEVEL_FACT}\s*[:：]\s*(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
@@ -304,49 +413,72 @@ def parse_release_tag_name(body: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
-def read_develop_refs(gh_json: Callable[[list[str], str], Any]) -> list:
-    """Exact ``refs/heads/develop`` readback through the canonical transport."""
+def _truth_branch(branch: str | None) -> str:
+    """The development truth branch: explicit injection or the Registry fact."""
+    if branch is not None and str(branch).strip():
+        return str(branch).strip()
+    return load_completion_policy().development_truth_branch
+
+
+def read_develop_refs(gh_json: Callable[[list[str], str], Any],
+                      *, branch: str | None = None) -> list:
+    """Exact ``refs/heads/<development_truth_branch>`` readback."""
+    name = _truth_branch(branch)
     data = gh_json(
-        ["gh", "api", f"repos/{REPO}/git/matching-refs/heads/{DEVELOP_TRUTH_BRANCH}"],
-        "develop truth ref readback")
+        ["gh", "api", f"repos/{REPO}/git/matching-refs/heads/{name}"],
+        f"development truth ref {name} readback")
     if not isinstance(data, list):
-        raise CompletionTruthError("develop ref readback malformed (fail closed)")
+        raise CompletionTruthError(
+            "development ref readback malformed (fail closed)")
     return data
 
 
-def _exact_develop_refs(refs: list) -> list:
+def _exact_develop_refs(refs: list, *, branch: str | None = None) -> list:
+    expected = develop_truth_ref(_truth_branch(branch))
     return [item for item in refs if isinstance(item, dict)
-            and str(item.get("ref") or "") == DEVELOP_TRUTH_REF]
+            and str(item.get("ref") or "") == expected]
 
 
-def develop_ref_sha(refs: list) -> str:
-    """The exact ``refs/heads/develop`` commit sha; ambiguity fails closed."""
-    exact = _exact_develop_refs(refs)
+def develop_ref_sha(refs: list, *, branch: str | None = None) -> str:
+    """The exact development truth ref commit sha; ambiguity fails closed."""
+    exact = _exact_develop_refs(refs, branch=branch)
     if not exact:
-        raise CompletionTruthError("no exact refs/heads/develop to read")
+        raise CompletionTruthError("no exact development truth ref to read")
     if len(exact) > 1:
-        raise CompletionTruthError("multiple refs/heads/develop (fail closed)")
+        raise CompletionTruthError("multiple development truth refs (fail closed)")
     sha = str(((exact[0].get("object") or {}).get("sha")) or "").lower()
     if not sha:
-        raise CompletionTruthError("develop ref carries no object sha")
+        raise CompletionTruthError("development truth ref carries no object sha")
     return sha
 
 
-def resolve_completion_stage(refs: list) -> str:
-    """0 exact develop refs -> pre-activation; 1 -> post-activation."""
-    exact = _exact_develop_refs(refs)
+def resolve_completion_stage(refs: list, *, branch: str | None = None) -> str:
+    """0 exact development refs -> pre-activation; 1 -> post-activation."""
+    exact = _exact_develop_refs(refs, branch=branch)
     if len(exact) == 0:
         return PRE_ACTIVATION_STAGE
     if len(exact) == 1:
         return POST_ACTIVATION_STAGE
-    raise CompletionTruthError("ambiguous develop ref readback (fail closed)")
+    raise CompletionTruthError("ambiguous development ref readback (fail closed)")
 
 
 def read_tag_identity(name: str,
-                      gh_json: Callable[[list[str], str], Any]) -> TagIdentity:
-    """Exact annotated tag readback: ref -> tag object -> target commit."""
+                      gh_json: Callable[[list[str], str], Any],
+                      *, patterns: tuple[str, ...] | None = None) -> TagIdentity:
+    """Exact annotated tag readback: name policy -> ref -> object -> target.
+
+    The canonical tag NAME is validated against the Registry ``tag_policy``
+    patterns BEFORE any tag API read, so an illegal tag name fails closed with
+    zero tag API traffic (never zero tag mutation).
+    """
     if not name:
         raise CompletionTruthError("release tag fact missing (fail closed)")
+    resolved = (patterns if patterns is not None
+                else load_completion_policy().tag_patterns)
+    if not validate_release_tag_name(name, resolved):
+        raise CompletionTruthError(
+            f"release tag name {name!r} does not match the Registry tag_policy "
+            "patterns (fail closed)")
     ref_data = gh_json(["gh", "api", f"repos/{REPO}/git/ref/tags/{name}"],
                        f"tag ref {name}")
     if not isinstance(ref_data, dict):
@@ -413,9 +545,9 @@ def evaluate_completion_truth(*, stage: str, completion_level: str | None,
         if not (result_chain_exact and merged_in_truth):
             return CompletionTruth(
                 False, stage, "DEVELOPMENT_COMPLETE",
-                f"DEVELOPMENT_COMPLETE requires inclusion in {DEVELOP_TRUTH_BRANCH}")
+                f"DEVELOPMENT_COMPLETE requires inclusion in {truth_branch}")
         return CompletionTruth(True, stage, "DEVELOPMENT_COMPLETE",
-                               "development completion proven on develop")
+                               f"development completion proven on {truth_branch}")
     if not (result_chain_exact and merged_in_truth):
         return CompletionTruth(
             False, stage, level.upper().replace("-", "_"),
@@ -491,20 +623,21 @@ def _require_completion_facts(issue: int, body: str, *, pr: int) -> dict[str, An
     # exact remote develop ref; the Completion Level is a canonical Issue static
     # fact.  Neither is ever inferred from the default branch, the workspace or a
     # runtime/client/provider/model property.
-    main_sha = _nv2.fetch_remote_main_sha(_gh_json)
-    develop_refs = read_develop_refs(_gh_json)
-    stage = resolve_completion_stage(develop_refs)
+    policy = load_completion_policy()
+    develop_branch = policy.development_truth_branch
+    release_branch = policy.release_truth_branch
+    develop_refs = read_develop_refs(_gh_json, branch=develop_branch)
+    stage = resolve_completion_stage(develop_refs, branch=develop_branch)
     level = parse_completion_level(body)
+    main_sha = read_truth_ref_sha(_gh_json, release_branch)
     if stage == POST_ACTIVATION_STAGE and level == "development":
-        truth_branch = DEVELOP_TRUTH_BRANCH
-        truth_sha = develop_ref_sha(develop_refs)
-    else:
-        truth_branch = "main"
-        truth_sha = main_sha
-    if truth_branch == "main":
-        readable, proven = _nv2.ancestry_status(merge_sha, main_sha, _gh_json)
-    else:
+        truth_branch = develop_branch
+        truth_sha = develop_ref_sha(develop_refs, branch=develop_branch)
         readable, proven = _nv2.ancestry_status(merge_sha, truth_sha, _gh_json)
+    else:
+        truth_branch = release_branch
+        truth_sha = main_sha
+        readable, proven = _nv2.ancestry_status(merge_sha, main_sha, _gh_json)
     if not readable:
         raise OwnerAdapterError(
             f"{truth_branch} ancestry unreadable (fail-closed)")
@@ -526,11 +659,12 @@ def _require_completion_facts(issue: int, body: str, *, pr: int) -> dict[str, An
             str(evaluation.get("merge_sha")) != merge_sha:
         raise OwnerAdapterError(
             "Task Evaluation is not bound to the exact Result/merge_sha")
-    tag = (read_tag_identity(parse_release_tag_name(body) or "", _gh_json)
+    tag = (read_tag_identity(parse_release_tag_name(body) or "", _gh_json,
+                             patterns=policy.tag_patterns)
            if level == "released" else None)
     truth = evaluate_completion_truth(
         stage=stage, completion_level=level, merged_in_truth=bool(proven),
-        result_chain_exact=True, tag=tag, release_commit=main_sha,
+        result_chain_exact=True, tag=tag, release_commit=merge_sha,
         truth_branch=truth_branch)
     if not truth.ok:
         raise OwnerAdapterError(f"completion truth rejected: {truth.reason}")

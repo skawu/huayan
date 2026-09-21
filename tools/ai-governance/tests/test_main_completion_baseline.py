@@ -51,13 +51,12 @@ class GitFlowTwoLevelTruthContractTest(unittest.TestCase):
         self.assertIn("maintained stage-aware selector", rule)
 
     def test_existing_runtime_gate_is_conservative_until_f28_activation(self) -> None:
-        # The current Native-v2 completion adapter still proves main ancestry.
-        # F30 intentionally does not invent a second lifecycle/store in this
-        # correction. F28 owns the branch-aware runtime projection when develop
-        # is created and activated.
+        # The runtime gate still proves real release-truth inclusion, and F28
+        # (#2812) reads that truth branch from the Registry instead of a literal.
         source = inspect.getsource(owner_adapter._require_completion_facts)
         self.assertIn("pr_detail.get(\"merged\") is not True", source)
-        self.assertIn("fetch_remote_main_sha", source)
+        self.assertIn("read_truth_ref_sha", source)
+        self.assertIn("load_completion_policy()", source)
         self.assertIn("ancestry_status(merge_sha, main_sha", source)
 
     def test_release_truth_never_allows_tag_to_replace_main(self) -> None:
@@ -228,15 +227,19 @@ class F28StageAwareCompletionTruthTest(unittest.TestCase):
 
     def test_production_path_is_wired_to_the_single_selector(self) -> None:
         source = inspect.getsource(owner_adapter._require_completion_facts)
-        for token in ("read_develop_refs(", "resolve_completion_stage(",
-                      "parse_completion_level(", "evaluate_completion_truth(",
-                      "read_tag_identity(", "fetch_remote_main_sha",
-                      "ancestry_status(merge_sha, main_sha"):
+        for token in ("load_completion_policy(", "read_develop_refs(",
+                      "resolve_completion_stage(", "parse_completion_level(",
+                      "evaluate_completion_truth(", "read_tag_identity(",
+                      "read_truth_ref_sha(", "ancestry_status(merge_sha, main_sha"):
             with self.subTest(token=token):
                 self.assertIn(token, source)
         # develop inclusion uses the SAME selector, never a second judgement
         self.assertIn("ancestry_status(merge_sha, truth_sha", source)
         self.assertNotIn("evaluate_completion_truth_owner", source)
+        # F28 (#2812) §31/§35: no truth-branch literal and the release binding
+        # is the exact delivery merge commit, never an unrelated main tip.
+        self.assertNotIn('"develop"', source)
+        self.assertIn("release_commit=merge_sha", source)
 
 
 if __name__ == "__main__":

@@ -486,5 +486,47 @@ class InstructionScopeTests(unittest.TestCase):
                                               ".github/workflows/deep/nested/ai-governance-x.yml"))
 
 
+class F28BranchLifecycleScopeResolutionTest(unittest.TestCase):
+    """F28 (#2812): the branch-lifecycle workflow resolves the governance scope.
+
+    Migration check against the REAL registry: the exact F28 workflow path must
+    hit ``scope.governance-assets`` and assemble its rules, while a similar but
+    ungoverned workflow must NOT be pulled into the governance scope.
+    """
+
+    WORKFLOW = ".github/workflows/ai-branch-lifecycle.yml"
+    UNRELATED = ".github/workflows/unrelated-product.yml"
+    REPO_ROOT = Path(__file__).resolve().parents[1].parents[1]
+
+    def setUp(self) -> None:
+        self.registry = Registry.load(self.REPO_ROOT)
+
+    def _resolve(self, changed_path: str):
+        return resolve_instruction_scopes(
+            self.registry, route_id="governance.agent-assets",
+            phase="implement", changed_paths=[changed_path],
+            include_shadow=True)
+
+    def test_branch_lifecycle_workflow_hits_the_governance_scope(self) -> None:
+        resolution = self._resolve(self.WORKFLOW)
+        self.assertFalse(resolution.blocked, resolution.diagnostics)
+        self.assertIn("scope.governance-assets", resolution.matched_scope_ids)
+        self.assertEqual(["documentation-governance", "git-review"],
+                         sorted(resolution.assembled_rule_ids))
+
+    def test_unrelated_product_workflow_is_not_governance_scope(self) -> None:
+        resolution = self._resolve(self.UNRELATED)
+        self.assertNotIn("scope.governance-assets",
+                         resolution.matched_scope_ids)
+
+    def test_governance_workflow_glob_is_not_widened(self) -> None:
+        for scope in self.registry.data["instruction_scopes"]:
+            if scope.get("id") == "scope.governance-assets":
+                paths = scope["selectors"]["paths"]
+                self.assertNotIn(".github/workflows/**", paths)
+                self.assertNotIn(".github/**", paths)
+                self.assertIn(self.WORKFLOW, paths)
+
+
 if __name__ == "__main__":
     unittest.main()
