@@ -21,6 +21,7 @@ from agent_governance.agent_result import (  # noqa: E402
     AgentResultError,
     build_result,
     context_from_issue,
+    context_from_packet,
     parse_result_comment,
     serialize_result,
 )
@@ -46,14 +47,33 @@ def _json(cmd: Sequence[str], context: str):
         raise PublishError(f"{context} invalid JSON: {exc}") from exc
 
 
+def _packet_context(repo: str, issue: int, carrier: int):
+    """Bind the result to the canonical CURRENT packet of one carrier (#2926).
+
+    The carrier is fresh-read through the ONE GitHub Store/transport surface (a
+    Pull Request is an Issue resource, so the same endpoint serves both carrier
+    kinds).  The Work Goal comes from that canonical packet only.
+    """
+    data = _json(["gh", "api", f"repos/{repo}/issues/{int(carrier)}"],
+                 "canonical packet carrier read")
+    body = str(data.get("body") or "") if isinstance(data, dict) else ""
+    return context_from_packet(issue, body)
+
+
 def publish(repo: str, issue: int, status: str, summary: str,
             *, current_round: int = 1, active_pr: int | None = None,
             head_sha: str | None = None, reason: str | None = None,
-            evidence: list[str] | None = None) -> dict:
+            evidence: list[str] | None = None,
+            packet_carrier: int | None = None) -> dict:
     issue_data = _json(["gh", "api", f"repos/{repo}/issues/{issue}"], "Issue read")
     body = str(issue_data.get("body") or "") if isinstance(issue_data, dict) else ""
     try:
-        ctx = context_from_issue(issue, body)
+        # #2926: a NON_SOURCE_VALIDATION carrier and the one-time SOURCE bootstrap
+        # bind identity from the canonical CURRENT packet instead of a
+        # huayan-execution block.  Absent that flag the existing Issue-carried
+        # execution context stays the only path.
+        ctx = (context_from_issue(issue, body) if packet_carrier is None
+               else _packet_context(repo, issue, packet_carrier))
         result = build_result(
             context=ctx, status=status, summary=summary,
             result_id=uuid.uuid4().hex, current_round=current_round,
@@ -106,6 +126,9 @@ def main(argv=None) -> int:
     p.add_argument("--round", dest="current_round", type=int, default=1)
     p.add_argument("--active-pr", type=int)
     p.add_argument("--head-sha")
+    p.add_argument("--packet-carrier", type=int, default=None,
+                   help="carrier number whose canonical CURRENT packet binds the "
+                        "result identity (#2926 NON_SOURCE / SOURCE bootstrap)")
     p.add_argument("--evidence", action="append", default=[])
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
@@ -114,6 +137,7 @@ def main(argv=None) -> int:
             args.repo, args.issue, args.status, args.summary,
             current_round=args.current_round, active_pr=args.active_pr,
             head_sha=args.head_sha, reason=args.reason, evidence=args.evidence,
+            packet_carrier=args.packet_carrier,
         )
     except PublishError as exc:
         out = {"ok": False, "code": "RESULT-PUBLISH-BLOCK",

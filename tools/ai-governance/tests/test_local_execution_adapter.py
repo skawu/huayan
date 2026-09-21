@@ -68,6 +68,65 @@ def body_for(pkt: dict | None = None, *, markers: int = 1,
     return text
 
 
+class NonSourceCarrierGuardTest(unittest.TestCase):
+    """#2926 §8.2: NON_SOURCE_VALIDATION carries zero source/ref mutation."""
+
+    def non_source(self, **over) -> dict:
+        base = dict(carrier_kind="NON_SOURCE_VALIDATION", truth_ref="develop",
+                    truth_head=HEAD, allow_commit=False, allow_push=False,
+                    stop_after_push=False)
+        base.update(over)
+        pkt = packet(**base)
+        # A non-source assignment binds an exact truth ref/head, never a source
+        # branch/head.
+        pkt.pop("branch", None)
+        pkt.pop("expected_remote_head", None)
+        return pkt
+
+    def test_non_source_shape_is_valid_without_source_facts(self):
+        shaped = lea.validate_packet_shape(self.non_source())
+        self.assertEqual("NON_SOURCE_VALIDATION", shaped["carrier_kind"])
+        self.assertEqual("develop", shaped["truth_ref"])
+        self.assertEqual(HEAD, shaped["truth_head"])
+        self.assertIs(False, shaped["allow_commit"])
+        self.assertIs(False, shaped["allow_push"])
+        self.assertNotIn("branch", shaped)
+        self.assertNotIn("expected_remote_head", shaped)
+
+    def test_non_source_cannot_claim_commit_or_push(self):
+        for over in ({"allow_commit": True}, {"allow_push": True}):
+            with self.subTest(over=over):
+                with self.assertRaises(lea.AdapterStop) as ctx:
+                    lea.validate_packet_shape(self.non_source(**over))
+                self.assertEqual(lea.NON_SOURCE_MUTATION_FORBIDDEN,
+                                 ctx.exception.code)
+
+    def test_non_source_cannot_bind_a_source_branch(self):
+        pkt = self.non_source()
+        pkt["branch"] = "feature/2926-non-source-local-assignment"
+        pkt["expected_remote_head"] = HEAD
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.validate_packet_shape(pkt)
+        self.assertEqual(lea.NON_SOURCE_MUTATION_FORBIDDEN, ctx.exception.code)
+
+    def test_non_source_requires_exact_truth_binding(self):
+        for over in ({"truth_ref": "feature/2926-x"}, {"truth_head": "not-a-sha"}):
+            with self.subTest(over=over):
+                with self.assertRaises(lea.AdapterStop) as ctx:
+                    lea.validate_packet_shape(self.non_source(**over))
+                self.assertEqual(lea.PACKET_INVALID, ctx.exception.code)
+
+    def test_unknown_carrier_kind_is_invalid(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            lea.validate_packet_shape(self.non_source(carrier_kind="SOMETHING_ELSE"))
+        self.assertEqual(lea.PACKET_INVALID, ctx.exception.code)
+
+    def test_source_packet_shape_stays_unchanged(self):
+        shaped = lea.validate_packet_shape(packet())
+        self.assertEqual("SOURCE", shaped["carrier_kind"])
+        self.assertEqual(HEAD, shaped["expected_remote_head"])
+
+
 def snapshot_for(*, packet_stale=False, worktree_stale=True) -> dict:
     return {
         "accepted_commit": PLANE,

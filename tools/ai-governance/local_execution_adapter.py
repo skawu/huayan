@@ -77,6 +77,9 @@ EXECUTOR_IDENTITY_UNPROVISIONED = "EXECUTOR_IDENTITY_UNPROVISIONED"
 EXECUTOR_IDENTITY_INVALID = "EXECUTOR_IDENTITY_INVALID"
 EXECUTOR_IDENTITY_MISMATCH = "EXECUTOR_IDENTITY_MISMATCH"
 EXECUTOR_IDENTITY_PROVISIONED = "EXECUTOR_IDENTITY_PROVISIONED"
+#: #2926 §8.2: a NON_SOURCE_VALIDATION packet can never obtain tracked
+#: source/ref mutation authority, under any stage/fence combination.
+NON_SOURCE_MUTATION_FORBIDDEN = "NON_SOURCE_MUTATION_FORBIDDEN"
 
 EXIT_NO_PACKET = 20
 EXIT_PACKET_INVALID = 21
@@ -101,6 +104,9 @@ EXIT_ASSIGNMENT_GENERATION_STALE = 33
 EXIT_EXECUTOR_IDENTITY_UNPROVISIONED = 34
 EXIT_EXECUTOR_IDENTITY_INVALID = 35
 EXIT_EXECUTOR_IDENTITY_MISMATCH = 36
+# #2926: a NON_SOURCE_VALIDATION packet that tries to reach source/ref mutation
+# authority stops with its own stable code.
+EXIT_NON_SOURCE_MUTATION_FORBIDDEN = 37
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -115,6 +121,7 @@ _CODE_EXITS = {
     COMMAND_DENIED: EXIT_COMMAND_DENIED,
     CHILD_HARD_STOP: EXIT_CHILD_HARD_STOP,
     PACKET_CONSUMED: EXIT_PACKET_CONSUMED,
+    NON_SOURCE_MUTATION_FORBIDDEN: EXIT_NON_SOURCE_MUTATION_FORBIDDEN,
     EVIDENCE_RETURN_FAILED: EXIT_EVIDENCE_RETURN_FAILED,
     "ASSIGNMENT_READBACK_UNAVAILABLE": EXIT_ASSIGNMENT_READBACK_UNAVAILABLE,
     "ASSIGNMENT_AMBIGUOUS": EXIT_ASSIGNMENT_AMBIGUOUS,
@@ -399,7 +406,24 @@ def extract_packet(body: str) -> dict:
 
 def validate_packet_shape(packet: dict) -> dict:
     """Static validation only: never touches the repository or the network."""
-    missing = [field for field in PACKET_REQUIRED_FIELDS if not packet.get(field)]
+    shape_kind = str(packet.get("carrier_kind") or "SOURCE").strip().upper()
+    if shape_kind not in ("SOURCE", "NON_SOURCE_VALIDATION"):
+        raise AdapterStop(
+            PACKET_INVALID,
+            f"packet carrier_kind {shape_kind!r} is not canonical")
+    required = PACKET_REQUIRED_FIELDS
+    if shape_kind == "NON_SOURCE_VALIDATION":
+        # #2926 §8.2: a non-source packet binds an exact truth ref/head instead
+        # of a source branch/head, so those SOURCE facts are replaced, never
+        # defaulted.
+        required = tuple(field for field in PACKET_REQUIRED_FIELDS
+                         if field not in ("branch", "expected_remote_head"))
+        for field in ("truth_ref", "truth_head"):
+            if not str(packet.get(field) or "").strip():
+                raise AdapterStop(
+                    PACKET_INVALID,
+                    f"non-source packet requires an exact {field}")
+    missing = [field for field in required if not packet.get(field)]
     if missing:
         raise AdapterStop(PACKET_INVALID,
                           f"missing required packet fields: {sorted(missing)}")
@@ -407,15 +431,24 @@ def validate_packet_shape(packet: dict) -> dict:
         raise AdapterStop(
             PACKET_INVALID,
             f"unsupported packet schema {packet['schema']!r}")
-    head = str(packet["expected_remote_head"]).strip().lower()
+    head = (str(packet["expected_remote_head"]).strip().lower()
+            if shape_kind == "SOURCE" else "")
+    truth_head = (str(packet.get("truth_head") or "").strip().lower()
+                  if shape_kind == "NON_SOURCE_VALIDATION" else "")
     plane = str(packet["accepted_control_plane_commit"]).strip().lower()
     for name, value in (("expected_remote_head", head),
+                        ("truth_head", truth_head),
                         ("accepted_control_plane_commit", plane)):
+        if not value:
+            continue
         if not re.fullmatch(r"[0-9a-f]{40}", value):
             raise AdapterStop(PACKET_INVALID,
                               f"{name} must be a 40-hex commit id")
     normalized = dict(packet)
-    normalized["expected_remote_head"] = head
+    if shape_kind == "SOURCE":
+        normalized["expected_remote_head"] = head
+    else:
+        normalized["truth_head"] = truth_head
     normalized["accepted_control_plane_commit"] = plane
     for name in ("writer_id", "workspace_id"):
         value = str(normalized.get(name) or "").strip()
@@ -436,6 +469,38 @@ def validate_packet_shape(packet: dict) -> dict:
     normalized["temporary_helper_budget"] = budget
     normalized["allow_commit"] = bool(normalized.get("allow_commit", False))
     normalized["allow_push"] = bool(normalized.get("allow_push", False))
+    # #2926 §8.2: a NON_SOURCE_VALIDATION assignment has zero tracked source/ref
+    # mutation authority under every stage/fence combination, and it binds an
+    # exact truth ref/head instead of a source branch.  A packet that claims any
+    # mutation fact here is invalid - the adapter never downgrades it silently.
+    carrier_kind = str(normalized.get("carrier_kind") or "SOURCE").strip().upper()
+    if carrier_kind not in ("SOURCE", "NON_SOURCE_VALIDATION"):
+        raise AdapterStop(
+            PACKET_INVALID, f"packet carrier_kind {carrier_kind!r} is not canonical")
+    if carrier_kind == "NON_SOURCE_VALIDATION":
+        if normalized["allow_commit"] or normalized["allow_push"]:
+            raise AdapterStop(
+                NON_SOURCE_MUTATION_FORBIDDEN,
+                "non-source assignment must declare allow_commit=false and "
+                "allow_push=false")
+        if (str(normalized.get("branch") or "").strip()
+                or str(normalized.get("expected_remote_head") or "").strip()):
+            raise AdapterStop(
+                NON_SOURCE_MUTATION_FORBIDDEN,
+                "non-source assignment must not bind a source branch or head")
+        truth_ref = str(normalized.get("truth_ref") or "").strip()
+        if truth_ref not in ("develop", "main"):
+            raise AdapterStop(
+                PACKET_INVALID,
+                "non-source assignment requires a maintained truth_ref")
+        truth_head = str(normalized.get("truth_head") or "").strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{40}", truth_head):
+            raise AdapterStop(
+                PACKET_INVALID,
+                "non-source assignment truth_head must be an exact 40-hex commit")
+        normalized["truth_ref"] = truth_ref
+        normalized["truth_head"] = truth_head
+    normalized["carrier_kind"] = carrier_kind
     normalized["stop_after_push"] = bool(
         normalized.get("stop_after_push", True))
     deadline = normalized.get("wall_deadline_seconds",
