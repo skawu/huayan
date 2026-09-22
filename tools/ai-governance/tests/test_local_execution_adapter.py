@@ -68,6 +68,190 @@ def body_for(pkt: dict | None = None, *, markers: int = 1,
     return text
 
 
+class GenericEntryMaterializationTest(unittest.TestCase):
+    """#2928: the generic entry materializes the EXACT packet checkout."""
+
+    HEAD_A = "a" * 40
+    TRUTH = "d" * 40
+    BRANCH = "feature/2928-generic-assignment-entry"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name)
+
+    def source(self, **over):
+        base = dict(pr=2934, branch=self.BRANCH,
+                    expected_remote_head=self.HEAD_A)
+        base.update(over)
+        return packet(**base)
+
+    def non_source(self, **over):
+        base = dict(carrier_kind="NON_SOURCE_VALIDATION", truth_ref="develop",
+                    truth_head=self.TRUTH, allow_commit=False, allow_push=False,
+                    issue=2928)
+        base.update(over)
+        pkt = packet(**base)
+        pkt.pop("branch", None)
+        pkt.pop("expected_remote_head", None)
+        return pkt
+
+    def _ok(self):
+        return type("P", (), {"returncode": 0})()
+
+    def materialize(self, pkt, *, clean=True, fence=None, head=None,
+                    branch=None, remote=None, local=None, switch_ok=True,
+                    after_head=None, after_branch=None):
+        """Drive the real materializer with a stateful fake checkout."""
+        fetch_calls, switch_calls = [], []
+        state = {"head": head, "branch": branch}
+
+        def fake_fetch(repo, ref):
+            fetch_calls.append(ref)
+            return self._ok()
+
+        def fake_switch(repo, *args):
+            switch_calls.append(tuple(args))
+            if switch_ok:
+                # the checkout succeeds: the fake checkout lands on the exact
+                # target state the materializer then re-verifies
+                state["head"] = after_head
+                state["branch"] = after_branch
+            return self._ok() if switch_ok else type("P", (), {"returncode": 1})()
+
+        with mock.patch.object(lea, "workspace_is_clean_idle",
+                               return_value=(clean, "clean idle" if clean else "dirty")), \
+                mock.patch.object(lea, "read_fence", return_value=fence), \
+                mock.patch.object(lea, "current_head",
+                                  side_effect=lambda repo: state["head"]), \
+                mock.patch.object(lea, "current_branch",
+                                  side_effect=lambda repo: state["branch"]), \
+                mock.patch.object(lea, "remote_branch_head", return_value=remote), \
+                mock.patch.object(lea, "local_ref_head", return_value=local), \
+                mock.patch.object(lea, "_git_text",
+                                  return_value=local if local else None):
+            transition = lea.materialize_exact_checkout(
+                pkt, repo=self.repo, fetcher=fake_fetch, switcher=fake_switch)
+        return transition, fetch_calls, switch_calls
+
+    # --- SOURCE ---------------------------------------------------------------
+    def test_source_entry_attaches_the_exact_existing_carrier(self):
+        transition, fetch_calls, switch_calls = self.materialize(
+            self.source(), head=None, branch=None, remote=self.HEAD_A,
+            local=None, after_head=self.HEAD_A, after_branch=self.BRANCH)
+        self.assertEqual([self.BRANCH], fetch_calls)
+        self.assertEqual([("checkout", "-b", self.BRANCH, "--track",
+                           f"origin/{self.BRANCH}")], switch_calls)
+        self.assertEqual(self.HEAD_A, transition["target"])
+        self.assertTrue(transition["materialized"])
+
+    def test_source_entry_reuses_an_existing_local_branch_at_the_exact_head(self):
+        transition, _, switch_calls = self.materialize(
+            self.source(), remote=self.HEAD_A, local=self.HEAD_A,
+            after_head=self.HEAD_A, after_branch=self.BRANCH)
+        self.assertEqual([("checkout", self.BRANCH)], switch_calls)
+
+    def test_source_entry_never_rewrites_a_diverged_local_branch(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.materialize(self.source(), remote=self.HEAD_A,
+                             local="e" * 40)
+        self.assertEqual(lea.MATERIALIZATION_REFUSED, ctx.exception.code)
+
+    def test_source_entry_rejects_a_wrong_remote_head(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.materialize(self.source(), remote="f" * 40)
+        self.assertEqual(lea.MATERIALIZATION_REFUSED, ctx.exception.code)
+
+    # --- NON_SOURCE -----------------------------------------------------------
+    def test_non_source_entry_places_the_checkout_on_the_exact_truth(self):
+        transition, fetch_calls, switch_calls = self.materialize(
+            self.non_source(), head=None, local=self.TRUTH,
+            after_head=self.TRUTH, after_branch=None)
+        self.assertEqual(["develop"], fetch_calls)
+        self.assertEqual([("checkout", "--detach", self.TRUTH)], switch_calls)
+        self.assertEqual(self.TRUTH, transition["target"])
+
+    def test_non_source_entry_is_a_noop_when_already_exact(self):
+        transition, _, switch_calls = self.materialize(
+            self.non_source(), head=self.TRUTH, local=self.TRUTH)
+        self.assertEqual([], switch_calls)
+        self.assertFalse(transition["materialized"])
+
+    def test_non_source_entry_rejects_an_arbitrary_or_stale_truth(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.materialize(self.non_source(truth_ref="feature/2928-x"),
+                             local=self.TRUTH)
+        self.assertEqual(lea.MATERIALIZATION_REFUSED, ctx.exception.code)
+        with self.assertRaises(lea.AdapterStop) as stale:
+            self.materialize(self.non_source(), local="1" * 40)
+        self.assertEqual(lea.MATERIALIZATION_REFUSED, stale.exception.code)
+
+    # --- idle-state preconditions --------------------------------------------
+    def test_dirty_workspace_blocks_materialization(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.materialize(self.source(), clean=False)
+        self.assertEqual(lea.MATERIALIZATION_REFUSED, ctx.exception.code)
+
+    def test_foreign_writer_fence_blocks_materialization(self):
+        with self.assertRaises(lea.AdapterStop) as ctx:
+            self.materialize(self.source(), fence={"token": "x" * 32})
+        self.assertEqual(lea.MATERIALIZATION_REFUSED, ctx.exception.code)
+
+    def test_git_operation_state_is_detected(self):
+        base = Path(self._tmp.name) / "gitdir"
+        (base / "rebase-merge").mkdir(parents=True)
+        with mock.patch.object(lea, "git_dir", return_value=base), \
+                mock.patch.object(lea, "_git_text", return_value=None):
+            ok, why = lea.workspace_is_clean_idle(self.repo)
+        self.assertFalse(ok)
+        self.assertIn("in-progress Git operation", why)
+
+    # --- §9 read-only maintained validator classification ---------------------
+    def test_packet_authorized_checker_is_a_read_only_validator(self):
+        pkt = self.non_source()
+        pkt["allowed_maintained_tools"] = [
+            "tools/ai-governance/check_git_delivery_boundaries.py"]
+        with mock.patch.object(lea, "tracked_file", return_value=True):
+            command_class, reason = lea.classify_command(
+                ["python", "tools/ai-governance/check_git_delivery_boundaries.py"],
+                pkt, repo=ROOT)
+        self.assertEqual(lea.CLASS_BUILD_TEST, command_class)
+        self.assertIn("read-only governance validator", reason)
+
+    def test_arbitrary_tracked_python_stays_edit_denied(self):
+        pkt = self.non_source()
+        pkt["allowed_maintained_tools"] = [
+            "tools/ai-governance/check_git_delivery_boundaries.py"]
+        for script in ("tools/ai-governance/run_something.py",
+                       "scripts/build_everything.py",
+                       "tools/ai-governance/check_not_authorized.py"):
+            with self.subTest(script=script):
+                with mock.patch.object(lea, "tracked_file", return_value=True):
+                    command_class, reason = lea.classify_command(
+                        ["python", script], pkt, repo=ROOT)
+                self.assertEqual("FORBIDDEN_MUTATION", command_class)
+
+    def test_real_checker_execution_leaves_tree_index_and_head_unchanged(self):
+        # §9: prove that actually running a packet-authorized read-only checker
+        # through the adapter's observable runner changes no tracked state.
+        before = subprocess.run(["git", "-C", str(ROOT), "status",
+                                 "--porcelain=v1", "-uall"],
+                                capture_output=True, text=True).stdout
+        head_before = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                                     capture_output=True, text=True).stdout.strip()
+        result = lea.execute_command(
+            ["python", "-B", "check_text_encoding.py"],
+            lea.CLASS_BUILD_TEST, repo=ROOT, deadline=120)
+        after = subprocess.run(["git", "-C", str(ROOT), "status",
+                                "--porcelain=v1", "-uall"],
+                               capture_output=True, text=True).stdout
+        head_after = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                                    capture_output=True, text=True).stdout.strip()
+        self.assertEqual(0, result.rc)
+        self.assertEqual(before, after)
+        self.assertEqual(head_before, head_after)
+
+
 class NonSourceRuntimeBindingTest(unittest.TestCase):
     """#2926 generation-2: NON_SOURCE runtime binding through the real entry.
 

@@ -83,6 +83,11 @@ NON_SOURCE_MUTATION_FORBIDDEN = "NON_SOURCE_MUTATION_FORBIDDEN"
 #: #2926 stable code: the exact ``truth_ref@truth_head`` runtime binding could not
 #: be proven - stale, wrong or unreadable local/remote truth fails closed.
 NON_SOURCE_TRUTH_MISMATCH = "NON_SOURCE_TRUTH_MISMATCH"
+#: #2928 stable code: the exact packet checkout could not be materialized from a
+#: clean idle state (dirty tree/index, in-progress Git operation, foreign writer
+#: fence, wrong branch/head, wrong truth, arbitrary ref).  Nothing is invented;
+#: the entry fails closed before any child.
+MATERIALIZATION_REFUSED = "MATERIALIZATION_REFUSED"
 
 EXIT_NO_PACKET = 20
 EXIT_PACKET_INVALID = 21
@@ -112,6 +117,8 @@ EXIT_EXECUTOR_IDENTITY_MISMATCH = 36
 EXIT_NON_SOURCE_MUTATION_FORBIDDEN = 37
 # #2926: an unprovable NON_SOURCE truth binding stops before any child.
 EXIT_NON_SOURCE_TRUTH_MISMATCH = 38
+# #2928: an unsafe/impossible exact-checkout materialization stops before any child.
+EXIT_MATERIALIZATION_REFUSED = 39
 
 _CODE_EXITS = {
     NO_LOCAL_EXECUTION_PACKET: EXIT_NO_PACKET,
@@ -128,6 +135,7 @@ _CODE_EXITS = {
     PACKET_CONSUMED: EXIT_PACKET_CONSUMED,
     NON_SOURCE_MUTATION_FORBIDDEN: EXIT_NON_SOURCE_MUTATION_FORBIDDEN,
     NON_SOURCE_TRUTH_MISMATCH: EXIT_NON_SOURCE_TRUTH_MISMATCH,
+    MATERIALIZATION_REFUSED: EXIT_MATERIALIZATION_REFUSED,
     EVIDENCE_RETURN_FAILED: EXIT_EVIDENCE_RETURN_FAILED,
     "ASSIGNMENT_READBACK_UNAVAILABLE": EXIT_ASSIGNMENT_READBACK_UNAVAILABLE,
     "ASSIGNMENT_AMBIGUOUS": EXIT_ASSIGNMENT_AMBIGUOUS,
@@ -203,6 +211,9 @@ _SHELL_BASENAMES = frozenset(
 _VALIDATION_BASENAMES = frozenset(
     {"pytest", "ctest", "cmake", "ninja", "make", "msbuild", "dotnet",
      "ruff", "mypy", "black", "clang-tidy", "clang-format"})
+#: #2928 §9: only maintained governance checkers in this directory can ever be
+#: reclassified from EDIT to a read-only validation child.
+_GOVERNANCE_TOOL_DIR = "tools/ai-governance/"
 _MAINTAINED_PYTHON_MODULES = frozenset(
     {"pytest", "unittest", "json.tool", "compileall"})
 _HELPER_SUFFIXES = (".py", ".ps1", ".sh", ".cmd", ".bat")
@@ -330,6 +341,136 @@ def packet_carrier_kind(packet: dict) -> str:
 def is_non_source_packet(packet: dict) -> bool:
     """True for a #2926 NON_SOURCE_VALIDATION assignment."""
     return packet_carrier_kind(packet) == "NON_SOURCE_VALIDATION"
+
+
+def workspace_is_clean_idle(repo: Path) -> tuple[bool, str]:
+    """Whether ``repo`` is a clean, idle state that is safe to materialize from."""
+    status = _git_text(repo, "status", "--porcelain")
+    if status:
+        return False, "worktree/index is not clean"
+    base = git_dir(repo)
+    if base is None:
+        return False, "workspace is not a git checkout"
+    for marker in ("rebase-merge", "rebase-apply"):
+        if (base / marker).is_dir():
+            return False, f"in-progress Git operation: {marker}"
+    for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        if (base / marker).is_file():
+            return False, f"in-progress Git operation: {marker}"
+    return True, "clean idle"
+
+
+def _fetch_exact_ref(repo: Path, ref: str):
+    """Bounded fetch of exactly one existing remote branch (no tags, no prune)."""
+    return _git(repo, "fetch", "--no-tags", "origin",
+                f"refs/heads/{ref}:refs/remotes/origin/{ref}")
+
+
+def materialize_exact_checkout(packet: dict, *, repo: Path, fetcher=None,
+                               switcher=None) -> dict:
+    """#2928: mechanically enter the EXACT packet checkout from a clean idle state.
+
+    SOURCE: bounded fetch of exactly the packet branch, then attach to that
+    already-existing remote branch at exactly ``expected_remote_head`` (a local
+    branch is only ever created as the tracking branch of that existing remote
+    branch).
+
+    NON_SOURCE_VALIDATION: bounded fetch of exactly ``truth_ref``, then place the
+    checkout on exactly ``truth_head`` (detached; no branch or ref is created).
+
+    The transition never invents a branch/ref, never rewrites history and refuses
+    to act on a dirty tree/index, an in-progress Git operation, an already-held
+    writer fence, a wrong branch/head, a wrong truth or an arbitrary ref.
+    """
+    kind = packet_carrier_kind(packet)
+    ok, what = workspace_is_clean_idle(repo)
+    if not ok:
+        raise AdapterStop(MATERIALIZATION_REFUSED, what)
+    if read_fence(repo) is not None:
+        raise AdapterStop(
+            MATERIALIZATION_REFUSED,
+            "a writer fence is already held in this workspace; the exact packet "
+            "checkout is only materialized from a fence-free idle state")
+    fetch = fetcher or _fetch_exact_ref
+    run = switcher or _git
+
+    if kind == "NON_SOURCE_VALIDATION":
+        truth_ref = str(packet.get("truth_ref") or "").strip()
+        truth_head = str(packet.get("truth_head") or "").strip().lower()
+        if truth_ref not in _NON_SOURCE_TRUTH_REFS:
+            raise AdapterStop(
+                MATERIALIZATION_REFUSED,
+                f"truth_ref {truth_ref!r} is not a maintained truth branch")
+        fetch(repo, truth_ref)
+        tracked = local_ref_head(repo, truth_ref)
+        if not tracked:
+            raise AdapterStop(
+                MATERIALIZATION_REFUSED,
+                f"origin/{truth_ref} is unreadable after a bounded fetch")
+        if tracked.strip().lower() != truth_head:
+            raise AdapterStop(
+                MATERIALIZATION_REFUSED,
+                f"origin/{truth_ref} {tracked.strip()} != truth_head {truth_head}")
+        head = current_head(repo)
+        if head and head.lower() == truth_head:
+            return {"carrier_kind": kind, "materialized": False, "branch": current_branch(repo),
+                    "target": truth_head, "transition": f"already at {truth_head}"}
+        proc = run(repo, "checkout", "--detach", truth_head)
+        if proc.returncode != 0:
+            raise AdapterStop(
+                MATERIALIZATION_REFUSED,
+                f"detached checkout of the exact truth {truth_head} failed")
+        head = current_head(repo)
+        if not head or head.lower() != truth_head:
+            raise AdapterStop(
+                MATERIALIZATION_REFUSED,
+                "materialized checkout is not the exact truth head")
+        return {"carrier_kind": kind, "materialized": True, "branch": current_branch(repo),
+                "target": truth_head, "transition": f"detached checkout {truth_head}"}
+
+    branch = str(packet.get("branch") or "").strip()
+    expected = str(packet.get("expected_remote_head") or "").strip().lower()
+    if not branch or not re.fullmatch(r"[0-9a-f]{40}", expected):
+        raise AdapterStop(
+            MATERIALIZATION_REFUSED,
+            "packet carries no exact SOURCE branch/head to enter")
+    fetch(repo, branch)
+    remote = remote_branch_head(repo, branch)
+    if not remote:
+        raise AdapterStop(
+            MATERIALIZATION_REFUSED,
+            f"remote branch {branch!r} is unreadable after a bounded fetch")
+    if remote.strip().lower() != expected:
+        raise AdapterStop(
+            MATERIALIZATION_REFUSED,
+            f"remote branch {branch!r} {remote.strip()} != expected {expected}")
+    head = current_head(repo)
+    if head and head.lower() == expected and current_branch(repo) == branch:
+        return {"carrier_kind": kind, "materialized": False, "branch": branch,
+                "target": expected, "transition": f"already on {branch}@{expected}"}
+    local = _git_text(repo, "rev-parse", "--verify", "--quiet",
+                      f"refs/heads/{branch}")
+    if local:
+        if local.strip().lower() != expected:
+            raise AdapterStop(
+                MATERIALIZATION_REFUSED,
+                f"local branch {branch!r} is at {local.strip()} != expected "
+                f"{expected}; the entry never resets or rewrites it")
+        proc = run(repo, "checkout", branch)
+        transition = f"attached existing {branch}@{expected}"
+    else:
+        proc = run(repo, "checkout", "-b", branch, "--track", f"origin/{branch}")
+        transition = f"attached existing remote {branch}@{expected}"
+    if proc.returncode != 0:
+        raise AdapterStop(MATERIALIZATION_REFUSED,
+                          f"entry to {branch}@{expected} failed")
+    head = current_head(repo)
+    if not head or head.lower() != expected or current_branch(repo) != branch:
+        raise AdapterStop(
+            MATERIALIZATION_REFUSED,
+            f"materialized checkout is not exactly {branch}@{expected}")
+    return {"carrier_kind": kind, "materialized": True, "branch": branch,
+            "target": expected, "transition": transition}
 
 
 def git_dir(repo: Path) -> Path | None:
@@ -1200,7 +1341,7 @@ def _classify_command_inner(parts, packet: dict, repo: Path | None):
         return _deny("dynamic / encoded shell execution")
 
     if head in _PYTHON_BASENAMES:
-        return _classify_python(parts, tail, repo)
+        return _classify_python(parts, tail, repo, packet)
     if head == "git":
         return _classify_git(parts, tail, packet)
     if head == "gh":
@@ -1290,7 +1431,28 @@ def _enforce_executable_policy(command_class, reason, parts, packet):
     return (command_class, reason)
 
 
-def _classify_python(parts, tail, repo: Path | None):
+def _is_authorized_read_only_validator(script: str, packet: dict | None) -> bool:
+    """#2928 §9: an EXACT packet-authorized read-only governance checker.
+
+    The path must be listed verbatim in this packet's
+    ``allowed_maintained_tools``, live in the governance tool directory and be a
+    ``check_*`` entry point.  Only those accepted read-only validators are
+    reclassified for a NON_SOURCE validation assignment; arbitrary tracked Python
+    keeps its EDIT/default-denied classification.
+    """
+    if not packet:
+        return False
+    normalized = str(script or "").strip().replace("\\", "/")
+    allowed = tuple(str(tool).strip().replace("\\", "/")
+                    for tool in (packet.get("allowed_maintained_tools") or ()))
+    if normalized not in allowed:
+        return False
+    return (normalized.startswith(_GOVERNANCE_TOOL_DIR)
+            and normalized.endswith(".py")
+            and Path(normalized).name.startswith("check_"))
+
+
+def _classify_python(parts, tail, repo: Path | None, packet: dict | None = None):
     if "-c" in tail:
         return _deny("python -c inline script")
     if "-m" in tail:
@@ -1309,6 +1471,9 @@ def _classify_python(parts, tail, repo: Path | None):
         return _deny(
             f"{script!r} is not a maintained (git-tracked) tool; generated or "
             "temporary helpers are forbidden (temporary_helper_budget)")
+    if _is_authorized_read_only_validator(script, packet):
+        return (CLASS_BUILD_TEST,
+                f"packet-authorized read-only governance validator {script}")
     return (CLASS_EDIT, f"maintained python tool {script}")
 
 
@@ -1632,6 +1797,16 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
             f"lease={assignment['lease_id'][:12]} "
             f"lease_source={assignment['lease_source']} "
             f"generation={assignment['assignment_generation']}", flush=True)
+        # #2928 §7/§8: a packet resolved from the canonical assignment readback is
+        # the GENERIC Developer entry, so the exact checkout is materialized
+        # mechanically here.  An explicit ``--packet-file`` invocation keeps the
+        # pre-#2928 behaviour unless it opts in, so no existing caller changes.
+        if (args.materialize_exact_checkout
+                or str(source).startswith(("pr:", "issue:"))):
+            transition = materialize_exact_checkout(packet, repo=worktree)
+            payload["materialization"] = transition
+            print("PROGRESS materialize exact checkout "
+                  f"{transition['transition']}", flush=True)
         state = classify_branch_movement(packet, repo=worktree)
         payload["packet_state"] = state
         print(f"PROGRESS packet state {state}", flush=True)
@@ -1802,6 +1977,12 @@ def parse_args(argv=None):
                              "assignment generation; when supplied it must match "
                              "the canonical CURRENT packet or fail closed")
     parser.add_argument("--accepted-ref", default=DEFAULT_ACCEPTED_REF)
+    parser.add_argument("--materialize-exact-checkout", action="store_true",
+                        help="#2928: from a clean idle state mechanically enter "
+                             "the EXACT packet checkout (SOURCE branch@head or "
+                             "NON_SOURCE truth_ref@truth_head) before the entry "
+                             "guard; nothing is invented and a dirty/foreign-"
+                             "fence/wrong-head state fails closed")
     parser.add_argument("--fence-token", default=None)
     parser.add_argument("--acquire-fence", action="store_true")
     parser.add_argument("--release-fence", default=None, metavar="TOKEN")
