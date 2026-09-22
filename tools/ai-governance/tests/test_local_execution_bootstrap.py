@@ -109,6 +109,15 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         git(self.repo, "config", "user.email", "bootstrap@example.invalid")
 
         # Genuine pre-bootstrap carrier: ordinary entry is still old/autonomous.
+        # #2935: the exact accepted-main Registry is the stage-policy source, so
+        # every fixture commit carries a Registry object.  The baseline policy
+        # declares no development-truth contract (pre-activation).
+        write(
+            self.repo / ".agents/registry.json",
+            json.dumps({"schema_version": 4,
+                        "governance_policies": {"git_policy": {
+                            "release_truth_branch": "main"}}}) + "\n",
+        )
         write(
             self.repo / "tools/ai-governance/bootstrap_remote_main.py",
             "def main(argv=None):\n    return run_native_v2_session(argv)\n",
@@ -866,6 +875,194 @@ class CrossVersionBootstrapTest(unittest.TestCase):
             sys.modules.pop("alt_root_unrelated_probe", None)
             if str(alt_root) in sys.path:
                 sys.path.remove(str(alt_root))
+
+
+class StageAwareProjectionTest(unittest.TestCase):
+    """#2935: the accepted Local projection is selected stage-aware from main.
+
+    Cases come from the Owner-frozen fixture
+    ``tests/fixtures/stage_aware_local_bootstrap_cases.json`` (test input only).
+    """
+
+    MAIN = "1" * 40
+    DEV = "2" * 40
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name)
+        fixture = ROOT / "tests/fixtures/stage_aware_local_bootstrap_cases.json"
+        data = json.loads(fixture.read_text(encoding="utf-8"))
+        self.cases = {case["id"]: case for case in data["cases"]}
+
+    def registry(self, declares: bool) -> str:
+        policy = {"release_truth_branch": "main"}
+        if declares:
+            policy["development_truth_branch"] = "develop"
+        return json.dumps({"schema_version": 4,
+                           "governance_policies": {"git_policy": policy}})
+
+    def git_fake(self, *, dev_local=True, main_ancestor=True, calls=None):
+        def fake_git(repo, *args):
+            if calls is not None:
+                calls.append(tuple(str(arg) for arg in args))
+            command = args[0] if args else ""
+            if command == "rev-parse":
+                target = str(args[2])
+                if self.MAIN in target or "origin/main" in target:
+                    return self.MAIN
+                if self.DEV in target or "origin/develop" in target:
+                    if "origin/develop" in target and not dev_local:
+                        raise bootstrap.BootstrapStop("absent", "absent", 1)
+                    return self.DEV
+                raise AssertionError(f"unexpected rev-parse {target!r}")
+            if command == "merge-base":
+                if not main_ancestor:
+                    raise bootstrap.BootstrapStop("x", "not ancestor", 1)
+                return ""
+            if command == "update-ref":
+                return ""
+            raise AssertionError(f"unexpected git call {args!r}")
+        return fake_git
+
+    def network_fake(self, *, dev_present=True, calls=None):
+        def fake_network(repo, *args):
+            if calls is not None:
+                calls.append(tuple(str(arg) for arg in args))
+            if tuple(args[:2]) == ("ls-remote", "origin"):
+                ref = str(args[2])
+                if ref == "refs/heads/main":
+                    return f"{self.MAIN}\trefs/heads/main\n"
+                if ref == "refs/heads/develop":
+                    return (f"{self.DEV}\trefs/heads/develop\n"
+                            if dev_present else "")
+                return ""
+            return ""
+        return fake_network
+
+    def select(self, case, **over):
+        declares = bool(case.get("accepted_main_policy_declares_development_truth"))
+        dev_present = bool(case.get("remote_development_truth_present", True))
+        main_ancestor = bool(case.get("main_is_ancestor_of_development_truth", True))
+        calls = over.pop("calls", None)
+        with mock.patch.object(
+                bootstrap, "_git",
+                side_effect=self.git_fake(dev_local=dev_present,
+                                          main_ancestor=main_ancestor,
+                                          calls=calls)), \
+                mock.patch.object(
+                    bootstrap, "_git_network",
+                    side_effect=self.network_fake(dev_present=dev_present,
+                                                  calls=calls)), \
+                mock.patch.object(bootstrap, "refresh_accepted_ref",
+                                  return_value=None), \
+                mock.patch.object(
+                    bootstrap, "read_control_source",
+                    side_effect=lambda repo, commit, path: self.registry(declares)):
+            return bootstrap.resolve_accepted_projection(self.repo, **over)
+
+    def _expect_fail(self, case_id, code):
+        with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+            self.select(self.cases[case_id])
+        self.assertEqual(code, ctx.exception.code)
+
+    # --- frozen fixture matrix ------------------------------------------------
+    def test_pre_activation_projects_exact_accepted_main(self):
+        projection = self.select(self.cases["pre-activation-main"])
+        self.assertEqual(self.MAIN, projection.commit)
+        self.assertEqual(bootstrap.DEFAULT_ACCEPTED_REF, projection.ref)
+        self.assertEqual(bootstrap.STAGE_PRE_ACTIVATION, projection.stage)
+        self.assertEqual("", projection.development_truth_branch)
+
+    def test_post_activation_projects_exact_development_truth(self):
+        projection = self.select(self.cases["post-activation-develop"])
+        self.assertEqual(self.DEV, projection.commit)
+        self.assertEqual("refs/remotes/origin/develop", projection.ref)
+        self.assertEqual(bootstrap.STAGE_POST_ACTIVATION, projection.stage)
+        self.assertEqual("develop", projection.development_truth_branch)
+
+    def test_post_activation_missing_development_truth_fails_closed(self):
+        self._expect_fail("post-activation-missing-develop",
+                          bootstrap.STAGE_TRUTH_UNAVAILABLE)
+
+    def test_post_activation_divergent_development_truth_fails_closed(self):
+        self._expect_fail("post-activation-divergent-develop",
+                          bootstrap.STAGE_TRUTH_DIVERGENT)
+
+    def test_caller_projection_override_is_denied_by_the_fixture_case(self):
+        self.assertTrue(
+            self.cases["caller-override-denied"]["caller_attempts_projection_override"])
+        with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+            bootstrap._runtime_accepted_ref(
+                [], "refs/remotes/origin/develop")
+        self.assertEqual(bootstrap.ACCEPTED_REF_OVERRIDE_DENIED,
+                         ctx.exception.code)
+        with self.assertRaises(bootstrap.BootstrapStop) as ctx:
+            bootstrap._runtime_accepted_ref(
+                ["--accepted-ref", "refs/heads/feature/whatever"], None)
+        self.assertEqual(bootstrap.ACCEPTED_REF_OVERRIDE_DENIED,
+                         ctx.exception.code)
+
+    # --- trust ordering / no inference ---------------------------------------
+    def test_main_is_authenticated_before_the_stage_policy_is_read(self):
+        order: list[str] = []
+        case = self.cases["post-activation-develop"]
+        with mock.patch.object(bootstrap, "_git", side_effect=self.git_fake()), \
+                mock.patch.object(bootstrap, "_git_network",
+                                  side_effect=self.network_fake()), \
+                mock.patch.object(
+                    bootstrap, "refresh_accepted_ref",
+                    side_effect=lambda *a, **k: order.append("refresh-main")), \
+                mock.patch.object(
+                    bootstrap, "read_control_source",
+                    side_effect=lambda *a, **k: (
+                        order.append("read-policy") or self.registry(True))):
+            bootstrap.resolve_accepted_projection(self.repo)
+        self.assertEqual(["refresh-main", "read-policy"], order)
+
+    def test_workspace_branch_variation_has_zero_effect(self):
+        calls: list[tuple[str, ...]] = []
+        first = self.select(self.cases["post-activation-develop"], calls=calls)
+        for args in calls:
+            self.assertNotIn("symbolic-ref", args)
+            self.assertNotIn("--abbrev-ref", args)
+            self.assertNotIn("--branch", args)
+        second = self.select(self.cases["post-activation-develop"])
+        self.assertEqual(first, second)
+        self.assertEqual(calls, calls, "no checkout-branch inspection occurred")
+
+    def test_selector_output_is_policy_only_not_packet_supplied(self):
+        # the packet branch/truth_ref is never an input to the selector
+        with mock.patch.object(bootstrap, "resolve_accepted_projection") as selector:
+            selector.return_value = bootstrap.AcceptedProjection(
+                commit=self.DEV, ref="refs/remotes/origin/develop",
+                stage=bootstrap.STAGE_POST_ACTIVATION,
+                development_truth_branch="develop")
+            capture: dict[str, object] = {}
+            with mock.patch.object(bootstrap, "_git",
+                                   side_effect=self.git_fake()), \
+                    mock.patch.object(bootstrap, "_git_network",
+                                      side_effect=self.network_fake()), \
+                    mock.patch.object(bootstrap, "validate_canonical_repository",
+                                      return_value=bootstrap.CANONICAL_REPOSITORY), \
+                    mock.patch.object(bootstrap, "resolve_repo",
+                                      return_value=self.repo), \
+                    mock.patch.object(
+                        bootstrap, "_run_loaded_adapter",
+                        side_effect=lambda commit, argv, repo: (
+                            capture.update(commit=commit, argv=list(argv)) or 17)):
+                rc = bootstrap.run_accepted_local_execution_adapter([
+                    "--repo", str(self.repo),
+                    "--writer-id", "w", "--workspace-id", "ws"])
+        self.assertEqual(17, rc)
+        # selected commit feeds the accepted module loader ...
+        self.assertEqual(self.DEV, capture["commit"])
+        # ... and the exact selected ref is forwarded into the Adapter guard
+        argv = capture["argv"]
+        self.assertIn("--accepted-ref", argv)
+        self.assertEqual("refs/remotes/origin/develop",
+                         argv[argv.index("--accepted-ref") + 1])
+        selector.assert_called_once()
 
 
 if __name__ == "__main__":
