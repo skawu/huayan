@@ -1,49 +1,120 @@
-# Local Execution Continuity — 兼容重定向
+# 负责人 / 执行者持续运行 — Owner / Worker Continuity
 
-> 状态：redirected compatibility rule
-> 维护人：Project Owner
-> 最后更新：2026-09-15
+> 状态：ADS V4.0 current rule
+> 维护角色：负责人 / Owner
+> 兼容说明：文件名保留历史 `autonomous-execution` rule id；人可见语义统一使用 Owner / Worker。
 
-本文件保留仅用于兼容 Registry 中历史 `autonomous-execution` rule id。**它不再授权 Local Agent 自治发现任务、Claim、连续消费任务、管理 lifecycle、创建 worktree 或自行恢复。**
+## 1. 核心模型
 
-当前唯一有效语义来自：
+ADS 的一级人可见模型只有：
 
-1. 根 `AGENTS.md` 的 Owner-centric ADS 契约；
-2. `.agents/rules/local-execution-hygiene.md` 的本地执行卫生规则；
-3. Owner 为当前任务准备的 exact Local Execution Packet。
+`负责人 / Owner -> 任务池 / Task Pool -> 执行者 / Worker -> 结果 / Result -> 负责人 / Owner`
 
-如本文件与上述任一事实冲突，以上述顺序为准，本文件不得恢复旧自治语义。
+以及在真正需要时：
 
-## 1. Local Agent 执行边界
+`负责人 / Owner -> 人工决策 / Human Decision`
 
-Local Agent 只执行当前唯一 Owner-prepared Local Execution Packet：
+运行位置、客户端、模型、workspace、packet、carrier、lease、generation 等均为实现事实，不是一级角色或语义 Authority。
 
-- 不扫描 Global Ready Queue；
-- 不自主 Claim / Result / Disposition / Acceptance / Completion；
-- 不决定下一任务；
-- 不做 Owner Review / Recovery / Merge；
-- 不创建 replacement branch / PR / worktree / secondary clone / repo copy；
-- 一个 packet 完成后立即停止并把最小充分证据交回 Owner。
+### 负责人 / Owner
 
-没有唯一 packet 时返回 `NO_LOCAL_EXECUTION_PACKET`，不得为了保持忙碌自行寻找工作。
+Owner 主设计、主控制，对目标和最终结果负责：
 
-## 2. 执行连续性
+- 明确目标、架构、Scope、优先级、依赖与 Definition of Done；
+- 将成熟 Task Admission 为 READY；
+- 持续 fresh-read canonical facts 与 Worker Result；
+- Review / Accept / Merge / Replan / Closure；
+- 持续产生后续可执行 Task；
+- 只有业务方向、重大架构取舍、风险接受、不可逆语义决策等真实不确定事项才进入 Human Decision。
 
-在**当前 packet 范围内**，Local Agent 应连续完成已授权的 mechanical work，不为常规实现细节反复询问 Owner；但连续执行不等于扩大 Authority。
+“当前 turn/session 结束”“Worker 完成了一个 Task”“需要 Human 说继续”不是 Owner 的合法正常停止理由。
 
-以下情况必须停止并回 Owner：
+### 执行者 / Worker
 
-- `CONTROL_PLANE_STALE`；
-- packet scope / Authority 不足；
-- workspace / branch / ancestry 不满足 packet；
-- 发现需要新任务、生命周期 mutation 或 Owner 决策；
-- 需要未授权临时 helper/script；
-- control-plane 连续 >3 秒无真实 progress；
-- 其它 fail-closed 条件。
+Worker 主执行，不负责项目语义规划：
 
-## 3. 临时 helper / script 默认预算为 0
+- 机械轮询 Owner 已 Admission 的 READY Task；
+- 按冻结机器规则领取一个角色/能力兼容 Task；
+- 执行 exact Assignment、验证并发布 Result；
+- exact readback 后回收执行环境，恢复 AVAILABLE；
+- 无 Task 时 bounded wait/backoff 后继续轮询；
+- 完成一个 Task 后继续等待/领取下一 Task，不要求 Human 重新触发。
 
-实现阶段无条件加载 `.agents/rules/local-execution-hygiene.md`。
+Worker 不得：
+
+- 自行决定产品/项目下一步应该做什么；
+- 修改 Owner 已定优先级、Scope、Acceptance 或依赖；
+- 从非 READY 工作中自行挑选；
+- 扩大自己的语义 Authority；
+- 通过运行位置、模型或客户端获得 Authority。
+
+Worker 的机械领取顺序必须由维护代码决定，例如：
+
+`role compatibility -> capability compatibility -> READY/dependencies -> priority -> queue_order -> work_goal_id -> atomic binding`
+
+这不是 Worker 自主规划。
+
+## 2. 任务池 / Task Pool
+
+Task Pool 是现有 GitHub / Project / Work Control canonical facts 的视图，不建立第二任务数据库。
+
+- READY 的语义只由 Owner 决定；
+- Worker 只能机械领取 READY 且兼容的 Task；
+- 同一 Task 的并发领取必须原子化，最多一个 Worker 成功；
+- 失败 Worker 返回 AVAILABLE 并继续轮询；
+- Assignment 完成后必须先发布 Result、readback、释放当前绑定，再领取下一 Task；
+- Result/Task/Assignment 的 lifecycle 继续复用现有 Store / Work Control / Owner Orchestrator，不建立第二 FSM 或 Result channel。
+
+## 3. Worker startup / stable identity
+
+Worker 启动必须复用 `agent_governance.workspace_entry` 的稳定身份能力：
+
+- 安装/首次启动允许一次显式 provisioning；
+- identity 只绑定 Worker 与执行环境，不携带 Task/lease/generation；
+- 后续启动自动恢复已有有效 identity；
+- identity 缺失、损坏或复制到其它执行环境必须 fail-closed；
+- provisioning 属于 Worker 部署/启动，不得退化为每个 Task 都由 Human/chat 注入身份。
+
+正常 Task 流程 Human relay = 0。
+
+## 4. Owner continuous control
+
+Owner 持续控制必须复用现有 `owner_dispatcher_orchestrator.drain_owner_cycles()` 能力：
+
+`fresh read -> consume Result -> release Worker -> recompute Task Pool -> publish/advance next Task -> continue`
+
+要求：
+
+- 提供真实生产 runner/event-loop 入口，而不是只有测试库函数；
+- 无 Result/无可执行 Task 时 bounded wait/backoff 后继续 fresh-read；
+- Owner 继续做同 Authority 的设计/Review/Admission，不因一次 Worker Task terminal 而停；
+- second Owner scheduler/FSM/Store = 0；
+- Human 不是 Owner 的 wake-up / continue trigger。
+
+## 5. Worker continuous execution
+
+普通 Worker 入口必须从历史“一次 Assignment 后永久 STOP”改为持续 Worker loop：
+
+`START -> stable identity -> AVAILABLE -> poll Task Pool -> acquire Task -> execute Assignment -> publish Result -> readback -> recycle -> AVAILABLE -> poll Task Pool`
+
+允许复用现有 `ClaimRequest`、dispatcher ordering、GitHub Store CAS，以及经审计仍有效的旧 Claim 原子冲突防护算法；不得恢复旧 Developer 自治规划、Global Queue 语义、第二 Result/FSM/lifecycle。
+
+## 6. Human-facing status
+
+一级状态输出使用中英文核心术语，不把实现字段暴露成架构概念。
+
+Worker 正常 Task terminal 示例：
+
+`任务 / Task = DONE | 结果 / Result = PUBLISHED | 执行者 / Worker = AVAILABLE | Next = POLL TASK POOL | Human Action = NONE`
+
+禁止：
+
+- “请把结果转发给 Owner”；
+- “请告诉 Owner Worker 已结束”；
+- “请 Human 输入继续”；
+- 把 Human 当 Owner↔Worker 消息总线。
+
+## 7. 临时 helper / script 默认预算为 0
 
 默认：
 
@@ -53,85 +124,68 @@ Local Agent 只执行当前唯一 Owner-prepared Local Execution Packet：
 
 禁止把临时 `.py/.ps1/.sh/.cmd/.bat`、`python -c` / here-doc / PowerShell 动态脚本作为源码 mutation、批量 rewrite、Git/GitHub、branch、Issue/PR 或 validation orchestration 的执行机制。
 
-真正一次性只读分析只有在 Owner packet **显式给出 `temporary_helper_allowance`** 时才允许；未授权即禁止。
+重复能力必须扩展已有 maintained tool 或现有 canonical execution path，不得每轮重新生成。
 
-重复能力必须扩展已有 maintained tool 或由 Owner纳入 canonical Local Execution Adapter，不得每轮重新生成。
+## 8. 可观察性
 
-## 4. 可观察性
+Worker/Owner 的 maintained tool、build、test 或持续循环若可能超过约 3 秒，必须提供真实 progress：
 
-Local Agent 运行的 maintained tool / build / test 若可能超过约 3 秒，必须满足根契约的 observable execution：
+`START -> PHASE/PROGRESS -> DONE|FAIL|WAIT`
 
-`START -> PHASE/PROGRESS -> DONE|FAIL`
+不得用 synthetic heartbeat 掩盖 stall；等待 Task 时可输出有界的 AVAILABLE/WAIT 状态。
 
-不得使用“长时间无输出，结束时一次性打印”的脚本，也不得用 synthetic heartbeat 掩盖真实 stall。
+## 9. Work Closure Gate（防反复拉扯）
 
-## 5. 旧自治语义全部失效
+### A. Work Contract
 
-下列历史语义从本文件起全部失效，R4 后续负责物理删除对应实现/文档：
+进入 mutation 前必须冻结：
 
-- Self-discovery Run-Loop；
-- Agent 自主 Claim / redispatch / correction / next-task；
-- `EXTERNAL_WORKTREE_MODE`；
-- selected execution context 驱动的自治连续任务循环；
-- 固定 material-round 由 Local Agent自行管理生命周期；
-- Local Agent 通过自由 stdout / helper 代替 Owner lifecycle。
+- **Work Goal**；
+- **In Scope**；
+- **Out of Scope**；
+- **Definition of Done**。
 
-这些旧语义不得被任何 Local Agent、Rule、Skill、memory 或工作分支副本重新启用。
+未冻结不得 mutation。
 
-## 6. Work Closure Gate（Work Closure A~D 机制）
+### B. Goal Envelope 与 Max Rounds
 
-> **唯一事实源声明**：本节是 Work Closure 机制的规范事实源，根 `AGENTS.md` §3 只保留指针。
-> 本节**不恢复** §5 列出的任何旧自治语义：它定义的是"一次有界工作如何收口"，不是"如何自主找活"。
+- 同一最终 Work Goal 的 material round 预算按 **Goal Envelope** 计算；
+- 创建 child Task / correction / replacement carrier **不得重置预算**；
+- 默认 Max Material Rounds = 5；
+- 同类问题连续 3 轮、已声明修复问题再次出现、或达到预算上限时必须 `consolidate`，不得继续拆补丁 Task；
+- 每轮必须说明结果与最终 Goal 的因果关系。
 
-### A. Work Contract（开工前冻结）
-
-任何 bounded work context 在进入 mutation 前必须冻结 **Work Contract**：
-
-- **Work Goal**：本次要达成的可验收目标（一句话，可判定）；
-- **In Scope**：允许改动的面（文件/模块/文档域）；
-- **Out of Scope**：明确排除项（遇到即记录，不实施）；
-- **Definition of Done**：完成判定口径与所需证据形态。
-
-Work Contract 未冻结 ⇒ 不得进入 mutation；执行中若目标变化，只能按 C 的 `replan` 修订并记录原因。
-
-### B. Max Rounds 与收敛（防长时间漂移）
-
-- **Max Rounds = 5**：同一 Work Contract 下 **material round** 上限为 5，轮数**不得大于 5**。
-  `material round` = 产生实际代码/文档/证据变更的一轮（纯只读分析不计入）。
-- **Long-task Convergence Gate**（提前收敛，命中任一即先收敛再继续）：
-  1. 已用满 **5 个 material rounds**；
-  2. 同类问题**连续 3 轮**出现（cluster）；
-  3. **已声明修复的问题再次出现**（regression）。
-- 收敛动作是**自行完成调整**：把范围收回到最小可交付，而不是扩大范围；
-- 每轮必须给出**因果关系**判断（本轮结果与原目标的因果链），禁止只报现象或"已尝试"。
-
-### C. 决策枚举（每轮结束必选其一）
+### C. 每轮决策
 
 `continue | replan | consolidate | stop-scope-expansion | needs-decision`
 
-- `continue`：仍落在 Work Contract 内且收敛趋势成立；
-- `replan`：Work Contract 需要修订（必须记录修订点）；
-- `consolidate`：先收口证据/回归再继续；
-- `stop-scope-expansion`：停止扩张范围，按最小可交付收口；
-- `needs-decision`：出现必须由 Human/Owner 裁决的事项 ⇒ **Exit State = needs-decision**，
-  按"回写并停止"处理（不得猜测后继续）。
+- `continue`：仍在冻结 Work Contract 内且收敛；
+- `replan`：目标/计划需调整，必须一次写清变更；
+- `consolidate`：先完整审查剩余缺口，再只做综合收敛；
+- `stop-scope-expansion`：停止扩大范围；
+- `needs-decision`：只有真正 Human Decision 才使用。
 
-### D. Scope Drift 与阻断
+### D. Scope Drift
 
-- 出现 **Scope Drift**（范围漂移）时，只允许做**最小阻断修复**：补齐使主目标无法继续的**最小**缺口并记录；
-- 与主目标无关的改进一律记为 **Follow-up**（`unresolved non-blocking follow-up`），不得在当前轮实施；
-- DoD 达成即进入 **DoD hard-stop**：状态 `CLOSING -> CLOSED`；此后**不得**再派生 **child/correction** 工作
-  （除非 Human/Owner 新开 Work Contract）。
+与主 Goal 无因果关系的改进记为 follow-up，不在当前 Task 顺手实施。
 
-### E. Closure Record（收口记录，必须完整）
+DoD 达成即 hard-stop；不得继续制造 correction 工作。
 
-收口时必须输出 **Closure Record**，至少含：
+### E. Closure Record
 
-- **Work Goal**（原文）；
-- **DoD evidence**（逐条对应 DoD 的证据引用）；
-- **Final Scope**（实际改动面 vs 声明面）；
-- **rounds used**（实际 material rounds）；
-- **unresolved non-blocking follow-ups**（Follow-up 清单，可为空）；
-- **Exit State**（`CLOSED` / `needs-decision` / `fail-closed` 等）。
+至少包含：
 
-Closure Record 缺失或不完整 ⇒ 视为**未收口**，不得申报完成。
+- Work Goal；
+- DoD evidence；
+- Final Scope；
+- Goal Envelope material rounds used；
+- unresolved non-blocking follow-ups；
+- Exit State。
+
+Closure Record 不完整不得申报完成。
+
+## 10. Compatibility
+
+历史代码/字段可暂时保留 `local_* / packet / carrier / lease / generation / claim` 等内部名称，避免纯改名引入风险；新增的人可见文档、状态与最终 HyAgent 设计统一使用本规则的 Owner / Worker 核心术语。
+
+如旧 Rule、Skill、memory 或历史实现与本规则的 Owner/Worker continuity 冲突，以本规则与当前 #2776 Work Goal 为准；不得恢复“Worker 每个 Task 后依赖 Human 再触发”的旧语义。
