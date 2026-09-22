@@ -1,4 +1,4 @@
-# 负责人 / 执行者执行连续性 — Worker Continuity / Owner Turn-Bound
+# 负责人 / 执行者执行连续性 — Worker Assignment Loop / Owner Turn-Bound
 
 > 状态：ADS V4.0 current rule
 > 维护角色：负责人 / Owner
@@ -9,7 +9,7 @@
 
 ADS 的一级人可见模型为：
 
-`负责人 / Owner -> 任务池 / Task Pool -> 执行者 / Worker -> 结果 / Result -> 负责人 / Owner`
+`负责人 / Owner -> 任务 / Task -> 任务分配 / Assignment -> 执行者 / Worker -> 结果 / Result -> 负责人 / Owner`
 
 以及在真正需要时：
 
@@ -22,10 +22,10 @@ ADS 的一级人可见模型为：
 Owner 主设计、主控制，对目标和最终结果负责：
 
 - 明确目标、架构、Scope、优先级、依赖与 Definition of Done；
-- 将成熟 Task Admission 为 READY；
+- 决定 READY / Admission / Assignment policy；
 - 被唤醒后 fresh-read canonical facts 与 Worker Result；
 - Review / Accept / Merge / Replan / Closure；
-- 继续产生后续可执行 Task；
+- 继续产生或发布后续 Assignment；
 - 只有业务方向、重大架构取舍、风险接受、不可逆语义决策等真实不确定事项才进入 Human Decision。
 
 ### 方案 B 的 Owner 宿主边界
@@ -47,37 +47,37 @@ Owner 主设计、主控制，对目标和最终结果负责：
 
 Worker 主执行，不负责项目语义规划：
 
-- 机械轮询 Owner 已 Admission 的 READY Task；
-- 按冻结机器规则领取一个角色/能力兼容 Task；
-- 执行 exact Assignment、验证并发布 Result；
-- exact readback 后回收执行环境，恢复 AVAILABLE；
-- 无 Task 时 bounded wait/backoff 后继续轮询；
-- 完成一个 Task 后继续等待/领取下一 Task，不要求 Human 重新触发。
+- 恢复自己的 stable `writer_id + workspace_id`；
+- fresh-read **只与该 identity 精确绑定的 CURRENT Assignment**；
+- exact Assignment 唯一时，执行、验证并发布 Result；
+- Result exact readback 后回收执行环境，恢复 AVAILABLE；
+- 无 CURRENT Assignment 时 bounded wait/backoff 后继续 fresh-read；
+- 一个 Assignment terminal 后继续等待/发现后续 Owner-published Assignment，不要求 Human 再触发 Worker。
 
 Worker 不得：
 
+- 扫描/选择 Global Ready Queue；
+- 自主 Claim 未分配的项目工作；
 - 自行决定产品/项目下一步应该做什么；
-- 修改 Owner 已定优先级、Scope、Acceptance 或依赖；
-- 从非 READY 工作中自行挑选；
+- 修改 Owner 已定优先级、Scope、Acceptance、依赖或 Assignment policy；
 - 扩大自己的语义 Authority；
 - 通过运行位置、模型或客户端获得 Authority。
 
-Worker 的机械领取顺序必须由维护代码决定，例如：
+## 2. Assignment，不是 Global Ready Queue
 
-`role compatibility -> capability compatibility -> READY/dependencies -> priority -> queue_order -> work_goal_id -> atomic binding`
+Worker continuity 的正常路径只有：
 
-这不是 Worker 自主规划。
+`START -> stable identity -> AVAILABLE -> poll CURRENT Assignment -> execute exact Assignment -> publish Result -> readback -> recycle -> AVAILABLE -> poll again`
 
-## 2. 任务池 / Task Pool
+Assignment 继续复用现有 GitHub/Work Control/Owner Dispatcher canonical facts，不建立第二任务数据库。
 
-Task Pool 是现有 GitHub / Project / Work Control canonical facts 的视图，不建立第二任务数据库。
+- zero CURRENT Assignment：`AVAILABLE/WAIT`，零 source/lifecycle mutation；
+- exactly one CURRENT Assignment：进入既有 accepted bootstrap/adapter；
+- multiple/unreadable/stale/mismatched Assignment：fail-closed，绝不能降级成 idle；
+- Assignment terminal 后必须先 Result/readback/recycle，再重新 poll；
+- Owner 后续发布新 Assignment 后，仍运行的 Worker 应自行发现，不需要 Human 再触发 Worker。
 
-- READY 的语义只由 Owner 决定；
-- Worker 只能机械领取 READY 且兼容的 Task；
-- 同一 Task 的并发领取必须原子化，最多一个 Worker 成功；
-- 失败 Worker 返回 AVAILABLE 并继续轮询；
-- Assignment 完成后必须先发布 Result、readback、释放当前绑定，再领取下一 Task；
-- Result/Task/Assignment lifecycle 继续复用现有 Store / Work Control，不建立第二 FSM 或 Result channel。
+历史 `Global Ready Queue scan -> autonomous Claim -> next-task selection` 不是本规则的一部分，禁止借“continuity”名义恢复。
 
 ## 3. Worker startup / stable identity
 
@@ -87,19 +87,15 @@ Worker 启动必须复用 `agent_governance.workspace_entry` 的稳定身份能�
 - identity 只绑定 Worker 与 physical workspace，不携带 Task/lease/generation；
 - 后续启动自动恢复已有有效 identity；
 - identity 缺失、损坏或复制到其它执行环境必须 fail-closed；
-- provisioning 属于 Worker 部署/启动，不得退化为每个 Task 都由 Human/chat 注入身份。
+- provisioning 属于 Worker 部署/启动，不得退化为每个 Assignment 都由 Human/chat 注入身份。
 
-正常 Worker Task 流程 Human relay = 0。
+正常 Worker Assignment 流程 Human relay = 0。
 
 ## 4. Worker continuous execution
 
-普通 Worker 入口必须从历史“一次 Assignment 后永久 STOP”改为持续 Worker loop：
+普通 Worker 入口必须从历史“一次 Assignment 后永久 STOP”改为持续 Assignment loop。
 
-`START -> stable identity -> AVAILABLE -> poll Task Pool -> acquire Task -> execute Assignment -> publish Result -> readback -> recycle -> AVAILABLE -> poll Task Pool`
-
-允许复用现有 `ClaimRequest`、dispatcher ordering、GitHub Store CAS，以及经审计仍有效的旧 Claim 原子冲突防护算法；不得恢复旧 Developer 自治规划、Global Queue 语义、第二 Result/FSM/lifecycle。
-
-Worker 无兼容 READY Task 时：
+无 Assignment 时：
 
 - 状态保持 AVAILABLE；
 - bounded wait/backoff；
@@ -107,18 +103,21 @@ Worker 无兼容 READY Task 时：
 - 零 source/lifecycle mutation；
 - 不请求 Human 输入“继续”。
 
-Task terminal 后：
+有唯一 Assignment 时：
 
-- Result 必须 exact readback；
-- 当前 Assignment 必须 release；
-- workspace 必须回到允许的 clean/recycle 状态；
-- Worker 才能再次 AVAILABLE 并领取下一 Task。
+- 使用现有 accepted bootstrap/adapter；
+- 不绕过 exact materialization、control-plane guard、workspace/fence guard；
+- 不自行发明 branch/head/Task/lease/generation；
+- terminal Result 必须 exact readback；
+- workspace 必须回到允许的 clean/recycle 状态后才重新 AVAILABLE。
+
+若 Owner 尚未因 Review/Admission 发布后续 Assignment，Worker 只保持 AVAILABLE；Human 后续可以唤醒 Owner，但不需要再唤醒 Worker。
 
 ## 5. Human-facing status
 
-Worker 正常 Task terminal 示例：
+Worker 正常 Assignment terminal 示例：
 
-`任务 / Task = DONE | 结果 / Result = PUBLISHED | 执行者 / Worker = AVAILABLE | Next = POLL TASK POOL | Human Action = NONE`
+`任务 / Task = DONE | 结果 / Result = PUBLISHED | 执行者 / Worker = AVAILABLE | Next = POLL_ASSIGNMENT | Human Action = NONE`
 
 禁止 Worker 输出：
 
@@ -134,14 +133,15 @@ Owner 侧若当前网页 turn 已结束，Human 可以只发送一个泛化 wake
 下列情况必须 fail-closed，不 retry-to-green：
 
 - identity unprovisioned / corrupt / copied-to-foreign-workspace；
-- READY/Assignment 不唯一或机器排序事实不可读；
-- duplicate / lost atomic binding；
+- Assignment inventory unreadable；
+- assignment cardinality > 1；
+- stale/wrong generation、writer/workspace/lease mismatch；
 - Result identity/readback mismatch；
 - hard-failed generation；
 - dirty、stale、foreign branch/workspace；
 - accepted control-plane unreadable。
 
-并发 Worker 对同一 READY Task 的竞争必须最多一个成功；loser 返回 AVAILABLE。
+zero Assignment 是正常 AVAILABLE 状态；**unreadable/ambiguous Assignment 不是 zero Assignment**。
 
 ## 7. 临时 helper / script 默认预算为 0
 
@@ -161,7 +161,7 @@ Worker maintained tool、build、test 或持续循环若可能超过约 3 秒，
 
 `START -> PHASE/PROGRESS -> DONE|FAIL|WAIT`
 
-不得用 synthetic heartbeat 掩盖 stall；等待 Task 时可输出有界的 AVAILABLE/WAIT 状态。
+不得用 synthetic heartbeat 掩盖 stall；等待 Assignment 时可输出有界的 AVAILABLE/WAIT 状态。
 
 ## 9. Work Closure Gate（防反复拉扯）
 
@@ -181,7 +181,7 @@ Worker maintained tool、build、test 或持续循环若可能超过约 3 秒，
 
 `continue | replan | consolidate | stop-scope-expansion | needs-decision`
 
-`needs-decision` 只用于真正 Human semantic decision，不得用于普通 Worker 完成、Result 发布、等待 Task 或 Owner turn 边界。
+`needs-decision` 只用于真正 Human semantic decision，不得用于普通 Worker terminal、Result 发布、等待 Assignment 或 Owner turn 边界。
 
 ### D. Scope Drift
 
@@ -201,10 +201,10 @@ Closure Record 不完整不得申报完成。
 
 明确 superseded：
 
-- “Worker 一个 Task 后必须 STOP”；
-- “Worker 不得机械领取下一个 Owner-admitted READY Task”。
+- “Worker 一个 Assignment 后必须 STOP”；
+- “Worker terminal 后需要 Human 再触发 Worker”。
 
 明确未授权：
 
-- Worker 自主规划项目下一步；
+- Worker Global Ready Queue scan / autonomous Claim / next-task planning；
 - 本轮实现持续 Owner Runtime。
