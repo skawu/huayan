@@ -58,6 +58,9 @@ _PRIORITY_ORDER = {
 }
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
+#: #2776 CP-A: the only legal branch-first SOURCE carrier ref class (an EXISTING
+#: remote feature branch that has no PR yet).
+_FEATURE_REF = re.compile(r"^feature/[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*$")
 _IDENTITY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _PACKET_BLOCK = re.compile(
     re.escape(PACKET_MARKER) + r"\s*```json\s*.*?\s*```",
@@ -599,6 +602,94 @@ def replace_current_packet(pr_body: str, packet: Mapping[str, Any]) -> str:
     return body[:matches[0].start()] + rendered + body[matches[0].end():]
 
 
+# ---------------------------------------------------------------------------
+# #2776 CP-A: canonical Assignment carrier forms + CAS publish readback proof
+# ---------------------------------------------------------------------------
+def is_branch_first_packet(packet: Mapping[str, Any]) -> bool:
+    """True for the branch-first SOURCE Assignment form (#2776 CP-A).
+
+    Such an assignment binds an EXISTING remote ``feature/*`` ref that has no PR
+    yet, so its canonical CURRENT Assignment body is the Task Issue.
+    """
+    return (packet_carrier_kind(dict(packet)) == CARRIER_KIND_SOURCE
+            and packet.get("branch_first") is True)
+
+
+def assignment_carrier_issue(packet: Mapping[str, Any]) -> int:
+    """The ONE canonical body that carries this Assignment (#2776 CP-A).
+
+    PR-backed SOURCE -> the carrier PR body; branch-first SOURCE and
+    NON_SOURCE_VALIDATION -> the Task Issue body.
+    """
+    kind = packet_carrier_kind(dict(packet))
+    if kind == CARRIER_KIND_SOURCE and packet.get("pr"):
+        return int(packet["pr"])
+    issue = packet.get("issue")
+    if isinstance(issue, bool) or not isinstance(issue, int) or issue <= 0:
+        raise OwnerDispatchError(
+            "assignment carries no canonical Task Issue for its body")
+    return int(issue)
+
+
+def validate_branch_first_assignment(packet: Mapping[str, Any],
+                                     carrier: int) -> None:
+    """Exact validation of a branch-first SOURCE Assignment binding."""
+    if not is_branch_first_packet(packet):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "carrier publishes neither a PR-backed nor a branch-first SOURCE "
+            "assignment")
+    if packet.get("pr"):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "branch-first assignment must not declare a carrier PR")
+    branch = str(packet.get("branch") or "")
+    if not _FEATURE_REF.fullmatch(branch):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            f"branch-first assignment branch {branch!r} is not a feature ref")
+    if int(packet.get("issue") or 0) != int(carrier):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "branch-first assignment body is not its own Task Issue body")
+    if not _HEX40.fullmatch(str(packet.get("expected_remote_head") or "").lower()):
+        raise AssignmentReadbackError(
+            ASSIGNMENT_MISMATCH,
+            "branch-first assignment carries no exact remote feature head")
+
+
+def validate_published_assignment(
+    body: str, *, packet: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Exact readback proof that a CAS publish landed the CURRENT Assignment.
+
+    The readback must re-prove the identity of the acquisition that published it
+    (packet_id + assignment_generation + lease_id + writer/workspace), so a lost
+    or raced write can never be mistaken for a successful publication.
+    """
+    live = packet_from_body(body)
+    if live is None:
+        raise OwnerDispatchError(
+            "assignment readback carries no CURRENT canonical packet")
+    expected = {
+        "packet_id": str(packet.get("packet_id") or ""),
+        "writer_id": str(packet.get("writer_id") or ""),
+        "workspace_id": str(packet.get("workspace_id") or ""),
+        "lease_id": str(packet.get("lease_id") or ""),
+    }
+    for name, value in expected.items():
+        if str(live.get(name) or "") != value:
+            raise OwnerDispatchError(
+                f"assignment readback {name} does not match the published "
+                "acquisition identity")
+    generation = packet.get("assignment_generation")
+    live_generation = live.get("assignment_generation")
+    if isinstance(live_generation, bool) or live_generation != generation:
+        raise OwnerDispatchError(
+            "assignment readback generation does not match the acquisition")
+    return live
+
+
 def retire_current_packet(body: str, *, packet_id: str, assignment_generation: int,
                           lease_id: str) -> str:
     """Exact packet-retirement body transformation (#2776 gen-5 item 5).
@@ -963,8 +1054,13 @@ def resolve_executor_assignment(
                             ASSIGNMENT_MISMATCH,
                             f"carrier {carrier} publishes a non-source packet "
                             f"in a {kind} carrier")
-                    # A SOURCE packet read through the Issue endpoint is simply
-                    # not a non-source carrier; the SOURCE path owns it.
+                    # #2776 CP-A: a BRANCH-FIRST SOURCE assignment (an existing
+                    # feature ref with no PR) is canonically carried by the Task
+                    # Issue body, so the Issue endpoint owns both Issue-backed
+                    # forms.  A PR-backed SOURCE packet read here stays owned by
+                    # the PR path.
+                    if packet.get("branch_first") is True:
+                        found.append((carrier, packet, CARRIER_KIND_SOURCE))
                     continue
                 found.append((carrier, packet, kind))
         return found
@@ -994,10 +1090,16 @@ def resolve_executor_assignment(
             ASSIGNMENT_MISMATCH,
             "assignment repository does not match this executor's repository")
     if carrier_kind == CARRIER_KIND_SOURCE:
-        if packet.get("pr") != carrier:
-            raise AssignmentReadbackError(
-                ASSIGNMENT_MISMATCH,
-                "assignment carrier PR does not match the body it was read from")
+        if packet.get("pr"):
+            if packet.get("pr") != carrier:
+                raise AssignmentReadbackError(
+                    ASSIGNMENT_MISMATCH,
+                    "assignment carrier PR does not match the body it was read "
+                    "from")
+        else:
+            # #2776 CP-A branch-first SOURCE: no PR exists, the canonical body is
+            # the Task Issue itself, and the exact existing feature ref is bound.
+            validate_branch_first_assignment(packet, carrier)
     else:
         _validate_non_source_assignment(packet, carrier)
     if lease_id is not None and packet.get("lease_id") != lease_id:
@@ -1029,7 +1131,9 @@ __all__ = [
     "WAITING_REVIEW", "WAITING_WRITER", "WAITING_CARRIER",
     "WAITING_CONFLICT", "NOT_ADMISSIBLE", "classify", "select_one",
     "build_packet", "render_packet", "replace_current_packet",
-    "retire_current_packet",
+    "retire_current_packet", "is_branch_first_packet",
+    "assignment_carrier_issue", "validate_branch_first_assignment",
+    "validate_published_assignment",
     "packet_marker_count", "ExecutorAssignment", "AssignmentReadbackError",
     "packet_from_body", "resolve_executor_assignment",
     "ASSIGNMENT_READBACK_UNAVAILABLE", "ASSIGNMENT_NOT_FOUND",

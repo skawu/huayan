@@ -200,10 +200,14 @@ def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
     task = pool.eligible[0]
     carrier = task.carrier
     start_sha = carrier.head_sha if carrier is not None else projection.commit
+    # #2776 CP-A: ONE Store with an explicit bounded metadata WriteCapability
+    # (Claim append + Assignment CAS); reads stay on the same Store.
+    store = wtp.writable_store(repository, writer_id=writer_id,
+                               workspace_id=workspace_id)
     try:
         acquired = wtp.acquire_task(
             task, agent_id=writer_id, start_sha=start_sha, repository=repository,
-            gh_json=gh_json)
+            gh_json=gh_json, store=store)
     except wtp.WorkerPoolError as exc:
         if exc.code == wtp.POOL_CLAIM_LOST:
             # Lost the race: zero source mutation, rescan the remaining pool.
@@ -217,29 +221,22 @@ def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
         carrier=carrier,
         truth_head=(carrier.head_sha
                     if carrier.carrier_kind == od.CARRIER_KIND_NON_SOURCE else ""))
-    # The canonical adapter consumes the packet through its maintained packet
-    # source; the artifact is control data in the sanctioned gitignored temp root
-    # and is removed by the caller as soon as the assignment is terminal.
-    packet_path = (_Path(repo_path) / "temp" / "worker-assignment"
-                   / f"{packet['packet_id']}.json")
-    packet_path.parent.mkdir(parents=True, exist_ok=True)
-    packet_path.write_text(od.render_packet(packet) + "\n", encoding="utf-8")
-    extra = [
-        "--packet-file", str(packet_path),
-        "--materialize-exact-checkout",
-        "--acquire-fence",
-        "--writer-id", str(writer_id),
-        "--workspace-id", str(workspace_id),
-        "--lease-id", str(acquired["lease_id"]),
-        "--assignment-generation", str(packet["assignment_generation"]),
-    ]
-    print(f"PROGRESS worker acquired #{task.issue} "
-          f"packet={packet['packet_id']}", flush=True)
+    # #2776 CP-A: the winner CAS-publishes the canonical CURRENT Assignment to the
+    # canonical carrier body (PR for PR-backed SOURCE; Task Issue for branch-first
+    # SOURCE / NON_SOURCE) and exact-readbacks it.  The stable-identity Adapter then
+    # fresh-reads that canonical Assignment -- there is NO temp packet authority and
+    # no packet-file transport on the production path.
+    published = wtp.publish_assignment(
+        store, packet, repository=repository, gh_json=gh_json)
+    print(f"PROGRESS worker published assignment packet={packet['packet_id']} "
+          f"carrier=#{published['carrier_issue']} "
+          f"generation={published['assignment_generation']}", flush=True)
     return {
         "issue": task.issue,
         "packet_id": packet["packet_id"],
-        "argv": extra,
-        "packet_file": str(packet_path),
+        "carrier_issue": published["carrier_issue"],
+        "generation": published["assignment_generation"],
+        "argv": [],
         "source": f"pool:#{task.issue}#{packet['packet_id']}",
     }
 
@@ -391,17 +388,9 @@ def run_worker_continuity(*, adapter_runner, acquirer=None, status=None,
                              f"{stop.code}: {stop.detail}")
 
 
-def _discard_acquired_packet(acquired) -> None:
-    """Remove the materialized control artifact; never leave stale packets."""
-    import os as _os
-
-    path = (acquired or {}).get("packet_file")
-    if not path:
-        return
-    try:
-        _os.unlink(path)
-    except OSError:
-        return
+#: #2776 CP-A: the production Worker path carries NO local packet artifact; the
+#: canonical CURRENT Assignment body is the only Authority, so there is nothing to
+#: discard after a terminal assignment.
 
 
 def _publish_terminal_result(*, repository: str, writer_id: str,
@@ -525,8 +514,7 @@ def _run_worker_loop(argv) -> int:
                           or DEFAULT_WORKER_POLL_ATTEMPTS),
         poll_interval_seconds=float(
             _arg_value(argv, "--poll-interval-seconds")
-            or DEFAULT_WORKER_POLL_INTERVAL_SECONDS),
-        cleanup=_discard_acquired_packet)
+            or DEFAULT_WORKER_POLL_INTERVAL_SECONDS))
     return 1 if outcome["code"] == WORKER_FAIL_CLOSED else 0
 
 

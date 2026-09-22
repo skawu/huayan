@@ -647,7 +647,9 @@ class WorkerBranchFirstAdapterTest(unittest.TestCase):
                   "branch_first": True, "expected_remote_head": real}
         self.assertTrue(is_branch_first_packet(packet))
         resolver = lambda repo, branch: ""  # noqa: E731
-        self.assertEqual(PACKET_STATE_ALIGNED, classify_branch_movement(
+        # CP-A: an absent remote ref is fail-closed for every SOURCE form, so a
+        # missing branch can never be silently treated as an idle-main base.
+        self.assertEqual(PACKET_STATE_DIVERGED, classify_branch_movement(
             packet, repo=Path("."), remote_head_resolver=resolver))
         packet["expected_remote_head"] = "d" * 40
         self.assertEqual(PACKET_STATE_DIVERGED, classify_branch_movement(
@@ -663,6 +665,261 @@ class WorkerBranchFirstAdapterTest(unittest.TestCase):
         self.assertFalse(is_branch_first_packet(packet))
         self.assertEqual(PACKET_STATE_DIVERGED, classify_branch_movement(
             packet, repo=Path("."), remote_head_resolver=lambda repo, branch: ""))
+
+
+class _FakeStore:
+    """Minimal ONE-Store double: explicit capability + CAS + exact readback."""
+
+    def __init__(self, bodies=None, *, readonly=False, reply_body=None):
+        self.write_capability = None if readonly else object()
+        self.bodies = dict(bodies or {})
+        self.reply_body = reply_body
+        self.created: list[tuple[int, str]] = []
+        self.patched: list[tuple[int, str]] = []
+
+    def create_comment(self, issue, body, verifier=None):
+        if self.write_capability is None:
+            raise RuntimeError("read-only store refused create_comment")
+        self.created.append((int(issue), body))
+        record = {"id": 4242, "body": body}
+        if verifier is not None and not verifier(record):
+            raise RuntimeError("readback did not prove the record")
+        return type("RB", (), {"payload": record, "fingerprint": "f"})()
+
+    def fetch_comments(self, issue, **kwargs):
+        return [{"id": 4242, "body": self.created[-1][1]}]
+
+    def read_issue_body(self, issue):
+        if int(issue) not in self.bodies:
+            raise RuntimeError(f"issue {issue} unreadable")
+        return self.bodies[int(issue)]
+
+    def patch_issue_body(self, issue, body, *, expected_basis):
+        if self.write_capability is None:
+            raise RuntimeError("read-only store refused patch_issue_body")
+        if self.bodies.get(int(issue)) != expected_basis:
+            raise RuntimeError("issue body changed since the read basis")
+        self.patched.append((int(issue), body))
+        live = self.reply_body if self.reply_body is not None else body
+        self.bodies[int(issue)] = live
+        return type("RB", (), {"payload": {"body": live}, "fingerprint": "f"})()
+
+
+class WorkerCpAMetadataPlaneTest(unittest.TestCase):
+    """CP-A: ONE Store metadata writes, canonical Assignment CAS, carrier forms."""
+
+    def _packet(self, **overrides):
+        packet = {
+            "schema": od.PACKET_SCHEMA, "packet_id": "p-cpa-1", "issue": 2776,
+            "repository": REPO, "work_goal_id": "WG", "package_id": "PKG",
+            "dispatch_id": DISPATCH_A, "round": 2, "writer_id": "exec-w",
+            "workspace_id": "ws-1", "lease_id": "l" * 32,
+            "accepted_control_plane_commit": HEAD_B,
+            "temporary_helper_budget": 0, "forbidden_generated_helpers": True,
+            "allow_commit": True, "allow_push": True, "stop_after_push": True,
+            "assignment_generation": 7, "branch": "feature/2776-branch-first",
+            "expected_remote_head": HEAD_A, "branch_first": True,
+        }
+        packet.update(overrides)
+        return packet
+
+    def test_claim_write_uses_the_store_capability_and_exact_readback(self):
+        claim = {"schema_version": 2, "claim_id": "01234567-89ab-cdef-0123-456789abcdef",
+                 "issue": 50, "package_id": "PKG", "dispatch_id": DISPATCH_A,
+                 "agent_id": "exec-w", "claimed_at": "2026-09-22T01:00:00+00:00",
+                 "lease_until": "2026-09-24T01:00:00+00:00", "round": 2,
+                 "start_sha": HEAD_A}
+        store = _FakeStore()
+        result = wtp.publish_claim_v2(store, 50, claim)
+        self.assertTrue(result["ok"])
+        self.assertEqual(4242, result["comment_id"])
+        self.assertEqual("01234567-89ab-cdef-0123-456789abcdef",
+                         result["claim"]["claim_id"])
+        self.assertEqual(1, len(store.created))
+        self.assertIn("huayan-claim:v2", store.created[0][1])
+
+    def test_read_only_store_claim_write_fails_closed(self):
+        claim = {"schema_version": 2, "claim_id": "01234567-89ab-cdef-0123-456789abcdef",
+                 "issue": 50, "package_id": "PKG", "dispatch_id": DISPATCH_A,
+                 "agent_id": "exec-w", "claimed_at": "2026-09-22T01:00:00+00:00",
+                 "lease_until": "2026-09-24T01:00:00+00:00", "round": 2,
+                 "start_sha": HEAD_A}
+        with self.assertRaises(wtp.WorkerPoolError) as ctx:
+            wtp.publish_claim_v2(_FakeStore(readonly=True), 50, claim)
+        self.assertEqual(wtp.POOL_CLAIM_WRITE_FAILED, ctx.exception.code)
+
+    def test_writable_store_carries_an_explicit_capability_only(self):
+        store = wtp.writable_store(REPO, writer_id="w", workspace_id="ws")
+        self.assertIsNotNone(store.write_capability)
+        self.assertEqual(wtp.CLAIM_WRITE_REASON, store.write_capability.reason)
+        self.assertEqual("w", store.write_capability.writer_id)
+        self.assertTrue(store.allow_write)
+
+    def test_assignment_carrier_issue_by_form(self):
+        self.assertEqual(2938, od.assignment_carrier_issue(
+            self._packet(pr=2938, branch_first=False)))
+        self.assertEqual(2776, od.assignment_carrier_issue(self._packet()))
+        self.assertEqual(2776, od.assignment_carrier_issue({
+            "schema": od.PACKET_SCHEMA, "issue": 2776,
+            "carrier_kind": "NON_SOURCE_VALIDATION", "truth_ref": "develop"}))
+
+    def test_assignment_cas_publish_exact_readback(self):
+        packet = self._packet()
+        store = _FakeStore({2776: "Issue body\n"})
+        result = wtp.publish_assignment(store, packet, pr_probe=lambda ref: False)
+        self.assertEqual(2776, result["carrier_issue"])
+        self.assertEqual("p-cpa-1", result["packet_id"])
+        self.assertEqual(7, result["assignment_generation"])
+        self.assertEqual(1, len(store.patched))
+        published = od.packet_from_body(store.bodies[2776])
+        self.assertEqual("p-cpa-1", published["packet_id"])
+
+    def test_assignment_publish_readback_mismatch_fails_closed(self):
+        packet = self._packet()
+        drifted = dict(packet, assignment_generation=99)
+        store = _FakeStore(
+            {2776: "Issue body\n"},
+            reply_body="Issue body\n" + od.render_packet(drifted) + "\n")
+        with self.assertRaises(wtp.WorkerPoolError) as ctx:
+            wtp.publish_assignment(store, packet, pr_probe=lambda ref: False)
+        self.assertEqual(wtp.POOL_ASSIGNMENT_READBACK_FAILED, ctx.exception.code)
+
+    def test_assignment_publish_cas_drift_and_unreadable_basis_fail_closed(self):
+        packet = self._packet()
+        with self.assertRaises(wtp.WorkerPoolError) as ctx:
+            wtp.publish_assignment(_FakeStore({}), packet,
+                                   pr_probe=lambda ref: False)
+        self.assertEqual(wtp.POOL_ASSIGNMENT_PUBLISH_FAILED, ctx.exception.code)
+
+        class _Drift(_FakeStore):
+            def patch_issue_body(self, issue, body, *, expected_basis):
+                self.bodies[int(issue)] = expected_basis + " drift"
+                return super().patch_issue_body(issue, body,
+                                                expected_basis=expected_basis)
+
+        with self.assertRaises(wtp.WorkerPoolError) as drift:
+            wtp.publish_assignment(_Drift({2776: "Issue body\n"}), packet,
+                                   pr_probe=lambda ref: False)
+        self.assertEqual(wtp.POOL_ASSIGNMENT_PUBLISH_FAILED,
+                         drift.exception.code)
+
+    def test_branch_first_publish_requires_an_absent_pr(self):
+        packet = self._packet()
+        with self.assertRaises(wtp.WorkerPoolError) as ctx:
+            wtp.publish_assignment(_FakeStore({2776: "b\n"}), packet,
+                                   pr_probe=lambda ref: True)
+        self.assertEqual(wtp.POOL_BRANCH_FIRST_PR_PRESENT, ctx.exception.code)
+
+
+class WorkerCpAResolverTest(unittest.TestCase):
+    """CP-A: PR SOURCE + Issue branch-first SOURCE + Issue NON_SOURCE resolution."""
+
+    def _packet_body(self, **overrides):
+        packet = {"schema": od.PACKET_SCHEMA, "packet_id": "p-r", "issue": 2776,
+                  "repository": REPO, "work_goal_id": "WG", "package_id": "PKG",
+                  "dispatch_id": DISPATCH_A, "round": 2, "writer_id": "exec-w",
+                  "workspace_id": "ws-1", "lease_id": "l" * 32,
+                  "accepted_control_plane_commit": HEAD_B,
+                  "temporary_helper_budget": 0, "forbidden_generated_helpers": True,
+                  "allow_commit": True, "allow_push": True, "stop_after_push": True,
+                  "assignment_generation": 7}
+        packet.update(overrides)
+        return od.render_packet(packet)
+
+    def _resolve(self, rows_by_endpoint):
+        def gh_json(cmd, context):
+            endpoint = str(cmd[-1])
+            for key, rows in rows_by_endpoint.items():
+                if key in endpoint:
+                    return rows
+            return []
+
+        return od.resolve_executor_assignment(
+            gh_json=gh_json, repository=REPO, writer_id="exec-w",
+            workspace_id="ws-1")
+
+    def test_issue_backed_branch_first_source_resolves(self):
+        body = "Task Issue\n" + self._packet_body(
+            branch_first=True, branch="feature/2776-branch-first",
+            expected_remote_head=HEAD_A)
+        assignment = self._resolve({
+            "pulls?state=open": [],
+            "issues?state=open": [{"number": 2776, "body": body}],
+        })
+        self.assertEqual(2776, assignment.carrier)
+        self.assertEqual(od.CARRIER_KIND_SOURCE, assignment.carrier_kind)
+        self.assertTrue(assignment.packet["branch_first"])
+
+    def test_pr_and_issue_duplicate_is_ambiguous(self):
+        pr_body = self._packet_body(pr=2938, branch="feature/2776-x")
+        issue_body = "Task Issue\n" + self._packet_body(
+            branch_first=True, branch="feature/2776-branch-first",
+            expected_remote_head=HEAD_A)
+        with self.assertRaises(od.AssignmentReadbackError) as ctx:
+            self._resolve({
+                "pulls?state=open": [{"number": 2938, "body": pr_body}],
+                "issues?state=open": [{"number": 2776, "body": issue_body}],
+            })
+        self.assertEqual(od.ASSIGNMENT_AMBIGUOUS, ctx.exception.code)
+
+    def test_branch_first_with_a_pr_or_non_feature_ref_is_mismatched(self):
+        for overrides in ({"branch_first": True, "pr": 2938,
+                           "branch": "feature/2776-branch-first"},
+                          {"branch_first": True, "branch": "main"}):
+            body = "Task Issue\n" + self._packet_body(
+                expected_remote_head=HEAD_A, **overrides)
+            with self.assertRaises(od.AssignmentReadbackError) as ctx:
+                self._resolve({"pulls?state=open": [],
+                               "issues?state=open": [{"number": 2776, "body": body}]})
+            self.assertEqual(od.ASSIGNMENT_MISMATCH, ctx.exception.code)
+
+    def test_issue_backed_non_source_still_resolves(self):
+        body = "Task Issue\n" + self._packet_body(
+            carrier_kind="NON_SOURCE_VALIDATION", truth_ref="develop",
+            truth_head=HEAD_B, allow_commit=False, allow_push=False)
+        assignment = self._resolve({
+            "pulls?state=open": [],
+            "issues?state=open": [{"number": 2776, "body": body}],
+        })
+        self.assertEqual(od.CARRIER_KIND_NON_SOURCE, assignment.carrier_kind)
+
+
+class WorkerCpABranchFirstBindingTest(unittest.TestCase):
+    """CP-A: branch-first consumes the EXISTING feature ref; no fallbacks."""
+
+    def _live_head(self) -> str:
+        import subprocess
+
+        proc = subprocess.run(["git", "-C", ".", "rev-parse", "HEAD"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60)
+        return proc.stdout.strip()
+
+    def test_existing_ref_is_required_and_idle_main_is_not_accepted(self):
+        from local_execution_adapter import (PACKET_STATE_ALIGNED,
+                                             PACKET_STATE_DIVERGED,
+                                             classify_branch_movement)
+
+        real = self._live_head()
+        packet = {"branch": "feature/2776-branch-first", "branch_first": True,
+                  "expected_remote_head": real}
+        # absent remote ref -> diverged (no base/idle-main fallback)
+        self.assertEqual(PACKET_STATE_DIVERGED, classify_branch_movement(
+            packet, repo=Path("."), remote_head_resolver=lambda repo, b: ""))
+        # existing ref at the exact head -> aligned
+        self.assertEqual(PACKET_STATE_ALIGNED, classify_branch_movement(
+            packet, repo=Path("."), remote_head_resolver=lambda repo, b: real))
+
+    def test_production_worker_path_has_no_temp_packet_authority(self):
+        acquire = inspect.getsource(self_discovery.acquire_ready_assignment)
+        self.assertIn("publish_assignment", acquire)
+        self.assertIn("writable_store", acquire)
+        for smell in ("worker-assignment", "packet_file", "render_packet"):
+            self.assertNotIn(smell, acquire)
+        loop = inspect.getsource(self_discovery._run_worker_loop)
+        self.assertNotIn("packet_file", loop)
+        self.assertNotIn("_discard_acquired_packet", loop)
+        self.assertFalse(hasattr(self_discovery, "_discard_acquired_packet"))
 
 
 if __name__ == "__main__":

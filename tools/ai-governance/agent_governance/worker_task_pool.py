@@ -23,6 +23,7 @@ widen the Owner's scope, or synthesize an execution bound.
 """
 from __future__ import annotations
 
+import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,6 +45,14 @@ POOL_NO_POLICY = "POOL-NO-EXECUTION-POLICY"
 POOL_CLAIM_LOST = "POOL-CLAIM-LOST"
 POOL_MATERIALIZATION_FAILED = "POOL-MATERIALIZATION-FAILED"
 POOL_CARRIER_UNRESOLVED = "POOL-CARRIER-UNRESOLVED"
+#: #2776 CP-A metadata-write outcomes (all fail closed).
+POOL_CLAIM_WRITE_FAILED = "POOL-CLAIM-WRITE-FAILED"
+POOL_BRANCH_FIRST_PR_PRESENT = "POOL-BRANCH-FIRST-PR-PRESENT"
+POOL_ASSIGNMENT_PUBLISH_FAILED = "POOL-ASSIGNMENT-PUBLISH-FAILED"
+POOL_ASSIGNMENT_READBACK_FAILED = "POOL-ASSIGNMENT-READBACK-FAILED"
+
+#: The ONE reason string of the Worker metadata-path WriteCapability.
+CLAIM_WRITE_REASON = "huayan-worker-claim-v2-metadata-append"
 
 
 class WorkerPoolError(RuntimeError):
@@ -425,12 +434,17 @@ def acquire_task(task: PoolTask, *, agent_id: str, start_sha: str,
                  gh_json: Callable[[list[str], str], Any],
                  claim_publisher: Callable[[int, dict], Mapping[str, Any]] | None = None,
                  claim_reader: Callable[[int, Any], list[dict]] | None = None,
-                 lease_hours: int = 48) -> dict:
+                 lease_hours: int = 48,
+                 store: Any = None) -> dict:
     """Atomically acquire ONE task through the canonical Claim v2 primitive.
 
     Exactly one racing Worker wins; a loss is reported as ``POOL_CLAIM_LOST`` with
     zero source mutation so the caller can rescan the remaining pool.  The winning
     acquisition's generation is read back from the canonical claim set.
+
+    #2776 CP-A: the production path appends the Claim through the ONE GitHubStore
+    with an explicit bounded metadata ``WriteCapability`` (never a generic writable
+    ``gh_json`` callback); ``claim_publisher`` remains a test seam only.
     """
     import native_v2_continuation as nvc
 
@@ -444,11 +458,12 @@ def acquire_task(task: PoolTask, *, agent_id: str, start_sha: str,
         return claims
 
     if claim_publisher is None:
-        claim_publisher = lambda issue, record: nvc.publish_claim_v2(  # noqa: E731
-            issue, record, repo=repository, gh_json=gh_json,
-            read_comments=_read_comments)
+        claim_publisher = lambda issue, record: publish_claim_v2(  # noqa: E731
+            store, issue, record, read_comments=_read_comments)
     try:
         published = claim_publisher(task.issue, claim)
+    except WorkerPoolError:
+        raise
     except nvc.ContinuationError as exc:
         raise WorkerPoolError(POOL_CLAIM_LOST, str(exc)) from exc
     winner = dict((published or {}).get("claim") or claim)
@@ -462,6 +477,131 @@ def acquire_task(task: PoolTask, *, agent_id: str, start_sha: str,
         "lease_id": claim_lease_id(winner),
         "assignment_generation": acquisition_generation(captured, winner),
     }
+
+
+# --------------------------------------------------------------------------- #
+# #2776 CP-A: ONE-Store metadata writes (explicit WriteCapability + exact readback)
+# --------------------------------------------------------------------------- #
+def writable_store(repository: str, *, writer_id: str, workspace_id: str,
+                   lease_id: str = "") -> _store.GitHubStore:
+    """The ONE Store carrying an explicit bounded metadata ``WriteCapability``.
+
+    Default-deny is preserved: the capability must be constructed deliberately and
+    is local to the Worker metadata path (Claim append + Assignment CAS); no
+    generic writable transport callback exists on the production path.
+    """
+    return _store.GitHubStore(
+        str(repository),
+        write_capability=_store.WriteCapability(
+            CLAIM_WRITE_REASON, writer_id=str(writer_id),
+            workspace_id=str(workspace_id), lease_id=str(lease_id)))
+
+
+def publish_claim_v2(store: Any, issue: int, claim: Mapping[str, Any], *,
+                     read_comments: Callable[[int], list[dict]] | None = None
+                     ) -> dict:
+    """Append Claim v2 through the ONE Store + exact readback + arbitration.
+
+    The Claim body/validation/arbitration semantics stay the canonical Claim v2
+    ones; only the transport becomes an explicit-capability Store write with an
+    exact comment-id readback.  A lost race is ``POOL_CLAIM_LOST`` and a failed or
+    ambiguous write is ``POOL_CLAIM_WRITE_FAILED`` -- never a silent win.
+    """
+    import check_claim_arbitration as cca
+    import self_discovery_core as sdc
+
+    inner = cca.validate_claim_v2(dict(claim))
+    body = (f"{cca.CLAIM_V2_MARKER}\n```json\n"
+            + json.dumps({cca.CLAIM_V2_PAYLOAD_KEY: inner}, ensure_ascii=False,
+                         indent=2, sort_keys=True)
+            + "\n```")
+    try:
+        readback = store.create_comment(
+            int(issue), body,
+            verifier=lambda record: str(record.get("body") or "").strip()
+            == body.strip())
+    except Exception as exc:  # noqa: BLE001 - never upgrade a failed write to a win
+        raise WorkerPoolError(POOL_CLAIM_WRITE_FAILED, str(exc)) from exc
+    comment_id = int((getattr(readback, "payload", {}) or {}).get("id") or 0)
+    if not comment_id:
+        raise WorkerPoolError(POOL_CLAIM_WRITE_FAILED,
+                              "claim write returned no comment identity")
+    reader = read_comments or (lambda target: store.fetch_comments(int(target)))
+    readable, claims = sdc.extract_claim_v2_facts(list(reader(int(issue))))
+    if not readable:
+        raise WorkerPoolError(POOL_UNREADABLE,
+                              "post-write canonical claim facts unreadable")
+    scope = [item for item in claims
+             if str(item.get("dispatch_id") or "") == str(inner["dispatch_id"])]
+    winner = cca.arbitrate_v2(scope, inner["claimed_at"])
+    if winner is None or winner.get("claim_id") != inner["claim_id"]:
+        raise WorkerPoolError(
+            POOL_CLAIM_LOST,
+            "post-write arbitration lost (a foreign/earlier claim won)")
+    return {"ok": True, "code": POOL_OK, "claim": dict(winner),
+            "comment_id": comment_id,
+            "claims": [dict(item) for item in claims]}
+
+
+def branch_pr_present(branch: str, *, repository: str,
+                      gh_json: Callable[[list[str], str], Any]) -> bool:
+    """Whether an OPEN PR already exists for this feature ref (#2776 CP-A)."""
+    owner = str(repository).split("/")[0]
+    endpoint = (f"repos/{repository}/pulls?state=open&head={owner}:{branch}")
+    rows = gh_json(["api", endpoint], f"branch-first PR-absence probe {branch}")
+    return bool(list(rows or ()))
+
+
+def publish_assignment(store: Any, packet: Mapping[str, Any], *,
+                       gh_json: Callable[[list[str], str], Any] | None = None,
+                       repository: str = "",
+                       pr_probe: Callable[[str], bool] | None = None) -> dict:
+    """CAS-publish exactly one canonical CURRENT Assignment + exact readback.
+
+    The destination is the canonical carrier body (carrier PR for PR-backed
+    SOURCE; the Task Issue body for branch-first SOURCE and NON_SOURCE) and the
+    write is the existing ``patch_issue_body(expected_basis=...)`` CAS.  A
+    branch-first assignment additionally requires the remote feature ref to exist
+    with NO PR, and the readback must re-prove the acquisition identity.
+    """
+    assignment = dict(packet)
+    carrier_issue = od.assignment_carrier_issue(assignment)
+    if od.is_branch_first_packet(assignment):
+        branch = str(assignment.get("branch") or "")
+        probe = pr_probe
+        if probe is None:
+            if gh_json is None or not repository:
+                raise WorkerPoolError(
+                    POOL_CARRIER_UNRESOLVED,
+                    "branch-first publication needs a PR-absence probe")
+            probe = lambda ref: branch_pr_present(  # noqa: E731
+                ref, repository=repository, gh_json=gh_json)
+        if probe(branch):
+            raise WorkerPoolError(
+                POOL_BRANCH_FIRST_PR_PRESENT,
+                f"branch-first carrier {branch!r} already has an OPEN PR")
+    try:
+        live = store.read_issue_body(int(carrier_issue))
+    except Exception as exc:  # noqa: BLE001 - unreadable basis never publishes
+        raise WorkerPoolError(POOL_ASSIGNMENT_PUBLISH_FAILED,
+                              f"assignment basis unreadable: {exc}") from exc
+    prepared = od.replace_current_packet(str(live), assignment)
+    try:
+        readback = store.patch_issue_body(int(carrier_issue), prepared,
+                                          expected_basis=str(live))
+    except Exception as exc:  # noqa: BLE001 - failed/ambiguous CAS is not a publish
+        raise WorkerPoolError(POOL_ASSIGNMENT_PUBLISH_FAILED, str(exc)) from exc
+    body = str((getattr(readback, "payload", {}) or {}).get("body") or prepared)
+    try:
+        od.validate_published_assignment(body, packet=assignment)
+    except od.OwnerDispatchError as exc:
+        raise WorkerPoolError(POOL_ASSIGNMENT_READBACK_FAILED, str(exc)) from exc
+    return {"ok": True, "code": POOL_OK, "carrier_issue": int(carrier_issue),
+            "packet_id": assignment.get("packet_id"),
+            "assignment_generation": assignment.get("assignment_generation"),
+            "lease_id": assignment.get("lease_id"),
+            "writer_id": assignment.get("writer_id"),
+            "workspace_id": assignment.get("workspace_id")}
 
 
 def materialize_assignment(task: PoolTask, claim: Mapping[str, Any], *,
@@ -541,4 +681,6 @@ __all__ = [
     "read_task_pool", "static_eligible", "acquire_task",
     "default_claim_reader", "acquisition_generation", "materialize_assignment",
     "claim_lease_id", "worker_status_line",
+    "writable_store", "publish_claim_v2", "publish_assignment",
+    "branch_pr_present", "CLAIM_WRITE_REASON",
 ]
