@@ -1,0 +1,41 @@
+{
+  "schema": "huayan.stage-aware-local-bootstrap-fixtures/v1",
+  "authority_note": "Test input only. Runtime Authority comes from accepted main Registry policy plus exact remote refs.",
+  "cases": [
+    {
+      "id": "pre-activation-main",
+      "accepted_main_policy_declares_development_truth": false,
+      "remote_development_truth_present": false,
+      "expected_projection": "main",
+      "expected_outcome": "PASS"
+    },
+    {
+      "id": "post-activation-develop",
+      "accepted_main_policy_declares_development_truth": true,
+      "remote_development_truth_present": true,
+      "main_is_ancestor_of_development_truth": true,
+      "expected_projection": "develop",
+      "expected_outcome": "PASS"
+    },
+    {
+      "id": "post-activation-missing-develop",
+      "accepted_main_policy_declares_development_truth": true,
+      "remote_development_truth_present": false,
+      "expected_outcome": "FAIL_CLOSED"
+    },
+    {
+      "id": "post-activation-divergent-develop",
+      "accepted_main_policy_declares_development_truth": true,
+      "remote_development_truth_present": true,
+      "main_is_ancestor_of_development_truth": false,
+      "expected_outcome": "FAIL_CLOSED"
+    },
+    {
+      "id": "caller-override-denied",
+      "accepted_main_policy_declares_development_truth": true,
+      "remote_development_truth_present": true,
+      "caller_attempts_projection_override": true,
+      "expected_outcome": "FAIL_CLOSED"
+    }
+  ]
+}
