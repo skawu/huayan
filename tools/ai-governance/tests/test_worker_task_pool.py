@@ -520,6 +520,47 @@ class WorkerRound2CorrectionTest(unittest.TestCase):
             self.assertIsNotNone(
                 wc.parse_execution_policy(_policy(carrier_ref=ref))[1], ref)
 
+    def test_branch_first_requires_an_existing_remote_feature_ref(self):
+        # #2776 gen-5 item 2: no base-commit fallback - an absent feature branch is
+        # excluded/fail-closed instead of starting the feature on main.
+        policy = _policy(carrier_ref="branch:feature/2776-branch-first-slice")
+        row = _row(_control(issue=71, policy=policy))
+
+        def absent(policy, *, repository, gh_json, base_commit="", repo=None):
+            raise wtp.WorkerPoolError(wtp.POOL_CARRIER_UNRESOLVED, "absent")
+
+        read = _read([row], carrier_reader=absent, base_commit=HEAD_B)
+        self.assertEqual((), read.eligible)
+        self.assertEqual(f"carrier:{wtp.POOL_CARRIER_UNRESOLVED}",
+                         dict(read.excluded)[71])
+
+    def test_retirement_removes_only_the_exact_packet(self):
+        packet = {"schema": od.PACKET_SCHEMA, "packet_id": "p-1",
+                  "issue": 2776, "assignment_generation": 5,
+                  "lease_id": "l" * 32, "pr": 2938,
+                  "branch": "feature/2776-x", "expected_remote_head": HEAD_A}
+        body = ("Issue body\n\n## Canonical CURRENT Local Execution Packet\n"
+                + od.render_packet(packet) + "\ntrailing note\n")
+        retired = od.retire_current_packet(
+            body, packet_id="p-1", assignment_generation=5, lease_id="l" * 32)
+        self.assertNotIn("huayan-local-execution-packet:v1", retired)
+        self.assertIn("Issue body", retired)
+        self.assertIn("trailing note", retired)
+        self.assertIsNone(od.packet_from_body(retired))
+        # a newer/foreign generation, a different lease or a drifted packet_id
+        # must never remove anything
+        for kwargs in ({"packet_id": "p-1", "assignment_generation": 6,
+                        "lease_id": "l" * 32},
+                       {"packet_id": "p-1", "assignment_generation": 5,
+                        "lease_id": "k" * 32},
+                       {"packet_id": "p-2", "assignment_generation": 5,
+                        "lease_id": "l" * 32}):
+            with self.assertRaises(od.OwnerDispatchError):
+                od.retire_current_packet(body, **kwargs)
+        with self.assertRaises(od.OwnerDispatchError):
+            od.retire_current_packet("no packet here", packet_id="p-1",
+                                     assignment_generation=5, lease_id="l" * 32)
+
     def test_policy_path_and_tool_entries_must_be_exact_strings(self):
         for bad in (["tools/x.py", 7], [None], {"a": "b"}, "tools/x.py"):
             self.assertEqual(

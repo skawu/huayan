@@ -599,6 +599,43 @@ def replace_current_packet(pr_body: str, packet: Mapping[str, Any]) -> str:
     return body[:matches[0].start()] + rendered + body[matches[0].end():]
 
 
+def retire_current_packet(body: str, *, packet_id: str, assignment_generation: int,
+                          lease_id: str) -> str:
+    """Exact packet-retirement body transformation (#2776 gen-5 item 5).
+
+    Removes ONLY the packet that is exactly the given acquisition identity.  A
+    body whose CURRENT packet is missing, drifted, or belongs to a newer/foreign
+    generation fails closed and NOTHING is removed, so a late worker can never
+    retire someone else's assignment.  The caller publishes the returned body
+    through the ONE Store CAS (``patch_issue_body(expected_basis=...)``).
+    """
+    text = str(body or "")
+    current = packet_from_body(text)
+    if current is None:
+        raise OwnerDispatchError(
+            "carrier body carries no CURRENT canonical packet to retire")
+    if str(current.get("packet_id") or "") != str(packet_id or ""):
+        raise OwnerDispatchError(
+            "CURRENT packet_id does not match the retiring assignment")
+    live_generation = current.get("assignment_generation")
+    if isinstance(live_generation, bool) or live_generation != int(assignment_generation):
+        raise OwnerDispatchError(
+            "CURRENT assignment_generation is newer/foreign; retirement refused")
+    if str(current.get("lease_id") or "") != str(lease_id or ""):
+        raise OwnerDispatchError(
+            "CURRENT lease_id does not match the retiring assignment")
+    matches = list(_PACKET_BLOCK.finditer(text))
+    if len(matches) != 1:
+        raise OwnerDispatchError(
+            "carrier body marker does not bind exactly one fenced packet block")
+    start, end = matches[0].span()
+    heading = "## Canonical CURRENT Local Execution Packet"
+    head_index = text.rfind(heading, 0, start)
+    if head_index != -1 and not text[head_index + len(heading):start].strip():
+        start = head_index
+    return (text[:start].rstrip() + "\n\n" + text[end:].lstrip("\n")).rstrip() + "\n"
+
+
 def packet_marker_count(text: str) -> int:
     return str(text or "").count(PACKET_MARKER)
 
@@ -992,6 +1029,7 @@ __all__ = [
     "WAITING_REVIEW", "WAITING_WRITER", "WAITING_CARRIER",
     "WAITING_CONFLICT", "NOT_ADMISSIBLE", "classify", "select_one",
     "build_packet", "render_packet", "replace_current_packet",
+    "retire_current_packet",
     "packet_marker_count", "ExecutorAssignment", "AssignmentReadbackError",
     "packet_from_body", "resolve_executor_assignment",
     "ASSIGNMENT_READBACK_UNAVAILABLE", "ASSIGNMENT_NOT_FOUND",

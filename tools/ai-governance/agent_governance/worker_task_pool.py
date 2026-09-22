@@ -220,12 +220,15 @@ def default_carrier_reader(policy: wc.ExecutionPolicy, *, repository: str,
         branch = policy.carrier_branch()
         live = default_branch_head_reader(branch, repo=repo,
                                          repository=repository, gh_json=gh_json)
-        head = live or str(base_commit or "").lower()
-        if len(head) != 40:
+        if not live:
+            # #2776 gen-5 item 2: branch-first means an EXISTING remote feature ref
+            # that simply has no PR yet.  An absent branch is excluded/fail-closed;
+            # there is deliberately NO fallback to a base commit, because that
+            # would put the first feature commit on main.
             raise WorkerPoolError(
                 POOL_CARRIER_UNRESOLVED,
-                "branch-first carrier has neither a live head nor a base commit")
-        return od.CarrierFacts(pr=0, branch=branch, head_sha=head,
+                f"branch-first carrier {branch!r} does not exist on the remote")
+        return od.CarrierFacts(pr=0, branch=branch, head_sha=live,
                                carrier_kind=wc.CARRIER_SOURCE, branch_first=True)
     number = policy.carrier_number()
     if policy.carrier_kind == wc.CARRIER_SOURCE:
