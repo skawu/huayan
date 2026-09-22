@@ -68,6 +68,129 @@ def body_for(pkt: dict | None = None, *, markers: int = 1,
     return text
 
 
+class TrustBoundaryGuardTest(unittest.TestCase):
+    """#2928 generation-2: legal start state + pre-materialization guard."""
+
+    MAIN = "9" * 40
+    OTHER = "8" * 40
+    src_pkt_extra = {}
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.repo = Path(self._tmp.name)
+        self.packet_file = self.repo / "packet.md"
+
+    def source(self, **over):
+        base = dict(pr=2934, repository="skawu/huayan",
+                    branch="feature/2928-generic-assignment-entry",
+                    expected_remote_head=HEAD)
+        base.update(over)
+        return packet(**base)
+
+    def non_source(self, **over):
+        base = dict(carrier_kind="NON_SOURCE_VALIDATION", truth_ref="develop",
+                    truth_head=HEAD, allow_commit=False, allow_push=False,
+                    issue=2928, repository="skawu/huayan")
+        base.update(over)
+        pkt = packet(**base)
+        pkt.pop("branch", None)
+        pkt.pop("expected_remote_head", None)
+        return pkt
+
+    def start_state(self, pkt, *, head, branch, tracked_main=None):
+        with mock.patch.object(lea, "workspace_is_clean_idle",
+                               return_value=(True, "clean idle")), \
+                mock.patch.object(lea, "current_head", return_value=head), \
+                mock.patch.object(lea, "current_branch", return_value=branch), \
+                mock.patch.object(lea, "local_ref_head",
+                                  return_value=tracked_main):
+            return lea.workspace_start_state(pkt, repo=self.repo)
+
+    # --- §5 legal start states ------------------------------------------------
+    def test_idle_main_at_origin_main_is_the_legal_baseline(self):
+        ok, _, kind = self.start_state(self.source(), head=self.MAIN,
+                                       branch="main", tracked_main=self.MAIN)
+        self.assertTrue(ok)
+        self.assertEqual("idle_main", kind)
+
+    def test_attached_main_off_origin_main_is_refused(self):
+        ok, why, _ = self.start_state(self.source(), head=self.OTHER,
+                                      branch="main", tracked_main=self.MAIN)
+        self.assertFalse(ok)
+        self.assertIn("origin/main", why)
+
+    def test_arbitrary_clean_branch_is_refused(self):
+        for branch, head in (("recovery/legacy-2024", self.MAIN),
+                             ("feature/2926-non-source-local-assignment", self.MAIN),
+                             (None, self.OTHER)):
+            with self.subTest(branch=branch):
+                ok, _, _ = self.start_state(self.source(), head=head,
+                                            branch=branch, tracked_main=self.MAIN)
+                self.assertFalse(ok)
+
+    def test_exact_assigned_states_are_legal(self):
+        ok, _, kind = self.start_state(self.source(), head=HEAD,
+                                       branch="feature/2928-generic-assignment-entry")
+        self.assertTrue(ok)
+        self.assertEqual("assigned_exact", kind)
+        ok, _, kind = self.start_state(self.non_source(), head=HEAD, branch=None)
+        self.assertTrue(ok)
+        self.assertEqual("assigned_exact", kind)
+
+    # --- §4 pre-materialization guard ----------------------------------------
+    def drive(self, pkt, *, stale=False, origin="skawu/huayan",
+              start=(True, "idle main", "idle_main"), run=None):
+        self.packet_file.write_text(body_for(pkt), encoding="utf-8")
+        snapshot = dict(snapshot_for())
+        snapshot["packet_control_plane_stale"] = stale
+        materialize = mock.Mock(return_value={"transition": "t", "materialized": True,
+                                              "carrier_kind": "SOURCE",
+                                              "target": HEAD, "branch": "b"})
+        argv = ["--repo", str(self.repo), "--packet-file", str(self.packet_file),
+                "--stage", "entry", "--materialize-exact-checkout"]
+        if run:
+            argv += ["--run", *run]
+        with mock.patch.object(
+                lea, "origin_url",
+                return_value=f"https://github.com/{origin}.git"), \
+                mock.patch.object(lea, "_control_plane_snapshot",
+                                  return_value=snapshot), \
+                mock.patch.object(lea, "workspace_start_state", return_value=start), \
+                mock.patch.object(lea, "materialize_exact_checkout", materialize), \
+                mock.patch.object(lea, "_fetch_exact_ref",
+                                  side_effect=AssertionError("fetch attempted")), \
+                mock.patch.object(lea, "git_dir", return_value=self.repo):
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                rc = lea.main(argv)
+        return rc, evidence_from(buffer.getvalue()), materialize
+
+    def test_stale_control_plane_blocks_before_any_materialization(self):
+        rc, payload, materialize = self.drive(self.source(), stale=True)
+        self.assertEqual(lea.EXIT_CONTROL_PLANE_STALE, rc)
+        self.assertEqual(lea.CONTROL_PLANE_STALE, payload["code"])
+        materialize.assert_not_called()
+
+    def test_wrong_repository_blocks_before_any_materialization(self):
+        rc, payload, materialize = self.drive(self.source(), origin="someone/else")
+        self.assertEqual(lea.EXIT_MISMATCH, rc)
+        self.assertEqual(lea.PACKET_REPO_MISMATCH, payload["code"])
+        materialize.assert_not_called()
+
+    def test_illegal_start_state_blocks_before_any_materialization(self):
+        rc, payload, materialize = self.drive(
+            self.source(), start=(False, "clean branch neither idle nor exact", ""))
+        self.assertEqual(lea.EXIT_MATERIALIZATION_REFUSED, rc)
+        self.assertEqual(lea.MATERIALIZATION_REFUSED, payload["code"])
+        materialize.assert_not_called()
+
+    def test_pre_guard_records_the_legal_start_state(self):
+        rc, payload, materialize = self.drive(self.source())
+        self.assertEqual("idle_main", payload["pre_materialization"]["start_state"])
+        materialize.assert_called_once()
+
+
 class GenericEntryMaterializationTest(unittest.TestCase):
     """#2928: the generic entry materializes the EXACT packet checkout."""
 
@@ -119,8 +242,10 @@ class GenericEntryMaterializationTest(unittest.TestCase):
                 state["branch"] = after_branch
             return self._ok() if switch_ok else type("P", (), {"returncode": 1})()
 
-        with mock.patch.object(lea, "workspace_is_clean_idle",
-                               return_value=(clean, "clean idle" if clean else "dirty")), \
+        with mock.patch.object(
+                lea, "workspace_start_state",
+                return_value=(clean, "clean idle" if clean else "dirty",
+                              "idle_main" if clean else "")), \
                 mock.patch.object(lea, "read_fence", return_value=fence), \
                 mock.patch.object(lea, "current_head",
                                   side_effect=lambda repo: state["head"]), \
@@ -230,6 +355,29 @@ class GenericEntryMaterializationTest(unittest.TestCase):
                     command_class, reason = lea.classify_command(
                         ["python", script], pkt, repo=ROOT)
                 self.assertEqual("FORBIDDEN_MUTATION", command_class)
+
+    def test_packet_authorized_but_noncanonical_checker_stays_denied(self):
+        # #2928 §7 gen2: naming like ``check_*.py`` never infers read-only
+        # safety; a packet-listed but noncanonical ``check_mutating.py`` stays
+        # EDIT/default-denied.
+        pkt = self.non_source()
+        pkt["allowed_maintained_tools"] = [
+            "tools/ai-governance/check_mutating.py"]
+        with mock.patch.object(lea, "tracked_file", return_value=True):
+            command_class, _ = lea.classify_command(
+                ["python", "tools/ai-governance/check_mutating.py"], pkt,
+                repo=ROOT)
+        self.assertEqual("FORBIDDEN_MUTATION", command_class)
+
+    def test_canonical_checker_without_packet_authorization_is_denied(self):
+        pkt = self.non_source()
+        pkt["allowed_maintained_tools"] = [
+            "tools/ai-governance/check_text_encoding.py"]
+        with mock.patch.object(lea, "tracked_file", return_value=True):
+            command_class, _ = lea.classify_command(
+                ["python", "tools/ai-governance/check_agent_root_contract.py"],
+                pkt, repo=ROOT)
+        self.assertEqual("FORBIDDEN_MUTATION", command_class)
 
     def test_real_checker_execution_leaves_tree_index_and_head_unchanged(self):
         # §9: prove that actually running a packet-authorized read-only checker

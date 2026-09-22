@@ -214,6 +214,18 @@ _VALIDATION_BASENAMES = frozenset(
 #: #2928 §9: only maintained governance checkers in this directory can ever be
 #: reclassified from EDIT to a read-only validation child.
 _GOVERNANCE_TOOL_DIR = "tools/ai-governance/"
+#: #2928 §7 (generation-2): the canonical EXACT accepted read-only validator
+#: surface.  Read-only safety is never inferred from the ``check_*.py`` naming:
+#: only these exact source-controlled paths are read-only validators, and even
+#: then only when the packet also authorizes the path.
+_ACCEPTED_READ_ONLY_VALIDATORS = frozenset({
+    "tools/ai-governance/check_agent_root_contract.py",
+    "tools/ai-governance/check_git_delivery_boundaries.py",
+    "tools/ai-governance/check_policy_enforcement_coverage.py",
+    "tools/ai-governance/check_text_encoding.py",
+})
+#: #2928 §5: the reusable idle baseline the generic entry may materialize from.
+_IDLE_BASELINE_BRANCH = "main"
 _MAINTAINED_PYTHON_MODULES = frozenset(
     {"pytest", "unittest", "json.tool", "compileall"})
 _HELPER_SUFFIXES = (".py", ".ps1", ".sh", ".cmd", ".bat")
@@ -360,6 +372,80 @@ def workspace_is_clean_idle(repo: Path) -> tuple[bool, str]:
     return True, "clean idle"
 
 
+def workspace_start_state(packet: dict, *, repo: Path) -> tuple[bool, str, str]:
+    """#2928 §5: the ONLY legal starting states for a generic-entry transition.
+
+    Returns ``(ok, reason, kind)`` where ``kind`` is one of:
+
+    * ``idle_main``      - attached ``main`` sitting exactly on its fresh
+      ``origin/main`` tracking ref (the reusable idle baseline);
+    * ``assigned_exact`` - the checkout is already exactly what this packet
+      assigns (SOURCE: the exact packet branch at the exact head; NON_SOURCE:
+      the exact declared truth head).
+
+    Any other clean branch, a recovery/legacy branch, a wrong detached state,
+    a dirty tree/index, an in-progress Git operation or a foreign writer fence is
+    never consumable by the generic entry.
+    """
+    ok, why = workspace_is_clean_idle(repo)
+    if not ok:
+        return False, why, ""
+    head = current_head(repo)
+    branch = current_branch(repo)
+    if not head:
+        return False, "checkout has no readable HEAD", ""
+    if is_non_source_packet(packet):
+        truth_head = str(packet.get("truth_head") or "").strip().lower()
+        if head.lower() == truth_head:
+            return True, "exact assigned truth state", "assigned_exact"
+    else:
+        expected = str(packet.get("expected_remote_head") or "").strip().lower()
+        if branch and branch == packet.get("branch") and head.lower() == expected:
+            return True, "exact assigned carrier state", "assigned_exact"
+    if branch == _IDLE_BASELINE_BRANCH:
+        tracked = local_ref_head(repo, _IDLE_BASELINE_BRANCH)
+        if tracked and head.lower() == tracked.strip().lower():
+            return True, "reusable idle main at origin/main", "idle_main"
+        return False, ("attached main is not at its exact origin/main tracking "
+                       "ref; the entry only starts from an idle or exact "
+                       "assigned state"), ""
+    where = "detached" if not branch else repr(branch)
+    return False, (f"clean {where} start is neither idle main nor the exact "
+                   "assigned state"), ""
+
+
+def pre_materialization_guard(packet: dict, *, repo: Path,
+                              accepted_ref: str = DEFAULT_ACCEPTED_REF,
+                              snapshot_reader=None) -> dict:
+    """#2928 §4: read-only proof that MUST complete before any fetch/checkout.
+
+    Proves, with zero mutation, that the canonical repository identity matches,
+    the accepted control-plane commit is still the current maintained
+    stage-aware truth, and the starting workspace is one of the two legal §5
+    states.  Only then may bounded materialization run.
+    """
+    _require_repository_binding(packet, repo)
+    reader = snapshot_reader or _control_plane_snapshot
+    snapshot = reader(repo, packet["accepted_control_plane_commit"], accepted_ref)
+    if snapshot.get("packet_control_plane_stale") is True:
+        raise AdapterStop(
+            CONTROL_PLANE_STALE,
+            "packet accepted_control_plane_commit is no longer the accepted "
+            "control plane; Owner must refresh the packet")
+    ok, why, start = workspace_start_state(packet, repo=repo)
+    if not ok:
+        raise AdapterStop(MATERIALIZATION_REFUSED, why)
+    return {
+        "start_state": start,
+        "start_detail": why,
+        "accepted_control_plane_commit": snapshot.get("accepted_commit"),
+        "accepted_fingerprint": snapshot.get("accepted_fingerprint"),
+        "packet_control_plane_stale": snapshot.get("packet_control_plane_stale"),
+        "worktree_control_plane_stale": snapshot.get(
+            "worktree_control_plane_stale"),
+    }
+
+
 def _fetch_exact_ref(repo: Path, ref: str):
     """Bounded fetch of exactly one existing remote branch (no tags, no prune)."""
     return _git(repo, "fetch", "--no-tags", "origin",
@@ -383,7 +469,7 @@ def materialize_exact_checkout(packet: dict, *, repo: Path, fetcher=None,
     writer fence, a wrong branch/head, a wrong truth or an arbitrary ref.
     """
     kind = packet_carrier_kind(packet)
-    ok, what = workspace_is_clean_idle(repo)
+    ok, what, _start = workspace_start_state(packet, repo=repo)
     if not ok:
         raise AdapterStop(MATERIALIZATION_REFUSED, what)
     if read_fence(repo) is not None:
@@ -1447,9 +1533,10 @@ def _is_authorized_read_only_validator(script: str, packet: dict | None) -> bool
                     for tool in (packet.get("allowed_maintained_tools") or ()))
     if normalized not in allowed:
         return False
-    return (normalized.startswith(_GOVERNANCE_TOOL_DIR)
-            and normalized.endswith(".py")
-            and Path(normalized).name.startswith("check_"))
+    # #2928 §7 (generation-2): BOTH the packet authorization and membership of
+    # the canonical exact read-only validator surface are required.  Naming such
+    # as ``check_*.py`` never infers read-only safety by itself.
+    return normalized in _ACCEPTED_READ_ONLY_VALIDATORS
 
 
 def _classify_python(parts, tail, repo: Path | None, packet: dict | None = None):
@@ -1803,6 +1890,11 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         # pre-#2928 behaviour unless it opts in, so no existing caller changes.
         if (args.materialize_exact_checkout
                 or str(source).startswith(("pr:", "issue:"))):
+            # #2928 §4: the read-only pre-guard proves repository identity,
+            # control-plane freshness and a legal starting state BEFORE any
+            # bounded fetch/checkout can touch checkout or tracking state.
+            payload["pre_materialization"] = pre_materialization_guard(
+                packet, repo=worktree, accepted_ref=args.accepted_ref)
             transition = materialize_exact_checkout(packet, repo=worktree)
             payload["materialization"] = transition
             print("PROGRESS materialize exact checkout "
