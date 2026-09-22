@@ -181,30 +181,22 @@ Worker maintained tool、build、test 或持续循环若可能超过约 3 秒，
 
 `continue | replan | consolidate | stop-scope-expansion | needs-decision`
 
-`needs-decision` 只用于真正 Human semantic decision，不得用于普通 Worker terminal、Result 发布、等待 Assignment 或 Owner turn 边界。
+- `continue`：仍在冻结 Work Contract 内且收敛；
+- `replan`：目标/计划需调整，必须一次写清变更；
+- `consolidate`：先完整审查剩余缺口，再只做综合收敛；
+- `stop-scope-expansion`：停止扩大范围；
+- `needs-decision`：只有真正 Human Decision 才使用。
 
 ### D. Scope Drift
 
-与主 Goal 无因果关系的改进记为 follow-up，不在当前 Task 顺手实施。DoD 达成即 hard-stop，不继续制造 correction 工作。
+与主 Goal 无因果关系的改进记为 follow-up，不在当前 Task 顺手实施。DoD 达成即 hard-stop。
 
 ### E. Closure Record
 
-至少包含 Work Goal、DoD evidence、Final Scope、Goal Envelope material rounds used、unresolved non-blocking follow-ups、Exit State。
-
-Closure Record 不完整不得申报完成。
+至少包含 Work Goal、DoD evidence、Final Scope、Goal Envelope material rounds used、unresolved non-blocking follow-ups、Exit State。Closure Record 不完整不得申报完成。
 
 ## 10. Compatibility
 
-历史代码/字段可暂时保留 `local_* / packet / carrier / lease / generation / claim` 等内部名称，避免纯改名引入风险；新增的人可见状态使用 Owner / Worker 核心术语。
+历史代码/字段可暂时保留 `local_* / packet / carrier / lease / generation / claim` 等内部名称，避免纯改名引入风险；新增的人可见文档、状态与最终 HyAgent 设计统一使用本规则的 Owner / Worker 核心术语。
 
-如旧 Rule、Skill、memory 或历史实现与本规则冲突，以本规则与当前 #2776 Work Goal 为准。
-
-明确 superseded：
-
-- “Worker 一个 Assignment 后必须 STOP”；
-- “Worker terminal 后需要 Human 再触发 Worker”。
-
-明确未授权：
-
-- Worker Global Ready Queue scan / autonomous Claim / next-task planning；
-- 本轮实现持续 Owner Runtime。
+如旧 Rule、Skill、memory 或历史实现与本规则冲突，以本规则与当前 #2776 Work Goal 为准；不得恢复“Worker 每个 Assignment 后依赖 Human 再触发”或“Worker 扫描 Global Ready Queue 自主 Claim”的旧语义。
