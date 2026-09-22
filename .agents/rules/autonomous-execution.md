@@ -173,8 +173,10 @@ Worker maintained tool、build、test 或持续循环若可能超过约 3 秒，
 
 - 同一最终 Work Goal 的 material round 预算按 Goal Envelope 计算；
 - child Task / correction / replacement carrier 不得重置预算；
-- 默认 Max Material Rounds = 5；
-- 同类问题连续 3 轮、已声明修复问题再次出现、或达到预算上限时必须 `consolidate`；
+- 默认 Max Material Rounds = 5，即同一 Work Contract 的 material round 上限为 **5 个 material rounds**，轮数**不得大于 5**；
+- **Long-task Convergence Gate**（提前收敛，命中任一即先收敛再继续）：① 已用满 **5 个 material rounds**；② 同类问题**连续 3 轮**出现（cluster）；③ **已声明修复的问题再次出现**（regression）；
+- 收敛动作是 **自行完成调整**：把范围收回到最小可交付，而不是扩大范围；
+- 达到预算上限、命中收敛门或同类问题连续出现时必须 `consolidate`；
 - 每轮必须说明结果与最终 Goal 的因果关系。
 
 ### C. 每轮决策
@@ -189,7 +191,11 @@ Worker maintained tool、build、test 或持续循环若可能超过约 3 秒，
 
 ### D. Scope Drift
 
-与主 Goal 无因果关系的改进记为 follow-up，不在当前 Task 顺手实施。DoD 达成即 hard-stop。
+出现 Scope Drift 时，只允许做**最小阻断修复**：补齐使主目标无法继续的**最小**缺口并记录。
+
+与主 Goal 无因果关系的改进一律记为 **Follow-up**（`unresolved non-blocking follow-up`），不在当前 Task 顺手实施。
+
+DoD 达成即进入 **DoD hard-stop**：状态 `CLOSING -> CLOSED`；此后**不得**再派生 **child/correction** 工作（除非 Human/Owner 新开 Work Contract）。
 
 ### E. Closure Record
 

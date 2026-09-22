@@ -1,0 +1,445 @@
+"""#2776 Worker Task Pool Loop — deterministic acquisition + continuity proofs.
+
+These tests are the required evidence for the bootstrap SOURCE assignment
+``2776-ADS-V4-R5C-WORKER-TASK-POOL-LOOP``.  Every seam is injected, so the proofs
+are deterministic and need no network, no GitHub write and no second substrate.
+"""
+from __future__ import annotations
+
+import importlib
+import inspect
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import owner_dispatcher as od  # noqa: E402
+import self_discovery  # noqa: E402
+from agent_governance import github_store as store  # noqa: E402
+from agent_governance import work_control_v2 as wc  # noqa: E402
+from agent_governance import worker_task_pool as wtp  # noqa: E402
+
+HEAD_A = "a" * 40
+HEAD_B = "b" * 40
+DISPATCH_A = "1" * 32
+DISPATCH_B = "2" * 32
+REPO = "skawu/huayan"
+PROFILE = self_discovery.WORKER_EXECUTOR_PROFILE
+
+
+#: Sentinel: distinguishes "no Owner policy declared" from "use the default one".
+_NO_POLICY = object()
+
+
+def _policy(**overrides) -> dict:
+    raw = {
+        "schema": wc.EXECUTION_POLICY_SCHEMA,
+        "carrier_kind": wc.CARRIER_SOURCE,
+        "carrier_ref": "pr:2938",
+        "allow_commit": True,
+        "allow_push": True,
+        "stop_after_push": True,
+        "temporary_helper_budget": 0,
+        "wall_deadline_seconds": 3600,
+        "allowed_files": ["tools/ai-governance/self_discovery.py"],
+        "allowed_maintained_tools": ["tools/ai-governance/check_text_encoding.py"],
+        "edit_mechanism": "editor|apply_patch|maintained_tool",
+        "truth_ref": "",
+    }
+    raw.update(overrides)
+    return raw
+
+
+def _control(*, issue: int = 2776, state: str = wc.STATE_READY,
+             priority: str = "P1", queue_order: int = 0,
+             dispatch_id: str = DISPATCH_A, revision: int = 1,
+             executor_profile: str = PROFILE, policy=_NO_POLICY) -> wc.WorkControlV2:
+    return wc.WorkControlV2(
+        revision=revision,
+        work_goal_id="ADS-V4-R5C-WORKER-TASK-POOL-LOOP",
+        issue=issue,
+        package_id="V4-R5C-WORKER-TASK-POOL-LOOP",
+        state=state,
+        dispatch_id=dispatch_id,
+        round=1,
+        max_rounds=5,
+        mode=wc.MODE_FRESH,
+        priority=priority,
+        queue_order=queue_order,
+        executor_profile=executor_profile,
+        route="governance.agent-assets",
+        dependencies={"issues": [], "prs": []},
+        base_policy="default",
+        owner_gate="not-required",
+        planned_exit="waiting-review",
+        execution_policy=wc.parse_execution_policy(
+            _policy() if policy is _NO_POLICY else policy)[0],
+    )
+
+
+def _row(control: wc.WorkControlV2):
+    return {"number": control.issue, "state": "open",
+            "body": wc.render_work_control(control)}
+
+
+def _carrier_reader(policy, *, repository, gh_json):
+    return od.CarrierFacts(pr=policy.carrier_number(), branch="feature/2776-x",
+                           head_sha=HEAD_A)
+
+
+def _read(rows, *, dependency_reader=None, carrier_reader=_carrier_reader,
+          executor_profile=PROFILE):
+    with mock.patch.object(store, "paginate",
+                           lambda *a, **kw: [list(rows)]):
+        return wtp.read_task_pool(
+            lambda cmd, ctx: {}, REPO, executor_profile=executor_profile,
+            dependency_reader=dependency_reader or (lambda control, gh: (True, True)),
+            carrier_reader=carrier_reader)
+
+
+class WorkerPoolEligibilityTest(unittest.TestCase):
+    """(1) deterministic eligibility/order; non-READY is excluded, never promoted."""
+
+    def test_only_ready_states_are_eligible(self):
+        rows = [_row(_control(issue=10, state=wc.STATE_BLOCKED)),
+                _row(_control(issue=11, state=wc.STATE_NEEDS_DECISION,
+                              dispatch_id=DISPATCH_B)),
+                _row(_control(issue=12, state=wc.STATE_COMPLETED,
+                              dispatch_id=DISPATCH_B)),
+                _row(_control(issue=13, state=wc.STATE_READY))]
+        read = _read(rows)
+        self.assertEqual([task.issue for task in read.eligible], [13])
+        self.assertEqual({issue for issue, _ in read.excluded}, {10, 11, 12})
+
+    def test_ready_without_owner_policy_is_not_a_pool_candidate(self):
+        row = _row(_control(issue=14, policy=None))
+        read = _read([row])
+        self.assertEqual(read.eligible, ())
+        self.assertEqual(read.excluded, ())
+
+    def test_executor_profile_mismatch_and_unmet_dependency_are_excluded(self):
+        rows = [_row(_control(issue=20, executor_profile="HR-05")),
+                _row(_control(issue=21, dispatch_id=DISPATCH_B))]
+        read = _read(rows, dependency_reader=lambda control, gh: (True, control.issue != 21))
+        self.assertEqual(read.eligible, ())
+        reasons = dict(read.excluded)
+        self.assertEqual(reasons[20], "executor_profile=HR-05")
+        self.assertEqual(reasons[21], "dependencies-unmet")
+
+    def test_unreadable_dependencies_fail_closed_not_eligible(self):
+        read = _read([_row(_control(issue=22))], dependency_reader=lambda c, g: (False, False))
+        self.assertEqual(read.eligible, ())
+        self.assertEqual(dict(read.excluded)[22], "dependencies-unreadable")
+
+    def test_order_is_canonical_and_deterministic(self):
+        rows = [_row(_control(issue=31, priority="P2", queue_order=0)),
+                _row(_control(issue=30, priority="P1", queue_order=5,
+                              dispatch_id=DISPATCH_B)),
+                _row(_control(issue=32, priority="P0", queue_order=9,
+                              dispatch_id="3" * 32)),
+                _row(_control(issue=33, priority="P1", queue_order=1,
+                              dispatch_id="4" * 32))]
+        read = _read(rows)
+        # compatibility -> dependency -> priority -> queue_order -> Issue id
+        self.assertEqual([task.issue for task in read.eligible], [32, 33, 30, 31])
+        self.assertEqual(_read(list(reversed(rows))).eligible[0].issue, 32)
+
+
+class WorkerPolicyAuthorityTest(unittest.TestCase):
+    """(3) the Worker can never synthesize or widen the Owner's execution policy."""
+
+    def test_policy_that_freezes_volatile_facts_is_malformed(self):
+        for key, value in (("accepted_control_plane_commit", HEAD_A),
+                           ("expected_remote_head", HEAD_A),
+                           ("lease_id", "f" * 32),
+                           ("writer_id", "exec-1")):
+            raw = _policy(**{key: value})
+            policy, problem = wc.parse_execution_policy(raw)
+            self.assertIsNone(policy, key)
+            self.assertIn("volatile", problem)
+
+    def test_policy_schema_rejects_unknown_missing_and_invalid_bounds(self):
+        self.assertIn("unknown policy fields",
+                      wc.parse_execution_policy(_policy(extra=1))[1])
+        raw = _policy()
+        raw.pop("allowed_files")
+        self.assertIn("missing policy fields", wc.parse_execution_policy(raw)[1])
+        self.assertEqual("bad:temporary_helper_budget",
+                         wc.parse_execution_policy(
+                             _policy(temporary_helper_budget=1))[1])
+        self.assertEqual("bad:carrier_ref.kind",
+                         wc.parse_execution_policy(
+                             _policy(carrier_ref="issue:2938"))[1])
+        self.assertEqual("bad:non-source-mutation",
+                         wc.parse_execution_policy(_policy(
+                             carrier_kind=wc.CARRIER_NON_SOURCE,
+                             carrier_ref="issue:2812", truth_ref="develop"))[1])
+        self.assertEqual("bad:truth_ref",
+                         wc.parse_execution_policy(_policy(
+                             carrier_kind=wc.CARRIER_NON_SOURCE,
+                             carrier_ref="issue:2812", truth_ref="main-x",
+                             allow_commit=False, allow_push=False))[1])
+
+    def test_work_control_parse_rejects_a_volatile_policy(self):
+        control = _control(issue=40)
+        payload = control.as_dict()
+        payload["execution_policy"] = _policy(expected_remote_head=HEAD_A)
+        body = (f"{wc.WC_MARKER}\n```json\n"
+                + __import__("json").dumps({wc.PAYLOAD_KEY: payload})
+                + "\n```")
+        parsed, code, diagnosis = wc.parse_work_control(body)
+        self.assertIsNone(parsed)
+        self.assertEqual(wc.WC2_MALFORMED, code)
+        self.assertIn("volatile", diagnosis)
+
+    def test_materialization_uses_owner_bounds_plus_fresh_facts(self):
+        control = _control(issue=41, revision=7)
+        task = _read([_row(control)]).eligible[0]
+        packet = wtp.materialize_assignment(
+            task, {"claim_id": "0123456789abcdef0123456789abcdef"},
+            repository=REPO, writer_id="exec-w", workspace_id="ws-1",
+            accepted_control_plane_commit="c" * 40)
+        self.assertEqual(packet["schema"], od.PACKET_SCHEMA)
+        self.assertEqual(packet["allowed_files"],
+                         ["tools/ai-governance/self_discovery.py"])
+        self.assertTrue(packet["allow_push"])
+        self.assertEqual(packet["temporary_helper_budget"], 0)
+        # live facts are the mechanically fresh-read ones, never frozen policy
+        self.assertEqual(packet["accepted_control_plane_commit"], "c" * 40)
+        self.assertEqual(packet["expected_remote_head"], HEAD_A)
+        self.assertEqual(packet["assignment_generation"], 7)
+        self.assertEqual(packet["pr"], 2938)
+
+    def test_materialization_refuses_a_task_without_policy(self):
+        task = wtp.PoolTask(
+            issue=42, work_goal_id="wg", package_id="pkg", priority="P1",
+            queue_order=0, executor_profile=PROFILE, dispatch_id=DISPATCH_A,
+            round=1, revision=1, owner_gate="not-required",
+            dependencies_readable=True, dependencies_met=True, carrier=None,
+            control=_control(issue=42, policy=None))
+        with self.assertRaises(wtp.WorkerPoolError) as ctx:
+            wtp.materialize_assignment(
+                task, {"claim_id": "0123456789abcdef0123456789abcdef"},
+                repository=REPO, writer_id="w", workspace_id="ws",
+                accepted_control_plane_commit=HEAD_A)
+        self.assertEqual(wtp.POOL_NO_POLICY, ctx.exception.code)
+
+    def test_claim_identity_supplies_a_32_hex_lease(self):
+        self.assertEqual(
+            "0123456789abcdef0123456789abcdef",
+            wtp.claim_lease_id({"claim_id": "01234567-89ab-cdef-0123-456789abcdef"}))
+        with self.assertRaises(wtp.WorkerPoolError):
+            wtp.claim_lease_id({"claim_id": "not-a-claim"})
+
+
+class WorkerClaimsRaceTest(unittest.TestCase):
+    """(2) one dispatch => exactly one winner; the loser rescans with zero mutation."""
+
+    def _pool(self):
+        return _read([_row(_control(issue=50, dispatch_id=DISPATCH_A)),
+                      _row(_control(issue=51, dispatch_id=DISPATCH_B))])
+
+    def test_loser_gets_claim_lost_and_zero_mutation(self):
+        read = self._pool()
+        winner = read.eligible[0]
+
+        def winning_publisher(issue, claim):
+            return {"ok": True, "claim": claim, "comment_id": 1}
+
+        acquired = wtp.acquire_task(
+            winner, agent_id="exec-w", start_sha=HEAD_A, repository=REPO,
+            gh_json=lambda cmd, ctx: {}, claim_publisher=winning_publisher)
+        self.assertEqual(acquired["code"], wtp.POOL_OK)
+        self.assertEqual(acquired["lease_id"], acquired["claim"]["claim_id"].replace("-", ""))
+
+        def losing_publisher(issue, claim):
+            raise importlib.import_module(
+                "native_v2_continuation").ContinuationError("claim lost")
+
+        with self.assertRaises(wtp.WorkerPoolError) as ctx:
+            wtp.acquire_task(
+                winner, agent_id="exec-w2", start_sha=HEAD_A, repository=REPO,
+                gh_json=lambda cmd, ctx: {}, claim_publisher=losing_publisher)
+        self.assertEqual(wtp.POOL_CLAIM_LOST, ctx.exception.code)
+        # the loser emits no packet and mutates no source: it may take the next task
+        second = read.eligible[1]
+        self.assertNotEqual(second.issue, winner.issue)
+
+
+class WorkerContinuityLoopTest(unittest.TestCase):
+    """(4)(5)(6) continuous Worker loop: Result -> recycle -> next Task, no relay."""
+
+    def test_zero_ready_pool_is_available_wait_without_polling_forever(self):
+        from local_execution_adapter import EXIT_NO_PACKET
+
+        calls = []
+        outcome = self_discovery.run_worker_continuity(
+            adapter_runner=lambda extra: EXIT_NO_PACKET,
+            acquirer=lambda: (calls.append(1), None)[1],
+            poll_attempts=3, sleeper=lambda seconds: None)
+        self.assertEqual(outcome["code"], self_discovery.WORKER_WAIT)
+        self.assertEqual(outcome["exit_state"], "AVAILABLE")
+        self.assertEqual(outcome["assignments_executed"], 0)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("Human Action = NONE", outcome["status_line"])
+
+    def test_unreadable_pool_fails_closed_and_is_not_downgraded_to_idle(self):
+        from local_execution_adapter import EXIT_NO_PACKET
+
+        def acquirer():
+            raise self_discovery.WorkerLoopStop(wtp.POOL_UNREADABLE, "transport")
+
+        outcome = self_discovery.run_worker_continuity(
+            adapter_runner=lambda extra: EXIT_NO_PACKET,
+            acquirer=acquirer, sleeper=lambda s: None)
+        self.assertEqual(outcome["code"], self_discovery.WORKER_FAIL_CLOSED)
+        self.assertEqual(outcome["exit_state"], "FAIL_CLOSED")
+
+    def test_ambiguous_or_stale_assignment_fails_closed(self):
+        for rc in (31, 32, 33):
+            outcome = self_discovery.run_worker_continuity(
+                adapter_runner=lambda extra, rc=rc: rc, sleeper=lambda s: None)
+            self.assertEqual(outcome["code"], self_discovery.WORKER_FAIL_CLOSED, rc)
+            self.assertEqual(outcome["detail"].startswith("adapter failed closed"), True)
+
+    def test_terminal_a_result_recycle_then_b_without_human_trigger(self):
+        from local_execution_adapter import EXIT_NO_PACKET
+
+        ledger = []
+        tasks = iter([
+            {"source": "pool:#A", "argv": ["--packet-file", "A"]},
+            {"source": "pool:#B", "argv": ["--packet-file", "B"]},
+        ])
+        state = {"attempts": 0}
+
+        def adapter_runner(extra):
+            state["attempts"] += 1
+            if not extra:
+                ledger.append("poll")
+                return EXIT_NO_PACKET
+            ledger.append(f"execute:{extra[1]}")
+            return 0
+
+        def acquirer():
+            ledger.append("acquire")
+            return next(tasks)
+
+        outcome = self_discovery.run_worker_continuity(
+            adapter_runner=adapter_runner, acquirer=acquirer,
+            result_publisher=lambda acquired: ledger.append(
+                f"result:{acquired.get('source')}"),
+            recycler=lambda acquired: ledger.append("recycle"),
+            max_assignments=2, sleeper=lambda s: None)
+        self.assertEqual(outcome["code"], self_discovery.WORKER_DONE)
+        self.assertEqual(outcome["assignments_executed"], 2)
+        self.assertEqual(ledger, ["poll", "acquire", "execute:A", "result:pool:#A",
+                                  "recycle", "poll", "acquire", "execute:B",
+                                  "result:pool:#B", "recycle"])
+        self.assertIn("Next = POLL_ASSIGNMENT", outcome["status_line"])
+
+    def test_claim_loss_rescans_and_still_takes_the_next_task(self):
+        from local_execution_adapter import EXIT_NO_PACKET
+
+        attempts = {"count": 0}
+
+        def acquirer():
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise self_discovery.WorkerLoopStop("POOL-CLAIM-LOST", "lost")
+            return {"source": "pool:#B", "argv": ["--packet-file", "B"]}
+
+        def adapter_runner(extra):
+            return 0 if extra else EXIT_NO_PACKET
+
+        outcome = self_discovery.run_worker_continuity(
+            adapter_runner=adapter_runner, acquirer=acquirer, sleeper=lambda s: None)
+        self.assertEqual(outcome["assignments_executed"], 1)
+        self.assertEqual(attempts["count"], 2)
+
+
+class WorkerControlPlaneFreshnessTest(unittest.TestCase):
+    """(5) every acquisition re-reads the accepted stage-aware control plane."""
+
+    def test_acquisition_resolves_the_accepted_projection_per_task(self):
+        source = inspect.getsource(self_discovery.acquire_ready_assignment)
+        self.assertIn("resolve_accepted_projection", source)
+        self.assertLess(source.index("resolve_accepted_projection"),
+                        source.index("materialize_assignment"))
+        # the projection (not a cached/packet-frozen commit) is what materializes
+        self.assertIn("accepted_control_plane_commit=projection.commit", source)
+
+
+class WorkerCarrierKindRegressionTest(unittest.TestCase):
+    """(7) SOURCE / NON_SOURCE assignment + materialization behaviour is unchanged."""
+
+    def test_source_pool_task_materializes_the_exact_carrier_binding(self):
+        task = _read([_row(_control(issue=60))]).eligible[0]
+        packet = wtp.materialize_assignment(
+            task, {"claim_id": "0123456789abcdef0123456789abcdef"},
+            repository=REPO, writer_id="w", workspace_id="ws",
+            accepted_control_plane_commit=HEAD_B)
+        self.assertEqual(packet["branch"], "feature/2776-x")
+        self.assertEqual(packet["expected_remote_head"], HEAD_A)
+        self.assertNotIn("carrier_kind", packet)
+
+    def test_non_source_pool_task_materializes_a_truth_bound_zero_mutation_packet(self):
+        policy = _policy(carrier_kind=wc.CARRIER_NON_SOURCE,
+                         carrier_ref="issue:2812", truth_ref="develop",
+                         allow_commit=False, allow_push=False)
+        task = _read([_row(_control(issue=61, policy=policy))]).eligible[0]
+        packet = wtp.materialize_assignment(
+            task, {"claim_id": "0123456789abcdef0123456789abcdef"},
+            repository=REPO, writer_id="w", workspace_id="ws",
+            accepted_control_plane_commit=HEAD_B,
+            carrier=od.CarrierFacts(pr=2812, branch="", head_sha=HEAD_B,
+                                    carrier_kind=wc.CARRIER_NON_SOURCE,
+                                    truth_ref="develop"),
+            truth_head=HEAD_B)
+        self.assertEqual(packet["carrier_kind"], wc.CARRIER_NON_SOURCE)
+        self.assertEqual(packet["truth_ref"], "develop")
+        self.assertEqual(packet["truth_head"], HEAD_B)
+        self.assertFalse(packet["allow_commit"])
+        self.assertFalse(packet["allow_push"])
+        self.assertNotIn("branch", packet)
+        self.assertNotIn("expected_remote_head", packet)
+
+    def test_truth_head_reader_reads_the_live_remote_ref(self):
+        head = wtp.truth_head_reader(
+            "develop", repository=REPO,
+            gh_json=lambda cmd, ctx: {"commit": {"sha": HEAD_B.upper()}})
+        self.assertEqual(head, HEAD_B)
+
+
+class WorkerNoSecondSubstrateTest(unittest.TestCase):
+    """(8) no second queue/Store/FSM/Result channel; legacy session unreachable."""
+
+    def test_pool_module_owns_no_second_substrate(self):
+        source = inspect.getsource(wtp)
+        self.assertNotIn("class GitHubStore", source)
+        self.assertNotIn("huayan-result", source)
+        self.assertNotIn("agent-result/v1", source)
+        self.assertNotIn("worktree", source)
+        self.assertNotIn("Thread(", source)
+        # the ONLY write path is the canonical Claim v2 append, delegated
+        self.assertIn("publish_claim_v2", inspect.getsource(wtp.acquire_task))
+
+    def test_generic_entry_never_reaches_the_legacy_autonomous_session(self):
+        source = inspect.getsource(self_discovery.main)
+        self.assertIn('"--legacy-audit"', source)
+        # the ordinary entry still funnels through the ONE bounded adapter path
+        self.assertIn("_run_bounded_local_execution", source)
+        self.assertIn("--worker-loop", source)
+
+    def test_worker_loop_is_bounded_and_never_a_daemon(self):
+        source = inspect.getsource(self_discovery.run_worker_continuity)
+        self.assertIn("MAX_WORKER_POLL_ATTEMPTS", source)
+        self.assertIn("while executed < max(1, int(max_assignments))", source)
+        self.assertNotIn("while True", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

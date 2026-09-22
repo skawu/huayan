@@ -22,6 +22,75 @@ from typing import Any
 WC_MARKER = "<!-- huayan-work-control:v2 -->"
 PAYLOAD_KEY = "huayan_work_control_v2"
 
+# --- #2776 Owner-authored machine execution policy ---------------------------
+#
+# A READY task must be able to hand a winning Worker enough SEMANTIC execution
+# bounds that the Worker needs no invention.  The policy is Owner-authored task
+# Authority and therefore part of the exact Work Control schema: it is parsed and
+# validated exactly like every other field, and it deliberately owns ONLY the
+# semantic bounds.  Volatile live facts (the selected accepted control-plane
+# commit, the live carrier head, the claim/lease, the writer/workspace identity
+# and the assignment generation) MUST be fresh-read mechanically at acquisition
+# time and can never be frozen into an Owner-authored task fact.
+EXECUTION_POLICY_KEY = "execution_policy"
+EXECUTION_POLICY_SCHEMA = "huayan.execution-policy/v1"
+
+#: Canonical carrier kinds (single definition; the Owner Dispatcher imports it).
+CARRIER_SOURCE = "SOURCE"
+CARRIER_NON_SOURCE = "NON_SOURCE_VALIDATION"
+CARRIER_KINDS = (CARRIER_SOURCE, CARRIER_NON_SOURCE)
+
+#: NON_SOURCE truth refs are the maintained truth branches only.
+NON_SOURCE_TRUTH_REFS = ("develop", "main")
+
+_EXECUTION_POLICY_FIELDS = (
+    "schema", "carrier_kind", "carrier_ref", "allow_commit", "allow_push",
+    "stop_after_push", "temporary_helper_budget", "wall_deadline_seconds",
+    "allowed_files", "allowed_maintained_tools", "edit_mechanism", "truth_ref",
+)
+
+#: Keys that are live/rotating facts and therefore NEVER Owner-frozen policy.
+_EXECUTION_POLICY_VOLATILE_KEYS = (
+    "accepted_control_plane_commit", "expected_remote_head", "head_sha", "branch",
+    "pr", "issue", "lease_id", "claim_id", "writer_id", "workspace_id",
+    "assignment_generation", "packet_id", "dispatch_id", "repository", "round",
+)
+
+_EDIT_MECHANISM = "editor|apply_patch|maintained_tool"
+_MAX_WALL_DEADLINE_SECONDS = 86_400
+
+
+@dataclass(frozen=True)
+class ExecutionPolicy:
+    """Owner-authored semantic execution bounds for one READY task (#2776).
+
+    The policy is a task fact: the Worker consumes it read-only and may never
+    synthesize, widen or re-order it.  Carrier kind/reference, allowed files and
+    tools, commit/push permission and the helper budget are SEMANTIC bounds, so
+    they belong here; live refs/heads/leases are acquired mechanically instead.
+    """
+
+    schema: str
+    carrier_kind: str
+    carrier_ref: str
+    allow_commit: bool
+    allow_push: bool
+    stop_after_push: bool
+    temporary_helper_budget: int
+    wall_deadline_seconds: int
+    allowed_files: tuple = ()
+    allowed_maintained_tools: tuple = ()
+    edit_mechanism: str = _EDIT_MECHANISM
+    truth_ref: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def carrier_number(self) -> int:
+        """The exact canonical carrier number encoded by ``carrier_ref``."""
+        _, _, number = str(self.carrier_ref).partition(":")
+        return int(number)
+
 # --- mutable Work Control states -------------------------------------------
 STATE_READY = "ready"
 STATE_BLOCKED = "blocked"
@@ -83,6 +152,9 @@ class WorkControlV2:
     #: #2686 canonical REQUIRED-EVIDENCE manifest: a task fact authored by the
     #: Owner/authority side, consumed read-only by Result publication.
     required_evidence: tuple = ()  # ((evidence_id, kind, assertion_id, waiver), ...)
+    #: #2776 Owner-authored machine execution policy.  Optional: a task that is
+    #: not meant to be mechanically acquired simply omits it.
+    execution_policy: ExecutionPolicy | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -175,7 +247,97 @@ def _validate(control: WorkControlV2) -> str | None:
         if entry.get("waiver") is not None \
                 and not isinstance(entry.get("waiver"), dict):
             return "bad:required_evidence.waiver"
+    # #2776: an Owner-authored execution policy is part of the exact task
+    # contract, so it is schema-validated with the same fail-closed strictness.
+    if control.execution_policy is not None:
+        problem = validate_execution_policy(control.execution_policy)
+        if problem:
+            return f"execution_policy:{problem}"
     return None
+
+
+def validate_execution_policy(policy: ExecutionPolicy) -> str | None:
+    """Exact schema validation of one Owner-authored execution policy.
+
+    Returns a stable diagnosis fragment or ``None`` when the policy is exactly
+    valid.  Nothing here is inferred: every bound must be stated by the task.
+    """
+    if not isinstance(policy, ExecutionPolicy):
+        return "not-a-policy"
+    if str(policy.schema or "") != EXECUTION_POLICY_SCHEMA:
+        return "bad:schema"
+    if str(policy.carrier_kind or "") not in CARRIER_KINDS:
+        return "bad:carrier_kind"
+    prefix, sep, number = str(policy.carrier_ref or "").partition(":")
+    if not sep or not number.isdigit() or int(number) <= 0:
+        return "bad:carrier_ref"
+    expected_prefix = "pr" if policy.carrier_kind == CARRIER_SOURCE else "issue"
+    if prefix != expected_prefix:
+        return "bad:carrier_ref.kind"
+    for name in ("allow_commit", "allow_push", "stop_after_push"):
+        if not isinstance(getattr(policy, name), bool):
+            return f"bad:{name}"
+    budget = policy.temporary_helper_budget
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget != 0:
+        return "bad:temporary_helper_budget"
+    deadline = policy.wall_deadline_seconds
+    if isinstance(deadline, bool) or not isinstance(deadline, int) \
+            or not (1 <= deadline <= _MAX_WALL_DEADLINE_SECONDS):
+        return "bad:wall_deadline_seconds"
+    if str(policy.edit_mechanism or "") != _EDIT_MECHANISM:
+        return "bad:edit_mechanism"
+    for name in ("allowed_files", "allowed_maintained_tools"):
+        values = getattr(policy, name)
+        if not isinstance(values, (tuple, list)):
+            return f"bad:{name}"
+        for value in values:
+            if not isinstance(value, str) or not value.strip():
+                return f"bad:{name}"
+    if policy.carrier_kind == CARRIER_NON_SOURCE:
+        # #2926 §8.2: a NON_SOURCE assignment can never authorize source/ref
+        # mutation and must bind a maintained truth ref.
+        if policy.allow_commit or policy.allow_push:
+            return "bad:non-source-mutation"
+        if str(policy.truth_ref or "") not in NON_SOURCE_TRUTH_REFS:
+            return "bad:truth_ref"
+    elif str(policy.truth_ref or "").strip():
+        return "bad:source-with-truth_ref"
+    return None
+
+
+def parse_execution_policy(raw: Any) -> tuple[ExecutionPolicy | None, str]:
+    """Parse one Owner-authored execution policy; fail closed on any doubt.
+
+    Returns ``(policy, diagnosis)``.  An absent value is the explicit
+    compatibility shape ("no policy declared"); anything present must be an
+    exactly-valid policy object.  Live/rotating keys are rejected outright so an
+    Owner-authored task fact can never freeze a control-plane commit, a carrier
+    head, a lease or an executor identity.
+    """
+    if raw is None:
+        return None, ""
+    if not isinstance(raw, dict):
+        return None, "policy must be an object"
+    volatile = sorted(set(raw) & set(_EXECUTION_POLICY_VOLATILE_KEYS))
+    if volatile:
+        return None, f"volatile keys must be acquired, not frozen: {volatile}"
+    unknown = sorted(set(raw) - set(_EXECUTION_POLICY_FIELDS))
+    if unknown:
+        return None, f"unknown policy fields {unknown}"
+    missing = sorted(set(_EXECUTION_POLICY_FIELDS) - set(raw))
+    if missing:
+        return None, f"missing policy fields {missing}"
+    data = dict(raw)
+    for name in ("allowed_files", "allowed_maintained_tools"):
+        data[name] = tuple(str(value) for value in (data.get(name) or ()))
+    try:
+        policy = ExecutionPolicy(**data)
+    except TypeError as exc:
+        return None, f"policy construction failed: {exc}"
+    problem = validate_execution_policy(policy)
+    if problem:
+        return None, problem
+    return policy, ""
 
 
 def parse_work_control(body: str) -> tuple[WorkControlV2 | None, str, str]:
@@ -206,7 +368,7 @@ def parse_work_control(body: str) -> tuple[WorkControlV2 | None, str, str]:
     if unknown:
         return None, WC2_MALFORMED, f"unknown WC fields {sorted(unknown)}"
     missing = known - set(data)
-    if missing - {"correction", REQUIRED_EVIDENCE_KEY}:
+    if missing - {"correction", REQUIRED_EVIDENCE_KEY, EXECUTION_POLICY_KEY}:
         return None, WC2_MALFORMED, f"missing WC fields {sorted(missing)}"
     data = dict(data)
     # A body without the manifest is the explicit compatibility shape
@@ -214,6 +376,11 @@ def parse_work_control(body: str) -> tuple[WorkControlV2 | None, str, str]:
     data[REQUIRED_EVIDENCE_KEY] = tuple(
         dict(entry) if isinstance(entry, dict) else entry
         for entry in (data.get(REQUIRED_EVIDENCE_KEY) or ()))
+    # #2776: absent execution policy is the explicit compatibility shape too.
+    policy, policy_problem = parse_execution_policy(data.get(EXECUTION_POLICY_KEY))
+    if policy_problem:
+        return None, WC2_MALFORMED, f"execution_policy:{policy_problem}"
+    data[EXECUTION_POLICY_KEY] = policy
     try:
         control = WorkControlV2(**data)
     except TypeError as exc:

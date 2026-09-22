@@ -128,7 +128,13 @@ class DeveloperGenericTriggerTest(unittest.TestCase):
         self.assertEqual(["bootstrap"], [name for name, _ in calls])
 
     def test_no_identity_and_no_packet_keeps_in_worktree_fail_closed_path(self):
-        rc, calls = self.route([])
+        # #2776: the physical workspace may legitimately carry an
+        # Owner-provisioned executor-identity receipt (#2770 packet-007), which
+        # the generic entry then recovers.  This negative case is about "no
+        # identity at all", so it pins that precondition instead of depending on
+        # the ambient workspace state.
+        with mock.patch.object(sd, "_recovered_identity_argv", return_value=[]):
+            rc, calls = self.route([])
         self.assertEqual(19, rc)
         self.assertEqual(["adapter"], [name for name, _ in calls])
 

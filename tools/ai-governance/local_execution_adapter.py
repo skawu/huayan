@@ -956,6 +956,49 @@ def run_identity_provisioning(args, worktree: Path, payload: dict) -> int:
     return 0
 
 
+def _resolve_assignment_or_acquire(
+    *,
+    repo: Path,
+    writer_id: str,
+    workspace_id: str,
+    lease_id: str | None,
+    assignment_generation: int | None,
+    assignment_reader=None,
+    assignment_acquirer=None,
+) -> tuple[dict, str]:
+    """Canonical CURRENT assignment, or the Worker acquisition seam (#2776).
+
+    The readback stays the ONLY ordinary path.  Only when it proves that *zero*
+    CURRENT assignment binds this executor/workspace (`NO_LOCAL_EXECUTION_PACKET`)
+    may an explicitly injected ``assignment_acquirer`` provide the materialized
+    Assignment of an Owner-admitted READY task.  Every other outcome (unreadable,
+    ambiguous, mismatched, stale) keeps failing closed, and with no acquirer
+    injected the historical behaviour is byte-for-byte unchanged.
+
+    The acquisition *loop* deliberately lives in the outer Worker continuity
+    entry: this adapter only integrates resolve/acquire and then runs the
+    unchanged materialization/guard/fence/stage path.
+    """
+    import owner_dispatcher as _od
+
+    try:
+        return _resolve_assignment_packet(
+            repo=repo, writer_id=writer_id, workspace_id=workspace_id,
+            lease_id=lease_id, assignment_generation=assignment_generation,
+            assignment_reader=assignment_reader)
+    except AdapterStop as stop:
+        if assignment_acquirer is None or stop.code != _od.ASSIGNMENT_NOT_FOUND:
+            raise
+        acquired = assignment_acquirer(repo=repo, writer_id=writer_id,
+                                       workspace_id=workspace_id)
+        if not acquired:
+            raise
+        packet, source = acquired
+        print(f"PROGRESS worker pool acquired assignment from {source}",
+              flush=True)
+        return dict(packet), str(source)
+
+
 def resolve_packet(
     packet_file: str | os.PathLike[str] | None,
     *,
@@ -965,6 +1008,7 @@ def resolve_packet(
     lease_id: str | None = None,
     assignment_generation: int | None = None,
     assignment_reader=None,
+    assignment_acquirer=None,
 ) -> tuple[dict, str]:
     """Return ``(packet, source)`` or raise a fail-closed ``AdapterStop``.
 
@@ -977,13 +1021,14 @@ def resolve_packet(
     source = packet_file or os.environ.get(PACKET_ENV_VAR)
     if not source:
         if writer_id and workspace_id:
-            return _resolve_assignment_packet(
+            return _resolve_assignment_or_acquire(
                 repo=repo or Path.cwd(),
                 writer_id=writer_id,
                 workspace_id=workspace_id,
                 lease_id=lease_id,
                 assignment_generation=assignment_generation,
-                assignment_reader=assignment_reader)
+                assignment_reader=assignment_reader,
+                assignment_acquirer=assignment_acquirer)
         explicit = bool(str(writer_id or "").strip()
                         or str(workspace_id or "").strip())
         if explicit:
@@ -997,13 +1042,14 @@ def resolve_packet(
         # of THIS physical workspace; a missing/invalid/foreign receipt fails
         # closed with its own distinct code before any Git/fence/child work.
         identity = _local_executor_identity(repo or Path.cwd())
-        return _resolve_assignment_packet(
+        return _resolve_assignment_or_acquire(
             repo=repo or Path.cwd(),
             writer_id=identity.writer_id,
             workspace_id=identity.workspace_id,
             lease_id=None,
             assignment_generation=None,
-            assignment_reader=assignment_reader)
+            assignment_reader=assignment_reader,
+            assignment_acquirer=assignment_acquirer)
     path = Path(source) if str(source) != "-" else None
     if path is not None and not path.is_file():
         raise AdapterStop(NO_LOCAL_EXECUTION_PACKET,
@@ -1843,8 +1889,15 @@ def run_consumed_terminal(args, packet: dict, worktree: Path,
     return EXIT_PACKET_CONSUMED
 
 
-def run_local_execution_adapter(argv=None, *, repo=None) -> int:
-    """Single canonical entry: resolve -> guard -> fence -> classify -> run."""
+def run_local_execution_adapter(argv=None, *, repo=None,
+                                assignment_acquirer=None) -> int:
+    """Single canonical entry: resolve -> guard -> fence -> classify -> run.
+
+    ``assignment_acquirer`` is an explicit seam for the outer Worker continuity
+    entry (#2776): it may supply an acquired READY-task Assignment only when the
+    canonical CURRENT assignment readback proves there is none.  It is never a
+    lifecycle loop and never enabled implicitly.
+    """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     worktree = Path(repo or args.repo).resolve()
     payload = _evidence(stage=args.stage)
@@ -1869,7 +1922,8 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         packet, source = resolve_packet(
             args.packet_file, repo=worktree, writer_id=args.writer_id,
             workspace_id=args.workspace_id, lease_id=args.lease_id,
-            assignment_generation=args.assignment_generation)
+            assignment_generation=args.assignment_generation,
+            assignment_acquirer=assignment_acquirer)
         print(f"PROGRESS packet {packet['packet_id']} from {source}", flush=True)
         payload = _guard_facts_into(payload, packet, {})
         assignment = validate_executor_assignment(

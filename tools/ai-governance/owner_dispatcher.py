@@ -136,6 +136,9 @@ class DispatchFacts:
     lease_id: str = ""
     carrier: CarrierFacts | None = None
     details: Mapping[str, Any] = field(default_factory=dict)
+    #: #2776 Owner-authored machine execution policy (present exactly when the
+    #: task may be mechanically acquired by a Worker).
+    execution_policy: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -342,6 +345,94 @@ def select_many(
         if len(selected) < writer_slots:
             selected.append(item)
     return selected, projections
+
+
+def dispatch_facts_from_control(
+    control: "wc.WorkControlV2",
+    *,
+    carrier: CarrierFacts | None = None,
+    dependencies_satisfied: bool,
+    admission_ok: bool = True,
+    admission_reason: str = "",
+    pending_review: bool = False,
+    source_conflict: bool = False,
+    writer_available: bool = False,
+    writer_id: str = "",
+    workspace_id: str = "",
+    lease_id: str = "",
+) -> DispatchFacts:
+    """Deterministically project one Work Control into DispatchFacts (#2776).
+
+    Every derived value comes from the canonical Work Control or from live facts
+    the caller has already proven.  Nothing is inferred, defaulted or synthesized:
+    a Worker that acquires a READY task uses this single mapper instead of
+    hand-building execution facts.
+    """
+    if not isinstance(control, wc.WorkControlV2):
+        raise OwnerDispatchError("dispatch facts require a canonical Work Control")
+    return DispatchFacts(
+        issue=control.issue,
+        work_goal_id=control.work_goal_id,
+        package_id=control.package_id,
+        state=control.state,
+        priority=control.priority,
+        queue_order=control.queue_order,
+        owner_gate=control.owner_gate,
+        dispatch_id=control.dispatch_id,
+        round=control.round,
+        dependencies_satisfied=bool(dependencies_satisfied),
+        admission_ok=bool(admission_ok),
+        admission_reason=str(admission_reason or ""),
+        pending_review=bool(pending_review),
+        source_conflict=bool(source_conflict),
+        writer_available=bool(writer_available),
+        writer_id=str(writer_id or ""),
+        workspace_id=str(workspace_id or ""),
+        lease_id=str(lease_id or ""),
+        carrier=carrier,
+        details={"revision": control.revision, "mode": control.mode,
+                 "planned_exit": control.planned_exit,
+                 "base_policy": control.base_policy,
+                 "route": control.route,
+                 "max_rounds": control.max_rounds},
+        execution_policy=(control.execution_policy.as_dict()
+                          if control.execution_policy is not None else None),
+    )
+
+
+def packet_policy_from_execution_policy(
+    policy: "wc.ExecutionPolicy",
+    *,
+    repository: str,
+    accepted_control_plane_commit: str,
+    assignment_generation: int,
+    truth_head: str = "",
+) -> PacketPolicy:
+    """Map the Owner-authored task policy onto the canonical PacketPolicy.
+
+    The mapping is total and lossless for the SEMANTIC bounds; the live facts
+    (accepted control-plane commit, truth head, assignment generation) are passed
+    in because they are fresh-read at acquisition time and are never frozen into
+    the task.  Any invalid Owner policy fails closed here, before a packet exists.
+    """
+    problem = wc.validate_execution_policy(policy)
+    if problem:
+        raise OwnerDispatchError(f"invalid Owner execution policy: {problem}")
+    return PacketPolicy(
+        repository=str(repository or ""),
+        accepted_control_plane_commit=str(accepted_control_plane_commit or ""),
+        temporary_helper_budget=int(policy.temporary_helper_budget),
+        allow_commit=bool(policy.allow_commit),
+        allow_push=bool(policy.allow_push),
+        stop_after_push=bool(policy.stop_after_push),
+        edit_mechanism=str(policy.edit_mechanism or ""),
+        allowed_maintained_tools=tuple(policy.allowed_maintained_tools),
+        allowed_files=tuple(policy.allowed_files),
+        assignment_generation=int(assignment_generation),
+        carrier_kind=str(policy.carrier_kind),
+        truth_ref=str(policy.truth_ref or ""),
+        truth_head=str(truth_head or ""),
+    )
 
 
 def _require_packet_policy(policy: PacketPolicy) -> None:
