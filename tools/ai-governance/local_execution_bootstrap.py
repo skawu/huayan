@@ -80,8 +80,27 @@ STAGE_POST_ACTIVATION = "post-activation"
 STAGE_TRUTH_UNAVAILABLE = "STAGE_TRUTH_UNAVAILABLE"
 #: #2935: the post-activation development truth is divergent/rewound against main.
 STAGE_TRUTH_DIVERGENT = "STAGE_TRUTH_DIVERGENT"
+#: #2935 gen2 §6: the accepted-main Registry already carries the F28 strict-Git-Flow
+#: contract shape but its ``development_truth_branch`` is missing, blank, non-string
+#: or unsupported ⇒ malformed policy: fail closed, never downgrade to pre-activation.
+STAGE_POLICY_MALFORMED = "STAGE_POLICY_MALFORMED"
 EXIT_STAGE_TRUTH_UNAVAILABLE = 40
 EXIT_STAGE_TRUTH_DIVERGENT = 41
+EXIT_STAGE_POLICY_MALFORMED = 42
+#: #2935 gen2 §6: STRUCTURE markers of the F28 strict-Git-Flow policy shape.  They
+#: exist only in the post-activation Registry shape: the genuinely pre-F28 policy
+#: carried ``branch_pattern`` / ``default_base`` / ``default_merge_method`` /
+#: ``direct_main_write_allowed`` instead, so their presence proves the accepted-main
+#: Registry already carries the strict-Git-Flow contract whose development truth
+#: must then be declared.
+_F28_STRICT_GIT_FLOW_MARKERS = (
+    "branch_classes",
+    "branch_edges",
+    "branch_patterns",
+    "canonical_merge_method",
+    "forbidden_merge_methods",
+    "direct_long_lived_write_allowed",
+)
 #: Registry path read from the EXACT accepted-main commit (#2935 §7).
 REGISTRY_SOURCE_PATH = ".agents/registry.json"
 #: The frozen Git-Flow development-truth policy key (#2935 §8).
@@ -564,12 +583,18 @@ def _advertised_branch_commit(repo: Path, branch: str) -> str:
     return commit
 
 
-def refresh_development_truth_ref(repo: Path, branch: str) -> str:
+def refresh_development_truth_ref(repo: Path, branch: str,
+                                  ancestor_commit: str = "") -> str:
     """Forward-only refresh of the exact accepted development-truth ref (#2935 §8).
 
     A rewind/divergence of the local tracking ref is denied, and the advertised
     commit is re-confirmed after the fetch so a racing remote cannot be silently
     accepted.
+
+    #2935 gen2 §7: when ``ancestor_commit`` is supplied (the exact accepted main
+    commit), the main-ancestor proof runs BEFORE the local tracking ref is touched,
+    so a divergent development truth can never rewrite local ref state on a
+    failing path.
     """
     if not _BRANCH_NAME_RE.fullmatch(branch) or branch in {"main", "HEAD"}:
         raise BootstrapStop(
@@ -616,6 +641,20 @@ def refresh_development_truth_ref(repo: Path, branch: str) -> str:
             f"first={remote_commit} second={confirmed}",
             EXIT_STAGE_TRUTH_UNAVAILABLE,
         )
+    # #2935 gen2 §7: prove accepted main is an ancestor of the development truth
+    # BEFORE any local tracking ref is created or moved, so a divergent/rewound
+    # development truth fails closed without rewriting local ref state.
+    if ancestor_commit:
+        try:
+            _git(repo, "merge-base", "--is-ancestor", ancestor_commit, remote_commit)
+        except BootstrapStop as exc:
+            raise BootstrapStop(
+                STAGE_TRUTH_DIVERGENT,
+                f"accepted main {ancestor_commit} is not an ancestor of the "
+                f"post-activation development truth {branch}@{remote_commit}; the "
+                "local tracking ref is left untouched",
+                EXIT_STAGE_TRUTH_DIVERGENT,
+            ) from exc
     if local_commit:
         _git(repo, "update-ref", ref, remote_commit, local_commit)
     else:
@@ -625,7 +664,19 @@ def refresh_development_truth_ref(repo: Path, branch: str) -> str:
 
 
 def _accepted_policy_development_truth_branch(registry_text: str) -> str:
-    """The development-truth policy declared by the EXACT accepted-main Registry."""
+    """The development-truth branch declared by the EXACT accepted-main Registry.
+
+    #2935 gen2 §6 keeps three outcomes strictly distinct:
+
+    * no strict-Git-Flow contract (genuinely pre-F28 policy, or a Registry that
+      carries no ``git_policy`` object) => ``""`` => pre-activation main projection;
+    * F28 strict-Git-Flow shape with a usable declared branch => that branch;
+    * F28 strict-Git-Flow shape whose ``development_truth_branch`` is missing,
+      blank, non-string or unsupported => malformed policy, fail closed with
+      ``STAGE_POLICY_MALFORMED`` and never downgrade to pre-activation.
+
+    An unreadable Registry still fails closed (the policy cannot be proven at all).
+    """
     try:
         data = json.loads(registry_text)
     except ValueError as exc:
@@ -637,15 +688,45 @@ def _accepted_policy_development_truth_branch(registry_text: str) -> str:
     policies = data.get("governance_policies") if isinstance(data, dict) else None
     git_policy = policies.get("git_policy") if isinstance(policies, dict) else None
     if not isinstance(git_policy, dict):
-        raise BootstrapStop(
-            STAGE_TRUTH_UNAVAILABLE,
-            "accepted-main Registry carries no git_policy object",
-            EXIT_STAGE_TRUTH_UNAVAILABLE,
-        )
-    declared = git_policy.get(DEVELOPMENT_TRUTH_POLICY_KEY)
-    if declared is None:
+        # No Git-Flow contract at all: a genuinely pre-F28 (or contract-free)
+        # accepted main stays compatible and projects exact main.
         return ""
-    return str(declared).strip()
+    declared_present = DEVELOPMENT_TRUTH_POLICY_KEY in git_policy
+    strict_shape = any(marker in git_policy for marker in _F28_STRICT_GIT_FLOW_MARKERS)
+    if not declared_present:
+        if strict_shape:
+            raise BootstrapStop(
+                STAGE_POLICY_MALFORMED,
+                "accepted-main F28 strict-Git-Flow policy declares no "
+                f"{DEVELOPMENT_TRUTH_POLICY_KEY}",
+                EXIT_STAGE_POLICY_MALFORMED,
+            )
+        return ""
+    declared = git_policy.get(DEVELOPMENT_TRUTH_POLICY_KEY)
+    if not isinstance(declared, str):
+        raise BootstrapStop(
+            STAGE_POLICY_MALFORMED,
+            f"accepted-main {DEVELOPMENT_TRUTH_POLICY_KEY} must be a string, got "
+            f"{type(declared).__name__}",
+            EXIT_STAGE_POLICY_MALFORMED,
+        )
+    branch = declared.strip()
+    if not branch:
+        raise BootstrapStop(
+            STAGE_POLICY_MALFORMED,
+            f"accepted-main {DEVELOPMENT_TRUTH_POLICY_KEY} is blank",
+            EXIT_STAGE_POLICY_MALFORMED,
+        )
+    if (not _BRANCH_NAME_RE.fullmatch(branch) or branch in {"main", "HEAD"}
+            or branch.startswith("refs/") or branch.startswith(".")
+            or branch.endswith("/") or "//" in branch or ".." in branch):
+        raise BootstrapStop(
+            STAGE_POLICY_MALFORMED,
+            f"accepted-main {DEVELOPMENT_TRUTH_POLICY_KEY} {branch!r} is not a "
+            "usable development truth branch",
+            EXIT_STAGE_POLICY_MALFORMED,
+        )
+    return branch
 
 
 def resolve_accepted_projection(
@@ -680,7 +761,8 @@ def resolve_accepted_projection(
         print("PROGRESS bootstrap stage=pre-activation projection=main", flush=True)
         return AcceptedProjection(commit=main_commit, ref=accepted_ref,
                                   stage=STAGE_PRE_ACTIVATION)
-    truth_commit = refresh_development_truth_ref(repo, branch)
+    truth_commit = refresh_development_truth_ref(repo, branch,
+                                                 ancestor_commit=main_commit)
     try:
         _git(repo, "merge-base", "--is-ancestor", main_commit, truth_commit)
     except BootstrapStop as exc:

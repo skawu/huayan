@@ -111,12 +111,15 @@ class CrossVersionBootstrapTest(unittest.TestCase):
         # Genuine pre-bootstrap carrier: ordinary entry is still old/autonomous.
         # #2935: the exact accepted-main Registry is the stage-policy source, so
         # every fixture commit carries a Registry object.  The baseline policy
-        # declares no development-truth contract (pre-activation).
+        # mirrors the real pre-F28 Git-Flow shape (default_base /
+        # default_merge_method / direct_main_write_allowed, and no strict-Git-Flow
+        # development-truth contract), so it stays a genuine pre-activation policy.
         write(
             self.repo / ".agents/registry.json",
             json.dumps({"schema_version": 4,
                         "governance_policies": {"git_policy": {
-                            "release_truth_branch": "main"}}}) + "\n",
+                            "default_base": "main",
+                            "default_merge_method": "merge"}}}) + "\n",
         )
         write(
             self.repo / "tools/ai-governance/bootstrap_remote_main.py",
@@ -1063,6 +1066,250 @@ class StageAwareProjectionTest(unittest.TestCase):
         self.assertEqual("refs/remotes/origin/develop",
                          argv[argv.index("--accepted-ref") + 1])
         selector.assert_called_once()
+
+
+class FinalConsolidationRealGitOracleTest(unittest.TestCase):
+    """#2935 gen2 §7: production-shaped real-Git projection oracle.
+
+    Runs against the EXISTING harness (real temporary Git repository + real bare
+    remote + the real bootstrap ABI): only the network transport is substituted
+    (advertisement and object transfer), while the stage selector, every Git
+    ref/object read, the accepted module loader and the accepted adapter execution
+    are real.  Accepted main and its descendant develop commit carry DIFFERENT
+    adapter/dependency sentinels, so the executed sentinel proves which exact
+    accepted commit supplied the code.
+
+    The harness fixture is reused by binding its ``setUp`` instead of subclassing,
+    so this oracle adds its own cases without re-running the base contract suite.
+    """
+
+    setUp = CrossVersionBootstrapTest.setUp
+
+    OMIT = object()
+
+    # --- fixtures -------------------------------------------------------------
+    def f28_policy(self, *, development="develop") -> str:
+        """The F28 strict-Git-Flow policy STRUCTURE (mirrors Registry @ bec1ba41)."""
+        policy = {
+            "branch_classes": ["feature", "release", "hotfix"],
+            "branch_edges": {"feature": {"base": "develop", "target": "develop"},
+                             "release": {"base": "develop", "target": "main"},
+                             "hotfix": {"base": "main", "target": "main"}},
+            "branch_patterns": {"feature": "^feature/", "release": "^release/"},
+            "canonical_merge_method": "merge",
+            "forbidden_merge_methods": ["squash", "rebase"],
+            "direct_long_lived_write_allowed": False,
+            "release_truth_branch": "main",
+        }
+        if development is not self.OMIT:
+            policy["development_truth_branch"] = development
+        return json.dumps({"schema_version": 4,
+                           "governance_policies": {"git_policy": policy}}) + "\n"
+
+    def pre_f28_policy(self) -> str:
+        """The genuine pre-F28 shape (no strict-Git-Flow development contract)."""
+        return json.dumps({"schema_version": 4,
+                           "governance_policies": {"git_policy": {
+                               "default_base": "main",
+                               "default_merge_method": "merge"}}}) + "\n"
+
+    def detach(self, commit: str) -> None:
+        git(self.repo, "checkout", "--detach", commit)
+        self.assertEqual("", git(self.repo, "status", "--porcelain"))
+
+    def make_idle_main(self, commit: str) -> None:
+        """Idle-main-shaped checkout: attached ``main`` exactly at accepted main."""
+        git(self.repo, "checkout", "-B", "main", commit)
+        git(self.repo, "update-ref", bootstrap.DEFAULT_ACCEPTED_REF, commit)
+        # Real object transfer into the fixture bare remote (no fake object
+        # existence shortcut), so its advertised main matches a real commit.
+        git(self.repo, "push", "--quiet", str(self.remote),
+            f"{commit}:refs/heads/main")
+        self.assertEqual("", git(self.repo, "status", "--porcelain"))
+
+    def main_with_registry(self, registry: str) -> str:
+        """Make one real commit carrying ``registry`` the exact accepted main."""
+        self.detach(self.accepted)
+        write(self.repo / ".agents/registry.json", registry)
+        git(self.repo, "add", ".agents/registry.json")
+        git(self.repo, "commit", "-m", "accepted main carries stage policy")
+        commit = git(self.repo, "rev-parse", "HEAD")
+        self.accepted = commit
+        self.make_idle_main(commit)
+        return commit
+
+    def build_develop(self, *, helper: str = "DEVELOP-HELPER",
+                      message: str = "develop accepted") -> str:
+        """A real descendant develop commit with distinct adapter/helper sentinels."""
+        self.detach(self.accepted)
+        write(self.repo / "tools/ai-governance/accepted_extra_helper.py",
+              f"VALUE = {helper!r}\n")
+        write(
+            self.repo / "tools/ai-governance/local_execution_adapter.py",
+            "import sys\n"
+            "import accepted_extra_helper\n"
+            "def run_local_execution_adapter(argv=None, repo=None):\n"
+            "    args = list(sys.argv[1:] if argv is None else argv)\n"
+            "    ref = args[args.index('--accepted-ref') + 1] if '--accepted-ref' in args else 'NONE'\n"
+            "    print('DEVELOP-ADAPTER-SENTINEL', accepted_extra_helper.VALUE,\n"
+            "          'REF', ref, flush=True)\n"
+            "    return 23\n",
+        )
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-m", message)
+        commit = git(self.repo, "rev-parse", "HEAD")
+        self.detach(self.accepted)
+        return commit
+
+    def sibling_commit(self, *, message: str = "divergent sibling") -> str:
+        """A real commit that is NOT a descendant of the accepted main."""
+        self.detach(self.bootstrap_carrier)
+        write(self.repo / "sibling.txt", "sibling\n")
+        git(self.repo, "add", "sibling.txt")
+        git(self.repo, "commit", "-m", message)
+        commit = git(self.repo, "rev-parse", "HEAD")
+        self.detach(self.accepted)
+        return commit
+
+    # --- transport substitution (selector/loader/adapter stay real) ----------
+    def network(self, state: dict, calls: list | None = None):
+        def fake(repo, *args):
+            if calls is not None:
+                calls.append(tuple(str(arg) for arg in args))
+            if tuple(args[:2]) == ("ls-remote", "origin"):
+                ref = str(args[2])
+                if ref == "refs/heads/main":
+                    return f"{state['main']}\trefs/heads/main\n"
+                if ref == "refs/heads/develop":
+                    sequence = state.get("develop_sequence")
+                    sha = sequence.pop(0) if sequence else state.get("develop")
+                    return f"{sha}\trefs/heads/develop\n" if sha else ""
+                return ""
+            if args and str(args[0]) == "fetch":
+                return ""
+            return ""
+        return fake
+
+    def run_entry(self, state: dict, argv: list):
+        out = io.StringIO()
+        calls: list = []
+        with mock.patch.object(bootstrap, "_git_network",
+                               side_effect=self.network(state, calls)), \
+                redirect_stdout(out):
+            rc = bootstrap.run_accepted_local_execution_adapter(
+                ["--repo", str(self.repo), *argv])
+        return rc, out.getvalue(), calls
+
+    def identity(self) -> list:
+        return ["--writer-id", "oracle-writer",
+                "--workspace-id", "oracle-workspace"]
+
+    def tracking(self, branch: str) -> str:
+        proc = subprocess.run(
+            ["git", "-C", str(self.repo), "rev-parse", "--verify", "--quiet",
+             f"refs/remotes/origin/{branch}"],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            encoding="utf-8", errors="replace")
+        return proc.stdout.strip()
+
+    # --- positives ------------------------------------------------------------
+    def test_post_activation_loads_the_exact_develop_projection(self):
+        main = self.main_with_registry(self.f28_policy())
+        develop = self.build_develop()
+        self.assertNotEqual(main, develop)
+        rc, text, _ = self.run_entry({"main": main, "develop": develop},
+                                     self.identity())
+        self.assertEqual(23, rc, text)
+        # the exact develop adapter + dependency executed (not main/worktree/cache)
+        self.assertIn("DEVELOP-ADAPTER-SENTINEL DEVELOP-HELPER", text)
+        self.assertNotIn("ACCEPTED-ADAPTER-SENTINEL", text)
+        self.assertNotIn("STALE TASK ADAPTER EXECUTED", text)
+        # the matching selected ref reached the Adapter guard
+        self.assertIn("REF refs/remotes/origin/develop", text)
+        self.assertIn('"accepted_ref": "refs/remotes/origin/develop"', text)
+        self.assertIn(f'"accepted_commit": "{develop}"', text)
+        self.assertIn('"stage": "post-activation"', text)
+        self.assertEqual(develop, self.tracking("develop"))
+
+    def test_pre_f28_real_git_control_selects_main(self):
+        rc, text, _ = self.run_entry({"main": self.accepted, "develop": None},
+                                     self.identity())
+        self.assertEqual(17, rc, text)
+        self.assertIn("ACCEPTED-ADAPTER-SENTINEL ACCEPTED-HELPER", text)
+        self.assertIn('"accepted_ref": "refs/remotes/origin/main"', text)
+        self.assertIn('"stage": "pre-activation"', text)
+        self.assertEqual("", self.tracking("develop"))
+
+    # --- malformed present policy --------------------------------------------
+    def test_malformed_present_policy_fails_before_any_adapter_execution(self):
+        for label, registry in (
+            ("missing", self.f28_policy(development=self.OMIT)),
+            ("blank", self.f28_policy(development="   ")),
+            ("null", self.f28_policy(development=None)),
+            ("non-string", self.f28_policy(development=12)),
+            ("unsupported-main", self.f28_policy(development="main")),
+            ("unsupported-ref", self.f28_policy(development="refs/heads/develop")),
+        ):
+            with self.subTest(malformed=label):
+                main = self.main_with_registry(registry)
+                develop = self.build_develop()
+                rc, text, _ = self.run_entry({"main": main, "develop": develop},
+                                             self.identity())
+                self.assertEqual(bootstrap.EXIT_STAGE_POLICY_MALFORMED, rc, text)
+                self.assertIn(bootstrap.STAGE_POLICY_MALFORMED, text)
+                self.assertNotIn("DEVELOP-ADAPTER-SENTINEL", text)
+                self.assertNotIn("ACCEPTED-ADAPTER-SENTINEL", text)
+                self.assertEqual("", self.tracking("develop"))
+
+    # --- negatives ------------------------------------------------------------
+    def test_missing_develop_fails_closed(self):
+        main = self.main_with_registry(self.f28_policy())
+        rc, text, _ = self.run_entry({"main": main, "develop": None},
+                                     self.identity())
+        self.assertEqual(bootstrap.EXIT_STAGE_TRUTH_UNAVAILABLE, rc, text)
+        self.assertNotIn("DEVELOP-ADAPTER-SENTINEL", text)
+        self.assertEqual("", self.tracking("develop"))
+
+    def test_develop_not_descendant_of_main_fails_without_local_write(self):
+        main = self.main_with_registry(self.f28_policy())
+        divergent = self.sibling_commit()
+        rc, text, _ = self.run_entry({"main": main, "develop": divergent},
+                                     self.identity())
+        self.assertEqual(bootstrap.EXIT_STAGE_TRUTH_DIVERGENT, rc, text)
+        self.assertNotIn("DEVELOP-ADAPTER-SENTINEL", text)
+        self.assertEqual("", self.tracking("develop"))
+
+    def test_divergent_local_tracking_ref_is_not_silently_rewritten(self):
+        main = self.main_with_registry(self.f28_policy())
+        develop = self.build_develop()
+        divergent = self.sibling_commit()
+        git(self.repo, "update-ref", "refs/remotes/origin/develop", divergent)
+        rc, text, _ = self.run_entry({"main": main, "develop": develop},
+                                     self.identity())
+        self.assertEqual(bootstrap.EXIT_STAGE_TRUTH_DIVERGENT, rc, text)
+        self.assertEqual(divergent, self.tracking("develop"))
+
+    def test_remote_develop_change_across_discovery_and_confirmation_fails(self):
+        main = self.main_with_registry(self.f28_policy())
+        develop = self.build_develop()
+        other = self.build_develop(helper="OTHER-HELPER", message="later develop")
+        self.assertNotEqual(develop, other)
+        rc, text, _ = self.run_entry(
+            {"main": main, "develop": develop,
+             "develop_sequence": [develop, other]}, self.identity())
+        self.assertEqual(bootstrap.EXIT_STAGE_TRUTH_UNAVAILABLE, rc, text)
+        self.assertNotIn("DEVELOP-ADAPTER-SENTINEL", text)
+        self.assertEqual("", self.tracking("develop"))
+
+    def test_caller_ref_override_cannot_reach_the_adapter_guard(self):
+        main = self.main_with_registry(self.f28_policy())
+        develop = self.build_develop()
+        rc, text, _ = self.run_entry(
+            {"main": main, "develop": develop},
+            self.identity() + ["--accepted-ref", "refs/remotes/origin/main"])
+        self.assertEqual(bootstrap.EXIT_ACCEPTED_REF_OVERRIDE_DENIED, rc, text)
+        self.assertNotIn("DEVELOP-ADAPTER-SENTINEL", text)
+        self.assertNotIn("ACCEPTED-ADAPTER-SENTINEL", text)
 
 
 if __name__ == "__main__":
