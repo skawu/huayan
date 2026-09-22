@@ -162,6 +162,22 @@ class DeveloperGenericTriggerTest(unittest.TestCase):
         self.assertEqual(17, rc)
         self.assertEqual(["bootstrap"], [name for name, _ in calls])
 
+    def test_identity_only_trigger_relays_no_task_or_packet_pointer(self):
+        # #2928 §7/§8: the generic entry carries only the stable executor identity
+        # and lets the accepted bootstrap/adapter resolve and materialize the
+        # exact assignment; no Issue/PR/packet/checkout pointer is relayed.
+        rc, calls = self.route(self._IDENTITY)
+        self.assertEqual(17, rc)
+        forwarded = calls[0][1]
+        self.assertEqual(list(self._IDENTITY), forwarded)
+        self.assertNotIn("--packet-file", forwarded)
+        self.assertNotIn("--issue", forwarded)
+        self.assertNotIn("--pr", forwarded)
+        # no Issue/PR/comment-style pointer is relayed (the Owner-rotated lease
+        # id is a bounded identity fact, not a task pointer)
+        self.assertFalse([arg for arg in forwarded
+                          if arg.isdigit() and len(arg) <= 6])
+
     def test_legacy_audit_generic_ready_uses_same_detection(self):
         self.assertTrue(
             sd._is_generic_ready(
