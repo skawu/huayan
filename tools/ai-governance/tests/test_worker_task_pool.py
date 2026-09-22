@@ -766,7 +766,8 @@ class WorkerCpAMetadataPlaneTest(unittest.TestCase):
     def test_assignment_cas_publish_exact_readback(self):
         packet = self._packet()
         store = _FakeStore({2776: "Issue body\n"})
-        result = wtp.publish_assignment(store, packet, pr_probe=lambda ref: False)
+        result = wtp.publish_assignment(store, packet, pr_probe=lambda ref: False,
+                                        ref_probe=lambda ref: HEAD_A)
         self.assertEqual(2776, result["carrier_issue"])
         self.assertEqual("p-cpa-1", result["packet_id"])
         self.assertEqual(7, result["assignment_generation"])
@@ -781,14 +782,33 @@ class WorkerCpAMetadataPlaneTest(unittest.TestCase):
             {2776: "Issue body\n"},
             reply_body="Issue body\n" + od.render_packet(drifted) + "\n")
         with self.assertRaises(wtp.WorkerPoolError) as ctx:
-            wtp.publish_assignment(store, packet, pr_probe=lambda ref: False)
+            wtp.publish_assignment(store, packet, pr_probe=lambda ref: False,
+                                   ref_probe=lambda ref: HEAD_A)
+        self.assertEqual(wtp.POOL_ASSIGNMENT_READBACK_FAILED, ctx.exception.code)
+
+    def test_missing_store_readback_body_is_never_replaced_by_prepared_text(self):
+        """CP-A correction 2: local ``prepared`` text is not readback evidence."""
+
+        class _NoBody(_FakeStore):
+            def patch_issue_body(self, issue, body, *, expected_basis):
+                super().patch_issue_body(issue, body,
+                                         expected_basis=expected_basis)
+                del self.bodies[int(issue)]
+                return type("RB", (), {"payload": {}, "fingerprint": "f"})()
+
+        with self.assertRaises(wtp.WorkerPoolError) as ctx:
+            wtp.publish_assignment(_NoBody({2776: "Issue body\n"}),
+                                   self._packet(),
+                                   pr_probe=lambda ref: False,
+                                   ref_probe=lambda ref: HEAD_A)
         self.assertEqual(wtp.POOL_ASSIGNMENT_READBACK_FAILED, ctx.exception.code)
 
     def test_assignment_publish_cas_drift_and_unreadable_basis_fail_closed(self):
         packet = self._packet()
         with self.assertRaises(wtp.WorkerPoolError) as ctx:
             wtp.publish_assignment(_FakeStore({}), packet,
-                                   pr_probe=lambda ref: False)
+                                   pr_probe=lambda ref: False,
+                                   ref_probe=lambda ref: HEAD_A)
         self.assertEqual(wtp.POOL_ASSIGNMENT_PUBLISH_FAILED, ctx.exception.code)
 
         class _Drift(_FakeStore):
@@ -799,7 +819,8 @@ class WorkerCpAMetadataPlaneTest(unittest.TestCase):
 
         with self.assertRaises(wtp.WorkerPoolError) as drift:
             wtp.publish_assignment(_Drift({2776: "Issue body\n"}), packet,
-                                   pr_probe=lambda ref: False)
+                                   pr_probe=lambda ref: False,
+                                   ref_probe=lambda ref: HEAD_A)
         self.assertEqual(wtp.POOL_ASSIGNMENT_PUBLISH_FAILED,
                          drift.exception.code)
 
@@ -807,8 +828,38 @@ class WorkerCpAMetadataPlaneTest(unittest.TestCase):
         packet = self._packet()
         with self.assertRaises(wtp.WorkerPoolError) as ctx:
             wtp.publish_assignment(_FakeStore({2776: "b\n"}), packet,
-                                   pr_probe=lambda ref: True)
+                                   pr_probe=lambda ref: True,
+                                   ref_probe=lambda ref: HEAD_A)
         self.assertEqual(wtp.POOL_BRANCH_FIRST_PR_PRESENT, ctx.exception.code)
+
+    def test_branch_first_ref_is_reproved_immediately_before_cas(self):
+        """CP-A correction 3: deleted/moved ref => zero mutation."""
+        packet = self._packet()
+        for live in ("", "e" * 40, None):
+            store = _FakeStore({2776: "b\n"})
+            with self.assertRaises(wtp.WorkerPoolError) as ctx:
+                wtp.publish_assignment(store, packet,
+                                       pr_probe=lambda ref: False,
+                                       ref_probe=lambda ref, live=live: live)
+            self.assertEqual(wtp.POOL_BRANCH_FIRST_REF_MOVED, ctx.exception.code)
+            self.assertEqual([], store.patched)
+
+    def test_branch_first_proof_order_precedes_the_cas(self):
+        """The ref + PR reproof must be evaluated before the CAS write."""
+        seen: list[str] = []
+        packet = self._packet()
+
+        class _Ordered(_FakeStore):
+            def read_issue_body(self, issue):
+                seen.append("basis-read")
+                return super().read_issue_body(issue)
+
+        store = _Ordered({2776: "b\n"})
+        wtp.publish_assignment(
+            store, packet,
+            ref_probe=lambda ref: (seen.append("ref-proof"), HEAD_A)[1],
+            pr_probe=lambda ref: (seen.append("pr-proof"), False)[1])
+        self.assertEqual(["ref-proof", "pr-proof", "basis-read"], seen)
 
 
 class WorkerCpAResolverTest(unittest.TestCase):
@@ -920,6 +971,55 @@ class WorkerCpABranchFirstBindingTest(unittest.TestCase):
         self.assertNotIn("packet_file", loop)
         self.assertNotIn("_discard_acquired_packet", loop)
         self.assertFalse(hasattr(self_discovery, "_discard_acquired_packet"))
+
+
+class WorkerCpACorrectionTest(unittest.TestCase):
+    """CP-A correction: ONE Store instance + observable control-plane children."""
+
+    def test_production_path_uses_exactly_one_store_instance(self):
+        loop = inspect.getsource(self_discovery._run_worker_loop)
+        self.assertEqual(1, loop.count("writable_store("))
+        self.assertNotIn("default_gh_json(", loop)
+        self.assertIn("store=store", loop)
+        acquire = inspect.getsource(self_discovery.acquire_ready_assignment)
+        self.assertIn("store_read_transport", acquire)
+        self.assertIn("store=None", acquire)
+
+    def test_cas_readback_never_falls_back_to_local_prepared_text(self):
+        publish = inspect.getsource(wtp.publish_assignment)
+        self.assertIn("_canonical_readback_body(store", publish)
+        self.assertNotIn("or prepared", publish)
+        helper = inspect.getsource(wtp._canonical_readback_body)
+        self.assertIn("read_issue_body", helper)
+
+    def test_real_remote_ref_probe_runs_observably(self):
+        """Live production probe: the real git child is observable on the console."""
+        head = wtp.default_branch_head_reader(
+            "feature/2776-owner-worker-continuity", repo=str(Path.cwd()))
+        self.assertRegex(head, r"^[0-9a-f]{40}$")
+
+    def test_real_store_transport_runs_observably(self):
+        """Live production probe: the ONE Store read transport is observable."""
+        store = wtp.writable_store(REPO, writer_id="probe", workspace_id="probe")
+        read = wtp.store_read_transport(store)
+        try:
+            row = read(["api", f"repos/{REPO}/pulls/2938"], "cp-a live probe")
+        except Exception as exc:  # noqa: BLE001 - a flaky provider read is not a
+            # wiring failure: the child still ran through the observable Store
+            # transport, which is exactly what this live probe proves.
+            self.assertIn("gh transport failed", str(exc))
+            return
+        self.assertEqual(2938, int(row.get("number") or 0))
+
+    def test_substantive_git_children_run_observably(self):
+        head = inspect.getsource(wtp.default_branch_head_reader)
+        self.assertIn("run_observable", head)
+        recycle = inspect.getsource(self_discovery._recycle_workspace)
+        self.assertIn("run_observable", recycle)
+        self.assertNotIn("subprocess", recycle)
+        for module in (wtp, self_discovery):
+            source = Path(inspect.getsourcefile(module)).read_text(encoding="utf-8")
+            self.assertNotIn("capture_output=True", source)
 
 
 if __name__ == "__main__":

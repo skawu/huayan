@@ -35,6 +35,7 @@ if str(ROOT.parent) not in sys.path:
 
 import owner_dispatcher as od  # noqa: E402
 from agent_governance import github_store as _store  # noqa: E402
+from agent_governance import observable_process as _obs  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 # --- stable machine codes (append-only evidence surface) ---------------------
@@ -48,6 +49,7 @@ POOL_CARRIER_UNRESOLVED = "POOL-CARRIER-UNRESOLVED"
 #: #2776 CP-A metadata-write outcomes (all fail closed).
 POOL_CLAIM_WRITE_FAILED = "POOL-CLAIM-WRITE-FAILED"
 POOL_BRANCH_FIRST_PR_PRESENT = "POOL-BRANCH-FIRST-PR-PRESENT"
+POOL_BRANCH_FIRST_REF_MOVED = "POOL-BRANCH-FIRST-REF-MOVED"
 POOL_ASSIGNMENT_PUBLISH_FAILED = "POOL-ASSIGNMENT-PUBLISH-FAILED"
 POOL_ASSIGNMENT_READBACK_FAILED = "POOL-ASSIGNMENT-READBACK-FAILED"
 
@@ -165,14 +167,23 @@ def order_eligible(tasks: Iterable[PoolTask], *, executor_profile: str) -> list[
 # --------------------------------------------------------------------------- #
 # canonical reads (ONE Store transport; no second paginator)
 # --------------------------------------------------------------------------- #
-def default_gh_json(repository: str) -> Callable[[list[str], str], Any]:
-    """Canonical read transport (``gh_json``) for one repository."""
-    store = _store.GitHubStore(repository)
+def store_read_transport(store: Any) -> Callable[[list[str], str], Any]:
+    """``gh_json``-shaped read transport derived from ONE Store instance.
 
+    #2776 CP-A correction: pool/carrier/Claim reads keep the historical
+    ``["api", ...]`` argv convention (the ``gh`` prefix is added here) while every
+    read derives from the SAME injected Store object -- one Store instance and one
+    transport policy for the whole production acquisition path.
+    """
     def read(command: list[str], context: str) -> Any:
         return store.json(["gh", *command], context)
 
     return read
+
+
+def default_gh_json(repository: str) -> Callable[[list[str], str], Any]:
+    """Canonical read transport (``gh_json``) for one repository."""
+    return store_read_transport(_store.GitHubStore(repository))
 
 
 def default_dependency_reader(control: wc.WorkControlV2,
@@ -190,27 +201,33 @@ def default_branch_head_reader(branch: str, *, repo: str | None = None,
                                ) -> str:
     """Exact live head of one remote branch, or ``""`` when it does not exist.
 
-    A branch-first SOURCE carrier legitimately has no branch yet, so absence must
-    be distinguishable from a transport failure: this reader uses the local
-    checkout's own ``git ls-remote`` (empty output + success == absent) instead of
-    guessing from an HTTP error.
-    """
-    import subprocess
+    Deletion must stay distinguishable from a transport failure: this reader uses
+    the local checkout's own ``git ls-remote`` (empty output + success == absent)
+    instead of guessing from an HTTP error.
 
+    #2776 CP-A correction: the child runs through the maintained
+    ``observable_process`` primitive so the probe is live-visible in the current
+    console (START/LIVENESS/DONE); the captured output stays bounded secondary
+    evidence only.
+    """
     if not repo:
         raise WorkerPoolError(POOL_CARRIER_UNRESOLVED,
                               "branch read requires a local checkout")
-    proc = subprocess.run(
+    result = _obs.run_observable(
         ["git", "-C", str(repo), "ls-remote", "--heads", "origin",
          f"refs/heads/{branch}"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=60)
-    if proc.returncode != 0:
+        step_id=f"worker-task-pool:remote-ref:{branch}",
+        timeout=60,
+        heartbeat_interval=0.0,
+        stream=sys.stdout,
+        tail_limit=4096,
+        command_summary=f"remote ref probe {branch}")
+    if result.rc != 0:
         raise WorkerPoolError(
             POOL_CARRIER_UNRESOLVED,
             f"remote branch {branch!r} is unreadable: "
-            f"{(proc.stderr or proc.stdout or '').strip()[:200]}")
-    tokens = (proc.stdout or "").split()
+            f"{(result.stderr or result.stdout or '').strip()[:200]}")
+    tokens = (result.stdout or "").split()
     return tokens[0].lower() if tokens else ""
 
 
@@ -552,31 +569,78 @@ def branch_pr_present(branch: str, *, repository: str,
     return bool(list(rows or ()))
 
 
+def _canonical_readback_body(store: Any, carrier_issue: int,
+                             readback: Any) -> str:
+    """The Store-returned canonical body, or a fresh Store re-read (#2776 CP-A).
+
+    A CAS whose readback body is absent/unreadable proves nothing, and the local
+    ``prepared`` text is never accepted as readback evidence: publication fails
+    closed instead.
+    """
+    payload = getattr(readback, "payload", None)
+    body = payload.get("body") if isinstance(payload, Mapping) else None
+    if isinstance(body, str) and body.strip():
+        return body
+    try:
+        fresh = store.read_issue_body(int(carrier_issue))
+    except Exception as exc:  # noqa: BLE001 - unreadable readback is a failure
+        raise WorkerPoolError(
+            POOL_ASSIGNMENT_READBACK_FAILED,
+            f"post-CAS canonical body unreadable: {exc}") from exc
+    if not isinstance(fresh, str) or not fresh.strip():
+        raise WorkerPoolError(
+            POOL_ASSIGNMENT_READBACK_FAILED,
+            "post-CAS Store readback returned no canonical body")
+    return fresh
+
+
 def publish_assignment(store: Any, packet: Mapping[str, Any], *,
                        gh_json: Callable[[list[str], str], Any] | None = None,
                        repository: str = "",
-                       pr_probe: Callable[[str], bool] | None = None) -> dict:
+                       repo: str | None = None,
+                       pr_probe: Callable[[str], bool] | None = None,
+                       ref_probe: Callable[[str], str] | None = None) -> dict:
     """CAS-publish exactly one canonical CURRENT Assignment + exact readback.
 
     The destination is the canonical carrier body (carrier PR for PR-backed
     SOURCE; the Task Issue body for branch-first SOURCE and NON_SOURCE) and the
-    write is the existing ``patch_issue_body(expected_basis=...)`` CAS.  A
-    branch-first assignment additionally requires the remote feature ref to exist
-    with NO PR, and the readback must re-prove the acquisition identity.
+    write is the existing ``patch_issue_body(expected_basis=...)`` CAS.
+
+    #2776 CP-A correction: for a branch-first assignment the exact EXISTING remote
+    feature ref is re-proved (still at ``expected_remote_head``, still no OPEN PR)
+    immediately before the CAS, so a ref deleted/moved or a PR created between the
+    pool read and the CAS performs no mutation at all; and the success readback
+    must be a real canonical body returned or re-read by the Store.
     """
     assignment = dict(packet)
     carrier_issue = od.assignment_carrier_issue(assignment)
     if od.is_branch_first_packet(assignment):
         branch = str(assignment.get("branch") or "")
-        probe = pr_probe
-        if probe is None:
+        expected = str(assignment.get("expected_remote_head") or "").strip().lower()
+        probe_pr = pr_probe
+        if probe_pr is None:
             if gh_json is None or not repository:
                 raise WorkerPoolError(
                     POOL_CARRIER_UNRESOLVED,
                     "branch-first publication needs a PR-absence probe")
-            probe = lambda ref: branch_pr_present(  # noqa: E731
+            probe_pr = lambda ref: branch_pr_present(  # noqa: E731
                 ref, repository=repository, gh_json=gh_json)
-        if probe(branch):
+        probe_ref = ref_probe
+        if probe_ref is None:
+            if not repo:
+                raise WorkerPoolError(
+                    POOL_CARRIER_UNRESOLVED,
+                    "branch-first publication needs a local checkout for the "
+                    "remote-ref re-proof")
+            probe_ref = lambda ref: default_branch_head_reader(ref, repo=repo)  # noqa: E731
+        # Fresh re-proof immediately before the CAS (no mutation on drift).
+        live_head = str(probe_ref(branch) or "").strip().lower()
+        if live_head != expected:
+            raise WorkerPoolError(
+                POOL_BRANCH_FIRST_REF_MOVED,
+                f"branch-first carrier {branch!r} is at {live_head or 'ABSENT'} "
+                f"!= {expected} at CAS time")
+        if probe_pr(branch):
             raise WorkerPoolError(
                 POOL_BRANCH_FIRST_PR_PRESENT,
                 f"branch-first carrier {branch!r} already has an OPEN PR")
@@ -591,7 +655,7 @@ def publish_assignment(store: Any, packet: Mapping[str, Any], *,
                                           expected_basis=str(live))
     except Exception as exc:  # noqa: BLE001 - failed/ambiguous CAS is not a publish
         raise WorkerPoolError(POOL_ASSIGNMENT_PUBLISH_FAILED, str(exc)) from exc
-    body = str((getattr(readback, "payload", {}) or {}).get("body") or prepared)
+    body = _canonical_readback_body(store, int(carrier_issue), readback)
     try:
         od.validate_published_assignment(body, packet=assignment)
     except od.OwnerDispatchError as exc:
@@ -681,6 +745,6 @@ __all__ = [
     "read_task_pool", "static_eligible", "acquire_task",
     "default_claim_reader", "acquisition_generation", "materialize_assignment",
     "claim_lease_id", "worker_status_line",
-    "writable_store", "publish_claim_v2", "publish_assignment",
-    "branch_pr_present", "CLAIM_WRITE_REASON",
+    "writable_store", "store_read_transport", "publish_claim_v2",
+    "publish_assignment", "branch_pr_present", "CLAIM_WRITE_REASON",
 ]

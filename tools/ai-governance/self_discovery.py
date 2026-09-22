@@ -173,6 +173,7 @@ def _repository_slug() -> str:
 
 
 def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
+                             store=None,
                              executor_profile: str = WORKER_EXECUTOR_PROFILE):
     """Production acquisition seam: READY pool -> Claim v2 -> Assignment packet.
 
@@ -187,7 +188,15 @@ def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
     from local_execution_bootstrap import resolve_accepted_projection
 
     repository = _repository_slug()
-    gh_json = wtp.default_gh_json(repository)
+    # #2776 CP-A correction: EXACTLY ONE GitHubStore instance drives the whole
+    # production acquisition path -- pool read, carrier read, Claim append, Claim
+    # arbitration read and the Assignment CAS/readback all derive from this object
+    # (never a second parallel transport), and its transport is the observable one.
+    # The loop injects its own single Store; a standalone call constructs one.
+    if store is None:
+        store = wtp.writable_store(repository, writer_id=writer_id,
+                                   workspace_id=workspace_id)
+    gh_json = wtp.store_read_transport(store)
     projection = resolve_accepted_projection(_Path(repo_path))
     print(f"PROGRESS worker pool read repository={repository} "
           f"accepted={projection.commit[:12]} stage={projection.stage}", flush=True)
@@ -200,10 +209,6 @@ def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
     task = pool.eligible[0]
     carrier = task.carrier
     start_sha = carrier.head_sha if carrier is not None else projection.commit
-    # #2776 CP-A: ONE Store with an explicit bounded metadata WriteCapability
-    # (Claim append + Assignment CAS); reads stay on the same Store.
-    store = wtp.writable_store(repository, writer_id=writer_id,
-                               workspace_id=workspace_id)
     try:
         acquired = wtp.acquire_task(
             task, agent_id=writer_id, start_sha=start_sha, repository=repository,
@@ -227,7 +232,7 @@ def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
     # fresh-reads that canonical Assignment -- there is NO temp packet authority and
     # no packet-file transport on the production path.
     published = wtp.publish_assignment(
-        store, packet, repository=repository, gh_json=gh_json)
+        store, packet, repository=repository, gh_json=gh_json, repo=repo_path)
     print(f"PROGRESS worker published assignment packet={packet['packet_id']} "
           f"carrier=#{published['carrier_issue']} "
           f"generation={published['assignment_generation']}", flush=True)
@@ -425,25 +430,35 @@ def _publish_terminal_result(*, repository: str, writer_id: str,
 
 
 def _recycle_workspace(*, repo_path) -> dict:
-    """Production recycle-to-main: the Worker's mandatory terminal cleanup."""
-    import subprocess
+    """Production recycle-to-main: the Worker's mandatory terminal cleanup.
+
+    #2776 CP-A correction: every recycle child runs through the maintained
+    ``observable_process`` primitive, so the substantive Git control-plane steps
+    are live-visible in the current console.
+    """
+    from agent_governance import observable_process as _obs
 
     def git(*args: str):
-        return subprocess.run(["git", "-C", str(repo_path), *args],
-                              capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=180)
+        return _obs.run_observable(
+            ["git", "-C", str(repo_path), *args],
+            step_id=f"worker-recycle:{args[0] if args else 'git'}",
+            timeout=180,
+            heartbeat_interval=0.0,
+            stream=sys.stdout,
+            tail_limit=4096,
+            command_summary="worker terminal recycle git " + " ".join(args))
 
     switch = git("switch", "main")
-    if switch.returncode != 0:
+    if switch.rc != 0:
         raise WorkerLoopStop(
             WORKER_RECYCLE_BLOCKED,
             (switch.stderr or switch.stdout or "").strip()[:200])
-    if git("fetch", "--no-tags", "origin", "main").returncode != 0:
+    if git("fetch", "--no-tags", "origin", "main").rc != 0:
         raise WorkerLoopStop(WORKER_RECYCLE_BLOCKED, "fetch origin main failed")
     heads: dict[str, str] = {}
     for ref in ("HEAD", "refs/heads/main", "refs/remotes/origin/main"):
         proc = git("rev-parse", ref)
-        if proc.returncode != 0:
+        if proc.rc != 0:
             raise WorkerLoopStop(WORKER_RECYCLE_BLOCKED, f"{ref} is unreadable")
         heads[ref] = proc.stdout.strip()
     if len(set(heads.values())) != 1:
@@ -488,14 +503,19 @@ def _run_worker_loop(argv) -> int:
     writer_id = _arg_value(identity, "--writer-id") or ""
     workspace_id = _arg_value(identity, "--workspace-id") or ""
     repository = repository_profile.repository()
-    gh_json = wtp.default_gh_json(repository)
+    # #2776 CP-A correction: ONE GitHubStore instance serves the whole production
+    # loop -- pool scan, Claim append, Claim arbitration read and the Assignment
+    # CAS/readback all derive from this object; no second parallel transport.
+    store = wtp.writable_store(repository, writer_id=writer_id,
+                               workspace_id=workspace_id)
+    gh_json = wtp.store_read_transport(store)
     adapter_runner = lambda extra: run_accepted_local_execution_adapter(  # noqa: E731
         [*forward, *identity, "--stage", "entry", *extra])
 
     def _acquirer():
         return acquire_ready_assignment(
             repo_path=repo_path, writer_id=writer_id, workspace_id=workspace_id,
-            executor_profile=executor_profile)
+            executor_profile=executor_profile, store=store)
 
     def _publisher(acquired):
         return _publish_terminal_result(
