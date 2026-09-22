@@ -85,9 +85,18 @@ class CarrierFacts:
     carrier_kind: str = CARRIER_KIND_SOURCE
     #: #2926 NON_SOURCE truth ref (``develop``/``main``); empty for SOURCE.
     truth_ref: str = ""
+    #: #2776 round-2 branch-first SOURCE carrier (``branch:<feature/*>``): the
+    #: canonical branch does not exist yet, so there is no PR to bind and
+    #: ``pr`` stays 0 while ``head_sha`` is the exact base the first push starts
+    #: from.
+    branch_first: bool = False
 
     def validate(self) -> None:
-        if self.pr <= 0:
+        # #2776 round-2: a branch-first SOURCE carrier has no PR yet -- the first
+        # authorized push creates the branch, so "no pre-created PR" and "no
+        # no-op commit" are legal.  Every other carrier still requires its exact
+        # canonical identity.
+        if self.pr <= 0 and not self.branch_first:
             raise OwnerDispatchError("carrier PR must be a positive integer")
         if self.carrier_kind not in CARRIER_KINDS:
             raise OwnerDispatchError(
@@ -105,11 +114,17 @@ class CarrierFacts:
             if not _HEX40.fullmatch(self.head_sha.lower()):
                 raise OwnerDispatchError(
                     "non-source carrier truth head must be a 40-hex commit")
+            if self.branch_first:
+                raise OwnerDispatchError(
+                    "branch-first is a SOURCE-only carrier form")
             return
         if not self.branch.strip():
             raise OwnerDispatchError("carrier branch is required")
         if not _HEX40.fullmatch(self.head_sha.lower()):
             raise OwnerDispatchError("carrier head_sha must be a 40-hex commit")
+        if self.branch_first and self.pr:
+            raise OwnerDispatchError(
+                "branch-first SOURCE carrier must not declare a carrier PR")
 
 
 @dataclass(frozen=True)
@@ -532,7 +547,13 @@ def build_packet(selected: DispatchProjection, policy: PacketPolicy) -> dict[str
             "stop_after_push": False,
         })
     else:
-        packet["pr"] = carrier.pr
+        # #2776 round-2: a branch-first SOURCE carrier has no PR yet (and no no-op
+        # commit is allowed to fake one), so the packet binds only the branch the
+        # first authorized push creates and declares the form EXPLICITLY.
+        if carrier.pr:
+            packet["pr"] = carrier.pr
+        if carrier.branch_first:
+            packet["branch_first"] = True
         packet["branch"] = carrier.branch
         packet["expected_remote_head"] = carrier.head_sha.lower()
     if policy.edit_mechanism:

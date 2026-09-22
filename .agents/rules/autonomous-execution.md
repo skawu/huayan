@@ -101,13 +101,17 @@ Worker 启动必须复用 `agent_governance.workspace_entry` 的稳定身份能�
 - bounded wait/backoff；
 - fresh-read 后再次轮询；
 - 零 source/lifecycle mutation；
-- 不请求 Human 输入“继续”。
+- 不请求 Human 输入“继续”；
+- **等待本身没有默认期限**：后续 Task 进入 READY 时，同一个仍在运行的 Worker 必须自行领取，不得要求 Human 重新启动 Worker（只有显式给出的 bounded lifetime/assignment 上限才可以结束等待）。
 
 有唯一 Assignment 时：
 
 - 使用现有 accepted bootstrap/adapter；
 - 不绕过 exact materialization、control-plane guard、workspace/fence guard；
 - 不自行发明 branch/head/Task/lease/generation；
+- SOURCE carrier 允许 **branch-first**：Owner 可以只声明 `branch:<feature/*>`，由该 Assignment 的**首次授权 push**创建分支，不要求预建 PR，也不允许用 no-op commit 凑载体；`pr:<N>` 形式继续兼容；
+- assignment generation 是**每次 winning acquisition 自身的运行时机械事实**，必须在 acquisition 时机械读取，不得复用 Work Control revision 或其它语义字段；
+- 任务池筛选必须**先用静态 Work Control facts 排除非 READY/不兼容任务**，再读取其动态 dependency/carrier；单个任务坏 carrier 只淘汰该任务，不得污染整个任务池；
 - terminal Result 必须 exact readback；
 - workspace 必须回到允许的 clean/recycle 状态后才重新 AVAILABLE。
 
@@ -115,9 +119,11 @@ Worker 启动必须复用 `agent_governance.workspace_entry` 的稳定身份能�
 
 ## 5. Human-facing status
 
-Worker 正常 Assignment terminal 示例：
+Worker 正常 Assignment terminal 示例（**项目语言单一语言**；机器状态 token 可保留 canonical 拼写）：
 
-`任务 / Task = DONE | 结果 / Result = PUBLISHED | 执行者 / Worker = AVAILABLE | Next = POLL_ASSIGNMENT | Human Action = NONE`
+`任务 = #2776 | 结果 = 已发布 | 执行者 = 可用 | 下一步 = 轮询任务 | 需要人工操作 = 无`
+
+本规则不引入 localization subsystem：人可见状态只使用项目工作语言，不得硬编码中英文并列的双语字面量。
 
 禁止 Worker 输出：
 

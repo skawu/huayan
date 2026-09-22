@@ -86,19 +86,24 @@ def _row(control: wc.WorkControlV2):
             "body": wc.render_work_control(control)}
 
 
-def _carrier_reader(policy, *, repository, gh_json):
+def _carrier_reader(policy, *, repository, gh_json, base_commit="", repo=None):
+    if policy.is_branch_first():
+        return od.CarrierFacts(pr=0, branch=policy.carrier_branch(),
+                               head_sha=base_commit or HEAD_A,
+                               carrier_kind=wc.CARRIER_SOURCE,
+                               branch_first=True)
     return od.CarrierFacts(pr=policy.carrier_number(), branch="feature/2776-x",
                            head_sha=HEAD_A)
 
 
 def _read(rows, *, dependency_reader=None, carrier_reader=_carrier_reader,
-          executor_profile=PROFILE):
+          executor_profile=PROFILE, repo=None, base_commit=""):
     with mock.patch.object(store, "paginate",
                            lambda *a, **kw: [list(rows)]):
         return wtp.read_task_pool(
             lambda cmd, ctx: {}, REPO, executor_profile=executor_profile,
             dependency_reader=dependency_reader or (lambda control, gh: (True, True)),
-            carrier_reader=carrier_reader)
+            carrier_reader=carrier_reader, repo=repo, base_commit=base_commit)
 
 
 class WorkerPoolEligibilityTest(unittest.TestCase):
@@ -202,7 +207,7 @@ class WorkerPolicyAuthorityTest(unittest.TestCase):
         packet = wtp.materialize_assignment(
             task, {"claim_id": "0123456789abcdef0123456789abcdef"},
             repository=REPO, writer_id="exec-w", workspace_id="ws-1",
-            accepted_control_plane_commit="c" * 40)
+            accepted_control_plane_commit="c" * 40, assignment_generation=3)
         self.assertEqual(packet["schema"], od.PACKET_SCHEMA)
         self.assertEqual(packet["allowed_files"],
                          ["tools/ai-governance/self_discovery.py"])
@@ -211,7 +216,9 @@ class WorkerPolicyAuthorityTest(unittest.TestCase):
         # live facts are the mechanically fresh-read ones, never frozen policy
         self.assertEqual(packet["accepted_control_plane_commit"], "c" * 40)
         self.assertEqual(packet["expected_remote_head"], HEAD_A)
-        self.assertEqual(packet["assignment_generation"], 7)
+        # the acquisition's own generation, never the Work Control revision
+        self.assertEqual(packet["assignment_generation"], 3)
+        self.assertNotEqual(packet["assignment_generation"], control.revision)
         self.assertEqual(packet["pr"], 2938)
 
     def test_materialization_refuses_a_task_without_policy(self):
@@ -225,8 +232,17 @@ class WorkerPolicyAuthorityTest(unittest.TestCase):
             wtp.materialize_assignment(
                 task, {"claim_id": "0123456789abcdef0123456789abcdef"},
                 repository=REPO, writer_id="w", workspace_id="ws",
-                accepted_control_plane_commit=HEAD_A)
+                accepted_control_plane_commit=HEAD_A, assignment_generation=1)
         self.assertEqual(wtp.POOL_NO_POLICY, ctx.exception.code)
+
+    def test_materialization_requires_the_acquisition_generation(self):
+        task = _read([_row(_control(issue=43))]).eligible[0]
+        with self.assertRaises(wtp.WorkerPoolError) as ctx:
+            wtp.materialize_assignment(
+                task, {"claim_id": "0123456789abcdef0123456789abcdef"},
+                repository=REPO, writer_id="w", workspace_id="ws",
+                accepted_control_plane_commit=HEAD_A)
+        self.assertEqual(wtp.POOL_MATERIALIZATION_FAILED, ctx.exception.code)
 
     def test_claim_identity_supplies_a_32_hex_lease(self):
         self.assertEqual(
@@ -246,15 +262,21 @@ class WorkerClaimsRaceTest(unittest.TestCase):
     def test_loser_gets_claim_lost_and_zero_mutation(self):
         read = self._pool()
         winner = read.eligible[0]
+        published: list[dict] = []
 
         def winning_publisher(issue, claim):
+            published.append(dict(claim))
             return {"ok": True, "claim": claim, "comment_id": 1}
+
+        recorded = lambda issue, gh: list(published)  # noqa: E731
 
         acquired = wtp.acquire_task(
             winner, agent_id="exec-w", start_sha=HEAD_A, repository=REPO,
-            gh_json=lambda cmd, ctx: {}, claim_publisher=winning_publisher)
+            gh_json=lambda cmd, ctx: {}, claim_publisher=winning_publisher,
+            claim_reader=recorded)
         self.assertEqual(acquired["code"], wtp.POOL_OK)
         self.assertEqual(acquired["lease_id"], acquired["claim"]["claim_id"].replace("-", ""))
+        self.assertEqual(acquired["assignment_generation"], 1)
 
         def losing_publisher(issue, claim):
             raise importlib.import_module(
@@ -263,29 +285,57 @@ class WorkerClaimsRaceTest(unittest.TestCase):
         with self.assertRaises(wtp.WorkerPoolError) as ctx:
             wtp.acquire_task(
                 winner, agent_id="exec-w2", start_sha=HEAD_A, repository=REPO,
-                gh_json=lambda cmd, ctx: {}, claim_publisher=losing_publisher)
+                gh_json=lambda cmd, ctx: {}, claim_publisher=losing_publisher,
+                claim_reader=recorded)
         self.assertEqual(wtp.POOL_CLAIM_LOST, ctx.exception.code)
         # the loser emits no packet and mutates no source: it may take the next task
         second = read.eligible[1]
         self.assertNotEqual(second.issue, winner.issue)
 
+    def test_generation_is_a_per_acquisition_runtime_fact(self):
+        scope = {"dispatch_id": DISPATCH_A}
+        first = dict(scope, claim_id="a" * 32,
+                     claimed_at="2026-09-22T01:00:00+00:00")
+        second = dict(scope, claim_id="b" * 32,
+                      claimed_at="2026-09-22T02:00:00+00:00")
+        self.assertEqual(1, wtp.acquisition_generation([first], first))
+        self.assertEqual(2, wtp.acquisition_generation([first, second], second))
+        self.assertEqual(2, wtp.acquisition_generation([second, first], second))
+        self.assertNotEqual(wtp.acquisition_generation([first], first),
+                            wtp.acquisition_generation([first, second], second))
+        with self.assertRaises(wtp.WorkerPoolError):
+            wtp.acquisition_generation([first], second)
+
 
 class WorkerContinuityLoopTest(unittest.TestCase):
     """(4)(5)(6) continuous Worker loop: Result -> recycle -> next Task, no relay."""
 
-    def test_zero_ready_pool_is_available_wait_without_polling_forever(self):
+    def test_zero_ready_pool_keeps_available_until_an_explicit_bound(self):
         from local_execution_adapter import EXIT_NO_PACKET
 
         calls = []
+        ticks = iter([0.0, 0.0, 1.0, 2.0, 99.0, 99.0])
         outcome = self_discovery.run_worker_continuity(
             adapter_runner=lambda extra: EXIT_NO_PACKET,
             acquirer=lambda: (calls.append(1), None)[1],
-            poll_attempts=3, sleeper=lambda seconds: None)
+            poll_attempts=3, sleeper=lambda seconds: None,
+            lifetime_seconds=10.0, clock=lambda: next(ticks))
         self.assertEqual(outcome["code"], self_discovery.WORKER_WAIT)
         self.assertEqual(outcome["exit_state"], "AVAILABLE")
         self.assertEqual(outcome["assignments_executed"], 0)
-        self.assertEqual(len(calls), 3)
-        self.assertIn("Human Action = NONE", outcome["status_line"])
+        self.assertGreaterEqual(len(calls), 3)
+        self.assertIn("需要人工操作 = 无", outcome["status_line"])
+
+    def test_default_lifetime_is_unlimited(self):
+        signature = inspect.signature(self_discovery.run_worker_continuity)
+        self.assertEqual(0, signature.parameters["max_assignments"].default)
+        self.assertEqual(0.0, signature.parameters["lifetime_seconds"].default)
+        source = inspect.getsource(self_discovery.run_worker_continuity)
+        # the idle path only leaves AVAILABLE behind an EXPLICIT bound
+        self.assertIn("no Owner-admitted READY task within the lifetime bound",
+                      source)
+        # the idle wait leaves AVAILABLE only through an explicit bound
+        self.assertIn("bool(lifetime)", source)
 
     def test_unreadable_pool_fails_closed_and_is_not_downgraded_to_idle(self):
         from local_execution_adapter import EXIT_NO_PACKET
@@ -339,7 +389,7 @@ class WorkerContinuityLoopTest(unittest.TestCase):
         self.assertEqual(ledger, ["poll", "acquire", "execute:A", "result:pool:#A",
                                   "recycle", "poll", "acquire", "execute:B",
                                   "result:pool:#B", "recycle"])
-        self.assertIn("Next = POLL_ASSIGNMENT", outcome["status_line"])
+        self.assertIn("下一步 = 轮询任务", outcome["status_line"])
 
     def test_claim_loss_rescans_and_still_takes_the_next_task(self):
         from local_execution_adapter import EXIT_NO_PACKET
@@ -356,7 +406,8 @@ class WorkerContinuityLoopTest(unittest.TestCase):
             return 0 if extra else EXIT_NO_PACKET
 
         outcome = self_discovery.run_worker_continuity(
-            adapter_runner=adapter_runner, acquirer=acquirer, sleeper=lambda s: None)
+            adapter_runner=adapter_runner, acquirer=acquirer,
+            sleeper=lambda s: None, max_assignments=1)
         self.assertEqual(outcome["assignments_executed"], 1)
         self.assertEqual(attempts["count"], 2)
 
@@ -381,7 +432,7 @@ class WorkerCarrierKindRegressionTest(unittest.TestCase):
         packet = wtp.materialize_assignment(
             task, {"claim_id": "0123456789abcdef0123456789abcdef"},
             repository=REPO, writer_id="w", workspace_id="ws",
-            accepted_control_plane_commit=HEAD_B)
+            accepted_control_plane_commit=HEAD_B, assignment_generation=1)
         self.assertEqual(packet["branch"], "feature/2776-x")
         self.assertEqual(packet["expected_remote_head"], HEAD_A)
         self.assertNotIn("carrier_kind", packet)
@@ -394,7 +445,7 @@ class WorkerCarrierKindRegressionTest(unittest.TestCase):
         packet = wtp.materialize_assignment(
             task, {"claim_id": "0123456789abcdef0123456789abcdef"},
             repository=REPO, writer_id="w", workspace_id="ws",
-            accepted_control_plane_commit=HEAD_B,
+            accepted_control_plane_commit=HEAD_B, assignment_generation=1,
             carrier=od.CarrierFacts(pr=2812, branch="", head_sha=HEAD_B,
                                     carrier_kind=wc.CARRIER_NON_SOURCE,
                                     truth_ref="develop"),
@@ -434,11 +485,143 @@ class WorkerNoSecondSubstrateTest(unittest.TestCase):
         self.assertIn("_run_bounded_local_execution", source)
         self.assertIn("--worker-loop", source)
 
-    def test_worker_loop_is_bounded_and_never_a_daemon(self):
+    def test_worker_loop_is_bounded_by_explicit_facts_not_a_daemon(self):
         source = inspect.getsource(self_discovery.run_worker_continuity)
         self.assertIn("MAX_WORKER_POLL_ATTEMPTS", source)
-        self.assertIn("while executed < max(1, int(max_assignments))", source)
-        self.assertNotIn("while True", source)
+        # An unbounded idle wait is required (no finite default lifetime), so the
+        # loop must bound itself by EXPLICIT canonical facts only.
+        self.assertIn("if limit and executed >= limit:", source)
+        self.assertIn("def _expired()", source)
+        for forbidden in ("Thread(", "daemon", "sched", "multiprocessing"):
+            self.assertNotIn(forbidden, source)
+
+
+class WorkerRound2CorrectionTest(unittest.TestCase):
+    """Round-2 blocking findings: branch-first, static-first, exact typing, language."""
+
+    def test_branch_first_source_policy_materializes_without_a_pr(self):
+        policy = _policy(carrier_ref="branch:feature/2776-branch-first-slice")
+        task = _read([_row(_control(issue=70, policy=policy))],
+                     base_commit=HEAD_B).eligible[0]
+        self.assertTrue(task.carrier.branch_first)
+        self.assertEqual(0, task.carrier.pr)
+        packet = wtp.materialize_assignment(
+            task, {"claim_id": "0123456789abcdef0123456789abcdef"},
+            repository=REPO, writer_id="w", workspace_id="ws",
+            accepted_control_plane_commit=HEAD_B, assignment_generation=1)
+        self.assertEqual(packet["branch"], "feature/2776-branch-first-slice")
+        self.assertEqual(packet["expected_remote_head"], HEAD_B)
+        self.assertNotIn("pr", packet)
+        self.assertTrue(packet["branch_first"])
+
+    def test_branch_first_ref_must_be_a_maintained_feature_branch(self):
+        for ref in ("branch:main", "branch:feature/2776",
+                    "branch:hotfix/1-x", "pr:abc", "branch:"):
+            self.assertIsNotNone(
+                wc.parse_execution_policy(_policy(carrier_ref=ref))[1], ref)
+
+    def test_policy_path_and_tool_entries_must_be_exact_strings(self):
+        for bad in (["tools/x.py", 7], [None], {"a": "b"}, "tools/x.py"):
+            self.assertEqual(
+                "bad:allowed_files",
+                wc.parse_execution_policy(_policy(allowed_files=bad))[1])
+        self.assertEqual(
+            "bad:allowed_maintained_tools",
+            wc.parse_execution_policy(
+                _policy(allowed_maintained_tools=[1]))[1])
+
+    def test_static_filtering_happens_before_dynamic_reads(self):
+        probed: list[int] = []
+        rows = [_row(_control(issue=80, state=wc.STATE_BLOCKED)),
+                _row(_control(issue=81, executor_profile="HR-05")),
+                _row(_control(issue=82, policy=None)),
+                _row(_control(issue=83))]
+
+        def probe_dependency(control, gh):
+            probed.append(control.issue)
+            return True, True
+
+        read = _read(rows, dependency_reader=probe_dependency)
+        self.assertEqual([83], probed)
+        self.assertEqual([83], [task.issue for task in read.eligible])
+
+    def test_a_broken_carrier_only_excludes_its_own_task(self):
+        rows = [_row(_control(issue=90, policy=_policy(carrier_ref="pr:900"))),
+                _row(_control(issue=91, policy=_policy(carrier_ref="pr:901"),
+                              dispatch_id=DISPATCH_B))]
+
+        def reader(policy, *, repository, gh_json, base_commit="", repo=None):
+            if policy.carrier_number() == 900:
+                raise wtp.WorkerPoolError(wtp.POOL_CARRIER_UNRESOLVED, "broken")
+            return od.CarrierFacts(pr=901, branch="feature/2776-x",
+                                   head_sha=HEAD_A)
+
+        read = _read(rows, carrier_reader=reader)
+        self.assertEqual(wtp.POOL_OK, read.code)
+        self.assertEqual([91], [task.issue for task in read.eligible])
+        self.assertEqual(f"carrier:{wtp.POOL_CARRIER_UNRESOLVED}",
+                         dict(read.excluded)[90])
+
+    def test_status_line_uses_the_project_language_only(self):
+        line = wtp.worker_status_line(task="#2776", result="已发布")
+        self.assertIn("任务 = #2776", line)
+        self.assertIn("需要人工操作 = 无", line)
+        for token in ("Task =", "Result =", "Worker =", "Human Action"):
+            self.assertNotIn(token, line)
+
+    def test_production_worker_loop_wires_result_and_recycle(self):
+        source = inspect.getsource(self_discovery._run_worker_loop)
+        self.assertIn("_publish_terminal_result", source)
+        self.assertIn("_recycle_workspace", source)
+        self.assertIn("result_publisher=_publisher", source)
+        self.assertIn("recycler=_recycler", source)
+        recycle = inspect.getsource(self_discovery._recycle_workspace)
+        self.assertIn('"switch", "main"', recycle)
+        self.assertIn("refs/remotes/origin/main", recycle)
+        publish = inspect.getsource(self_discovery._publish_terminal_result)
+        self.assertIn("resolve_executor_assignment", publish)
+        self.assertIn("packet_carrier=", publish)
+
+
+class WorkerBranchFirstAdapterTest(unittest.TestCase):
+    """Branch-first packets are exactly base-bound and never relax pr carriers."""
+
+    def _live_head(self) -> str:
+        import subprocess
+
+        proc = subprocess.run(["git", "-C", ".", "rev-parse", "HEAD"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60)
+        return proc.stdout.strip()
+
+    def test_branch_first_alignment_is_base_exact(self):
+        from local_execution_adapter import (PACKET_STATE_ALIGNED,
+                                             PACKET_STATE_DIVERGED,
+                                             classify_branch_movement,
+                                             is_branch_first_packet)
+
+        real = self._live_head()
+        self.assertTrue(real)
+        packet = {"branch": "feature/2776-branch-first-slice",
+                  "branch_first": True, "expected_remote_head": real}
+        self.assertTrue(is_branch_first_packet(packet))
+        resolver = lambda repo, branch: ""  # noqa: E731
+        self.assertEqual(PACKET_STATE_ALIGNED, classify_branch_movement(
+            packet, repo=Path("."), remote_head_resolver=resolver))
+        packet["expected_remote_head"] = "d" * 40
+        self.assertEqual(PACKET_STATE_DIVERGED, classify_branch_movement(
+            packet, repo=Path("."), remote_head_resolver=resolver))
+
+    def test_pr_based_source_still_fails_closed_without_a_remote_branch(self):
+        from local_execution_adapter import (PACKET_STATE_DIVERGED,
+                                             classify_branch_movement,
+                                             is_branch_first_packet)
+
+        packet = {"branch": "feature/2776-x", "pr": 2938,
+                  "expected_remote_head": self._live_head()}
+        self.assertFalse(is_branch_first_packet(packet))
+        self.assertEqual(PACKET_STATE_DIVERGED, classify_branch_movement(
+            packet, repo=Path("."), remote_head_resolver=lambda repo, branch: ""))
 
 
 if __name__ == "__main__":

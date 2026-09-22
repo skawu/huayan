@@ -142,6 +142,7 @@ def _recovered_identity_argv(argv):
 WORKER_WAIT = "WORKER-WAIT"
 WORKER_DONE = "WORKER-DONE"
 WORKER_FAIL_CLOSED = "WORKER-FAIL-CLOSED"
+WORKER_RECYCLE_BLOCKED = "WORKER-RECYCLE-BLOCKED"
 
 #: The Developer/Worker executor profile; a READY task is only compatible with a
 #: Worker whose profile matches exactly (never inferred from host/model/location).
@@ -190,7 +191,8 @@ def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
     projection = resolve_accepted_projection(_Path(repo_path))
     print(f"PROGRESS worker pool read repository={repository} "
           f"accepted={projection.commit[:12]} stage={projection.stage}", flush=True)
-    pool = wtp.read_task_pool(gh_json, repository, executor_profile=executor_profile)
+    pool = wtp.read_task_pool(gh_json, repository, executor_profile=executor_profile,
+                              repo=repo_path, base_commit=projection.commit)
     print(f"PROGRESS worker pool eligible={len(pool.eligible)} "
           f"excluded={len(pool.excluded)}", flush=True)
     if pool.empty:
@@ -211,6 +213,7 @@ def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
         task, acquired["claim"], repository=repository, writer_id=writer_id,
         workspace_id=workspace_id,
         accepted_control_plane_commit=projection.commit,
+        assignment_generation=acquired.get("assignment_generation"),
         carrier=carrier,
         truth_head=(carrier.head_sha
                     if carrier.carrier_kind == od.CARRIER_KIND_NON_SOURCE else ""))
@@ -242,24 +245,32 @@ def acquire_ready_assignment(*, repo_path, writer_id: str, workspace_id: str,
 
 
 def run_worker_continuity(*, adapter_runner, acquirer=None, status=None,
-                          sleeper=None, result_publisher=None, recycler=None,
-                          max_assignments: int = 1,
+                          sleeper=None, clock=None, result_publisher=None,
+                          recycler=None,
+                          max_assignments: int = 0,
+                          lifetime_seconds: float = 0.0,
                           poll_attempts: int = DEFAULT_WORKER_POLL_ATTEMPTS,
                           poll_interval_seconds: float =
                           DEFAULT_WORKER_POLL_INTERVAL_SECONDS,
                           cleanup=None) -> dict:
-    """Bounded Worker Assignment loop (bounded wait/backoff; never a daemon).
+    """Worker Assignment loop with bounded backoff and NO default expiry.
+
+    ``max_assignments=0`` and ``lifetime_seconds=0`` both mean UNLIMITED: an idle
+    Worker keeps AVAILABLE/waiting with bounded backoff and picks up a task that
+    becomes READY later without any Human restart.  An explicit non-zero bound is
+    the only way this loop returns the idle ``WORKER-WAIT`` outcome (used for a
+    bounded evidence run and by tests); a finite default lifetime is deliberately
+    NOT what this implements.
 
     ``adapter_runner(extra_argv) -> int`` runs one canonical adapter invocation;
     ``acquirer()`` may supply a READY-pool assignment ONLY when the canonical
-    CURRENT-assignment readback proves there is none.  Zero Assignment is a
-    normal AVAILABLE/WAIT outcome with zero source/lifecycle mutation, while
+    CURRENT-assignment readback proves there is none.  Zero Assignment is a normal
+    AVAILABLE state with zero source/lifecycle mutation, while
     unreadable/ambiguous/stale/mismatched assignment facts stay fail-closed.
 
     A successful invocation is followed by the mandatory terminal obligations of
     this Worker: canonical Result publication/readback (``result_publisher``) and
-    recycle-to-main (``recycler``), and only then does the loop become AVAILABLE
-    again and poll for the next Assignment.
+    recycle-to-main (``recycler``), and only then does the loop poll again.
     """
     import time as _time
 
@@ -268,19 +279,31 @@ def run_worker_continuity(*, adapter_runner, acquirer=None, status=None,
 
     status = status or (lambda line: print(line, flush=True))
     sleeper = sleeper or _time.sleep
+    clock = clock or _time.monotonic
+    started = clock()
     attempts = max(1, min(int(poll_attempts), MAX_WORKER_POLL_ATTEMPTS))
     interval = max(0.0, min(float(poll_interval_seconds),
                             MAX_WORKER_POLL_INTERVAL_SECONDS))
+    limit = max(0, int(max_assignments))
+    lifetime = max(0.0, float(lifetime_seconds))
     executed = 0
     task_label = "NONE"
-    print(f"START worker continuity loop max_assignments={max_assignments}",
+    print(f"START worker continuity loop max_assignments="
+          f"{limit or 'unlimited'} lifetime={lifetime or 'unlimited'}",
           flush=True)
+
+    def _idle_status() -> str:
+        """A bounded AVAILABLE heartbeat while waiting for a later READY task."""
+        line = wtp.worker_status_line()
+        status(line)
+        return line
+
+    def _expired() -> bool:
+        return bool(lifetime) and (clock() - started) >= lifetime
 
     def _terminal(exit_state: str, code: str, detail: str = "") -> dict:
         line = wtp.worker_status_line(
-            task=task_label,
-            result="PUBLISHED" if executed else "NONE",
-            worker="AVAILABLE", next_action="POLL_ASSIGNMENT")
+            task=task_label, result="已发布" if executed else "无")
         status(line)
         print(f"{'FAIL' if code == WORKER_FAIL_CLOSED else 'DONE'} "
               f"worker-loop {code}", flush=True)
@@ -288,20 +311,34 @@ def run_worker_continuity(*, adapter_runner, acquirer=None, status=None,
                 "exit_state": exit_state, "assignments_executed": executed,
                 "status_line": line, "detail": detail}
 
-    def _finish(acquired) -> str:
+    def _finish(acquired) -> None:
         """Terminal obligations for one assignment: Result, then recycle."""
-        if result_publisher is not None:
-            result_publisher(acquired)
-        if recycler is not None:
-            recycler(acquired)
-        return "terminal"
+        try:
+            if result_publisher is not None:
+                result_publisher(acquired)
+            if recycler is not None:
+                recycler(acquired)
+        except WorkerLoopStop:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a terminal obligation never lies
+            raise WorkerLoopStop(
+                "WORKER-TERMINAL-OBLIGATION-FAILED", str(exc)) from exc
 
-    while executed < max(1, int(max_assignments)):
+    while True:
+        if limit and executed >= limit:
+            return _terminal("AVAILABLE", WORKER_DONE)
+        if _expired():
+            return _terminal("AVAILABLE", WORKER_WAIT,
+                             "worker lifetime bound reached")
         rc = adapter_runner([])
         if rc in (0, EXIT_PACKET_CONSUMED):
             executed += 1
             print(f"PROGRESS worker assignment terminal rc={rc}", flush=True)
-            _finish({"source": task_label})
+            try:
+                _finish({"source": task_label})
+            except WorkerLoopStop as stop:
+                return _terminal("FAIL_CLOSED", WORKER_FAIL_CLOSED,
+                                 f"{stop.code}: {stop.detail}")
             continue
         if rc != EXIT_NO_PACKET:
             # Unreadable/ambiguous/stale/mismatched assignment facts: never
@@ -312,7 +349,8 @@ def run_worker_continuity(*, adapter_runner, acquirer=None, status=None,
             return _terminal("AVAILABLE", WORKER_WAIT,
                              "no CURRENT assignment and no pool acquisition")
         acquired = None
-        for poll in range(attempts):
+        idle_polls = 0
+        while acquired is None:
             try:
                 acquired = acquirer()
             except WorkerLoopStop as stop:
@@ -322,14 +360,20 @@ def run_worker_continuity(*, adapter_runner, acquirer=None, status=None,
                 print("PROGRESS worker claim lost; rescanning pool", flush=True)
                 acquired = None
                 continue
-            if acquired is not None or poll + 1 >= attempts:
+            if acquired is not None:
                 break
-            print(f"PROGRESS worker AVAILABLE/WAIT poll "
-                  f"{poll + 1}/{attempts}", flush=True)
+            idle_polls += 1
+            if idle_polls % attempts == 0:
+                print(f"PROGRESS worker idle polls={idle_polls} "
+                      f"max_assignments={limit or 'unlimited'}", flush=True)
+                _idle_status()
+                if limit and executed >= limit:
+                    return _terminal("AVAILABLE", WORKER_DONE)
+                if _expired():
+                    return _terminal(
+                        "AVAILABLE", WORKER_WAIT,
+                        "no Owner-admitted READY task within the lifetime bound")
             sleeper(interval)
-        if acquired is None:
-            return _terminal("AVAILABLE", WORKER_WAIT,
-                             "no Owner-admitted READY task for this Worker")
         task_label = str(acquired.get("source") or "ACQUIRED")
         try:
             rc = adapter_runner(list(acquired.get("argv") or []))
@@ -340,8 +384,11 @@ def run_worker_continuity(*, adapter_runner, acquirer=None, status=None,
             return _terminal("FAIL_CLOSED", WORKER_FAIL_CLOSED,
                              f"acquired assignment failed with rc={rc}")
         executed += 1
-        _finish(acquired)
-    return _terminal("AVAILABLE", WORKER_DONE)
+        try:
+            _finish(acquired)
+        except WorkerLoopStop as stop:
+            return _terminal("FAIL_CLOSED", WORKER_FAIL_CLOSED,
+                             f"{stop.code}: {stop.detail}")
 
 
 def _discard_acquired_packet(acquired) -> None:
@@ -357,8 +404,75 @@ def _discard_acquired_packet(acquired) -> None:
         return
 
 
+def _publish_terminal_result(*, repository: str, writer_id: str,
+                             workspace_id: str, gh_json) -> dict:
+    """Production terminal Result publication + exact readback (#2776 round-2).
+
+    The Result identity is bound from the canonical CURRENT packet fresh-read at
+    terminal time -- never from chat, a session cache or a caller-supplied Work
+    Goal.  Publication that cannot bind a canonical packet fails closed.
+    """
+    import owner_dispatcher as od
+    from publish_agent_result import publish as publish_result
+
+    try:
+        assignment = od.resolve_executor_assignment(
+            gh_json=gh_json, repository=repository, writer_id=writer_id,
+            workspace_id=workspace_id)
+    except od.AssignmentReadbackError as exc:
+        raise WorkerLoopStop("WORKER-RESULT-UNBOUND", exc.code) from exc
+    packet = assignment.packet
+    result = publish_result(
+        repository, int(packet["issue"]), "waiting-review",
+        f"Worker assignment {packet['packet_id']} is terminal on carrier "
+        f"#{assignment.carrier}; handed back for Owner exact-head Review.",
+        current_round=int(packet.get("round") or 1),
+        active_pr=int(assignment.carrier),
+        head_sha=str(packet.get("expected_remote_head") or "") or None,
+        packet_carrier=int(assignment.carrier))
+    print(f"PROGRESS worker Result {result.get('code')} "
+          f"result_id={result.get('result_id')}", flush=True)
+    return result
+
+
+def _recycle_workspace(*, repo_path) -> dict:
+    """Production recycle-to-main: the Worker's mandatory terminal cleanup."""
+    import subprocess
+
+    def git(*args: str):
+        return subprocess.run(["git", "-C", str(repo_path), *args],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=180)
+
+    switch = git("switch", "main")
+    if switch.returncode != 0:
+        raise WorkerLoopStop(
+            WORKER_RECYCLE_BLOCKED,
+            (switch.stderr or switch.stdout or "").strip()[:200])
+    if git("fetch", "--no-tags", "origin", "main").returncode != 0:
+        raise WorkerLoopStop(WORKER_RECYCLE_BLOCKED, "fetch origin main failed")
+    heads: dict[str, str] = {}
+    for ref in ("HEAD", "refs/heads/main", "refs/remotes/origin/main"):
+        proc = git("rev-parse", ref)
+        if proc.returncode != 0:
+            raise WorkerLoopStop(WORKER_RECYCLE_BLOCKED, f"{ref} is unreadable")
+        heads[ref] = proc.stdout.strip()
+    if len(set(heads.values())) != 1:
+        raise WorkerLoopStop(
+            WORKER_RECYCLE_BLOCKED,
+            f"recycle did not reach the accepted baseline: {heads}")
+    if git("status", "--porcelain").stdout.strip():
+        raise WorkerLoopStop(WORKER_RECYCLE_BLOCKED,
+                             "workspace is not clean after recycle")
+    print(f"PROGRESS worker recycle HEAD={heads['HEAD'][:12]} "
+          "(== main == origin/main)", flush=True)
+    return {"ok": True, "head": heads["HEAD"], "branch": "main"}
+
+
 def _run_worker_loop(argv) -> int:
-    """CLI wiring for the bounded Worker continuity loop."""
+    """CLI wiring for the Worker continuity loop (production obligations wired)."""
+    from agent_governance import repository_profile
+    from agent_governance import worker_task_pool as wtp
     from local_execution_bootstrap import (
         packet_source_declared, run_accepted_local_execution_adapter,
     )
@@ -384,6 +498,8 @@ def _run_worker_loop(argv) -> int:
                         or WORKER_EXECUTOR_PROFILE)
     writer_id = _arg_value(identity, "--writer-id") or ""
     workspace_id = _arg_value(identity, "--workspace-id") or ""
+    repository = repository_profile.repository()
+    gh_json = wtp.default_gh_json(repository)
     adapter_runner = lambda extra: run_accepted_local_execution_adapter(  # noqa: E731
         [*forward, *identity, "--stage", "entry", *extra])
 
@@ -392,9 +508,19 @@ def _run_worker_loop(argv) -> int:
             repo_path=repo_path, writer_id=writer_id, workspace_id=workspace_id,
             executor_profile=executor_profile)
 
+    def _publisher(acquired):
+        return _publish_terminal_result(
+            repository=repository, writer_id=writer_id,
+            workspace_id=workspace_id, gh_json=gh_json)
+
+    def _recycler(acquired):
+        return _recycle_workspace(repo_path=repo_path)
+
     outcome = run_worker_continuity(
         adapter_runner=adapter_runner, acquirer=_acquirer,
-        max_assignments=int(_arg_value(argv, "--max-assignments") or 1),
+        result_publisher=_publisher, recycler=_recycler,
+        max_assignments=int(_arg_value(argv, "--max-assignments") or 0),
+        lifetime_seconds=float(_arg_value(argv, "--lifetime-seconds") or 0.0),
         poll_attempts=int(_arg_value(argv, "--poll-attempts")
                           or DEFAULT_WORKER_POLL_ATTEMPTS),
         poll_interval_seconds=float(

@@ -59,6 +59,12 @@ _EXECUTION_POLICY_VOLATILE_KEYS = (
 _EDIT_MECHANISM = "editor|apply_patch|maintained_tool"
 _MAX_WALL_DEADLINE_SECONDS = 86_400
 
+#: #2776 round-2: a SOURCE carrier may be declared BRANCH-FIRST (``branch:<ref>``)
+#: so the first authorized push creates the branch -- no pre-created PR and no
+#: no-op commit are required.  Only a maintained feature branch class is legal
+#: (mirrors ``.agents/registry.json`` ``git_policy.branch_patterns.feature``).
+_FEATURE_BRANCH_RE = re.compile(r"^feature/[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*$")
+
 
 @dataclass(frozen=True)
 class ExecutionPolicy:
@@ -86,10 +92,28 @@ class ExecutionPolicy:
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
 
+    def carrier_kind_of_ref(self) -> str:
+        """``pr`` / ``branch`` / ``issue`` -- the exact encoded carrier class."""
+        return str(self.carrier_ref).partition(":")[0]
+
     def carrier_number(self) -> int:
         """The exact canonical carrier number encoded by ``carrier_ref``."""
-        _, _, number = str(self.carrier_ref).partition(":")
+        prefix, _, number = str(self.carrier_ref).partition(":")
+        if prefix not in ("pr", "issue") or not number.isdigit():
+            raise ValueError(
+                f"carrier_ref {self.carrier_ref!r} carries no carrier number")
         return int(number)
+
+    def is_branch_first(self) -> bool:
+        """True for a SOURCE carrier created by the assignment's first push."""
+        return self.carrier_kind == CARRIER_SOURCE \
+            and self.carrier_kind_of_ref() == "branch"
+
+    def carrier_branch(self) -> str:
+        """The exact branch declared by a branch-first SOURCE carrier."""
+        if not self.is_branch_first():
+            raise ValueError("carrier_ref is not a branch-first SOURCE reference")
+        return str(self.carrier_ref).partition(":")[2]
 
 # --- mutable Work Control states -------------------------------------------
 STATE_READY = "ready"
@@ -264,15 +288,30 @@ def validate_execution_policy(policy: ExecutionPolicy) -> str | None:
     """
     if not isinstance(policy, ExecutionPolicy):
         return "not-a-policy"
-    if str(policy.schema or "") != EXECUTION_POLICY_SCHEMA:
+    for name in ("schema", "carrier_kind", "carrier_ref", "edit_mechanism",
+                 "truth_ref"):
+        # #2776 round-2: exact typing only.  A silent str() coercion must never
+        # turn a malformed Owner policy into an authorized execution surface.
+        if not isinstance(getattr(policy, name), str):
+            return f"bad:{name}"
+    if policy.schema != EXECUTION_POLICY_SCHEMA:
         return "bad:schema"
-    if str(policy.carrier_kind or "") not in CARRIER_KINDS:
+    if policy.carrier_kind not in CARRIER_KINDS:
         return "bad:carrier_kind"
-    prefix, sep, number = str(policy.carrier_ref or "").partition(":")
-    if not sep or not number.isdigit() or int(number) <= 0:
+    prefix, sep, value = policy.carrier_ref.partition(":")
+    if not sep or not value:
         return "bad:carrier_ref"
-    expected_prefix = "pr" if policy.carrier_kind == CARRIER_SOURCE else "issue"
-    if prefix != expected_prefix:
+    if policy.carrier_kind == CARRIER_SOURCE:
+        if prefix == "pr":
+            if not value.isdigit() or int(value) <= 0:
+                return "bad:carrier_ref"
+        elif prefix == "branch":
+            # branch-first SOURCE: the first authorized push creates the branch.
+            if not _FEATURE_BRANCH_RE.fullmatch(value):
+                return "bad:carrier_ref.branch"
+        else:
+            return "bad:carrier_ref.kind"
+    elif prefix != "issue" or not value.isdigit() or int(value) <= 0:
         return "bad:carrier_ref.kind"
     for name in ("allow_commit", "allow_push", "stop_after_push"):
         if not isinstance(getattr(policy, name), bool):
@@ -329,7 +368,14 @@ def parse_execution_policy(raw: Any) -> tuple[ExecutionPolicy | None, str]:
         return None, f"missing policy fields {missing}"
     data = dict(raw)
     for name in ("allowed_files", "allowed_maintained_tools"):
-        data[name] = tuple(str(value) for value in (data.get(name) or ()))
+        values = data.get(name)
+        if not isinstance(values, (list, tuple)):
+            return None, f"bad:{name}"
+        for value in values:
+            # exact typing only: no str() coercion of a malformed path/tool entry
+            if not isinstance(value, str) or not value.strip():
+                return None, f"bad:{name}"
+        data[name] = tuple(values)
     try:
         policy = ExecutionPolicy(**data)
     except TypeError as exc:

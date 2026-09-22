@@ -355,6 +355,23 @@ def is_non_source_packet(packet: dict) -> bool:
     return packet_carrier_kind(packet) == "NON_SOURCE_VALIDATION"
 
 
+def is_branch_first_packet(packet: dict) -> bool:
+    """True for a #2776 round-2 branch-first SOURCE assignment.
+
+    Such a carrier is declared as ``branch:<feature/*>`` and deliberately has no
+    pre-created PR (and no no-op commit): the FIRST authorized push of this
+    assignment creates the branch.  Until then the checkout legitimately sits on
+    the packet base (the exact ``expected_remote_head``) and the remote branch is
+    absent -- which is a legal starting state for THIS carrier form only.
+
+    The form must be declared EXPLICITLY (``branch_first: true``); inferring it
+    from a missing ``pr`` would silently relax every legacy SOURCE packet.
+    """
+    if is_non_source_packet(packet):
+        return False
+    return packet.get("branch_first") is True
+
+
 def workspace_is_clean_idle(repo: Path) -> tuple[bool, str]:
     """Whether ``repo`` is a clean, idle state that is safe to materialize from."""
     status = _git_text(repo, "status", "--porcelain")
@@ -477,6 +494,22 @@ def materialize_exact_checkout(packet: dict, *, repo: Path, fetcher=None,
             MATERIALIZATION_REFUSED,
             "a writer fence is already held in this workspace; the exact packet "
             "checkout is only materialized from a fence-free idle state")
+    if is_branch_first_packet(packet):
+        # #2776 round-2: nothing is fetched or created here.  A branch-first
+        # SOURCE carrier simply starts from the exact packet base; its first
+        # authorized push creates the branch.
+        expected = str(packet.get("expected_remote_head") or "").strip().lower()
+        head = current_head(repo)
+        if head and head.replace("\n", "").strip().lower() == expected:
+            return {
+                "carrier_kind": kind, "materialized": False,
+                "branch": current_branch(repo), "target": expected,
+                "transition": ("branch-first base present; the first authorized "
+                               f"push creates {packet.get('branch')!r}"),
+            }
+        raise AdapterStop(
+            MATERIALIZATION_REFUSED,
+            "branch-first SOURCE packet requires the exact packet base checkout")
     fetch = fetcher or _fetch_exact_ref
     run = switcher or _git
 
@@ -611,6 +644,12 @@ def classify_branch_movement(packet: dict, *, repo: Path,
     expected = packet["expected_remote_head"]
     remote = resolver(repo, packet["branch"])
     if not remote:
+        # #2776 round-2: a branch-first SOURCE carrier has no remote branch yet;
+        # sitting exactly on the packet base is its legal aligned state.
+        if is_branch_first_packet(packet):
+            head = current_head(repo)
+            if head and head.strip().lower() == expected:
+                return PACKET_STATE_ALIGNED
         return PACKET_STATE_DIVERGED
     remote = remote.strip().lower()
     if remote == expected:
@@ -1227,10 +1266,16 @@ def validate_packet_binding(
 
     branch = current_branch(repo)
     if branch and branch != packet["branch"]:
-        raise AdapterStop(
-            PACKET_BRANCH_MISMATCH,
-            f"checked-out branch {branch!r} != packet branch "
-            f"{packet['branch']!r}")
+        # #2776 round-2: a branch-first SOURCE carrier has no branch yet, so the
+        # checkout legitimately sits on the idle base branch until the first
+        # authorized push creates the packet branch.  Any other branch still
+        # fails closed.
+        if not (is_branch_first_packet(packet)
+                and branch == _IDLE_BASELINE_BRANCH):
+            raise AdapterStop(
+                PACKET_BRANCH_MISMATCH,
+                f"checked-out branch {branch!r} != packet branch "
+                f"{packet['branch']!r}")
 
     if packet_state == PACKET_STATE_CONSUMED:
         # HR-05 bounded correction: a consumed packet is terminal.  The stale
@@ -1250,10 +1295,14 @@ def validate_packet_binding(
 
     remote = resolver(repo, packet["branch"])
     if not remote:
-        raise AdapterStop(
-            PACKET_HEAD_MISMATCH,
-            f"remote branch {packet['branch']!r} is unreadable (fail closed)")
-    if remote.strip().lower() != expected:
+        # #2776 round-2: for a branch-first SOURCE carrier the remote branch does
+        # not exist yet (the first authorized push creates it), so absence is
+        # legal exactly here and the local HEAD equality above is the binding.
+        if not is_branch_first_packet(packet):
+            raise AdapterStop(
+                PACKET_HEAD_MISMATCH,
+                f"remote branch {packet['branch']!r} is unreadable (fail closed)")
+    elif remote.strip().lower() != expected:
         raise AdapterStop(
             PACKET_HEAD_MISMATCH,
             f"remote branch head {remote.strip()} != expected {expected}")
@@ -1268,7 +1317,7 @@ def validate_packet_binding(
     return {
         "head": head,
         "branch": branch,
-        "remote_head": remote.strip(),
+        "remote_head": (remote or "").strip(),
         "checkout": "attached" if branch else "detached",
         "packet_state": PACKET_STATE_ALIGNED,
         "accepted_control_plane_commit": snapshot.get("accepted_commit"),
