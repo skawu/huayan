@@ -3,13 +3,18 @@
 > 状态：ADS V4.0 current rule
 > 维护角色：负责人 / Owner
 > Human Decision：2026-09-22 选择方案 B；本阶段只实现 Worker 持续运行，Owner 仍由当前网页 ChatGPT 承担。
+> 2026-09-23（#2776 CP-A final）语义修正：正常 Owner↔Worker 交接面是 **Task Pool**；Assignment 只在 **Claim 获胜后机械产生**，不是 dispatch 层；显式 Owner bootstrap packet 只是修复该 substrate 期间的过渡权威，不得规范化为生产 dispatch。
 > 兼容说明：文件名保留历史 `autonomous-execution` rule id；人可见语义统一使用 Owner / Worker。
 
 ## 1. 核心模型
 
 ADS 的一级人可见模型为：
 
-`负责人 / Owner -> 任务 / Task -> 任务分配 / Assignment -> 执行者 / Worker -> 结果 / Result -> 负责人 / Owner`
+`负责人 / Owner -> 任务池 / Task Pool -> READY Task -> 执行者 / Worker -> 结果 / Result -> 负责人 / Owner`
+
+正常的 Owner/Worker 运行面（唯一的任务下发与获取路径）：
+
+`Owner 维护任务池 -> READY Task -> Worker 持续读取任务池 -> deterministic eligibility/order -> Claim v2 -> 唯一 winner -> 机械生成 CURRENT Assignment -> 执行 -> Result -> 精确 retire 自己的 Assignment -> recycle -> AVAILABLE -> 再次读取任务池`
 
 以及在真正需要时：
 
@@ -22,10 +27,10 @@ ADS 的一级人可见模型为：
 Owner 主设计、主控制，对目标和最终结果负责：
 
 - 明确目标、架构、Scope、优先级、依赖与 Definition of Done；
-- 决定 READY / Admission / Assignment policy；
+- 决定 READY / Admission / priority / dependency / Scope / Acceptance 与任务池 policy；
 - 被唤醒后 fresh-read canonical facts 与 Worker Result；
 - Review / Accept / Merge / Replan / Closure；
-- 继续产生或发布后续 Assignment；
+- 维护任务池（准入 / 优先级 / 依赖 / 范围 / 验收）并决定后续任务何时进入 READY；**不为每个 Worker 逐个发布常规 Assignment**；
 - 只有业务方向、重大架构取舍、风险接受、不可逆语义决策等真实不确定事项才进入 Human Decision。
 
 ### 方案 B 的 Owner 宿主边界
@@ -48,36 +53,37 @@ Owner 主设计、主控制，对目标和最终结果负责：
 Worker 主执行，不负责项目语义规划：
 
 - 恢复自己的 stable `writer_id + workspace_id`；
-- fresh-read **只与该 identity 精确绑定的 CURRENT Assignment**；
-- exact Assignment 唯一时，执行、验证并发布 Result；
-- Result exact readback 后回收执行环境，恢复 AVAILABLE；
-- 无 CURRENT Assignment 时 bounded wait/backoff 后继续 fresh-read；
-- 一个 Assignment terminal 后继续等待/发现后续 Owner-published Assignment，不要求 Human 再触发 Worker。
+- startup/resume 时**先**完成与该 identity 精确绑定的 CURRENT Assignment（若存在）；
+- 否则读取 Owner-admitted 的 READY 任务池，按 deterministic eligibility/order 通过 **Claim v2** 竞争任务；
+- 唯一 winning Claim 后获得**机械生成**的 CURRENT Assignment（`task + writer + workspace + lease + generation + carrier + exact head`），执行、验证并发布 Result；
+- Result exact readback 后**精确 retire 自己的 Assignment**，回收执行环境，恢复 AVAILABLE；
+- 零 READY 时 AVAILABLE/WAIT 并自动再次读取任务池（Human relay = 0）。
 
 Worker 不得：
 
-- 扫描/选择 Global Ready Queue；
-- 自主 Claim 未分配的项目工作；
+- 创建 / 提升 / 重排优先级 / 改 Scope 或 Acceptance 的任务；
+- 绕过 Claim 直接取用任务，或把 Assignment 当成可自选的 dispatch 层；
+- 修改 Owner 已定的任务池 policy、优先级、依赖或 Acceptance；
 - 自行决定产品/项目下一步应该做什么；
-- 修改 Owner 已定优先级、Scope、Acceptance、依赖或 Assignment policy；
 - 扩大自己的语义 Authority；
 - 通过运行位置、模型或客户端获得 Authority。
 
-## 2. Assignment，不是 Global Ready Queue
+## 2. Task Pool 是正常交接面，Assignment 只在 Claim 获胜后产生
 
-Worker continuity 的正常路径只有：
+Worker continuity 的正常路径：
 
-`START -> stable identity -> AVAILABLE -> poll CURRENT Assignment -> execute exact Assignment -> publish Result -> readback -> recycle -> AVAILABLE -> poll again`
+`START -> stable identity -> (resume exact own Assignment if present) | (READY pool -> eligibility/order -> Claim v2 -> unique winner -> mechanical Assignment) -> execute -> Result -> readback -> retire exact own Assignment -> recycle -> AVAILABLE -> pool again`
 
-Assignment 继续复用现有 GitHub/Work Control/Owner Dispatcher canonical facts，不建立第二任务数据库。
-
-- zero CURRENT Assignment：`AVAILABLE/WAIT`，零 source/lifecycle mutation；
+- **Claim 是任务获取的竞争边界**：只有唯一 winner 才产生 Assignment；
+- **Assignment 是执行实例 / 租约事实**（`task + writer + workspace + lease + generation + carrier + exact head`），**不是 dispatch 层**，也不是 Owner 逐个下发的工作单元；
+- Assignment / 任务事实继续复用现有 GitHub / Work Control / Owner Dispatcher canonical facts，不建立第二任务数据库；
+- zero READY（且无 own CURRENT Assignment）：`AVAILABLE/WAIT`，零 source/lifecycle mutation；
 - exactly one CURRENT Assignment：进入既有 accepted bootstrap/adapter；
 - multiple/unreadable/stale/mismatched Assignment：fail-closed，绝不能降级成 idle；
-- Assignment terminal 后必须先 Result/readback/recycle，再重新 poll；
-- Owner 后续发布新 Assignment 后，仍运行的 Worker 应自行发现，不需要 Human 再触发 Worker。
+- Assignment terminal 后必须先 Result/readback、**精确 retire 自己的 Assignment**、recycle，再重新读取任务池；
+- Owner 后续准入新的 READY task 后，仍运行的 Worker 应自行发现，不需要 Human 再触发 Worker。
 
-历史 `Global Ready Queue scan -> autonomous Claim -> next-task selection` 不是本规则的一部分，禁止借“continuity”名义恢复。
+不得恢复“Worker 只能被动等待 Owner 逐个下发 Assignment”或“绕过 Claim 直接取任务”的旧语义。
 
 ## 3. Worker startup / stable identity
 
@@ -93,13 +99,12 @@ Worker 启动必须复用 `agent_governance.workspace_entry` 的稳定身份能�
 
 ## 4. Worker continuous execution
 
-普通 Worker 入口必须从历史“一次 Assignment 后永久 STOP”改为持续 Assignment loop。
+普通 Worker 入口必须保持持续 loop（先 resume 自己的 exact Assignment，否则读取 Owner-admitted READY 任务池并 Claim）。
 
-无 Assignment 时：
+零 READY（且无 own CURRENT Assignment）时：
 
 - 状态保持 AVAILABLE；
-- bounded wait/backoff；
-- fresh-read 后再次轮询；
+- bounded wait/backoff 后重新读取任务池；
 - 零 source/lifecycle mutation；
 - 不请求 Human 输入“继续”；
 - **等待本身没有默认期限**：后续 Task 进入 READY 时，同一个仍在运行的 Worker 必须自行领取，不得要求 Human 重新启动 Worker（只有显式给出的 bounded lifetime/assignment 上限才可以结束等待）。
@@ -109,13 +114,14 @@ Worker 启动必须复用 `agent_governance.workspace_entry` 的稳定身份能�
 - 使用现有 accepted bootstrap/adapter；
 - 不绕过 exact materialization、control-plane guard、workspace/fence guard；
 - 不自行发明 branch/head/Task/lease/generation；
-- SOURCE carrier 允许 **branch-first**：Owner 可以只声明 `branch:<feature/*>`，由该 Assignment 的**首次授权 push**创建分支，不要求预建 PR，也不允许用 no-op commit 凑载体；`pr:<N>` 形式继续兼容；
+- pool 获取路径必须先做 deterministic eligibility/order，再以 **Claim v2** 竞争；赢得的 Claim 决定唯一的 CURRENT Assignment，Assignment 只能机械生成、不得自选；
+- SOURCE carrier 支持三种规范形态：**existing-PR SOURCE**（`pr:<N>`，Assignment 在 PR 正文）、**Issue branch-first SOURCE**（Assignment 在 Task Issue 正文；远端 `feature/*` 必须**已存在**且**无 OPEN PR**，CAS 前重证 exact ref/head 与 no-PR，并复用既有 SOURCE materialization —— 不得回退到 `main`/base，也不得在 `main` 上产生首个 feature commit）、**Issue-backed NON_SOURCE**（零 source/ref mutation）；
 - assignment generation 是**每次 winning acquisition 自身的运行时机械事实**，必须在 acquisition 时机械读取，不得复用 Work Control revision 或其它语义字段；
 - 任务池筛选必须**先用静态 Work Control facts 排除非 READY/不兼容任务**，再读取其动态 dependency/carrier；单个任务坏 carrier 只淘汰该任务，不得污染整个任务池；
 - terminal Result 必须 exact readback；
 - workspace 必须回到允许的 clean/recycle 状态后才重新 AVAILABLE。
 
-若 Owner 尚未因 Review/Admission 发布后续 Assignment，Worker 只保持 AVAILABLE；Human 后续可以唤醒 Owner，但不需要再唤醒 Worker。
+若 Owner 尚未准入新的 READY task（任务池当前为空），Worker 只保持 AVAILABLE；Human 后续可以唤醒 Owner，但不需要再唤醒 Worker。
 
 ## 5. Human-facing status
 
@@ -147,7 +153,7 @@ Owner 侧若当前网页 turn 已结束，Human 可以只发送一个泛化 wake
 - dirty、stale、foreign branch/workspace；
 - accepted control-plane unreadable。
 
-zero Assignment 是正常 AVAILABLE 状态；**unreadable/ambiguous Assignment 不是 zero Assignment**。
+零 READY（且无 own CURRENT Assignment）是正常 AVAILABLE 状态；**unreadable/ambiguous Assignment 不是 zero Assignment**。
 
 ## 7. 临时 helper / script 默认预算为 0
 
@@ -167,7 +173,7 @@ Worker maintained tool、build、test 或持续循环若可能超过约 3 秒，
 
 `START -> PHASE/PROGRESS -> DONE|FAIL|WAIT`
 
-不得用 synthetic heartbeat 掩盖 stall；等待 Assignment 时可输出有界的 AVAILABLE/WAIT 状态。
+不得用 synthetic heartbeat 掩盖 stall；等待任务时可输出有界的 AVAILABLE/WAIT 状态。
 
 ## 9. Work Closure Gate（防反复拉扯）
 
@@ -211,4 +217,4 @@ DoD 达成即进入 **DoD hard-stop**：状态 `CLOSING -> CLOSED`；此后**不
 
 历史代码/字段可暂时保留 `local_* / packet / carrier / lease / generation / claim` 等内部名称，避免纯改名引入风险；新增的人可见文档、状态与最终 HyAgent 设计统一使用本规则的 Owner / Worker 核心术语。
 
-如旧 Rule、Skill、memory 或历史实现与本规则冲突，以本规则与当前 #2776 Work Goal 为准；不得恢复“Worker 每个 Assignment 后依赖 Human 再触发”或“Worker 扫描 Global Ready Queue 自主 Claim”的旧语义。
+如旧 Rule、Skill、memory 或历史实现与本规则冲突，以本规则与当前 #2776 Work Goal 为准；不得恢复“Worker 每个 Assignment 后依赖 Human 再触发”“Worker 只能被动等待 Owner 逐个下发 Assignment”或“绕过 Claim 直接从任务池取任务”的旧 / 错误语义。

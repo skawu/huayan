@@ -25,9 +25,9 @@ business semantics, schedulers, daemons, second queues or second record stores.
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import re
+import sys
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Sequence
@@ -418,13 +418,18 @@ class GhTransport:
         Synthetic heartbeats appear in the transcript for audit, but they can
         never extend a silent child's life, so a stall cannot be masked.
         """
-        transcript = io.StringIO()
+        # #2776 CP-A final: the CURRENT CONSOLE is the primary live progress
+        # channel for every production Store child (START/LIVENESS/PROGRESS/
+        # DONE|FAIL emitted by the primitive itself).  A buffered transcript may
+        # exist only as bounded secondary evidence, never as the sole channel --
+        # the primitive's bounded ``output_tail``/stdout capture serves JSON
+        # parsing and diagnostics.
         result = obs.run_observable(
             list(cmd),
             step_id=f"github-store:{context}",
             timeout=self.policy.timeout_s,
             heartbeat_interval=self.policy.heartbeat_s,
-            stream=transcript,
+            stream=sys.stdout,
             no_progress_limit=self.policy.stall_timeout_s,
             first_output_limit=self.policy.first_output_s,
         )

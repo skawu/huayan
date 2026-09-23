@@ -499,16 +499,27 @@ def acquire_task(task: PoolTask, *, agent_id: str, start_sha: str,
 # --------------------------------------------------------------------------- #
 # #2776 CP-A: ONE-Store metadata writes (explicit WriteCapability + exact readback)
 # --------------------------------------------------------------------------- #
+def default_store_progress(stage: str, detail: str) -> None:
+    """Bounded console progress for the production Worker Store.
+
+    #2776 CP-A final: the production GitHub control plane must be live-visible on
+    the current console; the detail is bounded so one call cannot flood it.
+    """
+    print(f"PROGRESS github-store:{stage} {str(detail)[:200]}", flush=True)
+
+
 def writable_store(repository: str, *, writer_id: str, workspace_id: str,
-                   lease_id: str = "") -> _store.GitHubStore:
+                   lease_id: str = "", progress=None) -> _store.GitHubStore:
     """The ONE Store carrying an explicit bounded metadata ``WriteCapability``.
 
     Default-deny is preserved: the capability must be constructed deliberately and
     is local to the Worker metadata path (Claim append + Assignment CAS); no
-    generic writable transport callback exists on the production path.
+    generic writable transport callback exists on the production path.  The
+    production progress hook is the bounded console channel above.
     """
     return _store.GitHubStore(
         str(repository),
+        progress=progress if progress is not None else default_store_progress,
         write_capability=_store.WriteCapability(
             CLAIM_WRITE_REASON, writer_id=str(writer_id),
             workspace_id=str(workspace_id), lease_id=str(lease_id)))

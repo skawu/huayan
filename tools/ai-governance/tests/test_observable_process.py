@@ -28,10 +28,14 @@ import validation_runner  # noqa: E402
 from agent_governance import observable_process as op  # noqa: E402
 
 PY = sys.executable
+# The primitive's canonical END record always carries the ``stalled=`` field
+# (``observable_process`` END template); the pattern tracks that exact contract so
+# the live-console line integrity check cannot silently drift from the emitter.
 CONTROL_RE = re.compile(
     r"^(START step=.*|HEARTBEAT/LIVENESS step=.* elapsed=[0-9.]+s alive=(True|False) "
     r"last_child_output_age=[0-9.]+s|END step=.* rc=-?[0-9]+ duration=[0-9.]+s "
-    r"classification=(PASS|FAIL|TIMEOUT|STALLED|FIRST_OUTPUT_TIMEOUT))$")
+    r"classification=(PASS|FAIL|TIMEOUT|STALLED|FIRST_OUTPUT_TIMEOUT) "
+    r"stalled=(True|False))$")
 
 
 def run(script: str, **kwargs):

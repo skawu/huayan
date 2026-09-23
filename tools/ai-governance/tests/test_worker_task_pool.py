@@ -1022,5 +1022,80 @@ class WorkerCpACorrectionTest(unittest.TestCase):
             self.assertNotIn("capture_output=True", source)
 
 
+class WorkerCpAFinalContractTest(unittest.TestCase):
+    """CP-A final: Task-Pool rule semantics + live-console Store transport."""
+
+    def _rule(self) -> str:
+        root = Path(__file__).resolve().parents[3]
+        return (root / ".agents" / "rules" / "autonomous-execution.md").read_text(
+            encoding="utf-8")
+
+    def test_rule_makes_task_pool_the_normal_handoff(self):
+        rule = self._rule()
+        self.assertIn("任务池 / Task Pool", rule)
+        self.assertIn("Claim 是任务获取的竞争边界", rule)
+        self.assertIn("机械生成", rule)
+        self.assertIn(
+            "`Owner 维护任务池 -> READY Task -> Worker 持续读取任务池 -> "
+            "deterministic eligibility/order -> Claim v2 -> 唯一 winner -> "
+            "机械生成 CURRENT Assignment -> 执行 -> Result -> 精确 retire 自己的 "
+            "Assignment -> recycle -> AVAILABLE -> 再次读取任务池`", rule)
+        # The old Owner->Assignment->Worker dispatch chain must be gone.
+        self.assertNotIn(
+            "`负责人 / Owner -> 任务 / Task -> 任务分配 / Assignment -> 执行者 / "
+            "Worker -> 结果 / Result -> 负责人 / Owner`", rule)
+
+    def test_rule_makes_assignment_a_post_claim_execution_fact(self):
+        rule = self._rule()
+        self.assertIn(
+            "**Assignment 是执行实例 / 租约事实**（`task + writer + workspace + "
+            "lease + generation + carrier + exact head`）", rule)
+        self.assertIn("**不是 dispatch 层**", rule)
+        self.assertIn("不为每个 Worker 逐个发布常规 Assignment", rule)
+        self.assertIn("不得恢复“Worker 只能被动等待 Owner 逐个下发 Assignment”", rule)
+        self.assertNotIn("扫描/选择 Global Ready Queue", rule)
+
+    def test_rule_encodes_resume_then_pool_and_zero_ready_wait(self):
+        rule = self._rule()
+        self.assertIn("startup/resume 时**先**完成与该 identity 精确绑定的 CURRENT "
+                      "Assignment", rule)
+        self.assertIn("零 READY", rule)
+        self.assertIn("Human relay = 0", rule)
+        self.assertIn("精确 retire 自己的 Assignment", rule)
+        self.assertIn("远端 `feature/*` 必须**已存在**且**无 OPEN PR**", rule)
+
+    def test_worker_loop_resumes_own_assignment_before_the_pool(self):
+        source = inspect.getsource(self_discovery.run_worker_continuity)
+        resume = source.index("adapter_runner([])")
+        pool = source.index("acquired = acquirer()")
+        self.assertLess(resume, pool)
+        self.assertLess(source.index("EXIT_NO_PACKET"), pool)
+        self.assertIn("cleanup is not None", source)
+
+    def test_store_transport_streams_live_to_the_console(self):
+        from agent_governance import github_store as gs
+
+        run = inspect.getsource(gs.GhTransport._run)
+        self.assertIn("stream=sys.stdout", run)
+        self.assertNotIn("stream=transcript", run)
+        # A buffered transcript may not remain the sole (or any) channel.
+        self.assertFalse(hasattr(gs, "io"))
+        self.assertIn("no_progress_limit=self.policy.stall_timeout_s", run)
+        self.assertIn("first_output_limit=self.policy.first_output_s", run)
+
+    def test_production_store_has_the_bounded_console_progress_hook(self):
+        import io as _io
+        from contextlib import redirect_stdout
+
+        store = wtp.writable_store(REPO, writer_id="w", workspace_id="ws")
+        self.assertIs(wtp.default_store_progress, store._progress)
+        buffer = _io.StringIO()
+        with redirect_stdout(buffer):
+            wtp.default_store_progress("transport", "x" * 400)
+        line = buffer.getvalue().strip()
+        self.assertTrue(line.startswith("PROGRESS github-store:transport "))
+        self.assertLessEqual(len(line), len("PROGRESS github-store:transport ") + 200)
+
+
 if __name__ == "__main__":
     unittest.main()
