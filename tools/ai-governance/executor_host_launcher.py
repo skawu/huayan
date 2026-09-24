@@ -331,6 +331,37 @@ def _opencode_allow_set(root: Path, accepted_commit: str) -> dict[str, str]:
     return allowed
 
 
+def _require_generated_path_safety(root: Path) -> None:
+    """Generated Host/runtime writes must stay ignored and never touch tracked files."""
+    probes = (
+        ".huayan/ads-runtime/.ads-host-probe",
+        _AGENT_TARGET,
+        _TOOL_TARGET,
+    )
+    for relative in probes:
+        ignored = _git_result(
+            ["git", "check-ignore", "-q", "--", relative], root
+        )
+        if ignored.timed_out or ignored.stalled or int(ignored.rc) != 0:
+            raise HostLaunchError(
+                HOST_WORKSPACE_REFUSED,
+                f"generated Host path is not proven gitignored: {relative}",
+            )
+        tracked = _git_result(
+            ["git", "ls-files", "--error-unmatch", "--", relative], root
+        )
+        if tracked.timed_out or tracked.stalled or int(tracked.rc) not in (0, 1):
+            raise HostLaunchError(
+                HOST_WORKSPACE_REFUSED,
+                f"tracked-state proof unreadable for generated Host path: {relative}",
+            )
+        if int(tracked.rc) == 0:
+            raise HostLaunchError(
+                HOST_WORKSPACE_REFUSED,
+                f"generated Host path is tracked and may not be mutated directly: {relative}",
+            )
+
+
 def _inventory_opencode(root: Path, allowed: dict[str, str]) -> None:
     base = root / ".opencode"
     if not base.exists():
@@ -502,6 +533,7 @@ def prepare_host(
         raise HostLaunchError(HOST_CONTROL_PLANE_STALE, "running accepted commit is not exact 40-hex")
     _require_assignment_control_plane(assignment, exact_commit)
     _require_workspace_binding(root, assignment)
+    _require_generated_path_safety(root)
 
     runtime_instance_id = ownership.new_runtime_instance_id()
     lease_id = str(assignment.packet.get("lease_id") or "").strip().lower()
@@ -583,14 +615,24 @@ def run_executor_host(
 
     runner = child_runner or _run_host_child
     result = runner(launch)
-    # Child outcome never fabricates Task terminal.  Even rc=0 must prove a
-    # durable Result and exact fence release.
-    if getattr(result, "timed_out", False) or getattr(result, "stalled", False):
-        raise HostLaunchError(
-            HOST_CHILD_BLOCKED,
-            f"managed OpenCode Host stopped mechanically ({getattr(result, 'classification', '')})",
-        )
-    terminal = _terminal_readback(launch, gh_json=gh_json)
+    # Child outcome never fabricates or overrides Task terminal.  A durable
+    # ads_terminal Result + exact ownership release wins even if the host process
+    # later exits non-zero/stalls; without that semantic terminal, the exact fence
+    # stays recovery-blocking and no second runtime may start.
+    try:
+        terminal = _terminal_readback(launch, gh_json=gh_json)
+    except HostLaunchError as exc:
+        if (
+            exc.code == HOST_EXIT_WITHOUT_TERMINAL
+            and (getattr(result, "timed_out", False)
+                 or getattr(result, "stalled", False))
+        ):
+            raise HostLaunchError(
+                HOST_CHILD_BLOCKED,
+                "managed OpenCode Host stopped mechanically without ads_terminal; "
+                "exact ownership is retained for recovery",
+            ) from exc
+        raise
     print(json.dumps({
         "schema": HOST_SCHEMA,
         "event": "HOST-TERMINAL-READBACK",
