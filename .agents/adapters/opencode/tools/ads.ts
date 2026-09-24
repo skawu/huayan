@@ -56,7 +56,7 @@ export const edit = tool({
 })
 
 export const run = tool({
-  description: "Run one ADS-authorized command/build/test/Git action through the canonical classifier and observable runner.",
+  description: "Run one ADS-authorized argv-only command/build/test/Git action. Command success never terminalizes the Task.",
   args: {
     argvJson: tool.schema.string().describe("JSON array of argv strings; shell command strings are forbidden"),
   },
@@ -66,12 +66,17 @@ export const run = tool({
 })
 
 export const terminal = tool({
-  description: "Request semantic Task terminalization after real DoD and required validation evidence exist.",
+  description: "Explicitly publish the semantic Task Result after DoD/evidence are real. This is the only terminal action.",
   args: {
-    summary: tool.schema.string().describe("Concise terminal summary"),
-    evidenceJson: tool.schema.string().describe("JSON array of concise canonical/mechanical evidence strings"),
+    status: tool.schema.string().describe("waiting-review | blocked | needs-decision | failed-mechanical"),
+    summary: tool.schema.string().describe("Concise factual terminal summary or blocking/decision reason"),
+    evidenceJson: tool.schema.string().describe("JSON object keyed by canonical evidence_id; required runtime proof entries must include kind, evidence_id, assertion, command, exit_code"),
   },
   async execute(args) {
-    return invoke("terminal", { summary: args.summary, evidence_json: args.evidenceJson })
+    return invoke("terminal", {
+      status: args.status,
+      summary: args.summary,
+      evidence_json: args.evidenceJson,
+    })
   },
 })
