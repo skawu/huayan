@@ -513,6 +513,12 @@ def _terminal_readback(launch: HostLaunch,
             HOST_TERMINAL_READBACK_REFUSED,
             conflict or "Host ownership was released but no current-dispatch Result exists",
         )
+    result_runtime = str(current.get("agent_id") or "").strip().lower()
+    if result_runtime != launch.runtime_instance_id.lower():
+        raise HostLaunchError(
+            HOST_TERMINAL_READBACK_REFUSED,
+            "current-dispatch Result belongs to a foreign runtime_instance_id",
+        )
     return current
 
 
