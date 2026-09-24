@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import owner_dispatcher as od
 import executor_host_broker as broker
@@ -16,8 +17,8 @@ LEASE = "2" * 32
 REPO = "skawu/huayan"
 
 
-def _packet() -> dict:
-    return {
+def _packet(**overrides) -> dict:
+    packet = {
         "schema": "huayan-local-execution-packet/v1",
         "packet_id": "test-packet",
         "issue": 2776,
@@ -42,24 +43,34 @@ def _packet() -> dict:
         "allowed_maintained_tools": ["tools/ai-governance/maintained.py"],
         "allowed_files": ["tools/ai-governance/**"],
     }
+    packet.update(overrides)
+    return packet
 
 
-def _reader(packet: dict):
+def _reader(packet: dict, *, hook=None):
     row = {"number": packet["pr"], "body": od.render_packet(packet)}
+    calls = []
 
     def read(command: list[str], context: str):
         del context
+        calls.append(list(command))
+        if hook is not None:
+            hook(len(calls))
         assert command[0] == "api"
         return [row]
 
+    read.calls = calls
     return read
 
 
-class ExecutorHostBrokerContextTest(unittest.TestCase):
+class ExecutorHostBrokerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
         (self.root / ".git").mkdir()
+        (self.root / "tools" / "ai-governance").mkdir(parents=True)
+        self.target = self.root / "tools" / "ai-governance" / "sample.txt"
+        self.target.write_bytes(b"alpha beta gamma\n")
         ownership.acquire_ownership(
             self.root,
             writer_id=WRITER,
@@ -119,8 +130,85 @@ class ExecutorHostBrokerContextTest(unittest.TestCase):
             broker.resolve_context(foreign, gh_json=_reader(_packet()))
         self.assertEqual(broker.ADS_HOST_OWNERSHIP_REFUSED, caught.exception.code)
 
-    def test_unimplemented_mutation_operations_are_fail_closed(self):
-        for operation in ("edit", "run", "terminal"):
+    def test_exact_edit_requires_two_fresh_assignment_proofs_and_readback(self):
+        reader = _reader(_packet())
+        with mock.patch.object(broker.lea, "tracked_file", return_value=True):
+            result = broker.edit_exact(
+                self.context,
+                {"path": "tools/ai-governance/sample.txt",
+                 "old_text": "beta", "new_text": "BETA"},
+                gh_json=reader,
+            )
+        self.assertEqual("ADS_EDIT0", result["code"])
+        self.assertEqual(b"alpha BETA gamma\n", self.target.read_bytes())
+        self.assertEqual(2, len(reader.calls))
+        self.assertNotEqual(result["before_sha256"], result["after_sha256"])
+
+    def test_edit_outside_allowed_files_is_zero_mutation(self):
+        outside = self.root / "outside.txt"
+        outside.write_text("alpha", encoding="utf-8")
+        before = outside.read_bytes()
+        reader = _reader(_packet())
+        with mock.patch.object(broker.lea, "tracked_file", return_value=True):
+            with self.assertRaises(broker.BrokerError) as caught:
+                broker.edit_exact(
+                    self.context,
+                    {"path": "outside.txt", "old_text": "alpha", "new_text": "x"},
+                    gh_json=reader,
+                )
+        self.assertEqual(broker.ADS_EDIT_SCOPE_REFUSED, caught.exception.code)
+        self.assertEqual(before, outside.read_bytes())
+
+    def test_edit_rejects_traversal_before_mutation(self):
+        with self.assertRaises(broker.BrokerError) as caught:
+            broker.edit_exact(
+                self.context,
+                {"path": "../escape.txt", "old_text": "x", "new_text": "y"},
+                gh_json=_reader(_packet()),
+            )
+        self.assertEqual(broker.ADS_EDIT_INVALID, caught.exception.code)
+
+    def test_edit_requires_exactly_one_old_text_match(self):
+        self.target.write_bytes(b"beta beta\n")
+        before = self.target.read_bytes()
+        with mock.patch.object(broker.lea, "tracked_file", return_value=True):
+            with self.assertRaises(broker.BrokerError) as caught:
+                broker.edit_exact(
+                    self.context,
+                    {"path": "tools/ai-governance/sample.txt",
+                     "old_text": "beta", "new_text": "BETA"},
+                    gh_json=_reader(_packet()),
+                )
+        self.assertEqual(broker.ADS_EDIT_MATCH_REFUSED, caught.exception.code)
+        self.assertEqual(before, self.target.read_bytes())
+
+    def test_loss_of_ownership_during_second_fresh_read_is_zero_mutation(self):
+        before = self.target.read_bytes()
+
+        def hook(call_number):
+            if call_number == 2:
+                ownership.release_ownership(
+                    self.root,
+                    writer_id=WRITER,
+                    workspace_id=WORKSPACE,
+                    runtime_instance_id=RUNTIME,
+                    lease_id=LEASE,
+                )
+
+        reader = _reader(_packet(), hook=hook)
+        with mock.patch.object(broker.lea, "tracked_file", return_value=True):
+            with self.assertRaises(broker.BrokerError) as caught:
+                broker.edit_exact(
+                    self.context,
+                    {"path": "tools/ai-governance/sample.txt",
+                     "old_text": "beta", "new_text": "BETA"},
+                    gh_json=reader,
+                )
+        self.assertEqual(broker.ADS_HOST_OWNERSHIP_REFUSED, caught.exception.code)
+        self.assertEqual(before, self.target.read_bytes())
+
+    def test_unimplemented_operations_are_fail_closed(self):
+        for operation in ("run", "terminal"):
             with self.subTest(operation=operation):
                 with self.assertRaises(broker.BrokerError) as caught:
                     broker.dispatch(operation, {}, context=self.context)
