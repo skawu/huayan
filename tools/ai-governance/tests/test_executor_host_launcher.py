@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import types
 from pathlib import Path
 from unittest import mock
 
@@ -12,6 +11,7 @@ import executor_host_launcher as host
 DISPATCH = "a" * 32
 LEASE = "b" * 32
 COMMIT = "c" * 40
+RUNTIME = "e" * 32
 
 
 def assignment(**over):
@@ -45,13 +45,29 @@ def launch(tmp_path: Path):
         repository="skawu/huayan",
         writer_id="writer-a",
         workspace_id="workspace-a",
-        runtime_instance_id="e" * 32,
+        runtime_instance_id=RUNTIME,
         lease_id=LEASE,
         assignment=assignment(),
         accepted_commit=COMMIT,
-        runtime_root=tmp_path / ".huayan/ads-runtime" / ("e" * 32),
+        runtime_root=tmp_path / ".huayan/ads-runtime" / RUNTIME,
         accepted_python_root=tmp_path / "accepted",
         broker_path=tmp_path / "accepted/executor_host_broker.py",
+    )
+
+
+def _workspace(tmp_path: Path):
+    (tmp_path / ".git").mkdir(exist_ok=True)
+    return tmp_path
+
+
+def _acquire_exact(tmp_path: Path):
+    _workspace(tmp_path)
+    return host.ownership.acquire_ownership(
+        tmp_path,
+        writer_id="writer-a",
+        workspace_id="workspace-a",
+        runtime_instance_id=RUNTIME,
+        lease_id=LEASE,
     )
 
 
@@ -87,9 +103,9 @@ def test_opencode_command_is_private_standalone_generic_and_has_no_task_pointer(
 
 
 def test_runtime_root_is_project_local(tmp_path):
-    runtime, accepted = host._runtime_paths(tmp_path, "e" * 32)
+    runtime, accepted = host._runtime_paths(tmp_path, RUNTIME)
     assert runtime == (
-        tmp_path / ".huayan" / "ads-runtime" / ("e" * 32)
+        tmp_path / ".huayan" / "ads-runtime" / RUNTIME
     ).resolve()
     assert accepted.is_dir()
     for part in ("tmp", "logs", "evidence", "host"):
@@ -111,28 +127,27 @@ def test_existing_unmanaged_opencode_file_fails_closed(tmp_path):
     assert exc.value.code == host.HOST_OPENCODE_REFUSED
 
 
-def test_child_rc_zero_with_exact_fence_still_held_is_not_terminal(tmp_path):
-    current = types.SimpleNamespace(
-        writer_id="writer-a",
-        workspace_id="workspace-a",
-        runtime_instance_id="e" * 32,
-        lease_id=LEASE,
-    )
-    with mock.patch.object(host.ownership, "read_ownership", return_value=current):
-        with pytest.raises(host.HostLaunchError) as exc:
-            host._terminal_readback(launch(tmp_path), gh_json=lambda *_: None)
-    assert exc.value.code == host.HOST_EXIT_WITHOUT_TERMINAL
-
-
-def test_terminal_requires_current_dispatch_result_after_fence_release(tmp_path):
-    with mock.patch.object(host.ownership, "read_ownership", return_value=None), \
-         mock.patch.object(host.result_v2, "fetch_comments", return_value=[]):
+def test_child_exit_without_result_retains_exact_owner(tmp_path):
+    _acquire_exact(tmp_path)
+    with mock.patch.object(host.result_v2, "fetch_comments", return_value=[]):
         with pytest.raises(host.HostLaunchError) as exc:
             host._terminal_readback(launch(tmp_path), gh_json=lambda *_: [])
+    assert exc.value.code == host.HOST_EXIT_WITHOUT_TERMINAL
+    live = host.ownership.read_ownership(tmp_path)
+    assert live is not None
+    assert live.runtime_instance_id == RUNTIME
+
+
+def test_terminal_refuses_if_ownership_disappeared_before_host_release(tmp_path):
+    _workspace(tmp_path)
+    with pytest.raises(host.HostLaunchError) as exc:
+        host._terminal_readback(launch(tmp_path), gh_json=lambda *_: [])
     assert exc.value.code == host.HOST_TERMINAL_READBACK_REFUSED
+    assert "ownership disappeared" in exc.value.detail
 
 
-def test_terminal_result_after_release_is_accepted(tmp_path):
+def test_terminal_result_is_accepted_then_exact_owner_released(tmp_path):
+    _acquire_exact(tmp_path)
     result = host.result_v2.build_result(
         issue=2776,
         work_goal_id="WG",
@@ -140,19 +155,19 @@ def test_terminal_result_after_release_is_accepted(tmp_path):
         dispatch_id=DISPATCH,
         status=host.result_v2.STATUS_BLOCKED,
         round=1,
-        agent_id="e" * 32,
+        agent_id=RUNTIME,
         evidence={"host-terminal-summary": "blocked for test"},
         required_evidence=(),
         question_or_action="blocked for test",
         recommended_next_action="Owner action",
     )
     comments = [{"id": 1, "body": host.result_v2.render_result(result)}]
-    with mock.patch.object(host.ownership, "read_ownership", return_value=None), \
-         mock.patch.object(host.result_v2, "fetch_comments", return_value=comments):
+    with mock.patch.object(host.result_v2, "fetch_comments", return_value=comments):
         selected = host._terminal_readback(
             launch(tmp_path), gh_json=lambda *_: []
         )
     assert selected["result_id"] == result["result_id"]
+    assert host.ownership.read_ownership(tmp_path) is None
 
 
 def test_host_env_binds_runtime_and_strips_old_epoch_state(tmp_path, monkeypatch):
@@ -162,7 +177,7 @@ def test_host_env_binds_runtime_and_strips_old_epoch_state(tmp_path, monkeypatch
     env = host._host_env(launch(tmp_path))
     assert env["HUAYAN_ADS_REPO_ROOT"] == str(tmp_path)
     assert env["HUAYAN_ADS_EXECUTOR_PROFILE"] == "EXECUTOR.DEVELOPER"
-    assert env["HUAYAN_ADS_RUNTIME_INSTANCE_ID"] == "e" * 32
+    assert env["HUAYAN_ADS_RUNTIME_INSTANCE_ID"] == RUNTIME
     assert env["HUAYAN_ADS_LEASE_ID"] == LEASE
     assert "HUAYAN_LOCAL_LEASE_ID" not in env
     assert "HUAYAN_LOCAL_ASSIGNMENT_GENERATION" not in env
