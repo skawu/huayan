@@ -1,9 +1,8 @@
 """Root-bound public façade for the ONE GitHub canonical-facts Store.
 
 #2776 Availability A2 keeps the accepted Store implementation intact in the
-private ``_github_store_core`` module while making production Store construction
-carry an exact repository root.  Fake/injected transports may omit the root;
-real ``gh`` children may not.
+private ``_github_store_core`` module while making every real ``gh`` child carry
+an exact repository root. Fake/injected transports may stay filesystem-free.
 
 This is an implementation extraction, not a second Store: all parsing,
 pagination, CAS, write exclusion and retry policy remain owned by the core; this
@@ -19,13 +18,10 @@ from typing import Any, Callable, Sequence
 
 from agent_governance import _github_store_core as _core
 
-# Preserve the historical module surface, including private helpers consumed by
-# maintained sibling modules/tests.  Overridden public names are rebound below.
 for _name in dir(_core):
     if not _name.startswith("__"):
         globals()[_name] = getattr(_core, _name)
 
-# Stable Host launcher binding.  This is an input, never cwd inference.
 ENV_REPO_ROOT = "HUAYAN_ADS_REPO_ROOT"
 
 
@@ -34,7 +30,7 @@ def _production_root(
     *,
     transport: Callable[..., Any] | None,
 ) -> Path | None:
-    """Resolve explicit Host root; fake transports may stay filesystem-free."""
+    """Resolve an explicitly supplied Host root; never infer it from cwd."""
     raw = repo_root
     if raw is None and transport is None:
         raw = os.environ.get(ENV_REPO_ROOT)
@@ -42,7 +38,7 @@ def _production_root(
         if transport is not None:
             return None
         raise GitHubStoreError(
-            "production GitHubStore requires explicit repository root "
+            "production GitHub transport requires explicit repository root "
             f"(repo_root or {ENV_REPO_ROOT}); cwd inference is forbidden"
         )
     try:
@@ -54,17 +50,20 @@ def _production_root(
     return root
 
 
-class _RepoRootGhTransport(_core.GhTransport):
-    """The canonical GhTransport policy with an explicit child cwd."""
+class GhTransport(_core.GhTransport):
+    """The ONE transport policy with explicit cwd for every real child."""
 
-    def __init__(self, *, repo_root: Path,
+    def __init__(self, *, repo_root: str | os.PathLike[str] | None = None,
                  policy: TransportPolicy | None = None,
                  progress: ProgressHook | None = None,
                  transport: Callable[..., Any] | None = None) -> None:
-        self.repo_root = Path(repo_root)
+        self.repo_root = _production_root(repo_root, transport=transport)
         super().__init__(policy=policy, progress=progress, transport=transport)
 
     def _run(self, cmd: Sequence[str], context: str) -> Any:
+        if self.repo_root is None:
+            raise GitHubStoreError(
+                f"real child refused without bound repository root [{context}]")
         transcript = io.StringIO()
         result = obs.run_observable(
             list(cmd),
@@ -101,11 +100,7 @@ class _RepoRootGhTransport(_core.GhTransport):
 
 
 class GitHubStore(_core.GitHubStore):
-    """ONE Store with production child cwd bound to canonical repository root.
-
-    Production (``transport is None``) fails closed without a root.  Tests may
-    inject a fake transport and stay independent of a physical checkout.
-    """
+    """ONE Store whose production transport is bound to canonical repo root."""
 
     def __init__(self, repo: str, *,
                  repo_root: str | os.PathLike[str] | None = None,
@@ -130,8 +125,7 @@ class GitHubStore(_core.GitHubStore):
         )
         self.repo_root = root
         if transport is None:
-            assert root is not None
-            self._gh = _RepoRootGhTransport(
+            self._gh = GhTransport(
                 repo_root=root,
                 policy=self.policy,
                 progress=progress,
@@ -139,12 +133,44 @@ class GitHubStore(_core.GitHubStore):
             )
 
 
-# ``GhTransport`` remains exported for compatibility with deterministic unit
-# tests.  Production Store callers never construct it directly; all Store child
-# execution goes through the root-bound transport above.  The module-level
-# legacy seams are migrated separately before A2 Acceptance.
-GhTransport = _core.GhTransport
-transport_json = _core.transport_json
-make_gh_cmd = _core.make_gh_cmd
+def transport_json(cmd: Sequence[str], context: str, *,
+                   repo_root: str | os.PathLike[str] | None = None,
+                   policy: TransportPolicy | None = None,
+                   transport: Callable[..., Any] | None = None,
+                   write_capability: WriteCapability | None = None) -> Any:
+    """Root-bound module seam; write default-deny remains unchanged."""
+    args = _command_args(cmd)
+    if _is_write_argv(args) and write_capability is None:
+        raise GitHubStoreError(
+            f"{context}: mutating argv refused by the read-only transport seam; "
+            "use an explicit writable Store method or pass a WriteCapability")
+    return GhTransport(
+        repo_root=repo_root,
+        policy=policy,
+        transport=transport,
+    ).json(list(cmd), context)
+
+
+def make_gh_cmd(policy: TransportPolicy | None = None,
+                transport: Callable[..., Any] | None = None,
+                *, repo_root: str | os.PathLike[str] | None = None,
+                write_capability: WriteCapability | None = None,
+                ) -> Callable[[Sequence[str]], tuple[int, str, str]]:
+    """Root-bound legacy tuple adapter over the ONE transport policy."""
+    gh = GhTransport(repo_root=repo_root, policy=policy, transport=transport)
+
+    def _adapter(cmd: Sequence[str]) -> tuple[int, str, str]:
+        args = _command_args(cmd)
+        if _is_write_argv(args) and write_capability is None:
+            return 1, "", ("mutating argv refused by the read-only Store "
+                           "adapter; use an explicit writable Store method")
+        try:
+            payload = gh.json(list(cmd), "legacy gh_cmd adapter")
+        except GitHubStoreError as exc:
+            return 1, "", str(exc)
+        return 0, json.dumps(payload), ""
+
+    return _adapter
+
 
 __all__ = list(_core.__all__) + ["ENV_REPO_ROOT"]
