@@ -6,8 +6,9 @@ The accepted context/edit/run implementation lives in the private sibling
 module remains the ONE Host Action Broker entry and adds semantic terminalization
 through the already-frozen Result-v2 channel.  No OpenCode/Host/process return
 code, command success, push success or empty queue is a Task terminal; only a
-successful explicit ``terminal`` call may publish Result and release exact-own
-workspace ownership.
+successful explicit ``terminal`` call may publish the durable Result.  Session
+ownership stays with the Host launcher until the controlled child has exited and
+the exact Result has been read back.
 """
 from __future__ import annotations
 
@@ -38,6 +39,8 @@ ADS_TERMINAL_HYGIENE_REFUSED = "ADS_TERMINAL_HYGIENE_REFUSED"
 ADS_TERMINAL_DELIVERY_REFUSED = "ADS_TERMINAL_DELIVERY_REFUSED"
 ADS_TERMINAL_RESULT_REFUSED = "ADS_TERMINAL_RESULT_REFUSED"
 ADS_TERMINAL_WRITE_REFUSED = "ADS_TERMINAL_WRITE_REFUSED"
+# Retained as an append-only/stable machine-code surface.  Exact-own release is
+# now performed by the Host launcher after controlled child exit/readback.
 ADS_TERMINAL_RELEASE_REFUSED = "ADS_TERMINAL_RELEASE_REFUSED"
 _RESULT0 = "RESULT0"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
@@ -184,7 +187,7 @@ def _local_terminal_hygiene(context: HostContext, packet: dict[str, Any]) -> str
     if dirty:
         raise BrokerError(
             ADS_TERMINAL_HYGIENE_REFUSED,
-            "workspace is not clean; terminal release would orphan mutable state",
+            "workspace is not clean; terminal publication would orphan mutable state",
         )
     head = _core._git_text(
         ["git", "rev-parse", "HEAD"], context=context, deadline=deadline).lower()
@@ -274,12 +277,13 @@ def terminal_action(
     assignment_json: Callable[[list[str], str], Any] | None = None,
     store: Any | None = None,
 ) -> dict[str, Any]:
-    """Publish one explicit semantic Result, then exact-own release.
+    """Publish one explicit semantic Result and retain session ownership.
 
     Result publication is append-only/idempotent under Result-v2 semantics.  A
-    failed/absent Result never releases ownership.  A successful Result whose
-    exact-own release cannot be proven is returned as a recovery-blocking error;
-    it is never rewritten or duplicated on retry.
+    failed/absent Result never changes ownership.  Even after successful Result
+    readback, the Broker deliberately retains the exact session owner: the Host
+    launcher releases it only after the controlled OpenCode child has exited and
+    the same runtime Result has been read back again.
     """
     status, summary, evidence = _terminal_payload(payload)
     _live, assignment = _core._fresh_assignment(context, gh_json=assignment_json)
@@ -357,20 +361,10 @@ def terminal_action(
         raise BrokerError(ADS_TERMINAL_RESULT_REFUSED, "Result publication lacks exact canonical readback")
     if result_v2._semantics(selected) != result_v2._semantics(result):
         raise BrokerError(ADS_TERMINAL_RESULT_REFUSED, "Result exact semantic readback mismatch")
+    # Keep the session owner live through the remainder of the OpenCode process.
+    # This is a deliberate A1 boundary: the Broker may prove terminal semantics,
+    # but only the supervising Host owns session-lifetime release authority.
     _core._require_live_ownership(context)
-    try:
-        ownership.release_ownership(
-            context.repository_root,
-            writer_id=context.writer_id,
-            workspace_id=context.workspace_id,
-            runtime_instance_id=context.runtime_instance_id,
-            lease_id=context.lease_id,
-        )
-    except ownership.WorkspaceOwnershipError as exc:
-        raise BrokerError(
-            ADS_TERMINAL_RELEASE_REFUSED,
-            f"Result is durable but exact-own Host release failed; recovery required: {exc.code}: {exc.detail}",
-        ) from exc
 
     return {
         "ok": True,
@@ -380,7 +374,8 @@ def terminal_action(
         "packet_id": packet.get("packet_id"),
         "assignment_generation": assignment.assignment_generation,
         "runtime_instance_id": context.runtime_instance_id,
-        "ownership_released": True,
+        "ownership_released": False,
+        "ownership_retained": True,
     }
 
 
