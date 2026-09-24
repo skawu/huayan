@@ -57,7 +57,15 @@ def _launch(tmp_path: Path):
     )
 
 
-def test_released_fence_cannot_accept_foreign_runtime_result(tmp_path):
+def test_exact_owner_cannot_accept_foreign_runtime_result(tmp_path):
+    (tmp_path / ".git").mkdir()
+    host.ownership.acquire_ownership(
+        tmp_path,
+        writer_id="writer-a",
+        workspace_id="workspace-a",
+        runtime_instance_id=RUNTIME,
+        lease_id=LEASE,
+    )
     result = host.result_v2.build_result(
         issue=2776,
         work_goal_id="WG",
@@ -72,9 +80,11 @@ def test_released_fence_cannot_accept_foreign_runtime_result(tmp_path):
         recommended_next_action="Owner action",
     )
     comments = [{"id": 1, "body": host.result_v2.render_result(result)}]
-    with mock.patch.object(host.ownership, "read_ownership", return_value=None), \
-         mock.patch.object(host.result_v2, "fetch_comments", return_value=comments):
+    with mock.patch.object(host.result_v2, "fetch_comments", return_value=comments):
         with pytest.raises(host.HostLaunchError) as exc:
             host._terminal_readback(_launch(tmp_path), gh_json=lambda *_: [])
     assert exc.value.code == host.HOST_TERMINAL_READBACK_REFUSED
     assert "foreign runtime_instance_id" in exc.value.detail
+    live = host.ownership.read_ownership(tmp_path)
+    assert live is not None
+    assert live.runtime_instance_id == RUNTIME
