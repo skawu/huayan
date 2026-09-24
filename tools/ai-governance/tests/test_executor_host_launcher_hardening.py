@@ -122,7 +122,7 @@ def test_stall_without_terminal_is_recovery_blocking(tmp_path):
 
 def test_agent_source_does_not_grant_ads_prefix_wildcard():
     source = (
-        Path(__file__).resolve().parents[2]
+        Path(__file__).resolve().parents[3]
         / ".agents/adapters/opencode/agents/huayan-executor.md"
     ).read_text(encoding="utf-8")
     assert "ads_*" not in source
