@@ -714,23 +714,22 @@ def _run_host_child(launch: HostLaunch):
 def _terminal_readback(launch: HostLaunch,
                        *, gh_json: Callable[[list[str], str], Any] | None = None
                        ) -> dict[str, Any]:
-    """No fence + exact current-dispatch Result is the only normal Host exit."""
+    """Read exact terminal Result while the ended child is still session-owned."""
     try:
         live = ownership.read_ownership(launch.repository_root)
     except ownership.WorkspaceOwnershipError as exc:
         raise HostLaunchError(HOST_TERMINAL_READBACK_REFUSED, f"{exc.code}: {exc.detail}") from exc
-    if live is not None:
-        if (
-            live.writer_id == launch.writer_id
-            and live.workspace_id == launch.workspace_id
-            and live.runtime_instance_id == launch.runtime_instance_id
-            and live.lease_id == launch.lease_id
-        ):
-            raise HostLaunchError(
-                HOST_EXIT_WITHOUT_TERMINAL,
-                "managed Executor Host exited without ads_terminal; exact ownership "
-                "is intentionally retained for recovery and no second runtime may start",
-            )
+    if live is None:
+        raise HostLaunchError(
+            HOST_TERMINAL_READBACK_REFUSED,
+            "workspace ownership disappeared before Host exact-own terminal release",
+        )
+    if not (
+        live.writer_id == launch.writer_id
+        and live.workspace_id == launch.workspace_id
+        and live.runtime_instance_id == launch.runtime_instance_id
+        and live.lease_id == launch.lease_id
+    ):
         raise HostLaunchError(
             HOST_TERMINAL_READBACK_REFUSED,
             "workspace ownership changed to a foreign identity during Host lifetime",
@@ -754,10 +753,13 @@ def _terminal_readback(launch: HostLaunch,
     current, conflict = result_v2.current_dispatch_result(
         results, str(launch.assignment.packet.get("dispatch_id") or "")
     )
-    if conflict or current is None:
+    if conflict:
+        raise HostLaunchError(HOST_TERMINAL_READBACK_REFUSED, conflict)
+    if current is None:
         raise HostLaunchError(
-            HOST_TERMINAL_READBACK_REFUSED,
-            conflict or "Host ownership was released but no current-dispatch Result exists",
+            HOST_EXIT_WITHOUT_TERMINAL,
+            "managed Executor Host exited without ads_terminal; exact ownership "
+            "is intentionally retained for recovery and no second runtime may start",
         )
     result_runtime = str(current.get("agent_id") or "").strip().lower()
     if result_runtime != launch.runtime_instance_id.lower():
@@ -765,6 +767,19 @@ def _terminal_readback(launch: HostLaunch,
             HOST_TERMINAL_READBACK_REFUSED,
             "current-dispatch Result belongs to a foreign runtime_instance_id",
         )
+    try:
+        ownership.release_ownership(
+            launch.repository_root,
+            writer_id=launch.writer_id,
+            workspace_id=launch.workspace_id,
+            runtime_instance_id=launch.runtime_instance_id,
+            lease_id=launch.lease_id,
+        )
+    except ownership.WorkspaceOwnershipError as exc:
+        raise HostLaunchError(
+            HOST_TERMINAL_READBACK_REFUSED,
+            f"exact-own Host release failed after durable Result: {exc.code}: {exc.detail}",
+        ) from exc
     return current
 
 
@@ -867,10 +882,11 @@ def run_executor_host(
 
     runner = child_runner or _run_host_child
     result = runner(launch)
-    # Child outcome never fabricates or overrides Task terminal.  A durable
-    # ads_terminal Result + exact ownership release wins even if the host process
-    # later exits non-zero/stalls; without that semantic terminal, the exact fence
-    # stays recovery-blocking and no second runtime may start.
+    # Child outcome never fabricates or overrides Task terminal.  The session
+    # ownership remains held through controlled child exit and canonical Result
+    # readback; only then may this supervising Host perform exact-own release.
+    # Without that semantic terminal, the exact fence stays recovery-blocking and
+    # no second runtime may start.
     try:
         terminal = _terminal_readback(launch, gh_json=gh_json)
     except HostLaunchError as exc:
