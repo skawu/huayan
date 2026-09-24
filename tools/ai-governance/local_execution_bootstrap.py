@@ -19,6 +19,10 @@ from typing import Sequence
 
 import _local_execution_bootstrap_impl as _impl
 
+# Stable cross-version source-level ABI.  check_local_execution_bootstrap.py
+# intentionally reads this exact constant from carrier source with AST only.
+BOOTSTRAP_ABI = "huayan.local-execution-bootstrap/v1"
+
 _IDENTITY_FILENAME = "huayan-local-executor-identity.json"
 _IDENTITY_SCHEMA = "huayan.local-executor-identity/v1"
 _HOST_FLAG = "--executor-host"
@@ -163,7 +167,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_accepted_local_execution_adapter(args)
     except _impl.BootstrapStop as stop:
         payload = {
-            "schema": _impl.BOOTSTRAP_ABI,
+            "schema": BOOTSTRAP_ABI,
             "ok": False,
             "code": stop.code,
             "detail": stop.detail,
@@ -180,6 +184,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 _impl.executor_host_declared = executor_host_declared
 _impl.run_accepted_local_execution_adapter = run_accepted_local_execution_adapter
 _impl.main = main
+_impl.BOOTSTRAP_ABI = BOOTSTRAP_ABI
 sys.modules[__name__] = _impl
 
 if __name__ == "__main__":
