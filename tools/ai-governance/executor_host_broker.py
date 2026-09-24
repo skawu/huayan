@@ -3,13 +3,13 @@
 
 The Broker is the only mutation/action seam exposed to a managed Executor host.
 It is deliberately not a scheduler, Task store, Assignment parser, workspace
-manager or second Result channel.  CURRENT Assignment authority is fresh-read
+manager or second Result channel. CURRENT Assignment authority is fresh-read
 through ``owner_dispatcher.resolve_executor_assignment`` and workspace mutation
 authority is live-checked through ``workspace_ownership``.
 
-This first recovery slice implements the read-only ``context`` operation and the
-session ownership guard.  ``edit``/``run``/``terminal`` remain fail-closed until
-the corresponding recovery steps are implemented and mechanically proven.
+The current recovery slice implements read-only ``context`` plus A2 root-bound
+Store containment. ``edit``/``run``/``terminal`` remain fail-closed until their
+ordered recovery steps are implemented and mechanically proven.
 """
 from __future__ import annotations
 
@@ -89,8 +89,6 @@ class HostContext:
                 ADS_HOST_CONTEXT_INVALID,
                 f"canonical repository root is not a directory: {root}",
             )
-        # ``ownership_path`` resolves the real Git dir (including linked
-        # worktrees) and therefore doubles as a bounded repository-root proof.
         try:
             ownership.ownership_path(root)
         except ownership.WorkspaceOwnershipError as exc:
@@ -125,14 +123,12 @@ def _require_live_ownership(context: HostContext) -> ownership.WorkspaceOwnershi
 
 
 def _assignment_reader(context: HostContext) -> Callable[[list[str], str], Any]:
-    """Build the ONE read Store used for this Broker operation.
-
-    A2 will bind this Store/transport to ``context.repository_root`` explicitly.
-    Keeping Store construction centralized here prevents a second Assignment
-    transport/parser from appearing in the Broker.
-    """
+    """Build the ONE root-bound read Store used for this Broker operation."""
     try:
-        store = GitHubStore(context.repository)
+        store = GitHubStore(
+            context.repository,
+            repo_root=context.repository_root,
+        )
     except GitHubStoreError as exc:
         raise BrokerError(ADS_ASSIGNMENT_UNAVAILABLE, str(exc)) from exc
 
