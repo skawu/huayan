@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -47,6 +48,10 @@ _AGENT_MARKER = "HUAYAN-MANAGED: opencode-huayan-executor"
 _TOOL_MARKER = "HUAYAN-MANAGED: opencode-huayan-ads-tools"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _BRANCH = re.compile(r"^(?!-)(?!.*(?:\.\.|//|@\{|\\))[A-Za-z0-9._/-]{1,200}$")
+_OPENCODE_PATH_SELECTORS = (
+    "data", "config", "cache", "state", "tmp", "bin", "log", "repos", "db",
+)
+_MAX_OPENCODE_INLINE_BYTES = 16 * 1024
 
 HOST_CONTEXT_INVALID = "ADS_HOST_CONTEXT_INVALID"
 HOST_IDENTITY_REFUSED = "ADS_HOST_IDENTITY_REFUSED"
@@ -55,6 +60,8 @@ HOST_CONTROL_PLANE_STALE = "ADS_HOST_CONTROL_PLANE_STALE"
 HOST_WORKSPACE_REFUSED = "ADS_HOST_WORKSPACE_REFUSED"
 HOST_PROJECTION_REFUSED = "ADS_HOST_PROJECTION_REFUSED"
 HOST_OPENCODE_REFUSED = "ADS_HOST_OPENCODE_REFUSED"
+HOST_OPENCODE_PATH_REFUSED = "ADS_HOST_OPENCODE_PATH_REFUSED"
+HOST_OPENCODE_CREDENTIAL_REFUSED = "ADS_HOST_OPENCODE_CREDENTIAL_REFUSED"
 HOST_CHILD_BLOCKED = "ADS_HOST_CHILD_BLOCKED"
 HOST_EXIT_WITHOUT_TERMINAL = "ADS_HOST_EXIT_WITHOUT_TERMINAL"
 HOST_TERMINAL_READBACK_REFUSED = "ADS_HOST_TERMINAL_READBACK_REFUSED"
@@ -251,8 +258,15 @@ def _runtime_paths(root: Path, runtime_instance_id: str) -> tuple[Path, Path]:
     except ValueError as exc:
         raise HostLaunchError(HOST_CONTEXT_INVALID, "runtime root escaped repository") from exc
     accepted_python = runtime_root / "host" / "accepted-ai-governance"
-    for relative in ("tmp", "logs", "evidence", "host"):
-        (runtime_root / relative).mkdir(parents=True, exist_ok=False if relative == "tmp" else True)
+    for relative in (
+        "tmp", "logs", "evidence", "host",
+        "opencode-xdg/data", "opencode-xdg/cache",
+        "opencode-xdg/config", "opencode-xdg/state",
+    ):
+        (runtime_root / relative).mkdir(
+            parents=True,
+            exist_ok=False if relative == "tmp" else True,
+        )
     accepted_python.mkdir(parents=True, exist_ok=True)
     return runtime_root, accepted_python
 
@@ -411,8 +425,130 @@ def _write_managed_projection(root: Path, accepted_commit: str,
         target.write_text(text, encoding="utf-8", errors="strict")
 
 
+def _source_xdg_base(env: dict[str, str], variable: str, fallback: Path) -> Path:
+    raw = str(env.get(variable) or "").strip()
+    if raw:
+        return Path(os.path.expanduser(raw)).resolve()
+    return (Path.home() / fallback).resolve()
+
+
+def _read_inline_source(path: Path, label: str) -> str:
+    try:
+        size = path.stat().st_size
+        if size > _MAX_OPENCODE_INLINE_BYTES:
+            raise HostLaunchError(
+                HOST_OPENCODE_REFUSED,
+                f"{label} exceeds bounded inline Host budget",
+            )
+        return path.read_text(encoding="utf-8", errors="strict")
+    except HostLaunchError:
+        raise
+    except (OSError, UnicodeError) as exc:
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            f"{label} unreadable: {exc}",
+        ) from exc
+
+
+def _source_opencode_config_content(env: dict[str, str], root: Path) -> str | None:
+    inline = str(env.get("OPENCODE_CONFIG_CONTENT") or "")
+    if inline:
+        if len(inline.encode("utf-8")) > _MAX_OPENCODE_INLINE_BYTES:
+            raise HostLaunchError(
+                HOST_OPENCODE_REFUSED,
+                "existing OPENCODE_CONFIG_CONTENT exceeds bounded Host budget",
+            )
+        return inline
+
+    explicit = str(env.get("OPENCODE_CONFIG") or "").strip()
+    if explicit:
+        source = Path(os.path.expanduser(explicit))
+        if not source.is_absolute():
+            source = root / source
+        source = source.resolve()
+        if not source.is_file():
+            raise HostLaunchError(
+                HOST_OPENCODE_REFUSED,
+                f"configured OpenCode config source does not exist: {source}",
+            )
+        return _read_inline_source(source, "OpenCode config source")
+
+    config_base = _source_xdg_base(env, "XDG_CONFIG_HOME", Path(".config")) / "opencode"
+    legacy = config_base / "config"
+    if legacy.exists():
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            "legacy OpenCode config requires explicit migration before governed Host isolation",
+        )
+    candidates = [
+        config_base / "config.json",
+        config_base / "opencode.json",
+        config_base / "opencode.jsonc",
+    ]
+    existing = [path for path in candidates if path.is_file()]
+    if len(existing) > 1:
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            "multiple global OpenCode config layers require explicit consolidation "
+            "before governed Host isolation",
+        )
+    if not existing:
+        return None
+    return _read_inline_source(existing[0], "OpenCode global config")
+
+
+def _source_opencode_auth_content(env: dict[str, str]) -> str | None:
+    inline = str(env.get("OPENCODE_AUTH_CONTENT") or "")
+    if not inline:
+        data_base = _source_xdg_base(
+            env, "XDG_DATA_HOME", Path(".local") / "share"
+        )
+        auth_path = data_base / "opencode" / "auth.json"
+        if not auth_path.is_file():
+            return None
+        inline = _read_inline_source(auth_path, "OpenCode auth source")
+    elif len(inline.encode("utf-8")) > _MAX_OPENCODE_INLINE_BYTES:
+        raise HostLaunchError(
+            HOST_OPENCODE_CREDENTIAL_REFUSED,
+            "existing OPENCODE_AUTH_CONTENT exceeds bounded Host budget",
+        )
+
+    try:
+        data = json.loads(inline)
+    except json.JSONDecodeError as exc:
+        raise HostLaunchError(
+            HOST_OPENCODE_CREDENTIAL_REFUSED,
+            f"OpenCode auth source is not strict JSON: {exc}",
+        ) from exc
+    if not isinstance(data, dict):
+        raise HostLaunchError(
+            HOST_OPENCODE_CREDENTIAL_REFUSED,
+            "OpenCode auth source must be a JSON object",
+        )
+    for provider, value in data.items():
+        if not isinstance(value, dict):
+            raise HostLaunchError(
+                HOST_OPENCODE_CREDENTIAL_REFUSED,
+                f"OpenCode auth entry {provider!r} is malformed",
+            )
+        kind = str(value.get("type") or "").strip().lower()
+        if kind == "oauth":
+            raise HostLaunchError(
+                HOST_OPENCODE_CREDENTIAL_REFUSED,
+                "OpenCode OAuth credentials are rotating state and cannot be copied into "
+                "an ephemeral governed Host without an explicit persistence contract",
+            )
+        if kind not in ("api", "wellknown"):
+            raise HostLaunchError(
+                HOST_OPENCODE_CREDENTIAL_REFUSED,
+                f"OpenCode auth entry {provider!r} has unsupported type {kind!r}",
+            )
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
 def _host_env(launch: HostLaunch) -> dict[str, str]:
     env = dict(os.environ)
+    xdg = launch.runtime_root / "opencode-xdg"
     env.update({
         "HUAYAN_ADS_REPO_ROOT": str(launch.repository_root),
         "HUAYAN_ADS_WRITER_ID": launch.writer_id,
@@ -426,15 +562,125 @@ def _host_env(launch: HostLaunch) -> dict[str, str]:
         "TMP": str(launch.runtime_root / "tmp"),
         "TEMP": str(launch.runtime_root / "tmp"),
         "TMPDIR": str(launch.runtime_root / "tmp"),
+        "XDG_DATA_HOME": str(xdg / "data"),
+        "XDG_CACHE_HOME": str(xdg / "cache"),
+        "XDG_CONFIG_HOME": str(xdg / "config"),
+        "XDG_STATE_HOME": str(xdg / "state"),
+        "OPENCODE_DB": str(xdg / "data" / "opencode" / "opencode.db"),
+        "OPENCODE_DISABLE_AUTOUPDATE": "1",
+        "OPENCODE_DISABLE_PRUNE": "1",
     })
-    # Old per-assignment assertions must never leak into the generic Host child.
+    # Old per-assignment assertions and user process-level OpenCode override
+    # paths/permissions must never leak into the private governed Host child.
     for name in (
         "HUAYAN_LOCAL_EXECUTION_PACKET_FILE",
         "HUAYAN_LOCAL_LEASE_ID",
         "HUAYAN_LOCAL_ASSIGNMENT_GENERATION",
+        "OPENCODE_CONFIG",
+        "OPENCODE_CONFIG_DIR",
+        "OPENCODE_CONFIG_CONTENT",
+        "OPENCODE_AUTH_CONTENT",
+        "OPENCODE_TUI_CONFIG",
+        "OPENCODE_PERMISSION",
     ):
         env.pop(name, None)
     return env
+
+
+def _opencode_debug_path(root: Path, selector: str, env: dict[str, str]) -> str:
+    result = obs.run_observable(
+        ["opencode", "debug", "paths", selector],
+        step_id=f"executor-host-opencode-path-{selector}",
+        cwd=str(root),
+        timeout=20.0,
+        heartbeat_interval=2.0,
+        no_progress_limit=3.0,
+        first_output_limit=15.0,
+        env=env,
+        command_summary=f"opencode debug paths {selector}",
+    )
+    if (
+        result.timed_out
+        or result.stalled
+        or getattr(result, "first_output_timed_out", False)
+        or int(result.rc) != 0
+    ):
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            f"OpenCode path probe {selector!r} failed "
+            f"(rc={result.rc}, {result.classification})",
+        )
+    lines = [line.strip() for line in str(result.stdout or "").splitlines() if line.strip()]
+    if len(lines) != 1:
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            f"OpenCode path probe {selector!r} returned non-canonical output",
+        )
+    return lines[0]
+
+
+def _require_runtime_contained_path(launch: HostLaunch, selector: str, raw: str) -> str:
+    if raw == ":memory:":
+        return raw
+    path = Path(raw).resolve()
+    try:
+        path.relative_to(launch.runtime_root.resolve())
+    except ValueError as exc:
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            f"OpenCode {selector} path escapes governed runtime root: {path}",
+        ) from exc
+    return str(path)
+
+
+def _prepare_opencode_environment(launch: HostLaunch) -> dict[str, str]:
+    source_env = dict(os.environ)
+    env = _host_env(launch)
+    config_content = _source_opencode_config_content(source_env, launch.repository_root)
+    auth_content = _source_opencode_auth_content(source_env)
+    if config_content:
+        env["OPENCODE_CONFIG_CONTENT"] = config_content
+    if auth_content:
+        env["OPENCODE_AUTH_CONTENT"] = auth_content
+
+    inventory: dict[str, str] = {}
+    for selector in _OPENCODE_PATH_SELECTORS:
+        raw = _opencode_debug_path(launch.repository_root, selector, env)
+        inventory[selector] = _require_runtime_contained_path(launch, selector, raw)
+    evidence = launch.runtime_root / "evidence" / "opencode-path-inventory.json"
+    evidence.write_text(
+        json.dumps(
+            {
+                "schema": "huayan.executor-host-opencode-paths/v1",
+                "runtime_instance_id": launch.runtime_instance_id,
+                "paths": inventory,
+                "all_runtime_contained": True,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            indent=2,
+        ) + "\n",
+        encoding="utf-8",
+        errors="strict",
+    )
+    return env
+
+
+def _host_wall_deadline_seconds(launch: HostLaunch) -> float:
+    raw = launch.assignment.packet.get("wall_deadline_seconds")
+    try:
+        seconds = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise HostLaunchError(
+            HOST_CONTEXT_INVALID,
+            "Assignment wall_deadline_seconds is missing/invalid",
+        ) from exc
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise HostLaunchError(
+            HOST_CONTEXT_INVALID,
+            "Assignment wall_deadline_seconds must be finite and > 0",
+        )
+    return seconds
 
 
 def _opencode_argv(root: Path) -> list[str]:
@@ -447,7 +693,7 @@ def _opencode_argv(root: Path) -> list[str]:
         "Issue, PR, branch, SHA, packet, generation or lease."
     )
     return [
-        "opencode", "run", "--standalone", "--dir", str(root),
+        "opencode", "run", "--pure", "--standalone", "--dir", str(root),
         "--agent", "huayan-executor", prompt,
     ]
 
@@ -458,10 +704,10 @@ def _run_host_child(launch: HostLaunch):
         argv,
         step_id="executor-host-opencode",
         cwd=str(launch.repository_root),
-        timeout=None,
+        timeout=_host_wall_deadline_seconds(launch),
         heartbeat_interval=2.0,
-        env=_host_env(launch),
-        command_summary="opencode run --standalone --dir <repo> --agent huayan-executor",
+        env=_prepare_opencode_environment(launch),
+        command_summary="opencode run --pure --standalone --dir <repo> --agent huayan-executor",
     )
 
 
