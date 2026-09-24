@@ -136,15 +136,18 @@ class ExecutorHostTerminalTest(unittest.TestCase):
         return {"status": status, "summary": "mechanical DoD complete",
                 "evidence_json": json.dumps(evidence or {"proof": {"ok": True}})}
 
-    def test_waiting_review_result_is_only_terminal_and_releases_exact_owner(self):
+    def test_waiting_review_result_is_terminal_but_broker_retains_exact_owner(self):
         store = FakeStore(control())
         with mock.patch.object(broker._core, "_fresh_assignment", side_effect=self._fresh), \
              mock.patch.object(broker._core, "_git_text", side_effect=self._git_text):
             out = broker.terminal_action(self.context, self.payload(), store=store)
         self.assertEqual("RESULT0", out["code"])
-        self.assertTrue(out["ownership_released"])
+        self.assertFalse(out["ownership_released"])
+        self.assertTrue(out["ownership_retained"])
         self.assertEqual(1, store.posts)
-        self.assertIsNone(ownership.read_ownership(self.root))
+        live = ownership.read_ownership(self.root)
+        self.assertIsNotNone(live)
+        self.assertEqual(RUNTIME, live.runtime_instance_id)
         readable, results = nvr.parse_results(store.comments)
         self.assertTrue(readable)
         self.assertEqual(1, len(results))
