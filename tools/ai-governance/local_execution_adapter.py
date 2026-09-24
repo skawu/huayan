@@ -22,10 +22,14 @@ def run_local_execution_adapter(argv=None, *, repo=None) -> int:
         return int(_original_run_local_execution_adapter(args, repo=repo))
 
     # The accepted bootstrap owns identity/projection trust.  The adapter only
-    # selects the new bounded Host entry and removes its route token.
+    # selects the new bounded Host entry and removes its route token.  Enter via
+    # launcher.main so fail-closed Host errors remain stable machine output/rc
+    # instead of escaping as an uncaught RuntimeError through the bootstrap ABI.
     forward = [arg for arg in args if arg != "--executor-host"]
-    from executor_host_launcher import run_executor_host
-    return int(run_executor_host(forward, repo=repo))
+    if repo is not None and "--repo" not in forward:
+        forward = ["--repo", str(repo), *forward]
+    from executor_host_launcher import main as run_host_main
+    return int(run_host_main(forward))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
