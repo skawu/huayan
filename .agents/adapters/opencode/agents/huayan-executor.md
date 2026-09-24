@@ -10,7 +10,10 @@ permission:
   list: allow
   lsp: allow
   skill: allow
-  ads_*: allow
+  ads_context: allow
+  ads_edit: allow
+  ads_run: allow
+  ads_terminal: allow
   edit: deny
   bash: deny
   external_directory: deny
