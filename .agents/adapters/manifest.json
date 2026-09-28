@@ -12,6 +12,28 @@
       "required": false,
       "managed_marker": "HUAYAN-MANAGED: opencode-office-deliverable",
       "allow_orphan_delete": false
+    },
+    {
+      "id": "opencode-huayan-executor",
+      "tool": "opencode",
+      "canonical": false,
+      "source": ".agents/adapters/opencode/agents/huayan-executor.md",
+      "target": ".opencode/agents/huayan-executor.md",
+      "sync_mode": "copy",
+      "required": false,
+      "managed_marker": "HUAYAN-MANAGED: opencode-huayan-executor",
+      "allow_orphan_delete": false
+    },
+    {
+      "id": "opencode-huayan-ads-tools",
+      "tool": "opencode",
+      "canonical": false,
+      "source": ".agents/adapters/opencode/tools/ads.ts",
+      "target": ".opencode/tools/ads.ts",
+      "sync_mode": "copy",
+      "required": false,
+      "managed_marker": "HUAYAN-MANAGED: opencode-huayan-ads-tools",
+      "allow_orphan_delete": false
     }
   ],
   "projection_adapters": [
