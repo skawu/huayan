@@ -113,6 +113,7 @@ def test_host_env_isolates_xdg_and_drops_inherited_opencode_behavior(tmp_path, m
     monkeypatch.setenv("OPENCODE_PLUGIN_META_FILE", "foreign-meta")
     monkeypatch.setenv("OPENCODE_TEST_HOME", "foreign-home")
     monkeypatch.setenv("OPENCODE_TEST_MANAGED_CONFIG_DIR", "foreign-managed")
+    monkeypatch.setenv("npm_config_offline", "false")
 
     launch = _launch(tmp_path)
     env = host._host_env(launch)
@@ -129,6 +130,7 @@ def test_host_env_isolates_xdg_and_drops_inherited_opencode_behavior(tmp_path, m
     assert env["OPENCODE_DISABLE_CLAUDE_CODE"] == "1"
     assert env["OPENCODE_DISABLE_LSP_DOWNLOAD"] == "1"
     assert env["OPENCODE_DISABLE_MODELS_FETCH"] == "1"
+    assert env["npm_config_offline"] == "true"
     assert env["TMP"] == str(launch.runtime_root / "tmp")
     assert "OPENCODE_CONFIG" not in env
     assert env["OPENCODE_CONFIG_DIR"] != "foreign-dir"
@@ -332,6 +334,7 @@ def test_path_inventory_v4_proves_profile_and_mutable_path_containment(tmp_path,
     assert env["OPENCODE_DB"].startswith(str(launch.runtime_root))
     assert env["OPENCODE_CONFIG_DIR"].startswith(str(launch.runtime_root))
     assert env[host._MODEL_ENV] == MODEL
+    assert env["npm_config_offline"] == "true"
     assert "OPENCODE_CONFIG_CONTENT" not in env
 
 
@@ -355,6 +358,20 @@ def test_runtime_projection_writes_only_under_runtime_config_dir(tmp_path, monke
     assert (destination / "agents" / "huayan-executor.md").is_file()
     assert (destination / "tools" / "ads.ts").is_file()
     assert not (tmp_path / ".opencode").exists()
+
+
+def test_ads_tool_adapter_is_package_free_and_does_not_leak_host_npm_offline():
+    source = (
+        Path(__file__).resolve().parents[3]
+        / ".agents/adapters/opencode/tools/ads.ts"
+    ).read_text(encoding="utf-8")
+    assert 'from "@opencode-ai/plugin"' not in source
+    assert "tool.schema" not in source
+    for name in ("context", "edit", "run", "terminal"):
+        assert f"export const {name} = {{" in source
+    assert "delete env.npm_config_offline" in source
+    assert "delete env.NPM_CONFIG_OFFLINE" in source
+    assert "env: brokerEnvironment()" in source
 
 
 def test_run_host_child_uses_deadline_json_format_bound_executable_and_model(tmp_path, monkeypatch):
