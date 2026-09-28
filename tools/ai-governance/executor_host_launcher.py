@@ -5,8 +5,8 @@ This module is loaded only from the accepted ADS Git projection.  It owns one
 Executor Host lifetime, not Task selection or lifecycle authority:
 
 stable local identity -> canonical Assignment fresh-read -> atomic workspace
-ownership -> accepted Host/Broker projection -> private OpenCode standalone
-process -> explicit Result/fence readback.
+ownership -> accepted Host/Broker projection -> private OpenCode process ->
+explicit Result/fence readback.
 
 Human-facing entry carries no Issue/PR/branch/SHA/packet/generation/lease.
 A Host/process rc=0 is never a Task terminal.
@@ -19,8 +19,9 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Sequence
 
@@ -48,6 +49,7 @@ _TOOL_TARGET = ".opencode/tools/ads.ts"
 _AGENT_MARKER = "HUAYAN-MANAGED: opencode-huayan-executor"
 _TOOL_MARKER = "HUAYAN-MANAGED: opencode-huayan-ads-tools"
 _MODEL_ENV = "HUAYAN_ADS_OPENCODE_MODEL"
+_OPENCODE_EXECUTABLE = "opencode"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _BRANCH = re.compile(r"^(?!-)(?!.*(?:\.\.|//|@\{|\\))[A-Za-z0-9._/-]{1,200}$")
 _OPENCODE_DEBUG_PATH_KEYS = (
@@ -102,6 +104,11 @@ class HostLaunch:
     runtime_root: Path
     accepted_python_root: Path
     broker_path: Path
+    opencode_executable: str = _OPENCODE_EXECUTABLE
+    opencode_model: str = ""
+    opencode_auth_content: str | None = field(default=None, repr=False)
+    opencode_home: str = ""
+    opencode_managed_candidates: tuple[str, ...] = ()
 
 
 def _accepted_runtime_commit() -> str:
@@ -578,6 +585,65 @@ def _require_no_managed_opencode_config(
     return tuple(str(path) for path in candidates)
 
 
+def _require_home_opencode_absent(raw_home: str) -> str:
+    try:
+        home = Path(raw_home).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            f"OpenCode home path is unreadable: {exc}",
+        ) from exc
+    user_project_config = home / ".opencode"
+    if os.path.lexists(user_project_config):
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            "OpenCode HOME .opencode exists and upstream will include/write it even when "
+            "project-config discovery is disabled; governed Host refuses external mutable config",
+        )
+    return str(home)
+
+
+def _resolve_opencode_executable(env: dict[str, str]) -> str:
+    path = shutil.which(_OPENCODE_EXECUTABLE, path=str(env.get("PATH") or os.defpath))
+    if not path:
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            "accepted OpenCode executable name is not resolvable on the local PATH",
+        )
+    try:
+        resolved = Path(path).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            f"resolved OpenCode executable is unreadable: {exc}",
+        ) from exc
+    if not resolved.is_file():
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            f"resolved OpenCode executable is not a file: {resolved}",
+        )
+    return str(resolved)
+
+
+def _preflight_opencode_profile(
+    env: dict[str, str],
+) -> tuple[str, str, str | None, str, tuple[str, ...]]:
+    """Bind read-only local Host profile facts before acquiring workspace ownership."""
+    executable = _resolve_opencode_executable(env)
+    model = _source_opencode_model(env)
+    auth_content = _source_opencode_auth_content(env)
+    try:
+        home = str(Path.home().resolve(strict=True))
+    except (OSError, RuntimeError) as exc:
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            f"local HOME is unreadable: {exc}",
+        ) from exc
+    home = _require_home_opencode_absent(home)
+    managed_candidates = _require_no_managed_opencode_config(env)
+    return executable, model, auth_content, home, managed_candidates
+
+
 def _host_env(launch: HostLaunch) -> dict[str, str]:
     # OpenCode behavior flags are not inherited.  Only non-OpenCode process
     # environment (PATH, provider API keys, gh/git environment, etc.) is carried
@@ -610,6 +676,11 @@ def _host_env(launch: HostLaunch) -> dict[str, str]:
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
         "OPENCODE_DISABLE_AUTOUPDATE": "1",
         "OPENCODE_DISABLE_PRUNE": "1",
+        "OPENCODE_DISABLE_DEFAULT_PLUGINS": "1",
+        "OPENCODE_DISABLE_EXTERNAL_SKILLS": "1",
+        "OPENCODE_DISABLE_CLAUDE_CODE": "1",
+        "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
+        "OPENCODE_DISABLE_MODELS_FETCH": "1",
     })
     # Old per-assignment assertions must never leak into the private governed
     # Host child; they belong to the superseded per-command adapter epoch.
@@ -622,10 +693,14 @@ def _host_env(launch: HostLaunch) -> dict[str, str]:
     return env
 
 
-def _opencode_debug_paths(root: Path, env: dict[str, str]) -> dict[str, str]:
+def _opencode_debug_paths(
+    root: Path,
+    env: dict[str, str],
+    executable: str = _OPENCODE_EXECUTABLE,
+) -> dict[str, str]:
     """Parse the current OpenCode `debug paths` all-path output exactly once."""
     result = obs.run_observable(
-        ["opencode", "debug", "paths"],
+        [executable, "debug", "paths"],
         step_id="executor-host-opencode-paths",
         cwd=str(root),
         timeout=20.0,
@@ -673,6 +748,41 @@ def _opencode_debug_paths(root: Path, env: dict[str, str]) -> dict[str, str]:
     return parsed
 
 
+def _opencode_version(
+    root: Path,
+    env: dict[str, str],
+    executable: str,
+) -> str:
+    result = obs.run_observable(
+        [executable, "--version"],
+        step_id="executor-host-opencode-version",
+        cwd=str(root),
+        timeout=20.0,
+        heartbeat_interval=2.0,
+        no_progress_limit=3.0,
+        first_output_limit=15.0,
+        env=env,
+        command_summary="opencode --version",
+    )
+    if (
+        result.timed_out
+        or result.stalled
+        or getattr(result, "first_output_timed_out", False)
+        or int(result.rc) != 0
+    ):
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            f"OpenCode version probe failed (rc={result.rc}, {result.classification})",
+        )
+    lines = [line.strip() for line in str(result.stdout or "").splitlines() if line.strip()]
+    if len(lines) != 1 or len(lines[0]) > 200:
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            "OpenCode version probe returned non-canonical output",
+        )
+    return lines[0]
+
+
 def _require_runtime_contained_path(launch: HostLaunch, selector: str, raw: str) -> str:
     if raw == ":memory:":
         return raw
@@ -687,37 +797,41 @@ def _require_runtime_contained_path(launch: HostLaunch, selector: str, raw: str)
     return str(path)
 
 
-def _require_home_opencode_absent(raw_home: str) -> str:
-    try:
-        home = Path(raw_home).resolve(strict=True)
-    except (OSError, RuntimeError) as exc:
-        raise HostLaunchError(
-            HOST_OPENCODE_PATH_REFUSED,
-            f"OpenCode home path is unreadable: {exc}",
-        ) from exc
-    user_project_config = home / ".opencode"
-    if os.path.lexists(user_project_config):
-        raise HostLaunchError(
-            HOST_OPENCODE_PATH_REFUSED,
-            "OpenCode HOME .opencode exists and upstream will include/write it even when "
-            "project-config discovery is disabled; governed Host refuses external mutable config",
-        )
-    return str(home)
-
-
 def _prepare_opencode_environment(launch: HostLaunch) -> dict[str, str]:
-    source_env = dict(os.environ)
-    model = _source_opencode_model(source_env)
-    auth_content = _source_opencode_auth_content(source_env)
-    env = _host_env(launch)
-    env[_MODEL_ENV] = model
-    if auth_content:
-        env["OPENCODE_AUTH_CONTENT"] = auth_content
-    managed_candidates = _require_no_managed_opencode_config(env)
+    if not launch.opencode_model or not launch.opencode_home:
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            "HostLaunch lacks the pre-acquisition OpenCode profile snapshot",
+        )
+    # Re-check external configuration after ownership.  A profile path appearing
+    # between preflight and process launch is a race and must fail closed.
+    _require_home_opencode_absent(launch.opencode_home)
+    existing_managed = [
+        path for path in launch.opencode_managed_candidates
+        if os.path.lexists(path)
+    ]
+    if existing_managed:
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            "system-managed OpenCode configuration appeared after Host preflight: "
+            + ", ".join(existing_managed),
+        )
 
-    observed = _opencode_debug_paths(launch.repository_root, env)
-    home = _require_home_opencode_absent(observed["home"])
-    inventory: dict[str, str] = {"home": home}
+    env = _host_env(launch)
+    env[_MODEL_ENV] = launch.opencode_model
+    if launch.opencode_auth_content:
+        env["OPENCODE_AUTH_CONTENT"] = launch.opencode_auth_content
+
+    observed = _opencode_debug_paths(
+        launch.repository_root, env, launch.opencode_executable
+    )
+    observed_home = _require_home_opencode_absent(observed["home"])
+    if os.path.normcase(observed_home) != os.path.normcase(launch.opencode_home):
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            "OpenCode runtime HOME differs from the pre-acquisition Host profile",
+        )
+    inventory: dict[str, str] = {"home": observed_home}
     for selector in _OPENCODE_RUNTIME_PATH_KEYS:
         inventory[selector] = _require_runtime_contained_path(
             launch, selector, observed[selector]
@@ -728,18 +842,27 @@ def _prepare_opencode_environment(launch: HostLaunch) -> dict[str, str]:
     inventory["config_dir"] = _require_runtime_contained_path(
         launch, "config_dir", str(env.get("OPENCODE_CONFIG_DIR") or "")
     )
+    version = _opencode_version(
+        launch.repository_root, env, launch.opencode_executable
+    )
     evidence = launch.runtime_root / "evidence" / "opencode-path-inventory.json"
     evidence.write_text(
         json.dumps(
             {
-                "schema": "huayan.executor-host-opencode-paths/v3",
+                "schema": "huayan.executor-host-opencode-paths/v4",
                 "runtime_instance_id": launch.runtime_instance_id,
-                "model": model,
+                "opencode_executable": launch.opencode_executable,
+                "opencode_version": version,
+                "model": launch.opencode_model,
                 "paths": inventory,
                 "project_config_disabled": env.get("OPENCODE_DISABLE_PROJECT_CONFIG") == "1",
+                "default_plugins_disabled": env.get("OPENCODE_DISABLE_DEFAULT_PLUGINS") == "1",
+                "external_skills_disabled": env.get("OPENCODE_DISABLE_EXTERNAL_SKILLS") == "1",
+                "claude_compatibility_disabled": env.get("OPENCODE_DISABLE_CLAUDE_CODE") == "1",
+                "lsp_download_disabled": env.get("OPENCODE_DISABLE_LSP_DOWNLOAD") == "1",
                 "home_opencode_absent": True,
                 "managed_config_absent": True,
-                "managed_config_candidates": list(managed_candidates),
+                "managed_config_candidates": list(launch.opencode_managed_candidates),
                 "inherited_opencode_environment": False,
                 "external_user_config_injected": False,
                 "all_mutable_paths_runtime_contained": True,
@@ -771,8 +894,14 @@ def _host_wall_deadline_seconds(launch: HostLaunch) -> float:
     return seconds
 
 
-def _opencode_argv(root: Path, model: str) -> list[str]:
-    # Private host lifetime: never attach to a shared user-level OpenCode server.
+def _opencode_argv(
+    root: Path,
+    model: str,
+    executable: str = _OPENCODE_EXECUTABLE,
+) -> list[str]:
+    # Current OpenCode `run` uses an in-process internal server when --attach is
+    # absent.  Do not use the removed legacy --standalone flag and never attach
+    # to a user/shared server.
     prompt = (
         "Run as the governed Huayan Executor Host. Read AGENTS.md, then call "
         "ads_context and continuously execute only the canonical current Assignment. "
@@ -781,7 +910,7 @@ def _opencode_argv(root: Path, model: str) -> list[str]:
         "Issue, PR, branch, SHA, packet, generation or lease."
     )
     return [
-        "opencode", "run", "--pure", "--standalone", "--dir", str(root),
+        executable, "run", "--pure", "--dir", str(root),
         "--agent", "huayan-executor", "--format", "json", "--model", model,
         prompt,
     ]
@@ -790,7 +919,9 @@ def _opencode_argv(root: Path, model: str) -> list[str]:
 def _run_host_child(launch: HostLaunch):
     env = _prepare_opencode_environment(launch)
     argv = _opencode_argv(
-        launch.repository_root, str(env.get(_MODEL_ENV) or "")
+        launch.repository_root,
+        launch.opencode_model,
+        launch.opencode_executable,
     )
     return obs.run_observable(
         argv,
@@ -800,7 +931,7 @@ def _run_host_child(launch: HostLaunch):
         heartbeat_interval=2.0,
         env=env,
         command_summary=(
-            "opencode run --pure --standalone --dir <repo> --agent huayan-executor "
+            "opencode run --pure --dir <repo> --agent huayan-executor "
             "--format json --model <profile-model>"
         ),
     )
@@ -897,6 +1028,16 @@ def prepare_host(
     _require_workspace_binding(root, assignment)
     _require_generated_path_safety(root)
 
+    # These are read-only local Host profile facts.  Bind them before ownership
+    # so a missing/invalid local installation or model cannot create crash residue.
+    (
+        opencode_executable,
+        opencode_model,
+        opencode_auth_content,
+        opencode_home,
+        opencode_managed_candidates,
+    ) = _preflight_opencode_profile(dict(os.environ))
+
     runtime_instance_id = ownership.new_runtime_instance_id()
     lease_id = str(assignment.packet.get("lease_id") or "").strip().lower()
     try:
@@ -933,6 +1074,11 @@ def prepare_host(
         runtime_root=runtime_root,
         accepted_python_root=accepted_python_root,
         broker_path=broker,
+        opencode_executable=opencode_executable,
+        opencode_model=opencode_model,
+        opencode_auth_content=opencode_auth_content,
+        opencode_home=opencode_home,
+        opencode_managed_candidates=opencode_managed_candidates,
     )
 
 
@@ -975,6 +1121,8 @@ def run_executor_host(
         "runtime_instance_id": launch.runtime_instance_id,
         "accepted_commit": launch.accepted_commit,
         "assignment_generation": launch.assignment.assignment_generation,
+        "opencode_executable": launch.opencode_executable,
+        "opencode_model": launch.opencode_model,
     }, ensure_ascii=False, sort_keys=True), flush=True)
 
     runner = child_runner or _run_host_child
