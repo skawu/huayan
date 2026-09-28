@@ -1,9 +1,22 @@
 // HUAYAN-MANAGED: opencode-huayan-ads-tools
 // Thin OpenCode adapter only. Canonical ADS policy/ownership lives in tools/ai-governance.
-import { tool } from "@opencode-ai/plugin"
+// Intentionally no @opencode-ai/plugin import: OpenCode's registry accepts plain
+// {description,args,execute} definitions, so the governed Host does not depend
+// on npm/network availability just to load the ADS action seam.
 import { spawnSync } from "node:child_process"
 
-function invoke(operation: string, payload: Record<string, unknown>): string {
+const stringArg = (description) => ({ type: "string", description })
+
+function brokerEnvironment() {
+  const env = { ...process.env }
+  // The Host forces npm offline only for OpenCode's own config dependency probe.
+  // Do not leak that transport-hardening detail into ADS-authorized task commands.
+  delete env.npm_config_offline
+  delete env.NPM_CONFIG_OFFLINE
+  return env
+}
+
+function invoke(operation, payload) {
   const python = process.env.HUAYAN_ADS_PYTHON
   const broker = process.env.HUAYAN_ADS_BROKER
   const root = process.env.HUAYAN_ADS_REPO_ROOT
@@ -15,7 +28,7 @@ function invoke(operation: string, payload: Record<string, unknown>): string {
     ["-B", broker, operation, "--json-stdin"],
     {
       cwd: root,
-      env: process.env,
+      env: brokerEnvironment(),
       encoding: "utf-8",
       input: JSON.stringify(payload),
       windowsHide: true,
@@ -35,42 +48,42 @@ function invoke(operation: string, payload: Record<string, unknown>): string {
   return stdout
 }
 
-export const context = tool({
+export const context = {
   description: "Read the exact current Huayan ADS Assignment/Authority for this Executor runtime.",
   args: {},
   async execute() {
     return invoke("context", {})
   },
-})
+}
 
-export const edit = tool({
+export const edit = {
   description: "Apply one ADS-authorized exact text replacement in a tracked file. Direct OpenCode edit/write/patch is disabled.",
   args: {
-    path: tool.schema.string().describe("Repository-relative tracked file path"),
-    oldText: tool.schema.string().describe("Exact existing text that must match once"),
-    newText: tool.schema.string().describe("Replacement text"),
+    path: stringArg("Repository-relative tracked file path"),
+    oldText: stringArg("Exact existing text that must match once"),
+    newText: stringArg("Replacement text"),
   },
   async execute(args) {
     return invoke("edit", { path: args.path, old_text: args.oldText, new_text: args.newText })
   },
-})
+}
 
-export const run = tool({
+export const run = {
   description: "Run one ADS-authorized argv-only command/build/test/Git action. Command success never terminalizes the Task.",
   args: {
-    argvJson: tool.schema.string().describe("JSON array of argv strings; shell command strings are forbidden"),
+    argvJson: stringArg("JSON array of argv strings; shell command strings are forbidden"),
   },
   async execute(args) {
     return invoke("run", { argv_json: args.argvJson })
   },
-})
+}
 
-export const terminal = tool({
+export const terminal = {
   description: "Explicitly publish the semantic Task Result after DoD/evidence are real. This is the only terminal action.",
   args: {
-    status: tool.schema.string().describe("waiting-review | blocked | needs-decision | failed-mechanical"),
-    summary: tool.schema.string().describe("Concise factual terminal summary or blocking/decision reason"),
-    evidenceJson: tool.schema.string().describe("JSON object keyed by canonical evidence_id; required runtime proof entries must include kind, evidence_id, assertion, command, exit_code"),
+    status: stringArg("waiting-review | blocked | needs-decision | failed-mechanical"),
+    summary: stringArg("Concise factual terminal summary or blocking/decision reason"),
+    evidenceJson: stringArg("JSON object keyed by canonical evidence_id; required runtime proof entries must include kind, evidence_id, assertion, command, exit_code"),
   },
   async execute(args) {
     return invoke("terminal", {
@@ -79,4 +92,4 @@ export const terminal = tool({
       evidence_json: args.evidenceJson,
     })
   },
-})
+}
