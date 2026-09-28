@@ -15,6 +15,7 @@ RUNTIME = "e" * 32
 LEASE = "b" * 32
 COMMIT = "c" * 40
 MODEL = "openai/gpt-5.1-codex"
+ACCEPTED_ROOT = "# accepted Huayan root contract\n"
 
 
 def _assignment(**over):
@@ -93,7 +94,23 @@ def _debug_paths(launch, home: Path, *, escape: str | None = None):
     return paths
 
 
+def _accepted_instruction_target(launch) -> Path:
+    return (
+        launch.runtime_root
+        / "opencode-xdg" / "config" / "opencode" / "AGENTS.md"
+    )
+
+
 def _prepare_mocks(monkeypatch, launch, home: Path, *, escape: str | None = None):
+    _accepted_instruction_target(launch).write_text(ACCEPTED_ROOT, encoding="utf-8")
+    monkeypatch.setattr(
+        host.accepted_bootstrap,
+        "read_control_source",
+        lambda _root, _commit, path: (
+            ACCEPTED_ROOT if path == host._ROOT_INSTRUCTIONS_SOURCE
+            else (_ for _ in ()).throw(AssertionError(path))
+        ),
+    )
     monkeypatch.setattr(
         host,
         "_opencode_debug_paths",
@@ -306,6 +323,23 @@ def test_managed_config_appearing_after_preflight_fails_closed(tmp_path):
     assert "appeared after Host preflight" in exc.value.detail
 
 
+def test_tampered_runtime_accepted_instructions_fail_before_opencode_probe(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    launch = _launch(tmp_path, home=home)
+    _accepted_instruction_target(launch).write_text("tampered\n", encoding="utf-8")
+    monkeypatch.setattr(
+        host.accepted_bootstrap,
+        "read_control_source",
+        lambda _root, _commit, path: ACCEPTED_ROOT,
+    )
+    with mock.patch.object(host, "_opencode_debug_paths") as paths:
+        with pytest.raises(host.HostLaunchError) as exc:
+            host._prepare_opencode_environment(launch)
+    assert exc.value.code == host.HOST_PROJECTION_REFUSED
+    paths.assert_not_called()
+
+
 def test_path_inventory_v4_proves_profile_and_mutable_path_containment(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
@@ -319,6 +353,7 @@ def test_path_inventory_v4_proves_profile_and_mutable_path_containment(tmp_path,
     assert payload["all_mutable_paths_runtime_contained"] is True
     assert payload["home_opencode_absent"] is True
     assert payload["managed_config_absent"] is True
+    assert payload["accepted_root_instructions_exact"] is True
     assert payload["project_config_disabled"] is True
     assert payload["default_plugins_disabled"] is True
     assert payload["external_skills_disabled"] is True
@@ -338,7 +373,7 @@ def test_path_inventory_v4_proves_profile_and_mutable_path_containment(tmp_path,
     assert "OPENCODE_CONFIG_CONTENT" not in env
 
 
-def test_runtime_projection_writes_only_under_runtime_config_dir(tmp_path, monkeypatch):
+def test_runtime_projection_writes_only_accepted_content_under_runtime_config_dir(tmp_path, monkeypatch):
     launch = _launch(tmp_path)
     allowed = {
         host._AGENT_TARGET: host._AGENT_MARKER,
@@ -347,6 +382,7 @@ def test_runtime_projection_writes_only_under_runtime_config_dir(tmp_path, monke
     sources = {
         host._AGENT_SOURCE: f"<!-- {host._AGENT_MARKER} -->\nagent\n",
         host._TOOL_SOURCE: f"// {host._TOOL_MARKER}\ntool\n",
+        host._ROOT_INSTRUCTIONS_SOURCE: ACCEPTED_ROOT,
     }
     monkeypatch.setattr(
         host.accepted_bootstrap,
@@ -357,6 +393,7 @@ def test_runtime_projection_writes_only_under_runtime_config_dir(tmp_path, monke
     host._write_managed_projection(tmp_path, COMMIT, allowed, destination)
     assert (destination / "agents" / "huayan-executor.md").is_file()
     assert (destination / "tools" / "ads.ts").is_file()
+    assert (destination / "AGENTS.md").read_text(encoding="utf-8") == ACCEPTED_ROOT
     assert not (tmp_path / ".opencode").exists()
 
 
@@ -390,3 +427,7 @@ def test_run_host_child_uses_deadline_json_format_bound_executable_and_model(tmp
     assert "--attach" not in argv
     assert argv[argv.index("--format") + 1] == "json"
     assert argv[argv.index("--model") + 1] == MODEL
+    prompt = argv[-1]
+    assert "already injected as a system instruction" in prompt
+    assert "working-tree AGENTS.md" in prompt
+    assert "Read AGENTS.md" not in prompt
