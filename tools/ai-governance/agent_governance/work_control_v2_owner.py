@@ -16,6 +16,7 @@ import uuid
 from dataclasses import dataclass, replace
 from typing import Any
 
+from agent_governance import roles as role_model
 from agent_governance import work_control_v2 as wc
 
 #: #2686: consumes the ONE canonical owner-gate surface (never restated).
@@ -122,9 +123,33 @@ def verify_readback(new_body: str, prepared: PreparedMutation) -> wc.WorkControl
     return control
 
 
+def _canonical_executor_profile(value: Any) -> str:
+    """Normalize legacy Executor aliases and require one enabled Executor Profile."""
+    if value is None or not isinstance(value, str) or not value.strip():
+        raise OwnerTransitionError(
+            "executor_profile replacement must be a non-empty string")
+    try:
+        canonical = role_model.normalize_role_id(value.strip())
+    except role_model.RoleModelError as exc:
+        raise OwnerTransitionError(f"invalid executor_profile: {exc}") from exc
+    if role_model.role_family(canonical) != "executor":
+        raise OwnerTransitionError(
+            f"executor_profile must be an Executor Profile, got {canonical!r}")
+    if not role_model.is_enabled_profile(canonical):
+        raise OwnerTransitionError(
+            f"executor_profile is not enabled by the Project Role Manifest: {canonical!r}")
+    return canonical
+
+
 def _new_control(current: wc.WorkControlV2 | None, **over: Any) -> wc.WorkControlV2:
     base = dict(current.as_dict()) if current else {}
     base.update(over)
+    # #2945 read-old/write-new: every Owner mutation is a write boundary.  Even
+    # when the existing WC still carries a legacy Executor alias, the new WC
+    # immediately normalizes it to the single canonical enabled Executor Profile.
+    if "executor_profile" in base:
+        base["executor_profile"] = _canonical_executor_profile(
+            base["executor_profile"])
     control = wc.WorkControlV2(**base)
     problem = wc._validate(control)
     if problem:
@@ -194,19 +219,6 @@ def prepare_repair_dependencies(body: str, expected: ExpectedAuthority, *,
                             body_fingerprint(new_body))
 
 
-def _canonical_executor_profile(value: Any) -> str:
-    """Canonicalize an explicit replacement executor_profile (Owner-supplied).
-
-    Deterministic policy: must be a non-empty string (blank/malformed/
-    same-as-current are rejected at the transition layer, never silently
-    coerced); no capability registry/DB and no lifecycle state are added.
-    """
-    if value is None or not isinstance(value, str) or not value.strip():
-        raise OwnerTransitionError(
-            "executor_profile replacement must be a non-empty string")
-    return value.strip()
-
-
 def prepare_repair_executor_profile(body: str, expected: ExpectedAuthority, *,
                                     executor_profile: Any) -> PreparedMutation:
     """Owner-only audited metadata repair: ready -> ready.
@@ -264,7 +276,7 @@ def prepare_ready(body: str, expected: ExpectedAuthority, *, issue: int,
         package_id=str(package_id), state=wc.STATE_READY,
         dispatch_id=uuid.uuid4().hex, round=1, max_rounds=int(max_rounds),
         mode=wc.MODE_FRESH, priority=str(priority), queue_order=int(queue_order),
-        executor_profile=str(executor_profile), route=str(route),
+        executor_profile=executor_profile, route=str(route),
         dependencies=dict(dependencies or {}), base_policy=str(base_policy),
         owner_gate=str(owner_gate), planned_exit=str(planned_exit),
         correction=None)
