@@ -136,6 +136,55 @@ class ExecutorHostRunTest(unittest.TestCase):
         self.assertEqual(argv, executed[0][0])
         self.assertEqual(self.root, executed[0][2]["repo"])
 
+    def test_governance_git_show_rejects_non_current_revisions_before_child(self):
+        accepted = "a" * 40
+        foreign = "b" * 40
+        denied = (
+            ["git", "show", "HEAD:.agents/registry.json"],
+            ["git", "show", f"{foreign}:.agents/registry.json"],
+            ["git", "show", ":.agents/registry.json"],
+            ["git", "show", "HEAD", "--", ".agents/registry.json"],
+            ["git", "show", "HEAD", "--", ":(glob).agents/**"],
+            ["git", "show", f"{accepted}:./.agents/registry.json"],
+            ["git", "show", f"{accepted}:AGENTS.md", f"{accepted}:.agents/registry.json"],
+        )
+        for argv in denied:
+            with self.subTest(argv=argv), \
+                 mock.patch.object(broker.lea, "execute_command") as execute:
+                with self.assertRaises(broker.BrokerError) as caught:
+                    broker.run_action(
+                        self.context,
+                        self.payload(argv),
+                        gh_json=reader(packet(accepted_control_plane_commit=accepted)),
+                    )
+                self.assertEqual(broker.ADS_RUN_DENIED, caught.exception.code)
+                execute.assert_not_called()
+
+    def test_root_agents_governance_read_requires_exact_current_accepted_commit(self):
+        accepted = "a" * 40
+        argv = ["git", "show", f"{accepted}:AGENTS.md"]
+        with mock.patch.object(
+            broker.lea, "execute_command", return_value=FakeResult(stdout="# accepted")
+        ) as execute:
+            result = broker.run_action(
+                self.context,
+                self.payload(argv),
+                gh_json=reader(packet(accepted_control_plane_commit=accepted)),
+            )
+        self.assertEqual("ADS_RUN0", result["code"])
+        execute.assert_called_once()
+
+    def test_non_governance_git_show_remains_usable(self):
+        argv = ["git", "show", "HEAD:src/x.cpp"]
+        with mock.patch.object(
+            broker.lea, "execute_command", return_value=FakeResult(stdout="x")
+        ) as execute:
+            result = broker.run_action(
+                self.context, self.payload(argv), gh_json=reader(packet()))
+        self.assertEqual("ADS_RUN0", result["code"])
+        self.assertEqual(broker.lea.CLASS_VCS_READ, result["class"])
+        execute.assert_called_once()
+
     def test_raw_gh_is_denied_even_when_legacy_classifier_calls_it_read(self):
         with self.assertRaises(broker.BrokerError) as caught:
             broker.run_action(
