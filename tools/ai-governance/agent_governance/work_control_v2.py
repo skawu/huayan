@@ -18,6 +18,8 @@ import re
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
+from agent_governance import roles as role_model
+
 #: Exact canonical marker + payload key for the Work Control v2 block.
 WC_MARKER = "<!-- huayan-work-control:v2 -->"
 PAYLOAD_KEY = "huayan_work_control_v2"
@@ -391,15 +393,26 @@ def current_claim(claims: list[dict] | tuple[dict, ...],
 def executor_matches(control: WorkControlV2, executor_profile: str) -> bool:
     """ONE canonical executor-capability predicate (RB-02 frozen semantics).
 
-    Compares ONLY ``control.executor_profile`` against the resolver/session
-    ``executor_profile``; ``agent_id`` is the concrete claimant identity and
-    is never part of this capability match.  An empty/blank ``executor_profile``
-    on either side is a hard mismatch (schema/fact fail-closed), never a pass.
-    Both the pure resolver and :func:`native_queue` delegate to this single
-    predicate so there is exactly one capability rule that cannot drift.
+    Both the Work Control value and the resolver/session value are compatibility
+    inputs at this read boundary. They are normalized through the ONE Role API
+    before comparison; only enabled Executor-family Profiles may match. Unknown,
+    disabled, Owner-family or blank values fail closed. Agent instance identity
+    remains completely separate from the semantic Executor Profile.
     """
-    return bool(executor_profile and control.executor_profile
-                == executor_profile)
+    try:
+        control_profile = role_model.normalize_role_id(
+            str(control.executor_profile or "").strip())
+        session_profile = role_model.normalize_role_id(
+            str(executor_profile or "").strip())
+    except role_model.RoleModelError:
+        return False
+    if role_model.role_family(control_profile) != "executor" \
+            or role_model.role_family(session_profile) != "executor":
+        return False
+    if not role_model.is_enabled_profile(control_profile) \
+            or not role_model.is_enabled_profile(session_profile):
+        return False
+    return control_profile == session_profile
 
 
 def native_queue(items: list[dict], executor_profile: str) -> tuple[list[dict], list[dict]]:
@@ -460,7 +473,7 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
     """The ONE pure resolver for pre-Claim and post-Claim (frozen semantics).
 
     EXECUTE(fresh|resume|correction) | WAIT(review|owner-action) |
-    SKIP(reason) | BLOCK(code, reason).  Fail-closed everywhere: unreadable
+    SKIP(reason) | BLOCK(code, reason). Fail-closed everywhere: unreadable
     facts are BLOCK, never defaulted.
     """
     # 1. Work Control itself
@@ -481,8 +494,8 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
             reason=f"Work Control state={control.state!r} is not executable")
 
     # 1b. executor capability (ONE predicate, shared with native_queue).
-    #     Mismatch (or empty session profile) is a deterministic task-local
-    #     SKIP; it is NEVER a session-global BLOCK and NEVER an EXECUTE.
+    # Mismatch (or unreadable profile) is a deterministic task-local SKIP; it is
+    # NEVER a session-global BLOCK and NEVER an EXECUTE.
     if not executor_matches(control, inp.executor_profile):
         return ResolverDecision(
             SKIP, code="S-EXECUTOR-MISMATCH",
@@ -619,7 +632,7 @@ def resolve(inp: ResolverInput) -> ResolverDecision:
 # The manifest is a CANONICAL TASK FACT (Work Control ``required_evidence``,
 # Owner side); publication and acceptance only CONSUME its projection, so a
 # Developer reports PASS/BLOCKED evidence but can never define, widen or
-# downgrade a requirement.  An N/A waiver must resolve to an EXISTING
+# downgrade a requirement. An N/A waiver must resolve to an EXISTING
 # Owner/Acceptance authority fact via the authority layer (``native_v2_roles``)
 # — no role allow-list and no project role ID exists here (#2661 assertion
 # swapped -> ASSERTION-MISMATCH, #2663 other evidence id -> SUBSTITUTED,
