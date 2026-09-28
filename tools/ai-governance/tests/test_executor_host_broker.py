@@ -63,6 +63,24 @@ def _reader(packet: dict, *, hook=None):
     return read
 
 
+def _sequence_reader(*packets: dict):
+    rows = [
+        {"number": packet["pr"], "body": od.render_packet(packet)}
+        for packet in packets
+    ]
+    calls = []
+
+    def read(command: list[str], context: str):
+        del context
+        calls.append(list(command))
+        assert command[0] == "api"
+        index = min(len(calls) - 1, len(rows) - 1)
+        return [rows[index]]
+
+    read.calls = calls
+    return read
+
+
 class ExecutorHostBrokerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -130,6 +148,24 @@ class ExecutorHostBrokerTest(unittest.TestCase):
             broker.resolve_context(foreign, gh_json=_reader(_packet()))
         self.assertEqual(broker.ADS_HOST_OWNERSHIP_REFUSED, caught.exception.code)
 
+    def test_assignment_signature_binds_unknown_forward_packet_semantics(self):
+        first = od.ExecutorAssignment(
+            packet=_packet(future_policy={"mode": "a"}),
+            carrier=2999,
+            source="test:first",
+            assignment_generation=7,
+        )
+        drifted = od.ExecutorAssignment(
+            packet=_packet(future_policy={"mode": "b"}),
+            carrier=2999,
+            source="test:drifted",
+            assignment_generation=7,
+        )
+        self.assertNotEqual(
+            broker._core._assignment_signature(first),
+            broker._core._assignment_signature(drifted),
+        )
+
     def test_exact_edit_requires_two_fresh_assignment_proofs_and_readback(self):
         reader = _reader(_packet())
         with mock.patch.object(broker.lea, "tracked_file", return_value=True):
@@ -143,6 +179,23 @@ class ExecutorHostBrokerTest(unittest.TestCase):
         self.assertEqual(b"alpha BETA gamma\n", self.target.read_bytes())
         self.assertEqual(2, len(reader.calls))
         self.assertNotEqual(result["before_sha256"], result["after_sha256"])
+
+    def test_same_generation_allowed_files_drift_is_zero_mutation(self):
+        before = self.target.read_bytes()
+        initial = _packet()
+        drifted = _packet(allowed_files=["different/**"])
+        reader = _sequence_reader(initial, drifted)
+        with mock.patch.object(broker.lea, "tracked_file", return_value=True):
+            with self.assertRaises(broker.BrokerError) as caught:
+                broker.edit_exact(
+                    self.context,
+                    {"path": "tools/ai-governance/sample.txt",
+                     "old_text": "beta", "new_text": "BETA"},
+                    gh_json=reader,
+                )
+        self.assertEqual(broker.ADS_ASSIGNMENT_UNAVAILABLE, caught.exception.code)
+        self.assertEqual(before, self.target.read_bytes())
+        self.assertEqual(2, len(reader.calls))
 
     def test_edit_outside_allowed_files_is_zero_mutation(self):
         outside = self.root / "outside.txt"
