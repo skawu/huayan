@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent_governance import roles
+
+
+class RoleModelTests(unittest.TestCase):
+    def test_repository_model_has_one_enabled_huayan_profile_set(self) -> None:
+        model = roles.load_role_model()
+        self.assertEqual(
+            roles.enabled_owner_profiles(model=model),
+            (
+                "OWNER.PRODUCT",
+                "OWNER.ARCHITECTURE",
+                "OWNER.DELIVERY",
+                "OWNER.ENGINEERING",
+                "OWNER.QUALITY",
+                "OWNER.EXPERIENCE",
+            ),
+        )
+        self.assertEqual(
+            roles.enabled_executor_profiles(model=model),
+            ("EXECUTOR.DEVELOPER",),
+        )
+        self.assertEqual(
+            roles.accountable_owner("engineering", model=model),
+            "OWNER.ENGINEERING",
+        )
+
+    def test_legacy_aliases_normalize_exactly_once(self) -> None:
+        model = roles.load_role_model()
+        expected = {
+            "HR-01": "OWNER.PRODUCT",
+            "HR-02": "OWNER.ARCHITECTURE",
+            "HR-03": "OWNER.DELIVERY",
+            "HR-04": "OWNER.ENGINEERING",
+            "HR-05": "OWNER.QUALITY",
+            "HR-06": "OWNER.EXPERIENCE",
+            "HR-DEV-01": "EXECUTOR.DEVELOPER",
+        }
+        self.assertEqual(roles.legacy_aliases(model=model), expected)
+        for legacy, canonical in expected.items():
+            self.assertEqual(
+                roles.normalize_role_id(legacy, model=model), canonical
+            )
+            self.assertEqual(
+                roles.normalize_role_id(canonical, model=model), canonical
+            )
+
+    def test_unknown_legacy_alias_fails_closed(self) -> None:
+        with self.assertRaisesRegex(roles.RoleModelError, "unknown legacy role alias"):
+            roles.normalize_role_id("HR-99")
+
+    def _fixture_root(self) -> Path:
+        temp = Path(tempfile.mkdtemp(prefix="huayan-role-model-"))
+        self.addCleanup(lambda: shutil.rmtree(temp, ignore_errors=True))
+        target = temp / ".agents" / "roles"
+        target.mkdir(parents=True)
+        source = ROOT.parents[1] / ".agents" / "roles"
+        for name in ("catalog.json", "project-role-manifest.json"):
+            shutil.copyfile(source / name, target / name)
+        return temp
+
+    @staticmethod
+    def _read(root: Path, name: str) -> dict:
+        return json.loads((root / ".agents" / "roles" / name).read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _write(root: Path, name: str, value: dict) -> None:
+        (root / ".agents" / "roles" / name).write_text(
+            json.dumps(value, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    def test_alias_collision_fails_closed(self) -> None:
+        root = self._fixture_root()
+        catalog = self._read(root, "catalog.json")
+        catalog["profiles"][1]["legacy_aliases"] = ["HR-01"]
+        self._write(root, "catalog.json", catalog)
+        with self.assertRaisesRegex(roles.RoleModelError, "legacy alias collision"):
+            roles.load_role_model(root)
+
+    def test_owner_executor_overlap_fails_closed(self) -> None:
+        root = self._fixture_root()
+        manifest = self._read(root, "project-role-manifest.json")
+        manifest["executor_profiles"].append("OWNER.ENGINEERING")
+        self._write(root, "project-role-manifest.json", manifest)
+        with self.assertRaisesRegex(roles.RoleModelError, "both Owner and Executor"):
+            roles.load_role_model(root)
+
+    def test_accountable_domain_must_be_declared_by_owner_profile(self) -> None:
+        root = self._fixture_root()
+        manifest = self._read(root, "project-role-manifest.json")
+        manifest["accountable_owners"]["engineering"] = "OWNER.PRODUCT"
+        self._write(root, "project-role-manifest.json", manifest)
+        with self.assertRaisesRegex(roles.RoleModelError, "not declared by profile"):
+            roles.load_role_model(root)
+
+
+if __name__ == "__main__":
+    unittest.main()
