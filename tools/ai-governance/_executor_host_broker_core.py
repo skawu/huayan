@@ -392,6 +392,89 @@ def _git_subcommand(argv: Sequence[str]) -> str:
     return ""
 
 
+def _governance_path(raw_path: str) -> str | None:
+    text = str(raw_path or "").strip().replace("\\", "/")
+    if not text:
+        return None
+    try:
+        logical = _logical_relative_path(text, code=ADS_RUN_DENIED)
+    except BrokerError:
+        return None
+    lowered = logical.casefold()
+    is_governance = (
+        lowered == "agents.md"
+        or lowered == ".agents"
+        or lowered.startswith(".agents/")
+    )
+    if not is_governance:
+        return None
+    if text != logical:
+        raise BrokerError(
+            ADS_RUN_DENIED,
+            f"governance path must use canonical repository form: {raw_path!r}",
+        )
+    return logical
+
+
+def _validate_git_show_governance(argv: Sequence[str], packet: dict[str, Any]) -> None:
+    """Bind governance-file reads to the exact CURRENT accepted control plane."""
+    try:
+        show_index = next(
+            index for index, token in enumerate(argv[1:], start=1)
+            if str(token).lower() == "show"
+        )
+    except StopIteration:
+        return
+    tail = [str(item) for item in argv[show_index + 1:]]
+    if any(item.startswith(":") for item in tail):
+        raise BrokerError(
+            ADS_RUN_DENIED,
+            "git show implicit-object/pathspec-magic selectors are forbidden",
+        )
+
+    references: list[tuple[str, str, str, str]] = []
+    for token in tail:
+        if token == "--" or token.startswith("-"):
+            continue
+        if ":" in token:
+            revision, raw_path = token.split(":", 1)
+            path = _governance_path(raw_path)
+            if path is not None:
+                references.append(("object", revision, path, token))
+            continue
+        path = _governance_path(token)
+        if path is not None:
+            references.append(("pathspec", "", path, token))
+
+    if not references:
+        return
+
+    accepted = str(packet.get("accepted_control_plane_commit") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", accepted):
+        raise BrokerError(
+            ADS_RUN_DENIED,
+            "CURRENT Assignment accepted_control_plane_commit is not exact 40-hex",
+        )
+    if len(references) != 1:
+        raise BrokerError(
+            ADS_RUN_DENIED,
+            "governance git show must contain exactly one canonical object selector",
+        )
+    kind, revision, path, raw = references[0]
+    canonical = f"{accepted}:{path}"
+    if (
+        kind != "object"
+        or revision != accepted
+        or raw != canonical
+        or tail != [canonical]
+    ):
+        raise BrokerError(
+            ADS_RUN_DENIED,
+            "governance git show must be exactly: git show "
+            "<CURRENT accepted_control_plane_commit>:<canonical governance path>",
+        )
+
+
 def _validate_build_test(argv: Sequence[str]) -> None:
     head = _head(argv)
     lowered = [str(item).lower() for item in argv[1:]]
@@ -412,7 +495,7 @@ def _validate_build_test(argv: Sequence[str]) -> None:
         raise BrokerError(ADS_RUN_DENIED, f"{head} install is outside bounded build/test")
 
 
-def _validate_git_read(argv: Sequence[str]) -> None:
+def _validate_git_read(argv: Sequence[str], packet: dict[str, Any]) -> None:
     sub = _git_subcommand(argv)
     lowered = [str(item).lower() for item in argv[1:]]
     if any(item in ("-c", "--git-dir", "--work-tree") or item.startswith("--git-dir=")
@@ -428,6 +511,8 @@ def _validate_git_read(argv: Sequence[str]) -> None:
         positional = [item for item in argv[2:] if not str(item).startswith("-")]
         if positional != ["HEAD"]:
             raise BrokerError(ADS_RUN_DENIED, "git symbolic-ref is allowed only as a HEAD read")
+    if sub == "show":
+        _validate_git_show_governance(argv, packet)
 
 
 def _allowed_files(packet: dict[str, Any]) -> tuple[str, ...]:
@@ -598,7 +683,7 @@ def run_action(
     if command_class == lea.CLASS_BUILD_TEST:
         _validate_build_test(argv)
     if command_class == lea.CLASS_VCS_READ and _head(argv) == "git":
-        _validate_git_read(argv)
+        _validate_git_read(argv, packet)
 
     effective_argv = list(argv)
     git_sub = _git_subcommand(argv) if _head(argv) == "git" else ""
