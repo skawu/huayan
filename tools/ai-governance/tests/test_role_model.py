@@ -98,12 +98,32 @@ class RoleModelTests(unittest.TestCase):
         with self.assertRaisesRegex(roles.RoleModelError, "both Owner and Executor"):
             roles.load_role_model(root)
 
-    def test_accountable_domain_must_be_declared_by_owner_profile(self) -> None:
+    def test_accountable_domain_must_match_unique_enabled_owner_declarer(self) -> None:
         root = self._fixture_root()
         manifest = self._read(root, "project-role-manifest.json")
         manifest["accountable_owners"]["engineering"] = "OWNER.PRODUCT"
         self._write(root, "project-role-manifest.json", manifest)
-        with self.assertRaisesRegex(roles.RoleModelError, "not declared by profile"):
+        with self.assertRaisesRegex(roles.RoleModelError, "does not match"):
+            roles.load_role_model(root)
+
+    def test_required_authority_domain_overlap_fails_closed(self) -> None:
+        root = self._fixture_root()
+        catalog = self._read(root, "catalog.json")
+        catalog["profiles"][1]["authority_domains"].append("product")
+        self._write(root, "catalog.json", catalog)
+        with self.assertRaisesRegex(
+            roles.RoleModelError, "must have exactly one enabled Owner declarer"
+        ):
+            roles.load_role_model(root)
+
+    def test_required_authority_domain_missing_declaration_fails_closed(self) -> None:
+        root = self._fixture_root()
+        catalog = self._read(root, "catalog.json")
+        catalog["profiles"][0]["authority_domains"] = ["product-secondary"]
+        self._write(root, "catalog.json", catalog)
+        with self.assertRaisesRegex(
+            roles.RoleModelError, "must have exactly one enabled Owner declarer"
+        ):
             roles.load_role_model(root)
 
 
