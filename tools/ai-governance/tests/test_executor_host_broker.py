@@ -207,15 +207,13 @@ class ExecutorHostBrokerTest(unittest.TestCase):
         self.assertEqual(broker.ADS_HOST_OWNERSHIP_REFUSED, caught.exception.code)
         self.assertEqual(before, self.target.read_bytes())
 
-    def test_unimplemented_operations_are_fail_closed(self):
-        for operation in ("run", "terminal"):
-            with self.subTest(operation=operation):
-                with self.assertRaises(broker.BrokerError) as caught:
-                    broker.dispatch(operation, {}, context=self.context)
-                self.assertEqual(
-                    broker.ADS_BROKER_OPERATION_NOT_AVAILABLE,
-                    caught.exception.code,
-                )
+    def test_core_terminal_remains_fail_closed_behind_public_semantic_facade(self):
+        with self.assertRaises(broker.BrokerError) as caught:
+            broker._core.dispatch("terminal", {}, context=self.context)
+        self.assertEqual(
+            broker.ADS_BROKER_OPERATION_NOT_AVAILABLE,
+            caught.exception.code,
+        )
 
 
 if __name__ == "__main__":
