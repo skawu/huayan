@@ -153,12 +153,15 @@ def _assignment_reader(context: HostContext) -> Callable[[list[str], str], Any]:
 
 
 def _assignment_signature(assignment: od.ExecutorAssignment) -> tuple[object, ...]:
-    packet = assignment.packet
+    """Bind the exact canonical Assignment semantics across pre-mutation reads."""
     return (
-        packet.get("packet_id"), assignment.assignment_generation,
-        packet.get("writer_id"), packet.get("workspace_id"),
-        packet.get("lease_id"), packet.get("branch"),
-        packet.get("expected_remote_head"),
+        assignment.assignment_generation,
+        json.dumps(
+            assignment.packet,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
     )
 
 
@@ -735,7 +738,7 @@ def _read_payload(json_stdin: bool) -> dict[str, Any]:
     try:
         payload = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError as exc:
-        raise BrokerError(ADS_HOST_CONTEXT_INVALID, f"JSON stdin is invalid: {exc}") from exc
+        raise BrokerError(ADS_HOST_CONTEXT_INVALID, f"JSON stdin is invalid JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise BrokerError(ADS_HOST_CONTEXT_INVALID, "JSON stdin payload must be an object")
     return payload
