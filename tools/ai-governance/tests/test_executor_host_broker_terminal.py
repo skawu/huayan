@@ -155,6 +155,31 @@ class ExecutorHostTerminalTest(unittest.TestCase):
         self.assertEqual(PR, results[0]["active_pr"])
         self.assertEqual(HEAD, results[0]["head_sha"])
 
+    def test_same_generation_assignment_scope_drift_refuses_before_result_publication(self):
+        store = FakeStore(control())
+        drifted_packet = dict(packet())
+        drifted_packet["allowed_files"] = ["different/**"]
+        drifted = SimpleNamespace(
+            packet=drifted_packet, assignment_generation=4, source="test:drifted")
+        assignments = iter((self.assignment, drifted))
+
+        def fresh(context, gh_json=None):
+            del gh_json
+            live = ownership.require_ownership(
+                context.repository_root, writer_id=WRITER,
+                workspace_id=WORKSPACE, runtime_instance_id=RUNTIME,
+                lease_id=LEASE)
+            return live, next(assignments)
+
+        with mock.patch.object(broker._core, "_fresh_assignment", side_effect=fresh), \
+             mock.patch.object(broker._core, "_git_text", side_effect=self._git_text):
+            with self.assertRaises(broker.BrokerError) as caught:
+                broker.terminal_action(self.context, self.payload(), store=store)
+        self.assertEqual(broker.ADS_TERMINAL_CONTROL_REFUSED, caught.exception.code)
+        self.assertEqual(0, store.posts)
+        self.assertEqual([], store.comments)
+        self.assertIsNotNone(ownership.read_ownership(self.root))
+
     def test_dirty_workspace_refuses_result_and_preserves_owner(self):
         store = FakeStore(control())
 
