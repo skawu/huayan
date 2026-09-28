@@ -1,0 +1,39 @@
+{
+  "schema_version": "huayan.project-role-manifest/v1",
+  "manifest_id": "huayan-role-manifest",
+  "manifest_version": 1,
+  "project_id": "huayan",
+  "owner_profiles": [
+    "OWNER.PRODUCT",
+    "OWNER.ARCHITECTURE",
+    "OWNER.DELIVERY",
+    "OWNER.ENGINEERING",
+    "OWNER.QUALITY",
+    "OWNER.EXPERIENCE"
+  ],
+  "executor_profiles": [
+    "EXECUTOR.DEVELOPER"
+  ],
+  "required_authority_domains": [
+    "product",
+    "architecture",
+    "delivery",
+    "engineering",
+    "quality",
+    "experience"
+  ],
+  "accountable_owners": {
+    "product": "OWNER.PRODUCT",
+    "architecture": "OWNER.ARCHITECTURE",
+    "delivery": "OWNER.DELIVERY",
+    "engineering": "OWNER.ENGINEERING",
+    "quality": "OWNER.QUALITY",
+    "experience": "OWNER.EXPERIENCE"
+  },
+  "project_extensions": [],
+  "legacy_alias_normalization_version": 1,
+  "accepted_basis": {
+    "role_semantic_authority": "#2944",
+    "machine_migration_owner": "#2945"
+  }
+}
