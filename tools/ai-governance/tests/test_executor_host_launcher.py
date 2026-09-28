@@ -12,6 +12,7 @@ DISPATCH = "a" * 32
 LEASE = "b" * 32
 COMMIT = "c" * 40
 RUNTIME = "e" * 32
+MODEL = "openai/gpt-5.1-codex"
 
 
 def assignment(**over):
@@ -92,11 +93,13 @@ def test_assignment_control_plane_must_equal_exact_running_projection():
 
 
 def test_opencode_command_is_private_standalone_generic_and_has_no_task_pointer(tmp_path):
-    argv = host._opencode_argv(tmp_path)
+    argv = host._opencode_argv(tmp_path, MODEL)
     assert argv[:2] == ["opencode", "run"]
     assert "--standalone" in argv
     assert argv[argv.index("--dir") + 1] == str(tmp_path)
     assert argv[argv.index("--agent") + 1] == "huayan-executor"
+    assert argv[argv.index("--format") + 1] == "json"
+    assert argv[argv.index("--model") + 1] == MODEL
     prompt = argv[-1]
     for leaked in ("#2776", "#2938", LEASE, DISPATCH):
         assert leaked not in prompt
