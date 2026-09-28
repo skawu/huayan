@@ -48,8 +48,11 @@ _AGENT_MARKER = "HUAYAN-MANAGED: opencode-huayan-executor"
 _TOOL_MARKER = "HUAYAN-MANAGED: opencode-huayan-ads-tools"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _BRANCH = re.compile(r"^(?!-)(?!.*(?:\.\.|//|@\{|\\))[A-Za-z0-9._/-]{1,200}$")
-_OPENCODE_PATH_SELECTORS = (
-    "data", "config", "cache", "state", "tmp", "bin", "log", "repos", "db",
+_OPENCODE_DEBUG_PATH_KEYS = (
+    "home", "data", "bin", "log", "repos", "cache", "config", "state", "tmp",
+)
+_OPENCODE_RUNTIME_PATH_KEYS = (
+    "data", "bin", "log", "repos", "cache", "config", "state", "tmp",
 )
 _MAX_OPENCODE_INLINE_BYTES = 16 * 1024
 
@@ -261,7 +264,7 @@ def _runtime_paths(root: Path, runtime_instance_id: str) -> tuple[Path, Path]:
     for relative in (
         "tmp", "logs", "evidence", "host",
         "opencode-xdg/data", "opencode-xdg/cache",
-        "opencode-xdg/config", "opencode-xdg/state",
+        "opencode-xdg/config/opencode", "opencode-xdg/state",
     ):
         (runtime_root / relative).mkdir(
             parents=True,
@@ -327,7 +330,7 @@ def _accepted_manifest(root: Path, accepted_commit: str) -> dict[str, Any]:
 
 
 def _opencode_allow_set(root: Path, accepted_commit: str) -> dict[str, str]:
-    """All project-local OpenCode files that accepted manifest is allowed to own."""
+    """OpenCode adapter targets owned by the accepted manifest."""
     manifest = _accepted_manifest(root, accepted_commit)
     allowed: dict[str, str] = {}
     for item in manifest.get("adapters") or ():
@@ -347,36 +350,30 @@ def _opencode_allow_set(root: Path, accepted_commit: str) -> dict[str, str]:
 
 def _require_generated_path_safety(root: Path) -> None:
     """Generated Host/runtime writes must stay ignored and never touch tracked files."""
-    probes = (
-        ".huayan/ads-runtime/.ads-host-probe",
-        _AGENT_TARGET,
-        _TOOL_TARGET,
+    relative = ".huayan/ads-runtime/.ads-host-probe"
+    ignored = _git_result(["git", "check-ignore", "-q", "--", relative], root)
+    if ignored.timed_out or ignored.stalled or int(ignored.rc) != 0:
+        raise HostLaunchError(
+            HOST_WORKSPACE_REFUSED,
+            f"generated Host path is not proven gitignored: {relative}",
+        )
+    tracked = _git_result(
+        ["git", "ls-files", "--error-unmatch", "--", relative], root
     )
-    for relative in probes:
-        ignored = _git_result(
-            ["git", "check-ignore", "-q", "--", relative], root
+    if tracked.timed_out or tracked.stalled or int(tracked.rc) not in (0, 1):
+        raise HostLaunchError(
+            HOST_WORKSPACE_REFUSED,
+            f"tracked-state proof unreadable for generated Host path: {relative}",
         )
-        if ignored.timed_out or ignored.stalled or int(ignored.rc) != 0:
-            raise HostLaunchError(
-                HOST_WORKSPACE_REFUSED,
-                f"generated Host path is not proven gitignored: {relative}",
-            )
-        tracked = _git_result(
-            ["git", "ls-files", "--error-unmatch", "--", relative], root
+    if int(tracked.rc) == 0:
+        raise HostLaunchError(
+            HOST_WORKSPACE_REFUSED,
+            f"generated Host path is tracked and may not be mutated directly: {relative}",
         )
-        if tracked.timed_out or tracked.stalled or int(tracked.rc) not in (0, 1):
-            raise HostLaunchError(
-                HOST_WORKSPACE_REFUSED,
-                f"tracked-state proof unreadable for generated Host path: {relative}",
-            )
-        if int(tracked.rc) == 0:
-            raise HostLaunchError(
-                HOST_WORKSPACE_REFUSED,
-                f"generated Host path is tracked and may not be mutated directly: {relative}",
-            )
 
 
 def _inventory_opencode(root: Path, allowed: dict[str, str]) -> None:
+    """Legacy repository projection inventory; Host runtime no longer consumes it."""
     base = root / ".opencode"
     if not base.exists():
         return
@@ -402,11 +399,14 @@ def _inventory_opencode(root: Path, allowed: dict[str, str]) -> None:
 
 
 def _write_managed_projection(root: Path, accepted_commit: str,
-                              allowed: dict[str, str]) -> None:
+                              allowed: dict[str, str], destination: Path) -> None:
+    """Project accepted Huayan adapter files into one runtime-local config dir."""
     sources = {
         _AGENT_TARGET: (_AGENT_SOURCE, _AGENT_MARKER),
         _TOOL_TARGET: (_TOOL_SOURCE, _TOOL_MARKER),
     }
+    config_root = destination.resolve()
+    config_root.mkdir(parents=True, exist_ok=True)
     for target_name, (source_name, marker) in sources.items():
         if allowed.get(target_name) != marker:
             raise HostLaunchError(HOST_PROJECTION_REFUSED, f"manifest binding drifted for {target_name}")
@@ -416,12 +416,20 @@ def _write_managed_projection(root: Path, accepted_commit: str,
             raise HostLaunchError(HOST_PROJECTION_REFUSED, f"accepted adapter source unreadable: {source_name}: {exc}") from exc
         if marker not in text:
             raise HostLaunchError(HOST_PROJECTION_REFUSED, f"accepted source lacks managed marker: {source_name}")
-        target = root / Path(*PurePosixPath(target_name).parts)
+        logical = PurePosixPath(target_name)
+        if not logical.parts or logical.parts[0] != ".opencode":
+            raise HostLaunchError(HOST_PROJECTION_REFUSED, f"non-canonical OpenCode target: {target_name}")
+        relative = Path(*logical.parts[1:])
+        target = (config_root / relative).resolve()
+        try:
+            target.relative_to(config_root)
+        except ValueError as exc:
+            raise HostLaunchError(HOST_PROJECTION_REFUSED, f"runtime adapter target escapes config root: {target_name}") from exc
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             existing = target.read_text(encoding="utf-8", errors="strict")
             if marker not in existing:
-                raise HostLaunchError(HOST_OPENCODE_REFUSED, f"refuse unmanaged overwrite: {target_name}")
+                raise HostLaunchError(HOST_OPENCODE_REFUSED, f"refuse unmanaged runtime overwrite: {target_name}")
         target.write_text(text, encoding="utf-8", errors="strict")
 
 
@@ -549,6 +557,7 @@ def _source_opencode_auth_content(env: dict[str, str]) -> str | None:
 def _host_env(launch: HostLaunch) -> dict[str, str]:
     env = dict(os.environ)
     xdg = launch.runtime_root / "opencode-xdg"
+    config_dir = xdg / "config" / "opencode"
     env.update({
         "HUAYAN_ADS_REPO_ROOT": str(launch.repository_root),
         "HUAYAN_ADS_WRITER_ID": launch.writer_id,
@@ -567,6 +576,8 @@ def _host_env(launch: HostLaunch) -> dict[str, str]:
         "XDG_CONFIG_HOME": str(xdg / "config"),
         "XDG_STATE_HOME": str(xdg / "state"),
         "OPENCODE_DB": str(xdg / "data" / "opencode" / "opencode.db"),
+        "OPENCODE_CONFIG_DIR": str(config_dir),
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
         "OPENCODE_DISABLE_AUTOUPDATE": "1",
         "OPENCODE_DISABLE_PRUNE": "1",
     })
@@ -577,7 +588,6 @@ def _host_env(launch: HostLaunch) -> dict[str, str]:
         "HUAYAN_LOCAL_LEASE_ID",
         "HUAYAN_LOCAL_ASSIGNMENT_GENERATION",
         "OPENCODE_CONFIG",
-        "OPENCODE_CONFIG_DIR",
         "OPENCODE_CONFIG_CONTENT",
         "OPENCODE_AUTH_CONTENT",
         "OPENCODE_TUI_CONFIG",
@@ -587,17 +597,18 @@ def _host_env(launch: HostLaunch) -> dict[str, str]:
     return env
 
 
-def _opencode_debug_path(root: Path, selector: str, env: dict[str, str]) -> str:
+def _opencode_debug_paths(root: Path, env: dict[str, str]) -> dict[str, str]:
+    """Parse the current OpenCode `debug paths` all-path output exactly once."""
     result = obs.run_observable(
-        ["opencode", "debug", "paths", selector],
-        step_id=f"executor-host-opencode-path-{selector}",
+        ["opencode", "debug", "paths"],
+        step_id="executor-host-opencode-paths",
         cwd=str(root),
         timeout=20.0,
         heartbeat_interval=2.0,
         no_progress_limit=3.0,
         first_output_limit=15.0,
         env=env,
-        command_summary=f"opencode debug paths {selector}",
+        command_summary="opencode debug paths",
     )
     if (
         result.timed_out
@@ -607,16 +618,34 @@ def _opencode_debug_path(root: Path, selector: str, env: dict[str, str]) -> str:
     ):
         raise HostLaunchError(
             HOST_OPENCODE_PATH_REFUSED,
-            f"OpenCode path probe {selector!r} failed "
-            f"(rc={result.rc}, {result.classification})",
+            f"OpenCode path probe failed (rc={result.rc}, {result.classification})",
         )
-    lines = [line.strip() for line in str(result.stdout or "").splitlines() if line.strip()]
-    if len(lines) != 1:
+    parsed: dict[str, str] = {}
+    for line in str(result.stdout or "").splitlines():
+        text = line.strip()
+        if not text:
+            continue
+        parts = text.split(None, 1)
+        if len(parts) != 2:
+            raise HostLaunchError(
+                HOST_OPENCODE_PATH_REFUSED,
+                f"OpenCode path probe returned non-canonical line: {text!r}",
+            )
+        key, value = parts
+        if key not in _OPENCODE_DEBUG_PATH_KEYS or key in parsed or not value.strip():
+            raise HostLaunchError(
+                HOST_OPENCODE_PATH_REFUSED,
+                f"OpenCode path probe returned unexpected/duplicate key: {key!r}",
+            )
+        parsed[key] = value.strip()
+    if set(parsed) != set(_OPENCODE_DEBUG_PATH_KEYS):
+        missing = sorted(set(_OPENCODE_DEBUG_PATH_KEYS) - set(parsed))
+        extra = sorted(set(parsed) - set(_OPENCODE_DEBUG_PATH_KEYS))
         raise HostLaunchError(
             HOST_OPENCODE_PATH_REFUSED,
-            f"OpenCode path probe {selector!r} returned non-canonical output",
+            f"OpenCode path probe shape mismatch: missing={missing!r} extra={extra!r}",
         )
-    return lines[0]
+    return parsed
 
 
 def _require_runtime_contained_path(launch: HostLaunch, selector: str, raw: str) -> str:
@@ -633,6 +662,24 @@ def _require_runtime_contained_path(launch: HostLaunch, selector: str, raw: str)
     return str(path)
 
 
+def _require_home_opencode_absent(raw_home: str) -> str:
+    try:
+        home = Path(raw_home).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            f"OpenCode home path is unreadable: {exc}",
+        ) from exc
+    user_project_config = home / ".opencode"
+    if os.path.lexists(user_project_config):
+        raise HostLaunchError(
+            HOST_OPENCODE_PATH_REFUSED,
+            "OpenCode HOME .opencode exists and upstream will include/write it even when "
+            "project-config discovery is disabled; governed Host refuses external mutable config",
+        )
+    return str(home)
+
+
 def _prepare_opencode_environment(launch: HostLaunch) -> dict[str, str]:
     source_env = dict(os.environ)
     env = _host_env(launch)
@@ -643,18 +690,29 @@ def _prepare_opencode_environment(launch: HostLaunch) -> dict[str, str]:
     if auth_content:
         env["OPENCODE_AUTH_CONTENT"] = auth_content
 
-    inventory: dict[str, str] = {}
-    for selector in _OPENCODE_PATH_SELECTORS:
-        raw = _opencode_debug_path(launch.repository_root, selector, env)
-        inventory[selector] = _require_runtime_contained_path(launch, selector, raw)
+    observed = _opencode_debug_paths(launch.repository_root, env)
+    home = _require_home_opencode_absent(observed["home"])
+    inventory: dict[str, str] = {"home": home}
+    for selector in _OPENCODE_RUNTIME_PATH_KEYS:
+        inventory[selector] = _require_runtime_contained_path(
+            launch, selector, observed[selector]
+        )
+    inventory["db"] = _require_runtime_contained_path(
+        launch, "db", str(env.get("OPENCODE_DB") or "")
+    )
+    inventory["config_dir"] = _require_runtime_contained_path(
+        launch, "config_dir", str(env.get("OPENCODE_CONFIG_DIR") or "")
+    )
     evidence = launch.runtime_root / "evidence" / "opencode-path-inventory.json"
     evidence.write_text(
         json.dumps(
             {
-                "schema": "huayan.executor-host-opencode-paths/v1",
+                "schema": "huayan.executor-host-opencode-paths/v2",
                 "runtime_instance_id": launch.runtime_instance_id,
                 "paths": inventory,
-                "all_runtime_contained": True,
+                "project_config_disabled": env.get("OPENCODE_DISABLE_PROJECT_CONFIG") == "1",
+                "home_opencode_absent": True,
+                "all_mutable_paths_runtime_contained": True,
             },
             ensure_ascii=False,
             sort_keys=True,
@@ -820,10 +878,12 @@ def prepare_host(
     runtime_root, accepted_python_root = _runtime_paths(root, runtime_instance_id)
     broker = _materialize_accepted_python(root, exact_commit, accepted_python_root)
     allowed = _opencode_allow_set(root, exact_commit)
-    _inventory_opencode(root, allowed)
-    _write_managed_projection(root, exact_commit, allowed)
-    # Re-inventory after projection so accepted target/marker drift is caught.
-    _inventory_opencode(root, allowed)
+    _write_managed_projection(
+        root,
+        exact_commit,
+        allowed,
+        runtime_root / "opencode-xdg" / "config" / "opencode",
+    )
     return HostLaunch(
         repository_root=root,
         repository=repository,
