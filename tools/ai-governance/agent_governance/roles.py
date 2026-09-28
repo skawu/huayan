@@ -217,16 +217,31 @@ def _validate_manifest(
         raise RoleModelError(
             f"accountable_owners coverage mismatch: missing={missing}, extra={extra}"
         )
-    for domain, raw_owner in accountable.items():
+
+    domain_owners: dict[str, list[str]] = {domain: [] for domain in required_domains}
+    for owner in owner_profiles:
+        declared_domains = set(profiles[owner].get("authority_domains") or [])
+        for domain in required_domains:
+            if domain in declared_domains:
+                domain_owners[domain].append(owner)
+
+    for domain in required_domains:
+        declarers = domain_owners[domain]
+        if len(declarers) != 1:
+            raise RoleModelError(
+                f"authority domain {domain!r} must have exactly one enabled Owner declarer; "
+                f"got {declarers!r}"
+            )
+        raw_owner = accountable[domain]
         owner = _require_text(raw_owner, f"accountable_owners.{domain}")
         if owner not in owner_profiles:
             raise RoleModelError(
                 f"authority domain {domain!r} maps to disabled/non-Owner profile {owner!r}"
             )
-        declared_domains = set(profiles[owner].get("authority_domains") or [])
-        if domain not in declared_domains:
+        if owner != declarers[0]:
             raise RoleModelError(
-                f"authority domain {domain!r} not declared by profile {owner}"
+                f"authority domain {domain!r} accountable Owner {owner!r} does not match "
+                f"the unique enabled declarer {declarers[0]!r}"
             )
 
     extensions = _require_string_list(
