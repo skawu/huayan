@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Result v2 — immutable canonical Developer outcome records (RB-03).
+"""Result v2 — immutable canonical Developer outcome records (RB-03 / #2945).
 
 Frozen status surface (Stage-1 design): ``waiting-review | blocked |
-needs-decision | failed-mechanical``.  Every record is bound to
+needs-decision | failed-mechanical``. Every record is bound to
 issue/work_goal/package/dispatch/round/agent; ``active_pr``/``head_sha`` are
-required exactly when a delivery PR exists/applicable.  A completed-looking
+required exactly when a delivery PR exists/applicable. A completed-looking
 prose string may never override the machine fields.
+
+Role facts are read-old/write-new: a legacy Owner alias may be consumed from
+historical Result records or compatibility callers, but every newly built or
+validated in-memory Result exposes only a canonical enabled ``OWNER.*`` Profile.
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from agent_governance import markdown as md  # noqa: E402
+from agent_governance import roles  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 #: Append-only Result v2 wire format (mirrors self_discovery_core extraction).
@@ -54,6 +59,25 @@ class ResultV2Error(RuntimeError):
     """Raised for malformed Results or non-conforming publication facts."""
 
 
+def _canonical_owner_profile(value: Any) -> str:
+    """Normalize a non-empty Owner profile; legacy alias is input-only."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        model = roles.load_role_model()
+        profile = roles.normalize_role_id(text, model=model)
+        if roles.role_family(profile, model=model) != "owner":
+            raise roles.RoleModelError(f"Result owner profile is not an Owner: {profile}")
+        if not roles.is_enabled_profile(profile, model=model):
+            raise roles.RoleModelError(
+                f"Result owner profile disabled by Project Role Manifest: {profile}"
+            )
+        return profile
+    except roles.RoleModelError as exc:
+        raise ResultV2Error(str(exc)) from exc
+
+
 def build_result(*, issue: int, work_goal_id: str, package_id: str,
                  dispatch_id: str, status: str, round: int, agent_id: str,
                  evidence: dict[str, Any],
@@ -67,7 +91,7 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
     #2686 Required end-state #3: publication CONSUMES the canonical
     required-evidence projection (a Work Control task fact) through the ONE
     evaluator; the Developer submits PASS/BLOCKED evidence only, and the verdict
-    is recorded inside the existing ``evidence`` object.  A publication without
+    is recorded inside the existing ``evidence`` object. A publication without
     any canonical manifest stays explicitly ``EVIDENCE-NO-REQUIREMENTS``.
     """
     if status not in RESULT_STATUSES:
@@ -92,7 +116,6 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
         if not _SHA_RE.fullmatch(str(head_sha or "")):
             raise ResultV2Error("waiting-review requires exact head_sha (40-hex)")
     else:
-        # pre-PR terminals carry NO PR/head identity (nothing was delivered)
         if active_pr is not None or head_sha:
             raise ResultV2Error(
                 f"{status} is pre-PR and must not carry PR/head identity")
@@ -111,7 +134,7 @@ def build_result(*, issue: int, work_goal_id: str, package_id: str,
         "evidence": dict(evidence),
         "active_pr": active_pr,
         "head_sha": (str(head_sha).lower() if head_sha else None),
-        "owner_role": str(owner_role),
+        "owner_role": _canonical_owner_profile(owner_role),
         "question_or_action": str(question_or_action),
         "recommended_next_action": str(recommended_next_action),
     }
@@ -125,7 +148,7 @@ def _utcnow_iso() -> str:
 
 
 def validate_result(result: dict[str, Any]) -> dict[str, Any]:
-    """Exact post-render validation (defense in depth)."""
+    """Exact post-render validation, normalizing legacy Owner input on read."""
     rebuilt = dict(result)
     if rebuilt.get("status") not in RESULT_STATUSES:
         raise ResultV2Error("status outside frozen surface")
@@ -139,9 +162,7 @@ def validate_result(result: dict[str, Any]) -> dict[str, Any]:
         raise ResultV2Error("issue must be positive")
     if not isinstance(rebuilt.get("round"), int) or rebuilt["round"] <= 0:
         raise ResultV2Error("round must be positive")
-    # #2686: a recorded required-evidence block re-evaluates with the SAME
-    # canonical evaluator (tamper/omission detection); historical records
-    # without a block stay compatible.
+    rebuilt["owner_role"] = _canonical_owner_profile(rebuilt.get("owner_role"))
     evidence = rebuilt.get("evidence")
     if isinstance(evidence, dict) and wc.MANDATORY_EVIDENCE_KEY in evidence:
         verdict = wc.verify_mandatory_evidence(evidence)
@@ -151,9 +172,9 @@ def validate_result(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def render_result(result: dict[str, Any]) -> str:
-    validate_result(result)
+    canonical = validate_result(result)
     return md.render_canonical_record(RESULT_V2_MARKER, RESULT_V2_PAYLOAD_KEY,
-                                      result)
+                                      canonical)
 
 
 def parse_results(comments: list[dict]) -> tuple[bool, list[dict]]:
@@ -172,26 +193,13 @@ def current_dispatch_result(results: list[dict],
     return (matches[0] if matches else None), None
 
 
-# --------------------------------------------------------------------------- #
-# #2669 C1: ONE canonical deterministic Claim/Result ordering classification,
-# shared by the production session path and the Owner pre-delivery recovery
-# path so the two can never drift apart.
-# --------------------------------------------------------------------------- #
-#: Claim predates the terminal Result: valid history of the OLD dispatch.
 CLAIM_PRE_TERMINAL = "pre-terminal-valid-history"
-#: Claim postdates the terminal Result: late/stale, never execution authority.
 CLAIM_LATE_STALE = "late-stale-inactive"
-#: Ordering cannot be proven deterministically; callers must fail closed.
 CLAIM_ORDERING_AMBIGUOUS = "ambiguous-ordering"
 
 
 def _parse_utc_iso(value: Any):
-    """Normalize an ISO-8601 timestamp to an aware UTC datetime.
-
-    Returns ``None`` for missing, blank, unparsable or timezone-naive input so
-    every caller fails closed instead of guessing an ordering from prose or
-    from GitHub comment ordering.
-    """
+    """Normalize an ISO-8601 timestamp to an aware UTC datetime."""
     if not isinstance(value, str):
         return None
     text = value.strip()
@@ -211,17 +219,7 @@ def _parse_utc_iso(value: Any):
 def classify_claim_result_ordering(claim: dict[str, Any] | None,
                                    result: dict[str, Any] | None,
                                    ) -> tuple[str, str]:
-    """Classify one Claim against one terminal Result (#2669 C1).
-
-    Returns ``(classification, reason)`` where classification is one of
-    :data:`CLAIM_PRE_TERMINAL`, :data:`CLAIM_LATE_STALE` or
-    :data:`CLAIM_ORDERING_AMBIGUOUS`.
-
-    ``claimed_at < published_at``  -> ``pre-terminal-valid-history``
-    ``claimed_at > published_at``  -> ``late-stale-inactive``
-    equal / missing / unparsable / timezone-ambiguous -> ``ambiguous-ordering``
-    (fail closed; never guessed).
-    """
+    """Classify one Claim against one terminal Result (#2669 C1)."""
     claimed_at = _parse_utc_iso((claim or {}).get("claimed_at"))
     published_at = _parse_utc_iso((result or {}).get("published_at"))
     if claimed_at is None or published_at is None:
@@ -241,21 +239,13 @@ def classify_claim_result_ordering(claim: dict[str, Any] | None,
 
 def _semantics(result: dict[str, Any]) -> dict[str, Any]:
     """Semantic projection for exact-duplicate/readback comparison."""
-    return {k: v for k, v in result.items()
+    canonical = validate_result(result)
+    return {k: v for k, v in canonical.items()
             if k not in ("result_id", "published_at")}
 
 
 def is_result_rebind_generation(control) -> bool:
-    """#2672: True only for an Owner ``result-rebind`` generation.
-
-    A result-rebind generation is a correction-mode generation whose
-    ``correction.instruction_ref`` carries the reserved marker
-    ``result-rebind:<exact-pass-review-id>`` (written by
-    ``prepare_result_rebind``). Ordinary correction generations (same
-    ``mode=correction`` with ``{pr, reviewed_head, instruction_ref}`` but
-    WITHOUT the marker) must never be treated as rebind, so their legitimate
-    changed-head waiting-review publications stay legal (review 5140233339).
-    """
+    """#2672: True only for an Owner ``result-rebind`` generation."""
     if control is None:
         return False
     corr = getattr(control, "correction", None) or {}
@@ -266,11 +256,7 @@ def is_result_rebind_generation(control) -> bool:
 def _require_rebind_binding(issue_data: dict, result: dict[str, Any], *,
                             repo: str,
                             gh_json: Callable[[list[str], str], Any]) -> None:
-    """#2672 R2: a waiting-review Result published under a correction/rebind
-    generation must bind exactly the authorized PR/head with zero source
-    mutation after the reviewed head. Frozen Result schema/status unchanged;
-    fresh/resume generations and non-waiting-review Results are unaffected.
-    """
+    """#2672 R2: bind correction/rebind Result exactly to authorized PR/head."""
     from agent_governance import work_control_v2 as _wc
 
     control, _code, _diag = _wc.parse_work_control(str(issue_data.get("body") or ""))
@@ -304,32 +290,7 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
                    read_issue: Callable[[int], dict] | None = None,
                    expected_revision: int | None = None,
                    prepared_control: Any | None = None) -> dict[str, Any]:
-    """Publish a canonical Result append-only.
-
-    #2687 R2-2: revision equality is **mandatory** at the publication boundary.
-    ``revision`` is an auditable record counter that can advance while
-    ``dispatch_id`` stays the same, so a Result prepared against revision N must
-    never be appended onto revision N+k.  Callers supply the revision they
-    prepared against either explicitly (``expected_revision``) or by handing over
-    the Work Control they prepared from (``prepared_control``).  Supplying
-    neither is refused outright: an unbound append would silently reintroduce the
-    same-dispatch revision-drift hole the guard exists to close.
-    """
-    """Append-only canonical publication + exact post-write semantic readback.
-
-    Exact semantic duplicate is idempotent. The task Issue must remain OPEN.
-
-    #2687 R2: the publication boundary is **re-verified against fresh canonical
-    facts immediately before the append** so that a Result cannot be published
-    against a Work Control that changed while it was being prepared.  In
-    particular the mandatory-evidence requirements recorded in the Result must
-    equal the projection of the CURRENT control; if the requirement manifest
-    changed, the writer is not called at all (zero append) rather than appending
-    a Result whose recorded evidence block no longer matches canonical facts.
-
-    Ordering guarantee: no write is issued unless the fresh pre-write facts still
-    agree with the Result being published.
-    """
+    """Append-only canonical publication + exact fresh-fact readback."""
     if expected_revision is None and prepared_control is not None:
         expected_revision = getattr(prepared_control, "revision", None)
     if expected_revision is None:
@@ -337,28 +298,28 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
             "revision binding is mandatory at the publication boundary: pass "
             "expected_revision (or prepared_control) so a Result prepared for "
             "one revision can never be appended onto a moved revision")
-    validate_result(result)
+    canonical_result = validate_result(result)
     read_comments = read_comments or (lambda i: fetch_comments(i, gh_json))
     read_issue = read_issue or (lambda i: read_issue_via_gh(i, gh_json))
     issue_data = read_issue(issue)
     if str(issue_data.get("state")) != "open":
         raise ResultV2Error("task Issue must remain OPEN to publish a Result")
-    _require_rebind_binding(issue_data, result, repo=repo, gh_json=gh_json)
+    _require_rebind_binding(issue_data, canonical_result, repo=repo, gh_json=gh_json)
     _require_fresh_publication_binding(
-        issue_data, result, expected_revision=int(expected_revision),
+        issue_data, canonical_result, expected_revision=int(expected_revision),
         read_body=lambda: read_issue_body_via_gh(issue, gh_json))
     existing_readable, existing = parse_results(read_comments(issue))
     if not existing_readable:
         raise ResultV2Error("existing Result facts unreadable; refuse to append")
-    current, conflict = current_dispatch_result(existing, result["dispatch_id"])
+    current, conflict = current_dispatch_result(existing, canonical_result["dispatch_id"])
     if conflict:
         raise ResultV2Error(conflict)
     if current is not None:
-        if _semantics(current) == _semantics(result):
+        if _semantics(current) == _semantics(canonical_result):
             return {"ok": True, "idempotent": True, "result": current}
         raise ResultV2Error(
             "conflicting immutable Result already exists for dispatch")
-    body = render_result(result)
+    body = render_result(canonical_result)
     payload = gh_json(
         ["gh", "api", f"repos/{repo}/issues/{issue}/comments",
          "-f", f"body={body}"],
@@ -368,18 +329,15 @@ def publish_result(issue: int, result: dict[str, Any], *, repo: str,
     reread_readable, reread = parse_results(read_comments(issue))
     if not reread_readable:
         raise ResultV2Error("post-write Result readback unreadable")
-    current, conflict = current_dispatch_result(reread, result["dispatch_id"])
+    current, conflict = current_dispatch_result(reread, canonical_result["dispatch_id"])
     if conflict or current is None:
         raise ResultV2Error(conflict or "post-write Result readback missing")
-    if _semantics(current) != _semantics(result):
+    if _semantics(current) != _semantics(canonical_result):
         raise ResultV2Error("post-write semantic readback mismatch")
     return {"ok": True, "idempotent": False, "comment_id": payload.get("id"),
             "result": current}
 
 
-#: Fields of the canonical Work Control that a Result binds to at publication.
-#: A drift in any field the Result actually records means it was prepared
-#: against a superseded generation and must not be appended.
 _BINDING_FIELDS = ("work_goal_id", "package_id", "dispatch_id", "round")
 
 
@@ -389,30 +347,7 @@ def _require_fresh_publication_binding(issue_data: dict[str, Any],
                                        expected_revision: int | None = None,
                                        read_body: Callable[[], str] | None = None
                                        ) -> None:
-    """Fail closed when the fresh control no longer matches the Result.
-
-    Zero-append guarantee: this runs *before* the write, so a mismatch means the
-    writer is never called.  Three distinct checks apply:
-
-    1. **Generation binding** -- the Result's work-goal/package/dispatch/round
-       must match the control currently on the Issue.  A superseded generation
-       raises ``RESULT-PUBLICATION-STALE``.
-    2. **Revision binding** -- ``revision`` is an *auditable record counter* that
-       can advance while ``dispatch_id`` stays the same (e.g.
-       ``repair-executor-profile`` keeps the dispatch and bumps the revision).
-       A Result carries no ``revision`` field of its own, so the caller supplies
-       the revision it prepared against; if the live revision has moved on, the
-       Result is stale even though the dispatch still matches.  A drift raises
-       ``RESULT-PUBLICATION-STALE``.
-    3. **Evidence manifest binding** -- the mandatory-evidence requirements
-       recorded in the Result must equal the projection of the current control.
-       A changed manifest raises ``EVIDENCE-SOURCE-MISMATCH`` so that a Result
-       can never record a requirement set the canonical facts no longer imply.
-
-    ``read_body`` supplies the Issue body when the caller's ``read_issue`` does
-    not return one (the canonical transport reader reads metadata only), so the
-    verification applies without widening the existing reader contract.
-    """
+    """Fail closed when fresh Work Control no longer matches the Result."""
     from agent_governance import work_control_v2 as wc
 
     body = str((issue_data or {}).get("body") or "")
@@ -430,9 +365,6 @@ def _require_fresh_publication_binding(issue_data: dict[str, Any],
         if expected is None:
             continue
         if str(recorded) != str(expected):
-            # A Result is immutable and dispatch-scoped: one prepared for an
-            # older dispatch can never be bound to the dispatch that is live
-            # now, so the append is refused before the writer is ever called.
             raise ResultV2Error(
                 f"RESULT-PUBLICATION-STALE: {field} drifted from "
                 f"{expected!r} to {recorded!r}; an immutable Result cannot "
@@ -466,11 +398,6 @@ def read_issue_via_gh(issue: int, gh_json: Callable[[list[str], str], Any]) -> d
 
 def read_issue_body_via_gh(issue: int,
                            gh_json: Callable[[list[str], str], Any]) -> str:
-    """The Issue body text, for the fresh publication-binding verification.
-
-    Kept separate from :func:`read_issue_via_gh` because the metadata reader
-    does not request ``body``; the publication boundary needs the Work Control
-    text itself to prove the Result still matches canonical facts.
-    """
+    """Issue body text for fresh publication-binding verification."""
     from native_v2 import read_issue_body as _read_body
     return _read_body(issue, gh_json)
