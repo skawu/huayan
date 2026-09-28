@@ -14,6 +14,7 @@ A Host/process rc=0 is never a Task terminal.
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import math
 import os
@@ -46,6 +47,7 @@ _AGENT_TARGET = ".opencode/agents/huayan-executor.md"
 _TOOL_TARGET = ".opencode/tools/ads.ts"
 _AGENT_MARKER = "HUAYAN-MANAGED: opencode-huayan-executor"
 _TOOL_MARKER = "HUAYAN-MANAGED: opencode-huayan-ads-tools"
+_MODEL_ENV = "HUAYAN_ADS_OPENCODE_MODEL"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _BRANCH = re.compile(r"^(?!-)(?!.*(?:\.\.|//|@\{|\\))[A-Za-z0-9._/-]{1,200}$")
 _OPENCODE_DEBUG_PATH_KEYS = (
@@ -55,6 +57,7 @@ _OPENCODE_RUNTIME_PATH_KEYS = (
     "data", "bin", "log", "repos", "cache", "config", "state", "tmp",
 )
 _MAX_OPENCODE_INLINE_BYTES = 16 * 1024
+_MAX_MODEL_BYTES = 512
 
 HOST_CONTEXT_INVALID = "ADS_HOST_CONTEXT_INVALID"
 HOST_IDENTITY_REFUSED = "ADS_HOST_IDENTITY_REFUSED"
@@ -458,51 +461,23 @@ def _read_inline_source(path: Path, label: str) -> str:
         ) from exc
 
 
-def _source_opencode_config_content(env: dict[str, str], root: Path) -> str | None:
-    inline = str(env.get("OPENCODE_CONFIG_CONTENT") or "")
-    if inline:
-        if len(inline.encode("utf-8")) > _MAX_OPENCODE_INLINE_BYTES:
-            raise HostLaunchError(
-                HOST_OPENCODE_REFUSED,
-                "existing OPENCODE_CONFIG_CONTENT exceeds bounded Host budget",
-            )
-        return inline
-
-    explicit = str(env.get("OPENCODE_CONFIG") or "").strip()
-    if explicit:
-        source = Path(os.path.expanduser(explicit))
-        if not source.is_absolute():
-            source = root / source
-        source = source.resolve()
-        if not source.is_file():
-            raise HostLaunchError(
-                HOST_OPENCODE_REFUSED,
-                f"configured OpenCode config source does not exist: {source}",
-            )
-        return _read_inline_source(source, "OpenCode config source")
-
-    config_base = _source_xdg_base(env, "XDG_CONFIG_HOME", Path(".config")) / "opencode"
-    legacy = config_base / "config"
-    if legacy.exists():
+def _source_opencode_model(env: dict[str, str]) -> str:
+    model = str(env.get(_MODEL_ENV) or "").strip()
+    encoded = model.encode("utf-8")
+    if (
+        not model
+        or len(encoded) > _MAX_MODEL_BYTES
+        or "\x00" in model
+        or any(ch.isspace() for ch in model)
+        or "/" not in model
+        or model.startswith("/")
+        or model.endswith("/")
+    ):
         raise HostLaunchError(
             HOST_OPENCODE_REFUSED,
-            "legacy OpenCode config requires explicit migration before governed Host isolation",
+            f"{_MODEL_ENV} must be an explicit bounded provider/model profile fact",
         )
-    candidates = [
-        config_base / "config.json",
-        config_base / "opencode.json",
-        config_base / "opencode.jsonc",
-    ]
-    existing = [path for path in candidates if path.is_file()]
-    if len(existing) > 1:
-        raise HostLaunchError(
-            HOST_OPENCODE_REFUSED,
-            "multiple global OpenCode config layers require explicit consolidation "
-            "before governed Host isolation",
-        )
-    if not existing:
-        return None
-    return _read_inline_source(existing[0], "OpenCode global config")
+    return model
 
 
 def _source_opencode_auth_content(env: dict[str, str]) -> str | None:
@@ -546,7 +521,13 @@ def _source_opencode_auth_content(env: dict[str, str]) -> str | None:
                 "OpenCode OAuth credentials are rotating state and cannot be copied into "
                 "an ephemeral governed Host without an explicit persistence contract",
             )
-        if kind not in ("api", "wellknown"):
+        if kind == "wellknown":
+            raise HostLaunchError(
+                HOST_OPENCODE_CREDENTIAL_REFUSED,
+                "OpenCode wellknown auth can inject remote configuration and is not allowed "
+                "on the minimum governed Host path",
+            )
+        if kind != "api":
             raise HostLaunchError(
                 HOST_OPENCODE_CREDENTIAL_REFUSED,
                 f"OpenCode auth entry {provider!r} has unsupported type {kind!r}",
@@ -554,8 +535,57 @@ def _source_opencode_auth_content(env: dict[str, str]) -> str | None:
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
+def _managed_config_candidates(
+    env: dict[str, str],
+    *,
+    platform: str | None = None,
+    username: str | None = None,
+) -> tuple[Path, ...]:
+    system = str(platform or sys.platform)
+    if system == "win32":
+        base = Path(str(env.get("ProgramData") or r"C:\ProgramData")) / "opencode"
+        return (base / "opencode.json", base / "opencode.jsonc")
+    if system == "darwin":
+        base = Path("/Library/Application Support/opencode")
+        user = str(username or getpass.getuser() or "user")
+        prefs = Path("/Library/Managed Preferences")
+        return (
+            base / "opencode.json",
+            base / "opencode.jsonc",
+            prefs / user / "ai.opencode.managed.plist",
+            prefs / "ai.opencode.managed.plist",
+        )
+    base = Path("/etc/opencode")
+    return (base / "opencode.json", base / "opencode.jsonc")
+
+
+def _require_no_managed_opencode_config(
+    env: dict[str, str],
+    *,
+    platform: str | None = None,
+    username: str | None = None,
+) -> tuple[str, ...]:
+    candidates = _managed_config_candidates(
+        env, platform=platform, username=username
+    )
+    existing = [str(path) for path in candidates if os.path.lexists(path)]
+    if existing:
+        raise HostLaunchError(
+            HOST_OPENCODE_REFUSED,
+            "system-managed OpenCode configuration can override the Huayan Host profile: "
+            + ", ".join(existing),
+        )
+    return tuple(str(path) for path in candidates)
+
+
 def _host_env(launch: HostLaunch) -> dict[str, str]:
-    env = dict(os.environ)
+    # OpenCode behavior flags are not inherited.  Only non-OpenCode process
+    # environment (PATH, provider API keys, gh/git environment, etc.) is carried
+    # forward; governed OpenCode variables are rebuilt below.
+    env = {
+        name: value for name, value in os.environ.items()
+        if not str(name).startswith("OPENCODE_")
+    }
     xdg = launch.runtime_root / "opencode-xdg"
     config_dir = xdg / "config" / "opencode"
     env.update({
@@ -581,17 +611,12 @@ def _host_env(launch: HostLaunch) -> dict[str, str]:
         "OPENCODE_DISABLE_AUTOUPDATE": "1",
         "OPENCODE_DISABLE_PRUNE": "1",
     })
-    # Old per-assignment assertions and user process-level OpenCode override
-    # paths/permissions must never leak into the private governed Host child.
+    # Old per-assignment assertions must never leak into the private governed
+    # Host child; they belong to the superseded per-command adapter epoch.
     for name in (
         "HUAYAN_LOCAL_EXECUTION_PACKET_FILE",
         "HUAYAN_LOCAL_LEASE_ID",
         "HUAYAN_LOCAL_ASSIGNMENT_GENERATION",
-        "OPENCODE_CONFIG",
-        "OPENCODE_CONFIG_CONTENT",
-        "OPENCODE_AUTH_CONTENT",
-        "OPENCODE_TUI_CONFIG",
-        "OPENCODE_PERMISSION",
     ):
         env.pop(name, None)
     return env
@@ -682,13 +707,13 @@ def _require_home_opencode_absent(raw_home: str) -> str:
 
 def _prepare_opencode_environment(launch: HostLaunch) -> dict[str, str]:
     source_env = dict(os.environ)
-    env = _host_env(launch)
-    config_content = _source_opencode_config_content(source_env, launch.repository_root)
+    model = _source_opencode_model(source_env)
     auth_content = _source_opencode_auth_content(source_env)
-    if config_content:
-        env["OPENCODE_CONFIG_CONTENT"] = config_content
+    env = _host_env(launch)
+    env[_MODEL_ENV] = model
     if auth_content:
         env["OPENCODE_AUTH_CONTENT"] = auth_content
+    managed_candidates = _require_no_managed_opencode_config(env)
 
     observed = _opencode_debug_paths(launch.repository_root, env)
     home = _require_home_opencode_absent(observed["home"])
@@ -707,11 +732,16 @@ def _prepare_opencode_environment(launch: HostLaunch) -> dict[str, str]:
     evidence.write_text(
         json.dumps(
             {
-                "schema": "huayan.executor-host-opencode-paths/v2",
+                "schema": "huayan.executor-host-opencode-paths/v3",
                 "runtime_instance_id": launch.runtime_instance_id,
+                "model": model,
                 "paths": inventory,
                 "project_config_disabled": env.get("OPENCODE_DISABLE_PROJECT_CONFIG") == "1",
                 "home_opencode_absent": True,
+                "managed_config_absent": True,
+                "managed_config_candidates": list(managed_candidates),
+                "inherited_opencode_environment": False,
+                "external_user_config_injected": False,
                 "all_mutable_paths_runtime_contained": True,
             },
             ensure_ascii=False,
@@ -741,7 +771,7 @@ def _host_wall_deadline_seconds(launch: HostLaunch) -> float:
     return seconds
 
 
-def _opencode_argv(root: Path) -> list[str]:
+def _opencode_argv(root: Path, model: str) -> list[str]:
     # Private host lifetime: never attach to a shared user-level OpenCode server.
     prompt = (
         "Run as the governed Huayan Executor Host. Read AGENTS.md, then call "
@@ -752,20 +782,27 @@ def _opencode_argv(root: Path) -> list[str]:
     )
     return [
         "opencode", "run", "--pure", "--standalone", "--dir", str(root),
-        "--agent", "huayan-executor", prompt,
+        "--agent", "huayan-executor", "--format", "json", "--model", model,
+        prompt,
     ]
 
 
 def _run_host_child(launch: HostLaunch):
-    argv = _opencode_argv(launch.repository_root)
+    env = _prepare_opencode_environment(launch)
+    argv = _opencode_argv(
+        launch.repository_root, str(env.get(_MODEL_ENV) or "")
+    )
     return obs.run_observable(
         argv,
         step_id="executor-host-opencode",
         cwd=str(launch.repository_root),
         timeout=_host_wall_deadline_seconds(launch),
         heartbeat_interval=2.0,
-        env=_prepare_opencode_environment(launch),
-        command_summary="opencode run --pure --standalone --dir <repo> --agent huayan-executor",
+        env=env,
+        command_summary=(
+            "opencode run --pure --standalone --dir <repo> --agent huayan-executor "
+            "--format json --model <profile-model>"
+        ),
     )
 
 
