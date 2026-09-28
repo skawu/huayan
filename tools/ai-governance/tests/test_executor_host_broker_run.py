@@ -115,6 +115,27 @@ class ExecutorHostRunTest(unittest.TestCase):
         self.assertEqual(self.root, executed[0][2]["repo"])
         self.assertIsNotNone(ownership.read_ownership(self.root))
 
+    def test_accepted_governance_git_show_is_read_only_and_not_allowed_files_scoped(self):
+        accepted = "a" * 40
+        argv = ["git", "show", f"{accepted}:.agents/registry.json"]
+        executed = []
+
+        def execute(actual, command_class, **kwargs):
+            executed.append((list(actual), command_class, kwargs))
+            return FakeResult(stdout='{"schema":"accepted"}')
+
+        with mock.patch.object(broker.lea, "execute_command", side_effect=execute):
+            result = broker.run_action(
+                self.context,
+                self.payload(argv),
+                gh_json=reader(packet(accepted_control_plane_commit=accepted)),
+            )
+        self.assertEqual("ADS_RUN0", result["code"])
+        self.assertEqual(broker.lea.CLASS_VCS_READ, result["class"])
+        self.assertFalse(result["terminal"])
+        self.assertEqual(argv, executed[0][0])
+        self.assertEqual(self.root, executed[0][2]["repo"])
+
     def test_raw_gh_is_denied_even_when_legacy_classifier_calls_it_read(self):
         with self.assertRaises(broker.BrokerError) as caught:
             broker.run_action(
