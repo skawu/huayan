@@ -155,6 +155,47 @@ class ExecutorHostTerminalTest(unittest.TestCase):
         self.assertEqual(PR, results[0]["active_pr"])
         self.assertEqual(HEAD, results[0]["head_sha"])
 
+    def test_duplicate_terminal_is_refused_after_one_durable_result(self):
+        store = FakeStore(control())
+        with mock.patch.object(broker._core, "_fresh_assignment", side_effect=self._fresh), \
+             mock.patch.object(broker._core, "_git_text", side_effect=self._git_text):
+            first = broker.terminal_action(self.context, self.payload(), store=store)
+            self.assertEqual("RESULT0", first["code"])
+            with self.assertRaises(broker.BrokerError) as caught:
+                broker.terminal_action(self.context, self.payload(), store=store)
+        self.assertEqual(broker.ADS_TERMINAL_RESULT_REFUSED, caught.exception.code)
+        self.assertEqual(1, store.posts)
+        readable, results = nvr.parse_results(store.comments)
+        self.assertTrue(readable)
+        self.assertEqual(1, len(results))
+        live = ownership.read_ownership(self.root)
+        self.assertIsNotNone(live)
+        self.assertEqual(RUNTIME, live.runtime_instance_id)
+
+    def test_waiting_review_without_source_delta_refuses_before_result(self):
+        store = FakeStore(control())
+        no_delta_packet = dict(packet())
+        no_delta_packet["expected_remote_head"] = HEAD
+        no_delta = SimpleNamespace(
+            packet=no_delta_packet, assignment_generation=4, source="test:no-delta")
+
+        def fresh(context, gh_json=None):
+            del gh_json
+            live = ownership.require_ownership(
+                context.repository_root, writer_id=WRITER,
+                workspace_id=WORKSPACE, runtime_instance_id=RUNTIME,
+                lease_id=LEASE)
+            return live, no_delta
+
+        with mock.patch.object(broker._core, "_fresh_assignment", side_effect=fresh), \
+             mock.patch.object(broker._core, "_git_text", side_effect=self._git_text):
+            with self.assertRaises(broker.BrokerError) as caught:
+                broker.terminal_action(self.context, self.payload(), store=store)
+        self.assertEqual(broker.ADS_TERMINAL_DELIVERY_REFUSED, caught.exception.code)
+        self.assertEqual(0, store.posts)
+        self.assertEqual([], store.comments)
+        self.assertIsNotNone(ownership.read_ownership(self.root))
+
     def test_same_generation_assignment_scope_drift_refuses_before_result_publication(self):
         store = FakeStore(control())
         drifted_packet = dict(packet())

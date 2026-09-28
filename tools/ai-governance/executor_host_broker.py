@@ -226,6 +226,17 @@ def _waiting_review_binding(store: Any, packet: dict[str, Any], *,
             ADS_TERMINAL_DELIVERY_REFUSED,
             "waiting-review requires local HEAD == canonical branch HEAD == live PR head",
         )
+    expected = str(packet.get("expected_remote_head") or "").strip().lower()
+    if not _SHA40.fullmatch(expected):
+        raise BrokerError(
+            ADS_TERMINAL_DELIVERY_REFUSED,
+            "waiting-review requires an exact Assignment expected_remote_head",
+        )
+    if live_sha == expected:
+        raise BrokerError(
+            ADS_TERMINAL_DELIVERY_REFUSED,
+            "waiting-review requires a real source delta beyond Assignment expected_remote_head",
+        )
     return pr_number, live_sha
 
 
@@ -361,6 +372,11 @@ def terminal_action(
         raise BrokerError(ADS_TERMINAL_RESULT_REFUSED, "Result publication lacks exact canonical readback")
     if result_v2._semantics(selected) != result_v2._semantics(result):
         raise BrokerError(ADS_TERMINAL_RESULT_REFUSED, "Result exact semantic readback mismatch")
+    if bool(published.get("idempotent", False)):
+        raise BrokerError(
+            ADS_TERMINAL_RESULT_REFUSED,
+            "semantic terminal already exists for this dispatch/runtime; duplicate terminal refused",
+        )
     # Keep the session owner live through the remainder of the OpenCode process.
     # This is a deliberate A1 boundary: the Broker may prove terminal semantics,
     # but only the supervising Host owns session-lifetime release authority.
@@ -370,7 +386,7 @@ def terminal_action(
         "ok": True,
         "code": _RESULT0,
         "result_v2": selected,
-        "idempotent": bool(published.get("idempotent", False)),
+        "idempotent": False,
         "packet_id": packet.get("packet_id"),
         "assignment_generation": assignment.assignment_generation,
         "runtime_instance_id": context.runtime_instance_id,
