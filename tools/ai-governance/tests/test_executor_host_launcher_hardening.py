@@ -61,7 +61,7 @@ def _result(rc=0, *, stalled=False, timed_out=False, classification="EXITED"):
     )
 
 
-def test_generated_paths_require_ignore_and_untracked_proofs(tmp_path):
+def test_generated_runtime_path_requires_ignore_and_untracked_proofs(tmp_path):
     calls = []
 
     def fake(argv, root, timeout=30.0):
@@ -74,8 +74,9 @@ def test_generated_paths_require_ignore_and_untracked_proofs(tmp_path):
 
     with mock.patch.object(host, "_git_result", side_effect=fake):
         host._require_generated_path_safety(tmp_path)
-    assert sum(1 for call in calls if call[1] == "check-ignore") == 3
-    assert sum(1 for call in calls if call[1] == "ls-files") == 3
+    assert sum(1 for call in calls if call[1] == "check-ignore") == 1
+    assert sum(1 for call in calls if call[1] == "ls-files") == 1
+    assert all(".huayan/ads-runtime/.ads-host-probe" in call for call in calls)
 
 
 def test_tracked_generated_path_is_refused(tmp_path):
@@ -120,7 +121,7 @@ def test_stall_without_terminal_is_recovery_blocking(tmp_path):
     assert "ownership is retained" in exc.value.detail
 
 
-def test_agent_source_does_not_grant_ads_prefix_wildcard():
+def test_agent_source_has_exact_ads_allowlist_and_mutation_denies():
     source = (
         Path(__file__).resolve().parents[3]
         / ".agents/adapters/opencode/agents/huayan-executor.md"
@@ -128,3 +129,10 @@ def test_agent_source_does_not_grant_ads_prefix_wildcard():
     assert "ads_*" not in source
     for name in ("ads_context", "ads_edit", "ads_run", "ads_terminal"):
         assert f"{name}: allow" in source
+    for name in (
+        "edit", "write", "apply_patch", "bash", "external_directory",
+        "task", "question", "skill", "lsp",
+    ):
+        assert f"{name}: deny" in source
+    for forbidden in ("skill: allow", "lsp: allow", "task: allow", "bash: allow"):
+        assert forbidden not in source
