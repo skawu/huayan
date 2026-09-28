@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 from unittest import mock
-
-import pytest
 
 import executor_host_launcher as host
 
@@ -153,103 +154,124 @@ def _launch(repo: Path, home: Path) -> host.HostLaunch:
     )
 
 
-def test_owner_maintenance_fake_host_session_is_contained_and_rc0_is_nonterminal(
-    tmp_path: Path, monkeypatch
-):
-    repo = tmp_path / "repo"
-    sibling = tmp_path / "caller"
-    home = tmp_path / "home"
-    for path in (repo, sibling, home):
-        path.mkdir()
-    (repo / ".git").mkdir()
-    _write_fixture_commands(repo, home)
-    launch = _launch(repo, home)
+class OwnerMaintenanceHostProofTest(unittest.TestCase):
+    def test_fake_host_session_is_contained_and_rc0_is_nonterminal(self):
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp_root = Path(raw_tmp).resolve()
+            repo = tmp_root / "repo"
+            sibling = tmp_root / "caller"
+            home = tmp_root / "home"
+            for path in (repo, sibling, home):
+                path.mkdir()
+            (repo / ".git").mkdir()
+            _write_fixture_commands(repo, home)
+            launch = _launch(repo, home)
 
-    host.ownership.acquire_ownership(
-        repo,
-        writer_id=WRITER,
-        workspace_id=WORKSPACE,
-        runtime_instance_id=RUNTIME,
-        lease_id=LEASE,
-    )
-
-    before = _snapshot_files(tmp_path)
-    result_reads: list[list[str]] = []
-
-    def no_result_reader(command, label):
-        del label
-        result_reads.append(list(command))
-        return []
-
-    def accepted_source(_root, _commit, path):
-        if path == host._ROOT_INSTRUCTIONS_SOURCE:
-            return ACCEPTED_ROOT
-        raise AssertionError(path)
-
-    monkeypatch.chdir(sibling)
-    with mock.patch.object(host, "prepare_host", return_value=launch), \
-         mock.patch.object(
-             host.accepted_bootstrap, "read_control_source", side_effect=accepted_source
-         ), \
-         mock.patch.object(host, "_opencode_version", return_value="fixture-1"):
-        with pytest.raises(host.HostLaunchError) as caught:
-            host.run_executor_host(
-                [
-                    "--repo", str(repo),
-                    "--writer-id", WRITER,
-                    "--workspace-id", WORKSPACE,
-                ],
-                gh_json=no_result_reader,
+            host.ownership.acquire_ownership(
+                repo,
+                writer_id=WRITER,
+                workspace_id=WORKSPACE,
+                runtime_instance_id=RUNTIME,
+                lease_id=LEASE,
             )
 
-    assert caught.value.code == host.HOST_EXIT_WITHOUT_TERMINAL
+            before = _snapshot_files(tmp_root)
+            result_reads: list[list[str]] = []
 
-    marker = (
-        launch.runtime_root
-        / "tmp"
-        / "owner-maintenance-fixture-session.json"
-    )
-    session = json.loads(marker.read_text(encoding="utf-8"))
-    assert Path(session["cwd"]).resolve() == repo.resolve()
-    assert session["runtime_instance_id"] == RUNTIME
-    argv_text = " ".join(session["argv"])
-    for forbidden in ("#2776", "#2950", LEASE, DISPATCH, START_HEAD):
-        assert forbidden not in argv_text
+            def no_result_reader(command, label):
+                del label
+                result_reads.append(list(command))
+                return []
 
-    inventory = json.loads(
-        (launch.runtime_root / "evidence" / "opencode-path-inventory.json")
-        .read_text(encoding="utf-8")
-    )
-    assert inventory["all_mutable_paths_runtime_contained"] is True
-    assert inventory["runtime_instance_id"] == RUNTIME
-    assert inventory["accepted_root_instructions_exact"] is True
+            def accepted_source(_root, _commit, path):
+                if path == host._ROOT_INSTRUCTIONS_SOURCE:
+                    return ACCEPTED_ROOT
+                raise AssertionError(path)
 
-    after = _snapshot_files(tmp_path)
-    created = after - before
-    runtime_prefix = (
-        repo.relative_to(tmp_path)
-        / ".huayan"
-        / "ads-runtime"
-        / RUNTIME
-    ).as_posix() + "/"
-    assert created
-    assert all(path.startswith(runtime_prefix) for path in created), sorted(created)
+            previous_cwd = Path.cwd()
+            os.chdir(sibling)
+            try:
+                with mock.patch.object(host, "prepare_host", return_value=launch), \
+                     mock.patch.object(
+                         host.accepted_bootstrap,
+                         "read_control_source",
+                         side_effect=accepted_source,
+                     ), \
+                     mock.patch.object(
+                         host, "_opencode_version", return_value="fixture-1"
+                     ):
+                    with self.assertRaises(host.HostLaunchError) as caught:
+                        host.run_executor_host(
+                            [
+                                "--repo", str(repo),
+                                "--writer-id", WRITER,
+                                "--workspace-id", WORKSPACE,
+                            ],
+                            gh_json=no_result_reader,
+                        )
+            finally:
+                os.chdir(previous_cwd)
 
-    live = host.ownership.read_ownership(repo)
-    assert live is not None
-    assert live.runtime_instance_id == RUNTIME
-    assert result_reads
-    assert not any(
-        any(str(item).startswith("body=") for item in command)
-        for command in result_reads
-    )
+            self.assertEqual(host.HOST_EXIT_WITHOUT_TERMINAL, caught.exception.code)
 
-    with pytest.raises(host.ownership.WorkspaceOwnershipError) as duplicate:
-        host.ownership.acquire_ownership(
-            repo,
-            writer_id=WRITER,
-            workspace_id=WORKSPACE,
-            runtime_instance_id="f" * 32,
-            lease_id=LEASE,
-        )
-    assert duplicate.value.code == host.ownership.WORKSPACE_OWNERSHIP_HELD
+            marker = (
+                launch.runtime_root
+                / "tmp"
+                / "owner-maintenance-fixture-session.json"
+            )
+            session = json.loads(marker.read_text(encoding="utf-8"))
+            self.assertEqual(repo.resolve(), Path(session["cwd"]).resolve())
+            self.assertEqual(RUNTIME, session["runtime_instance_id"])
+            argv_text = " ".join(session["argv"])
+            for forbidden in ("#2776", "#2950", LEASE, DISPATCH, START_HEAD):
+                self.assertNotIn(forbidden, argv_text)
+
+            inventory = json.loads(
+                (launch.runtime_root / "evidence" / "opencode-path-inventory.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertTrue(inventory["all_mutable_paths_runtime_contained"])
+            self.assertEqual(RUNTIME, inventory["runtime_instance_id"])
+            self.assertTrue(inventory["accepted_root_instructions_exact"])
+
+            after = _snapshot_files(tmp_root)
+            created = after - before
+            runtime_prefix = (
+                repo.relative_to(tmp_root)
+                / ".huayan"
+                / "ads-runtime"
+                / RUNTIME
+            ).as_posix() + "/"
+            self.assertTrue(created)
+            self.assertTrue(
+                all(path.startswith(runtime_prefix) for path in created),
+                sorted(created),
+            )
+
+            live = host.ownership.read_ownership(repo)
+            self.assertIsNotNone(live)
+            self.assertEqual(RUNTIME, live.runtime_instance_id)
+            self.assertTrue(result_reads)
+            self.assertFalse(any(
+                any(str(item).startswith("body=") for item in command)
+                for command in result_reads
+            ))
+
+            with self.assertRaises(
+                host.ownership.WorkspaceOwnershipError
+            ) as duplicate:
+                host.ownership.acquire_ownership(
+                    repo,
+                    writer_id=WRITER,
+                    workspace_id=WORKSPACE,
+                    runtime_instance_id="f" * 32,
+                    lease_id=LEASE,
+                )
+            self.assertEqual(
+                host.ownership.WORKSPACE_OWNERSHIP_HELD,
+                duplicate.exception.code,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
