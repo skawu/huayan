@@ -60,6 +60,23 @@ def reader(value):
     return read
 
 
+def sequence_reader(*values):
+    rows = [
+        {"number": value["pr"], "body": od.render_packet(value)}
+        for value in values
+    ]
+    calls = []
+
+    def read(command, context):
+        del context
+        calls.append(command)
+        index = min(len(calls) - 1, len(rows) - 1)
+        return [rows[index]]
+
+    read.calls = calls
+    return read
+
+
 class FakeResult:
     def __init__(self, rc=0, stdout="", tail="evidence"):
         self.rc = rc
@@ -220,6 +237,21 @@ class ExecutorHostRunTest(unittest.TestCase):
                 self.payload(["pytest", "../../outside"]),
                 gh_json=reader(packet()))
         self.assertEqual(broker.ADS_RUN_DENIED, caught.exception.code)
+
+    def test_same_generation_scope_drift_blocks_vcs_write_before_any_child(self):
+        initial = packet()
+        drifted = packet(allowed_files=["different/**"])
+        assignment_reader = sequence_reader(initial, drifted)
+        with mock.patch.object(broker.lea, "execute_command") as execute:
+            with self.assertRaises(broker.BrokerError) as caught:
+                broker.run_action(
+                    self.context,
+                    self.payload(["git", "add", "src/x.cpp"]),
+                    gh_json=assignment_reader,
+                )
+        self.assertEqual(broker.ADS_ASSIGNMENT_UNAVAILABLE, caught.exception.code)
+        self.assertEqual(2, len(assignment_reader.calls))
+        execute.assert_not_called()
 
     def test_git_add_outside_allowed_files_never_reaches_git_add_child(self):
         executed = []
