@@ -45,7 +45,7 @@ def _assignment(**over):
     )
 
 
-def _launch(tmp_path: Path, **packet_over):
+def _launch(tmp_path: Path, *, home: Path | None = None, **packet_over):
     runtime_root = tmp_path / ".huayan" / "ads-runtime" / RUNTIME
     for relative in (
         "tmp", "logs", "evidence", "host",
@@ -53,6 +53,8 @@ def _launch(tmp_path: Path, **packet_over):
         "opencode-xdg/config/opencode", "opencode-xdg/state",
     ):
         (runtime_root / relative).mkdir(parents=True, exist_ok=True)
+    profile_home = home or (tmp_path / "home")
+    executable = tmp_path / "bin" / "opencode"
     return host.HostLaunch(
         repository_root=tmp_path,
         repository="skawu/huayan",
@@ -65,6 +67,11 @@ def _launch(tmp_path: Path, **packet_over):
         runtime_root=runtime_root,
         accepted_python_root=runtime_root / "host" / "accepted-ai-governance",
         broker_path=runtime_root / "host" / "accepted-ai-governance" / "executor_host_broker.py",
+        opencode_executable=str(executable),
+        opencode_model=MODEL,
+        opencode_auth_content=None,
+        opencode_home=str(profile_home.resolve()),
+        opencode_managed_candidates=(str(tmp_path / "managed-none"),),
     )
 
 
@@ -87,14 +94,12 @@ def _debug_paths(launch, home: Path, *, escape: str | None = None):
 
 
 def _prepare_mocks(monkeypatch, launch, home: Path, *, escape: str | None = None):
-    monkeypatch.setenv(host._MODEL_ENV, MODEL)
-    monkeypatch.setattr(host, "_source_opencode_auth_content", lambda *_: None)
-    monkeypatch.setattr(host, "_require_no_managed_opencode_config", lambda *_: ("none",))
     monkeypatch.setattr(
         host,
         "_opencode_debug_paths",
         lambda *_: _debug_paths(launch, home, escape=escape),
     )
+    monkeypatch.setattr(host, "_opencode_version", lambda *_: "1.2.3-test")
 
 
 def test_host_env_isolates_xdg_and_drops_inherited_opencode_behavior(tmp_path, monkeypatch):
@@ -119,6 +124,11 @@ def test_host_env_isolates_xdg_and_drops_inherited_opencode_behavior(tmp_path, m
     assert env["OPENCODE_DB"] == str(xdg / "data" / "opencode" / "opencode.db")
     assert env["OPENCODE_CONFIG_DIR"] == str(xdg / "config" / "opencode")
     assert env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
+    assert env["OPENCODE_DISABLE_DEFAULT_PLUGINS"] == "1"
+    assert env["OPENCODE_DISABLE_EXTERNAL_SKILLS"] == "1"
+    assert env["OPENCODE_DISABLE_CLAUDE_CODE"] == "1"
+    assert env["OPENCODE_DISABLE_LSP_DOWNLOAD"] == "1"
+    assert env["OPENCODE_DISABLE_MODELS_FETCH"] == "1"
     assert env["TMP"] == str(launch.runtime_root / "tmp")
     assert "OPENCODE_CONFIG" not in env
     assert env["OPENCODE_CONFIG_DIR"] != "foreign-dir"
@@ -197,7 +207,16 @@ def test_windows_managed_config_is_refused_from_programdata(tmp_path):
     assert str(managed) in exc.value.detail
 
 
-def test_debug_paths_uses_current_all_paths_abi_once(tmp_path):
+def test_resolve_executable_binds_absolute_existing_file(tmp_path, monkeypatch):
+    executable = tmp_path / "bin" / "opencode"
+    executable.parent.mkdir()
+    executable.write_text("stub", encoding="utf-8")
+    monkeypatch.setattr(host.shutil, "which", lambda *_args, **_kwargs: str(executable))
+    assert host._resolve_opencode_executable({"PATH": "ignored"}) == str(executable.resolve())
+
+
+def test_debug_paths_uses_current_all_paths_abi_once_and_exact_executable(tmp_path):
+    executable = str(tmp_path / "accepted-opencode")
     stdout = "\n".join([
         f"home       {tmp_path / 'home'}",
         f"data       {tmp_path / 'data'}",
@@ -215,16 +234,40 @@ def test_debug_paths_uses_current_all_paths_abi_once(tmp_path):
         classification="PASS",
     )
     with mock.patch.object(host.obs, "run_observable", return_value=result) as run:
-        paths = host._opencode_debug_paths(tmp_path, {"X": "1"})
+        paths = host._opencode_debug_paths(tmp_path, {"X": "1"}, executable)
     assert set(paths) == set(host._OPENCODE_DEBUG_PATH_KEYS)
-    assert run.call_args.args[0] == ["opencode", "debug", "paths"]
+    assert run.call_args.args[0] == [executable, "debug", "paths"]
     assert run.call_count == 1
 
 
+def test_preflight_failure_happens_before_workspace_ownership(tmp_path):
+    assignment = _assignment()
+    blocked = host.HostLaunchError(host.HOST_OPENCODE_REFUSED, "missing model")
+    with mock.patch.object(host, "_repo_root", return_value=tmp_path), \
+         mock.patch.object(host.repository_profile, "repository", return_value="skawu/huayan"), \
+         mock.patch.object(host, "_stable_identity"), \
+         mock.patch.object(host, "_fresh_assignment", return_value=(None, assignment)), \
+         mock.patch.object(host, "_require_assignment_control_plane"), \
+         mock.patch.object(host, "_require_workspace_binding"), \
+         mock.patch.object(host, "_require_generated_path_safety"), \
+         mock.patch.object(host, "_preflight_opencode_profile", side_effect=blocked), \
+         mock.patch.object(host.ownership, "acquire_ownership") as acquire:
+        with pytest.raises(host.HostLaunchError) as exc:
+            host.prepare_host(
+                repo=tmp_path,
+                writer_id="writer-a",
+                workspace_id="workspace-a",
+                accepted_commit=COMMIT,
+                gh_json=lambda *_: None,
+            )
+    assert exc.value.code == host.HOST_OPENCODE_REFUSED
+    acquire.assert_not_called()
+
+
 def test_path_inventory_rejects_any_runtime_escape(tmp_path, monkeypatch):
-    launch = _launch(tmp_path)
     home = tmp_path / "home"
     home.mkdir()
+    launch = _launch(tmp_path, home=home)
     _prepare_mocks(monkeypatch, launch, home, escape="log")
     with pytest.raises(host.HostLaunchError) as exc:
         host._prepare_opencode_environment(launch)
@@ -233,9 +276,10 @@ def test_path_inventory_rejects_any_runtime_escape(tmp_path, monkeypatch):
 
 
 def test_home_dot_opencode_fails_closed_before_private_host(tmp_path, monkeypatch):
-    launch = _launch(tmp_path)
     home = tmp_path / "home"
-    (home / ".opencode").mkdir(parents=True)
+    home.mkdir()
+    launch = _launch(tmp_path, home=home)
+    (home / ".opencode").mkdir()
     _prepare_mocks(monkeypatch, launch, home)
     with pytest.raises(host.HostLaunchError) as exc:
         host._prepare_opencode_environment(launch)
@@ -243,22 +287,45 @@ def test_home_dot_opencode_fails_closed_before_private_host(tmp_path, monkeypatc
     assert "HOME .opencode exists" in exc.value.detail
 
 
-def test_path_inventory_is_written_only_after_all_mutable_paths_are_contained(tmp_path, monkeypatch):
-    launch = _launch(tmp_path)
+def test_managed_config_appearing_after_preflight_fails_closed(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
+    managed = tmp_path / "managed-late.json"
+    launch = host.HostLaunch(
+        **{
+            **_launch(tmp_path, home=home).__dict__,
+            "opencode_managed_candidates": (str(managed),),
+        }
+    )
+    managed.write_text("{}", encoding="utf-8")
+    with pytest.raises(host.HostLaunchError) as exc:
+        host._prepare_opencode_environment(launch)
+    assert exc.value.code == host.HOST_OPENCODE_REFUSED
+    assert "appeared after Host preflight" in exc.value.detail
+
+
+def test_path_inventory_v4_proves_profile_and_mutable_path_containment(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    launch = _launch(tmp_path, home=home)
     _prepare_mocks(monkeypatch, launch, home)
 
     env = host._prepare_opencode_environment(launch)
     evidence = launch.runtime_root / "evidence" / "opencode-path-inventory.json"
     payload = json.loads(evidence.read_text(encoding="utf-8"))
-    assert payload["schema"] == "huayan.executor-host-opencode-paths/v3"
+    assert payload["schema"] == "huayan.executor-host-opencode-paths/v4"
     assert payload["all_mutable_paths_runtime_contained"] is True
     assert payload["home_opencode_absent"] is True
     assert payload["managed_config_absent"] is True
     assert payload["project_config_disabled"] is True
+    assert payload["default_plugins_disabled"] is True
+    assert payload["external_skills_disabled"] is True
+    assert payload["claude_compatibility_disabled"] is True
+    assert payload["lsp_download_disabled"] is True
     assert payload["inherited_opencode_environment"] is False
     assert payload["external_user_config_injected"] is False
+    assert payload["opencode_version"] == "1.2.3-test"
+    assert payload["opencode_executable"] == launch.opencode_executable
     assert payload["model"] == MODEL
     assert payload["runtime_instance_id"] == RUNTIME
     assert set(payload["paths"]) == set(host._OPENCODE_DEBUG_PATH_KEYS) | {"db", "config_dir"}
@@ -290,7 +357,7 @@ def test_runtime_projection_writes_only_under_runtime_config_dir(tmp_path, monke
     assert not (tmp_path / ".opencode").exists()
 
 
-def test_run_host_child_uses_deadline_json_format_and_profile_model(tmp_path, monkeypatch):
+def test_run_host_child_uses_deadline_json_format_bound_executable_and_model(tmp_path, monkeypatch):
     launch = _launch(tmp_path, wall_deadline_seconds=47)
     child_env = {"X": "1", host._MODEL_ENV: MODEL}
     monkeypatch.setattr(host, "_prepare_opencode_environment", lambda _: child_env)
@@ -300,6 +367,9 @@ def test_run_host_child_uses_deadline_json_format_and_profile_model(tmp_path, mo
     assert run.call_args.kwargs["timeout"] == 47.0
     assert run.call_args.kwargs["env"] == child_env
     argv = run.call_args.args[0]
+    assert argv[0] == launch.opencode_executable
     assert "--pure" in argv
+    assert "--standalone" not in argv
+    assert "--attach" not in argv
     assert argv[argv.index("--format") + 1] == "json"
     assert argv[argv.index("--model") + 1] == MODEL
