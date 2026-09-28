@@ -667,6 +667,7 @@ def _host_env(launch: HostLaunch) -> dict[str, str]:
         "TMP": str(launch.runtime_root / "tmp"),
         "TEMP": str(launch.runtime_root / "tmp"),
         "TMPDIR": str(launch.runtime_root / "tmp"),
+        "npm_config_offline": "true",
         "XDG_DATA_HOME": str(xdg / "data"),
         "XDG_CACHE_HOME": str(xdg / "cache"),
         "XDG_CONFIG_HOME": str(xdg / "config"),
