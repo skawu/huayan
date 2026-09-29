@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 import shutil
@@ -82,6 +83,17 @@ class RoleModelTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    @staticmethod
+    def _literal_assignment(path: Path, name: str):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if not isinstance(node, ast.Assign):
+                continue
+            if not any(isinstance(target, ast.Name) and target.id == name for target in node.targets):
+                continue
+            return ast.literal_eval(node.value)
+        raise AssertionError(f"assignment {name} not found in {path}")
+
     def test_alias_collision_fails_closed(self) -> None:
         root = self._fixture_root()
         catalog = self._read(root, "catalog.json")
@@ -125,6 +137,21 @@ class RoleModelTests(unittest.TestCase):
             roles.RoleModelError, "must have exactly one enabled Owner declarer"
         ):
             roles.load_role_model(root)
+
+    def test_self_discovery_role_markers_do_not_use_legacy_or_runtime_identity(self) -> None:
+        path = ROOT / "self_discovery_core.py"
+        markers = self._literal_assignment(path, "DEVELOPER_ROLE_MARKERS")
+        normalized = {str(value).strip().lower() for value in markers}
+        self.assertNotIn("hr-dev-01", normalized)
+        self.assertNotIn("local-senior-dev", normalized)
+        self.assertNotIn("local-assistant", normalized)
+
+    def test_self_discovery_role_only_ids_do_not_treat_runtime_names_as_roles(self) -> None:
+        path = ROOT / "self_discovery_core.py"
+        role_only_ids = self._literal_assignment(path, "_ROLE_ONLY_IDS")
+        normalized = {str(value).strip().lower() for value in role_only_ids}
+        self.assertNotIn("local-senior-dev", normalized)
+        self.assertNotIn("local-assistant", normalized)
 
 
 if __name__ == "__main__":
