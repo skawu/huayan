@@ -27,13 +27,14 @@ SEMANTIC_PROFILE_RE = re.compile(r"\b(?:OWNER|EXECUTOR)\.[A-Z][A-Z0-9._-]*\b")
 
 # Legacy values belong exactly once as semantic mappings in the canonical
 # Catalog. Tests/fixtures may carry old input to prove read-old/write-new.
-# These three production modules are explicitly bounded transition seams: they
+# Remaining production modules are explicitly bounded transition seams: they
 # still ACCEPT historical input/entry wording, but canonical Resolver/Result
 # boundaries normalize before any new machine fact is emitted. Any new path is
 # forbidden from joining this allow-set without an explicit #2944/#2945 review.
+# Self-discovery is intentionally NOT a compatibility seam: its generic entry
+# now uses canonical EXECUTOR.DEVELOPER semantics and runtime IDs are separate.
 LEGACY_DEFINITION_PATH = Path(roles.CATALOG_PATH)
 LEGACY_INPUT_COMPATIBILITY: dict[Path, frozenset[str]] = {
-    Path("tools/ai-governance/self_discovery_core.py"): frozenset({"HR-DEV-01"}),
     Path("tools/ai-governance/native_v2_production_session.py"): frozenset(
         {"HR-03", "HR-DEV-01"}
     ),
