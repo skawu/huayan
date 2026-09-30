@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from agent_governance import roles
+import native_v2_roles
 
 
 class RoleModelTests(unittest.TestCase):
@@ -152,6 +153,32 @@ class RoleModelTests(unittest.TestCase):
         normalized = {str(value).strip().lower() for value in role_only_ids}
         self.assertNotIn("local-senior-dev", normalized)
         self.assertNotIn("local-assistant", normalized)
+
+    def test_same_canonical_and_legacy_owner_metadata_is_compatible(self) -> None:
+        parsed = native_v2_roles.parse_static_ownership(
+            "Accountable Owner Profile: OWNER.ENGINEERING\n"
+            "Primary Responsible Role: HR-04\n"
+            "Executor Profile: EXECUTOR.DEVELOPER\n"
+            "Execution Role: HR-DEV-01\n"
+            "Acceptance Owner Profile: OWNER.QUALITY\n"
+            "Acceptance Role: HR-05\n"
+        )
+        self.assertEqual(parsed["primary_responsible_role"], "OWNER.ENGINEERING")
+        self.assertEqual(parsed["execution_role"], "EXECUTOR.DEVELOPER")
+        self.assertEqual(parsed["acceptance_role"], "OWNER.QUALITY")
+
+    def test_conflicting_canonical_and_legacy_owner_metadata_fails_closed(self) -> None:
+        with self.assertRaisesRegex(native_v2_roles.RoleAuthorityError, "conflicting ownership metadata"):
+            native_v2_roles.parse_static_ownership(
+                "Accountable Owner Profile: OWNER.ENGINEERING\n"
+                "Primary Responsible Role: HR-01\n"
+            )
+
+    def test_unknown_legacy_metadata_fails_closed(self) -> None:
+        with self.assertRaisesRegex(native_v2_roles.RoleAuthorityError, "unknown legacy role alias"):
+            native_v2_roles.parse_static_ownership(
+                "Executor Profile: HR-99\n"
+            )
 
 
 if __name__ == "__main__":
