@@ -29,9 +29,17 @@ struct PackageSource {
     std::string digest;
 };
 
+std::string environmentRequirementsJson(bool requiresEnvironment)
+{
+    return requiresEnvironment
+        ? "[{\"requirementKey\":\"pump-source\",\"kind\":\"mqtt\",\"contract\":\"huayan.mqtt/1\"}]"
+        : "[]";
+}
+
 PackageSource makePackage(const std::filesystem::path& parent,
                           const std::string& suffix,
-                          std::uint64_t revision)
+                          std::uint64_t revision,
+                          bool requiresEnvironment = false)
 {
     PackageSource p;
     p.root = parent / ("package-" + suffix);
@@ -39,6 +47,7 @@ PackageSource makePackage(const std::filesystem::path& parent,
     p.marker = suffix;
     const std::string snapshotId = "snapshot-" + suffix;
     const std::string baselineId = "baseline-" + suffix;
+    const std::string env = environmentRequirementsJson(requiresEnvironment);
 
     std::ostringstream snap;
     snap << "{\"contract\":\"huayan.runtime-snapshot/1\","
@@ -47,7 +56,7 @@ PackageSource makePackage(const std::filesystem::path& parent,
          << ",\"releaseBaselineId\":\"" << baselineId << "\"},"
          << "\"runtimeMarker\":\"" << suffix << "\","
          << "\"objects\":[],\"bindings\":[],\"dataConnections\":[],"
-         << "\"environmentRequirements\":[]}";
+         << "\"environmentRequirements\":" << env << "}";
     p.snapshot = snap.str();
 
     RuntimePackageIntegrityFacts facts;
@@ -57,6 +66,10 @@ PackageSource makePackage(const std::filesystem::path& parent,
     facts.projectRevision = revision;
     facts.releaseBaselineId = baselineId;
     facts.snapshotId = snapshotId;
+    if (requiresEnvironment) {
+        facts.environmentRequirements.push_back(
+            {"pump-source", "mqtt", "huayan.mqtt/1"});
+    }
     facts.entries.push_back({"runtime-snapshot.json",
                              static_cast<std::uint64_t>(p.snapshot.size()),
                              RuntimePackageAdmission::sha256Hex(p.snapshot)});
@@ -76,13 +89,25 @@ PackageSource makePackage(const std::filesystem::path& parent,
              << "\"contract\":\"huayan.runtime-package-integrity/1\","
              << "\"packageDigest\":\"" << p.digest << "\"},"
              << "\"dependencies\":[],\"resources\":[],\"adapters\":[],"
-             << "\"environmentRequirements\":[]}";
+             << "\"environmentRequirements\":" << env << "}";
 
     std::filesystem::remove_all(p.root);
     std::filesystem::create_directories(p.root);
     writeFile(p.root / "runtime-snapshot.json", p.snapshot);
     writeFile(p.root / "manifest.json", manifest.str());
     return p;
+}
+
+std::string bindingSetJson(std::uint64_t revision, const std::string& endpoint)
+{
+    return "{\"contract\":\"huayan.environment-binding-set/1\","
+           "\"bindingSetId\":\"local-trial\","
+           "\"revision\":" + std::to_string(revision) + ","
+           "\"runtimeProfileId\":\"local-runtime\","
+           "\"bindings\":[{\"requirementKey\":\"pump-source\","
+           "\"kind\":\"mqtt\",\"enabled\":true,"
+           "\"nonSecretValues\":{\"endpoint\":\"" + endpoint + "\"}}],"
+           "\"updatedAt\":\"2026-09-30T08:30:00+08:00\"}";
 }
 
 } // namespace
@@ -100,13 +125,11 @@ int main()
 
     RuntimePackageLifecycle lifecycle(runtimeRoot);
 
-    const auto activeA = lifecycle.admitAndActivate(packageA.root, "local-runtime", "env-local");
+    const auto activeA = lifecycle.admitAndActivate(packageA.root, "local-runtime");
     CHECK(activeA.status == RuntimePackageLifecycleStatus::Activated, "A activates");
     CHECK(activeA.runtimeMarker == "A", "A runtime marker is observable");
     CHECK(activeA.packageDigest == packageA.digest, "A digest preserved");
 
-    // P1/P2: mutate mutable/export source after capture. Restart must resolve the
-    // retained immutable package, not the original source tree/ProjectDocument.
     writeFile(packageA.root / "runtime-snapshot.json", packageA.snapshot + " tampered-after-capture");
     {
         RuntimePackageLifecycle restarted(runtimeRoot);
@@ -116,9 +139,8 @@ int main()
         CHECK(recovered.runtimeMarker == "A", "restart recovers A marker without source package");
     }
 
-    // P3: tampered B is rejected before candidate/activation; A remains active.
     writeFile(packageB.root / "runtime-snapshot.json", packageB.snapshot + " x");
-    const auto rejectedB = lifecycle.admitAndActivate(packageB.root, "local-runtime", "env-local");
+    const auto rejectedB = lifecycle.admitAndActivate(packageB.root, "local-runtime");
     CHECK(rejectedB.status == RuntimePackageLifecycleStatus::Rejected, "tampered B is rejected");
     {
         RuntimePackageLifecycle restarted(runtimeRoot);
@@ -127,11 +149,10 @@ int main()
     }
 
     packageB = makePackage(sourceRoot, "B", 2);
-    const auto activeB = lifecycle.admitAndActivate(packageB.root, "local-runtime", "env-local");
+    const auto activeB = lifecycle.admitAndActivate(packageB.root, "local-runtime");
     CHECK(activeB.status == RuntimePackageLifecycleStatus::Activated, "valid B activates");
     CHECK(activeB.runtimeMarker == "B", "B marker becomes active");
 
-    // P8: full reconstruction from retained immutable bytes returns B marker.
     {
         RuntimePackageLifecycle restarted(runtimeRoot);
         const auto recovered = restarted.recoverActive();
@@ -139,15 +160,82 @@ int main()
         CHECK(recovered.runtimeMarker == "B", "B marker survives restart");
     }
 
-    // P9: rollback reactivates retained A through the exact same protocol.
     const auto rollback = lifecycle.activateStored(
-        activeA.packageId, activeA.packageDigest, "local-runtime", "env-local");
+        activeA.packageId, activeA.packageDigest, "local-runtime");
     CHECK(rollback.status == RuntimePackageLifecycleStatus::Activated, "retained A rollback activates");
     CHECK(rollback.runtimeMarker == "A", "rollback marker returns to A");
     {
         RuntimePackageLifecycle restarted(runtimeRoot);
         const auto recovered = restarted.recoverActive();
         CHECK(recovered.runtimeMarker == "A", "rollback A survives restart");
+    }
+
+    // #1404 / S0 environment-bound lifecycle.
+    const auto envRuntimeRoot = root / "runtime-env";
+    const auto envBindingPath = root / "environment-binding-set.json";
+    auto pumpPackage = makePackage(sourceRoot, "PUMP", 3, true);
+    RuntimePackageLifecycle envLifecycle(envRuntimeRoot);
+
+    const auto missingBinding = envLifecycle.admitAndActivate(
+        pumpPackage.root, "local-runtime", envBindingPath);
+    CHECK(missingBinding.status == RuntimePackageLifecycleStatus::EnvironmentRejected,
+          "package requiring pump-source cannot activate without binding set");
+    {
+        RuntimePackageLifecycle restarted(envRuntimeRoot);
+        const auto recovered = restarted.recoverActive(envBindingPath);
+        CHECK(recovered.status == RuntimePackageLifecycleStatus::NoActive,
+              "missing binding creates no active selection");
+    }
+
+    writeFile(envBindingPath, bindingSetJson(1, "tcp://localhost:1883"));
+    const auto pumpActive = envLifecycle.admitAndActivate(
+        pumpPackage.root, "local-runtime", envBindingPath);
+    CHECK(pumpActive.status == RuntimePackageLifecycleStatus::Activated,
+          "explicit localhost MQTT binding permits activation");
+    CHECK(pumpActive.environment && pumpActive.environment->revision == 1,
+          "activation exposes binding revision 1");
+    const auto digestV1 = pumpActive.environment
+        ? pumpActive.environment->nonSecretDigest : std::string{};
+
+    {
+        RuntimePackageLifecycle restarted(envRuntimeRoot);
+        const auto recovered = restarted.recoverActive(envBindingPath);
+        CHECK(recovered.status == RuntimePackageLifecycleStatus::ActiveRecovered,
+              "restart with unchanged binding revision recovers Pump");
+        CHECK(recovered.environment && recovered.environment->revision == 1,
+              "restart preserves binding revision 1");
+    }
+
+    writeFile(envBindingPath, bindingSetJson(2, "tcp://localhost:1884"));
+    {
+        RuntimePackageLifecycle restarted(envRuntimeRoot);
+        const auto recovered = restarted.recoverActive(envBindingPath);
+        CHECK(recovered.status == RuntimePackageLifecycleStatus::RecoveryRequired,
+              "changed site binding does not silently alter active context on restart");
+        CHECK(recovered.environment && recovered.environment->revision == 2,
+              "changed binding revision is visible in recovery diagnostic result");
+    }
+
+    const auto reactivated = envLifecycle.activateStored(
+        pumpActive.packageId, pumpActive.packageDigest,
+        "local-runtime", envBindingPath);
+    CHECK(reactivated.status == RuntimePackageLifecycleStatus::Activated,
+          "explicit reactivation consumes binding revision 2");
+    CHECK(reactivated.environment && reactivated.environment->revision == 2,
+          "reactivation records binding revision 2");
+    CHECK(reactivated.environment
+              && reactivated.environment->nonSecretDigest != digestV1,
+          "endpoint/revision change produces different binding digest while package digest is unchanged");
+    CHECK(reactivated.packageDigest == pumpActive.packageDigest,
+          "site endpoint change does not rebuild/change RuntimePackage digest");
+
+    {
+        RuntimePackageLifecycle restarted(envRuntimeRoot);
+        const auto recovered = restarted.recoverActive(envBindingPath);
+        CHECK(recovered.status == RuntimePackageLifecycleStatus::ActiveRecovered,
+              "restart after explicit reactivation accepts revision 2");
+        CHECK(recovered.environment && recovered.environment->revision == 2,
+              "revision 2 remains durable activation provenance");
     }
 
     std::filesystem::remove_all(root);
