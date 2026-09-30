@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace huayan::infrastructure::runtime {
@@ -42,6 +43,8 @@ struct RuntimePackageIntegrityFacts {
     std::uint64_t projectRevision{0};
     std::string releaseBaselineId;
     std::string snapshotId;
+    std::string runtimeProduct{"Huayan Runtime"};
+    std::string runtimeContract{"huayan.runtime/1"};
     std::vector<RuntimePackageIntegrityEntry> entries;
     std::vector<RuntimePackageDependencyFact> dependencies;
     std::vector<RuntimePackageAdapterFact> adapters;
@@ -51,6 +54,8 @@ struct RuntimePackageIntegrityFacts {
 /// Runtime installation facts used for exact local admission. They are not
 /// package-owned and are never fetched from the network during admission.
 struct RuntimeAdmissionTarget {
+    std::string product{"Huayan Runtime"};
+    std::string runtimeContract{"huayan.runtime/1"};
     std::vector<RuntimePackageDependencyFact> installedDependencies;
     std::vector<RuntimePackageAdapterFact> supportedAdapters;
 };
