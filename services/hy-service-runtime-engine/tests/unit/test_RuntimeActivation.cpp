@@ -9,9 +9,12 @@
 using huayan::infrastructure::runtime::ActivationCommitStatus;
 using huayan::infrastructure::runtime::AdmittedRuntimePackage;
 using huayan::infrastructure::runtime::CandidateBuildStatus;
+using huayan::infrastructure::runtime::ResolvedEnvironmentBinding;
+using huayan::infrastructure::runtime::ResolvedEnvironmentBindingSet;
 using huayan::infrastructure::runtime::RuntimeActivationStore;
 using huayan::infrastructure::runtime::RuntimeCandidate;
 using huayan::infrastructure::runtime::RuntimeCandidateBuilder;
+using huayan::infrastructure::runtime::RuntimeEnvironmentRequirement;
 using huayan::infrastructure::storage::PhysicalCommitFault;
 using huayan::infrastructure::storage::setPhysicalCommitFaultMask;
 
@@ -29,13 +32,18 @@ struct FaultReset {
 
 AdmittedRuntimePackage admitted(const std::string& id,
                                 const std::string& digest,
-                                const std::string& marker)
+                                const std::string& marker,
+                                bool requiresEnvironment = false)
 {
     AdmittedRuntimePackage package;
     package.packageId = id;
     package.packageVersion = "0.0.0-poc.1";
     package.snapshotId = "snapshot-" + marker;
     package.packageDigest = digest;
+    if (requiresEnvironment) {
+        package.environmentRequirements.push_back(
+            {"pump-source", "mqtt", "huayan.mqtt/1"});
+    }
     package.runtimeSnapshotJson =
         "{\"contract\":\"huayan.runtime-snapshot/1\","
         "\"snapshotId\":\"snapshot-" + marker + "\","
@@ -59,6 +67,24 @@ RuntimeCandidate candidate(const std::string& id,
     return c;
 }
 
+ResolvedEnvironmentBindingSet resolvedEnvironment()
+{
+    ResolvedEnvironmentBindingSet set;
+    set.bindingSetId = "local-trial";
+    set.revision = 7;
+    set.runtimeProfileId = "local-runtime";
+    set.nonSecretDigest = std::string(64, 'e');
+    ResolvedEnvironmentBinding binding;
+    binding.requirement = RuntimeEnvironmentRequirement{
+        "pump-source", "mqtt", "huayan.mqtt/1"};
+    binding.binding.requirementKey = "pump-source";
+    binding.binding.kind = "mqtt";
+    binding.binding.enabled = true;
+    binding.binding.nonSecretValues["endpoint"] = "tcp://localhost:1883";
+    set.bindings.push_back(std::move(binding));
+    return set;
+}
+
 } // namespace
 
 int main()
@@ -66,13 +92,24 @@ int main()
     const std::string digestA(64, 'a');
     const std::string digestB(64, 'b');
 
-    // Candidate is built inactive from already-admitted immutable package facts.
     RuntimeCandidateBuilder builder;
     const auto builtA = builder.build(admitted("pkg-A", digestA, "A"));
     CHECK(builtA.status == CandidateBuildStatus::ReadyInactive,
           "candidate A reaches ReadyInactive");
     CHECK(builtA.candidate.has_value() && builtA.candidate->runtimeMarker == "A",
           "candidate A preserves runtime marker");
+
+    const auto envPackage = admitted("pkg-env", digestA, "ENV", true);
+    const auto missingEnvironment = builder.build(envPackage);
+    CHECK(missingEnvironment.status == CandidateBuildStatus::Failed,
+          "environment-requiring package cannot become ReadyInactive without binding resolution");
+    const auto environment = resolvedEnvironment();
+    const auto boundEnvironment = builder.build(envPackage, environment);
+    CHECK(boundEnvironment.status == CandidateBuildStatus::ReadyInactive,
+          "exact resolved environment permits CandidateReadyInactive");
+    CHECK(boundEnvironment.candidate && boundEnvironment.candidate->environment
+              && boundEnvironment.candidate->environment->revision == 7,
+          "candidate captures exact binding revision");
 
     builder.setFailForTest(true);
     const auto failedB = builder.build(admitted("pkg-B", digestB, "B"));
@@ -89,24 +126,22 @@ int main()
     CHECK(store.recover(&recoveryDetail), "empty store has clean no-active recovery");
     CHECK(!store.state().active.has_value(), "empty store starts without active package");
 
-    // P2: definite A activation.
-    const auto activateA = store.activate(candidate("pkg-A", digestA, "A"),
-                                          "local-runtime", "env-local");
+    const auto activateA = store.activate(
+        candidate("pkg-A", digestA, "A"), "local-runtime");
     CHECK(activateA.status == ActivationCommitStatus::Committed,
           "P2 package A activation commits");
     CHECK(store.state().active && store.state().active->packageId == "pkg-A",
           "P2 A becomes active");
     CHECK(store.state().generation == 1, "P2 generation is one");
+    CHECK(!store.state().environment, "package without environment requirements records no binding selection");
 
-    // P5: candidate-build failure happened before activate(), so A remains untouched.
     CHECK(store.state().active && store.state().active->packageId == "pkg-A",
           "P5 candidate failure leaves A active");
 
-    // P6: known precommit physical replace failure => A remains authoritative.
     {
         FaultReset fault(static_cast<unsigned>(PhysicalCommitFault::Replace));
-        const auto result = store.activate(candidate("pkg-B", digestB, "B"),
-                                           "local-runtime", "env-local");
+        const auto result = store.activate(
+            candidate("pkg-B", digestB, "B"), "local-runtime");
         CHECK(result.status == ActivationCommitStatus::PreCommitFailed,
               "P6 replace failure is known precommit failure");
         CHECK(store.state().active && store.state().active->packageId == "pkg-A",
@@ -114,7 +149,6 @@ int main()
         CHECK(!store.recoveryRequired(), "P6 known precommit failure does not require recovery");
     }
 
-    // A new store must read A from disk after the failed B precommit attempt.
     {
         RuntimeActivationStore restarted(root);
         CHECK(restarted.recover(&recoveryDetail), "restart after P6 reads durable A");
@@ -122,12 +156,10 @@ int main()
               "P6 durable selection stayed A");
     }
 
-    // P7: publish crossed, postcommit confirmation becomes ambiguous.
-    // Current-process memory must NOT guess B; mutation is blocked until readback.
     {
         FaultReset fault(static_cast<unsigned>(PhysicalCommitFault::PostCommitConfirmation));
-        const auto result = store.activate(candidate("pkg-B", digestB, "B"),
-                                           "local-runtime", "env-local");
+        const auto result = store.activate(
+            candidate("pkg-B", digestB, "B"), "local-runtime");
         CHECK(result.status == ActivationCommitStatus::RecoveryRequired,
               "P7 postcommit ambiguity is RecoveryRequired");
         CHECK(store.recoveryRequired(), "P7 store locks activation mutation");
@@ -135,8 +167,8 @@ int main()
               "P7 current process does not guess-publish B");
     }
 
-    const auto blocked = store.activate(candidate("pkg-A", digestA, "A"),
-                                        "local-runtime", "env-local");
+    const auto blocked = store.activate(
+        candidate("pkg-A", digestA, "A"), "local-runtime");
     CHECK(blocked.status == ActivationCommitStatus::RecoveryRequired,
           "P7 further mutation blocked before recovery");
 
@@ -147,7 +179,6 @@ int main()
     CHECK(store.state().previous && store.state().previous->packageId == "pkg-A",
           "P7 durable B retains A as previous");
 
-    // P8: full reconstruction from same durable store keeps B active.
     {
         RuntimeActivationStore restarted(root);
         CHECK(restarted.recover(&recoveryDetail), "P8 restart recovers activation state");
@@ -156,9 +187,8 @@ int main()
         CHECK(restarted.state().generation == 2, "P8 generation persisted");
     }
 
-    // P9: rollback is normal activation of retained A, not file restoration.
-    const auto rollback = store.activate(candidate("pkg-A", digestA, "A"),
-                                         "local-runtime", "env-local");
+    const auto rollback = store.activate(
+        candidate("pkg-A", digestA, "A"), "local-runtime");
     CHECK(rollback.status == ActivationCommitStatus::Committed,
           "P9 rollback uses same activation protocol");
     CHECK(store.state().active && store.state().active->packageId == "pkg-A",
@@ -167,7 +197,6 @@ int main()
           "P9 B retained as previous immutable identity");
     CHECK(store.state().generation == 3, "P9 generation advances monotonically");
 
-    // Stop/start is modeled by destroying process-local store and reading durable selection.
     {
         RuntimeActivationStore restarted(root);
         CHECK(restarted.recover(&recoveryDetail), "stop/start preserves durable selection");
@@ -175,7 +204,28 @@ int main()
               "stop/start returns to selected A without latest scan");
     }
 
+    const auto envRoot = std::filesystem::current_path() / "_poc1437_activation_env";
+    std::filesystem::remove_all(envRoot);
+    RuntimeActivationStore envStore(envRoot);
+    CHECK(envStore.recover(&recoveryDetail), "environment activation store starts clean");
+    CHECK(boundEnvironment.candidate.has_value(), "bound environment candidate exists");
+    if (boundEnvironment.candidate) {
+        const auto envCommit = envStore.activate(*boundEnvironment.candidate, "local-runtime");
+        CHECK(envCommit.status == ActivationCommitStatus::Committed,
+              "environment-bound candidate activation commits");
+        CHECK(envStore.state().environment
+                  && envStore.state().environment->bindingSetId == "local-trial"
+                  && envStore.state().environment->revision == 7,
+              "activation state records binding-set identity and revision");
+        RuntimeActivationStore envRestarted(envRoot);
+        CHECK(envRestarted.recover(&recoveryDetail), "environment activation state restarts");
+        CHECK(envRestarted.state().environment
+                  && envRestarted.state().environment->nonSecretDigest == std::string(64, 'e'),
+              "restart preserves non-secret binding digest evidence");
+    }
+
     std::filesystem::remove_all(root);
+    std::filesystem::remove_all(envRoot);
     std::cout << "RuntimeActivation: " << passed << " passed, " << failed << " failed\n";
     return failed == 0 ? 0 : 1;
 }
