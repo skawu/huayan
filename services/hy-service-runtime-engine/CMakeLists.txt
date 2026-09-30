@@ -50,6 +50,16 @@ if(HUAYAN_BUILD_TESTS)
   target_compile_features(test_runtime_package_admission PRIVATE cxx_std_20)
   add_test(NAME test_runtime_package_admission COMMAND test_runtime_package_admission)
 
+  # #1437 / #1402 — installed dependency + Adapter capability exact-match.
+  add_executable(test_runtime_package_admission_target
+      tests/unit/test_RuntimePackageAdmissionTarget.cpp
+      src/RuntimePackageAdmission.cpp
+      src/RuntimePackageIntegrity.cpp)
+  target_include_directories(test_runtime_package_admission_target PRIVATE src)
+  target_link_libraries(test_runtime_package_admission_target PRIVATE hy_foundation)
+  target_compile_features(test_runtime_package_admission_target PRIVATE cxx_std_20)
+  add_test(NAME test_runtime_package_admission_target COMMAND test_runtime_package_admission_target)
+
   # #1437 / #1403 — CandidateReadyInactive + durable activation commit / recovery / rollback.
   # Reuses the repository's unique PhysicalFileCommit fault seams so P6/P7 prove
   # actual physical commit semantics rather than an activation-local simulation.
