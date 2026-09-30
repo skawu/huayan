@@ -86,11 +86,12 @@ if(HUAYAN_BUILD_TESTS)
   target_compile_features(test_runtime_activation PRIVATE cxx_std_20)
   add_test(NAME test_runtime_activation COMMAND test_runtime_activation)
 
-  # #1437 P1/P2/P3/P8/P9 — full retained-byte lifecycle proof.
+  # #1437 P1/P2/P3/P8/P9 + #1404 environment lifecycle proof.
   add_executable(test_runtime_package_lifecycle
       tests/unit/test_RuntimePackageLifecycle.cpp
       src/RuntimePackageAdmission.cpp
       src/RuntimePackageIntegrity.cpp
+      src/EnvironmentBindingResolver.cpp
       src/RuntimeActivation.cpp
       src/RuntimePackageStore.cpp
       src/RuntimePackageLifecycle.cpp
