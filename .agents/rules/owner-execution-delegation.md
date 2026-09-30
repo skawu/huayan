@@ -75,27 +75,21 @@ Authority 唯一合法推导：
 ## 4. 永不可委托的 Owner Authority
 
 ### `OWNER.PRODUCT`
-
 不得委托：产品定位、Product Version / FR / Feature、产品边界、产品详细设计、产品语义验收。
 
 ### `OWNER.ARCHITECTURE`
-
 不得委托：架构设计、ADR、Authority/Schema/服务边界、Implementation Readiness、架构 Review。
 
 ### `OWNER.DELIVERY`
-
 不得委托：WBS/DAG/依赖/优先级、Project 状态、Ready admission、调度策略、收口计划。
 
 ### `OWNER.ENGINEERING`
-
 不得委托：ADS、构建/Git/Validation/Agent 工程规则、工程 Review、工程治理决策。
 
 ### `OWNER.QUALITY`
-
 不得委托：Acceptance 设计、质量 Review、Go/No-Go、发布判定。
 
 ### `OWNER.EXPERIENCE`
-
 不得委托：IA / UX / UI、Designer-Runtime 交互、原型、Design System、icon/symbol/visual asset、Experience Review / Acceptance。
 
 体验 Owner 不因此获得 `OWNER.QUALITY` 的 release Acceptance Authority；不同 authority domain 必须保持边界。
@@ -127,7 +121,7 @@ Authority 唯一合法推导：
 
 ## 6. Delegation Necessity Record
 
-任何 Executor dispatch 前必须形成机器可判定记录：
+任何 bounded work 被准入为 **Executor-ready** 之前必须形成机器可判定记录：
 
 - `authority_role`：enabled canonical Owner Profile；
 - `work_nature`：`authority | owner-executable | local-execution`；
@@ -159,9 +153,7 @@ python tools/ai-governance/check_owner_delegation_gate.py \
   --evidence "Issue #N / exact local-build requirement"
 ```
 
-只有 `ALLOW [ODG0]` 才能委托。
-
-若 Project Role Manifest 只启用一个 Executor Profile，CLI 可省略 `--executor-profile`；Gate 从 Manifest 唯一解析，不能在调用者复制默认角色编码。
+只有 `ALLOW [ODG0]` 才能把 bounded mechanical work **准入为 Executor-ready**。这不是 Owner 对某个具体 Worker 的逐人 dispatch，也不会直接生成 Assignment。
 
 BLOCK 时 Owner 必须选择：
 
@@ -177,9 +169,12 @@ BLOCK 时 Owner 必须选择：
 - Delegation Gate 不建立第二 Queue/DB/Store/FSM/Authority；
 - Task Pool / Claim / Assignment / Result / Disposition / Acceptance 继续由 canonical GitHub machine facts 负责；
 - Delegation Gate 只回答“该 bounded mechanical execution 是否确需 Executor”；
+- Owner 在 Gate 通过后负责定义/冻结 Task、Scope、dependencies、priority、DoD 并把任务准入 READY；
+- eligible Executor 只对 Owner-admitted READY Task Pool 做 deterministic eligibility/order，然后 mechanically Claim；
+- **Assignment 是 Claim 成功后的 execution-instance / lease fact，不是 Owner 逐 Worker 派单事实**；
 - Claim 成功不能反向证明 delegation 合法；Delegation Necessity 必须先于 Executor-ready execution；
-- Owner Pending Intake 优先于 outbound delegation；
-- Owner 自己完成 Owner Authority，不进入 Executor lifecycle；只有明确拆出的无 Owner Authority mechanical 子任务才可交给 Executor。
+- Owner Pending Intake 优先于新的 outbound delegation；
+- Owner 自己完成 Owner Authority，不进入 Executor lifecycle；只有明确拆出的无 Owner Authority mechanical 子任务才可进入 READY/Claim/Assignment lifecycle。
 
 ## 9. Agent identity 与 Executor Profile 严格分离
 
@@ -208,13 +203,14 @@ Executor Profile 是 capability/role semantic，不是 runtime instance identity
 - capability/reason 不匹配；
 - 无 evidence；
 - Owner/Executor family 错误或 Profile 未在 Project Role Manifest 启用；
-- 使用便利性理由代替 capability gap。
+- 使用便利性理由代替 capability gap；
+- Owner 直接指定某个 Worker 并把该指派当作普通 Assignment/Authority，绕过 READY -> Claim。
 
 以下允许：
 
 - Delivery Owner 无论本地/远端，直接完成 WBS/DAG/Ready/调度/收口 Authority；
 - Engineering Owner 无论本地/远端，直接完成 ADS 工程治理 Authority；
-- Owner runtime 确实无 checkout/Qt/C++ 工具链时，将 bounded implementation/build 动作委托给 `EXECUTOR.DEVELOPER`；
+- Owner runtime 确实无 checkout/Qt/C++ 工具链时，将 bounded implementation/build 动作准入给 `EXECUTOR.DEVELOPER`；
 - Owner connector 无 ProjectV2/native hierarchy mutation 时，将已冻结字段的机械投影/readback 作为 capability-gap delegation；
 - 本地硬件/现场运行验证需要独立 mechanical Executor 时进行有界委托。
 
@@ -222,7 +218,7 @@ Executor Profile 是 capability/role semantic，不是 runtime instance identity
 
 唯一组织链：
 
-`Human -> Owner -> Task / Task Pool -> Executor -> Result -> Owner`
+`Human -> Owner -> Task / READY Task Pool -> Executor Claim -> Assignment -> Result -> Owner`
 
 Human 只参与目标/边界、Project Role Manifest/assignment 与真正业务/架构/范围/风险/不可逆决策，不作为 Task pointer、Result pointer、Issue/PR/SHA/generation/lease 中转，也不是逐任务“继续”按钮。
 
