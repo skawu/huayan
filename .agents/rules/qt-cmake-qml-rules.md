@@ -29,7 +29,7 @@
 - 工具链缺失、Qt Kit 歧义或 ABI 不匹配时必须失败并列出诊断；不得静默切换编译器、Qt、生成器或技术栈。
 - QML/UI 任务还必须执行当前 Issue 规定的启动、状态、视觉或人工验收。
 
-> 构建入口硬门禁由 `tools/ai-governance/check_core_skill_boundaries.py`（CSB090）以 fail-closed 回归守护；Coding / Validation / Review Skill 已同步引用本规则章节。
+> 构建入口硬门禁由 `tools/project-gates/check_core_skill_boundaries.py`（CSB090）以 fail-closed 回归守护；Coding / Validation / Review Skill 已同步引用本规则章节。
 
 ## 禁止事项
 

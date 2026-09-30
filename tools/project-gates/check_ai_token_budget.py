@@ -5,8 +5,8 @@ DeepSeek TUI Token 预算闸门检查脚本
 检查 token 消耗是否超出预算阈值，并计算人民币费用。
 
 Usage:
-    python tools/ai-governance/check_ai_token_budget.py --input 50000 --output 10000 --model deepseek-v4-flash --budget M
-    python tools/ai-governance/check_ai_token_budget.py --total 200000 --model deepseek-v4-pro --budget M
+    python tools/project-gates/check_ai_token_budget.py --input 50000 --output 10000 --model deepseek-v4-flash --budget M
+    python tools/project-gates/check_ai_token_budget.py --total 200000 --model deepseek-v4-pro --budget M
 """
 
 import sys as _sys

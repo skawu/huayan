@@ -2,7 +2,7 @@
 #
 # 覆盖：
 #   T1 派生正确：门禁（`add_test(NAME huayan.*)`）/ 脚本测试（`HUAYAN_SCRIPT_TESTS`，末条与 `)` 同行）/
-#      治理侧资产（`tools/ai-governance/*.py`）三类均被识别，归属侧正确，`未分类=0`。
+#      治理侧资产（`tools/project-gates/*.py`）三类均被识别，归属侧正确，`未分类=0`。
 #   T2 **注释里的示例不算注册**（`# 解析测试名：add_test(NAME <n> ...)` 不得被计入）。
 #   T3 入口缺失 ⇒ FAIL（"入口不存在"）。
 #   T4 构建链出现 Python 调用 ⇒ FAIL（"不得依赖 Python"）。
@@ -27,7 +27,7 @@ set(_fx "${_root}/build/_tmp_gate_inventory_fx")
 function(fresh_fixture)
     file(REMOVE_RECURSE "${_fx}")
     file(MAKE_DIRECTORY "${_fx}/cmake/scripts/tests")
-    file(MAKE_DIRECTORY "${_fx}/tools/ai-governance")
+    file(MAKE_DIRECTORY "${_fx}/tools/project-gates")
     # 门禁注册点：两条注册 + 一条**注释里的示例**（不得被计入）
     file(WRITE "${_fx}/cmake/HuayanTestLabels.cmake"
 "# 解析测试名：add_test(NAME <n> COMMAND ...) 与 add_test(<n> <cmd>...)。
@@ -53,7 +53,7 @@ endforeach()
 ")
     file(WRITE "${_fx}/cmake/scripts/tests/test_alpha.cmake" "message(NOTICE \"a\")\n")
     file(WRITE "${_fx}/cmake/scripts/tests/test_beta.cmake" "message(NOTICE \"b\")\n")
-    file(WRITE "${_fx}/tools/ai-governance/check_alpha.py" "# governance asset\n")
+    file(WRITE "${_fx}/tools/project-gates/check_alpha.py" "# governance asset\n")
     # 已登记例外路径必须在场（否则"例外登记过期"断言会失败）——置为空壳
     file(WRITE "${_fx}/cmake/scripts/tests/test_doc_links.cmake" "message(NOTICE \"stub\")\n")
     file(WRITE "${_fx}/cmake/scripts/tests/test_gate_inventory.cmake" "message(NOTICE \"stub\")\n")
@@ -93,7 +93,7 @@ expect_contains("${_out}" "gate|huayan.alpha|构建体系|cmake/scripts/HuayanAl
 expect_contains("${_out}" "gate|huayan.beta|构建体系|cmake/scripts/HuayanBeta.cmake" "T1 门禁 beta 派生")
 expect_contains("${_out}" "test|script-test_alpha|构建体系|cmake/scripts/tests/test_alpha.cmake" "T1 脚本测试 alpha 派生")
 expect_contains("${_out}" "test|script-test_beta|构建体系|cmake/scripts/tests/test_beta.cmake" "T1 末条与 `)` 同行的列表项派生")
-expect_contains("${_out}" "governance|tools/ai-governance/check_alpha.py|治理侧" "T1 治理侧资产派生")
+expect_contains("${_out}" "governance|tools/project-gates/check_alpha.py|治理侧" "T1 治理侧资产派生")
 expect_contains("${_out}" "build_gates=2|script_tests=2|governance=1|unclassified=0" "T1 计数准确")
 string(FIND "${_out}" "script-test_foreach" _badtail)
 if(NOT _badtail EQUAL -1)
@@ -125,7 +125,7 @@ message(NOTICE "[OK]   T4 构建链 Python 调用被拦下")
 # ── T5 治理侧调用 ⇒ FAIL ─────────────────────────────────────────────────────
 fresh_fixture()
 file(APPEND "${_fx}/cmake/scripts/HuayanBeta.cmake"
-"execute_process(COMMAND \"\${_py}\" \"\${HUAYAN_ROOT}/tools/ai-governance/check_alpha.py\")\n")
+"execute_process(COMMAND \"\${_py}\" \"\${HUAYAN_ROOT}/tools/project-gates/check_alpha.py\")\n")
 expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "未登记命中" "T5 治理侧调用必须失败")
 message(NOTICE "[OK]   T5 治理侧调用被拦下")
 

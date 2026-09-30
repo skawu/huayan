@@ -5,7 +5,7 @@
 #
 # 背景（裁定 D120-a=A）：散值门禁有两份实现——构建体系原生
 # `cmake/scripts/HuayanQmlStyleScatter.cmake` 与治理侧
-# `tools/ai-governance/check_qml_style_scatter.py`。两者**共用同一基线**，故必须语义等价；
+# `tools/project-gates/check_qml_style_scatter.py`。两者**共用同一基线**，故必须语义等价；
 # 本守卫是"防止第二实现发散"的强制手段（先例 `HuayanVerify.cmake:11-18` 担心的正是发散）。
 #
 # 三段证据：
@@ -29,8 +29,8 @@ set(_cm_gate "${_root}/cmake/scripts/HuayanQmlStyleScatter.cmake")
 if(NOT EXISTS "${_cm_gate}")
     message(FATAL_ERROR "缺少构建体系原生散值门禁：${_cm_gate}")
 endif()
-set(_py_gate "${_root}/tools/ai-governance/check_qml_style_scatter.py")
-set(_baseline "${_root}/tools/ai-governance/qml_style_scatter_baseline.json")
+set(_py_gate "${_root}/tools/project-gates/check_qml_style_scatter.py")
+set(_baseline "${_root}/tools/project-gates/qml_style_scatter_baseline.json")
 if(NOT EXISTS "${_baseline}")
     message(FATAL_ERROR "缺少散值基线：${_baseline}")
 endif()
@@ -77,7 +77,7 @@ file(MAKE_DIRECTORY
      "${_fx}/apps/a/build"
      "${_fx}/apps/a/qml/__pycache__"
      "${_fx}/apps/common/qml/components/equipment"
-     "${_fx}/tools/ai-governance")
+     "${_fx}/tools/project-gates")
 
 # 违规 ①：超基线（3 > 1）
 file(WRITE "${_fx}/apps/a/qml/Over.qml"
@@ -113,7 +113,7 @@ file(WRITE "${_fx}/apps/a/qml/Edge3.qml"
      "Rectangle { a: \"#111111\" \"#222222\" }\n")
 
 # 夹具基线（与 Python 版 `--print-baseline` 载荷同结构）
-file(WRITE "${_fx}/tools/ai-governance/qml_style_scatter_baseline.json"
+file(WRITE "${_fx}/tools/project-gates/qml_style_scatter_baseline.json"
      "{\n  \"baseline_total\": 3,\n  \"file_count\": 2,\n  \"files\": {\n    \"apps/a/qml/Over.qml\": 1,\n    \"apps/a/qml/Ok.qml\": 5\n  }\n}\n")
 
 # 夹具内 CMake 原生实现（计数 + 判定）
@@ -129,15 +129,15 @@ list(LENGTH _fx_cm_violations _fx_cm_nv)
 # 夹具内 Python 实现（仅当 Python 可用）：需把脚本与夹具基线放到同类路径下
 # （Python 版基线路径固定为"脚本同目录"，故复制脚本到夹具内）。
 if(_have_py)
-    file(COPY "${_py_gate}" DESTINATION "${_fx}/tools/ai-governance")
+    file(COPY "${_py_gate}" DESTINATION "${_fx}/tools/project-gates")
     execute_process(
-        COMMAND "${_python}" "${_fx}/tools/ai-governance/check_qml_style_scatter.py" --root "${_fx}" --print-baseline
+        COMMAND "${_python}" "${_fx}/tools/project-gates/check_qml_style_scatter.py" --root "${_fx}" --print-baseline
         OUTPUT_VARIABLE _fx_py_json ERROR_VARIABLE _fx_py_err RESULT_VARIABLE _fx_py_rc)
     if(NOT _fx_py_rc EQUAL 0)
         message(FATAL_ERROR "Python 版散值门禁（夹具 --print-baseline）执行失败：${_fx_py_err}")
     endif()
     execute_process(
-        COMMAND "${_python}" "${_fx}/tools/ai-governance/check_qml_style_scatter.py" --root "${_fx}"
+        COMMAND "${_python}" "${_fx}/tools/project-gates/check_qml_style_scatter.py" --root "${_fx}"
         OUTPUT_VARIABLE _fx_py_out ERROR_VARIABLE _fx_py_err2 RESULT_VARIABLE _fx_py_rc2)
     string(REPLACE "\r\n" "\n" _fx_py_out "${_fx_py_out}")
     string(REGEX MATCHALL "\\[ERROR\\] QSS001 [^\n]+" _fx_py_violations "${_fx_py_out}")

@@ -2,14 +2,14 @@
 
 > lifecycle: active-derived  
 > source_type: Registry / Adapter manifest / current Issue evidence  
-> source_ref: `.agents/registry.json`、`.agents/adapters/manifest.json`、相关 Skill、当前 GitHub Issue/PR  
+> source_ref: `.agents/registry.json`、`skawu/HyAgent` binding 层、相关 Skill、当前 GitHub Issue/PR  
 > reviewed_on: 2026-08-04
 
 本文件不保存某个 Coding Agent、某台机器、某个代理、某次会话或某个 CLI 的长期陷阱清单。
 
 ## 入口规则
 
-- 工具专属 mode、permission、temperature、目标路径和同步行为进入 `.agents/adapters/`，全部 `canonical=false`；
+- 工具专属 mode、permission、temperature、目标路径和同步行为进入 `skawu/HyAgent` binding 层，全部 `canonical=false`；
 - 项目执行方法进入 Registry 登记的 Rule/Skill；
 - Qt/QML/CMake 故障按 Registry 条件加载 `qt-cmake-qml-debug`；
 - 当前环境、网络、Runner、代理、LFS、partial clone、QtTest 或 CLI 问题进入当前 Issue/PR Evidence；

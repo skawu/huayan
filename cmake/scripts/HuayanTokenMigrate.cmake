@@ -26,7 +26,7 @@
 # 三、自证无发散：本工具**逐文件**比对"自身提取到的字面量数"与
 #   `HuayanQmlStyleScatter.cmake` 的无损计数（`N6 − N6W`）；不一致即 `FATAL_ERROR`
 #   （宁可报错，也不静默少报）。`-DHUAYAN_TOKEN_MIGRATE_ASSERT=ON` 时另与散值基线
-#   `tools/ai-governance/qml_style_scatter_baseline.json` 比对总数与文件集（供 CTest 使用）。
+#   `tools/project-gates/qml_style_scatter_baseline.json` 比对总数与文件集（供 CTest 使用）。
 #
 # 用法：
 #   报告（只读，默认）：cmake -DHUAYAN_ROOT=<repo> -P cmake/scripts/HuayanTokenMigrate.cmake
@@ -563,7 +563,7 @@ endif()
 
 # ── ⑤ 一致性断言（可选）：与散值基线对齐，确保两侧不发散 ────────────────────────
 if(_TM_ASSERT)
-    set(_bl "${_tm_root}/tools/ai-governance/qml_style_scatter_baseline.json")
+    set(_bl "${_tm_root}/tools/project-gates/qml_style_scatter_baseline.json")
     if(NOT EXISTS "${_bl}")
         message(FATAL_ERROR "缺少散值基线：${_bl}")
     endif()

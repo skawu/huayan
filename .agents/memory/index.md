@@ -23,7 +23,7 @@
 | `topics/env-build.md` | Formal guide / machine facts | `docs/zh-CN/07-开发指南/统一构建使用指南.md`、根 `build.cmd`、Registry profiles | 2026-08-20 | 构建入口与环境选择 |
 | `topics/architecture.md` | Effective ADR / machine facts | ADR-HY-007、`services/CMakeLists.txt`、Schema/代码/CMake | 2026-08-04 | 服务目录与当前实现入口 |
 | `topics/known-defects.md` | GitHub dynamic facts | 当前 Issue/PR；legacy realtime 决策 #1243 | 2026-08-04 | 缺陷登记和失效规则 |
-| `topics/tooling-traps.md` | Adapter / Skill | `.agents/adapters/manifest.json`、Registry 条件 Skill、当前 Issue/PR | 2026-08-04 | 工具适配与诊断入口 |
+| `topics/tooling-traps.md` | Adapter / Skill | `skawu/HyAgent` binding 层、Registry 条件 Skill、当前 Issue/PR | 2026-08-04 | 工具适配与诊断入口 |
 
 ## 使用规则
 

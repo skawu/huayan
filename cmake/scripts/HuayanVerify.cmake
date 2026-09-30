@@ -9,12 +9,12 @@
 #              -P cmake/scripts/HuayanVerify.cmake
 #
 # 关于文本编码检查（旧 orchestrator._check_text_encoding）：
-# 旧编排器只是 subprocess 调用 tools/ai-governance/check_text_encoding.py，
+# 旧编排器只是 subprocess 调用 tools/project-gates/check_text_encoding.py，
 # 该脚本是**文档治理**资产（检测乱码 / U+FFFD / 平假名残留 / CJK 语境孤立问号），
 # 不属于构建体系能力，且不在本次删除范围（tools/build/** 之外）。其规则依赖
 # Unicode 字符类正则，CMake 的 string(REGEX) 按字节匹配、无法等价表达，强行改写
 # 只会产生一份低保真且与治理侧发散的第二实现。因此该门禁归位到文档治理 / CI
-# （tools/ai-governance/check_pr_writeback.py 已将其列为 PR 必跑命令），
+# （tools/project-gates/check_pr_writeback.py 已将其列为 PR 必跑命令），
 # 构建链不再重复调用，也就不再因此在 build.cmd 中引入 Python 依赖。
 #
 # 硬规则：标准 C++ 目标不得直接或间接依赖 Qt。规则数据源为

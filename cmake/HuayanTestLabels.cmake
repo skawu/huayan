@@ -165,13 +165,13 @@ function(huayan_register_source_gates)
                      -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanVerify.cmake")
 
     # 说明：文本编码 / 乱码门禁不在此注册。它是文档治理资产
-    # （tools/ai-governance/check_text_encoding.py），由治理侧与 CI 直接执行，
+    # （tools/project-gates/check_text_encoding.py），由治理侧与 CI 直接执行，
     # 构建链不重复实现，详见 cmake/scripts/HuayanVerify.cmake 头部说明。
     #
     # QML 散值门禁（`设计系统.md:98` 的实现；裁定 D120-a=A）**在此注册**，因为它是
     # **构建体系原生实现**（`cmake/scripts/HuayanQmlStyleScatter.cmake`，不调用 Python），
-    # 与治理侧 Python 版（`tools/ai-governance/check_qml_style_scatter.py`）**共用同一基线**
-    # `tools/ai-governance/qml_style_scatter_baseline.json`、只挡新增。
+    # 与治理侧 Python 版（`tools/project-gates/check_qml_style_scatter.py`）**共用同一基线**
+    # `tools/project-gates/qml_style_scatter_baseline.json`、只挡新增。
     # 与上文编码门禁先例的**理由差异**：编码门禁依赖 Unicode 字符类正则，CMake `string(REGEX)`
     # 按字节匹配、**无法等价表达**；而散值门禁的规则是**纯 ASCII 可精确表达**的
     # （`#[0-9A-Fa-f]{6}\b` 的无损推导见该脚本头部），故不存在"低保真第二实现"问题。
@@ -195,7 +195,7 @@ function(huayan_register_source_gates)
                      -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanTokenMigrate.cmake")
 
     # 门禁清单（P3）：把"有哪些门禁 · 归属哪一侧 · 入口是什么"变成**可派生、可校验**的事实源，
-    # 并**守住治理边界**——构建链不得依赖 Python、不得执行 `tools/ai-governance/*`（既有张力以
+    # 并**守住治理边界**——构建链不得依赖 Python、不得执行 `tools/project-gates/*`（既有张力以
     # 「例外登记制」显式登记并披露，新增一律拦下）。派生自注册点 ⇒ 不存在"清单与事实漂移"。
     add_test(NAME huayan.gate-inventory
              COMMAND "${CMAKE_COMMAND}"

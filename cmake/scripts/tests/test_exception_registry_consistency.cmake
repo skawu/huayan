@@ -6,7 +6,7 @@
 # 退出码 0 = 通过；非 0 = 失败（fail-closed）。
 #
 # 背景（#2745 P1-5）：例外/迁移口径存在**多处维护**且无唯一清单：
-#   - `tools/ai-governance/root-directory-manifest.json`：**顶层目录准入**事实源
+#   - `tools/project-gates/root-directory-manifest.json`：**顶层目录准入**事实源
 #     （`directories[].status` ∈ {allowed, legacy-exception}）；
 #   - `tools/architecture/boundaries.json`：**边界例外**（`qt_legacy_exceptions`）与
 #     **迁移治理**（`source_directory_governance[]`，含 owner / exit_condition / migration_issues）。
@@ -32,7 +32,7 @@ if(NOT DEFINED HUAYAN_ROOT)
 endif()
 
 set(_HUAYAN_BOUNDARIES "${HUAYAN_ROOT}/tools/architecture/boundaries.json")
-set(_HUAYAN_MANIFEST "${HUAYAN_ROOT}/tools/ai-governance/root-directory-manifest.json")
+set(_HUAYAN_MANIFEST "${HUAYAN_ROOT}/tools/project-gates/root-directory-manifest.json")
 if(NOT EXISTS "${_HUAYAN_BOUNDARIES}")
     message(FATAL_ERROR "[FAIL] 缺失（fail-closed）：${_HUAYAN_BOUNDARIES}")
 endif()

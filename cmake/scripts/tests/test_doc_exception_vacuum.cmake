@@ -6,7 +6,7 @@
 #   cmake -DHUAYAN_ROOT=<fixture> -DHUAYAN_MIN_*=<n> -P …   # 哨兵夹具负向证明
 # 退出码 0 = 通过；非 0 = 失败（fail-closed）。
 #
-# 背景：#2745-a（#2832）已钉住 `tools/ai-governance/root-directory-manifest.json` ↔
+# 背景：#2745-a（#2832）已钉住 `tools/project-gates/root-directory-manifest.json` ↔
 # `tools/architecture/boundaries.json` 的跨文件一致性（R1–R4）。但**文档域**例外事实源
 # `tools/docs/rules.json` 的清单此前**没有下限断言**（把清单清空即"通过"），且 docs 域
 # `retired_roots` 与源码域 `qt_forbidden_roots` / `source_directory_governance` 之间

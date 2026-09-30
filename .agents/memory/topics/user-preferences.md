@@ -42,11 +42,11 @@
 以下内容不由 memory 拥有：
 
 - 项目身份、Authority、Route 和 Preflight：`AGENTS.md`
-- Git、分支、合并、安全和测试红线：`.agents/rules/security-rules.md`、`.agents/rules/git-review-rules.md`
-- Preflight 后连续推进、不在普通步骤反复停顿：`.agents/rules/autonomous-execution.md`
-- 本地 Developer ordinary execution 只接收 generic trigger 并自主 Self Discovery / CAS Claim；仅 bounded capability gap、子 Agent、Plugin 或外部服务 Agent 使用显式 relay：`.agents/rules/ai-collaboration.md`
+- Git、分支、合并、安全和测试红线：`skawu/HyAgent` 通用 ADS 规则、`skawu/HyAgent` 通用 ADS 规则
+- Preflight 后连续推进、不在普通步骤反复停顿：`skawu/HyAgent` 通用 ADS 规则
+- 本地 Developer ordinary execution 只接收 generic trigger 并自主 Self Discovery / CAS Claim；仅 bounded capability gap、子 Agent、Plugin 或外部服务 Agent 使用显式 relay：`skawu/HyAgent` 通用 ADS 规则
 - memory 权威与整合流程：`.agents/memory/README.md`
-- 当前 PR Review finding/结论：`.agents/skills/code-review/SKILL.md`
+- 当前 PR Review finding/结论：`skawu/HyAgent` skill 库/SKILL.md`
 
 ## 不进入共享 memory 的内容
 
