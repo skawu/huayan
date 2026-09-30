@@ -22,26 +22,19 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from agent_governance import roles  # noqa: E402
 
-LEGACY_ROLE_RE = re.compile(r"\bHR-(?:0[0-9]|DEV-01)\b", re.IGNORECASE)
+# Detect the whole legacy-shaped namespace accepted/rejected by the Role API,
+# not only the aliases that happen to exist in today's Catalog. Unknown HR-*
+# tokens therefore remain observable and fail closed in production source.
+LEGACY_ROLE_RE = re.compile(r"\bHR-[A-Z0-9-]+\b", re.IGNORECASE)
 SEMANTIC_PROFILE_RE = re.compile(r"\b(?:OWNER|EXECUTOR)\.[A-Z][A-Z0-9._-]*\b")
 
-# Legacy values belong exactly once as semantic mappings in the canonical
-# Catalog. Tests/fixtures may carry old input to prove read-old/write-new.
-# Remaining production modules are explicitly bounded transition seams: they
-# still ACCEPT historical input/entry wording, but canonical Resolver/Result
-# boundaries normalize before any new machine fact is emitted. Any new path is
-# forbidden from joining this allow-set without an explicit #2944/#2945 review.
-# Self-discovery is intentionally NOT a compatibility seam: its generic entry
-# now uses canonical EXECUTOR.DEVELOPER semantics and runtime IDs are separate.
+# Legacy alias semantics live only in the Catalog. A compatibility path, when
+# one is genuinely required, declares canonical Profile IDs here; the checker
+# derives their legacy aliases from Role API/Catalog. Never hard-code HR-* values
+# in this checker. The current #2945 target has no production compatibility path
+# that is allowed to generate or retain legacy IDs internally.
 LEGACY_DEFINITION_PATH = Path(roles.CATALOG_PATH)
-LEGACY_INPUT_COMPATIBILITY: dict[Path, frozenset[str]] = {
-    Path("tools/ai-governance/native_v2_production_session.py"): frozenset(
-        {"HR-03", "HR-DEV-01"}
-    ),
-    Path("tools/ai-governance/_bootstrap_remote_main_impl.py"): frozenset(
-        {"HR-DEV-01"}
-    ),
-}
+LEGACY_INPUT_COMPATIBILITY: dict[Path, frozenset[str]] = {}
 PRODUCTION_SCAN_ROOTS = (
     Path("AGENTS.md"),
     Path(".agents/rules"),
@@ -69,9 +62,32 @@ def _iter_production_files(root: Path):
             yield rel, path
 
 
+def _compatibility_aliases(root: Path) -> dict[Path, frozenset[str]]:
+    """Project canonical Profile declarations -> Catalog-derived legacy aliases."""
+    if not LEGACY_INPUT_COMPATIBILITY:
+        return {}
+    model = roles.load_role_model(root)
+    aliases = roles.legacy_aliases(model=model)
+    by_profile: dict[str, set[str]] = {}
+    for legacy, canonical in aliases.items():
+        by_profile.setdefault(canonical, set()).add(legacy.upper())
+    resolved: dict[Path, frozenset[str]] = {}
+    for path, canonical_profiles in LEGACY_INPUT_COMPATIBILITY.items():
+        values: set[str] = set()
+        for profile in canonical_profiles:
+            canonical = roles.normalize_role_id(profile, model=model)
+            values.update(by_profile.get(canonical, set()))
+        resolved[path] = frozenset(values)
+    return resolved
+
+
 def _legacy_inventory(root: Path) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     leaks: list[dict[str, object]] = []
     compatibility: list[dict[str, object]] = []
+    try:
+        compatibility_aliases = _compatibility_aliases(root)
+    except roles.RoleModelError:
+        compatibility_aliases = {}
     for rel, path in _iter_production_files(root):
         if rel == LEGACY_DEFINITION_PATH:
             continue
@@ -80,7 +96,7 @@ def _legacy_inventory(root: Path) -> tuple[list[dict[str, object]], list[dict[st
         except UnicodeDecodeError:
             leaks.append({"path": rel.as_posix(), "error": "not-utf8"})
             continue
-        allowed = LEGACY_INPUT_COMPATIBILITY.get(rel)
+        allowed = compatibility_aliases.get(rel)
         for line_number, line in enumerate(text.splitlines(), 1):
             matches = sorted({match.upper() for match in LEGACY_ROLE_RE.findall(line)})
             if not matches:
@@ -123,10 +139,13 @@ def _registry_boundary(root: Path) -> list[str]:
 def _compatibility_contract_errors(root: Path) -> list[str]:
     """Compatibility may shrink, but must never silently broaden to new paths."""
     errors: list[str] = []
-    for rel, allowed in LEGACY_INPUT_COMPATIBILITY.items():
+    try:
+        allowed_by_path = _compatibility_aliases(root)
+    except roles.RoleModelError as exc:
+        return [f"cannot derive compatibility aliases from Role Catalog: {exc}"]
+    for rel, allowed in allowed_by_path.items():
         path = root / rel
         if not path.is_file():
-            # Deleting a legacy seam is valid convergence.
             continue
         try:
             text = path.read_text(encoding="utf-8")
