@@ -67,7 +67,10 @@ PackageSource makePackage(const std::filesystem::path& parent,
              << "\"package\":{\"id\":\"" << p.packageId << "\",\"version\":\"0.0.0-poc.1\"},"
              << "\"source\":{\"projectId\":\"project-pump\",\"projectRevision\":" << revision
              << ",\"releaseBaselineId\":\"" << baselineId << "\"},"
-             << "\"snapshot\":{\"path\":\"runtime-snapshot.json\",\"size\":" << p.snapshot.size()
+             << "\"runtime\":{\"product\":\"" << facts.runtimeProduct
+             << "\",\"contract\":\"" << facts.runtimeContract << "\"},"
+             << "\"snapshot\":{\"snapshotId\":\"" << snapshotId
+             << "\",\"path\":\"runtime-snapshot.json\",\"size\":" << p.snapshot.size()
              << ",\"sha256\":\"" << facts.entries.front().sha256 << "\"},"
              << "\"integrity\":{\"algorithm\":\"SHA-256\","
              << "\"contract\":\"huayan.runtime-package-integrity/1\","
@@ -97,14 +100,13 @@ int main()
 
     RuntimePackageLifecycle lifecycle(runtimeRoot);
 
-    // P1/P2 — A is admitted from bytes, persisted, activated and observable.
     const auto activeA = lifecycle.admitAndActivate(packageA.root, "local-runtime", "env-local");
     CHECK(activeA.status == RuntimePackageLifecycleStatus::Activated, "A activates");
     CHECK(activeA.runtimeMarker == "A", "A runtime marker is observable");
     CHECK(activeA.packageDigest == packageA.digest, "A digest preserved");
 
-    // Mutate the original engineering/export location after activation. Restart
-    // must use retained immutable package bytes, not the mutable source path.
+    // P1/P2: mutate mutable/export source after capture. Restart must resolve the
+    // retained immutable package, not the original source tree/ProjectDocument.
     writeFile(packageA.root / "runtime-snapshot.json", packageA.snapshot + " tampered-after-capture");
     {
         RuntimePackageLifecycle restarted(runtimeRoot);
@@ -114,7 +116,7 @@ int main()
         CHECK(recovered.runtimeMarker == "A", "restart recovers A marker without source package");
     }
 
-    // P3 — tampered B is rejected before candidate/activation; A remains active.
+    // P3: tampered B is rejected before candidate/activation; A remains active.
     writeFile(packageB.root / "runtime-snapshot.json", packageB.snapshot + " x");
     const auto rejectedB = lifecycle.admitAndActivate(packageB.root, "local-runtime", "env-local");
     CHECK(rejectedB.status == RuntimePackageLifecycleStatus::Rejected, "tampered B is rejected");
@@ -124,13 +126,12 @@ int main()
         CHECK(recovered.runtimeMarker == "A", "rejected B leaves A authoritative");
     }
 
-    // Rebuild valid B from the committed revision fixture, then activate.
     packageB = makePackage(sourceRoot, "B", 2);
     const auto activeB = lifecycle.admitAndActivate(packageB.root, "local-runtime", "env-local");
     CHECK(activeB.status == RuntimePackageLifecycleStatus::Activated, "valid B activates");
     CHECK(activeB.runtimeMarker == "B", "B marker becomes active");
 
-    // P8 — full process reconstruction returns B marker from retained bytes.
+    // P8: full reconstruction from retained immutable bytes returns B marker.
     {
         RuntimePackageLifecycle restarted(runtimeRoot);
         const auto recovered = restarted.recoverActive();
@@ -138,7 +139,7 @@ int main()
         CHECK(recovered.runtimeMarker == "B", "B marker survives restart");
     }
 
-    // P9 — rollback reactivates retained A through the same admission/candidate/commit protocol.
+    // P9: rollback reactivates retained A through the exact same protocol.
     const auto rollback = lifecycle.activateStored(
         activeA.packageId, activeA.packageDigest, "local-runtime", "env-local");
     CHECK(rollback.status == RuntimePackageLifecycleStatus::Activated, "retained A rollback activates");
