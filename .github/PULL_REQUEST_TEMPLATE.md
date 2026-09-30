@@ -77,7 +77,7 @@ Refs #<number>
 ### 本地验证
 
 - **验证命令**：
-<!-- 例如：git diff --check / python tools/ai-governance/check_text_encoding.py / build.cmd dev --scope desktop-core / ./build.cmd verify --scope desktop-core -->
+<!-- 例如：git diff --check / python tools/project-gates/check_text_encoding.py / build.cmd dev --scope desktop-core / ./build.cmd verify --scope desktop-core -->
 
 - **验证结果**：
 <!-- 粘贴验证命令的实际输出；如无法执行，写 blocked / skip reason，不得伪造通过。 -->

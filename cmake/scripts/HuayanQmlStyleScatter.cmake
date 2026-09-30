@@ -1,8 +1,8 @@
 # HuayanQmlStyleScatter.cmake — QML 无样式散值门禁（**构建体系原生实现**，CMake Script Mode）
 #
-# 契约来源：`tools/ai-governance/check_qml_style_scatter.py`（HR-06 `设计系统.md:98` 的实现；
+# 契约来源：`tools/project-gates/check_qml_style_scatter.py`（HR-06 `设计系统.md:98` 的实现；
 # 裁定 D105-b=A / D114-c=A）——本文件是其**等价移植**，与 Python 版**共用同一基线
-# `tools/ai-governance/qml_style_scatter_baseline.json`，只挡新增 / 只挡超基线。
+# `tools/project-gates/qml_style_scatter_baseline.json`，只挡新增 / 只挡超基线。
 #
 # 为何可以在构建体系内实现（豁免既有"治理资产不在构建链重复实现"取向的**理由差异**，
 # 裁定 D120-a=A；对照 `cmake/scripts/HuayanVerify.cmake:11-18` 的编码门禁先例）：
@@ -138,7 +138,7 @@ if(DEFINED HUAYAN_QSS_MODE AND HUAYAN_QSS_MODE STREQUAL "counts")
 endif()
 
 # ── 基线（只读，不自动改写；`--print-baseline` 由 Python 版负责）──────────────
-set(_qss_baseline_file "${_qss_root}/tools/ai-governance/qml_style_scatter_baseline.json")
+set(_qss_baseline_file "${_qss_root}/tools/project-gates/qml_style_scatter_baseline.json")
 set(_qss_allowed "")
 set(_qss_allowed_total 0)
 if(EXISTS "${_qss_baseline_file}")

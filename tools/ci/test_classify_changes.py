@@ -18,7 +18,7 @@ class ClassifyChangesTests(unittest.TestCase):
         result = classify_changes.classify([
             "docs/README.md",
             ".github/workflows/build-test.yml",
-            "tools/ai-governance/check.py",
+            "tools/project-gates/check.py",
         ])
         self.assertEqual("docs-governance-only", result.category)
         self.assertFalse(result.requires_qt_build)

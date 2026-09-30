@@ -109,7 +109,7 @@ jobs:
               continue
             fi
 
-            if [[ "$file" == docs/* || "$file" == README.md || "$file" == README_*.md || "$file" == .github/* || "$file" == .agents/* || "$file" == .omo/* || "$file" == openspec/* || "$file" == tools/ai-governance/* || "$file" == tools/project/* || "$file" == scripts/ai/* ]]; then
+            if [[ "$file" == docs/* || "$file" == README.md || "$file" == README_*.md || "$file" == .github/* || "$file" == .agents/* || "$file" == .omo/* || "$file" == openspec/* || "$file" == tools/project-gates/* || "$file" == tools/project/* || "$file" == scripts/ai/* ]]; then
               # 这些路径不把 PR 归类为“代码/Qt 构建”，但仍可能包含构建体系变更；
               # 仅当全部变更都属于此类时才视为 docs-only。
               # 注意：.github/workflows/* 已在上面提前拦截，不会落到这里。

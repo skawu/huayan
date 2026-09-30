@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "kind": "HUAYAN_PROJECT_PROFILE",
+  "project": {
+    "name": "Huayan",
+    "repository": "skawu/huayan",
+    "default_branch": "main",
+    "visibility": "private",
+    "product": {
+      "identity": "模型驱动工业应用平台（model-driven industrial application platform）",
+      "not": "普通 SCADA/HMI",
+      "frozen": [
+        "产品定位",
+        "模型语义",
+        "Designer/Runtime 边界",
+        "冻结架构/体验决策",
+        "正式工程事实"
+      ]
+    },
+    "build": {
+      "system": "CMake + CTest",
+      "entry": "build.cmd",
+      "presets": "CMakePresets.json",
+      "generator_root": "CMakeLists.txt",
+      "test_registry": "cmake/HuayanTestLabels.cmake",
+      "build_chain_must_not_execute": "tools/project-gates/**"
+    },
+    "runtime": {
+      "surface": "apps/runtime",
+      "design_system": "apps/runtime/qml/theme"
+    },
+    "governance_constraints": {
+      "private_ci_policy": "不读取/查询/轮询 CI/Actions/Checks 状态；正式证据写 `CI status not inspected by private-repository policy.`",
+      "physical_workspace_allow_set": 2,
+      "maintained_tool_first": true
+    }
+  },
+  "ads_binding": {
+    "owner": "skawu/HyAgent",
+    "principle": "HyAgent owns generic ADS; Huayan consumes it as a project.",
+    "contracts": {
+      "execution_contract": "execution-contract-v1",
+      "result_evidence": "result-evidence-v1"
+    },
+    "binding_gap": "No executable Huayan->HyAgent ADS hand-off is introduced by this profile; the profile is declarative. HyAgent ADS tooling is consumed from its own repository surface and activated by an explicit decision, not by this profile."
+  },
+  "retained_assets": {
+    "rules": [
+      ".agents/rules/huayan-project-rules.md",
+      ".agents/rules/qt-cmake-qml-rules.md"
+    ],
+    "skills": [
+      ".agents/skills/huayan-ui-ux/SKILL.md",
+      ".agents/skills/industry-suite/SKILL.md",
+      ".agents/skills/qt-cmake-qml-debug/SKILL.md",
+      ".agents/skills/screen-recording/SKILL.md",
+      ".agents/skills/screenshot-capture/SKILL.md",
+      ".agents/skills/ui-ux-pro-max/SKILL.md"
+    ],
+    "memory": [
+      ".agents/memory/README.md"
+    ],
+    "project_gates": [
+      "tools/project-gates/check_qml_style_scatter.py",
+      "tools/project-gates/qml_style_scatter_baseline.json",
+      "tools/project-gates/check_doc_links.py",
+      "tools/project-gates/check_doc_metadata.py",
+      "tools/project-gates/check_doc_status.py",
+      "tools/project-gates/check_github_metadata_language.py",
+      "tools/project-gates/check_ai_token_budget.py",
+      "tools/project-gates/check_archive_references.py",
+      "tools/project-gates/check_text_encoding.py",
+      "tools/project-gates/root-directory-manifest.json",
+      "tools/project-gates/model_pricing.example.json",
+      "tools/project-gates/token_budget.example.json"
+    ]
+  },
+  "build_graph_dependencies": [
+    {
+      "site": "cmake/scripts/HuayanQmlStyleScatter.cmake",
+      "reads": "tools/project-gates/qml_style_scatter_baseline.json"
+    },
+    {
+      "site": "cmake/scripts/HuayanTokenMigrate.cmake",
+      "reads": "tools/project-gates/qml_style_scatter_baseline.json"
+    },
+    {
+      "site": "cmake/scripts/tests/test_qml_style_scatter_equivalence.cmake",
+      "executes": "tools/project-gates/check_qml_style_scatter.py"
+    },
+    {
+      "site": "cmake/scripts/tests/test_doc_links.cmake",
+      "executes": "tools/project-gates/check_doc_links.py --strict"
+    },
+    {
+      "site": "cmake/scripts/tests/test_exception_registry_consistency.cmake",
+      "reads": "tools/project-gates/root-directory-manifest.json"
+    },
+    {
+      "site": "cmake/scripts/tests/test_doc_exception_vacuum.cmake",
+      "reads": "tools/project-gates/root-directory-manifest.json"
+    }
+  ],
+  "removed_generic_ownership": [
+    "Role / Authority 通用框架",
+    "Execution Contract / Result-Evidence 框架",
+    "Atomic Task / Owner Gate / Work Closure 通用门禁",
+    "lifecycle / claim / acceptance 通用机制",
+    "executor / bootstrap / broker 通用机制",
+    "通用 ADS checker / conformance",
+    "通用 provider/executor adapters",
+    "通用治理 templates / rules / examples"
+  ],
+  "migration_authority": {
+    "hyagent": "skawu/HyAgent#116",
+    "huayan": "skawu/huayan#2960"
+  }
+}

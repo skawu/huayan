@@ -89,25 +89,25 @@
 | D8 | 标准 C++ 门禁 | `cmake/HuayanStandardCpp.cmake` | 原地保留 | 无需迁移 |
 | D9 | sanitizer / coverage / benchmark 阶段 | `_stage_sanitizer/_stage_coverage/_stage_benchmark` | preset cache 变量（`HUAYAN_ENABLE_ASAN` 等）+ CTest label | 降级为 preset 选项，非编排阶段 |
 | D10 | 依赖锁校验（submodule + `dependencies.lock.json`） | `dependency.py: check_dependencies` | `cmake/scripts/HuayanScriptUtils.cmake: huayan_check_dependencies`；`doctor` 用存在性体检（`QUIET`），`verify`/`release` 用 `STRICT` 比对锁定提交与实际检出提交 | CMake Script Mode 读 JSON（`string(JSON ...)`） |
-| D11 | 文本编码 / 乱码检查 | `orchestrator._check_text_encoding` → subprocess 调用 `tools/ai-governance/check_text_encoding.py` | **归位文档治理侧**：`tools/ai-governance/check_text_encoding.py` 原地保留，由治理脚本与 CI 直接执行；构建链不再调用 | 不迁移（见下方说明 D11） |
+| D11 | 文本编码 / 乱码检查 | `orchestrator._check_text_encoding` → subprocess 调用 `tools/project-gates/check_text_encoding.py` | **归位文档治理侧**：`tools/project-gates/check_text_encoding.py` 原地保留，由治理脚本与 CI 直接执行；构建链不再调用 | 不迁移（见下方说明 D11） |
 
 ### 说明 D11：文本编码检查为何不迁入 CMake
 
 旧编排器并未自己实现编码检查，只是 `subprocess` 调用文档治理脚本
-`tools/ai-governance/check_text_encoding.py`。该脚本检测的是**文档乱码**
+`tools/project-gates/check_text_encoding.py`。该脚本检测的是**文档乱码**
 （U+FFFD 替换字符、UTF-8 误解读拉丁字节片段、平假名残留、CJK 语境下的孤立
 问号、高密度问号串），扫描范围是 `README.md` / `docs` / `tools` /
 `.github/workflows` / `schemas`，并排除 `archive`。
 
 结论：这是**文档治理能力**，不是构建体系能力，三点理由——
 
-1. **归属**：脚本位于 `tools/ai-governance/`，不在本次删除范围（`tools/build/**`）内，
+1. **归属**：脚本位于 `tools/project-gates/`，不在本次删除范围（`tools/build/**`）内，
    删除旧编排器不会带走它，能力不丢失。
 2. **不可等价改写**：规则依赖 Unicode 字符类正则（`[\u4e00-\u9fff]`、
    `[\u3040-\u309f]`）。CMake 的 `string(REGEX)` 按字节匹配、不支持 Unicode 码点区间，
    强行改写只能得到一份低保真实现，并与治理侧规则长期发散——比现状更差。
-3. **已有独立执行入口**：`tools/ai-governance/check_pr_writeback.py` 已将
-   `python tools/ai-governance/check_text_encoding.py` 列为 PR 必跑命令，
+3. **已有独立执行入口**：`tools/project-gates/check_pr_writeback.py` 已将
+   `python tools/project-gates/check_text_encoding.py` 列为 PR 必跑命令，
    `tools/validation/validate_v0_1.py`、`validate_v1_0_0.py` 亦各自调用。
    构建链不调用它，反而避免了在 `build.cmd` 中重新引入 Python 依赖。
 
@@ -183,7 +183,7 @@
 
 **注意（避免误删）**：仓库根目录的 `schemas/` 是产品数据契约（`project.schema.json`、`page.schema.json`、`tag-service-config.schema.json` 等），与构建体系无关，不在删除范围。本次删除只涉及 `tools/build/` 下的构建私有 schema。
 
-保留：Python 可继续用于与构建无关的可选开发工具（如 `tools/ai-governance/`、`tools/ci/`），但不得被根 `build.cmd`、CTest、CI 构建流程或发布流程强制调用。
+保留：Python 可继续用于与构建无关的可选开发工具（如 `tools/project-gates/`、`tools/ci/`），但不得被根 `build.cmd`、CTest、CI 构建流程或发布流程强制调用。
 
 ## 无法直接迁移 / 需降级的能力（需 Owner 知悉）
 

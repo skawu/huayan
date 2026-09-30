@@ -8,9 +8,9 @@
 
 - 项目身份、Authority、Route、Preflight、验证和 DoD：`AGENTS.md`
 - Agent 资产与生命周期：`.agents/registry.json`、`.agents/README.md`
-- Git、安全和测试红线：`.agents/rules/security-rules.md`、`.agents/rules/git-review-rules.md`
-- 自主连续执行：`.agents/rules/autonomous-execution.md`
-- 跨 AI 显式任务派发：`.agents/rules/ai-collaboration.md`
+- Git、安全和测试红线：`skawu/HyAgent` 通用 ADS 规则、`skawu/HyAgent` 通用 ADS 规则
+- 自主连续执行：`skawu/HyAgent` 通用 ADS 规则
+- 跨 AI 显式任务派发：`skawu/HyAgent` 通用 ADS 规则
 - 构建与测试入口：`docs/zh-CN/07-开发指南/统一构建使用指南.md`、根 `build.cmd`（Windows `build.cmd`；Linux/macOS `./build.cmd`）
 - 服务目录与成熟度：`docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md`
 - 动态任务、缺陷、Gate、验证和 PR 状态：当前 GitHub Issue / Pull Request

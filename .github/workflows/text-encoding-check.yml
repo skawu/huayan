@@ -47,8 +47,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ ! -f tools/ai-governance/check_text_encoding.py ]]; then
-            echo "tools/ai-governance/check_text_encoding.py not found; skipped."
+          if [[ ! -f tools/project-gates/check_text_encoding.py ]]; then
+            echo "tools/project-gates/check_text_encoding.py not found; skipped."
             exit 0
           fi
 
@@ -77,4 +77,4 @@ jobs:
 
           printf 'Text encoding targets:\n'
           printf '  %s\n' "${targets[@]}"
-          python tools/ai-governance/check_text_encoding.py "${targets[@]}"
+          python tools/project-gates/check_text_encoding.py "${targets[@]}"

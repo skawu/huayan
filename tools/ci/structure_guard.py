@@ -13,7 +13,7 @@
 3. **服务命名一致性**：`services/` 的一级目录必须形如 `hy-service-*`；`REQUIRED_DIRS` 中的服务条目必须存在
    （实测曾要求 `hy-runtime-service` 等**已废弃名**，而实际为 `hy-service-runtime-*`）。
 4. **清单白名单一致性**：`REQUIRED_DIRS` 的一级段必须登记在
-   `tools/ai-governance/root-directory-manifest.json` 的 `directories[].name` 中
+   `tools/project-gates/root-directory-manifest.json` 的 `directories[].name` 中
    （防止门禁要求治理未授权的目录）。`rules.json` / manifest 缺失 ⇒ fail-closed。
 """
 

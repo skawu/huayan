@@ -6,14 +6,14 @@
 # 设计取舍：清单**不手工维护**，而是从**注册点派生**（注册点即事实源）：
 #   ① 构建体系门禁：`cmake/HuayanTestLabels.cmake` 中的 `add_test(NAME huayan.* ...)`；
 #   ② 构建体系脚本测试：`cmake/scripts/tests/CMakeLists.txt` 的 `HUAYAN_SCRIPT_TESTS`（⇒ `script-*`）；
-#   ③ 治理侧资产：`tools/ai-governance/*.py`（**不在**构建链，由治理侧与 CI 直接执行）。
+#   ③ 治理侧资产：`tools/project-gates/*.py`（**不在**构建链，由治理侧与 CI 直接执行）。
 # 归属侧按**路径规则**判定（`cmake/**` ⇒ 构建体系；`tools/**` ⇒ 治理侧；其它 ⇒ `未分类`，即断言失败），
 # 不做人工标注 ⇒ 不存在"标注与事实漂移"。
 #
 # 断言（`-DHUAYAN_GATE_INVENTORY_ASSERT=ON`，供 CTest 使用）：
 #   A. 每个构建体系门禁必须能派生到**入口**（`-P` 脚本或 `HUAYAN_VERIFY_MODE`），且派生的脚本**必须存在**；
 #   B. **构建链不得依赖 Python**——`cmake/**` 的**非注释行**中不得出现 `python`（指南"构建链不需要 Python"）；
-#   C. **构建链不得执行治理侧资产**——`cmake/**` 非注释行中不得出现 `tools/ai-governance`；
+#   C. **构建链不得执行治理侧资产**——`cmake/**` 非注释行中不得出现 `tools/project-gates`；
 #   D. 不得出现 `未分类` 条目（归属侧必须明确）；
 #   E. `-DHUAYAN_GATE_INVENTORY_EXPECT_CANONICAL=ON` 时，四个**无条件的** canonical 门禁必须齐全
 #      （`huayan.qml-lint` 依赖 Qt Scope ⇒ 不作要求）⇒ 防止解析静默失败后"看起来通过"。
@@ -183,9 +183,9 @@ if(EXISTS "${_gi_tests_file}")
     endforeach()
 endif()
 
-# ── ③ 治理侧资产（`tools/ai-governance/*.py`；**不在**构建链）───────────────────
+# ── ③ 治理侧资产（`tools/project-gates/*.py`；**不在**构建链）───────────────────
 set(_gi_gov_files "")
-file(GLOB _gi_gov_files LIST_DIRECTORIES FALSE "${_gi_root}/tools/ai-governance/*.py")
+file(GLOB _gi_gov_files LIST_DIRECTORIES FALSE "${_gi_root}/tools/project-gates/*.py")
 list(SORT _gi_gov_files)
 foreach(_f IN LISTS _gi_gov_files)
     file(RELATIVE_PATH _rel "${_gi_root}" "${_f}")
@@ -251,9 +251,9 @@ foreach(_f IN LISTS _gi_cmake_files)
             endif()
         endif()
         # 治理侧同理：只有**调用式**才算违规。路径常量/行内注释里的提及（如"见
-        # tools/ai-governance/…"）不构成调用；真正的调用必然带 `COMMAND` / `execute_process(` /
+        # tools/project-gates/…"）不构成调用；真正的调用必然带 `COMMAND` / `execute_process(` /
         # `include(`（实测把纯提及也算进来会产生大量误判）。
-        string(FIND "${_s}" "tools/ai-governance" _hg)
+        string(FIND "${_s}" "tools/project-gates" _hg)
         if(NOT _hg EQUAL -1)
             string(FIND "${_low}" "command" _cmd2)
             string(FIND "${_low}" "execute_process(" _ep)
@@ -279,7 +279,7 @@ if(_GI_ASSERT)
     # ── 例外登记制：只有**登记并给出理由**的既有张力可豁免；任何**新增**的 Python 依赖或
     # 治理侧调用都会被本门禁拦下（避免"规则被逐步放宽到失效"）。
     set(_GI_ALLOW
-        "cmake/scripts/HuayanGateInventory.cmake|本脚本自身必须**提及** `python` / `tools/ai-governance` 才能执行本断言（自指，不构成调用）"
+        "cmake/scripts/HuayanGateInventory.cmake|本脚本自身必须**提及** `python` / `tools/project-gates` 才能执行本断言（自指，不构成调用）"
         "cmake/scripts/tests/test_gate_inventory.cmake|本门禁的守卫测试同样必须提及上述词（合成夹具自指）"
         "cmake/scripts/tests/test_doc_links.cmake|既有：find_program(python) + 调用治理侧 check_doc_links.py（fail-closed）。与指南「构建链不需要 Python」存在张力，已登记待裁定；本轮不擅自改动既有治理入口"
         "cmake/scripts/tests/test_qml_style_scatter_equivalence.cmake|合成夹具内的可选 Python oracle（缺 Python 则跳过），用于交叉校验两实现计数；不构成硬依赖")
@@ -336,7 +336,7 @@ if(_GI_ASSERT)
     endif()
     if(NOT _gi_viol_gov STREQUAL "")
         message(FATAL_ERROR
-            "[FAIL] 构建链不得执行治理侧资产（`tools/ai-governance`）。未登记命中：${_gi_viol_gov}")
+            "[FAIL] 构建链不得执行治理侧资产（`tools/project-gates`）。未登记命中：${_gi_viol_gov}")
     endif()
     if(NOT _gi_n_unclassified EQUAL 0)
         message(FATAL_ERROR "[FAIL] 存在 `未分类` 条目 ${_gi_n_unclassified} 个（归属侧必须明确）")
