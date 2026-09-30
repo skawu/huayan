@@ -12,6 +12,10 @@ std::vector<std::pair<std::string, std::string>> schemaWiringCases()
     std::vector<std::pair<std::string, std::string>> v;
     v.emplace_back("runtime/runtime-session.schema.json",
         R"({"projectId":"p1","state":"created","tagCount":0})");
+    v.emplace_back("runtime/runtime-package-manifest.schema.json",
+        R"({"contract":"huayan.runtime-package-manifest/1","package":{"id":"pkg-A","version":"0.0.0-poc.1"},"source":{"projectId":"project-pump","projectRevision":1,"releaseBaselineId":"baseline-A"},"runtime":{"product":"Huayan Runtime","contract":"huayan.runtime/1"},"snapshot":{"snapshotId":"snapshot-A","path":"runtime-snapshot.json","size":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"},"integrity":{"algorithm":"SHA-256","contract":"huayan.runtime-package-integrity/1","packageDigest":"0000000000000000000000000000000000000000000000000000000000000000"},"dependencies":[],"resources":[],"adapters":[],"environmentRequirements":[]})");
+    v.emplace_back("runtime/runtime-snapshot.schema.json",
+        R"({"contract":"huayan.runtime-snapshot/1","snapshotId":"snapshot-A","source":{"projectId":"project-pump","projectRevision":1,"releaseBaselineId":"baseline-A"},"runtimeMarker":"A","objects":[],"bindings":[],"dataConnections":[],"environmentRequirements":[]})");
     v.emplace_back("alarm/alarm.schema.json",
         R"({"id":"a1","ruleId":"r1","tagId":"t1","severity":"info","state":"active"})");
     return v;
