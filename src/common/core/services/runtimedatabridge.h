@@ -38,6 +38,12 @@ public:
                                  int qualityCode, qint64 timestampMs = 0,
                                  const QString &source = QString());
 
+    /// Project a transport/session state into the ONE Runtime authority.
+    /// Disconnected/Error makes previously observed samples stale while
+    /// preserving value and SampleQuality. Connecting/Connected never makes a
+    /// sample Fresh; only applySample() can restore freshness.
+    void applySourceConnectivity(TagConnectivity connectivity);
+
     /// Adapter sample quality -> canonical SampleQuality.
     /// Freshness and connectivity are deliberately not encoded here.
     static SampleQuality mapAdapterQuality(int qualityCode);
