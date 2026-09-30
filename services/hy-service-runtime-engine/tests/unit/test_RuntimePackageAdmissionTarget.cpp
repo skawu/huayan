@@ -58,7 +58,8 @@ std::string manifestJson(const RuntimePackageIntegrityFacts& f,
         << ",\"releaseBaselineId\":\"" << f.releaseBaselineId << "\"},"
         << "\"runtime\":{\"product\":\"" << f.runtimeProduct
         << "\",\"contract\":\"" << f.runtimeContract << "\"},"
-        << "\"snapshot\":{\"path\":\"runtime-snapshot.json\",\"size\":" << s.size
+        << "\"snapshot\":{\"snapshotId\":\"" << f.snapshotId
+        << "\",\"path\":\"runtime-snapshot.json\",\"size\":" << s.size
         << ",\"sha256\":\"" << s.sha256 << "\"},"
         << "\"integrity\":{\"algorithm\":\"SHA-256\","
         << "\"contract\":\"huayan.runtime-package-integrity/1\","
@@ -183,6 +184,23 @@ int main()
         const auto r = RuntimePackageAdmission({}).admit(f.root);
         CHECK(!r.admitted, "unsupported Runtime contract rejects package");
         CHECK(hasCode(r, "RUNTIME_CONTRACT_UNSUPPORTED"), "Runtime target diagnostic is stable");
+    }
+
+    // Pipeline-order regression: syntactically valid dependency declaration is
+    // changed without recomputing packageDigest. Integrity must reject first;
+    // target lookup must never turn this into PACKAGE_DEPENDENCY_MISSING.
+    {
+        Fixture f("integrity-before-dependency");
+        f.facts.dependencies.push_back(dep);
+        std::string manifest = manifestJson(f.facts);
+        const auto pos = manifest.find("component.pump");
+        CHECK(pos != std::string::npos, "fixture contains dependency identity");
+        if (pos != std::string::npos) manifest.replace(pos, std::string("component.pump").size(), "component.fake");
+        writeFile(f.root / "manifest.json", manifest);
+        const auto r = RuntimePackageAdmission({}).admit(f.root);
+        CHECK(!r.admitted, "tampered dependency declaration is rejected");
+        CHECK(hasCode(r, "PACKAGE_INTEGRITY_MISMATCH"), "integrity fails before target dependency resolution");
+        CHECK(!hasCode(r, "PACKAGE_DEPENDENCY_MISSING"), "dependency resolution is not reached after integrity failure");
     }
 
     std::cout << "RuntimePackageAdmissionTarget: " << passed << " passed, " << failed << " failed\n";
