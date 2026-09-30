@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "huayan://schemas/runtime/runtime-package-manifest/1",
+  "title": "Huayan RuntimePackage Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "package", "source", "snapshot", "integrity", "dependencies", "resources", "adapters", "environmentRequirements"],
+  "properties": {
+    "contract": { "const": "huayan.runtime-package-manifest/1" },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "projectRevision", "releaseBaselineId"],
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1 },
+        "projectRevision": { "type": "integer", "minimum": 1 },
+        "releaseBaselineId": { "type": "string", "minLength": 1 }
+      }
+    },
+    "snapshot": {
+      "$ref": "#/$defs/entry"
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "contract", "packageDigest"],
+      "properties": {
+        "algorithm": { "const": "SHA-256" },
+        "contract": { "const": "huayan.runtime-package-integrity/1" },
+        "packageDigest": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "version", "sha256"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "version": { "type": "string", "minLength": 1 },
+          "sha256": { "$ref": "#/$defs/sha256" }
+        }
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    },
+    "adapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["capability", "version"],
+        "properties": {
+          "capability": { "type": "string", "minLength": 1 },
+          "version": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "environmentRequirements": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "size", "sha256"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}
