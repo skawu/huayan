@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <fstream>
+#include <iterator>
+#include <stdexcept>
+#include <utility>
 
 namespace huayan::infrastructure::runtime {
 namespace {
@@ -85,8 +88,6 @@ RuntimePackageStoreResult RuntimePackageStore::commit(
     const auto marker = dir / "committed.marker";
     result.packageRoot = artifact;
 
-    // Only a matching durable marker makes an import visible. The caller must
-    // still re-admit the resolved artifact before candidate construction.
     const auto existing = readAll(marker);
     if (!existing.empty()) {
         if (existing == markerBytes(package.packageId, package.packageDigest)
@@ -98,8 +99,6 @@ RuntimePackageStoreResult RuntimePackageStore::commit(
         return result;
     }
 
-    // A previous interrupted import without a marker is not authority and may
-    // be rebuilt. No active selection can point at an uncommitted import.
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     ec.clear();
@@ -142,15 +141,19 @@ RuntimePackageStoreResult RuntimePackageStore::commit(
         }
     }
 
-    if (RuntimePackageAdmission::sha256FileHex(artifact / "runtime-snapshot.json")
-        != snapshotDigest->second) {
-        result.diagnostic = "stored RuntimeSnapshot digest mismatch";
+    try {
+        if (RuntimePackageAdmission::sha256FileHex(artifact / "runtime-snapshot.json")
+            != snapshotDigest->second) {
+            result.diagnostic = "stored RuntimeSnapshot digest mismatch";
+            std::filesystem::remove_all(dir, ec);
+            return result;
+        }
+    } catch (const std::exception& ex) {
+        result.diagnostic = std::string("stored RuntimeSnapshot verification failed: ") + ex.what();
         std::filesystem::remove_all(dir, ec);
         return result;
     }
 
-    // The marker is the final visibility point. Because every artifact file was
-    // definitely committed first, a durable marker implies durable package bytes.
     const auto physical = huayan::infrastructure::storage::commitFileAtomically(
         marker, markerBytes(package.packageId, package.packageDigest));
     using huayan::infrastructure::storage::PhysicalCommitStatus;
