@@ -4,6 +4,9 @@ add_executable(hy-service-runtime-engine
     src/RuntimeServiceImpl.cpp
     # #2836 片 b1：应用层端口（IEngineService + IRuleService）的显式适配实现
     src/RuntimePortService.cpp
+    # #1437：独立 RuntimePackage admission / integrity consumer
+    src/RuntimePackageAdmission.cpp
+    src/RuntimePackageIntegrity.cpp
 )
 target_include_directories(hy-service-runtime-engine PRIVATE src
     ${CMAKE_SOURCE_DIR}/src/domain/include
@@ -33,6 +36,17 @@ if(HUAYAN_BUILD_TESTS)
       ${CMAKE_SOURCE_DIR}/src/application/include)
   target_compile_features(test_runtime_port_service PRIVATE cxx_std_20)
   add_test(NAME test_runtime_port_service COMMAND test_runtime_port_service)
+
+  # #1437 — RuntimePackage independent admission: real bytes, SHA-256 and
+  # deterministic fail-closed negatives; no Qt/QML/network dependency.
+  add_executable(test_runtime_package_admission
+      tests/unit/test_RuntimePackageAdmission.cpp
+      src/RuntimePackageAdmission.cpp
+      src/RuntimePackageIntegrity.cpp)
+  target_include_directories(test_runtime_package_admission PRIVATE src)
+  target_link_libraries(test_runtime_package_admission PRIVATE hy_foundation)
+  target_compile_features(test_runtime_package_admission PRIVATE cxx_std_20)
+  add_test(NAME test_runtime_package_admission COMMAND test_runtime_package_admission)
 endif()
 
 # ── schema 接线自检（T6-4）─────────────────────────────
