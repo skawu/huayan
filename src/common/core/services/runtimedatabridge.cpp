@@ -150,6 +150,35 @@ bool RuntimeDataBridge::applySample(const QString &name, const QVariant &value,
     return true;
 }
 
+void RuntimeDataBridge::applySourceConnectivity(TagConnectivity connectivity)
+{
+    if (!m_tagService) {
+        return;
+    }
+
+    const bool sourceUnavailable =
+        connectivity == TagConnectivity::Disconnected
+        || connectivity == TagConnectivity::Error;
+
+    const QStringList tagNames = m_tagService->getAllTags();
+    for (const QString &tagName : tagNames) {
+        const QVariantMap before = m_tagService->getTagCurrentState(tagName);
+        const bool observed =
+            before.value(QStringLiteral("observation")).toString()
+            == QStringLiteral("observed");
+
+        m_tagService->updateTagConnectivity(tagName, connectivity);
+
+        // A transport loss invalidates temporal liveness of an already observed
+        // sample, but never its sample quality/value. Never-observed tags stay
+        // NeverObserved. Reconnect only updates connectivity; only a new sample
+        // can restore Fresh through updateRuntimeSample().
+        if (sourceUnavailable && observed) {
+            m_tagService->updateTagFreshness(tagName, TagFreshness::Stale);
+        }
+    }
+}
+
 QVariantMap RuntimeDataBridge::snapshot() const
 {
     QVariantMap result;
