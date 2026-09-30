@@ -4,9 +4,10 @@ add_executable(hy-service-runtime-engine
     src/RuntimeServiceImpl.cpp
     # #2836 片 b1：应用层端口（IEngineService + IRuleService）的显式适配实现
     src/RuntimePortService.cpp
-    # #1437：独立 RuntimePackage admission / integrity / activation consumer
+    # #1437：独立 RuntimePackage admission / environment / activation consumer
     src/RuntimePackageAdmission.cpp
     src/RuntimePackageIntegrity.cpp
+    src/EnvironmentBindingResolver.cpp
     src/RuntimeActivation.cpp
     src/RuntimePackageStore.cpp
     src/RuntimePackageLifecycle.cpp
@@ -61,6 +62,17 @@ if(HUAYAN_BUILD_TESTS)
   target_link_libraries(test_runtime_package_admission_target PRIVATE hy_foundation)
   target_compile_features(test_runtime_package_admission_target PRIVATE cxx_std_20)
   add_test(NAME test_runtime_package_admission_target COMMAND test_runtime_package_admission_target)
+
+  # #1437 / #1404 — explicit Local Runtime EnvironmentBindingSet resolution.
+  add_executable(test_environment_binding_resolver
+      tests/unit/test_EnvironmentBindingResolver.cpp
+      src/EnvironmentBindingResolver.cpp
+      src/RuntimePackageAdmission.cpp
+      src/RuntimePackageIntegrity.cpp)
+  target_include_directories(test_environment_binding_resolver PRIVATE src)
+  target_link_libraries(test_environment_binding_resolver PRIVATE hy_foundation)
+  target_compile_features(test_environment_binding_resolver PRIVATE cxx_std_20)
+  add_test(NAME test_environment_binding_resolver COMMAND test_environment_binding_resolver)
 
   # #1437 / #1403 — CandidateReadyInactive + durable activation commit / recovery / rollback.
   # Reuses the repository's unique PhysicalFileCommit fault seams so P6/P7 prove
