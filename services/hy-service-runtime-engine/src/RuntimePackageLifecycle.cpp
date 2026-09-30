@@ -3,17 +3,6 @@
 namespace huayan::infrastructure::runtime {
 namespace {
 
-std::optional<RuntimeEnvironmentSelection> toSelection(
-    const std::optional<ResolvedEnvironmentBindingSet>& environment)
-{
-    if (!environment || environment->bindingSetId.empty()) return std::nullopt;
-    return RuntimeEnvironmentSelection{
-        environment->bindingSetId,
-        environment->revision,
-        environment->runtimeProfileId,
-        environment->nonSecretDigest};
-}
-
 bool sameSelection(const std::optional<RuntimeEnvironmentSelection>& a,
                    const std::optional<RuntimeEnvironmentSelection>& b)
 {
@@ -32,6 +21,7 @@ RuntimePackageLifecycle::RuntimePackageLifecycle(
     RuntimeAdmissionTarget target)
     : m_admission(std::move(target))
     , m_store(runtimeStoreRoot)
+    , m_environmentStore(runtimeStoreRoot)
     , m_activation(std::move(runtimeStoreRoot))
 {
 }
@@ -41,10 +31,40 @@ EnvironmentBindingResolutionResult RuntimePackageLifecycle::resolveEnvironment(
     const std::string& profileId,
     const std::filesystem::path& environmentBindingSetPath) const
 {
-    return m_environmentResolver.resolveFile(
-        package.environmentRequirements,
-        environmentBindingSetPath,
-        profileId);
+    if (package.environmentRequirements.empty()) {
+        return m_environmentResolver.resolveFile({}, {}, profileId);
+    }
+
+    if (!environmentBindingSetPath.empty()) {
+        return m_environmentResolver.resolveFile(
+            package.environmentRequirements,
+            environmentBindingSetPath,
+            profileId);
+    }
+
+    const auto current = m_environmentStore.current(profileId);
+    if (current.status == EnvironmentBindingStoreStatus::Current) {
+        return m_environmentResolver.resolveFile(
+            package.environmentRequirements,
+            current.path,
+            profileId);
+    }
+
+    EnvironmentBindingResolutionResult result;
+    if (current.status == EnvironmentBindingStoreStatus::NotFound) {
+        result.diagnostics.push_back({
+            "ENVIRONMENT_BINDING_SET_MISSING",
+            "Runtime profile has no stored EnvironmentBindingSet",
+            {}});
+    } else {
+        result.diagnostics.push_back({
+            "ENVIRONMENT_BINDING_STORE_RECOVERY_REQUIRED",
+            current.diagnostic.empty()
+                ? "stored EnvironmentBindingSet cannot be trusted"
+                : current.diagnostic,
+            {}});
+    }
+    return result;
 }
 
 RuntimePackageLifecycleResult RuntimePackageLifecycle::admitAndActivate(
