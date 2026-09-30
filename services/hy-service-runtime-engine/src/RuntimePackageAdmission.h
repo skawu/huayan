@@ -34,6 +34,19 @@ struct RuntimePackageAdapterFact {
     std::string version;
 };
 
+struct RuntimeEnvironmentRequirement {
+    std::string requirementKey;
+    std::string kind;
+    std::string contract;
+
+    [[nodiscard]] bool operator==(const RuntimeEnvironmentRequirement& other) const noexcept
+    {
+        return requirementKey == other.requirementKey
+            && kind == other.kind
+            && contract == other.contract;
+    }
+};
+
 /// Facts covered by `huayan.runtime-package-integrity/1`.
 /// Producer and independent Runtime consumer use this same serializer.
 struct RuntimePackageIntegrityFacts {
@@ -48,7 +61,7 @@ struct RuntimePackageIntegrityFacts {
     std::vector<RuntimePackageIntegrityEntry> entries;
     std::vector<RuntimePackageDependencyFact> dependencies;
     std::vector<RuntimePackageAdapterFact> adapters;
-    std::vector<std::string> environmentRequirements;
+    std::vector<RuntimeEnvironmentRequirement> environmentRequirements;
 };
 
 /// Runtime installation facts used for exact local admission. They are not
@@ -71,7 +84,7 @@ struct AdmittedRuntimePackage {
     std::map<std::string, std::string> entryDigests;
     std::vector<RuntimePackageDependencyFact> resolvedDependencies;
     std::vector<RuntimePackageAdapterFact> resolvedAdapters;
-    std::vector<std::string> environmentRequirements;
+    std::vector<RuntimeEnvironmentRequirement> environmentRequirements;
 };
 
 struct RuntimePackageAdmissionResult {
