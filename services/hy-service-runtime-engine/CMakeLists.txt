@@ -108,6 +108,7 @@ if(HUAYAN_BUILD_TESTS)
       src/RuntimePackageAdmission.cpp
       src/RuntimePackageIntegrity.cpp
       src/EnvironmentBindingResolver.cpp
+      src/EnvironmentBindingStore.cpp
       src/RuntimeActivation.cpp
       src/RuntimePackageStore.cpp
       src/RuntimePackageLifecycle.cpp
@@ -116,6 +117,23 @@ if(HUAYAN_BUILD_TESTS)
   target_link_libraries(test_runtime_package_lifecycle PRIVATE hy_foundation hy_infrastructure)
   target_compile_features(test_runtime_package_lifecycle PRIVATE cxx_std_20)
   add_test(NAME test_runtime_package_lifecycle COMMAND test_runtime_package_lifecycle)
+
+  # #1437 / #1404 / V0.1 S0 — operator configures broker once; subsequent
+  # activation/restart resolves the Runtime-owned profile store without a path.
+  add_executable(test_runtime_stored_environment_lifecycle
+      tests/unit/test_RuntimeStoredEnvironmentLifecycle.cpp
+      src/RuntimePackageAdmission.cpp
+      src/RuntimePackageIntegrity.cpp
+      src/EnvironmentBindingResolver.cpp
+      src/EnvironmentBindingStore.cpp
+      src/RuntimeActivation.cpp
+      src/RuntimePackageStore.cpp
+      src/RuntimePackageLifecycle.cpp
+      ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp)
+  target_include_directories(test_runtime_stored_environment_lifecycle PRIVATE src)
+  target_link_libraries(test_runtime_stored_environment_lifecycle PRIVATE hy_foundation hy_infrastructure)
+  target_compile_features(test_runtime_stored_environment_lifecycle PRIVATE cxx_std_20)
+  add_test(NAME test_runtime_stored_environment_lifecycle COMMAND test_runtime_stored_environment_lifecycle)
 endif()
 
 # ── schema 接线自检（T6-4）─────────────────────────────
