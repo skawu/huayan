@@ -1,6 +1,31 @@
 #include "RuntimePackageLifecycle.h"
 
 namespace huayan::infrastructure::runtime {
+namespace {
+
+std::optional<RuntimeEnvironmentSelection> toSelection(
+    const std::optional<ResolvedEnvironmentBindingSet>& environment)
+{
+    if (!environment || environment->bindingSetId.empty()) return std::nullopt;
+    return RuntimeEnvironmentSelection{
+        environment->bindingSetId,
+        environment->revision,
+        environment->runtimeProfileId,
+        environment->nonSecretDigest};
+}
+
+bool sameSelection(const std::optional<RuntimeEnvironmentSelection>& a,
+                   const std::optional<RuntimeEnvironmentSelection>& b)
+{
+    if (a.has_value() != b.has_value()) return false;
+    if (!a) return true;
+    return a->bindingSetId == b->bindingSetId
+        && a->revision == b->revision
+        && a->runtimeProfileId == b->runtimeProfileId
+        && a->nonSecretDigest == b->nonSecretDigest;
+}
+
+} // namespace
 
 RuntimePackageLifecycle::RuntimePackageLifecycle(
     std::filesystem::path runtimeStoreRoot,
@@ -11,10 +36,21 @@ RuntimePackageLifecycle::RuntimePackageLifecycle(
 {
 }
 
+EnvironmentBindingResolutionResult RuntimePackageLifecycle::resolveEnvironment(
+    const AdmittedRuntimePackage& package,
+    const std::string& profileId,
+    const std::filesystem::path& environmentBindingSetPath) const
+{
+    return m_environmentResolver.resolveFile(
+        package.environmentRequirements,
+        environmentBindingSetPath,
+        profileId);
+}
+
 RuntimePackageLifecycleResult RuntimePackageLifecycle::admitAndActivate(
     const std::filesystem::path& packageRoot,
     const std::string& profileId,
-    const std::string& environmentBindingId)
+    const std::filesystem::path& environmentBindingSetPath)
 {
     const auto admitted = m_admission.admit(packageRoot);
     if (!admitted.admitted || !admitted.package) {
@@ -24,14 +60,15 @@ RuntimePackageLifecycleResult RuntimePackageLifecycle::admitAndActivate(
         if (!admitted.diagnostics.empty()) result.diagnostic = admitted.diagnostics.front().message;
         return result;
     }
-    return activateAdmitted(*admitted.package, profileId, environmentBindingId, true);
+    return activateAdmitted(
+        *admitted.package, profileId, environmentBindingSetPath, true);
 }
 
 RuntimePackageLifecycleResult RuntimePackageLifecycle::activateStored(
     const std::string& packageId,
     const std::string& packageDigest,
     const std::string& profileId,
-    const std::string& environmentBindingId)
+    const std::filesystem::path& environmentBindingSetPath)
 {
     RuntimePackageLifecycleResult result;
     const auto stored = m_store.resolve(packageId, packageDigest);
@@ -53,10 +90,12 @@ RuntimePackageLifecycleResult RuntimePackageLifecycle::activateStored(
             : admitted.diagnostics.front().message;
         return result;
     }
-    return activateAdmitted(*admitted.package, profileId, environmentBindingId, false);
+    return activateAdmitted(
+        *admitted.package, profileId, environmentBindingSetPath, false);
 }
 
-RuntimePackageLifecycleResult RuntimePackageLifecycle::recoverActive()
+RuntimePackageLifecycleResult RuntimePackageLifecycle::recoverActive(
+    const std::filesystem::path& environmentBindingSetPath)
 {
     RuntimePackageLifecycleResult result;
     std::string diagnostic;
@@ -72,7 +111,8 @@ RuntimePackageLifecycleResult RuntimePackageLifecycle::recoverActive()
         return result;
     }
 
-    const auto stored = m_store.resolve(state.active->packageId, state.active->packageDigest);
+    const auto stored = m_store.resolve(
+        state.active->packageId, state.active->packageDigest);
     if (!stored) {
         result.status = RuntimePackageLifecycleStatus::RecoveryRequired;
         result.packageId = state.active->packageId;
@@ -93,7 +133,25 @@ RuntimePackageLifecycleResult RuntimePackageLifecycle::recoverActive()
         return result;
     }
 
-    const auto candidate = m_builder.build(*admitted.package);
+    const auto environment = resolveEnvironment(
+        *admitted.package, state.profileId, environmentBindingSetPath);
+    if (!environment.resolved) {
+        result.status = RuntimePackageLifecycleStatus::RecoveryRequired;
+        result.packageId = admitted.package->packageId;
+        result.packageDigest = admitted.package->packageDigest;
+        result.environmentDiagnostics = environment.diagnostics;
+        result.diagnostic = environment.diagnostics.empty()
+            ? "active package environment could not be resolved"
+            : environment.diagnostics.front().message;
+        return result;
+    }
+
+    const std::optional<ResolvedEnvironmentBindingSet> resolvedEnvironment =
+        admitted.package->environmentRequirements.empty()
+            ? std::nullopt
+            : environment.bindingSet;
+    const auto candidate = m_builder.build(
+        *admitted.package, resolvedEnvironment);
     if (candidate.status != CandidateBuildStatus::ReadyInactive || !candidate.candidate) {
         result.status = RuntimePackageLifecycleStatus::RecoveryRequired;
         result.packageId = admitted.package->packageId;
@@ -102,17 +160,28 @@ RuntimePackageLifecycleResult RuntimePackageLifecycle::recoverActive()
         return result;
     }
 
+    if (!sameSelection(candidate.candidate->environment, state.environment)) {
+        result.status = RuntimePackageLifecycleStatus::RecoveryRequired;
+        result.packageId = candidate.candidate->packageId;
+        result.packageDigest = candidate.candidate->packageDigest;
+        result.environment = candidate.candidate->environment;
+        result.diagnostic =
+            "site-local environment binding changed since activation; explicit reactivation required";
+        return result;
+    }
+
     result.status = RuntimePackageLifecycleStatus::ActiveRecovered;
     result.packageId = candidate.candidate->packageId;
     result.packageDigest = candidate.candidate->packageDigest;
     result.runtimeMarker = candidate.candidate->runtimeMarker;
+    result.environment = candidate.candidate->environment;
     return result;
 }
 
 RuntimePackageLifecycleResult RuntimePackageLifecycle::activateAdmitted(
     const AdmittedRuntimePackage& package,
     const std::string& profileId,
-    const std::string& environmentBindingId,
+    const std::filesystem::path& environmentBindingSetPath,
     bool persistFirst)
 {
     RuntimePackageLifecycleResult result;
@@ -142,7 +211,23 @@ RuntimePackageLifecycleResult RuntimePackageLifecycle::activateAdmitted(
         candidatePackage = &*storedAdmitted;
     }
 
-    const auto candidate = m_builder.build(*candidatePackage);
+    const auto environment = resolveEnvironment(
+        *candidatePackage, profileId, environmentBindingSetPath);
+    if (!environment.resolved) {
+        result.status = RuntimePackageLifecycleStatus::EnvironmentRejected;
+        result.environmentDiagnostics = environment.diagnostics;
+        result.diagnostic = environment.diagnostics.empty()
+            ? "required site-local environment binding could not be resolved"
+            : environment.diagnostics.front().message;
+        return result;
+    }
+
+    const std::optional<ResolvedEnvironmentBindingSet> resolvedEnvironment =
+        candidatePackage->environmentRequirements.empty()
+            ? std::nullopt
+            : environment.bindingSet;
+    const auto candidate = m_builder.build(
+        *candidatePackage, resolvedEnvironment);
     if (candidate.status != CandidateBuildStatus::ReadyInactive || !candidate.candidate) {
         result.status = RuntimePackageLifecycleStatus::CandidateFailed;
         result.diagnostic = candidate.diagnostic;
@@ -150,11 +235,12 @@ RuntimePackageLifecycleResult RuntimePackageLifecycle::activateAdmitted(
     }
 
     const auto activated = m_activation.activate(
-        *candidate.candidate, profileId, environmentBindingId);
+        *candidate.candidate, profileId);
     switch (activated.status) {
     case ActivationCommitStatus::Committed:
         result.status = RuntimePackageLifecycleStatus::Activated;
         result.runtimeMarker = candidate.candidate->runtimeMarker;
+        result.environment = candidate.candidate->environment;
         return result;
     case ActivationCommitStatus::PreCommitFailed:
         result.status = RuntimePackageLifecycleStatus::PreCommitFailed;
