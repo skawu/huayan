@@ -2,6 +2,7 @@
 
 #include "RuntimePackageAdmission.h"
 
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <map>
