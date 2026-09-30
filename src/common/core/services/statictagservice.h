@@ -64,6 +64,7 @@ private:
     bool replaceTags(const QList<TagInfo> &tags, QString *conflictName = nullptr);
     TagQuality refreshLegacyProjection(const QString &name);
     TagQuality legacyPresentationQuality(const QString &name) const;
+    bool canonicalStateCurrent(const QString &name, quint64 sequence) const;
 
     QMap<QString, TagInfo> m_tags;
     QMap<QString, SampleQuality> m_sampleQuality;
@@ -71,6 +72,7 @@ private:
     QMap<QString, TagConnectivity> m_connectivity;
     QMap<QString, QDateTime> m_sourceTimestamp;
     QMap<QString, QDateTime> m_receivedAt;
+    QMap<QString, quint64> m_canonicalSequence;
     QString m_sourcePath;
 };
 
