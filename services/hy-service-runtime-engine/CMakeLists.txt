@@ -4,15 +4,17 @@ add_executable(hy-service-runtime-engine
     src/RuntimeServiceImpl.cpp
     # #2836 片 b1：应用层端口（IEngineService + IRuleService）的显式适配实现
     src/RuntimePortService.cpp
-    # #1437：独立 RuntimePackage admission / integrity consumer
+    # #1437：独立 RuntimePackage admission / integrity / activation consumer
     src/RuntimePackageAdmission.cpp
     src/RuntimePackageIntegrity.cpp
+    src/RuntimeActivation.cpp
+    ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
 )
 target_include_directories(hy-service-runtime-engine PRIVATE src
     ${CMAKE_SOURCE_DIR}/src/domain/include
     ${CMAKE_SOURCE_DIR}/src/application/include)
 target_compile_features(hy-service-runtime-engine PRIVATE cxx_std_20)
-target_link_libraries(hy-service-runtime-engine PRIVATE hy_foundation)
+target_link_libraries(hy-service-runtime-engine PRIVATE hy_foundation hy_infrastructure)
 install(TARGETS hy-service-runtime-engine RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config/default.json")
     install(FILES config/default.json DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-runtime-engine)
@@ -47,6 +49,18 @@ if(HUAYAN_BUILD_TESTS)
   target_link_libraries(test_runtime_package_admission PRIVATE hy_foundation)
   target_compile_features(test_runtime_package_admission PRIVATE cxx_std_20)
   add_test(NAME test_runtime_package_admission COMMAND test_runtime_package_admission)
+
+  # #1437 / #1403 — CandidateReadyInactive + durable activation commit / recovery / rollback.
+  # Reuses the repository's unique PhysicalFileCommit fault seams so P6/P7 prove
+  # actual physical commit semantics rather than an activation-local simulation.
+  add_executable(test_runtime_activation
+      tests/unit/test_RuntimeActivation.cpp
+      src/RuntimeActivation.cpp
+      ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp)
+  target_include_directories(test_runtime_activation PRIVATE src)
+  target_link_libraries(test_runtime_activation PRIVATE hy_foundation hy_infrastructure)
+  target_compile_features(test_runtime_activation PRIVATE cxx_std_20)
+  add_test(NAME test_runtime_activation COMMAND test_runtime_activation)
 endif()
 
 # ── schema 接线自检（T6-4）─────────────────────────────
