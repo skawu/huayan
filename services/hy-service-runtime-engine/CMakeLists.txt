@@ -8,6 +8,8 @@ add_executable(hy-service-runtime-engine
     src/RuntimePackageAdmission.cpp
     src/RuntimePackageIntegrity.cpp
     src/RuntimeActivation.cpp
+    src/RuntimePackageStore.cpp
+    src/RuntimePackageLifecycle.cpp
     ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
 )
 target_include_directories(hy-service-runtime-engine PRIVATE src
@@ -71,6 +73,20 @@ if(HUAYAN_BUILD_TESTS)
   target_link_libraries(test_runtime_activation PRIVATE hy_foundation hy_infrastructure)
   target_compile_features(test_runtime_activation PRIVATE cxx_std_20)
   add_test(NAME test_runtime_activation COMMAND test_runtime_activation)
+
+  # #1437 P1/P2/P3/P8/P9 — full retained-byte lifecycle proof.
+  add_executable(test_runtime_package_lifecycle
+      tests/unit/test_RuntimePackageLifecycle.cpp
+      src/RuntimePackageAdmission.cpp
+      src/RuntimePackageIntegrity.cpp
+      src/RuntimeActivation.cpp
+      src/RuntimePackageStore.cpp
+      src/RuntimePackageLifecycle.cpp
+      ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp)
+  target_include_directories(test_runtime_package_lifecycle PRIVATE src)
+  target_link_libraries(test_runtime_package_lifecycle PRIVATE hy_foundation hy_infrastructure)
+  target_compile_features(test_runtime_package_lifecycle PRIVATE cxx_std_20)
+  add_test(NAME test_runtime_package_lifecycle COMMAND test_runtime_package_lifecycle)
 endif()
 
 # ── schema 接线自检（T6-4）─────────────────────────────
