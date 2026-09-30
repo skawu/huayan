@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <fstream>
+#include <set>
 #include <sstream>
+#include <tuple>
 
 #include <rapidjson/document.h>
 
@@ -70,6 +72,21 @@ void writeIdentity(std::ostringstream& out,
         << "\",\"packageDigest\":\"" << jsonEscape(identity->packageDigest) << "\"}";
 }
 
+void writeEnvironment(std::ostringstream& out,
+                      const std::optional<RuntimeEnvironmentSelection>& environment)
+{
+    out << "\"environment\":";
+    if (!environment) {
+        out << "null";
+        return;
+    }
+    out << "{\"bindingSetId\":\"" << jsonEscape(environment->bindingSetId)
+        << "\",\"revision\":" << environment->revision
+        << ",\"runtimeProfileId\":\"" << jsonEscape(environment->runtimeProfileId)
+        << "\",\"nonSecretDigest\":\"" << jsonEscape(environment->nonSecretDigest)
+        << "\"}";
+}
+
 std::string serialize(const RuntimeActivationState& state)
 {
     std::ostringstream out;
@@ -78,9 +95,9 @@ std::string serialize(const RuntimeActivationState& state)
     writeIdentity(out, "active", state.active);
     out << ',';
     writeIdentity(out, "previous", state.previous);
-    out << ",\"generation\":" << state.generation
-        << ",\"environmentBindingId\":\"" << jsonEscape(state.environmentBindingId)
-        << "\"}";
+    out << ",\"generation\":" << state.generation << ',';
+    writeEnvironment(out, state.environment);
+    out << '}';
     return out.str();
 }
 
@@ -94,7 +111,7 @@ bool parseIdentity(const rapidjson::Value& parent,
         out.reset();
         return true;
     }
-    if (!it->value.IsObject()) return false;
+    if (!it->value.IsObject() || it->value.MemberCount() != 2) return false;
     const auto id = stringMember(it->value, "packageId");
     const auto digest = stringMember(it->value, "packageDigest");
     if (!id || id->empty() || !digest || !isLowerSha256(*digest)) return false;
@@ -102,29 +119,53 @@ bool parseIdentity(const rapidjson::Value& parent,
     return true;
 }
 
+bool parseEnvironment(const rapidjson::Value& parent,
+                      std::optional<RuntimeEnvironmentSelection>& out)
+{
+    const auto it = parent.FindMember("environment");
+    if (it == parent.MemberEnd()) return false;
+    if (it->value.IsNull()) {
+        out.reset();
+        return true;
+    }
+    if (!it->value.IsObject() || it->value.MemberCount() != 4) return false;
+    const auto id = stringMember(it->value, "bindingSetId");
+    const auto revision = uintMember(it->value, "revision");
+    const auto profile = stringMember(it->value, "runtimeProfileId");
+    const auto digest = stringMember(it->value, "nonSecretDigest");
+    if (!id || id->empty() || !revision || *revision == 0
+        || !profile || profile->empty() || !digest || !isLowerSha256(*digest)) {
+        return false;
+    }
+    out = RuntimeEnvironmentSelection{*id, *revision, *profile, *digest};
+    return true;
+}
+
 bool parseState(std::string_view bytes, RuntimeActivationState& state)
 {
     rapidjson::Document doc;
     doc.Parse(bytes.data(), bytes.size());
-    if (doc.HasParseError() || !doc.IsObject()) return false;
+    if (doc.HasParseError() || !doc.IsObject() || doc.MemberCount() != 6) return false;
 
     const auto contract = stringMember(doc, "contract");
     const auto profile = stringMember(doc, "profileId");
     const auto generation = uintMember(doc, "generation");
-    const auto environment = stringMember(doc, "environmentBindingId");
     if (!contract || *contract != "huayan.runtime-activation-state/1"
-        || !profile || profile->empty() || !generation || *generation == 0
-        || !environment) {
+        || !profile || profile->empty() || !generation || *generation == 0) {
         return false;
     }
 
     RuntimeActivationState parsed;
     parsed.profileId = *profile;
     parsed.generation = *generation;
-    parsed.environmentBindingId = *environment;
     if (!parseIdentity(doc, "active", parsed.active)
         || !parseIdentity(doc, "previous", parsed.previous)
+        || !parseEnvironment(doc, parsed.environment)
         || !parsed.active) {
+        return false;
+    }
+    if (parsed.environment
+        && parsed.environment->runtimeProfileId != parsed.profileId) {
         return false;
     }
     state = std::move(parsed);
@@ -138,10 +179,27 @@ std::string readAll(const std::filesystem::path& path)
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
+bool sameRequirements(
+    std::vector<RuntimeEnvironmentRequirement> expected,
+    const ResolvedEnvironmentBindingSet& environment)
+{
+    std::vector<RuntimeEnvironmentRequirement> actual;
+    actual.reserve(environment.bindings.size());
+    for (const auto& binding : environment.bindings) actual.push_back(binding.requirement);
+    auto less=[](const auto& a,const auto& b){
+        return std::tie(a.requirementKey,a.kind,a.contract)
+             < std::tie(b.requirementKey,b.kind,b.contract);
+    };
+    std::sort(expected.begin(), expected.end(), less);
+    std::sort(actual.begin(), actual.end(), less);
+    return expected == actual;
+}
+
 } // namespace
 
 CandidateBuildResult RuntimeCandidateBuilder::build(
-    const AdmittedRuntimePackage& package) const
+    const AdmittedRuntimePackage& package,
+    const std::optional<ResolvedEnvironmentBindingSet>& environment) const
 {
     CandidateBuildResult result;
     if (m_failForTest) {
@@ -153,6 +211,16 @@ CandidateBuildResult RuntimeCandidateBuilder::build(
         || package.snapshotId.empty()) {
         result.diagnostic = "admitted package identity is incomplete";
         return result;
+    }
+
+    if (!package.environmentRequirements.empty()) {
+        if (!environment || environment->bindingSetId.empty()
+            || environment->revision == 0 || environment->runtimeProfileId.empty()
+            || !isLowerSha256(environment->nonSecretDigest)
+            || !sameRequirements(package.environmentRequirements, *environment)) {
+            result.diagnostic = "required environment bindings are not resolved exactly";
+            return result;
+        }
     }
 
     rapidjson::Document doc;
@@ -172,6 +240,13 @@ CandidateBuildResult RuntimeCandidateBuilder::build(
     candidate.packageDigest = package.packageDigest;
     candidate.snapshotId = package.snapshotId;
     candidate.runtimeMarker = *marker;
+    if (!package.environmentRequirements.empty()) {
+        candidate.environment = RuntimeEnvironmentSelection{
+            environment->bindingSetId,
+            environment->revision,
+            environment->runtimeProfileId,
+            environment->nonSecretDigest};
+    }
     result.status = CandidateBuildStatus::ReadyInactive;
     result.candidate = std::move(candidate);
     return result;
@@ -219,8 +294,7 @@ bool RuntimeActivationStore::recover(std::string* diagnostic)
 
 ActivationCommitResult RuntimeActivationStore::activate(
     const RuntimeCandidate& candidate,
-    const std::string& profileId,
-    const std::string& environmentBindingId)
+    const std::string& profileId)
 {
     ActivationCommitResult result;
     result.observedState = m_state;
@@ -231,9 +305,11 @@ ActivationCommitResult RuntimeActivationStore::activate(
         return result;
     }
     if (candidate.packageId.empty() || !isLowerSha256(candidate.packageDigest)
-        || profileId.empty()) {
+        || profileId.empty()
+        || (candidate.environment
+            && candidate.environment->runtimeProfileId != profileId)) {
         result.status = ActivationCommitStatus::PreCommitFailed;
-        result.diagnostic = "candidate/profile identity is incomplete";
+        result.diagnostic = "candidate/profile/environment identity is incomplete or inconsistent";
         return result;
     }
 
@@ -242,7 +318,7 @@ ActivationCommitResult RuntimeActivationStore::activate(
     next.active = ActivePackageIdentity{candidate.packageId, candidate.packageDigest};
     next.previous = m_state.active;
     next.generation = m_state.generation + 1;
-    next.environmentBindingId = environmentBindingId;
+    next.environment = candidate.environment;
 
     const auto physical = huayan::infrastructure::storage::commitFileAtomically(
         m_statePath, serialize(next));
