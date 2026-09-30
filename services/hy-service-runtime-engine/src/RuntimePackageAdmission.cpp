@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <fstream>
 #include <iomanip>
-#include <limits>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -29,7 +28,6 @@ struct Sha256 {
     std::array<std::uint8_t, 64> block{};
     std::uint64_t totalBytes{0};
     std::size_t used{0};
-
     static constexpr std::array<std::uint32_t, 64> k{
         0x428a2f98U,0x71374491U,0xb5c0fbcfU,0xe9b5dba5U,0x3956c25bU,0x59f111f1U,0x923f82a4U,0xab1c5ed5U,
         0xd807aa98U,0x12835b01U,0x243185beU,0x550c7dc3U,0x72be5d74U,0x80deb1feU,0x9bdc06a7U,0xc19bf174U,
@@ -40,313 +38,203 @@ struct Sha256 {
         0x19a4c116U,0x1e376c08U,0x2748774cU,0x34b0bcb5U,0x391c0cb3U,0x4ed8aa4aU,0x5b9cca4fU,0x682e6ff3U,
         0x748f82eeU,0x78a5636fU,0x84c87814U,0x8cc70208U,0x90befffaU,0xa4506cebU,0xbef9a3f7U,0xc67178f2U};
 
-    static std::uint32_t rotr(std::uint32_t x, unsigned n) {
-        return (x >> n) | (x << (32U - n));
-    }
-
+    static std::uint32_t rotr(std::uint32_t x, unsigned n) { return (x >> n) | (x << (32U - n)); }
     void transform(const std::uint8_t* p) {
         std::array<std::uint32_t, 64> w{};
-        for (std::size_t i = 0; i < 16; ++i) {
-            w[i] = (static_cast<std::uint32_t>(p[i*4]) << 24U)
-                 | (static_cast<std::uint32_t>(p[i*4+1]) << 16U)
-                 | (static_cast<std::uint32_t>(p[i*4+2]) << 8U)
-                 | static_cast<std::uint32_t>(p[i*4+3]);
+        for (std::size_t i=0;i<16;++i)
+            w[i]=(static_cast<std::uint32_t>(p[i*4])<<24U)|(static_cast<std::uint32_t>(p[i*4+1])<<16U)
+                |(static_cast<std::uint32_t>(p[i*4+2])<<8U)|static_cast<std::uint32_t>(p[i*4+3]);
+        for (std::size_t i=16;i<64;++i) {
+            const auto s0=rotr(w[i-15],7)^rotr(w[i-15],18)^(w[i-15]>>3U);
+            const auto s1=rotr(w[i-2],17)^rotr(w[i-2],19)^(w[i-2]>>10U);
+            w[i]=w[i-16]+s0+w[i-7]+s1;
         }
-        for (std::size_t i = 16; i < 64; ++i) {
-            const auto s0 = rotr(w[i-15],7) ^ rotr(w[i-15],18) ^ (w[i-15] >> 3U);
-            const auto s1 = rotr(w[i-2],17) ^ rotr(w[i-2],19) ^ (w[i-2] >> 10U);
-            w[i] = w[i-16] + s0 + w[i-7] + s1;
+        auto a=state[0],b=state[1],c=state[2],d=state[3],e=state[4],f=state[5],g=state[6],h=state[7];
+        for(std::size_t i=0;i<64;++i){
+            const auto s1=rotr(e,6)^rotr(e,11)^rotr(e,25), ch=(e&f)^((~e)&g);
+            const auto t1=h+s1+ch+k[i]+w[i], s0=rotr(a,2)^rotr(a,13)^rotr(a,22), maj=(a&b)^(a&c)^(b&c);
+            const auto t2=s0+maj; h=g;g=f;f=e;e=d+t1;d=c;c=b;b=a;a=t1+t2;
         }
-        auto a=state[0], b=state[1], c=state[2], d=state[3];
-        auto e=state[4], f=state[5], g=state[6], h=state[7];
-        for (std::size_t i=0;i<64;++i) {
-            const auto s1=rotr(e,6)^rotr(e,11)^rotr(e,25);
-            const auto ch=(e&f)^((~e)&g);
-            const auto t1=h+s1+ch+k[i]+w[i];
-            const auto s0=rotr(a,2)^rotr(a,13)^rotr(a,22);
-            const auto maj=(a&b)^(a&c)^(b&c);
-            const auto t2=s0+maj;
-            h=g; g=f; f=e; e=d+t1; d=c; c=b; b=a; a=t1+t2;
-        }
-        state[0]+=a; state[1]+=b; state[2]+=c; state[3]+=d;
-        state[4]+=e; state[5]+=f; state[6]+=g; state[7]+=h;
+        state[0]+=a;state[1]+=b;state[2]+=c;state[3]+=d;state[4]+=e;state[5]+=f;state[6]+=g;state[7]+=h;
     }
-
-    void update(const std::uint8_t* data, std::size_t size) {
-        totalBytes += size;
-        while (size > 0) {
-            const auto n = std::min<std::size_t>(64-used, size);
-            std::copy_n(data, n, block.data()+used);
-            used += n; data += n; size -= n;
-            if (used == 64) { transform(block.data()); used = 0; }
-        }
+    void update(const std::uint8_t* data,std::size_t size){
+        totalBytes+=size;
+        while(size){const auto n=std::min<std::size_t>(64-used,size);std::copy_n(data,n,block.data()+used);used+=n;data+=n;size-=n;if(used==64){transform(block.data());used=0;}}
     }
-
-    std::array<std::uint8_t,32> finish() {
-        const std::uint64_t bitLength = totalBytes * 8ULL;
-        const std::uint8_t one = 0x80;
-        update(&one,1);
-        const std::uint8_t zero = 0;
-        while (used != 56) update(&zero,1);
-        std::array<std::uint8_t,8> len{};
-        for (int i=0;i<8;++i) len[7-i]=static_cast<std::uint8_t>(bitLength>>(i*8));
-        update(len.data(),len.size());
-        std::array<std::uint8_t,32> out{};
-        for (std::size_t i=0;i<8;++i) {
-            out[i*4]=static_cast<std::uint8_t>(state[i]>>24U);
-            out[i*4+1]=static_cast<std::uint8_t>(state[i]>>16U);
-            out[i*4+2]=static_cast<std::uint8_t>(state[i]>>8U);
-            out[i*4+3]=static_cast<std::uint8_t>(state[i]);
-        }
-        return out;
+    std::array<std::uint8_t,32> finish(){
+        const auto bitLength=totalBytes*8ULL; const std::uint8_t one=0x80, zero=0; update(&one,1); while(used!=56) update(&zero,1);
+        std::array<std::uint8_t,8> len{}; for(int i=0;i<8;++i) len[7-i]=static_cast<std::uint8_t>(bitLength>>(i*8)); update(len.data(),len.size());
+        std::array<std::uint8_t,32> out{}; for(std::size_t i=0;i<8;++i){out[i*4]=state[i]>>24U;out[i*4+1]=state[i]>>16U;out[i*4+2]=state[i]>>8U;out[i*4+3]=state[i];} return out;
     }
 };
 
-std::string hex(const std::array<std::uint8_t,32>& bytes) {
-    std::ostringstream os;
-    os << std::hex << std::setfill('0');
-    for (auto b : bytes) os << std::setw(2) << static_cast<unsigned>(b);
-    return os.str();
+std::string hex(const std::array<std::uint8_t,32>& bytes){std::ostringstream os;os<<std::hex<<std::setfill('0');for(auto b:bytes)os<<std::setw(2)<<static_cast<unsigned>(b);return os.str();}
+void reject(RuntimePackageAdmissionResult& r,std::string code,std::string message,std::string path={}){r.diagnostics.push_back({std::move(code),std::move(message),std::move(path)});}
+
+bool isLowerSha256(std::string_view s){return s.size()==64&&std::all_of(s.begin(),s.end(),[](unsigned char c){return(c>='0'&&c<='9')||(c>='a'&&c<='f');});}
+bool isNormalizedRelativePath(std::string_view p){
+    if(p.empty()||p.front()=='/'||p.find('\\')!=std::string_view::npos)return false;
+    if(p.size()>=2&&std::isalpha(static_cast<unsigned char>(p[0]))&&p[1]==':')return false;
+    std::string part;std::istringstream in{std::string(p)};while(std::getline(in,part,'/'))if(part.empty()||part=="."||part=="..")return false;return true;
+}
+std::string lowerAscii(std::string s){for(char& c:s)if(c>='A'&&c<='Z')c=static_cast<char>(c-'A'+'a');return s;}
+bool exactVersion(std::string_view v){
+    if(v.empty()||v=="latest")return false;
+    return v.find_first_of("*^~<>= ") == std::string_view::npos;
+}
+std::string readBounded(const std::filesystem::path& path,std::uintmax_t maxBytes){
+    std::error_code ec;const auto sz=std::filesystem::file_size(path,ec);if(ec||sz>maxBytes)throw std::runtime_error("file size outside admission bound");
+    std::ifstream in(path,std::ios::binary);if(!in)throw std::runtime_error("cannot open file");return std::string(std::istreambuf_iterator<char>(in),{});
+}
+const rapidjson::Value* memberObject(const rapidjson::Value&o,const char*n){auto it=o.FindMember(n);return it!=o.MemberEnd()&&it->value.IsObject()?&it->value:nullptr;}
+const rapidjson::Value* memberArray(const rapidjson::Value&o,const char*n){auto it=o.FindMember(n);return it!=o.MemberEnd()&&it->value.IsArray()?&it->value:nullptr;}
+std::optional<std::string> memberString(const rapidjson::Value&o,const char*n){auto it=o.FindMember(n);if(it==o.MemberEnd()||!it->value.IsString())return std::nullopt;return std::string(it->value.GetString(),it->value.GetStringLength());}
+std::optional<std::uint64_t> memberUint64(const rapidjson::Value&o,const char*n){auto it=o.FindMember(n);if(it==o.MemberEnd()||!it->value.IsUint64())return std::nullopt;return it->value.GetUint64();}
+bool memberCount(const rapidjson::Value& o,rapidjson::SizeType expected){return o.IsObject()&&o.MemberCount()==expected;}
+
+bool safeContainedRegularFile(const std::filesystem::path& root,const std::string& rel){
+    std::error_code ec;auto rootCanonical=std::filesystem::weakly_canonical(root,ec);if(ec)return false;
+    const auto candidate=root/std::filesystem::path(rel);auto current=root;
+    for(const auto& part:std::filesystem::path(rel)){current/=part;if(std::filesystem::is_symlink(current,ec)||ec)return false;}
+    auto candidateCanonical=std::filesystem::weakly_canonical(candidate,ec);if(ec||!std::filesystem::is_regular_file(candidateCanonical,ec)||ec)return false;
+    auto r=rootCanonical.begin(),re=rootCanonical.end(),c=candidateCanonical.begin(),ce=candidateCanonical.end();
+    for(;r!=re;++r,++c)if(c==ce||*r!=*c)return false;
+    return true;
 }
 
-void reject(RuntimePackageAdmissionResult& r, std::string code,
-            std::string message, std::string path = {}) {
-    r.diagnostics.push_back({std::move(code), std::move(message), std::move(path)});
+struct Entry{std::string path;std::uint64_t size{};std::string digest;};
+bool parseEntry(const rapidjson::Value&v,Entry&out){
+    if(!memberCount(v,3))return false;auto p=memberString(v,"path"),s=memberUint64(v,"size"),d=memberString(v,"sha256");
+    if(!p||!s||!d||!isNormalizedRelativePath(*p)||!isLowerSha256(*d))return false;out={*p,*s,*d};return true;
 }
 
-bool isLowerSha256(std::string_view s) {
-    if (s.size()!=64) return false;
-    return std::all_of(s.begin(),s.end(),[](unsigned char c){
-        return (c>='0'&&c<='9')||(c>='a'&&c<='f');
-    });
-}
-
-bool isNormalizedRelativePath(std::string_view p) {
-    if (p.empty() || p.front()=='/' || p.find('\\')!=std::string_view::npos) return false;
-    if (p.size()>=2 && std::isalpha(static_cast<unsigned char>(p[0])) && p[1]==':') return false;
-    std::string part;
-    std::istringstream in{std::string(p)};
-    while (std::getline(in,part,'/')) {
-        if (part.empty() || part=="." || part=="..") return false;
+bool parseDependencies(const rapidjson::Value& array,std::vector<RuntimePackageDependencyFact>& out,RuntimePackageAdmissionResult& r){
+    std::set<std::string> ids;
+    for(const auto&v:array.GetArray()){
+        if(!memberCount(v,3)){reject(r,"PACKAGE_MANIFEST_INVALID","dependency entry shape is invalid","manifest.json");return false;}
+        auto id=memberString(v,"id"),ver=memberString(v,"version"),dig=memberString(v,"sha256");
+        if(!id||id->empty()||!ver||!exactVersion(*ver)||!dig||!isLowerSha256(*dig)||!ids.insert(*id).second){reject(r,"PACKAGE_MANIFEST_INVALID","dependency must have unique id, exact version and SHA-256","manifest.json");return false;}
+        out.push_back({*id,*ver,*dig});
     }
     return true;
 }
 
-std::string readBounded(const std::filesystem::path& path, std::uintmax_t maxBytes) {
-    std::error_code ec;
-    const auto sz=std::filesystem::file_size(path,ec);
-    if (ec || sz>maxBytes) throw std::runtime_error("file size outside admission bound");
-    std::ifstream in(path,std::ios::binary);
-    if(!in) throw std::runtime_error("cannot open file");
-    return std::string(std::istreambuf_iterator<char>(in),{});
-}
-
-const rapidjson::Value* memberObject(const rapidjson::Value& o,const char* name) {
-    auto it=o.FindMember(name); return it!=o.MemberEnd()&&it->value.IsObject()?&it->value:nullptr;
-}
-const rapidjson::Value* memberArray(const rapidjson::Value& o,const char* name) {
-    auto it=o.FindMember(name); return it!=o.MemberEnd()&&it->value.IsArray()?&it->value:nullptr;
-}
-std::optional<std::string> memberString(const rapidjson::Value& o,const char* name) {
-    auto it=o.FindMember(name); if(it==o.MemberEnd()||!it->value.IsString()) return std::nullopt;
-    return std::string(it->value.GetString(),it->value.GetStringLength());
-}
-std::optional<std::uint64_t> memberUint64(const rapidjson::Value& o,const char* name) {
-    auto it=o.FindMember(name); if(it==o.MemberEnd()||!it->value.IsUint64()) return std::nullopt;
-    return it->value.GetUint64();
-}
-
-struct Entry { std::string path; std::uint64_t size{}; std::string digest; };
-
-bool parseEntry(const rapidjson::Value& v, Entry& out) {
-    if(!v.IsObject()) return false;
-    auto p=memberString(v,"path"); auto s=memberUint64(v,"size"); auto d=memberString(v,"sha256");
-    if(!p||!s||!d||!isNormalizedRelativePath(*p)||!isLowerSha256(*d)) return false;
-    out={*p,*s,*d}; return true;
-}
-
-std::string canonicalIntegrityBytes(
-    std::string_view packageId, std::string_view packageVersion,
-    std::string_view projectId, std::uint64_t projectRevision,
-    std::string_view releaseBaselineId, std::string_view snapshotId,
-    const std::vector<Entry>& entries,
-    const rapidjson::Value& dependencies,
-    const rapidjson::Value& adapters,
-    const rapidjson::Value& environmentRequirements)
-{
-    std::ostringstream os;
-    os << "huayan.runtime-package-integrity/1\n";
-    os << "package\t" << packageId << '\t' << packageVersion << '\n';
-    os << "source\t" << projectId << '\t' << projectRevision << '\t' << releaseBaselineId << '\n';
-    os << "snapshot\t" << snapshotId << '\n';
-
-    std::vector<Entry> sorted=entries;
-    std::sort(sorted.begin(),sorted.end(),[](const Entry&a,const Entry&b){return a.path<b.path;});
-    for(const auto&e:sorted) os << "entry\t"<<e.path<<'\t'<<e.size<<'\t'<<e.digest<<'\n';
-
-    std::vector<std::string> deps;
-    for(const auto&v:dependencies.GetArray()) {
-        if(!v.IsObject()) continue;
-        auto id=memberString(v,"id"), ver=memberString(v,"version"), dig=memberString(v,"sha256");
-        if(id&&ver&&dig) deps.push_back(*id+"\t"+*ver+"\t"+*dig);
+bool parseAdapters(const rapidjson::Value& array,std::vector<RuntimePackageAdapterFact>& out,RuntimePackageAdmissionResult& r){
+    std::set<std::string> ids;
+    for(const auto&v:array.GetArray()){
+        if(!memberCount(v,2)){reject(r,"PACKAGE_MANIFEST_INVALID","adapter requirement shape is invalid","manifest.json");return false;}
+        auto id=memberString(v,"capability"),ver=memberString(v,"version");
+        if(!id||id->empty()||!ver||!exactVersion(*ver)||!ids.insert(*id).second){reject(r,"PACKAGE_MANIFEST_INVALID","adapter requirement must have unique capability and exact version","manifest.json");return false;}
+        out.push_back({*id,*ver});
     }
-    std::sort(deps.begin(),deps.end());
-    for(const auto&v:deps) os << "dependency\t"<<v<<'\n';
+    return true;
+}
 
-    std::vector<std::string> ads;
-    for(const auto&v:adapters.GetArray()) {
-        if(!v.IsObject()) continue;
-        auto id=memberString(v,"capability"), ver=memberString(v,"version");
-        if(id&&ver) ads.push_back(*id+"\t"+*ver);
+bool parseEnvironment(const rapidjson::Value& array,std::vector<std::string>& out,RuntimePackageAdmissionResult& r){
+    std::set<std::string> unique;
+    for(const auto&v:array.GetArray()){
+        if(!v.IsString()){reject(r,"PACKAGE_MANIFEST_INVALID","environment requirement must be a string","manifest.json");return false;}
+        std::string value(v.GetString(),v.GetStringLength());if(value.empty()||!unique.insert(value).second){reject(r,"PACKAGE_MANIFEST_INVALID","environment requirements must be non-empty and unique","manifest.json");return false;}out.push_back(std::move(value));
     }
-    std::sort(ads.begin(),ads.end());
-    for(const auto&v:ads) os << "adapter\t"<<v<<'\n';
-
-    std::vector<std::string> env;
-    for(const auto&v:environmentRequirements.GetArray()) if(v.IsString()) env.emplace_back(v.GetString(),v.GetStringLength());
-    std::sort(env.begin(),env.end());
-    for(const auto&v:env) os << "environment\t"<<v<<'\n';
-    return os.str();
+    return true;
 }
 
 } // namespace
 
-std::string RuntimePackageAdmission::sha256Hex(std::string_view bytes) {
-    Sha256 h; h.update(reinterpret_cast<const std::uint8_t*>(bytes.data()),bytes.size());
-    return hex(h.finish());
+std::string RuntimePackageAdmission::sha256Hex(std::string_view bytes){Sha256 h;h.update(reinterpret_cast<const std::uint8_t*>(bytes.data()),bytes.size());return hex(h.finish());}
+std::string RuntimePackageAdmission::sha256FileHex(const std::filesystem::path& path){
+    std::ifstream in(path,std::ios::binary);if(!in)throw std::runtime_error("cannot open file for SHA-256");Sha256 h;std::array<char,64*1024>buf{};
+    while(in){in.read(buf.data(),static_cast<std::streamsize>(buf.size()));const auto n=in.gcount();if(n>0)h.update(reinterpret_cast<const std::uint8_t*>(buf.data()),static_cast<std::size_t>(n));}
+    if(!in.eof())throw std::runtime_error("failed while hashing file");return hex(h.finish());
 }
 
-std::string RuntimePackageAdmission::sha256FileHex(const std::filesystem::path& path) {
-    std::ifstream in(path,std::ios::binary);
-    if(!in) throw std::runtime_error("cannot open file for SHA-256");
-    Sha256 h; std::array<char,64*1024> buf{};
-    while(in) {
-        in.read(buf.data(),static_cast<std::streamsize>(buf.size()));
-        const auto n=in.gcount();
-        if(n>0) h.update(reinterpret_cast<const std::uint8_t*>(buf.data()),static_cast<std::size_t>(n));
-    }
-    if(!in.eof()) throw std::runtime_error("failed while hashing file");
-    return hex(h.finish());
-}
+RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesystem::path& packageRoot) const{
+    RuntimePackageAdmissionResult r;std::error_code ec;
+    if(!std::filesystem::is_directory(packageRoot,ec)||ec||std::filesystem::is_symlink(packageRoot,ec)){reject(r,"PACKAGE_PATH_INVALID","package root is not a normal directory",packageRoot.string());return r;}
 
-RuntimePackageAdmissionResult RuntimePackageAdmission::admit(
-    const std::filesystem::path& packageRoot) const
-{
-    RuntimePackageAdmissionResult r;
-    std::error_code ec;
-    if(!std::filesystem::is_directory(packageRoot,ec) || ec || std::filesystem::is_symlink(packageRoot,ec)) {
-        reject(r,"PACKAGE_PATH_INVALID","package root is not a normal directory",packageRoot.string());
-        return r;
-    }
+    const auto manifestPath=packageRoot/"manifest.json",snapshotPath=packageRoot/"runtime-snapshot.json";
+    if(!safeContainedRegularFile(packageRoot,"manifest.json")){reject(r,"PACKAGE_MANIFEST_INVALID","manifest.json missing or unsafe","manifest.json");return r;}
+    if(!safeContainedRegularFile(packageRoot,"runtime-snapshot.json")){reject(r,"RUNTIME_SNAPSHOT_INVALID","runtime-snapshot.json missing or unsafe","runtime-snapshot.json");return r;}
 
-    const auto manifestPath=packageRoot/"manifest.json";
-    const auto snapshotPath=packageRoot/"runtime-snapshot.json";
-    if(!std::filesystem::is_regular_file(manifestPath,ec) || ec || std::filesystem::is_symlink(manifestPath,ec)) {
-        reject(r,"PACKAGE_MANIFEST_INVALID","manifest.json missing or not a regular file","manifest.json"); return r;
-    }
-    if(!std::filesystem::is_regular_file(snapshotPath,ec) || ec || std::filesystem::is_symlink(snapshotPath,ec)) {
-        reject(r,"RUNTIME_SNAPSHOT_INVALID","runtime-snapshot.json missing or not a regular file","runtime-snapshot.json"); return r;
-    }
+    std::string manifest;try{manifest=readBounded(manifestPath,kMaxManifestBytes);}catch(const std::exception&ex){reject(r,"PACKAGE_MANIFEST_INVALID",ex.what(),"manifest.json");return r;}
+    rapidjson::Document doc;doc.Parse(manifest.data(),manifest.size());
+    if(doc.HasParseError()||!memberCount(doc,9)){reject(r,"PACKAGE_MANIFEST_INVALID","manifest JSON does not match v1 root shape","manifest.json");return r;}
 
-    std::string manifest;
-    try { manifest=readBounded(manifestPath,kMaxManifestBytes); }
-    catch(const std::exception& ex) { reject(r,"PACKAGE_MANIFEST_INVALID",ex.what(),"manifest.json"); return r; }
-    rapidjson::Document doc;
-    doc.Parse(manifest.data(),manifest.size());
-    if(doc.HasParseError()||!doc.IsObject()) { reject(r,"PACKAGE_MANIFEST_INVALID","manifest JSON is malformed","manifest.json"); return r; }
+    const auto contract=memberString(doc,"contract");const auto*pkg=memberObject(doc,"package");const auto*src=memberObject(doc,"source");const auto*snap=memberObject(doc,"snapshot");const auto*integ=memberObject(doc,"integrity");
+    const auto*deps=memberArray(doc,"dependencies");const auto*resources=memberArray(doc,"resources");const auto*adapters=memberArray(doc,"adapters");const auto*env=memberArray(doc,"environmentRequirements");
+    if(!contract||!pkg||!src||!snap||!integ||!deps||!resources||!adapters||!env){reject(r,"PACKAGE_MANIFEST_INVALID","required manifest members are missing","manifest.json");return r;}
+    if(*contract!="huayan.runtime-package-manifest/1"){reject(r,"PACKAGE_FORMAT_UNSUPPORTED","unsupported package manifest contract","manifest.json");return r;}
+    if(!memberCount(*pkg,2)||!memberCount(*src,3)||!memberCount(*integ,3)){reject(r,"PACKAGE_MANIFEST_INVALID","manifest nested object shape is invalid","manifest.json");return r;}
 
-    const auto contract=memberString(doc,"contract");
-    const auto* pkg=memberObject(doc,"package"); const auto* src=memberObject(doc,"source");
-    const auto* snap=memberObject(doc,"snapshot"); const auto* integ=memberObject(doc,"integrity");
-    const auto* deps=memberArray(doc,"dependencies"); const auto* resources=memberArray(doc,"resources");
-    const auto* adapters=memberArray(doc,"adapters"); const auto* env=memberArray(doc,"environmentRequirements");
-    if(!contract||!pkg||!src||!snap||!integ||!deps||!resources||!adapters||!env) {
-        reject(r,"PACKAGE_MANIFEST_INVALID","required manifest members are missing","manifest.json"); return r;
-    }
-    if(*contract!="huayan.runtime-package-manifest/1") { reject(r,"PACKAGE_FORMAT_UNSUPPORTED","unsupported package manifest contract","manifest.json"); return r; }
-    const auto algorithm=memberString(*integ,"algorithm"), integrityContract=memberString(*integ,"contract"), packageDigest=memberString(*integ,"packageDigest");
-    if(!algorithm||*algorithm!="SHA-256"||!integrityContract||*integrityContract!="huayan.runtime-package-integrity/1") {
-        reject(r,"PACKAGE_FORMAT_UNSUPPORTED","unsupported integrity algorithm or contract","manifest.json"); return r;
-    }
-    if(!packageDigest||!isLowerSha256(*packageDigest)) { reject(r,"PACKAGE_MANIFEST_INVALID","packageDigest must be lowercase SHA-256","manifest.json"); return r; }
+    const auto algorithm=memberString(*integ,"algorithm"),integrityContract=memberString(*integ,"contract"),packageDigest=memberString(*integ,"packageDigest");
+    if(!algorithm||*algorithm!="SHA-256"||!integrityContract||*integrityContract!="huayan.runtime-package-integrity/1"){reject(r,"PACKAGE_FORMAT_UNSUPPORTED","unsupported integrity algorithm or contract","manifest.json");return r;}
+    if(!packageDigest||!isLowerSha256(*packageDigest)){reject(r,"PACKAGE_MANIFEST_INVALID","packageDigest must be lowercase SHA-256","manifest.json");return r;}
 
-    const auto packageId=memberString(*pkg,"id"), packageVersion=memberString(*pkg,"version");
-    const auto projectId=memberString(*src,"projectId"), releaseBaselineId=memberString(*src,"releaseBaselineId");
-    const auto projectRevision=memberUint64(*src,"projectRevision");
-    if(!packageId||packageId->empty()||!packageVersion||packageVersion->empty()||!projectId||projectId->empty()||!projectRevision||*projectRevision==0||!releaseBaselineId||releaseBaselineId->empty()) {
-        reject(r,"PACKAGE_MANIFEST_INVALID","package/source identity is incomplete","manifest.json"); return r;
+    const auto packageId=memberString(*pkg,"id"),packageVersion=memberString(*pkg,"version"),projectId=memberString(*src,"projectId"),releaseBaselineId=memberString(*src,"releaseBaselineId");const auto projectRevision=memberUint64(*src,"projectRevision");
+    if(!packageId||packageId->empty()||!packageVersion||!exactVersion(*packageVersion)||!projectId||projectId->empty()||!projectRevision||*projectRevision==0||!releaseBaselineId||releaseBaselineId->empty()){reject(r,"PACKAGE_MANIFEST_INVALID","package/source identity is incomplete or version is not exact","manifest.json");return r;}
+
+    Entry snapshotEntry;if(!parseEntry(*snap,snapshotEntry)||snapshotEntry.path!="runtime-snapshot.json"||snapshotEntry.size>kMaxSnapshotBytes){reject(r,"PACKAGE_MANIFEST_INVALID","snapshot descriptor is invalid or unsupported","manifest.json");return r;}
+    if(resources->Size()>kMaxResources){reject(r,"PACKAGE_MANIFEST_INVALID","resource count exceeds admission bound","manifest.json");return r;}
+
+    std::vector<Entry>entries{snapshotEntry};std::set<std::string>identities{"runtime-snapshot.json"};std::set<std::string>caseFolded{"runtime-snapshot.json"};
+    for(const auto&v:resources->GetArray()){
+        Entry e;if(!parseEntry(v,e)||e.path.rfind("resources/",0)!=0||e.size>kMaxResourceBytes){reject(r,"PACKAGE_PATH_INVALID","resource descriptor is invalid","manifest.json");return r;}
+        if(!identities.insert(e.path).second||!caseFolded.insert(lowerAscii(e.path)).second){reject(r,"PACKAGE_PATH_INVALID","duplicate or case-colliding package entry identity",e.path);return r;}entries.push_back(std::move(e));
     }
 
-    Entry snapshotEntry;
-    if(!parseEntry(*snap,snapshotEntry)||snapshotEntry.path!="runtime-snapshot.json"||snapshotEntry.size>kMaxSnapshotBytes) {
-        reject(r,"PACKAGE_MANIFEST_INVALID","snapshot descriptor is invalid or unsupported","manifest.json"); return r;
+    for(const auto&e:entries){
+        if(!safeContainedRegularFile(packageRoot,e.path)){reject(r,"PACKAGE_INTEGRITY_MISMATCH","listed entry missing, symlinked or outside package root",e.path);return r;}
+        const auto p=packageRoot/std::filesystem::path(e.path);const auto size=std::filesystem::file_size(p,ec);if(ec||size!=e.size){reject(r,"PACKAGE_INTEGRITY_MISMATCH","listed entry size mismatch",e.path);return r;}
+        try{if(sha256FileHex(p)!=e.digest){reject(r,"PACKAGE_INTEGRITY_MISMATCH","listed entry digest mismatch",e.path);return r;}}catch(const std::exception&ex){reject(r,"PACKAGE_INTEGRITY_MISMATCH",ex.what(),e.path);return r;}
     }
-    if(resources->Size()>kMaxResources) { reject(r,"PACKAGE_MANIFEST_INVALID","resource count exceeds admission bound","manifest.json"); return r; }
 
-    std::vector<Entry> entries{snapshotEntry}; std::set<std::string> identities{"runtime-snapshot.json"};
-    for(const auto&v:resources->GetArray()) {
-        Entry e; if(!parseEntry(v,e)||e.path.rfind("resources/",0)!=0||e.size>kMaxResourceBytes) {
-            reject(r,"PACKAGE_PATH_INVALID","resource descriptor is invalid", "manifest.json"); return r;
+    for(std::filesystem::directory_iterator it(packageRoot,ec),end;!ec&&it!=end;it.increment(ec)){
+        const auto name=it->path().filename().generic_string();if(name!="manifest.json"&&name!="runtime-snapshot.json"&&name!="resources"){reject(r,"PACKAGE_PATH_INVALID","unexpected top-level package entry",name);return r;}
+    }
+    if(ec){reject(r,"PACKAGE_PATH_INVALID","failed to enumerate package root",packageRoot.string());return r;}
+
+    const auto resourcesRoot=packageRoot/"resources";if(std::filesystem::exists(resourcesRoot,ec)&&!ec){
+        if(std::filesystem::is_symlink(resourcesRoot,ec)||ec){reject(r,"PACKAGE_PATH_INVALID","resources root may not be a symlink","resources");return r;}
+        for(std::filesystem::recursive_directory_iterator it(resourcesRoot,ec),end;!ec&&it!=end;it.increment(ec)){
+            if(it->is_symlink(ec)||ec){reject(r,"PACKAGE_PATH_INVALID","resource tree contains a symlink",it->path().generic_string());return r;}if(it->is_directory())continue;
+            const auto rel=std::filesystem::relative(it->path(),packageRoot,ec).generic_string();if(ec||!identities.contains(rel)){reject(r,"PACKAGE_INTEGRITY_MISMATCH","unexpected integrity-covered resource",rel);return r;}
         }
-        if(!identities.insert(e.path).second) { reject(r,"PACKAGE_PATH_INVALID","duplicate package entry identity",e.path); return r; }
-        entries.push_back(std::move(e));
+        if(ec){reject(r,"PACKAGE_PATH_INVALID","failed to enumerate resource tree","resources");return r;}
     }
 
-    for(const auto&e:entries) {
-        const auto p=packageRoot/std::filesystem::path(e.path);
-        if(!std::filesystem::is_regular_file(p,ec)||ec||std::filesystem::is_symlink(p,ec)) {
-            reject(r,"PACKAGE_INTEGRITY_MISMATCH","listed entry missing or unsafe",e.path); return r;
-        }
-        const auto size=std::filesystem::file_size(p,ec);
-        if(ec||size!=e.size) { reject(r,"PACKAGE_INTEGRITY_MISMATCH","listed entry size mismatch",e.path); return r; }
-        try {
-            if(sha256FileHex(p)!=e.digest) { reject(r,"PACKAGE_INTEGRITY_MISMATCH","listed entry digest mismatch",e.path); return r; }
-        } catch(const std::exception& ex) { reject(r,"PACKAGE_INTEGRITY_MISMATCH",ex.what(),e.path); return r; }
+    std::vector<RuntimePackageDependencyFact>requiredDependencies;std::vector<RuntimePackageAdapterFact>requiredAdapters;std::vector<std::string>environmentRequirements;
+    if(!parseDependencies(*deps,requiredDependencies,r)||!parseAdapters(*adapters,requiredAdapters,r)||!parseEnvironment(*env,environmentRequirements,r))return r;
+
+    for(const auto&required:requiredDependencies){
+        const auto idIt=std::find_if(m_target.installedDependencies.begin(),m_target.installedDependencies.end(),[&](const auto&x){return x.id==required.id;});
+        if(idIt==m_target.installedDependencies.end()){reject(r,"PACKAGE_DEPENDENCY_MISSING","required runtime dependency is not installed",required.id);return r;}
+        const auto versionIt=std::find_if(m_target.installedDependencies.begin(),m_target.installedDependencies.end(),[&](const auto&x){return x.id==required.id&&x.version==required.version;});
+        if(versionIt==m_target.installedDependencies.end()){reject(r,"PACKAGE_DEPENDENCY_VERSION_MISMATCH","installed dependency version does not match package",required.id);return r;}
+        if(versionIt->sha256!=required.sha256){reject(r,"PACKAGE_DEPENDENCY_DIGEST_MISMATCH","installed dependency digest does not match package",required.id);return r;}
+    }
+    for(const auto&required:requiredAdapters){
+        const auto it=std::find_if(m_target.supportedAdapters.begin(),m_target.supportedAdapters.end(),[&](const auto&x){return x.capability==required.capability&&x.version==required.version;});
+        if(it==m_target.supportedAdapters.end()){reject(r,"RUNTIME_CONTRACT_UNSUPPORTED","required Adapter capability/version is unavailable",required.capability);return r;}
     }
 
-    const auto resourcesRoot=packageRoot/"resources";
-    if(std::filesystem::exists(resourcesRoot,ec) && !ec) {
-        for(std::filesystem::recursive_directory_iterator it(resourcesRoot,ec),end; !ec&&it!=end; it.increment(ec)) {
-            if(it->is_directory()) continue;
-            const auto rel=std::filesystem::relative(it->path(),packageRoot,ec).generic_string();
-            if(ec||!identities.contains(rel)) { reject(r,"PACKAGE_INTEGRITY_MISMATCH","unexpected integrity-covered resource",rel); return r; }
-        }
-        if(ec) { reject(r,"PACKAGE_PATH_INVALID","failed to enumerate resource tree","resources"); return r; }
-    }
+    std::string snapshotJson;try{snapshotJson=readBounded(snapshotPath,kMaxSnapshotBytes);}catch(const std::exception&ex){reject(r,"RUNTIME_SNAPSHOT_INVALID",ex.what(),"runtime-snapshot.json");return r;}
+    rapidjson::Document snapshotDoc;snapshotDoc.Parse(snapshotJson.data(),snapshotJson.size());
+    if(snapshotDoc.HasParseError()||!memberCount(snapshotDoc,8)){reject(r,"RUNTIME_SNAPSHOT_INVALID","snapshot JSON does not match v1 root shape","runtime-snapshot.json");return r;}
+    const auto snapshotContract=memberString(snapshotDoc,"contract"),snapshotId=memberString(snapshotDoc,"snapshotId"),runtimeMarker=memberString(snapshotDoc,"runtimeMarker");const auto*snapshotSource=memberObject(snapshotDoc,"source");
+    const auto*objects=memberArray(snapshotDoc,"objects"),*bindings=memberArray(snapshotDoc,"bindings"),*dataConnections=memberArray(snapshotDoc,"dataConnections"),*snapshotEnv=memberArray(snapshotDoc,"environmentRequirements");
+    if(!snapshotContract||*snapshotContract!="huayan.runtime-snapshot/1"||!snapshotId||snapshotId->empty()||!snapshotSource||!memberCount(*snapshotSource,3)||!runtimeMarker||runtimeMarker->empty()||!objects||!bindings||!dataConnections||!snapshotEnv){reject(r,"RUNTIME_SNAPSHOT_INVALID","snapshot contract or required members are invalid","runtime-snapshot.json");return r;}
+    const auto snapshotProjectId=memberString(*snapshotSource,"projectId"),snapshotBaseline=memberString(*snapshotSource,"releaseBaselineId");const auto snapshotRevision=memberUint64(*snapshotSource,"projectRevision");
+    if(!snapshotProjectId||*snapshotProjectId!=*projectId||!snapshotRevision||*snapshotRevision!=*projectRevision||!snapshotBaseline||*snapshotBaseline!=*releaseBaselineId){reject(r,"RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED","snapshot source identity does not match manifest","runtime-snapshot.json");return r;}
+    std::set<std::string>snapshotEnvSet;for(const auto&v:snapshotEnv->GetArray()){if(!v.IsString()||!snapshotEnvSet.insert(std::string(v.GetString(),v.GetStringLength())).second){reject(r,"RUNTIME_SNAPSHOT_INVALID","snapshot environment requirements are invalid","runtime-snapshot.json");return r;}}
+    if(snapshotEnvSet!=std::set<std::string>(environmentRequirements.begin(),environmentRequirements.end())){reject(r,"RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED","snapshot environment requirements differ from manifest","runtime-snapshot.json");return r;}
 
-    std::string snapshotJson;
-    try { snapshotJson=readBounded(snapshotPath,kMaxSnapshotBytes); }
-    catch(const std::exception& ex) { reject(r,"RUNTIME_SNAPSHOT_INVALID",ex.what(),"runtime-snapshot.json"); return r; }
-    rapidjson::Document snapshotDoc; snapshotDoc.Parse(snapshotJson.data(),snapshotJson.size());
-    if(snapshotDoc.HasParseError()||!snapshotDoc.IsObject()) { reject(r,"RUNTIME_SNAPSHOT_INVALID","snapshot JSON is malformed","runtime-snapshot.json"); return r; }
-    const auto snapshotContract=memberString(snapshotDoc,"contract"), snapshotId=memberString(snapshotDoc,"snapshotId");
-    const auto* snapshotSource=memberObject(snapshotDoc,"source");
-    const auto runtimeMarker=memberString(snapshotDoc,"runtimeMarker");
-    if(!snapshotContract||*snapshotContract!="huayan.runtime-snapshot/1"||!snapshotId||snapshotId->empty()||!snapshotSource||!runtimeMarker||runtimeMarker->empty()) {
-        reject(r,"RUNTIME_SNAPSHOT_INVALID","snapshot contract or required identity is invalid","runtime-snapshot.json"); return r;
-    }
-    const auto snapshotProjectId=memberString(*snapshotSource,"projectId");
-    const auto snapshotRevision=memberUint64(*snapshotSource,"projectRevision");
-    const auto snapshotBaseline=memberString(*snapshotSource,"releaseBaselineId");
-    if(!snapshotProjectId||*snapshotProjectId!=*projectId||!snapshotRevision||*snapshotRevision!=*projectRevision||!snapshotBaseline||*snapshotBaseline!=*releaseBaselineId) {
-        reject(r,"RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED","snapshot source identity does not match manifest","runtime-snapshot.json"); return r;
-    }
+    RuntimePackageIntegrityFacts facts;facts.packageId=*packageId;facts.packageVersion=*packageVersion;facts.projectId=*projectId;facts.projectRevision=*projectRevision;facts.releaseBaselineId=*releaseBaselineId;facts.snapshotId=*snapshotId;
+    for(const auto&e:entries)facts.entries.push_back({e.path,e.size,e.digest});facts.dependencies=requiredDependencies;facts.adapters=requiredAdapters;facts.environmentRequirements=environmentRequirements;
+    const auto actualPackageDigest=packageDigestHex(facts);if(actualPackageDigest!=*packageDigest){reject(r,"PACKAGE_INTEGRITY_MISMATCH","package digest mismatch","manifest.json");return r;}
 
-    const auto canonical=canonicalIntegrityBytes(*packageId,*packageVersion,*projectId,*projectRevision,*releaseBaselineId,*snapshotId,entries,*deps,*adapters,*env);
-    const auto actualPackageDigest=sha256Hex(canonical);
-    if(actualPackageDigest!=*packageDigest) { reject(r,"PACKAGE_INTEGRITY_MISMATCH","package digest mismatch","manifest.json"); return r; }
-
-    AdmittedRuntimePackage admitted;
-    admitted.packageRoot=packageRoot;
-    admitted.packageId=*packageId;
-    admitted.packageVersion=*packageVersion;
-    admitted.snapshotId=*snapshotId;
-    admitted.packageDigest=actualPackageDigest;
-    admitted.manifestJson=std::move(manifest);
-    admitted.runtimeSnapshotJson=std::move(snapshotJson);
-    for(const auto&e:entries) admitted.entryDigests.emplace(e.path,e.digest);
-    r.admitted=true; r.package=std::move(admitted);
-    return r;
+    AdmittedRuntimePackage admitted;admitted.packageRoot=packageRoot;admitted.packageId=*packageId;admitted.packageVersion=*packageVersion;admitted.snapshotId=*snapshotId;admitted.packageDigest=actualPackageDigest;admitted.manifestJson=std::move(manifest);admitted.runtimeSnapshotJson=std::move(snapshotJson);
+    for(const auto&e:entries)admitted.entryDigests.emplace(e.path,e.digest);admitted.resolvedDependencies=std::move(requiredDependencies);admitted.resolvedAdapters=std::move(requiredAdapters);admitted.environmentRequirements=std::move(environmentRequirements);
+    r.admitted=true;r.package=std::move(admitted);return r;
 }
 
 } // namespace huayan::infrastructure::runtime
