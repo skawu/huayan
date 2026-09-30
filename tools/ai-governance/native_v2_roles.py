@@ -19,12 +19,9 @@ if str(ROOT) not in sys.path:
 
 from agent_governance import roles as role_api
 
-# Existing API keys remain stable until the later Native-v2 schema cleanup.  They
-# are compatibility field names, not role-taxonomy facts.
 OWNERSHIP_FIELDS = ("primary_responsible_role", "execution_role",
                     "acceptance_role")
 
-# action -> compatibility ownership field. The field values are canonical IDs.
 ACTION_OWNERSHIP_FIELD: dict[str, str] = {
     "review": "primary_responsible_role",
     "decision": "primary_responsible_role",
@@ -41,7 +38,6 @@ _PROFILE_TOKEN_RE = re.compile(
     r"\b(?:OWNER|EXECUTOR)\.[A-Z][A-Z0-9._-]*\b|\bHR-[A-Z0-9-]+\b"
 )
 
-# Prefer new semantic field names. Legacy names remain parser input only.
 _LINES: dict[str, tuple[re.Pattern[str], ...]] = {
     "primary_responsible_role": (
         re.compile(r"^Accountable\s+Owner\s+Profile\s*[:：]\s*(.+?)\s*$",
@@ -100,23 +96,38 @@ def _normalize_profile(raw: str, *, expected_family: str) -> str | None:
 
 
 def parse_static_ownership(issue_body: str) -> dict[str, str | None]:
-    """Parse static ownership and return canonical Profile IDs only.
+    """Parse all recognized ownership variants and return canonical IDs only.
 
-    Missing/free-text fields project as ``None`` so authorization fails closed.
-    Any recognized but unknown/ambiguous legacy or canonical profile is a hard
-    error rather than a second role taxonomy.
+    Every canonical and legacy field variant is inspected. If multiple lines are
+    present they must all normalize to the same canonical Profile. A conflicting
+    second line, unknown HR-* token, wrong family, disabled Profile or duplicate
+    contradictory value fails closed instead of being hidden by field priority.
     """
     body = str(issue_body or "")
     out: dict[str, str | None] = {}
     for field, patterns in _LINES.items():
-        match = next((pattern.search(body) for pattern in patterns
-                      if pattern.search(body)), None)
-        if match is None:
+        normalized_values: list[str] = []
+        saw_recognized_line = False
+        for pattern in patterns:
+            for match in pattern.finditer(body):
+                saw_recognized_line = True
+                normalized = _normalize_profile(
+                    match.group(1), expected_family=_EXPECTED_FAMILY[field]
+                )
+                if normalized is None:
+                    raise RoleAuthorityError(
+                        f"recognized ownership field {field!r} does not contain a valid role profile"
+                    )
+                normalized_values.append(normalized)
+        if not saw_recognized_line:
             out[field] = None
             continue
-        out[field] = _normalize_profile(
-            match.group(1), expected_family=_EXPECTED_FAMILY[field]
-        )
+        unique = set(normalized_values)
+        if len(unique) != 1:
+            raise RoleAuthorityError(
+                f"conflicting ownership metadata for {field!r}: {normalized_values!r}"
+            )
+        out[field] = normalized_values[0]
     return out
 
 
@@ -137,7 +148,6 @@ def _canonical_or_none(role: Any, *, expected_family: str | None = None) -> str 
 
 def action_authorized(role: str, action: str,
                       task_ownership: dict[str, Any]) -> bool:
-    """True only when the invoked canonical/legacy-input role owns the action."""
     field = ACTION_OWNERSHIP_FIELD.get(str(action or ""))
     if not field:
         return False
@@ -150,7 +160,6 @@ def action_authorized(role: str, action: str,
 
 
 def required_owner(action: str) -> str | None:
-    """Compatibility ownership field governing ``action`` (diagnostics only)."""
     return ACTION_OWNERSHIP_FIELD.get(str(action or ""))
 
 
@@ -158,7 +167,6 @@ NA_AUTHORITY_FIELDS = ("primary_responsible_role", "acceptance_role")
 
 
 def authority_index(*, dispositions=(), decisions=()) -> dict[str, dict]:
-    """Index canonical authority carriers, normalizing legacy input on read."""
     index: dict[str, dict] = {}
     for items, key, role_key, kind in (
             (dispositions, "disposition_id", "owner_role", "owner-disposition"),
@@ -180,7 +188,6 @@ def authority_index(*, dispositions=(), decisions=()) -> dict[str, dict]:
 
 def resolve_na_authority(requirements, authority_facts, *, ownership,
                          issue: int) -> dict[str, dict]:
-    """Resolve N/A waivers only against canonical task Owner Authority."""
     owners = {
         _canonical_or_none((ownership or {}).get(field), expected_family="owner")
         for field in NA_AUTHORITY_FIELDS
@@ -208,7 +215,6 @@ def resolve_na_authority(requirements, authority_facts, *, ownership,
 
 def verify_na_authority(requirements, recorded, authority_facts, *, ownership,
                         issue: int) -> tuple[bool, str]:
-    """True only when every recorded N/A waiver is backed by canonical facts."""
     expected = resolve_na_authority(requirements, authority_facts,
                                     ownership=ownership, issue=issue)
     for evidence_id, fact in (recorded or {}).items():
