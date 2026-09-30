@@ -35,7 +35,17 @@
         "contract": { "const": "huayan.runtime/1" }
       }
     },
-    "snapshot": { "$ref": "#/$defs/entry" },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshotId", "path", "size", "sha256"],
+      "properties": {
+        "snapshotId": { "type": "string", "minLength": 1 },
+        "path": { "const": "runtime-snapshot.json" },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
     "integrity": {
       "type": "object",
       "additionalProperties": false,
