@@ -430,7 +430,6 @@ jobs:
           set -euo pipefail
           BUILD_DIR="build/linux-gcc-release-${{ matrix.scope }}"
           find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
-          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
           cmake --build "$BUILD_DIR" --parallel
           echo "=== ccache stats (Linux / ${{ matrix.scope }}) ==="
           ccache -s
