@@ -33,7 +33,7 @@ Huayan 是**模型驱动工业应用平台**（model-driven industrial applicati
 - legacy 角色编码只允许作为历史输入由 Role API 单向归一化；新的 machine fact、Issue/PR active Authority、Result/Assignment/Status 不得反向写回 legacy 编码。
 - Owner outcome accountability、Owner Direct Execution First、Delegation Necessity / capability-gap 规则见 `.agents/rules/owner-execution-delegation.md`；运行实例数量、位置、宿主与模型永远不产生 Role Authority。
 - **Work Closure（工作收口）**：机制与字段以 `.agents/rules/autonomous-execution.md` 为唯一事实源；根文件只保留指针：`Max Rounds = 5`、DoD 硬停止 `CLOSING -> CLOSED`、退出态含 `needs-decision`。
-- **Git Flow 运行面（F28 #2812）**：在 F28 完成 Git Flow activation 前，Huayan 当前为 `origin/main` 控制面；activation 后 development / release truth 由 `.agents/rules/git-review-rules.md` 指定的**唯一** maintained stage-aware selector 选择，绝不从 repository default branch、workspace、client、provider 或模型推断 Authority level。
+- **Git Flow 运行面**：development / release truth 由 `.agents/rules/git-review-rules.md` 指定的**唯一 maintained stage-aware selector** 选择；当前 functional development 的 Development Truth 为 accepted `develop`，Release Truth 为 accepted `main`。不得从 repository default branch、workspace、client、provider 或模型推断 Authority level，也不得把历史 #2812 activation 时序重新作为当前 functional-development 前置。
 
 ## 6. 本地执行必须可观察
 
@@ -90,9 +90,9 @@ Huayan 是**模型驱动工业应用平台**（model-driven industrial applicati
 - Huayan physical workspace allow-set 当前 = 2 个 Human 指定现有仓库，自动新增 physical workspace = 0；
 - role reassignment 引发新 clone/workspace/queue/FSM = 0；
 - task/carrier branch 绑定是 work-context 临时状态，terminal 后 branch binding 残留 = 0；
-- terminal workspace recycle-to-main = mandatory；
+- terminal workspace recycle 必须回到 canonical stage-aware accepted idle ref/head；Development 阶段不得强制回 `main`，Release 阶段不得反向使用 `develop`；
 - accepted ADS control-plane 与 mutable work branch 分离，work branch stale governance 不得成为 Authority；
-- Executor global task discovery / Claim / lifecycle mutation beyond bounded Assignment = 0；
+- Executor 对 Task 的语义创建/Scope/优先级/依赖/DoD/Acceptance Authority = 0；普通执行由 Owner-admitted READY Task Pool 经 deterministic eligibility/order 后由 eligible Executor **mechanically Claim**，Claim 成功后生成 post-Claim Assignment；
 - duplicate helper / self-discovery / legacy autonomous execution = 删除或只读历史兼容；
 - Agent/Owner ordinary sibling clone/worktree/repo-copy/recovery/forensic/validate/exec creation = 0；
 - ordinary external evidence/log/report file proliferation = 0；
