@@ -4,7 +4,7 @@
   "title": "Huayan RuntimePackage Manifest v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["contract", "package", "source", "snapshot", "integrity", "dependencies", "resources", "adapters", "environmentRequirements"],
+  "required": ["contract", "package", "source", "runtime", "snapshot", "integrity", "dependencies", "resources", "adapters", "environmentRequirements"],
   "properties": {
     "contract": { "const": "huayan.runtime-package-manifest/1" },
     "package": {
@@ -26,9 +26,16 @@
         "releaseBaselineId": { "type": "string", "minLength": 1 }
       }
     },
-    "snapshot": {
-      "$ref": "#/$defs/entry"
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product", "contract"],
+      "properties": {
+        "product": { "const": "Huayan Runtime" },
+        "contract": { "const": "huayan.runtime/1" }
+      }
     },
+    "snapshot": { "$ref": "#/$defs/entry" },
     "integrity": {
       "type": "object",
       "additionalProperties": false,
@@ -52,10 +59,7 @@
         }
       }
     },
-    "resources": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/entry" }
-    },
+    "resources": { "type": "array", "items": { "$ref": "#/$defs/entry" } },
     "adapters": {
       "type": "array",
       "items": {
@@ -75,10 +79,7 @@
     }
   },
   "$defs": {
-    "sha256": {
-      "type": "string",
-      "pattern": "^[0-9a-f]{64}$"
-    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "entry": {
       "type": "object",
       "additionalProperties": false,
