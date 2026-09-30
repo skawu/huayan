@@ -15,6 +15,7 @@ std::string RuntimePackageAdmission::canonicalIntegrityBytes(
     os << "source\t" << facts.projectId << '\t' << facts.projectRevision
        << '\t' << facts.releaseBaselineId << '\n';
     os << "snapshot\t" << facts.snapshotId << '\n';
+    os << "runtime\t" << facts.runtimeProduct << '\t' << facts.runtimeContract << '\n';
 
     auto entries = facts.entries;
     std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
