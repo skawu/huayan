@@ -26,12 +26,13 @@ void writeFile(const std::filesystem::path& path, const std::string& bytes)
     if (!out) throw std::runtime_error("failed to write test file");
 }
 
-std::string snapshotJson(std::string marker = "A", std::uint64_t revision = 1)
+std::string snapshotJson(std::string marker = "A", std::uint64_t revision = 1,
+                         std::string snapshotId = "snapshot-A")
 {
     std::ostringstream os;
     os << "{"
        << "\"contract\":\"huayan.runtime-snapshot/1\","
-       << "\"snapshotId\":\"snapshot-A\","
+       << "\"snapshotId\":\"" << snapshotId << "\","
        << "\"source\":{\"projectId\":\"project-pump\",\"projectRevision\":" << revision
        << ",\"releaseBaselineId\":\"baseline-A\"},"
        << "\"runtimeMarker\":\"" << marker << "\","
@@ -71,7 +72,8 @@ std::string manifestJson(const RuntimePackageIntegrityFacts& facts,
        << ",\"releaseBaselineId\":\"" << facts.releaseBaselineId << "\"},"
        << "\"runtime\":{\"product\":\"" << facts.runtimeProduct
        << "\",\"contract\":\"" << facts.runtimeContract << "\"},"
-       << "\"snapshot\":{\"path\":\"runtime-snapshot.json\",\"size\":" << snapshot.size
+       << "\"snapshot\":{\"snapshotId\":\"" << facts.snapshotId
+       << "\",\"path\":\"runtime-snapshot.json\",\"size\":" << snapshot.size
        << ",\"sha256\":\"" << snapshot.sha256 << "\"},"
        << "\"integrity\":{\"algorithm\":\"SHA-256\",\"contract\":\""
        << integrityContract << "\",\"packageDigest\":\""
@@ -194,6 +196,17 @@ int main()
         const auto result = admission.admit(f.root);
         CHECK(!result.admitted, "snapshot source identity mismatch is rejected");
         CHECK(hasCode(result, "RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED"), "source mismatch diagnostic");
+    }
+
+    {
+        PackageFixture f("snapshot-id-mismatch");
+        f.snapshot = snapshotJson("A", 1, "snapshot-other");
+        f.facts = factsFor(f.snapshot);
+        f.facts.snapshotId = "snapshot-A";
+        f.rewrite();
+        const auto result = admission.admit(f.root);
+        CHECK(!result.admitted, "snapshot identity mismatch is rejected after integrity");
+        CHECK(hasCode(result, "RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED"), "snapshot id mismatch diagnostic");
     }
 
     const RuntimePackageDependencyFact requiredDep{
