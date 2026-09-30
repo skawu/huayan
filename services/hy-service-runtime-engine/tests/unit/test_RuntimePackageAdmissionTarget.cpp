@@ -56,6 +56,8 @@ std::string manifestJson(const RuntimePackageIntegrityFacts& f,
         << "\"package\":{\"id\":\"" << f.packageId << "\",\"version\":\"" << f.packageVersion << "\"},"
         << "\"source\":{\"projectId\":\"" << f.projectId << "\",\"projectRevision\":" << f.projectRevision
         << ",\"releaseBaselineId\":\"" << f.releaseBaselineId << "\"},"
+        << "\"runtime\":{\"product\":\"" << f.runtimeProduct
+        << "\",\"contract\":\"" << f.runtimeContract << "\"},"
         << "\"snapshot\":{\"path\":\"runtime-snapshot.json\",\"size\":" << s.size
         << ",\"sha256\":\"" << s.sha256 << "\"},"
         << "\"integrity\":{\"algorithm\":\"SHA-256\","
@@ -100,6 +102,15 @@ bool hasCode(const RuntimePackageAdmissionResult& r, const char* code)
     return false;
 }
 
+RuntimeAdmissionTarget targetWith(const std::vector<RuntimePackageDependencyFact>& deps,
+                                  const std::vector<RuntimePackageAdapterFact>& adapters = {})
+{
+    RuntimeAdmissionTarget target;
+    target.installedDependencies = deps;
+    target.supportedAdapters = adapters;
+    return target;
+}
+
 } // namespace
 
 int main()
@@ -107,20 +118,17 @@ int main()
     const RuntimePackageDependencyFact dep{"component.pump", "1.2.3", std::string(64, 'a')};
     const RuntimePackageAdapterFact mqtt{"mqtt", "1.0.0"};
 
-    // Exact installed dependency + Adapter capability => admitted.
     {
         Fixture f("exact");
         f.facts.dependencies.push_back(dep);
         f.facts.adapters.push_back(mqtt);
         writeFile(f.root / "manifest.json", manifestJson(f.facts));
-        RuntimeAdmissionTarget target{{dep}, {mqtt}};
-        const auto r = RuntimePackageAdmission(target).admit(f.root);
+        const auto r = RuntimePackageAdmission(targetWith({dep}, {mqtt})).admit(f.root);
         CHECK(r.admitted, "exact dependency and adapter facts admit package");
         CHECK(r.package && r.package->resolvedDependencies.size() == 1,
               "resolved dependency set is carried by admitted handle");
     }
 
-    // P4 — required dependency absent.
     {
         Fixture f("missing");
         f.facts.dependencies.push_back(dep);
@@ -130,29 +138,26 @@ int main()
         CHECK(hasCode(r, "PACKAGE_DEPENDENCY_MISSING"), "missing dependency diagnostic is stable");
     }
 
-    // P4 — same identity but wrong exact version.
     {
         Fixture f("version");
         f.facts.dependencies.push_back(dep);
         writeFile(f.root / "manifest.json", manifestJson(f.facts));
-        RuntimeAdmissionTarget target{{{"component.pump", "1.2.4", dep.sha256}}, {}};
-        const auto r = RuntimePackageAdmission(target).admit(f.root);
+        const auto r = RuntimePackageAdmission(
+            targetWith({{"component.pump", "1.2.4", dep.sha256}})).admit(f.root);
         CHECK(!r.admitted, "wrong dependency version rejects package");
         CHECK(hasCode(r, "PACKAGE_DEPENDENCY_VERSION_MISMATCH"), "version diagnostic is stable");
     }
 
-    // P4 — exact identity/version but wrong approved digest.
     {
         Fixture f("digest");
         f.facts.dependencies.push_back(dep);
         writeFile(f.root / "manifest.json", manifestJson(f.facts));
-        RuntimeAdmissionTarget target{{{"component.pump", "1.2.3", std::string(64, 'b')}}, {}};
-        const auto r = RuntimePackageAdmission(target).admit(f.root);
+        const auto r = RuntimePackageAdmission(
+            targetWith({{"component.pump", "1.2.3", std::string(64, 'b')}})).admit(f.root);
         CHECK(!r.admitted, "wrong dependency digest rejects package");
         CHECK(hasCode(r, "PACKAGE_DEPENDENCY_DIGEST_MISMATCH"), "digest diagnostic is stable");
     }
 
-    // Required Adapter capability is a separate exact contract axis.
     {
         Fixture f("adapter");
         f.facts.adapters.push_back(mqtt);
@@ -162,15 +167,22 @@ int main()
         CHECK(hasCode(r, "RUNTIME_CONTRACT_UNSUPPORTED"), "adapter diagnostic is stable");
     }
 
-    // VersionRange/latest is never an admitted selector.
     {
         Fixture f("latest");
         f.facts.dependencies.push_back(dep);
         writeFile(f.root / "manifest.json", manifestJson(f.facts, "latest"));
-        RuntimeAdmissionTarget target{{dep}, {}};
-        const auto r = RuntimePackageAdmission(target).admit(f.root);
+        const auto r = RuntimePackageAdmission(targetWith({dep})).admit(f.root);
         CHECK(!r.admitted, "latest selector rejects before dependency resolution");
         CHECK(hasCode(r, "PACKAGE_MANIFEST_INVALID"), "latest selector is a manifest contract failure");
+    }
+
+    {
+        Fixture f("runtime-contract");
+        f.facts.runtimeContract = "huayan.runtime/999";
+        writeFile(f.root / "manifest.json", manifestJson(f.facts));
+        const auto r = RuntimePackageAdmission({}).admit(f.root);
+        CHECK(!r.admitted, "unsupported Runtime contract rejects package");
+        CHECK(hasCode(r, "RUNTIME_CONTRACT_UNSUPPORTED"), "Runtime target diagnostic is stable");
     }
 
     std::cout << "RuntimePackageAdmissionTarget: " << passed << " passed, " << failed << " failed\n";
