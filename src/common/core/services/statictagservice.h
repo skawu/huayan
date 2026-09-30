@@ -69,6 +69,7 @@ private:
     QMap<QString, SampleQuality> m_sampleQuality;
     QMap<QString, TagFreshness> m_freshness;
     QMap<QString, TagConnectivity> m_connectivity;
+    QMap<QString, QDateTime> m_sourceTimestamp;
     QMap<QString, QDateTime> m_receivedAt;
     QString m_sourcePath;
 };
