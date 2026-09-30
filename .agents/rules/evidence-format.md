@@ -194,7 +194,7 @@ Overall 必须联合 Validation Plan 与 Executed Result 判定：
 - exit code / PASS / FAIL / NOT-RUN；
 - 必要日志摘要；普通 ADS evidence 进入 stdout / canonical Issue/PR，不在仓库父目录创建额外文件；
 - exact own-fence release 结果；
-- recycle-to-main 证明：`HEAD == local main == accepted origin/main`、clean tree/index、no fence、identity valid；
+- stage-aware terminal recycle proof：记录 canonical selector 已选择的 accepted stage/ref/head，并证明当前 `HEAD == local accepted ref == accepted remote ref`、clean tree/index、no in-progress Git operation、no fence、identity valid；本 Rule 不另行实现 branch-selection 算法，也不得把 `main` 作为 universal development target；
 - 未完成项或真实阻断。
 
 Owner 无论运行在本地还是远端，都按自身 canonical Owner Profile lifecycle 直接记录 Decision/Review/Disposition/Acceptance evidence，不需要伪装成 `EXECUTOR.DEVELOPER` Result。
