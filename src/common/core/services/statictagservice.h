@@ -20,7 +20,7 @@ public:
         QVariant value;
         QString dataType;
         QDateTime lastUpdate;
-        TagQuality quality = TagQuality::Unknown;
+        TagQuality quality = TagQuality::Unknown; // compatibility projection only
         QString source = QStringLiteral("static");
         quint64 sequence = 0;
         bool isValid;
@@ -34,9 +34,16 @@ public:
     bool updateTagValue(const QString &name, const QVariant &value) override;
     QVariant getTagValue(const QString &name) const override;
     QVariantMap getTagInfo(const QString &name) const override;
+    QVariantMap getTagCurrentState(const QString &name) const override;
     bool updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality) override;
     bool updateTagSample(const QString &name, const QVariant &value, TagQuality quality,
                          qint64 timestampMs, const QString &source) override;
+    bool updateRuntimeSample(const QString &name, const QVariant &value,
+                             SampleQuality quality, qint64 timestampMs,
+                             const QString &source) override;
+    bool updateTagFreshness(const QString &name, TagFreshness freshness) override;
+    bool updateTagConnectivity(const QString &name,
+                               TagConnectivity connectivity) override;
     bool updateTagQuality(const QString &name, TagQuality quality) override;
     QString getTagQuality(const QString &name) const override;
     bool hasTag(const QString &name) const override;
@@ -55,8 +62,14 @@ private:
     QVariant defaultValueForType(const QString &dataType) const;
     QVariant normalizeValueForType(const QString &dataType, const QVariant &value) const;
     bool replaceTags(const QList<TagInfo> &tags, QString *conflictName = nullptr);
+    TagQuality refreshLegacyProjection(const QString &name);
+    TagQuality legacyPresentationQuality(const QString &name) const;
 
     QMap<QString, TagInfo> m_tags;
+    QMap<QString, SampleQuality> m_sampleQuality;
+    QMap<QString, TagFreshness> m_freshness;
+    QMap<QString, TagConnectivity> m_connectivity;
+    QMap<QString, QDateTime> m_receivedAt;
     QString m_sourcePath;
 };
 
