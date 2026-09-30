@@ -3,11 +3,13 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <QTextStream>
+#include <QSignalSpy>
 
 #include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/impl/alarmservice.h"
 #include "core/services/impl/historyservice.h"
+#include "core/services/impl/bindingengine.h"
 
 class TestRuntimeSampleAuthority : public QObject
 {
@@ -241,6 +243,26 @@ private slots:
         QVERIFY(!m_bridge->hasTag(unknown));
         QVERIFY(!m_bridge->applySample(unknown, 1.0, 0, 0, QStringLiteral("mqtt")));
         QVERIFY(!m_bridge->hasTag(unknown));
+    }
+
+    void testS11BindingWithoutRuntimeAuthorityFailsExplicitly()
+    {
+        BindingEngine binding;
+        QObject target;
+        target.setProperty("text", QStringLiteral("unchanged"));
+
+        QVariantMap config;
+        config.insert(QStringLiteral("id"), QStringLiteral("no-authority"));
+        config.insert(QStringLiteral("tagName"), QStringLiteral("temperature"));
+        config.insert(QStringLiteral("property"), QStringLiteral("text"));
+        config.insert(QStringLiteral("fallback"), QStringLiteral("must-not-be-written"));
+
+        QSignalSpy failed(&binding, &BindingEngine::bindingFailed);
+        QVERIFY(binding.registerBinding(config, &target));
+        QCOMPARE(failed.count(), 1);
+        QVERIFY(failed.at(0).at(1).toString().contains(
+            QStringLiteral("RuntimeDataAuthorityUnavailable")));
+        QCOMPARE(target.property("text").toString(), QStringLiteral("unchanged"));
     }
 };
 
