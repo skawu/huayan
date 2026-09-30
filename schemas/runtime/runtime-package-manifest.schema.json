@@ -84,8 +84,7 @@
     },
     "environmentRequirements": {
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
-      "uniqueItems": true
+      "items": { "$ref": "#/$defs/environmentRequirement" }
     }
   },
   "$defs": {
@@ -98,6 +97,16 @@
         "path": { "type": "string", "minLength": 1 },
         "size": { "type": "integer", "minimum": 0 },
         "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "environmentRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requirementKey", "kind", "contract"],
+      "properties": {
+        "requirementKey": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9._-]+$" },
+        "kind": { "type": "string", "minLength": 1 },
+        "contract": { "type": "string", "minLength": 1 }
       }
     }
   }
