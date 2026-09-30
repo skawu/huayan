@@ -8,6 +8,7 @@ add_executable(hy-service-runtime-engine
     src/RuntimePackageAdmission.cpp
     src/RuntimePackageIntegrity.cpp
     src/EnvironmentBindingResolver.cpp
+    src/EnvironmentBindingStore.cpp
     src/RuntimeActivation.cpp
     src/RuntimePackageStore.cpp
     src/RuntimePackageLifecycle.cpp
@@ -73,6 +74,21 @@ if(HUAYAN_BUILD_TESTS)
   target_link_libraries(test_environment_binding_resolver PRIVATE hy_foundation)
   target_compile_features(test_environment_binding_resolver PRIVATE cxx_std_20)
   add_test(NAME test_environment_binding_resolver COMMAND test_environment_binding_resolver)
+
+  # #1437 / #1404 — Local Runtime binding-set persistence with exact revision
+  # conflict control and the repository's canonical physical commit primitive.
+  add_executable(test_environment_binding_store
+      tests/unit/test_EnvironmentBindingStore.cpp
+      src/EnvironmentBindingStore.cpp
+      src/EnvironmentBindingResolver.cpp
+      src/RuntimePackageAdmission.cpp
+      src/RuntimePackageIntegrity.cpp
+      ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp)
+  target_include_directories(test_environment_binding_store PRIVATE src
+      ${CMAKE_SOURCE_DIR}/src/infrastructure/include)
+  target_link_libraries(test_environment_binding_store PRIVATE hy_foundation hy_infrastructure)
+  target_compile_features(test_environment_binding_store PRIVATE cxx_std_20)
+  add_test(NAME test_environment_binding_store COMMAND test_environment_binding_store)
 
   # #1437 / #1403 — CandidateReadyInactive + durable activation commit / recovery / rollback.
   # Reuses the repository's unique PhysicalFileCommit fault seams so P6/P7 prove
