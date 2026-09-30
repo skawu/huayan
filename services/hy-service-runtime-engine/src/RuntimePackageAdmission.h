@@ -34,8 +34,7 @@ struct RuntimePackageAdapterFact {
 };
 
 /// Facts covered by `huayan.runtime-package-integrity/1`.
-/// Producer and independent Runtime consumer must use the same serializer below;
-/// no second JSON canonicalization/hash implementation is permitted.
+/// Producer and independent Runtime consumer use this same serializer.
 struct RuntimePackageIntegrityFacts {
     std::string packageId;
     std::string packageVersion;
@@ -49,6 +48,13 @@ struct RuntimePackageIntegrityFacts {
     std::vector<std::string> environmentRequirements;
 };
 
+/// Runtime installation facts used for exact local admission. They are not
+/// package-owned and are never fetched from the network during admission.
+struct RuntimeAdmissionTarget {
+    std::vector<RuntimePackageDependencyFact> installedDependencies;
+    std::vector<RuntimePackageAdapterFact> supportedAdapters;
+};
+
 struct AdmittedRuntimePackage {
     std::filesystem::path packageRoot;
     std::string packageId;
@@ -58,6 +64,9 @@ struct AdmittedRuntimePackage {
     std::string manifestJson;
     std::string runtimeSnapshotJson;
     std::map<std::string, std::string> entryDigests;
+    std::vector<RuntimePackageDependencyFact> resolvedDependencies;
+    std::vector<RuntimePackageAdapterFact> resolvedAdapters;
+    std::vector<std::string> environmentRequirements;
 };
 
 struct RuntimePackageAdmissionResult {
@@ -67,22 +76,28 @@ struct RuntimePackageAdmissionResult {
 };
 
 /// Independent Runtime-side reader/admission boundary for canonical directory
-/// packages. It never consults ProjectDocument, a producer repository, a
-/// "latest" scan, or a previous active package as fallback.
+/// packages. It never consults ProjectDocument, producer repositories, a
+/// `latest` scan, network dependency lookup, or a previous active package.
 class RuntimePackageAdmission final {
 public:
+    explicit RuntimePackageAdmission(RuntimeAdmissionTarget target = {})
+        : m_target(std::move(target)) {}
+
     [[nodiscard]] RuntimePackageAdmissionResult admit(
         const std::filesystem::path& packageRoot) const;
 
     [[nodiscard]] static std::string sha256Hex(std::string_view bytes);
     [[nodiscard]] static std::string sha256FileHex(const std::filesystem::path& path);
 
-    /// Canonical bytes for package-integrity contract v1. This is deliberately
-    /// package-specific; it is NOT a generic JSON canonicalizer.
+    /// Package-specific deterministic integrity bytes. This is deliberately
+    /// NOT a generic JSON canonicalizer.
     [[nodiscard]] static std::string canonicalIntegrityBytes(
         const RuntimePackageIntegrityFacts& facts);
     [[nodiscard]] static std::string packageDigestHex(
         const RuntimePackageIntegrityFacts& facts);
+
+private:
+    RuntimeAdmissionTarget m_target;
 };
 
 } // namespace huayan::infrastructure::runtime
