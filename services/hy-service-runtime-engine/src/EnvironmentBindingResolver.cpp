@@ -1,6 +1,7 @@
 #include "EnvironmentBindingResolver.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <fstream>
 #include <set>
