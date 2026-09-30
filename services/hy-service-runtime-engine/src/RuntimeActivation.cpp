@@ -2,6 +2,7 @@
 
 #include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -22,6 +23,14 @@ std::optional<std::uint64_t> uintMember(const rapidjson::Value& value, const cha
     const auto it = value.FindMember(name);
     if (it == value.MemberEnd() || !it->value.IsUint64()) return std::nullopt;
     return it->value.GetUint64();
+}
+
+bool isLowerSha256(std::string_view value)
+{
+    return value.size() == 64
+        && std::all_of(value.begin(), value.end(), [](unsigned char c) {
+               return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+           });
 }
 
 std::string jsonEscape(std::string_view value)
@@ -88,7 +97,7 @@ bool parseIdentity(const rapidjson::Value& parent,
     if (!it->value.IsObject()) return false;
     const auto id = stringMember(it->value, "packageId");
     const auto digest = stringMember(it->value, "packageDigest");
-    if (!id || id->empty() || !digest || digest->size() != 64) return false;
+    if (!id || id->empty() || !digest || !isLowerSha256(*digest)) return false;
     out = ActivePackageIdentity{*id, *digest};
     return true;
 }
@@ -137,6 +146,12 @@ CandidateBuildResult RuntimeCandidateBuilder::build(
     CandidateBuildResult result;
     if (m_failForTest) {
         result.diagnostic = "fault-injected: candidate construction failure";
+        return result;
+    }
+
+    if (package.packageId.empty() || !isLowerSha256(package.packageDigest)
+        || package.snapshotId.empty()) {
+        result.diagnostic = "admitted package identity is incomplete";
         return result;
     }
 
@@ -215,7 +230,7 @@ ActivationCommitResult RuntimeActivationStore::activate(
         result.diagnostic = "activation mutation blocked until durable state is recovered";
         return result;
     }
-    if (candidate.packageId.empty() || candidate.packageDigest.size() != 64
+    if (candidate.packageId.empty() || !isLowerSha256(candidate.packageDigest)
         || profileId.empty()) {
         result.status = ActivationCommitStatus::PreCommitFailed;
         result.diagnostic = "candidate/profile identity is incomplete";
