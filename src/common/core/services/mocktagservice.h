@@ -18,7 +18,8 @@ public:
         QString name;
         QVariant value;
         QString dataType;
-        QDateTime lastUpdate;
+        QDateTime sourceTimestamp;
+        QDateTime receivedAt;
         bool isValid;
         QString description;
         SampleQuality sampleQuality = SampleQuality::Unknown;
