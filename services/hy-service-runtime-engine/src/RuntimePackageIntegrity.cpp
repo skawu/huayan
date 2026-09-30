@@ -42,9 +42,13 @@ std::string RuntimePackageAdmission::canonicalIntegrityBytes(
     }
 
     auto env = facts.environmentRequirements;
-    std::sort(env.begin(), env.end());
+    std::sort(env.begin(), env.end(), [](const auto& a, const auto& b) {
+        return std::tie(a.requirementKey, a.kind, a.contract)
+             < std::tie(b.requirementKey, b.kind, b.contract);
+    });
     for (const auto& requirement : env) {
-        os << "environment\t" << requirement << '\n';
+        os << "environment\t" << requirement.requirementKey << '\t'
+           << requirement.kind << '\t' << requirement.contract << '\n';
     }
     return os.str();
 }
