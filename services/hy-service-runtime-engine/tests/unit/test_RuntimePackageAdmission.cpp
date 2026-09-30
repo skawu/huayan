@@ -6,7 +6,10 @@
 #include <sstream>
 #include <string>
 
+using huayan::infrastructure::runtime::RuntimeAdmissionTarget;
+using huayan::infrastructure::runtime::RuntimePackageAdapterFact;
 using huayan::infrastructure::runtime::RuntimePackageAdmission;
+using huayan::infrastructure::runtime::RuntimePackageDependencyFact;
 using huayan::infrastructure::runtime::RuntimePackageIntegrityEntry;
 using huayan::infrastructure::runtime::RuntimePackageIntegrityFacts;
 
@@ -66,14 +69,28 @@ std::string manifestJson(const RuntimePackageIntegrityFacts& facts,
        << "\"source\":{\"projectId\":\"" << facts.projectId
        << "\",\"projectRevision\":" << facts.projectRevision
        << ",\"releaseBaselineId\":\"" << facts.releaseBaselineId << "\"},"
+       << "\"runtime\":{\"product\":\"" << facts.runtimeProduct
+       << "\",\"contract\":\"" << facts.runtimeContract << "\"},"
        << "\"snapshot\":{\"path\":\"runtime-snapshot.json\",\"size\":" << snapshot.size
        << ",\"sha256\":\"" << snapshot.sha256 << "\"},"
        << "\"integrity\":{\"algorithm\":\"SHA-256\",\"contract\":\""
        << integrityContract << "\",\"packageDigest\":\""
        << RuntimePackageAdmission::packageDigestHex(facts) << "\"},"
-       << "\"dependencies\":[],\"resources\":[],\"adapters\":[],"
-       << "\"environmentRequirements\":[]"
-       << "}";
+       << "\"dependencies\":[";
+    for (std::size_t i = 0; i < facts.dependencies.size(); ++i) {
+        if (i) os << ',';
+        const auto& d = facts.dependencies[i];
+        os << "{\"id\":\"" << d.id << "\",\"version\":\"" << d.version
+           << "\",\"sha256\":\"" << d.sha256 << "\"}";
+    }
+    os << "],\"resources\":[],\"adapters\":[";
+    for (std::size_t i = 0; i < facts.adapters.size(); ++i) {
+        if (i) os << ',';
+        const auto& a = facts.adapters[i];
+        os << "{\"capability\":\"" << a.capability << "\",\"version\":\""
+           << a.version << "\"}";
+    }
+    os << "],\"environmentRequirements\":[]}";
     return os.str();
 }
 
@@ -89,6 +106,11 @@ struct PackageFixture {
         std::filesystem::create_directories(root);
         snapshot = snapshotJson();
         facts = factsFor(snapshot);
+        rewrite();
+    }
+
+    void rewrite()
+    {
         writeFile(root / "runtime-snapshot.json", snapshot);
         writeFile(root / "manifest.json", manifestJson(facts));
     }
@@ -138,12 +160,21 @@ int main()
     }
 
     {
-        PackageFixture f("contract");
+        PackageFixture f("integrity-contract");
         writeFile(f.root / "manifest.json",
                   manifestJson(f.facts, "huayan.runtime-package-integrity/999"));
         const auto result = admission.admit(f.root);
         CHECK(!result.admitted, "unsupported integrity contract is rejected");
-        CHECK(hasCode(result, "PACKAGE_FORMAT_UNSUPPORTED"), "unsupported contract diagnostic");
+        CHECK(hasCode(result, "PACKAGE_FORMAT_UNSUPPORTED"), "unsupported integrity diagnostic");
+    }
+
+    {
+        PackageFixture f("runtime-contract");
+        f.facts.runtimeContract = "huayan.runtime/999";
+        f.rewrite();
+        const auto result = admission.admit(f.root);
+        CHECK(!result.admitted, "unsupported Runtime contract is rejected");
+        CHECK(hasCode(result, "RUNTIME_CONTRACT_UNSUPPORTED"), "Runtime contract diagnostic");
     }
 
     {
@@ -156,14 +187,70 @@ int main()
 
     {
         PackageFixture f("source-mismatch");
-        const std::string badSnapshot = snapshotJson("A", 2);
-        auto facts = factsFor(badSnapshot);
-        facts.projectRevision = 1;
-        writeFile(f.root / "runtime-snapshot.json", badSnapshot);
-        writeFile(f.root / "manifest.json", manifestJson(facts));
+        f.snapshot = snapshotJson("A", 2);
+        f.facts = factsFor(f.snapshot);
+        f.facts.projectRevision = 1;
+        f.rewrite();
         const auto result = admission.admit(f.root);
         CHECK(!result.admitted, "snapshot source identity mismatch is rejected");
         CHECK(hasCode(result, "RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED"), "source mismatch diagnostic");
+    }
+
+    const RuntimePackageDependencyFact requiredDep{
+        "runtime-lib", "1.2.3", std::string(64, 'd')};
+
+    {
+        PackageFixture f("dep-missing");
+        f.facts.dependencies.push_back(requiredDep);
+        f.rewrite();
+        const auto result = admission.admit(f.root);
+        CHECK(!result.admitted, "missing exact dependency is rejected");
+        CHECK(hasCode(result, "PACKAGE_DEPENDENCY_MISSING"), "missing dependency diagnostic");
+    }
+
+    {
+        PackageFixture f("dep-version");
+        f.facts.dependencies.push_back(requiredDep);
+        f.rewrite();
+        RuntimeAdmissionTarget target;
+        target.installedDependencies.push_back({"runtime-lib", "1.2.4", requiredDep.sha256});
+        const auto result = RuntimePackageAdmission(target).admit(f.root);
+        CHECK(!result.admitted, "wrong dependency version is rejected");
+        CHECK(hasCode(result, "PACKAGE_DEPENDENCY_VERSION_MISMATCH"), "dependency version diagnostic");
+    }
+
+    {
+        PackageFixture f("dep-digest");
+        f.facts.dependencies.push_back(requiredDep);
+        f.rewrite();
+        RuntimeAdmissionTarget target;
+        target.installedDependencies.push_back({"runtime-lib", "1.2.3", std::string(64, 'e')});
+        const auto result = RuntimePackageAdmission(target).admit(f.root);
+        CHECK(!result.admitted, "wrong dependency digest is rejected");
+        CHECK(hasCode(result, "PACKAGE_DEPENDENCY_DIGEST_MISMATCH"), "dependency digest diagnostic");
+    }
+
+    {
+        PackageFixture f("dep-success");
+        f.facts.dependencies.push_back(requiredDep);
+        f.facts.adapters.push_back(RuntimePackageAdapterFact{"mqtt", "1"});
+        f.rewrite();
+        RuntimeAdmissionTarget target;
+        target.installedDependencies.push_back(requiredDep);
+        target.supportedAdapters.push_back({"mqtt", "1"});
+        const auto result = RuntimePackageAdmission(target).admit(f.root);
+        CHECK(result.admitted, "exact dependency and Adapter facts admit package");
+        CHECK(result.package && result.package->resolvedDependencies.size() == 1,
+              "resolved dependency is retained in admitted handle");
+    }
+
+    {
+        PackageFixture f("adapter-missing");
+        f.facts.adapters.push_back(RuntimePackageAdapterFact{"mqtt", "1"});
+        f.rewrite();
+        const auto result = admission.admit(f.root);
+        CHECK(!result.admitted, "unsupported Adapter capability is rejected");
+        CHECK(hasCode(result, "RUNTIME_CONTRACT_UNSUPPORTED"), "Adapter capability diagnostic");
     }
 
     std::cout << "RuntimePackageAdmission: " << passed << " passed, " << failed << " failed\n";
