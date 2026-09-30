@@ -28,6 +28,9 @@ endfunction()
 
 huayan_add_unit_test(test_runtimedatabridge test_runtimedatabridge.cpp)
 huayan_add_unit_test(test_bindingengine test_bindingengine.cpp)
+huayan_add_unit_test(test_runtime_truth_migration_contract test_runtime_truth_migration_contract.cpp)
+target_compile_definitions(test_runtime_truth_migration_contract PRIVATE
+    HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
 
 # #1187 — Runtime/Adapter MQTT boundary (unit + contract + integration + boundary).
 #
