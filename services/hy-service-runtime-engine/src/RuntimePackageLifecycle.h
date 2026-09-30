@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EnvironmentBindingResolver.h"
+#include "EnvironmentBindingStore.h"
 #include "RuntimeActivation.h"
 #include "RuntimePackageAdmission.h"
 #include "RuntimePackageStore.h"
@@ -37,7 +38,9 @@ struct RuntimePackageLifecycleResult {
 
 /// Bounded #1437 PoC composition. It owns no ProjectDocument path and has no
 /// `latest`/mock/localhost fallback. All activation uses bytes from the immutable
-/// local store and explicit site-local EnvironmentBindingSet facts.
+/// local store and explicit site-local EnvironmentBindingSet facts. If a caller
+/// does not supply a binding-set path, the Runtime-owned EnvironmentBindingStore
+/// for the selected profile is used; absence remains fail-closed.
 class RuntimePackageLifecycle final {
 public:
     RuntimePackageLifecycle(std::filesystem::path runtimeStoreRoot,
@@ -56,10 +59,9 @@ public:
         const std::string& profileId,
         const std::filesystem::path& environmentBindingSetPath = {});
 
-    /// Process restart/recovery. For packages with environment requirements the
-    /// caller supplies the explicit selected binding-set file. Its identity,
-    /// revision and non-secret digest must match the durable activation record;
-    /// a changed binding requires explicit reactivation instead of silent drift.
+    /// Process restart/recovery. For packages with environment requirements,
+    /// explicit path wins; otherwise the Runtime-owned profile binding set is
+    /// used. Its identity/revision/digest must match durable activation state.
     [[nodiscard]] RuntimePackageLifecycleResult recoverActive(
         const std::filesystem::path& environmentBindingSetPath = {});
 
@@ -77,6 +79,7 @@ private:
 
     RuntimePackageAdmission m_admission;
     RuntimePackageStore m_store;
+    EnvironmentBindingStore m_environmentStore;
     RuntimeActivationStore m_activation;
     RuntimeCandidateBuilder m_builder;
     EnvironmentBindingResolver m_environmentResolver;
