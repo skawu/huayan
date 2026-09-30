@@ -4,14 +4,13 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <optional>
 #include <string>
 
 namespace huayan::infrastructure::runtime {
 
 enum class EnvironmentBindingStoreStatus {
     Committed,
-    Loaded,
+    Current,
     NotFound,
     RevisionConflict,
     Invalid,
@@ -20,25 +19,26 @@ enum class EnvironmentBindingStoreStatus {
 
 struct EnvironmentBindingStoreResult {
     EnvironmentBindingStoreStatus status{EnvironmentBindingStoreStatus::Invalid};
-    std::optional<EnvironmentBindingSet> bindingSet;
+    std::filesystem::path path;
+    std::uint64_t revision{0};
     std::string diagnostic;
 };
 
 /// Local Runtime-owned persistence for EnvironmentBindingSet.
-/// Uses the repository's single PhysicalFileCommit primitive; edits are
-/// optimistic by exact expected revision so two writers cannot silently
-/// overwrite each other's site configuration.
+/// Semantic parsing/resolution remains exclusively in EnvironmentBindingResolver;
+/// this class only owns deterministic serialization, optimistic revision control
+/// and atomic local persistence via PhysicalFileCommit.
 class EnvironmentBindingStore final {
 public:
     explicit EnvironmentBindingStore(std::filesystem::path runtimeConfigRoot);
 
-    [[nodiscard]] EnvironmentBindingStoreResult load(
+    [[nodiscard]] EnvironmentBindingStoreResult current(
         const std::string& runtimeProfileId) const;
 
     /// expectedRevision = 0 means create-only. Existing revision must equal
-    /// expectedRevision; committed revision must be expectedRevision + 1.
+    /// expectedRevision; new revision must be exactly expectedRevision + 1.
     [[nodiscard]] EnvironmentBindingStoreResult commit(
-        EnvironmentBindingSet bindingSet,
+        const EnvironmentBindingSet& bindingSet,
         std::uint64_t expectedRevision);
 
     [[nodiscard]] std::filesystem::path pathForProfile(
