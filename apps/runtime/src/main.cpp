@@ -328,6 +328,27 @@ int main(int argc, char *argv[])
                                            QStringLiteral("mqtt"));
         });
 
+    // #1438 finding 3：将 MQTT 会话/连接态投影进同一 Runtime authority。
+    // Disconnect/Error ⇒ 已观测样本变 Stale（保留 value 与 SampleQuality）；
+    // 仅重连（Connecting/Connected）永不恢复 Fresh；只有新 accepted sample（applySample）
+    // 才能恢复。连接态独立落在 connectivity 轴，绝不折回 sample quality。
+    QObject::connect(mqttDataBridge,
+        &huayan::dashboard::MqttDataBridge::runtimeConnectionStateChanged,
+        [runtimeDataBridge](int state) {
+            using huayan::runtime::messaging::ConnectionState;
+            const auto connection = static_cast<ConnectionState>(state);
+            TagConnectivity connectivity = TagConnectivity::Unknown;
+            switch (connection) {
+            case ConnectionState::Disconnected: connectivity = TagConnectivity::Disconnected; break;
+            case ConnectionState::Connecting:    connectivity = TagConnectivity::Connecting;   break;
+            case ConnectionState::Connected:     connectivity = TagConnectivity::Connected;    break;
+            case ConnectionState::Error:         connectivity = TagConnectivity::Error;        break;
+            case ConnectionState::Unknown:
+            default:                             connectivity = TagConnectivity::Unknown;      break;
+            }
+            runtimeDataBridge->applySourceConnectivity(connectivity);
+        });
+
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───
     // #2836 D89（最小真实接线）：trendService 经应用层端口 ITrendService。
     // 端口实现 = MonitorTrendService（片 b4）；既有 HistoryService 仅承担端口未覆盖能力
