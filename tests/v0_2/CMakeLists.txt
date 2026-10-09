@@ -3,7 +3,7 @@ add_executable(hy_v0_2_minimal_runtime_flow_test
 )
 
 target_link_libraries(hy_v0_2_minimal_runtime_flow_test PRIVATE
-    hy_common
+    hy_foundation
     hy_project_model
     hy_messaging
     hy_adapters

@@ -7,7 +7,7 @@ target_include_directories(hy_tags PUBLIC
 )
 
 target_link_libraries(hy_tags PUBLIC
-    hy_common
+    hy_foundation
     hy_messaging
 )
 

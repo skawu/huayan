@@ -10,6 +10,6 @@ target_include_directories(hy_messaging
         ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_link_libraries(hy_messaging PUBLIC hy_common)
+target_link_libraries(hy_messaging PUBLIC hy_foundation)
 
 target_compile_features(hy_messaging PUBLIC cxx_std_20)

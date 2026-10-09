@@ -22,7 +22,7 @@ target_include_directories(hy_gateway
 )
 
 target_link_libraries(hy_gateway PUBLIC
-    hy_common
+    hy_foundation
     hy_messaging
 )
 

@@ -116,7 +116,7 @@ target_link_libraries(HuayanRuntime PRIVATE
     Qt6::Sql
     HuayanShared
     huayan_iec61499_model
-    hy_common
+    hy_foundation
     hy_project_model
     hy_messaging
     hy_adapters

@@ -7,7 +7,7 @@ target_include_directories(hy_binding PUBLIC
 )
 
 target_link_libraries(hy_binding PUBLIC
-    hy_common
+    hy_foundation
     hy_project_model
     hy_tags
 )
