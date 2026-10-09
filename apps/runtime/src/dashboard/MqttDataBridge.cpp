@@ -214,6 +214,14 @@ void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
 
 double MqttDataBridge::tagValue(const QString &tagPath) const
 {
+    // Mock-mode compatibility surface only. Real current-state is owned by
+    // RuntimeDataBridge/ITagService via the tagUpdated -> applySample path; this
+    // cache must never serve real data, so a real-mode query fails closed.
+    if (!m_mockMode) {
+        qWarning() << "MqttDataBridge::tagValue called in real mode; real tag state is "
+                      "owned by RuntimeDataBridge, not this mock cache (returns 0)";
+        return 0.0;
+    }
     QMutexLocker lock(&m_dataMutex);
     auto it = m_tagData.constFind(tagPath);
     if (it != m_tagData.constEnd()) {
@@ -224,6 +232,12 @@ double MqttDataBridge::tagValue(const QString &tagPath) const
 
 int MqttDataBridge::tagQuality(const QString &tagPath) const
 {
+    // See tagValue(): real-mode query fails closed (Bad) by design (F2).
+    if (!m_mockMode) {
+        qWarning() << "MqttDataBridge::tagQuality called in real mode; real tag state is "
+                      "owned by RuntimeDataBridge, not this mock cache (returns Bad)";
+        return static_cast<int>(TagQuality::Bad);
+    }
     QMutexLocker lock(&m_dataMutex);
     auto it = m_tagData.constFind(tagPath);
     if (it != m_tagData.constEnd()) {
