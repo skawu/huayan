@@ -25,7 +25,7 @@ Frozen responsibilities (Owner packet ``R3-OWNER-LOCAL-ADAPTER-001``):
    (``START / PROGRESS / DONE|FAIL`` plus a wall deadline) without weakening the
    frozen ``<3s`` control-plane no-progress predicate;
 6. re-run the stage guards at ``entry``, ``pre-write`` and ``pre-push``;
-7. close the packet terminal state (HR-05 bounded correction): a successful
+7. close the packet terminal state (OWNER.QUALITY bounded correction): a successful
    packet-authorized push with ``stop_after_push`` releases the writer fence
    *inside the same invocation*, and a packet whose branch has advanced past its
    starting head is ``PACKET_CONSUMED`` — zero child execution and zero mutation
@@ -1187,7 +1187,7 @@ def validate_packet_binding(
             f"{packet['branch']!r}")
 
     if packet_state == PACKET_STATE_CONSUMED:
-        # HR-05 bounded correction: a consumed packet is terminal.  The stale
+        # OWNER.QUALITY bounded correction: a consumed packet is terminal.  The stale
         # starting head may not gate the two remaining terminal actions, and no
         # head equality may re-open packet authority.
         return {
@@ -1744,7 +1744,7 @@ def _is_push_command(argv) -> bool:
 
 def _post_push_terminal_cleanup(worktree: Path, token: str | None,
                                 payload: dict, packet: dict) -> None:
-    """HR-05 item 2: a successful packet-authorized push releases the fence.
+    """OWNER.QUALITY item 2: a successful packet-authorized push releases the fence.
 
     The release happens **inside the same adapter invocation** as the push, so
     no later step has to re-enter through the (now stale) packet starting head.

@@ -34,7 +34,13 @@ SEMANTIC_PROFILE_RE = re.compile(r"\b(?:OWNER|EXECUTOR)\.[A-Z][A-Z0-9._-]*\b")
 # in this checker. The current #2945 target has no production compatibility path
 # that is allowed to generate or retain legacy IDs internally.
 LEGACY_DEFINITION_PATH = Path(roles.CATALOG_PATH)
-LEGACY_INPUT_COMPATIBILITY: dict[Path, frozenset[str]] = {}
+LEGACY_INPUT_COMPATIBILITY: dict[Path, frozenset[str]] = {
+    # self_discovery_core.py recognizes the legacy developer marker from generic
+    # Human prompts; this is a bounded read-old compatibility seam
+    # (canonical authority #2944 / machine migration #2945), not an internal
+    # legacy value. The canonical Profile ID for that legacy alias is EXECUTOR.DEVELOPER.
+    Path("tools/ai-governance/self_discovery_core.py"): frozenset({"EXECUTOR.DEVELOPER"}),
+}
 PRODUCTION_SCAN_ROOTS = (
     Path("AGENTS.md"),
     Path(".agents/rules"),
