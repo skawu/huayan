@@ -186,12 +186,25 @@ void BindingEngine::refreshBinding(const QString &bindingId)
     const QString sourcePath = resolveSourcePath(b);
     const QVariant fallback = b.value("fallback");
 
+    // Per-binding availability projection flag on the bound target. A transient
+    // projection of whether the binding currently has a valid Runtime fact. It
+    // never stores a value and never promotes a fallback into truth; the UI
+    // derives its no-data/unavailable presentation from this flag instead of
+    // inferring validity from a residual numeric value.
+    const auto markAvailable = [&](bool available) {
+        if (entry.target && !property.isEmpty()) {
+            entry.target->setProperty((property + QStringLiteral("Available")).toUtf8().constData(),
+                                     available);
+        }
+    };
+
     if (property.isEmpty()) {
         const QString error = QStringLiteral("InvalidProperty: targetProperty is empty");
         qWarning().noquote()
             << "[BindingEngine]" << diagnosticContext(b)
             << error;
         emit bindingFailed(bindingId, error);
+        markAvailable(false);
         return;
     }
 
@@ -209,6 +222,7 @@ void BindingEngine::refreshBinding(const QString &bindingId)
             << "[BindingEngine]" << diagnosticContext(b)
             << error;
         emit bindingFailed(bindingId, error);
+        markAvailable(false);
         return;
     }
 
@@ -218,6 +232,7 @@ void BindingEngine::refreshBinding(const QString &bindingId)
             << "[BindingEngine]" << diagnosticContext(b)
             << error;
         emit bindingFailed(bindingId, error);
+        markAvailable(false);
         return;
     }
 
@@ -227,6 +242,7 @@ void BindingEngine::refreshBinding(const QString &bindingId)
             << "[BindingEngine]" << diagnosticContext(b)
             << error;
         emit bindingFailed(bindingId, error);
+        markAvailable(false);
         return;
     }
 
@@ -251,6 +267,9 @@ void BindingEngine::refreshBinding(const QString &bindingId)
                 << "fallback =" << fallback
                 << "ok =" << ok;
         }
+        // Fallback is presentation-only; the missing Runtime fact stays explicit
+        // and the binding is NOT authoritative, so mark it unavailable.
+        markAvailable(false);
         return;
     }
 
@@ -266,6 +285,7 @@ void BindingEngine::refreshBinding(const QString &bindingId)
 
     if (entry.target) {
         entry.target->setProperty(property.toUtf8().constData(), value);
+        markAvailable(true);
         qDebug().noquote()
             << "[BindingEngine]  >> setProperty: target =" << entry.target
             << "property =" << property
