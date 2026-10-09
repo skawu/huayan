@@ -85,8 +85,11 @@ RD_NON_DETERMINISTIC = "RD06"   # R6: non-deterministic root-directory scan
 #: - 匹配为**精确目录名**（无前缀/通配），因此任何相似但未登记的一级目录仍 fail-closed；
 #: - 除本豁免外，R1..R6 / RD01..RD06 语义**完全不变**（foreign root、legacy 写入、根临时目录、
 #:   扫描确定性一律照旧判定）。
+#: #2953: `.workbuddy` is gitignored + untracked + developer-local AI/editor tool
+#: state (see .gitignore `/.workbuddy/`), exactly like the other entries here. It is
+#: NOT written to root-directory-manifest.json and matches by exact name only.
 LOCAL_ONLY_ROOT_DIRS = frozenset({".codebuddy", "build", "temp", ".pytest_cache",
-                                  ".codegraph", ".huayan", ".vscode"})
+                                  ".codegraph", ".huayan", ".vscode", ".workbuddy"})
 
 #: Top-level entries that are never directories (files or VCS internals).
 ROOT_NON_DIRECTORY_ENTRIES = {".git", ".gitignore", "AGENTS.md", "README.md",

@@ -509,10 +509,10 @@ class RootDirectoryGateTests(unittest.TestCase):
 
     # --- #2918: developer-local ignored tool-state roots are exempt -----------
     def test_r2_r3_r5_local_only_tool_state_dirs_do_not_fire(self) -> None:
-        # Issue #2918: each developer-local, gitignored, untracked tool-state
+        # Issue #2918 / #2953: each developer-local, gitignored, untracked tool-state
         # root must be skipped for RD02/RD03/RD05 while staying OUT of the
         # canonical root-directory manifest (it is not a repository root).
-        for name in (".codegraph", ".huayan", ".vscode"):
+        for name in (".codegraph", ".huayan", ".vscode", ".workbuddy"):
             with self.subTest(local_only=name):
                 d = self.fx / name
                 d.mkdir(parents=True, exist_ok=True)
@@ -534,7 +534,7 @@ class RootDirectoryGateTests(unittest.TestCase):
     def test_r2_r3_exemption_is_exact_name_only(self) -> None:
         # Similar-but-unknown names are NOT exempt: the mechanism matches exact
         # directory names, never prefixes or globs.
-        for name in (".codegraphx", ".huayany", ".vscode_backup"):
+        for name in (".codegraphx", ".huayany", ".vscode_backup", ".workbuddyx"):
             with self.subTest(unknown=name):
                 (self.fx / name).mkdir(exist_ok=True)
         codes = self._codes()
@@ -548,14 +548,14 @@ class RootDirectoryGateTests(unittest.TestCase):
         self.assertIn(mod.RD_ROOT_TEMP, self._codes())
 
     def test_local_only_exemption_is_one_canonical_mechanism(self) -> None:
-        # #2745 E2 mechanism, extended by exactly the three #2918 roots: no
-        # second exemption path, and the canonical manifest stays untouched.
+        # #2745 E2 mechanism, extended by the #2918 roots and the #2953 `.workbuddy`
+        # root: no second exemption path, and the canonical manifest stays untouched.
         self.assertEqual(mod.LOCAL_ONLY_ROOT_DIRS,
                          frozenset({".codebuddy", "build", "temp", ".pytest_cache",
-                                    ".codegraph", ".huayan", ".vscode"}))
+                                    ".codegraph", ".huayan", ".vscode", ".workbuddy"}))
         manifest_names = {entry.get("name")
                           for entry in self._manifest_data()["directories"]}
-        self.assertFalse({".codegraph", ".huayan", ".vscode"} & manifest_names)
+        self.assertFalse({".codegraph", ".huayan", ".vscode", ".workbuddy"} & manifest_names)
 
     # --- R6: determinism ------------------------------------------------------
     def test_r6_scan_is_deterministic(self) -> None:
