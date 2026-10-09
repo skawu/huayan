@@ -13,7 +13,7 @@
 #include "../../src/tags/HyTagService.h"
 #include "../../src/binding/HyBindingService.h"
 #include "../../src/binding/HyBindingUpdate.h"
-#include "../../src/platform/common/HyValue.h"
+#include <huayan/Core/HyValue.h>
 
 #include <cmath>
 #include <cstdio>

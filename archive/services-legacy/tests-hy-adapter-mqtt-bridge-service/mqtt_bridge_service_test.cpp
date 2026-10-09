@@ -3,7 +3,7 @@
 #include "../../../src/model/project-model/HyProjectDocument.h"
 #include "../../../src/tags/HyTagService.h"
 #include "../../../src/binding/HyBindingService.h"
-#include "../../../src/platform/common/HyValue.h"
+#include <huayan/Core/HyValue.h>
 
 #include <cassert>
 #include <cmath>

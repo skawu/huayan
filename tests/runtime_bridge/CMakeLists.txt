@@ -13,7 +13,7 @@ target_include_directories(hy_runtime_bridge_test PRIVATE
 target_link_libraries(hy_runtime_bridge_test PRIVATE
     Qt6::Core
     Qt6::Test
-    hy_common
+    hy_foundation
     hy_binding
 )
 

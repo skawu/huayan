@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../../platform/common/HyValue.h"
+#include <huayan/Core/HyValue.h>
 
 #include <chrono>
 #include <map>
