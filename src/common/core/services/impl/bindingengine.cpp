@@ -1,5 +1,6 @@
 #include "bindingengine.h"
 #include "../runtimedatabridge.h"
+#include "../tagquality.h"
 #include <QDebug>
 #include <QMetaProperty>
 
@@ -269,6 +270,39 @@ void BindingEngine::refreshBinding(const QString &bindingId)
         }
         // Fallback is presentation-only; the missing Runtime fact stays explicit
         // and the binding is NOT authoritative, so mark it unavailable.
+        markAvailable(false);
+        return;
+    }
+
+    // #1438 fail-closed guard: a tag that is present but in a clearly negative
+    // state (Bad / Stale / Disconnected) must NOT be projected as a valid value.
+    // Presentation is a projection of the Runtime authority, never a second
+    // state store; we never fabricate Good from a stale/bad/offline sample.
+    const TagQuality quality = m_dataBridge->tagQuality(tagName);
+    if (quality == TagQuality::Bad
+        || quality == TagQuality::Stale
+        || quality == TagQuality::Disconnected) {
+        const QString state = tagQualityState(quality);
+        const QString error = QStringLiteral("TagNotGood: tag=") + tagName
+                              + QStringLiteral(" quality=") + state;
+        qWarning().noquote()
+            << "[BindingEngine]" << diagnosticContext(b)
+            << "error =" << error;
+        emit bindingFailed(bindingId, error);
+
+        // A configured fallback is presentation-only; the negative Runtime fact
+        // stays explicit through bindingFailed and is never promoted to truth.
+        if (fallback.isValid()) {
+            const bool ok = entry.target
+                ? entry.target->setProperty(property.toUtf8().constData(), fallback)
+                : false;
+            emit bindingUpdated(bindingId, tagName, fallback);
+            qDebug().noquote()
+                << "[BindingEngine] presentation fallback for" << bindingId
+                << "property =" << property
+                << "fallback =" << fallback
+                << "ok =" << ok;
+        }
         markAvailable(false);
         return;
     }

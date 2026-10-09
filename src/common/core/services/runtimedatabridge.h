@@ -25,6 +25,11 @@ public:
     Q_INVOKABLE bool hasTag(const QString &name) const;
     Q_INVOKABLE QVariant getTagValue(const QString &name) const;
     Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const;
+    /// Canonical presentation quality of a tag, derived from the independent
+    /// SampleQuality/Freshness/Connectivity axes. Tolerates both the int and
+    /// string "quality" representations that different ITagService backends
+    /// emit. Unknown tag => TagQuality::Unknown.
+    Q_INVOKABLE TagQuality tagQuality(const QString &name) const;
     Q_INVOKABLE QVariant readTagValue(const QString &name,
                                       const QString &sourcePath = QStringLiteral("value"),
                                       const QVariant &fallback = QVariant()) const;

@@ -104,6 +104,28 @@ QVariant RuntimeDataBridge::readTagValue(const QString &name,
     return resolveValueByPath(m_tagCache.value(name), sourcePath, fallback);
 }
 
+TagQuality RuntimeDataBridge::tagQuality(const QString &name) const
+{
+    const QVariantMap info = m_tagCache.value(name);
+    if (info.isEmpty()) {
+        return TagQuality::Unknown;
+    }
+
+    const QVariant q = info.value(QStringLiteral("quality"));
+    if (q.metaType().id() == QMetaType::QString) {
+        return tagQualityFromString(q.toString());
+    }
+
+    bool ok = false;
+    const int numeric = q.toInt(&ok);
+    if (ok
+        && numeric >= static_cast<int>(TagQuality::Good)
+        && numeric <= static_cast<int>(TagQuality::Disconnected)) {
+        return static_cast<TagQuality>(numeric);
+    }
+    return TagQuality::Unknown;
+}
+
 QStringList RuntimeDataBridge::getAllTags() const
 {
     return m_tagCache.keys();
