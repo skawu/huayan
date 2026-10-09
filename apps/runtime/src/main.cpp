@@ -264,9 +264,14 @@ int main(int argc, char *argv[])
     }
 
     if (!tagService) {
-        qWarning() << "Failed to create requested tag backend:" << tagServiceError;
-        qWarning() << "Falling back to mock tag backend.";
-        tagService = new MockTagService(&app);
+        // #1438 F1：S0 真实监控禁止静默 mock 兜底——后端不可用即 fail-closed 拒绝启动。
+        // 显式 `--tag-backend mock` 仍可用于仿真（TagServiceFactory 策略：mock 永不隐式选中）。
+        appendStartupLog(QStringLiteral("tag backend unavailable: %1").arg(tagServiceError));
+        qCritical().noquote()
+            << QStringLiteral("Tag backend unavailable: %1").arg(tagServiceError);
+        qCritical() << "Refusing to start with implicit mock data (S0 fail-closed). "
+                       "Use --tag-backend mock for an explicit simulation run.";
+        return 1;
     }
 
     qmlRegisterType<MockTagService>("Huayan.TagService", 1, 0, "MockTagService");
