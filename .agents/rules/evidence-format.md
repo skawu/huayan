@@ -80,7 +80,7 @@ Overall 必须联合 Validation Plan 与 Executed Result 判定：
 - `already-covered`：5 个复用条件全部成立且 Evidence pointer 可追溯即可满足本次完整性，不要求新 Result；
 - `applicable`：必须有 Executed Result。
 
-当所有 checks 都满足上述完整性、所有 applicable checks 均 PASS、所有 reused PASS 合法且无未裁决 Gate时，Overall=`PASS`。任一 applicable check FAIL → Overall=`FAIL`；任一 applicable check 无法执行 → 根据影响给 Overall=`NOT-RUN` 或 `BLOCKED`；Plan 缺失、非法 reuse、hard gate 被不当跳过 → Overall=`BLOCKED`。
+当所有 checks 都满足上述完整性、所有 applicable checks 均 PASS、所有 reused PASS 合法且无未裁决 Gate 时，Overall=`PASS`。任一 applicable check FAIL → Overall=`FAIL`；任一 applicable check 无法执行 → 根据影响给 Overall=`NOT-RUN` 或 `BLOCKED`；Plan 缺失、非法 reuse、hard gate 被不当跳过 → Overall=`BLOCKED`。
 
 ## Failure classification
 
@@ -90,7 +90,7 @@ Overall 必须联合 Validation Plan 与 Executed Result 判定：
 - `infrastructure`：Runner、Actions、网络服务、配额或平台执行链故障；
 - `n/a`：PASS 或无需失败分类的非失败结果。
 
-`quota-limited`、`runner-no-steps`、`network-outage` 等写入 Actual/Limitation，归入 `infrastructure`，不建立平行一级分类。private-repository CI freeze 生效时不得读取这些 CI runtime 状态。
+`quota-limited`、`runner-no-steps`、`network-outage` 等写入 Actual/Limitation，归入 `infrastructure`，不建立平行一级分类。当前 development-phase Human override 下 CI runtime 不是开发 merge 证据；不要把 CI 红绿状态升级为当前开发 Gate。
 
 ## Formal evidence location
 
@@ -143,7 +143,7 @@ Overall 必须联合 Validation Plan 与 Executed Result 判定：
 4. applicable check 为 FAIL/NOT-RUN/BLOCKED 时，Ready 必须为 no，除非有当前 Owner 对该具体门禁的书面豁免；
 5. `not-applicable` / `already-covered` 不生成 Result；
 6. 修复后只精准重跑受影响 applicable checks 与必要依赖链，保留前次失败记录；无具体 risk/evidence gap 时不得重复或全量重跑；
-7. CI 不能替代 Issue/Registry 要求的本地或任务专项验证；private-repository policy 生效时不得读取 CI runtime；
+7. CI 不能替代 Issue/Registry 要求的本地或任务专项验证；当前 development-phase override 下，构建/测试/运行验证统一后置，本地验证债务必须在 tag/release/Freeze 前关闭；
 8. Review 只能判断证据是否充分，不得改写原始结果、自行制造 PASS 或成为第二 Validation Owner。
 
 ## Security and privacy
@@ -182,11 +182,9 @@ Overall 必须联合 Validation Plan 与 Executed Result 判定：
 - Overall 和 Ready 与 Plan + Result 联合判定一致；
 - 无敏感信息泄露。
 
-## 附录 A：Validation 与证据回传（原 `AGENTS.md` §10 全文；#2745 D81-c 下沉）
+## 附录 A：Validation 与证据回传
 
-## 10. Validation 与证据回传
-
-HR-DEV-01 完成 execution packet 时只返回 Owner 需要的最小充分证据：
+`EXECUTOR.DEVELOPER` 完成 bounded Assignment 时只返回 Owner 需要的最小充分证据：
 
 - exact authorized physical workspace path（若使用本地 workspace）；
 - exact branch / delivered head SHA；
@@ -196,9 +194,9 @@ HR-DEV-01 完成 execution packet 时只返回 Owner 需要的最小充分证据
 - exit code / PASS / FAIL / NOT-RUN；
 - 必要日志摘要；普通 ADS evidence 进入 stdout / canonical Issue/PR，不在仓库父目录创建额外文件；
 - exact own-fence release 结果；
-- recycle-to-main 证明：`HEAD == local main == accepted origin/main`、clean tree/index、no fence、identity valid；
+- stage-aware terminal recycle proof：记录 canonical selector 已选择的 accepted stage/ref/head，并证明当前 `HEAD == local accepted ref == accepted remote ref`、clean tree/index、no in-progress Git operation、no fence、identity valid；本 Rule 不另行实现 branch-selection 算法，也不得把 `main` 作为 universal development target；
 - 未完成项或真实阻断。
 
-本地运行的 HR-01~HR-06 Owner 则按其 Owner lifecycle 直接记录对应 Role 的 canonical Decision/Review/Disposition/Acceptance evidence，不需要伪装成 HR-DEV-01 Result。
+Owner 无论运行在本地还是远端，都按自身 canonical Owner Profile lifecycle 直接记录 Decision/Review/Disposition/Acceptance evidence，不需要伪装成 `EXECUTOR.DEVELOPER` Result。
 
-HR-DEV-01 不得把“建议 Owner下一步做什么”扩展成新的项目计划；Owner fresh-read后自行继续。
+Executor 不得把“建议 Owner 下一步做什么”扩展成新的项目计划；Owner fresh-read 后自行继续。

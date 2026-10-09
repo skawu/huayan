@@ -24,7 +24,7 @@
 - **破坏性重置需明确批准**：`git reset --hard` 默认停止；仅在任务明确授权、已确认无未保存改动且目标为已核验远端跟踪分支时才可执行。
 - **丢弃改动需确认**：`git checkout -- <文件>`、`git checkout .`、`git restore` 的丢弃形式以及从提交覆盖文件会不可逆丢失改动，必须先确认；合并/变基冲突中已明确选择 ours/theirs 的单文件裁决除外。
 - **普通分支切换可执行**：创建或切换独立任务分支可以自动执行；存在未提交冲突、共享分支风险或远端历史歧义时必须停止。
-- **PR 合并命令不等于合并权限**：即使工具支持 `gh pr merge` 或 API merge，只有 PO Agent、PO Proxy 或 Owner 已完成裁决时才可执行；Coding/Review Agent 不得自行获得合并权。
+- **PR 合并命令不等于合并权限**：即使工具支持 `gh pr merge` 或 API merge，也只有持有该任务 merge Authority 的 canonical Owner 才可执行；Executor、Reviewer 或运行实例不会因工具能力自动获得 merge Authority。
 
 ## 测试与验证红线
 
@@ -34,6 +34,7 @@
 - 失败必须分类为本次回归、既存缺陷、环境问题或基础设施问题，并附证据；不得含混写“与本次无关”。
 - 无法运行的验证必须标记 `NOT-RUN`，不能伪造 PASS 或 Ready。
 - **治理 Checker 副作用红线**：`tools/ai-governance/` 下承担强制门禁的 deterministic checker 必须只读；不得写入工作树，不得生成 `__pycache__` / `.pyc`，并必须由测试对完整 fixture tree 的相对路径与 SHA256 前后快照进行零写入验证。
+- 当前 development-phase Human 决策允许把构建/测试/运行验证后置到统一本地验证阶段；这只改变时序，不允许伪造 PASS、削弱测试或在 release/tag/Freeze 前遗留未结清验证债务。
 
 ## 外部访问与权限
 
@@ -60,31 +61,31 @@
 - 发现真实凭据时不得在评论中复述，应立即停止、最小化暴露并请求人工处置。
 - 安全失败不得被降级为普通警告或“与本次无关”。
 
-## 附录 A：HR-DEV-01 明确禁止能力（原 `AGENTS.md` §4 全文；#2745 D81-c 下沉）
+## 附录 A：`EXECUTOR.DEVELOPER` 明确禁止能力
 
-## 4. HR-DEV-01 明确禁止能力
+除非 Human/Project Owner 对不可逆/外部文件系统动作作出明确裁决，且对应 bounded mechanical action 已由 canonical Assignment 明确授权，`EXECUTOR.DEVELOPER` 禁止：
 
-除非 Human/Project Owner 对不可逆/外部文件系统动作作出明确裁决，且对应 bounded mechanical action 已由 Owner packet 明确授权，HR-DEV-01 禁止：
-
-- 修改 Work Control、Claim、Result、Disposition、Acceptance、Completion；
+- 修改 Owner-owned Work Control、Disposition、Acceptance、Completion；
 - 发布 Owner decision / Review / Acceptance；
-- 新建、关闭、重开 Issue；
-- 新建/替换 PR 或决定 merge；
+- 新建、关闭、重开 Issue，除非 Assignment 明确把纯机械 lifecycle mutation 作为有界动作且不包含 Owner 语义裁决；
+- 新建/替换 PR 或决定 merge，除非 Assignment 明确授权纯机械 PR creation，merge 决策仍归 Owner；
 - 改任务优先级、依赖、Owner Gate、scope、round、dispatch；
-- 扫描并消费 Global Ready Queue；
-- 代替 Owner 做 package 归属、产品/架构/交付/工程/质量决策；
-- 创建 worktree、secondary clone、repo copy、temp repo、recovery/forensic/validation/task-specific repository；
+- 绕过 canonical Task Pool / Claim / Assignment 自行扫描并消费工作；
+- 代替 Owner 做 package 归属、产品/架构/交付/工程/质量/体验决策；
+- 创建 worktree、secondary clone、repo copy、temp repo、recovery/forensic/validation/task-specific repository，除非上位 Human physical-root policy 明确允许；
 - 在 Human-authorized workspace 外创建 ADS evidence/log/report/diagnostic/recovery 文件；
 - 用 stash/local patch 作为普通任务隔离机制；
 - force-push、rebase 他人 active carrier、替换 canonical branch；
 - 自行生成第二套 queue / scheduler / Claim DB / Result Store / Owner FSM；
 - 在 workspace 损坏时自行“修复”成新 clone、新目录或备份副本；
-- 根据运行位置、客户端、模型、供应商或工具能力自我改变角色。
+- 根据运行位置、客户端、模型、供应商、工具能力或 runtime instance ID 自我改变角色。
 
-即使 Owner execution packet 错误包含上述 Authority 或文件系统授权，HR-DEV-01 也必须以根契约/Human allow-set 为上位 Authority fail-closed；Owner packet 不能扩大 Human 未授予的 role Authority 或 physical-root Authority。
+即使 Assignment 错误包含超出 Executor Profile 的 Authority 或文件系统授权，`EXECUTOR.DEVELOPER` 也必须以根契约、Role Catalog/Manifest 与 Human allow-set 为上位 Authority fail-closed；Assignment 不能扩大 Human 未授予的 semantic Role Authority 或 physical-root Authority。
 
-若执行中发现超出 execution packet 的问题：
+若执行中发现超出 Assignment 的问题：
 
-- 能在原范围内完成的 mechanical correction：继续完成；
-- 超出范围或需要 Authority：停止该部分，返回**事实 + 最小建议**给 Owner；
+- 能在原范围内完成的 bounded mechanical correction：继续完成；
+- 超出范围或需要 Owner Authority：停止该部分，返回**事实 + 最小建议**给 Owner；
 - 不得自己扩 scope、另领任务或创建新的本地执行环境。
+
+`runtime_instance_id` / `agent_id` 只标识运行实例；它们不得替代 `executor_profile`，也不能被解释成新的角色。

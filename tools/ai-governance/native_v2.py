@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native-v2 live-fact adapters + pre/post-Claim resolver entry (RB-02)."""
+"""Native-v2 live-fact adapters + pre/post-Claim resolver entry (RB-02 / #2945)."""
 from __future__ import annotations
 
 import json
@@ -19,6 +19,7 @@ import check_claim_arbitration as cca  # noqa: E402
 import self_discovery_core as sdc  # noqa: E402
 from agent_governance import github_store  # noqa: E402
 from agent_governance import repository_profile  # noqa: E402
+from agent_governance import roles  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 # #2687 R2: repository identity is resolved from the single governance profile
@@ -41,7 +42,7 @@ class NativeV2Error(RuntimeError):
 
 
 # #2687 R2: the bounded retry/timeout/stall classification is OWNED by the ONE
-# Store boundary (``agent_governance.github_store``).  This module keeps only a
+# Store boundary (``agent_governance.github_store``). This module keeps only a
 # thin adapter that preserves its historical call surface and its module-local
 # error type; there is no second retry/timeout/pagination policy here.
 _TRANSPORT_POLICY = github_store.TransportPolicy()
@@ -50,11 +51,35 @@ _TRANSPORT_RETRY_ATTEMPTS = _TRANSPORT_POLICY.attempts
 _TRANSPORT_RETRY_BACKOFFS = _TRANSPORT_POLICY.backoffs
 
 
+def _canonical_executor_profile(value: str | None) -> str:
+    """Normalize any compatibility input to one enabled canonical Executor ID."""
+    try:
+        model = roles.load_role_model()
+        if value is None:
+            enabled = roles.enabled_executor_profiles(model=model)
+            if len(enabled) != 1:
+                raise roles.RoleModelError(
+                    "executor_profile is required when Project Role Manifest enables != 1 Executor Profile"
+                )
+            profile = enabled[0]
+        else:
+            profile = roles.normalize_role_id(value, model=model)
+        if roles.role_family(profile, model=model) != "executor":
+            raise roles.RoleModelError(f"profile is not an Executor: {profile}")
+        if not roles.is_enabled_profile(profile, model=model):
+            raise roles.RoleModelError(
+                f"Executor profile disabled by Project Role Manifest: {profile}"
+            )
+        return profile
+    except roles.RoleModelError as exc:
+        raise NativeV2Error(str(exc)) from exc
+
+
 def _gh_json(cmd: list[str], context: str) -> Any:
     """Run a gh command through the ONE Store transport policy.
 
     Transport-class failures (gh could not start / non-zero exit) are retried by
-    the Store policy.  A silent stall, an exhausted wall-time and a zero-exit
+    the Store policy. A silent stall, an exhausted wall-time and a zero-exit
     payload that is not JSON fail closed immediately and are never retried.
     """
     try:
@@ -87,7 +112,7 @@ def fetch_comments(issue: int, gh_json: Callable[[list[str], str], Any]) -> list
 
     #2687 R2: pagination is delegated to the ONE Store paginator (monotonic
     cursor proof + hard page/item caps) instead of a second hand-rolled loop
-    here.  A non-advancing cursor or a cap breach fails closed rather than
+    here. A non-advancing cursor or a cap breach fails closed rather than
     returning a silently truncated comment history.
     """
     try:
@@ -215,7 +240,7 @@ def collect_project_admission_facts(
     from agent_governance import ready_admission
     from agent_governance import repository_profile
 
-    # #2687 R2: no local transport policy.  The legacy (rc, stdout, stderr)
+    # #2687 R2: no local transport policy. The legacy (rc, stdout, stderr)
     # adapter is provided by the canonical Store so admission shares the single
     # timeout / retry / error-classification policy instead of owning a second.
     gh_cmd = github_store.make_gh_cmd()
@@ -282,7 +307,7 @@ def fetch_open_task_prs(control: wc.WorkControlV2,
     issue number must never enter ``open_prs``, ancestry selection, Claim
     eligibility or delivery facts.
 
-    Zero matches is represented as zero.  More than one open PR for the same
+    Zero matches is represented as zero. More than one open PR for the same
     canonical branch is a deterministic conflict, never "take first".
     """
     branch = canonical_branch_for(control)
@@ -291,10 +316,6 @@ def fetch_open_task_prs(control: wc.WorkControlV2,
         exact = sdc.fetch_open_prs_for_branch(owner, repo, branch)
     except Exception:
         return False, []
-    # #2673 blocker 3: >1 readable exact PR is returned in full so the existing
-    # ``work_control_v2.resolve()`` owns ``B-PR-DUPLICATE``.  It is NOT
-    # collapsed into ``pr_facts_readable=false`` (that would hide a semantic
-    # duplicate as B-PR-UNREADABLE).
     prs: list[dict] = []
     try:
         for item in exact:
@@ -314,11 +335,13 @@ def fetch_open_task_prs(control: wc.WorkControlV2,
     return True, prs
 
 
-def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
+def build_resolver_input(issue: int, *, agent_id: str,
+                         executor_profile: str | None,
                          stage: str,
                          gh_json: Callable[[list[str], str], Any] | None = None,
                          expected_static: dict[str, Any] | None = None,
                          now=None) -> wc.ResolverInput:
+    canonical_executor = _canonical_executor_profile(executor_profile)
     gh_json = gh_json or _gh_json
     data = gh_json(["gh", "api", f"repos/{REPO}/issues/{issue}"],
                    f"read issue #{issue}")
@@ -327,7 +350,8 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
     if control_code != wc.WC2_OK or control is None:
         return wc.ResolverInput(control=control, control_code=control_code,
                                 control_diagnosis=control_diag,
-                                agent_id=agent_id, executor_profile=executor_profile,
+                                agent_id=agent_id,
+                                executor_profile=canonical_executor,
                                 stage=stage, now=now)
 
     comments = fetch_comments(issue, gh_json)
@@ -345,8 +369,6 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
                 claims = [winner] if winner is not None else []
 
     deps_readable, deps_met = dependency_status(control, gh_json)
-    # #2673 R2/R3: PR facts are exact (canonical branch) and ancestry is
-    # computed from that very same selected PR, not an unordered first match.
     pr_readable, prs = fetch_open_prs(issue, gh_json, control=control)
     branch_readable, branch_exists = branch_status(control, gh_json)
     default_branch = "main"
@@ -378,10 +400,11 @@ def build_resolver_input(issue: int, *, agent_id: str, executor_profile: str,
         ancestry_facts_readable=ancestry_readable,
         ancestry_proven=ancestry_proven,
         default_branch=default_branch, agent_id=agent_id,
-        executor_profile=executor_profile, stage=stage, now=now)
+        executor_profile=canonical_executor, stage=stage, now=now)
 
 
-def resolve_pre_claim(issue: int, *, agent_id: str, executor_profile: str,
+def resolve_pre_claim(issue: int, *, agent_id: str,
+                      executor_profile: str | None,
                       gh_json: Callable[[list[str], str], Any] | None = None,
                       now=None) -> wc.ResolverDecision:
     inp = build_resolver_input(issue, agent_id=agent_id,
@@ -390,7 +413,8 @@ def resolve_pre_claim(issue: int, *, agent_id: str, executor_profile: str,
     return wc.resolve(inp)
 
 
-def resolve_post_claim(issue: int, *, agent_id: str, executor_profile: str,
+def resolve_post_claim(issue: int, *, agent_id: str,
+                       executor_profile: str | None,
                        gh_json: Callable[[list[str], str], Any] | None = None,
                        now=None) -> wc.ResolverDecision:
     inp = build_resolver_input(issue, agent_id=agent_id,
@@ -401,13 +425,17 @@ def resolve_post_claim(issue: int, *, agent_id: str, executor_profile: str,
 
 def main(argv: list[str] | None = None) -> int:
     import argparse
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--issue", type=int, required=True)
-    p.add_argument("--agent-id", required=True)
-    p.add_argument("--executor-profile", default="HR-DEV-01")
-    p.add_argument("--stage", choices=[wc.STAGE_PRE_CLAIM, wc.STAGE_POST_CLAIM],
-                   default=wc.STAGE_PRE_CLAIM)
-    args = p.parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--issue", type=int, required=True)
+    parser.add_argument("--agent-id", required=True)
+    parser.add_argument(
+        "--executor-profile",
+        default=None,
+        help="canonical Executor Profile; legacy alias accepted only as compatibility input",
+    )
+    parser.add_argument("--stage", choices=[wc.STAGE_PRE_CLAIM, wc.STAGE_POST_CLAIM],
+                        default=wc.STAGE_PRE_CLAIM)
+    args = parser.parse_args(argv)
     fn = resolve_pre_claim if args.stage == wc.STAGE_PRE_CLAIM else resolve_post_claim
     try:
         decision = fn(args.issue, agent_id=args.agent_id,

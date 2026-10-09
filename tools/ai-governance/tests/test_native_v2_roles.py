@@ -18,6 +18,7 @@ import owner_v2  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 from agent_governance import work_control_v2_owner as wco  # noqa: E402
 
+# Legacy task wording is intentionally retained as INPUT compatibility fixture.
 BODY = "\n".join([
     "Primary Responsible Role: HR-04",
     "Execution Role: HR-DEV-01 after Readiness PASS",
@@ -26,6 +27,8 @@ BODY = "\n".join([
 
 
 def control(**over):
+    # Legacy executor alias is intentional input: read-old compatibility must
+    # survive, while every Owner mutation writes EXECUTOR.DEVELOPER.
     base = dict(
         revision=2, work_goal_id="WG-T", issue=1, package_id="PKG-T",
         state=wc.STATE_READY, dispatch_id="a" * 32, round=1, max_rounds=3,
@@ -59,11 +62,24 @@ def comment_of(marker, payload_key, data):
 
 
 class RoleAuthorityTest(unittest.TestCase):
-    def test_parse_static_ownership(self):
+    def test_parse_static_ownership_normalizes_legacy_input(self):
         ownership = roles.parse_static_ownership(BODY)
-        self.assertEqual("HR-04", ownership["primary_responsible_role"])
-        self.assertEqual("HR-05", ownership["acceptance_role"])
-        self.assertEqual("HR-DEV-01", ownership["execution_role"])
+        self.assertEqual("OWNER.ENGINEERING",
+                         ownership["primary_responsible_role"])
+        self.assertEqual("OWNER.QUALITY", ownership["acceptance_role"])
+        self.assertEqual("EXECUTOR.DEVELOPER", ownership["execution_role"])
+
+    def test_new_semantic_field_names_parse_canonical(self):
+        body = "\n".join([
+            "Accountable Owner Profile: OWNER.ENGINEERING",
+            "Executor Profile: EXECUTOR.DEVELOPER",
+            "Acceptance Owner Profile: OWNER.QUALITY",
+        ])
+        ownership = roles.parse_static_ownership(body)
+        self.assertEqual("OWNER.ENGINEERING",
+                         ownership["primary_responsible_role"])
+        self.assertEqual("OWNER.QUALITY", ownership["acceptance_role"])
+        self.assertEqual("EXECUTOR.DEVELOPER", ownership["execution_role"])
 
     def test_free_text_role_fails_closed(self):
         body = BODY.replace("Acceptance Role: HR-05",
@@ -71,38 +87,36 @@ class RoleAuthorityTest(unittest.TestCase):
         ownership = roles.parse_static_ownership(body)
         self.assertIsNone(ownership["acceptance_role"])
 
-    def test_action_authorized_exact_field(self):
+    def test_action_authorized_accepts_legacy_input_but_routes_canonically(self):
         ownership = roles.parse_static_ownership(BODY)
         self.assertTrue(roles.action_authorized("HR-04", "correction", ownership))
-        self.assertTrue(roles.action_authorized("HR-05", "acceptance", ownership))
-        self.assertTrue(roles.action_authorized("HR-DEV-01", "claim", ownership))
-        # wrong role for the action-specific field denies
-        self.assertFalse(roles.action_authorized("HR-05", "correction", ownership))
-        self.assertFalse(roles.action_authorized("HR-04", "acceptance", ownership))
-        # developer identity is capability only: never review/acceptance
-        self.assertFalse(roles.action_authorized("HR-DEV-01", "review", ownership))
-        self.assertFalse(roles.action_authorized("HR-DEV-01", "acceptance",
+        self.assertTrue(roles.action_authorized("OWNER.QUALITY", "acceptance", ownership))
+        self.assertTrue(roles.action_authorized("EXECUTOR.DEVELOPER", "claim", ownership))
+        self.assertFalse(roles.action_authorized("OWNER.QUALITY", "correction", ownership))
+        self.assertFalse(roles.action_authorized("OWNER.ENGINEERING", "acceptance", ownership))
+        self.assertFalse(roles.action_authorized("EXECUTOR.DEVELOPER", "review", ownership))
+        self.assertFalse(roles.action_authorized("EXECUTOR.DEVELOPER", "acceptance",
                                                  ownership))
-        # unknown action / missing owner denies
-        self.assertFalse(roles.action_authorized("HR-04", "unknown", ownership))
-        self.assertFalse(roles.action_authorized("HR-04", "correction", {}))
+        self.assertFalse(roles.action_authorized("OWNER.ENGINEERING", "unknown", ownership))
+        self.assertFalse(roles.action_authorized("OWNER.ENGINEERING", "correction", {}))
         self.assertFalse(roles.action_authorized("", "correction", ownership))
 
     def test_no_role_inference_from_state_or_agent(self):
-        # a blocked WC + agent identity must NOT synthesize authority
         ownership = roles.parse_static_ownership(
             BODY.replace("Primary Responsible Role: HR-04",
                          "Primary Responsible Role: HR-01"))
-        self.assertFalse(roles.action_authorized("HR-DEV-01", "decision",
+        self.assertEqual("OWNER.PRODUCT", ownership["primary_responsible_role"])
+        self.assertFalse(roles.action_authorized("EXECUTOR.DEVELOPER", "decision",
                                                  ownership))
 
 
 class DispositionTest(unittest.TestCase):
-    def test_build_validate_and_binding_rules(self):
+    def test_build_normalizes_legacy_owner_and_binding_rules(self):
         d = disp.build_disposition(issue=1, result_id="r1",
                                    dispatch_id="a" * 32, head_sha="b" * 40,
                                    owner_role="HR-04", action="correction",
                                    next_stage="correction")
+        self.assertEqual("OWNER.ENGINEERING", d["owner_role"])
         self.assertEqual("correction", d["next_stage"])
         with self.assertRaises(disp.DispositionError):
             disp.build_disposition(issue=1, result_id="r1",
@@ -118,7 +132,7 @@ class DispositionTest(unittest.TestCase):
     def test_publish_idempotent_and_conflict(self):
         d = disp.build_disposition(issue=1, result_id="r1",
                                    dispatch_id="a" * 32, head_sha="b" * 40,
-                                   owner_role="HR-04", action="correction",
+                                   owner_role="OWNER.ENGINEERING", action="correction",
                                    next_stage="correction")
         comments = [comment_of(disp.DISPOSITION_MARKER,
                                disp.DISPOSITION_PAYLOAD_KEY, d)]
@@ -133,7 +147,7 @@ class DispositionTest(unittest.TestCase):
     def test_consume_generation_exact_and_drift(self):
         d = disp.build_disposition(issue=1, result_id="r1",
                                    dispatch_id="a" * 32, head_sha="b" * 40,
-                                   owner_role="HR-04", action="review",
+                                   owner_role="OWNER.ENGINEERING", action="review",
                                    next_stage="review")
         consumed = disp.consume_generation({"result_id": "r1",
                                             "head_sha": "b" * 40}, [d])
@@ -146,12 +160,13 @@ class DispositionTest(unittest.TestCase):
 
 
 class AcceptanceTest(unittest.TestCase):
-    def test_only_configured_acceptance_role(self):
+    def test_only_configured_acceptance_owner(self):
         r = result()
         d = acc.build_decision(issue=1, result_id="r1", dispatch_id="a" * 32,
                                active_pr=9, head_sha="b" * 40,
                                acceptance_role="HR-04", verdict="PASS")
-        with self.assertRaisesRegex(acc.AcceptanceError, "Acceptance Role"):
+        self.assertEqual("OWNER.ENGINEERING", d["acceptance_role"])
+        with self.assertRaisesRegex(acc.AcceptanceError, "configured Acceptance"):
             acc.publish_decision(1, d, repo="r",
                                  configured_acceptance_role="HR-05",
                                  current_result=r, gh_json=None,
@@ -161,10 +176,10 @@ class AcceptanceTest(unittest.TestCase):
         r = result()
         d = acc.build_decision(issue=1, result_id="r1", dispatch_id="a" * 32,
                                active_pr=8, head_sha="b" * 40,
-                               acceptance_role="HR-05", verdict="PASS")
+                               acceptance_role="OWNER.QUALITY", verdict="PASS")
         with self.assertRaisesRegex(acc.AcceptanceError, "exact current"):
             acc.publish_decision(1, d, repo="r",
-                                 configured_acceptance_role="HR-05",
+                                 configured_acceptance_role="OWNER.QUALITY",
                                  current_result=r, gh_json=None,
                                  read_comments=lambda i: [])
 
@@ -173,6 +188,7 @@ class AcceptanceTest(unittest.TestCase):
         d = acc.build_decision(issue=1, result_id="r1", dispatch_id="a" * 32,
                                active_pr=9, head_sha="b" * 40,
                                acceptance_role="HR-05", verdict="PASS")
+        self.assertEqual("OWNER.QUALITY", d["acceptance_role"])
         comments = [comment_of(acc.ACCEPTANCE_MARKER, acc.ACCEPTANCE_PAYLOAD_KEY,
                                d)]
         out = acc.publish_decision(1, d, repo="r",
@@ -183,15 +199,15 @@ class AcceptanceTest(unittest.TestCase):
         fail = dict(d, decision_id="x2", verdict="FAIL")
         with self.assertRaisesRegex(acc.AcceptanceError, "conflicting verdict"):
             acc.publish_decision(1, fail, repo="r",
-                                 configured_acceptance_role="HR-05",
+                                 configured_acceptance_role="OWNER.QUALITY",
                                  current_result=r, gh_json=None,
                                  read_comments=lambda i: comments)
 
     def test_stale_decision_bound_to_drifted_head(self):
-        r = result(head="e" * 40)  # Result moved to a new head
+        r = result(head="e" * 40)
         d = acc.build_decision(issue=1, result_id="r1", dispatch_id="a" * 32,
                                active_pr=9, head_sha="b" * 40,
-                               acceptance_role="HR-05", verdict="PASS")
+                               acceptance_role="OWNER.QUALITY", verdict="PASS")
         comments = [comment_of(acc.ACCEPTANCE_MARKER, acc.ACCEPTANCE_PAYLOAD_KEY,
                                d)]
         with self.assertRaisesRegex(acc.AcceptanceError, "stale"):
@@ -203,8 +219,6 @@ class OwnerScanTest(unittest.TestCase):
         ctl = control()
         body = wc_body(ctl) + "\n" + BODY + "\n"
         r = result()
-        # the canonical scan projects the Work Control from the LIST payload, so
-        # the fixture carries the real body/state instead of a bodyless stub.
         listing = [{"number": 1, "title": "t", "state": "open", "body": body}]
         comments = [comment_of(nvr_marker(), nvr_key(), r)]
 
@@ -218,12 +232,11 @@ class OwnerScanTest(unittest.TestCase):
         self.assertEqual(1, len(items))
         item = items[0]
         self.assertEqual("review", item.pending_action)
-        self.assertEqual("HR-04", item.primary_responsible_role)
-        self.assertEqual("HR-05", item.acceptance_role)
-        # pending intake routes by exact ownership field
-        self.assertEqual(1, len(owner_v2.pending_intake("HR-04", [item])))
-        self.assertEqual([], owner_v2.pending_intake("HR-05", [item]))
-        self.assertEqual([], owner_v2.pending_intake("HR-DEV-01", [item]))
+        self.assertEqual("OWNER.ENGINEERING", item.primary_responsible_role)
+        self.assertEqual("OWNER.QUALITY", item.acceptance_role)
+        self.assertEqual(1, len(owner_v2.pending_intake("OWNER.ENGINEERING", [item])))
+        self.assertEqual([], owner_v2.pending_intake("OWNER.QUALITY", [item]))
+        self.assertEqual([], owner_v2.pending_intake("EXECUTOR.DEVELOPER", [item]))
 
     def test_waiting_review_without_decision_is_pending(self):
         ctl = control()
@@ -251,7 +264,8 @@ def nvr_key():
 class CorrectionAuthorizationTest(unittest.TestCase):
     def _args(self, **over):
         argv = ["--issue", "1", "--action", "correction", "--pr", "9",
-                "--reviewed-head", "b" * 40, "--instruction-ref", "HR-04-1"]
+                "--reviewed-head", "b" * 40,
+                "--instruction-ref", "OWNER.ENGINEERING-1"]
         ns = adapter.build_parser().parse_args(argv)
         for k, v in over.items():
             setattr(ns, k, v)
@@ -264,14 +278,12 @@ class CorrectionAuthorizationTest(unittest.TestCase):
         comments = [comment_of(nvr_marker(), nvr_key(), r)]
         with mock.patch.object(adapter, "read_issue_comments",
                                return_value=comments):
-            # no FAIL evidence yet -> BLOCK
             with self.assertRaisesRegex(adapter.OwnerAdapterError,
                                         "FAIL acceptance decision"):
                 adapter.prepare_action(self._args(), body, {})
-        # exact acceptance FAIL decision authorizes
         d = acc.build_decision(issue=1, result_id="r1", dispatch_id="a" * 32,
                                active_pr=9, head_sha="b" * 40,
-                               acceptance_role="HR-05", verdict="FAIL")
+                               acceptance_role="OWNER.QUALITY", verdict="FAIL")
         comments.append(comment_of(acc.ACCEPTANCE_MARKER,
                                    acc.ACCEPTANCE_PAYLOAD_KEY, d))
         with mock.patch.object(adapter, "read_issue_comments",
@@ -281,14 +293,15 @@ class CorrectionAuthorizationTest(unittest.TestCase):
         self.assertEqual(wc.MODE_CORRECTION, value.mode)
         self.assertEqual(3, value.revision)
         self.assertEqual(2, value.round)
+        self.assertEqual("EXECUTOR.DEVELOPER", value.executor_profile)
         self.assertEqual({"pr": 9, "reviewed_head": "b" * 40,
-                          "instruction_ref": "HR-04-1"}, value.correction)
+                          "instruction_ref": "OWNER.ENGINEERING-1"}, value.correction)
         wco.verify_readback(prepared.new_body, prepared)
 
     def test_correction_cli_head_must_equal_result_binding(self):
         ctl = control()
         body = wc_body(ctl)
-        r = result(head="c" * 40)  # published head differs from CLI
+        r = result(head="c" * 40)
         comments = [comment_of(nvr_marker(), nvr_key(), r)]
         with mock.patch.object(adapter, "read_issue_comments",
                                return_value=comments):
@@ -305,7 +318,7 @@ class CorrectionAuthorizationTest(unittest.TestCase):
                                    issue=1, result_id="r1",
                                    dispatch_id="a" * 32, active_pr=9,
                                    head_sha="b" * 40,
-                                   acceptance_role="HR-05", verdict="FAIL"))]
+                                   acceptance_role="OWNER.QUALITY", verdict="FAIL"))]
         with mock.patch.object(adapter, "read_issue_comments",
                                return_value=comments):
             with self.assertRaisesRegex(wco.OwnerTransitionError,
@@ -313,46 +326,50 @@ class CorrectionAuthorizationTest(unittest.TestCase):
                 adapter.prepare_action(self._args(), body, {})
 
 
-class HR06MachineRoleLockTest(unittest.TestCase):
-    """F28 (#2812): HR-06 is a machine-accepted Owner role (IA/UX/UI +
-    Experience Acceptance) that never inherits HR-05 release Acceptance."""
+class ExperienceOwnerMachineRoleLockTest(unittest.TestCase):
+    """OWNER.EXPERIENCE owns experience outcomes, not release acceptance."""
 
-    HR06_BODY = ("Primary Responsible Role: HR-06\n"
-                 "Execution Role: HR-DEV-01 after Readiness PASS\n"
-                 "Acceptance Role: HR-05\n")
+    LEGACY_BODY = ("Primary Responsible Role: HR-06\n"
+                   "Execution Role: HR-DEV-01 after Readiness PASS\n"
+                   "Acceptance Role: HR-05\n")
 
-    def test_hr06_primary_owner_parses_and_owns_owner_actions(self):
-        ownership = roles.parse_static_ownership(self.HR06_BODY)
-        self.assertEqual("HR-06", ownership["primary_responsible_role"])
-        self.assertEqual("HR-05", ownership["acceptance_role"])
+    def test_experience_owner_parses_and_owns_owner_actions(self):
+        ownership = roles.parse_static_ownership(self.LEGACY_BODY)
+        self.assertEqual("OWNER.EXPERIENCE",
+                         ownership["primary_responsible_role"])
+        self.assertEqual("OWNER.QUALITY", ownership["acceptance_role"])
         for action in ("review", "decision", "correction"):
             with self.subTest(action=action):
                 self.assertTrue(
-                    roles.action_authorized("HR-06", action, ownership))
+                    roles.action_authorized("OWNER.EXPERIENCE", action, ownership))
 
-    def test_hr06_never_inherits_the_field_acceptance_authority(self):
-        ownership = roles.parse_static_ownership(self.HR06_BODY)
-        self.assertFalse(roles.action_authorized("HR-06", "acceptance",
+    def test_experience_owner_never_inherits_release_acceptance(self):
+        ownership = roles.parse_static_ownership(self.LEGACY_BODY)
+        self.assertFalse(roles.action_authorized("OWNER.EXPERIENCE", "acceptance",
                                                  ownership))
-        self.assertTrue(roles.action_authorized("HR-05", "acceptance",
+        self.assertTrue(roles.action_authorized("OWNER.QUALITY", "acceptance",
                                                 ownership))
-        self.assertFalse(roles.action_authorized("HR-05", "correction",
+        self.assertFalse(roles.action_authorized("OWNER.QUALITY", "correction",
                                                  ownership))
-        hr06_owned = roles.parse_static_ownership(
-            self.HR06_BODY.replace("Acceptance Role: HR-05",
-                                   "Acceptance Role: HR-06"))
-        self.assertTrue(roles.action_authorized("HR-06", "acceptance",
-                                                hr06_owned))
+        experience_acceptance = roles.parse_static_ownership(
+            self.LEGACY_BODY.replace("Acceptance Role: HR-05",
+                                     "Acceptance Owner Profile: OWNER.EXPERIENCE"))
+        self.assertTrue(roles.action_authorized("OWNER.EXPERIENCE", "acceptance",
+                                                experience_acceptance))
 
-    def test_non_roles_and_free_text_fail_closed(self):
-        for value in ("HR-07", "HR-99", "the quality owner"):
+    def test_unknown_legacy_alias_fails_hard_and_free_text_projects_none(self):
+        for value in ("HR-07", "HR-99"):
             with self.subTest(value=value):
-                ownership = roles.parse_static_ownership(
-                    self.HR06_BODY.replace("Primary Responsible Role: HR-06",
-                                           f"Primary Responsible Role: {value}"))
-                self.assertIsNone(ownership["primary_responsible_role"])
-                self.assertFalse(roles.action_authorized("HR-06", "review",
-                                                         ownership))
+                with self.assertRaises(roles.RoleAuthorityError):
+                    roles.parse_static_ownership(
+                        self.LEGACY_BODY.replace("Primary Responsible Role: HR-06",
+                                                 f"Primary Responsible Role: {value}"))
+        ownership = roles.parse_static_ownership(
+            self.LEGACY_BODY.replace("Primary Responsible Role: HR-06",
+                                     "Primary Responsible Role: the experience owner"))
+        self.assertIsNone(ownership["primary_responsible_role"])
+        self.assertFalse(roles.action_authorized("OWNER.EXPERIENCE", "review",
+                                                 ownership))
 
 
 if __name__ == "__main__":

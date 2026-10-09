@@ -12,12 +12,12 @@ import check_owner_delegation_gate as MOD
 
 def decide(**overrides):
     data = {
-        "authority_role": "HR-04",
+        "authority_role": "OWNER.ENGINEERING",
         "work_nature": "local-execution",
         "required_capability": "local-build",
         "owner_capability": "unavailable",
         "delegation_reason": "LOCAL_BUILD_REQUIRED",
-        "executor_profile": "HR-DEV-01",
+        "executor_profile": "EXECUTOR.DEVELOPER",
         "evidence": "Issue #1 requires build.cmd in local Qt/C++ environment",
     }
     data.update(overrides)
@@ -28,6 +28,24 @@ def test_local_build_gap_allows_bounded_delegation():
     d = decide()
     assert d.ok is True
     assert d.code == "ODG0"
+    assert d.evidence["authority_role"] == "OWNER.ENGINEERING"
+    assert d.evidence["executor_profile"] == "EXECUTOR.DEVELOPER"
+
+
+def test_legacy_alias_input_is_immediately_normalized():
+    d = decide(authority_role="HR-04", executor_profile="HR-DEV-01")
+    assert d.ok is True
+    assert d.evidence["authority_role_input"] == "HR-04"
+    assert d.evidence["executor_profile_input"] == "HR-DEV-01"
+    assert d.evidence["authority_role"] == "OWNER.ENGINEERING"
+    assert d.evidence["executor_profile"] == "EXECUTOR.DEVELOPER"
+
+
+def test_unknown_legacy_alias_fails_closed():
+    d = decide(authority_role="HR-99")
+    assert d.ok is False
+    assert d.code == MOD.ODG101
+    assert "unknown legacy role alias" in d.evidence["identity_error"]
 
 
 def test_projectv2_tooling_gap_allows_mechanical_delegation():
@@ -64,14 +82,14 @@ def test_missing_evidence_fails_closed():
     assert d.code == "ODG105"
 
 
-def test_wrong_executor_fails_closed():
-    d = decide(executor_profile="HR-01")
+def test_wrong_executor_family_fails_closed():
+    d = decide(executor_profile="OWNER.ENGINEERING")
     assert d.ok is False
     assert d.code == "ODG101"
 
 
-def test_invalid_owner_fails_closed():
-    d = decide(authority_role="HR-DEV-01")
+def test_invalid_owner_family_fails_closed():
+    d = decide(authority_role="EXECUTOR.DEVELOPER")
     assert d.ok is False
     assert d.code == "ODG101"
 
@@ -86,50 +104,43 @@ def test_other_tooling_gap_requires_exact_reason_mapping():
     assert d.ok is True
 
 
-# --------------------------------------------------------------------------- #
-# F28 (#2812) HR-06 machine role lock: HR-06 is an Owner like HR-01..HR-05 -
-# it may delegate a bounded mechanical capability gap, and it may never delegate
-# Authority work or bypass a capability it already has.
-# --------------------------------------------------------------------------- #
-
-
-def test_hr06_owner_may_delegate_a_real_local_capability_gap() -> None:
+def test_experience_owner_may_delegate_a_real_local_capability_gap() -> None:
     decision = MOD.evaluate_delegation(
-        authority_role="HR-06",
+        authority_role="OWNER.EXPERIENCE",
         work_nature="local-execution",
         required_capability="local-file-mutation",
         owner_capability="unavailable",
         delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
-        executor_profile="HR-DEV-01",
-        evidence="F28 #2812 HR-06 bounded local mutation",
+        executor_profile="EXECUTOR.DEVELOPER",
+        evidence="#2945 bounded local mutation",
     )
     assert decision.ok is True
     assert decision.code == MOD.ODG_OK
 
 
-def test_hr06_authority_work_can_never_be_delegated() -> None:
+def test_experience_owner_authority_work_can_never_be_delegated() -> None:
     decision = MOD.evaluate_delegation(
-        authority_role="HR-06",
+        authority_role="OWNER.EXPERIENCE",
         work_nature="authority",
         required_capability="local-file-mutation",
         owner_capability="unavailable",
         delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
-        executor_profile="HR-DEV-01",
-        evidence="HR-06 Authority is not delegable",
+        executor_profile="EXECUTOR.DEVELOPER",
+        evidence="Experience Authority is not delegable",
     )
     assert decision.ok is False
     assert decision.code == MOD.ODG102
 
 
-def test_hr06_available_owner_capability_blocks_delegation() -> None:
+def test_experience_owner_available_capability_blocks_delegation() -> None:
     decision = MOD.evaluate_delegation(
-        authority_role="HR-06",
+        authority_role="OWNER.EXPERIENCE",
         work_nature="local-execution",
         required_capability="local-file-mutation",
         owner_capability="available",
         delegation_reason="REPOSITORY_FILE_MUTATION_REQUIRES_LOCAL",
-        executor_profile="HR-DEV-01",
-        evidence="HR-06 can execute directly, so delegation is not allowed",
+        executor_profile="EXECUTOR.DEVELOPER",
+        evidence="Owner can execute directly, so delegation is not allowed",
     )
     assert decision.ok is False
     assert decision.code == MOD.ODG103

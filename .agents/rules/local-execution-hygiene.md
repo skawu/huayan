@@ -130,7 +130,7 @@ Local Agent 的普通 generic trigger 只携带/恢复稳定 `writer_id + worksp
 
 ### 8.4 自举验收
 
-NON_SOURCE_VALIDATION 只有在真实 production-shaped black-box 中才算生效：Owner 发布 canonical Issue assignment 后，HR-DEV-01 只收到泛化指令“从 AGENTS.md 开始执行当前 Ready 工作”，不获得 Issue/PR/comment/packet relay；本地执行完成后先发布 `agent-result/v1`，Owner 仅从 canonical GitHub facts 发现 Result 并继续 lifecycle。
+NON_SOURCE_VALIDATION 只有在真实 production-shaped black-box 中才算生效：Owner 发布 canonical Issue assignment 后，EXECUTOR.DEVELOPER 只收到泛化指令“从 AGENTS.md 开始执行当前 Ready 工作”，不获得 Issue/PR/comment/packet relay；本地执行完成后先发布 `agent-result/v1`，Owner 仅从 canonical GitHub facts 发现 Result 并继续 lifecycle。
 
 ## 9. Generic assignment entry：idle main 到 exact assigned state
 

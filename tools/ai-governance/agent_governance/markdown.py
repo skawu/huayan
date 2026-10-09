@@ -108,6 +108,11 @@ def read_canonical_records(comments, *, marker: str, payload_key: str,
     A marker-carrying but broken comment (duplicate marker, unreadable fence,
     wrong payload key, schema-invalid payload) returns ``readable=False``
     instead of being silently skipped: present-but-broken facts fail closed.
+
+    Validators may return a canonicalized dict projection.  When they do, that
+    projection is the in-memory record consumed downstream; validators that
+    return ``None`` keep the historical validate-only behavior.  This is the
+    single read-old/normalize seam for append-only canonical records.
     """
     out: list[dict] = []
     readable = True
@@ -123,7 +128,9 @@ def read_canonical_records(comments, *, marker: str, payload_key: str,
             continue
         try:
             data = json.loads(fence.group(1))[payload_key]
-            validate(data)
+            validated = validate(data)
+            if isinstance(validated, dict):
+                data = validated
         except (json.JSONDecodeError, KeyError, TypeError, ValueError,
                 RuntimeError):
             readable = False

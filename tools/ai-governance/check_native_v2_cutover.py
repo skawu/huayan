@@ -16,6 +16,8 @@ Proves, with ZERO network:
 10. branch/ancestry reads preserve transport unreadability as fail-closed and use
     the correct GitHub compare direction;
 11. frozen requirement traceability remains 32 mapped / 0 unmapped.
+12. generated Work Control uses the one canonical Project Role Manifest rather
+    than a duplicated legacy Executor identifier.
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from agent_governance import roles  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 TRACEABILITY = {
@@ -73,6 +76,16 @@ def _src(name: str) -> str:
     return (ROOT / name).read_text(encoding="utf-8")
 
 
+def _single_executor_profile() -> str:
+    model = roles.load_role_model()
+    enabled = roles.enabled_executor_profiles(model=model)
+    if len(enabled) != 1:
+        raise roles.RoleModelError(
+            "cutover checker requires exactly one enabled Executor Profile"
+        )
+    return enabled[0]
+
+
 def check_self_discovery_v2_entry() -> tuple[bool, str]:
     src = _src("self_discovery.py")
     main_body = src.split("def main", 1)[1]
@@ -102,7 +115,6 @@ def check_global_inventory_pagination() -> tuple[bool, str]:
     impl = _src("_bootstrap_remote_main_impl.py")
     store = _src("agent_governance/github_store.py")
 
-    # L1：入口只委托 + 反向断言（入口内不得再出现第二套分页实现）
     chunks = entry.split("def _paged_native_v2_gh_json", 1)
     delegated = (
         len(chunks) == 2
@@ -114,7 +126,6 @@ def check_global_inventory_pagination() -> tuple[bool, str]:
         fn_body = chunks[1].split("\ndef ", 1)[0]
         no_local_pagination = "&page=" not in fn_body
 
-    # L2：适配层 → 单一分页器 + 拒绝部分快照
     adapter = (
         "def _read_open_issue_pages(" in impl
         and "_gs.paginate(" in impl
@@ -122,7 +133,6 @@ def check_global_inventory_pagination() -> tuple[bool, str]:
         and "raise BootstrapError(str(exc)) from exc" in impl
     )
 
-    # L3：权威层不变量（页上限 / 总量上限 / 游标不前进即失败 / 查询旗标 / 拒绝部分快照）
     canonical = (
         "def paginate(" in store
         and "FLAG_QUERY" in store
@@ -147,18 +157,20 @@ def check_bounded_legacy_audit_only() -> tuple[bool, str]:
 
 
 def check_exactly_one_wc_authority() -> tuple[bool, str]:
+    executor_profile = _single_executor_profile()
     ctl = wc.WorkControlV2(
         revision=1, work_goal_id="W", issue=1, package_id="P",
         state=wc.STATE_READY, dispatch_id="a" * 32, round=1, max_rounds=2,
         mode=wc.MODE_FRESH, priority="P0", queue_order=0,
-        executor_profile="HR-DEV-01", route="r", dependencies={},
+        executor_profile=executor_profile, route="r", dependencies={},
         base_policy="protected-main", owner_gate="not-required",
         planned_exit="waiting-review", correction=None)
     body = wc.render_work_control(ctl)
     doubled = f"{body}\n{body}"
-    ok = wc.parse_work_control(body)[1] == wc.WC2_OK \
-        and wc.parse_work_control(doubled)[1] == wc.WC2_DUPLICATE
-    return ok, "duplicate WC fails closed (exactly-one authority)"
+    ok = (wc.parse_work_control(body)[1] == wc.WC2_OK
+          and wc.parse_work_control(doubled)[1] == wc.WC2_DUPLICATE
+          and ctl.executor_profile == executor_profile)
+    return ok, "duplicate WC fails closed and canonical Executor Profile is manifest-backed"
 
 
 def check_zero_v1_fallback() -> tuple[bool, str]:

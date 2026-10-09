@@ -546,7 +546,7 @@ def _read_open_issue_pages(gh_json, *, per_page: int = 100,
 
 def run_native_v2_session(argv: list[str] | None = None, *,
                           agent_id: str = "local-senior-dev",
-                          executor_profile: str = "HR-DEV-01",
+                          executor_profile: str = "EXECUTOR.DEVELOPER",
                           gh_json=None,
                           resolver=None) -> int:
     """Ordinary Native-v2 session: ONE global queue, zero v1 fallback."""

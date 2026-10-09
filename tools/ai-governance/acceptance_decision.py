@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Acceptance Decision — append-only PASS/FAIL evidence (RB-04, #2577).
 
-Only the configured Acceptance Role may author a verdict. The decision binds
-issue/result_id/dispatch/PR/head EXACTLY to the current-dispatch Result; a
-merged or open PR is a delivery fact and NEVER an Acceptance PASS. Stale or
-conflicting decisions BLOCK; exact duplicates are idempotent.
+Only the configured Acceptance Owner Profile may author a verdict. Legacy
+``HR-*`` owner aliases are accepted only as read-old compatibility input and
+are normalized immediately; every newly built/rendered Acceptance record emits
+only canonical ``OWNER.*`` profile IDs.
+
+The decision binds issue/result_id/dispatch/PR/head EXACTLY to the
+current-dispatch Result; a merged or open PR is a delivery fact and NEVER an
+Acceptance PASS. Stale or conflicting decisions BLOCK; exact duplicates are
+idempotent.
 """
 from __future__ import annotations
 
@@ -25,11 +30,31 @@ VERDICTS = ("PASS", "FAIL")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 from agent_governance import markdown as md  # noqa: E402
+from agent_governance import roles as role_model  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 import native_v2_roles as nvr_roles  # noqa: E402
 
 MANDATORY_EVIDENCE = wc.MANDATORY_EVIDENCE_KEY
+
+
+class AcceptanceError(RuntimeError):
+    pass
+
+
+def _canonical_acceptance_owner(value: Any) -> str:
+    """Normalize read-old Owner aliases and reject non-Owner/disabled profiles."""
+    try:
+        canonical = role_model.normalize_role_id(str(value or ""))
+    except role_model.RoleModelError as exc:
+        raise AcceptanceError(f"invalid acceptance Owner Profile: {exc}") from exc
+    if role_model.role_family(canonical) != "owner":
+        raise AcceptanceError(
+            f"acceptance_role must be an Owner Profile, got {canonical!r}")
+    if not role_model.is_enabled_profile(canonical):
+        raise AcceptanceError(
+            f"acceptance_role is not enabled by the Project Role Manifest: {canonical!r}")
+    return canonical
 
 
 def required_evidence_verdict(result: dict[str, Any], *, control: Any = None,
@@ -54,10 +79,6 @@ def required_evidence_verdict(result: dict[str, Any], *, control: Any = None,
     return verdict
 
 
-class AcceptanceError(RuntimeError):
-    pass
-
-
 def build_decision(*, issue: int, result_id: str, dispatch_id: str,
                    active_pr: int, head_sha: str, acceptance_role: str,
                    verdict: str, evidence_refs: list[str] | None = None,
@@ -71,8 +92,7 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
         raise AcceptanceError("acceptance must bind exact active_pr")
     if not _SHA_RE.fullmatch(str(head_sha or "")):
         raise AcceptanceError("acceptance must bind exact head_sha (40-hex)")
-    if not str(acceptance_role or "").strip():
-        raise AcceptanceError("acceptance_role required")
+    canonical_role = _canonical_acceptance_owner(acceptance_role)
     # #2686: Acceptance CONSUMES the same canonical evaluator as publication;
     # a failing verdict (or an N/A waiver without canonical Authority) can never
     # be signed.
@@ -90,7 +110,7 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
         "dispatch_id": str(dispatch_id),
         "active_pr": int(active_pr),
         "head_sha": str(head_sha).lower(),
-        "acceptance_role": str(acceptance_role),
+        "acceptance_role": canonical_role,
         "verdict": verdict,
         "evidence_refs": refs,
         "note": str(note),
@@ -99,24 +119,29 @@ def build_decision(*, issue: int, result_id: str, dispatch_id: str,
 
 
 def validate_decision(decision: dict[str, Any]) -> dict[str, Any]:
-    if decision.get("schema_version") != 2:
+    rebuilt = dict(decision)
+    if rebuilt.get("schema_version") != 2:
         raise AcceptanceError("schema_version must be 2")
-    if decision.get("verdict") not in VERDICTS:
+    if rebuilt.get("verdict") not in VERDICTS:
         raise AcceptanceError("verdict must be PASS|FAIL")
     for key in ("decision_id", "result_id", "dispatch_id", "acceptance_role"):
-        if not str(decision.get(key) or "").strip():
+        if not str(rebuilt.get(key) or "").strip():
             raise AcceptanceError(f"{key} required")
-    if not isinstance(decision.get("active_pr"), int) or decision["active_pr"] <= 0:
+    if not isinstance(rebuilt.get("active_pr"), int) or rebuilt["active_pr"] <= 0:
         raise AcceptanceError("active_pr must bind exact PR")
-    if not _SHA_RE.fullmatch(str(decision.get("head_sha") or "")):
+    if not _SHA_RE.fullmatch(str(rebuilt.get("head_sha") or "")):
         raise AcceptanceError("head_sha must be exact 40-hex")
-    return decision
+    # Read old / write new: historical aliases are normalized on parse, so all
+    # downstream comparisons consume a canonical Owner Profile projection.
+    rebuilt["acceptance_role"] = _canonical_acceptance_owner(
+        rebuilt.get("acceptance_role"))
+    return rebuilt
 
 
 def render_decision(decision: dict[str, Any]) -> str:
-    validate_decision(decision)
+    normalized = validate_decision(decision)
     return md.render_canonical_record(ACCEPTANCE_MARKER,
-                                      ACCEPTANCE_PAYLOAD_KEY, decision)
+                                      ACCEPTANCE_PAYLOAD_KEY, normalized)
 
 
 def parse_decisions(comments: list[dict]) -> tuple[bool, list[dict]]:
@@ -153,16 +178,19 @@ def publish_decision(issue: int, decision: dict[str, Any], *, repo: str,
                      ownership: Any = None) -> dict[str, Any]:
     """Publish with full Authority + binding + conflict proof.
 
-    - only the configured Acceptance Role may author;
+    - only the configured Acceptance Owner Profile may author;
+    - both writer input and configured legacy alias input normalize to canonical
+      Owner Profiles before comparison;
     - the decision must bind the exact current Result (result_id/dispatch/
       PR/head);
     - stale or conflicting existing decisions BLOCK.
     """
-    validate_decision(decision)
-    if str(decision.get("acceptance_role")) != str(configured_acceptance_role):
+    decision = validate_decision(decision)
+    configured_role = _canonical_acceptance_owner(configured_acceptance_role)
+    if decision["acceptance_role"] != configured_role:
         raise AcceptanceError(
-            f"publishing role {decision.get('acceptance_role')!r} is not the "
-            f"configured Acceptance Role {configured_acceptance_role!r}")
+            f"publishing role {decision['acceptance_role']!r} is not the "
+            f"configured Acceptance Owner Profile {configured_role!r}")
     if str(decision.get("result_id")) != str(current_result.get("result_id")) \
             or str(decision.get("dispatch_id")) != str(current_result.get("dispatch_id")) \
             or int(decision.get("active_pr") or 0) != int(current_result.get("active_pr") or 0) \

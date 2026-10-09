@@ -2,11 +2,11 @@
 """Canonical ADS Executor Host Action Broker (#2776 Availability A0-A3).
 
 The accepted context/edit/run implementation lives in the private sibling
-``_executor_host_broker_core`` after a source-only extraction.  This public
+``_executor_host_broker_core`` after a source-only extraction. This public
 module remains the ONE Host Action Broker entry and adds semantic terminalization
-through the already-frozen Result-v2 channel.  No OpenCode/Host/process return
+through the already-frozen Result-v2 channel. No OpenCode/Host/process return
 code, command success, push success or empty queue is a Task terminal; only a
-successful explicit ``terminal`` call may publish the durable Result.  Session
+successful explicit ``terminal`` call may publish the durable Result. Session
 ownership stays with the Host launcher until the controlled child has exited and
 the exact Result has been read back.
 """
@@ -30,6 +30,7 @@ import _executor_host_broker_core as _core  # noqa: E402
 from _executor_host_broker_core import *  # noqa: F401,F403,E402
 import native_v2_result as result_v2  # noqa: E402
 from agent_governance import github_store as github_store  # noqa: E402
+from agent_governance import roles as role_model  # noqa: E402
 from agent_governance import work_control_v2 as wc  # noqa: E402
 
 ENV_EXECUTOR_PROFILE = "HUAYAN_ADS_EXECUTOR_PROFILE"
@@ -39,11 +40,33 @@ ADS_TERMINAL_HYGIENE_REFUSED = "ADS_TERMINAL_HYGIENE_REFUSED"
 ADS_TERMINAL_DELIVERY_REFUSED = "ADS_TERMINAL_DELIVERY_REFUSED"
 ADS_TERMINAL_RESULT_REFUSED = "ADS_TERMINAL_RESULT_REFUSED"
 ADS_TERMINAL_WRITE_REFUSED = "ADS_TERMINAL_WRITE_REFUSED"
-# Retained as an append-only/stable machine-code surface.  Exact-own release is
+# Retained as an append-only/stable machine-code surface. Exact-own release is
 # now performed by the Host launcher after controlled child exit/readback.
 ADS_TERMINAL_RELEASE_REFUSED = "ADS_TERMINAL_RELEASE_REFUSED"
 _RESULT0 = "RESULT0"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _canonical_executor_profile(value: Any, *, error_code: str) -> str:
+    """Normalize compatibility input and require one enabled Executor Profile."""
+    raw = str(value or "").strip()
+    if not raw:
+        raise BrokerError(error_code, "Executor Profile is missing")
+    try:
+        canonical = role_model.normalize_role_id(raw)
+    except role_model.RoleModelError as exc:
+        raise BrokerError(error_code, f"invalid Executor Profile: {exc}") from exc
+    if role_model.role_family(canonical) != "executor":
+        raise BrokerError(
+            error_code,
+            f"profile {canonical!r} is not an Executor Profile",
+        )
+    if not role_model.is_enabled_profile(canonical):
+        raise BrokerError(
+            error_code,
+            f"Executor Profile {canonical!r} is not enabled by the Project Role Manifest",
+        )
+    return canonical
 
 
 @dataclass(frozen=True)
@@ -51,7 +74,9 @@ class HostContext(_core.HostContext):
     """A0 Host identity including semantic Executor Profile.
 
     Synthetic unit contexts keep the Huayan developer profile default for
-    compatibility; production ``from_env`` never defaults it.
+    compatibility; production ``from_env`` never defaults it. Legacy Role IDs
+    may arrive as compatibility input, but the Host Context stores only the
+    canonical enabled Executor Profile.
     """
 
     executor_profile: str = "EXECUTOR.DEVELOPER"
@@ -66,6 +91,8 @@ class HostContext(_core.HostContext):
                 ADS_HOST_CONTEXT_MISSING,
                 f"maintained Host launcher did not bind: {ENV_EXECUTOR_PROFILE}",
             )
+        canonical_profile = _canonical_executor_profile(
+            profile, error_code=ADS_HOST_CONTEXT_MISSING)
         return cls(
             repository_root=base.repository_root,
             repository=base.repository,
@@ -73,7 +100,7 @@ class HostContext(_core.HostContext):
             workspace_id=base.workspace_id,
             runtime_instance_id=base.runtime_instance_id,
             lease_id=base.lease_id,
-            executor_profile=profile,
+            executor_profile=canonical_profile,
         )
 
 
@@ -162,7 +189,9 @@ def _fresh_control(store: Any, assignment: Any, context: HostContext) -> wc.Work
             ADS_TERMINAL_CONTROL_REFUSED,
             f"CURRENT Work Control state={control.state!r} is not executable",
         )
-    if str(control.executor_profile) != str(context.executor_profile):
+    control_profile = _canonical_executor_profile(
+        control.executor_profile, error_code=ADS_TERMINAL_CONTROL_REFUSED)
+    if control_profile != context.executor_profile:
         raise BrokerError(
             ADS_TERMINAL_CONTROL_REFUSED,
             "CURRENT Work Control executor_profile does not match Host profile",
@@ -243,7 +272,7 @@ def _waiting_review_binding(store: Any, packet: dict[str, Any], *,
 def _result_transport(store: Any, *, issue: int, repository: str) -> Callable[[list[str], str], Any]:
     """Narrow Result-v2 transport over the ONE root-bound Store.
 
-    Read commands use the Store transport.  The only mutating argv accepted is
+    Read commands use the Store transport. The only mutating argv accepted is
     the exact Result comment append generated by ``native_v2_result``; arbitrary
     writable Store access is never exposed to the managed Executor.
     """
@@ -290,8 +319,8 @@ def terminal_action(
 ) -> dict[str, Any]:
     """Publish one explicit semantic Result and retain session ownership.
 
-    Result publication is append-only/idempotent under Result-v2 semantics.  A
-    failed/absent Result never changes ownership.  Even after successful Result
+    Result publication is append-only/idempotent under Result-v2 semantics. A
+    failed/absent Result never changes ownership. Even after successful Result
     readback, the Broker deliberately retains the exact session owner: the Host
     launcher releases it only after the controlled OpenCode child has exited and
     the same runtime Result has been read back again.
@@ -310,7 +339,7 @@ def terminal_action(
         active_pr, result_head = _waiting_review_binding(
             canonical_store, packet, local_head=local_head, context=context)
 
-    # Fresh-read Assignment again after local/GitHub terminal preflight.  A
+    # Fresh-read Assignment again after local/GitHub terminal preflight. A
     # withdrawal/rotation while those reads were in flight invalidates terminal.
     _live, current = _core._fresh_assignment(context, gh_json=assignment_json)
     if _core._assignment_signature(current) != initial_signature:

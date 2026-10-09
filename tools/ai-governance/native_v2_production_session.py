@@ -82,7 +82,7 @@ def _publish_mechanical_result(issue: int, control, *, block: dict,
         },
         # pre-PR terminal: NO PR/head identity may be carried
         active_pr=None, head_sha=None,
-        owner_role="HR-03",
+        owner_role="OWNER.DELIVERY",
         question_or_action=("control-plane mechanical stop; no docs/PR "
                             "produced; resume via Owner FSM (no manual Claim, "
                             "no v1 fallback)"),
@@ -213,7 +213,7 @@ def _stop_result_v2(issue: int, block: dict, gh_json,
 
     ``agent_id`` is the concrete claimant identity of the CURRENT session
     (e.g. ``local-senior-dev``) and is intentionally distinct from
-    ``control.executor_profile`` (the capability profile, e.g. ``HR-DEV-01``);
+    ``control.executor_profile`` (the capability profile, e.g. ``EXECUTOR.DEVELOPER``);
     review 5085780832 requires both to stay separable in the Result.  When the
     claim result is not on the return path (post-write arbitration loss), the
     written Claim is recovered from the live record so the evidence stays
@@ -347,7 +347,7 @@ def _live_control(issue: int, gh_json) -> wc.WorkControlV2:
 def run_native_v2_session(
         argv: list[str] | None = None, *,
         agent_id: str = "local-senior-dev",
-        executor_profile: str = "HR-DEV-01",
+        executor_profile: str = "EXECUTOR.DEVELOPER",
         gh_json=None,
         resolver: Callable[..., Any] | None = None) -> int:
     """Resolve one executable generation into a canonical execution context.
