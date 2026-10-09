@@ -10,7 +10,16 @@ ITagService *TagServiceFactory::create(const QString &backend,
 {
     const QString normalizedBackend = backend.trimmed().toLower();
 
-    if (normalizedBackend.isEmpty() || normalizedBackend == "mock") {
+    if (normalizedBackend.isEmpty()) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral(
+                "Tag backend is not selected. Mock data is never selected implicitly; "
+                "use --tag-backend mock only for an explicit simulation run.");
+        }
+        return nullptr;
+    }
+
+    if (normalizedBackend == "mock") {
         return new MockTagService(parent);
     }
 

@@ -3,16 +3,69 @@
 
 #include <QString>
 
-/// @brief Tag 数据质量状态枚举
+/// Canonical sample/acquisition quality. This axis describes the accepted sample
+/// itself and must never encode time freshness or transport connectivity.
+enum class SampleQuality : quint8 {
+    Good = 0,
+    Uncertain = 1,
+    Bad = 2,
+    Unknown = 3
+};
+
+/// Canonical temporal freshness of the last accepted sample.
+enum class TagFreshness : quint8 {
+    NeverObserved = 0,
+    Fresh = 1,
+    Stale = 2
+};
+
+/// Canonical source/session connectivity. This axis is independent of sample
+/// quality and freshness.
+enum class TagConnectivity : quint8 {
+    Unknown = 0,
+    Connecting = 1,
+    Connected = 2,
+    Disconnected = 3,
+    Error = 4
+};
+
+inline QString sampleQualityToString(SampleQuality q)
+{
+    switch (q) {
+    case SampleQuality::Good:      return QStringLiteral("good");
+    case SampleQuality::Uncertain: return QStringLiteral("uncertain");
+    case SampleQuality::Bad:       return QStringLiteral("bad");
+    case SampleQuality::Unknown:   return QStringLiteral("unknown");
+    }
+    return QStringLiteral("unknown");
+}
+
+inline QString tagFreshnessToString(TagFreshness freshness)
+{
+    switch (freshness) {
+    case TagFreshness::NeverObserved: return QStringLiteral("never-observed");
+    case TagFreshness::Fresh:         return QStringLiteral("fresh");
+    case TagFreshness::Stale:         return QStringLiteral("stale");
+    }
+    return QStringLiteral("never-observed");
+}
+
+inline QString tagConnectivityToString(TagConnectivity connectivity)
+{
+    switch (connectivity) {
+    case TagConnectivity::Unknown:      return QStringLiteral("unknown");
+    case TagConnectivity::Connecting:   return QStringLiteral("connecting");
+    case TagConnectivity::Connected:    return QStringLiteral("connected");
+    case TagConnectivity::Disconnected: return QStringLiteral("disconnected");
+    case TagConnectivity::Error:        return QStringLiteral("error");
+    }
+    return QStringLiteral("unknown");
+}
+
+/// Compatibility/presentation quality retained for existing Qt consumers.
 ///
-/// 描述一个 tag 当前的数据质量状态，贯穿协议层 → 数据层 → 绑定层 → UI。
-///
-/// Good：        数据正常
-/// Stale：       数据未更新超过预期时间
-/// Bad：         数据源回报错或无效
-/// Unknown：     初始状态，从未接收到数据
-/// Disconnected：数据源连接断开
-///
+/// IMPORTANT: this is not the canonical Runtime state authority. Stale and
+/// Disconnected are presentation outcomes derived from independent axes.
 enum class TagQuality : quint8 {
     Good = 0,
     Stale = 1,
@@ -21,31 +74,68 @@ enum class TagQuality : quint8 {
     Disconnected = 4
 };
 
-/// @brief 将 TagQuality 转为可读字符串
-inline QString tagQualityToString(TagQuality q) {
+inline TagQuality presentationTagQuality(SampleQuality quality,
+                                         TagFreshness freshness,
+                                         TagConnectivity connectivity)
+{
+    if (connectivity == TagConnectivity::Disconnected
+        || connectivity == TagConnectivity::Error) {
+        return TagQuality::Disconnected;
+    }
+    if (freshness == TagFreshness::NeverObserved) {
+        return TagQuality::Unknown;
+    }
+    if (freshness == TagFreshness::Stale) {
+        return TagQuality::Stale;
+    }
+    switch (quality) {
+    case SampleQuality::Good:      return TagQuality::Good;
+    case SampleQuality::Bad:       return TagQuality::Bad;
+    case SampleQuality::Uncertain:
+    case SampleQuality::Unknown:   return TagQuality::Unknown;
+    }
+    return TagQuality::Unknown;
+}
+
+inline SampleQuality sampleQualityFromLegacy(TagQuality quality)
+{
+    switch (quality) {
+    case TagQuality::Good: return SampleQuality::Good;
+    case TagQuality::Bad:  return SampleQuality::Bad;
+    case TagQuality::Stale:
+    case TagQuality::Disconnected:
+    case TagQuality::Unknown:
+        return SampleQuality::Unknown;
+    }
+    return SampleQuality::Unknown;
+}
+
+inline QString tagQualityToString(TagQuality q)
+{
     switch (q) {
-        case TagQuality::Good:         return QStringLiteral("good");
-        case TagQuality::Stale:        return QStringLiteral("stale");
-        case TagQuality::Bad:          return QStringLiteral("bad");
-        case TagQuality::Unknown:      return QStringLiteral("unknown");
-        case TagQuality::Disconnected: return QStringLiteral("disconnected");
+    case TagQuality::Good:         return QStringLiteral("good");
+    case TagQuality::Stale:        return QStringLiteral("stale");
+    case TagQuality::Bad:          return QStringLiteral("bad");
+    case TagQuality::Unknown:      return QStringLiteral("unknown");
+    case TagQuality::Disconnected: return QStringLiteral("disconnected");
     }
     return QStringLiteral("unknown");
 }
 
-inline QString tagQualityState(TagQuality q) {
+inline QString tagQualityState(TagQuality q)
+{
     switch (q) {
-        case TagQuality::Good:         return QStringLiteral("fresh");
-        case TagQuality::Stale:        return QStringLiteral("stale");
-        case TagQuality::Bad:          return QStringLiteral("bad");
-        case TagQuality::Disconnected: return QStringLiteral("offline");
-        case TagQuality::Unknown:
-        default:                       return QStringLiteral("unknown");
+    case TagQuality::Good:         return QStringLiteral("fresh");
+    case TagQuality::Stale:        return QStringLiteral("stale");
+    case TagQuality::Bad:          return QStringLiteral("bad");
+    case TagQuality::Disconnected: return QStringLiteral("offline");
+    case TagQuality::Unknown:
+    default:                       return QStringLiteral("unknown");
     }
 }
 
-/// @brief 从字符串解析 TagQuality
-inline TagQuality tagQualityFromString(const QString &s) {
+inline TagQuality tagQualityFromString(const QString &s)
+{
     if (s == QStringLiteral("good")) return TagQuality::Good;
     if (s == QStringLiteral("stale")) return TagQuality::Stale;
     if (s == QStringLiteral("bad")) return TagQuality::Bad;
@@ -53,42 +143,42 @@ inline TagQuality tagQualityFromString(const QString &s) {
     return TagQuality::Unknown;
 }
 
-/// @brief 协议层数据质量枚举
-///
-/// 用于协议适配器与 Runtime 数据层之间的 quality 传递。
-/// 与 TagQuality 的映射关系由 dataQualityToTagQuality() 定义。
-///
+/// Adapter-side sample quality at the protocol boundary.
 enum class DataQuality {
-    Good,       ///< 数据正常
-    Bad,        ///< 数据无效
-    Uncertain   ///< 数据不确定
+    Good,
+    Bad,
+    Uncertain
 };
 
-/// @brief 将 DataQuality 映射为 TagQuality
-///
-/// 协议层（如 ModbusAdapter）使用 DataQuality 表示读取结果，
-/// 通过此函数映射到 TagQuality 进入 TagService。
-///
-inline TagQuality dataQualityToTagQuality(DataQuality dq) {
+inline SampleQuality dataQualityToSampleQuality(DataQuality dq)
+{
     switch (dq) {
-        case DataQuality::Good:     return TagQuality::Good;
-        case DataQuality::Bad:      return TagQuality::Bad;
-        case DataQuality::Uncertain: return TagQuality::Stale;
+    case DataQuality::Good:      return SampleQuality::Good;
+    case DataQuality::Bad:       return SampleQuality::Bad;
+    case DataQuality::Uncertain: return SampleQuality::Uncertain;
     }
-    return TagQuality::Unknown;
+    return SampleQuality::Unknown;
 }
 
-/// @brief 将 DataQuality 转为整数值（用于 signal 参数传递）
-inline int dataQualityToInt(DataQuality dq) {
+/// Legacy compatibility projection. New Runtime sample ingestion must use
+/// dataQualityToSampleQuality() so Uncertain never becomes Stale.
+inline TagQuality dataQualityToTagQuality(DataQuality dq)
+{
+    return presentationTagQuality(dataQualityToSampleQuality(dq),
+                                  TagFreshness::Fresh,
+                                  TagConnectivity::Connected);
+}
+
+inline int dataQualityToInt(DataQuality dq)
+{
     return static_cast<int>(dataQualityToTagQuality(dq));
 }
 
-/// @brief Tag 数据质量变化事件
 struct TagQualityEvent {
-    QString tagName;          ///< 发生变化的 tag 名称
-    TagQuality oldQuality;    ///< 变化前质量
-    TagQuality newQuality;    ///< 变化后质量
-    QString source;           ///< 触发源（协议类型或服务名称）
+    QString tagName;
+    TagQuality oldQuality;
+    TagQuality newQuality;
+    QString source;
 };
 
 #endif // HUAYAN_CORE_SERVICES_TAGQUALITY_H

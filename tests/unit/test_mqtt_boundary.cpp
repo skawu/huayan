@@ -390,8 +390,12 @@ private slots:
         port->pushTag("area/device/tag", 7.5, 0);
 
         QCOMPARE(spy.count(), 1);
-        QCOMPARE(bridge.tagValue(QStringLiteral("area/device/tag")), 7.5);
-        QCOMPARE(bridge.tagQuality(QStringLiteral("area/device/tag")), 0);
+        // F2: real samples reach the canonical Runtime authority via tagUpdated.
+        // The bridge's mock cache must NOT hold real current-state (no shadow
+        // state), so a real-mode query fails closed.
+        QCOMPARE(bridge.tagValue(QStringLiteral("area/device/tag")), 0.0);
+        QCOMPARE(bridge.tagQuality(QStringLiteral("area/device/tag")),
+                 static_cast<int>(huayan::dashboard::TagQuality::Bad));
     }
 
     void integration_source_projection_updates_diagnostics()
@@ -1508,6 +1512,11 @@ private slots:
         bridge.connectToBroker();
         QCoreApplication::processEvents();
 
+        // Real current-state is handed to the canonical authority via tagUpdated;
+        // the bridge's own mock cache must not hold real data (F2). Observe the
+        // actual forward path rather than the mock cache.
+        QSignalSpy spy(&bridge, &huayan::dashboard::MqttDataBridge::tagUpdated);
+
         // A transport thread delivers a projection.
         std::thread publisher([&fake] {
             fake->pushTag("GasMonitoring/Sensors/CH4", 42.0,
@@ -1517,12 +1526,14 @@ private slots:
 
         // #1187 frozen requirement 7: it must NOT be applied directly from the
         // foreign thread ...
-        QCOMPARE(bridge.tagValue(path), 0.0);
+        QCOMPARE(spy.count(), 0);
 
         // ... it is applied once this object's thread runs its event loop.
         QCoreApplication::processEvents();
-        QCOMPARE(bridge.tagValue(path), 42.0);
-        QCOMPARE(bridge.tagQuality(path), static_cast<int>(msg::TagQuality::Good));
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(0).toString(), path);
+        QCOMPARE(spy.at(0).at(1).toDouble(), 42.0);
+        QCOMPARE(spy.at(0).at(2).toInt(), static_cast<int>(msg::TagQuality::Good));
     }
 
     void shutdown_detaches_port_sinks_before_teardown()

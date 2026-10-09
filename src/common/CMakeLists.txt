@@ -21,6 +21,7 @@ add_library(HuayanShared ${HUAYAN_LIB_TYPE}
     core/services/runtimedatabridge.cpp
     core/services/runtimedatabridge.h
     core/services/statictagservice.cpp
+    core/services/statictagservice_runtime_state.cpp
     core/services/statictagservice.h
     core/services/tagservicefactory.cpp
     core/services/tagservicefactory.h
