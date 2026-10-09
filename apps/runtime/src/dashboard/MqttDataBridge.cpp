@@ -1,27 +1,18 @@
-/// Huayan V0.5.1.0 — MqttDataBridge implementation.
-///
-/// Bridges MQTT real-time tag data into QML via Q_PROPERTY + signals.
-/// Supports mock mode for development and testing.
+/// Huayan — Runtime dashboard MQTT projection bridge implementation.
 
 #include "MqttDataBridge.h"
 
 #include <QDateTime>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonArray>
 #include <QRandomGenerator>
 #include <QStringList>
 #include <QThread>
 #include <QDebug>
+#include <cmath>
 
 namespace huayan {
 namespace dashboard {
 
 namespace msg = huayan::runtime::messaging;
-
-// ══════════════════════════════════════════════════════════════════
-// MqttDataBridge
-// ══════════════════════════════════════════════════════════════════
 
 MqttDataBridge::MqttDataBridge(QObject *parent)
     : MqttDataBridge(nullptr, parent)
@@ -34,18 +25,11 @@ MqttDataBridge::MqttDataBridge(
     , m_brokerUri("tcp://localhost:1883")
     , m_port(std::move(port))
 {
-    // Mock data timer (1 second intervals).  It is deliberately NOT started
-    // here: #1187 frozen requirement 6 forbids a default construction from
-    // starting mock data.  The timer only runs after an explicit
-    // `setMockMode(true)` (or an explicit Mock Adapter selection).
     mockTimer_ = new QTimer(this);
     mockTimer_->setInterval(1000);
     connect(mockTimer_, &QTimer::timeout, this, &MqttDataBridge::onMockTimerTick);
 
-    // Real mode by default: publish the discovery rows without asserting any
-    // session success and without seeding fabricated tag values.
     registerKnownSources();
-
     wirePortSinks();
 
     qInfo() << "MqttDataBridge initialized (mock mode:" << m_mockMode
@@ -54,13 +38,7 @@ MqttDataBridge::MqttDataBridge(
 
 MqttDataBridge::~MqttDataBridge()
 {
-    // #1187 frozen requirement 7: detach every projection BEFORE the session is
-    // torn down, so a callback already on the transport thread cannot reach a
-    // half-destroyed bridge.  `this` is also the context object of each queued
-    // trampoline, so Qt discards any delivery still pending at destruction.
     detachPortSinks();
-
-    // The adapter boundary owns the session; disconnecting is idempotent.
     if (m_port && m_port->isConnected())
         m_port->disconnect();
 }
@@ -69,8 +47,6 @@ void MqttDataBridge::wirePortSinks()
 {
     if (!m_port)
         return;
-    // The sinks stay transport-thread entry points; the trampolines below
-    // marshal delivery onto this bridge's thread (#1187 requirement 7).
     m_port->setTagSink([this](const msg::TagUpdate &u) { deliverTagUpdate(u); });
     m_port->setSourceSink(
         [this](const msg::SourceUpdate &u) { deliverSourceUpdate(u); });
@@ -83,7 +59,6 @@ void MqttDataBridge::detachPortSinks()
     sinksDetached_.store(true, std::memory_order_release);
     if (!m_port)
         return;
-    // Drop the projections; the adapter keeps owning the session itself.
     m_port->setTagSink(msg::IRuntimeMessagingPort::TagSink{});
     m_port->setSourceSink(msg::IRuntimeMessagingPort::SourceSink{});
     m_port->setStateSink(msg::IRuntimeMessagingPort::StateSink{});
@@ -94,7 +69,6 @@ void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update)
     if (sinksDetached_.load(std::memory_order_acquire))
         return;
     if (QThread::currentThread() != thread()) {
-        // Transport thread: hand the projection to this object's thread.
         QMetaObject::invokeMethod(
             this, [this, update] { onPortTagUpdate(update); },
             Qt::QueuedConnection);
@@ -131,17 +105,12 @@ void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
 
 void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
 {
+    // Real transport samples are projection-only here. Keeping a second real
+    // tag cache would split Runtime truth between MqttDataBridge and
+    // RuntimeDataBridge/ITagService. The existing tagUpdated handoff is the only
+    // real-data path into the canonical Runtime authority.
     const QString tagPath = QString::fromStdString(update.tagPath);
-    {
-        QMutexLocker lock(&m_dataMutex);
-        TagDataPoint point;
-        point.value = update.value;
-        point.quality = static_cast<TagQuality>(update.quality);
-        point.timestamp = update.timestamp;
-        m_tagData.insert(tagPath, point);
-    }
     emit tagUpdated(tagPath, update.value, update.quality, update.timestamp);
-    emit tagValueChanged(tagPath);
 }
 
 void MqttDataBridge::onPortSourceUpdate(const msg::SourceUpdate &update)
@@ -165,10 +134,9 @@ void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
            : (state == msg::ConnectionState::Error ? SourceStatus::Error
                                                    : SourceStatus::Disconnected));
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"), s);
+    emit runtimeConnectionStateChanged(static_cast<int>(state));
     emit connectionChanged();
 }
-
-// ── Connection ──────────────────────────────────────────────────
 
 void MqttDataBridge::connectToBroker()
 {
@@ -183,12 +151,12 @@ void MqttDataBridge::connectToBroker()
     }
 
     if (!m_port) {
-        // #1187: fail closed — no adapter boundary means no real session.
-        // Never substitute mock data for a requested real connection.
         qWarning() << "MqttDataBridge: no messaging adapter port available; "
                       "refusing to open a session (fail closed)";
         updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
                                QStringLiteral("mqtt"), SourceStatus::Error);
+        emit runtimeConnectionStateChanged(
+            static_cast<int>(msg::ConnectionState::Error));
         emit connectionChanged();
         return;
     }
@@ -197,6 +165,8 @@ void MqttDataBridge::connectToBroker()
             << QString::fromStdString(m_brokerUri);
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
                            SourceStatus::Connecting);
+    // Initiation is not connection success. The authoritative state transition
+    // is emitted only by the port's StateSink callback.
     m_port->connect(m_brokerUri);
 }
 
@@ -206,55 +176,52 @@ void MqttDataBridge::disconnectFromBroker()
         m_port->disconnect();
 
     m_connected = false;
-    emit connectionChanged();
-
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
                            SourceStatus::Disconnected);
+    emit runtimeConnectionStateChanged(
+        static_cast<int>(msg::ConnectionState::Disconnected));
+    emit connectionChanged();
 }
-
-// NOTE (#1187): wire-format/topic parsing moved to the adapter boundary
-// (`src/adapters/mqtt-bridge`).  This bridge now only projects the controlled
-// TagUpdate/SourceUpdate structures delivered through the messaging port.
 
 void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
                                              const QString &type,
                                              SourceStatus status)
 {
     QMutexLocker lock(&m_diagMutex);
-
-    // Try to update existing entry
     for (auto &diag : m_diagnostics) {
         if (diag.name == sourceName) {
             diag.status = status;
             diag.messageCount++;
             if (status == SourceStatus::Connected) {
-                diag.lastHeartbeat = QDateTime::currentDateTime()
-                    .toString("hh:mm:ss");
+                diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
             }
             emit diagnosticsChanged();
             return;
         }
     }
 
-    // Add new entry
     SourceDiagnostic diag;
     diag.name = sourceName;
     diag.type = type;
     diag.status = status;
     diag.messageCount = 1;
     if (status == SourceStatus::Connected) {
-        diag.lastHeartbeat = QDateTime::currentDateTime()
-            .toString("hh:mm:ss");
+        diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
     }
     m_diagnostics.append(diag);
-
     emit diagnosticsChanged();
 }
 
-// ── Tag Query Methods ───────────────────────────────────────────
-
 double MqttDataBridge::tagValue(const QString &tagPath) const
 {
+    // Mock-mode compatibility surface only. Real current-state is owned by
+    // RuntimeDataBridge/ITagService via the tagUpdated -> applySample path; this
+    // cache must never serve real data, so a real-mode query fails closed.
+    if (!m_mockMode) {
+        qWarning() << "MqttDataBridge::tagValue called in real mode; real tag state is "
+                      "owned by RuntimeDataBridge, not this mock cache (returns 0)";
+        return 0.0;
+    }
     QMutexLocker lock(&m_dataMutex);
     auto it = m_tagData.constFind(tagPath);
     if (it != m_tagData.constEnd()) {
@@ -265,6 +232,12 @@ double MqttDataBridge::tagValue(const QString &tagPath) const
 
 int MqttDataBridge::tagQuality(const QString &tagPath) const
 {
+    // See tagValue(): real-mode query fails closed (Bad) by design (F2).
+    if (!m_mockMode) {
+        qWarning() << "MqttDataBridge::tagQuality called in real mode; real tag state is "
+                      "owned by RuntimeDataBridge, not this mock cache (returns Bad)";
+        return static_cast<int>(TagQuality::Bad);
+    }
     QMutexLocker lock(&m_dataMutex);
     auto it = m_tagData.constFind(tagPath);
     if (it != m_tagData.constEnd()) {
@@ -275,21 +248,20 @@ int MqttDataBridge::tagQuality(const QString &tagPath) const
 
 QString MqttDataBridge::tagQualityLabel(const QString &tagPath) const
 {
-    int q = tagQuality(tagPath);
+    const int q = tagQuality(tagPath);
     switch (static_cast<TagQuality>(q)) {
-        case TagQuality::Good:      return QStringLiteral("Good");
-        case TagQuality::Uncertain: return QStringLiteral("Uncertain");
-        case TagQuality::Bad:
-        default:                    return QStringLiteral("Bad");
+    case TagQuality::Good:      return QStringLiteral("Good");
+    case TagQuality::Uncertain: return QStringLiteral("Uncertain");
+    case TagQuality::Bad:
+    default:                    return QStringLiteral("Bad");
     }
 }
 
 void MqttDataBridge::publishTag(const QString &area, const QString &device,
-                                 const QString &tag, double value)
+                                const QString &tag, double value)
 {
     if (m_mockMode) {
-        // In mock mode, update the local data store directly
-        QString tagPath = area + "/" + device + "/" + tag;
+        const QString tagPath = area + "/" + device + "/" + tag;
         {
             QMutexLocker lock(&m_dataMutex);
             m_tagData[tagPath] = {value, TagQuality::Good,
@@ -302,14 +274,10 @@ void MqttDataBridge::publishTag(const QString &area, const QString &device,
     }
 
     if (!m_port || !m_port->isConnected()) {
-        // Fail closed: no session, no publish.  The adapter never invents one.
-        qWarning() << "MqttDataBridge: no active session via adapter; "
-                      "publish refused";
+        qWarning() << "MqttDataBridge: no active session via adapter; publish refused";
         return;
     }
 
-    // The Runtime hands the adapter a controlled command; wire encoding of the
-    // payload/topic belongs to the adapter boundary.
     msg::PublishCommand command;
     command.tagPath = area.toStdString() + "/" + device.toStdString() + "/"
         + tag.toStdString();
@@ -323,23 +291,15 @@ void MqttDataBridge::publishTag(const QString &area, const QString &device,
 }
 
 void MqttDataBridge::subscribeTag(const QString &area, const QString &device,
-                                   const QString &tag)
+                                  const QString &tag)
 {
-    // Subscriptions are owned by the adapter boundary (it subscribes the
-    // canonical tag namespace on connect).  A per-tag subscribe from the UI is
-    // intentionally a no-op: the Runtime must not drive the protocol session.
     Q_UNUSED(area)
     Q_UNUSED(device)
     Q_UNUSED(tag)
 }
 
-// ── Discovery rows / mock data ──────────────────────────────────
-
 void MqttDataBridge::registerKnownSources()
 {
-    // #1187 frozen requirement 6: no fabricated success.  These rows keep the
-    // diagnostics surface stable, but their state is the truthful "nothing has
-    // been observed yet" - they are never seeded as Connected.
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
                            QStringLiteral("mqtt"), SourceStatus::Disconnected);
     updateSourceDiagnostic(QStringLiteral("Modbus Gateway"),
@@ -363,7 +323,6 @@ void MqttDataBridge::clearMockTagData()
     for (const QString &tagPath : dropped)
         emit tagValueChanged(tagPath);
 
-    // Mock mode also fabricated the source states; restore the honest rows.
     registerKnownSources();
 
     if (!dropped.isEmpty()) {
@@ -374,36 +333,27 @@ void MqttDataBridge::clearMockTagData()
 
 void MqttDataBridge::initMockTags()
 {
-    // Gas monitoring tags
-    m_mockTags["GasMonitoring/Sensors/CH4"]  = {35.0,  0.3,  0.0, 100.0, 0};
-    m_mockTags["GasMonitoring/Sensors/CO"]    = {12.5,  0.1,  0.0,  50.0, 0};
-    m_mockTags["GasMonitoring/Sensors/O2"]    = {20.8, -0.05, 0.0,  25.0, 0};
-    m_mockTags["GasMonitoring/Sensors/H2S"]   = {3.2,   0.05, 0.0,  20.0, 0};
-    m_mockTags["GasMonitoring/Valves/V101"]   = {75.0,  0.0,  0.0, 100.0, 0};
-    m_mockTags["GasMonitoring/Pumps/P101"]    = {1800,  5.0,  0.0, 3000,  0};
+    m_mockTags["GasMonitoring/Sensors/CH4"]    = {35.0,  0.3,   0.0, 100.0, 0};
+    m_mockTags["GasMonitoring/Sensors/CO"]     = {12.5,  0.1,   0.0,  50.0, 0};
+    m_mockTags["GasMonitoring/Sensors/O2"]     = {20.8, -0.05,  0.0,  25.0, 0};
+    m_mockTags["GasMonitoring/Sensors/H2S"]    = {3.2,   0.05,  0.0,  20.0, 0};
+    m_mockTags["GasMonitoring/Valves/V101"]    = {75.0,  0.0,   0.0, 100.0, 0};
+    m_mockTags["GasMonitoring/Pumps/P101"]     = {1800,  5.0,   0.0, 3000,  0};
+    m_mockTags["Ventilation/Fans/F101"]        = {1450,  2.0,   0.0, 3000,  0};
+    m_mockTags["Ventilation/Fans/F102"]        = {1200, -1.5,   0.0, 3000,  0};
+    m_mockTags["Ventilation/Ducts/DP001"]      = {250,   1.0,   0.0, 500,   0};
+    m_mockTags["Ventilation/Ducts/Temp001"]    = {28.5,  0.1, -20.0,  60.0, 0};
+    m_mockTags["Drainage/Pumps/PD01"]          = {1500,  3.0,   0.0, 3000,  0};
+    m_mockTags["Drainage/Tanks/TK01"]          = {65.0,  0.5,   0.0, 100.0, 0};
+    m_mockTags["Drainage/Tanks/Level01"]       = {2.5,   0.05,  0.0,   5.0, 0};
+    m_mockTags["Drainage/Tanks/Flow01"]        = {120,   1.0,   0.0, 300.0, 0};
 
-    // Ventilation tags
-    m_mockTags["Ventilation/Fans/F101"]       = {1450,  2.0,  0.0, 3000,  0};
-    m_mockTags["Ventilation/Fans/F102"]       = {1200, -1.5,  0.0, 3000,  0};
-    m_mockTags["Ventilation/Ducts/DP001"]     = {250,   1.0,  0.0, 500,   0};
-    m_mockTags["Ventilation/Ducts/Temp001"]   = {28.5,  0.1, -20,   60,   0};
-
-    // Drainage tags
-    m_mockTags["Drainage/Pumps/PD01"]         = {1500,  3.0,  0.0, 3000,  0};
-    m_mockTags["Drainage/Tanks/TK01"]         = {65.0,  0.5,  0.0, 100.0, 0};
-    m_mockTags["Drainage/Tanks/Level01"]      = {2.5,   0.05, 0.0,   5.0, 0};
-    m_mockTags["Drainage/Tanks/Flow01"]       = {120,   1.0,  0.0, 300,   0};
-
-    // Initialize tag data from mock state
     for (auto it = m_mockTags.constBegin(); it != m_mockTags.constEnd(); ++it) {
-        {
-            QMutexLocker lock(&m_dataMutex);
-            m_tagData[it.key()] = {it->value, TagQuality::Good,
-                                  QDateTime::currentSecsSinceEpoch()};
-        }
+        QMutexLocker lock(&m_dataMutex);
+        m_tagData[it.key()] = {it->value, TagQuality::Good,
+                              QDateTime::currentSecsSinceEpoch()};
     }
 
-    // Initialize diagnostics with known sources
     updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Connected);
     updateSourceDiagnostic("Modbus Gateway", "modbus", SourceStatus::Connected);
     updateSourceDiagnostic("OPC UA Gateway", "opcua", SourceStatus::Connected);
@@ -419,27 +369,22 @@ void MqttDataBridge::updateMockTag(const QString &tagPath)
     MockTagState &state = it.value();
     state.tick++;
 
-    // Apply trend with some noise
-    int randInt = QRandomGenerator::global()->bounded(-50, 51);  // [-50, 50]
-    double noise = static_cast<double>(randInt) * 0.01;
+    const int randInt = QRandomGenerator::global()->bounded(-50, 51);
+    const double noise = static_cast<double>(randInt) * 0.01;
     double newValue = state.value + state.trend + noise;
 
-    // Oscillate for certain tags
-    if (tagPath.contains("CH4") || tagPath.contains("CO") || 
-        tagPath.contains("O2") || tagPath.contains("H2S")) {
-        newValue += sin(state.tick * 0.1) * 2.0;
+    if (tagPath.contains("CH4") || tagPath.contains("CO")
+        || tagPath.contains("O2") || tagPath.contains("H2S")) {
+        newValue += std::sin(state.tick * 0.1) * 2.0;
     }
 
-    // Stay within bounds
     if (newValue < state.min) newValue = state.min;
     if (newValue > state.max) newValue = state.max;
-
     state.value = newValue;
 
-    // Simulate occasional Bad quality for Pump P101 (every 30th tick)
     int qualityVal = 0;
     if (tagPath.contains("P101") && (state.tick % 30 == 0)) {
-        qualityVal = 1; // Bad
+        qualityVal = 1;
     }
 
     {
@@ -466,22 +411,17 @@ void MqttDataBridge::onMockTimerTick()
     generateMockData();
 }
 
-// ── Properties ──────────────────────────────────────────────────
-
 void MqttDataBridge::setMockMode(bool enabled)
 {
     if (m_mockMode == enabled) return;
     m_mockMode = enabled;
 
     if (m_mockMode) {
-        // Explicitly selected mock: disconnect any real session, then start the
-        // simulated data set.  This is the ONLY legal simulated-success path.
         disconnectFromBroker();
         initMockTags();
         mockTimer_->start();
         qInfo() << "MqttDataBridge: switched to explicit mock mode";
     } else {
-        // Switch to real: stop mock timer, drop fabricated data, connect.
         mockTimer_->stop();
         clearMockTagData();
         connectToBroker();
@@ -497,7 +437,6 @@ void MqttDataBridge::setBrokerUrl(const QString &url)
     m_brokerUri = url.toStdString();
 
     if (!m_mockMode && m_connected) {
-        // Reconnect with new URL
         disconnectFromBroker();
         connectToBroker();
     }

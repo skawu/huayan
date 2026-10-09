@@ -424,13 +424,17 @@ private slots:
         QVERIFY(m_engine->bindingIds().contains("fail_binding"));
     }
 
-    // ── 测试：无数据桥接时使用 fallback ──────────────────
-    void testFallbackWithoutDataBridge()
+    // ── 测试：无运行时权威（无 dataBridge）时绑定必须 fail-closed ──
+    // #1438 契约：缺少 Runtime 权威时，绑定不得写入任何值——连配置的
+    // presentation fallback 也不得被当作真值写入目标，仅显式 emit
+    // bindingFailed(RuntimeDataAuthorityUnavailable)，由上层决定降级表现。
+    void testFailClosedWithoutRuntimeAuthority()
     {
         BindingEngine standaloneEngine;
 
         QObject target;
         target.setObjectName("fallbackTarget");
+        target.setProperty("text", QString("initial"));
 
         QVariantMap binding;
         binding["id"] = "fallback_binding";
@@ -438,10 +442,23 @@ private slots:
         binding["property"] = "text";
         binding["fallback"] = "default_value";
 
-        standaloneEngine.registerBinding(binding, &target);
+        QSignalSpy failSpy(&standaloneEngine, &BindingEngine::bindingFailed);
 
-        // 无 dataBridge，应使用 fallback 值
-        QCOMPARE(target.property("text").toString(), QString("default_value"));
+        // 绑定本身注册成功；刷新因缺少 Runtime 权威而 fail-closed
+        QVERIFY(standaloneEngine.registerBinding(binding, &target));
+
+        // 1) 必须显式报告：缺少 Runtime 权威
+        QVERIFY2(!failSpy.isEmpty(),
+                 "bindingFailed must be emitted when no Runtime authority");
+        if (!failSpy.isEmpty()) {
+            const QString err = failSpy.first().at(1).toString();
+            QVERIFY2(err.contains(QLatin1String("RuntimeDataAuthorityUnavailable")),
+                     qPrintable(err));
+            qDebug() << "  [OK] RuntimeDataAuthorityUnavailable:" << err;
+        }
+
+        // 2) fail-closed：绝不将 fallback 当作真值写入目标
+        QCOMPARE(target.property("text").toString(), QString("initial"));
     }
 
     // ── 测试：四种绑定错误诊断类型 ────────────────────────
@@ -541,6 +558,41 @@ private slots:
         QVERIFY2(g_typeMismatchWarningCaught, "TypeMismatch qWarning should have been emitted");
         QCOMPARE(failSpy.size(), 0);
         qInstallMessageHandler(nullptr);
+    }
+    // ── 测试：tag 处于负态(Bad/Stale/Disconnected)时绑定必须 fail-closed ──
+    // #1438 契约：present 但质量为负态的 tag 不得被当作有效值写出；不伪造 Good，
+    // 仅显式 emit bindingFailed(TagNotGood)，并标记 <property>Available=false。
+    void testTagNotGoodFailClosed()
+    {
+        QObject target;
+        target.setObjectName("notGoodTarget");
+        target.setProperty("value", -1.0);  // 初始哨兵值，验证不被覆盖
+
+        // 将 test.value 设为 Bad（负态）
+        m_tagService->updateTagQuality("test.value", TagQuality::Bad);
+
+        QVariantMap binding;
+        binding["id"] = "notgood_binding";
+        binding["tagName"] = "test.value";
+        binding["property"] = "value";
+
+        QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
+        QVERIFY(m_engine->registerBinding(binding, &target));
+
+        // 1) 必须显式报告：tag 质量为负态
+        QVERIFY2(!failSpy.isEmpty(),
+                 "bindingFailed must be emitted when tag quality is negative");
+        if (!failSpy.isEmpty()) {
+            const QString err = failSpy.first().at(1).toString();
+            QVERIFY2(err.contains(QLatin1String("TagNotGood")), qPrintable(err));
+            qDebug() << "  [OK] TagNotGood:" << err;
+        }
+
+        // 2) fail-closed：绝不把 Bad 样本当作有效值写出（哨兵值保持不变）
+        QCOMPARE(target.property("value").toDouble(), -1.0);
+
+        // 3) 可用性投影标记为 false
+        QCOMPARE(target.property("valueAvailable").toBool(), false);
     }
 };
 

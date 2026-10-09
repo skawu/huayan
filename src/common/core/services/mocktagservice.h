@@ -18,10 +18,13 @@ public:
         QString name;
         QVariant value;
         QString dataType;
-        QDateTime lastUpdate;
+        QDateTime sourceTimestamp;
+        QDateTime receivedAt;
         bool isValid;
         QString description;
-        TagQuality quality = TagQuality::Unknown;
+        SampleQuality sampleQuality = SampleQuality::Unknown;
+        TagFreshness freshness = TagFreshness::NeverObserved;
+        TagConnectivity connectivity = TagConnectivity::Unknown;
         QString source = QStringLiteral("mock");
         quint64 sequence = 0;
     };
@@ -31,13 +34,22 @@ public:
 
     bool registerTag(const QString &name, const QString &dataType = "double") override;
     bool updateTagValue(const QString &name, const QVariant &value) override;
-    bool updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality) override;
-    bool updateTagSample(const QString &name, const QVariant &value, TagQuality quality,
-                         qint64 timestampMs, const QString &source) override;
+    bool updateTagValueWithQuality(const QString &name, const QVariant &value,
+                                   TagQuality quality) override;
+    bool updateTagSample(const QString &name, const QVariant &value,
+                         TagQuality quality, qint64 timestampMs,
+                         const QString &source) override;
+    bool updateRuntimeSample(const QString &name, const QVariant &value,
+                             SampleQuality quality, qint64 timestampMs,
+                             const QString &source) override;
+    bool updateTagFreshness(const QString &name, TagFreshness freshness) override;
+    bool updateTagConnectivity(const QString &name,
+                               TagConnectivity connectivity) override;
     bool updateTagQuality(const QString &name, TagQuality quality) override;
     QString getTagQuality(const QString &name) const override;
     QVariant getTagValue(const QString &name) const override;
     QVariantMap getTagInfo(const QString &name) const override;
+    QVariantMap getTagCurrentState(const QString &name) const override;
     bool hasTag(const QString &name) const override;
     QStringList getAllTags() const override;
 
@@ -45,6 +57,8 @@ private slots:
     void simulateDataUpdate();
 
 private:
+    TagQuality legacyPresentationQuality(const TagInfo &info) const;
+
     QMap<QString, TagInfo> m_tags;
     QTimer *m_simulationTimer;
 };

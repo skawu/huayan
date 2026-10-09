@@ -264,9 +264,14 @@ int main(int argc, char *argv[])
     }
 
     if (!tagService) {
-        qWarning() << "Failed to create requested tag backend:" << tagServiceError;
-        qWarning() << "Falling back to mock tag backend.";
-        tagService = new MockTagService(&app);
+        // #1438 F1：S0 真实监控禁止静默 mock 兜底——后端不可用即 fail-closed 拒绝启动。
+        // 显式 `--tag-backend mock` 仍可用于仿真（TagServiceFactory 策略：mock 永不隐式选中）。
+        appendStartupLog(QStringLiteral("tag backend unavailable: %1").arg(tagServiceError));
+        qCritical().noquote()
+            << QStringLiteral("Tag backend unavailable: %1").arg(tagServiceError);
+        qCritical() << "Refusing to start with implicit mock data (S0 fail-closed). "
+                       "Use --tag-backend mock for an explicit simulation run.";
+        return 1;
     }
 
     qmlRegisterType<MockTagService>("Huayan.TagService", 1, 0, "MockTagService");
@@ -321,6 +326,27 @@ int main(int argc, char *argv[])
             // 质量码→canonical TagQuality 的转换由 applySample 显式完成（禁止直接类型转换）。
             runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
                                            QStringLiteral("mqtt"));
+        });
+
+    // #1438 finding 3：将 MQTT 会话/连接态投影进同一 Runtime authority。
+    // Disconnect/Error ⇒ 已观测样本变 Stale（保留 value 与 SampleQuality）；
+    // 仅重连（Connecting/Connected）永不恢复 Fresh；只有新 accepted sample（applySample）
+    // 才能恢复。连接态独立落在 connectivity 轴，绝不折回 sample quality。
+    QObject::connect(mqttDataBridge,
+        &huayan::dashboard::MqttDataBridge::runtimeConnectionStateChanged,
+        [runtimeDataBridge](int state) {
+            using huayan::runtime::messaging::ConnectionState;
+            const auto connection = static_cast<ConnectionState>(state);
+            TagConnectivity connectivity = TagConnectivity::Unknown;
+            switch (connection) {
+            case ConnectionState::Disconnected: connectivity = TagConnectivity::Disconnected; break;
+            case ConnectionState::Connecting:    connectivity = TagConnectivity::Connecting;   break;
+            case ConnectionState::Connected:     connectivity = TagConnectivity::Connected;    break;
+            case ConnectionState::Error:         connectivity = TagConnectivity::Error;        break;
+            case ConnectionState::Unknown:
+            default:                             connectivity = TagConnectivity::Unknown;      break;
+            }
+            runtimeDataBridge->applySourceConnectivity(connectivity);
         });
 
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───

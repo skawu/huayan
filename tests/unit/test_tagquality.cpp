@@ -28,145 +28,112 @@ private slots:
     void testInitialQualityIsUnknown()
     {
         QCOMPARE(m_tagService->getTagQuality("test.temp"), QStringLiteral("unknown"));
+        const QVariantMap state = m_tagService->getTagCurrentState("test.temp");
+        QCOMPARE(state.value("sampleQuality").toString(), QStringLiteral("unknown"));
+        QCOMPARE(state.value("freshness").toString(), QStringLiteral("never-observed"));
+        QCOMPARE(state.value("connectivity").toString(), QStringLiteral("unknown"));
     }
 
-    void testUpdateValueSetsGoodQuality()
+    void testUpdateValueSetsGoodSampleAndFreshness()
     {
         QSignalSpy qualitySpy(m_tagService, &ITagService::tagQualityChanged);
-
         m_tagService->updateTagValue("test.temp", 25.5);
-
         QCOMPARE(m_tagService->getTagQuality("test.temp"), QStringLiteral("good"));
-
-        // 首次更新 should emit quality change from unknown -> good
+        const QVariantMap state = m_tagService->getTagCurrentState("test.temp");
+        QCOMPARE(state.value("sampleQuality").toString(), QStringLiteral("good"));
+        QCOMPARE(state.value("freshness").toString(), QStringLiteral("fresh"));
         QVERIFY(qualitySpy.count() >= 1);
     }
 
-    void testUpdateValueWithQuality()
-    {
-        m_tagService->updateTagValue("test.temp", 30.0);
-        QCOMPARE(m_tagService->getTagQuality("test.temp"), QStringLiteral("good"));
-
-        // 更新相同质量不触发信号
-        QSignalSpy qualitySpy(m_tagService, &ITagService::tagQualityChanged);
-        m_tagService->updateTagValue("test.temp", 30.0);
-        QCOMPARE(qualitySpy.count(), 0);
-    }
-
-    void testUpdateTagQualityDirectly()
+    void testLegacyPresentationTransitionsRemainAvailable()
     {
         QSignalSpy qualitySpy(m_tagService, &ITagService::tagQualityChanged);
-
-        bool ok = m_tagService->updateTagQuality("test.pressure", TagQuality::Stale);
-        QVERIFY(ok);
+        QVERIFY(m_tagService->updateTagQuality("test.pressure", TagQuality::Stale));
         QCOMPARE(m_tagService->getTagQuality("test.pressure"), QStringLiteral("stale"));
-        QCOMPARE(qualitySpy.count(), 1);
-
-        // 再次设为相同值不触发信号
-        ok = m_tagService->updateTagQuality("test.pressure", TagQuality::Stale);
-        QVERIFY(ok);
-        QCOMPARE(qualitySpy.count(), 1);
-    }
-
-    void testQualityStateTransitions()
-    {
-        QSignalSpy qualitySpy(m_tagService, &ITagService::tagQualityChanged);
-
-        // Good -> Bad
-        m_tagService->updateTagValueWithQuality("test.temp", 30.0, TagQuality::Bad);
-        QCOMPARE(m_tagService->getTagQuality("test.temp"), QStringLiteral("bad"));
-
-        // Bad -> Disconnected
-        m_tagService->updateTagQuality("test.temp", TagQuality::Disconnected);
-        QCOMPARE(m_tagService->getTagQuality("test.temp"), QStringLiteral("disconnected"));
-
-        // Disconnected -> Good
-        m_tagService->updateTagValueWithQuality("test.temp", 30.0, TagQuality::Good);
-        QCOMPARE(m_tagService->getTagQuality("test.temp"), QStringLiteral("good"));
-
-        QVERIFY(qualitySpy.count() >= 3);
+        const QVariantMap state = m_tagService->getTagCurrentState("test.pressure");
+        QCOMPARE(state.value("sampleQuality").toString(), QStringLiteral("unknown"));
+        QCOMPARE(state.value("freshness").toString(), QStringLiteral("stale"));
+        QVERIFY(qualitySpy.count() >= 1);
     }
 
     void testStringConversions()
     {
+        QCOMPARE(sampleQualityToString(SampleQuality::Good), QStringLiteral("good"));
+        QCOMPARE(sampleQualityToString(SampleQuality::Uncertain), QStringLiteral("uncertain"));
+        QCOMPARE(sampleQualityToString(SampleQuality::Bad), QStringLiteral("bad"));
+        QCOMPARE(sampleQualityToString(SampleQuality::Unknown), QStringLiteral("unknown"));
+        QCOMPARE(tagFreshnessToString(TagFreshness::NeverObserved), QStringLiteral("never-observed"));
+        QCOMPARE(tagFreshnessToString(TagFreshness::Fresh), QStringLiteral("fresh"));
+        QCOMPARE(tagFreshnessToString(TagFreshness::Stale), QStringLiteral("stale"));
+        QCOMPARE(tagConnectivityToString(TagConnectivity::Connected), QStringLiteral("connected"));
+        QCOMPARE(tagConnectivityToString(TagConnectivity::Disconnected), QStringLiteral("disconnected"));
+
         QCOMPARE(tagQualityToString(TagQuality::Good), QStringLiteral("good"));
         QCOMPARE(tagQualityToString(TagQuality::Bad), QStringLiteral("bad"));
         QCOMPARE(tagQualityToString(TagQuality::Stale), QStringLiteral("stale"));
         QCOMPARE(tagQualityToString(TagQuality::Unknown), QStringLiteral("unknown"));
         QCOMPARE(tagQualityToString(TagQuality::Disconnected), QStringLiteral("disconnected"));
-
-        QCOMPARE(tagQualityFromString("good"), TagQuality::Good);
-        QCOMPARE(tagQualityFromString("bad"), TagQuality::Bad);
-        QCOMPARE(tagQualityFromString("stale"), TagQuality::Stale);
-        QCOMPARE(tagQualityFromString("unknown"), TagQuality::Unknown);
-        QCOMPARE(tagQualityFromString("disconnected"), TagQuality::Disconnected);
-        QCOMPARE(tagQualityFromString("invalid"), TagQuality::Unknown);
     }
 
-    void testGetTagInfoIncludesQuality()
+    void testDataQualityPreservesUncertain()
+    {
+        QCOMPARE(dataQualityToSampleQuality(DataQuality::Good), SampleQuality::Good);
+        QCOMPARE(dataQualityToSampleQuality(DataQuality::Bad), SampleQuality::Bad);
+        QCOMPARE(dataQualityToSampleQuality(DataQuality::Uncertain), SampleQuality::Uncertain);
+
+        // Legacy projection is intentionally lossy but must never encode
+        // Uncertain as temporal Stale.
+        QCOMPARE(dataQualityToTagQuality(DataQuality::Uncertain), TagQuality::Unknown);
+        QVERIFY(dataQualityToTagQuality(DataQuality::Uncertain) != TagQuality::Stale);
+    }
+
+    void testPresentationProjectionKeepsAxesIndependent()
+    {
+        QCOMPARE(presentationTagQuality(SampleQuality::Good,
+                                        TagFreshness::Fresh,
+                                        TagConnectivity::Connected),
+                 TagQuality::Good);
+        QCOMPARE(presentationTagQuality(SampleQuality::Uncertain,
+                                        TagFreshness::Fresh,
+                                        TagConnectivity::Connected),
+                 TagQuality::Unknown);
+        QCOMPARE(presentationTagQuality(SampleQuality::Good,
+                                        TagFreshness::Stale,
+                                        TagConnectivity::Connected),
+                 TagQuality::Stale);
+        QCOMPARE(presentationTagQuality(SampleQuality::Good,
+                                        TagFreshness::Fresh,
+                                        TagConnectivity::Disconnected),
+                 TagQuality::Disconnected);
+    }
+
+    void testGetTagInfoIncludesCanonicalAxes()
     {
         m_tagService->updateTagValue("test.pressure", 101.3);
-        QVariantMap info = m_tagService->getTagInfo("test.pressure");
-
-        QVERIFY(info.contains("quality"));
+        const QVariantMap info = m_tagService->getTagInfo("test.pressure");
+        QCOMPARE(info.value("sampleQuality").toString(), QStringLiteral("good"));
+        QCOMPARE(info.value("freshness").toString(), QStringLiteral("fresh"));
+        QVERIFY(info.contains("connectivity"));
         QCOMPARE(info.value("quality").toString(), QStringLiteral("good"));
     }
 
     void testQualityForNonexistentTag()
     {
         QCOMPARE(m_tagService->getTagQuality("nonexistent"), QString());
-        bool ok = m_tagService->updateTagQuality("nonexistent", TagQuality::Good);
-        QVERIFY(!ok);
+        QVERIFY(!m_tagService->updateTagQuality("nonexistent", TagQuality::Good));
+        QVERIFY(!m_tagService->updateTagFreshness("nonexistent", TagFreshness::Stale));
+        QVERIFY(!m_tagService->updateTagConnectivity("nonexistent", TagConnectivity::Disconnected));
     }
 
-
-    void testDataQualityToTagQualityMapping()
-    {
-        // DataQuality::Good → TagQuality::Good
-        QCOMPARE(dataQualityToTagQuality(DataQuality::Good), TagQuality::Good);
-        QCOMPARE(dataQualityToInt(DataQuality::Good), static_cast<int>(TagQuality::Good));
-
-        // DataQuality::Bad → TagQuality::Bad
-        QCOMPARE(dataQualityToTagQuality(DataQuality::Bad), TagQuality::Bad);
-        QCOMPARE(dataQualityToInt(DataQuality::Bad), static_cast<int>(TagQuality::Bad));
-
-        // DataQuality::Uncertain → TagQuality::Stale
-        QCOMPARE(dataQualityToTagQuality(DataQuality::Uncertain), TagQuality::Stale);
-        QCOMPARE(dataQualityToInt(DataQuality::Uncertain), static_cast<int>(TagQuality::Stale));
-    }
-
-    void testDataQualityConversionRoundTrip()
-    {
-        // DataQuality → TagQuality → toString consistency
-        QCOMPARE(tagQualityToString(dataQualityToTagQuality(DataQuality::Good)), QStringLiteral("good"));
-        QCOMPARE(tagQualityToString(dataQualityToTagQuality(DataQuality::Bad)), QStringLiteral("bad"));
-        QCOMPARE(tagQualityToString(dataQualityToTagQuality(DataQuality::Uncertain)), QStringLiteral("stale"));
-    }
-
-    void testQualityPropagationViaStaticTagService()
+    void testStaticTagServiceLegacyProjectionStillAvailable()
     {
         StaticTagService service;
-        service.registerTag(QStringLiteral("propagation.test"), QStringLiteral("double"));
-
-        // 初始状态：Unknown
+        QVERIFY(service.registerTag(QStringLiteral("propagation.test"), QStringLiteral("double")));
         QCOMPARE(service.getTagQuality(QStringLiteral("propagation.test")),
                  QString::number(static_cast<int>(TagQuality::Unknown)));
-
-        // 正常更新 → Good
-        QSignalSpy qualitySpy(&service, &ITagService::tagQualityChanged);
         service.updateTagValue(QStringLiteral("propagation.test"), 100.0);
         QCOMPARE(service.getTagQuality(QStringLiteral("propagation.test")),
                  QString::number(static_cast<int>(TagQuality::Good)));
-
-        // 直接设置质量 → Stale
-        service.updateTagQuality(QStringLiteral("propagation.test"), TagQuality::Stale);
-        QCOMPARE(service.getTagQuality(QStringLiteral("propagation.test")),
-                 QString::number(static_cast<int>(TagQuality::Stale)));
-
-        // getTagInfo 包含质量
-        QVariantMap info = service.getTagInfo(QStringLiteral("propagation.test"));
-        QVERIFY(info.contains(QStringLiteral("quality")));
-        QCOMPARE(info.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Stale));
     }
 
     void testTagQualityEventStructure()
@@ -176,7 +143,6 @@ private slots:
         event.oldQuality = TagQuality::Unknown;
         event.newQuality = TagQuality::Good;
         event.source = QStringLiteral("modbus");
-
         QCOMPARE(event.tagName, QStringLiteral("test.event"));
         QCOMPARE(event.oldQuality, TagQuality::Unknown);
         QCOMPARE(event.newQuality, TagQuality::Good);

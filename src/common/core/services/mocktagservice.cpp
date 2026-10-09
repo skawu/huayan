@@ -7,7 +7,9 @@ namespace {
 
 QString timestampString(const QDateTime &timestamp)
 {
-    return timestamp.toUTC().toString(Qt::ISODateWithMs);
+    return timestamp.isValid()
+        ? timestamp.toUTC().toString(Qt::ISODateWithMs)
+        : QString();
 }
 
 } // namespace
@@ -45,8 +47,9 @@ bool MockTagService::registerTag(const QString &name, const QString &dataType)
     info.name = name;
     info.dataType = dataType;
     info.isValid = true;
-    info.lastUpdate = QDateTime::currentDateTime();
-    info.quality = TagQuality::Unknown;
+    info.sampleQuality = SampleQuality::Unknown;
+    info.freshness = TagFreshness::NeverObserved;
+    info.connectivity = TagConnectivity::Unknown;
     info.source = QStringLiteral("mock");
     info.sequence = 0;
     info.description = QString("Auto-generated tag: %1").arg(name);
@@ -63,18 +66,19 @@ bool MockTagService::registerTag(const QString &name, const QString &dataType)
 
     m_tags.insert(name, info);
     emit tagAdded(name);
+    emit tagRuntimeStateChanged(name);
     qDebug() << "Registered tag:" << name << "type:" << dataType;
     return true;
 }
 
 bool MockTagService::updateTagValue(const QString &name, const QVariant &value)
 {
-    return updateTagValueWithQuality(name, value, TagQuality::Good);
+    return updateRuntimeSample(name, value, SampleQuality::Good, 0, QString());
 }
 
-bool MockTagService::updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality)
+bool MockTagService::updateTagValueWithQuality(const QString &name, const QVariant &value,
+                                               TagQuality quality)
 {
-    // 兼容入口：无样本时间戳/来源 ⇒ 由 updateTagSample 以接收时刻与本服务默认来源补齐。
     return updateTagSample(name, value, quality, 0, QString());
 }
 
@@ -82,63 +86,134 @@ bool MockTagService::updateTagSample(const QString &name, const QVariant &value,
                                      TagQuality quality, qint64 timestampMs,
                                      const QString &source)
 {
+    return updateRuntimeSample(name, value, sampleQualityFromLegacy(quality),
+                               timestampMs, source);
+}
+
+bool MockTagService::updateRuntimeSample(const QString &name, const QVariant &value,
+                                         SampleQuality quality, qint64 timestampMs,
+                                         const QString &source)
+{
     if (!m_tags.contains(name)) {
         qDebug() << "Tag not found:" << name;
         return false;
     }
 
     TagInfo &tagInfo = m_tags[name];
-    TagQuality oldQuality = tagInfo.quality;
+    const TagQuality oldPresentation = legacyPresentationQuality(tagInfo);
     tagInfo.value = value;
-    tagInfo.quality = quality;
-    // TD-08 / #2715：样本时间戳必须保真；timestampMs<=0 表示调用方未提供 ⇒ 退回接收时刻。
-    tagInfo.lastUpdate = timestampMs > 0
+    tagInfo.sampleQuality = quality;
+    tagInfo.freshness = TagFreshness::Fresh;
+    tagInfo.sourceTimestamp = timestampMs > 0
         ? QDateTime::fromMSecsSinceEpoch(timestampMs, Qt::UTC)
-        : QDateTime::currentDateTimeUtc();
+        : QDateTime();
+    tagInfo.receivedAt = QDateTime::currentDateTimeUtc();
     if (!source.isEmpty()) {
         tagInfo.source = source;
     }
     ++tagInfo.sequence;
 
+    const TagQuality newPresentation = legacyPresentationQuality(tagInfo);
     emit tagValueChanged(name, value);
-    if (oldQuality != quality) {
-        emit tagQualityChanged(name, quality, tagQualityToString(quality));
-        qDebug() << "Tag quality changed:" << name
-                 << tagQualityToString(oldQuality) << "->" << tagQualityToString(quality);
+    emit tagRuntimeStateChanged(name);
+    if (oldPresentation != newPresentation) {
+        emit tagQualityChanged(name, newPresentation,
+                               tagQualityToString(newPresentation));
     }
-    qDebug() << "Updated tag sample:" << name << "value:" << value
-             << "quality:" << tagQualityToString(quality) << "source:" << tagInfo.source;
+
+    qDebug() << "Updated runtime sample:" << name << "value:" << value
+             << "sampleQuality:" << sampleQualityToString(quality)
+             << "freshness:" << tagFreshnessToString(tagInfo.freshness)
+             << "connectivity:" << tagConnectivityToString(tagInfo.connectivity)
+             << "source:" << tagInfo.source;
+    return true;
+}
+
+bool MockTagService::updateTagFreshness(const QString &name, TagFreshness freshness)
+{
+    auto it = m_tags.find(name);
+    if (it == m_tags.end()) {
+        return false;
+    }
+    if (it->freshness == freshness) {
+        return true;
+    }
+    const TagQuality oldPresentation = legacyPresentationQuality(*it);
+    it->freshness = freshness;
+    const TagQuality newPresentation = legacyPresentationQuality(*it);
+    emit tagRuntimeStateChanged(name);
+    if (oldPresentation != newPresentation) {
+        emit tagQualityChanged(name, newPresentation,
+                               tagQualityToString(newPresentation));
+    }
+    return true;
+}
+
+bool MockTagService::updateTagConnectivity(const QString &name,
+                                           TagConnectivity connectivity)
+{
+    auto it = m_tags.find(name);
+    if (it == m_tags.end()) {
+        return false;
+    }
+    if (it->connectivity == connectivity) {
+        return true;
+    }
+    const TagQuality oldPresentation = legacyPresentationQuality(*it);
+    it->connectivity = connectivity;
+    const TagQuality newPresentation = legacyPresentationQuality(*it);
+    emit tagRuntimeStateChanged(name);
+    if (oldPresentation != newPresentation) {
+        emit tagQualityChanged(name, newPresentation,
+                               tagQualityToString(newPresentation));
+    }
     return true;
 }
 
 bool MockTagService::updateTagQuality(const QString &name, TagQuality quality)
 {
-    if (!m_tags.contains(name)) {
+    auto it = m_tags.find(name);
+    if (it == m_tags.end()) {
         return false;
     }
 
-    TagInfo &tagInfo = m_tags[name];
-    TagQuality oldQuality = tagInfo.quality;
-    if (oldQuality == quality) {
-        return true;
+    switch (quality) {
+    case TagQuality::Good:
+        it->sampleQuality = SampleQuality::Good;
+        it->freshness = TagFreshness::Fresh;
+        break;
+    case TagQuality::Bad:
+        it->sampleQuality = SampleQuality::Bad;
+        break;
+    case TagQuality::Stale:
+        it->freshness = TagFreshness::Stale;
+        break;
+    case TagQuality::Disconnected:
+        it->connectivity = TagConnectivity::Disconnected;
+        break;
+    case TagQuality::Unknown:
+        it->sampleQuality = SampleQuality::Unknown;
+        break;
     }
-
-    tagInfo.quality = quality;
-    tagInfo.lastUpdate = QDateTime::currentDateTime();
-    ++tagInfo.sequence;
-    emit tagQualityChanged(name, quality, tagQualityToString(quality));
-    qDebug() << "Tag quality changed:" << name
-             << tagQualityToString(oldQuality) << "->" << tagQualityToString(quality);
+    emit tagRuntimeStateChanged(name);
+    const TagQuality presentation = legacyPresentationQuality(*it);
+    emit tagQualityChanged(name, presentation, tagQualityToString(presentation));
     return true;
+}
+
+TagQuality MockTagService::legacyPresentationQuality(const TagInfo &info) const
+{
+    return presentationTagQuality(info.sampleQuality, info.freshness,
+                                  info.connectivity);
 }
 
 QString MockTagService::getTagQuality(const QString &name) const
 {
-    auto it = m_tags.constFind(name);
+    const auto it = m_tags.constFind(name);
     if (it == m_tags.constEnd()) {
         return QString();
     }
-    return tagQualityToString(it->quality);
+    return tagQualityToString(legacyPresentationQuality(*it));
 }
 
 QVariant MockTagService::getTagValue(const QString &name) const
@@ -148,23 +223,40 @@ QVariant MockTagService::getTagValue(const QString &name) const
 
 QVariantMap MockTagService::getTagInfo(const QString &name) const
 {
+    return getTagCurrentState(name);
+}
+
+QVariantMap MockTagService::getTagCurrentState(const QString &name) const
+{
     QVariantMap info;
     const auto it = m_tags.constFind(name);
     if (it == m_tags.constEnd()) {
         return info;
     }
 
+    const TagQuality presentation = legacyPresentationQuality(*it);
     info["name"] = it->name;
     info["value"] = it->value;
     info["dataType"] = it->dataType;
-    info["lastUpdate"] = it->lastUpdate;
-    info["timestamp"] = timestampString(it->lastUpdate);
+    info["observation"] = it->sequence == 0
+        ? QStringLiteral("never-observed")
+        : QStringLiteral("observed");
+    info["sampleQuality"] = sampleQualityToString(it->sampleQuality);
+    info["freshness"] = tagFreshnessToString(it->freshness);
+    info["connectivity"] = tagConnectivityToString(it->connectivity);
+    info["sourceTimestamp"] = it->sourceTimestamp;
+    info["receivedAt"] = it->receivedAt;
+    info["lastUpdate"] = it->sourceTimestamp.isValid()
+        ? QVariant::fromValue(it->sourceTimestamp)
+        : QVariant::fromValue(it->receivedAt);
+    info["timestamp"] = timestampString(it->sourceTimestamp);
     info["isValid"] = it->isValid;
-    info["quality"] = tagQualityToString(it->quality);
-    info["qualityString"] = tagQualityToString(it->quality);
-    info["qualityState"] = tagQualityState(it->quality);
-    info["stale"] = it->quality == TagQuality::Stale;
-    info["offline"] = it->quality == TagQuality::Disconnected;
+    info["quality"] = tagQualityToString(presentation);
+    info["qualityString"] = tagQualityToString(presentation);
+    info["qualityState"] = tagQualityState(presentation);
+    info["stale"] = it->freshness == TagFreshness::Stale;
+    info["offline"] = it->connectivity == TagConnectivity::Disconnected
+        || it->connectivity == TagConnectivity::Error;
     info["source"] = it->source;
     info["sequence"] = QVariant::fromValue<qulonglong>(it->sequence);
     info["description"] = it->description;

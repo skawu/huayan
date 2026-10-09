@@ -25,6 +25,11 @@ public:
     Q_INVOKABLE bool hasTag(const QString &name) const;
     Q_INVOKABLE QVariant getTagValue(const QString &name) const;
     Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const;
+    /// Canonical presentation quality of a tag, derived from the independent
+    /// SampleQuality/Freshness/Connectivity axes. Tolerates both the int and
+    /// string "quality" representations that different ITagService backends
+    /// emit. Unknown tag => TagQuality::Unknown.
+    Q_INVOKABLE TagQuality tagQuality(const QString &name) const;
     Q_INVOKABLE QVariant readTagValue(const QString &name,
                                       const QString &sourcePath = QStringLiteral("value"),
                                       const QVariant &fallback = QVariant()) const;
@@ -32,30 +37,24 @@ public:
     Q_INVOKABLE bool updateTagValue(const QString &name, const QVariant &value);
     Q_INVOKABLE QVariantMap snapshot() const;
 
-    /// @brief 接收一条**真实样本**（TD-08：value + timestamp + quality + source）并落入唯一标签权威。
-    ///
-    /// #2715：适配器/投影层样本必须先经此入口转换为 canonical `TagQuality` 才能进入
-    /// tag 状态。调用方**不得**直接把适配器质量码 `static_cast` 为 `TagQuality`——
-    /// 两者数值语义不同（适配器 1=Bad，canonical 1=Stale），误转会静默损坏质量语义。
-    ///
-    /// @param qualityCode 适配器质量码（0=Good、1=Bad、2=Uncertain）
-    /// @param timestampMs 样本时间戳（Unix 毫秒；<=0 表示未提供，取接收时刻）
-    /// @param source      数据来源标识（如 "mqtt"；空表示沿用 tag 服务默认来源）
-    /// @return true 表示样本已被权威 tag 状态接受（未知 tag ⇒ false 且不伪装成 Good）
+    /// Real sample ingestion into the ONE Runtime current-state authority.
+    /// qualityCode uses adapter semantics: 0=Good, 1=Bad, 2=Uncertain.
     Q_INVOKABLE bool applySample(const QString &name, const QVariant &value,
                                  int qualityCode, qint64 timestampMs = 0,
                                  const QString &source = QString());
 
-    /// @brief 适配器/投影层质量码 → canonical `TagQuality` 的**显式**映射。
-    ///
-    /// 契约边界（设计说明，见 `#2715`）：适配器侧沿用 OPC UA / Sparkplug 约定
-    /// （Good=0、Bad=1、Uncertain=2），canonical 侧为
-    /// `Good=0 / Stale=1 / Bad=2 / Unknown=3 / Disconnected=4`。两者**数值语义不同**，
-    /// 故必须显式映射：0→Good、1→Bad、其它（含 Uncertain 与未知值）→Unknown。
-    /// canonical 枚举当前无 `Uncertain` 档 ⇒ 不为其发明新档位（避免契约扩张）。
-    static TagQuality mapAdapterQuality(int qualityCode);
+    /// Project a transport/session state into the ONE Runtime authority.
+    /// Disconnected/Error makes previously observed samples stale while
+    /// preserving value and SampleQuality. Connecting/Connected never makes a
+    /// sample Fresh; only applySample() can restore freshness.
+    void applySourceConnectivity(TagConnectivity connectivity);
 
-    /// @brief 连接协议适配器的质量信号到 TagService
+    /// Adapter sample quality -> canonical SampleQuality.
+    /// Freshness and connectivity are deliberately not encoded here.
+    static SampleQuality mapAdapterQuality(int qualityCode);
+
+    /// Transitional legacy protocol-quality signal connection. New Runtime
+    /// session paths should update canonical state axes through ITagService.
     Q_INVOKABLE void connectProtocolQuality(QObject *adapter);
 
 signals:
