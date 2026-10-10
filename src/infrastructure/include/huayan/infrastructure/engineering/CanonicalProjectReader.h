@@ -95,6 +95,147 @@ struct CanonicalDataSourceNode {
     return extractDataSources(doc.content.data);
 }
 
+// ── 通用辅助：RapidJSON value → JSON 文本（opaque 保留，不丢类型）────
+namespace {
+inline std::string jsonValueToText(const rapidjson::Value& v)
+{
+    rapidjson::StringBuffer buf;
+    rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+    v.Accept(w);
+    return std::string(buf.GetString(), buf.GetSize());
+}
+}  // namespace
+
+// 从 canonical content.data opaque JSON 抽取的标签读模型。
+// 镜像 legacy ProjectTagModel 形状（#973 迁移目标），但 Qt-free；
+// `value` 以 JSON 文本保留（QVariant 不进入标准 C++）。
+struct CanonicalProjectTag {
+    std::string name;
+    std::string dataType = "double";
+    std::string valueJson;        // 标签值（opaque JSON 文本；legacy QVariant 值不进入标准 C++）
+    std::string description;
+    bool isValid = true;
+};
+
+// 从已序列化的 content.data JSON 文本抽取 tags 数组。
+// 文本为空 / 解析失败 / 无 tags 成员 / 非数组 -> 返回空 vector；单个非对象元素跳过。
+[[nodiscard]] inline std::vector<CanonicalProjectTag> extractTags(
+    std::string_view contentDataJson)
+{
+    std::vector<CanonicalProjectTag> out;
+    if (contentDataJson.empty()) return out;
+
+    rapidjson::Document doc;
+    doc.Parse(contentDataJson.data(), contentDataJson.size());
+    if (doc.HasParseError() || !doc.IsObject()) return out;
+    if (!doc.HasMember("tags") || !doc["tags"].IsArray()) return out;
+
+    auto getStr = [&](const rapidjson::Value& v, const char* key) -> std::string {
+        if (v.HasMember(key) && v[key].IsString())
+            return std::string(v[key].GetString(), v[key].GetStringLength());
+        return std::string{};
+    };
+
+    for (const auto& v : doc["tags"].GetArray()) {
+        if (!v.IsObject()) continue;
+        CanonicalProjectTag tag;
+        tag.name = getStr(v, "name");
+        tag.dataType = (v.HasMember("dataType") && v["dataType"].IsString())
+                           ? getStr(v, "dataType")
+                           : std::string("double");
+        if (v.HasMember("value")) tag.valueJson = jsonValueToText(v["value"]);
+        tag.description = getStr(v, "description");
+        if (v.HasMember("isValid") && v["isValid"].IsBool())
+            tag.isValid = v["isValid"].GetBool();
+        out.push_back(std::move(tag));
+    }
+    return out;
+}
+
+// 便捷重载：直接从 canonical ProjectDocument 抽取 tags。
+[[nodiscard]] inline std::vector<CanonicalProjectTag> extractTags(
+    const ::huayan::domain::engineering::ProjectDocument& doc)
+{
+    return extractTags(doc.content.data);
+}
+
+// pages 数量（仅统计，用于启动日志）；无 presentation / 无 pages 数组 -> 0。
+[[nodiscard]] inline std::size_t extractPageCount(
+    std::string_view contentPresentationJson)
+{
+    if (contentPresentationJson.empty()) return 0;
+    rapidjson::Document doc;
+    doc.Parse(contentPresentationJson.data(), contentPresentationJson.size());
+    if (doc.HasParseError() || !doc.IsObject()) return 0;
+    if (!doc.HasMember("pages") || !doc["pages"].IsArray()) return 0;
+    return doc["pages"].GetArray().Size();
+}
+
+[[nodiscard]] inline std::size_t extractPageCount(
+    const ::huayan::domain::engineering::ProjectDocument& doc)
+{
+    return extractPageCount(doc.content.presentation);
+}
+
+// 从 canonical content.monitoring opaque JSON 抽取的告警规则读模型。
+// 镜像 legacy alarmRules 形状（#973 迁移目标），但 Qt-free；
+// 仅做数据抽取，转换为 huayan::runtime::alarm::AlarmRule 由调用方（Qt 上下文）完成
+// （Alarm 服务实现属 #973 不做范围，不在此迁移）。
+struct CanonicalAlarmRule {
+    std::string id;
+    std::string tagName;
+    std::string condition;     // ">" / "<" / ">=" / "<=" / "==" / "!="
+    double threshold = 0.0;
+    std::string priority;      // "low" / "medium" / "high" / "critical"
+    std::string message;
+    bool enabled = true;
+    double hysteresis = 0.0;
+};
+
+// 抽取 alarmRules（canonical 落点：content.monitoring["alarmRules"]）。
+// 文本为空 / 解析失败 / 无 alarmRules 数组 -> 返回空 vector。
+[[nodiscard]] inline std::vector<CanonicalAlarmRule> extractAlarmRules(
+    std::string_view contentMonitoringJson)
+{
+    std::vector<CanonicalAlarmRule> out;
+    if (contentMonitoringJson.empty()) return out;
+
+    rapidjson::Document doc;
+    doc.Parse(contentMonitoringJson.data(), contentMonitoringJson.size());
+    if (doc.HasParseError() || !doc.IsObject()) return out;
+    if (!doc.HasMember("alarmRules") || !doc["alarmRules"].IsArray()) return out;
+
+    auto getStr = [&](const rapidjson::Value& v, const char* key) -> std::string {
+        if (v.HasMember(key) && v[key].IsString())
+            return std::string(v[key].GetString(), v[key].GetStringLength());
+        return std::string{};
+    };
+
+    for (const auto& v : doc["alarmRules"].GetArray()) {
+        if (!v.IsObject()) continue;
+        CanonicalAlarmRule rule;
+        rule.id = getStr(v, "id");
+        rule.tagName = getStr(v, "tagName");
+        rule.condition = getStr(v, "condition");
+        if (v.HasMember("threshold") && v["threshold"].IsNumber())
+            rule.threshold = v["threshold"].GetDouble();
+        rule.priority = getStr(v, "priority");
+        rule.message = getStr(v, "message");
+        if (v.HasMember("enabled") && v["enabled"].IsBool())
+            rule.enabled = v["enabled"].GetBool();
+        if (v.HasMember("hysteresis") && v["hysteresis"].IsNumber())
+            rule.hysteresis = v["hysteresis"].GetDouble();
+        out.push_back(std::move(rule));
+    }
+    return out;
+}
+
+[[nodiscard]] inline std::vector<CanonicalAlarmRule> extractAlarmRules(
+    const ::huayan::domain::engineering::ProjectDocument& doc)
+{
+    return extractAlarmRules(doc.content.monitoring);
+}
+
 }  // namespace huayan::infrastructure::engineering
 
 #endif  // HUAYAN_INFRASTRUCTURE_ENGINEERING_CANONICAL_PROJECT_READER_H
