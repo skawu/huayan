@@ -13,12 +13,11 @@
 
 class DeviceModel;
 class BasicFunctionBlock;
-class ProjectDocument;
 class QTimer;
 
 /// @brief IEC 61499 Runtime 管理器
 ///
-/// 负责从 ProjectDocument 中加载 DeviceModel，初始化 ECCEngine，
+/// 负责从 DeviceModel 加载并初始化 ECCEngine，
 /// 提供事件驱动的功能块执行接口，包括跨块事件路由、数据传播和周期事件源。
 ///
 /// 生命周期由 QObject 父子关系管理，适合 QML 注入。
@@ -29,11 +28,6 @@ class IEC61499RuntimeManager : public QObject
 public:
     explicit IEC61499RuntimeManager(QObject *parent = nullptr);
     ~IEC61499RuntimeManager() override;
-
-    /// @brief 从 ProjectDocument 加载 DeviceModel + 初始化 ECCEngine
-    /// @param document 已加载的 ProjectDocument
-    /// @return true 加载成功，false 加载失败
-    bool loadFromProject(const ProjectDocument &document);
 
     /// @brief 从 DeviceModel 直接加载（绕过 JSON 序列化，用于测试）
     /// @param model 已构建的 DeviceModel（调用者转移所有权）

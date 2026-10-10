@@ -5,8 +5,6 @@
 #include "FBTypeRegistry.h"
 #include "SIFBRegistry.h"
 
-#include <core/project/projectdocument.h>
-
 #include <QJsonDocument>
 
 // ── DeviceModel ↔ ProjectDocument JSON 桥接 ──────────────────
@@ -88,34 +86,4 @@ void ProjectDocumentModelAdapter::fbTypesFromJson(
         registry.registerType(def);
 }
 
-// ── 完整文档桥接（便捷方法）───────────────────────────────────
 
-bool ProjectDocumentModelAdapter::extractFromDocument(
-    const ProjectDocument &doc,
-    DeviceModel *&outDeviceModel,
-    QVector<FBTypeDefinition> &outFbTypes)
-{
-    bool extracted = false;
-
-    // ── 提取 DeviceModel ──
-    if (!doc.deviceModel.isEmpty()) {
-        outDeviceModel = deviceModelFromJson(doc.deviceModel);
-        if (outDeviceModel)
-            extracted = true;
-    }
-
-    // ── 提取 FBType 定义 ──
-    // doc.fbTypes 为 QJsonObject，其中 "entries" 数组包含类型定义
-    if (!doc.fbTypes.isEmpty()) {
-        const QJsonArray fbArr =
-            doc.fbTypes.value(QStringLiteral("entries")).toArray();
-
-        if (!fbArr.isEmpty()) {
-            outFbTypes = Serializer::deserializeFBTypeDefinitions(fbArr);
-            if (!outFbTypes.isEmpty())
-                extracted = true;
-        }
-    }
-
-    return extracted;
-}

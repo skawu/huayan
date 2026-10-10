@@ -192,15 +192,16 @@ void TestHyRoundtrip::testFbTypesRoundtripThroughDocument()
         restoredDoc.fbTypes.value(QStringLiteral("entries")).toArray();
     QCOMPARE(restoredArr.size(), fbArr.size());
 
-    // 6. 通过 extractFromDocument 验证类型提取
-    DeviceModel *outDev = nullptr;
-    QVector<FBTypeDefinition> outFbTypes;
-    // extractFromDocument 需要 deviceModel 为空（只测 fbTypes）
-    bool extracted = ProjectDocumentModelAdapter::extractFromDocument(
-        restoredDoc, outDev, outFbTypes);
-    QVERIFY(extracted);            // 至少提取了一项
-    QVERIFY(outDev == nullptr);    // 无 deviceModel
-    QVERIFY(!outFbTypes.isEmpty()); // fbTypes 已提取
+    // 6. 通过 fbTypesFromJson 验证类型提取（基于 JSON，不再依赖 legacy ProjectDocument 桥接）
+    const QJsonArray restoredArr =
+        restoredDoc.fbTypes.value(QStringLiteral("entries")).toArray();
+    QVERIFY(!restoredArr.isEmpty());
+    ProjectDocumentModelAdapter::fbTypesFromJson(reg, restoredArr);
+    // CUSTOM_BFB 应已注册到 FBTypeRegistry，证明提取成功
+    bool foundCustom = false;
+    for (const auto &t : reg.registeredTypes())
+        if (t.typeName == QStringLiteral("CUSTOM_BFB")) { foundCustom = true; break; }
+    QVERIFY(foundCustom);
 
     // 清理：注销测试期间注册的类型
     reg.unregisterType(QStringLiteral("CUSTOM_BFB"));

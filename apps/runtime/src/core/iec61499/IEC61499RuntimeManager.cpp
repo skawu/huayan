@@ -1,6 +1,5 @@
 #include "core/iec61499/IEC61499RuntimeManager.h"
 
-#include "core/project/projectdocument.h"
 #include "DeviceModel.h"
 #include "FunctionBlock.h"
 #include "Serializer.h"
@@ -20,53 +19,6 @@ IEC61499RuntimeManager::IEC61499RuntimeManager(QObject *parent)
 IEC61499RuntimeManager::~IEC61499RuntimeManager()
 {
     stop();
-}
-
-bool IEC61499RuntimeManager::loadFromProject(const ProjectDocument &document)
-{
-    // 1. 断开旧块的信号连接
-    for (auto *block : m_blocks)
-        disconnectBlockSignals(block);
-    m_blocks.clear();
-
-    // 2. Serializer::deserialize() 将 document.deviceModel (QJsonObject) 转换为 DeviceModel*
-    QJsonDocument doc(document.deviceModel);
-    DeviceModel *model = Serializer::deserialize(doc, nullptr);
-
-    if (!model) {
-        qWarning() << "IEC61499RuntimeManager: failed to deserialize DeviceModel";
-        emit deviceLoaded(false);
-        return false;
-    }
-
-    m_deviceModel.reset(model);
-
-    // 3. 遍历 DeviceModel -> Resources -> FBNetworks -> FunctionBlocks
-    for (Resource *resource : model->resources) {
-        if (!resource)
-            continue;
-
-        FBNetwork *network = resource->fbNetwork();
-        if (!network)
-            continue;
-
-        for (FunctionBlock *fb : network->functionBlocks) {
-            if (!fb)
-                continue;
-
-            BasicFunctionBlock *basic = qobject_cast<BasicFunctionBlock *>(fb);
-            if (basic) {
-                m_blocks.insert(basic->name(), basic);
-                connectBlockSignals(basic);
-            }
-        }
-    }
-
-    qDebug() << "IEC61499RuntimeManager: loaded device model with"
-             << m_blocks.size() << "basic function blocks";
-
-    emit deviceLoaded(true);
-    return true;
 }
 
 bool IEC61499RuntimeManager::loadFromDeviceModel(DeviceModel *model)
