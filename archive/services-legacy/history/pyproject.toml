@@ -1,5 +1,0 @@
-[project]
-name = "huayan-history-service"
-version = "0.5.3.0"
-description = "Time-series data persistence and query service for Huayan platform"
-requires-python = ">=3.10"

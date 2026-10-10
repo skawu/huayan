@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="logo/huayan-software-horizontal.png" alt="Huayan" width="380">
+<img src="assets/branding/huayan-software-horizontal.png" alt="Huayan" width="380">
 
 **Open-source, model-driven industrial application platform**
 

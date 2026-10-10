@@ -69,12 +69,7 @@
       "purpose": "cross-module and cross-service schemas and contracts",
       "owner_gate_evidence": null
     },
-    {
-      "name": "scripts",
-      "status": "allowed",
-      "purpose": "repository scripts under governed locations",
-      "owner_gate_evidence": null
-    },
+
     {
       "name": "sdk",
       "status": "allowed",
@@ -104,39 +99,6 @@
       "status": "allowed",
       "purpose": "project tooling including AI governance enforcement",
       "owner_gate_evidence": null
-    },
-    {
-      "name": "architecture-blueprint",
-      "status": "legacy-exception",
-      "purpose": "retained historical active-task-package references pending migration",
-      "legacy_policy": "read-only:no-new-active-content",
-      "owner": "Project Owner",
-      "deadline": "随 #2745 结单",
-      "exit_condition": "历史活动任务包引用全部迁移或废止后删除本目录",
-      "migration_issues": [2745],
-      "owner_gate_evidence": "#2745 P1-7（裁定 D79-a=A，2026-09-19）"
-    },
-    {
-      "name": "archive",
-      "status": "legacy-exception",
-      "purpose": "legacy quarantine only; never an active product architecture or task authority",
-      "legacy_policy": "quarantine-only:no-new-active-authority",
-      "owner": "Project Owner",
-      "deadline": "随 #2745 结单",
-      "exit_condition": "隔离冻结不再新增内容；最后外部引用清理后删除本目录",
-      "migration_issues": [2745],
-      "owner_gate_evidence": "#2745 P1-7（裁定 D79-a=A，2026-09-19）"
-    },
-    {
-      "name": "logo",
-      "status": "legacy-exception",
-      "purpose": "legacy Designer-referenced brand assets pending migration into assets",
-      "legacy_policy": "migrate-to-assets:no-new-content",
-      "owner": "Project Owner",
-      "deadline": "随 #2745 结单",
-      "exit_condition": "品牌资产迁移至 assets/ 且无 Designer 引用后删除本目录",
-      "migration_issues": [2745],
-      "owner_gate_evidence": "#2745 P1-7（裁定 D79-a=A，2026-09-19）"
     }
   ]
 }

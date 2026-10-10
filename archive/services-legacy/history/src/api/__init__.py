@@ -1,1 +1,0 @@
-# REST API routes for history service
