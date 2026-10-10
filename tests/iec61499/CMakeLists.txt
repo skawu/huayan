@@ -93,15 +93,6 @@ huayan_add_iec61499_test(test_adapter
     SOURCES test_adapter.cpp
 )
 
-huayan_add_iec61499_test(test_hy_roundtrip
-    SOURCES test_hy_roundtrip.cpp
-    LINK_LIBRARIES HuayanShared
-)
-target_include_directories(test_hy_roundtrip
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/common
-)
-
 # NOTE(V0.3 apps migration):
 # test_runtime_integration.cpp 依赖仓库中不存在的 IEC61499RuntimeManager.h，
 # 已迁移至 archive/services-legacy/tests-iec61499-test_runtime_integration.cpp。

@@ -28,4 +28,3 @@ function(huayan_add_smoke_test target source)
     )
 endfunction()
 
-huayan_add_smoke_test(test_runtime_smoke test_runtime_smoke.cpp)

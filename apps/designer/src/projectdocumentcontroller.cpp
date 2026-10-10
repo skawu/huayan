@@ -1,8 +1,5 @@
 #include "projectdocumentcontroller.h"
 #include "core/metadata/componentmetadata.h"
-#include "core/project/projectdocument.h"
-#include "core/project/projectfilereader.h"
-#include "core/project/projectmodel.h"
 
 // 标准 C++ 后台服务依赖
 #include <huayan/application/engineering/IProjectRepository.h>
@@ -24,6 +21,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QJsonDocument>
 #include <QSysInfo>
 #include <QVariant>
 
@@ -1235,21 +1233,32 @@ bool ProjectDocumentController::exportProject(const QString &filePath, const QVa
     exportDocument.insert(QStringLiteral("documentType"), QStringLiteral("huayan-export"));
     exportDocument.insert(QStringLiteral("metadata"), metadata);
 
-    ProjectDocument projectDocument;
-    if (exportDocument.contains(QStringLiteral("project"))) {
-        projectDocument = ProjectDocument::fromVariantMap(exportDocument);
-    } else {
-        projectDocument.project = ProjectModel::fromVariantMap(exportDocument);
-    }
+    QVariantMap projectMap = exportDocument.contains(QStringLiteral("project"))
+        ? exportDocument.value(QStringLiteral("project")).toMap()
+        : exportDocument;
 
-    projectDocument.documentType = metadata.value(QStringLiteral("exportDocumentType"), projectDocument.documentType).toString();
-    projectDocument.metadata = metadata;
+    ::huayan::domain::engineering::ProjectDocument canonical;
+    canonical.model = toCanonicalModel(projectMap);
+    canonical.metadata.name = qs(projectMap.value(QStringLiteral("name")));
+    canonical.metadata.description = qs(projectMap.value(QStringLiteral("description")));
+    canonical.metadata.id.value = qs(projectMap.value(QStringLiteral("projectId")));
+    canonical.metadata.createdAt = projectMap.value(QStringLiteral("createdAt")).toLongLong();
+    canonical.metadata.updatedAt = projectMap.value(QStringLiteral("modifiedAt")).toLongLong();
+    canonical.schemaVersion = "1.0.0";
+    // 导出专属元数据（canonical metadata 为冻结字段，不承载导出键）落入 extensions 透明保留
+    canonical.extensions["export"] =
+        QJsonDocument::fromVariant(metadata).toJson(QJsonDocument::Compact).toStdString();
 
-    QString errorMessage;
-    if (!ProjectFileReader::writeProjectDocument(filePath, projectDocument, &errorMessage)) {
-        setLastError(errorMessage);
+    // #973：统一走 ProjectRepository 唯一 serializer，不再使用 legacy ProjectFileReader
+    const std::string json =
+        ::huayan::infrastructure::engineering::ProjectRepository::serializeProjectWithModel(canonical);
+    QFile outFile(filePath);
+    if (!outFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        setLastError(QStringLiteral("PROJECT_EXPORT_FILE_OPEN_FAILED"));
         return false;
     }
+    outFile.write(QByteArray::fromStdString(json));
+    outFile.close();
 
     setLastError(QString());
     return true;
