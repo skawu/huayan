@@ -1,7 +1,7 @@
 #include "widgetfactory.h"
 
 #include "core/metadata/componentmetadata.h"
-#include "core/project/widgetinstancemodel.h"
+#include "core/widgets/widgetinstancemodel.h"
 #include "widgetmetaregistry.h"
 
 #include <QUuid>

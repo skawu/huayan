@@ -115,6 +115,28 @@ if(HUAYAN_BUILD_TESTS)
     # 有界执行护栏：转换必须在 deadline 内返回（非前进实现由 ctest 机械捕获）
     set_tests_properties(test_engineering_project_legacy_converter PROPERTIES TIMEOUT 60)
 
+    # ── #973（TD-03）：canonical content.data -> 运行时结构化读取回归 ────────
+    add_executable(test_engineering_project_reader
+        tests/unit/test_CanonicalProjectReader.cpp
+    )
+    target_include_directories(test_engineering_project_reader PRIVATE
+        src
+        ${CMAKE_SOURCE_DIR}/src/application/include
+        ${CMAKE_SOURCE_DIR}/src/domain/include
+        ${CMAKE_SOURCE_DIR}/src/foundation/include
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/include
+    )
+    target_link_libraries(test_engineering_project_reader PRIVATE
+        hy_application
+        hy_domain
+        hy_infrastructure
+        hy_foundation
+    )
+    target_compile_features(test_engineering_project_reader PRIVATE cxx_std_20)
+    add_test(NAME test_engineering_project_reader
+        COMMAND test_engineering_project_reader
+    )
+
     # ── #2684：物理原子提交聚焦回归矩阵（TD-11 WBS-04）────────────────────
     add_executable(test_engineering_project_physical_commit
         tests/unit/test_PhysicalFileCommit.cpp

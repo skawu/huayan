@@ -3,10 +3,10 @@
 
 用法:
   # 本地 dry-run，不发送
-  python scripts/ai/notify_wecom_owner_gate.py --dry-run
+  python tools/ai-governance/notify_wecom_owner_gate.py --dry-run
 
   # 发送测试通知（需设置环境变量 WECOM_OWNER_GATE_WEBHOOK）
-  python scripts/ai/notify_wecom_owner_gate.py \
+  python tools/ai-governance/notify_wecom_owner_gate.py \
     --project "Huayan" \
     --object "PR #126" \
     --status "blocked" \

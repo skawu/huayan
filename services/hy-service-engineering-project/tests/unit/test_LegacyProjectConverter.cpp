@@ -418,23 +418,23 @@ int main()
               "case19 malformed wrapper metadata fails deterministically");
     }
 
-    // ── case 20（round-2）：非空 fbTypes / deviceModel -> FAIL ────────────
+    // ── case 20（round-2）：非空 fbTypes / deviceModel -> 透明保留进 extensions（#2972 B）──
     {
         const std::string wrapper =
             R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
             + R"(,"metadata":{},"fbTypes":{"FB_TOF":true}})";
         LegacyConversionResult r = LegacyProjectConverter::convert(
             wrapper, baseRequest(LegacySourceShape::HistoricalQtWrapper));
-        check(!r.ok() && hasReason(r, "fbTypes", "non-empty-wrapper-fact"),
-              "case20 non-empty fbTypes fails closed");
+        check(r.ok() && !r.document.extensions["legacy.fbTypes"].empty(),
+              "case20 non-empty fbTypes preserved transparently into extensions (B)");
 
         const std::string wrapper2 =
             R"({"documentVersion":"1.0.0","project":)" + bareRoot(kBareUuid, kPageUuid, "1.0.0")
             + R"(,"metadata":{},"deviceModel":{"PLC1":{}}})";
         LegacyConversionResult r2 = LegacyProjectConverter::convert(
             wrapper2, baseRequest(LegacySourceShape::HistoricalQtWrapper));
-        check(!r2.ok() && hasReason(r2, "deviceModel", "non-empty-wrapper-fact"),
-              "case20 non-empty deviceModel fails closed");
+        check(r2.ok() && !r2.document.extensions["legacy.deviceModel"].empty(),
+              "case20 non-empty deviceModel preserved transparently into extensions (B)");
     }
 
     // ── case 21（round-2）：trendConfig + trendConfigs 同时出现 -> FAIL ────
@@ -562,8 +562,8 @@ int main()
             + R"(,"metadata":{},"fbTypes":{"FB_TOF":true}})";
         LegacyConversionResult r2 = LegacyProjectConverter::convert(
             fb, baseRequest(LegacySourceShape::HistoricalQtWrapper));
-        check(!r2.ok() && hasReason(r2, "fbTypes", "non-empty-wrapper-fact"),
-              "case26 non-empty fbTypes still fail-closed");
+        check(r2.ok() && !r2.document.extensions["legacy.fbTypes"].empty(),
+              "case26 non-empty fbTypes preserved transparently into extensions (B)");
     }
 
     // ── case 27（Round-4）：IdentityMap 完整性三项 fail-closed ───────────

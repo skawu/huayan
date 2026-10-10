@@ -2,16 +2,10 @@ add_library(HuayanShared ${HUAYAN_LIB_TYPE}
     ../contracts/services/ibindingengine.h
     ../contracts/services/iactionexecutor.h
     ../contracts/services/iauthservice.h
-    core/validation/ProjectValidator.cpp
-    core/validation/ProjectValidator.h
-    core/project/deploymentprofile.cpp
-    core/project/deploymentprofile.h
-    core/project/actionmodel.cpp
-    core/project/actionmodel.h
-    core/project/bindingmodel.cpp
-    core/project/bindingmodel.h
-    core/project/datasourcenode.cpp
-    core/project/datasourcenode.h
+    core/widgets/actionmodel.cpp
+    core/widgets/actionmodel.h
+    core/widgets/bindingmodel.cpp
+    core/widgets/bindingmodel.h
     core/metadata/componentmetadata.cpp
     core/metadata/componentmetadata.h
     core/services/itagservice.cpp
@@ -44,18 +38,8 @@ add_library(HuayanShared ${HUAYAN_LIB_TYPE}
     core/services/impl/memorytrendservice.h
     core/services/impl/historyservice.cpp
     core/services/impl/historyservice.h
-    core/project/projectmodel.cpp
-    core/project/projectmodel.h
-    core/project/projectdocument.cpp
-    core/project/projectdocument.h
-    core/project/projectfilereader.cpp
-    core/project/projectfilereader.h
-    core/project/pagemodel.cpp
-    core/project/pagemodel.h
-    core/project/projecttagmodel.cpp
-    core/project/projecttagmodel.h
-    core/project/widgetinstancemodel.cpp
-    core/project/widgetinstancemodel.h
+    core/widgets/widgetinstancemodel.cpp
+    core/widgets/widgetinstancemodel.h
     core/widgets/widgetmeta.cpp
     core/widgets/widgetmeta.h
     core/widgets/widgetmetaregistry.cpp
@@ -108,6 +92,7 @@ target_link_libraries(HuayanShared
     Qt6::Core
     HuayanI18n
     spdlog::spdlog_header_only
+    hy_infrastructure
 )
 
 target_compile_definitions(HuayanShared PRIVATE SPDLOG_HEADER_ONLY)

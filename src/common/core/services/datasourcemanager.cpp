@@ -3,6 +3,8 @@
 
 #include <QTimer>
 #include <QDebug>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 DataSourceManager::DataSourceManager(RuntimeDataBridge *bridge, QObject *parent)
     : QObject(parent)
@@ -18,26 +20,30 @@ DataSourceManager::~DataSourceManager()
     m_entries.clear();
 }
 
-bool DataSourceManager::loadFromNodes(const QList<DataSourceNode> &nodes)
+bool DataSourceManager::loadFromNodes(const std::vector<CanonicalDataSourceNode> &nodes)
 {
-    if (nodes.isEmpty())
+    if (nodes.empty())
         return false;
 
     for (const auto &node : nodes) {
         if (!node.enabled)
             continue;
 
-        IProtocolAdapter *adapter = ProtocolAdapterRegistry::createAdapter(node.type);
+        const QString type = QString::fromStdString(node.type);
+        IProtocolAdapter *adapter = ProtocolAdapterRegistry::createAdapter(type);
         if (!adapter) {
-            qWarning() << "DataSourceManager: unknown adapter type" << node.type
-                       << "for data source" << node.id;
-            emit adapterError(node.id,
-                              QStringLiteral("Unknown adapter type: %1").arg(node.type));
+            qWarning() << "DataSourceManager: unknown adapter type" << type
+                       << "for data source" << QString::fromStdString(node.id);
+            emit adapterError(QString::fromStdString(node.id),
+                              QStringLiteral("Unknown adapter type: %1").arg(type));
             continue;
         }
 
         adapter->setParent(this);
-        adapter->configure(node.config);
+        // canonical 以 JSON 文本保存 config，转换回 Qt 结构供适配器使用
+        const QVariantMap config = QJsonDocument::fromJson(QByteArray(
+            node.config.data(), static_cast<int>(node.config.size()))).object().toVariantMap();
+        adapter->configure(config);
 
         AdapterEntry entry;
         entry.node = node;
@@ -57,7 +63,7 @@ bool DataSourceManager::startAll()
         return false;
 
     for (auto &entry : m_entries) {
-        startAdapter(entry.node.id);
+        startAdapter(QString::fromStdString(entry.node.id));
     }
 
     emit allStarted();
@@ -79,7 +85,7 @@ void DataSourceManager::stopAll()
 bool DataSourceManager::startAdapter(const QString &dsId)
 {
     for (auto &entry : m_entries) {
-        if (entry.node.id != dsId)
+        if (QString::fromStdString(entry.node.id) != dsId)
             continue;
         if (!entry.adapter)
             return false;
@@ -105,7 +111,12 @@ bool DataSourceManager::startAdapter(const QString &dsId)
         // Set up poll timer: iterate tag mappings and read each tag
         const QString id = dsId;
         IProtocolAdapter *adapter = entry.adapter;
-        const QVariantList tagMappings = entry.node.tagMappings;
+        QVariantList tagMappings;
+        for (const auto &m : entry.node.tagMappings) {
+            const QJsonObject obj = QJsonDocument::fromJson(
+                QByteArray(m.data(), static_cast<int>(m.size()))).object();
+            tagMappings.append(obj.toVariantMap());
+        }
 
         QObject::disconnect(entry.pollTimer, &QTimer::timeout, nullptr, nullptr);
         QObject::connect(entry.pollTimer, &QTimer::timeout, this,
@@ -122,7 +133,7 @@ bool DataSourceManager::startAdapter(const QString &dsId)
         entry.pollTimer->start();
 
         qInfo() << "DataSourceManager: started adapter" << dsId
-                << "type" << entry.node.type
+                << "type" << QString::fromStdString(entry.node.type)
                 << "interval" << entry.node.pollingIntervalMs << "ms";
         return true;
     }
@@ -134,7 +145,7 @@ bool DataSourceManager::startAdapter(const QString &dsId)
 void DataSourceManager::stopAdapter(const QString &dsId)
 {
     for (auto &entry : m_entries) {
-        if (entry.node.id != dsId)
+        if (QString::fromStdString(entry.node.id) != dsId)
             continue;
         if (entry.pollTimer && entry.pollTimer->isActive())
             entry.pollTimer->stop();
@@ -158,7 +169,7 @@ QList<IProtocolAdapter *> DataSourceManager::adapters() const
 IProtocolAdapter *DataSourceManager::adapterById(const QString &dsId) const
 {
     for (const auto &entry : m_entries) {
-        if (entry.node.id == dsId)
+        if (QString::fromStdString(entry.node.id) == dsId)
             return entry.adapter;
     }
     return nullptr;

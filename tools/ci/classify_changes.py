@@ -20,7 +20,7 @@ DOCS_GOVERNANCE_PREFIXES = (
     "openspec/",
     "tools/ai-governance/",
     "tools/project/",
-    "scripts/ai/",
+    "tools/ai-governance/",
 )
 
 

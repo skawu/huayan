@@ -6,7 +6,6 @@
 #include <QVector>
 
 class DeviceModel;
-class ProjectDocument;
 struct FBTypeDefinition;
 class FBTypeRegistry;
 class SIFBRegistry;
@@ -16,10 +15,9 @@ class SIFBRegistry;
 /// 负责 ProjectDocument JSON 与 IEC 61499 DeviceModel / FBTypeRegistry 之间的
 /// 双向转换。适配器不持有状态，所有方法均为静态工具方法。
 ///
-/// 三层桥接：
-///   1. DeviceModel ↔ ProjectDocument::deviceModel（完整设备层级）
-///   2. FBTypeDefinition 集合 ↔ ProjectDocument::fbTypes（类型定义导出/导入）
-///   3. extractFromDocument — 一键提取（便捷方法）
+/// 桥接：
+///   1. DeviceModel ↔ JSON（完整设备层级）
+///   2. FBTypeDefinition 集合 ↔ JSON 数组（类型定义导出/导入）
 ///
 /// 使用方式：
 /// @code
@@ -77,20 +75,7 @@ public:
         FBTypeRegistry &registry,
         const QJsonArray &json);
 
-    // ── 完整文档桥接（便捷方法）───────────────────────────────────
 
-    /// @brief 一次性从 ProjectDocument 提取 DeviceModel 和 FBTypeDefinition 集合
-    ///
-    /// 分别读取 doc.deviceModel（QJsonObject）和 doc.fbTypes（QJsonObject），
-    /// 调用对应的序列化/反序列化方法完成提取。
-    /// @param doc            已加载的 ProjectDocument
-    /// @param outDeviceModel 输出：新创建的 DeviceModel 指针（调用者负责生命周期），无数据时为 nullptr
-    /// @param outFbTypes     输出：提取的 FBTypeDefinition 列表，无数据时为空
-    /// @return 至少提取了一项数据时返回 true
-    static bool extractFromDocument(
-        const ProjectDocument &doc,
-        DeviceModel *&outDeviceModel,
-        QVector<FBTypeDefinition> &outFbTypes);
 };
 
 #endif // HUAYAN_IEC61499_ADAPTER_PROJECTDOCUMENTMODELADAPTER_H

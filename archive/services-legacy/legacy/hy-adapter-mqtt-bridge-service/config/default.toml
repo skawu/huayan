@@ -1,5 +1,0 @@
-serviceId = "hy-adapter-mqtt-bridge-service"
-gatewayId = "hy-mqtt-gateway"
-brokerUrl = "mqtt://127.0.0.1:1883"
-clientId = "hy-adapter-mqtt-bridge-service"
-inputTopic = "huayan/input/#"

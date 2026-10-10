@@ -1,5 +1,5 @@
 add_library(hy_infrastructure INTERFACE)
 
 target_include_directories(hy_infrastructure INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(hy_infrastructure INTERFACE hy_foundation)
+target_link_libraries(hy_infrastructure INTERFACE hy_foundation hy_domain)
 target_compile_features(hy_infrastructure INTERFACE cxx_std_20)

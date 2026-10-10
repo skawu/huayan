@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="logo/huayan-software-horizontal.png" alt="Huayan（华颜）" width="380">
+<img src="assets/branding/huayan-software-horizontal.png" alt="Huayan（华颜）" width="380">
 
 **开源 · 模型驱动工业应用平台**
 

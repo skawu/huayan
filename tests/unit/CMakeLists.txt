@@ -155,13 +155,10 @@ set_tests_properties(test_runtime_mqtt_live_link PROPERTIES
 )
 set(HUAYAN_TEST_LABEL "${_huayan_saved_test_label}")
 
-huayan_add_unit_test(test_projectfilereader test_projectfilereader.cpp)
-target_compile_definitions(test_projectfilereader PRIVATE TESTDATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test_projectfilereader_data")
 huayan_add_unit_test(test_statictagservice test_statictagservice.cpp)
 huayan_add_unit_test(test_actionexecutor test_actionexecutor.cpp)
 target_link_libraries(test_actionexecutor PRIVATE HuayanUiBridge)
 target_include_directories(test_actionexecutor PRIVATE ${CMAKE_SOURCE_DIR}/src)
-huayan_add_unit_test(test_datasourcenode test_datasourcenode.cpp)
 huayan_add_unit_test(test_tagquality test_tagquality.cpp)
 if(HUAYAN_BUILD_MODBUS)
     huayan_add_unit_test(test_modbusadapter test_modbusadapter.cpp)
@@ -178,7 +175,7 @@ target_include_directories(test_alarmmodeladapter PRIVATE
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm
     ${CMAKE_SOURCE_DIR}/src/domain/include)
 huayan_add_unit_test(test_memorytrendservice test_memorytrendservice.cpp)
-huayan_add_unit_test(test_projectvalidator test_projectvalidator.cpp)
+
 huayan_add_unit_test(test_historyservice test_historyservice.cpp)
 
 if(HUAYAN_BUILD_MODBUS)

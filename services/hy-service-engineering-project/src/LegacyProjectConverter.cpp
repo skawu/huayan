@@ -124,9 +124,9 @@ constexpr std::array<LegacyFieldRule, 26> kMatrix{{
      "content.provenance.source.wrapperMetadata (non-authoritative)",
      "object only; lossless preservation; empty -> structural default", false},
     {"fbTypes", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
-     "content.provenance (normalized)", "absent/empty only; non-empty -> fail-closed", false},
+     "extensions['legacy.fbTypes'] (transparent)", "non-empty -> transparent preservation (B)", false},
     {"deviceModel", LegacySourceShape::HistoricalQtWrapper, LegacyFieldClass::Normalized,
-     "content.provenance (normalized)", "absent/empty only; non-empty -> fail-closed", false},
+     "extensions['legacy.deviceModel'] (transparent)", "non-empty -> transparent preservation (B)", false},
 }};
 
 std::string toText(const RJValue& v)
@@ -305,6 +305,7 @@ LegacyConversionResult LegacyProjectConverter::convert(
     std::vector<std::pair<std::string, std::string>> wrapperProvenance;
     std::vector<std::pair<std::string, std::string>> normalizedFacts;  // {source path, rule}
     const RJValue* wrapperMetadata = nullptr;  // 非权威来源 provenance 保留（R3-4）
+    std::map<std::string, std::string> preservedExtensions;  // #2972 B：fbTypes/deviceModel 透明保留
     if (request.shape == LegacySourceShape::HistoricalQtWrapper) {
         // 3a. deployment 别名互斥检查（先于归一化）
         if (d.HasMember("deployment") && d.HasMember("deploymentProfile")) {
@@ -377,7 +378,26 @@ LegacyConversionResult LegacyProjectConverter::convert(
                 continue;
             }
 
-            // fbTypes / deviceModel：仅缺失/空为中性，非空仍 fail-closed
+            // #2972 方案 B：fbTypes / deviceModel 非空 → 透明保留进 extensions，
+            // 不再 fail-closed（IEC61499 退出主线，旧代码专项治理，见 ADR-HY-010）。
+            if (key == "fbTypes" || key == "deviceModel") {
+                if (!it->value.IsObject() && !it->value.IsArray()) {
+                    reject(key.c_str(), kRFieldType,
+                           std::string("wrapper fact must be an object or array: ") + key);
+                    return result;
+                }
+                const bool neutral = (it->value.IsObject() && it->value.ObjectEmpty())
+                    || (it->value.IsArray() && it->value.Empty());
+                if (neutral) {
+                    normalizedFacts.emplace_back(key, "empty-structural-default");
+                } else {
+                    preservedExtensions["legacy." + key] = toText(it->value);
+                    normalizedFacts.emplace_back(key, "preserved-extension-transparent");
+                }
+                continue;
+            }
+
+            // 其余 Normalized 字段：仅缺失/空为中性，非空仍 fail-closed
             if (!it->value.IsObject() && !it->value.IsArray()) {
                 reject(key.c_str(), kRFieldType,
                        std::string("wrapper fact must be an object or array: ") + key);
@@ -593,6 +613,7 @@ LegacyConversionResult LegacyProjectConverter::convert(
 
     // ── 8. 组装 canonical ProjectDocument（无第二根、无双写）─────────────
     ::huayan::domain::engineering::ProjectDocument doc;
+    doc.extensions = std::move(preservedExtensions);  // #2972 B：fbTypes/deviceModel 透明保留
     doc.schemaVersion = "1.0.0";
     doc.metadata.id.value = targetProjectId;
     doc.metadata.name = asString((*root)["name"]);

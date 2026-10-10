@@ -42,8 +42,7 @@
 // 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectview.h"
-#include "core/project/projectmodel.h"
-#include "core/project/projecttagmodel.h"
+#include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
 #include "core/widgets/widgetmetaregistry.h"
@@ -193,8 +192,8 @@ int main(int argc, char *argv[])
     //         下游 Qt/QVariant 表示只是派生视图，绝不构成第二持久化根，且不存在
     //         legacy fallback（legacy/未迁移输入一律 fail-closed 为 migration-required）。
     QVariantMap projectDocument;
-    ProjectModel project;
     bool projectLoaded = false;
+    huayan::domain::engineering::ProjectDocument canonicalProject;
     QString projectPath;
     QString projectLoadState = QStringLiteral("no-project-requested");
     QString projectLoadMessage;
@@ -216,11 +215,12 @@ int main(int argc, char *argv[])
 
         if (load.ok()) {
             projectLoaded = true;
+            canonicalProject = load.document;
             projectDocument = huayan::runtime::runtimeProjectView(load.document);
-            project = ProjectModel::fromVariantMap(projectDocument);
             qInfo().noquote()
                 << QStringLiteral("Loaded canonical project document from %1 with %2 page(s)")
-                       .arg(projectPath).arg(project.pages.size());
+                       .arg(projectPath)
+                       .arg(huayan::infrastructure::engineering::extractPageCount(load.document));
 
             // IEC61499：canonical 工程不携带 device model（#960 矩阵中非空 deviceModel
             // 无授权 canonical 落点），RuntimeSession 装配属后续任务，故此处只提供管理器。
@@ -239,18 +239,36 @@ int main(int argc, char *argv[])
     QString tagServiceError;
     ITagService *tagService = nullptr;
 
-    if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend")) && !project.tags.isEmpty()) {
-        auto *staticTagService = new StaticTagService(&app);
-        QVariantList projectTags;
-        for (const ProjectTagModel &tag : project.tags) {
-            projectTags.append(tag.toVariantMap());
-        }
+    if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend"))) {
+        const auto canonicalTags = huayan::infrastructure::engineering::extractTags(canonicalProject);
+        if (!canonicalTags.empty()) {
+            auto *staticTagService = new StaticTagService(&app);
+            QVariantList projectTags;
+            for (const auto &tag : canonicalTags) {
+                QVariantMap m;
+                m.insert(QStringLiteral("name"), QString::fromStdString(tag.name));
+                m.insert(QStringLiteral("dataType"), QString::fromStdString(tag.dataType));
+                QVariant tagValue;
+                if (!tag.valueJson.empty()) {
+                    const QJsonDocument vd = QJsonDocument::fromJson(
+                        QByteArray(tag.valueJson.data(),
+                                   static_cast<int>(tag.valueJson.size())));
+                    if (!vd.isNull())
+                        tagValue = vd.toVariant();
+                }
+                m.insert(QStringLiteral("value"), tagValue);
+                m.insert(QStringLiteral("description"), QString::fromStdString(tag.description));
+                m.insert(QStringLiteral("isValid"), tag.isValid);
+                projectTags.append(m);
+            }
 
-        if (staticTagService->loadFromVariantList(projectTags, &tagServiceError)) {
-            tagService = staticTagService;
-            qInfo() << "Using project-defined static tag set with" << project.tags.size() << "tag(s)";
-        } else {
-            delete staticTagService;
+            if (staticTagService->loadFromVariantList(projectTags, &tagServiceError)) {
+                tagService = staticTagService;
+                qInfo() << "Using project-defined static tag set with" << canonicalTags.size()
+                        << "tag(s)";
+            } else {
+                delete staticTagService;
+            }
         }
     }
 
@@ -303,10 +321,43 @@ int main(int argc, char *argv[])
         new huayan::runtime::alarm::AlarmServiceFacade(*alarmPortAdapter, *alarmService, &app);
 
     // ── 从项目加载告警规则 ──────────────────────────────────
-    if (projectLoaded && !project.alarmRules.isEmpty()) {
-        alarmService->addAlarmRules(project.alarmRules);
-        qInfo() << "AlarmService: loaded" << project.alarmRules.size()
-                << "alarm rules from project";
+    if (projectLoaded) {
+        const auto canonicalAlarms =
+            huayan::infrastructure::engineering::extractAlarmRules(canonicalProject);
+        if (!canonicalAlarms.empty()) {
+            // Alarm 服务实现属 #973 不做范围；此处仅把 canonical 抽取结果转换为
+            // huayan::runtime::alarm::AlarmRule（与既有 alarmRuleFromJson 等价映射）。
+            auto toCondition = [](const std::string &s) -> huayan::runtime::alarm::AlarmCondition {
+                if (s == "<")  return huayan::runtime::alarm::AlarmCondition::LessThan;
+                if (s == ">=") return huayan::runtime::alarm::AlarmCondition::GreaterOrEqual;
+                if (s == "<=") return huayan::runtime::alarm::AlarmCondition::LessOrEqual;
+                if (s == "==") return huayan::runtime::alarm::AlarmCondition::Equal;
+                if (s == "!=") return huayan::runtime::alarm::AlarmCondition::NotEqual;
+                return huayan::runtime::alarm::AlarmCondition::GreaterThan;
+            };
+            auto toPriority = [](const std::string &s) -> huayan::runtime::alarm::AlarmPriority {
+                if (s == "low")      return huayan::runtime::alarm::AlarmPriority::Low;
+                if (s == "high")     return huayan::runtime::alarm::AlarmPriority::High;
+                if (s == "critical") return huayan::runtime::alarm::AlarmPriority::Critical;
+                return huayan::runtime::alarm::AlarmPriority::Medium;
+            };
+
+            QList<huayan::runtime::alarm::AlarmRule> alarmRules;
+            for (const auto &r : canonicalAlarms) {
+                huayan::runtime::alarm::AlarmRule rule;
+                rule.id = QString::fromStdString(r.id);
+                rule.tagName = QString::fromStdString(r.tagName);
+                rule.condition = toCondition(r.condition);
+                rule.threshold = r.threshold;
+                rule.priority = toPriority(r.priority);
+                rule.message = QString::fromStdString(r.message);
+                rule.enabled = r.enabled;
+                rule.hysteresis = r.hysteresis;
+                alarmRules.append(rule);
+            }
+            alarmService->addAlarmRules(alarmRules);
+            qInfo() << "AlarmService: loaded" << alarmRules.size() << "alarm rules from project";
+        }
     }
 
     // ── 创建 MqttDataBridge 并连接到 RuntimeDataBridge ──────
@@ -708,10 +759,9 @@ static int runDatasourceCli(int argc, char *argv[])
                         QString::fromStdString(load.detail));
         return huayan::runtime::runtimeProjectLoadExitCode(load);
     }
-    const ProjectModel project = ProjectModel::fromVariantMap(
-        huayan::runtime::runtimeProjectView(load.document));
-
-    if (project.dataSources.isEmpty()) {
+    const auto dsNodes =
+        huayan::infrastructure::engineering::extractDataSources(load.document);
+    if (dsNodes.empty()) {
         qWarning().noquote() << "No data sources found in project — nothing to do.";
         return 0;
     }
@@ -729,12 +779,12 @@ static int runDatasourceCli(int argc, char *argv[])
     auto *bridge = new RuntimeDataBridge(tagService, &app);
     auto *dsManager = new DataSourceManager(bridge, &app);
 
-    if (!dsManager->loadFromNodes(project.dataSources)) {
+    if (!dsManager->loadFromNodes(dsNodes)) {
         qCritical().noquote() << "Failed to load data sources from project";
         return 1;
     }
 
-    qInfo().noquote() << "Loaded" << project.dataSources.size() << "data source(s). Starting...";
+    qInfo().noquote() << "Loaded" << dsNodes.size() << "data source(s). Starting...";
 
     // Start all adapters
     dsManager->startAll();
