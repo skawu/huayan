@@ -193,8 +193,6 @@ void TestHyRoundtrip::testFbTypesRoundtripThroughDocument()
     QCOMPARE(restoredArr.size(), fbArr.size());
 
     // 6. 通过 fbTypesFromJson 验证类型提取（基于 JSON，不再依赖 legacy ProjectDocument 桥接）
-    const QJsonArray restoredArr =
-        restoredDoc.fbTypes.value(QStringLiteral("entries")).toArray();
     QVERIFY(!restoredArr.isEmpty());
     ProjectDocumentModelAdapter::fbTypesFromJson(reg, restoredArr);
     // CUSTOM_BFB 应已注册到 FBTypeRegistry，证明提取成功
