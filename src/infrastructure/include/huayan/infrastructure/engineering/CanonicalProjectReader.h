@@ -236,6 +236,72 @@ struct CanonicalAlarmRule {
     return extractAlarmRules(doc.content.monitoring);
 }
 
+// 从 canonical content.monitoring opaque JSON 抽取的趋势采样配置读模型。
+// 镜像 legacy trendConfig / trendConfigs 形状（#973 迁移目标），但 Qt-free；
+// 仅做数据抽取，转换为 huayan::runtime::trend::TrendConfig 由调用方（Qt 上下文）完成
+// （Trend/History 服务实现属 #973 不做范围，不在此迁移）。
+// 注意：legacy 别名 trendConfig 与 trendConfigs 互斥，converter 已归一化为 trendConfigs。
+struct CanonicalTrendConfig {
+    std::string id;                  // 唯一标识（必填）
+    std::string tagName;             // 关联标签（必填）
+    std::string label;               // 显示标签
+    int sampleIntervalMs = 1000;     // 采样间隔（毫秒）
+    int maxSamples = 3600;           // 最大样本数
+    std::string color;               // 曲线颜色
+    bool enabled = true;
+    std::string unit;                // 单位
+    double scaleMin = 0.0;
+    double scaleMax = 100.0;
+};
+
+// 抽取 trendConfigs（canonical 落点：content.monitoring["trendConfigs"]）。
+// 文本为空 / 解析失败 / 无 trendConfigs 数组 -> 返回空 vector；单个非对象元素跳过。
+[[nodiscard]] inline std::vector<CanonicalTrendConfig> extractTrendConfigs(
+    std::string_view contentMonitoringJson)
+{
+    std::vector<CanonicalTrendConfig> out;
+    if (contentMonitoringJson.empty()) return out;
+
+    rapidjson::Document doc;
+    doc.Parse(contentMonitoringJson.data(), contentMonitoringJson.size());
+    if (doc.HasParseError() || !doc.IsObject()) return out;
+    if (!doc.HasMember("trendConfigs") || !doc["trendConfigs"].IsArray()) return out;
+
+    auto getStr = [&](const rapidjson::Value& v, const char* key) -> std::string {
+        if (v.HasMember(key) && v[key].IsString())
+            return std::string(v[key].GetString(), v[key].GetStringLength());
+        return std::string{};
+    };
+
+    for (const auto& v : doc["trendConfigs"].GetArray()) {
+        if (!v.IsObject()) continue;
+        CanonicalTrendConfig cfg;
+        cfg.id = getStr(v, "id");
+        cfg.tagName = getStr(v, "tagName");
+        cfg.label = getStr(v, "label");
+        if (v.HasMember("sampleIntervalMs") && v["sampleIntervalMs"].IsInt())
+            cfg.sampleIntervalMs = v["sampleIntervalMs"].GetInt();
+        if (v.HasMember("maxSamples") && v["maxSamples"].IsInt())
+            cfg.maxSamples = v["maxSamples"].GetInt();
+        cfg.color = getStr(v, "color");
+        if (v.HasMember("enabled") && v["enabled"].IsBool())
+            cfg.enabled = v["enabled"].GetBool();
+        cfg.unit = getStr(v, "unit");
+        if (v.HasMember("scaleMin") && v["scaleMin"].IsNumber())
+            cfg.scaleMin = v["scaleMin"].GetDouble();
+        if (v.HasMember("scaleMax") && v["scaleMax"].IsNumber())
+            cfg.scaleMax = v["scaleMax"].GetDouble();
+        out.push_back(std::move(cfg));
+    }
+    return out;
+}
+
+[[nodiscard]] inline std::vector<CanonicalTrendConfig> extractTrendConfigs(
+    const ::huayan::domain::engineering::ProjectDocument& doc)
+{
+    return extractTrendConfigs(doc.content.monitoring);
+}
+
 }  // namespace huayan::infrastructure::engineering
 
 #endif  // HUAYAN_INFRASTRUCTURE_ENGINEERING_CANONICAL_PROJECT_READER_H

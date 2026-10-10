@@ -15,6 +15,8 @@ namespace {
 
 using huayan::infrastructure::engineering::CanonicalDataSourceNode;
 using huayan::infrastructure::engineering::extractDataSources;
+using huayan::infrastructure::engineering::CanonicalTrendConfig;
+using huayan::infrastructure::engineering::extractTrendConfigs;
 
 int g_tests = 0;
 int g_pass = 0;
@@ -84,7 +86,55 @@ int main()
         doc.content.data = R"({"dataSources":[42,{"type":"mock","id":"ok"}]})";
         const auto v = extractDataSources(doc);
         check(v.size() == 1 && v.front().id == "ok", "case5 non-object skipped");
-    }
+        }
 
-    return g_pass == g_tests ? 0 : 1;
+        // ── case 6: trendConfigs 基本抽取（字段对齐 legacy trendConfig）──────────
+        {
+        ::huayan::domain::engineering::ProjectDocument doc;
+        doc.content.monitoring =
+            R"({"trendConfigs":[{"id":"t1","tagName":"temp","label":"Temp","sampleIntervalMs":500,"maxSamples":120,"color":"#ff0000","enabled":true,"unit":"C","scaleMin":-10,"scaleMax":50}]})";
+        const auto v = extractTrendConfigs(doc);
+        check(v.size() == 1, "case6 one trend config extracted");
+        if (!v.empty()) {
+            const CanonicalTrendConfig& t = v.front();
+            check(t.id == "t1", "case6 id");
+            check(t.tagName == "temp", "case6 tagName");
+            check(t.label == "Temp", "case6 label");
+            check(t.sampleIntervalMs == 500, "case6 sampleIntervalMs");
+            check(t.maxSamples == 120, "case6 maxSamples");
+            check(t.color == "#ff0000", "case6 color");
+            check(t.enabled, "case6 enabled");
+            check(t.unit == "C", "case6 unit");
+            check(t.scaleMin == -10.0, "case6 scaleMin");
+            check(t.scaleMax == 50.0, "case6 scaleMax");
+        }
+        }
+
+        // ── case 7: 缺失 trendConfigs -> 空 ─────────────────────────────────────
+        {
+        ::huayan::domain::engineering::ProjectDocument doc;
+        doc.content.monitoring = R"({"alarmRules":[]})";
+        check(extractTrendConfigs(doc).empty(), "case7 missing trendConfigs -> empty");
+        }
+
+        // ── case 8: 空 / 损坏 monitoring JSON -> 空 ─────────────────────────────
+        {
+        ::huayan::domain::engineering::ProjectDocument doc;
+        doc.content.monitoring = "{not-json";
+        check(extractTrendConfigs(doc).empty(), "case8 malformed -> empty");
+        }
+
+        // ── case 9: 多个 trendConfig 按序抽取 ───────────────────────────────────
+        {
+        ::huayan::domain::engineering::ProjectDocument doc;
+        doc.content.monitoring =
+            R"({"trendConfigs":[{"id":"a","tagName":"x"},{"id":"b","tagName":"y"}]})";
+        const auto v = extractTrendConfigs(doc);
+        check(v.size() == 2, "case9 two trend configs");
+        if (v.size() == 2) {
+            check(v[0].id == "a" && v[1].id == "b", "case9 ids preserve order");
+        }
+        }
+
+        return g_pass == g_tests ? 0 : 1;
 }
