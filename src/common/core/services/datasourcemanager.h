@@ -9,9 +9,10 @@
 #include <QString>
 #include <QVariant>
 #include <QVariantMap>
+#include <vector>
 
 #include "iprotocoladapter.h"
-#include "core/project/datasourcenode.h"
+#include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 
 class RuntimeDataBridge;
 class QTimer;
@@ -19,7 +20,7 @@ class QTimer;
 /// @brief 数据源管理器
 ///
 /// 管理多个协议适配器的生命周期和轮询调度。
-/// 从 DataSourceNode 列表创建适配器，管理 connect/polling/disconnect。
+/// 从 CanonicalDataSourceNode 列表创建适配器，管理 connect/polling/disconnect。
 ///
 /// 架构位置：
 ///   RuntimeDataBridge ← DataSourceManager → IProtocolAdapter (×N)
@@ -34,7 +35,7 @@ public:
     /// @brief 从数据源节点列表加载适配器
     /// @param nodes 数据源节点列表（来自 ProjectModel::dataSources）
     /// @return 至少成功加载一个适配器
-    bool loadFromNodes(const QList<DataSourceNode> &nodes);
+    bool loadFromNodes(const std::vector<CanonicalDataSourceNode> &nodes);
 
     /// @brief 启动所有适配器（连接 + 轮询）
     bool startAll();
@@ -69,7 +70,7 @@ signals:
 
 private:
     struct AdapterEntry {
-        DataSourceNode node;
+        CanonicalDataSourceNode node;
         IProtocolAdapter *adapter = nullptr;
         QTimer *pollTimer = nullptr;
     };

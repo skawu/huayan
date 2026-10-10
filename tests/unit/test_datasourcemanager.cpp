@@ -6,7 +6,11 @@
 #include "core/services/runtimedatabridge.h"
 #include "core/services/mocktagservice.h"
 
-/// @brief DataSourceManager 单元测试
+#include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
+
+using huayan::infrastructure::engineering::CanonicalDataSourceNode;
+
+/// @brief DataSourceManager 单元测试（canonical CanonicalDataSourceNode 输入）
 ///
 /// 验证 ProtocolAdapterRegistry 注册、DataSourceManager 加载/启动/停止，
 /// 以及错误场景（空列表、未知类型、按 ID 查找）。
@@ -15,7 +19,6 @@ class TestDataSourceManager : public QObject
     Q_OBJECT
 
 private slots:
-    /// @brief 验证 modbusTcp 和 modbusRtu 已在 Registry 中注册
     void initDefaultRegistry()
     {
         const QStringList types = ProtocolAdapterRegistry::availableAdapters();
@@ -23,8 +26,6 @@ private slots:
         QVERIFY(types.contains(QStringLiteral("modbusRtu")));
     }
 
-    /// @brief 验证已注册的适配器可通过 createAdapter 创建
-    /// @note modbusTcp/modbusRtu 共用同一个 ModbusAdapter 类，adapterType() 均返回 "modbusTcp"
     void createModbusAdapter()
     {
         IProtocolAdapter *tcp = ProtocolAdapterRegistry::createAdapter(QStringLiteral("modbusTcp"));
@@ -39,84 +40,80 @@ private slots:
         delete rtu;
     }
 
-    /// @brief 加载含 2 个节点的列表，验证 adapter 创建成功
     void loadFromNodes()
     {
         MockTagService tagService;
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
-        QList<DataSourceNode> nodes;
-        DataSourceNode node1;
-        node1.type = QStringLiteral("modbusTcp");
-        node1.id = QStringLiteral("ds1");
-        node1.label = QStringLiteral("PLC-1");
+        std::vector<CanonicalDataSourceNode> nodes;
+        CanonicalDataSourceNode node1;
+        node1.type = "modbusTcp";
+        node1.id = "ds1";
+        node1.label = "PLC-1";
         node1.enabled = true;
         node1.pollingIntervalMs = 1000;
-        nodes.append(node1);
+        nodes.push_back(node1);
 
-        DataSourceNode node2;
-        node2.type = QStringLiteral("modbusRtu");
-        node2.id = QStringLiteral("ds2");
-        node2.label = QStringLiteral("PLC-2");
+        CanonicalDataSourceNode node2;
+        node2.type = "modbusRtu";
+        node2.id = "ds2";
+        node2.label = "PLC-2";
         node2.enabled = true;
         node2.pollingIntervalMs = 500;
-        nodes.append(node2);
+        nodes.push_back(node2);
 
         QVERIFY(dsManager.loadFromNodes(nodes));
         QCOMPARE(dsManager.adapters().size(), 2);
     }
 
-    /// @brief 空列表加载，验证不 crash 且返回 false
     void emptyList()
     {
         MockTagService tagService;
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
-        QList<DataSourceNode> empty;
+        std::vector<CanonicalDataSourceNode> empty;
         QVERIFY(!dsManager.loadFromNodes(empty));
         QVERIFY(dsManager.adapters().isEmpty());
     }
 
-    /// @brief 未知类型节点，验证优雅处理
     void unknownType()
     {
         MockTagService tagService;
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
-        QList<DataSourceNode> nodes;
-        DataSourceNode node;
-        node.type = QStringLiteral("nonexistent");
-        node.id = QStringLiteral("bad");
+        std::vector<CanonicalDataSourceNode> nodes;
+        CanonicalDataSourceNode node;
+        node.type = "nonexistent";
+        node.id = "bad";
         node.enabled = true;
-        nodes.append(node);
+        nodes.push_back(node);
 
         // Unknown type should not crash, loadFromNodes returns false if no valid adapters
         QVERIFY(!dsManager.loadFromNodes(nodes));
         QVERIFY(dsManager.adapters().isEmpty());
     }
 
-    /// @brief 验证按 ID 查找适配器
     void adapterById()
     {
         MockTagService tagService;
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
-        QList<DataSourceNode> nodes;
-        DataSourceNode node1;
-        node1.type = QStringLiteral("modbusTcp");
-        node1.id = QStringLiteral("plc1");
+        std::vector<CanonicalDataSourceNode> nodes;
+        CanonicalDataSourceNode node1;
+        node1.type = "modbusTcp";
+        node1.id = "plc1";
         node1.enabled = true;
-        nodes.append(node1);
+        nodes.push_back(node1);
 
-        DataSourceNode node2;
-        node2.type = QStringLiteral("modbusTcp");
-        node2.id = QStringLiteral("plc2");
+        CanonicalDataSourceNode node2;
+        node2.type = "modbusTcp";
+        node2.id = "plc2";
         node2.enabled = true;
-        nodes.append(node2);
+        nodes.push_back(node2);
 
         QVERIFY(dsManager.loadFromNodes(nodes));
 
@@ -128,25 +125,24 @@ private slots:
         QVERIFY(dsManager.adapterById(QStringLiteral("ghost")) == nullptr);
     }
 
-    /// @brief 验证 disabled 的节点被跳过
     void disabledNode()
     {
         MockTagService tagService;
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
-        QList<DataSourceNode> nodes;
-        DataSourceNode node1;
-        node1.type = QStringLiteral("modbusTcp");
-        node1.id = QStringLiteral("active");
+        std::vector<CanonicalDataSourceNode> nodes;
+        CanonicalDataSourceNode node1;
+        node1.type = "modbusTcp";
+        node1.id = "active";
         node1.enabled = true;
-        nodes.append(node1);
+        nodes.push_back(node1);
 
-        DataSourceNode node2;
-        node2.type = QStringLiteral("modbusRtu");
-        node2.id = QStringLiteral("disabled");
+        CanonicalDataSourceNode node2;
+        node2.type = "modbusRtu";
+        node2.id = "disabled";
         node2.enabled = false;
-        nodes.append(node2);
+        nodes.push_back(node2);
 
         QVERIFY(dsManager.loadFromNodes(nodes));
         QCOMPARE(dsManager.adapters().size(), 1);

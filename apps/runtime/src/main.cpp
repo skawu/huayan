@@ -42,6 +42,7 @@
 // 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectview.h"
+#include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "core/project/projectmodel.h"
 #include "core/project/projecttagmodel.h"
 #include "core/widgets/widgetfactory.h"
@@ -708,10 +709,9 @@ static int runDatasourceCli(int argc, char *argv[])
                         QString::fromStdString(load.detail));
         return huayan::runtime::runtimeProjectLoadExitCode(load);
     }
-    const ProjectModel project = ProjectModel::fromVariantMap(
-        huayan::runtime::runtimeProjectView(load.document));
-
-    if (project.dataSources.isEmpty()) {
+    const auto dsNodes =
+        huayan::infrastructure::engineering::extractDataSources(load.document);
+    if (dsNodes.empty()) {
         qWarning().noquote() << "No data sources found in project — nothing to do.";
         return 0;
     }
@@ -729,12 +729,12 @@ static int runDatasourceCli(int argc, char *argv[])
     auto *bridge = new RuntimeDataBridge(tagService, &app);
     auto *dsManager = new DataSourceManager(bridge, &app);
 
-    if (!dsManager->loadFromNodes(project.dataSources)) {
+    if (!dsManager->loadFromNodes(dsNodes)) {
         qCritical().noquote() << "Failed to load data sources from project";
         return 1;
     }
 
-    qInfo().noquote() << "Loaded" << project.dataSources.size() << "data source(s). Starting...";
+    qInfo().noquote() << "Loaded" << dsNodes.size() << "data source(s). Starting...";
 
     // Start all adapters
     dsManager->startAll();
