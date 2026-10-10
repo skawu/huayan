@@ -1,6 +1,14 @@
 #!/bin/sh
 echo \" <<'__HUAYAN_POLYGLOT__' >/dev/null ">NUL "
 @echo off
+rem #2700 Windows UTF-8 console contract: switch to 65001 before any Chinese output, restore caller codepage before exit.
+set "HY_ORIG_CP=65001"
+for /f "delims=" %%i in ('chcp') do set "HY_CP_LINE=%%i"
+for /f "tokens=2 delims=:" %%j in ("%HY_CP_LINE%") do set "HY_ORIG_CP=%%j"
+set "HY_ORIG_CP=%HY_ORIG_CP: =%"
+if not defined HY_ORIG_CP set "HY_ORIG_CP=65001"
+set "HY_RC=0"
+chcp 65001 >nul 2>&1
 rem ============================================================================
 rem Huayan 统一构建入口（Windows Batch / POSIX Shell）
 rem
@@ -17,11 +25,11 @@ rem 严禁任何对 "build"/"builder" 子串的字符串删除或回溯，避免
 for %%P in ("%HY_ROOT%") do set "_HY_ROOT_NAME=%%~nxP"
 if "%_HY_ROOT_NAME%"=="build" (
     echo [FAIL] build.cmd 必须位于仓库根目录，不能放在 build/ 子目录内。
-    endlocal & exit /b 3
+    set "HY_RC=3" & goto :HY_EXIT
 )
 if "%_HY_ROOT_NAME%"=="builder" (
     echo [FAIL] build.cmd 必须位于仓库根目录，不能放在 builder/ 子目录内。
-    endlocal & exit /b 3
+    set "HY_RC=3" & goto :HY_EXIT
 )
 set "HY_ACTION=%~1"
 if not defined HY_ACTION set "HY_ACTION=help"
@@ -31,7 +39,7 @@ if /i "%HY_ACTION%"=="--help" set "HY_ACTION=help"
 if /i "%HY_ACTION%"=="/?"     set "HY_ACTION=help"
 if /i "%HY_ACTION%"=="help" (
     call :usage
-    endlocal & exit /b 0
+    set "HY_RC=0" & goto :HY_EXIT
 )
 set "HY_VALID=0"
 for %%A in (doctor dev verify release clean) do (
@@ -41,7 +49,7 @@ if "%HY_VALID%"=="0" (
     echo [FAIL] 未知命令: %HY_ACTION%
     echo.
     call :usage
-    endlocal & exit /b 2
+    set "HY_RC=2" & goto :HY_EXIT
 )
 set "HY_SCOPE="
 set "HY_CONFIG="
@@ -99,10 +107,10 @@ if /i "%HY_ARG%"=="--verbose" ( set "HY_VERBOSE=ON" & shift & goto parse_args )
 echo [FAIL] 未知选项: %HY_ARG%
 echo.
 call :usage
-endlocal & exit /b 2
+set "HY_RC=2" & goto :HY_EXIT
 :missing_value
 echo [FAIL] 选项 %HY_ARG% 缺少取值
-endlocal & exit /b 2
+set "HY_RC=2" & goto :HY_EXIT
 :parse_done
 
 rem ── Development Kit bootstrap：先解析 Qt SDK Root，再选择 CMake/Ninja ─────
@@ -131,7 +139,7 @@ if defined HUAYAN_CMAKE (
         set "HY_CMAKE_SOURCE=explicit"
     ) else (
         echo [FAIL] HUAYAN_CMAKE 指定的 CMake 不存在: %HUAYAN_CMAKE%
-        endlocal & exit /b 3
+        set "HY_RC=3" & goto :HY_EXIT
     )
 )
 rem Qt SDK 实际子目录为 Tools\CMake_64（部分版本不含 Tools\CMake），优先探测。
@@ -166,7 +174,7 @@ if not defined HY_CMAKE (
 )
 if not defined HY_CMAKE (
     echo [FAIL] 未找到 CMake。优先检查 Qt SDK Tools/CMake；fallback 最低要求 CMake 3.22。
-    endlocal & exit /b 3
+    set "HY_RC=3" & goto :HY_EXIT
 )
 
 set "HY_NINJA="
@@ -177,7 +185,7 @@ if defined HUAYAN_NINJA (
         set "HY_NINJA_SOURCE=explicit"
     ) else (
         echo [FAIL] HUAYAN_NINJA 指定的 Ninja 不存在: %HUAYAN_NINJA%
-        endlocal & exit /b 3
+        set "HY_RC=3" & goto :HY_EXIT
     )
 )
 if not defined HY_NINJA if defined HY_QT_SDK_ROOT if exist "%HY_QT_SDK_ROOT%\Tools\Ninja\ninja.exe" (
@@ -198,7 +206,7 @@ if defined HY_NINJA (
 set "HY_SCRIPT=%HY_ROOT%\cmake\scripts\HuayanBuild.cmake"
 if not exist "%HY_SCRIPT%" (
     echo [FAIL] 缺少构建脚本: %HY_SCRIPT%
-    endlocal & exit /b 4
+    set "HY_RC=4" & goto :HY_EXIT
 )
 set "HY_QT_ARG="
 if defined HY_QT_PREFIX set "HY_QT_ARG=-D"HUAYAN_QT_PREFIX=%HY_QT_PREFIX%""
@@ -224,6 +232,10 @@ if "%HY_VERBOSE%"=="ON" (
 )
 "%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% %HY_SDK_ROOT_ARG% %HY_CMAKE_SOURCE_ARG% %HY_NINJA_ARG% %HY_NINJA_SOURCE_ARG% -P "%HY_SCRIPT%"
 set "HY_RC=%ERRORLEVEL%"
+goto :HY_EXIT
+
+:HY_EXIT
+chcp %HY_ORIG_CP% >nul 2>&1
 endlocal & exit /b %HY_RC%
 
 :qt_sdk_root_from_kit
