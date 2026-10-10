@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QDebug>
 #include <QJsonDocument>
+#include <QJsonObject>
 
 DataSourceManager::DataSourceManager(RuntimeDataBridge *bridge, QObject *parent)
     : QObject(parent)
@@ -62,7 +63,7 @@ bool DataSourceManager::startAll()
         return false;
 
     for (auto &entry : m_entries) {
-        startAdapter(entry.node.id);
+        startAdapter(QString::fromStdString(entry.node.id));
     }
 
     emit allStarted();

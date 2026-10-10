@@ -14,6 +14,10 @@
 #include "iprotocoladapter.h"
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 
+// CanonicalDataSourceNode（定义于 huayan::infrastructure::engineering）作为本管理器
+// 的公共入参类型，在此引入到当前翻译单元作用域，供 .h/.cpp 共同引用（#973 S1）。
+using huayan::infrastructure::engineering::CanonicalDataSourceNode;
+
 class RuntimeDataBridge;
 class QTimer;
 

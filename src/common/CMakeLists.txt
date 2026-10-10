@@ -108,6 +108,7 @@ target_link_libraries(HuayanShared
     Qt6::Core
     HuayanI18n
     spdlog::spdlog_header_only
+    hy_infrastructure
 )
 
 target_compile_definitions(HuayanShared PRIVATE SPDLOG_HEADER_ONLY)
