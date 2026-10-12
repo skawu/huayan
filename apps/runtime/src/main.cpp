@@ -42,6 +42,9 @@
 // 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectview.h"
+// #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
+#include "project/S0TrialBundleQmlBridge.h"
+#include <QTemporaryFile>
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
@@ -181,6 +184,10 @@ int main(int argc, char *argv[])
     
     // ????QML??
     QQmlApplicationEngine engine;
+
+    // #2917 S0 Trial Bundle：注册监测引擎 QML 类型，供 Trial Bundle 页面消费。
+    qmlRegisterType<huayan::runtime::s0::S0TrialBundleQmlBridge>(
+        "Huayan.Runtime.S0", 1, 0, "S0TrialBundleBridge");
 
     // ADR-HY-001: JSON 资产作为单一真源，启动时加载并覆盖 C++ 内置组件注册
     ComponentMetadataRegistry::loadBuiltinAssetCatalog();
@@ -399,6 +406,37 @@ int main(int argc, char *argv[])
             }
             runtimeDataBridge->applySourceConnectivity(connectivity);
         });
+
+    // ── #2917 S0 Trial Bundle：将监测引擎接入运行时受控投影 ──
+    // 消费 MqttDataBridge 的公开 Qt 信号（多消费者投影），不占用端口唯一 sink，
+    // 因此不破坏既有数据流。Good 样本入监测、非 Good 丢弃、连接态驱动 stale。
+    {
+        auto *s0Bridge = new huayan::runtime::s0::S0TrialBundleQmlBridge(&app);
+        // 从内嵌资源读取已批准参考泵 canonical 文档
+        QFile s0Res(QStringLiteral(":/apps/runtime/qml/trialbundle/reference-pump.json"));
+        if (s0Res.open(QIODevice::ReadOnly)) {
+            QTemporaryFile s0Tmp;
+            s0Tmp.setAutoRemove(false);
+            if (s0Tmp.open()) {
+                s0Tmp.write(s0Res.readAll());
+                s0Tmp.close();
+                s0Bridge->loadReferencePump(s0Tmp.fileName());
+            }
+        }
+        QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
+            s0Bridge, [s0Bridge](const QString &tagPath, double value, int quality, qint64) {
+                s0Bridge->applyProjection(tagPath, value, quality);
+            });
+        QObject::connect(mqttDataBridge,
+            &huayan::dashboard::MqttDataBridge::runtimeConnectionStateChanged,
+            s0Bridge, [s0Bridge](int state) {
+                using huayan::runtime::messaging::ConnectionState;
+                s0Bridge->setConnected(static_cast<ConnectionState>(state)
+                    == ConnectionState::Connected);
+            });
+        engine.rootContext()->setContextProperty(QStringLiteral("s0TrialBundle"), s0Bridge);
+        qInfo() << "S0 Trial Bundle: monitor wired to runtime controlled projection";
+    }
 
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───
     // #2836 D89（最小真实接线）：trendService 经应用层端口 ITrendService。

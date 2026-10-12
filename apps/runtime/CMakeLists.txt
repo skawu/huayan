@@ -62,6 +62,10 @@ qt_add_executable(HuayanRuntime
     src/project/runtimeprojectview.h
     src/project/runtimeprojectview.cpp
 
+    # #2917 S0 Trial Bundle：监测引擎 + QML 桥接（header-only 引擎 + 桥接 cpp）
+    src/project/S0TrialBundleQmlBridge.h
+    src/project/S0TrialBundleQmlBridge.cpp
+
     # #983：canonical codec 的唯一所有者（canonical read seam）。与 Designer 相同
     # 的离线内嵌方式：直接编入二进制，不新增第二个 reader/serializer。
     ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
