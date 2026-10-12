@@ -8,6 +8,8 @@
 #include "project/S0TrialBundleMonitor.h"
 #include "project/S0MonitorSession.h"
 
+#include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
+
 namespace huayan {
 namespace runtime {
 namespace s0 {
@@ -18,9 +20,10 @@ namespace s0 {
 /// pressure / flow, including disconnect/reconnect) without any repo / source /
 /// hidden-JSON repair.
 ///
-/// Wiring to the runtime messaging port is done by the composition root via
-/// S0TrialBundleRuntimeLink; this bridge additionally offers direct `ingest` /
-/// `setConnected` so the UI (or a test harness) can drive it.
+/// Wiring to the runtime is done by the composition root: it feeds this bridge
+/// from the runtime controlled projection (MqttDataBridge Qt signals) via
+/// `applyProjection` / `setConnected`, so the S0 monitor tracks what the runtime
+/// actually publishes. Direct `ingest` / `setConnected` remain for harness/tests.
 class S0TrialBundleQmlBridge : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool admissible READ admissible NOTIFY monitorChanged)
@@ -63,6 +66,18 @@ public:
     Q_INVOKABLE void setConnected(bool on) {
         m_monitor.setConnection(on ? S0ConnectionState::Connected
                                     : S0ConnectionState::Disconnected);
+        emit monitorChanged();
+    }
+
+    /// Feed a typed tag projection from the runtime controlled surface — the
+    /// `MqttDataBridge::tagUpdated` signal. Routes by `tagPath` against the monitor
+    /// bindings; only `Good` quality is applied (the runtime link path drops
+    /// non-Good samples). Connection state gates freshness (see S0MonitorSession).
+    Q_INVOKABLE void applyProjection(const QString& tagPath, double value, int quality) {
+        using huayan::runtime::messaging::TagQuality;
+        if (quality != static_cast<int>(TagQuality::Good)) return;
+        s0ApplyTagValue(m_monitor.session, m_monitor.bindings,
+                        tagPath.toStdString(), value);
         emit monitorChanged();
     }
 

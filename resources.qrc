@@ -142,6 +142,8 @@
         <file alias="apps/designer/qml/canvas/ConnectionLine.qml">apps/designer/qml/canvas/ConnectionLine.qml</file>
         <file alias="apps/runtime/qml/app/HyErrorPage.qml">apps/runtime/qml/app/HyErrorPage.qml</file>
         <file alias="apps/runtime/qml/app/HyRuntimeApp.qml">apps/runtime/qml/app/HyRuntimeApp.qml</file>
+        <file alias="apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml">apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml</file>
+        <file alias="apps/runtime/qml/trialbundle/reference-pump.json">apps/runtime/tests/fixtures/reference-pump.json</file>
         <file alias="apps/runtime/qml/app/RuntimeTemplateResolver.js">apps/runtime/qml/app/RuntimeTemplateResolver.js</file>
         <file alias="apps/runtime/qml/app/HyRuntimeWindow.qml">apps/runtime/qml/app/HyRuntimeWindow.qml</file>
         <file alias="apps/runtime/qml/app/HyRuntimeScene.qml">apps/runtime/qml/app/HyRuntimeScene.qml</file>

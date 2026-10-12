@@ -383,4 +383,22 @@ ApplicationWindow {
             }
         }
     }
+
+    // #2917 S0 Trial Bundle：浮动入口，加载监测页（自包含，不污染页框架）。
+    // `s0TrialBundle` 上下文属性由组合根接线（运行时受控投影）。
+    Loader {
+        id: s0TrialBundleLoader
+        anchors.fill: parent
+        visible: false
+        source: "qrc:/apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml"
+    }
+
+    Button {
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 12
+        z: 100
+        text: "S0 Trial Bundle"
+        onClicked: s0TrialBundleLoader.visible = !s0TrialBundleLoader.visible
+    }
 }
