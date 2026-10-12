@@ -42,6 +42,8 @@
 // 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectview.h"
+// #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
+#include "project/S0TrialBundleQmlBridge.h"
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
@@ -181,6 +183,10 @@ int main(int argc, char *argv[])
     
     // ????QML??
     QQmlApplicationEngine engine;
+
+    // #2917 S0 Trial Bundle：注册监测引擎 QML 类型，供 Trial Bundle 页面消费。
+    qmlRegisterType<huayan::runtime::s0::S0TrialBundleQmlBridge>(
+        "Huayan.Runtime.S0", 1, 0, "S0TrialBundleBridge");
 
     // ADR-HY-001: JSON 资产作为单一真源，启动时加载并覆盖 C++ 内置组件注册
     ComponentMetadataRegistry::loadBuiltinAssetCatalog();
