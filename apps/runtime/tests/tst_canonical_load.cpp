@@ -9,6 +9,12 @@
 // 本测试不依赖 Qt/GUI：直接驱动 Runtime 生产加载入口与 canonical codec。
 
 #include "project/runtimecanonicalload.h"
+#include "project/S0MonitorModel.h"
+#include "project/S0RuntimePackage.h"
+#include "project/S0MonitorSession.h"
+#include "project/S0PackageAdmission.h"
+#include "project/S0TrialBundleMonitor.h"
+#include "project/S0TrialBundleRuntimeLink.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -114,6 +120,457 @@ void canonicalSuccessCase()
     check(contains(lines, "authority=huayan::domain::engineering::ProjectDocument"),
           "canonical: log authority line");
     check(!contains(lines, "failClosed=true"), "canonical: log has no fail-closed marker");
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：最薄的首个用户可用阶段，必须能真实加载一个
+/// 已批准的参考泵工程，使非实现用户可监测 running/fault/pressure/flow（含断线/重连前的告警基础）。
+void referencePumpCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "reference-pump: loaded state");
+    check(result.ok(), "reference-pump: ok()");
+    check(result.authority == "huayan::domain::engineering::ProjectDocument",
+          "reference-pump: authority is engineering ProjectDocument");
+    check(result.document.metadata.id.value == "f1234567-89ab-4cde-8f01-23456789abcd",
+          "reference-pump: identity from metadata.id");
+    check(result.document.metadata.name == "Reference Pump Runner (S0)",
+          "reference-pump: name from metadata.name");
+    check(result.document.model.pages.size() == 1,
+          "reference-pump: one presentation page derived");
+
+    const auto& presentation = result.document.content.presentation;
+    const auto pumpPos = presentation.find("IndustrialPump");
+    const auto cardFirst = presentation.find("IndustrialMetricCard");
+    const auto cardSecond = presentation.find("IndustrialMetricCard", cardFirst + 1);
+    check(pumpPos != std::string::npos,
+          "reference-pump: presentation carries IndustrialPump");
+    check(cardFirst != std::string::npos && cardSecond != std::string::npos,
+          "reference-pump: presentation carries >=2 IndustrialMetricCards (pressure+flow)");
+
+    const auto& data = result.document.content.data;
+    check(data.find("pump.running") != std::string::npos,
+          "reference-pump: data carries running tag");
+    check(data.find("pump.fault") != std::string::npos,
+          "reference-pump: data carries fault tag");
+    check(data.find("pump.pressure") != std::string::npos,
+          "reference-pump: data carries pressure tag");
+    check(data.find("pump.flow") != std::string::npos,
+          "reference-pump: data carries flow tag");
+
+    const auto& monitoring = result.document.content.monitoring;
+    check(monitoring.find("alarmRules") != std::string::npos,
+          "reference-pump: monitoring carries alarmRules");
+    check(monitoring.find("pump.pressure") != std::string::npos,
+          "reference-pump: overpressure alarm references pressure tag");
+    check(monitoring.find("pump.fault") != std::string::npos,
+          "reference-pump: fault alarm references fault tag");
+
+    check(huayan::runtime::runtimeProjectLoadExitCode(result) == 0,
+          "reference-pump: exit code 0");
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：由已加载的 canonical 参考泵文档确定性
+/// 派生监测模型（4 指标 + 2 告警），证明非实现用户可真实监测 running/fault/pressure/flow。
+void s0MonitorModelCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "s0-monitor: reference pump loaded before derivation");
+
+    const auto model = huayan::runtime::s0::deriveS0MonitorModel(result.document);
+
+    check(model.metrics.size() == 4, "s0-monitor: 4 monitored metrics derived");
+    check(model.alarms.size() == 2, "s0-monitor: 2 alarms derived");
+
+    const auto findMetric = [&](const std::string& n) -> const huayan::runtime::s0::S0Metric* {
+        for (const auto& m : model.metrics) if (m.name == n) return &m;
+        return nullptr;
+    };
+    const auto* running = findMetric("pump.running");
+    const auto* fault = findMetric("pump.fault");
+    const auto* pressure = findMetric("pump.pressure");
+    const auto* flow = findMetric("pump.flow");
+    check(running != nullptr && running->dataType == "bool", "s0-monitor: running is bool metric");
+    check(fault != nullptr && fault->dataType == "bool", "s0-monitor: fault is bool metric");
+    check(pressure != nullptr && pressure->dataType == "double", "s0-monitor: pressure is double metric");
+    check(flow != nullptr && flow->dataType == "double", "s0-monitor: flow is double metric");
+    check(pressure && !pressure->unit.empty(), "s0-monitor: pressure carries a unit");
+    check(flow && !flow->unit.empty(), "s0-monitor: flow carries a unit");
+
+    const auto findAlarm = [&](const std::string& tag) -> const huayan::runtime::s0::S0Alarm* {
+        for (const auto& a : model.alarms) if (a.tagName == tag) return &a;
+        return nullptr;
+    };
+    const auto* faultAlarm = findAlarm("pump.fault");
+    const auto* pressureAlarm = findAlarm("pump.pressure");
+    check(faultAlarm != nullptr, "s0-monitor: fault alarm present");
+    check(faultAlarm && faultAlarm->condition == "greaterThan" && faultAlarm->threshold == 0.5
+              && faultAlarm->priority == "critical",
+          "s0-monitor: fault alarm is critical >0.5");
+    check(pressureAlarm != nullptr, "s0-monitor: overpressure alarm present");
+    check(pressureAlarm && pressureAlarm->condition == "greaterThan"
+              && pressureAlarm->threshold == 1.5 && pressureAlarm->priority == "high",
+          "s0-monitor: overpressure alarm is high >1.5");
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：把监测模型确定性绑定到 Local Runtime
+/// MQTT（topic 方案 `huayan/v1/tags/<tagPath>`，与运行时 wire 约定对齐），证明非实现用户
+/// 可订阅真实 topic 真实监测 running/fault/pressure/flow。
+void s0MqttBindingCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "s0-mqtt: reference pump loaded before binding");
+
+    const auto model = huayan::runtime::s0::deriveS0MonitorModel(result.document);
+    const auto bindings = huayan::runtime::s0::deriveS0MqttBindings(model);
+
+    check(bindings.size() == model.metrics.size(),
+          "s0-mqtt: one binding per monitored metric");
+    check(bindings.size() == 4, "s0-mqtt: 4 MQTT bindings derived");
+
+    const auto findBinding = [&](const std::string& tag) -> const huayan::runtime::s0::S0MqttBinding* {
+        for (const auto& b : bindings) if (b.tagName == tag) return &b;
+        return nullptr;
+    };
+    const auto* running = findBinding("pump.running");
+    const auto* fault = findBinding("pump.fault");
+    const auto* pressure = findBinding("pump.pressure");
+    const auto* flow = findBinding("pump.flow");
+    check(running && running->topic == "huayan/v1/tags/pump.running",
+          "s0-mqtt: running topic = huayan/v1/tags/pump.running");
+    check(fault && fault->topic == "huayan/v1/tags/pump.fault",
+          "s0-mqtt: fault topic = huayan/v1/tags/pump.fault");
+    check(pressure && pressure->topic == "huayan/v1/tags/pump.pressure",
+          "s0-mqtt: pressure topic = huayan/v1/tags/pump.pressure");
+    check(flow && flow->topic == "huayan/v1/tags/pump.flow",
+          "s0-mqtt: flow topic = huayan/v1/tags/pump.flow");
+    bool allSubscribe = running && fault && pressure && flow &&
+                        running->direction == "subscribe" && fault->direction == "subscribe" &&
+                        pressure->direction == "subscribe" && flow->direction == "subscribe";
+    check(allSubscribe, "s0-mqtt: all bindings subscribe to Local Runtime MQTT");
+    bool allQos1 = running->qos == 1 && fault->qos == 1 && pressure->qos == 1 && flow->qos == 1;
+    check(allQos1, "s0-mqtt: all bindings use QoS 1");
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：由 canonical 文档确定性构建可移植的
+/// RuntimePackage，其 manifest 携带 4 指标 + 2 告警 + MQTT 绑定，证明 Trial Bundle
+/// 可解包并真实监测 running/fault/pressure/flow（无需手工修复）。
+void s0RuntimePackageCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "s0-package: reference pump loaded before package build");
+
+    const auto pkg = huayan::runtime::s0::buildS0RuntimePackage(result.document);
+
+    check(pkg.status == "built", "s0-package: status built");
+    check(pkg.packageId.rfind("s0-", 0) == 0, "s0-package: packageId prefixed s0-");
+    check(pkg.packageVersion == "1.0.0", "s0-package: version 1.0.0");
+    check(pkg.projectId == result.document.metadata.id.value,
+          "s0-package: projectId matches canonical doc id");
+    check(!pkg.manifestJson.empty(), "s0-package: manifestJson non-empty");
+    check(!pkg.modelBundleJson.empty(), "s0-package: modelBundleJson non-empty");
+
+    rapidjson::Document m;
+    m.Parse(pkg.manifestJson.c_str(), pkg.manifestJson.size());
+    check(!m.HasParseError() && m.IsObject(), "s0-package: manifestJson is valid JSON object");
+
+    const auto hasMemberArray = [&](const char* k, std::size_t n) {
+        return m.HasMember(k) && m[k].IsArray() && m[k].GetArray().Size() == n;
+    };
+    check(m.HasMember("schema") && m["schema"].IsString() &&
+              std::string(m["schema"].GetString(), m["schema"].GetStringLength()) == "s0-runtime-package/1.0",
+          "s0-package: manifest schema is s0-runtime-package/1.0");
+    check(hasMemberArray("metrics", 4), "s0-package: manifest carries 4 metrics");
+    check(hasMemberArray("alarms", 2), "s0-package: manifest carries 2 alarms");
+    check(hasMemberArray("mqttBindings", 4), "s0-package: manifest carries 4 mqtt bindings");
+
+    bool pressureIsDouble = false;
+    for (const auto& v : m["metrics"].GetArray()) {
+        if (v["name"].GetString() == std::string("pump.pressure")) {
+            pressureIsDouble = (std::string(v["dataType"].GetString()) == "double");
+        }
+    }
+    check(pressureIsDouble, "s0-package: pump.pressure metric is double in manifest");
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：断线/重连韧性。真实监测语义——
+/// 断线期间 last-known 值保留并标 stale、且忽略断线期样本；重连后须新样本才转 good。
+void s0DisconnectReconnectCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "s0-session: reference pump loaded before session");
+
+    huayan::runtime::s0::S0MonitorSession session;
+
+    // 初始连接态下喂入样本
+    huayan::runtime::s0::s0ApplySample(session, "pump.running", "bool", "true");
+    huayan::runtime::s0::s0ApplySample(session, "pump.fault", "bool", "false");
+    huayan::runtime::s0::s0ApplySample(session, "pump.pressure", "double", "1.2");
+    huayan::runtime::s0::s0ApplySample(session, "pump.flow", "double", "3.4");
+
+    const auto findIn = [](const std::vector<huayan::runtime::s0::S0MetricView>& view,
+                           const std::string& tag) -> const huayan::runtime::s0::S0MetricView* {
+        for (const auto& v : view) if (v.tagName == tag) return &v;
+        return nullptr;
+    };
+
+    const auto viewC = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(viewC.size() == 4, "s0-session: view has 4 metrics while connected");
+    check(findIn(viewC, "pump.pressure") && findIn(viewC, "pump.pressure")->quality == "good"
+              && findIn(viewC, "pump.pressure")->value == "1.2",
+          "s0-session: connected -> pressure good=1.2");
+
+    // 断线：值保留但 stale
+    huayan::runtime::s0::s0SetConnection(session,
+        huayan::runtime::s0::S0ConnectionState::Disconnected);
+    const auto viewD = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(findIn(viewD, "pump.pressure") && findIn(viewD, "pump.pressure")->quality == "stale"
+              && findIn(viewD, "pump.pressure")->value == "1.2",
+          "s0-session: disconnected -> pressure stale but retained 1.2");
+
+    // 断线期间样本被忽略
+    huayan::runtime::s0::s0ApplySample(session, "pump.pressure", "double", "9.9");
+    const auto viewD2 = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(findIn(viewD2, "pump.pressure") && findIn(viewD2, "pump.pressure")->value == "1.2",
+          "s0-session: sample during disconnect ignored");
+
+    // 重连：尚无新样本 -> 仍 stale
+    huayan::runtime::s0::s0SetConnection(session,
+        huayan::runtime::s0::S0ConnectionState::Connected);
+    const auto viewR = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(findIn(viewR, "pump.pressure") && findIn(viewR, "pump.pressure")->quality == "stale",
+          "s0-session: reconnect without fresh sample stays stale");
+
+    // 新样本到达 -> good
+    huayan::runtime::s0::s0ApplySample(session, "pump.pressure", "double", "0.8");
+    const auto viewF = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(findIn(viewF, "pump.pressure") && findIn(viewF, "pump.pressure")->quality == "good"
+              && findIn(viewF, "pump.pressure")->value == "0.8",
+          "s0-session: fresh sample after reconnect -> good=0.8");
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：Trial Bundle 准入评估。由已构建的
+/// RuntimePackage 确定性判定可解包/可监测；不合规包被拒。
+void s0PackageAdmissionCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "s0-admit: reference pump loaded before admission");
+
+    const auto pkg = huayan::runtime::s0::buildS0RuntimePackage(result.document);
+    const auto admit = huayan::runtime::s0::s0AssessPackageAdmission(pkg);
+    check(admit.admissible, "s0-admit: reference pump package is admissible");
+    check(admit.violations.empty(), "s0-admit: no admission violations");
+
+    // 负例：空包不可准入
+    ::huayan::domain::engineering::RuntimePackage emptyPkg;
+    const auto reject = huayan::runtime::s0::s0AssessPackageAdmission(emptyPkg);
+    check(!reject.admissible, "s0-admit: empty package is NOT admissible");
+    check(!reject.violations.empty(), "s0-admit: empty package reports violations");
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：wire→view 闭环。模拟 Local Runtime
+/// MQTT 值流（topic `huayan/v1/tags/<tagPath>` + 值）经绑定路由进监测会话，证明
+/// "运行时真实发布什么，Trial Bundle 就真实显示什么"。
+void s0MqttIngestCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "s0-ingest: reference pump loaded before ingest");
+
+    const auto model = huayan::runtime::s0::deriveS0MonitorModel(result.document);
+    const auto bindings = huayan::runtime::s0::deriveS0MqttBindings(model);
+    huayan::runtime::s0::S0MonitorSession session;  // Connected by default
+
+    const auto findIn = [](const std::vector<huayan::runtime::s0::S0MetricView>& view,
+                           const std::string& tag) -> const huayan::runtime::s0::S0MetricView* {
+        for (const auto& v : view) if (v.tagName == tag) return &v;
+        return nullptr;
+    };
+
+    // 运行时真实发布值 -> 会话真实更新
+    huayan::runtime::s0::s0IngestMqttMessage(session, bindings,
+        "huayan/v1/tags/pump.running", "true");
+    huayan::runtime::s0::s0IngestMqttMessage(session, bindings,
+        "huayan/v1/tags/pump.pressure", "1.2");
+    const auto view1 = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(findIn(view1, "pump.running") && findIn(view1, "pump.running")->quality == "good"
+              && findIn(view1, "pump.running")->value == "true",
+          "s0-ingest: running good=true from mqtt");
+    check(findIn(view1, "pump.pressure") && findIn(view1, "pump.pressure")->quality == "good"
+              && findIn(view1, "pump.pressure")->value == "1.2",
+          "s0-ingest: pressure good=1.2 from mqtt");
+
+    // 未知/外来 topic 被忽略
+    huayan::runtime::s0::s0IngestMqttMessage(session, bindings,
+        "huayan/v1/tags/foreign.tag", "9.9");
+    const auto view2 = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(findIn(view2, "foreign.tag") == nullptr,
+          "s0-ingest: foreign topic ignored (no new entry)");
+
+    // 断线期间消息被忽略
+    huayan::runtime::s0::s0SetConnection(session,
+        huayan::runtime::s0::S0ConnectionState::Disconnected);
+    huayan::runtime::s0::s0IngestMqttMessage(session, bindings,
+        "huayan/v1/tags/pump.fault", "true");
+    const auto view3 = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(findIn(view3, "pump.fault") == nullptr,
+          "s0-ingest: message during disconnect ignored");
+
+    // 重连后消息生效
+    huayan::runtime::s0::s0SetConnection(session,
+        huayan::runtime::s0::S0ConnectionState::Connected);
+    huayan::runtime::s0::s0IngestMqttMessage(session, bindings,
+        "huayan/v1/tags/pump.fault", "true");
+    const auto view4 = huayan::runtime::s0::s0DeriveMonitorView(session);
+    check(findIn(view4, "pump.fault") && findIn(view4, "pump.fault")->quality == "good"
+              && findIn(view4, "pump.fault")->value == "true",
+          "s0-ingest: fresh message after reconnect -> good=true");
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：端到端编排。S0TrialBundleMonitor 由
+/// canonical 文档实例化，准入后接入 Local Runtime MQTT 值流，真实渲染 4 指标。
+void s0TrialBundleMonitorCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "s0-monitor: reference pump loaded before orchestrator");
+
+    auto m = huayan::runtime::s0::S0TrialBundleMonitor::fromDocument(result.document);
+    check(m.admissible(), "s0-monitor: orchestrator admits reference pump");
+    check(m.model.metrics.size() == 4, "s0-monitor: orchestrator model has 4 metrics");
+    check(m.bindings.size() == 4, "s0-monitor: orchestrator has 4 mqtt bindings");
+    check(!m.package.manifestJson.empty(), "s0-monitor: orchestrator built package");
+
+    m.setConnection(huayan::runtime::s0::S0ConnectionState::Connected);
+    m.ingest("huayan/v1/tags/pump.running", "true");
+    m.ingest("huayan/v1/tags/pump.fault", "false");
+    m.ingest("huayan/v1/tags/pump.pressure", "1.2");
+    m.ingest("huayan/v1/tags/pump.flow", "3.4");
+
+    const auto view = m.view();
+    const auto findIn = [](const std::vector<huayan::runtime::s0::S0MetricView>& v,
+                           const std::string& t) -> const huayan::runtime::s0::S0MetricView* {
+        for (const auto& x : v) if (x.tagName == t) return &x;
+        return nullptr;
+    };
+    check(view.size() == 4, "s0-monitor: orchestrator view has 4 metrics");
+    check(findIn(view, "pump.running") && findIn(view, "pump.running")->quality == "good"
+              && findIn(view, "pump.running")->value == "true",
+          "s0-monitor: running good=true");
+    check(findIn(view, "pump.fault") && findIn(view, "pump.fault")->quality == "good"
+              && findIn(view, "pump.fault")->value == "false",
+          "s0-monitor: fault good=false");
+    check(findIn(view, "pump.pressure") && findIn(view, "pump.pressure")->quality == "good"
+              && findIn(view, "pump.pressure")->value == "1.2",
+          "s0-monitor: pressure good=1.2");
+    check(findIn(view, "pump.flow") && findIn(view, "pump.flow")->quality == "good"
+              && findIn(view, "pump.flow")->value == "3.4",
+          "s0-monitor: flow good=3.4");
+}
+
+/// Fake runtime messaging port (test double, mirrors tests/unit/test_mqtt_boundary.cpp
+/// FakeMessagingPort). Captures the controlled projections so the S0 link can be
+/// driven without a broker.
+namespace {
+class FakeS0RuntimePort final : public huayan::runtime::messaging::IRuntimeMessagingPort {
+public:
+    bool connect(const std::string&) override { m_connected = true; return true; }
+    void disconnect() override { m_connected = false; }
+    bool isConnected() const override { return m_connected; }
+    huayan::runtime::messaging::CommandResult publish(
+        const huayan::runtime::messaging::PublishCommand&) override { return {}; }
+    void setTagSink(TagSink sink) override { m_tagSink = std::move(sink); }
+    void setSourceSink(SourceSink sink) override { m_sourceSink = std::move(sink); }
+    void setStateSink(StateSink sink) override { m_stateSink = std::move(sink); }
+    huayan::runtime::messaging::CommandResult submitAction(
+        const huayan::runtime::messaging::ActionCommand&,
+        huayan::runtime::messaging::CommandMode) override { return {}; }
+    huayan::runtime::messaging::CommandTicket submitActionTicket(
+        const huayan::runtime::messaging::ActionCommand&,
+        huayan::runtime::messaging::CommandMode) override { return {}; }
+    bool isMockSelected() const override { return false; }
+    std::int64_t sessionGeneration() const override { return 0; }
+    void setActionOutcomeSink(ActionOutcomeSink) override {}
+
+    void pushTag(const std::string& tag, double v,
+                 int q = static_cast<int>(huayan::runtime::messaging::TagQuality::Good)) {
+        if (m_tagSink) m_tagSink({tag, v, q, 0});
+    }
+    void pushState(huayan::runtime::messaging::ConnectionState st) {
+        if (m_stateSink) m_stateSink(st);
+    }
+private:
+    bool m_connected = false;
+    TagSink m_tagSink;
+    SourceSink m_sourceSink;
+    StateSink m_stateSink;
+};
+}
+
+/// S0 Reference Pump Runner (#2917 / #2908)：接线层。Trial Bundle 通过对接受控
+/// 投影端口 IRuntimeMessagingPort 真实监测（不解析 MQTT），Good 样本入监测、
+/// 非 Good 丢弃、断线转 stale。
+void s0RuntimeLinkCase()
+{
+    const auto result = loadFixture("reference-pump.json");
+    check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
+          "s0-link: reference pump loaded before runtime link");
+
+    auto monitor = huayan::runtime::s0::S0TrialBundleMonitor::fromDocument(result.document);
+    check(monitor.admissible(), "s0-link: monitor admissible");
+
+    FakeS0RuntimePort port;
+    huayan::runtime::s0::S0TrialBundleRuntimeLink link(monitor);
+    link.attach(port);
+
+    // 运行时受控投影：连接后推送真实标签值
+    port.pushState(huayan::runtime::messaging::ConnectionState::Connected);
+    port.pushTag("pump.running", 1.0);
+    port.pushTag("pump.fault", 1.0);
+    port.pushTag("pump.pressure", 1.2);
+    port.pushTag("pump.flow", 3.4);
+
+    const auto view = monitor.view();
+    const auto findIn = [](const std::vector<huayan::runtime::s0::S0MetricView>& v,
+                           const std::string& t) -> const huayan::runtime::s0::S0MetricView* {
+        for (const auto& x : v) if (x.tagName == t) return &x;
+        return nullptr;
+    };
+    check(view.size() == 4, "s0-link: 4 metrics projected");
+    check(findIn(view, "pump.running") && findIn(view, "pump.running")->quality == "good"
+              && findIn(view, "pump.running")->value == "true", "s0-link: running good=true");
+    check(findIn(view, "pump.fault") && findIn(view, "pump.fault")->quality == "good"
+              && findIn(view, "pump.fault")->value == "true", "s0-link: fault good=true");
+    check(findIn(view, "pump.pressure") && findIn(view, "pump.pressure")->quality == "good"
+              && std::stod(findIn(view, "pump.pressure")->value) == 1.2, "s0-link: pressure good=1.2");
+    check(findIn(view, "pump.flow") && findIn(view, "pump.flow")->quality == "good"
+              && std::stod(findIn(view, "pump.flow")->value) == 3.4, "s0-link: flow good=3.4");
+
+    // 未受监测标签被忽略
+    port.pushTag("pump.unmonitored", 9.9);
+    check(findIn(monitor.view(), "pump.unmonitored") == nullptr,
+          "s0-link: unmonitored tag ignored");
+
+    // 非 Good 质量被丢弃
+    port.pushTag("pump.pressure", 0.0,
+                 static_cast<int>(huayan::runtime::messaging::TagQuality::Bad));
+    check(std::stod(findIn(monitor.view(), "pump.pressure")->value) == 1.2,
+          "s0-link: bad-quality sample dropped (pressure stays 1.2)");
+
+    // 断线 -> stale；重连 -> 新样本转 good
+    port.pushState(huayan::runtime::messaging::ConnectionState::Disconnected);
+    check(findIn(monitor.view(), "pump.running")->quality == "stale",
+          "s0-link: disconnect flags stale");
+    port.pushState(huayan::runtime::messaging::ConnectionState::Connected);
+    port.pushTag("pump.running", 0.0);
+    check(findIn(monitor.view(), "pump.running")->quality == "good"
+              && findIn(monitor.view(), "pump.running")->value == "false",
+          "s0-link: reconnect + fresh sample -> good=false");
 }
 
 void legacyCases()
@@ -279,6 +736,15 @@ int main()
 {
     std::cout << "== #983 Runtime canonical load chain regression ==\n";
     canonicalSuccessCase();
+    referencePumpCase();
+    s0MonitorModelCase();
+    s0MqttBindingCase();
+    s0RuntimePackageCase();
+    s0DisconnectReconnectCase();
+    s0PackageAdmissionCase();
+    s0MqttIngestCase();
+    s0TrialBundleMonitorCase();
+    s0RuntimeLinkCase();
     legacyCases();
     unsupportedVersionCase();
     invalidCanonicalCase();

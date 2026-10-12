@@ -204,6 +204,9 @@ if(HUAYAN_BUILD_TESTS)
         hy_domain
         hy_infrastructure
         hy_foundation
+        # #2917 S0 Trial Bundle runtime link consumes the Qt-free
+        # IRuntimeMessagingPort (protocol-free; #1187 — not the paho client).
+        hy_messaging
     )
     target_compile_features(HuayanRuntimeCanonicalLoad PRIVATE cxx_std_20)
     target_compile_definitions(HuayanRuntimeCanonicalLoad PRIVATE
