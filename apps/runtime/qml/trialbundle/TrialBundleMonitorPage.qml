@@ -219,6 +219,16 @@ Item {
                             selectByMouse: true
                             color: root.tokens.pageTextPrimary
                             onAccepted: root.startConnection()
+                            onTextEdited: {
+                                // Manual source changes must not keep the former
+                                // immutable package's active-monitoring label.
+                                if (root.selectedPackageMonitoring
+                                    && text.trim() !==
+                                       runtimePackageOperator.executionPlan.mqttEndpoint) {
+                                    root.selectedPackageMonitoring = false
+                                    root.activePackageDigest = ""
+                                }
+                            }
                             background: Rectangle {
                                 color: root.tokens.pageSurfaceRaised
                                 border.color: brokerAddress.activeFocus
@@ -335,8 +345,11 @@ Item {
                             enabled: runtimePackageOperator.available
                                      && !runtimePackageOperator.busy
                                      && root.validEndpoint(brokerAddress.text.trim())
-                            onClicked: runtimePackageOperator.configureMqtt(
-                                           "local-runtime", brokerAddress.text.trim())
+                            onClicked: {
+                                root.stopConnection()
+                                runtimePackageOperator.configureMqtt(
+                                    "local-runtime", brokerAddress.text.trim())
+                            }
                         }
                     }
 
@@ -357,8 +370,11 @@ Item {
                             enabled: runtimePackageOperator.available
                                      && runtimePackageOperator.bundledPumpAvailable
                                      && !runtimePackageOperator.busy
-                            onClicked: runtimePackageOperator.activateBundledReferencePump(
-                                           "local-runtime")
+                            onClicked: {
+                                root.stopConnection()
+                                runtimePackageOperator.activateBundledReferencePump(
+                                    "local-runtime")
+                            }
                         }
                         Button {
                             text: "选择运行包"
@@ -370,8 +386,11 @@ Item {
                             enabled: runtimePackageOperator.available
                                      && !runtimePackageOperator.busy
                                      && root.selectedPackageUrl.toString().length > 0
-                            onClicked: runtimePackageOperator.activatePackage(
-                                           "local-runtime", root.selectedPackageUrl)
+                            onClicked: {
+                                root.stopConnection()
+                                runtimePackageOperator.activatePackage(
+                                    "local-runtime", root.selectedPackageUrl)
+                            }
                         }
                     }
 
