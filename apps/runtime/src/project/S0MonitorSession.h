@@ -91,7 +91,7 @@ inline void s0ApplyInvalidQuality(S0MonitorSession& s,
 }
 
 /// Derive the user-facing monitor view. Values are retained across disconnect;
-/// quality reflects whether the latest sample arrived while connected.
+/// sample quality and last-value freshness remain separate axes.
 [[nodiscard]] inline std::vector<S0MetricView> s0DeriveMonitorView(
     const S0MonitorSession& s)
 {
