@@ -61,11 +61,17 @@ public:
             if (observed == m_monitor.session.lastKnown.end()) {
                 entry.insert(QStringLiteral("value"), QStringLiteral("--"));
                 entry.insert(QStringLiteral("quality"), QStringLiteral("no-data"));
+                entry.insert(QStringLiteral("sampleQuality"), QStringLiteral("unknown"));
+                entry.insert(QStringLiteral("freshness"), QStringLiteral("no-data"));
             } else {
                 entry.insert(QStringLiteral("value"),
                              QString::fromStdString(observed->second.value));
                 entry.insert(QStringLiteral("quality"),
                              QString::fromStdString(observed->second.quality));
+                entry.insert(QStringLiteral("sampleQuality"),
+                             QString::fromStdString(observed->second.sampleQuality));
+                entry.insert(QStringLiteral("freshness"),
+                             QString::fromStdString(observed->second.freshness));
             }
             out.append(entry);
         }
@@ -101,9 +107,20 @@ public:
     /// non-Good samples). Connection state gates freshness (see S0MonitorSession).
     Q_INVOKABLE void applyProjection(const QString& tagPath, double value, int quality) {
         using huayan::runtime::messaging::TagQuality;
-        if (quality != static_cast<int>(TagQuality::Good)) return;
-        s0ApplyTagValue(m_monitor.session, m_monitor.bindings,
-                        tagPath.toStdString(), value);
+        if (quality == static_cast<int>(TagQuality::Good)) {
+            s0ApplyTagValue(m_monitor.session, m_monitor.bindings,
+                            tagPath.toStdString(), value);
+        } else if (quality == static_cast<int>(TagQuality::Bad)
+                   || quality == static_cast<int>(TagQuality::Uncertain)) {
+            // The bad/uncertain sample must be visible as a source-quality
+            // failure without overwriting the last accepted numeric value.
+            s0ApplyTagQuality(m_monitor.session, m_monitor.bindings,
+                              tagPath.toStdString(),
+                              quality == static_cast<int>(TagQuality::Bad)
+                                  ? "bad" : "uncertain");
+        } else {
+            return;
+        }
         emit monitorChanged();
     }
 
