@@ -15,6 +15,7 @@ class RuntimePackageOperatorQmlBridge final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool bundledPumpAvailable READ bundledPumpAvailable CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(QString operation READ operation NOTIFY stateChanged)
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
@@ -25,6 +26,7 @@ public:
     explicit RuntimePackageOperatorQmlBridge(QObject* parent = nullptr);
 
     [[nodiscard]] bool available() const;
+    [[nodiscard]] bool bundledPumpAvailable() const;
     [[nodiscard]] bool busy() const;
     [[nodiscard]] QString operation() const { return m_operation; }
     [[nodiscard]] QString status() const { return m_status; }
@@ -33,6 +35,7 @@ public:
 
     Q_INVOKABLE void configureMqtt(const QString& profile, const QString& endpoint);
     Q_INVOKABLE void activatePackage(const QString& profile, const QUrl& packageFolder);
+    Q_INVOKABLE void activateBundledReferencePump(const QString& profile);
     Q_INVOKABLE void recover();
     Q_INVOKABLE void loadActivePlan(const QString& profile);
 
