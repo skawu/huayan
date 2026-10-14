@@ -20,7 +20,9 @@ struct S0MetricView {
     std::string tagName;
     std::string dataType;   // "bool" | "double"
     std::string value;      // last known value (stringified)
-    std::string quality;    // "good" | "stale"
+    std::string quality;    // legacy combined view status ("good" | "stale")
+    std::string sampleQuality; // "good" | "bad" | "uncertain" | "unknown"
+    std::string freshness;     // "fresh" | "stale" | "no-data"
 };
 
 /// Per-session monitor state: last-known samples keyed by tag name + connection.
@@ -42,6 +44,8 @@ inline void s0ApplySample(S0MonitorSession& s,
     v.dataType = dataType;
     v.value = value;
     v.quality = "good";
+    v.sampleQuality = "good";
+    v.freshness = "fresh";
     s.lastKnown[tagName] = std::move(v);
 }
 
@@ -50,9 +54,40 @@ inline void s0ApplySample(S0MonitorSession& s,
 inline void s0SetConnection(S0MonitorSession& s, S0ConnectionState st)
 {
     if (st == S0ConnectionState::Disconnected) {
-        for (auto& kv : s.lastKnown) kv.second.quality = "stale";
+        for (auto& kv : s.lastKnown) {
+            kv.second.quality = "stale";
+            if (kv.second.freshness != "no-data")
+                kv.second.freshness = "stale";
+        }
     }
     s.connection = st;
+}
+
+/// A Bad/Uncertain wire sample does not replace the last valid value. The
+/// sample quality axis reflects the new failure while that retained value is
+/// stale (or absent if no valid sample has ever arrived).
+inline void s0ApplyInvalidQuality(S0MonitorSession& s,
+                                 const std::string& tagName,
+                                 const std::string& dataType,
+                                 const std::string& sampleQuality)
+{
+    if (s.connection != S0ConnectionState::Connected) return;
+    auto it = s.lastKnown.find(tagName);
+    if (it == s.lastKnown.end()) {
+        S0MetricView missing;
+        missing.tagName = tagName;
+        missing.dataType = dataType;
+        missing.value = "--";
+        missing.quality = "stale";
+        missing.sampleQuality = sampleQuality;
+        missing.freshness = "no-data";
+        s.lastKnown.emplace(tagName, std::move(missing));
+    } else {
+        it->second.sampleQuality = sampleQuality;
+        it->second.quality = "stale";
+        if (it->second.freshness != "no-data")
+            it->second.freshness = "stale";
+    }
 }
 
 /// Derive the user-facing monitor view. Values are retained across disconnect;
@@ -95,6 +130,22 @@ inline void s0ApplyTagValue(S0MonitorSession& s,
             if (b.dataType == "bool") v = (value != 0.0) ? "true" : "false";
             else v = s0FormatDouble(value);
             s0ApplySample(s, b.tagName, b.dataType, v);
+            return;
+        }
+    }
+}
+
+/// Project source quality independently from the last valid value/freshness.
+/// The caller passes only a verified Bad or Uncertain quality token.
+inline void s0ApplyTagQuality(S0MonitorSession& s,
+                              const std::vector<S0MqttBinding>& bindings,
+                              const std::string& tagPath,
+                              const std::string& quality)
+{
+    if (quality != "bad" && quality != "uncertain") return;
+    for (const auto& b : bindings) {
+        if (b.tagName == tagPath) {
+            s0ApplyInvalidQuality(s, b.tagName, b.dataType, quality);
             return;
         }
     }
