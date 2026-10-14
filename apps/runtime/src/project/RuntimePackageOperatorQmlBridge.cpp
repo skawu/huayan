@@ -79,6 +79,14 @@ bool RuntimePackageOperatorQmlBridge::busy() const
     return m_busy;
 }
 
+bool RuntimePackageOperatorQmlBridge::bundledPumpAvailable() const
+{
+    const QString folder = QCoreApplication::applicationDirPath()
+                           + QStringLiteral("/trialbundle/reference-pump");
+    return QFileInfo(folder + QStringLiteral("/manifest.json")).isFile()
+        && QFileInfo(folder + QStringLiteral("/runtime-snapshot.json")).isFile();
+}
+
 QString RuntimePackageOperatorQmlBridge::runtimeRoot() const
 {
     // One site-local Runtime root shared by all calls into the Qt-free engine.
@@ -192,4 +200,20 @@ void RuntimePackageOperatorQmlBridge::loadActivePlan(const QString& profile)
     }
     startOperation(QStringLiteral("run-plan"),
                    {QStringLiteral("--profile"), profile});
+}
+
+void RuntimePackageOperatorQmlBridge::activateBundledReferencePump(
+    const QString& profile)
+{
+    if (!bundledPumpAvailable()) {
+        complete(QStringLiteral("package_unavailable"),
+                 QStringLiteral("内置参考泵 RuntimePackage 不存在，请使用完整安装目录。"),
+                 false);
+        return;
+    }
+    const QString folder = QCoreApplication::applicationDirPath()
+                           + QStringLiteral("/trialbundle/reference-pump");
+    // The engine validates the package digest/content. Presence alone is not
+    // admission and cannot activate a tampered or stale fixture.
+    activatePackage(profile, QUrl::fromLocalFile(folder));
 }
