@@ -22,7 +22,6 @@ MqttDataBridge::MqttDataBridge(QObject *parent)
 MqttDataBridge::MqttDataBridge(
     std::shared_ptr<msg::IRuntimeMessagingPort> port, QObject *parent)
     : QObject(parent)
-    , m_brokerUri("tcp://localhost:1883")
     , m_port(std::move(port))
 {
     mockTimer_ = new QTimer(this);
