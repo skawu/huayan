@@ -170,6 +170,24 @@ int main()
         CHECK(recovered.runtimeMarker == "A", "rollback A survives restart");
     }
 
+    // A brand-new lifecycle instance must be able to activate a retained B
+    // without first calling recoverActive(): previous=A and generation=4 must
+    // be read from disk, not recreated from an empty in-memory selection.
+    {
+        RuntimePackageLifecycle freshProcess(runtimeRoot);
+        const auto activatedB = freshProcess.activateStored(
+            activeB.packageId, activeB.packageDigest, "local-runtime");
+        CHECK(activatedB.status == RuntimePackageLifecycleStatus::Activated,
+              "fresh lifecycle reactivates retained B without an explicit recoverActive call");
+        RuntimeActivationStore durable(runtimeRoot);
+        CHECK(durable.recover(), "direct restart activation is durably readable");
+        CHECK(durable.state().generation == 4,
+              "fresh lifecycle activation preserves and increments the durable generation");
+        CHECK(durable.state().previous
+                  && durable.state().previous->packageId == activeA.packageId,
+              "fresh lifecycle activation retains previously active A");
+    }
+
     // #1404 / S0 environment-bound lifecycle.
     const auto envRuntimeRoot = root / "runtime-env";
     const auto envBindingPath = root / "environment-binding-set.json";
