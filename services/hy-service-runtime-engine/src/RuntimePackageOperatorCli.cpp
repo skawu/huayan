@@ -3,6 +3,8 @@
 #include "EnvironmentBindingResolver.h"
 #include "EnvironmentBindingStore.h"
 #include "RuntimePackageLifecycle.h"
+#include "RuntimePackageStore.h"
+#include "RuntimeS0ExecutionPlan.h"
 
 #include <rapidjson/document.h>
 
@@ -46,6 +48,7 @@ void usage()
         << "  activate       --profile <profile> --package <package-directory>\n"
         << "  reactivate     --profile <profile> --id <package-id> --digest <sha256>\n"
         << "  recover\n"
+        << "  run-plan --profile <profile>  (strict S0 selected-snapshot plan)\n"
         << "All operations use one explicit local Runtime root. Activation selects an\n"
         << "admitted immutable package; it does NOT claim live application execution.\n";
 }
@@ -77,6 +80,8 @@ bool parse(int argc, char** argv, Request& req)
     if (req.action == "configure-mqtt")
         return !req.profile.empty() && !req.endpoint.empty() && args.size() == 3;
     if (req.action == "environment")
+        return !req.profile.empty() && args.size() == 2;
+    if (req.action == "run-plan")
         return !req.profile.empty() && args.size() == 2;
     if (req.action == "activate")
         return !req.profile.empty() && !req.package.empty() && args.size() == 3;
@@ -228,6 +233,69 @@ const char* statusName(runtime::RuntimePackageLifecycleStatus status)
     return "unknown";
 }
 
+int printS0Plan(const Request& req)
+{
+    // Activation and the exact EnvironmentBindingSet provenance MUST have
+    // recovered first. No source checkout, mutable ProjectDocument or raw
+    // candidate path is used to construct an executable plan.
+    runtime::RuntimePackageLifecycle lifecycle(req.root);
+    const auto recovered = lifecycle.recoverActive();
+    if (recovered.status != runtime::RuntimePackageLifecycleStatus::ActiveRecovered
+        || !recovered.environment
+        || recovered.environment->runtimeProfileId != req.profile) {
+        std::cerr << "status=run_plan_rejected detail="
+                  << std::quoted(recovered.diagnostic.empty()
+                      ? "no recoverable active package for the selected profile"
+                      : recovered.diagnostic) << '\n';
+        return 1;
+    }
+
+    runtime::RuntimePackageStore retained(req.root);
+    const auto root = retained.resolve(recovered.packageId,
+                                       recovered.packageDigest);
+    if (!root) {
+        std::cerr << "status=run_plan_rejected detail=immutable_package_missing\n";
+        return 1;
+    }
+    runtime::RuntimePackageAdmission admission;
+    const auto verified = admission.admit(*root);
+    if (!verified.admitted || !verified.package) {
+        std::cerr << "status=run_plan_rejected detail=immutable_package_re_admission_failed\n";
+        return 1;
+    }
+
+    runtime::EnvironmentBindingStore bindings(req.root);
+    const auto current = bindings.current(req.profile);
+    if (current.status != runtime::EnvironmentBindingStoreStatus::Current) {
+        std::cerr << "status=run_plan_rejected detail=environment_unavailable\n";
+        return 1;
+    }
+    runtime::EnvironmentBindingResolver resolver;
+    const auto resolved = resolver.resolveFile(
+        verified.package->environmentRequirements, current.path, req.profile);
+    if (!resolved.resolved || !resolved.bindingSet
+        || resolved.bindingSet->bindingSetId != recovered.environment->bindingSetId
+        || resolved.bindingSet->revision != recovered.environment->revision
+        || resolved.bindingSet->nonSecretDigest != recovered.environment->nonSecretDigest) {
+        std::cerr << "status=run_plan_rejected detail=environment_provenance_mismatch\n";
+        return 1;
+    }
+
+    const auto plan = runtime::deriveS0ExecutionPlan(
+        *verified.package, *resolved.bindingSet, req.profile);
+    if (!plan.ready) {
+        std::cerr << "status=run_plan_rejected detail="
+                  << std::quoted(plan.diagnostic) << '\n';
+        return 1;
+    }
+    std::cout << "status=plan_ready packageId=" << plan.plan.packageId
+              << " packageDigest=" << plan.plan.packageDigest
+              << " executionStarted=false\n"
+              << "executionPlanJson="
+              << runtime::serializeS0ExecutionPlan(plan.plan) << '\n';
+    return 0;
+}
+
 int printResult(const runtime::RuntimePackageLifecycleResult& result)
 {
     std::cout << "status=" << statusName(result.status)
@@ -257,6 +325,7 @@ int runRuntimePackageOperator(int argc, char** argv)
         return 2;
     }
     try {
+        if (request.action == "run-plan") return printS0Plan(request);
         if (request.action == "configure-mqtt") return configureMqtt(request);
         if (request.action == "environment") return showEnvironment(request);
         runtime::RuntimePackageLifecycle lifecycle(request.root);
