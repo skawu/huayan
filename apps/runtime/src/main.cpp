@@ -255,7 +255,7 @@ int main(int argc, char *argv[])
             QTemporaryFile fixture;
             if (fixture.open()) {
                 fixture.write(s0Resource.readAll());
-                fixture.flush();
+                fixture.close();
                 if (!s0Bridge->loadReferencePump(fixture.fileName()))
                     qWarning() << "S0 Reference Pump fixture was rejected";
             }
