@@ -29,6 +29,12 @@ MqttDataBridge::MqttDataBridge(
     mockTimer_->setInterval(1000);
     connect(mockTimer_, &QTimer::timeout, this, &MqttDataBridge::onMockTimerTick);
 
+    m_reconnectTimer = new QTimer(this);
+    m_reconnectTimer->setSingleShot(true);
+    m_reconnectTimer->setInterval(3000);
+    connect(m_reconnectTimer, &QTimer::timeout,
+            this, &MqttDataBridge::onReconnectTimeout);
+
     registerKnownSources();
     wirePortSinks();
 
@@ -38,8 +44,10 @@ MqttDataBridge::MqttDataBridge(
 
 MqttDataBridge::~MqttDataBridge()
 {
+    m_connectionRequested = false;
+    m_reconnectTimer->stop();
     detachPortSinks();
-    if (m_port && m_port->isConnected())
+    if (m_port)
         m_port->disconnect();
 }
 
@@ -129,11 +137,24 @@ void MqttDataBridge::onPortSourceUpdate(const msg::SourceUpdate &update)
 void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
 {
     m_connected = (state == msg::ConnectionState::Connected);
-    const SourceStatus s = m_connected ? SourceStatus::Connected
-        : (state == msg::ConnectionState::Connecting ? SourceStatus::Connecting
+    m_connecting = (state == msg::ConnectionState::Connecting);
+    const SourceStatus status = m_connected ? SourceStatus::Connected
+        : (m_connecting ? SourceStatus::Connecting
            : (state == msg::ConnectionState::Error ? SourceStatus::Error
-                                                   : SourceStatus::Disconnected));
-    updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"), s);
+                                                  : SourceStatus::Disconnected));
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
+                           QStringLiteral("mqtt"), status);
+
+    // The transport owns the observed state. Retrying is a separate Runtime
+    // intent: keep the previous values stale until real accepted samples arrive.
+    if (m_connected) {
+        m_reconnectTimer->stop();
+    } else if (m_connectionRequested && !m_mockMode && m_port && !m_connecting
+               && (state == msg::ConnectionState::Disconnected
+                   || state == msg::ConnectionState::Error)) {
+        if (!m_reconnectTimer->isActive())
+            m_reconnectTimer->start();
+    }
     emit runtimeConnectionStateChanged(static_cast<int>(state));
     emit connectionChanged();
 }
@@ -145,39 +166,60 @@ void MqttDataBridge::connectToBroker()
         return;
     }
 
-    if (m_connected) {
-        qInfo() << "MqttDataBridge: already connected";
+    if (m_connected || m_connecting) {
+        qInfo() << "MqttDataBridge: session is already connected/connecting";
         return;
     }
 
-    if (!m_port) {
-        qWarning() << "MqttDataBridge: no messaging adapter port available; "
-                      "refusing to open a session (fail closed)";
-        updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
-                               QStringLiteral("mqtt"), SourceStatus::Error);
-        emit runtimeConnectionStateChanged(
-            static_cast<int>(msg::ConnectionState::Error));
-        emit connectionChanged();
+    // No implicit source selection. The UI must have explicitly requested a
+    // connection; only that request authorizes later automatic retries.
+    m_connectionRequested = true;
+    m_reconnectTimer->stop();
+
+    if (!m_port || m_brokerUri.empty()) {
+        m_connectionRequested = false;
+        qWarning() << "MqttDataBridge: no adapter or explicit broker URL;"
+                      " session refused";
+        onPortStateChange(msg::ConnectionState::Error);
         return;
     }
 
+    // Previous failed/lost attempt may still own an adapter handle. Invalidate
+    // and tear it down before creating the next generation of MQTT callbacks.
+    m_port->disconnect();
+    m_connecting = true;
     qInfo() << "MqttDataBridge: connecting via adapter to"
             << QString::fromStdString(m_brokerUri);
-    updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
-                           SourceStatus::Connecting);
-    // Initiation is not connection success. The authoritative state transition
-    // is emitted only by the port's StateSink callback.
-    m_port->connect(m_brokerUri);
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
+                           QStringLiteral("mqtt"), SourceStatus::Connecting);
+    if (!m_port->connect(m_brokerUri)) {
+        // Some adapter initiation errors happen synchronously, before a
+        // StateSink terminal failure. They still need visible feedback/retry.
+        onPortStateChange(msg::ConnectionState::Error);
+    }
+}
+
+void MqttDataBridge::onReconnectTimeout()
+{
+    if (!m_connectionRequested || m_mockMode || m_connected || m_connecting)
+        return;
+    qInfo() << "MqttDataBridge: retrying explicitly selected MQTT broker";
+    connectToBroker();
 }
 
 void MqttDataBridge::disconnectFromBroker()
 {
-    if (m_port && m_port->isConnected())
+    // Explicit stop MUST cancel both pending attempts and scheduled retries.
+    // A connecting adapter needs teardown too, not only a connected adapter.
+    m_connectionRequested = false;
+    m_reconnectTimer->stop();
+    m_connecting = false;
+    if (m_port)
         m_port->disconnect();
 
     m_connected = false;
-    updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
-                           SourceStatus::Disconnected);
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
+                           QStringLiteral("mqtt"), SourceStatus::Disconnected);
     emit runtimeConnectionStateChanged(
         static_cast<int>(msg::ConnectionState::Disconnected));
     emit connectionChanged();
@@ -436,7 +478,9 @@ void MqttDataBridge::setBrokerUrl(const QString &url)
     if (m_brokerUri == url.toStdString()) return;
     m_brokerUri = url.toStdString();
 
-    if (!m_mockMode && m_connected) {
+    if (!m_mockMode && m_connectionRequested) {
+        // Changing broker identity is a new explicit runtime session, not a
+        // silent reuse of samples from the old endpoint.
         disconnectFromBroker();
         connectToBroker();
     }
