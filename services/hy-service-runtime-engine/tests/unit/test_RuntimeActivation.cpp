@@ -3,6 +3,7 @@
 #include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -203,6 +204,46 @@ int main()
         CHECK(restarted.state().active && restarted.state().active->packageId == "pkg-A",
               "stop/start returns to selected A without latest scan");
     }
+
+    // A new Runtime process may activate an already-retained package before a
+    // caller explicitly invokes recover(). It must not reset the durable
+    // generation or lose the previously active selection (P8/P9 restart path).
+    {
+        RuntimeActivationStore freshProcess(root);
+        const auto directB = freshProcess.activate(
+            candidate("pkg-B", digestB, "B"), "local-runtime");
+        CHECK(directB.status == ActivationCommitStatus::Committed,
+              "cold-start activation reads previous durable state automatically");
+        CHECK(freshProcess.state().generation == 4,
+              "cold-start activation increments durable generation instead of resetting it");
+        CHECK(freshProcess.state().previous
+                  && freshProcess.state().previous->packageId == "pkg-A",
+              "cold-start activation retains the previously active package");
+        RuntimeActivationStore verified(root);
+        CHECK(verified.recover(&recoveryDetail),
+              "cold-start activation remains readable after another restart");
+        CHECK(verified.state().generation == 4
+                  && verified.state().active
+                  && verified.state().active->packageId == "pkg-B",
+              "cold-start activation persists the expected fourth generation");
+    }
+
+    // A malformed durable selection must never be replaced by an apparently
+    // new generation-1 activation from a newly constructed store.
+    const auto corruptRoot = std::filesystem::current_path() / "_poc1437_activation_corrupt";
+    std::filesystem::remove_all(corruptRoot);
+    std::filesystem::create_directories(corruptRoot);
+    {
+        std::ofstream out(corruptRoot / "activation-state.json", std::ios::binary);
+        out << "{not-valid-json";
+    }
+    RuntimeActivationStore corrupted(corruptRoot);
+    CHECK(corrupted.recoveryRequired(),
+          "malformed durable state locks a fresh activation store");
+    CHECK(corrupted.activate(candidate("pkg-A", digestA, "A"), "local-runtime").status
+              == ActivationCommitStatus::RecoveryRequired,
+          "malformed durable state cannot be overwritten by a fresh activation");
+    std::filesystem::remove_all(corruptRoot);
 
     const auto envRoot = std::filesystem::current_path() / "_poc1437_activation_env";
     std::filesystem::remove_all(envRoot);
