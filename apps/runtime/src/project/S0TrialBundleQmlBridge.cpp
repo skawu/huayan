@@ -19,6 +19,8 @@ bool S0TrialBundleQmlBridge::loadReferencePump(const QString& canonicalJsonPath)
     const auto load = huayan::runtime::loadRuntimeProjectFromCanonicalPath(path);
     if (!load.ok()) return false;
     m_monitor = S0TrialBundleMonitor::fromDocument(load.document);
+    // Loading a reference model does not establish a real MQTT connection.
+    m_monitor.setConnection(S0ConnectionState::Disconnected);
     emit monitorChanged();
     return m_monitor.admissible();
 }
