@@ -12,6 +12,7 @@ add_executable(hy-service-runtime-engine
     src/RuntimeActivation.cpp
     src/RuntimePackageStore.cpp
     src/RuntimePackageLifecycle.cpp
+    src/RuntimePackageOperatorCli.cpp
     ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
 )
 target_include_directories(hy-service-runtime-engine PRIVATE src
