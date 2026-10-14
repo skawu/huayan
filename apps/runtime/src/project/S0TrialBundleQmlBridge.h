@@ -29,6 +29,10 @@ class S0TrialBundleQmlBridge : public QObject {
     Q_PROPERTY(bool admissible READ admissible NOTIFY monitorChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY monitorChanged)
     Q_PROPERTY(QVariantList metricsView READ metricsView NOTIFY monitorChanged)
+    // UI-only convenience: last successful non-secret endpoint hint. It is NOT
+    // a Runtime EnvironmentBindingSet and never activates a package/session.
+    Q_PROPERTY(QString preferredBrokerEndpoint READ preferredBrokerEndpoint
+               NOTIFY preferredBrokerEndpointChanged)
 
 public:
     explicit S0TrialBundleQmlBridge(QObject* parent = nullptr) : QObject(parent) {
@@ -68,6 +72,12 @@ public:
         return out;
     }
 
+    /// Non-secret operator convenience only. Reading this preference never
+    /// changes the active MQTT session or RuntimePackage environment selection.
+    QString preferredBrokerEndpoint() const;
+    Q_INVOKABLE bool rememberBrokerEndpoint(const QString& endpoint);
+    Q_INVOKABLE void forgetBrokerEndpoint();
+
     /// Load the approved canonical reference project (JSON path) and build the
     /// monitor. Returns the admission result so the UI can gate on it.
     Q_INVOKABLE bool loadReferencePump(const QString& canonicalJsonPath);
@@ -99,6 +109,7 @@ public:
 
 signals:
     void monitorChanged();
+    void preferredBrokerEndpointChanged();
 
 private:
     S0TrialBundleMonitor m_monitor;
