@@ -146,7 +146,7 @@ void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
 
     // The transport owns the observed state. Retrying is a separate Runtime
     // intent: keep the previous values stale until real accepted samples arrive.
-    if (m_connected) {
+    if (m_connected || m_connecting) {
         m_reconnectTimer->stop();
     } else if (m_connectionRequested && !m_mockMode && m_port && !m_connecting
                && (state == msg::ConnectionState::Disconnected
