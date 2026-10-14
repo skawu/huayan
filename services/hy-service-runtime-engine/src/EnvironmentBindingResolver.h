@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace huayan::infrastructure::runtime {
@@ -64,6 +65,10 @@ public:
 
     [[nodiscard]] static std::string nonSecretDigest(
         const EnvironmentBindingSet& bindingSet);
+
+    /// Shared #1404 MQTT endpoint syntax gate for operator configuration and
+    /// package requirement resolution. This does not probe reachability.
+    [[nodiscard]] static bool acceptsMqttEndpoint(std::string_view endpoint);
 };
 
 } // namespace huayan::infrastructure::runtime
