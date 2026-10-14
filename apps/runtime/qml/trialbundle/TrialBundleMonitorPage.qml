@@ -46,9 +46,9 @@ Item {
         // become stale and never masquerade as values from the new broker.
         mqttDataBridge.disconnectFromBroker()
         mqttDataBridge.brokerUrl = endpoint
-        mqttDataBridge.connectToBroker()
         connectRequested = true
         actionMessage = "连接请求已提交；等待实际 MQTT 会话反馈。"
+        mqttDataBridge.connectToBroker()
     }
 
     function stopConnection() {
@@ -66,8 +66,9 @@ Item {
             } else if (state === 4) {
                 root.connectRequested = false
                 root.actionMessage = "MQTT 会话连接失败，请检查地址和 Broker 状态。"
-            } else if (state === 0) {
+            } else if (state === 1) {
                 root.connectRequested = false
+                root.actionMessage = "MQTT 已断开，已有测量值现为历史值。"
             }
         }
     }
