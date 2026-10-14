@@ -122,7 +122,10 @@ std::optional<std::string> existingBindingId(const fs::path& path,
         || !bindings[0].HasMember("requirementKey")
         || !bindings[0]["requirementKey"].IsString()
         || std::string_view(bindings[0]["requirementKey"].GetString())
-            != "pump-source")
+            != "pump-source"
+        || !bindings[0].HasMember("kind") || !bindings[0]["kind"].IsString()
+        || std::string_view(bindings[0]["kind"].GetString()) != "mqtt"
+        || bindings[0].HasMember("secretRef"))
         return std::nullopt;
     const std::string id = doc["bindingSetId"].GetString();
     return id.empty() ? std::nullopt : std::optional<std::string>(id);
@@ -202,7 +205,6 @@ int showEnvironment(const Request& req)
     }
     std::cout << "status=environment_selected profile=" << req.profile
               << " revision=" << current.revision
-              << " path=" << current.path.u8string().size()
               << " path_kind=local_config"
               << " secretValuesDisplayed=false\n";
     // Never print the persisted endpoint or future secret material here.
