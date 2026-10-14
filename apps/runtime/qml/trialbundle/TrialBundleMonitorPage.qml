@@ -63,12 +63,17 @@ Item {
             if (mqttDataBridge.connected) {
                 root.connectRequested = false
                 root.actionMessage = "MQTT 已连接，等待参考泵实时数据。"
+                // Store an endpoint hint only after a verified real connection.
+                // This does not create or alter a Runtime EnvironmentBindingSet.
+                s0TrialBundle.rememberBrokerEndpoint(mqttDataBridge.brokerUrl)
             } else if (state === 4) {
                 root.connectRequested = false
-                root.actionMessage = "MQTT 会话连接失败，请检查地址和 Broker 状态。"
+                root.actionMessage = "MQTT 连接失败；Runtime 将自动重试，可点击断开停止重试。"
             } else if (state === 1) {
                 root.connectRequested = false
-                root.actionMessage = "MQTT 已断开，已有测量值现为历史值。"
+                root.actionMessage = mqttDataBridge.reconnectScheduled
+                                     ? "连接中断，正在自动重试；已有测量值已标记过期。"
+                                     : "MQTT 已断开，已有测量值现为历史值。"
             }
         }
     }
@@ -160,6 +165,7 @@ Item {
                                 id: connectionLabel
                                 anchors.centerIn: parent
                                 text: mqttDataBridge.connected ? "● 已连接" :
+                                      mqttDataBridge.reconnectScheduled ? "○ 重连中" :
                                       root.connectRequested ? "○ 连接中" : "○ 未连接"
                                 color: mqttDataBridge.connected
                                        ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
@@ -185,6 +191,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 220
                             placeholderText: "tcp://192.168.1.10:1883"
+                            text: s0TrialBundle.preferredBrokerEndpoint
                             selectByMouse: true
                             color: root.tokens.pageTextPrimary
                             onAccepted: root.startConnection()
@@ -205,7 +212,29 @@ Item {
                         Button {
                             text: "断开"
                             enabled: mqttDataBridge.connected || root.connectRequested
+                                     || mqttDataBridge.reconnectScheduled
                             onClicked: root.stopConnection()
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Text {
+                            Layout.fillWidth: true
+                            text: "上次成功连接的地址仅用于预填。重启后仍需手动连接。"
+                            color: root.tokens.pageTextMuted
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 11
+                        }
+                        Button {
+                            text: "清除记住地址"
+                            enabled: s0TrialBundle.preferredBrokerEndpoint.length > 0
+                            onClicked: {
+                                s0TrialBundle.forgetBrokerEndpoint()
+                                brokerAddress.text = ""
+                                root.actionMessage = "已清除本机记住的 MQTT 地址。"
+                            }
                         }
                     }
 
