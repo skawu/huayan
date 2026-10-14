@@ -265,6 +265,11 @@ bool validateBindingForRequirement(
 
 } // namespace
 
+bool EnvironmentBindingResolver::acceptsMqttEndpoint(std::string_view endpoint)
+{
+    return validMqttEndpoint(endpoint);
+}
+
 std::string EnvironmentBindingResolver::nonSecretDigest(
     const EnvironmentBindingSet& bindingSet)
 {
