@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
 
 // UI adapter for the #1437 Runtime engine operator command.
 // This does NOT read/write RuntimePackage files or EnvironmentBindingSet JSON.
@@ -18,6 +19,7 @@ class RuntimePackageOperatorQmlBridge final : public QObject
     Q_PROPERTY(QString operation READ operation NOTIFY stateChanged)
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
     Q_PROPERTY(QString detail READ detail NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap executionPlan READ executionPlan NOTIFY stateChanged)
 
 public:
     explicit RuntimePackageOperatorQmlBridge(QObject* parent = nullptr);
@@ -27,14 +29,17 @@ public:
     [[nodiscard]] QString operation() const { return m_operation; }
     [[nodiscard]] QString status() const { return m_status; }
     [[nodiscard]] QString detail() const { return m_detail; }
+    [[nodiscard]] QVariantMap executionPlan() const { return m_executionPlan; }
 
     Q_INVOKABLE void configureMqtt(const QString& profile, const QString& endpoint);
     Q_INVOKABLE void activatePackage(const QString& profile, const QUrl& packageFolder);
     Q_INVOKABLE void recover();
+    Q_INVOKABLE void loadActivePlan(const QString& profile);
 
 signals:
     void stateChanged();
     void operationFinished(const QString& operation, bool succeeded);
+    void executionPlanReady(const QVariantMap& plan);
 
 private:
     void startOperation(const QString& name, const QStringList& arguments);
@@ -46,5 +51,6 @@ private:
     QString m_operation;
     QString m_status{QStringLiteral("idle")};
     QString m_detail;
+    QVariantMap m_executionPlan;
     bool m_busy{false};
 };
