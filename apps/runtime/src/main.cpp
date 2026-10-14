@@ -416,7 +416,6 @@ int main(int argc, char *argv[])
         QFile s0Res(QStringLiteral(":/apps/runtime/qml/trialbundle/reference-pump.json"));
         if (s0Res.open(QIODevice::ReadOnly)) {
             QTemporaryFile s0Tmp;
-            s0Tmp.setAutoRemove(false);
             if (s0Tmp.open()) {
                 s0Tmp.write(s0Res.readAll());
                 s0Tmp.close();
