@@ -2,6 +2,9 @@
 
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QRegularExpression>
 #include <QStandardPaths>
 
@@ -18,14 +21,42 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
         const QString result = match.hasMatch()
             ? match.captured(1) : QStringLiteral("unknown");
         const bool accepted = exitStatus == QProcess::NormalExit && exitCode == 0
-            && (result == QStringLiteral("environment_saved")
+            && (result == QStringLiteral("plan_ready")
+                || result == QStringLiteral("environment_saved")
                 || result == QStringLiteral("environment_selected")
                 || result == QStringLiteral("no_environment")
                 || result == QStringLiteral("activated")
                 || result == QStringLiteral("active_recovered")
                 || result == QStringLiteral("no_active"));
-        complete(result, (output + QStringLiteral("\n") + errors).trimmed().left(4096),
-                 accepted);
+        QVariantMap plan;
+        bool planAccepted = true;
+        if (result == QStringLiteral("plan_ready")) {
+            static const QString prefix = QStringLiteral("executionPlanJson=");
+            const auto lines = output.split(QLatin1Char('\n'));
+            for (const auto& line : lines) {
+                if (!line.startsWith(prefix)) continue;
+                QJsonParseError jsonError;
+                const auto json = QJsonDocument::fromJson(
+                    line.mid(prefix.size()).toUtf8(), &jsonError);
+                if (jsonError.error == QJsonParseError::NoError && json.isObject())
+                    plan = json.object().toVariantMap();
+                break;
+            }
+            const auto metrics = plan.value(QStringLiteral("metrics")).toList();
+            planAccepted = plan.value(QStringLiteral("contract")).toString()
+                            == QStringLiteral("huayan.runtime-s0-execution-plan/1")
+                && !plan.value(QStringLiteral("mqttEndpoint")).toString().isEmpty()
+                && !plan.value(QStringLiteral("packageDigest")).toString().isEmpty()
+                && metrics.size() == 4;
+        }
+        m_executionPlan = accepted && planAccepted ? plan : QVariantMap{};
+        // Display only the bounded status line; full plan remains a typed
+        // QML property and never gets mistaken for free-form diagnostics.
+        const auto message = (output + QStringLiteral("\n") + errors).trimmed();
+        complete(accepted && !planAccepted ? QStringLiteral("invalid_run_plan") : result,
+                 message.left(4096), accepted && planAccepted);
+        if (accepted && planAccepted && result == QStringLiteral("plan_ready"))
+            emit executionPlanReady(m_executionPlan);
     });
     connect(&m_process, &QProcess::errorOccurred, this,
             [this](QProcess::ProcessError error) {
@@ -100,6 +131,7 @@ void RuntimePackageOperatorQmlBridge::startOperation(
     }
     m_status = QStringLiteral("working");
     m_detail.clear();
+    m_executionPlan.clear();
     m_busy = true;
     emit stateChanged();
 
@@ -148,4 +180,16 @@ void RuntimePackageOperatorQmlBridge::activatePackage(
 void RuntimePackageOperatorQmlBridge::recover()
 {
     startOperation(QStringLiteral("recover"), {});
+}
+
+void RuntimePackageOperatorQmlBridge::loadActivePlan(const QString& profile)
+{
+    const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
+    if (!safeId.match(profile).hasMatch()) {
+        complete(QStringLiteral("invalid_parameters"),
+                 QStringLiteral("Runtime Profile 无效。"), false);
+        return;
+    }
+    startOperation(QStringLiteral("run-plan"),
+                   {QStringLiteral("--profile"), profile});
 }
