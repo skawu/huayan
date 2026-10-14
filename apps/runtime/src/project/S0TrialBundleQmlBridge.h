@@ -31,23 +31,39 @@ class S0TrialBundleQmlBridge : public QObject {
     Q_PROPERTY(QVariantList metricsView READ metricsView NOTIFY monitorChanged)
 
 public:
-    explicit S0TrialBundleQmlBridge(QObject* parent = nullptr) : QObject(parent) {}
+    explicit S0TrialBundleQmlBridge(QObject* parent = nullptr) : QObject(parent) {
+        // The UI starts disconnected: the operator must explicitly start a
+        // real adapter session. The S0 model must not claim connectivity.
+        m_monitor.setConnection(S0ConnectionState::Disconnected);
+    }
 
     bool admissible() const { return m_monitor.admissible(); }
     bool connected() const {
         return m_monitor.session.connection == S0ConnectionState::Connected;
     }
 
-    /// Live monitor view: each entry is a map { tagName, dataType, value, quality }.
+    /// Always show the approved four monitored points. Before a real sample
+    /// arrives, every value is "no-data", never a fabricated 0 or Good.
+    /// A disconnect retains last-known values but marks them stale.
     QVariantList metricsView() const {
         QVariantList out;
-        for (const auto& v : m_monitor.view()) {
-            QVariantMap m;
-            m.insert(QStringLiteral("tagName"), QString::fromStdString(v.tagName));
-            m.insert(QStringLiteral("dataType"), QString::fromStdString(v.dataType));
-            m.insert(QStringLiteral("value"), QString::fromStdString(v.value));
-            m.insert(QStringLiteral("quality"), QString::fromStdString(v.quality));
-            out.append(m);
+        for (const auto& metric : m_monitor.model.metrics) {
+            QVariantMap entry;
+            entry.insert(QStringLiteral("tagName"), QString::fromStdString(metric.name));
+            entry.insert(QStringLiteral("dataType"), QString::fromStdString(metric.dataType));
+            entry.insert(QStringLiteral("description"), QString::fromStdString(metric.description));
+            entry.insert(QStringLiteral("unit"), QString::fromStdString(metric.unit));
+            const auto observed = m_monitor.session.lastKnown.find(metric.name);
+            if (observed == m_monitor.session.lastKnown.end()) {
+                entry.insert(QStringLiteral("value"), QStringLiteral("--"));
+                entry.insert(QStringLiteral("quality"), QStringLiteral("no-data"));
+            } else {
+                entry.insert(QStringLiteral("value"),
+                             QString::fromStdString(observed->second.value));
+                entry.insert(QStringLiteral("quality"),
+                             QString::fromStdString(observed->second.quality));
+            }
+            out.append(entry);
         }
         return out;
     }
