@@ -258,7 +258,16 @@ RuntimeActivationStore::RuntimeActivationStore(std::filesystem::path runtimeStor
 {
     std::error_code ec;
     std::filesystem::create_directories(m_root, ec);
-    if (ec) m_recoveryRequired = true;
+    if (ec) {
+        m_recoveryRequired = true;
+    } else {
+        // A fresh process must restore the durable selection before its first
+        // activate() call. Otherwise generation/previous start from empty state
+        // and can silently overwrite an already-active package on disk.
+        // Corrupt or ambiguous state remains fail-closed in recover().
+        const bool recovered = recover();
+        (void)recovered;
+    }
 }
 
 bool RuntimeActivationStore::recover(std::string* diagnostic)
