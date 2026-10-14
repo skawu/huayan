@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QProcess>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 // UI adapter for the #1437 Runtime engine operator command.
@@ -45,5 +46,5 @@ private:
     QString m_operation;
     QString m_status{QStringLiteral("idle")};
     QString m_detail;
-    bool m_launching{false};
+    bool m_busy{false};
 };
