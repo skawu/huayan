@@ -148,6 +148,12 @@ install(TARGETS HuayanRuntime
     BUNDLE DESTINATION .
 )
 
+# S0 user package is a real digest-covered RuntimePackage fixture, not a
+# mutable ProjectDocument or silent built-in fallback. Keep manifest/snapshot
+# together adjacent to the deployed Runtime application for local-first use.
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/trialbundle/reference-pump"
+    DESTINATION "${CMAKE_INSTALL_BINDIR}/trialbundle")
+
 # #33 Runtime QML resource/import 回归：在同一 qrc 树上确定性构造 shell。
 if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     qt_add_executable(HuayanRuntimeQmlShellSmoke
