@@ -17,6 +17,8 @@ Item {
     readonly property var tokens: Theme.HyDesignTokens
     property string actionMessage: ""
     property bool connectRequested: false
+    property bool selectedPackageMonitoring: false
+    property string activePackageDigest: ""
     property url selectedPackageUrl: ""
 
     function validEndpoint(text) {
@@ -54,6 +56,7 @@ Item {
     }
 
     function stopConnection() {
+        selectedPackageMonitoring = false
         mqttDataBridge.disconnectFromBroker()
         connectRequested = false
         actionMessage = "已断开；最后观测值仅作为历史值保留。"
@@ -63,6 +66,19 @@ Item {
         id: packageFolderDialog
         title: "选择包含 manifest.json 的 RuntimePackage 文件夹"
         onAccepted: root.selectedPackageUrl = selectedFolder
+    }
+
+    Connections {
+        target: runtimePackageOperator
+        function onExecutionPlanReady(plan) {
+            // The engine admitted and reconciled this exact immutable snapshot
+            // and site binding; the UI starts only its existing real MQTT port.
+            // No ProjectDocument or QML-created binding becomes Runtime truth.
+            root.selectedPackageMonitoring = true
+            root.activePackageDigest = plan.packageDigest
+            brokerAddress.text = plan.mqttEndpoint
+            root.startConnection()
+        }
     }
 
     Connections {
@@ -388,9 +404,41 @@ Item {
                         font.pixelSize: 11
                     }
 
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Button {
+                            text: "开始运行已激活参考泵"
+                            enabled: runtimePackageOperator.available
+                                     && !runtimePackageOperator.busy
+                                     && s0TrialBundle.admissible
+                            onClicked: runtimePackageOperator.loadActivePlan("local-runtime")
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.selectedPackageMonitoring
+                                  ? (mqttDataBridge.connected
+                                     ? "已接入所选运行包的现场监测会话"
+                                     : "已装配运行计划，正在等待 MQTT 连接")
+                                  : "未启动所选运行包的监测会话"
+                            color: root.selectedPackageMonitoring && mqttDataBridge.connected
+                                   ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
                     Text {
                         Layout.fillWidth: true
-                        text: "当前激活代表持久化运行包选择，不表示工业应用已启动。参考泵 MQTT 监测仍通过上方真实连接执行。"
+                        visible: root.selectedPackageMonitoring
+                        text: "活动包摘要: " + root.activePackageDigest
+                        color: root.tokens.pageTextMuted
+                        font.pixelSize: 10
+                        elide: Text.ElideMiddle
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "只有已校验的非空 S0 RuntimeSnapshot 和匹配现场绑定才可开始运行；连接成功后，仍需收到真实样本才显示实时值。"
                         color: root.tokens.pageWarningSoft
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
