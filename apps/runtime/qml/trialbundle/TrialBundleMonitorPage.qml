@@ -283,7 +283,7 @@ Item {
                         property var metric: modelData
                         Layout.fillWidth: true
                         Layout.minimumWidth: 210
-                        implicitHeight: 158
+                        implicitHeight: 185
                         radius: root.tokens.radiusLg
                         color: root.tokens.colorBgPanel
                         border.color: root.tokens.colorBorder
@@ -302,11 +302,11 @@ Item {
                                     Layout.fillWidth: true
                                 }
                                 Text {
-                                    text: metricCard.metric.quality === "good" ? "实时" :
-                                          metricCard.metric.quality === "stale" ? "已过期" : "无数据"
-                                    color: metricCard.metric.quality === "good"
+                                    text: metricCard.metric.freshness === "fresh" ? "实时" :
+                                          metricCard.metric.freshness === "stale" ? "已过期" : "无数据"
+                                    color: metricCard.metric.freshness === "fresh"
                                            ? root.tokens.pageSuccess :
-                                           metricCard.metric.quality === "stale"
+                                           metricCard.metric.freshness === "stale"
                                            ? root.tokens.pageWarning : root.tokens.pageTextMuted
                                     font.pixelSize: 12
                                 }
@@ -315,13 +315,14 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Text {
-                                    text: metricCard.metric.quality === "no-data" ? "--" :
+                                    text: metricCard.metric.freshness === "no-data"
+                                          || metricCard.metric.value === "--" ? "--" :
                                           metricCard.metric.dataType === "bool"
                                           ? (metricCard.metric.tagName === "pump.running"
                                              ? (metricCard.metric.value === "true" ? "运行" : "停止")
                                              : (metricCard.metric.value === "true" ? "故障" : "正常"))
                                           : metricCard.metric.value
-                                    color: metricCard.metric.quality === "stale"
+                                    color: metricCard.metric.freshness !== "fresh"
                                            ? root.tokens.pageTextMuted : root.tokens.pageTextPrimary
                                     font.pixelSize: 30
                                     font.bold: true
@@ -331,6 +332,29 @@ Item {
                                     text: metricCard.metric.unit || ""
                                     color: root.tokens.pageTextSecondary
                                     font.pixelSize: 14
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "样本质量"
+                                    color: root.tokens.pageTextMuted
+                                    font.pixelSize: 11
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignRight
+                                    text: metricCard.metric.sampleQuality === "good" ? "Good" :
+                                          metricCard.metric.sampleQuality === "bad" ? "Bad" :
+                                          metricCard.metric.sampleQuality === "uncertain" ? "Uncertain" : "Unknown"
+                                    color: metricCard.metric.sampleQuality === "good"
+                                           ? root.tokens.pageSuccess :
+                                           metricCard.metric.sampleQuality === "bad"
+                                           ? root.tokens.pageDangerSoft :
+                                           metricCard.metric.sampleQuality === "uncertain"
+                                           ? root.tokens.pageWarning : root.tokens.pageTextMuted
+                                    font.pixelSize: 11
                                 }
                             }
 
