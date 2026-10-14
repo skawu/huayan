@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import "../theme" as Theme
 
 // S0 read-only Reference Pump Runner. The controls act on the existing
@@ -16,6 +17,7 @@ Item {
     readonly property var tokens: Theme.HyDesignTokens
     property string actionMessage: ""
     property bool connectRequested: false
+    property url selectedPackageUrl: ""
 
     function validEndpoint(text) {
         // Only the transport scheme supported by the real MQTT adapter.
@@ -55,6 +57,12 @@ Item {
         mqttDataBridge.disconnectFromBroker()
         connectRequested = false
         actionMessage = "已断开；最后观测值仅作为历史值保留。"
+    }
+
+    FolderDialog {
+        id: packageFolderDialog
+        title: "选择包含 manifest.json 的 RuntimePackage 文件夹"
+        onAccepted: root.selectedPackageUrl = selectedFolder
     }
 
     Connections {
@@ -245,6 +253,147 @@ Item {
                         color: root.tokens.pageAccentSoft
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
+                    }
+                }
+            }
+
+            // RuntimePackage management is intentionally independent from the
+            // reference-pump MQTT connection. Activation is a durable selected
+            // artifact, not proof that the application executor has started.
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: packagePanel.implicitHeight + 36
+                radius: root.tokens.radiusLg
+                color: root.tokens.colorBgPanel
+                border.color: root.tokens.colorBorder
+
+                ColumnLayout {
+                    id: packagePanel
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 18
+                    spacing: 12
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.fillWidth: true
+                            text: "运行包与现场环境"
+                            color: root.tokens.pageTextPrimary
+                            font.pixelSize: 16
+                            font.bold: true
+                        }
+                        Text {
+                            text: runtimePackageOperator.available ? "本地引擎就绪" : "运行包引擎未安装"
+                            color: runtimePackageOperator.available
+                                   ? root.tokens.pageSuccess : root.tokens.pageWarning
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "将现场 Broker 地址写入正式 Local Runtime 环境配置，再选择已经生成的 RuntimePackage 文件夹进行校验和激活。"
+                        color: root.tokens.pageTextSecondary
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: "运行环境"
+                            color: root.tokens.pageTextSecondary
+                            font.pixelSize: 12
+                        }
+                        Text {
+                            text: "local-runtime"
+                            color: root.tokens.pageTextPrimary
+                            font.pixelSize: 13
+                            font.bold: true
+                            Layout.fillWidth: true
+                        }
+                        Button {
+                            text: "保存现场 MQTT 环境"
+                            enabled: runtimePackageOperator.available
+                                     && !runtimePackageOperator.busy
+                                     && root.validEndpoint(brokerAddress.text.trim())
+                            onClicked: runtimePackageOperator.configureMqtt(
+                                           "local-runtime", brokerAddress.text.trim())
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.selectedPackageUrl.toString().length > 0
+                                  ? root.selectedPackageUrl.toString()
+                                  : "尚未选择 RuntimePackage 文件夹"
+                            color: root.tokens.pageTextSecondary
+                            elide: Text.ElideMiddle
+                            font.pixelSize: 12
+                        }
+                        Button {
+                            text: "选择运行包"
+                            enabled: !runtimePackageOperator.busy
+                            onClicked: packageFolderDialog.open()
+                        }
+                        Button {
+                            text: "校验并激活"
+                            enabled: runtimePackageOperator.available
+                                     && !runtimePackageOperator.busy
+                                     && root.selectedPackageUrl.toString().length > 0
+                            onClicked: runtimePackageOperator.activatePackage(
+                                           "local-runtime", root.selectedPackageUrl)
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Button {
+                            text: "读取持久化激活状态"
+                            enabled: runtimePackageOperator.available
+                                     && !runtimePackageOperator.busy
+                            onClicked: runtimePackageOperator.recover()
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: runtimePackageOperator.busy
+                                  ? "正在执行 " + runtimePackageOperator.operation + " ..."
+                                  : runtimePackageOperator.status === "activated"
+                                    ? "运行包激活记录已提交"
+                                    : runtimePackageOperator.status === "active_recovered"
+                                      ? "已恢复激活记录"
+                                      : runtimePackageOperator.status === "environment_saved"
+                                        ? "现场环境已保存"
+                                        : runtimePackageOperator.status === "idle"
+                                          ? "待操作" : runtimePackageOperator.status
+                            color: runtimePackageOperator.status === "activated"
+                                   || runtimePackageOperator.status === "active_recovered"
+                                   || runtimePackageOperator.status === "environment_saved"
+                                   ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: runtimePackageOperator.detail.length > 0
+                        text: runtimePackageOperator.detail
+                        color: root.tokens.pageAccentSoft
+                        wrapMode: Text.WrapAnywhere
+                        font.pixelSize: 11
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "当前激活代表持久化运行包选择，不表示工业应用已启动。参考泵 MQTT 监测仍通过上方真实连接执行。"
+                        color: root.tokens.pageWarningSoft
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
                     }
                 }
             }
