@@ -1,0 +1,151 @@
+#include "project/RuntimePackageOperatorQmlBridge.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QStandardPaths>
+
+RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent)
+    : QObject(parent)
+{
+    connect(&m_process, &QProcess::finished, this,
+            [this](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (!m_busy) return;
+        const QString output = QString::fromUtf8(m_process.readAllStandardOutput()).trimmed();
+        const QString errors = QString::fromUtf8(m_process.readAllStandardError()).trimmed();
+        const QRegularExpression resultExpression(QStringLiteral(R"((?:^|\n)status=([a-z_]+))"));
+        const auto match = resultExpression.match(output + QStringLiteral("\n") + errors);
+        const QString result = match.hasMatch()
+            ? match.captured(1) : QStringLiteral("unknown");
+        const bool accepted = exitStatus == QProcess::NormalExit && exitCode == 0
+            && (result == QStringLiteral("environment_saved")
+                || result == QStringLiteral("environment_selected")
+                || result == QStringLiteral("no_environment")
+                || result == QStringLiteral("activated")
+                || result == QStringLiteral("active_recovered")
+                || result == QStringLiteral("no_active"));
+        complete(result, (output + QStringLiteral("\n") + errors).trimmed().left(4096),
+                 accepted);
+    });
+    connect(&m_process, &QProcess::errorOccurred, this,
+            [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart && m_busy) {
+            complete(QStringLiteral("engine_unavailable"),
+                     QStringLiteral("无法启动本地 Runtime 引擎：") + m_process.errorString(),
+                     false);
+        }
+    });
+}
+
+bool RuntimePackageOperatorQmlBridge::available() const
+{
+    const QFileInfo binary(engineProgram());
+    return binary.isFile() && binary.isExecutable();
+}
+
+bool RuntimePackageOperatorQmlBridge::busy() const
+{
+    return m_busy;
+}
+
+QString RuntimePackageOperatorQmlBridge::runtimeRoot() const
+{
+    // One site-local Runtime root shared by all calls into the Qt-free engine.
+    // No repository path, source checkout, hidden user JSON, or implicit global
+    // /userdata directory is needed for desktop use.
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+           + QStringLiteral("/runtime-packages");
+}
+
+QString RuntimePackageOperatorQmlBridge::engineProgram() const
+{
+#ifdef Q_OS_WIN
+    return QCoreApplication::applicationDirPath()
+           + QStringLiteral("/hy-service-runtime-engine.exe");
+#else
+    return QCoreApplication::applicationDirPath()
+           + QStringLiteral("/hy-service-runtime-engine");
+#endif
+}
+
+void RuntimePackageOperatorQmlBridge::complete(const QString& state,
+                                                const QString& message,
+                                                bool success)
+{
+    const QString finishedOperation = m_operation;
+    m_status = state;
+    m_detail = message;
+    m_busy = false;
+    emit stateChanged();
+    emit operationFinished(finishedOperation, success);
+}
+
+void RuntimePackageOperatorQmlBridge::startOperation(
+    const QString& name, const QStringList& arguments)
+{
+    if (m_busy) return;
+    m_operation = name;
+    if (!available()) {
+        complete(QStringLiteral("engine_unavailable"),
+                 QStringLiteral("未找到 Runtime 引擎可执行程序。请安装包含 "
+                                "hy-service-runtime-engine 的完整运行包。"),
+                 false);
+        return;
+    }
+    const QString root = runtimeRoot();
+    if (root.trimmed().isEmpty()) {
+        complete(QStringLiteral("storage_unavailable"),
+                 QStringLiteral("无法获取本地 Runtime 数据目录。"), false);
+        return;
+    }
+    m_status = QStringLiteral("working");
+    m_detail.clear();
+    m_busy = true;
+    emit stateChanged();
+
+    QStringList args{QStringLiteral("runtime-package"), name,
+                     QStringLiteral("--root"), root};
+    args.append(arguments);
+    m_process.setProgram(engineProgram());
+    m_process.setArguments(args);
+    m_process.setWorkingDirectory(QCoreApplication::applicationDirPath());
+    m_process.start();
+}
+
+void RuntimePackageOperatorQmlBridge::configureMqtt(
+    const QString& profile, const QString& endpoint)
+{
+    // No shell expansion and no secret/credentials in this V0.1 workflow.
+    const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
+    if (!safeId.match(profile).hasMatch() || endpoint.trimmed().isEmpty()) {
+        complete(QStringLiteral("invalid_parameters"),
+                 QStringLiteral("Runtime Profile 或 MQTT 地址无效。"), false);
+        return;
+    }
+    startOperation(QStringLiteral("configure-mqtt"),
+                   {QStringLiteral("--profile"), profile,
+                    QStringLiteral("--endpoint"), endpoint.trimmed()});
+}
+
+void RuntimePackageOperatorQmlBridge::activatePackage(
+    const QString& profile, const QUrl& packageFolder)
+{
+    const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
+    const QString folder = packageFolder.isLocalFile()
+        ? packageFolder.toLocalFile() : QString{};
+    if (!safeId.match(profile).hasMatch() || folder.isEmpty()
+        || !QFileInfo(folder).isDir()) {
+        complete(QStringLiteral("invalid_parameters"),
+                 QStringLiteral("请选择本机 RuntimePackage 文件夹和有效运行环境。"),
+                 false);
+        return;
+    }
+    startOperation(QStringLiteral("activate"),
+                   {QStringLiteral("--profile"), profile,
+                    QStringLiteral("--package"), folder});
+}
+
+void RuntimePackageOperatorQmlBridge::recover()
+{
+    startOperation(QStringLiteral("recover"), {});
+}
