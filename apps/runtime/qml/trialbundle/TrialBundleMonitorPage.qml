@@ -1,35 +1,334 @@
-import QtQuick 2.15
-import QtQuick.Controls 2.15
+pragma ComponentBehavior: Bound
 
-// S0 Trial Bundle monitor surface (#2917 / #2908). Consumes the wired
-// `s0TrialBundle` context property (S0TrialBundleBridge, fed by the runtime
-// controlled projection) so a non-implementation target user truthfully
-// monitors the approved reference pump (running / fault / pressure / flow),
-// with no repo / source / hidden-JSON repair.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "../theme" as Theme
+
+// S0 read-only Reference Pump Runner. The controls act on the existing
+// MqttDataBridge/IRuntimeMessagingPort, never on a mock tag cache.
+// Package admission/activation is owned separately by #1437; reference
+// fixture availability must not be mislabeled as production admission.
 Item {
     id: root
-    implicitWidth: 480
-    implicitHeight: 360
+    signal closeRequested()
 
-    Column {
-        spacing: 8
-        padding: 12
-        Text {
-            text: "S0 Reference Pump — " + (s0TrialBundle.admissible ? "admitted" : "not admitted")
-            font.bold: true
-            color: s0TrialBundle.connected ? "#16a34a" : "#9ca3af"
+    readonly property var tokens: Theme.HyDesignTokens
+    property string actionMessage: ""
+    property bool connectRequested: false
+
+    function validEndpoint(text) {
+        // Only the transport scheme supported by the real MQTT adapter.
+        // The user explicitly supplies a site-local endpoint; no silent localhost.
+        var m = /^tcp:\/\/([A-Za-z0-9_.-]+|\[[0-9a-fA-F:]+\]):([0-9]{1,5})$/.exec(text)
+        if (!m)
+            return false
+        var port = Number(m[2])
+        return port > 0 && port <= 65535
+    }
+
+    function startConnection() {
+        var endpoint = brokerAddress.text.trim()
+        if (!s0TrialBundle.admissible) {
+            actionMessage = "参考工程不可用，请检查安装包。"
+            return
         }
-        Text {
-            text: "connection: " + (s0TrialBundle.connected ? "connected" : "disconnected")
+        if (mqttDataBridge.mockMode) {
+            actionMessage = "当前处于仿真模式。真实监测需使用实际 MQTT 连接。"
+            return
         }
-        Repeater {
-            model: s0TrialBundle.metricsView
-            delegate: Row {
-                spacing: 8
-                Text {
-                    text: modelData.tagName + " = " + modelData.value
-                          + " (" + modelData.quality + ")"
+        if (!validEndpoint(endpoint)) {
+            actionMessage = "请输入有效地址，例如 tcp://192.168.1.10:1883"
+            return
+        }
+
+        // Disconnect explicitly before switching sources so last-known samples
+        // become stale and never masquerade as values from the new broker.
+        mqttDataBridge.disconnectFromBroker()
+        mqttDataBridge.brokerUrl = endpoint
+        mqttDataBridge.connectToBroker()
+        connectRequested = true
+        actionMessage = "连接请求已提交；等待实际 MQTT 会话反馈。"
+    }
+
+    function stopConnection() {
+        mqttDataBridge.disconnectFromBroker()
+        connectRequested = false
+        actionMessage = "已断开；最后观测值仅作为历史值保留。"
+    }
+
+    Connections {
+        target: mqttDataBridge
+        function onRuntimeConnectionStateChanged(state) {
+            if (mqttDataBridge.connected) {
+                root.connectRequested = false
+                root.actionMessage = "MQTT 已连接，等待参考泵实时数据。"
+            } else if (state === 4) {
+                root.connectRequested = false
+                root.actionMessage = "MQTT 会话连接失败，请检查地址和 Broker 状态。"
+            } else if (state === 0) {
+                root.connectRequested = false
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: root.tokens.pageSurfaceDeep
+    }
+
+    ScrollView {
+        id: scroll
+        anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+
+        ColumnLayout {
+            width: Math.max(480, scroll.availableWidth - 56)
+            x: 28
+            y: 24
+            spacing: 20
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 16
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+
+                    Text {
+                        text: "REFERENCE PUMP  /  S0"
+                        color: root.tokens.pageAccentCyan
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+
+                    Text {
+                        text: "参考泵 · 实时运行监测"
+                        color: root.tokens.pageTextPrimary
+                        font.pixelSize: 25
+                        font.bold: true
+                    }
+
+                    Text {
+                        text: "只读监测 · 4 个测点 · 现场 MQTT 数据源"
+                        color: root.tokens.pageTextSecondary
+                        font.pixelSize: 13
+                    }
                 }
+
+                Button {
+                    text: "关闭监测"
+                    onClicked: root.closeRequested()
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: connectionPanel.implicitHeight + 36
+                radius: root.tokens.radiusLg
+                color: root.tokens.colorBgPanel
+                border.color: root.tokens.colorBorder
+
+                ColumnLayout {
+                    id: connectionPanel
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 18
+                    spacing: 14
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: "本地 Runtime · MQTT 连接"
+                            color: root.tokens.pageTextPrimary
+                            font.pixelSize: 16
+                            font.bold: true
+                            Layout.fillWidth: true
+                        }
+
+                        Rectangle {
+                            implicitWidth: connectionLabel.implicitWidth + 22
+                            implicitHeight: 28
+                            radius: 14
+                            color: mqttDataBridge.connected
+                                   ? root.tokens.colorBgPanelAlt : root.tokens.pageSurfaceRaised
+                            Text {
+                                id: connectionLabel
+                                anchors.centerIn: parent
+                                text: mqttDataBridge.connected ? "● 已连接" :
+                                      root.connectRequested ? "○ 连接中" : "○ 未连接"
+                                color: mqttDataBridge.connected
+                                       ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
+                                font.pixelSize: 12
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "输入现场 Broker 地址后连接。监测页不使用默认地址，也不生成模拟测量值。"
+                        color: root.tokens.pageTextSecondary
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        TextField {
+                            id: brokerAddress
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 220
+                            placeholderText: "tcp://192.168.1.10:1883"
+                            selectByMouse: true
+                            color: root.tokens.pageTextPrimary
+                            onAccepted: root.startConnection()
+                            background: Rectangle {
+                                color: root.tokens.pageSurfaceRaised
+                                border.color: brokerAddress.activeFocus
+                                              ? root.tokens.pageAccentCyan : root.tokens.colorBorder
+                                radius: root.tokens.radiusSm
+                            }
+                        }
+
+                        Button {
+                            text: mqttDataBridge.connected ? "重新连接" : "连接"
+                            enabled: s0TrialBundle.admissible
+                            onClicked: root.startConnection()
+                        }
+
+                        Button {
+                            text: "断开"
+                            enabled: mqttDataBridge.connected || root.connectRequested
+                            onClicked: root.stopConnection()
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.actionMessage.length > 0 ? root.actionMessage :
+                              "就绪。请填写 MQTT 地址并点击连接。"
+                        color: root.tokens.pageAccentSoft
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Text {
+                    text: "实时测点"
+                    color: root.tokens.pageTextPrimary
+                    font.bold: true
+                    font.pixelSize: 18
+                    Layout.fillWidth: true
+                }
+                Text {
+                    text: s0TrialBundle.admissible ? "参考工程已加载" : "参考工程不可用"
+                    color: s0TrialBundle.admissible
+                           ? root.tokens.pageSuccessSoft : root.tokens.pageDangerSoft
+                    font.pixelSize: 12
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 12
+
+                Repeater {
+                    model: s0TrialBundle.metricsView
+
+                    delegate: Rectangle {
+                        id: metricCard
+                        required property var modelData
+                        property var metric: modelData
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 210
+                        implicitHeight: 158
+                        radius: root.tokens.radiusLg
+                        color: root.tokens.colorBgPanel
+                        border.color: root.tokens.colorBorder
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 18
+                            spacing: 9
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: metricCard.metric.description || metricCard.metric.tagName
+                                    color: root.tokens.pageTextSecondary
+                                    font.pixelSize: 14
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: metricCard.metric.quality === "good" ? "实时" :
+                                          metricCard.metric.quality === "stale" ? "已过期" : "无数据"
+                                    color: metricCard.metric.quality === "good"
+                                           ? root.tokens.pageSuccess :
+                                           metricCard.metric.quality === "stale"
+                                           ? root.tokens.pageWarning : root.tokens.pageTextMuted
+                                    font.pixelSize: 12
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: metricCard.metric.quality === "no-data" ? "--" :
+                                          metricCard.metric.dataType === "bool"
+                                          ? (metricCard.metric.tagName === "pump.running"
+                                             ? (metricCard.metric.value === "true" ? "运行" : "停止")
+                                             : (metricCard.metric.value === "true" ? "故障" : "正常"))
+                                          : metricCard.metric.value
+                                    color: metricCard.metric.quality === "stale"
+                                           ? root.tokens.pageTextMuted : root.tokens.pageTextPrimary
+                                    font.pixelSize: 30
+                                    font.bold: true
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: metricCard.metric.unit || ""
+                                    color: root.tokens.pageTextSecondary
+                                    font.pixelSize: 14
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: metricCard.metric.tagName
+                                color: root.tokens.pageTextMuted
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: mqttDataBridge.connected
+                      ? "连接成功不等于收到实时样本；单个测点只有收到真实 Good 数据后才标记为实时。"
+                      : "未连接时不显示模拟值；如果曾接收到数据，断线后保留最后值并明确标记为已过期。"
+                color: root.tokens.pageTextSecondary
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+            }
+
+            Item {
+                Layout.fillWidth: true
+                implicitHeight: 20
             }
         }
     }
