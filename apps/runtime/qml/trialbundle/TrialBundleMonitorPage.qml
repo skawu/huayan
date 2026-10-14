@@ -310,7 +310,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "将现场 Broker 地址写入正式 Local Runtime 环境配置，再选择已经生成的 RuntimePackage 文件夹进行校验和激活。"
+                        text: "先保存现场 MQTT 环境，随后激活内置参考泵或选择其他有效运行包；最后点击「开始运行已激活参考泵」。"
                         color: root.tokens.pageTextSecondary
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
@@ -353,6 +353,14 @@ Item {
                             font.pixelSize: 12
                         }
                         Button {
+                            text: "激活内置参考泵"
+                            enabled: runtimePackageOperator.available
+                                     && runtimePackageOperator.bundledPumpAvailable
+                                     && !runtimePackageOperator.busy
+                            onClicked: runtimePackageOperator.activateBundledReferencePump(
+                                           "local-runtime")
+                        }
+                        Button {
                             text: "选择运行包"
                             enabled: !runtimePackageOperator.busy
                             onClicked: packageFolderDialog.open()
@@ -383,7 +391,9 @@ Item {
                                     ? "运行包激活记录已提交"
                                     : runtimePackageOperator.status === "active_recovered"
                                       ? "已恢复激活记录"
-                                      : runtimePackageOperator.status === "environment_saved"
+                                      : runtimePackageOperator.status === "plan_ready"
+                                      ? "S0 运行计划已校验，正在连接现场数据源"
+                                    : runtimePackageOperator.status === "environment_saved"
                                         ? "现场环境已保存"
                                         : runtimePackageOperator.status === "idle"
                                           ? "待操作" : runtimePackageOperator.status
