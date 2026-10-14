@@ -1,0 +1,49 @@
+#pragma once
+
+#include <QObject>
+#include <QProcess>
+#include <QString>
+#include <QUrl>
+
+// UI adapter for the #1437 Runtime engine operator command.
+// This does NOT read/write RuntimePackage files or EnvironmentBindingSet JSON.
+// The Qt-free Runtime engine remains the single admission/activation authority.
+// Calls are asynchronous; the UI never blocks waiting for a service process.
+class RuntimePackageOperatorQmlBridge final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(QString operation READ operation NOTIFY stateChanged)
+    Q_PROPERTY(QString status READ status NOTIFY stateChanged)
+    Q_PROPERTY(QString detail READ detail NOTIFY stateChanged)
+
+public:
+    explicit RuntimePackageOperatorQmlBridge(QObject* parent = nullptr);
+
+    [[nodiscard]] bool available() const;
+    [[nodiscard]] bool busy() const;
+    [[nodiscard]] QString operation() const { return m_operation; }
+    [[nodiscard]] QString status() const { return m_status; }
+    [[nodiscard]] QString detail() const { return m_detail; }
+
+    Q_INVOKABLE void configureMqtt(const QString& profile, const QString& endpoint);
+    Q_INVOKABLE void activatePackage(const QString& profile, const QUrl& packageFolder);
+    Q_INVOKABLE void recover();
+
+signals:
+    void stateChanged();
+    void operationFinished(const QString& operation, bool succeeded);
+
+private:
+    void startOperation(const QString& name, const QStringList& arguments);
+    [[nodiscard]] QString runtimeRoot() const;
+    [[nodiscard]] QString engineProgram() const;
+    void complete(const QString& status, const QString& message, bool success);
+
+    QProcess m_process;
+    QString m_operation;
+    QString m_status{QStringLiteral("idle")};
+    QString m_detail;
+    bool m_launching{false};
+};
