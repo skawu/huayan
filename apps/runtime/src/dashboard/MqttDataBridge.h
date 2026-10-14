@@ -57,6 +57,7 @@ class MqttDataBridge : public QObject {
     Q_PROPERTY(bool mockMode READ mockMode WRITE setMockMode NOTIFY mockModeChanged)
     Q_PROPERTY(bool connected READ isConnected NOTIFY connectionChanged)
     Q_PROPERTY(QString brokerUrl READ brokerUrl WRITE setBrokerUrl NOTIFY brokerUrlChanged)
+    Q_PROPERTY(bool reconnectScheduled READ reconnectScheduled NOTIFY connectionChanged)
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY diagnosticsChanged)
 
 public:
@@ -88,6 +89,7 @@ public:
     bool mockMode() const { return m_mockMode; }
     void setMockMode(bool enabled);
     bool isConnected() const { return m_connected; }
+    bool reconnectScheduled() const { return m_reconnectTimer && m_reconnectTimer->isActive(); }
     QString brokerUrl() const { return QString::fromStdString(m_brokerUri); }
     void setBrokerUrl(const QString &url);
     QVariantList diagnostics() const;
@@ -112,6 +114,7 @@ signals:
 
 private slots:
     void onMockTimerTick();
+    void onReconnectTimeout();
 
 private:
     void wirePortSinks();
@@ -133,6 +136,11 @@ private:
     std::string m_brokerUri;
     bool m_mockMode = false;
     bool m_connected = false;
+    // Desired session is operator-controlled; retries never override an explicit
+    // stop or a change to Mock mode. Adapter retains actual MQTT session ownership.
+    bool m_connectionRequested = false;
+    bool m_connecting = false;
+    QTimer *m_reconnectTimer = nullptr;
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;
     std::atomic<bool> sinksDetached_{false};
 
