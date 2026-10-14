@@ -44,6 +44,7 @@
 #include "project/runtimeprojectview.h"
 // #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
 #include "project/S0TrialBundleQmlBridge.h"
+#include "project/RuntimePackageOperatorQmlBridge.h"
 #include <QTemporaryFile>
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "core/widgets/widgetfactory.h"
@@ -474,6 +475,11 @@ int main(int argc, char *argv[])
                 static_cast<ConnectionState>(state) == ConnectionState::Connected);
         });
     engine.rootContext()->setContextProperty(QStringLiteral("s0TrialBundle"), s0Bridge);
+    // UI requests are delegated to the independent Qt-free Runtime engine;
+    // this adapter never parses a RuntimePackage or persists a binding set.
+    auto *runtimePackageOperator = new RuntimePackageOperatorQmlBridge(&app);
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("runtimePackageOperator"), runtimePackageOperator);
     qInfo() << "S0 Trial Bundle: reference tags and monitor connected to Runtime authority";
 
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───
