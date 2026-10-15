@@ -4,6 +4,7 @@
 #include <QProcess>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -66,6 +67,9 @@ private:
     void complete(const QString& status, const QString& message, bool success);
 
     QProcess m_process;
+    // Bounded read-only health/recovery queries; never cancel a durable
+    // activate/configure operation in the middle of a physical commit.
+    QTimer m_readOnlyTimeout;
     QString m_operation;
     QString m_status{QStringLiteral("idle")};
     QString m_detail;
