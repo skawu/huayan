@@ -143,7 +143,7 @@ Item {
                 // The source endpoint is a nonsecret, fully resolved Local
                 // Runtime setting. Never replace an address being edited.
                 if (succeeded && runtimePackageOperator.environmentConfigured
-                    && !brokerAddress.activeFocus && brokerAddress.text.trim() === "")
+                    && !brokerAddress.editedByUser)
                     brokerAddress.text = runtimePackageOperator.configuredEndpoint
                 if (root.restorationRequested) {
                     // One QProcess is the operator's exclusive execution seam.
@@ -486,6 +486,7 @@ Item {
 
                         TextField {
                             id: brokerAddress
+                            property bool editedByUser: false
                             Layout.fillWidth: true
                             Layout.minimumWidth: 220
                             placeholderText: "tcp://192.168.1.10:1883"
@@ -494,6 +495,7 @@ Item {
                             color: root.tokens.pageTextPrimary
                             onAccepted: root.startConnection()
                             onTextEdited: {
+                                editedByUser = true
                                 // Manual source changes must not keep the former
                                 // immutable package's active-monitoring label.
                                 if (root.selectedPackageMonitoring
