@@ -187,9 +187,16 @@ int RuntimeDataBridge::expireObservedSamples(qint64 nowUtcMs, qint64 staleAfterM
                 != QStringLiteral("fresh"))
             continue;
 
-        const QString received = state.value(QStringLiteral("receivedAt")).toString();
-        const QDateTime acceptedAt = QDateTime::fromString(
-            received, Qt::ISODateWithMs).toUTC();
+        const QVariant received = state.value(QStringLiteral("receivedAt"));
+        // Some canonical ITagService implementations expose QDateTime, while
+        // StaticTagService serializes an ISO-8601 string. Accept both without
+        // lossy locale-dependent QVariant::toString() conversion.
+        QDateTime acceptedAt = received.toDateTime();
+        if (!acceptedAt.isValid()) {
+            acceptedAt = QDateTime::fromString(
+                received.toString(), Qt::ISODateWithMs);
+        }
+        acceptedAt = acceptedAt.toUTC();
         if (!acceptedAt.isValid()) {
             // Missing provenance must never be presented as Fresh indefinitely.
             if (m_tagService->updateTagFreshness(name, TagFreshness::Stale))
