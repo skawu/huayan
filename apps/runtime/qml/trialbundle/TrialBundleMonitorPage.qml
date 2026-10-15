@@ -18,6 +18,8 @@ Item {
     property string actionMessage: ""
     property bool connectRequested: false
     property bool selectedPackageMonitoring: false
+    readonly property bool activeSessionConnected:
+        selectedPackageMonitoring && s0TrialBundle.connected && mqttDataBridge.connected
     property string activePackageDigest: ""
     property url selectedPackageUrl: ""
     property bool restorationRequested: false
@@ -441,13 +443,13 @@ Item {
                             }
                             Text {
                                 text: root.selectedPackageMonitoring
-                                      ? (mqttDataBridge.connected
+                                      ? (root.activeSessionConnected
                                          ? "所选运行包已连接 MQTT，等待或接收真实样本"
                                          : (mqttDataBridge.reconnectScheduled || root.connectRequested)
                                            ? "所选运行包连接中或自动重试"
                                            : "所选运行包尚未连通现场 MQTT")
                                       : "尚未启动已激活运行包的监测"
-                                color: root.selectedPackageMonitoring && mqttDataBridge.connected
+                                color: root.selectedPackageMonitoring && root.activeSessionConnected
                                        ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
                                 font.pixelSize: 12
                                 wrapMode: Text.WordWrap
@@ -494,15 +496,15 @@ Item {
                             implicitWidth: connectionLabel.implicitWidth + 22
                             implicitHeight: 28
                             radius: 14
-                            color: mqttDataBridge.connected
+                            color: root.activeSessionConnected
                                    ? root.tokens.colorBgPanelAlt : root.tokens.pageSurfaceRaised
                             Text {
                                 id: connectionLabel
                                 anchors.centerIn: parent
-                                text: mqttDataBridge.connected ? "● 已连接" :
+                                text: root.activeSessionConnected ? "● 已连接" :
                                       mqttDataBridge.reconnectScheduled ? "○ 重连中" :
                                       root.connectRequested ? "○ 连接中" : "○ 未连接"
-                                color: mqttDataBridge.connected
+                                color: root.activeSessionConnected
                                        ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
                                 font.pixelSize: 12
                             }
@@ -552,7 +554,7 @@ Item {
                         }
 
                         Button {
-                            text: mqttDataBridge.connected ? "重新连接" : "连接"
+                            text: root.activeSessionConnected ? "重新连接" : "连接"
                             enabled: s0TrialBundle.admissible && runtimePackageOperator.available
                                      && !runtimePackageOperator.busy
                             onClicked: root.requestVerifiedSession()
@@ -560,7 +562,7 @@ Item {
 
                         Button {
                             text: "断开"
-                            enabled: mqttDataBridge.connected || root.connectRequested
+                            enabled: root.activeSessionConnected || root.connectRequested
                                      || mqttDataBridge.reconnectScheduled
                             onClicked: root.stopConnection(true)
                         }
@@ -760,11 +762,11 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: root.selectedPackageMonitoring
-                                  ? (mqttDataBridge.connected
+                                  ? (root.activeSessionConnected
                                      ? "已接入所选运行包的现场监测会话"
                                      : "已装配运行计划，正在等待 MQTT 连接")
                                   : "未启动所选运行包的监测会话"
-                            color: root.selectedPackageMonitoring && mqttDataBridge.connected
+                            color: root.selectedPackageMonitoring && root.activeSessionConnected
                                    ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
@@ -929,7 +931,7 @@ Item {
 
             Text {
                 Layout.fillWidth: true
-                text: mqttDataBridge.connected
+                text: root.activeSessionConnected
                       ? "连接成功不等于收到实时样本；单个测点只有收到真实 Good 数据后才标记为实时。"
                       : "未连接时不显示模拟值；如果曾接收到数据，断线后保留最后值并明确标记为已过期。"
                 color: root.tokens.pageTextSecondary
