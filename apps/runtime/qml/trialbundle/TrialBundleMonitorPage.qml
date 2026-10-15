@@ -132,6 +132,9 @@ Item {
         // Disconnect explicitly before switching sources so last-known samples
         // become stale and never masquerade as values from the new broker.
         mqttDataBridge.disconnectFromBroker()
+        // The S0 projection is armed only by this exact approved run-plan,
+        // never by generic dashboard MQTT activity or a typed broker URL.
+        s0TrialBundle.setPackageSessionActive(true)
         mqttDataBridge.brokerUrl = endpoint
         connectRequested = true
         actionMessage = "连接请求已提交；等待实际 MQTT 会话反馈。"
@@ -149,6 +152,7 @@ Item {
         startupResumeAuthorized = false
         selectedPackageMonitoring = false
         activePackageDigest = ""
+        s0TrialBundle.setPackageSessionActive(false)
         mqttDataBridge.disconnectFromBroker()
         connectRequested = false
         if (userInitiated === true) {
@@ -246,6 +250,8 @@ Item {
     Connections {
         target: mqttDataBridge
         function onRuntimeConnectionStateChanged(state) {
+            if (!root.selectedPackageMonitoring && !root.connectRequested)
+                return
             if (mqttDataBridge.connected) {
                 root.connectRequested = false
                 root.actionMessage = "MQTT 已连接，等待参考泵实时数据。"
