@@ -69,12 +69,24 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
                 && result == QStringLiteral("environment_selected");
             m_environmentRevision = m_environmentConfigured
                 ? outputToken(QStringLiteral("revision")).toULongLong() : 0;
-            if (!m_environmentRevision) m_environmentConfigured = false;
+            m_configuredEndpoint = m_environmentConfigured
+                ? outputToken(QStringLiteral("endpoint")) : QString{};
+            if (!m_environmentRevision || m_configuredEndpoint.isEmpty()) {
+                m_environmentConfigured = false;
+                m_environmentRevision = 0;
+                m_configuredEndpoint.clear();
+            }
+            // The previously displayed selection is not trusted until the
+            // subsequent explicit recover() call checks the latest binding.
+            m_activationUsable = false;
+            m_activePackageId.clear();
         } else if (m_operation == QStringLiteral("configure-mqtt")) {
             if (verified && result == QStringLiteral("environment_saved")) {
                 m_environmentRevision =
                     outputToken(QStringLiteral("revision")).toULongLong();
                 m_environmentConfigured = m_environmentRevision > 0;
+                m_configuredEndpoint = m_environmentConfigured
+                    ? outputToken(QStringLiteral("endpoint")) : QString{};
                 // Binding-set revision changed. Existing package selection
                 // must be re-validated before it can drive a monitor session.
                 m_activationUsable = false;
