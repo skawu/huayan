@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
         LPWSTR* wideArgv = CommandLineToArgvW(GetCommandLineW(), &wideArgc);
         if (!wideArgv || wideArgc < 2) {
             if (wideArgv) LocalFree(wideArgv);
-            std::cerr << "status=invalid_unicode_arguments\\n";
+            std::cerr << "status=invalid_unicode_arguments\n";
             return 2;
         }
         std::vector<std::string> utf8Args;
@@ -91,15 +91,15 @@ int main(int argc, char** argv) {
                 nullptr, 0, nullptr, nullptr);
             if (bytes <= 0) {
                 LocalFree(wideArgv);
-                std::cerr << "status=invalid_unicode_arguments\\n";
+                std::cerr << "status=invalid_unicode_arguments\n";
                 return 2;
             }
-            std::string encoded(static_cast<std::size_t>(bytes), '\\0');
+            std::string encoded(static_cast<std::size_t>(bytes), '\0');
             if (WideCharToMultiByte(
                     CP_UTF8, WC_ERR_INVALID_CHARS, wideArgv[i], -1,
                     encoded.data(), bytes, nullptr, nullptr) != bytes) {
                 LocalFree(wideArgv);
-                std::cerr << "status=invalid_unicode_arguments\\n";
+                std::cerr << "status=invalid_unicode_arguments\n";
                 return 2;
             }
             encoded.pop_back(); // the UTF-8 terminator belongs to argv storage
