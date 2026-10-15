@@ -934,7 +934,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: root.activeSessionConnected
-                      ? "连接成功不等于收到实时样本；单个测点只有收到真实 Good 数据后才标记为实时。"
+                      ? "已连接不等于已有实时测量。测点收到真实样本且未过期才显示实时；Uncertain 会独立标明样本质量。"
                       : "未连接时不显示模拟值；如果曾接收到数据，断线后保留最后值并明确标记为已过期。"
                 color: root.tokens.pageTextSecondary
                 wrapMode: Text.WordWrap
