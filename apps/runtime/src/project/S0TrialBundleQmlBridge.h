@@ -101,6 +101,59 @@ public:
         emit monitorChanged();
     }
 
+    /// Project ONLY canonical ITagService current-state facts. This view does
+    /// not have an independent sampling clock, transport broker or sample cache
+    /// authority; it is updated after the canonical state emits its change.
+    Q_INVOKABLE void applyCanonicalCurrentState(const QString& tagName,
+                                                const QVariantMap& state) {
+        if (!m_monitor.admissible()) return;
+        const auto name = tagName.toStdString();
+        bool expected = false;
+        for (const auto& binding : m_monitor.bindings) {
+            if (binding.tagName == name) { expected = true; break; }
+        }
+        if (!expected) return;
+
+        if (state.value(QStringLiteral("observation")).toString()
+                != QStringLiteral("observed")
+            || state.value(QStringLiteral("freshness")).toString()
+                == QStringLiteral("never-observed")) {
+            m_monitor.session.lastKnown.erase(name);
+            emit monitorChanged();
+            return;
+        }
+        S0MetricView view;
+        view.tagName = name;
+        const QString type = state.value(QStringLiteral("dataType")).toString();
+        view.dataType = type.toStdString();
+        const QVariant value = state.value(QStringLiteral("value"));
+        if (type == QStringLiteral("bool"))
+            view.value = value.toBool() ? "true" : "false";
+        else if (type == QStringLiteral("double"))
+            view.value = s0FormatDouble(value.toDouble());
+        else
+            view.value = "--";
+
+        const QString quality = state.value(QStringLiteral("sampleQuality"))
+                                    .toString();
+        const QString freshness = state.value(QStringLiteral("freshness"))
+                                      .toString();
+        const QString connectivity = state.value(QStringLiteral("connectivity"))
+                                         .toString();
+        view.sampleQuality = (quality == QStringLiteral("good")
+                              || quality == QStringLiteral("bad")
+                              || quality == QStringLiteral("uncertain"))
+                                 ? quality.toStdString() : "unknown";
+        // Connectivity and temporal freshness are independent of quality.
+        // Disconnect/Error must not render the last-known value as live.
+        view.freshness = (freshness == QStringLiteral("fresh")
+                          && connectivity == QStringLiteral("connected"))
+                             ? "fresh" : "stale";
+        view.quality = view.freshness == "stale" ? "stale" : view.sampleQuality;
+        m_monitor.session.lastKnown[name] = std::move(view);
+        emit monitorChanged();
+    }
+
     /// Feed a typed tag projection from the runtime controlled surface — the
     /// `MqttDataBridge::tagUpdated` signal. Routes by `tagPath` against the monitor
     /// bindings; only `Good` quality is applied (the runtime link path drops
