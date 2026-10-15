@@ -22,6 +22,7 @@ Item {
     property url selectedPackageUrl: ""
     property bool restorationRequested: false
     property bool quickStartPending: false
+    property bool planStartRequested: false
     // Loading the page observes the durable activation state but never starts
     // an MQTT session unless the operator previously opted into auto-resume.
     Component.onCompleted: root.refreshLocalState()
@@ -35,6 +36,13 @@ Item {
             return
         restorationRequested = true
         runtimePackageOperator.inspectEnvironment("local-runtime")
+    }
+
+    function beginActivePlan() {
+        if (runtimePackageOperator.busy)
+            return
+        planStartRequested = true
+        runtimePackageOperator.loadActivePlan("local-runtime")
     }
 
     function quickStartReferencePump() {
@@ -64,7 +72,7 @@ Item {
             runtimePackageOperator.activateBundledReferencePump("local-runtime")
         } else {
             actionMessage = "正在装配已激活的 S0 运行计划..."
-            runtimePackageOperator.loadActivePlan("local-runtime")
+            root.beginActivePlan()
         }
     }
 
@@ -108,6 +116,8 @@ Item {
         // chain. In-flight durable engine commits may finish, but no later
         // operation may start MQTT on behalf of a closed page.
         quickStartPending = false
+        planStartRequested = false
+        restorationRequested = false
         selectedPackageMonitoring = false
         activePackageDigest = ""
         mqttDataBridge.disconnectFromBroker()
@@ -151,6 +161,7 @@ Item {
                     ? "运行包已通过准入并激活。下一步点击「开始运行已激活参考泵」。"
                     : "运行包激活失败：请检查包完整性、依赖和已保存的现场环境。"
             } else if (operation === "run-plan" && !succeeded) {
+                root.planStartRequested = false
                 root.selectedPackageMonitoring = false
                 root.activePackageDigest = ""
                 root.actionMessage = "启动被拒绝：运行包或现场环境未通过一致性校验。请重新检查和激活。"
@@ -160,7 +171,7 @@ Item {
                 if (succeeded && runtimePackageOperator.status === "active_recovered") {
                     root.actionMessage = "已恢复上次激活的 RuntimePackage 记录。"
                     if (runtimePackageOperator.autoResumeEnabled)
-                        runtimePackageOperator.loadActivePlan("local-runtime")
+                        root.beginActivePlan()
                 } else if (runtimePackageOperator.status === "no_active") {
                     root.actionMessage = "当前没有已激活运行包，可先激活内置参考泵。"
                 } else {
@@ -177,7 +188,7 @@ Item {
                     runtimePackageOperator.activateBundledReferencePump("local-runtime")
                 } else if (operation === "activate") {
                     root.actionMessage = "运行包已激活，正在读取并校验运行计划..."
-                    runtimePackageOperator.loadActivePlan("local-runtime")
+                    root.beginActivePlan()
                 } else if (operation === "run-plan") {
                     // executionPlanReady is a separate authoritative signal
                     // emitted after the successful operation result.
@@ -186,6 +197,8 @@ Item {
             }
         }
         function onExecutionPlanReady(plan) {
+            if (!root.planStartRequested) return
+            root.planStartRequested = false
             // The engine admitted and reconciled this exact immutable snapshot
             // and site binding; the UI starts only its existing real MQTT port.
             // No ProjectDocument or QML-created binding becomes Runtime truth.
@@ -701,7 +714,7 @@ Item {
                             enabled: runtimePackageOperator.available
                                      && !runtimePackageOperator.busy
                                      && s0TrialBundle.admissible
-                            onClicked: runtimePackageOperator.loadActivePlan("local-runtime")
+                            onClicked: root.beginActivePlan()
                         }
                         Text {
                             Layout.fillWidth: true
