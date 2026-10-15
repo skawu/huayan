@@ -23,13 +23,20 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
         if (!m_busy) return;
         // Only environment/recover/run-plan requests install this watchdog.
         // Activation and binding commits must reach their own durable outcome.
+        // Do not issue operationFinished before the old process has actually
+        // exited: otherwise a new process can start and inherit a late
+        // QProcess::finished callback from this killed operation.
+        m_readTimedOut = true;
         m_process.kill();
-        complete(QStringLiteral("read_timeout"),
-                 QStringLiteral("本地 Runtime 状态查询超时。请检查运行引擎后重试。"), false);
     });
     connect(&m_process, &QProcess::finished, this,
             [this](int exitCode, QProcess::ExitStatus exitStatus) {
         if (!m_busy) return;
+        if (m_readTimedOut) {
+            complete(QStringLiteral("read_timeout"),
+                     QStringLiteral("本地 Runtime 状态查询超时。请检查运行引擎后重试。"), false);
+            return;
+        }
         const QString output = QString::fromUtf8(m_process.readAllStandardOutput()).trimmed();
         const QString errors = QString::fromUtf8(m_process.readAllStandardError()).trimmed();
         const QRegularExpression resultExpression(QStringLiteral(R"((?:^|\n)status=([a-z_]+))"));
@@ -186,6 +193,7 @@ void RuntimePackageOperatorQmlBridge::complete(const QString& state,
     m_status = state;
     m_detail = message;
     m_busy = false;
+    m_readTimedOut = false;
     emit stateChanged();
     emit operationFinished(finishedOperation, success);
 }
@@ -209,6 +217,7 @@ void RuntimePackageOperatorQmlBridge::startOperation(
         return;
     }
     m_status = QStringLiteral("working");
+    m_readTimedOut = false;
     m_detail.clear();
     m_executionPlan.clear();
     m_busy = true;
