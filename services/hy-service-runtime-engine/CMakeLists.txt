@@ -21,6 +21,12 @@ target_include_directories(hy-service-runtime-engine PRIVATE src
     ${CMAKE_SOURCE_DIR}/src/application/include)
 target_compile_features(hy-service-runtime-engine PRIVATE cxx_std_20)
 target_link_libraries(hy-service-runtime-engine PRIVATE hy_foundation hy_infrastructure)
+if(WIN32)
+    # CommandLineToArgvW is implemented by Shell32. The operator uses the
+    # Unicode Windows command line so non-ASCII site-local paths survive the
+    # Qt QProcess -> Qt-free RuntimePackage boundary.
+    target_link_libraries(hy-service-runtime-engine PRIVATE shell32)
+endif()
 install(TARGETS hy-service-runtime-engine RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config/default.json")
     install(FILES config/default.json DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-runtime-engine)
