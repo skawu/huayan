@@ -455,7 +455,7 @@ int main(int argc, char *argv[])
         auto *freshnessTimer = new QTimer(&app);
         freshnessTimer->setInterval(1000);
         QObject::connect(freshnessTimer, &QTimer::timeout,
-                         runtimeDataBridge, [runtimeDataBridge] {
+                         runtimeDataBridge, [runtimeDataBridge, kS0StaleAfterMs] {
             runtimeDataBridge->expireObservedSamples(
                 QDateTime::currentMSecsSinceEpoch(), kS0StaleAfterMs);
         });
