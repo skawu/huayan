@@ -17,6 +17,10 @@ class RuntimePackageOperatorQmlBridge final : public QObject
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool bundledPumpAvailable READ bundledPumpAvailable CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(bool environmentConfigured READ environmentConfigured NOTIFY stateChanged)
+    Q_PROPERTY(qulonglong environmentRevision READ environmentRevision NOTIFY stateChanged)
+    Q_PROPERTY(bool activationUsable READ activationUsable NOTIFY stateChanged)
+    Q_PROPERTY(QString activePackageId READ activePackageId NOTIFY stateChanged)
     Q_PROPERTY(bool autoResumeEnabled READ autoResumeEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QString operation READ operation NOTIFY stateChanged)
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
@@ -29,6 +33,10 @@ public:
     [[nodiscard]] bool available() const;
     [[nodiscard]] bool bundledPumpAvailable() const;
     [[nodiscard]] bool busy() const;
+    [[nodiscard]] bool environmentConfigured() const { return m_environmentConfigured; }
+    [[nodiscard]] qulonglong environmentRevision() const { return m_environmentRevision; }
+    [[nodiscard]] bool activationUsable() const { return m_activationUsable; }
+    [[nodiscard]] QString activePackageId() const { return m_activePackageId; }
     [[nodiscard]] bool autoResumeEnabled() const { return m_autoResumeEnabled; }
     [[nodiscard]] QString operation() const { return m_operation; }
     [[nodiscard]] QString status() const { return m_status; }
@@ -39,6 +47,7 @@ public:
     Q_INVOKABLE void activatePackage(const QString& profile, const QUrl& packageFolder);
     Q_INVOKABLE void activateBundledReferencePump(const QString& profile);
     Q_INVOKABLE void recover();
+    Q_INVOKABLE void inspectEnvironment(const QString& profile);
     Q_INVOKABLE void loadActivePlan(const QString& profile);
     Q_INVOKABLE void setAutoResumeEnabled(bool enabled);
 
@@ -60,5 +69,9 @@ private:
     QString m_detail;
     QVariantMap m_executionPlan;
     bool m_busy{false};
+    bool m_environmentConfigured{false};
+    qulonglong m_environmentRevision{0};
+    bool m_activationUsable{false};
+    QString m_activePackageId;
     bool m_autoResumeEnabled{false};
 };
