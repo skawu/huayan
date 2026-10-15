@@ -11,6 +11,7 @@
 #include <QQuickItemGrabResult>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDateTime>
 #include <QDir>
 #include <QTimer>
 #include <QTextStream>
@@ -266,9 +267,10 @@ int main(int argc, char *argv[])
     QString tagServiceError;
     ITagService *tagService = nullptr;
 
-    if (!parser.isSet(QStringLiteral("project"))
+    const bool s0DefaultSession = !parser.isSet(QStringLiteral("project"))
         && !parser.isSet(QStringLiteral("tag-backend"))
-        && !parser.isSet(QStringLiteral("tag-file"))) {
+        && !parser.isSet(QStringLiteral("tag-file"));
+    if (s0DefaultSession) {
         // The default S0 flow MUST use a real-capable canonical tag authority,
         // not the historical implicit mock backend. The monitored tag set comes
         // from the approved embedded model, not a second hardcoded list.
@@ -428,19 +430,37 @@ int main(int argc, char *argv[])
         std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
     auto *mqttDataBridge =
         new huayan::dashboard::MqttDataBridge(std::move(messagingPort), &app);
+    // S0 is derived only from the one authoritative ITagService. The
+    // transport never directly updates a second S0 value/quality cache.
+    QObject::connect(tagService, &ITagService::tagRuntimeStateChanged,
+                     s0Bridge, [tagService, s0Bridge](const QString &tagPath) {
+        s0Bridge->applyCanonicalCurrentState(
+            tagPath, tagService->getTagCurrentState(tagPath));
+    });
     QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
-        [runtimeDataBridge, s0Bridge](const QString &tagPath, double value, int quality, qint64 timestamp) {
-            // TD-08 / #2715：样本四要素（value + timestamp + quality + source）必须同源穿越边界。
-            // 旧实现在此处丢弃 quality/timestamp 并调用无质量重载 ⇒ 权威 tag 状态只剩 value，
-            // 下游（AlarmService/HistoryService/Binding）一律只见默认 Good 且无样本时间。
-            // 质量码→canonical TagQuality 的转换由 applySample 显式完成（禁止直接类型转换）。
-            if (runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
-                                               QStringLiteral("mqtt"))) {
-                // One current-state admission is the condition for every S0
-                // presentation update. Raw MQTT alone is never display truth.
-                s0Bridge->applyProjection(tagPath, value, quality);
-            }
+        [runtimeDataBridge](const QString &tagPath, double value, int quality, qint64 timestamp) {
+            // TD-08 / #2715: value, quality, timestamp and provenance first
+            // reach canonical runtime state; only its own change signal
+            // drives S0 UI values and freshness.
+            runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
+                                           QStringLiteral("mqtt"));
         });
+
+    if (s0DefaultSession) {
+        // S0 read-only monitor default: a silent individual tag is Stale after
+        // 15 seconds without an accepted observation, even while MQTT remains
+        // Connected. The check is clock-injected for deterministic verification.
+        // This policy does not affect arbitrary project/tag-backend sessions.
+        constexpr qint64 kS0StaleAfterMs = 15'000;
+        auto *freshnessTimer = new QTimer(&app);
+        freshnessTimer->setInterval(1000);
+        QObject::connect(freshnessTimer, &QTimer::timeout,
+                         runtimeDataBridge, [runtimeDataBridge] {
+            runtimeDataBridge->expireObservedSamples(
+                QDateTime::currentMSecsSinceEpoch(), kS0StaleAfterMs);
+        });
+        freshnessTimer->start();
+    }
 
     // #1438 finding 3：将 MQTT 会话/连接态投影进同一 Runtime authority。
     // Disconnect/Error ⇒ 已观测样本变 Stale（保留 value 与 SampleQuality）；
