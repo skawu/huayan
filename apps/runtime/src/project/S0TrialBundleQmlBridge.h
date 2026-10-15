@@ -86,7 +86,7 @@ public:
 
     /// Load the approved canonical reference project (JSON path) and build the
     /// monitor. Returns the admission result so the UI can gate on it.
-    Q_INVOKABLE bool loadReferencePump(const QString& canonicalJsonPath);
+    bool loadReferencePump(const QString& canonicalJsonPath);
 
     Q_INVOKABLE void setPackageSessionActive(bool active) {
         if (active == m_packageSessionActive) return;
@@ -100,7 +100,7 @@ public:
         emit monitorChanged();
     }
 
-    Q_INVOKABLE void setConnected(bool on) {
+    void setConnected(bool on) {
         m_monitor.setConnection(on && m_packageSessionActive
                                     ? S0ConnectionState::Connected
                                     : S0ConnectionState::Disconnected);
@@ -110,7 +110,7 @@ public:
     /// Project ONLY canonical ITagService current-state facts. This view does
     /// not have an independent sampling clock, transport broker or sample cache
     /// authority; it is updated after the canonical state emits its change.
-    Q_INVOKABLE void applyCanonicalCurrentState(const QString& tagName,
+    void applyCanonicalCurrentState(const QString& tagName,
                                                 const QVariantMap& state) {
         if (!m_monitor.admissible() || !m_packageSessionActive) return;
         const auto name = tagName.toStdString();
