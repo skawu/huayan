@@ -26,7 +26,9 @@ Item {
     Component.onCompleted: {
         if (runtimePackageOperator.available) {
             restorationRequested = true
-            runtimePackageOperator.recover()
+            runtimePackageOperator.inspectEnvironment("local-runtime")
+        } else {
+            actionMessage = "本地 Runtime 引擎不可用，请使用包含运行引擎的完整安装包。"
         }
     }
 
@@ -87,6 +89,12 @@ Item {
     Connections {
         target: runtimePackageOperator
         function onOperationFinished(operation, succeeded) {
+            if (operation === "environment" && root.restorationRequested) {
+                // Restore environment metadata and activation sequentially;
+                // the operator bridge owns only one subprocess at a time.
+                runtimePackageOperator.recover()
+                return
+            }
             if (operation === "recover" && root.restorationRequested) {
                 root.restorationRequested = false
                 if (succeeded && runtimePackageOperator.status === "active_recovered") {
@@ -184,6 +192,125 @@ Item {
                 Button {
                     text: "关闭监测"
                     onClicked: root.closeRequested()
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: startGuide.implicitHeight + 32
+                radius: root.tokens.radiusLg
+                color: root.tokens.colorBgPanel
+                border.color: root.tokens.colorBorder
+
+                ColumnLayout {
+                    id: startGuide
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 16
+                    spacing: 10
+
+                    Text {
+                        text: "首次使用 · 四步启动"
+                        color: root.tokens.pageTextPrimary
+                        font.bold: true
+                        font.pixelSize: 17
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 16
+                        rowSpacing: 12
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "01  安装就绪"
+                                color: root.tokens.pageTextPrimary
+                                font.bold: true
+                            }
+                            Text {
+                                text: !runtimePackageOperator.available
+                                      ? "缺少本地 Runtime 引擎"
+                                      : !runtimePackageOperator.bundledPumpAvailable
+                                        ? "缺少内置参考泵运行包"
+                                        : !s0TrialBundle.admissible
+                                          ? "参考工程未正确加载" : "已发现所需本地组件"
+                                color: runtimePackageOperator.available
+                                       && runtimePackageOperator.bundledPumpAvailable
+                                       && s0TrialBundle.admissible
+                                       ? root.tokens.pageSuccess : root.tokens.pageWarning
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "02  现场环境"
+                                color: root.tokens.pageTextPrimary
+                                font.bold: true
+                            }
+                            Text {
+                                text: runtimePackageOperator.environmentConfigured
+                                      ? "已保存环境绑定 · 修订 " +
+                                        runtimePackageOperator.environmentRevision
+                                      : "尚无已确认的现场配置"
+                                color: runtimePackageOperator.environmentConfigured
+                                       ? root.tokens.pageSuccess : root.tokens.pageWarning
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "03  激活运行包"
+                                color: root.tokens.pageTextPrimary
+                                font.bold: true
+                            }
+                            Text {
+                                text: runtimePackageOperator.activationUsable
+                                      ? "已验证激活 · " + runtimePackageOperator.activePackageId
+                                      : "尚无可用的已激活运行包"
+                                color: runtimePackageOperator.activationUsable
+                                       ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "04  真实监测"
+                                color: root.tokens.pageTextPrimary
+                                font.bold: true
+                            }
+                            Text {
+                                text: root.selectedPackageMonitoring
+                                      ? (mqttDataBridge.connected
+                                         ? "所选运行包已连接现场 MQTT，等待或接收真实数据"
+                                         : "所选运行包连接中或自动重试")
+                                      : "尚未启动已激活运行包的监测"
+                                color: root.selectedPackageMonitoring && mqttDataBridge.connected
+                                       ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "依次在下方保存现场地址、激活参考泵，然后启动监测。上述状态分别来自安装内容、Runtime 引擎和真实 MQTT 会话；已连接不等于全部测点已有实时样本。"
+                        color: root.tokens.pageTextMuted
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
                 }
             }
 
