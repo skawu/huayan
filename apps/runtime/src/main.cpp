@@ -498,6 +498,13 @@ int main(int argc, char *argv[])
     // UI requests are delegated to the independent Qt-free Runtime engine;
     // this adapter never parses a RuntimePackage or persists a binding set.
     auto *runtimePackageOperator = new RuntimePackageOperatorQmlBridge(&app);
+    // The trusted C++ composition root, not QML, arms the S0 monitor after
+    // the independent RuntimePackage engine returns a verified run-plan.
+    QObject::connect(runtimePackageOperator,
+                     &RuntimePackageOperatorQmlBridge::approvedMonitoringRequested,
+                     s0Bridge, [s0Bridge] {
+        s0Bridge->setPackageSessionActive(true);
+    });
     engine.rootContext()->setContextProperty(
         QStringLiteral("runtimePackageOperator"), runtimePackageOperator);
     qInfo() << "S0 Trial Bundle: reference tags and monitor connected to Runtime authority";
