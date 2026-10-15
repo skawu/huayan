@@ -393,7 +393,10 @@ ApplicationWindow {
         anchors.fill: parent
         z: 200
         visible: false
-        active: visible
+        // Opt-in read-only auto-resume runs at Runtime application startup,
+        // even while the monitor page is hidden. With consent OFF (default),
+        // loading is deferred until the operator opens the page.
+        active: visible || runtimePackageOperator.autoResumeEnabled
         source: "qrc:/apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml"
     }
 
