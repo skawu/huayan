@@ -88,7 +88,7 @@ public:
     /// monitor. Returns the admission result so the UI can gate on it.
     bool loadReferencePump(const QString& canonicalJsonPath);
 
-    Q_INVOKABLE void setPackageSessionActive(bool active) {
+    void setPackageSessionActive(bool active) {
         if (active == m_packageSessionActive) return;
         if (active) {
             // New verified package run: measurements from a former broker or
@@ -99,6 +99,10 @@ public:
         m_monitor.setConnection(S0ConnectionState::Disconnected);
         emit monitorChanged();
     }
+
+    /// QML may stop a session, but arming can only arrive through C++ from
+    /// RuntimePackageOperatorQmlBridge's verified plan-authority signal.
+    Q_INVOKABLE void stopPackageSession() { setPackageSessionActive(false); }
 
     void setConnected(bool on) {
         m_monitor.setConnection(on && m_packageSessionActive
