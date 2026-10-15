@@ -259,6 +259,17 @@ Item {
 
     Connections {
         target: mqttDataBridge
+        function onBrokerUrlChanged() {
+            // MqttDataBridge is shared with legacy Runtime dashboard consumers.
+            // Other pages may not silently retarget a verified S0 run-plan to
+            // a different broker while its monitor still claims "connected".
+            if (root.selectedPackageMonitoring
+                && mqttDataBridge.brokerUrl
+                   !== runtimePackageOperator.executionPlan.mqttEndpoint) {
+                root.stopConnection(false)
+                root.actionMessage = "共享 MQTT 数据源已被修改；参考泵会话已停止，请重新校验运行计划。"
+            }
+        }
         function onRuntimeConnectionStateChanged(state) {
             if (!root.selectedPackageMonitoring && !root.connectRequested)
                 return
