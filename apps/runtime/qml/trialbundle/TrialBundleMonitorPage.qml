@@ -21,6 +21,7 @@ Item {
     property string activePackageDigest: ""
     property url selectedPackageUrl: ""
     property bool restorationRequested: false
+    property bool quickStartPending: false
     // Loading the page observes the durable activation state but never starts
     // an MQTT session unless the operator previously opted into auto-resume.
     Component.onCompleted: root.refreshLocalState()
@@ -34,6 +35,36 @@ Item {
             return
         restorationRequested = true
         runtimePackageOperator.inspectEnvironment("local-runtime")
+    }
+
+    function quickStartReferencePump() {
+        if (runtimePackageOperator.busy || quickStartPending)
+            return
+        if (!runtimePackageOperator.available || !runtimePackageOperator.bundledPumpAvailable
+            || !s0TrialBundle.admissible || mqttDataBridge.mockMode) {
+            actionMessage = "无法一键启动：本地运行引擎、参考泵包或真实 MQTT 运行能力未就绪。"
+            return
+        }
+        const endpoint = brokerAddress.text.trim()
+        if (!validEndpoint(endpoint)) {
+            actionMessage = "请先输入有效的现场 Broker 地址，再启动参考泵。"
+            return
+        }
+        // Reuse an unchanged authoritative site configuration. Creating a
+        // pointless binding revision would make the active package stale.
+        stopConnection(false)
+        quickStartPending = true
+        if (!runtimePackageOperator.environmentConfigured
+            || runtimePackageOperator.configuredEndpoint !== endpoint) {
+            actionMessage = "正在保存现场环境..."
+            runtimePackageOperator.configureMqtt("local-runtime", endpoint)
+        } else if (!runtimePackageOperator.activationUsable) {
+            actionMessage = "正在校验和激活内置参考泵运行包..."
+            runtimePackageOperator.activateBundledReferencePump("local-runtime")
+        } else {
+            actionMessage = "正在装配已激活的 S0 运行计划..."
+            runtimePackageOperator.loadActivePlan("local-runtime")
+        }
     }
 
     function validEndpoint(text) {
@@ -129,6 +160,23 @@ Item {
                     root.actionMessage = "当前没有已激活运行包，可先激活内置参考泵。"
                 } else {
                     root.actionMessage = "持久化恢复失败，请检查运行包及现场环境版本。"
+                }
+            }
+            if (root.quickStartPending) {
+                if (!succeeded) {
+                    root.quickStartPending = false
+                    return
+                }
+                if (operation === "configure-mqtt") {
+                    root.actionMessage = "现场环境已保存，正在激活参考泵..."
+                    runtimePackageOperator.activateBundledReferencePump("local-runtime")
+                } else if (operation === "activate") {
+                    root.actionMessage = "运行包已激活，正在读取并校验运行计划..."
+                    runtimePackageOperator.loadActivePlan("local-runtime")
+                } else if (operation === "run-plan") {
+                    // executionPlanReady is a separate authoritative signal
+                    // emitted after the successful operation result.
+                    root.quickStartPending = false
                 }
             }
         }
@@ -244,9 +292,21 @@ Item {
                             Layout.fillWidth: true
                         }
                         Button {
+                            text: root.quickStartPending ? "启动处理中..." : "一键启动参考泵"
+                            enabled: !root.quickStartPending
+                                     && runtimePackageOperator.available
+                                     && runtimePackageOperator.bundledPumpAvailable
+                                     && s0TrialBundle.admissible
+                                     && !mqttDataBridge.mockMode
+                                     && !runtimePackageOperator.busy
+                                     && root.validEndpoint(brokerAddress.text.trim())
+                            onClicked: root.quickStartReferencePump()
+                        }
+                        Button {
                             text: "重新检查本地状态"
                             enabled: runtimePackageOperator.available
                                      && !runtimePackageOperator.busy
+                                     && !root.quickStartPending
                             onClicked: root.refreshLocalState()
                         }
                     }
@@ -340,7 +400,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "依次在下方保存现场地址、激活参考泵，然后启动监测。上述状态分别来自安装内容、Runtime 引擎和真实 MQTT 会话；已连接不等于全部测点已有实时样本。"
+                        text: "输入现场 MQTT 地址后可一键执行环境保存、运行包激活和监测启动；也可在下方分步操作。已有相同配置和可用激活时会直接复用，不会无故增加环境修订。连接成功仍需收到真实样本才算有实时数据。"
                         color: root.tokens.pageTextMuted
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
