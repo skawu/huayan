@@ -21,13 +21,14 @@ Item {
     property string activePackageDigest: ""
     property url selectedPackageUrl: ""
     property bool restorationRequested: false
+    property bool startupResumeAuthorized: false
     property bool quickStartPending: false
     property bool planStartRequested: false
     // Loading the page observes the durable activation state but never starts
     // an MQTT session unless the operator previously opted into auto-resume.
-    Component.onCompleted: root.refreshLocalState()
+    Component.onCompleted: root.refreshLocalState(true)
 
-    function refreshLocalState() {
+    function refreshLocalState(startupCheck) {
         if (!runtimePackageOperator.available) {
             actionMessage = "本地 Runtime 引擎不可用，请使用包含运行引擎的完整安装包。"
             return
@@ -35,6 +36,8 @@ Item {
         if (runtimePackageOperator.busy)
             return
         restorationRequested = true
+        startupResumeAuthorized = startupCheck === true
+                                  && runtimePackageOperator.autoResumeEnabled
         runtimePackageOperator.inspectEnvironment("local-runtime")
     }
 
@@ -118,6 +121,7 @@ Item {
         quickStartPending = false
         planStartRequested = false
         restorationRequested = false
+        startupResumeAuthorized = false
         selectedPackageMonitoring = false
         activePackageDigest = ""
         mqttDataBridge.disconnectFromBroker()
@@ -168,9 +172,11 @@ Item {
             }
             if (operation === "recover" && root.restorationRequested) {
                 root.restorationRequested = false
+                const mayAutoResume = root.startupResumeAuthorized
+                root.startupResumeAuthorized = false
                 if (succeeded && runtimePackageOperator.status === "active_recovered") {
                     root.actionMessage = "已恢复上次激活的 RuntimePackage 记录。"
-                    if (runtimePackageOperator.autoResumeEnabled)
+                    if (mayAutoResume)
                         root.beginActivePlan()
                 } else if (runtimePackageOperator.status === "no_active") {
                     root.actionMessage = "当前没有已激活运行包，可先激活内置参考泵。"
