@@ -64,10 +64,16 @@ Item {
         mqttDataBridge.connectToBroker()
     }
 
-    function stopConnection() {
+    function stopConnection(userInitiated) {
         selectedPackageMonitoring = false
+        activePackageDigest = ""
         mqttDataBridge.disconnectFromBroker()
         connectRequested = false
+        if (userInitiated === true) {
+            // An explicit operator stop overrides a previously stored auto-
+            // resume preference; later restarts must not reverse the stop.
+            runtimePackageOperator.setAutoResumeEnabled(false)
+        }
         actionMessage = "已断开；最后观测值仅作为历史值保留。"
     }
 
@@ -270,7 +276,7 @@ Item {
                             text: "断开"
                             enabled: mqttDataBridge.connected || root.connectRequested
                                      || mqttDataBridge.reconnectScheduled
-                            onClicked: root.stopConnection()
+                            onClicked: root.stopConnection(true)
                         }
                     }
 
