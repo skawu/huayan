@@ -286,6 +286,24 @@ void RuntimePackageOperatorQmlBridge::recover()
     startOperation(QStringLiteral("recover"), {});
 }
 
+bool RuntimePackageOperatorQmlBridge::beginApprovedMonitoring()
+{
+    // An operator-selected run-plan must have been returned successfully
+    // by the independent RuntimePackage engine. QML cannot arm S0 by setting
+    // an arbitrary Boolean or supplying a guessed MQTT endpoint.
+    if (m_busy || m_operation != QStringLiteral("run-plan")
+        || m_status != QStringLiteral("plan_ready")
+        || m_executionPlan.value(QStringLiteral("contract")).toString()
+           != QStringLiteral("huayan.runtime-s0-execution-plan/1")
+        || m_executionPlan.value(QStringLiteral("packageDigest")).toString().isEmpty()
+        || m_executionPlan.value(QStringLiteral("bindingDigest")).toString().isEmpty()
+        || m_executionPlan.value(QStringLiteral("mqttEndpoint")).toString().isEmpty())
+        return false;
+
+    emit approvedMonitoringRequested();
+    return true;
+}
+
 void RuntimePackageOperatorQmlBridge::loadActivePlan(const QString& profile)
 {
     const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
