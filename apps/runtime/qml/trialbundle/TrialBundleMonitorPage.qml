@@ -89,8 +89,33 @@ Item {
         return port > 0 && port <= 65535
     }
 
-    function startConnection() {
-        var endpoint = brokerAddress.text.trim()
+    function requestVerifiedSession() {
+        const endpoint = brokerAddress.text.trim()
+        if (!validEndpoint(endpoint)) {
+            actionMessage = "请填写有效的现场 MQTT 地址。"
+            return
+        }
+        if (!runtimePackageOperator.environmentConfigured
+            || runtimePackageOperator.configuredEndpoint !== endpoint) {
+            actionMessage = "现场 MQTT 地址尚未保存或已修改。请先保存现场环境并重新激活运行包，或使用一键启动参考泵。"
+            return
+        }
+        if (!runtimePackageOperator.activationUsable) {
+            actionMessage = "尚无已验证的活动运行包，请先激活参考泵。"
+            return
+        }
+        beginActivePlan()
+    }
+
+    function startConnection(plan) {
+        // Only an independently approved snapshot and exact site binding may
+        // establish an S0 live session; direct URL input is not authorization.
+        if (!plan || plan.contract !== "huayan.runtime-s0-execution-plan/1"
+            || !plan.packageDigest || !plan.mqttEndpoint) {
+            actionMessage = "未取得有效运行计划，拒绝直接连接现场 MQTT。"
+            return false
+        }
+        const endpoint = plan.mqttEndpoint
         if (!s0TrialBundle.admissible) {
             actionMessage = "参考工程不可用，请检查安装包。"
             return false
@@ -211,7 +236,7 @@ Item {
             root.selectedPackageMonitoring = false
             root.activePackageDigest = ""
             brokerAddress.text = plan.mqttEndpoint
-            if (root.startConnection()) {
+            if (root.startConnection(plan)) {
                 root.selectedPackageMonitoring = true
                 root.activePackageDigest = plan.packageDigest
             }
@@ -499,7 +524,7 @@ Item {
                             text: s0TrialBundle.preferredBrokerEndpoint
                             selectByMouse: true
                             color: root.tokens.pageTextPrimary
-                            onAccepted: root.startConnection()
+                            onAccepted: root.requestVerifiedSession()
                             onTextEdited: {
                                 editedByUser = true
                                 // Manual source changes must not keep the former
@@ -507,8 +532,9 @@ Item {
                                 if (root.selectedPackageMonitoring
                                     && text.trim() !==
                                        runtimePackageOperator.executionPlan.mqttEndpoint) {
-                                    root.selectedPackageMonitoring = false
-                                    root.activePackageDigest = ""
+                                    root.stopConnection(false)
+                                    root.actionMessage =
+                                        "现场地址已修改，原监测会话已停止。请保存环境并重新校验运行包。"
                                 }
                             }
                             background: Rectangle {
@@ -521,8 +547,9 @@ Item {
 
                         Button {
                             text: mqttDataBridge.connected ? "重新连接" : "连接"
-                            enabled: s0TrialBundle.admissible
-                            onClicked: root.startConnection()
+                            enabled: s0TrialBundle.admissible && runtimePackageOperator.available
+                                     && !runtimePackageOperator.busy
+                            onClicked: root.requestVerifiedSession()
                         }
 
                         Button {
