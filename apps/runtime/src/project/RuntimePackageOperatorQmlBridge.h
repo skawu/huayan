@@ -52,6 +52,7 @@ public:
     Q_INVOKABLE void recover();
     Q_INVOKABLE void inspectEnvironment(const QString& profile);
     Q_INVOKABLE void loadActivePlan(const QString& profile);
+    Q_INVOKABLE bool beginApprovedMonitoring();
     Q_INVOKABLE void setAutoResumeEnabled(bool enabled);
 
 signals:
@@ -59,6 +60,7 @@ signals:
     void settingsChanged();
     void operationFinished(const QString& operation, bool succeeded);
     void executionPlanReady(const QVariantMap& plan);
+    void approvedMonitoringRequested();
 
 private:
     void startOperation(const QString& name, const QStringList& arguments);
