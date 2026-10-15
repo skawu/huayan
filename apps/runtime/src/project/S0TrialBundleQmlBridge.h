@@ -110,14 +110,16 @@ public:
         if (quality == static_cast<int>(TagQuality::Good)) {
             s0ApplyTagValue(m_monitor.session, m_monitor.bindings,
                             tagPath.toStdString(), value);
-        } else if (quality == static_cast<int>(TagQuality::Bad)
-                   || quality == static_cast<int>(TagQuality::Uncertain)) {
-            // The bad/uncertain sample must be visible as a source-quality
-            // failure without overwriting the last accepted numeric value.
+        } else if (quality == static_cast<int>(TagQuality::Uncertain)) {
+            // A newly accepted Uncertain observation carries a current value
+            // and Fresh acquisition time in canonical ITagService; show that
+            // value without confusing sample quality and temporal freshness.
+            s0ApplyUncertainTagValue(m_monitor.session, m_monitor.bindings,
+                                     tagPath.toStdString(), value);
+        } else if (quality == static_cast<int>(TagQuality::Bad)) {
+            // Bad wire quality must not overwrite the last usable value.
             s0ApplyTagQuality(m_monitor.session, m_monitor.bindings,
-                              tagPath.toStdString(),
-                              quality == static_cast<int>(TagQuality::Bad)
-                                  ? "bad" : "uncertain");
+                              tagPath.toStdString(), "bad");
         } else {
             return;
         }
