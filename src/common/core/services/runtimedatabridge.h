@@ -49,6 +49,13 @@ public:
     /// sample Fresh; only applySample() can restore freshness.
     void applySourceConnectivity(TagConnectivity connectivity);
 
+    /// Expire already observed Fresh measurements against their canonical
+    /// receive timestamp; no transport event or mock sample is manufactured.
+    /// Passing nowUtcMs explicitly also supports deterministic clock-driven
+    /// runtime validation without sleeps.
+    /// Returns the number of transitions to Stale.
+    int expireObservedSamples(qint64 nowUtcMs, qint64 staleAfterMs);
+
     /// Adapter sample quality -> canonical SampleQuality.
     /// Freshness and connectivity are deliberately not encoded here.
     static SampleQuality mapAdapterQuality(int qualityCode);
