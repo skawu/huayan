@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace huayan::service::runtimeengine {
 namespace {
@@ -208,11 +209,35 @@ int showEnvironment(const Request& req)
                   << current.diagnostic << '\n';
         return 1;
     }
+    // A syntactically existing JSON file is NOT proof of a runnable S0
+    // environment. Resolve the approved requirement with the same independent
+    // contract used by activation, including endpoint validation.
+    runtime::EnvironmentBindingResolver resolver;
+    const std::vector<runtime::RuntimeEnvironmentRequirement> required{
+        {"pump-source", "mqtt", "huayan.mqtt/1"}
+    };
+    const auto resolved = resolver.resolveFile(required, current.path, req.profile);
+    if (!resolved.resolved || !resolved.bindingSet
+        || resolved.bindingSet->bindings.size() != 1) {
+        std::cerr << "status=environment_rejected detail="
+                  << std::quoted(resolved.diagnostics.empty()
+                      ? "S0 pump-source environment cannot be resolved"
+                      : resolved.diagnostics.front().message) << '\n';
+        return 1;
+    }
+    const auto &binding = resolved.bindingSet->bindings[0].binding;
+    const auto endpoint = binding.nonSecretValues.find("endpoint");
+    if (endpoint == binding.nonSecretValues.end() || binding.secretRef) {
+        std::cerr << "status=environment_rejected detail=missing_non_secret_endpoint\n";
+        return 1;
+    }
     std::cout << "status=environment_selected profile=" << req.profile
               << " revision=" << current.revision
+              << " endpoint=" << endpoint->second
               << " path_kind=local_config"
               << " secretValuesDisplayed=false\n";
-    // Never print the persisted endpoint or future secret material here.
+    // Endpoint is explicitly non-secret. No secretRef, password, token or
+    // credential value is read or printed here.
     return 0;
 }
 
