@@ -120,7 +120,9 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
         m_executionPlan = verified ? plan : QVariantMap{};
         // Display only the bounded status line; full plan remains a typed
         // QML property and never gets mistaken for free-form diagnostics.
-        const auto message = (output + QStringLiteral("\n") + errors).trimmed();
+        const auto message = result == QStringLiteral("plan_ready") && verified
+            ? output.section(QLatin1Char('\n'), 0, 0).trimmed()
+            : (output + QStringLiteral("\n") + errors).trimmed();
         complete(accepted && !planAccepted ? QStringLiteral("invalid_run_plan") : result,
                  message.left(4096), accepted && planAccepted);
         if (accepted && planAccepted && result == QStringLiteral("plan_ready"))
