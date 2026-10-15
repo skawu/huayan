@@ -163,6 +163,42 @@ private slots:
                  QStringLiteral("stale"));
     }
 
+    void testS5bSilentTagExpiresByInjectedClockWithoutDisconnect()
+    {
+        const QString tag = QStringLiteral("temperature");
+        QVERIFY(m_tags->updateTagConnectivity(tag, TagConnectivity::Connected));
+        QVERIFY(m_bridge->applySample(tag, 42.5, 2, 0,
+                                      QStringLiteral("mqtt")));
+        const auto current = m_bridge->getTagInfo(tag);
+        const qint64 receivedMs =
+            current.value(QStringLiteral("receivedAt")).toDateTime()
+                .toMSecsSinceEpoch();
+        QVERIFY(receivedMs > 0);
+        QCOMPARE(current.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("uncertain"));
+        constexpr qint64 kMaxAgeMs = 15000;
+        QCOMPARE(m_bridge->expireObservedSamples(receivedMs + 14999, kMaxAgeMs), 0);
+        QCOMPARE(m_bridge->getTagInfo(tag).value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("fresh"));
+
+        QCOMPARE(m_bridge->expireObservedSamples(receivedMs + 15000, kMaxAgeMs), 1);
+        const QVariantMap stale = m_bridge->getTagInfo(tag);
+        QCOMPARE(stale.value(QStringLiteral("value")).toDouble(), 42.5);
+        QCOMPARE(stale.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("uncertain"));
+        QCOMPARE(stale.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("stale"));
+        QCOMPARE(stale.value(QStringLiteral("connectivity")).toString(),
+                 QStringLiteral("connected"));
+        QCOMPARE(m_bridge->expireObservedSamples(receivedMs + 30000, kMaxAgeMs), 0);
+
+        // A new accepted sample (not a reconnect alone) restores Fresh.
+        QVERIFY(m_bridge->applySample(tag, 43.0, 0, 0,
+                                      QStringLiteral("mqtt")));
+        QCOMPARE(m_bridge->getTagInfo(tag).value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("fresh"));
+    }
+
     void testS6DisconnectPreservesHistoricalSample()
     {
         QVERIFY(m_bridge->applySample(QStringLiteral("temperature"), 30.0,
