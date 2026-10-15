@@ -104,6 +104,10 @@ Item {
     }
 
     function stopConnection(userInitiated) {
+        // Closing the monitor or pressing Stop revokes this page's one-click
+        // chain. In-flight durable engine commits may finish, but no later
+        // operation may start MQTT on behalf of a closed page.
+        quickStartPending = false
         selectedPackageMonitoring = false
         activePackageDigest = ""
         mqttDataBridge.disconnectFromBroker()
