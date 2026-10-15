@@ -23,13 +23,17 @@ Item {
     property bool restorationRequested: false
     // Loading the page observes the durable activation state but never starts
     // an MQTT session unless the operator previously opted into auto-resume.
-    Component.onCompleted: {
-        if (runtimePackageOperator.available) {
-            restorationRequested = true
-            runtimePackageOperator.inspectEnvironment("local-runtime")
-        } else {
+    Component.onCompleted: root.refreshLocalState()
+
+    function refreshLocalState() {
+        if (!runtimePackageOperator.available) {
             actionMessage = "本地 Runtime 引擎不可用，请使用包含运行引擎的完整安装包。"
+            return
         }
+        if (runtimePackageOperator.busy)
+            return
+        restorationRequested = true
+        runtimePackageOperator.inspectEnvironment("local-runtime")
     }
 
     function validEndpoint(text) {
@@ -89,11 +93,31 @@ Item {
     Connections {
         target: runtimePackageOperator
         function onOperationFinished(operation, succeeded) {
-            if (operation === "environment" && root.restorationRequested) {
-                // Restore environment metadata and activation sequentially;
-                // the operator bridge owns only one subprocess at a time.
-                runtimePackageOperator.recover()
-                return
+            if (operation === "environment") {
+                // The source endpoint is a nonsecret, fully resolved Local
+                // Runtime setting. Never replace an address being edited.
+                if (succeeded && runtimePackageOperator.environmentConfigured
+                    && !brokerAddress.activeFocus && brokerAddress.text.trim() === "")
+                    brokerAddress.text = runtimePackageOperator.configuredEndpoint
+                if (root.restorationRequested) {
+                    // One QProcess is the operator's exclusive execution seam.
+                    runtimePackageOperator.recover()
+                    return
+                }
+            }
+            if (operation === "configure-mqtt") {
+                root.actionMessage = succeeded
+                    ? "现场环境已保存（修订 " + runtimePackageOperator.environmentRevision
+                      + "）。若先前激活过运行包，请重新激活以匹配新环境。"
+                    : "保存现场环境失败，请查看下方 Runtime 引擎错误详情。"
+            } else if (operation === "activate") {
+                root.actionMessage = succeeded
+                    ? "运行包已通过准入并激活。下一步点击「开始运行已激活参考泵」。"
+                    : "运行包激活失败：请检查包完整性、依赖和已保存的现场环境。"
+            } else if (operation === "run-plan" && !succeeded) {
+                root.selectedPackageMonitoring = false
+                root.activePackageDigest = ""
+                root.actionMessage = "启动被拒绝：运行包或现场环境未通过一致性校验。请重新检查和激活。"
             }
             if (operation === "recover" && root.restorationRequested) {
                 root.restorationRequested = false
@@ -210,11 +234,21 @@ Item {
                     anchors.margins: 16
                     spacing: 10
 
-                    Text {
-                        text: "首次使用 · 四步启动"
-                        color: root.tokens.pageTextPrimary
-                        font.bold: true
-                        font.pixelSize: 17
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: "首次使用 · 四步启动"
+                            color: root.tokens.pageTextPrimary
+                            font.bold: true
+                            font.pixelSize: 17
+                            Layout.fillWidth: true
+                        }
+                        Button {
+                            text: "重新检查本地状态"
+                            enabled: runtimePackageOperator.available
+                                     && !runtimePackageOperator.busy
+                            onClicked: root.refreshLocalState()
+                        }
                     }
 
                     GridLayout {
@@ -560,7 +594,7 @@ Item {
                             text: "读取持久化激活状态"
                             enabled: runtimePackageOperator.available
                                      && !runtimePackageOperator.busy
-                            onClicked: runtimePackageOperator.recover()
+                            onClicked: root.refreshLocalState()
                         }
                         Text {
                             Layout.fillWidth: true
