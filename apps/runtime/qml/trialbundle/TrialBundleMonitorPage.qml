@@ -58,7 +58,8 @@ Item {
             || runtimePackageOperator.configuredEndpoint !== endpoint) {
             actionMessage = "正在保存现场环境..."
             runtimePackageOperator.configureMqtt("local-runtime", endpoint)
-        } else if (!runtimePackageOperator.activationUsable) {
+        } else if (!runtimePackageOperator.activationUsable
+                   || runtimePackageOperator.activePackageId !== "s0-reference-pump") {
             actionMessage = "正在校验和激活内置参考泵运行包..."
             runtimePackageOperator.activateBundledReferencePump("local-runtime")
         } else {
@@ -368,7 +369,7 @@ Item {
                             }
                             Text {
                                 text: runtimePackageOperator.activationUsable
-                                      ? "已验证激活 · " + runtimePackageOperator.activePackageId
+                                      ? "运行包已激活 · " + runtimePackageOperator.activePackageId
                                       : "尚无可用的已激活运行包"
                                 color: runtimePackageOperator.activationUsable
                                        ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
@@ -387,8 +388,10 @@ Item {
                             Text {
                                 text: root.selectedPackageMonitoring
                                       ? (mqttDataBridge.connected
-                                         ? "所选运行包已连接现场 MQTT，等待或接收真实数据"
-                                         : "所选运行包连接中或自动重试")
+                                         ? "所选运行包已连接 MQTT，等待或接收真实样本"
+                                         : (mqttDataBridge.reconnectScheduled || root.connectRequested)
+                                           ? "所选运行包连接中或自动重试"
+                                           : "所选运行包尚未连通现场 MQTT")
                                       : "尚未启动已激活运行包的监测"
                                 color: root.selectedPackageMonitoring && mqttDataBridge.connected
                                        ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
