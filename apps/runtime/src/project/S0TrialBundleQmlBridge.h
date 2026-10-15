@@ -125,9 +125,7 @@ public:
         if (!expected) return;
 
         if (state.value(QStringLiteral("observation")).toString()
-                != QStringLiteral("observed")
-            || state.value(QStringLiteral("freshness")).toString()
-                == QStringLiteral("never-observed")) {
+                != QStringLiteral("observed")) {
             m_monitor.session.lastKnown.erase(name);
             emit monitorChanged();
             return;
@@ -136,8 +134,14 @@ public:
         view.tagName = name;
         const QString type = state.value(QStringLiteral("dataType")).toString();
         view.dataType = type.toStdString();
+        const QString freshness = state.value(QStringLiteral("freshness"))
+                                      .toString();
+        const bool hasUsableObservation =
+            freshness != QStringLiteral("never-observed");
         const QVariant value = state.value(QStringLiteral("value"));
-        if (type == QStringLiteral("bool"))
+        if (!hasUsableObservation)
+            view.value = "--";
+        else if (type == QStringLiteral("bool"))
             view.value = value.toBool() ? "true" : "false";
         else if (type == QStringLiteral("double"))
             view.value = s0FormatDouble(value.toDouble());
@@ -146,8 +150,6 @@ public:
 
         const QString quality = state.value(QStringLiteral("sampleQuality"))
                                     .toString();
-        const QString freshness = state.value(QStringLiteral("freshness"))
-                                      .toString();
         const QString connectivity = state.value(QStringLiteral("connectivity"))
                                          .toString();
         view.sampleQuality = (quality == QStringLiteral("good")
@@ -156,10 +158,13 @@ public:
                                  ? quality.toStdString() : "unknown";
         // Connectivity and temporal freshness are independent of quality.
         // Disconnect/Error must not render the last-known value as live.
-        view.freshness = (freshness == QStringLiteral("fresh")
-                          && connectivity == QStringLiteral("connected"))
-                             ? "fresh" : "stale";
-        view.quality = view.freshness == "stale" ? "stale" : view.sampleQuality;
+        view.freshness = !hasUsableObservation ? "no-data"
+            : (freshness == QStringLiteral("fresh")
+               && connectivity == QStringLiteral("connected"))
+               ? "fresh" : "stale";
+        view.quality = view.freshness == "no-data"
+            ? (view.sampleQuality == "bad" ? "bad" : "no-data")
+            : (view.freshness == "stale" ? "stale" : view.sampleQuality);
         m_monitor.session.lastKnown[name] = std::move(view);
         emit monitorChanged();
     }
