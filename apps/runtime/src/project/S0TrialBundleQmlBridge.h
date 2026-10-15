@@ -4,6 +4,7 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
+#include <utility>
 
 #include "project/S0TrialBundleMonitor.h"
 #include "project/S0MonitorSession.h"
