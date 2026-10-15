@@ -502,7 +502,8 @@ Item {
                                 id: connectionLabel
                                 anchors.centerIn: parent
                                 text: root.activeSessionConnected ? "● 已连接" :
-                                      mqttDataBridge.reconnectScheduled ? "○ 重连中" :
+                                      (root.selectedPackageMonitoring && mqttDataBridge.reconnectScheduled)
+                                      ? "○ 重连中" :
                                       root.connectRequested ? "○ 连接中" : "○ 未连接"
                                 color: root.activeSessionConnected
                                        ? root.tokens.pageSuccess : root.tokens.pageTextSecondary
@@ -563,7 +564,8 @@ Item {
                         Button {
                             text: "断开"
                             enabled: root.activeSessionConnected || root.connectRequested
-                                     || mqttDataBridge.reconnectScheduled
+                                     || (root.selectedPackageMonitoring
+                                         && mqttDataBridge.reconnectScheduled)
                             onClicked: root.stopConnection(true)
                         }
                     }
