@@ -20,6 +20,15 @@ Item {
     property bool selectedPackageMonitoring: false
     property string activePackageDigest: ""
     property url selectedPackageUrl: ""
+    property bool restorationRequested: false
+    // Loading the page observes the durable activation state but never starts
+    // an MQTT session unless the operator previously opted into auto-resume.
+    Component.onCompleted: {
+        if (runtimePackageOperator.available) {
+            restorationRequested = true
+            runtimePackageOperator.recover()
+        }
+    }
 
     function validEndpoint(text) {
         // Only the transport scheme supported by the real MQTT adapter.
@@ -70,6 +79,20 @@ Item {
 
     Connections {
         target: runtimePackageOperator
+        function onOperationFinished(operation, succeeded) {
+            if (operation === "recover" && root.restorationRequested) {
+                root.restorationRequested = false
+                if (succeeded && runtimePackageOperator.status === "active_recovered") {
+                    root.actionMessage = "已恢复上次激活的 RuntimePackage 记录。"
+                    if (runtimePackageOperator.autoResumeEnabled)
+                        runtimePackageOperator.loadActivePlan("local-runtime")
+                } else if (runtimePackageOperator.status === "no_active") {
+                    root.actionMessage = "当前没有已激活运行包，可先激活内置参考泵。"
+                } else {
+                    root.actionMessage = "持久化恢复失败，请检查运行包及现场环境版本。"
+                }
+            }
+        }
         function onExecutionPlanReady(plan) {
             // The engine admitted and reconciled this exact immutable snapshot
             // and site binding; the UI starts only its existing real MQTT port.
@@ -463,6 +486,22 @@ Item {
                         color: root.tokens.pageTextMuted
                         font.pixelSize: 10
                         elide: Text.ElideMiddle
+                    }
+
+                    CheckBox {
+                        id: autoResumeCheckbox
+                        text: "下次打开 Runtime 时自动恢复只读参考泵监测"
+                        checked: runtimePackageOperator.autoResumeEnabled
+                        enabled: runtimePackageOperator.available
+                        onToggled: runtimePackageOperator.setAutoResumeEnabled(checked)
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "默认关闭自动连接。勾选后，启动时先重新校验已激活包及环境版本，只有生成有效运行计划才连接现场 MQTT。"
+                        color: root.tokens.pageTextMuted
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
                     }
 
                     Text {
