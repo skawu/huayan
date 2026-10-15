@@ -72,6 +72,22 @@ if(HUAYAN_BUILD_TESTS)
   target_compile_features(test_runtime_package_admission_target PRIVATE cxx_std_20)
   add_test(NAME test_runtime_package_admission_target COMMAND test_runtime_package_admission_target)
 
+  # V0.1 S0 — verify the *shipped* immutable Reference Pump fixture can be
+  # independently admitted and projected into one site-bound read-only plan.
+  # No Qt/QML or broker connection is required for this deterministic gate.
+  add_executable(test_runtime_s0_execution_plan
+      tests/unit/test_RuntimeS0ExecutionPlan.cpp
+      src/RuntimeS0ExecutionPlan.cpp
+      src/RuntimePackageAdmission.cpp
+      src/RuntimePackageIntegrity.cpp
+      src/EnvironmentBindingResolver.cpp)
+  target_include_directories(test_runtime_s0_execution_plan PRIVATE src)
+  target_link_libraries(test_runtime_s0_execution_plan PRIVATE hy_foundation)
+  target_compile_features(test_runtime_s0_execution_plan PRIVATE cxx_std_20)
+  target_compile_definitions(test_runtime_s0_execution_plan PRIVATE
+      HUAYAN_S0_REFERENCE_PACKAGE_DIR="${CMAKE_SOURCE_DIR}/apps/runtime/trialbundle/reference-pump")
+  add_test(NAME test_runtime_s0_execution_plan COMMAND test_runtime_s0_execution_plan)
+
   # #1437 / #1404 — explicit Local Runtime EnvironmentBindingSet resolution.
   add_executable(test_environment_binding_resolver
       tests/unit/test_EnvironmentBindingResolver.cpp
