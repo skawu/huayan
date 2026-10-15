@@ -53,7 +53,7 @@ set(HUAYAN_SCOPE_QT_USAGE_full-platform "mixed")
 # target 真实存在。任一缺失即判定 Scope 与实际构建图不一致并直接失败，
 # 从而保证「Scope 声明什么，构建图就必须产出什么」。
 set(HUAYAN_PRODUCT_TARGETS_designer "HuayanDesigner")
-set(HUAYAN_PRODUCT_TARGETS_runtime "HuayanRuntime")
+set(HUAYAN_PRODUCT_TARGETS_runtime "HuayanRuntime;hy-service-runtime-engine")
 set(HUAYAN_PRODUCT_TARGETS_backend
     "hy-service-engineering-project;hy-service-runtime-engine;hy-service-storage-history")
 set(HUAYAN_PRODUCT_TARGETS_gateway "hy_gateway;hy_gateway_core")
@@ -62,7 +62,7 @@ set(HUAYAN_PRODUCT_TARGETS_gateway "hy_gateway;hy_gateway_core")
 #
 # 仅列出会通过 install(TARGETS ... RUNTIME) 进入 bin/ 的可执行文件。
 set(HUAYAN_PRODUCT_EXECUTABLES_designer "HuayanDesigner")
-set(HUAYAN_PRODUCT_EXECUTABLES_runtime "HuayanRuntime")
+set(HUAYAN_PRODUCT_EXECUTABLES_runtime "HuayanRuntime;hy-service-runtime-engine")
 set(HUAYAN_PRODUCT_EXECUTABLES_backend
     "hy-service-engineering-project;hy-service-runtime-engine;hy-service-storage-history")
 set(HUAYAN_PRODUCT_EXECUTABLES_gateway "")

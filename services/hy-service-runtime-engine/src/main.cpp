@@ -1,6 +1,7 @@
 #include <huayan/domain/runtime/RuntimeModels.h>
 #include "RuntimeRepository.h"
 #include "RuntimeServiceImpl.h"
+#include "RuntimePackageOperatorCli.h"
 #include <huayan/foundation/config/ServiceConfig.h>
 #include "schema_wiring.h"
 #include <atomic>
@@ -11,6 +12,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
 
 namespace {
@@ -53,6 +55,10 @@ void printConfig(const ServiceConfig& c) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // One-shot package/environment actions do not launch the long-lived service
+    // and never pretend that activation alone starts industrial execution.
+    if (argc > 1 && std::string_view(argv[1]) == "runtime-package")
+        return huayan::service::runtimeengine::runRuntimePackageOperator(argc, argv);
     using huayan::foundation::config::parseServiceCli;
     const auto cli = parseServiceCli(argc, argv);
     try {
