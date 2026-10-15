@@ -136,7 +136,15 @@ Item {
         mqttDataBridge.disconnectFromBroker()
         // The S0 projection is armed only by this exact approved run-plan,
         // never by generic dashboard MQTT activity or a typed broker URL.
-        s0TrialBundle.setPackageSessionActive(true)
+        // Arm only through the Qt/C++ bridge which has received an exact,
+        // independently validated run-plan from the Runtime engine.
+        if (plan.packageDigest !== runtimePackageOperator.executionPlan.packageDigest
+            || plan.bindingDigest !== runtimePackageOperator.executionPlan.bindingDigest
+            || plan.mqttEndpoint !== runtimePackageOperator.executionPlan.mqttEndpoint
+            || !runtimePackageOperator.beginApprovedMonitoring()) {
+            actionMessage = "运行计划已变更或尚未获得 Runtime 引擎授权，拒绝连接。"
+            return false
+        }
         mqttDataBridge.brokerUrl = endpoint
         connectRequested = true
         actionMessage = "连接请求已提交；等待实际 MQTT 会话反馈。"
@@ -154,7 +162,7 @@ Item {
         startupResumeAuthorized = false
         selectedPackageMonitoring = false
         activePackageDigest = ""
-        s0TrialBundle.setPackageSessionActive(false)
+        s0TrialBundle.stopPackageSession()
         mqttDataBridge.disconnectFromBroker()
         connectRequested = false
         if (userInitiated === true) {
