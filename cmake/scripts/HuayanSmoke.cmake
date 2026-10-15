@@ -210,9 +210,24 @@ function(huayan_smoke_install _install _scope _out_ok)
         # portable tree and discoverable from the Runtime application's bin/.
         # This is a product-specific requirement, not a new generic Scope.
         if(_product STREQUAL "runtime")
+            # cmake --install has bin/ at the install root; CPack archives may
+            # wrap that same bin/ in a product directory. Check relative
+            # location, not a fixed top-level prefix or a filename alone.
+            file(GLOB_RECURSE _runtime_installed_files
+                LIST_DIRECTORIES false RELATIVE "${_install}" "${_install}/*")
             foreach(_required_pump_file manifest.json runtime-snapshot.json)
                 math(EXPR _declared "${_declared} + 1")
-                if(NOT EXISTS "${_install}/bin/trialbundle/reference-pump/${_required_pump_file}")
+                string(REPLACE "." "\\." _required_pump_pattern
+                    "${_required_pump_file}")
+                set(_pump_present FALSE)
+                foreach(_relative IN LISTS _runtime_installed_files)
+                    if(_relative MATCHES
+                        "(^|/)bin/trialbundle/reference-pump/${_required_pump_pattern}$")
+                        set(_pump_present TRUE)
+                        break()
+                    endif()
+                endforeach()
+                if(NOT _pump_present)
                     list(APPEND _missing
                         "runtime/trialbundle/reference-pump/${_required_pump_file}（S0运行包）")
                 endif()
