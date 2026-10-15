@@ -3,6 +3,7 @@
 #include "itagservice.h"
 
 #include <QDebug>
+#include <QDateTime>
 #include <QMetaType>
 #include <QVariantList>
 
@@ -170,6 +171,38 @@ bool RuntimeDataBridge::applySample(const QString &name, const QVariant &value,
         return false;
     }
     return true;
+}
+
+int RuntimeDataBridge::expireObservedSamples(qint64 nowUtcMs, qint64 staleAfterMs)
+{
+    if (!m_tagService || nowUtcMs <= 0 || staleAfterMs <= 0)
+        return 0;
+
+    int expired = 0;
+    for (const QString &name : m_tagService->getAllTags()) {
+        const QVariantMap state = m_tagService->getTagCurrentState(name);
+        if (state.value(QStringLiteral("observation")).toString()
+                != QStringLiteral("observed")
+            || state.value(QStringLiteral("freshness")).toString()
+                != QStringLiteral("fresh"))
+            continue;
+
+        const QString received = state.value(QStringLiteral("receivedAt")).toString();
+        const QDateTime acceptedAt = QDateTime::fromString(
+            received, Qt::ISODateWithMs).toUTC();
+        if (!acceptedAt.isValid()) {
+            // Missing provenance must never be presented as Fresh indefinitely.
+            if (m_tagService->updateTagFreshness(name, TagFreshness::Stale))
+                ++expired;
+            continue;
+        }
+        const qint64 age = nowUtcMs - acceptedAt.toMSecsSinceEpoch();
+        if (age >= staleAfterMs
+            && m_tagService->updateTagFreshness(name, TagFreshness::Stale))
+            ++expired;
+        // Future-dated receive clocks do not produce negative-time expiry.
+    }
+    return expired;
 }
 
 void RuntimeDataBridge::applySourceConnectivity(TagConnectivity connectivity)
