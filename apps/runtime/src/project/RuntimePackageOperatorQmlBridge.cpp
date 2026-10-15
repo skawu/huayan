@@ -17,6 +17,16 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
     const QSettings settings;
     m_autoResumeEnabled = settings.value(
         QStringLiteral("runtime/s0/auto-resume-enabled"), false).toBool();
+    m_readOnlyTimeout.setSingleShot(true);
+    m_readOnlyTimeout.setInterval(30000);
+    connect(&m_readOnlyTimeout, &QTimer::timeout, this, [this] {
+        if (!m_busy) return;
+        // Only environment/recover/run-plan requests install this watchdog.
+        // Activation and binding commits must reach their own durable outcome.
+        m_process.kill();
+        complete(QStringLiteral("read_timeout"),
+                 QStringLiteral("本地 Runtime 状态查询超时。请检查运行引擎后重试。"), false);
+    });
     connect(&m_process, &QProcess::finished, this,
             [this](int exitCode, QProcess::ExitStatus exitStatus) {
         if (!m_busy) return;
@@ -170,6 +180,7 @@ void RuntimePackageOperatorQmlBridge::complete(const QString& state,
                                                 bool success)
 {
     const QString finishedOperation = m_operation;
+    m_readOnlyTimeout.stop();
     m_status = state;
     m_detail = message;
     m_busy = false;
@@ -208,6 +219,10 @@ void RuntimePackageOperatorQmlBridge::startOperation(
     m_process.setArguments(args);
     m_process.setWorkingDirectory(QCoreApplication::applicationDirPath());
     m_process.start();
+    if (name == QStringLiteral("environment")
+        || name == QStringLiteral("recover")
+        || name == QStringLiteral("run-plan"))
+        m_readOnlyTimeout.start();
 }
 
 void RuntimePackageOperatorQmlBridge::configureMqtt(
