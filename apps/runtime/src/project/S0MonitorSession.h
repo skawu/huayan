@@ -20,7 +20,7 @@ struct S0MetricView {
     std::string tagName;
     std::string dataType;   // "bool" | "double"
     std::string value;      // last known value (stringified)
-    std::string quality;    // legacy combined view status ("good" | "stale")
+    std::string quality;    // derived view status ("good" | "uncertain" | "stale")
     std::string sampleQuality; // "good" | "bad" | "uncertain" | "unknown"
     std::string freshness;     // "fresh" | "stale" | "no-data"
 };
@@ -132,6 +132,24 @@ inline void s0ApplyTagValue(S0MonitorSession& s,
             s0ApplySample(s, b.tagName, b.dataType, v);
             return;
         }
+    }
+}
+
+/// An Uncertain observation is still a new accepted value in the canonical
+/// Runtime TagService. It must update the derived monitor value/freshness while
+/// keeping sample-quality=uncertain (never mislabel it Good or Stale).
+inline void s0ApplyUncertainTagValue(S0MonitorSession& s,
+                                    const std::vector<S0MqttBinding>& bindings,
+                                    const std::string& tagPath,
+                                    double value)
+{
+    if (s.connection != S0ConnectionState::Connected) return;
+    s0ApplyTagValue(s, bindings, tagPath, value);
+    auto it = s.lastKnown.find(tagPath);
+    if (it != s.lastKnown.end()) {
+        it->second.sampleQuality = "uncertain";
+        it->second.quality = "uncertain";
+        it->second.freshness = "fresh";
     }
 }
 
