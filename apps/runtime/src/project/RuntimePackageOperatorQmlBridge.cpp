@@ -232,8 +232,10 @@ void RuntimePackageOperatorQmlBridge::setAutoResumeEnabled(bool enabled)
     settings.setValue(QStringLiteral("runtime/s0/auto-resume-enabled"), enabled);
     settings.sync();
     if (settings.status() != QSettings::NoError) {
-        complete(QStringLiteral("preference_save_failed"),
-                 QStringLiteral("无法保存本机自动恢复设置；保持原设置。"), false);
+        // Preference storage is separate from an in-flight package operation.
+        // Do not complete an unrelated recover/activate job on settings error.
+        m_detail = QStringLiteral("无法保存本机自动恢复设置；保持原设置。");
+        emit stateChanged();
         return;
     }
     m_autoResumeEnabled = enabled;
