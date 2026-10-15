@@ -62,7 +62,7 @@ set(HUAYAN_PRODUCT_TARGETS_gateway "hy_gateway;hy_gateway_core")
 #
 # 仅列出会通过 install(TARGETS ... RUNTIME) 进入 bin/ 的可执行文件。
 set(HUAYAN_PRODUCT_EXECUTABLES_designer "HuayanDesigner")
-set(HUAYAN_PRODUCT_EXECUTABLES_runtime "HuayanRuntime")
+set(HUAYAN_PRODUCT_EXECUTABLES_runtime "HuayanRuntime;hy-service-runtime-engine")
 set(HUAYAN_PRODUCT_EXECUTABLES_backend
     "hy-service-engineering-project;hy-service-runtime-engine;hy-service-storage-history")
 set(HUAYAN_PRODUCT_EXECUTABLES_gateway "")
