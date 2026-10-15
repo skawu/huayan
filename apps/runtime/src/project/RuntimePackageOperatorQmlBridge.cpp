@@ -6,11 +6,17 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QStandardPaths>
 
 RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent)
     : QObject(parent)
 {
+    // Consent is local to the operator's workstation, never a package-owned
+    // setting. Default remains OFF, including first install and upgrade.
+    const QSettings settings;
+    m_autoResumeEnabled = settings.value(
+        QStringLiteral("runtime/s0/auto-resume-enabled"), false).toBool();
     connect(&m_process, &QProcess::finished, this,
             [this](int exitCode, QProcess::ExitStatus exitStatus) {
         if (!m_busy) return;
@@ -216,4 +222,20 @@ void RuntimePackageOperatorQmlBridge::activateBundledReferencePump(
     // The engine validates the package digest/content. Presence alone is not
     // admission and cannot activate a tampered or stale fixture.
     activatePackage(profile, QUrl::fromLocalFile(folder));
+}
+
+void RuntimePackageOperatorQmlBridge::setAutoResumeEnabled(bool enabled)
+{
+    if (m_autoResumeEnabled == enabled)
+        return;
+    QSettings settings;
+    settings.setValue(QStringLiteral("runtime/s0/auto-resume-enabled"), enabled);
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        complete(QStringLiteral("preference_save_failed"),
+                 QStringLiteral("无法保存本机自动恢复设置；保持原设置。"), false);
+        return;
+    }
+    m_autoResumeEnabled = enabled;
+    emit settingsChanged();
 }
