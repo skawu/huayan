@@ -204,6 +204,20 @@ function(huayan_smoke_install _install _scope _out_ok)
                 list(APPEND _missing "${_product}/${_want}（库）")
             endif()
         endforeach()
+
+        # S0 Runtime is not install-complete with two executables alone.
+        # The immutable approved pump package must be included in the same
+        # portable tree and discoverable from the Runtime application's bin/.
+        # This is a product-specific requirement, not a new generic Scope.
+        if(_product STREQUAL "runtime")
+            foreach(_required_pump_file manifest.json runtime-snapshot.json)
+                math(EXPR _declared "${_declared} + 1")
+                if(NOT EXISTS "${_install}/bin/trialbundle/reference-pump/${_required_pump_file}")
+                    list(APPEND _missing
+                        "runtime/trialbundle/reference-pump/${_required_pump_file}（S0运行包）")
+                endif()
+            endforeach()
+        endif()
     endforeach()
 
     if(_missing)
