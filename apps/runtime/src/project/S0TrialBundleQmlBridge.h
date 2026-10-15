@@ -9,7 +9,6 @@
 #include "project/S0TrialBundleMonitor.h"
 #include "project/S0MonitorSession.h"
 
-#include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
 
 namespace huayan {
 namespace runtime {
@@ -21,10 +20,9 @@ namespace s0 {
 /// pressure / flow, including disconnect/reconnect) without any repo / source /
 /// hidden-JSON repair.
 ///
-/// Wiring to the runtime is done by the composition root: it feeds this bridge
-/// from the runtime controlled projection (MqttDataBridge Qt signals) via
-/// `applyProjection` / `setConnected`, so the S0 monitor tracks what the runtime
-/// actually publishes. Direct `ingest` / `setConnected` remain for harness/tests.
+/// Composition root subscribes to the one canonical Runtime ITagService.
+/// Raw MQTT values cannot be written directly into this QML-facing bridge;
+/// network-free test injection belongs to S0TrialBundleMonitor fixtures only.
 class S0TrialBundleQmlBridge : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool admissible READ admissible NOTIFY monitorChanged)
@@ -89,13 +87,6 @@ public:
     /// Load the approved canonical reference project (JSON path) and build the
     /// monitor. Returns the admission result so the UI can gate on it.
     Q_INVOKABLE bool loadReferencePump(const QString& canonicalJsonPath);
-
-    /// Direct sample feed (UI harness / tests). Routes by the Local Runtime MQTT
-    /// topic scheme `huayan/v1/tags/<tagPath>`.
-    Q_INVOKABLE void ingest(const QString& tag, const QString& value) {
-        m_monitor.ingest("huayan/v1/tags/" + tag.toStdString(), value.toStdString());
-        emit monitorChanged();
-    }
 
     Q_INVOKABLE void setPackageSessionActive(bool active) {
         if (active == m_packageSessionActive) return;
@@ -169,30 +160,6 @@ public:
         emit monitorChanged();
     }
 
-    /// Feed a typed tag projection from the runtime controlled surface — the
-    /// `MqttDataBridge::tagUpdated` signal. Routes by `tagPath` against the monitor
-    /// bindings; only `Good` quality is applied (the runtime link path drops
-    /// non-Good samples). Connection state gates freshness (see S0MonitorSession).
-    Q_INVOKABLE void applyProjection(const QString& tagPath, double value, int quality) {
-        using huayan::runtime::messaging::TagQuality;
-        if (quality == static_cast<int>(TagQuality::Good)) {
-            s0ApplyTagValue(m_monitor.session, m_monitor.bindings,
-                            tagPath.toStdString(), value);
-        } else if (quality == static_cast<int>(TagQuality::Uncertain)) {
-            // A newly accepted Uncertain observation carries a current value
-            // and Fresh acquisition time in canonical ITagService; show that
-            // value without confusing sample quality and temporal freshness.
-            s0ApplyUncertainTagValue(m_monitor.session, m_monitor.bindings,
-                                     tagPath.toStdString(), value);
-        } else if (quality == static_cast<int>(TagQuality::Bad)) {
-            // Bad wire quality must not overwrite the last usable value.
-            s0ApplyTagQuality(m_monitor.session, m_monitor.bindings,
-                              tagPath.toStdString(), "bad");
-        } else {
-            return;
-        }
-        emit monitorChanged();
-    }
 
 signals:
     void monitorChanged();
