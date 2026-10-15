@@ -44,15 +44,15 @@ Item {
         var endpoint = brokerAddress.text.trim()
         if (!s0TrialBundle.admissible) {
             actionMessage = "参考工程不可用，请检查安装包。"
-            return
+            return false
         }
         if (mqttDataBridge.mockMode) {
             actionMessage = "当前处于仿真模式。真实监测需使用实际 MQTT 连接。"
-            return
+            return false
         }
         if (!validEndpoint(endpoint)) {
             actionMessage = "请输入有效地址，例如 tcp://192.168.1.10:1883"
-            return
+            return false
         }
 
         // Disconnect explicitly before switching sources so last-known samples
@@ -62,6 +62,7 @@ Item {
         connectRequested = true
         actionMessage = "连接请求已提交；等待实际 MQTT 会话反馈。"
         mqttDataBridge.connectToBroker()
+        return true
     }
 
     function stopConnection(userInitiated) {
@@ -103,10 +104,13 @@ Item {
             // The engine admitted and reconciled this exact immutable snapshot
             // and site binding; the UI starts only its existing real MQTT port.
             // No ProjectDocument or QML-created binding becomes Runtime truth.
-            root.selectedPackageMonitoring = true
-            root.activePackageDigest = plan.packageDigest
+            root.selectedPackageMonitoring = false
+            root.activePackageDigest = ""
             brokerAddress.text = plan.mqttEndpoint
-            root.startConnection()
+            if (root.startConnection()) {
+                root.selectedPackageMonitoring = true
+                root.activePackageDigest = plan.packageDigest
+            }
         }
     }
 
