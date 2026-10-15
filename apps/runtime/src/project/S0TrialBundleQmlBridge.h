@@ -44,7 +44,8 @@ public:
 
     bool admissible() const { return m_monitor.admissible(); }
     bool connected() const {
-        return m_monitor.session.connection == S0ConnectionState::Connected;
+        return m_packageSessionActive
+            && m_monitor.session.connection == S0ConnectionState::Connected;
     }
 
     /// Always show the approved four monitored points. Before a real sample
@@ -96,8 +97,21 @@ public:
         emit monitorChanged();
     }
 
+    Q_INVOKABLE void setPackageSessionActive(bool active) {
+        if (active == m_packageSessionActive) return;
+        if (active) {
+            // New verified package run: measurements from a former broker or
+            // a generic dashboard session must never be inherited as live S0.
+            m_monitor.session.lastKnown.clear();
+        }
+        m_packageSessionActive = active;
+        m_monitor.setConnection(S0ConnectionState::Disconnected);
+        emit monitorChanged();
+    }
+
     Q_INVOKABLE void setConnected(bool on) {
-        m_monitor.setConnection(on ? S0ConnectionState::Connected
+        m_monitor.setConnection(on && m_packageSessionActive
+                                    ? S0ConnectionState::Connected
                                     : S0ConnectionState::Disconnected);
         emit monitorChanged();
     }
@@ -107,7 +121,7 @@ public:
     /// authority; it is updated after the canonical state emits its change.
     Q_INVOKABLE void applyCanonicalCurrentState(const QString& tagName,
                                                 const QVariantMap& state) {
-        if (!m_monitor.admissible()) return;
+        if (!m_monitor.admissible() || !m_packageSessionActive) return;
         const auto name = tagName.toStdString();
         bool expected = false;
         for (const auto& binding : m_monitor.bindings) {
@@ -186,6 +200,7 @@ signals:
 
 private:
     S0TrialBundleMonitor m_monitor;
+    bool m_packageSessionActive{false};
 };
 
 }  // namespace s0
