@@ -55,7 +55,47 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
                 && !plan.value(QStringLiteral("packageDigest")).toString().isEmpty()
                 && metrics.size() == 4;
         }
-        m_executionPlan = accepted && planAccepted ? plan : QVariantMap{};
+        // These readiness facts come from the Runtime engine output, never
+        // from button clicks, user input or a QML-guessed state.
+        const auto outputToken = [&output](const QString& key) -> QString {
+            const auto re = QRegularExpression(
+                QStringLiteral("(?:^|\\n)") + QRegularExpression::escape(key)
+                + QStringLiteral("=([^\\s]+)"));
+            return re.match(output).captured(1);
+        };
+        const bool verified = accepted && planAccepted;
+        if (m_operation == QStringLiteral("environment")) {
+            m_environmentConfigured = verified
+                && result == QStringLiteral("environment_selected");
+            m_environmentRevision = m_environmentConfigured
+                ? outputToken(QStringLiteral("revision")).toULongLong() : 0;
+            if (!m_environmentRevision) m_environmentConfigured = false;
+        } else if (m_operation == QStringLiteral("configure-mqtt")) {
+            if (verified && result == QStringLiteral("environment_saved")) {
+                m_environmentRevision =
+                    outputToken(QStringLiteral("revision")).toULongLong();
+                m_environmentConfigured = m_environmentRevision > 0;
+                // Binding-set revision changed. Existing package selection
+                // must be re-validated before it can drive a monitor session.
+                m_activationUsable = false;
+                m_activePackageId.clear();
+            }
+        } else if (m_operation == QStringLiteral("activate")
+                   || m_operation == QStringLiteral("reactivate")
+                   || m_operation == QStringLiteral("recover")) {
+            if (verified && (result == QStringLiteral("activated")
+                             || result == QStringLiteral("active_recovered"))) {
+                m_activationUsable = true;
+                m_activePackageId = outputToken(QStringLiteral("packageId"));
+            } else {
+                m_activationUsable = false;
+                m_activePackageId.clear();
+            }
+        } else if (m_operation == QStringLiteral("run-plan")
+                   && !verified) {
+            m_activationUsable = false;
+        }
+        m_executionPlan = verified ? plan : QVariantMap{};
         // Display only the bounded status line; full plan remains a typed
         // QML property and never gets mistaken for free-form diagnostics.
         const auto message = (output + QStringLiteral("\n") + errors).trimmed();
@@ -189,6 +229,18 @@ void RuntimePackageOperatorQmlBridge::activatePackage(
     startOperation(QStringLiteral("activate"),
                    {QStringLiteral("--profile"), profile,
                     QStringLiteral("--package"), folder});
+}
+
+void RuntimePackageOperatorQmlBridge::inspectEnvironment(const QString& profile)
+{
+    const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
+    if (!safeId.match(profile).hasMatch()) {
+        complete(QStringLiteral("invalid_parameters"),
+                 QStringLiteral("Runtime Profile 无效。"), false);
+        return;
+    }
+    startOperation(QStringLiteral("environment"),
+                   {QStringLiteral("--profile"), profile});
 }
 
 void RuntimePackageOperatorQmlBridge::recover()
