@@ -17,6 +17,7 @@ class RuntimePackageOperatorQmlBridge final : public QObject
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool bundledPumpAvailable READ bundledPumpAvailable CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(bool autoResumeEnabled READ autoResumeEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QString operation READ operation NOTIFY stateChanged)
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
     Q_PROPERTY(QString detail READ detail NOTIFY stateChanged)
@@ -28,6 +29,7 @@ public:
     [[nodiscard]] bool available() const;
     [[nodiscard]] bool bundledPumpAvailable() const;
     [[nodiscard]] bool busy() const;
+    [[nodiscard]] bool autoResumeEnabled() const { return m_autoResumeEnabled; }
     [[nodiscard]] QString operation() const { return m_operation; }
     [[nodiscard]] QString status() const { return m_status; }
     [[nodiscard]] QString detail() const { return m_detail; }
@@ -38,9 +40,11 @@ public:
     Q_INVOKABLE void activateBundledReferencePump(const QString& profile);
     Q_INVOKABLE void recover();
     Q_INVOKABLE void loadActivePlan(const QString& profile);
+    Q_INVOKABLE void setAutoResumeEnabled(bool enabled);
 
 signals:
     void stateChanged();
+    void settingsChanged();
     void operationFinished(const QString& operation, bool succeeded);
     void executionPlanReady(const QVariantMap& plan);
 
@@ -56,4 +60,5 @@ private:
     QString m_detail;
     QVariantMap m_executionPlan;
     bool m_busy{false};
+    bool m_autoResumeEnabled{false};
 };
