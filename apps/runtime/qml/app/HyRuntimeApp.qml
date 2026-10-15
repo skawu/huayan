@@ -400,6 +400,10 @@ ApplicationWindow {
     Connections {
         target: s0TrialBundleLoader.item
         function onCloseRequested() {
+            // Closing the page must tear down the real broker session before
+            // the Loader destroys its UI object. No hidden monitor processes.
+            if (s0TrialBundleLoader.item)
+                s0TrialBundleLoader.item.stopConnection(false)
             s0TrialBundleLoader.visible = false
         }
     }
