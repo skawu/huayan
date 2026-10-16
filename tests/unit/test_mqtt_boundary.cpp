@@ -1536,6 +1536,45 @@ private slots:
         QCOMPARE(spy.at(0).at(2).toInt(), static_cast<int>(msg::TagQuality::Good));
     }
 
+    void queued_old_broker_tag_is_dropped_after_reconnect()
+    {
+        auto fake = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(fake);
+        bridge.setBrokerUrl(QStringLiteral("tcp://first-broker:1883"));
+        bridge.connectToBroker();
+        QVERIFY(bridge.isConnected());
+        QSignalSpy spy(&bridge, &huayan::dashboard::MqttDataBridge::tagUpdated);
+
+        // Enqueue one old-session update on the Runtime Qt thread without
+        // processing its queued callback yet.
+        std::thread oldPublisher([&fake] {
+            fake->pushTag("pump.pressure", 11.0,
+                          static_cast<int>(msg::TagQuality::Good));
+        });
+        oldPublisher.join();
+        QCOMPARE(spy.count(), 0);
+
+        // The stopped session must revoke delivery authority before a new
+        // broker is connected, including already queued callbacks.
+        bridge.disconnectFromBroker();
+        bridge.setBrokerUrl(QStringLiteral("tcp://second-broker:1883"));
+        bridge.connectToBroker();
+        QVERIFY(bridge.isConnected());
+        QCoreApplication::processEvents();
+        QCOMPARE(spy.count(), 0);
+
+        // New-session tag delivery remains live on the same fake port.
+        std::thread currentPublisher([&fake] {
+            fake->pushTag("pump.pressure", 22.0,
+                          static_cast<int>(msg::TagQuality::Good));
+        });
+        currentPublisher.join();
+        QCOMPARE(spy.count(), 0);
+        QCoreApplication::processEvents();
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(1).toDouble(), 22.0);
+    }
+
     void shutdown_detaches_port_sinks_before_teardown()
     {
         auto fake = std::make_shared<FakeMessagingPort>();
