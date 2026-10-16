@@ -253,11 +253,15 @@ void RuntimePackageOperatorQmlBridge::startOperation(
     m_process.setProgram(engineProgram());
     m_process.setArguments(args);
     m_process.setWorkingDirectory(QCoreApplication::applicationDirPath());
-    m_process.start();
+    // Arm the watchdog BEFORE start(): FailedToStart may fire synchronously,
+    // and complete() must be able to disarm it. Starting it afterwards could
+    // attach the old query's timer to a reentrant activation operation.
+    m_readOnlyTimeout.stop();
     if (name == QStringLiteral("environment")
         || name == QStringLiteral("recover")
         || name == QStringLiteral("run-plan"))
         m_readOnlyTimeout.start();
+    m_process.start();
 }
 
 void RuntimePackageOperatorQmlBridge::configureMqtt(
