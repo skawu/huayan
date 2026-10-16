@@ -98,6 +98,62 @@ private slots:
             QStringLiteral("unknown-operation"), QStringLiteral("activated")));
     }
 
+    void acceptedStatusesStillRequireCompleteOwnedIdentity()
+    {
+        using huayan::runtime::operator_ui::isCompleteCliOperationResult;
+        const QString env = QStringLiteral(
+            "status=environment_selected profile=local-runtime revision=3 "
+            "endpoint=tcp://site:1883 path_kind=local_config");
+        QVERIFY(isCompleteCliOperationResult(
+            QStringLiteral("environment"),
+            QStringLiteral("environment_selected"), env));
+        QVERIFY(isCompleteCliOperationResult(
+            QStringLiteral("configure-mqtt"),
+            QStringLiteral("environment_saved"),
+            QStringLiteral("status=environment_saved revision=4 endpoint=tcp://site:1883")));
+        QVERIFY(isCompleteCliOperationResult(
+            QStringLiteral("environment"), QStringLiteral("no_environment"),
+            QStringLiteral("status=no_environment profile=local-runtime")));
+        QVERIFY(isCompleteCliOperationResult(
+            QStringLiteral("recover"), QStringLiteral("no_active"),
+            QStringLiteral("status=no_active")));
+
+        const QString activated = QStringLiteral(
+            "status=activated packageId=s0-reference-pump packageDigest=")
+            + QString(64, QLatin1Char('a'));
+        const QString recovered = QStringLiteral(
+            "status=active_recovered packageId=s0-reference-pump packageDigest=")
+            + QString(64, QLatin1Char('a'));
+        QVERIFY(isCompleteCliOperationResult(
+            QStringLiteral("activate"), QStringLiteral("activated"), activated));
+        QVERIFY(isCompleteCliOperationResult(
+            QStringLiteral("recover"), QStringLiteral("active_recovered"), recovered));
+
+        // Even exit code 0 and a recognized success status do not establish
+        // site configuration or package identity when the CLI record is empty.
+        QVERIFY(!isCompleteCliOperationResult(
+            QStringLiteral("environment"),
+            QStringLiteral("environment_selected"),
+            QStringLiteral("status=environment_selected profile=local-runtime")));
+        QVERIFY(!isCompleteCliOperationResult(
+            QStringLiteral("configure-mqtt"), QStringLiteral("environment_saved"),
+            QStringLiteral("status=environment_saved revision=0 endpoint=tcp://site:1883")));
+        QVERIFY(!isCompleteCliOperationResult(
+            QStringLiteral("configure-mqtt"), QStringLiteral("environment_saved"),
+            QStringLiteral("status=environment_saved revision=4")));
+        QVERIFY(!isCompleteCliOperationResult(
+            QStringLiteral("activate"), QStringLiteral("activated"),
+            QStringLiteral("status=activated packageId=s0-reference-pump")));
+        QVERIFY(!isCompleteCliOperationResult(
+            QStringLiteral("recover"), QStringLiteral("active_recovered"),
+            QStringLiteral("status=active_recovered packageId=s0-reference-pump packageDigest=BAD")));
+        QVERIFY(!isCompleteCliOperationResult(
+            QStringLiteral("activate"), QStringLiteral("activated"),
+            QStringLiteral("status=environment_selected revision=3 endpoint=tcp://site:1883")));
+        QVERIFY(!isCompleteCliOperationResult(
+            QStringLiteral("activate"), QStringLiteral("environment_selected"), env));
+    }
+
     void rejectsMissingPrefixedAndNonStatusFields()
     {
         using huayan::runtime::operator_ui::extractCliOutputToken;
