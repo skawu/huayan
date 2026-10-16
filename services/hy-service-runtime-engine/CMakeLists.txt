@@ -53,6 +53,17 @@ if(HUAYAN_BUILD_TESTS)
   target_compile_features(test_runtime_port_service PRIVATE cxx_std_20)
   add_test(NAME test_runtime_port_service COMMAND test_runtime_port_service)
 
+  # S0 Human-approved per-root single writer: OS-native lock contention,
+  # cross-process refusal, canonical aliases, owner exit and safe re-acquisition.
+  # This deterministic test needs no Qt, MQTT broker or hardware.
+  add_executable(test_runtime_root_operation_lock
+      tests/unit/test_RuntimeRootOperationLock.cpp
+      src/RuntimeRootOperationLock.cpp)
+  target_include_directories(test_runtime_root_operation_lock PRIVATE src)
+  target_compile_features(test_runtime_root_operation_lock PRIVATE cxx_std_20)
+  add_test(NAME test_runtime_root_operation_lock
+           COMMAND test_runtime_root_operation_lock)
+
   # #1437 — RuntimePackage independent admission: real bytes, SHA-256 and
   # deterministic fail-closed negatives; no Qt/QML/network dependency.
   add_executable(test_runtime_package_admission
