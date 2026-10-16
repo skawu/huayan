@@ -47,8 +47,19 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
         const QString statusToken =
             huayan::runtime::operator_ui::extractCliOutputToken(
                 output, QStringLiteral("status"));
-        const QString result = statusToken.isEmpty()
-            ? QStringLiteral("unknown") : statusToken;
+        // Only stdout can authorize success. For presentation ONLY, retain
+        // two explicit fail-closed root-lock diagnostic codes from stderr so
+        // the UI can distinguish another writer from broken local storage.
+        const QString failureToken =
+            huayan::runtime::operator_ui::extractCliOutputToken(
+                errors, QStringLiteral("status"));
+        const bool rootLockBusy = failureToken == QStringLiteral("runtime_root_busy");
+        const bool rootLockFailed =
+            failureToken == QStringLiteral("runtime_root_lock_failed");
+        const QString result = !statusToken.isEmpty() ? statusToken
+            : rootLockBusy ? QStringLiteral("runtime_root_busy")
+            : rootLockFailed ? QStringLiteral("runtime_root_lock_failed")
+            : QStringLiteral("unknown");
         const bool accepted = exitStatus == QProcess::NormalExit && exitCode == 0
             && huayan::runtime::operator_ui::isCompleteCliOperationResult(
                 m_operation, result, output);
@@ -136,9 +147,15 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
             && result == QStringLiteral("plan_ready");
         // Display only the bounded status line; full plan remains a typed
         // QML property and never gets mistaken for free-form diagnostics.
-        const auto message = result == QStringLiteral("plan_ready") && verified
-            ? output.section(QLatin1Char('\n'), 0, 0).trimmed()
-            : (output + QStringLiteral("\n") + errors).trimmed();
+        const auto message = rootLockBusy
+            ? QStringLiteral("同一本地 Runtime 正由另一个进程操作，本次请求已拒绝。"
+                             "不会自动重试或抢占；请等待该操作结束后手动重试。")
+            : rootLockFailed
+                ? QStringLiteral("本地 Runtime 独占锁不可用，已拒绝操作以保护运行包"
+                                 "与现场配置。请检查数据目录权限及锁文件。")
+                : result == QStringLiteral("plan_ready") && verified
+                    ? output.section(QLatin1Char('\n'), 0, 0).trimmed()
+                    : (output + QStringLiteral("\n") + errors).trimmed();
         // operationFinished is synchronous and may start a new QProcess.
         // Keep this finished process's accepted payload stable across callbacks.
         const bool planReady = accepted && planAccepted
