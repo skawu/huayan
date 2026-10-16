@@ -130,6 +130,47 @@ int main()
     CHECK(activeA.runtimeMarker == "A", "A runtime marker is observable");
     CHECK(activeA.packageDigest == packageA.digest, "A digest preserved");
 
+    // A persisted marker is a durable commit boundary. Existing-but-corrupt
+    // marker bytes may not be mistaken for "no marker", then remove_all() the
+    // previously stored immutable artifact on a new import attempt.
+    {
+        RuntimePackageStore retained(runtimeRoot);
+        const auto markerPath = runtimeRoot / "packages" / activeA.packageDigest
+                              / "committed.marker";
+        const auto storedManifest = runtimeRoot / "packages" / activeA.packageDigest
+                                  / "artifact" / "manifest.json";
+        const std::string goodMarker =
+            activeA.packageId + "\n" + activeA.packageDigest + "\n";
+        const auto admission = RuntimePackageAdmission{}.admit(packageA.root);
+        CHECK(admission.admitted && admission.package,
+              "untampered source A admits before marker-recovery test");
+        writeFile(markerPath, std::string(1024 * 1024 + 129, 'x'));
+        CHECK(!retained.resolve(activeA.packageId, activeA.packageDigest),
+              "oversized committed.marker is not a resolvable package");
+        if (admission.package) {
+            const auto attempt = retained.commit(*admission.package);
+            CHECK(!attempt.committed,
+                  "oversized existing marker cannot become successful import");
+        }
+        CHECK(std::filesystem::exists(storedManifest),
+              "rejected oversized marker never deletes committed artifact");
+        CHECK(std::filesystem::file_size(markerPath) == 1024 * 1024 + 129,
+              "marker remains untouched after rejected import");
+
+        writeFile(markerPath, "broken-marker");
+        if (admission.package) {
+            const auto attempt = retained.commit(*admission.package);
+            CHECK(!attempt.committed,
+                  "malformed existing marker cannot be treated as absent");
+        }
+        CHECK(std::filesystem::exists(storedManifest),
+              "short invalid marker also preserves committed artifact");
+
+        writeFile(markerPath, goodMarker);
+        CHECK(retained.resolve(activeA.packageId, activeA.packageDigest).has_value(),
+              "restored valid marker resolves the retained package");
+    }
+
     writeFile(packageA.root / "runtime-snapshot.json", packageA.snapshot + " tampered-after-capture");
     {
         RuntimePackageLifecycle restarted(runtimeRoot);
