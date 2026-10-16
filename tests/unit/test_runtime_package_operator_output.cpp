@@ -41,6 +41,25 @@ private slots:
                  QStringLiteral("s0-reference-pump"));
     }
 
+    void statusMustComeFromTheFirstStdoutRecord()
+    {
+        using huayan::runtime::operator_ui::extractCliOutputToken;
+        QCOMPARE(extractCliOutputToken(
+                     QStringLiteral("status=active_recovered packageId=s0-reference-pump\n"),
+                     QStringLiteral("status")),
+                 QStringLiteral("active_recovered"));
+        // An error detail, a forged later status, or an empty stdout must
+        // never manufacture an accepted Runtime operation.
+        QVERIFY(extractCliOutputToken(
+                    QStringLiteral("detail=failed\nstatus=activated packageId=forged"),
+                    QStringLiteral("status")).isEmpty());
+        QVERIFY(extractCliOutputToken(
+                    QStringLiteral(""), QStringLiteral("status")).isEmpty());
+        QVERIFY(extractCliOutputToken(
+                    QStringLiteral("output=none\nstatus=plan_ready"),
+                    QStringLiteral("status")).isEmpty());
+    }
+
     void rejectsMissingPrefixedAndNonStatusFields()
     {
         using huayan::runtime::operator_ui::extractCliOutputToken;
