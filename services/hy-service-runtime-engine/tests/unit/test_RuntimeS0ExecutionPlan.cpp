@@ -150,6 +150,26 @@ int main()
               "a disabled site binding cannot create an S0 session");
     }
 
+    {
+        auto extraField = site;
+        extraField.bindings[0].binding.nonSecretValues["anotherEndpoint"] =
+            "tcp://not-approved:1883";
+        CHECK(!deriveS0ExecutionPlan(original, extraField, "local-runtime").ready,
+              "S0 refuses a second non-secret MQTT binding field");
+    }
+    {
+        auto wrongKey = site;
+        wrongKey.bindings[0].binding.requirementKey = "other-pump-source";
+        CHECK(!deriveS0ExecutionPlan(original, wrongKey, "local-runtime").ready,
+              "S0 rejects a binding whose identity disagrees with pump-source");
+    }
+    {
+        auto wrongKind = site;
+        wrongKind.bindings[0].binding.kind = "other-protocol";
+        CHECK(!deriveS0ExecutionPlan(original, wrongKind, "local-runtime").ready,
+              "S0 rejects a binding whose kind is not MQTT");
+    }
+
     std::cout << "S0 execution plan: " << passed << " checks passed, "
               << failed << " failed\n";
     return failed == 0 ? 0 : 1;
