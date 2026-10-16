@@ -493,8 +493,10 @@ void MqttDataBridge::setMockMode(bool enabled)
     } else {
         mockTimer_->stop();
         clearMockTagData();
-        connectToBroker();
-        qInfo() << "MqttDataBridge: switched to real mode";
+        // Mode selection is not connection authorization. In particular, an
+        // endpoint remembered from before Mock mode must not open a real site
+        // session until the operator explicitly calls connectToBroker().
+        qInfo() << "MqttDataBridge: switched to real mode (disconnected)";
     }
 
     emit mockModeChanged();
