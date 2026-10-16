@@ -29,7 +29,10 @@ public:
         quint64 sequence = 0;
     };
 
-    explicit MockTagService(QObject *parent = nullptr);
+    // Simulation remains enabled for existing design/mock consumers by default.
+    // Real-wire regressions must disable it so no synthetic data overwrites the
+    // one authoritative observation from the externally published MQTT sample.
+    explicit MockTagService(QObject *parent = nullptr, bool autoSimulate = true);
     ~MockTagService() override;
 
     bool registerTag(const QString &name, const QString &dataType = "double") override;

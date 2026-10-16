@@ -16,6 +16,7 @@
 #include <QQmlEngine>
 #include <QJSEngine>
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -57,6 +58,7 @@ class MqttDataBridge : public QObject {
     Q_PROPERTY(bool mockMode READ mockMode WRITE setMockMode NOTIFY mockModeChanged)
     Q_PROPERTY(bool connected READ isConnected NOTIFY connectionChanged)
     Q_PROPERTY(QString brokerUrl READ brokerUrl WRITE setBrokerUrl NOTIFY brokerUrlChanged)
+    Q_PROPERTY(bool reconnectScheduled READ reconnectScheduled NOTIFY connectionChanged)
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY diagnosticsChanged)
 
 public:
@@ -88,6 +90,7 @@ public:
     bool mockMode() const { return m_mockMode; }
     void setMockMode(bool enabled);
     bool isConnected() const { return m_connected; }
+    bool reconnectScheduled() const { return m_reconnectTimer && m_reconnectTimer->isActive(); }
     QString brokerUrl() const { return QString::fromStdString(m_brokerUri); }
     void setBrokerUrl(const QString &url);
     QVariantList diagnostics() const;
@@ -112,12 +115,16 @@ signals:
 
 private slots:
     void onMockTimerTick();
+    void onReconnectTimeout();
 
 private:
     void wirePortSinks();
-    void deliverTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
-    void deliverSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
-    void deliverStateChange(huayan::runtime::messaging::ConnectionState state);
+    void deliverTagUpdate(const huayan::runtime::messaging::TagUpdate &update,
+                          std::uint64_t epoch);
+    void deliverSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update,
+                             std::uint64_t epoch);
+    void deliverStateChange(huayan::runtime::messaging::ConnectionState state,
+                            std::uint64_t epoch);
     void detachPortSinks();
     void onPortTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
     void onPortSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
@@ -133,8 +140,16 @@ private:
     std::string m_brokerUri;
     bool m_mockMode = false;
     bool m_connected = false;
+    // Desired session is operator-controlled; retries never override an explicit
+    // stop or a change to Mock mode. Adapter retains actual MQTT session ownership.
+    bool m_connectionRequested = false;
+    bool m_connecting = false;
+    QTimer *m_reconnectTimer = nullptr;
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;
     std::atomic<bool> sinksDetached_{false};
+    // A transport callback captured in an old Qt-queued projection must not
+    // be accepted after the operator stops or starts another broker session.
+    std::atomic<std::uint64_t> m_portEpoch{0};
 
     /// Explicit Mock-mode data only. Real transport samples are never inserted.
     mutable QMutex m_dataMutex;

@@ -167,6 +167,143 @@ QVariant StaticTagService::getTagValue(const QString &name) const
     return m_tags.contains(name) ? m_tags.value(name).value : QVariant();
 }
 
+// #1438: Canonical Runtime state is owned by this TagService. The legacy
+// TagInfo cache remains a compatibility projection, never an independent
+// authority for SampleQuality, Freshness or Connectivity.
+QVariantMap StaticTagService::getTagCurrentState(const QString &name) const
+{
+    QVariantMap info = getTagInfo(name);
+    if (info.isEmpty()) return info;
+
+    const bool observed = m_canonicalSequence.contains(name);
+    const SampleQuality sample = m_sampleQuality.value(name, SampleQuality::Unknown);
+    const TagFreshness freshness = m_freshness.value(name, TagFreshness::NeverObserved);
+    const TagConnectivity connectivity = m_connectivity.value(name, TagConnectivity::Unknown);
+    info.insert(QStringLiteral("sampleQuality"), sampleQualityToString(sample));
+    info.insert(QStringLiteral("freshness"), tagFreshnessToString(freshness));
+    info.insert(QStringLiteral("connectivity"), tagConnectivityToString(connectivity));
+    info.insert(QStringLiteral("observation"),
+                observed ? QStringLiteral("observed") : QStringLiteral("never-observed"));
+    info.insert(QStringLiteral("sourceTimestamp"),
+                m_sourceTimestamp.contains(name)
+                    ? timestampString(m_sourceTimestamp.value(name)) : QString{});
+    info.insert(QStringLiteral("receivedAt"),
+                m_receivedAt.contains(name)
+                    ? timestampString(m_receivedAt.value(name)) : QString{});
+    info.insert(QStringLiteral("quality"),
+                static_cast<int>(observed
+                    ? presentationTagQuality(sample, freshness, connectivity)
+                    : TagQuality::Unknown));
+    info.insert(QStringLiteral("qualityString"),
+                tagQualityToString(observed
+                    ? presentationTagQuality(sample, freshness, connectivity)
+                    : TagQuality::Unknown));
+    return info;
+}
+
+TagQuality StaticTagService::legacyPresentationQuality(const QString &name) const
+{
+    if (!m_tags.contains(name)) return TagQuality::Unknown;
+    if (!m_canonicalSequence.contains(name)) return m_tags.value(name).quality;
+    return presentationTagQuality(m_sampleQuality.value(name, SampleQuality::Unknown),
+                                  m_freshness.value(name, TagFreshness::NeverObserved),
+                                  m_connectivity.value(name, TagConnectivity::Unknown));
+}
+
+TagQuality StaticTagService::refreshLegacyProjection(const QString &name)
+{
+    auto it = m_tags.find(name);
+    if (it == m_tags.end()) return TagQuality::Unknown;
+    const TagQuality projected = legacyPresentationQuality(name);
+    const TagQuality before = it->quality;
+    it->quality = projected;
+    if (before != projected)
+        emit tagQualityChanged(name, projected, tagQualityToString(projected));
+    emit tagRuntimeStateChanged(name);
+    return projected;
+}
+
+bool StaticTagService::canonicalStateCurrent(const QString &name,
+                                             quint64 sequence) const
+{
+    return m_tags.contains(name)
+        && m_canonicalSequence.contains(name)
+        && m_canonicalSequence.value(name) == sequence;
+}
+
+bool StaticTagService::updateRuntimeSample(const QString &name,
+                                           const QVariant &value,
+                                           SampleQuality quality,
+                                           qint64 timestampMs,
+                                           const QString &source)
+{
+    auto it = m_tags.find(name);
+    if (it == m_tags.end() || !it->isValid) return false;
+
+    // Bad quality must not replace the previous accepted measurement with
+    // the transport parser's default 0. Uncertain remains an explicitly
+    // received sample but never displays as Good.
+    const bool hasUsableValue =
+        quality == SampleQuality::Good || quality == SampleQuality::Uncertain;
+    const bool hadUsableValue =
+        m_freshness.value(name, TagFreshness::NeverObserved)
+            != TagFreshness::NeverObserved;
+    if (hasUsableValue)
+        it->value = normalizeValueForType(it->dataType, value);
+    if (!source.isEmpty()) it->source = source;
+
+    const QDateTime received = QDateTime::currentDateTimeUtc();
+    // Runtime transport timestamp may be Unix seconds (wire) or milliseconds
+    // (domain). Preserve that distinction when accepting source provenance.
+    const qint64 sourceMilliseconds =
+        timestampMs > 0 && timestampMs < 100000000000LL
+            ? timestampMs * 1000 : timestampMs;
+    const QDateTime sourceTime = sourceMilliseconds > 0
+        ? QDateTime::fromMSecsSinceEpoch(sourceMilliseconds, Qt::UTC) : received;
+    it->lastUpdate = received;
+    m_sourceTimestamp[name] = sourceTime;
+    m_receivedAt[name] = received;
+    m_sampleQuality[name] = quality;
+    m_freshness[name] = hasUsableValue
+        ? TagFreshness::Fresh
+        : (hadUsableValue ? TagFreshness::Stale : TagFreshness::NeverObserved);
+    ++it->sequence;
+    m_canonicalSequence[name] = it->sequence;
+    if (hasUsableValue)
+        emit tagValueChanged(name, it->value);
+    refreshLegacyProjection(name);
+    return true;
+}
+
+bool StaticTagService::updateTagFreshness(const QString &name,
+                                          TagFreshness freshness)
+{
+    if (!m_tags.contains(name)) return false;
+    if (freshness == TagFreshness::Fresh
+        && !m_canonicalSequence.contains(name)) return false;
+    // A transport reconnect cannot invent a Fresh sample: only an accepted
+    // updateRuntimeSample may set that value.
+    if (freshness == TagFreshness::Fresh
+        && m_freshness.value(name, TagFreshness::NeverObserved)
+               != TagFreshness::Fresh) return false;
+    if (m_freshness.value(name, TagFreshness::NeverObserved) == freshness)
+        return true;
+    m_freshness[name] = freshness;
+    refreshLegacyProjection(name);
+    return true;
+}
+
+bool StaticTagService::updateTagConnectivity(
+    const QString &name, TagConnectivity connectivity)
+{
+    if (!m_tags.contains(name)) return false;
+    if (m_connectivity.value(name, TagConnectivity::Unknown) == connectivity)
+        return true;
+    m_connectivity[name] = connectivity;
+    refreshLegacyProjection(name);
+    return true;
+}
+
 QVariantMap StaticTagService::getTagInfo(const QString &name) const
 {
     QVariantMap info;

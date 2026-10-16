@@ -384,21 +384,40 @@ ApplicationWindow {
         }
     }
 
-    // #2917 S0 Trial Bundle：浮动入口，加载监测页（自包含，不污染页框架）。
-    // `s0TrialBundle` 上下文属性由组合根接线（运行时受控投影）。
+    // S0 user flow: open the read-only Reference Pump Runner, explicitly enter
+    // the local MQTT endpoint, connect, monitor, and leave the page.
+    // Loading the page is not proof of a connected broker or admitted runtime
+    // package. The C++ bridge owns the truthful sample projection.
     Loader {
         id: s0TrialBundleLoader
         anchors.fill: parent
+        z: 200
         visible: false
+        // Opt-in read-only auto-resume runs at Runtime application startup,
+        // even while the monitor page is hidden. With consent OFF (default),
+        // loading is deferred until the operator opens the page.
+        active: visible || runtimePackageOperator.autoResumeEnabled
         source: "qrc:/apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml"
+    }
+
+    Connections {
+        target: s0TrialBundleLoader.item
+        function onCloseRequested() {
+            // Closing the page must tear down the real broker session before
+            // the Loader destroys its UI object. No hidden monitor processes.
+            if (s0TrialBundleLoader.item)
+                s0TrialBundleLoader.item.stopConnection(false)
+            s0TrialBundleLoader.visible = false
+        }
     }
 
     Button {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 12
-        z: 100
-        text: "S0 Trial Bundle"
-        onClicked: s0TrialBundleLoader.visible = !s0TrialBundleLoader.visible
+        z: 201
+        visible: !s0TrialBundleLoader.visible
+        text: "参考泵 · 实时监测"
+        onClicked: s0TrialBundleLoader.visible = true
     }
 }

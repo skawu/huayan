@@ -204,6 +204,43 @@ function(huayan_smoke_install _install _scope _out_ok)
                 list(APPEND _missing "${_product}/${_want}（库）")
             endif()
         endforeach()
+
+        # S0 requires a RUNNABLE installed trio, not just filenames found
+        # somewhere in a possibly multi-product / multi-root package tree.
+        # The Qt bridge resolves both the engine and the Reference Pump from
+        # QCoreApplication::applicationDirPath() (the Runtime binary's bin/).
+        if(_product STREQUAL "runtime")
+            file(GLOB_RECURSE _runtime_installed_files
+                LIST_DIRECTORIES false RELATIVE "${_install}" "${_install}/*")
+            set(_colocated_s0_bundle FALSE)
+            foreach(_relative IN LISTS _runtime_installed_files)
+                if(NOT _relative MATCHES "(^|/)bin/HuayanRuntime(\\.exe)?$")
+                    continue()
+                endif()
+                get_filename_component(_runtime_bin "${_relative}" DIRECTORY)
+                list(FIND _runtime_installed_files
+                    "${_runtime_bin}/hy-service-runtime-engine" _engine_plain)
+                list(FIND _runtime_installed_files
+                    "${_runtime_bin}/hy-service-runtime-engine.exe" _engine_exe)
+                list(FIND _runtime_installed_files
+                    "${_runtime_bin}/trialbundle/reference-pump/manifest.json" _pump_manifest)
+                list(FIND _runtime_installed_files
+                    "${_runtime_bin}/trialbundle/reference-pump/runtime-snapshot.json" _pump_snapshot)
+                if((_engine_plain GREATER -1 OR _engine_exe GREATER -1)
+                   AND _pump_manifest GREATER -1 AND _pump_snapshot GREATER -1)
+                    set(_colocated_s0_bundle TRUE)
+                    break()
+                endif()
+            endforeach()
+            # Keep the two S0 reference asset requirements in the declared
+            # inventory, but enforce that both and the engine share Runtime's
+            # actual bin/ directory. An unrelated directory cannot satisfy it.
+            math(EXPR _declared "${_declared} + 2")
+            if(NOT _colocated_s0_bundle)
+                list(APPEND _missing
+                    "runtime/Trial Bundle（HuayanRuntime 同目录须有引擎及完整参考泵运行包）")
+            endif()
+        endif()
     endforeach()
 
     if(_missing)

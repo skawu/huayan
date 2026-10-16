@@ -301,12 +301,24 @@ private slots:
         QVERIFY(spy.count() >= 1);  // reports the failure, does not stay silent
     }
 
+    void unit_no_implicit_broker_uri_is_refused()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.connectToBroker();
+        QVERIFY(!bridge.isConnected());
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+        QVERIFY(!bridge.reconnectScheduled());
+        QCOMPARE(bridge.brokerUrl(), QString{});
+    }
+
     void unit_connect_delegates_to_port()
     {
         auto port = std::make_shared<FakeMessagingPort>();
         huayan::dashboard::MqttDataBridge bridge(port);
         bridge.setMockMode(false);
 
+        bridge.setBrokerUrl(QStringLiteral("tcp://s0-test-broker.invalid:1883"));
         bridge.connectToBroker();
 
         QCOMPARE(port->connectCalls.size(), std::size_t(1));
@@ -320,6 +332,7 @@ private slots:
         huayan::dashboard::MqttDataBridge bridge(port);
         bridge.setMockMode(false);
 
+        bridge.setBrokerUrl(QStringLiteral("tcp://s0-test-broker.invalid:1883"));
         bridge.connectToBroker();          // refused
         bridge.publishTag("a", "b", "c", 1.0);
 
@@ -332,6 +345,7 @@ private slots:
         auto port = std::make_shared<FakeMessagingPort>();
         huayan::dashboard::MqttDataBridge bridge(port);
         bridge.setMockMode(false);
+        bridge.setBrokerUrl(QStringLiteral("tcp://s0-test-broker.invalid:1883"));
         bridge.connectToBroker();
 
         bridge.publishTag("area", "device", "tag", 42.5);
@@ -384,6 +398,7 @@ private slots:
         auto port = std::make_shared<FakeMessagingPort>();
         huayan::dashboard::MqttDataBridge bridge(port);
         bridge.setMockMode(false);
+        bridge.setBrokerUrl(QStringLiteral("tcp://s0-test-broker.invalid:1883"));
         bridge.connectToBroker();
 
         QSignalSpy spy(&bridge, &huayan::dashboard::MqttDataBridge::tagUpdated);
@@ -403,6 +418,7 @@ private slots:
         auto port = std::make_shared<FakeMessagingPort>();
         huayan::dashboard::MqttDataBridge bridge(port);
         bridge.setMockMode(false);
+        bridge.setBrokerUrl(QStringLiteral("tcp://s0-test-broker.invalid:1883"));
         bridge.connectToBroker();
 
         QSignalSpy spy(&bridge,
@@ -420,6 +436,7 @@ private slots:
         huayan::dashboard::MqttDataBridge bridge(port);
         bridge.setMockMode(false);
 
+        bridge.setBrokerUrl(QStringLiteral("tcp://s0-test-broker.invalid:1883"));
         bridge.connectToBroker();
         QVERIFY(!bridge.isConnected());
 
@@ -433,7 +450,7 @@ private slots:
         // And it must have asked the adapter boundary for a real session.
         QVERIFY(!port->connectCalls.empty());
         QCOMPARE(QString::fromStdString(port->connectCalls.back()),
-                 QStringLiteral("tcp://localhost:1883"));
+                 QStringLiteral("tcp://s0-test-broker.invalid:1883"));
     }
 
     void boundary_failed_connection_reports_error_state()
@@ -445,6 +462,7 @@ private slots:
 
         QSignalSpy spy(&bridge,
                        &huayan::dashboard::MqttDataBridge::diagnosticsChanged);
+        bridge.setBrokerUrl(QStringLiteral("tcp://s0-test-broker.invalid:1883"));
         bridge.connectToBroker();
 
         // Failure is surfaced (diagnostics refresh + connectionChanged), never
@@ -1442,6 +1460,28 @@ private slots:
         }
     }
 
+    void mock_exit_requires_explicit_real_connection_request()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        // A previously configured endpoint is not permission to connect
+        // when the operator merely exits explicit development Mock mode.
+        bridge.setBrokerUrl(QStringLiteral("tcp://site-broker:1883"));
+        bridge.setMockMode(true);
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        bridge.setMockMode(false);
+        QVERIFY(!bridge.mockMode());
+        QVERIFY(!bridge.isConnected());
+        QVERIFY(!bridge.reconnectScheduled());
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        // Only the explicit request may open the real transport session.
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        QCOMPARE(port->connectCalls.back(), std::string("tcp://site-broker:1883"));
+    }
+
     void mock_timer_only_starts_on_explicit_selection()
     {
         const QString src = readSource(QStringLiteral(
@@ -1509,6 +1549,7 @@ private slots:
         const QString path = QStringLiteral("GasMonitoring/Sensors/CH4");
 
         // A live session is the precondition for a real adapter projection.
+        bridge.setBrokerUrl(QStringLiteral("tcp://s0-test-broker.invalid:1883"));
         bridge.connectToBroker();
         QCoreApplication::processEvents();
 
@@ -1534,6 +1575,68 @@ private slots:
         QCOMPARE(spy.at(0).at(0).toString(), path);
         QCOMPARE(spy.at(0).at(1).toDouble(), 42.0);
         QCOMPARE(spy.at(0).at(2).toInt(), static_cast<int>(msg::TagQuality::Good));
+    }
+
+    void broker_address_change_requires_fresh_explicit_connect_request()
+    {
+        auto fake = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(fake);
+        bridge.setBrokerUrl(QStringLiteral("tcp://approved-broker:1883"));
+        bridge.connectToBroker();
+        QVERIFY(bridge.isConnected());
+        QCOMPARE(fake->connectCalls.size(), std::size_t(1));
+
+        // A second page may set the shared URL, but that is not sufficient
+        // authority to connect to the new host. No hidden retry is permitted.
+        bridge.setBrokerUrl(QStringLiteral("tcp://other-broker:1883"));
+        QVERIFY(!bridge.isConnected());
+        QVERIFY(!bridge.reconnectScheduled());
+        QCOMPARE(fake->connectCalls.size(), std::size_t(1));
+
+        // Only a separate explicit operator call establishes the next session.
+        bridge.connectToBroker();
+        QVERIFY(bridge.isConnected());
+        QCOMPARE(fake->connectCalls.size(), std::size_t(2));
+        QCOMPARE(fake->connectCalls.back(), std::string("tcp://other-broker:1883"));
+    }
+
+    void queued_old_broker_tag_is_dropped_after_reconnect()
+    {
+        auto fake = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(fake);
+        bridge.setBrokerUrl(QStringLiteral("tcp://first-broker:1883"));
+        bridge.connectToBroker();
+        QVERIFY(bridge.isConnected());
+        QSignalSpy spy(&bridge, &huayan::dashboard::MqttDataBridge::tagUpdated);
+
+        // Enqueue one old-session update on the Runtime Qt thread without
+        // processing its queued callback yet.
+        std::thread oldPublisher([&fake] {
+            fake->pushTag("pump.pressure", 11.0,
+                          static_cast<int>(msg::TagQuality::Good));
+        });
+        oldPublisher.join();
+        QCOMPARE(spy.count(), 0);
+
+        // The stopped session must revoke delivery authority before a new
+        // broker is connected, including already queued callbacks.
+        bridge.disconnectFromBroker();
+        bridge.setBrokerUrl(QStringLiteral("tcp://second-broker:1883"));
+        bridge.connectToBroker();
+        QVERIFY(bridge.isConnected());
+        QCoreApplication::processEvents();
+        QCOMPARE(spy.count(), 0);
+
+        // New-session tag delivery remains live on the same fake port.
+        std::thread currentPublisher([&fake] {
+            fake->pushTag("pump.pressure", 22.0,
+                          static_cast<int>(msg::TagQuality::Good));
+        });
+        currentPublisher.join();
+        QCOMPARE(spy.count(), 0);
+        QCoreApplication::processEvents();
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(1).toDouble(), 22.0);
     }
 
     void shutdown_detaches_port_sinks_before_teardown()

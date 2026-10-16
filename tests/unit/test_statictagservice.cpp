@@ -243,6 +243,64 @@ private slots:
         QCOMPARE(info.value(QStringLiteral("offline")).toBool(), true);
     }
 
+    void canonicalFirstBadSampleKeepsDiagnosisWithoutFabricatingValue()
+    {
+        StaticTagService service;
+        const QString tag = QStringLiteral("pump.pressure");
+        QVERIFY(service.registerTag(tag, QStringLiteral("double")));
+        QSignalSpy canonicalEvents(&service, &StaticTagService::tagRuntimeStateChanged);
+
+        QVERIFY(service.updateTagConnectivity(tag, TagConnectivity::Connected));
+        QVERIFY(service.updateRuntimeSample(tag, 9000.0, SampleQuality::Bad,
+                                            0, QStringLiteral("mqtt")));
+        const QVariantMap firstBad = service.getTagCurrentState(tag);
+        QCOMPARE(firstBad.value(QStringLiteral("observation")).toString(),
+                 QStringLiteral("observed"));
+        QCOMPARE(firstBad.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("bad"));
+        QCOMPARE(firstBad.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("never-observed"));
+        QCOMPARE(firstBad.value(QStringLiteral("connectivity")).toString(),
+                 QStringLiteral("connected"));
+        QVERIFY(firstBad.value(QStringLiteral("value")).toDouble() != 9000.0);
+        QVERIFY(canonicalEvents.count() >= 2);
+
+        // Uncertain carries a new accepted value; it is not temporal staleness.
+        QVERIFY(service.updateRuntimeSample(tag, 12.5, SampleQuality::Uncertain,
+                                            0, QStringLiteral("mqtt")));
+        const QVariantMap uncertain = service.getTagCurrentState(tag);
+        QCOMPARE(uncertain.value(QStringLiteral("value")).toDouble(), 12.5);
+        QCOMPARE(uncertain.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("uncertain"));
+        QCOMPARE(uncertain.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("fresh"));
+
+        QVERIFY(service.updateTagFreshness(tag, TagFreshness::Stale));
+        const QVariantMap expired = service.getTagCurrentState(tag);
+        QCOMPARE(expired.value(QStringLiteral("value")).toDouble(), 12.5);
+        QCOMPARE(expired.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("uncertain"));
+        QCOMPARE(expired.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("stale"));
+        QVERIFY(!service.updateTagFreshness(tag, TagFreshness::Fresh));
+
+        // Reconnect alone is insufficient to clear an expired value.
+        QVERIFY(service.updateTagConnectivity(tag, TagConnectivity::Disconnected));
+        QVERIFY(service.updateTagConnectivity(tag, TagConnectivity::Connected));
+        QCOMPARE(service.getTagCurrentState(tag)
+                     .value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("stale"));
+
+        QVERIFY(service.updateRuntimeSample(tag, 13.0, SampleQuality::Good,
+                                            0, QStringLiteral("mqtt")));
+        QCOMPARE(service.getTagCurrentState(tag)
+                     .value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("fresh"));
+        QCOMPARE(service.getTagCurrentState(tag)
+                     .value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("good"));
+    }
+
     void loadVariantListKeepsNumericQualityMetadata()
     {
         StaticTagService sourceService;

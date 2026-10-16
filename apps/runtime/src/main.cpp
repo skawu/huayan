@@ -11,6 +11,7 @@
 #include <QQuickItemGrabResult>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDateTime>
 #include <QDir>
 #include <QTimer>
 #include <QTextStream>
@@ -44,6 +45,7 @@
 #include "project/runtimeprojectview.h"
 // #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
 #include "project/S0TrialBundleQmlBridge.h"
+#include "project/RuntimePackageOperatorQmlBridge.h"
 #include <QTemporaryFile>
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "core/widgets/widgetfactory.h"
@@ -243,8 +245,60 @@ int main(int argc, char *argv[])
         }
     }
 
+    // S0 reference fixture is prepared before the Runtime data authority.
+    // Without this step the UI could receive MQTT frames while ITagService
+    // rejects all four pump tags as unregistered. Only the approved canonical
+    // fixture supplies the initial tag identities; no source code/hidden JSON
+    // editing is required by the site operator.
+    auto *s0Bridge = new huayan::runtime::s0::S0TrialBundleQmlBridge(&app);
+    {
+        QFile s0Resource(QStringLiteral(":/apps/runtime/qml/trialbundle/reference-pump.json"));
+        if (s0Resource.open(QIODevice::ReadOnly)) {
+            QTemporaryFile fixture;
+            if (fixture.open()) {
+                fixture.write(s0Resource.readAll());
+                fixture.close();
+                if (!s0Bridge->loadReferencePump(fixture.fileName()))
+                    qWarning() << "S0 Reference Pump fixture was rejected";
+            }
+        }
+    }
+
     QString tagServiceError;
     ITagService *tagService = nullptr;
+
+    const bool s0DefaultSession = !parser.isSet(QStringLiteral("project"))
+        && !parser.isSet(QStringLiteral("tag-backend"))
+        && !parser.isSet(QStringLiteral("tag-file"));
+    if (s0DefaultSession) {
+        // The default S0 flow MUST use a real-capable canonical tag authority,
+        // not the historical implicit mock backend. The monitored tag set comes
+        // from the approved embedded model, not a second hardcoded list.
+        if (!s0Bridge->admissible()) {
+            qCritical() << "S0 Reference Pump model unavailable: refusing implicit mock fallback";
+            return 1;
+        }
+        auto *referenceTags = new StaticTagService(&app);
+        QVariantList records;
+        for (const QVariant& value : s0Bridge->metricsView()) {
+            const auto metric = value.toMap();
+            QVariantMap record;
+            record.insert(QStringLiteral("name"), metric.value(QStringLiteral("tagName")));
+            record.insert(QStringLiteral("dataType"), metric.value(QStringLiteral("dataType")));
+            record.insert(QStringLiteral("description"), metric.value(QStringLiteral("description")));
+            record.insert(QStringLiteral("source"), QStringLiteral("mqtt"));
+            record.insert(QStringLiteral("isValid"), true);
+            records.append(record);
+        }
+        if (records.size() != 4
+            || !referenceTags->loadFromVariantList(records, &tagServiceError)) {
+            qCritical() << "S0 Reference Pump tag authority setup failed:" << tagServiceError;
+            delete referenceTags;
+            return 1;
+        }
+        tagService = referenceTags;
+        qInfo() << "S0 Reference Pump: registered 4 canonical tags without mock values";
+    }
 
     if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend"))) {
         const auto canonicalTags = huayan::infrastructure::engineering::extractTags(canonicalProject);
@@ -376,15 +430,46 @@ int main(int argc, char *argv[])
         std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
     auto *mqttDataBridge =
         new huayan::dashboard::MqttDataBridge(std::move(messagingPort), &app);
+    // S0 is derived only from the one authoritative ITagService. The
+    // transport never directly updates a second S0 value/quality cache.
+    QObject::connect(tagService, &ITagService::tagRuntimeStateChanged,
+                     s0Bridge, [tagService, s0Bridge](const QString &tagPath) {
+        const QVariantMap state = tagService->getTagCurrentState(tagPath);
+        s0Bridge->applyCanonicalCurrentState(tagPath, state);
+        // Four S0 pump tags use one broker. The UI connection indicator must
+        // consume the SAME canonical connectivity axis as the sample cards,
+        // not a second direct MQTT transport event. The reference running
+        // tag is the stable source witness in the approved S0 plan.
+        if (tagPath == QStringLiteral("pump.running")) {
+            s0Bridge->setConnected(
+                state.value(QStringLiteral("connectivity")).toString()
+                    == QStringLiteral("connected"));
+        }
+    });
     QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
         [runtimeDataBridge](const QString &tagPath, double value, int quality, qint64 timestamp) {
-            // TD-08 / #2715：样本四要素（value + timestamp + quality + source）必须同源穿越边界。
-            // 旧实现在此处丢弃 quality/timestamp 并调用无质量重载 ⇒ 权威 tag 状态只剩 value，
-            // 下游（AlarmService/HistoryService/Binding）一律只见默认 Good 且无样本时间。
-            // 质量码→canonical TagQuality 的转换由 applySample 显式完成（禁止直接类型转换）。
+            // TD-08 / #2715: value, quality, timestamp and provenance first
+            // reach canonical runtime state; only its own change signal
+            // drives S0 UI values and freshness.
             runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
                                            QStringLiteral("mqtt"));
         });
+
+    if (s0DefaultSession) {
+        // S0 read-only monitor default: a silent individual tag is Stale after
+        // 15 seconds without an accepted observation, even while MQTT remains
+        // Connected. The check is clock-injected for deterministic verification.
+        // This policy does not affect arbitrary project/tag-backend sessions.
+        constexpr qint64 kS0StaleAfterMs = 15'000;
+        auto *freshnessTimer = new QTimer(&app);
+        freshnessTimer->setInterval(1000);
+        QObject::connect(freshnessTimer, &QTimer::timeout,
+                         runtimeDataBridge, [runtimeDataBridge, kS0StaleAfterMs] {
+            runtimeDataBridge->expireObservedSamples(
+                QDateTime::currentMSecsSinceEpoch(), kS0StaleAfterMs);
+        });
+        freshnessTimer->start();
+    }
 
     // #1438 finding 3：将 MQTT 会话/连接态投影进同一 Runtime authority。
     // Disconnect/Error ⇒ 已观测样本变 Stale（保留 value 与 SampleQuality）；
@@ -407,36 +492,20 @@ int main(int argc, char *argv[])
             runtimeDataBridge->applySourceConnectivity(connectivity);
         });
 
-    // ── #2917 S0 Trial Bundle：将监测引擎接入运行时受控投影 ──
-    // 消费 MqttDataBridge 的公开 Qt 信号（多消费者投影），不占用端口唯一 sink，
-    // 因此不破坏既有数据流。Good 样本入监测、非 Good 丢弃、连接态驱动 stale。
-    {
-        auto *s0Bridge = new huayan::runtime::s0::S0TrialBundleQmlBridge(&app);
-        // 从内嵌资源读取已批准参考泵 canonical 文档
-        QFile s0Res(QStringLiteral(":/apps/runtime/qml/trialbundle/reference-pump.json"));
-        if (s0Res.open(QIODevice::ReadOnly)) {
-            QTemporaryFile s0Tmp;
-            s0Tmp.setAutoRemove(false);
-            if (s0Tmp.open()) {
-                s0Tmp.write(s0Res.readAll());
-                s0Tmp.close();
-                s0Bridge->loadReferencePump(s0Tmp.fileName());
-            }
-        }
-        QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
-            s0Bridge, [s0Bridge](const QString &tagPath, double value, int quality, qint64) {
-                s0Bridge->applyProjection(tagPath, value, quality);
-            });
-        QObject::connect(mqttDataBridge,
-            &huayan::dashboard::MqttDataBridge::runtimeConnectionStateChanged,
-            s0Bridge, [s0Bridge](int state) {
-                using huayan::runtime::messaging::ConnectionState;
-                s0Bridge->setConnected(static_cast<ConnectionState>(state)
-                    == ConnectionState::Connected);
-            });
-        engine.rootContext()->setContextProperty(QStringLiteral("s0TrialBundle"), s0Bridge);
-        qInfo() << "S0 Trial Bundle: monitor wired to runtime controlled projection";
-    }
+    engine.rootContext()->setContextProperty(QStringLiteral("s0TrialBundle"), s0Bridge);
+    // UI requests are delegated to the independent Qt-free Runtime engine;
+    // this adapter never parses a RuntimePackage or persists a binding set.
+    auto *runtimePackageOperator = new RuntimePackageOperatorQmlBridge(&app);
+    // The trusted C++ composition root, not QML, arms the S0 monitor after
+    // the independent RuntimePackage engine returns a verified run-plan.
+    QObject::connect(runtimePackageOperator,
+                     &RuntimePackageOperatorQmlBridge::approvedMonitoringRequested,
+                     s0Bridge, [s0Bridge] {
+        s0Bridge->setPackageSessionActive(true);
+    });
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("runtimePackageOperator"), runtimePackageOperator);
+    qInfo() << "S0 Trial Bundle: reference tags and monitor connected to Runtime authority";
 
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───
     // #2836 D89（最小真实接线）：trendService 经应用层端口 ITrendService。

@@ -3,6 +3,7 @@
 #include "itagservice.h"
 
 #include <QDebug>
+#include <QDateTime>
 #include <QMetaType>
 #include <QVariantList>
 
@@ -172,6 +173,45 @@ bool RuntimeDataBridge::applySample(const QString &name, const QVariant &value,
     return true;
 }
 
+int RuntimeDataBridge::expireObservedSamples(qint64 nowUtcMs, qint64 staleAfterMs)
+{
+    if (!m_tagService || nowUtcMs <= 0 || staleAfterMs <= 0)
+        return 0;
+
+    int expired = 0;
+    for (const QString &name : m_tagService->getAllTags()) {
+        const QVariantMap state = m_tagService->getTagCurrentState(name);
+        if (state.value(QStringLiteral("observation")).toString()
+                != QStringLiteral("observed")
+            || state.value(QStringLiteral("freshness")).toString()
+                != QStringLiteral("fresh"))
+            continue;
+
+        const QVariant received = state.value(QStringLiteral("receivedAt"));
+        // Some canonical ITagService implementations expose QDateTime, while
+        // StaticTagService serializes an ISO-8601 string. Accept both without
+        // lossy locale-dependent QVariant::toString() conversion.
+        QDateTime acceptedAt = received.toDateTime();
+        if (!acceptedAt.isValid()) {
+            acceptedAt = QDateTime::fromString(
+                received.toString(), Qt::ISODateWithMs);
+        }
+        acceptedAt = acceptedAt.toUTC();
+        if (!acceptedAt.isValid()) {
+            // Missing provenance must never be presented as Fresh indefinitely.
+            if (m_tagService->updateTagFreshness(name, TagFreshness::Stale))
+                ++expired;
+            continue;
+        }
+        const qint64 age = nowUtcMs - acceptedAt.toMSecsSinceEpoch();
+        if (age >= staleAfterMs
+            && m_tagService->updateTagFreshness(name, TagFreshness::Stale))
+            ++expired;
+        // Future-dated receive clocks do not produce negative-time expiry.
+    }
+    return expired;
+}
+
 void RuntimeDataBridge::applySourceConnectivity(TagConnectivity connectivity)
 {
     if (!m_tagService) {
@@ -185,17 +225,23 @@ void RuntimeDataBridge::applySourceConnectivity(TagConnectivity connectivity)
     const QStringList tagNames = m_tagService->getAllTags();
     for (const QString &tagName : tagNames) {
         const QVariantMap before = m_tagService->getTagCurrentState(tagName);
-        const bool observed =
+        // "observed" includes a first Bad/Unknown quality event with NO
+        // accepted numeric measurement. Do not turn such a tag's NeverObserved
+        // freshness into Stale, or the S0 view will fabricate a last value.
+        // Only a prior Good/Uncertain accepted measurement can be retained.
+        const QString freshness =
+            before.value(QStringLiteral("freshness")).toString();
+        const bool hasUsableLastValue =
             before.value(QStringLiteral("observation")).toString()
-            == QStringLiteral("observed");
+                == QStringLiteral("observed")
+            && (freshness == QStringLiteral("fresh")
+                || freshness == QStringLiteral("stale"));
 
         m_tagService->updateTagConnectivity(tagName, connectivity);
 
-        // A transport loss invalidates temporal liveness of an already observed
-        // sample, but never its sample quality/value. Never-observed tags stay
-        // NeverObserved. Reconnect only updates connectivity; only a new sample
-        // can restore Fresh through updateRuntimeSample().
-        if (sourceUnavailable && observed) {
+        // Transport loss invalidates only previously usable measurements.
+        // First-Bad remains NeverObserved; reconnect alone never invents Fresh.
+        if (sourceUnavailable && hasUsableLastValue) {
             m_tagService->updateTagFreshness(tagName, TagFreshness::Stale);
         }
     }

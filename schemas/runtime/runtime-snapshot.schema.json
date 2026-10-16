@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "huayan://schemas/runtime/runtime-snapshot/1",
+  "title": "Huayan RuntimeSnapshot v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "snapshotId", "source", "runtimeMarker", "objects", "bindings", "dataConnections", "environmentRequirements"],
+  "properties": {
+    "contract": { "const": "huayan.runtime-snapshot/1" },
+    "snapshotId": { "type": "string", "minLength": 1 },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "projectRevision", "releaseBaselineId"],
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1 },
+        "projectRevision": { "type": "integer", "minimum": 1 },
+        "releaseBaselineId": { "type": "string", "minLength": 1 }
+      }
+    },
+    "runtimeMarker": { "type": "string", "minLength": 1 },
+    "objects": { "type": "array", "items": { "type": "object" } },
+    "bindings": { "type": "array", "items": { "type": "object" } },
+    "dataConnections": { "type": "array", "items": { "type": "object" } },
+    "environmentRequirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirementKey", "kind", "contract"],
+        "properties": {
+          "requirementKey": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9._-]+$" },
+          "kind": { "type": "string", "minLength": 1 },
+          "contract": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

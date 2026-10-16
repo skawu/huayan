@@ -14,13 +14,14 @@ QString timestampString(const QDateTime &timestamp)
 
 } // namespace
 
-MockTagService::MockTagService(QObject *parent)
+MockTagService::MockTagService(QObject *parent, bool autoSimulate)
     : ITagService(parent)
     , m_simulationTimer(new QTimer(this))
 {
     m_simulationTimer->setInterval(1000);
     connect(m_simulationTimer, &QTimer::timeout, this, &MockTagService::simulateDataUpdate);
-    m_simulationTimer->start();
+    if (autoSimulate)
+        m_simulationTimer->start();
 
     registerTag("temperature", "double");
     registerTag("pressure", "double");
@@ -101,9 +102,18 @@ bool MockTagService::updateRuntimeSample(const QString &name, const QVariant &va
 
     TagInfo &tagInfo = m_tags[name];
     const TagQuality oldPresentation = legacyPresentationQuality(tagInfo);
-    tagInfo.value = value;
+    // Match the production StaticTagService: a Bad/Unknown wire sample
+    // records its quality and provenance but never overwrites a previously
+    // accepted Good/Uncertain measurement (or fabricates a first value).
+    const bool usable = quality == SampleQuality::Good
+                     || quality == SampleQuality::Uncertain;
+    const bool hadUsableValue =
+        tagInfo.freshness != TagFreshness::NeverObserved;
+    if (usable)
+        tagInfo.value = value;
     tagInfo.sampleQuality = quality;
-    tagInfo.freshness = TagFreshness::Fresh;
+    tagInfo.freshness = usable ? TagFreshness::Fresh
+        : (hadUsableValue ? TagFreshness::Stale : TagFreshness::NeverObserved);
     tagInfo.sourceTimestamp = timestampMs > 0
         ? QDateTime::fromMSecsSinceEpoch(timestampMs, Qt::UTC)
         : QDateTime();
@@ -114,7 +124,8 @@ bool MockTagService::updateRuntimeSample(const QString &name, const QVariant &va
     ++tagInfo.sequence;
 
     const TagQuality newPresentation = legacyPresentationQuality(tagInfo);
-    emit tagValueChanged(name, value);
+    if (usable)
+        emit tagValueChanged(name, tagInfo.value);
     emit tagRuntimeStateChanged(name);
     if (oldPresentation != newPresentation) {
         emit tagQualityChanged(name, newPresentation,
@@ -133,6 +144,12 @@ bool MockTagService::updateTagFreshness(const QString &name, TagFreshness freshn
 {
     auto it = m_tags.find(name);
     if (it == m_tags.end()) {
+        return false;
+    }
+    if (freshness == TagFreshness::Fresh
+        && it->freshness != TagFreshness::Fresh) {
+        // Reconnect or legacy callers cannot transform a Stale measurement
+        // into Fresh. Only a newly accepted Runtime sample can do so.
         return false;
     }
     if (it->freshness == freshness) {

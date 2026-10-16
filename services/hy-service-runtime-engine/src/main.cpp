@@ -1,6 +1,7 @@
 #include <huayan/domain/runtime/RuntimeModels.h>
 #include "RuntimeRepository.h"
 #include "RuntimeServiceImpl.h"
+#include "RuntimePackageOperatorCli.h"
 #include <huayan/foundation/config/ServiceConfig.h>
 #include "schema_wiring.h"
 #include <atomic>
@@ -11,7 +12,20 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
 
 namespace {
 std::atomic_bool g_running{true};
@@ -53,6 +67,55 @@ void printConfig(const ServiceConfig& c) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // One-shot package/environment actions do not launch the long-lived service
+    // and never pretend that activation alone starts industrial execution.
+    if (argc > 1 && std::string_view(argv[1]) == "runtime-package") {
+#ifdef _WIN32
+        // Windows CRT narrow argv is encoded using the process ANSI code
+        // page, not guaranteed UTF-8. QProcess supplies a Unicode command
+        // line; reconstruct UTF-8 arguments explicitly so fs::u8path in
+        // RuntimePackageOperatorCli safely handles Chinese workstation names
+        // and non-ASCII RuntimePackage directory names.
+        int wideArgc = 0;
+        LPWSTR* wideArgv = CommandLineToArgvW(GetCommandLineW(), &wideArgc);
+        if (!wideArgv || wideArgc < 2) {
+            if (wideArgv) LocalFree(wideArgv);
+            std::cerr << "status=invalid_unicode_arguments\n";
+            return 2;
+        }
+        std::vector<std::string> utf8Args;
+        utf8Args.reserve(static_cast<std::size_t>(wideArgc));
+        for (int i = 0; i < wideArgc; ++i) {
+            const int bytes = WideCharToMultiByte(
+                CP_UTF8, WC_ERR_INVALID_CHARS, wideArgv[i], -1,
+                nullptr, 0, nullptr, nullptr);
+            if (bytes <= 0) {
+                LocalFree(wideArgv);
+                std::cerr << "status=invalid_unicode_arguments\n";
+                return 2;
+            }
+            std::string encoded(static_cast<std::size_t>(bytes), '\0');
+            if (WideCharToMultiByte(
+                    CP_UTF8, WC_ERR_INVALID_CHARS, wideArgv[i], -1,
+                    encoded.data(), bytes, nullptr, nullptr) != bytes) {
+                LocalFree(wideArgv);
+                std::cerr << "status=invalid_unicode_arguments\n";
+                return 2;
+            }
+            encoded.pop_back(); // the UTF-8 terminator belongs to argv storage
+            utf8Args.push_back(std::move(encoded));
+        }
+        LocalFree(wideArgv);
+        std::vector<char*> utf8Argv;
+        utf8Argv.reserve(utf8Args.size());
+        for (auto& value : utf8Args)
+            utf8Argv.push_back(value.data());
+        return huayan::service::runtimeengine::runRuntimePackageOperator(
+            static_cast<int>(utf8Argv.size()), utf8Argv.data());
+#else
+        return huayan::service::runtimeengine::runRuntimePackageOperator(argc, argv);
+#endif
+    }
     using huayan::foundation::config::parseServiceCli;
     const auto cli = parseServiceCli(argc, argv);
     try {

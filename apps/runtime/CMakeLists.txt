@@ -65,6 +65,9 @@ qt_add_executable(HuayanRuntime
     # #2917 S0 Trial Bundle：监测引擎 + QML 桥接（header-only 引擎 + 桥接 cpp）
     src/project/S0TrialBundleQmlBridge.h
     src/project/S0TrialBundleQmlBridge.cpp
+    src/project/RuntimePackageOperatorOutput.h
+    src/project/RuntimePackageOperatorQmlBridge.h
+    src/project/RuntimePackageOperatorQmlBridge.cpp
 
     # #983：canonical codec 的唯一所有者（canonical read seam）。与 Designer 相同
     # 的离线内嵌方式：直接编入二进制，不新增第二个 reader/serializer。
@@ -145,6 +148,12 @@ install(TARGETS HuayanRuntime
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
+
+# S0 user package is a real digest-covered RuntimePackage fixture, not a
+# mutable ProjectDocument or silent built-in fallback. Keep manifest/snapshot
+# together adjacent to the deployed Runtime application for local-first use.
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/trialbundle/reference-pump"
+    DESTINATION "${CMAKE_INSTALL_BINDIR}/trialbundle")
 
 # #33 Runtime QML resource/import 回归：在同一 qrc 树上确定性构造 shell。
 if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)

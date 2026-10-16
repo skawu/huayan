@@ -20,6 +20,7 @@ set(HUAYAN_SCRIPT_TESTS
     test_spdx_sbom
     test_mingw_path
     test_scope_target_truth
+    test_runtime_install_colocation
     test_single_build_entry
     test_cmake_322_baseline
     test_development_kit

@@ -49,6 +49,54 @@ private slots:
                  "real adapter sample must not populate MqttDataBridge local current-state cache");
     }
 
+    void s0ConnectionIndicatorReadsOnlyTheCanonicalCurrentState()
+    {
+        // This is a source-wiring regression. Runtime/Qt/MQTT behavior still
+        // requires real build and executable test evidence at the exact head.
+        const QString source = readSource(QStringLiteral("apps/runtime/src/main.cpp"));
+        QVERIFY2(!source.isEmpty(), "Runtime composition root must be readable");
+        const QString callback = functionSlice(
+            source,
+            QStringLiteral("QObject::connect(tagService, &ITagService::tagRuntimeStateChanged"),
+            QStringLiteral("QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated"));
+        QVERIFY2(callback.contains(QStringLiteral("getTagCurrentState(tagPath)")),
+                 "S0 must read canonical TagService current-state");
+        QVERIFY2(callback.contains(QStringLiteral("state.value(QStringLiteral(\"connectivity\"))")),
+                 "S0 connection indicator must project canonical connectivity");
+
+        const QString transportConnection = functionSlice(
+            source,
+            QStringLiteral("// #1438 finding 3"),
+            QStringLiteral("engine.rootContext()->setContextProperty(QStringLiteral(\"s0TrialBundle\")"));
+        QVERIFY2(!transportConnection.isEmpty(), "Runtime source-connectivity seam missing");
+        QVERIFY2(transportConnection.contains(QStringLiteral("applySourceConnectivity")),
+                 "MQTT state must still flow into the canonical authority");
+        QVERIFY2(!transportConnection.contains(QStringLiteral("s0Bridge->setConnected")),
+                 "MQTT state must not directly update a second S0 connection source");
+    }
+
+    void rejectedRunPlanAndReinspectionRevokePreviousS0Session()
+    {
+        const QString source = readSource(QStringLiteral(
+            "apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml"));
+        QVERIFY2(!source.isEmpty(), "S0 monitoring page must be readable");
+
+        const QString failureBranch = functionSlice(
+            source, QStringLiteral("operation === \"run-plan\" && !succeeded"),
+            QStringLiteral("if (operation === \"recover\""));
+        QVERIFY2(failureBranch.contains(QStringLiteral("root.stopConnection(false)")),
+                 "a rejected run-plan must disarm the previous live session");
+
+        const QString refresh = functionSlice(
+            source, QStringLiteral("function refreshLocalState(startupCheck)"),
+            QStringLiteral("function beginActivePlan()"));
+        QVERIFY2(refresh.contains(QStringLiteral(
+            "if (selectedPackageMonitoring || connectRequested)")),
+            "durable-state reinspection must check for an old active session");
+        QVERIFY2(refresh.contains(QStringLiteral("stopConnection(false)")),
+                 "reinspection cannot leave old MQTT monitoring active");
+    }
+
     void bindingWithoutRuntimeAuthorityFailsClosed()
     {
         const QString source = readSource(
