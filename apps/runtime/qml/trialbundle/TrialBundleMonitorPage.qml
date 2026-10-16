@@ -758,6 +758,10 @@ Item {
                                       ? "S0 运行计划已校验，正在连接现场数据源"
                                     : runtimePackageOperator.status === "environment_saved"
                                         ? "现场环境已保存"
+                                        : runtimePackageOperator.status === "runtime_root_busy"
+                                          ? "本机 Runtime 正被另一进程操作"
+                                        : runtimePackageOperator.status === "runtime_root_lock_failed"
+                                          ? "Runtime 数据根独占锁不可用"
                                         : runtimePackageOperator.status === "idle"
                                           ? "待操作" : runtimePackageOperator.status
                             color: runtimePackageOperator.status === "activated"
