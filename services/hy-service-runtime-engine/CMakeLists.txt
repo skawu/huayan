@@ -12,6 +12,8 @@ add_executable(hy-service-runtime-engine
     src/RuntimeActivation.cpp
     src/RuntimePackageStore.cpp
     src/RuntimePackageLifecycle.cpp
+    src/RuntimeRootOperationLock.cpp
+    src/RuntimeRootOperationLock.h
     src/RuntimePackageOperatorCli.cpp
     src/RuntimeS0ExecutionPlan.cpp
     ${CMAKE_SOURCE_DIR}/src/infrastructure/src/storage/PhysicalFileCommit.cpp
