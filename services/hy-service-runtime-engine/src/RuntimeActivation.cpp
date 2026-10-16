@@ -1,4 +1,5 @@
 #include "RuntimeActivation.h"
+#include "RuntimePersistentStateRead.h"
 
 #include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 
@@ -172,13 +173,6 @@ bool parseState(std::string_view bytes, RuntimeActivationState& state)
     return true;
 }
 
-std::string readAll(const std::filesystem::path& path)
-{
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return {};
-    return std::string(std::istreambuf_iterator<char>(in), {});
-}
-
 bool sameRequirements(
     std::vector<RuntimeEnvironmentRequirement> expected,
     const ResolvedEnvironmentBindingSet& environment)
@@ -287,9 +281,14 @@ bool RuntimeActivationStore::recover(std::string* diagnostic)
         return true;
     }
 
-    const std::string bytes = readAll(m_statePath);
+    // Durable activation is a small identity record, not an arbitrary data
+    // source. Oversized/unreadable/symlinked state requires recovery and must
+    // never be interpreted as a fresh empty Runtime state.
+    constexpr std::uintmax_t kMaxActivationStateBytes = 1024 * 1024;
+    const auto bytes = readBoundedPersistentState(
+        m_statePath, kMaxActivationStateBytes);
     RuntimeActivationState recovered;
-    if (bytes.empty() || !parseState(bytes, recovered)) {
+    if (!bytes || bytes->empty() || !parseState(*bytes, recovered)) {
         m_recoveryRequired = true;
         if (diagnostic) *diagnostic = "activation-state.json is malformed or incomplete";
         return false;
