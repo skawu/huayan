@@ -245,6 +245,31 @@ int main()
           "malformed durable state cannot be overwritten by a fresh activation");
     std::filesystem::remove_all(corruptRoot);
 
+    // Persisted state is not an arbitrary-length input. A former process may
+    // leave an oversized or unreadable activation record, but a fresh process
+    // must never silently reset it to generation 1 and overwrite the record.
+    const auto oversizeRoot =
+        std::filesystem::current_path() / "_poc1437_activation_oversize";
+    std::filesystem::remove_all(oversizeRoot);
+    std::filesystem::create_directories(oversizeRoot);
+    {
+        std::ofstream out(oversizeRoot / "activation-state.json",
+                          std::ios::binary | std::ios::trunc);
+        out << std::string(1024 * 1024 + 1, 'x');
+    }
+    RuntimeActivationStore oversized(oversizeRoot);
+    CHECK(oversized.recoveryRequired(),
+          "oversized durable activation state requires recovery");
+    CHECK(!oversized.recover(&recoveryDetail),
+          "oversized durable activation is rejected on explicit recovery");
+    CHECK(oversized.activate(candidate("pkg-A", digestA, "A"), "local-runtime").status
+              == ActivationCommitStatus::RecoveryRequired,
+          "oversized durable activation blocks a replacement commit");
+    CHECK(std::filesystem::file_size(oversizeRoot / "activation-state.json")
+              == 1024 * 1024 + 1,
+          "oversized activation record stays untouched after rejected mutation");
+    std::filesystem::remove_all(oversizeRoot);
+
     const auto envRoot = std::filesystem::current_path() / "_poc1437_activation_env";
     std::filesystem::remove_all(envRoot);
     RuntimeActivationStore envStore(envRoot);
