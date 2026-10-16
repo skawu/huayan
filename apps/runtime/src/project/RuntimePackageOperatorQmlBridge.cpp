@@ -126,6 +126,11 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
             m_activationUsable = false;
         }
         m_executionPlan = verified ? plan : QVariantMap{};
+        // A plan can authorize at most one S0 connection start. An older
+        // successful query must never serve as reusable QML start authority.
+        m_planPermitAvailable = verified
+            && m_operation == QStringLiteral("run-plan")
+            && result == QStringLiteral("plan_ready");
         // Display only the bounded status line; full plan remains a typed
         // QML property and never gets mistaken for free-form diagnostics.
         const auto message = result == QStringLiteral("plan_ready") && verified
@@ -222,6 +227,7 @@ void RuntimePackageOperatorQmlBridge::startOperation(
         return;
     }
     m_status = QStringLiteral("working");
+    m_planPermitAvailable = false;
     m_readTimedOut = false;
     m_detail.clear();
     m_executionPlan.clear();
@@ -296,7 +302,8 @@ bool RuntimePackageOperatorQmlBridge::beginApprovedMonitoring()
     // An operator-selected run-plan must have been returned successfully
     // by the independent RuntimePackage engine. QML cannot arm S0 by setting
     // an arbitrary Boolean or supplying a guessed MQTT endpoint.
-    if (m_busy || m_operation != QStringLiteral("run-plan")
+    if (m_busy || !m_planPermitAvailable
+        || m_operation != QStringLiteral("run-plan")
         || m_status != QStringLiteral("plan_ready")
         || m_executionPlan.value(QStringLiteral("contract")).toString()
            != QStringLiteral("huayan.runtime-s0-execution-plan/1")
@@ -305,6 +312,7 @@ bool RuntimePackageOperatorQmlBridge::beginApprovedMonitoring()
         || m_executionPlan.value(QStringLiteral("mqttEndpoint")).toString().isEmpty())
         return false;
 
+    m_planPermitAvailable = false;
     emit approvedMonitoringRequested();
     return true;
 }
