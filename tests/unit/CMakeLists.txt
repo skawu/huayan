@@ -212,6 +212,12 @@ huayan_add_unit_test(test_engineering_canonical_contract test_engineering_canoni
 target_include_directories(test_engineering_canonical_contract PRIVATE
     ${CMAKE_SOURCE_DIR}/src/domain/include)
 
+# #2917 S0 operator CLI stdout contract: inline revision/endpoint/packageId
+# tokens on the same status line, never diagnostics or following JSON lines.
+huayan_add_unit_test(test_runtime_package_operator_output test_runtime_package_operator_output.cpp)
+target_include_directories(test_runtime_package_operator_output PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src)
+
 # TD-08 / #2715 runtime sample authority: four-element identity (value/timestamp/quality/source)
 # through the one authoritative path, plus fail-closed negatives (Bad/Uncertain/unregistered).
 huayan_add_unit_test(test_runtime_sample_authority test_runtime_sample_authority.cpp)
