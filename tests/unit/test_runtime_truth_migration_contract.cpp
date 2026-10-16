@@ -49,6 +49,32 @@ private slots:
                  "real adapter sample must not populate MqttDataBridge local current-state cache");
     }
 
+    void s0ConnectionIndicatorReadsOnlyTheCanonicalCurrentState()
+    {
+        // This is a source-wiring regression. Runtime/Qt/MQTT behavior still
+        // requires real build and executable test evidence at the exact head.
+        const QString source = readSource(QStringLiteral("apps/runtime/src/main.cpp"));
+        QVERIFY2(!source.isEmpty(), "Runtime composition root must be readable");
+        const QString callback = functionSlice(
+            source,
+            QStringLiteral("QObject::connect(tagService, &ITagService::tagRuntimeStateChanged"),
+            QStringLiteral("QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated"));
+        QVERIFY2(callback.contains(QStringLiteral("getTagCurrentState(tagPath)")),
+                 "S0 must read canonical TagService current-state");
+        QVERIFY2(callback.contains(QStringLiteral("state.value(QStringLiteral(\"connectivity\"))")),
+                 "S0 connection indicator must project canonical connectivity");
+
+        const QString transportConnection = functionSlice(
+            source,
+            QStringLiteral("// #1438 finding 3"),
+            QStringLiteral("engine.rootContext()->setContextProperty(QStringLiteral(\"s0TrialBundle\")"));
+        QVERIFY2(!transportConnection.isEmpty(), "Runtime source-connectivity seam missing");
+        QVERIFY2(transportConnection.contains(QStringLiteral("applySourceConnectivity")),
+                 "MQTT state must still flow into the canonical authority");
+        QVERIFY2(!transportConnection.contains(QStringLiteral("s0Bridge->setConnected")),
+                 "MQTT state must not directly update a second S0 connection source");
+    }
+
     void bindingWithoutRuntimeAuthorityFailsClosed()
     {
         const QString source = readSource(
