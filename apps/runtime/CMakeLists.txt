@@ -154,17 +154,6 @@ install(TARGETS HuayanRuntime
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/trialbundle/reference-pump"
     DESTINATION "${CMAKE_INSTALL_BINDIR}/trialbundle")
 
-# S0 portable Trial Bundle must contain the Qt 6 runtime/plugins/QML imports,
-# not merely both executables. Reuse the repository's single official Qt deploy
-# helper (Designer already uses it) so Windows deployment stays maintained.
-# QML is compiled into resources.qrc; QML_DIRS supplies deploy discovery roots.
-huayan_deploy_qt_app(
-    TARGET HuayanRuntime
-    QML_DIRS
-        "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"
-)
-
 # #33 Runtime QML resource/import 回归：在同一 qrc 树上确定性构造 shell。
 if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     qt_add_executable(HuayanRuntimeQmlShellSmoke
