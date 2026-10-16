@@ -157,6 +157,25 @@ int main()
               == EnvironmentBindingStoreStatus::Invalid,
           "recreating at revision 2 without predecessor remains invalid");
 
+    // On filesystems supporting symlinks (Windows may require Developer
+    // Mode), a dangling profile link must be recovery-required, not NotFound.
+    const auto linkedProfile = store.pathForProfile("linked-profile");
+    std::error_code linkError;
+    std::filesystem::create_symlink(root / "nonexistent-profile.json",
+                                    linkedProfile, linkError);
+    if (!linkError) {
+        CHECK(store.current("linked-profile").status
+                  == EnvironmentBindingStoreStatus::RecoveryRequired,
+              "dangling profile link never masquerades as missing config");
+        auto linked = bindingSet(1, "tcp://localhost:1883");
+        linked.runtimeProfileId = "linked-profile";
+        CHECK(store.commit(linked, 0).status
+                  == EnvironmentBindingStoreStatus::RecoveryRequired,
+              "dangling profile link blocks create-only commit");
+        CHECK(std::filesystem::is_symlink(linkedProfile),
+              "refused profile mutation leaves unsafe link untouched");
+    }
+
     std::filesystem::remove_all(root);
     std::filesystem::remove_all(ambiguousRoot);
     std::cout << "EnvironmentBindingStore: " << passed << " passed, " << failed << " failed\n";
