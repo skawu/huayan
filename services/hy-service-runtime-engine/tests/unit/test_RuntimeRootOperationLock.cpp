@@ -15,6 +15,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #else
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -169,18 +170,22 @@ int run()
 
 } // namespace
 
-#ifdef _WIN32
-int wmain(int argc, wchar_t** argv)
-{
-    if (argc == 3 && std::wstring(argv[1]) == L"--probe")
-        return probeLock(fs::path(argv[2]));
-    return run();
-}
-#else
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+    // Always use the ordinary cross-toolchain main() entry. The Windows
+    // process argument encoding is obtained directly from the Unicode OS
+    // command line, just like the production Runtime operator.
+    int wideArgc = 0;
+    LPWSTR* wideArgs = CommandLineToArgvW(GetCommandLineW(), &wideArgc);
+    if (!wideArgs) return 5;
+    const bool probe = wideArgc == 3 && std::wstring(wideArgs[1]) == L"--probe";
+    const fs::path root = probe ? fs::path(wideArgs[2]) : fs::path{};
+    LocalFree(wideArgs);
+    if (probe) return probeLock(root);
+#else
     if (argc == 3 && std::string(argv[1]) == "--probe")
         return probeLock(fs::path(argv[2]));
+#endif
     return run();
 }
-#endif
