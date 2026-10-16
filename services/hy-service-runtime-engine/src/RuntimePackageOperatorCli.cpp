@@ -3,6 +3,7 @@
 #include "EnvironmentBindingResolver.h"
 #include "EnvironmentBindingStore.h"
 #include "RuntimePackageLifecycle.h"
+#include "RuntimeRootOperationLock.h"
 #include "RuntimePackageStore.h"
 #include "RuntimeS0ExecutionPlan.h"
 
@@ -347,6 +348,18 @@ int runRuntimePackageOperator(int argc, char** argv)
         return 2;
     }
     try {
+        // Human-approved S0 root single-writer policy. The same exclusive
+        // root fence covers read-only CLI queries too, so a query cannot
+        // observe an activation halfway between package import and commit.
+        // Held across the ENTIRE command, released on process exit/crash.
+        std::string lockError;
+        auto rootLock = runtime::RuntimeRootOperationLock::tryAcquire(
+            request.root, lockError);
+        if (!rootLock) {
+            std::cerr << "status=" << lockError
+                      << " detail=runtime_root_exclusive_operation_unavailable\\n";
+            return 1;
+        }
         if (request.action == "run-plan") return printS0Plan(request);
         if (request.action == "configure-mqtt") return configureMqtt(request);
         if (request.action == "environment") return showEnvironment(request);
