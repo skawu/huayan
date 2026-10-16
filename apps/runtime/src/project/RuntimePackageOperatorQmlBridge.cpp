@@ -136,10 +136,15 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
         const auto message = result == QStringLiteral("plan_ready") && verified
             ? output.section(QLatin1Char('\n'), 0, 0).trimmed()
             : (output + QStringLiteral("\n") + errors).trimmed();
+        // operationFinished is synchronous and may start a new QProcess.
+        // Keep this finished process's accepted payload stable across callbacks.
+        const bool planReady = accepted && planAccepted
+            && result == QStringLiteral("plan_ready");
+        const QVariantMap finishedPlan = planReady ? plan : QVariantMap{};
         complete(accepted && !planAccepted ? QStringLiteral("invalid_run_plan") : result,
                  message.left(4096), accepted && planAccepted);
-        if (accepted && planAccepted && result == QStringLiteral("plan_ready"))
-            emit executionPlanReady(m_executionPlan);
+        if (planReady)
+            emit executionPlanReady(finishedPlan);
     });
     connect(&m_process, &QProcess::errorOccurred, this,
             [this](QProcess::ProcessError error) {
@@ -250,6 +255,9 @@ void RuntimePackageOperatorQmlBridge::startOperation(
 void RuntimePackageOperatorQmlBridge::configureMqtt(
     const QString& profile, const QString& endpoint)
 {
+    // An invalid second invocation must not call complete() for the active
+    // QProcess and falsely release its exclusive operation ownership.
+    if (m_busy) return;
     // No shell expansion and no secret/credentials in this V0.1 workflow.
     const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
     if (!safeId.match(profile).hasMatch() || endpoint.trimmed().isEmpty()) {
@@ -265,6 +273,7 @@ void RuntimePackageOperatorQmlBridge::configureMqtt(
 void RuntimePackageOperatorQmlBridge::activatePackage(
     const QString& profile, const QUrl& packageFolder)
 {
+    if (m_busy) return;
     const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
     const QString folder = packageFolder.isLocalFile()
         ? packageFolder.toLocalFile() : QString{};
@@ -282,6 +291,7 @@ void RuntimePackageOperatorQmlBridge::activatePackage(
 
 void RuntimePackageOperatorQmlBridge::inspectEnvironment(const QString& profile)
 {
+    if (m_busy) return;
     const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
     if (!safeId.match(profile).hasMatch()) {
         complete(QStringLiteral("invalid_parameters"),
@@ -319,6 +329,7 @@ bool RuntimePackageOperatorQmlBridge::beginApprovedMonitoring()
 
 void RuntimePackageOperatorQmlBridge::loadActivePlan(const QString& profile)
 {
+    if (m_busy) return;
     const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9._-]+$"));
     if (!safeId.match(profile).hasMatch()) {
         complete(QStringLiteral("invalid_parameters"),
@@ -332,6 +343,7 @@ void RuntimePackageOperatorQmlBridge::loadActivePlan(const QString& profile)
 void RuntimePackageOperatorQmlBridge::activateBundledReferencePump(
     const QString& profile)
 {
+    if (m_busy) return;
     if (!bundledPumpAvailable()) {
         complete(QStringLiteral("package_unavailable"),
                  QStringLiteral("内置参考泵 RuntimePackage 不存在，请使用完整安装目录。"),
