@@ -503,15 +503,15 @@ void MqttDataBridge::setMockMode(bool enabled)
 void MqttDataBridge::setBrokerUrl(const QString &url)
 {
     if (m_brokerUri == url.toStdString()) return;
-    m_brokerUri = url.toStdString();
-
     if (!m_mockMode && m_connectionRequested) {
-        // Changing broker identity is a new explicit runtime session, not a
-        // silent reuse of samples from the old endpoint.
+        // An address mutation is NOT an operator-authorized connection to
+        // the new host. Revoke the previous session and retry intent first;
+        // only a subsequent explicit connectToBroker() may start the next one.
+        // This also prevents any QML page from connecting a broker that the
+        // current verified S0 run-plan did not approve.
         disconnectFromBroker();
-        connectToBroker();
     }
-
+    m_brokerUri = url.toStdString();
     emit brokerUrlChanged();
 }
 
