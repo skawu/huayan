@@ -6,15 +6,11 @@
 #include "RuntimePackageStore.h"
 #include "RuntimeS0ExecutionPlan.h"
 
-#include <rapidjson/document.h>
-
 #include <chrono>
 #include <ctime>
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -107,34 +103,29 @@ std::string utcNow()
 std::optional<std::string> existingBindingId(const fs::path& path,
                                               const std::string& profile)
 {
-    std::error_code ec;
-    if (fs::file_size(path, ec) > 1024 * 1024 || ec) return std::nullopt;
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) return std::nullopt;
-    const std::string bytes(std::istreambuf_iterator<char>(stream), {});
-    rapidjson::Document doc;
-    doc.Parse(bytes.data(), bytes.size());
-    if (doc.HasParseError() || !doc.IsObject()
-        || !doc.HasMember("bindingSetId") || !doc["bindingSetId"].IsString()
-        || !doc.HasMember("runtimeProfileId") || !doc["runtimeProfileId"].IsString()
-        || profile != doc["runtimeProfileId"].GetString()
-        || !doc.HasMember("bindings") || !doc["bindings"].IsArray()) {
+    // Preserve the existing binding identity only if the canonical resolver
+    // fully validates the persisted environment. Checking the JSON keys by
+    // hand would allow us to overwrite an unsupported file and silently drop
+    // unrelated or future binding data.
+    runtime::EnvironmentBindingResolver resolver;
+    const std::vector<runtime::RuntimeEnvironmentRequirement> requirements{
+        {"pump-source", "mqtt", "huayan.mqtt/1"}
+    };
+    const auto verified = resolver.resolveFile(requirements, path, profile);
+    if (!verified.resolved || !verified.bindingSet
+        || verified.bindingSet->bindings.size() != 1)
         return std::nullopt;
-    }
-    const auto& bindings = doc["bindings"];
-    // This S0 command only owns the single pump-source binding; refuse to
-    // overwrite another product/adapter's requirements or extension fields.
-    if (bindings.Size() != 1 || !bindings[0].IsObject()
-        || !bindings[0].HasMember("requirementKey")
-        || !bindings[0]["requirementKey"].IsString()
-        || std::string_view(bindings[0]["requirementKey"].GetString())
-            != "pump-source"
-        || !bindings[0].HasMember("kind") || !bindings[0]["kind"].IsString()
-        || std::string_view(bindings[0]["kind"].GetString()) != "mqtt"
-        || bindings[0].HasMember("secretRef"))
+
+    const auto& value = verified.bindingSet->bindings.front().binding;
+    if (value.requirementKey != "pump-source" || value.kind != "mqtt"
+        || !value.enabled || value.secretRef
+        || value.nonSecretValues.size() != 1
+        || !value.nonSecretValues.contains("endpoint"))
         return std::nullopt;
-    const std::string id = doc["bindingSetId"].GetString();
-    return id.empty() ? std::nullopt : std::optional<std::string>(id);
+
+    return verified.bindingSet->bindingSetId.empty()
+        ? std::nullopt
+        : std::optional<std::string>(verified.bindingSet->bindingSetId);
 }
 
 int configureMqtt(const Request& req)
