@@ -41,10 +41,14 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
         }
         const QString output = QString::fromUtf8(m_process.readAllStandardOutput()).trimmed();
         const QString errors = QString::fromUtf8(m_process.readAllStandardError()).trimmed();
-        const QRegularExpression resultExpression(QStringLiteral(R"((?:^|\n)status=([a-z_]+))"));
-        const auto match = resultExpression.match(output + QStringLiteral("\n") + errors);
-        const QString result = match.hasMatch()
-            ? match.captured(1) : QStringLiteral("unknown");
+        // CLI status is authoritative only on stdout's first status line.
+        // A diagnostic on stderr (or a later JSON/detail line) is not a
+        // successful operation result even when the process exits with 0.
+        const QString statusToken =
+            huayan::runtime::operator_ui::extractCliOutputToken(
+                output, QStringLiteral("status"));
+        const QString result = statusToken.isEmpty()
+            ? QStringLiteral("unknown") : statusToken;
         const bool accepted = exitStatus == QProcess::NormalExit && exitCode == 0
             && (result == QStringLiteral("plan_ready")
                 || result == QStringLiteral("environment_saved")
