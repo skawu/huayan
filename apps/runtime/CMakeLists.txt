@@ -65,6 +65,7 @@ qt_add_executable(HuayanRuntime
     # #2917 S0 Trial Bundle：监测引擎 + QML 桥接（header-only 引擎 + 桥接 cpp）
     src/project/S0TrialBundleQmlBridge.h
     src/project/S0TrialBundleQmlBridge.cpp
+    src/project/RuntimePackageOperatorOutput.h
     src/project/RuntimePackageOperatorQmlBridge.h
     src/project/RuntimePackageOperatorQmlBridge.cpp
 
