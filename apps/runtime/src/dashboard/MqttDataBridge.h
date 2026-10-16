@@ -16,6 +16,7 @@
 #include <QQmlEngine>
 #include <QJSEngine>
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -118,9 +119,12 @@ private slots:
 
 private:
     void wirePortSinks();
-    void deliverTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
-    void deliverSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
-    void deliverStateChange(huayan::runtime::messaging::ConnectionState state);
+    void deliverTagUpdate(const huayan::runtime::messaging::TagUpdate &update,
+                          std::uint64_t epoch);
+    void deliverSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update,
+                             std::uint64_t epoch);
+    void deliverStateChange(huayan::runtime::messaging::ConnectionState state,
+                            std::uint64_t epoch);
     void detachPortSinks();
     void onPortTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
     void onPortSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
@@ -143,6 +147,9 @@ private:
     QTimer *m_reconnectTimer = nullptr;
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;
     std::atomic<bool> sinksDetached_{false};
+    // A transport callback captured in an old Qt-queued projection must not
+    // be accepted after the operator stops or starts another broker session.
+    std::atomic<std::uint64_t> m_portEpoch{0};
 
     /// Explicit Mock-mode data only. Real transport samples are never inserted.
     mutable QMutex m_dataMutex;
