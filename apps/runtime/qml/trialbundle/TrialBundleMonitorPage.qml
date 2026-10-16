@@ -37,6 +37,11 @@ Item {
         }
         if (runtimePackageOperator.busy)
             return
+        // Explicit durable-state reinspection invalidates an existing page
+        // session until recover + run-plan re-admit the selected package.
+        // Otherwise a failed recovery could leave old MQTT monitoring active.
+        if (selectedPackageMonitoring || connectRequested)
+            stopConnection(false)
         restorationRequested = true
         startupResumeAuthorized = startupCheck === true
                                   && runtimePackageOperator.autoResumeEnabled
