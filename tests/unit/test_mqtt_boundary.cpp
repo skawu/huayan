@@ -1536,6 +1536,29 @@ private slots:
         QCOMPARE(spy.at(0).at(2).toInt(), static_cast<int>(msg::TagQuality::Good));
     }
 
+    void broker_address_change_requires_fresh_explicit_connect_request()
+    {
+        auto fake = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(fake);
+        bridge.setBrokerUrl(QStringLiteral("tcp://approved-broker:1883"));
+        bridge.connectToBroker();
+        QVERIFY(bridge.isConnected());
+        QCOMPARE(fake->connectCalls.size(), std::size_t(1));
+
+        // A second page may set the shared URL, but that is not sufficient
+        // authority to connect to the new host. No hidden retry is permitted.
+        bridge.setBrokerUrl(QStringLiteral("tcp://other-broker:1883"));
+        QVERIFY(!bridge.isConnected());
+        QVERIFY(!bridge.reconnectScheduled());
+        QCOMPARE(fake->connectCalls.size(), std::size_t(1));
+
+        // Only a separate explicit operator call establishes the next session.
+        bridge.connectToBroker();
+        QVERIFY(bridge.isConnected());
+        QCOMPARE(fake->connectCalls.size(), std::size_t(2));
+        QCOMPARE(fake->connectCalls.back(), std::string("tcp://other-broker:1883"));
+    }
+
     void queued_old_broker_tag_is_dropped_after_reconnect()
     {
         auto fake = std::make_shared<FakeMessagingPort>();
