@@ -77,6 +77,7 @@ private:
     QString m_detail;
     QVariantMap m_executionPlan;
     bool m_busy{false};
+    bool m_planPermitAvailable{false};
     bool m_readTimedOut{false};
     bool m_environmentConfigured{false};
     qulonglong m_environmentRevision{0};
