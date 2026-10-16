@@ -3,6 +3,7 @@
 #include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -134,6 +135,27 @@ int main()
           "readback can establish the durable revision after ambiguity");
     CHECK(readback.revision == 2,
           "fault seam crossed commit point so readback observes revision 2");
+
+    // current() is the revision precheck for commits and must obey the same
+    // bounded profile input envelope as EnvironmentBindingResolver.
+    const auto oversizedPath = store.pathForProfile("local-runtime");
+    const auto validRevision2 = bindingSet(2, "tcp://localhost:1884");
+    {
+        std::ofstream out(oversizedPath, std::ios::binary | std::ios::trunc);
+        out << std::string(1024 * 1024 + 1, 'x');
+    }
+    CHECK(store.current("local-runtime").status
+              == EnvironmentBindingStoreStatus::RecoveryRequired,
+          "oversized persisted profile cannot be treated as current");
+    CHECK(store.commit(bindingSet(3, "tcp://localhost:1885"), 2).status
+              == EnvironmentBindingStoreStatus::RecoveryRequired,
+          "oversized persisted profile blocks revision mutation");
+    CHECK(std::filesystem::file_size(oversizedPath) == 1024 * 1024 + 1,
+          "rejected oversized profile is not overwritten by commit");
+    std::filesystem::remove(oversizedPath);
+    CHECK(store.commit(validRevision2, 0).status
+              == EnvironmentBindingStoreStatus::Invalid,
+          "recreating at revision 2 without predecessor remains invalid");
 
     std::filesystem::remove_all(root);
     std::filesystem::remove_all(ambiguousRoot);
