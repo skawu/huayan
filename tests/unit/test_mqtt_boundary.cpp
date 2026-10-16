@@ -1460,6 +1460,28 @@ private slots:
         }
     }
 
+    void mock_exit_requires_explicit_real_connection_request()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        // A previously configured endpoint is not permission to connect
+        // when the operator merely exits explicit development Mock mode.
+        bridge.setBrokerUrl(QStringLiteral("tcp://site-broker:1883"));
+        bridge.setMockMode(true);
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        bridge.setMockMode(false);
+        QVERIFY(!bridge.mockMode());
+        QVERIFY(!bridge.isConnected());
+        QVERIFY(!bridge.reconnectScheduled());
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        // Only the explicit request may open the real transport session.
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        QCOMPARE(port->connectCalls.back(), std::string("tcp://site-broker:1883"));
+    }
+
     void mock_timer_only_starts_on_explicit_selection()
     {
         const QString src = readSource(QStringLiteral(
