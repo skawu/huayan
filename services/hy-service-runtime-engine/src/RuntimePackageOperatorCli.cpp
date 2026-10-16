@@ -357,7 +357,7 @@ int runRuntimePackageOperator(int argc, char** argv)
             request.root, lockError);
         if (!rootLock) {
             std::cerr << "status=" << lockError
-                      << " detail=runtime_root_exclusive_operation_unavailable\\n";
+                      << " detail=runtime_root_exclusive_operation_unavailable\n";
             return 1;
         }
         if (request.action == "run-plan") return printS0Plan(request);
