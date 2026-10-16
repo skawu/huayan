@@ -1,4 +1,5 @@
 #include "EnvironmentBindingStore.h"
+#include "RuntimePersistentStateRead.h"
 
 #include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 
@@ -84,11 +85,15 @@ struct CurrentMetadata {
 
 std::optional<CurrentMetadata> readMetadata(const std::filesystem::path& path)
 {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::nullopt;
-    const std::string bytes(std::istreambuf_iterator<char>(in), {});
+    // Match EnvironmentBindingResolver's accepted 1 MiB input envelope.
+    // A current() revision precheck must not allocate unbounded memory before
+    // the same file is independently resolved for use by the Runtime engine.
+    constexpr std::uintmax_t kMaxEnvironmentBindingBytes = 1024 * 1024;
+    const auto bytes = readBoundedPersistentState(
+        path, kMaxEnvironmentBindingBytes);
+    if (!bytes) return std::nullopt;
     rapidjson::Document doc;
-    doc.Parse(bytes.data(), bytes.size());
+    doc.Parse(bytes->data(), bytes->size());
     if (doc.HasParseError() || !doc.IsObject()) return std::nullopt;
 
     const auto contractIt = doc.FindMember("contract");
