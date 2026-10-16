@@ -75,6 +75,28 @@ private slots:
                  "MQTT state must not directly update a second S0 connection source");
     }
 
+    void rejectedRunPlanAndReinspectionRevokePreviousS0Session()
+    {
+        const QString source = readSource(QStringLiteral(
+            "apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml"));
+        QVERIFY2(!source.isEmpty(), "S0 monitoring page must be readable");
+
+        const QString failureBranch = functionSlice(
+            source, QStringLiteral("operation === \"run-plan\" && !succeeded"),
+            QStringLiteral("if (operation === \"recover\""));
+        QVERIFY2(failureBranch.contains(QStringLiteral("root.stopConnection(false)")),
+                 "a rejected run-plan must disarm the previous live session");
+
+        const QString refresh = functionSlice(
+            source, QStringLiteral("function refreshLocalState(startupCheck)"),
+            QStringLiteral("function beginActivePlan()"));
+        QVERIFY2(refresh.contains(QStringLiteral(
+            "if (selectedPackageMonitoring || connectRequested)")),
+            "durable-state reinspection must check for an old active session");
+        QVERIFY2(refresh.contains(QStringLiteral("stopConnection(false)")),
+                 "reinspection cannot leave old MQTT monitoring active");
+    }
+
     void bindingWithoutRuntimeAuthorityFailsClosed()
     {
         const QString source = readSource(
