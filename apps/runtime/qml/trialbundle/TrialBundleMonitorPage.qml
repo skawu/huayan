@@ -204,9 +204,10 @@ Item {
                     ? "运行包已通过准入并激活。下一步点击「开始运行已激活参考泵」。"
                     : "运行包激活失败：请检查包完整性、依赖和已保存的现场环境。"
             } else if (operation === "run-plan" && !succeeded) {
-                root.planStartRequested = false
-                root.selectedPackageMonitoring = false
-                root.activePackageDigest = ""
+                // A rejected replacement plan revokes the old monitor too.
+                // Merely clearing the UI badge would leave a real MQTT session
+                // and previously armed S0 bridge alive behind the failure.
+                root.stopConnection(false)
                 root.actionMessage = "启动被拒绝：运行包或现场环境未通过一致性校验。请重新检查和激活。"
             }
             if (operation === "recover" && root.restorationRequested) {
