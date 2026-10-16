@@ -265,12 +265,30 @@ private slots:
         const QVariantMap state = m_bridge->getTagInfo(QStringLiteral("temperature"));
         QCOMPARE(state.value(QStringLiteral("sampleQuality")).toString(),
                  QStringLiteral("bad"));
+        // First Bad is a real observation of quality, not an accepted
+        // measurement. It must not fabricate Fresh or an input value of 7.5.
         QCOMPARE(state.value(QStringLiteral("freshness")).toString(),
-                 QStringLiteral("fresh"));
+                 QStringLiteral("never-observed"));
         QCOMPARE(state.value(QStringLiteral("connectivity")).toString(),
                  QStringLiteral("connected"));
-        QCOMPARE(state.value(QStringLiteral("quality")).toString(), QStringLiteral("bad"));
+        QVERIFY(state.value(QStringLiteral("value")).toDouble() != 7.5);
+        QCOMPARE(state.value(QStringLiteral("quality")).toString(), QStringLiteral("unknown"));
         QCOMPARE(RuntimeDataBridge::mapAdapterQuality(1), SampleQuality::Bad);
+
+        // Good is the first accepted value; another Bad must preserve it,
+        // mark it Stale, and keep the independent Bad sample-quality axis.
+        QVERIFY(m_bridge->applySample(QStringLiteral("temperature"), 9.0,
+                                      0, 0, QStringLiteral("mqtt")));
+        QVERIFY(m_bridge->applySample(QStringLiteral("temperature"), 123.0,
+                                      1, 0, QStringLiteral("mqtt")));
+        const QVariantMap afterBad = m_bridge->getTagInfo(QStringLiteral("temperature"));
+        QCOMPARE(afterBad.value(QStringLiteral("value")).toDouble(), 9.0);
+        QCOMPARE(afterBad.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("bad"));
+        QCOMPARE(afterBad.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("stale"));
+        QCOMPARE(afterBad.value(QStringLiteral("connectivity")).toString(),
+                 QStringLiteral("connected"));
     }
 
     void testS10UnknownTagFailsClosed()
