@@ -60,6 +60,44 @@ private slots:
                     QStringLiteral("status")).isEmpty());
     }
 
+    void onlyRequestedOperationCanSucceed()
+    {
+        using huayan::runtime::operator_ui::isAcceptedCliOperationStatus;
+        QVERIFY(isAcceptedCliOperationStatus(
+            QStringLiteral("environment"), QStringLiteral("environment_selected")));
+        QVERIFY(isAcceptedCliOperationStatus(
+            QStringLiteral("environment"), QStringLiteral("no_environment")));
+        QVERIFY(isAcceptedCliOperationStatus(
+            QStringLiteral("configure-mqtt"), QStringLiteral("environment_saved")));
+        QVERIFY(isAcceptedCliOperationStatus(
+            QStringLiteral("activate"), QStringLiteral("activated")));
+        QVERIFY(isAcceptedCliOperationStatus(
+            QStringLiteral("reactivate"), QStringLiteral("activated")));
+        QVERIFY(isAcceptedCliOperationStatus(
+            QStringLiteral("recover"), QStringLiteral("active_recovered")));
+        QVERIFY(isAcceptedCliOperationStatus(
+            QStringLiteral("recover"), QStringLiteral("no_active")));
+        QVERIFY(isAcceptedCliOperationStatus(
+            QStringLiteral("run-plan"), QStringLiteral("plan_ready")));
+
+        // Wrong but individually successful statuses must never complete
+        // another operation's UI lifecycle or advance quick-start.
+        QVERIFY(!isAcceptedCliOperationStatus(
+            QStringLiteral("activate"), QStringLiteral("environment_selected")));
+        QVERIFY(!isAcceptedCliOperationStatus(
+            QStringLiteral("configure-mqtt"), QStringLiteral("activated")));
+        QVERIFY(!isAcceptedCliOperationStatus(
+            QStringLiteral("recover"), QStringLiteral("plan_ready")));
+        QVERIFY(!isAcceptedCliOperationStatus(
+            QStringLiteral("run-plan"), QStringLiteral("active_recovered")));
+        QVERIFY(!isAcceptedCliOperationStatus(
+            QStringLiteral("environment"), QStringLiteral("environment_saved")));
+        QVERIFY(!isAcceptedCliOperationStatus(
+            QStringLiteral("activate"), QStringLiteral("recovery_required")));
+        QVERIFY(!isAcceptedCliOperationStatus(
+            QStringLiteral("unknown-operation"), QStringLiteral("activated")));
+    }
+
     void rejectsMissingPrefixedAndNonStatusFields()
     {
         using huayan::runtime::operator_ui::extractCliOutputToken;
