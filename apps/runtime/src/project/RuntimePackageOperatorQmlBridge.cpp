@@ -1,6 +1,7 @@
 #include "project/RuntimePackageOperatorQmlBridge.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -167,10 +168,14 @@ bool RuntimePackageOperatorQmlBridge::bundledPumpAvailable() const
 QString RuntimePackageOperatorQmlBridge::runtimeRoot() const
 {
     // One site-local Runtime root shared by all calls into the Qt-free engine.
-    // No repository path, source checkout, hidden user JSON, or implicit global
-    // /userdata directory is needed for desktop use.
-    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-           + QStringLiteral("/runtime-packages");
+    // Fail closed if the platform cannot resolve the user's app-local root:
+    // appending to an empty string would otherwise silently yield the absolute
+    // "/runtime-packages" directory outside the user's authorized data area.
+    const QString appLocal = QStandardPaths::writableLocation(
+        QStandardPaths::AppLocalDataLocation);
+    if (appLocal.trimmed().isEmpty())
+        return {};
+    return QDir(appLocal).filePath(QStringLiteral("runtime-packages"));
 }
 
 QString RuntimePackageOperatorQmlBridge::engineProgram() const
