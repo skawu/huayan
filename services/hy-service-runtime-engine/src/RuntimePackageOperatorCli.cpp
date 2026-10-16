@@ -218,8 +218,14 @@ int showEnvironment(const Request& req)
     }
     const auto &binding = resolved.bindingSet->bindings[0].binding;
     const auto endpoint = binding.nonSecretValues.find("endpoint");
-    if (endpoint == binding.nonSecretValues.end() || binding.secretRef) {
-        std::cerr << "status=environment_rejected detail=missing_non_secret_endpoint\n";
+    if (endpoint == binding.nonSecretValues.end() || binding.secretRef
+        || !binding.enabled || binding.requirementKey != "pump-source"
+        || binding.kind != "mqtt" || binding.nonSecretValues.size() != 1
+        || !std::string_view(endpoint->second).starts_with("tcp://")
+        || !runtime::EnvironmentBindingResolver::acceptsMqttEndpoint(endpoint->second)) {
+        // Do not show a site profile as S0-ready when the engine cannot use
+        // its endpoint or when the binding contains unsupported extra data.
+        std::cerr << "status=environment_rejected detail=unsupported_s0_binding\n";
         return 1;
     }
     std::cout << "status=environment_selected profile=" << req.profile
