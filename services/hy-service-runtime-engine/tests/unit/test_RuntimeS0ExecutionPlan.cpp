@@ -5,6 +5,10 @@
 #include <stdexcept>
 #include <string>
 
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
+
 using namespace huayan::infrastructure::runtime;
 
 static int passed = 0;
@@ -78,9 +82,20 @@ int main()
 
     {
         auto bad = original;
-        replaceOnce(bad.runtimeSnapshotJson, "\"objects\":[{", "\"objects\":[] , \"old\":[{");
+        // Keep the JSON well formed: this must prove S0 object admission,
+        // not merely that malformed JSON is rejected by the generic parser.
+        rapidjson::Document snapshot;
+        snapshot.Parse(bad.runtimeSnapshotJson.c_str());
+        if (snapshot.HasParseError() || !snapshot.IsObject()
+            || !snapshot.HasMember("objects") || !snapshot["objects"].IsArray())
+            throw std::runtime_error("shipped S0 snapshot has invalid objects");
+        snapshot["objects"].SetArray();
+        rapidjson::StringBuffer bytes;
+        rapidjson::Writer<rapidjson::StringBuffer> writer(bytes);
+        snapshot.Accept(writer);
+        bad.runtimeSnapshotJson.assign(bytes.GetString(), bytes.GetSize());
         CHECK(!deriveS0ExecutionPlan(bad, site, "local-runtime").ready,
-              "missing active S0 reference object rejects a plan");
+              "well-formed snapshot without reference pump fails S0 admission");
     }
     {
         auto bad = original;
