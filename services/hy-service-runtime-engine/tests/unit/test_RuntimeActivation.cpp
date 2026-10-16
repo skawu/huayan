@@ -270,6 +270,30 @@ int main()
           "oversized activation record stays untouched after rejected mutation");
     std::filesystem::remove_all(oversizeRoot);
 
+    // Portable conditional oracle: Windows without symlink privilege cannot
+    // create the fixture; when available, a dangling link may NOT be read as
+    // fresh/no-active and overwritten by a new activation.
+    const auto linkRoot =
+        std::filesystem::current_path() / "_poc1437_activation_dangling_link";
+    std::filesystem::remove_all(linkRoot);
+    std::filesystem::create_directories(linkRoot);
+    std::error_code linkError;
+    std::filesystem::create_symlink(linkRoot / "missing-activation.json",
+                                    linkRoot / "activation-state.json", linkError);
+    if (!linkError) {
+        RuntimeActivationStore linked(linkRoot);
+        CHECK(linked.recoveryRequired(),
+              "dangling activation link enters recovery-required at startup");
+        CHECK(!linked.recover(&recoveryDetail),
+              "dangling activation link cannot be treated as clean no-active");
+        CHECK(linked.activate(candidate("pkg-A", digestA, "A"), "local-runtime").status
+                  == ActivationCommitStatus::RecoveryRequired,
+              "dangling activation link blocks a new generation-1 write");
+        CHECK(std::filesystem::is_symlink(linkRoot / "activation-state.json"),
+              "rejected link remains untouched by activation");
+    }
+    std::filesystem::remove_all(linkRoot);
+
     const auto envRoot = std::filesystem::current_path() / "_poc1437_activation_env";
     std::filesystem::remove_all(envRoot);
     RuntimeActivationStore envStore(envRoot);
