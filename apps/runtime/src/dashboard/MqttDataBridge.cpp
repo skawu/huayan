@@ -54,16 +54,22 @@ void MqttDataBridge::wirePortSinks()
 {
     if (!m_port)
         return;
-    m_port->setTagSink([this](const msg::TagUpdate &u) { deliverTagUpdate(u); });
-    m_port->setSourceSink(
-        [this](const msg::SourceUpdate &u) { deliverSourceUpdate(u); });
-    m_port->setStateSink(
-        [this](msg::ConnectionState s) { deliverStateChange(s); });
+    const auto epoch = m_portEpoch.load(std::memory_order_acquire);
+    m_port->setTagSink([this, epoch](const msg::TagUpdate &u) {
+        deliverTagUpdate(u, epoch);
+    });
+    m_port->setSourceSink([this, epoch](const msg::SourceUpdate &u) {
+        deliverSourceUpdate(u, epoch);
+    });
+    m_port->setStateSink([this, epoch](msg::ConnectionState s) {
+        deliverStateChange(s, epoch);
+    });
 }
 
 void MqttDataBridge::detachPortSinks()
 {
     sinksDetached_.store(true, std::memory_order_release);
+    m_portEpoch.fetch_add(1, std::memory_order_acq_rel);
     if (!m_port)
         return;
     m_port->setTagSink(msg::IRuntimeMessagingPort::TagSink{});
@@ -71,40 +77,55 @@ void MqttDataBridge::detachPortSinks()
     m_port->setStateSink(msg::IRuntimeMessagingPort::StateSink{});
 }
 
-void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update)
+void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update,
+                                      std::uint64_t epoch)
 {
-    if (sinksDetached_.load(std::memory_order_acquire))
+    if (sinksDetached_.load(std::memory_order_acquire)
+        || epoch != m_portEpoch.load(std::memory_order_acquire))
         return;
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, update] { onPortTagUpdate(update); },
-            Qt::QueuedConnection);
+            this, [this, update, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == m_portEpoch.load(std::memory_order_acquire))
+                    onPortTagUpdate(update);
+            }, Qt::QueuedConnection);
         return;
     }
     onPortTagUpdate(update);
 }
 
-void MqttDataBridge::deliverSourceUpdate(const msg::SourceUpdate &update)
+void MqttDataBridge::deliverSourceUpdate(const msg::SourceUpdate &update,
+                                         std::uint64_t epoch)
 {
-    if (sinksDetached_.load(std::memory_order_acquire))
+    if (sinksDetached_.load(std::memory_order_acquire)
+        || epoch != m_portEpoch.load(std::memory_order_acquire))
         return;
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, update] { onPortSourceUpdate(update); },
-            Qt::QueuedConnection);
+            this, [this, update, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == m_portEpoch.load(std::memory_order_acquire))
+                    onPortSourceUpdate(update);
+            }, Qt::QueuedConnection);
         return;
     }
     onPortSourceUpdate(update);
 }
 
-void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
+void MqttDataBridge::deliverStateChange(msg::ConnectionState state,
+                                        std::uint64_t epoch)
 {
-    if (sinksDetached_.load(std::memory_order_acquire))
+    if (sinksDetached_.load(std::memory_order_acquire)
+        || epoch != m_portEpoch.load(std::memory_order_acquire))
         return;
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, state] { onPortStateChange(state); },
-            Qt::QueuedConnection);
+            this, [this, state, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == m_portEpoch.load(std::memory_order_acquire))
+                    onPortStateChange(state);
+            }, Qt::QueuedConnection);
         return;
     }
     onPortStateChange(state);
@@ -186,6 +207,10 @@ void MqttDataBridge::connectToBroker()
     // Previous failed/lost attempt may still own an adapter handle. Invalidate
     // and tear it down before creating the next generation of MQTT callbacks.
     m_port->disconnect();
+    // The previous port attempt has ended. Invalidate callbacks already
+    // queued in Qt, then install sinks stamped with the new bridge epoch.
+    m_portEpoch.fetch_add(1, std::memory_order_acq_rel);
+    wirePortSinks();
     m_connecting = true;
     qInfo() << "MqttDataBridge: connecting via adapter to"
             << QString::fromStdString(m_brokerUri);
@@ -213,6 +238,9 @@ void MqttDataBridge::disconnectFromBroker()
     m_connectionRequested = false;
     m_reconnectTimer->stop();
     m_connecting = false;
+    // Explicit stop invalidates already queued callbacks before adapter
+    // teardown; disconnection is projected locally below.
+    m_portEpoch.fetch_add(1, std::memory_order_acq_rel);
     if (m_port)
         m_port->disconnect();
 
