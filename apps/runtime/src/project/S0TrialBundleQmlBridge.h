@@ -105,9 +105,13 @@ public:
     Q_INVOKABLE void stopPackageSession() { setPackageSessionActive(false); }
 
     void setConnected(bool on) {
-        m_monitor.setConnection(on && m_packageSessionActive
-                                    ? S0ConnectionState::Connected
-                                    : S0ConnectionState::Disconnected);
+        const auto projected = on && m_packageSessionActive
+            ? S0ConnectionState::Connected : S0ConnectionState::Disconnected;
+        // Multiple current-state notifications can describe one transport
+        // transition. Project only changes; this state is not another source
+        // of broker truth or an independently sampled connection cache.
+        if (m_monitor.session.connection == projected) return;
+        m_monitor.setConnection(projected);
         emit monitorChanged();
     }
 
