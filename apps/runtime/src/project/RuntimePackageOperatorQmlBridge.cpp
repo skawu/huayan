@@ -50,13 +50,8 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
         const QString result = statusToken.isEmpty()
             ? QStringLiteral("unknown") : statusToken;
         const bool accepted = exitStatus == QProcess::NormalExit && exitCode == 0
-            && (result == QStringLiteral("plan_ready")
-                || result == QStringLiteral("environment_saved")
-                || result == QStringLiteral("environment_selected")
-                || result == QStringLiteral("no_environment")
-                || result == QStringLiteral("activated")
-                || result == QStringLiteral("active_recovered")
-                || result == QStringLiteral("no_active"));
+            && huayan::runtime::operator_ui::isAcceptedCliOperationStatus(
+                m_operation, result);
         QVariantMap plan;
         bool planAccepted = true;
         if (result == QStringLiteral("plan_ready")) {
