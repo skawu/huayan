@@ -293,6 +293,55 @@ private slots:
                  QStringLiteral("connected"));
     }
 
+    void testS9bFirstBadRemainsNoDataAcrossDisconnectAndReconnect()
+    {
+        const QString tag = QStringLiteral("temperature");
+        m_bridge->applySourceConnectivity(TagConnectivity::Connected);
+        QVERIFY(m_bridge->applySample(tag, 777.0, 1, 1700000000000LL,
+                                      QStringLiteral("mqtt")));
+        const QVariantMap firstBad = m_bridge->getTagInfo(tag);
+        QCOMPARE(firstBad.value(QStringLiteral("observation")).toString(),
+                 QStringLiteral("observed"));
+        QCOMPARE(firstBad.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("bad"));
+        QCOMPARE(firstBad.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("never-observed"));
+        QVERIFY(firstBad.value(QStringLiteral("value")).toDouble() != 777.0);
+
+        // A quality event is not an accepted numeric measurement. Source loss
+        // must not upgrade NeverObserved to Stale and invent a retained value.
+        m_bridge->applySourceConnectivity(TagConnectivity::Disconnected);
+        const QVariantMap disconnected = m_bridge->getTagInfo(tag);
+        QCOMPARE(disconnected.value(QStringLiteral("connectivity")).toString(),
+                 QStringLiteral("disconnected"));
+        QCOMPARE(disconnected.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("bad"));
+        QCOMPARE(disconnected.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("never-observed"));
+        QVERIFY(disconnected.value(QStringLiteral("value")).toDouble() != 777.0);
+
+        m_bridge->applySourceConnectivity(TagConnectivity::Connected);
+        QCOMPARE(m_bridge->getTagInfo(tag)
+                     .value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("never-observed"));
+
+        // An actual accepted value changes the no-data observation to Fresh.
+        QVERIFY(m_bridge->applySample(tag, 16.5, 2, 0, QStringLiteral("mqtt")));
+        const QVariantMap accepted = m_bridge->getTagInfo(tag);
+        QCOMPARE(accepted.value(QStringLiteral("value")).toDouble(), 16.5);
+        QCOMPARE(accepted.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("uncertain"));
+        QCOMPARE(accepted.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("fresh"));
+        m_bridge->applySourceConnectivity(TagConnectivity::Error);
+        const QVariantMap later = m_bridge->getTagInfo(tag);
+        QCOMPARE(later.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("stale"));
+        QCOMPARE(later.value(QStringLiteral("value")).toDouble(), 16.5);
+        QCOMPARE(later.value(QStringLiteral("sampleQuality")).toString(),
+                 QStringLiteral("uncertain"));
+    }
+
     void testS10UnknownTagFailsClosed()
     {
         const QString unknown = QStringLiteral("NoSuchArea/NoSuchDevice/NoSuchTag");
