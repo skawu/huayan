@@ -14,13 +14,14 @@ QString timestampString(const QDateTime &timestamp)
 
 } // namespace
 
-MockTagService::MockTagService(QObject *parent)
+MockTagService::MockTagService(QObject *parent, bool autoSimulate)
     : ITagService(parent)
     , m_simulationTimer(new QTimer(this))
 {
     m_simulationTimer->setInterval(1000);
     connect(m_simulationTimer, &QTimer::timeout, this, &MockTagService::simulateDataUpdate);
-    m_simulationTimer->start();
+    if (autoSimulate)
+        m_simulationTimer->start();
 
     registerTag("temperature", "double");
     registerTag("pressure", "double");
