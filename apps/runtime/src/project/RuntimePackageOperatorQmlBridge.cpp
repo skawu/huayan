@@ -1,4 +1,5 @@
 #include "project/RuntimePackageOperatorQmlBridge.h"
+#include "project/RuntimePackageOperatorOutput.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -79,10 +80,7 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
         // These readiness facts come from the Runtime engine output, never
         // from button clicks, user input or a QML-guessed state.
         const auto outputToken = [&output](const QString& key) -> QString {
-            const auto re = QRegularExpression(
-                QStringLiteral("(?:^|\\n)") + QRegularExpression::escape(key)
-                + QStringLiteral("=([^\\s]+)"));
-            return re.match(output).captured(1);
+            return huayan::runtime::operator_ui::extractCliOutputToken(output, key);
         };
         const bool verified = accepted && planAccepted;
         if (m_operation == QStringLiteral("environment")) {
