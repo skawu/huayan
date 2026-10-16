@@ -434,8 +434,17 @@ int main(int argc, char *argv[])
     // transport never directly updates a second S0 value/quality cache.
     QObject::connect(tagService, &ITagService::tagRuntimeStateChanged,
                      s0Bridge, [tagService, s0Bridge](const QString &tagPath) {
-        s0Bridge->applyCanonicalCurrentState(
-            tagPath, tagService->getTagCurrentState(tagPath));
+        const QVariantMap state = tagService->getTagCurrentState(tagPath);
+        s0Bridge->applyCanonicalCurrentState(tagPath, state);
+        // Four S0 pump tags use one broker. The UI connection indicator must
+        // consume the SAME canonical connectivity axis as the sample cards,
+        // not a second direct MQTT transport event. The reference running
+        // tag is the stable source witness in the approved S0 plan.
+        if (tagPath == QStringLiteral("pump.running")) {
+            s0Bridge->setConnected(
+                state.value(QStringLiteral("connectivity")).toString()
+                    == QStringLiteral("connected"));
+        }
     });
     QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
         [runtimeDataBridge](const QString &tagPath, double value, int quality, qint64 timestamp) {
@@ -483,17 +492,6 @@ int main(int argc, char *argv[])
             runtimeDataBridge->applySourceConnectivity(connectivity);
         });
 
-    // S0 is a derived display of the one Runtime current-state authority.
-    // The sample projection is gated by RuntimeDataBridge::applySample above;
-    // session connectivity is a separate axis, so reconnection never turns a
-    // stale last value into a new Good observation without a fresh sample.
-    QObject::connect(mqttDataBridge,
-        &huayan::dashboard::MqttDataBridge::runtimeConnectionStateChanged,
-        s0Bridge, [s0Bridge](int state) {
-            using huayan::runtime::messaging::ConnectionState;
-            s0Bridge->setConnected(
-                static_cast<ConnectionState>(state) == ConnectionState::Connected);
-        });
     engine.rootContext()->setContextProperty(QStringLiteral("s0TrialBundle"), s0Bridge);
     // UI requests are delegated to the independent Qt-free Runtime engine;
     // this adapter never parses a RuntimePackage or persists a binding set.
