@@ -160,6 +160,15 @@ EnvironmentBindingStoreResult EnvironmentBindingStore::current(
     }
 
     std::error_code ec;
+    // A dangling symlink is an existing, unsafe state record, not an absent
+    // profile. Checking exists() alone would follow the broken link and
+    // incorrectly allow the create-only commit path to replace its identity.
+    const bool symlinked = std::filesystem::is_symlink(result.path, ec);
+    if (symlinked || ec) {
+        result.status = EnvironmentBindingStoreStatus::RecoveryRequired;
+        result.diagnostic = "EnvironmentBindingSet path is an unsafe symlink or unreadable";
+        return result;
+    }
     if (!std::filesystem::exists(result.path, ec)) {
         if (ec) {
             result.status = EnvironmentBindingStoreStatus::RecoveryRequired;
