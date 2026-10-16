@@ -125,7 +125,9 @@ private slots:
         QVERIFY2(m_projectDir.isValid(),
                  "history regression needs a valid temporary project directory");
         // 四个消费者共享同一 ITagService —— “唯一权威”的机械含义。
-        m_tags = new MockTagService(this);
+        // Real-wire verification must not be overwritten by one-second
+        // simulated tag values from the mock service's default demo mode.
+        m_tags = new MockTagService(this, false);
         m_authority = new RuntimeDataBridge(m_tags, this);
         m_alarms = new AlarmService(m_tags, this);
         m_history = new HistoryService(m_tags, this);
@@ -241,20 +243,22 @@ private slots:
                                  QStringLiteral("{\"v\":7.5,\"q\":192,\"ts\":1700000003000}")),
                  "external publisher must inject the Bad-quality sample");
 
-        QVERIFY2(waitFor([this] {
-                     return m_authority->getTagInfo(QString::fromLatin1(kTagPath))
-                                .value(QStringLiteral("value")).toDouble()
-                            == 7.5;
+        QVERIFY2(waitFor([this, sampleTs] {
+                     const QVariantMap received =
+                         m_authority->getTagInfo(QString::fromLatin1(kTagPath));
+                     return received.value(QStringLiteral("lastUpdate"))
+                                .toDateTime().toMSecsSinceEpoch() == sampleTs
+                         && received.value(QStringLiteral("sampleQuality"))
+                                .toString() == QStringLiteral("bad");
                  }, 15000),
-                 "Bad-quality live sample must still reach the authoritative state (value kept)");
+                 "first Bad must reach canonical state without accepting its numeric value");
 
         const QVariantMap info = m_authority->getTagInfo(QString::fromLatin1(kTagPath));
-        QCOMPARE(info.value(QStringLiteral("value")).toDouble(), 7.5);
-        QCOMPARE(info.value(QStringLiteral("quality")).toString(), QStringLiteral("bad"));
-        QCOMPARE(info.value(QStringLiteral("lastUpdate")).toDateTime().toMSecsSinceEpoch(),
-                 sampleTs);
-        QVERIFY2(info.value(QStringLiteral("quality")).toString() != QStringLiteral("good"),
-                 "wire Bad (legacy >=192) must never be promoted to Good on the live path");
+        QCOMPARE(info.value(QStringLiteral("sampleQuality")).toString(), QStringLiteral("bad"));
+        QCOMPARE(info.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("never-observed"));
+        QVERIFY(info.value(QStringLiteral("value")).toDouble() != 7.5);
+        QVERIFY(info.value(QStringLiteral("quality")).toString() != QStringLiteral("good"));
 
         // ② wire 数字 `q=1` 在 legacy 反向标度下属于 Good（<64）—— 显式钉住该编码，
         //    防止未来把 canonical/适配器域的 0/1/2 误当作 wire 数字使用。
@@ -284,9 +288,15 @@ private slots:
                             == 1700000005000LL;
                  }, 15000),
                  "the overriding live sample must reach the authoritative state");
-        QCOMPARE(m_authority->getTagInfo(QString::fromLatin1(kTagPath))
-                     .value(QStringLiteral("quality")).toString(),
+        const QVariantMap lastBad =
+            m_authority->getTagInfo(QString::fromLatin1(kTagPath));
+        QCOMPARE(lastBad.value(QStringLiteral("value")).toDouble(), 7.5);
+        QCOMPARE(lastBad.value(QStringLiteral("sampleQuality")).toString(),
                  QStringLiteral("bad"));
+        QCOMPARE(lastBad.value(QStringLiteral("freshness")).toString(),
+                 QStringLiteral("stale"));
+        QCOMPARE(lastBad.value(QStringLiteral("quality")).toString(),
+                 QStringLiteral("stale"));
     }
 
     /// 负向：不可达链路必须 fail-closed —— 会话不得建立，且不得伪造 Good 数据。
