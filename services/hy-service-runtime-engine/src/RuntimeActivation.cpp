@@ -267,6 +267,15 @@ RuntimeActivationStore::RuntimeActivationStore(std::filesystem::path runtimeStor
 bool RuntimeActivationStore::recover(std::string* diagnostic)
 {
     std::error_code ec;
+    // A dangling symlink is NOT a fresh installation with no activation
+    // record: do not silently allow generation-1 overwrite at this path.
+    const bool symlinked = std::filesystem::is_symlink(m_statePath, ec);
+    if (symlinked || ec) {
+        m_recoveryRequired = true;
+        if (diagnostic) *diagnostic =
+            "activation-state.json is an unsafe symlink or unreadable";
+        return false;
+    }
     if (!std::filesystem::exists(m_statePath, ec)) {
         if (ec) {
             m_recoveryRequired = true;
