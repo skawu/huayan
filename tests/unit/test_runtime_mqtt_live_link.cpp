@@ -166,6 +166,9 @@ private slots:
         auto adapter = std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
         huayan::dashboard::MqttDataBridge bridge(adapter);
         wireBridgeToAuthority(bridge);
+        // Real-broker test explicitly selects its documented test endpoint;
+        // production no longer supplies a hidden localhost default.
+        bridge.setBrokerUrl(QString::fromLatin1(kBrokerUrl));
         bridge.connectToBroker();
         QVERIFY2(waitFor([&bridge] { return bridge.isConnected(); }, 15000),
                  "a real broker session must be established (tcp://localhost:1883)");
@@ -225,6 +228,9 @@ private slots:
         auto adapter = std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
         huayan::dashboard::MqttDataBridge bridge(adapter);
         wireBridgeToAuthority(bridge);
+        // Real-broker test explicitly selects its documented test endpoint;
+        // production no longer supplies a hidden localhost default.
+        bridge.setBrokerUrl(QString::fromLatin1(kBrokerUrl));
         bridge.connectToBroker();
         QVERIFY2(waitFor([&bridge] { return bridge.isConnected(); }, 15000),
                  "a real broker session must be established");
