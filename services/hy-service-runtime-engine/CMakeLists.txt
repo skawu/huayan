@@ -61,6 +61,10 @@ if(HUAYAN_BUILD_TESTS)
       src/RuntimeRootOperationLock.cpp)
   target_include_directories(test_runtime_root_operation_lock PRIVATE src)
   target_compile_features(test_runtime_root_operation_lock PRIVATE cxx_std_20)
+  if(WIN32)
+      # Unicode child probe uses CommandLineToArgvW like production CLI.
+      target_link_libraries(test_runtime_root_operation_lock PRIVATE shell32)
+  endif()
   add_test(NAME test_runtime_root_operation_lock
            COMMAND test_runtime_root_operation_lock)
 
