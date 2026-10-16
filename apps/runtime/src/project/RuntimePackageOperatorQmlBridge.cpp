@@ -71,6 +71,9 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
                             == QStringLiteral("huayan.runtime-s0-execution-plan/1")
                 && !plan.value(QStringLiteral("mqttEndpoint")).toString().isEmpty()
                 && !plan.value(QStringLiteral("packageDigest")).toString().isEmpty()
+                // A plan lacking binding provenance cannot authorize S0: the
+                // independent run-plan consumer requires this same field.
+                && !plan.value(QStringLiteral("bindingDigest")).toString().isEmpty()
                 && metrics.size() == 4;
         }
         // These readiness facts come from the Runtime engine output, never
@@ -102,9 +105,12 @@ RuntimePackageOperatorQmlBridge::RuntimePackageOperatorQmlBridge(QObject* parent
             if (verified && result == QStringLiteral("environment_saved")) {
                 m_environmentRevision =
                     outputToken(QStringLiteral("revision")).toULongLong();
-                m_environmentConfigured = m_environmentRevision > 0;
-                m_configuredEndpoint = m_environmentConfigured
-                    ? outputToken(QStringLiteral("endpoint")) : QString{};
+                m_configuredEndpoint = outputToken(QStringLiteral("endpoint"));
+                // A successful CLI exit is insufficient for the UI readiness
+                // contract unless the selected environment has both revision
+                // and a usable resolved endpoint token.
+                m_environmentConfigured = m_environmentRevision > 0
+                    && !m_configuredEndpoint.isEmpty();
                 // Binding-set revision changed. Existing package selection
                 // must be re-validated before it can drive a monitor session.
                 m_activationUsable = false;
