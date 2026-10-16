@@ -1,4 +1,5 @@
 #include "RuntimePackageStore.h"
+#include "RuntimePersistentStateRead.h"
 
 #include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 
@@ -10,6 +11,10 @@
 
 namespace huayan::infrastructure::runtime {
 namespace {
+
+// Package identity is already carried in a manifest capped at 1 MiB. Leave
+// room for the exact digest and line separators, but no unbounded marker IO.
+constexpr std::uintmax_t kMaxPackageMarkerBytes = 1024 * 1024 + 128;
 
 bool isLowerSha256(std::string_view value)
 {
@@ -39,13 +44,6 @@ bool durableWrite(const std::filesystem::path& path,
         return false;
     }
     return true;
-}
-
-std::string readAll(const std::filesystem::path& path)
-{
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return {};
-    return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
 std::string markerBytes(const std::string& packageId, const std::string& digest)
@@ -88,18 +86,35 @@ RuntimePackageStoreResult RuntimePackageStore::commit(
     const auto marker = dir / "committed.marker";
     result.packageRoot = artifact;
 
-    const auto existing = readAll(marker);
-    if (!existing.empty()) {
-        if (existing == markerBytes(package.packageId, package.packageDigest)
-            && std::filesystem::is_directory(artifact)) {
+    // A marker that exists but cannot be read is NOT the same as a missing
+    // marker. In particular, never remove a previously committed directory
+    // because an oversized/corrupt marker was read as an empty string.
+    std::error_code ec;
+    const bool markerSymlink = std::filesystem::is_symlink(marker, ec);
+    if (ec || markerSymlink) {
+        result.diagnostic = "digest-addressed package store marker is unsafe or inaccessible";
+        return result;
+    }
+    const bool markerExists = std::filesystem::exists(marker, ec);
+    if (ec) {
+        result.diagnostic = "cannot determine digest-addressed package store marker existence";
+        return result;
+    }
+    if (markerExists) {
+        const auto existing = readBoundedPersistentState(
+            marker, kMaxPackageMarkerBytes);
+        if (existing
+            && *existing == markerBytes(package.packageId, package.packageDigest)
+            && std::filesystem::is_directory(artifact)
+            && !std::filesystem::is_symlink(artifact)) {
             result.committed = true;
             return result;
         }
-        result.diagnostic = "digest-addressed package store marker conflicts with requested identity";
+        result.diagnostic =
+            "digest-addressed package store marker is invalid or conflicts with requested identity";
         return result;
     }
 
-    std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     ec.clear();
     std::filesystem::create_directories(artifact, ec);
@@ -176,8 +191,11 @@ std::optional<std::filesystem::path> RuntimePackageStore::resolve(
     const auto dir = packageDir(packageDigest);
     const auto marker = dir / "committed.marker";
     const auto artifact = dir / "artifact";
-    if (readAll(marker) != markerBytes(packageId, packageDigest)
-        || !std::filesystem::is_directory(artifact)) {
+    const auto markerContents = readBoundedPersistentState(
+        marker, kMaxPackageMarkerBytes);
+    if (!markerContents || *markerContents != markerBytes(packageId, packageDigest)
+        || !std::filesystem::is_directory(artifact)
+        || std::filesystem::is_symlink(artifact)) {
         return std::nullopt;
     }
     return artifact;
