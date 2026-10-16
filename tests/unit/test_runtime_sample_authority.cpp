@@ -24,7 +24,9 @@ private:
 private slots:
     void init()
     {
-        m_tags = new MockTagService(this);
+        // S1-S11 prove deterministic canonical state transitions, not the
+        // mock timer's random demo data. Keep simulation off in these tests.
+        m_tags = new MockTagService(this, false);
         m_bridge = new RuntimeDataBridge(m_tags, this);
         m_alarms = new AlarmService(m_tags, this);
         m_history = new HistoryService(m_tags, this);
