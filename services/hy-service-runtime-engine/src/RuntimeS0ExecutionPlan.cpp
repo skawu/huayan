@@ -81,6 +81,9 @@ RuntimeS0PlanResult deriveS0ExecutionPlan(
     const auto& binding = environment.bindings[0].binding;
     const auto endpoint = binding.nonSecretValues.find("endpoint");
     if (!binding.enabled || binding.secretRef
+        || binding.requirementKey != "pump-source"
+        || binding.kind != "mqtt"
+        || binding.nonSecretValues.size() != 1
         || endpoint == binding.nonSecretValues.end()
         || !std::string_view(endpoint->second).starts_with("tcp://")
         || !EnvironmentBindingResolver::acceptsMqttEndpoint(endpoint->second)) {
