@@ -7,7 +7,8 @@
 #      （例如"扫描集合为空"时仍谎报"无遗留回退入口"）。
 #
 # 判定规则：
-#   - 扫描范围：`<root>/tests/**/*.cpp` 与 `<root>/apps/*/tests/**/*.cpp`；
+#   - 扫描范围：`<root>/tests/**/*.cpp`、`<root>/apps/*/tests/**/*.cpp` 与
+#     `<root>/services/*/tests/**/*.cpp`（R1 / #2719：service test 不得逃过 0-tolerance gate）；
 #   - 违规类型：
 #       assert-call      —— 行首为 `assert(`（NDEBUG 下失效）；
 #       placeholder-true —— `check(true` / `QVERIFY(true` / `QVERIFY2(true` / `assert(true`；
@@ -41,6 +42,10 @@ foreach(_app IN LISTS _apps)
         list(APPEND _sources ${_app_sources})
     endif()
 endforeach()
+
+# R1 (#2719): also scan service tests so their false-green cannot escape the 0-tolerance gate.
+file(GLOB_RECURSE _svc_sources "${HUAYAN_ROOT}/services/*/tests/*.cpp")
+list(APPEND _sources ${_svc_sources})
 
 list(LENGTH _sources _source_count)
 if(_source_count EQUAL 0)

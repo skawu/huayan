@@ -1127,12 +1127,11 @@ private slots:
 
         // Only now may the owner be destroyed: no old projection can run again.
         adapter.reset();
-        // Real assertion (replaces a placeholder-true, #2719 / TD-16 假绿归零):
-        // quiescence is proven by both workers having actually terminated — a
-        // detacher still blocked on the in-flight projection would remain
-        // joinable here (and the test would hang instead of silently passing).
-        QVERIFY2(!detacher.joinable() && !deliverer.joinable(),
-                 "both workers must be fully joined before the owner is destroyed");
+        // R3 (#2719): the in-flight contract is already enforced above by
+        // `detachReturned` (must stay false while a projection runs, become true
+        // once quiescent) and by sinkInFlightForSeam()==0; the former
+        // post-join `!joinable()` check was always-true (a joined thread is
+        // unconditionally non-joinable) and has been removed.
     }
 
     /// #1187 packet 006: the snapshot and the in-flight registration must be ONE
@@ -1239,12 +1238,10 @@ private slots:
 
         adapter->setAdmissionHookForSeam(nullptr);
         adapter.reset();
-        // Real assertion (replaces a placeholder-true, #2719 / TD-16 假绿归零):
-        // every projection kind must have finished — a detacher still blocked on
-        // an admitted projection would remain joinable here (and the test would
-        // hang rather than silently pass).
-        QVERIFY2(!t.joinable() && !d.joinable(),
-                 "every admission worker must be joined before teardown");
+        // R3 (#2719): the shared admission contract is already enforced above by
+        // `detachReturned` (false while a projection is in flight, true once
+        // quiescent) and sinkInFlightForSeam()==0 for every projection kind; the
+        // former post-join `!joinable()` check was always-true and removed.
     }
 
     // ── R2-3/R2-5: wire semantics + correlation ─────────────────────────
