@@ -25,3 +25,8 @@
 #   snapshot_and_admission_are_atomic_*            → 每种投影的 admission worker 必须已 join
 #   consumer_destruction_unregisters_*             → 迟到完成不得复活投影、不得触发额外 detach
 # 均替换为真实契约断言；该 (文件, 类型) 条目已从基线删除（门禁按"未收录 = 允许 0"处理）。
+
+# R1 (#2719) 扩展扫描 services/**/tests/** 后新发现的存量（不在 #2719 §4 限定文件内，
+# 故登记为存量债务、冻结允许数=1，待后续 PR 归零；任何新增违规或超数即失败）：
+services/hy-service-runtime-engine/tests/unit/test_RuntimeEngineService.cpp placeholder-true 1
+services/hy-service-runtime-binding/tests/unit/test_RuntimeBindingService.cpp placeholder-true 1
