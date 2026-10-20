@@ -71,6 +71,15 @@
 
 > 备注：`impl/bindingengine` 实现 `IBindingEngine`，其迁移主体属 **#1021**；G3 仅处理它对 `ITagService`/`tagquality` 的**消费**，不迁移 `BindingEngine` 本身。
 
+### 2.1 顺序修正（2026-10-20 复核）
+实测发现原 G5→G3 顺序不可行，必须改为 **G1 → G3 → G4 → G5 → G7**：
+
+- `apps/runtime/src/main.cpp` 仍**完整构建遗留 `ITagService` 栈**（`StaticTagService` / `TagServiceFactory::create`），并把 `tagService`（`ITagService*`）注入 `RuntimeDataBridge` / `AlarmService` / `HistoryService` / `BindingEngine` / `ActionExecutor` / `FlowRuntime` 等**遗留 QObject 组件**（其构造函数吃 `ITagService*`）。
+- canonical `TagRegistry` 当前只存在于 `hy_runtime::RuntimeSession`（`RuntimeSession.h` 持有 `tag::TagRegistry m_tagRegistry` 并暴露 `tagRegistry()`），但 `main.cpp` **未使用 `RuntimeSession`** ⇒ **canonical 与遗留两套 tag 权威处于断开状态**。
+- 因此 G5（把 main.cpp 重指 canonical）**依赖先把遗留消费者迁离 `ITagService`**（即 G3）；G5 不能孤立成增量。
+
+**收敛点**：`hy_runtime::RuntimeSession::tagRegistry()` 是 canonical tag 状态的既定汇聚点。`main.cpp` 应改用 `RuntimeSession`（持有 `TagRegistry`），并把遗留消费者逐个迁到 `application::tag` 端口；最终删 `StaticTagService`/`TagServiceFactory`/`ITagService` 旧栈（G8）。
+
 ## 3. 每组遗留 → canonical 映射要点
 
 - **G1（订阅）**：遗留通过 `ITagService` 信号 / `runtimedatabridge` 发布变更；canonical 用
