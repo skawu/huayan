@@ -3,17 +3,20 @@
 #include <huayan/application/tag/TagService.h>
 #include <huayan/domain/tag/Tag.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace huayan::runtime::tag {
 
 class TagRegistry final : public application::tag::ITagQueryService,
-                          public application::tag::ITagCommandService {
+                          public application::tag::ITagCommandService,
+                          public application::tag::ITagSubscriptionService {
 public:
     bool defineTag(const domain::tag::TagDefinition& definition) override
     {
@@ -24,6 +27,7 @@ public:
         auto snapshot = domain::tag::TagSnapshot{};
         snapshot.definition = definition;
         snapshot.quality = domain::tag::TagQuality::Unknown;
+        publish(std::span<const domain::tag::TagSnapshot>{&snapshot, 1});
         m_tags[definition.id.value] = std::move(snapshot);
         return true;
     }
@@ -38,7 +42,34 @@ public:
         }
 
         m_tags[snapshot.definition.id.value] = snapshot;
+        publish(std::span<const domain::tag::TagSnapshot>{&snapshot, 1});
         return true;
+    }
+
+    void subscribe(application::tag::ITagSubscriptionSink* sink) override
+    {
+        if (sink && std::find(m_sinks.begin(), m_sinks.end(), sink) == m_sinks.end()) {
+            m_sinks.push_back(sink);
+        }
+    }
+
+    void unsubscribe(application::tag::ITagSubscriptionSink* sink) override
+    {
+        auto it = std::find(m_sinks.begin(), m_sinks.end(), sink);
+        if (it != m_sinks.end()) {
+            m_sinks.erase(it);
+        }
+    }
+
+    void publish(std::span<const domain::tag::TagSnapshot> snapshots) override
+    {
+        for (const auto& snap : snapshots) {
+            for (auto* sink : m_sinks) {
+                if (sink) {
+                    sink->onTagUpdated(snap);
+                }
+            }
+        }
     }
 
     [[nodiscard]] std::optional<domain::tag::TagSnapshot> findById(
@@ -58,6 +89,7 @@ public:
 
 private:
     std::unordered_map<std::string, domain::tag::TagSnapshot> m_tags;
+    std::vector<application::tag::ITagSubscriptionSink*> m_sinks;
 };
 
 }  // namespace huayan::runtime::tag

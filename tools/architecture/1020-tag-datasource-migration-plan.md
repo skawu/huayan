@@ -5,6 +5,8 @@
 > 每完成一个 Group 即开一个独立 Draft PR（同一分支、增量提交），人工合并，遵循 #970 门禁。
 >
 > 本计划只描述**顺序、映射与风险**，不含代码改动。所有代码改动发生在后续各 Group 的提交中。
+>
+> **进度**：G1（canonical 订阅实现）已完成，见本分支最新提交（PR #2983 增量 2）。
 
 ## 0. 事实基线（已勘，2026-10-20）
 
@@ -58,7 +60,7 @@
 
 | Group | 内容 | 产物 | 风险 |
 |---|---|---|---|
-| **G1** | 补全 canonical 订阅实现 | `TagRegistry` 实现 `ITagSubscriptionService`/`ITagSubscriptionSink`（或新增订阅注册表）；对齐遗留 `runtimedatabridge` 的发布语义 | 中 |
+| **G1** ✅ | 补全 canonical 订阅实现 | `TagRegistry` 已实现 `ITagSubscriptionService`：为端口补 `subscribe`/`unsubscribe`（`TagService.h`），`updateSnapshot`/`defineTag` 变更后 `publish` 扇出至各 `ITagSubscriptionSink::onTagUpdated`；替代遗留 Qt 信号。纯增、零破坏 | 中 → 已完成 |
 | **G2** | canonical DataSource 端口边界（**待 §5 裁决 C1**） | `application::datasource` 端口（`IProtocolAdapterPort` 生命周期 + `IDataSourceManagerPort` + `ITagSampleSink` observer），替换遗留 `IProtocolAdapter`/`DataSourceManager` 的 Qt 信号 | 中（含架构接线） |
 | **G3** | `hy_common` 内部消费者抽取/重指 | `memorytrendservice`/`historyservice`/`alarmservice`/`runtimedatabridge` 从遗留 `ITagService`/`DataSourceManager` 改指 canonical；实现随提取移出 `hy_common` 到 canonical 层 | 高（核心提取） |
 | **G4** | `contracts` 前向声明清理 | `ibindingengine.h`/`iactionexecutor.h` 的 `ITagService` 前向声明改为 canonical 端口或删除 | 低 |

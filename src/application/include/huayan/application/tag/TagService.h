@@ -35,6 +35,13 @@ class ITagSubscriptionService {
 public:
     virtual ~ITagSubscriptionService() = default;
 
+    /// Register a sink to receive tag-update notifications.
+    virtual void subscribe(ITagSubscriptionSink* sink) = 0;
+
+    /// Remove a previously registered sink. Safe to call with an unknown sink.
+    virtual void unsubscribe(ITagSubscriptionSink* sink) = 0;
+
+    /// Push a batch of tag snapshots to all registered sinks.
     virtual void publish(std::span<const domain::tag::TagSnapshot> snapshots) = 0;
 };
 
