@@ -22,6 +22,31 @@ enum class TagQuality {
     Unknown,
 };
 
+/// Canonical sample/acquisition quality axis. Describes the accepted sample
+/// itself; must never encode time freshness or transport connectivity.
+enum class SampleQuality {
+    Good,
+    Uncertain,
+    Bad,
+    Unknown,
+};
+
+/// Canonical temporal freshness of the last accepted sample.
+enum class TagFreshness {
+    NeverObserved,
+    Fresh,
+    Stale,
+};
+
+/// Canonical source/session connectivity. Independent of sample quality/freshness.
+enum class TagConnectivity {
+    Unknown,
+    Connecting,
+    Connected,
+    Disconnected,
+    Error,
+};
+
 using TagValue = std::variant<std::monostate, bool, std::int64_t, double, std::string>;
 using TagTimestamp = std::chrono::system_clock::time_point;
 
@@ -75,6 +100,39 @@ struct TagSnapshot {
         return "bad";
     case TagQuality::Unknown:
         return "unknown";
+    }
+    return "unknown";
+}
+
+[[nodiscard]] constexpr std::string_view toString(SampleQuality quality) noexcept
+{
+    switch (quality) {
+    case SampleQuality::Good:      return "good";
+    case SampleQuality::Uncertain: return "uncertain";
+    case SampleQuality::Bad:       return "bad";
+    case SampleQuality::Unknown:   return "unknown";
+    }
+    return "unknown";
+}
+
+[[nodiscard]] constexpr std::string_view toString(TagFreshness freshness) noexcept
+{
+    switch (freshness) {
+    case TagFreshness::NeverObserved: return "never-observed";
+    case TagFreshness::Fresh:         return "fresh";
+    case TagFreshness::Stale:         return "stale";
+    }
+    return "never-observed";
+}
+
+[[nodiscard]] constexpr std::string_view toString(TagConnectivity connectivity) noexcept
+{
+    switch (connectivity) {
+    case TagConnectivity::Unknown:      return "unknown";
+    case TagConnectivity::Connecting:   return "connecting";
+    case TagConnectivity::Connected:    return "connected";
+    case TagConnectivity::Disconnected: return "disconnected";
+    case TagConnectivity::Error:        return "error";
     }
     return "unknown";
 }
