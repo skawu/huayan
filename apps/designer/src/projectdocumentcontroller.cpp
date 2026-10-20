@@ -37,35 +37,55 @@ namespace {
 using huayan::application::engineering::ProjectWriteOutcome;
 
 // B3（ADR-HY-012）：优先从安装目录下的 builtin 工业资产包离线解析目录快照，
-// 失败则回退到 C++ bootstrap。路径候选复用 ComponentMetadataRegistry /
-// WidgetMetaRegistry 既有的 assets/primitives/industrial-assets 解析策略。
-QString resolveIndustrialAssetPackageDir()
+// 多包加载（ADR-HY-012 / 路线图①「加载用户/行业资产包」）：扫描安装布局下
+// assets/primitives/<industry>/catalog.json 的每个子目录作为一个 builtin 资产包，
+// 离线解析后合并为单一只读目录投影；任一包解析/校验失败仅跳过该包。
+// 包根候选复用 ComponentMetadataRegistry / WidgetMetaRegistry 的 4 级 appDir 策略。
+QStringList resolveIndustrialAssetPackageDirs()
 {
     const QString appDir = QCoreApplication::applicationDirPath();
-    const QStringList candidates = {
-        QDir(appDir).filePath(QStringLiteral("assets/primitives/industrial-assets")),
-        QDir(appDir).filePath(QStringLiteral("../assets/primitives/industrial-assets")),
-        QDir(appDir).filePath(QStringLiteral("../../assets/primitives/industrial-assets")),
-        QDir(appDir).filePath(QStringLiteral("../../../assets/primitives/industrial-assets")),
+    const QStringList baseCandidates = {
+        appDir,
+        QDir(appDir).filePath(QStringLiteral("..")),
+        QDir(appDir).filePath(QStringLiteral("../..")),
+        QDir(appDir).filePath(QStringLiteral("../../..")),
     };
-    for (const auto& c : candidates) {
-        if (QFile::exists(QDir(c).filePath(QStringLiteral("catalog.json")))) {
-            return c;
+    QStringList result;
+    for (const auto& base : baseCandidates) {
+        const QDir primitivesDir(QDir(base).filePath(QStringLiteral("assets/primitives")));
+        if (!primitivesDir.exists()) {
+            continue;
+        }
+        for (const auto& sub : primitivesDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const QString pkgDir = primitivesDir.filePath(sub);
+            if (QFile::exists(QDir(pkgDir).filePath(QStringLiteral("catalog.json")))) {
+                const QString abs = QDir(pkgDir).absolutePath();
+                if (!result.contains(abs)) {
+                    result.append(abs);
+                }
+            }
         }
     }
-    return {};
+    return result;
 }
 
 huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAssetPackageCatalog()
 {
-    const QString dir = resolveIndustrialAssetPackageDir();
-    if (dir.isEmpty()) {
-        return {};
+    huayan::application::assets::DesignerAssetCatalogSnapshot merged;
+    for (const auto& dir : resolveIndustrialAssetPackageDirs()) {
+        if (auto pkg = huayan::application::assets::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
+            for (const auto& c : pkg->components) {
+                merged.components.push_back(c);
+            }
+            for (const auto& k : pkg->kits) {
+                merged.kits.push_back(k);
+            }
+            for (const auto& t : pkg->templates) {
+                merged.templates.push_back(t);
+            }
+        }
     }
-    if (auto pkg = huayan::application::assets::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
-        return *pkg;
-    }
-    return {};
+    return merged;
 }
 
 /// #1222 / HR-06：三态 → 应用层持久化状态的唯一映射。
