@@ -58,24 +58,12 @@
       "owner_gate_evidence": null
     },
     {
-      "name": "openspec",
-      "status": "allowed",
-      "purpose": "existing external specification-tool support root; does not authorize sibling tool roots",
-      "owner_gate_evidence": null
-    },
-    {
       "name": "schemas",
       "status": "allowed",
       "purpose": "cross-module and cross-service schemas and contracts",
       "owner_gate_evidence": null
     },
 
-    {
-      "name": "sdk",
-      "status": "allowed",
-      "purpose": "public SDK surfaces and SDK support",
-      "owner_gate_evidence": null
-    },
     {
       "name": "services",
       "status": "allowed",

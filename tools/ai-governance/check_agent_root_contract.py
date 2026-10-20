@@ -730,7 +730,7 @@ FROZEN_ADDITION_POLICY = "owner-gate-required"
 FROZEN_LEGACY_NAMES = ("architecture-blueprint", "archive", "logo")
 FROZEN_ALLOWED_NAMES = (
     ".agents", ".github", "apps", "assets", "cmake", "depends", "deploy",
-    "docs", "examples", "openspec", "schemas", "scripts", "sdk", "services",
+    "docs", "examples", "schemas", "scripts", "services",
     "src", "tests", "tools",
 )
 FROZEN_20_NAMES = FROZEN_ALLOWED_NAMES + FROZEN_LEGACY_NAMES
@@ -745,7 +745,7 @@ def _load_root_manifest(reporter: Reporter, root: Path) -> dict | None:
     - missing or non-list ``directories``;
     - entry with empty/missing name, duplicate name, empty purpose, or unknown status;
     - baseline classification drift (legacy must be exactly the 3 frozen names;
-      allowed must be the 17 frozen names);
+      allowed must be the 15 frozen names);
     - legacy-exception entry with empty ``legacy_policy``;
     - future (non-frozen) entry without non-empty ``owner_gate_evidence``.
     """
