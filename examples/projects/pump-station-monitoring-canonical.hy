@@ -202,6 +202,33 @@
                   "options": { "fallback": "normal", "valueType": "string" }
                 }
               ]
+            },
+            {
+              "id": "quality-pressure",
+              "assetId": "component.industrial.labeled-value",
+              "type": "IndustrialLabeledValue",
+              "x": 96,
+              "y": 310,
+              "width": 240,
+              "height": 56,
+              "properties": {
+                "label": "压力数据质量",
+                "unit": "",
+                "value": "good",
+                "status": "normal"
+              },
+              "bindingModels": [
+                {
+                  "id": "bm.quality.value",
+                  "sourceType": "tag",
+                  "sourceRef": "pressure",
+                  "sourcePath": "quality",
+                  "targetProperty": "value",
+                  "enabled": true,
+                  "transformExpression": "",
+                  "options": { "fallback": "good", "valueType": "string" }
+                }
+              ]
             }
           ]
         }

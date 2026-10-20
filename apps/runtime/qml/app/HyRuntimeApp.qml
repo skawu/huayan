@@ -249,6 +249,33 @@ ApplicationWindow {
                                     fromStructuredModel: true
                                 }
                             ]
+                        },
+                        {
+                            id: "asset-quality-pressure",
+                            assetId: "component.industrial.labeled-value",
+                            type: "IndustrialLabeledValue",
+                            x: 350,
+                            y: 230,
+                            width: 240,
+                            height: 56,
+                            properties: {
+                                label: "压力数据质量",
+                                unit: "",
+                                value: "good",
+                                status: "normal"
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.quality.value",
+                                    targetProperty: "value",
+                                    sourceRef: "pressure",
+                                    sourcePath: "quality",
+                                    valueType: "string",
+                                    transformExpression: "",
+                                    fallback: "good",
+                                    fromStructuredModel: true
+                                }
+                            ]
                         }
                     ]
                 },
