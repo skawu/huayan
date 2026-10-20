@@ -1,0 +1,63 @@
+{
+  "id": "component.industrial.labeled-value",
+  "type": "IndustrialLabeledValue",
+  "name": "工业标签数值",
+  "version": "0.1.0",
+  "category": "数据组件",
+  "description": "以「标签 + 数值 + 状态点」形式展示单指标，可绑定压力/流量/温度等实时标签。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/apps/runtime/qml/components/common/HyLabeledValue.qml",
+  "defaultSize": {
+    "width": 220,
+    "height": 56
+  },
+  "editableProperties": [
+    {
+      "id": "label",
+      "name": "标签",
+      "valueType": "string",
+      "defaultValue": "字段"
+    },
+    {
+      "id": "unit",
+      "name": "单位",
+      "valueType": "string",
+      "defaultValue": ""
+    },
+    {
+      "id": "emphasis",
+      "name": "强调",
+      "valueType": "bool",
+      "defaultValue": false
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "value",
+      "name": "数值",
+      "valueType": "string"
+    },
+    {
+      "id": "label",
+      "name": "标签",
+      "valueType": "string"
+    },
+    {
+      "id": "unit",
+      "name": "单位",
+      "valueType": "string"
+    },
+    {
+      "id": "status",
+      "name": "状态",
+      "valueType": "string"
+    },
+    {
+      "id": "emphasis",
+      "name": "强调",
+      "valueType": "bool"
+    }
+  ],
+  "bindingModels": [],
+  "actions": []
+}

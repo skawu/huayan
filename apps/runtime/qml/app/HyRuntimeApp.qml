@@ -186,6 +186,69 @@ ApplicationWindow {
                                     enabled: true
                                 }
                             ]
+                        },
+                        {
+                            id: "asset-labeled-pressure",
+                            assetId: "component.industrial.labeled-value",
+                            type: "IndustrialLabeledValue",
+                            x: 96,
+                            y: 230,
+                            width: 240,
+                            height: 64,
+                            properties: {
+                                label: "出口压力",
+                                unit: "MPa",
+                                value: "1.28",
+                                status: "normal"
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.labeled.value",
+                                    targetProperty: "value",
+                                    sourceRef: "pressure",
+                                    sourcePath: "value",
+                                    valueType: "double",
+                                    transformExpression: "value == null ? \"\" : Number(value).toFixed(2)",
+                                    fallback: "1.28",
+                                    fromStructuredModel: true
+                                },
+                                {
+                                    id: "bind.asset.labeled.status",
+                                    targetProperty: "status",
+                                    sourceRef: "motor_status",
+                                    sourcePath: "value",
+                                    valueType: "string",
+                                    transformExpression: "value === \"故障\" ? \"alarm\" : \"normal\"",
+                                    fallback: "normal",
+                                    fromStructuredModel: true
+                                }
+                            ]
+                        },
+                        {
+                            id: "asset-status-motor",
+                            assetId: "component.industrial.status-light",
+                            type: "IndustrialStatusLight",
+                            x: 690,
+                            y: 460,
+                            width: 160,
+                            height: 32,
+                            properties: {
+                                label: "1#泵状态",
+                                showLabel: true,
+                                state: "normal"
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.status.state",
+                                    targetProperty: "state",
+                                    sourceRef: "motor_status",
+                                    sourcePath: "value",
+                                    valueType: "string",
+                                    transformExpression: "\"故障\" === value ? \"alarm\" : (\"停止\" === value ? \"stopped\" : \"normal\")",
+                                    fallback: "normal",
+                                    fromStructuredModel: true
+                                }
+                            ]
                         }
                     ]
                 },

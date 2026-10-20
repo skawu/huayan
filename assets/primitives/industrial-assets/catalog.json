@@ -22,6 +22,18 @@
       "sha256": "89225719c483f76135d42eff2aa7381a610bc21df6c5da3f89f303340d74e34c"
     },
     {
+      "path": "components/component.industrial-status-light.json",
+      "kind": "component",
+      "bytes": 1180,
+      "sha256": "da04466a72be94739a0257c1f6a5e9923e1cc4931ced0c6f3bc5e11eec1a37a2"
+    },
+    {
+      "path": "components/component.industrial-labeled-value.json",
+      "kind": "component",
+      "bytes": 1453,
+      "sha256": "bc28f778afa858cc4b6b72b8d9712b177f54219044065e6ce25285122b6a1f79"
+    },
+    {
       "path": "components/component.industrial-pump.json",
       "kind": "component",
       "bytes": 2087,
@@ -83,6 +95,8 @@
   ],
   "components": [
     "components/component.industrial-pump.json",
-    "components/component.industrial-metric-card.json"
+    "components/component.industrial-metric-card.json",
+    "components/component.industrial-status-light.json",
+    "components/component.industrial-labeled-value.json"
   ]
 }

@@ -139,6 +139,69 @@
                   "options": { "fallback": false, "valueType": "bool" }
                 }
               ]
+            },
+            {
+              "id": "labeled-pressure",
+              "assetId": "component.industrial.labeled-value",
+              "type": "IndustrialLabeledValue",
+              "x": 96,
+              "y": 230,
+              "width": 240,
+              "height": 64,
+              "properties": {
+                "label": "出口压力",
+                "unit": "MPa",
+                "value": "1.28",
+                "status": "normal"
+              },
+              "bindingModels": [
+                {
+                  "id": "bm.lv.value",
+                  "sourceType": "tag",
+                  "sourceRef": "pressure",
+                  "sourcePath": "value",
+                  "targetProperty": "value",
+                  "enabled": true,
+                  "transformExpression": "value == null ? \"\" : Number(value).toFixed(2)",
+                  "options": { "fallback": "1.28", "valueType": "double" }
+                },
+                {
+                  "id": "bm.lv.status",
+                  "sourceType": "tag",
+                  "sourceRef": "motor_status",
+                  "sourcePath": "value",
+                  "targetProperty": "status",
+                  "enabled": true,
+                  "transformExpression": "value === \"故障\" ? \"alarm\" : \"normal\"",
+                  "options": { "fallback": "normal", "valueType": "string" }
+                }
+              ]
+            },
+            {
+              "id": "status-motor",
+              "assetId": "component.industrial.status-light",
+              "type": "IndustrialStatusLight",
+              "x": 690,
+              "y": 460,
+              "width": 160,
+              "height": 32,
+              "properties": {
+                "label": "1#泵状态",
+                "showLabel": true,
+                "state": "normal"
+              },
+              "bindingModels": [
+                {
+                  "id": "bm.status.state",
+                  "sourceType": "tag",
+                  "sourceRef": "motor_status",
+                  "sourcePath": "value",
+                  "targetProperty": "state",
+                  "enabled": true,
+                  "transformExpression": "\"故障\" === value ? \"alarm\" : (\"停止\" === value ? \"stopped\" : \"normal\")",
+                  "options": { "fallback": "normal", "valueType": "string" }
+                }
+              ]
             }
           ]
         }
