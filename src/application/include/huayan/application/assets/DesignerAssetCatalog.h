@@ -15,6 +15,12 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QHash>
+
+#include <huayan/foundation/schema/SchemaValidator.h>
+
 namespace huayan::application::assets {
 
 struct DesignerTemplateCatalogItem {
@@ -114,25 +120,81 @@ struct DesignerAssetCatalogSnapshot {
     if (!catalogFile.exists() || !catalogFile.open(QIODevice::ReadOnly)) {
         return std::nullopt;
     }
-    const QJsonDocument catalogDoc = QJsonDocument::fromJson(catalogFile.readAll());
+    const QByteArray catalogBytes = catalogFile.readAll();
+    const QJsonDocument catalogDoc = QJsonDocument::fromJson(catalogBytes);
     if (!catalogDoc.isObject()) {
         return std::nullopt;
     }
     const QJsonObject catalog = catalogDoc.object();
 
-    auto readJson = [&dir](const QString& relativePath) -> QJsonObject {
-        QFile f(dir.filePath(relativePath));
+    // 完整性基准：catalog.resources[].sha256 作为每个定义文件的预期摘要（ADR-HY-012 §兼容要求）。
+    QHash<QString, QString> expectedSha256;
+    for (const auto& r : catalog.value(QStringLiteral("resources")).toArray()) {
+        const QJsonObject o = r.toObject();
+        const QString p = o.value(QStringLiteral("path")).toString();
+        const QString h = o.value(QStringLiteral("sha256")).toString().toLower();
+        if (!p.isEmpty() && !h.isEmpty()) {
+            expectedSha256.insert(p, h);
+        }
+    }
+
+    // schema 目录候选：仓库布局（包外 schemas/assets）、安装布局与包内自带。
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList schemaCandidates = {
+        QDir(packageDir).filePath(QStringLiteral("schemas/assets")),
+        QDir(packageDir).filePath(QStringLiteral("../../../schemas/assets")),
+        QDir(appDir).filePath(QStringLiteral("schemas/assets")),
+        QDir(appDir).filePath(QStringLiteral("../schemas/assets")),
+        QDir(appDir).filePath(QStringLiteral("../../schemas/assets")),
+    };
+    QString schemaDir;
+    for (const auto& c : schemaCandidates) {
+        if (QFile::exists(QDir(c).filePath(QStringLiteral("component.schema.json")))) {
+            schemaDir = c;
+            break;
+        }
+    }
+
+    // 读取单条定义：先做完整性（sha256）+ 契约（schema）校验，再解析为只读投影。
+    // 任一校验失败则跳过该条目（满足 ADR-HY-012 的完整性 / 契约硬要求）。
+    auto readValidated = [&dir, &expectedSha256, &schemaDir](const QString& relativePath, const QString& kind) -> QJsonObject {
+        const QString abs = dir.filePath(relativePath);
+        QFile f(abs);
         if (!f.open(QIODevice::ReadOnly)) {
+            qWarning() << "[AssetPackage] 无法打开定义文件，跳过:" << abs;
             return {};
         }
-        const QJsonDocument d = QJsonDocument::fromJson(f.readAll());
+        const QByteArray raw = f.readAll();
+
+        const QString actual = QString::fromLatin1(
+            QCryptographicHash::hash(raw, QCryptographicHash::Sha256).toHex()).toLower();
+        const auto it = expectedSha256.constFind(relativePath);
+        if (it != expectedSha256.constEnd() && it.value() != actual) {
+            qWarning() << "[AssetPackage] sha256 校验失败，跳过:" << relativePath;
+            return {};
+        }
+
+        if (!schemaDir.isEmpty()) {
+            const QString schemaPath = QDir(schemaDir).filePath(kind + QStringLiteral(".schema.json"));
+            const auto [ok, errs] = huayan::foundation::schema::validateJsonAgainstSchema(
+                schemaPath.toStdString(),
+                std::string_view(reinterpret_cast<const char*>(raw.constData()),
+                                 static_cast<size_t>(raw.size())));
+            if (!ok) {
+                qWarning() << "[AssetPackage] schema 校验失败，跳过:" << relativePath
+                           << QString::fromStdString(errs.empty() ? std::string{} : errs.front());
+                return {};
+            }
+        }
+
+        const QJsonDocument d = QJsonDocument::fromJson(raw);
         return d.isObject() ? d.object() : QJsonObject{};
     };
 
     DesignerAssetCatalogSnapshot snapshot;
 
     for (const auto& v : catalog.value(QStringLiteral("components")).toArray()) {
-        const QJsonObject o = readJson(v.toString());
+        const QJsonObject o = readValidated(v.toString(), QStringLiteral("component"));
         if (o.isEmpty()) {
             continue;
         }
@@ -151,7 +213,7 @@ struct DesignerAssetCatalogSnapshot {
     }
 
     for (const auto& v : catalog.value(QStringLiteral("kits")).toArray()) {
-        const QJsonObject o = readJson(v.toString());
+        const QJsonObject o = readValidated(v.toString(), QStringLiteral("kit"));
         if (o.isEmpty()) {
             continue;
         }
@@ -171,7 +233,7 @@ struct DesignerAssetCatalogSnapshot {
     }
 
     for (const auto& v : catalog.value(QStringLiteral("templates")).toArray()) {
-        const QJsonObject o = readJson(v.toString());
+        const QJsonObject o = readValidated(v.toString(), QStringLiteral("template"));
         if (o.isEmpty()) {
             continue;
         }
