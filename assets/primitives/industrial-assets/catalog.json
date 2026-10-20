@@ -28,7 +28,7 @@
       "sha256": "6c43f66feb5f7904be6f1550b014376d97700b0aa2ab365161b123ecd8ec5610"
     },
     {
-      "path": "kits/kit.pump-station-monitoring.json",
+      "path": "kits/kit.pump-station.monitoring.json",
       "kind": "kit",
       "bytes": 1140,
       "sha256": "d868001200926230f8c69c005524876130fce73a327ebb18f29d8d0b946ce310"
@@ -38,13 +38,48 @@
       "kind": "template",
       "bytes": 861,
       "sha256": "bb8c68edc3248068ea6451e1eff769bf3f575450097f7c45fe1d968a8b551289"
+    },
+    {
+      "path": "templates/template.industrial.overview-p0.json",
+      "kind": "template",
+      "bytes": 941,
+      "sha256": "998c7f088380aa57fcf1cca3461733d68081858b58d720f73ece8c1434a5dff6"
+    },
+    {
+      "path": "templates/template.industrial.process-p0.json",
+      "kind": "template",
+      "bytes": 856,
+      "sha256": "1735d4083b015014bc399031c35b8e56282dfd71bddbecf44836d70b4439297c"
+    },
+    {
+      "path": "templates/template.industrial.video-p0.json",
+      "kind": "template",
+      "bytes": 857,
+      "sha256": "ee1fd9b2cdd79c737051147c6d43433c6b0db8de4f95d8f1ed87d980a1559d07"
+    },
+    {
+      "path": "kits/kit.conveyor.monitoring.json",
+      "kind": "kit",
+      "bytes": 980,
+      "sha256": "eadda375153f06212a0f6754c6d4db06b2dd8d9d4ddfcc34714f052b1215c838"
+    },
+    {
+      "path": "kits/kit.video.linkage.json",
+      "kind": "kit",
+      "bytes": 556,
+      "sha256": "83b6f79cf0be544546fc56bedda51a028a1162f7cd3372d2ecdbff4efd7f04b9"
     }
   ],
   "templates": [
-    "templates/template.pump-station-overview.json"
+    "templates/template.pump-station-overview.json",
+    "templates/template.industrial.overview-p0.json",
+    "templates/template.industrial.process-p0.json",
+    "templates/template.industrial.video-p0.json"
   ],
   "kits": [
-    "kits/kit.pump-station-monitoring.json"
+    "kits/kit.pump-station.monitoring.json",
+    "kits/kit.conveyor.monitoring.json",
+    "kits/kit.video.linkage.json"
   ],
   "components": [
     "components/component.industrial-pump.json",

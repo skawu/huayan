@@ -29,6 +29,10 @@ Popup {
     property var assetCatalog: ({ templates: [], kits: [], components: [] })
 
     function resolveCatalog() {
+        // ②-1 / B3.1b-2：优先使用 C++ 单一事实源（projectDocumentController.assetCatalog()，
+        // 懒加载、始终最新）；缺失时回落到注入的 assetCatalog，再回落到内联静态列表（安全网）。
+        if (typeof projectDocumentController !== "undefined" && projectDocumentController)
+            return projectDocumentController.assetCatalog()
         if (typeof assetCatalog.snapshot === "function")
             return assetCatalog.snapshot()
         return assetCatalog

@@ -32,6 +32,8 @@ struct DesignerTemplateCatalogItem {
     std::string kind;
     int width{1920};
     int height{1080};
+    std::string key;                              // 模板键（供 DesignerAssetTemplateFactory 查表），缺省由 id 推导
+    std::vector<std::string> requiredKits;        // 模板依赖的套件 id 列表（供新建工程启用套件）
 };
 
 struct DesignerKitCatalogItem {
@@ -238,6 +240,24 @@ struct DesignerAssetCatalogSnapshot {
             continue;
         }
         const QJsonObject res = o.value(QStringLiteral("resolution")).toObject();
+
+        // key：优先用 JSON 显式字段，否则由 id 推导（去 "template." 前缀，'.' -> '-'）。
+        QString tplKey = o.value(QStringLiteral("key")).toString();
+        if (tplKey.isEmpty()) {
+            tplKey = o.value(QStringLiteral("id")).toString();
+            if (tplKey.startsWith(QStringLiteral("template."))) {
+                tplKey = tplKey.mid(9);
+            }
+            tplKey.replace(QStringLiteral("."), QStringLiteral("-"));
+        }
+        std::vector<std::string> requiredKits;
+        for (const auto& rk : o.value(QStringLiteral("requiredKits")).toArray()) {
+            const QString kid = rk.toObject().value(QStringLiteral("id")).toString();
+            if (!kid.isEmpty()) {
+                requiredKits.push_back(kid.toStdString());
+            }
+        }
+
         snapshot.templates.push_back(DesignerTemplateCatalogItem{
             .id = o.value(QStringLiteral("id")).toString().toStdString(),
             .name = o.value(QStringLiteral("name")).toString().toStdString(),
@@ -247,6 +267,8 @@ struct DesignerAssetCatalogSnapshot {
             .kind = o.value(QStringLiteral("kind")).toString().toStdString(),
             .width = res.value(QStringLiteral("width")).toInt(1920),
             .height = res.value(QStringLiteral("height")).toInt(1080),
+            .key = tplKey.toStdString(),
+            .requiredKits = std::move(requiredKits),
         });
     }
 

@@ -1,0 +1,25 @@
+{
+  "id": "kit.video.linkage",
+  "name": "视频联动套件",
+  "version": "0.1.0",
+  "industry": "通用工业",
+  "scenario": "视频联动",
+  "description": "视频画面、事件队列、告警确认和设备联动入口。",
+  "components": [
+    {
+      "id": "component.industrial.metric-card",
+      "version": "0.1.0"
+    }
+  ],
+  "tagTemplates": [
+    {
+      "id": "camera.online",
+      "name": "摄像机在线",
+      "dataType": "bool"
+    }
+  ],
+  "alarmRules": [
+    "camera.offline"
+  ],
+  "trendConfigs": []
+}
