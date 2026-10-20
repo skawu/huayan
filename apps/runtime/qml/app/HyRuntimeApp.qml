@@ -76,7 +76,7 @@ ApplicationWindow {
                                 {
                                     id: "bind.asset.pressure",
                                     targetProperty: "value",
-                                    sourceRef: "pump.pressure",
+                                    sourceRef: "pressure",
                                     sourcePath: "value",
                                     valueType: "double",
                                     fallback: 1.28,
@@ -102,7 +102,7 @@ ApplicationWindow {
                                 {
                                     id: "bind.asset.flow",
                                     targetProperty: "value",
-                                    sourceRef: "pump.flow",
+                                    sourceRef: "flow_rate",
                                     sourcePath: "value",
                                     valueType: "double",
                                     fallback: 86.5,
@@ -120,29 +120,29 @@ ApplicationWindow {
                             height: 150,
                             properties: {
                                 title: "1# 排水泵",
-                                unitName: "P-01",
-                                running: true,
-                                fault: false,
-                                pressure: 1.28,
-                                flow: 86.5
+                                dischargePressure: 1.28,
+                                flowRate: 86.5,
+                                isRunning: true,
+                                hasAlarm: false,
+                                currentState: 0
                             },
                             bindingModels: [
                                 {
-                                    id: "bind.asset.pump.running",
-                                    targetProperty: "running",
-                                    sourceRef: "pump.running",
+                                    id: "bind.asset.pump.pressure",
+                                    targetProperty: "dischargePressure",
+                                    sourceRef: "pressure",
                                     sourcePath: "value",
-                                    valueType: "bool",
-                                    fallback: true,
+                                    valueType: "double",
+                                    fallback: 1.28,
                                     fromStructuredModel: true
                                 },
                                 {
-                                    id: "bind.asset.pump.fault",
-                                    targetProperty: "fault",
-                                    sourceRef: "pump.fault",
+                                    id: "bind.asset.pump.flow",
+                                    targetProperty: "flowRate",
+                                    sourceRef: "flow_rate",
                                     sourcePath: "value",
-                                    valueType: "bool",
-                                    fallback: false,
+                                    valueType: "double",
+                                    fallback: 86.5,
                                     fromStructuredModel: true
                                 }
                             ],

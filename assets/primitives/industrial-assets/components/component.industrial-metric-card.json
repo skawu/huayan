@@ -6,7 +6,7 @@
   "category": "数据组件",
   "description": "用于显示产量、压力、流量、温度等关键运行指标。",
   "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
-  "runtimeEntryUri": "qrc:/runtime/qml/components/common/HyMetricCard.qml",
+  "runtimeEntryUri": "qrc:/apps/runtime/qml/components/common/HyMetricCard.qml",
   "defaultSize": {
     "width": 240,
     "height": 120
