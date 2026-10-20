@@ -8,8 +8,6 @@
 #include <QMap>
 #include <QVariant>
 
-namespace huayan {
-
 /// Anti-corruption adapter: exposes the legacy `ITagService` contract on top of
 /// the canonical `huayan::runtime::tag::TagRegistry`, so existing QObject
 /// consumers (RuntimeDataBridge, AlarmService, HistoryService, BindingEngine…)
@@ -83,5 +81,3 @@ private:
     static QVariant fromTagValue(const huayan::domain::tag::TagValue& value);
     static std::chrono::system_clock::time_point toChrono(const QDateTime& dt);
 };
-
-}  // namespace huayan

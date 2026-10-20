@@ -9,8 +9,6 @@
 
 #include "core/services/tagquality.h"
 
-namespace huayan {
-
 namespace {
 
 // Canonical (domain::tag) and legacy (global) quality enums share identical
@@ -666,5 +664,3 @@ bool TagServiceAdapter::loadFromFile(const QString& filePath, QString* errorMess
     }
     return loadFromVariantList(variantTags, errorMessage);
 }
-
-}  // namespace huayan
