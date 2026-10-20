@@ -1,0 +1,148 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+    "name": "泵站监控样例工程",
+    "description": "模型驱动看板样例：指标卡 + 水泵，绑定 pressure/flow_rate/motor_status 实时标签。",
+    "industry": "water-treatment",
+    "scenario": "pump-station-monitoring"
+  },
+  "revision": {
+    "revisionId": "9c5b1e2d-7f3a-4b21-9d4e-1a2b3c4d5e6f",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-10-20T00:00:00Z",
+    "committedBy": "huayan-example",
+    "changeSummary": "model-driven dashboard: metric cards + pump with bindingModels"
+  },
+  "content": {
+    "presentation": {
+      "entryPageId": "page-pump-station",
+      "designResolution": { "width": 1920, "height": 1080 },
+      "pages": [
+        {
+          "id": "page-pump-station",
+          "title": "泵站监控总览",
+          "width": 1920,
+          "height": 1080,
+          "background": { "color": "#0b1220" },
+          "items": [
+            {
+              "id": "metric-pressure",
+              "assetId": "component.industrial.metric-card",
+              "type": "IndustrialMetricCard",
+              "x": 96,
+              "y": 90,
+              "width": 240,
+              "height": 120,
+              "properties": {
+                "title": "出口压力",
+                "unit": "MPa",
+                "value": 1.28,
+                "status": "normal"
+              },
+              "bindingModels": [
+                {
+                  "id": "bm.pressure",
+                  "sourceType": "tag",
+                  "sourceRef": "pressure",
+                  "sourcePath": "value",
+                  "targetProperty": "value",
+                  "enabled": true,
+                  "transformExpression": "",
+                  "options": { "fallback": 1.28, "valueType": "double" }
+                }
+              ]
+            },
+            {
+              "id": "metric-flow",
+              "assetId": "component.industrial.metric-card",
+              "type": "IndustrialMetricCard",
+              "x": 360,
+              "y": 90,
+              "width": 240,
+              "height": 120,
+              "properties": {
+                "title": "实时流量",
+                "unit": "m³/h",
+                "value": 86.5,
+                "status": "normal"
+              },
+              "bindingModels": [
+                {
+                  "id": "bm.flow",
+                  "sourceType": "tag",
+                  "sourceRef": "flow_rate",
+                  "sourcePath": "value",
+                  "targetProperty": "value",
+                  "enabled": true,
+                  "transformExpression": "",
+                  "options": { "fallback": 86.5, "valueType": "double" }
+                }
+              ]
+            },
+            {
+              "id": "pump-01",
+              "assetId": "component.industrial.pump",
+              "type": "IndustrialPump",
+              "x": 690,
+              "y": 280,
+              "width": 220,
+              "height": 150,
+              "properties": {
+                "title": "1# 排水泵",
+                "dischargePressure": 1.28,
+                "flowRate": 86.5,
+                "isRunning": true,
+                "hasAlarm": false,
+                "currentState": 0
+              },
+              "bindingModels": [
+                {
+                  "id": "bm.pump.pressure",
+                  "sourceType": "tag",
+                  "sourceRef": "pressure",
+                  "sourcePath": "value",
+                  "targetProperty": "dischargePressure",
+                  "enabled": true,
+                  "transformExpression": "",
+                  "options": { "fallback": 1.28, "valueType": "double" }
+                },
+                {
+                  "id": "bm.pump.flow",
+                  "sourceType": "tag",
+                  "sourceRef": "flow_rate",
+                  "sourcePath": "value",
+                  "targetProperty": "flowRate",
+                  "enabled": true,
+                  "transformExpression": "",
+                  "options": { "fallback": 86.5, "valueType": "double" }
+                },
+                {
+                  "id": "bm.pump.running",
+                  "sourceType": "tag",
+                  "sourceRef": "motor_status",
+                  "sourcePath": "value",
+                  "targetProperty": "isRunning",
+                  "enabled": true,
+                  "transformExpression": "\"运行\" === value",
+                  "options": { "fallback": true, "valueType": "bool" }
+                },
+                {
+                  "id": "bm.pump.alarm",
+                  "sourceType": "tag",
+                  "sourceRef": "motor_status",
+                  "sourcePath": "value",
+                  "targetProperty": "hasAlarm",
+                  "enabled": true,
+                  "transformExpression": "\"故障\" === value",
+                  "options": { "fallback": false, "valueType": "bool" }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
