@@ -80,6 +80,17 @@
 
 **收敛点**：`hy_runtime::RuntimeSession::tagRegistry()` 是 canonical tag 状态的既定汇聚点。`main.cpp` 应改用 `RuntimeSession`（持有 `TagRegistry`），并把遗留消费者逐个迁到 `application::tag` 端口；最终删 `StaticTagService`/`TagServiceFactory`/`ITagService` 旧栈（G8）。
 
+### 2.2 canonical 模型修正（2026-10-20，G0）
+实测发现增量 1 抽取的 `domain::tag::TagSnapshot` 仅携带一个 4 值 `TagQuality`，**未把三轴（`SampleQuality`/`TagFreshness`/`TagConnectivity`）组合进去**，且多了一个误导性的 4 值 `domain::tag::TagQuality`（与遗留 5 值 `TagQuality` 及三轴均不对齐）。这与遗留 `ITagService` 支持的三轴独立更新语义不兼容，导致适配器（G3）无法保真收敛。
+
+已修正（并入本分支）：
+- `TagSnapshot` 改携三轴：`SampleQuality sampleQuality` / `TagFreshness freshness` / `TagConnectivity connectivity`（删除原 `quality` 字段）。
+- 删除误导性 4 值 `domain::tag::TagQuality` 枚举及其 `toString` 重载。
+- 新增 canonical 投影 helper `effectiveSampleQuality(sq, fr, conn)`（4 值，不含 Stale/Disconnected）；遗留 5 值展示投影 `presentationTagQuality` 仍留 `hy_common`，适配器（G3）在应用层做枚举转换。
+- 同步更新 G1 `TagRegistry::defineTag` 设置三轴默认值。
+
+该修正让 G1 已发布的 `TagSnapshot` 具备完整质量语义，并为 G3 适配器铺路。
+
 ## 3. 每组遗留 → canonical 映射要点
 
 - **G1（订阅）**：遗留通过 `ITagService` 信号 / `runtimedatabridge` 发布变更；canonical 用

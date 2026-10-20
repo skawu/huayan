@@ -26,7 +26,9 @@ public:
 
         auto snapshot = domain::tag::TagSnapshot{};
         snapshot.definition = definition;
-        snapshot.quality = domain::tag::TagQuality::Unknown;
+        snapshot.sampleQuality = domain::tag::SampleQuality::Unknown;
+        snapshot.freshness = domain::tag::TagFreshness::NeverObserved;
+        snapshot.connectivity = domain::tag::TagConnectivity::Unknown;
         publish(std::span<const domain::tag::TagSnapshot>{&snapshot, 1});
         m_tags[definition.id.value] = std::move(snapshot);
         return true;
