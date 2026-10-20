@@ -16,6 +16,7 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
+#include <huayan/application/assets/DesignerAssetCatalog.h>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
 
@@ -1873,6 +1874,73 @@ QVariantMap ProjectDocumentController::getAsset(const QString &assetId)
         result["createdBy"]    = fromStd(asset->metadata.createdBy);
         result["createdAt"]    = static_cast<qlonglong>(asset->metadata.createdAt);
         setLastError(QString());
+        return result;
+    } catch (const std::exception &e) {
+        setLastError(QString::fromStdString(e.what()));
+        return {};
+    }
+}
+
+QVariantMap ProjectDocumentController::assetCatalog()
+{
+    try {
+        const auto snapshot =
+            huayan::application::assets::makeBuiltinDesignerAssetCatalogSnapshot();
+
+        auto toTemplate = [](const huayan::application::assets::DesignerTemplateCatalogItem &t) {
+            QVariantMap m;
+            m["id"]          = fromStd(t.id);
+            m["name"]        = fromStd(t.name);
+            m["industry"]    = fromStd(t.industry);
+            m["scenario"]    = fromStd(t.scenario);
+            m["description"] = fromStd(t.description);
+            m["kind"]        = fromStd(t.kind);
+            m["width"]       = t.width;
+            m["height"]      = t.height;
+            return m;
+        };
+        auto toKit = [](const huayan::application::assets::DesignerKitCatalogItem &k) {
+            QVariantMap m;
+            m["id"]          = fromStd(k.id);
+            m["name"]        = fromStd(k.name);
+            m["industry"]    = fromStd(k.industry);
+            m["scenario"]    = fromStd(k.scenario);
+            m["description"] = fromStd(k.description);
+            QVariantList comps;
+            for (const auto &c : k.componentIds) {
+                comps.append(fromStd(c));
+            }
+            m["componentIds"] = comps;
+            return m;
+        };
+        auto toComponent = [](const huayan::application::assets::DesignerComponentCatalogItem &c) {
+            QVariantMap m;
+            m["id"]               = fromStd(c.id);
+            m["type"]             = fromStd(c.type);
+            m["name"]             = fromStd(c.name);
+            m["category"]         = fromStd(c.category);
+            m["description"]      = fromStd(c.description);
+            m["designerEntryUri"] = fromStd(c.designerEntryUri);
+            m["runtimeEntryUri"]  = fromStd(c.runtimeEntryUri);
+            m["defaultWidth"]     = c.defaultWidth;
+            m["defaultHeight"]    = c.defaultHeight;
+            return m;
+        };
+
+        QVariantMap result;
+        QVariantList templates, kits, components;
+        for (const auto &t : snapshot.templates) {
+            templates.append(toTemplate(t));
+        }
+        for (const auto &k : snapshot.kits) {
+            kits.append(toKit(k));
+        }
+        for (const auto &c : snapshot.components) {
+            components.append(toComponent(c));
+        }
+        result["templates"]  = templates;
+        result["kits"]       = kits;
+        result["components"] = components;
         return result;
     } catch (const std::exception &e) {
         setLastError(QString::fromStdString(e.what()));

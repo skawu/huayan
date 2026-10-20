@@ -82,6 +82,12 @@ public:
     Q_INVOKABLE QVariantList listAssets();
     Q_INVOKABLE QVariantMap getAsset(const QString &assetId);
 
+    /// 暴露可复用资产目录（模板/套件/组件）给 Designer，作为“资产/构件拖拽复用”
+    /// 能力（对标 LongWallMind6.0 无代码组态）的设计期入口。当前快照来自内置
+    /// 工业资产 bootstrap（IndustrialAssetCatalog）；后续由 ADR-HY-012 的
+    /// AssetPackage 加载链路填充用户/行业资产后，此处仍返回同一快照视图。
+    Q_INVOKABLE QVariantMap assetCatalog();
+
     QString lastError() const;
     QString lastErrorDetail() const;
     QString persistenceState() const;
