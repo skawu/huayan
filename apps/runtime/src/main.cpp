@@ -25,6 +25,7 @@
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
 #include "TagServiceAdapter.h"
+#include "huayan/runtime/session/RuntimeSession.h"
 #include "core/services/tagservicefactory.h"
 #include "core/services/datasourcemanager.h"
 #include "core/services/impl/bindingengine.h"
@@ -248,12 +249,12 @@ int main(int argc, char *argv[])
     ITagService *tagService = nullptr;
 
     // Canonical tag authority (G3 anti-corruption adapter wraps it as ITagService).
-    huayan::runtime::tag::TagRegistry tagRegistry;
+    huayan::runtime::session::RuntimeSession session;
 
     if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend"))) {
         const auto canonicalTags = huayan::infrastructure::engineering::extractTags(canonicalProject);
         if (!canonicalTags.empty()) {
-            auto *adapter = new TagServiceAdapter(tagRegistry, &app);
+            auto *adapter = new TagServiceAdapter(session.tagRegistry(), &app);
             QVariantList projectTags;
             for (const auto &tag : canonicalTags) {
                 QVariantMap m;
@@ -288,7 +289,7 @@ int main(int argc, char *argv[])
         if (backend == QStringLiteral("mock")) {
             tagService = new MockTagService(&app);
         } else {
-            auto *adapter = new TagServiceAdapter(tagRegistry, &app);
+            auto *adapter = new TagServiceAdapter(session.tagRegistry(), &app);
             const QString tagFile = parser.value(QStringLiteral("tag-file"));
             if (!tagFile.isEmpty() && !adapter->loadFromFile(tagFile, &tagServiceError)) {
                 delete adapter;
@@ -818,8 +819,8 @@ static int runDatasourceCli(int argc, char *argv[])
 
     // Create tag service backed by the canonical TagRegistry (anti-corruption adapter)
     QString tagError;
-    huayan::runtime::tag::TagRegistry tagRegistry;
-    ITagService *tagService = new TagServiceAdapter(tagRegistry, &app);
+    huayan::runtime::session::RuntimeSession session;
+    ITagService *tagService = new TagServiceAdapter(session.tagRegistry(), &app);
 
     // Create bridge and DataSourceManager
     auto *bridge = new RuntimeDataBridge(tagService, &app);
