@@ -31,7 +31,7 @@ RowLayout {
     // 初始化资产组件：从 DesignerAssetCatalog.snapshot().components 消费
     Component.onCompleted: {
         try {
-            var snap = AssetCatalog.snapshot()
+            var snap = projectDocumentController.assetCatalog()
             if (snap && snap.components && snap.components.length > 0) {
                 root.assetComponents = snap.components
             }
