@@ -37,5 +37,9 @@
       "valueType": "string"
     }
   ],
+  "bindingModels": [
+    { "sourceRef": "pressure", "targetProperty": "value" },
+    { "sourceRef": "motor_status", "targetProperty": "motorStatus" }
+  ],
   "actions": []
 }

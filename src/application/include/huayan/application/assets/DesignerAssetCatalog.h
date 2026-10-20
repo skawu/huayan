@@ -45,6 +45,11 @@ struct DesignerKitCatalogItem {
     std::vector<std::string> componentIds;
 };
 
+struct DesignerComponentBindingModel {
+    std::string sourceRef;
+    std::string targetProperty;
+};
+
 struct DesignerComponentCatalogItem {
     std::string id;
     std::string type;
@@ -55,6 +60,7 @@ struct DesignerComponentCatalogItem {
     std::string runtimeEntryUri;
     int defaultWidth{160};
     int defaultHeight{100};
+    std::vector<DesignerComponentBindingModel> bindingModels;  // 模型驱动绑定（sourceRef -> targetProperty）
 };
 
 struct DesignerAssetCatalogSnapshot {
@@ -201,6 +207,17 @@ struct DesignerAssetCatalogSnapshot {
             continue;
         }
         const QJsonObject sz = o.value(QStringLiteral("defaultSize")).toObject();
+        std::vector<DesignerComponentBindingModel> bindingModels;
+        for (const auto& bm : o.value(QStringLiteral("bindingModels")).toArray()) {
+            const QJsonObject b = bm.toObject();
+            const QString src = b.value(QStringLiteral("sourceRef")).toString();
+            const QString tgt = b.value(QStringLiteral("targetProperty")).toString();
+            if (!src.isEmpty() && !tgt.isEmpty()) {
+                bindingModels.push_back(
+                    DesignerComponentBindingModel{src.toStdString(), tgt.toStdString()});
+            }
+        }
+
         snapshot.components.push_back(DesignerComponentCatalogItem{
             .id = o.value(QStringLiteral("id")).toString().toStdString(),
             .type = o.value(QStringLiteral("type")).toString().toStdString(),
@@ -211,6 +228,7 @@ struct DesignerAssetCatalogSnapshot {
             .runtimeEntryUri = o.value(QStringLiteral("runtimeEntryUri")).toString().toStdString(),
             .defaultWidth = sz.value(QStringLiteral("width")).toInt(160),
             .defaultHeight = sz.value(QStringLiteral("height")).toInt(100),
+            .bindingModels = std::move(bindingModels),
         });
     }
 

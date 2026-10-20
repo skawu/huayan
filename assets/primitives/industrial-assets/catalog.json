@@ -18,14 +18,14 @@
     {
       "path": "components/component.industrial-metric-card.json",
       "kind": "component",
-      "bytes": 1005,
-      "sha256": "842b0e6882651e30116a1fd700ddd7e074a4fec4ef1aeb5b601a220f2d2f3a1b"
+      "bytes": 1164,
+      "sha256": "e0a3be38bf42d56125557640e9bd9db52cd9a6f195daff1a737078ab7d2b51c5"
     },
     {
       "path": "components/component.industrial-pump.json",
       "kind": "component",
-      "bytes": 1516,
-      "sha256": "6c43f66feb5f7904be6f1550b014376d97700b0aa2ab365161b123ecd8ec5610"
+      "bytes": 1739,
+      "sha256": "aa9b52066134b8aeadf847aed52c9be2875962bc52567aa56dffa091e8fa6c65"
     },
     {
       "path": "kits/kit.pump-station.monitoring.json",

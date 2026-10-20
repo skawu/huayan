@@ -49,6 +49,11 @@
       "unit": "m³/h"
     }
   ],
+  "bindingModels": [
+    { "sourceRef": "pressure", "targetProperty": "pressure" },
+    { "sourceRef": "flow_rate", "targetProperty": "flow" },
+    { "sourceRef": "motor_status", "targetProperty": "motorStatus" }
+  ],
   "actions": [
     {
       "id": "start",

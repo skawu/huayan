@@ -1982,6 +1982,14 @@ QVariantMap ProjectDocumentController::assetCatalog()
             m["runtimeEntryUri"]  = fromStd(c.runtimeEntryUri);
             m["defaultWidth"]     = c.defaultWidth;
             m["defaultHeight"]    = c.defaultHeight;
+            QVariantList bms;
+            for (const auto &bm : c.bindingModels) {
+                QVariantMap b;
+                b["sourceRef"]      = fromStd(bm.sourceRef);
+                b["targetProperty"] = fromStd(bm.targetProperty);
+                bms.append(b);
+            }
+            m["bindingModels"] = bms;
             return m;
         };
 

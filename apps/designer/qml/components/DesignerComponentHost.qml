@@ -68,7 +68,8 @@ Item {
         // 将构件级绑定（bindingModels：sourceRef -> targetProperty）透传给运行态构件，
         // 使其能经 tagManager 做模型驱动绑定（② 模型驱动看板）。
         if (componentLoader.item && ("bindingModels" in componentLoader.item)
-            && host.componentMetadata && host.componentMetadata.bindingModels) {
+            && host.componentMetadata && host.componentMetadata.bindingModels
+            && host.componentMetadata.bindingModels.length > 0) {
             try {
                 componentLoader.item.bindingModels = host.componentMetadata.bindingModels
             } catch (e) {
