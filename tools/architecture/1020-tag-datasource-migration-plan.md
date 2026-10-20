@@ -102,6 +102,17 @@
 
 下一步：CI 全量构建验证；随后按 G4 → G5 → G7 推进（G5 把 `main.cpp` 路由经 `RuntimeSession::tagRegistry()` 收敛，G7 重指测试）。
 
+### 2.4 G3/G5 落地与本地验证（2026-10-20）
+- G3 适配器 `TagServiceAdapter` 已落地并（经一次命名空间修正：从 `namespace huayan` 移到全局命名空间以匹配 `ITagService`）编译链接通过；本地 `build/win-msvc-debug-runtime-minimal` 增量构建 `HuayanRuntime` 绿灯（`BUILD_RC=0`）。
+- G5 已落地：`main.cpp` 的 GUI 路径与无头 `--datasource` CLI 路径均改经 `huayan::runtime::session::RuntimeSession::tagRegistry()` 作为 canonical tag 状态唯一汇聚点，适配器持有其引用。本地增量构建绿灯。
+- 提交链：`e5a5fd24`(G3) → `8de7bb2e`(G3 命名空间修正) → `45be9f56`(G5)，均在 Draft PR #2983。
+- 注：本次为 Qt 全量构建，使用 `build.cmd` 的 polyglot 首行在 PowerShell 下会吞掉控制台输出，故改为直接驱动已配置的 `win-msvc-debug-runtime-minimal` 目录做增量构建（`cmake --build ... --target HuayanRuntime`）。
+
+### 2.5 G4 / G7 评估（2026-10-20）
+- **G4（contracts 前向声明清理）= 无需动作**：复查 `src/application/include/huayan/application/tag/TagService.h`，接口整洁、无遗留前向声明；G0/G1 已产出干净契约。
+- **G7（重指测试到 adapter）= 暂缓**：全仓无 tag 服务单测（`*test*` 中搜 `StaticTagService/MockTagService/ITagService/TagServiceFactory` 0 命中），无可重指对象；且项目策略优先功能开发、验证靠本地 build 而非新增测试。故以本地增量构建作为 G3/G5 的验证依据，不追加重指测试（如 Owner 后续要求可补一个聚焦 adapter 行为保真的单测）。
+- 适配器阶段（G3 + G5）功能完成且本地构建验证通过；G8（删除遗留 `StaticTagService`/`TagServiceFactory`/`ITagService` 旧栈）为更大范围收敛，依赖更多消费者迁移，不在本阶段。
+
 ## 3. 每组遗留 → canonical 映射要点
 
 - **G1（订阅）**：遗留通过 `ITagService` 信号 / `runtimedatabridge` 发布变更；canonical 用
