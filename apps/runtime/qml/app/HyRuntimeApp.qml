@@ -144,6 +144,26 @@ ApplicationWindow {
                                     valueType: "double",
                                     fallback: 86.5,
                                     fromStructuredModel: true
+                                },
+                                {
+                                    id: "bind.asset.pump.running",
+                                    targetProperty: "isRunning",
+                                    sourceRef: "motor_status",
+                                    sourcePath: "value",
+                                    valueType: "bool",
+                                    transformExpression: "\"运行\" === value",
+                                    fallback: true,
+                                    fromStructuredModel: true
+                                },
+                                {
+                                    id: "bind.asset.pump.alarm",
+                                    targetProperty: "hasAlarm",
+                                    sourceRef: "motor_status",
+                                    sourcePath: "value",
+                                    valueType: "bool",
+                                    transformExpression: "\"故障\" === value",
+                                    fallback: false,
+                                    fromStructuredModel: true
                                 }
                             ],
                             actionModels: [
