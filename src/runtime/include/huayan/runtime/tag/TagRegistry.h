@@ -29,8 +29,8 @@ public:
         snapshot.sampleQuality = domain::tag::SampleQuality::Unknown;
         snapshot.freshness = domain::tag::TagFreshness::NeverObserved;
         snapshot.connectivity = domain::tag::TagConnectivity::Unknown;
-        publish(std::span<const domain::tag::TagSnapshot>{&snapshot, 1});
-        m_tags[definition.id.value] = std::move(snapshot);
+        m_tags[definition.id.value] = snapshot;
+        publish(std::span<const domain::tag::TagSnapshot>{&m_tags[definition.id.value], 1});
         return true;
     }
 
@@ -87,6 +87,17 @@ public:
     [[nodiscard]] std::size_t size() const noexcept
     {
         return m_tags.size();
+    }
+
+    /// Enumerate every registered tag snapshot (used by legacy getAllTags()).
+    [[nodiscard]] std::vector<domain::tag::TagSnapshot> findAll() const
+    {
+        std::vector<domain::tag::TagSnapshot> out;
+        out.reserve(m_tags.size());
+        for (const auto& kv : m_tags) {
+            out.push_back(kv.second);
+        }
+        return out;
     }
 
 private:

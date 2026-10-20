@@ -87,6 +87,10 @@ qt_add_executable(HuayanRuntime
     # 头文件即实现 ⇒ 交 AUTOMOC 处理 Q_OBJECT（AlarmServiceFacade）。
     src/alarm/AlarmServiceFacade.h
     src/alarm/LegacyAlarmPortAdapter.h
+
+    # #1020 G3：legacy ITagService 反腐适配器(委托 canonical TagRegistry，零消费者改动)
+    src/TagServiceAdapter.h
+    src/TagServiceAdapter.cpp
 )
 
 target_include_directories(HuayanRuntime
@@ -97,6 +101,7 @@ target_include_directories(HuayanRuntime
         ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-runtime-monitor/src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/runtime/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include

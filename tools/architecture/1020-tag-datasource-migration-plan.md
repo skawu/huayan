@@ -91,6 +91,17 @@
 
 该修正让 G1 已发布的 `TagSnapshot` 具备完整质量语义，并为 G3 适配器铺路。
 
+### 2.3 G3 适配器实现（2026-10-20）
+落地 `TagServiceAdapter`（`apps/runtime/src/TagServiceAdapter.{h,cpp}`），实现 `ITagService` 全部方法 + 静态 hydration（`loadFromVariantList`/`loadFromFile`），委托 canonical `TagRegistry`，**零消费者改动**接入 `main.cpp` 的 GUI 与无头 CLI 两处。
+
+设计要点：
+- canonical `TagRegistry` 持有权威快照（value + 三轴 + timestamp + definition）；legacy 展示态（原始 dataType 串、5 值 `TagQuality` 投影、sequence、isValid、各时间戳）留在适配器的补充 map——这些本就不是 canonical 权威（见 `tagquality.h` 注释）。
+- 信号在**各 update 方法内直接发射**，逐方法复刻 `StaticTagService` 的发射语义；不经由 `TagRegistry` 的 publish/sink 扇出（snapshot 不记录“哪个轴变了”，sink 扇出无法复现逐方法信号粒度）。
+- `apps/runtime` 链接无需新增（`TagRegistry` 为 header-only 的 `hy_runtime_core` 内容），仅在 `CMakeLists.txt` 增加 `src/runtime/include` 包含路径 + 适配器源文件。
+- 已知限制：canonical `TagValue` 仅支持 bool/int64/double/string，故 `array`/`object` dataType 以 JSON 文本形式落库；5 值 `TagQuality` 由三轴经 `presentationTagQuality` 投影得到（与遗留一致）。
+
+下一步：CI 全量构建验证；随后按 G4 → G5 → G7 推进（G5 把 `main.cpp` 路由经 `RuntimeSession::tagRegistry()` 收敛，G7 重指测试）。
+
 ## 3. 每组遗留 → canonical 映射要点
 
 - **G1（订阅）**：遗留通过 `ITagService` 信号 / `runtimedatabridge` 发布变更；canonical 用

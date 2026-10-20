@@ -24,6 +24,7 @@
 #include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
+#include "TagServiceAdapter.h"
 #include "core/services/tagservicefactory.h"
 #include "core/services/datasourcemanager.h"
 #include "core/services/impl/bindingengine.h"
@@ -246,10 +247,13 @@ int main(int argc, char *argv[])
     QString tagServiceError;
     ITagService *tagService = nullptr;
 
+    // Canonical tag authority (G3 anti-corruption adapter wraps it as ITagService).
+    huayan::runtime::tag::TagRegistry tagRegistry;
+
     if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend"))) {
         const auto canonicalTags = huayan::infrastructure::engineering::extractTags(canonicalProject);
         if (!canonicalTags.empty()) {
-            auto *staticTagService = new StaticTagService(&app);
+            auto *adapter = new TagServiceAdapter(tagRegistry, &app);
             QVariantList projectTags;
             for (const auto &tag : canonicalTags) {
                 QVariantMap m;
@@ -269,23 +273,31 @@ int main(int argc, char *argv[])
                 projectTags.append(m);
             }
 
-            if (staticTagService->loadFromVariantList(projectTags, &tagServiceError)) {
-                tagService = staticTagService;
+            if (adapter->loadFromVariantList(projectTags, &tagServiceError)) {
+                tagService = adapter;
                 qInfo() << "Using project-defined static tag set with" << canonicalTags.size()
                         << "tag(s)";
             } else {
-                delete staticTagService;
+                delete adapter;
             }
         }
     }
 
     if (!tagService) {
-        tagService = TagServiceFactory::create(
-            parser.value(QStringLiteral("tag-backend")),
-            parser.value(QStringLiteral("tag-file")),
-            &app,
-            &tagServiceError
-        );
+        const QString backend = parser.value(QStringLiteral("tag-backend"));
+        if (backend == QStringLiteral("mock")) {
+            tagService = new MockTagService(&app);
+        } else {
+            auto *adapter = new TagServiceAdapter(tagRegistry, &app);
+            const QString tagFile = parser.value(QStringLiteral("tag-file"));
+            if (!tagFile.isEmpty() && !adapter->loadFromFile(tagFile, &tagServiceError)) {
+                delete adapter;
+                adapter = nullptr;
+            }
+            if (adapter) {
+                tagService = adapter;
+            }
+        }
     }
 
     if (!tagService) {
@@ -804,14 +816,10 @@ static int runDatasourceCli(int argc, char *argv[])
         return 0;
     }
 
-    // Create tag service (use static backend for tag metadata)
+    // Create tag service backed by the canonical TagRegistry (anti-corruption adapter)
     QString tagError;
-    ITagService *tagService = TagServiceFactory::create(
-        QStringLiteral("static"), QString(), &app, &tagError);
-    if (!tagService) {
-        qCritical().noquote() << "Failed to create tag service:" << tagError;
-        return 1;
-    }
+    huayan::runtime::tag::TagRegistry tagRegistry;
+    ITagService *tagService = new TagServiceAdapter(tagRegistry, &app);
 
     // Create bridge and DataSourceManager
     auto *bridge = new RuntimeDataBridge(tagService, &app);
