@@ -3,9 +3,17 @@
 #include <huayan/application/assets/AssetRegistry.h>
 #include <huayan/application/assets/IndustrialAssetCatalog.h>
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QString>
 
 namespace huayan::application::assets {
 
@@ -88,6 +96,95 @@ struct DesignerAssetCatalogSnapshot {
             .runtimeEntryUri = component.runtimeEntryUri,
             .defaultWidth = component.defaultSize.width,
             .defaultHeight = component.defaultSize.height,
+        });
+    }
+
+    return snapshot;
+}
+
+// 从磁盘上的工业资产包（ADR-HY-012 的 builtin-asset-package：catalog.json +
+// components/、kits/、templates/ 下的定义 JSON）离线解析出只读目录投影。
+// 仅由 C++ 侧调用一次；QML 只消费返回的快照，不读磁盘、不解析深层 JSON、
+// 不建立第二目录（满足 ADR-HY-012 §8 / §兼容要求 5）。
+// 包目录缺失或 manifest 无效时返回 std::nullopt，调用方回退到 bootstrap。
+[[nodiscard]] inline std::optional<DesignerAssetCatalogSnapshot> makeDesignerAssetCatalogSnapshotFromPackage(const QString& packageDir)
+{
+    const QDir dir(packageDir);
+    QFile catalogFile(dir.filePath(QStringLiteral("catalog.json")));
+    if (!catalogFile.exists() || !catalogFile.open(QIODevice::ReadOnly)) {
+        return std::nullopt;
+    }
+    const QJsonDocument catalogDoc = QJsonDocument::fromJson(catalogFile.readAll());
+    if (!catalogDoc.isObject()) {
+        return std::nullopt;
+    }
+    const QJsonObject catalog = catalogDoc.object();
+
+    auto readJson = [&dir](const QString& relativePath) -> QJsonObject {
+        QFile f(dir.filePath(relativePath));
+        if (!f.open(QIODevice::ReadOnly)) {
+            return {};
+        }
+        const QJsonDocument d = QJsonDocument::fromJson(f.readAll());
+        return d.isObject() ? d.object() : QJsonObject{};
+    };
+
+    DesignerAssetCatalogSnapshot snapshot;
+
+    for (const auto& v : catalog.value(QStringLiteral("components")).toArray()) {
+        const QJsonObject o = readJson(v.toString());
+        if (o.isEmpty()) {
+            continue;
+        }
+        const QJsonObject sz = o.value(QStringLiteral("defaultSize")).toObject();
+        snapshot.components.push_back(DesignerComponentCatalogItem{
+            .id = o.value(QStringLiteral("id")).toString().toStdString(),
+            .type = o.value(QStringLiteral("type")).toString().toStdString(),
+            .name = o.value(QStringLiteral("name")).toString().toStdString(),
+            .category = o.value(QStringLiteral("category")).toString().toStdString(),
+            .description = o.value(QStringLiteral("description")).toString().toStdString(),
+            .designerEntryUri = o.value(QStringLiteral("designerEntryUri")).toString().toStdString(),
+            .runtimeEntryUri = o.value(QStringLiteral("runtimeEntryUri")).toString().toStdString(),
+            .defaultWidth = sz.value(QStringLiteral("width")).toInt(160),
+            .defaultHeight = sz.value(QStringLiteral("height")).toInt(100),
+        });
+    }
+
+    for (const auto& v : catalog.value(QStringLiteral("kits")).toArray()) {
+        const QJsonObject o = readJson(v.toString());
+        if (o.isEmpty()) {
+            continue;
+        }
+        DesignerKitCatalogItem kit;
+        kit.id = o.value(QStringLiteral("id")).toString().toStdString();
+        kit.name = o.value(QStringLiteral("name")).toString().toStdString();
+        kit.industry = o.value(QStringLiteral("industry")).toString().toStdString();
+        kit.scenario = o.value(QStringLiteral("scenario")).toString().toStdString();
+        kit.description = o.value(QStringLiteral("description")).toString().toStdString();
+        for (const auto& c : o.value(QStringLiteral("components")).toArray()) {
+            const QString cid = c.toObject().value(QStringLiteral("id")).toString();
+            if (!cid.isEmpty()) {
+                kit.componentIds.push_back(cid.toStdString());
+            }
+        }
+        snapshot.kits.push_back(std::move(kit));
+    }
+
+    for (const auto& v : catalog.value(QStringLiteral("templates")).toArray()) {
+        const QJsonObject o = readJson(v.toString());
+        if (o.isEmpty()) {
+            continue;
+        }
+        const QJsonObject res = o.value(QStringLiteral("resolution")).toObject();
+        snapshot.templates.push_back(DesignerTemplateCatalogItem{
+            .id = o.value(QStringLiteral("id")).toString().toStdString(),
+            .name = o.value(QStringLiteral("name")).toString().toStdString(),
+            .industry = o.value(QStringLiteral("industry")).toString().toStdString(),
+            .scenario = o.value(QStringLiteral("scenario")).toString().toStdString(),
+            .description = o.value(QStringLiteral("description")).toString().toStdString(),
+            .kind = o.value(QStringLiteral("kind")).toString().toStdString(),
+            .width = res.value(QStringLiteral("width")).toInt(1920),
+            .height = res.value(QStringLiteral("height")).toInt(1080),
         });
     }
 

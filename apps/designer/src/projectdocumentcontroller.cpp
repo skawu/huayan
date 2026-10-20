@@ -20,9 +20,13 @@
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QSysInfo>
 #include <QVariant>
 
@@ -31,6 +35,38 @@
 namespace {
 
 using huayan::application::engineering::ProjectWriteOutcome;
+
+// B3（ADR-HY-012）：优先从安装目录下的 builtin 工业资产包离线解析目录快照，
+// 失败则回退到 C++ bootstrap。路径候选复用 ComponentMetadataRegistry /
+// WidgetMetaRegistry 既有的 assets/primitives/industrial-assets 解析策略。
+QString resolveIndustrialAssetPackageDir()
+{
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        QDir(appDir).filePath(QStringLiteral("assets/primitives/industrial-assets")),
+        QDir(appDir).filePath(QStringLiteral("../assets/primitives/industrial-assets")),
+        QDir(appDir).filePath(QStringLiteral("../../assets/primitives/industrial-assets")),
+        QDir(appDir).filePath(QStringLiteral("../../../assets/primitives/industrial-assets")),
+    };
+    for (const auto& c : candidates) {
+        if (QFile::exists(QDir(c).filePath(QStringLiteral("catalog.json")))) {
+            return c;
+        }
+    }
+    return {};
+}
+
+huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAssetPackageCatalog()
+{
+    const QString dir = resolveIndustrialAssetPackageDir();
+    if (dir.isEmpty()) {
+        return {};
+    }
+    if (auto pkg = huayan::application::assets::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
+        return *pkg;
+    }
+    return {};
+}
 
 /// #1222 / HR-06：三态 → 应用层持久化状态的唯一映射。
 ///
@@ -1884,8 +1920,10 @@ QVariantMap ProjectDocumentController::getAsset(const QString &assetId)
 QVariantMap ProjectDocumentController::assetCatalog()
 {
     try {
-        const auto snapshot =
-            huayan::application::assets::makeBuiltinDesignerAssetCatalogSnapshot();
+        auto snapshot = resolveIndustrialAssetPackageCatalog();
+        if (snapshot.templates.empty() && snapshot.kits.empty() && snapshot.components.empty()) {
+            snapshot = huayan::application::assets::makeBuiltinDesignerAssetCatalogSnapshot();
+        }
 
         auto toTemplate = [](const huayan::application::assets::DesignerTemplateCatalogItem &t) {
             QVariantMap m;
