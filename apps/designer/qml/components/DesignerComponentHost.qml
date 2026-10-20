@@ -22,8 +22,12 @@ Item {
                                           : (componentMetadata && componentMetadata.runtimeEntry
                                              ? String(componentMetadata.runtimeEntry)
                                              : "")
+    // 修复双重 qrc:/ 前缀：designerEntryUri 已含 qrc:/ 前缀，叠加会导致
+    // `qrc:/qrc:/huayan/...` 加载失败。兼容两种写法（带/不带前缀）。
     readonly property string effectiveSource: designerEntry.length > 0
-                                            ? ("qrc:/" + designerEntry)
+                                            ? (designerEntry.startsWith("qrc:/")
+                                               ? designerEntry
+                                               : ("qrc:/" + designerEntry))
                                             : ""
     readonly property bool ready: componentLoader.status === Loader.Ready && componentLoader.item !== null
 
@@ -61,6 +65,16 @@ Item {
             componentLoader.item.theme = host.theme
         }
         applyPropertyMap(componentLoader.item, host.componentProperties)
+        // 将构件级绑定（bindingModels：sourceRef -> targetProperty）透传给运行态构件，
+        // 使其能经 tagManager 做模型驱动绑定（② 模型驱动看板）。
+        if (componentLoader.item && ("bindingModels" in componentLoader.item)
+            && host.componentMetadata && host.componentMetadata.bindingModels) {
+            try {
+                componentLoader.item.bindingModels = host.componentMetadata.bindingModels
+            } catch (e) {
+                console.warn("DesignerComponentHost bind pass failed", e)
+            }
+        }
     }
 
     onComponentPropertiesChanged: syncLoadedItem()

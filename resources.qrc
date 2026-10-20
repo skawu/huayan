@@ -12,6 +12,12 @@
         <file alias="apps/designer/qml/app/DesignerMetadata.js">apps/designer/qml/app/DesignerMetadata.js</file>
         <file alias="apps/designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
         <file alias="apps/designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>
+        <!-- ② 模型驱动看板：builtin 资产构件（指标卡 / 水泵）的设计时预览与运行态，
+             经 tagManager 做标签实时绑定（DesignerComponentHost 透传 bindingModels）。 -->
+        <file alias="huayan/designer/components/IndustrialMetricCardPreview.qml">apps/designer/qml/components/industrial/IndustrialMetricCardPreview.qml</file>
+        <file alias="huayan/runtime/components/IndustrialMetricCardRuntime.qml">apps/designer/qml/components/industrial/IndustrialMetricCardRuntime.qml</file>
+        <file alias="huayan/designer/components/IndustrialPumpPreview.qml">apps/designer/qml/components/industrial/IndustrialPumpPreview.qml</file>
+        <file alias="huayan/runtime/components/IndustrialPumpRuntime.qml">apps/designer/qml/components/industrial/IndustrialPumpRuntime.qml</file>
         <file alias="apps/designer/qml/components/DesignerBindingsActionsPanel.qml">apps/designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file alias="apps/designer/qml/components/DesignerBottomPanel.qml">apps/designer/qml/components/DesignerBottomPanel.qml</file>
         <file alias="apps/designer/qml/components/DesignerCanvasToolbar.qml">apps/designer/qml/components/DesignerCanvasToolbar.qml</file>
