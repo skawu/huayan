@@ -703,6 +703,8 @@ RowLayout {
         bindingTag: root.designerContext.inspectorBindingTag
         bindingSourcePath: root.designerContext.inspectorBindingSourcePath
         bindingFallback: root.designerContext.inspectorBindingFallback
+        bindingTransformExpression: root.designerContext.inspectorBindingTransformExpression
+        bindingEnabled: root.designerContext.inspectorBindingEnabled
         actionTriggerOptions: root.designerContext.inspectorActionTriggerOptions
         actionTrigger: root.designerContext.inspectorActionTrigger
         actionType: root.designerContext.inspectorActionType
@@ -747,6 +749,8 @@ RowLayout {
         onBindingTagChangedByUser: function(tagName) { root.designerContext.inspectorBindingTag = tagName }
         onBindingSourcePathChangedByUser: function(sourcePath) { root.designerContext.inspectorBindingSourcePath = sourcePath }
         onBindingFallbackChangedByUser: function(fallbackValue) { root.designerContext.inspectorBindingFallback = fallbackValue }
+        onBindingTransformExpressionChangedByUser: function(expr) { root.designerContext.inspectorBindingTransformExpression = expr }
+        onBindingEnabledChangedByUser: function(checked) { root.designerContext.inspectorBindingEnabled = checked }
         onApplyBindingRequested: root.designerContext.applyInspectorBinding()
         onRemoveBindingRequested: function(propertyName) { root.designerContext.removeInspectorBinding(propertyName) }
         onClearBindingEditorRequested: root.designerContext.clearInspectorBindingEditor()

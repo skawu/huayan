@@ -482,6 +482,9 @@ function deriveBindingModels(bindingMap, existingModels, widgetId) {
         } else if (bindingValue && typeof bindingValue === "object") {
             bindingModel.sourceRef = bindingValue.tag || ""
             bindingModel.sourcePath = bindingValue.sourcePath || "value"
+            if (bindingValue.transformExpression !== undefined) {
+                bindingModel.transformExpression = bindingValue.transformExpression
+            }
             if (bindingValue.enabled !== undefined) {
                 bindingModel.enabled = bindingValue.enabled !== false
             }
@@ -575,7 +578,9 @@ function rebuildBindingsFromModels(bindingModels, fallbackBindings) {
                          ? bindingModel.options.fallback
                          : bindingModel.options.fallbackValue)
                       : undefined,
-            valueType: bindingModel.options ? bindingModel.options.valueType : undefined
+            valueType: bindingModel.options ? bindingModel.options.valueType : undefined,
+            transformExpression: bindingModel.transformExpression || "",
+            enabled: bindingModel.enabled !== false
         }
     }
     return bindingMap

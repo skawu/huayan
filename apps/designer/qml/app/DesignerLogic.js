@@ -1404,6 +1404,8 @@ function setInspectorBindingProperty(propertyName) {
         inspectorBindingTag = currentBinding && currentBinding.tag ? String(currentBinding.tag) : ""
         inspectorBindingSourcePath = currentBinding && currentBinding.sourcePath ? String(currentBinding.sourcePath) : ""
         inspectorBindingFallback = currentBinding && currentBinding.fallbackValue !== undefined ? String(currentBinding.fallbackValue) : ""
+        inspectorBindingTransformExpression = currentBinding && currentBinding.transformExpression !== undefined ? String(currentBinding.transformExpression) : ""
+        inspectorBindingEnabled = currentBinding && currentBinding.enabled !== undefined ? (currentBinding.enabled !== false) : true
         }
 }
 
@@ -1425,6 +1427,8 @@ function clearInspectorBindingEditor() {
             inspectorBindingTag = ""
             inspectorBindingSourcePath = ""
             inspectorBindingFallback = ""
+            inspectorBindingTransformExpression = ""
+            inspectorBindingEnabled = true
             return
         }
 
@@ -1436,6 +1440,8 @@ function clearInspectorBindingEditor() {
         inspectorBindingTag = ""
         inspectorBindingSourcePath = ""
         inspectorBindingFallback = ""
+        inspectorBindingTransformExpression = ""
+        inspectorBindingEnabled = true
         }
 }
 
@@ -1668,7 +1674,9 @@ function applyInspectorBinding() {
             tag: inspectorBindingTag,
             sourcePath: inspectorBindingSourcePath,
             fallbackValue: inspectorBindingFallback,
-            valueType: metadataBindableValueType(selectedComponentMetadata, inspectorBindingProperty)
+            valueType: metadataBindableValueType(selectedComponentMetadata, inspectorBindingProperty),
+            transformExpression: inspectorBindingTransformExpression,
+            enabled: inspectorBindingEnabled
         }
         selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
         selectedItem.syncLayer()
