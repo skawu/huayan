@@ -1,0 +1,47 @@
+{
+  "id": "component.industrial.status-light",
+  "type": "IndustrialStatusLight",
+  "name": "工业状态指示灯",
+  "version": "0.1.0",
+  "category": "数据组件",
+  "description": "根据标签状态显示运行/停止/报警等状态灯，适合泵站、产线等设备的在线状态指示。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/apps/runtime/qml/components/common/HyStatusLight.qml",
+  "defaultSize": {
+    "width": 160,
+    "height": 32
+  },
+  "editableProperties": [
+    {
+      "id": "label",
+      "name": "标签文本",
+      "valueType": "string",
+      "defaultValue": ""
+    },
+    {
+      "id": "showLabel",
+      "name": "显示标签",
+      "valueType": "bool",
+      "defaultValue": false
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "state",
+      "name": "状态",
+      "valueType": "string"
+    },
+    {
+      "id": "label",
+      "name": "标签文本",
+      "valueType": "string"
+    },
+    {
+      "id": "showLabel",
+      "name": "显示标签",
+      "valueType": "bool"
+    }
+  ],
+  "bindingModels": [],
+  "actions": []
+}

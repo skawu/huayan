@@ -355,6 +355,13 @@ Item {
         }
 
         let value = rawValue
+        if (bindingSpec && bindingSpec.transformExpression) {
+            try {
+                value = (new Function("value", "return (" + bindingSpec.transformExpression + ");"))(rawValue)
+            } catch (e) {
+                console.warn("transformExpression failed", bindingSpec.transformExpression, e)
+            }
+        }
         if ((value === undefined || value === null) && bindingSpec && bindingSpec.fallback !== undefined) {
             value = bindingSpec.fallback
         }
@@ -397,7 +404,8 @@ Item {
                 valueType: rawBindingSpec.valueType !== undefined ? rawBindingSpec.valueType : (metadataSpec ? metadataSpec.valueType : undefined),
                 fromStructuredModel: !!bindingMap[propertyName].fromStructuredModel,
                 modelId: bindingMap[propertyName].modelId || "",
-                sourcePath: bindingMap[propertyName].sourcePath || "value"
+                sourcePath: bindingMap[propertyName].sourcePath || "value",
+                transformExpression: rawBindingSpec.transformExpression || ""
             })
             if (!bindingSpec || bindingSpec.kind !== "tag" || !bindingSpec.tag) {
                 continue
@@ -413,8 +421,8 @@ Item {
                 bindingSpec: bindingSpec
             })
 
-            // ── 注册到 C++ BindingEngine ─────────────────────
-            if (sceneRoot.bindingEngineRef) {
+            // ── 注册到 C++ BindingEngine（带 transform 的绑定由场景侧 JS 求值，跳过 C++ 引擎以免重复/竞态）──
+            if (sceneRoot.bindingEngineRef && !bindingSpec.transformExpression) {
                 const cppBinding = ({
                     "id": bindingSpec.modelId || (target.objectName + "." + propertyName),
                     "tagName": bindingSpec.tag,

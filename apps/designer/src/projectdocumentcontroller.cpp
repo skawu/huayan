@@ -16,12 +16,17 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
+#include <huayan/application/assets/DesignerAssetCatalog.h>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QSysInfo>
 #include <QVariant>
 
@@ -30,6 +35,58 @@
 namespace {
 
 using huayan::application::engineering::ProjectWriteOutcome;
+
+// B3（ADR-HY-012）：优先从安装目录下的 builtin 工业资产包离线解析目录快照，
+// 多包加载（ADR-HY-012 / 路线图①「加载用户/行业资产包」）：扫描安装布局下
+// assets/primitives/<industry>/catalog.json 的每个子目录作为一个 builtin 资产包，
+// 离线解析后合并为单一只读目录投影；任一包解析/校验失败仅跳过该包。
+// 包根候选复用 ComponentMetadataRegistry / WidgetMetaRegistry 的 4 级 appDir 策略。
+QStringList resolveIndustrialAssetPackageDirs()
+{
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList baseCandidates = {
+        appDir,
+        QDir(appDir).filePath(QStringLiteral("..")),
+        QDir(appDir).filePath(QStringLiteral("../..")),
+        QDir(appDir).filePath(QStringLiteral("../../..")),
+    };
+    QStringList result;
+    for (const auto& base : baseCandidates) {
+        const QDir primitivesDir(QDir(base).filePath(QStringLiteral("assets/primitives")));
+        if (!primitivesDir.exists()) {
+            continue;
+        }
+        for (const auto& sub : primitivesDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const QString pkgDir = primitivesDir.filePath(sub);
+            if (QFile::exists(QDir(pkgDir).filePath(QStringLiteral("catalog.json")))) {
+                const QString abs = QDir(pkgDir).absolutePath();
+                if (!result.contains(abs)) {
+                    result.append(abs);
+                }
+            }
+        }
+    }
+    return result;
+}
+
+huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAssetPackageCatalog()
+{
+    huayan::application::assets::DesignerAssetCatalogSnapshot merged;
+    for (const auto& dir : resolveIndustrialAssetPackageDirs()) {
+        if (auto pkg = huayan::application::assets::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
+            for (const auto& c : pkg->components) {
+                merged.components.push_back(c);
+            }
+            for (const auto& k : pkg->kits) {
+                merged.kits.push_back(k);
+            }
+            for (const auto& t : pkg->templates) {
+                merged.templates.push_back(t);
+            }
+        }
+    }
+    return merged;
+}
 
 /// #1222 / HR-06：三态 → 应用层持久化状态的唯一映射。
 ///
@@ -1873,6 +1930,83 @@ QVariantMap ProjectDocumentController::getAsset(const QString &assetId)
         result["createdBy"]    = fromStd(asset->metadata.createdBy);
         result["createdAt"]    = static_cast<qlonglong>(asset->metadata.createdAt);
         setLastError(QString());
+        return result;
+    } catch (const std::exception &e) {
+        setLastError(QString::fromStdString(e.what()));
+        return {};
+    }
+}
+
+QVariantMap ProjectDocumentController::assetCatalog()
+{
+    try {
+        auto snapshot = resolveIndustrialAssetPackageCatalog();
+        if (snapshot.templates.empty() && snapshot.kits.empty() && snapshot.components.empty()) {
+            snapshot = huayan::application::assets::makeBuiltinDesignerAssetCatalogSnapshot();
+        }
+
+        auto toTemplate = [](const huayan::application::assets::DesignerTemplateCatalogItem &t) {
+            QVariantMap m;
+            m["id"]          = fromStd(t.id);
+            m["name"]        = fromStd(t.name);
+            m["industry"]    = fromStd(t.industry);
+            m["scenario"]    = fromStd(t.scenario);
+            m["description"] = fromStd(t.description);
+            m["kind"]        = fromStd(t.kind);
+            m["width"]       = t.width;
+            m["height"]      = t.height;
+            return m;
+        };
+        auto toKit = [](const huayan::application::assets::DesignerKitCatalogItem &k) {
+            QVariantMap m;
+            m["id"]          = fromStd(k.id);
+            m["name"]        = fromStd(k.name);
+            m["industry"]    = fromStd(k.industry);
+            m["scenario"]    = fromStd(k.scenario);
+            m["description"] = fromStd(k.description);
+            QVariantList comps;
+            for (const auto &c : k.componentIds) {
+                comps.append(fromStd(c));
+            }
+            m["componentIds"] = comps;
+            return m;
+        };
+        auto toComponent = [](const huayan::application::assets::DesignerComponentCatalogItem &c) {
+            QVariantMap m;
+            m["id"]               = fromStd(c.id);
+            m["type"]             = fromStd(c.type);
+            m["name"]             = fromStd(c.name);
+            m["category"]         = fromStd(c.category);
+            m["description"]      = fromStd(c.description);
+            m["designerEntryUri"] = fromStd(c.designerEntryUri);
+            m["runtimeEntryUri"]  = fromStd(c.runtimeEntryUri);
+            m["defaultWidth"]     = c.defaultWidth;
+            m["defaultHeight"]    = c.defaultHeight;
+            QVariantList bms;
+            for (const auto &bm : c.bindingModels) {
+                QVariantMap b;
+                b["sourceRef"]      = fromStd(bm.sourceRef);
+                b["targetProperty"] = fromStd(bm.targetProperty);
+                bms.append(b);
+            }
+            m["bindingModels"] = bms;
+            return m;
+        };
+
+        QVariantMap result;
+        QVariantList templates, kits, components;
+        for (const auto &t : snapshot.templates) {
+            templates.append(toTemplate(t));
+        }
+        for (const auto &k : snapshot.kits) {
+            kits.append(toKit(k));
+        }
+        for (const auto &c : snapshot.components) {
+            components.append(toComponent(c));
+        }
+        result["templates"]  = templates;
+        result["kits"]       = kits;
+        result["components"] = components;
         return result;
     } catch (const std::exception &e) {
         setLastError(QString::fromStdString(e.what()));

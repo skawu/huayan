@@ -43,6 +43,19 @@
           "permission": { "type": "string" }
         }
       }
+    },
+    "bindingModels": {
+      "type": "array",
+      "description": "模型驱动绑定：sourceRef(标签名) -> targetProperty(运行态构件属性)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sourceRef", "targetProperty"],
+        "properties": {
+          "sourceRef": { "type": "string", "minLength": 1 },
+          "targetProperty": { "type": "string", "minLength": 1 }
+        }
+      }
     }
   },
   "$defs": {

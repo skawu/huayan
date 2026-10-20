@@ -6,7 +6,7 @@
   "category": "设备组件",
   "description": "用于泵站、排水、供液等场景的泵设备运行组件。",
   "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
-  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "runtimeEntryUri": "qrc:/apps/common/qml/components/equipment/HyPump.qml",
   "defaultSize": {
     "width": 180,
     "height": 120
@@ -27,27 +27,49 @@
   ],
   "bindableProperties": [
     {
-      "id": "running",
-      "name": "运行状态",
-      "valueType": "bool"
-    },
-    {
-      "id": "fault",
-      "name": "故障状态",
-      "valueType": "bool"
-    },
-    {
-      "id": "pressure",
-      "name": "压力",
+      "id": "dischargePressure",
+      "name": "出口压力",
       "valueType": "double",
       "unit": "MPa"
     },
     {
-      "id": "flow",
+      "id": "flowRate",
       "name": "流量",
       "valueType": "double",
       "unit": "m³/h"
+    },
+    {
+      "id": "rpm",
+      "name": "转速",
+      "valueType": "double",
+      "unit": "RPM"
+    },
+    {
+      "id": "valveOpening",
+      "name": "阀门开度",
+      "valueType": "double",
+      "unit": "%"
+    },
+    {
+      "id": "isRunning",
+      "name": "运行状态",
+      "valueType": "bool"
+    },
+    {
+      "id": "hasAlarm",
+      "name": "报警状态",
+      "valueType": "bool"
+    },
+    {
+      "id": "currentState",
+      "name": "设备状态",
+      "valueType": "int"
     }
+  ],
+  "bindingModels": [
+    { "sourceRef": "pressure", "targetProperty": "pressure" },
+    { "sourceRef": "flow_rate", "targetProperty": "flow" },
+    { "sourceRef": "motor_status", "targetProperty": "motorStatus" }
   ],
   "actions": [
     {

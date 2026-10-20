@@ -76,7 +76,7 @@ ApplicationWindow {
                                 {
                                     id: "bind.asset.pressure",
                                     targetProperty: "value",
-                                    sourceRef: "pump.pressure",
+                                    sourceRef: "pressure",
                                     sourcePath: "value",
                                     valueType: "double",
                                     fallback: 1.28,
@@ -102,7 +102,7 @@ ApplicationWindow {
                                 {
                                     id: "bind.asset.flow",
                                     targetProperty: "value",
-                                    sourceRef: "pump.flow",
+                                    sourceRef: "flow_rate",
                                     sourcePath: "value",
                                     valueType: "double",
                                     fallback: 86.5,
@@ -120,28 +120,48 @@ ApplicationWindow {
                             height: 150,
                             properties: {
                                 title: "1# 排水泵",
-                                unitName: "P-01",
-                                running: true,
-                                fault: false,
-                                pressure: 1.28,
-                                flow: 86.5
+                                dischargePressure: 1.28,
+                                flowRate: 86.5,
+                                isRunning: true,
+                                hasAlarm: false,
+                                currentState: 0
                             },
                             bindingModels: [
                                 {
+                                    id: "bind.asset.pump.pressure",
+                                    targetProperty: "dischargePressure",
+                                    sourceRef: "pressure",
+                                    sourcePath: "value",
+                                    valueType: "double",
+                                    fallback: 1.28,
+                                    fromStructuredModel: true
+                                },
+                                {
+                                    id: "bind.asset.pump.flow",
+                                    targetProperty: "flowRate",
+                                    sourceRef: "flow_rate",
+                                    sourcePath: "value",
+                                    valueType: "double",
+                                    fallback: 86.5,
+                                    fromStructuredModel: true
+                                },
+                                {
                                     id: "bind.asset.pump.running",
-                                    targetProperty: "running",
-                                    sourceRef: "pump.running",
+                                    targetProperty: "isRunning",
+                                    sourceRef: "motor_status",
                                     sourcePath: "value",
                                     valueType: "bool",
+                                    transformExpression: "\"运行\" === value",
                                     fallback: true,
                                     fromStructuredModel: true
                                 },
                                 {
-                                    id: "bind.asset.pump.fault",
-                                    targetProperty: "fault",
-                                    sourceRef: "pump.fault",
+                                    id: "bind.asset.pump.alarm",
+                                    targetProperty: "hasAlarm",
+                                    sourceRef: "motor_status",
                                     sourcePath: "value",
                                     valueType: "bool",
+                                    transformExpression: "\"故障\" === value",
                                     fallback: false,
                                     fromStructuredModel: true
                                 }
@@ -164,6 +184,96 @@ ApplicationWindow {
                                     value: true,
                                     permission: "operator",
                                     enabled: true
+                                }
+                            ]
+                        },
+                        {
+                            id: "asset-labeled-pressure",
+                            assetId: "component.industrial.labeled-value",
+                            type: "IndustrialLabeledValue",
+                            x: 96,
+                            y: 230,
+                            width: 240,
+                            height: 64,
+                            properties: {
+                                label: "出口压力",
+                                unit: "MPa",
+                                value: "1.28",
+                                status: "normal"
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.labeled.value",
+                                    targetProperty: "value",
+                                    sourceRef: "pressure",
+                                    sourcePath: "value",
+                                    valueType: "double",
+                                    transformExpression: "value == null ? \"\" : Number(value).toFixed(2)",
+                                    fallback: "1.28",
+                                    fromStructuredModel: true
+                                },
+                                {
+                                    id: "bind.asset.labeled.status",
+                                    targetProperty: "status",
+                                    sourceRef: "motor_status",
+                                    sourcePath: "value",
+                                    valueType: "string",
+                                    transformExpression: "value === \"故障\" ? \"alarm\" : \"normal\"",
+                                    fallback: "normal",
+                                    fromStructuredModel: true
+                                }
+                            ]
+                        },
+                        {
+                            id: "asset-status-motor",
+                            assetId: "component.industrial.status-light",
+                            type: "IndustrialStatusLight",
+                            x: 690,
+                            y: 460,
+                            width: 160,
+                            height: 32,
+                            properties: {
+                                label: "1#泵状态",
+                                showLabel: true,
+                                state: "normal"
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.status.state",
+                                    targetProperty: "state",
+                                    sourceRef: "motor_status",
+                                    sourcePath: "value",
+                                    valueType: "string",
+                                    transformExpression: "\"故障\" === value ? \"alarm\" : (\"停止\" === value ? \"stopped\" : \"normal\")",
+                                    fallback: "normal",
+                                    fromStructuredModel: true
+                                }
+                            ]
+                        },
+                        {
+                            id: "asset-quality-pressure",
+                            assetId: "component.industrial.labeled-value",
+                            type: "IndustrialLabeledValue",
+                            x: 350,
+                            y: 230,
+                            width: 240,
+                            height: 56,
+                            properties: {
+                                label: "压力数据质量",
+                                unit: "",
+                                value: "good",
+                                status: "normal"
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.quality.value",
+                                    targetProperty: "value",
+                                    sourceRef: "pressure",
+                                    sourcePath: "quality",
+                                    valueType: "string",
+                                    transformExpression: "",
+                                    fallback: "good",
+                                    fromStructuredModel: true
                                 }
                             ]
                         }

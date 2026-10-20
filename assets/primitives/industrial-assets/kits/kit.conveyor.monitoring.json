@@ -1,0 +1,45 @@
+{
+  "id": "kit.conveyor.monitoring",
+  "name": "主运输监控套件",
+  "version": "0.1.0",
+  "industry": "煤矿",
+  "scenario": "主运输",
+  "description": "皮带、驱动、速度、电流、跑偏、联锁和告警能力。",
+  "components": [
+    {
+      "id": "component.industrial.metric-card",
+      "version": "0.1.0"
+    },
+    {
+      "id": "component.industrial.pump",
+      "version": "0.1.0"
+    }
+  ],
+  "tagTemplates": [
+    {
+      "id": "belt.speed",
+      "name": "皮带速度",
+      "dataType": "double",
+      "unit": "m/s"
+    },
+    {
+      "id": "belt.current",
+      "name": "驱动电机电流",
+      "dataType": "double",
+      "unit": "A"
+    },
+    {
+      "id": "belt.deviation",
+      "name": "跑偏状态",
+      "dataType": "bool"
+    }
+  ],
+  "alarmRules": [
+    "belt.deviation.active",
+    "belt.current.high"
+  ],
+  "trendConfigs": [
+    "belt.speed.trend",
+    "belt.current.trend"
+  ]
+}

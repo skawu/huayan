@@ -1,0 +1,37 @@
+{
+  "id": "template.industrial.process-p0",
+  "key": "process-p0",
+  "name": "主运输工艺模板",
+  "version": "0.1.0",
+  "kind": "project",
+  "industry": "煤矿",
+  "scenario": "主运输",
+  "description": "适合皮带、转载、破碎、料仓等流程设备状态展示。",
+  "resolution": {
+    "width": 1920,
+    "height": 1080
+  },
+  "requiredKits": [
+    {
+      "id": "kit.conveyor.monitoring",
+      "version": "0.1.0"
+    }
+  ],
+  "pages": [
+    {
+      "id": "page-industrial-process-p0",
+      "title": "主运输工艺",
+      "templateType": "process-p0",
+      "starterItems": [
+        {
+          "id": "component.industrial.metric-card",
+          "version": "0.1.0"
+        },
+        {
+          "id": "component.industrial.pump",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  ]
+}

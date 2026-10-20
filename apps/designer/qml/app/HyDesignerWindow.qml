@@ -203,6 +203,8 @@ ApplicationWindow {
     property string inspectorBindingTag: ""
     property string inspectorBindingSourcePath: ""
     property string inspectorBindingFallback: ""
+    property string inspectorBindingTransformExpression: ""
+    property bool inspectorBindingEnabled: true
     property string inspectorActionTrigger: ""
     property string inspectorActionType: "setProperty"
     property string inspectorActionTarget: ""

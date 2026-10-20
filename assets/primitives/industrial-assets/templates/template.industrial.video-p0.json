@@ -1,0 +1,37 @@
+{
+  "id": "template.industrial.video-p0",
+  "key": "video-p0",
+  "name": "视频联动监控模板",
+  "version": "0.1.0",
+  "kind": "project",
+  "industry": "通用工业",
+  "scenario": "视频联动",
+  "description": "适合视频墙、告警联动、设备状态侧栏和操作确认。",
+  "resolution": {
+    "width": 1920,
+    "height": 1080
+  },
+  "requiredKits": [
+    {
+      "id": "kit.video.linkage",
+      "version": "0.1.0"
+    }
+  ],
+  "pages": [
+    {
+      "id": "page-industrial-video-p0",
+      "title": "视频联动监控",
+      "templateType": "video-p0",
+      "starterItems": [
+        {
+          "id": "component.industrial.metric-card",
+          "version": "0.1.0"
+        },
+        {
+          "id": "component.industrial.pump",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  ]
+}

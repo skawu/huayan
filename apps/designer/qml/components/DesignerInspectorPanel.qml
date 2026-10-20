@@ -61,6 +61,8 @@ Rectangle {
     signal bindingTagChangedByUser(string tagName)
     signal bindingSourcePathChangedByUser(string sourcePath)
     signal bindingFallbackChangedByUser(string fallbackValue)
+    signal bindingTransformExpressionChangedByUser(string expr)
+    signal bindingEnabledChangedByUser(bool enabled)
     signal applyBindingRequested()
     signal removeBindingRequested(string propertyName)
     signal clearBindingEditorRequested()
@@ -463,6 +465,38 @@ Rectangle {
                                 font.family: root.bodyFontFamily
                                 onTextEdited: root.bindingFallbackChangedByUser(text)
                             }
+
+                            Text {
+                                text: "transformExpression"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                            }
+
+                            TextField {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null
+                                text: root.bindingTransformExpression
+                                placeholderText: 'e.g. value === "运行"'
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.family: root.monoFontFamily
+                                onTextEdited: root.bindingTransformExpressionChangedByUser(text)
+                            }
+
+                            Text {
+                                text: "Enabled"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                            }
+
+                            CheckBox {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null
+                                checked: root.bindingEnabled
+                                onCheckedChanged: root.bindingEnabledChangedByUser(checked)
+                            }
                         }
 
                         Button {
@@ -534,6 +568,8 @@ Rectangle {
                                             root.bindingTagChangedByUser(bindingDelegate.modelData.tag)
                                             root.bindingSourcePathChangedByUser(bindingDelegate.modelData.sourcePath || "value")
                                             root.bindingFallbackChangedByUser(bindingDelegate.modelData.fallbackValue || "")
+                                            root.bindingTransformExpressionChangedByUser(bindingDelegate.modelData.transformExpression || "")
+                                            root.bindingEnabledChangedByUser(bindingDelegate.modelData.enabled !== false)
                                         }
                                     }
 
@@ -822,7 +858,9 @@ Rectangle {
                 propertyName: propertyName,
                 tag: bindingValue && bindingValue.tag ? String(bindingValue.tag) : "",
                 sourcePath: bindingValue && bindingValue.sourcePath ? String(bindingValue.sourcePath) : "value",
-                fallbackValue: bindingValue && bindingValue.fallbackValue !== undefined ? String(bindingValue.fallbackValue) : ""
+                fallbackValue: bindingValue && bindingValue.fallbackValue !== undefined ? String(bindingValue.fallbackValue) : "",
+                transformExpression: bindingValue && bindingValue.transformExpression !== undefined ? String(bindingValue.transformExpression) : "",
+                enabled: bindingValue && bindingValue.enabled !== undefined ? (bindingValue.enabled !== false) : true
             })
         }
         return entries

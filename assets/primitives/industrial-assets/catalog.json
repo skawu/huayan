@@ -18,17 +18,29 @@
     {
       "path": "components/component.industrial-metric-card.json",
       "kind": "component",
-      "bytes": 1005,
-      "sha256": "842b0e6882651e30116a1fd700ddd7e074a4fec4ef1aeb5b601a220f2d2f3a1b"
+      "bytes": 1169,
+      "sha256": "89225719c483f76135d42eff2aa7381a610bc21df6c5da3f89f303340d74e34c"
+    },
+    {
+      "path": "components/component.industrial-status-light.json",
+      "kind": "component",
+      "bytes": 1180,
+      "sha256": "da04466a72be94739a0257c1f6a5e9923e1cc4931ced0c6f3bc5e11eec1a37a2"
+    },
+    {
+      "path": "components/component.industrial-labeled-value.json",
+      "kind": "component",
+      "bytes": 1453,
+      "sha256": "bc28f778afa858cc4b6b72b8d9712b177f54219044065e6ce25285122b6a1f79"
     },
     {
       "path": "components/component.industrial-pump.json",
       "kind": "component",
-      "bytes": 1516,
-      "sha256": "6c43f66feb5f7904be6f1550b014376d97700b0aa2ab365161b123ecd8ec5610"
+      "bytes": 2087,
+      "sha256": "5d309713f272b3b53d3c7570fe4eda26e9fe9ec92b7b00012c17f226e3160967"
     },
     {
-      "path": "kits/kit.pump-station-monitoring.json",
+      "path": "kits/kit.pump-station.monitoring.json",
       "kind": "kit",
       "bytes": 1140,
       "sha256": "d868001200926230f8c69c005524876130fce73a327ebb18f29d8d0b946ce310"
@@ -38,16 +50,53 @@
       "kind": "template",
       "bytes": 861,
       "sha256": "bb8c68edc3248068ea6451e1eff769bf3f575450097f7c45fe1d968a8b551289"
+    },
+    {
+      "path": "templates/template.industrial.overview-p0.json",
+      "kind": "template",
+      "bytes": 941,
+      "sha256": "998c7f088380aa57fcf1cca3461733d68081858b58d720f73ece8c1434a5dff6"
+    },
+    {
+      "path": "templates/template.industrial.process-p0.json",
+      "kind": "template",
+      "bytes": 856,
+      "sha256": "1735d4083b015014bc399031c35b8e56282dfd71bddbecf44836d70b4439297c"
+    },
+    {
+      "path": "templates/template.industrial.video-p0.json",
+      "kind": "template",
+      "bytes": 857,
+      "sha256": "ee1fd9b2cdd79c737051147c6d43433c6b0db8de4f95d8f1ed87d980a1559d07"
+    },
+    {
+      "path": "kits/kit.conveyor.monitoring.json",
+      "kind": "kit",
+      "bytes": 980,
+      "sha256": "eadda375153f06212a0f6754c6d4db06b2dd8d9d4ddfcc34714f052b1215c838"
+    },
+    {
+      "path": "kits/kit.video.linkage.json",
+      "kind": "kit",
+      "bytes": 556,
+      "sha256": "83b6f79cf0be544546fc56bedda51a028a1162f7cd3372d2ecdbff4efd7f04b9"
     }
   ],
   "templates": [
-    "templates/template.pump-station-overview.json"
+    "templates/template.pump-station-overview.json",
+    "templates/template.industrial.overview-p0.json",
+    "templates/template.industrial.process-p0.json",
+    "templates/template.industrial.video-p0.json"
   ],
   "kits": [
-    "kits/kit.pump-station-monitoring.json"
+    "kits/kit.pump-station.monitoring.json",
+    "kits/kit.conveyor.monitoring.json",
+    "kits/kit.video.linkage.json"
   ],
   "components": [
     "components/component.industrial-pump.json",
-    "components/component.industrial-metric-card.json"
+    "components/component.industrial-metric-card.json",
+    "components/component.industrial-status-light.json",
+    "components/component.industrial-labeled-value.json"
   ]
 }

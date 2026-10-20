@@ -5,7 +5,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../canvas"
 import "../dialogs" as DesignerDialogs
-import "../app/DesignerAssetCatalog.js" as AssetCatalog
 
 RowLayout {
     id: root
@@ -28,15 +27,15 @@ RowLayout {
 
     // FB canvas controller
     property var fbCanvasController: null
-    // 初始化资产组件：从 DesignerAssetCatalog.snapshot().components 消费
+    // 初始化资产组件：从 projectDocumentController.assetCatalog().components 消费（C++ 只读投影，ADR-HY-012）
     Component.onCompleted: {
         try {
-            var snap = AssetCatalog.snapshot()
+            var snap = projectDocumentController.assetCatalog()
             if (snap && snap.components && snap.components.length > 0) {
                 root.assetComponents = snap.components
             }
         } catch (e) {
-            console.warn("[WorkspacePane] DesignerAssetCatalog.snapshot() failed, fallback:", e)
+            console.warn("[WorkspacePane] assetCatalog() failed, fallback:", e)
         }
     }
 
@@ -704,6 +703,8 @@ RowLayout {
         bindingTag: root.designerContext.inspectorBindingTag
         bindingSourcePath: root.designerContext.inspectorBindingSourcePath
         bindingFallback: root.designerContext.inspectorBindingFallback
+        bindingTransformExpression: root.designerContext.inspectorBindingTransformExpression
+        bindingEnabled: root.designerContext.inspectorBindingEnabled
         actionTriggerOptions: root.designerContext.inspectorActionTriggerOptions
         actionTrigger: root.designerContext.inspectorActionTrigger
         actionType: root.designerContext.inspectorActionType
@@ -748,6 +749,8 @@ RowLayout {
         onBindingTagChangedByUser: function(tagName) { root.designerContext.inspectorBindingTag = tagName }
         onBindingSourcePathChangedByUser: function(sourcePath) { root.designerContext.inspectorBindingSourcePath = sourcePath }
         onBindingFallbackChangedByUser: function(fallbackValue) { root.designerContext.inspectorBindingFallback = fallbackValue }
+        onBindingTransformExpressionChangedByUser: function(expr) { root.designerContext.inspectorBindingTransformExpression = expr }
+        onBindingEnabledChangedByUser: function(checked) { root.designerContext.inspectorBindingEnabled = checked }
         onApplyBindingRequested: root.designerContext.applyInspectorBinding()
         onRemoveBindingRequested: function(propertyName) { root.designerContext.removeInspectorBinding(propertyName) }
         onClearBindingEditorRequested: root.designerContext.clearInspectorBindingEditor()

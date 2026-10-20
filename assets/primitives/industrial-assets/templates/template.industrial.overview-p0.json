@@ -1,0 +1,41 @@
+{
+  "id": "template.industrial.overview-p0",
+  "key": "overview-p0",
+  "name": "工业集控总览模板",
+  "version": "0.1.0",
+  "kind": "project",
+  "industry": "通用工业",
+  "scenario": "集控总览",
+  "description": "适合生产总览、KPI、设备状态和告警摘要的 P0 页面。",
+  "resolution": {
+    "width": 1920,
+    "height": 1080
+  },
+  "requiredKits": [
+    {
+      "id": "kit.alarm.basic",
+      "version": "0.1.0"
+    },
+    {
+      "id": "kit.trend.basic",
+      "version": "0.1.0"
+    }
+  ],
+  "pages": [
+    {
+      "id": "page-industrial-overview-p0",
+      "title": "工业集控总览",
+      "templateType": "overview-p0",
+      "starterItems": [
+        {
+          "id": "component.industrial.metric-card",
+          "version": "0.1.0"
+        },
+        {
+          "id": "component.industrial.pump",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  ]
+}
