@@ -14,6 +14,7 @@
 #   HUAYAN_QT_PREFIX  Qt 6.8.3 前缀目录
 #   HUAYAN_JOBS       并行任务数
 #   HUAYAN_VERBOSE    ON | OFF
+#   HUAYAN_DIAGNOSE  ON | OFF（#2267 B3：一等诊断模式 = 单线程 + 强制 verbose）
 
 cmake_minimum_required(VERSION 3.22)
 
@@ -35,6 +36,17 @@ endif()
 
 if(NOT DEFINED HUAYAN_VERBOSE)
     set(HUAYAN_VERBOSE OFF)
+endif()
+
+# #2267 B3：诊断模式统一收敛为"单线程 + 强制详细命令"——单线程消除并发输出交错
+# 噪声，verbose 让 cmake --build 透出 exact compiler/link 命令。显式 --jobs 在
+# 诊断模式下让位（诊断优先），其余行为与普通构建完全一致。
+if(NOT DEFINED HUAYAN_DIAGNOSE)
+    set(HUAYAN_DIAGNOSE OFF)
+endif()
+if(HUAYAN_DIAGNOSE STREQUAL "ON")
+    set(HUAYAN_VERBOSE ON)
+    set(HUAYAN_JOBS "1")
 endif()
 
 list(APPEND CMAKE_MODULE_PATH "${HUAYAN_ROOT}/cmake" "${HUAYAN_ROOT}/cmake/scripts")
@@ -279,6 +291,10 @@ function(huayan_stage_build)
     set(_args --build --preset "${HUAYAN_PRESET}")
     if(DEFINED HUAYAN_JOBS AND NOT HUAYAN_JOBS STREQUAL "")
         list(APPEND _args --parallel "${HUAYAN_JOBS}")
+    endif()
+    if(HUAYAN_VERBOSE STREQUAL "ON")
+        # #2267 B3：诊断/verbose 模式下透出 Ninja 的 exact compiler/link 命令。
+        list(APPEND _args --verbose)
     endif()
     huayan_exec(WORKING_DIRECTORY "${HUAYAN_ROOT}"
                 COMMAND "${CMAKE_COMMAND}" ${_args})
@@ -530,6 +546,39 @@ function(huayan_stage_report)
     endif()
     huayan_stage_end("report")
 endfunction()
+
+# ── 3.5 诊断报告（#2267 B3：一等诊断模式）────────────────────────────────────
+# 统一入口内的受控诊断：输出工具来源（provenance）、目录与阶段日志定位，
+# 使调用方无需自拼裸 CMake/Ninja 命令即可定位 include/flag/工具链问题。
+function(huayan_diagnostics_report)
+    message(NOTICE "── 诊断信息（--diagnose / #2267 B3）────────────────────")
+    message(NOTICE "  动作/范围/配置/平台: ${HUAYAN_ACTION} / ${HUAYAN_SCOPE} / ${HUAYAN_CONFIG} / ${HUAYAN_PLATFORM}")
+    message(NOTICE "  Preset: ${HUAYAN_PRESET}")
+    message(NOTICE "  构建目录: ${HUAYAN_BUILD_DIR}")
+    message(NOTICE "  安装目录: ${HUAYAN_INSTALL_DIR}")
+    message(NOTICE "  报告目录: ${HUAYAN_REPORT_DIR}（latest.json 为最近一次运行摘要）")
+    message(NOTICE "  产物目录: ${HUAYAN_ARTIFACT_DIR}")
+    message(NOTICE "  工具链来源:")
+    message(NOTICE "    cmake = ${CMAKE_COMMAND}（来源: ${HUAYAN_CMAKE_SOURCE}）")
+    if(DEFINED HUAYAN_NINJA_PATH_HINT AND NOT HUAYAN_NINJA_PATH_HINT STREQUAL "")
+        message(NOTICE "    ninja = ${HUAYAN_NINJA_PATH_HINT}（来源: ${HUAYAN_NINJA_SOURCE}）")
+    endif()
+    message(NOTICE "    ctest = ${CTEST_COMMAND}")
+    message(NOTICE "    cpack = ${CPACK_COMMAND}")
+    if(DEFINED HUAYAN_QT_SDK_ROOT_HINT AND NOT HUAYAN_QT_SDK_ROOT_HINT STREQUAL "")
+        message(NOTICE "    Qt SDK Root = ${HUAYAN_QT_SDK_ROOT_HINT}")
+    endif()
+    if(DEFINED HUAYAN_QT_PREFIX AND NOT HUAYAN_QT_PREFIX STREQUAL "")
+        message(NOTICE "    Qt Kit 前缀 = ${HUAYAN_QT_PREFIX}")
+    endif()
+    message(NOTICE "  并行任务: ${HUAYAN_JOBS}（诊断模式固定单线程，消除并发输出交错）")
+    message(NOTICE "  详细命令: ON（cmake --build --verbose 透出 exact compiler/link 命令）")
+    message(NOTICE "  阶段日志: 各阶段 [CMD]/[STAGE] 行即命令与阶段边界；失败时报告写入上述报告目录")
+endfunction()
+
+if(HUAYAN_DIAGNOSE STREQUAL "ON")
+    huayan_diagnostics_report()
+endif()
 
 # ── 4. 动作分派 ─────────────────────────────────────────────────────────────
 if(HUAYAN_ACTION STREQUAL "doctor")
