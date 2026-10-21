@@ -13,6 +13,8 @@ function(huayan_add_unit_test target source)
         PRIVATE
         HuayanShared
         Qt6::Test
+        # #1020：canonical store + TagServiceAdapter(src/common)
+        hy_tagstore
     )
     target_include_directories(${target}
         PRIVATE
@@ -42,7 +44,9 @@ target_link_libraries(huayan_alarm_pipeline_e2e
     PRIVATE
     HuayanShared
     Qt6::Test
-    Qt6::Quick)
+    Qt6::Quick
+    # #1020：canonical store + TagServiceAdapter(src/common)
+    hy_tagstore)
 target_include_directories(huayan_alarm_pipeline_e2e
     PRIVATE
     ${CMAKE_SOURCE_DIR}/src/common

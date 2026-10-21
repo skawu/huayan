@@ -21,6 +21,8 @@ target_link_libraries(huayan_benchmark
     PRIVATE
     HuayanShared
     Qt6::Core
+    # #1020：基准经 canonical store + TagServiceAdapter(src/common)
+    hy_tagstore
 )
 
 # No ctest registration — benchmarks are manual performance runs,

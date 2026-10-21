@@ -21,13 +21,10 @@
 #include <QtGui/QWindow>
 
 #include "core/services/itagservice.h"
-#include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
-#include "core/services/statictagservice.h"
 #include "core/services/TagServiceAdapter.h"
 #include "huayan/tagstore/MockTagStore.h"
 #include "huayan/runtime/session/RuntimeSession.h"
-#include "core/services/tagservicefactory.h"
 #include "core/services/datasourcemanager.h"
 #include "core/services/impl/bindingengine.h"
 #include "uibridge/actionexecutor.h"
@@ -293,8 +290,8 @@ int main(int argc, char *argv[])
             // #1020 convergence: the mock/demo backend is now sourced from the
             // canonical Qt-free MockTagStore (single demo-data authority) and
             // exposed through the canonical TagServiceAdapter. The legacy
-            // MockTagService is no longer the runtime's demo backend; it stays
-            // QML-registered and is still used by unit tests.
+            // MockTagService has been retired (consumers migrated in slices
+            // 5b/5c; the class itself is deleted in slice 5d).
             auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
             auto *demoStore = new huayan::tagstore::MockTagStore();  // process-lifetime
 
@@ -402,8 +399,9 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    qmlRegisterType<MockTagService>("Huayan.TagService", 1, 0, "MockTagService");
-    qmlRegisterType<StaticTagService>("Huayan.TagService", 1, 0, "StaticTagService");
+    // #1020：legacy MockTagService/StaticTagService 的 QML 类型注册已随 legacy 类
+    // 退役一并移除——QML 仅经上下文属性与 RuntimeDataBridge 消费 ITagService，
+    // 没有任何 QML 文件以类型名实例化这两个 legacy 类。
 
     // ── 创建 RuntimeDataBridge（唯一数据桥接） ──────────────────
     auto *runtimeDataBridge = new RuntimeDataBridge(tagService, &app);

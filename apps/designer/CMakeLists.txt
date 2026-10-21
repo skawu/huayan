@@ -75,6 +75,8 @@ target_link_libraries(HuayanDesigner PRIVATE
     Qt6::Network
     HuayanShared
     huayan_iec61499_model
+    # #1020：Designer tag 后端经 canonical store + TagServiceAdapter(src/common)
+    hy_tagstore
 )
 
 install(TARGETS HuayanDesigner

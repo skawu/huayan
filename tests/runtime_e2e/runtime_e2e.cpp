@@ -2,7 +2,7 @@
 ///
 /// Validates the full Runtime stack: project tag loading → DataBridge →
 /// BindingEngine → AlarmService → MemoryTrendService pipeline.
-/// Uses Qt Test + HuayanShared library + MockTagService.
+/// Uses Qt Test + HuayanShared library + canonical TagServiceAdapter + InMemoryTagStore.
 ///
 /// Run: ./huayan_runtime_e2e  or via ctest.
 
@@ -21,7 +21,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/impl/bindingengine.h"
 #include "core/services/impl/alarmservice.h"
@@ -34,7 +35,10 @@ class RuntimeE2ETest : public QObject
     Q_OBJECT
 
 private:
-    MockTagService     *tagService    = nullptr;
+    // #1020：canonical store + TagServiceAdapter(单一 canonical ITagService 实现),
+    // 取代已退役的 legacy MockTagService。
+    huayan::tagstore::InMemoryTagStore *tagStore = nullptr;
+    TagServiceAdapter     *tagService    = nullptr;
     RuntimeDataBridge   *bridge        = nullptr;
     BindingEngine       *bindingEngine = nullptr;
     AlarmService        *alarmService  = nullptr;
@@ -43,7 +47,8 @@ private:
 private Q_SLOTS:
     void initTestCase()
     {
-        tagService = new MockTagService(this);
+        tagStore = new huayan::tagstore::InMemoryTagStore();
+        tagService = new TagServiceAdapter(*tagStore, *tagStore, this);
         bridge = new RuntimeDataBridge(tagService, this);
         bindingEngine = new BindingEngine(this);
         bindingEngine->setDataBridge(bridge);
@@ -235,7 +240,7 @@ private Q_SLOTS:
 
         // Above threshold → alarm should fire.
         tagService->updateTagValue("alarm.hyst", 1510.0);
-        // Signal delivery is synchronous for MockTagService.
+        // Signal delivery is synchronous for the canonical TagServiceAdapter.
 
         alarmService->removeAlarmRule("rule_hyst");
     }
@@ -461,7 +466,10 @@ private Q_SLOTS:
 
     void cleanupTestCase()
     {
-        // QObject parent hierarchy auto-destroys children.
+        // QObject parent hierarchy auto-destroys children; the canonical store is
+        // a plain C++ object owned here and must outlive the adapter referencing it.
+        delete tagStore;
+        tagStore = nullptr;
     }
 };
 
