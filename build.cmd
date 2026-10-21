@@ -58,6 +58,7 @@ set "HY_PRESET="
 set "HY_QT_PREFIX="
 set "HY_JOBS="
 set "HY_VERBOSE=OFF"
+set "HY_DIAGNOSE="
 :parse_args
 if "%~1"=="" goto parse_done
 set "HY_ARG=%~1"
@@ -104,6 +105,7 @@ if /i "%HY_ARG%"=="--jobs" (
     goto parse_args
 )
 if /i "%HY_ARG%"=="--verbose" ( set "HY_VERBOSE=ON" & shift & goto parse_args )
+if /i "%HY_ARG%"=="--diagnose" ( set "HY_DIAGNOSE=ON" & shift & goto parse_args )
 echo [FAIL] 未知选项: %HY_ARG%
 echo.
 call :usage
@@ -227,10 +229,12 @@ set "HY_NINJA_ARG="
 if defined HY_NINJA set "HY_NINJA_ARG=-D"HUAYAN_NINJA_PATH_HINT=%HY_NINJA%""
 set "HY_NINJA_SOURCE_ARG="
 if defined HY_NINJA_SOURCE set "HY_NINJA_SOURCE_ARG=-D"HUAYAN_NINJA_SOURCE=%HY_NINJA_SOURCE%""
+set "HY_DIAGNOSE_ARG="
+if defined HY_DIAGNOSE set "HY_DIAGNOSE_ARG=-D"HUAYAN_DIAGNOSE=%HY_DIAGNOSE%""
 if "%HY_VERBOSE%"=="ON" (
-    echo [CMD] "%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% %HY_SDK_ROOT_ARG% %HY_CMAKE_SOURCE_ARG% %HY_NINJA_ARG% %HY_NINJA_SOURCE_ARG% -P "%HY_SCRIPT%"
+    echo [CMD] "%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% %HY_SDK_ROOT_ARG% %HY_CMAKE_SOURCE_ARG% %HY_NINJA_ARG% %HY_NINJA_SOURCE_ARG% %HY_DIAGNOSE_ARG% -P "%HY_SCRIPT%"
 )
-"%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% %HY_SDK_ROOT_ARG% %HY_CMAKE_SOURCE_ARG% %HY_NINJA_ARG% %HY_NINJA_SOURCE_ARG% -P "%HY_SCRIPT%"
+"%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% %HY_SDK_ROOT_ARG% %HY_CMAKE_SOURCE_ARG% %HY_NINJA_ARG% %HY_NINJA_SOURCE_ARG% %HY_DIAGNOSE_ARG% -P "%HY_SCRIPT%"
 set "HY_RC=%ERRORLEVEL%"
 goto :HY_EXIT
 
@@ -292,6 +296,7 @@ echo   --preset ^<name^>     直接指定 CMakePresets 名称
 echo   --qt-prefix ^<path^>  Qt 6.8.3 Kit 前缀目录
 echo   --jobs ^<n^>          并行编译任务数
 echo   --verbose             输出详细命令
+echo   --diagnose            诊断模式：单线程 + 详细命令 + 工具/阶段来源定位
 echo.
 echo 环境覆盖：
 echo   HUAYAN_CMAKE          显式 CMake 可执行文件；优先于 Qt SDK Tools/CMake
@@ -333,6 +338,7 @@ Huayan 统一构建入口
   --qt-prefix <path>  Qt 6.8.3 Kit 前缀目录
   --jobs <n>          并行编译任务数
   --verbose           输出详细命令
+  --diagnose          诊断模式：单线程 + 详细命令 + 工具/阶段来源定位
 
 环境覆盖：
   HUAYAN_CMAKE        显式 CMake 可执行文件；优先于 Qt SDK Tools/CMake
@@ -383,6 +389,7 @@ HY_PRESET=
 HY_QT_PREFIX=
 HY_JOBS=
 HY_VERBOSE=OFF
+HY_DIAGNOSE=
 need_value() {
     if [ "$2" -lt 2 ]; then echo "[FAIL] 选项 $1 缺少取值" >&2; exit 2; fi
 }
@@ -395,6 +402,7 @@ while [ $# -gt 0 ]; do
         --qt-prefix)  need_value "$1" $#; HY_QT_PREFIX=$2; shift 2 ;;
         --jobs)       need_value "$1" $#; HY_JOBS=$2; shift 2 ;;
         --verbose)    HY_VERBOSE=ON; shift ;;
+        --diagnose)   HY_DIAGNOSE=ON; shift ;;
         *) echo "[FAIL] 未知选项: $1" >&2; echo "" >&2; usage >&2; exit 2 ;;
     esac
 done
@@ -500,5 +508,6 @@ if [ -n "$HY_JOBS" ]; then set -- "$@" "-DHUAYAN_JOBS=$HY_JOBS"; fi
 if [ -n "$HY_QT_SDK_ROOT" ]; then set -- "$@" "-DHUAYAN_QT_SDK_ROOT_HINT=$HY_QT_SDK_ROOT"; fi
 if [ -n "$HY_NINJA" ]; then set -- "$@" "-DHUAYAN_NINJA_PATH_HINT=$HY_NINJA"; fi
 if [ -n "$HY_NINJA_SOURCE" ]; then set -- "$@" "-DHUAYAN_NINJA_SOURCE=$HY_NINJA_SOURCE"; fi
+if [ -n "$HY_DIAGNOSE" ]; then set -- "$@" "-DHUAYAN_DIAGNOSE=$HY_DIAGNOSE"; fi
 if [ "$HY_VERBOSE" = "ON" ]; then echo "[CMD] $HY_CMAKE $* -P $HY_SCRIPT"; fi
 exec "$HY_CMAKE" "$@" -P "$HY_SCRIPT"
