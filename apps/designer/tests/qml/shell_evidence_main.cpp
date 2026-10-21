@@ -29,13 +29,15 @@ struct PageSpec {
 };
 
 // 固定页面 → 工作区映射（与 HyDesignerShell.workspaceIdForPage 一致）。
+// 权威来源为已冻结 IA 基线 HY-UX-DES-002 v1.2：数据=P13–P14、逻辑=P15–P16、
+// 运行配置=P17–P21（不得把历史 QML 导航反向提升为批准基线，#2991）。
 const QVector<PageSpec> kPages = {
     { QStringLiteral("P04"), QStringLiteral("project") },
     { QStringLiteral("P08"), QStringLiteral("model") },
     { QStringLiteral("P11"), QStringLiteral("screen") },
-    { QStringLiteral("P16"), QStringLiteral("logic") },
-    { QStringLiteral("P17"), QStringLiteral("logic") },
-    { QStringLiteral("P18"), QStringLiteral("logic") },
+    { QStringLiteral("P15"), QStringLiteral("logic") },
+    { QStringLiteral("P17"), QStringLiteral("run") },
+    { QStringLiteral("P18"), QStringLiteral("run") },
     { QStringLiteral("P19"), QStringLiteral("run") },
     { QStringLiteral("P21"), QStringLiteral("run") },
     { QStringLiteral("P23"), QStringLiteral("publish") },

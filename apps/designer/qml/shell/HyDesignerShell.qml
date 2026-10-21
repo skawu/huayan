@@ -75,8 +75,7 @@ ApplicationWindow {
             shortLabel: "数",
             pages: [
                 { id: "P13", title: "数据源管理", state: "blocked" },
-                { id: "P14", title: "Tag 与点位映射", state: "blocked" },
-                { id: "P15", title: "Binding 编辑器", state: "blocked" }
+                { id: "P14", title: "Tag 与点位映射", state: "blocked" }
             ]
         },
         {
@@ -84,9 +83,8 @@ ApplicationWindow {
             label: "逻辑",
             shortLabel: "逻",
             pages: [
-                { id: "P16", title: "逻辑与动作编辑器", state: "blocked" },
-                { id: "P17", title: "告警规则编辑器", state: "blocked" },
-                { id: "P18", title: "历史策略与趋势编辑器", state: "blocked" }
+                { id: "P15", title: "Binding 编辑器", state: "blocked" },
+                { id: "P16", title: "逻辑与动作编辑器", state: "blocked" }
             ]
         },
         {
@@ -94,6 +92,8 @@ ApplicationWindow {
             label: "运行配置",
             shortLabel: "运",
             pages: [
+                { id: "P17", title: "告警规则编辑器", state: "blocked" },
+                { id: "P18", title: "历史策略与趋势编辑器", state: "blocked" },
                 { id: "P19", title: "校验与问题中心", state: "empty" },
                 { id: "P20", title: "预览与仿真", state: "disabled" },
                 { id: "P21", title: "在线诊断", state: "read-only" }
