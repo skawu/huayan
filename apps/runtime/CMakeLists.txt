@@ -88,9 +88,8 @@ qt_add_executable(HuayanRuntime
     src/alarm/AlarmServiceFacade.h
     src/alarm/LegacyAlarmPortAdapter.h
 
-    # #1020 G3：legacy ITagService 反腐适配器(委托 canonical TagRegistry，零消费者改动)
-    src/TagServiceAdapter.h
-    src/TagServiceAdapter.cpp
+    # #1020 G3：legacy ITagService 反腐适配器已迁入 src/common/core/services
+    # (TagServiceAdapter 现依赖 canonical 应用端口，被 Runtime 与 tests/unit 共用)。
 )
 
 target_include_directories(HuayanRuntime

@@ -56,10 +56,12 @@ TagQuality parseTagQuality(const QVariantMap& tagObject)
 
 }  // namespace
 
-TagServiceAdapter::TagServiceAdapter(huayan::runtime::tag::TagRegistry& registry,
+TagServiceAdapter::TagServiceAdapter(huayan::application::tag::ITagQueryService& query,
+                                     huayan::application::tag::ITagCommandService& command,
                                      QObject* parent)
     : ITagService(parent)
-    , m_registry(registry)
+    , m_query(query)
+    , m_command(command)
 {
 }
 
@@ -225,7 +227,7 @@ bool TagServiceAdapter::registerTag(const QString& name, const QString& dataType
     snap.connectivity = huayan::domain::tag::TagConnectivity::Unknown;
     snap.timestamp = toChrono(QDateTime::currentDateTimeUtc());
 
-    if (!m_registry.updateSnapshot(snap)) {
+    if (!m_command.updateSnapshot(snap)) {
         return false;
     }
 
@@ -242,7 +244,7 @@ bool TagServiceAdapter::registerTag(const QString& name, const QString& dataType
 
 bool TagServiceAdapter::updateTagValue(const QString& name, const QVariant& value)
 {
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return false;
     }
@@ -252,7 +254,7 @@ bool TagServiceAdapter::updateTagValue(const QString& name, const QVariant& valu
     s.freshness = huayan::domain::tag::TagFreshness::Fresh;
     s.connectivity = huayan::domain::tag::TagConnectivity::Connected;
     s.timestamp = toChrono(QDateTime::currentDateTimeUtc());
-    if (!m_registry.updateSnapshot(s)) {
+    if (!m_command.updateSnapshot(s)) {
         return false;
     }
 
@@ -279,7 +281,7 @@ bool TagServiceAdapter::updateTagSample(const QString& name, const QVariant& val
                                        TagQuality quality, qint64 timestampMs,
                                        const QString& source)
 {
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return false;
     }
@@ -292,7 +294,7 @@ bool TagServiceAdapter::updateTagSample(const QString& name, const QVariant& val
     if (!source.isEmpty()) {
         s.definition.source = source.toStdString();
     }
-    if (!m_registry.updateSnapshot(s)) {
+    if (!m_command.updateSnapshot(s)) {
         return false;
     }
 
@@ -313,7 +315,7 @@ bool TagServiceAdapter::updateRuntimeSample(const QString& name, const QVariant&
                                            SampleQuality quality, qint64 timestampMs,
                                            const QString& source)
 {
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return false;
     }
@@ -328,7 +330,7 @@ bool TagServiceAdapter::updateRuntimeSample(const QString& name, const QVariant&
     if (!source.isEmpty()) {
         s.definition.source = source.toStdString();
     }
-    if (!m_registry.updateSnapshot(s)) {
+    if (!m_command.updateSnapshot(s)) {
         return false;
     }
 
@@ -354,13 +356,13 @@ bool TagServiceAdapter::updateRuntimeSample(const QString& name, const QVariant&
 
 bool TagServiceAdapter::updateTagFreshness(const QString& name, TagFreshness freshness)
 {
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return false;
     }
     auto s = *snap;
     s.freshness = toDomFresh(freshness);
-    if (!m_registry.updateSnapshot(s)) {
+    if (!m_command.updateSnapshot(s)) {
         return false;
     }
 
@@ -378,13 +380,13 @@ bool TagServiceAdapter::updateTagFreshness(const QString& name, TagFreshness fre
 
 bool TagServiceAdapter::updateTagConnectivity(const QString& name, TagConnectivity connectivity)
 {
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return false;
     }
     auto s = *snap;
     s.connectivity = toDomConn(connectivity);
-    if (!m_registry.updateSnapshot(s)) {
+    if (!m_command.updateSnapshot(s)) {
         return false;
     }
 
@@ -402,13 +404,13 @@ bool TagServiceAdapter::updateTagConnectivity(const QString& name, TagConnectivi
 
 bool TagServiceAdapter::updateTagQuality(const QString& name, TagQuality quality)
 {
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return false;
     }
     auto s = *snap;
     s.sampleQuality = toDomSample(sampleQualityFromLegacy(quality));
-    if (!m_registry.updateSnapshot(s)) {
+    if (!m_command.updateSnapshot(s)) {
         return false;
     }
 
@@ -424,7 +426,7 @@ bool TagServiceAdapter::updateTagQuality(const QString& name, TagQuality quality
 
 QVariant TagServiceAdapter::getTagValue(const QString& name) const
 {
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return QVariant();
     }
@@ -441,7 +443,7 @@ QString TagServiceAdapter::getTagQuality(const QString& name) const
 QVariantMap TagServiceAdapter::getTagInfo(const QString& name) const
 {
     QVariantMap info;
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return info;
     }
@@ -467,7 +469,7 @@ QVariantMap TagServiceAdapter::getTagInfo(const QString& name) const
 QVariantMap TagServiceAdapter::getTagCurrentState(const QString& name) const
 {
     QVariantMap state = getTagInfo(name);
-    auto snap = m_registry.findById(name.toStdString());
+    auto snap = m_query.findById(name.toStdString());
     if (!snap) {
         return state;
     }
@@ -498,16 +500,15 @@ QVariantMap TagServiceAdapter::getTagCurrentState(const QString& name) const
 
 bool TagServiceAdapter::hasTag(const QString& name) const
 {
-    return m_registry.findById(name.toStdString()).has_value();
+    return m_query.findById(name.toStdString()).has_value();
 }
 
 QStringList TagServiceAdapter::getAllTags() const
 {
-    QStringList out;
-    for (const auto& snap : m_registry.findAll()) {
-        out.append(QString::fromStdString(snap.definition.id.value));
-    }
-    return out;
+    // Enumerate from the adapter's own registration bookkeeping rather than the
+    // store port (ITagQueryService exposes only findById), keeping a single source
+    // of truth for the tag set this adapter owns.
+    return m_dataType.keys();
 }
 
 bool TagServiceAdapter::loadFromVariantList(const QVariantList& tags, QString* errorMessage)
@@ -599,7 +600,7 @@ bool TagServiceAdapter::loadFromVariantList(const QVariantList& tags, QString* e
                                 : huayan::domain::tag::TagConnectivity::Unknown;
         snap.timestamp = toChrono(QDateTime::currentDateTimeUtc());
 
-        m_registry.updateSnapshot(snap);
+        m_command.updateSnapshot(snap);
         m_dataType[entry.name] = entry.dataType;
         m_legacyQuality[entry.name] = entry.quality;
         m_sequence[entry.name] = entry.sequence;
