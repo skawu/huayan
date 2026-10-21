@@ -20,9 +20,14 @@ Item {
     width: 620
     height: 92
 
-    // 流程箭头相位动画（原主壳 flowPhase 下沉到本组件）
-    QtObject {
+    // 流程箭头相位动画（原主壳 flowPhase 下沉到本组件）。
+    // 容器必须是 Item（QtObject 无默认属性，无法承载动画子对象——加载期报
+    // "Cannot assign to non-existent default property"）；0×0 不可见，仅作相位源。
+    Item {
         id: flowPhase
+        width: 0
+        height: 0
+        visible: false
         property real phase: 0
         // 显式动画（非值源）：`property real phase: 0` 已是对本属性的**绑定**，而 QML 规定
         // **值源与绑定不可并存**（qmllint `duplicate-property-binding`）⇒ 原 `NumberAnimation

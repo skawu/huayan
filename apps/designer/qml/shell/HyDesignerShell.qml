@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import Huayan.DesignSystem 1.0
 import "../workspaces" as Workspaces
+import "../components" as DesignerComponents
 
 ApplicationWindow {
     id: root
@@ -500,24 +501,77 @@ ApplicationWindow {
                 }
             }
 
-            Workspaces.HyWorkspacePage {
+            // #1177 第一阶段：页面路由器。已有可交互原型的页面渲染真实页面
+            // （qml/components 下经原型评审验证过的资产），其余页面回退到
+            // HyWorkspacePage 静态容器并保持明确占位状态——不用假数据冒充能力。
+            Loader {
+                id: pageHost
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                pageId: root.activePage ? root.activePage.id : "P00"
-                pageTitle: root.activePage ? root.activePage.title : "未选择页面"
-                workspaceTitle: root.activeWorkspace ? root.activeWorkspace.label : ""
-                pageState: root.activePage ? root.activePage.state : "empty"
-                description: {
-                    const pid = root.activePage ? root.activePage.id : ""
-                    switch (pid) {
-                    case "P16":
-                        return "业务逻辑引擎是 Huayan 目标能力，当前 AT-02 仅建立入口和结构壳。不代表节点编辑、校验、仿真、发布或运行执行已经实现。"
-                    case "P17":
-                        return "告警规则编辑器入口已建立，告警规则定义与业务逻辑引擎协作能力由后续 Atomic Task 实现。"
-                    case "P18":
-                        return "历史策略与趋势编辑器入口已建立，历史记录策略和趋势分析能力由后续 Atomic Task 实现。"
-                    default:
-                        return "该页面路由已建立，业务能力将在后续 Atomic Task 中实现。"
+                sourceComponent: {
+                    switch (root.activePageId) {
+                    case "P01": return welcomePageComponent
+                    case "P04": return overviewPageComponent
+                    case "P07":
+                    case "P08":
+                    case "P09": return deviceModelPageComponent
+                    case "P12": return componentLibraryPageComponent
+                    case "P15":
+                    case "P16": return bindingsActionsPageComponent
+                    default: return placeholderPageComponent
+                    }
+                }
+            }
+
+            Component {
+                id: welcomePageComponent
+                DesignerComponents.DesignerWelcomePage { anchors.fill: parent }
+            }
+
+            Component {
+                id: overviewPageComponent
+                DesignerComponents.DesignerOverviewPage {
+                    anchors.fill: parent
+                    // 驾驶舱"回到欢迎页"→ 壳层路由 P01(工作区切换只改视图上下文)。
+                    onBackToWelcomeRequested: root.activatePage("P01")
+                }
+            }
+
+            Component {
+                id: deviceModelPageComponent
+                DesignerComponents.DesignerDeviceModelPrototype { anchors.fill: parent }
+            }
+
+            Component {
+                id: componentLibraryPageComponent
+                DesignerComponents.ComponentLibraryPanel { anchors.fill: parent }
+            }
+
+            Component {
+                id: bindingsActionsPageComponent
+                DesignerComponents.DesignerBindingsActionsPanel { anchors.fill: parent }
+            }
+
+            Component {
+                id: placeholderPageComponent
+                Workspaces.HyWorkspacePage {
+                    anchors.fill: parent
+                    pageId: root.activePage ? root.activePage.id : "P00"
+                    pageTitle: root.activePage ? root.activePage.title : "未选择页面"
+                    workspaceTitle: root.activeWorkspace ? root.activeWorkspace.label : ""
+                    pageState: root.activePage ? root.activePage.state : "empty"
+                    description: {
+                        const pid = root.activePage ? root.activePage.id : ""
+                        switch (pid) {
+                        case "P16":
+                            return "业务逻辑引擎是 Huayan 目标能力，当前 AT-02 仅建立入口和结构壳。不代表节点编辑、校验、仿真、发布或运行执行已经实现。"
+                        case "P17":
+                            return "告警规则编辑器入口已建立，告警规则定义与业务逻辑引擎协作能力由后续 Atomic Task 实现。"
+                        case "P18":
+                            return "历史策略与趋势编辑器入口已建立，历史记录策略和趋势分析能力由后续 Atomic Task 实现。"
+                        default:
+                            return "该页面路由已建立，业务能力将在后续 Atomic Task 中实现。"
+                        }
                     }
                 }
             }

@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 
-import "../../../../common/qml/theme" as SharedTokens
+import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens

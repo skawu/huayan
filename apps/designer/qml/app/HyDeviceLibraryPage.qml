@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import "../prototype"
 import "../prototype/device-library/components"
 
-import "../../../../common/qml/theme" as SharedTokens
+import "../../../common/qml/theme" as SharedTokens
 
 Item {
     property var tokens: SharedTokens.HySharedDesignTokens
