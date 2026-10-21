@@ -25,6 +25,7 @@
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
 #include "TagServiceAdapter.h"
+#include "huayan/tagstore/MockTagStore.h"
 #include "huayan/runtime/session/RuntimeSession.h"
 #include "core/services/tagservicefactory.h"
 #include "core/services/datasourcemanager.h"
@@ -58,8 +59,10 @@
 
 #include <QMetaType>
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
+#include <variant>
 #include <vector>
 
 // IEC 61499 block registry — force linker to include static init
@@ -287,7 +290,94 @@ int main(int argc, char *argv[])
     if (!tagService) {
         const QString backend = parser.value(QStringLiteral("tag-backend"));
         if (backend == QStringLiteral("mock")) {
-            tagService = new MockTagService(&app);
+            // #1020 convergence: the mock/demo backend is now sourced from the
+            // canonical Qt-free MockTagStore (single demo-data authority) and
+            // exposed through the canonical TagServiceAdapter. The legacy
+            // MockTagService is no longer the runtime's demo backend; it stays
+            // QML-registered and is still used by unit tests.
+            auto *adapter = new TagServiceAdapter(session.tagRegistry(), &app);
+            auto *demoStore = new huayan::tagstore::MockTagStore();  // process-lifetime
+
+            // Seed the canonical adapter from the canonical demo store.
+            QVariantList demoTags;
+            for (const auto &snap : demoStore->findAll()) {
+                QVariantMap m;
+                m.insert(QStringLiteral("name"),
+                         QString::fromStdString(snap.definition.id.value));
+                QString dt = QStringLiteral("double");
+                if (snap.definition.dataType == huayan::domain::tag::TagDataType::Int64) {
+                    dt = QStringLiteral("int");
+                } else if (snap.definition.dataType == huayan::domain::tag::TagDataType::Bool) {
+                    dt = QStringLiteral("bool");
+                } else if (snap.definition.dataType == huayan::domain::tag::TagDataType::String) {
+                    dt = QStringLiteral("string");
+                }
+                m.insert(QStringLiteral("dataType"), dt);
+                QVariant v;
+                const huayan::domain::tag::TagValue &val = snap.value;
+                if (std::holds_alternative<bool>(val)) {
+                    v = QVariant(std::get<bool>(val));
+                } else if (std::holds_alternative<std::int64_t>(val)) {
+                    v = QVariant(static_cast<qint64>(std::get<std::int64_t>(val)));
+                } else if (std::holds_alternative<double>(val)) {
+                    v = QVariant(std::get<double>(val));
+                } else if (std::holds_alternative<std::string>(val)) {
+                    v = QVariant(QString::fromStdString(std::get<std::string>(val)));
+                }
+                m.insert(QStringLiteral("value"), v);
+                m.insert(QStringLiteral("quality"), static_cast<int>(snap.sampleQuality));
+                m.insert(QStringLiteral("description"),
+                         QString::fromStdString(snap.definition.description));
+                demoTags.append(m);
+            }
+
+            if (!adapter->loadFromVariantList(demoTags, &tagServiceError)) {
+                delete adapter;
+                delete demoStore;
+                adapter = nullptr;
+            } else {
+                tagService = adapter;
+
+                // Drive live simulation through the canonical store.
+                auto pushOne = [](huayan::tagstore::MockTagStore *store,
+                                 TagServiceAdapter *svc, const std::string &id) {
+                    const auto s = store->findById(id);
+                    if (!s) {
+                        return;
+                    }
+                    QVariant v;
+                    const huayan::domain::tag::TagValue &val = s->value;
+                    if (std::holds_alternative<bool>(val)) {
+                        v = QVariant(std::get<bool>(val));
+                    } else if (std::holds_alternative<std::int64_t>(val)) {
+                        v = QVariant(static_cast<qint64>(std::get<std::int64_t>(val)));
+                    } else if (std::holds_alternative<double>(val)) {
+                        v = QVariant(std::get<double>(val));
+                    } else if (std::holds_alternative<std::string>(val)) {
+                        v = QVariant(QString::fromStdString(std::get<std::string>(val)));
+                    }
+                    const auto q =
+                        static_cast<::SampleQuality>(static_cast<int>(s->sampleQuality));
+                    svc->updateRuntimeSample(QString::fromStdString(id), v, q, 0,
+                                             QStringLiteral("mock"));
+                };
+                pushOne(demoStore, adapter, "pressure");
+                pushOne(demoStore, adapter, "motor_status");
+                pushOne(demoStore, adapter, "tank_level");
+
+                auto *simTimer = new QTimer(&app);
+                QObject::connect(simTimer, &QTimer::timeout, &app,
+                                 [demoStore, adapter, pushOne]() {
+                                     demoStore->simulateTick();
+                                     for (const std::string &id :
+                                          {std::string{"pressure"},
+                                           std::string{"motor_status"},
+                                           std::string{"tank_level"}}) {
+                                         pushOne(demoStore, adapter, id);
+                                     }
+                                 });
+                simTimer->start(1000);
+            }
         } else {
             auto *adapter = new TagServiceAdapter(session.tagRegistry(), &app);
             const QString tagFile = parser.value(QStringLiteral("tag-file"));

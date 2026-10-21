@@ -135,6 +135,7 @@ target_link_libraries(HuayanRuntime PRIVATE
     # #983：canonical codec 依赖（与 Designer 相同集合）
     hy_application
     hy_domain
+    hy_tagstore
     hy_infrastructure
     hy_foundation
     # #1187 冻结边界（见本文件头部说明）：Runtime 只消费 Qt-free 的 IRuntimeMessagingPort，

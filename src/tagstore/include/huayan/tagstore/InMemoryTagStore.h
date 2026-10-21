@@ -21,6 +21,10 @@ public:
     [[nodiscard]] std::optional<domain::tag::TagSnapshot> findById(
         std::string_view tagId) const override;
 
+    /// Enumerate all stored snapshots (concrete-store convenience; not part of
+    /// the abstract ITagQueryService port).
+    [[nodiscard]] std::vector<domain::tag::TagSnapshot> findAll() const;
+
     bool defineTag(const domain::tag::TagDefinition& definition) override;
 
     bool updateSnapshot(const domain::tag::TagSnapshot& snapshot) override;
