@@ -41,6 +41,12 @@ target_link_libraries(huayan_canonical_tagstore_test PRIVATE hy_tagstore hy_doma
 target_compile_features(huayan_canonical_tagstore_test PRIVATE cxx_std_20)
 add_test(NAME huayan_canonical_tagstore_test COMMAND huayan_canonical_tagstore_test)
 
+# #1020 — Qt-free test for the canonical MockTagStore test-double.
+add_executable(huayan_canonical_mocktagstore_test canonical_mocktagstore_test.cpp)
+target_link_libraries(huayan_canonical_mocktagstore_test PRIVATE hy_tagstore hy_domain hy_application)
+target_compile_features(huayan_canonical_mocktagstore_test PRIVATE cxx_std_20)
+add_test(NAME huayan_canonical_mocktagstore_test COMMAND huayan_canonical_mocktagstore_test)
+
 huayan_add_unit_test(test_runtimedatabridge test_runtimedatabridge.cpp)
 huayan_add_unit_test(test_bindingengine test_bindingengine.cpp)
 huayan_add_unit_test(test_runtime_truth_migration_contract test_runtime_truth_migration_contract.cpp)
