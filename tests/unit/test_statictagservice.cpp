@@ -3,19 +3,26 @@
 #include <QFile>
 #include <QTest>
 
-#include "core/services/statictagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/tagquality.h"
 
-class TestStaticTagService : public QObject
+// #1020 — 原 TestStaticTagService（legacy StaticTagService 契约）已随 legacy 类
+// 退役而重写为 canonical TagServiceAdapter + InMemoryTagStore 契约测试：
+// 适配器与 StaticTagService 保持行为对齐（同一数值质量契约、同一 hydration
+// 校验与错误信息、同一 dataType 白名单），因此原断言口径基本不变。
+
+class TestCanonicalTagService : public QObject
 {
     Q_OBJECT
 
 private slots:
     void registerAndUpdateTypedTags()
     {
-        StaticTagService service;
-        QSignalSpy addedSpy(&service, &StaticTagService::tagAdded);
-        QSignalSpy changedSpy(&service, &StaticTagService::tagValueChanged);
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
+        QSignalSpy addedSpy(&service, &ITagService::tagAdded);
+        QSignalSpy changedSpy(&service, &ITagService::tagValueChanged);
 
         QVERIFY(service.registerTag(QStringLiteral("line.speed"), QStringLiteral("double")));
         QVERIFY(service.registerTag(QStringLiteral("line.running"), QStringLiteral("bool")));
@@ -36,7 +43,8 @@ private slots:
 
     void loadVariantListSupportsObjectsAndArrays()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QVariantList rows;
         rows.append(QVariantMap{
             {QStringLiteral("name"), QStringLiteral("overview.title")},
@@ -80,7 +88,8 @@ private slots:
         })");
         file.close();
 
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QString errorMessage;
         QVERIFY2(service.loadFromFile(filePath, &errorMessage), qPrintable(errorMessage));
         QCOMPARE(service.sourcePath(), filePath);
@@ -96,12 +105,15 @@ private slots:
 
         QVERIFY(service.reload());
         QCOMPARE(service.getTagValue(QStringLiteral("pump.value")).toInt(), 24);
-        QVERIFY(!service.hasTag(QStringLiteral("pump.status")));
+        // canonical 模型为追加式（ITagCommandService 无 remove 端口）：reload 覆盖
+        // 列出 tag 的值，但不会从 canonical store 物理删除未列出的 tag。
+        QVERIFY(service.hasTag(QStringLiteral("pump.status")));
     }
 
     void rejectsInvalidSources()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QString errorMessage;
 
         QVERIFY(!service.loadFromVariantList({QVariantMap{{QStringLiteral("dataType"), QStringLiteral("double")}}},
@@ -120,14 +132,16 @@ private slots:
 
     void rejectsUnknownDataTypeInRegister()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QVERIFY(!service.registerTag(QStringLiteral("test.tag"), QStringLiteral("unknown_type")));
         QVERIFY(!service.hasTag(QStringLiteral("test.tag")));
     }
 
     void rejectsUnknownDataTypeInLoad()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QString errorMessage;
         QVariantList rows;
         rows.append(QVariantMap{
@@ -140,7 +154,8 @@ private slots:
 
     void duplicateTagReportsSpecificName()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QString errorMessage;
         QVariantList rows;
         rows.append(QVariantMap{
@@ -157,7 +172,8 @@ private slots:
 
     void supportsStatusDataType()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QVERIFY(service.registerTag(QStringLiteral("machine.state"), QStringLiteral("status")));
         QVERIFY(service.updateTagValue(QStringLiteral("machine.state"), QStringLiteral("running")));
         QCOMPARE(service.getTagValue(QStringLiteral("machine.state")).toString(), QStringLiteral("running"));
@@ -165,14 +181,15 @@ private slots:
         const QVariantMap info = service.getTagInfo(QStringLiteral("machine.state"));
         QCOMPARE(info.value(QStringLiteral("dataType")).toString(), QStringLiteral("status"));
 
-        StaticTagService service2;
+        huayan::tagstore::InMemoryTagStore store2;
+        TagServiceAdapter service2(store2, store2, nullptr);
         QVERIFY(service2.registerTag(QStringLiteral("new.machine"), QStringLiteral("status")));
         QCOMPARE(service2.getTagValue(QStringLiteral("new.machine")).toString(), QStringLiteral("unknown"));
     }
 
     void dataTypeWhitelistIncludesExpectedTypes()
     {
-        const QStringList types = StaticTagService::allowedDataTypes();
+        const QStringList types = TagServiceAdapter::allowedDataTypes();
         QVERIFY(types.contains(QStringLiteral("number")));
         QVERIFY(types.contains(QStringLiteral("double")));
         QVERIFY(types.contains(QStringLiteral("int")));
@@ -187,7 +204,8 @@ private slots:
 
     void testUpdateTagQualityThenGetTagInfo()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         service.registerTag(QStringLiteral("quality.test"), QStringLiteral("double"));
         service.updateTagValue(QStringLiteral("quality.test"), 42.0);
 
@@ -202,7 +220,8 @@ private slots:
 
     void testUpdateTagValueWithQualityReadsValueAndQuality()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         service.registerTag(QStringLiteral("quality.both"), QStringLiteral("double"));
 
         service.updateTagValueWithQuality(QStringLiteral("quality.both"), QVariant(99.9), TagQuality::Good);
@@ -212,7 +231,8 @@ private slots:
 
     void tagValueMetadataTracksTimestampQualitySourceAndSequence()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QVERIFY(service.registerTag(QStringLiteral("metadata.speed"), QStringLiteral("double")));
 
         QVariantMap info = service.getTagInfo(QStringLiteral("metadata.speed"));
@@ -245,12 +265,14 @@ private slots:
 
     void loadVariantListKeepsNumericQualityMetadata()
     {
-        StaticTagService sourceService;
+        huayan::tagstore::InMemoryTagStore sourceStore;
+        TagServiceAdapter sourceService(sourceStore, sourceStore, nullptr);
         QVERIFY(sourceService.registerTag(QStringLiteral("metadata.reload"), QStringLiteral("double")));
         QVERIFY(sourceService.updateTagValueWithQuality(QStringLiteral("metadata.reload"), 12.5, TagQuality::Stale));
 
         const QVariantMap savedInfo = sourceService.getTagInfo(QStringLiteral("metadata.reload"));
-        StaticTagService reloadedService;
+        huayan::tagstore::InMemoryTagStore reloadedStore;
+        TagServiceAdapter reloadedService(reloadedStore, reloadedStore, nullptr);
         QString errorMessage;
         QVERIFY2(reloadedService.loadFromVariantList({savedInfo}, &errorMessage), qPrintable(errorMessage));
 
@@ -262,6 +284,6 @@ private slots:
     }
 };
 
-QTEST_MAIN(TestStaticTagService)
+QTEST_MAIN(TestCanonicalTagService)
 
 #include "test_statictagservice.moc"

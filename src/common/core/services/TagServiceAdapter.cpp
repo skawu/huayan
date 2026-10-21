@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaType>
 #include <QSet>
 
 #include "core/services/tagquality.h"
@@ -142,6 +143,40 @@ QVariant TagServiceAdapter::fromTagValue(const huayan::domain::tag::TagValue& va
     return QVariant();
 }
 
+QVariant TagServiceAdapter::decodeByName(const QString& name,
+                                         const huayan::domain::tag::TagValue& value) const
+{
+    // The canonical TagValue variant has no map/list type: object/array tags are
+    // persisted as JSON text. Reconstruct the legacy QVariantMap/QVariantList on
+    // read so nested sourcePath binding (RuntimeDataBridge::readTagValue) and
+    // direct consumers keep working exactly as with StaticTagService/MockTagService.
+    const QVariant base = fromTagValue(value);
+    const QString dataType = m_dataType.value(name);
+    if ((dataType == QStringLiteral("object") || dataType == QStringLiteral("array"))
+        && base.metaType().id() == QMetaType::QString) {
+        QJsonParseError parseError;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(base.toString().toUtf8(), &parseError);
+        if (parseError.error == QJsonParseError::NoError && !document.isNull()) {
+            if (dataType == QStringLiteral("array") && document.isArray()) {
+                return QVariant(document.array().toVariantList());
+            }
+            if (dataType == QStringLiteral("object") && document.isObject()) {
+                return QVariant(document.object().toVariantMap());
+            }
+        }
+    }
+    return base;
+}
+
+bool TagServiceAdapter::reload()
+{
+    if (m_sourcePath.isEmpty()) {
+        return false;
+    }
+    return loadFromFile(m_sourcePath, nullptr);
+}
+
 std::chrono::system_clock::time_point TagServiceAdapter::toChrono(const QDateTime& dt)
 {
     if (!dt.isValid()) {
@@ -263,7 +298,7 @@ bool TagServiceAdapter::updateTagValue(const QString& name, const QVariant& valu
     m_sequence[name]++;
     m_lastUpdate[name] = QDateTime::currentDateTimeUtc();
 
-    const QVariant emitted = fromTagValue(s.value);
+    const QVariant emitted = decodeByName(name, s.value);
     emit tagValueChanged(name, emitted);
     if (oldQuality != TagQuality::Good) {
         emit tagQualityChanged(name, TagQuality::Good, tagQualityToString(TagQuality::Good));
@@ -288,6 +323,16 @@ bool TagServiceAdapter::updateTagSample(const QString& name, const QVariant& val
     auto s = *snap;
     s.value = toTagValue(m_dataType.value(name, QStringLiteral("double")), value);
     s.sampleQuality = toDomSample(sampleQualityFromLegacy(quality));
+    // StaticTagService parity: a legacy sample-quality update supersedes the
+    // canonical axes in the presentation view (its sequence bump invalidates
+    // them), so freshness/connectivity are derived from the legacy quality
+    // exactly as StaticTagService::legacyPresentationQuality does.
+    s.freshness = (quality == TagQuality::Stale)
+                      ? huayan::domain::tag::TagFreshness::Stale
+                      : huayan::domain::tag::TagFreshness::Fresh;
+    s.connectivity = (quality == TagQuality::Disconnected)
+                         ? huayan::domain::tag::TagConnectivity::Disconnected
+                         : huayan::domain::tag::TagConnectivity::Unknown;
     s.timestamp = toChrono(timestampMs > 0
                                ? QDateTime::fromMSecsSinceEpoch(timestampMs, Qt::UTC)
                                : QDateTime::currentDateTimeUtc());
@@ -303,7 +348,7 @@ bool TagServiceAdapter::updateTagSample(const QString& name, const QVariant& val
     m_sequence[name]++;
     m_lastUpdate[name] = QDateTime::currentDateTimeUtc();
 
-    const QVariant emitted = fromTagValue(s.value);
+    const QVariant emitted = decodeByName(name, s.value);
     emit tagValueChanged(name, emitted);
     if (oldQuality != quality) {
         emit tagQualityChanged(name, quality, tagQualityToString(quality));
@@ -345,7 +390,7 @@ bool TagServiceAdapter::updateRuntimeSample(const QString& name, const QVariant&
                                   : QDateTime();
     m_receivedAt[name] = QDateTime::currentDateTimeUtc();
 
-    const QVariant emitted = fromTagValue(s.value);
+    const QVariant emitted = decodeByName(name, s.value);
     emit tagValueChanged(name, emitted);
     if (oldQuality != projection) {
         emit tagQualityChanged(name, projection, tagQualityToString(projection));
@@ -410,6 +455,15 @@ bool TagServiceAdapter::updateTagQuality(const QString& name, TagQuality quality
     }
     auto s = *snap;
     s.sampleQuality = toDomSample(sampleQualityFromLegacy(quality));
+    // StaticTagService parity: a legacy quality update supersedes the canonical
+    // axes in the presentation view, so freshness/connectivity are derived from
+    // the legacy quality (Stale ⇒ stale freshness; Disconnected ⇒ disconnected).
+    s.freshness = (quality == TagQuality::Stale)
+                      ? huayan::domain::tag::TagFreshness::Stale
+                      : huayan::domain::tag::TagFreshness::Fresh;
+    s.connectivity = (quality == TagQuality::Disconnected)
+                         ? huayan::domain::tag::TagConnectivity::Disconnected
+                         : huayan::domain::tag::TagConnectivity::Unknown;
     if (!m_command.updateSnapshot(s)) {
         return false;
     }
@@ -430,7 +484,7 @@ QVariant TagServiceAdapter::getTagValue(const QString& name) const
     if (!snap) {
         return QVariant();
     }
-    return fromTagValue(snap->value);
+    return decodeByName(name, snap->value);
 }
 
 QString TagServiceAdapter::getTagQuality(const QString& name) const
@@ -449,7 +503,7 @@ QVariantMap TagServiceAdapter::getTagInfo(const QString& name) const
     }
     const QDateTime lastUpd = m_lastUpdate.value(name, QDateTime());
     info[QStringLiteral("name")] = name;
-    info[QStringLiteral("value")] = fromTagValue(snap->value);
+    info[QStringLiteral("value")] = decodeByName(name, snap->value);
     info[QStringLiteral("dataType")] = m_dataType.value(name, QStringLiteral("double"));
     info[QStringLiteral("lastUpdate")] = lastUpd;
     info[QStringLiteral("timestamp")] = timestampString(lastUpd);
@@ -608,7 +662,7 @@ bool TagServiceAdapter::loadFromVariantList(const QVariantList& tags, QString* e
         m_lastUpdate[entry.name] = QDateTime::currentDateTimeUtc();
 
         emit tagAdded(entry.name);
-        emit tagValueChanged(entry.name, fromTagValue(snap.value));
+        emit tagValueChanged(entry.name, decodeByName(entry.name, snap.value));
     }
     return true;
 }
@@ -663,5 +717,9 @@ bool TagServiceAdapter::loadFromFile(const QString& filePath, QString* errorMess
     for (const QJsonValue& tagValue : tagArray) {
         variantTags.append(tagValue.toObject().toVariantMap());
     }
-    return loadFromVariantList(variantTags, errorMessage);
+    const bool loaded = loadFromVariantList(variantTags, errorMessage);
+    if (loaded) {
+        m_sourcePath = filePath;
+    }
+    return loaded;
 }

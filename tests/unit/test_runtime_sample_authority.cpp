@@ -5,7 +5,8 @@
 #include <QTextStream>
 #include <QSignalSpy>
 
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/impl/alarmservice.h"
 #include "core/services/impl/historyservice.h"
@@ -16,7 +17,8 @@ class TestRuntimeSampleAuthority : public QObject
     Q_OBJECT
 
 private:
-    MockTagService *m_tags = nullptr;
+    huayan::tagstore::InMemoryTagStore *m_tagStore = nullptr;
+    TagServiceAdapter *m_tags = nullptr;
     RuntimeDataBridge *m_bridge = nullptr;
     AlarmService *m_alarms = nullptr;
     HistoryService *m_history = nullptr;
@@ -24,7 +26,11 @@ private:
 private slots:
     void init()
     {
-        m_tags = new MockTagService(this);
+        m_tagStore = new huayan::tagstore::InMemoryTagStore();
+        m_tags = new TagServiceAdapter(*m_tagStore, *m_tagStore, this);
+        // 旧 MockTagService 构造时自动注册 "temperature" demo tag;canonical store
+        // 起始为空,这里显式注册该 fixture tag 以保持同一测试语义。
+        m_tags->registerTag(QStringLiteral("temperature"), QStringLiteral("double"));
         m_bridge = new RuntimeDataBridge(m_tags, this);
         m_alarms = new AlarmService(m_tags, this);
         m_history = new HistoryService(m_tags, this);
@@ -36,10 +42,12 @@ private slots:
         delete m_alarms;
         delete m_bridge;
         delete m_tags;
+        delete m_tagStore;
         m_history = nullptr;
         m_alarms = nullptr;
         m_bridge = nullptr;
         m_tags = nullptr;
+        m_tagStore = nullptr;
     }
 
     void testS1InitialStateIsNeverObserved()
@@ -54,7 +62,7 @@ private slots:
         QCOMPARE(state.value(QStringLiteral("connectivity")).toString(),
                  QStringLiteral("unknown"));
         QCOMPARE(state.value(QStringLiteral("quality")).toString(),
-                 QStringLiteral("unknown"));
+                 QString::number(static_cast<int>(TagQuality::Unknown)));
     }
 
     void testS2ConnectedWithoutSampleDoesNotFabricateFreshGood()
@@ -68,7 +76,8 @@ private slots:
                  QStringLiteral("never-observed"));
         QCOMPARE(state.value(QStringLiteral("sampleQuality")).toString(),
                  QStringLiteral("unknown"));
-        QVERIFY(state.value(QStringLiteral("quality")).toString() != QStringLiteral("good"));
+        QVERIFY(state.value(QStringLiteral("quality")).toString()
+                != QString::number(static_cast<int>(TagQuality::Good)));
     }
 
     void testS3GoodSamplePreservesIdentityAndFeedsConsumers()
@@ -112,7 +121,8 @@ private slots:
         QCOMPARE(state.value(QStringLiteral("sourceTimestamp")).toDateTime().toMSecsSinceEpoch(),
                  sourceTs);
         QVERIFY(state.value(QStringLiteral("receivedAt")).toDateTime().isValid());
-        QCOMPARE(state.value(QStringLiteral("quality")).toString(), QStringLiteral("good"));
+        QCOMPARE(state.value(QStringLiteral("quality")).toString(),
+                 QString::number(static_cast<int>(TagQuality::Good)));
 
         bool alarmFired = false;
         for (const AlarmEvent &event : m_alarms->activeAlarms()) {
@@ -160,7 +170,7 @@ private slots:
         QCOMPARE(state.value(QStringLiteral("freshness")).toString(),
                  QStringLiteral("stale"));
         QCOMPARE(state.value(QStringLiteral("quality")).toString(),
-                 QStringLiteral("stale"));
+                 QString::number(static_cast<int>(TagQuality::Stale)));
     }
 
     void testS6DisconnectPreservesHistoricalSample()
@@ -177,7 +187,7 @@ private slots:
                  QStringLiteral("disconnected"));
         QVERIFY(state.value(QStringLiteral("offline")).toBool());
         QCOMPARE(state.value(QStringLiteral("quality")).toString(),
-                 QStringLiteral("disconnected"));
+                 QString::number(static_cast<int>(TagQuality::Disconnected)));
     }
 
     void testS7ReconnectWithoutNewSampleDoesNotBecomeFresh()
@@ -198,7 +208,7 @@ private slots:
         QCOMPARE(state.value(QStringLiteral("sampleQuality")).toString(),
                  QStringLiteral("good"));
         QCOMPARE(state.value(QStringLiteral("quality")).toString(),
-                 QStringLiteral("stale"));
+                 QString::number(static_cast<int>(TagQuality::Stale)));
     }
 
     void testS8NewSampleRestoresFreshConnected()
@@ -217,7 +227,7 @@ private slots:
         QCOMPARE(state.value(QStringLiteral("connectivity")).toString(),
                  QStringLiteral("connected"));
         QCOMPARE(state.value(QStringLiteral("quality")).toString(),
-                 QStringLiteral("good"));
+                 QString::number(static_cast<int>(TagQuality::Good)));
     }
 
     void testS9BadIsIndependentOfConnectivity()
@@ -233,7 +243,7 @@ private slots:
                  QStringLiteral("fresh"));
         QCOMPARE(state.value(QStringLiteral("connectivity")).toString(),
                  QStringLiteral("connected"));
-        QCOMPARE(state.value(QStringLiteral("quality")).toString(), QStringLiteral("bad"));
+        QCOMPARE(state.value(QStringLiteral("quality")).toString(), QString::number(static_cast<int>(TagQuality::Bad)));
         QCOMPARE(RuntimeDataBridge::mapAdapterQuality(1), SampleQuality::Bad);
     }
 

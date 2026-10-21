@@ -2,9 +2,9 @@
 #include <QTest>
 
 #include "uibridge/actionexecutor.h"
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/runtimedatabridge.h"
-#include "core/services/statictagservice.h"
 
 class RuntimeTargetObject : public QObject
 {
@@ -47,7 +47,8 @@ class TestActionExecutor : public QObject
 private slots:
     void testWriteTagUsesSignalValue()
     {
-        MockTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         tagService.registerTag(QStringLiteral("operator.command"), QStringLiteral("string"));
         RuntimeDataBridge dataBridge(&tagService);
         ActionExecutor executor;
@@ -131,7 +132,8 @@ private slots:
 
     void testFailureDoesNotEmitExecuted()
     {
-        MockTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         RuntimeDataBridge dataBridge(&tagService);
         ActionExecutor executor;
         RuntimeTargetObject source;
@@ -159,7 +161,8 @@ private slots:
 
     void testWriteTagRejectsStaleInputTag()
     {
-        StaticTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         QVERIFY(tagService.registerTag(QStringLiteral("operator.command"), QStringLiteral("string")));
         QVERIFY(tagService.registerTag(QStringLiteral("sensor.input"), QStringLiteral("double")));
         QVERIFY(tagService.updateTagValueWithQuality(QStringLiteral("sensor.input"), 42.0, TagQuality::Stale));
@@ -206,7 +209,8 @@ private slots:
         QFETCH(int, quality);
         QFETCH(QString, expectedState);
 
-        StaticTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         QVERIFY(tagService.registerTag(QStringLiteral("operator.command"), QStringLiteral("string")));
         QVERIFY(tagService.registerTag(QStringLiteral("sensor.input"), QStringLiteral("double")));
         QVERIFY(tagService.updateTagValueWithQuality(QStringLiteral("sensor.input"), 42.0, TagQuality::Good));

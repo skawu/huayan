@@ -64,11 +64,20 @@ public:
     bool loadFromFile(const QString& filePath, QString* errorMessage = nullptr);
     bool loadFromVariantList(const QVariantList& tags, QString* errorMessage = nullptr);
 
+    // StaticTagService-compatible file-source tracking (hydration provenance):
+    // loadFromFile records the path; reload() re-hydrates from it.
+    QString sourcePath() const { return m_sourcePath; }
+    bool reload();
+
+    // StaticTagService-compatible dataType whitelist.
+    static QStringList allowedDataTypes();
+
 private:
     huayan::application::tag::ITagQueryService& m_query;
     huayan::application::tag::ITagCommandService& m_command;
 
     QMap<QString, QString> m_dataType;         // original dataType string
+    QString m_sourcePath;                      // last successful loadFromFile path
     QMap<QString, TagQuality> m_legacyQuality; // 5-value presentation projection
     QMap<QString, quint64> m_sequence;
     QMap<QString, bool> m_isValid;
@@ -77,7 +86,6 @@ private:
     QMap<QString, QDateTime> m_receivedAt;
 
     static bool isValidDataType(const QString& dataType);
-    static QStringList allowedDataTypes();
     static QVariant defaultValueForType(const QString& dataType);
     static QVariant normalizeValueForType(const QString& dataType, const QVariant& value);
 
@@ -85,5 +93,10 @@ private:
     huayan::domain::tag::TagValue toTagValue(const QString& dataType,
                                             const QVariant& value) const;
     static QVariant fromTagValue(const huayan::domain::tag::TagValue& value);
+    // Reconstructs the legacy QVariantMap/QVariantList view for object/array
+    // tags (canonical TagValue persists them as JSON text) so nested sourcePath
+    // binding and direct consumers see the same types StaticTagService exposed.
+    QVariant decodeByName(const QString& name,
+                          const huayan::domain::tag::TagValue& value) const;
     static std::chrono::system_clock::time_point toChrono(const QDateTime& dt);
 };

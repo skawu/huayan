@@ -3,7 +3,8 @@
 #include <QSignalSpy>
 #include <QTemporaryFile>
 
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/impl/memorytrendservice.h"
 
 class TestMemoryTrendService : public QObject
@@ -37,7 +38,8 @@ private slots:
     void testPeriodicSamplingWithoutTagChange();
 
 private:
-    MockTagService *m_tagService = nullptr;
+    huayan::tagstore::InMemoryTagStore *m_tagStore = nullptr;
+    TagServiceAdapter *m_tagService = nullptr;
     MemoryTrendService *m_service = nullptr;
 };
 
@@ -47,7 +49,8 @@ private:
 
 void TestMemoryTrendService::initTestCase()
 {
-    m_tagService = new MockTagService(this);
+    m_tagStore = new huayan::tagstore::InMemoryTagStore();
+    m_tagService = new TagServiceAdapter(*m_tagStore, *m_tagStore, this);
     m_tagService->registerTag("trend.temp", "double");
     m_tagService->registerTag("trend.pressure", "double");
     m_tagService->registerTag("trend.flow", "double");
@@ -57,6 +60,10 @@ void TestMemoryTrendService::initTestCase()
 
 void TestMemoryTrendService::cleanupTestCase()
 {
+    delete m_tagService;
+    delete m_tagStore;
+    m_tagService = nullptr;
+    m_tagStore = nullptr;
 }
 
 void TestMemoryTrendService::init()

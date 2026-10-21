@@ -7,7 +7,8 @@
 #include <QFile>
 #include <QTextStream>
 
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/impl/historyservice.h"
 
 /// @brief HistoryService 单元测试
@@ -81,7 +82,8 @@ private slots:
     void testAppendBatchMultiplePoints();
 
 private:
-    MockTagService *m_tagService = nullptr;
+    huayan::tagstore::InMemoryTagStore *m_tagStore = nullptr;
+    TagServiceAdapter *m_tagService = nullptr;
     HistoryService *m_service = nullptr;
 };
 
@@ -91,7 +93,8 @@ private:
 
 void TestHistoryService::initTestCase()
 {
-    m_tagService = new MockTagService(this);
+    m_tagStore = new huayan::tagstore::InMemoryTagStore();
+    m_tagService = new TagServiceAdapter(*m_tagStore, *m_tagStore, this);
     m_tagService->registerTag("trend.temp", "double");
     m_tagService->registerTag("trend.pressure", "double");
     m_tagService->registerTag("trend.flow", "double");
@@ -101,6 +104,10 @@ void TestHistoryService::initTestCase()
 
 void TestHistoryService::cleanupTestCase()
 {
+    delete m_tagService;
+    delete m_tagStore;
+    m_tagService = nullptr;
+    m_tagStore = nullptr;
 }
 
 void TestHistoryService::init()
