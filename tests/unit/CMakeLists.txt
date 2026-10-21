@@ -26,6 +26,15 @@ function(huayan_add_unit_test target source)
     )
 endfunction()
 
+# #1020 — Qt-free canonical Tag layer test. Links only the header-only standard
+# C++20 interface libs (hy_domain + hy_application); no Qt dependency, no QObject/
+# QString/QVariant. Proves the canonical Tag public interfaces are standard C++20
+# and that domain state + application subscription ports behave as specified.
+add_executable(huayan_canonical_tag_test canonical_tag_test.cpp)
+target_link_libraries(huayan_canonical_tag_test PRIVATE hy_domain hy_application)
+target_compile_features(huayan_canonical_tag_test PRIVATE cxx_std_20)
+add_test(NAME huayan_canonical_tag_test COMMAND huayan_canonical_tag_test)
+
 huayan_add_unit_test(test_runtimedatabridge test_runtimedatabridge.cpp)
 huayan_add_unit_test(test_bindingengine test_bindingengine.cpp)
 huayan_add_unit_test(test_runtime_truth_migration_contract test_runtime_truth_migration_contract.cpp)
