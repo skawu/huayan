@@ -48,7 +48,11 @@ target_compile_features(huayan_canonical_mocktagstore_test PRIVATE cxx_std_20)
 add_test(NAME huayan_canonical_mocktagstore_test COMMAND huayan_canonical_mocktagstore_test)
 
 huayan_add_unit_test(test_runtimedatabridge test_runtimedatabridge.cpp)
+# #1020 slice 5b: canonical TagServiceAdapter + InMemoryTagStore 取代 legacy
+# MockTagService/StaticTagService(测试替身)。
+target_link_libraries(test_runtimedatabridge PRIVATE hy_tagstore)
 huayan_add_unit_test(test_bindingengine test_bindingengine.cpp)
+target_link_libraries(test_bindingengine PRIVATE hy_tagstore)
 huayan_add_unit_test(test_runtime_truth_migration_contract test_runtime_truth_migration_contract.cpp)
 target_compile_definitions(test_runtime_truth_migration_contract PRIVATE
     HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
@@ -150,6 +154,7 @@ target_link_libraries(test_runtime_mqtt_live_link
     Qt6::Quick
     Qt6::Qml
     hy_messaging
+    hy_tagstore
 )
 target_include_directories(test_runtime_mqtt_live_link
     PRIVATE
@@ -177,14 +182,18 @@ set_tests_properties(test_runtime_mqtt_live_link PROPERTIES
 set(HUAYAN_TEST_LABEL "${_huayan_saved_test_label}")
 
 huayan_add_unit_test(test_statictagservice test_statictagservice.cpp)
+target_link_libraries(test_statictagservice PRIVATE hy_tagstore)
 huayan_add_unit_test(test_actionexecutor test_actionexecutor.cpp)
 target_link_libraries(test_actionexecutor PRIVATE HuayanUiBridge)
+target_link_libraries(test_actionexecutor PRIVATE hy_tagstore)
 target_include_directories(test_actionexecutor PRIVATE ${CMAKE_SOURCE_DIR}/src)
 huayan_add_unit_test(test_tagquality test_tagquality.cpp)
+target_link_libraries(test_tagquality PRIVATE hy_tagstore)
 if(HUAYAN_BUILD_MODBUS)
     huayan_add_unit_test(test_modbusadapter test_modbusadapter.cpp)
 endif()
 huayan_add_unit_test(test_alarmservice test_alarmservice.cpp)
+target_link_libraries(test_alarmservice PRIVATE hy_tagstore)
 
 # #2836 片2 — 告警模型适配器（核心域 domain::runtime ↔ Qt/UI 面 runtime::alarm）。
 # 口径断言：D48（ruleId 有损·双向不映射）/ D49（operatorName）/ D50 + 实证修正（秒基准 UTC）。
@@ -196,11 +205,14 @@ target_include_directories(test_alarmmodeladapter PRIVATE
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/alarm
     ${CMAKE_SOURCE_DIR}/src/domain/include)
 huayan_add_unit_test(test_memorytrendservice test_memorytrendservice.cpp)
+target_link_libraries(test_memorytrendservice PRIVATE hy_tagstore)
 
 huayan_add_unit_test(test_historyservice test_historyservice.cpp)
+target_link_libraries(test_historyservice PRIVATE hy_tagstore)
 
 if(HUAYAN_BUILD_MODBUS)
     huayan_add_unit_test(test_datasourcemanager test_datasourcemanager.cpp)
+    target_link_libraries(test_datasourcemanager PRIVATE hy_tagstore)
 endif()
 
 huayan_add_unit_test(test_mockadapter test_mockadapter.cpp)
@@ -236,3 +248,4 @@ target_include_directories(test_engineering_canonical_contract PRIVATE
 # TD-08 / #2715 runtime sample authority: four-element identity (value/timestamp/quality/source)
 # through the one authoritative path, plus fail-closed negatives (Bad/Uncertain/unregistered).
 huayan_add_unit_test(test_runtime_sample_authority test_runtime_sample_authority.cpp)
+target_link_libraries(test_runtime_sample_authority PRIVATE hy_tagstore)

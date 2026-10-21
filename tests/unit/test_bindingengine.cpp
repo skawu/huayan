@@ -4,8 +4,8 @@
 #include <QCoreApplication>
 #include <QDebug>
 
-#include "core/services/mocktagservice.h"
-#include "core/services/statictagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/impl/bindingengine.h"
 
@@ -23,7 +23,8 @@ class TestBindingEngine : public QObject
     Q_OBJECT
 
 private:
-    MockTagService *m_tagService = nullptr;
+    huayan::tagstore::InMemoryTagStore *m_tagStore = nullptr;
+    TagServiceAdapter *m_tagService = nullptr;
     RuntimeDataBridge *m_dataBridge = nullptr;
     BindingEngine *m_engine = nullptr;
 
@@ -31,7 +32,8 @@ private slots:
     void initTestCase()
     {
         // 创建测试环境
-        m_tagService = new MockTagService(this);
+        m_tagStore = new huayan::tagstore::InMemoryTagStore();
+        m_tagService = new TagServiceAdapter(*m_tagStore, *m_tagStore, this);
         m_dataBridge = new RuntimeDataBridge(m_tagService, this);
         m_engine = new BindingEngine(this);
         m_engine->setDataBridge(m_dataBridge);
@@ -42,7 +44,10 @@ private slots:
         // 清理测试环境
         m_engine = nullptr;
         m_dataBridge = nullptr;
+        delete m_tagService;
+        delete m_tagStore;
         m_tagService = nullptr;
+        m_tagStore = nullptr;
     }
 
     void init()
@@ -235,8 +240,9 @@ private slots:
     // ── 测试：sourcePath 分辨率 ───────────────────────────────
     void testSourcePathResolution()
     {
-        // 使用 StaticTagService 测试 sourcePath 嵌套数据
-        StaticTagService tagService;
+        // 使用 canonical TagServiceAdapter 测试 sourcePath 嵌套数据
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         const QVariantList tags = {
             QVariantMap{
                 {QStringLiteral("name"), QStringLiteral("sensor_data")},
@@ -542,7 +548,8 @@ private slots:
         // 使用 QObject::objectName（QString 元属性）
         // 绑定一个 QVariant::List 值 → type mismatch（QString property != QVariantList）
         // QVariant::List cannot convert to QString in Qt6
-        m_tagService->registerTag("test.list", "string");
+        // canonical 契约:tag 以其真实类型(array)注册,适配器往返保持 QVariantList。
+        m_tagService->registerTag("test.list", "array");
         m_tagService->updateTagValue("test.list", QVariantList{1, 2, 3});
 
         QVariantMap b;

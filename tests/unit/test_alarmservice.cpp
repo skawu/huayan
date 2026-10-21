@@ -2,7 +2,8 @@
 #include <QObject>
 #include <QSignalSpy>
 
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/impl/alarmservice.h"
 
 class TestAlarmService : public QObject
@@ -10,20 +11,25 @@ class TestAlarmService : public QObject
     Q_OBJECT
 
 private:
-    MockTagService *m_tagService = nullptr;
+    huayan::tagstore::InMemoryTagStore *m_tagStore = nullptr;
+    TagServiceAdapter *m_tagService = nullptr;
     AlarmService *m_alarmService = nullptr;
 
 private slots:
     void initTestCase()
     {
-        m_tagService = new MockTagService(this);
+        m_tagStore = new huayan::tagstore::InMemoryTagStore();
+        m_tagService = new TagServiceAdapter(*m_tagStore, *m_tagStore, this);
         m_alarmService = new AlarmService(m_tagService, this);
     }
 
     void cleanupTestCase()
     {
         m_alarmService = nullptr;
+        delete m_tagService;
+        delete m_tagStore;
         m_tagService = nullptr;
+        m_tagStore = nullptr;
     }
 
     void init()

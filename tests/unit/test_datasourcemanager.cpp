@@ -4,7 +4,8 @@
 
 #include "core/services/datasourcemanager.h"
 #include "core/services/runtimedatabridge.h"
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 
@@ -42,7 +43,8 @@ private slots:
 
     void loadFromNodes()
     {
-        MockTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
@@ -69,7 +71,8 @@ private slots:
 
     void emptyList()
     {
-        MockTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
@@ -80,7 +83,8 @@ private slots:
 
     void unknownType()
     {
-        MockTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
@@ -98,7 +102,8 @@ private slots:
 
     void adapterById()
     {
-        MockTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 
@@ -127,7 +132,8 @@ private slots:
 
     void disabledNode()
     {
-        MockTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         RuntimeDataBridge bridge(&tagService);
         DataSourceManager dsManager(&bridge);
 

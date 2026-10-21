@@ -1,9 +1,9 @@
 #include <QTest>
 #include <QCoreApplication>
 
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/runtimedatabridge.h"
-#include "core/services/statictagservice.h"
 #include "core/services/tagquality.h"
 
 class TestRuntimeDataBridge : public QObject
@@ -23,8 +23,9 @@ private slots:
 
     void testHasTag()
     {
-        // 创建 MockTagService
-        MockTagService tagService;
+        // 创建 canonical TagServiceAdapter
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         // 创建 RuntimeDataBridge
         RuntimeDataBridge bridge(&tagService);
 
@@ -40,8 +41,9 @@ private slots:
 
     void testGetTagValue()
     {
-        // 创建 MockTagService
-        MockTagService tagService;
+        // 创建 canonical TagServiceAdapter
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         // 创建 RuntimeDataBridge
         RuntimeDataBridge bridge(&tagService);
 
@@ -49,7 +51,7 @@ private slots:
         tagService.registerTag("test_tag", "int");
         tagService.updateTagValue("test_tag", 123);
         // 测试获取 tag 值
-        QCOMPARE(bridge.getTagValue("test_tag"), QVariant(123));
+        QCOMPARE(bridge.getTagValue("test_tag").toInt(), 123);
 
         // 测试获取不存在的 tag 值
         QCOMPARE(bridge.getTagValue("non_existent_tag"), QVariant());
@@ -57,8 +59,9 @@ private slots:
 
     void testUpdateTagValue()
     {
-        // 创建 MockTagService
-        MockTagService tagService;
+        // 创建 canonical TagServiceAdapter
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         // 创建 RuntimeDataBridge
         RuntimeDataBridge bridge(&tagService);
 
@@ -66,13 +69,14 @@ private slots:
         tagService.registerTag("test_tag", "int");
         QVERIFY(bridge.updateTagValue("test_tag", 456));
         // 测试 tag 值是否更新
-        QCOMPARE(bridge.getTagValue("test_tag"), QVariant(456));
+        QCOMPARE(bridge.getTagValue("test_tag").toInt(), 456);
     }
 
     void testGetAllTags()
     {
-        // 创建 MockTagService
-        MockTagService tagService;
+        // 创建 canonical TagServiceAdapter
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         // 创建 RuntimeDataBridge
         RuntimeDataBridge bridge(&tagService);
 
@@ -85,19 +89,19 @@ private slots:
         tagService.updateTagValue("tag3", 3);
 
         // 测试获取所有 tag
-        // MockTagService 默认有 5 个 tag + 新注册 3 个 = 共 8 个
+        // canonical store 起始为空：注册 3 个后 getAllTags 恰好包含这 3 个
         QStringList tags = bridge.getAllTags();
         QVERIFY(tags.contains("tag1"));
         QVERIFY(tags.contains("tag2"));
         QVERIFY(tags.contains("tag3"));
-        QVERIFY(tags.size() >= 3);
-        QVERIFY(tags.contains("temperature")); // MockTagService 默认 tag
+        QCOMPARE(tags.size(), 3);
     }
 
     void testSnapshot()
     {
-        // 创建 MockTagService
-        MockTagService tagService;
+        // 创建 canonical TagServiceAdapter
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         // 创建 RuntimeDataBridge
         RuntimeDataBridge bridge(&tagService);
 
@@ -117,8 +121,9 @@ private slots:
 
     void testTagValueChangedSignal()
     {
-        // 创建 MockTagService
-        MockTagService tagService;
+        // 创建 canonical TagServiceAdapter
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         // 创建 RuntimeDataBridge
         RuntimeDataBridge bridge(&tagService);
 
@@ -136,12 +141,13 @@ private slots:
 
         // 测试信号是否触发
         QCOMPARE(changedTag, QString("test_tag"));
-        QCOMPARE(changedValue, QVariant(789));
+        QCOMPARE(changedValue.toInt(), 789);
     }
 
     void testReadTagValueWithSourcePath()
     {
-        StaticTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         const QVariantList tags = {
             QVariantMap{
                 {QStringLiteral("name"), QStringLiteral("overview_header_payload")},
@@ -181,7 +187,8 @@ private slots:
     }
     void testQualityCacheSyncViaSignal()
     {
-        StaticTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         tagService.registerTag(QStringLiteral("quality.check"), QStringLiteral("double"));
         tagService.updateTagValue(QStringLiteral("quality.check"), 50.0);
 
@@ -206,7 +213,8 @@ private slots:
 
     void testQualityWithOutOfRangeValue()
     {
-        StaticTagService tagService;
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
         tagService.registerTag(QStringLiteral("quality.clamp"), QStringLiteral("double"));
         RuntimeDataBridge bridge(&tagService);
 

@@ -14,7 +14,8 @@
 
 #include "core/services/impl/alarmservice.h"
 #include "core/services/impl/historyservice.h"
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/runtimedatabridge.h"
 #include "dashboard/MqttDataBridge.h"
 #include "huayan/runtime/messaging/IRuntimeMessagingPort.h"
@@ -54,7 +55,8 @@ private:
     static constexpr const char *kTagTopic = "huayan/v1/tags/temperature";
     static constexpr const char *kTagPath = "temperature";
 
-    MockTagService *m_tags = nullptr;
+    huayan::tagstore::InMemoryTagStore *m_tagStore = nullptr;
+    TagServiceAdapter *m_tags = nullptr;
     RuntimeDataBridge *m_authority = nullptr;
     AlarmService *m_alarms = nullptr;
     HistoryService *m_history = nullptr;
@@ -125,7 +127,10 @@ private slots:
         QVERIFY2(m_projectDir.isValid(),
                  "history regression needs a valid temporary project directory");
         // 四个消费者共享同一 ITagService —— “唯一权威”的机械含义。
-        m_tags = new MockTagService(this);
+        // canonical store 起始为空：显式注册 live-link 目标 tag(kTagPath)。
+        m_tagStore = new huayan::tagstore::InMemoryTagStore();
+        m_tags = new TagServiceAdapter(*m_tagStore, *m_tagStore, this);
+        m_tags->registerTag(QString::fromLatin1(kTagPath), QStringLiteral("double"));
         m_authority = new RuntimeDataBridge(m_tags, this);
         m_alarms = new AlarmService(m_tags, this);
         m_history = new HistoryService(m_tags, this);
@@ -137,10 +142,12 @@ private slots:
         delete m_alarms;
         delete m_authority;
         delete m_tags;
+        delete m_tagStore;
         m_history = nullptr;
         m_alarms = nullptr;
         m_authority = nullptr;
         m_tags = nullptr;
+        m_tagStore = nullptr;
     }
 
     /// 正向：真实 broker 上由**外部发布者**注入的样本，四要素身份同源穿越到全部消费者。

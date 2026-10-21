@@ -338,7 +338,17 @@ DataQuality MemoryTrendService::resolveDataQuality(const QString &tagName) const
     }
 
     const QString qStr = m_tagService->getTagQuality(tagName);
-    const TagQuality tq = tagQualityFromString(qStr);
+    TagQuality tq = tagQualityFromString(qStr);
+    if (tq == TagQuality::Unknown) {
+        // StaticTagService 与 canonical TagServiceAdapter 暴露的是数值呈现质量
+        // (QString::number(int));名称解析失败时回退到数值契约,两种契约都接受。
+        bool ok = false;
+        const int numeric = qStr.toInt(&ok);
+        if (ok && numeric >= static_cast<int>(TagQuality::Good)
+            && numeric <= static_cast<int>(TagQuality::Disconnected)) {
+            tq = static_cast<TagQuality>(numeric);
+        }
+    }
 
     switch (tq) {
     case TagQuality::Good:         return DataQuality::Good;

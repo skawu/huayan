@@ -2,20 +2,22 @@
 #include <QTest>
 
 #include "core/services/tagquality.h"
-#include "core/services/mocktagservice.h"
-#include "core/services/statictagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 
 class TestTagQuality : public QObject
 {
     Q_OBJECT
 
 private:
-    MockTagService *m_tagService = nullptr;
+    huayan::tagstore::InMemoryTagStore *m_tagStore = nullptr;
+    TagServiceAdapter *m_tagService = nullptr;
 
 private slots:
     void initTestCase()
     {
-        m_tagService = new MockTagService(this);
+        m_tagStore = new huayan::tagstore::InMemoryTagStore();
+        m_tagService = new TagServiceAdapter(*m_tagStore, *m_tagStore, this);
         m_tagService->registerTag("test.temp", "double");
         m_tagService->registerTag("test.pressure", "double");
     }
@@ -27,7 +29,8 @@ private slots:
 
     void testInitialQualityIsUnknown()
     {
-        QCOMPARE(m_tagService->getTagQuality("test.temp"), QStringLiteral("unknown"));
+        QCOMPARE(m_tagService->getTagQuality("test.temp"),
+                 QString::number(static_cast<int>(TagQuality::Unknown)));
         const QVariantMap state = m_tagService->getTagCurrentState("test.temp");
         QCOMPARE(state.value("sampleQuality").toString(), QStringLiteral("unknown"));
         QCOMPARE(state.value("freshness").toString(), QStringLiteral("never-observed"));
@@ -38,7 +41,8 @@ private slots:
     {
         QSignalSpy qualitySpy(m_tagService, &ITagService::tagQualityChanged);
         m_tagService->updateTagValue("test.temp", 25.5);
-        QCOMPARE(m_tagService->getTagQuality("test.temp"), QStringLiteral("good"));
+        QCOMPARE(m_tagService->getTagQuality("test.temp"),
+                 QString::number(static_cast<int>(TagQuality::Good)));
         const QVariantMap state = m_tagService->getTagCurrentState("test.temp");
         QCOMPARE(state.value("sampleQuality").toString(), QStringLiteral("good"));
         QCOMPARE(state.value("freshness").toString(), QStringLiteral("fresh"));
@@ -49,7 +53,8 @@ private slots:
     {
         QSignalSpy qualitySpy(m_tagService, &ITagService::tagQualityChanged);
         QVERIFY(m_tagService->updateTagQuality("test.pressure", TagQuality::Stale));
-        QCOMPARE(m_tagService->getTagQuality("test.pressure"), QStringLiteral("stale"));
+        QCOMPARE(m_tagService->getTagQuality("test.pressure"),
+                 QString::number(static_cast<int>(TagQuality::Stale)));
         const QVariantMap state = m_tagService->getTagCurrentState("test.pressure");
         QCOMPARE(state.value("sampleQuality").toString(), QStringLiteral("unknown"));
         QCOMPARE(state.value("freshness").toString(), QStringLiteral("stale"));
@@ -110,11 +115,17 @@ private slots:
     void testGetTagInfoIncludesCanonicalAxes()
     {
         m_tagService->updateTagValue("test.pressure", 101.3);
+        // 适配器与 StaticTagService 对齐:getTagInfo 暴露数值 quality + qualityString;
+        // 三个 canonical 轴(sampleQuality/freshness/connectivity)由 getTagCurrentState
+        // 暴露(RuntimeDataBridge 消费的正是 getTagCurrentState)。
         const QVariantMap info = m_tagService->getTagInfo("test.pressure");
-        QCOMPARE(info.value("sampleQuality").toString(), QStringLiteral("good"));
-        QCOMPARE(info.value("freshness").toString(), QStringLiteral("fresh"));
-        QVERIFY(info.contains("connectivity"));
-        QCOMPARE(info.value("quality").toString(), QStringLiteral("good"));
+        QCOMPARE(info.value("quality").toInt(), static_cast<int>(TagQuality::Good));
+        QCOMPARE(info.value("qualityString").toString(), QStringLiteral("good"));
+
+        const QVariantMap state = m_tagService->getTagCurrentState("test.pressure");
+        QCOMPARE(state.value("sampleQuality").toString(), QStringLiteral("good"));
+        QCOMPARE(state.value("freshness").toString(), QStringLiteral("fresh"));
+        QVERIFY(state.contains("connectivity"));
     }
 
     void testQualityForNonexistentTag()
@@ -125,9 +136,10 @@ private slots:
         QVERIFY(!m_tagService->updateTagConnectivity("nonexistent", TagConnectivity::Disconnected));
     }
 
-    void testStaticTagServiceLegacyProjectionStillAvailable()
+    void testCanonicalLegacyProjectionStillAvailable()
     {
-        StaticTagService service;
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter service(store, store, nullptr);
         QVERIFY(service.registerTag(QStringLiteral("propagation.test"), QStringLiteral("double")));
         QCOMPARE(service.getTagQuality(QStringLiteral("propagation.test")),
                  QString::number(static_cast<int>(TagQuality::Unknown)));
