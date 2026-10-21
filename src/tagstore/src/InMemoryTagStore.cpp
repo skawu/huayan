@@ -62,4 +62,14 @@ void InMemoryTagStore::publish(std::span<const domain::tag::TagSnapshot> snapsho
     }
 }
 
+std::vector<domain::tag::TagSnapshot> InMemoryTagStore::findAll() const
+{
+    std::vector<domain::tag::TagSnapshot> out;
+    out.reserve(m_store.size());
+    for (const auto& kv : m_store) {
+        out.push_back(kv.second);
+    }
+    return out;
+}
+
 }  // namespace huayan::tagstore
