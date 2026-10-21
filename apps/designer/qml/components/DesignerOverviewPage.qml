@@ -8,8 +8,32 @@ import "../../../common/qml/theme" as SharedTokens
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     anchors.fill: parent
-    color: Qt.darker(panel, 1.08)
     clip: true
+
+    // 自给宿主上下文：本页原从 HyDesignerWindow 作用域解析 panel/border/highlight/
+    // muted/designerWindow（T6-1 提取残留耦合）。壳层页面路由器实例化时不存在该
+    // 作用域（ReferenceError + 颜色失效），在此给出与原型评审应用同源的默认值，
+    // 使页面在任意宿主下自洽渲染（#1177 第一阶段：页面可独立体验）。
+    readonly property color panel: tokens.colorBgBase
+    readonly property color border: tokens.pageSurfacePanelRaised
+    readonly property color highlight: tokens.pageAccentPrimary
+    readonly property color muted: tokens.pageTextSecondary
+    readonly property var designerWindow: QtObject {
+        property color ink: tokens.pageTextPrimary
+        property color mutedInk: tokens.pageTextSecondary
+        property color panel: tokens.colorBgBase
+        property color panelAlt: tokens.shadowColorBase
+        property color panelSoft: tokens.pageSurfaceRaised
+        property color border: tokens.pageSurfacePanelRaised
+        property color accent: tokens.pageAccentStrong
+        property color highlight: tokens.pageAccentPrimary
+        property string headingFont: "Segoe UI"
+        property string bodyFont: "Segoe UI"
+        property string monoFont: "Cascadia Mono"
+    }
+    signal backToWelcomeRequested()
+    property string designerState: "overview"
+    color: Qt.darker(panel, 1.08)
 
     ColumnLayout {
         anchors.fill: parent
@@ -43,7 +67,10 @@ Rectangle {
                         radius: 4
                         color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
                     }
-                    onClicked: designerState = "welcome"
+                    onClicked: {
+                        designerState = "welcome"
+                        backToWelcomeRequested()
+                    }
                 }
 
                 Item { Layout.fillWidth: true }

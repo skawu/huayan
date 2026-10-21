@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-import "../../../../common/qml/theme" as SharedTokens
+import "../../../common/qml/theme" as SharedTokens
 
 Item {
     property var tokens: SharedTokens.HySharedDesignTokens
