@@ -10,15 +10,11 @@ add_library(HuayanShared ${HUAYAN_LIB_TYPE}
     core/metadata/componentmetadata.h
     core/services/itagservice.cpp
     core/services/itagservice.h
-    core/services/mocktagservice.cpp
-    core/services/mocktagservice.h
+    # #1020：legacy MockTagService/StaticTagService/TagServiceFactory 已随消费方
+    # 全量迁移到 canonical TagServiceAdapter + hy_tagstore 而删除(源文件与构建
+    # 条目一并移除);ITagService 的唯一实现即 TagServiceAdapter。
     core/services/runtimedatabridge.cpp
     core/services/runtimedatabridge.h
-    core/services/statictagservice.cpp
-    core/services/statictagservice_runtime_state.cpp
-    core/services/statictagservice.h
-    core/services/tagservicefactory.cpp
-    core/services/tagservicefactory.h
     core/services/tagserviceadapter.cpp
     core/services/tagserviceadapter.h
     ../contracts/services/ibindingengine.h
