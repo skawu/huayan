@@ -511,13 +511,18 @@ ApplicationWindow {
                 sourceComponent: {
                     switch (root.activePageId) {
                     case "P01": return welcomePageComponent
+                    case "P02": return templateEntryPageComponent
                     case "P04": return overviewPageComponent
+                    case "P06": return projectSettingsPageComponent
                     case "P07":
                     case "P08":
                     case "P09": return deviceModelPageComponent
+                    case "P11": return canvasEditorPageComponent
                     case "P12": return componentLibraryPageComponent
+                    case "P14": return pointImportPageComponent
                     case "P15":
                     case "P16": return bindingsActionsPageComponent
+                    case "P19": return validationPageComponent
                     default: return placeholderPageComponent
                     }
                 }
@@ -550,6 +555,31 @@ ApplicationWindow {
             Component {
                 id: bindingsActionsPageComponent
                 DesignerComponents.DesignerBindingsActionsPanel { anchors.fill: parent }
+            }
+
+            Component {
+                id: templateEntryPageComponent
+                DesignerComponents.DesignerTemplateEntryPanel { anchors.fill: parent }
+            }
+
+            Component {
+                id: projectSettingsPageComponent
+                DesignerComponents.DesignerProjectPanel { anchors.fill: parent }
+            }
+
+            Component {
+                id: canvasEditorPageComponent
+                DesignerComponents.DesignerCanvasPanel { anchors.fill: parent }
+            }
+
+            Component {
+                id: pointImportPageComponent
+                DesignerComponents.DesignerPointImportPrototype { anchors.fill: parent }
+            }
+
+            Component {
+                id: validationPageComponent
+                DesignerComponents.ValidationErrorPanel { anchors.fill: parent }
             }
 
             Component {
