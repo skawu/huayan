@@ -1,18 +1,22 @@
 #pragma once
 
 #include "core/services/itagservice.h"
+#include "huayan/application/tag/TagService.h"
 #include "huayan/domain/tag/Tag.h"
-#include "huayan/runtime/tag/TagRegistry.h"
 
 #include <QDateTime>
 #include <QMap>
 #include <QVariant>
 
 /// Anti-corruption adapter: exposes the legacy `ITagService` contract on top of
-/// the canonical `huayan::runtime::tag::TagRegistry`, so existing QObject
-/// consumers (RuntimeDataBridge, AlarmService, HistoryService, BindingEngine…)
-/// keep working unchanged while the canonical registry becomes the single
-/// authority for tag state.
+/// the canonical application ports (`ITagQueryService` + `ITagCommandService`),
+/// so existing QObject consumers (RuntimeDataBridge, AlarmService, HistoryService,
+/// BindingEngine…) keep working unchanged while the canonical stores become the
+/// single authority for tag state. This makes `TagServiceAdapter` the ONE canonical
+/// `ITagService` implementation shared by the runtime (backed by `TagRegistry`) and
+/// the Qt-free canonical stores (`InMemoryTagStore` / `MockTagStore`) used by unit
+/// tests — the #1020 convergence of the legacy MockTagService / StaticTagService /
+/// TagServiceFactory duplicates into a single canonical authority.
 ///
 /// Design notes:
 /// - The registry stores the canonical snapshot (value + the three quality axes
@@ -29,7 +33,8 @@
 class TagServiceAdapter : public ITagService {
     Q_OBJECT
 public:
-    explicit TagServiceAdapter(huayan::runtime::tag::TagRegistry& registry,
+    explicit TagServiceAdapter(huayan::application::tag::ITagQueryService& query,
+                               huayan::application::tag::ITagCommandService& command,
                                QObject* parent = nullptr);
     ~TagServiceAdapter() override;
 
@@ -60,7 +65,8 @@ public:
     bool loadFromVariantList(const QVariantList& tags, QString* errorMessage = nullptr);
 
 private:
-    huayan::runtime::tag::TagRegistry& m_registry;
+    huayan::application::tag::ITagQueryService& m_query;
+    huayan::application::tag::ITagCommandService& m_command;
 
     QMap<QString, QString> m_dataType;         // original dataType string
     QMap<QString, TagQuality> m_legacyQuality; // 5-value presentation projection

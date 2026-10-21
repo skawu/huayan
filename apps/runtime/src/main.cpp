@@ -24,7 +24,7 @@
 #include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
-#include "TagServiceAdapter.h"
+#include "core/services/TagServiceAdapter.h"
 #include "huayan/tagstore/MockTagStore.h"
 #include "huayan/runtime/session/RuntimeSession.h"
 #include "core/services/tagservicefactory.h"
@@ -257,7 +257,7 @@ int main(int argc, char *argv[])
     if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend"))) {
         const auto canonicalTags = huayan::infrastructure::engineering::extractTags(canonicalProject);
         if (!canonicalTags.empty()) {
-            auto *adapter = new TagServiceAdapter(session.tagRegistry(), &app);
+            auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
             QVariantList projectTags;
             for (const auto &tag : canonicalTags) {
                 QVariantMap m;
@@ -295,7 +295,7 @@ int main(int argc, char *argv[])
             // exposed through the canonical TagServiceAdapter. The legacy
             // MockTagService is no longer the runtime's demo backend; it stays
             // QML-registered and is still used by unit tests.
-            auto *adapter = new TagServiceAdapter(session.tagRegistry(), &app);
+            auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
             auto *demoStore = new huayan::tagstore::MockTagStore();  // process-lifetime
 
             // Seed the canonical adapter from the canonical demo store.
@@ -379,7 +379,7 @@ int main(int argc, char *argv[])
                 simTimer->start(1000);
             }
         } else {
-            auto *adapter = new TagServiceAdapter(session.tagRegistry(), &app);
+            auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
             const QString tagFile = parser.value(QStringLiteral("tag-file"));
             if (!tagFile.isEmpty() && !adapter->loadFromFile(tagFile, &tagServiceError)) {
                 delete adapter;
@@ -910,7 +910,7 @@ static int runDatasourceCli(int argc, char *argv[])
     // Create tag service backed by the canonical TagRegistry (anti-corruption adapter)
     QString tagError;
     huayan::runtime::session::RuntimeSession session;
-    ITagService *tagService = new TagServiceAdapter(session.tagRegistry(), &app);
+    ITagService *tagService = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
 
     // Create bridge and DataSourceManager
     auto *bridge = new RuntimeDataBridge(tagService, &app);

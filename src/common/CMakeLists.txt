@@ -19,6 +19,8 @@ add_library(HuayanShared ${HUAYAN_LIB_TYPE}
     core/services/statictagservice.h
     core/services/tagservicefactory.cpp
     core/services/tagservicefactory.h
+    core/services/tagserviceadapter.cpp
+    core/services/tagserviceadapter.h
     ../contracts/services/ibindingengine.h
     ../contracts/services/iactionexecutor.h
     core/services/iprotocoladapter.cpp
@@ -93,6 +95,8 @@ target_link_libraries(HuayanShared
     HuayanI18n
     spdlog::spdlog_header_only
     hy_infrastructure
+    hy_domain
+    hy_application
 )
 
 target_compile_definitions(HuayanShared PRIVATE SPDLOG_HEADER_ONLY)
