@@ -18,9 +18,8 @@
 #include <memory>
 
 #include "core/services/itagservice.h"
-#include "core/services/mocktagservice.h"
-#include "core/services/statictagservice.h"
-#include "core/services/tagservicefactory.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
 #include "core/widgets/widgetmetaregistry.h"
@@ -150,21 +149,55 @@ int main(int argc, char *argv[]) {
     ));
     parser.process(app);
 
+    // #1020：Designer 的 tag 后端收敛到 canonical 层——canonical store +
+    // TagServiceAdapter(与 Runtime 相同的单一 ITagService 实现,取代已退役的
+    // TagServiceFactory/MockTagService/StaticTagService)。
+    //   * --tag-backend static：经 TagServiceAdapter::loadFromFile 灌入 canonical store;
+    //   * --tag-backend mock / 未选择 / 不支持：回退 mock 兜底(与 legacy
+    //     MockTagService 相同的 5 个 demo tag,保持 Designer 画布演示行为不变)。
     QString tagServiceError;
-    std::unique_ptr<ITagService> tagService(TagServiceFactory::create(
-        parser.value(QStringLiteral("tag-backend")),
-        parser.value(QStringLiteral("tag-file")),
-        &app,
-        &tagServiceError
-    ));
-    if (!tagService) {
-        qWarning() << "Failed to create requested tag backend:" << tagServiceError;
-        qWarning() << "Falling back to mock tag backend.";
-        tagService.reset(new MockTagService(&app));
+    auto tagStore = std::make_unique<huayan::tagstore::InMemoryTagStore>();
+    std::unique_ptr<ITagService> tagService;
+    const QString normalizedBackend =
+        parser.value(QStringLiteral("tag-backend")).trimmed().toLower();
+
+    if (normalizedBackend.isEmpty()) {
+        tagServiceError = QStringLiteral(
+            "Tag backend is not selected. Mock data is never selected implicitly; "
+            "use --tag-backend mock only for an explicit simulation run.");
+    } else if (normalizedBackend == QStringLiteral("static")) {
+        const QString tagFile = parser.value(QStringLiteral("tag-file"));
+        if (tagFile.isEmpty()) {
+            tagServiceError = QStringLiteral("Static tag backend requires a --tag-file path.");
+        } else {
+            auto *adapter = new TagServiceAdapter(*tagStore, *tagStore, &app);
+            if (adapter->loadFromFile(tagFile, &tagServiceError)) {
+                tagService.reset(adapter);
+            } else {
+                delete adapter;
+            }
+        }
+    } else if (normalizedBackend != QStringLiteral("mock")) {
+        tagServiceError = QString("Unsupported tag backend: %1").arg(normalizedBackend);
     }
 
-    qmlRegisterType<MockTagService>("Huayan.TagService", 1, 0, "MockTagService");
-    qmlRegisterType<StaticTagService>("Huayan.TagService", 1, 0, "StaticTagService");
+    if (!tagService) {
+        if (!tagServiceError.isEmpty()) {
+            qWarning() << "Failed to create requested tag backend:" << tagServiceError;
+            qWarning() << "Falling back to mock tag backend.";
+        }
+        // canonical mock 兜底:与 legacy MockTagService 构造时相同的 5 个 demo tag。
+        auto *adapter = new TagServiceAdapter(*tagStore, *tagStore, &app);
+        adapter->registerTag(QStringLiteral("temperature"), QStringLiteral("double"));
+        adapter->registerTag(QStringLiteral("pressure"), QStringLiteral("double"));
+        adapter->registerTag(QStringLiteral("flow_rate"), QStringLiteral("double"));
+        adapter->registerTag(QStringLiteral("motor_status"), QStringLiteral("string"));
+        adapter->registerTag(QStringLiteral("valve_position"), QStringLiteral("int"));
+        tagService.reset(adapter);
+    }
+
+    // #1020：legacy MockTagService/StaticTagService 的 QML 类型注册已随 legacy 类
+    // 退役移除——Designer QML 仅经上下文属性 "tagManager" 消费 ITagService。
 
     // ADR-HY-001: JSON 资产作为单一真源，启动时加载并覆盖 C++ 内置组件注册
     ComponentMetadataRegistry::loadBuiltinAssetCatalog();

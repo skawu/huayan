@@ -29,7 +29,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/impl/bindingengine.h"
 #include "core/services/impl/memorytrendservice.h"
@@ -75,7 +76,10 @@ int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
 
-    MockTagService    tagService;
+    // #1020：基准改测 canonical TagServiceAdapter + InMemoryTagStore(单一
+    // canonical ITagService 实现),取代已退役的 legacy MockTagService。
+    huayan::tagstore::InMemoryTagStore tagStore;
+    TagServiceAdapter    tagService(tagStore, tagStore, nullptr);
     RuntimeDataBridge  bridge(&tagService);
     BindingEngine      bindingEngine;
     bindingEngine.setDataBridge(&bridge);

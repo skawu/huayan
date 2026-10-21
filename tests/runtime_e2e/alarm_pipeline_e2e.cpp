@@ -1,7 +1,7 @@
 /// Huayan V0.5.x — `#2836` 片3 端到端：**Tag → 规则 → 告警 →（适配器/核心端口）→ QML**
 ///
 /// 三条腿（缺一不可，均有断言）：
-///   **L1** Qt 链路：`MockTagService`（越限值）→ `AlarmService`（规则评估）→ `alarmTriggered` 信号；
+///   **L1** Qt 链路：`TagServiceAdapter`（canonical store，越限值）→ `AlarmService`（规则评估）→ `alarmTriggered` 信号；
 ///   **L2** 核心链路：片2 适配器 `toCoreEvent` → 应用层端口 `application::runtime::IAlarmService`
 ///        （片3 的 `MonitorAlarmService`）落地生命周期 raise → acknowledge → recover → suppress，
 ///        再经 `toQtEvent` 回投（时间基准=**秒**，见裁定 D51）；
@@ -26,7 +26,8 @@
 #include "MonitorAlarmService.h"
 #include "MonitorRepository.h"
 #include "core/services/impl/alarmservice.h"
-#include "core/services/mocktagservice.h"
+#include "core/services/TagServiceAdapter.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
 
 using huayan::infrastructure::runtime::MonitorAlarmService;
 using huayan::infrastructure::runtime::MonitorRepository;
@@ -50,7 +51,10 @@ class AlarmPipelineE2ETest : public QObject
     Q_OBJECT
 
 private:
-    MockTagService* tagService = nullptr;
+    // #1020：canonical store + TagServiceAdapter(单一 canonical ITagService 实现),
+    // 取代已退役的 legacy MockTagService。
+    huayan::tagstore::InMemoryTagStore* tagStore = nullptr;
+    TagServiceAdapter* tagService = nullptr;
     AlarmService* alarmService = nullptr;
     std::unique_ptr<MonitorRepository> repo;
     std::unique_ptr<MonitorAlarmService> corePort;
@@ -58,12 +62,20 @@ private:
 private Q_SLOTS:
     void initTestCase()
     {
-        tagService = new MockTagService(this);
+        tagStore = new huayan::tagstore::InMemoryTagStore();
+        tagService = new TagServiceAdapter(*tagStore, *tagStore, this);
         alarmService = new AlarmService(tagService, this);
 
         const QString dir = QDir::tempPath() + QStringLiteral("/huayan_alarm_pipeline_e2e");
         repo = std::make_unique<MonitorRepository>(dir.toStdString());
         corePort = std::make_unique<MonitorAlarmService>(*repo);
+    }
+
+    void cleanupTestCase()
+    {
+        // canonical store 是非 QObject,须晚于引用它的 TagServiceAdapter 删除。
+        delete tagStore;
+        tagStore = nullptr;
     }
 
     // ──────────────────────────────────────────────────────────────
