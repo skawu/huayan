@@ -116,6 +116,16 @@ bool emitSignal3ssv(QObject* item, const char* name,
                                      Q_ARG(QString, a1), Q_ARG(QVariant, a2));
 }
 
+bool invokeVoid3svi(QObject* item, const char* name,
+                    const QString& a0, int a1, int a2)
+{
+    return item != nullptr
+        && QMetaObject::invokeMethod(item, name,
+                                     Q_ARG(QVariant, QVariant(a0)),
+                                     Q_ARG(QVariant, a1),
+                                     Q_ARG(QVariant, a2));
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -279,7 +289,26 @@ int main(int argc, char* argv[])
               QStringLiteral("P15.commitBinding self-sufficient: before=%1 after=%2").arg(before).arg(after));
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff)\n"
+    // ── 8. P11 画布交互自给验证（Insert 写回本地 widget 模型）────────────────
+    // P11 原画布编辑工具条为宿主控制器驱动，壳内惰性。现 Insert/选择/移动/删除/
+    // 层级/缩放均操作本地 canvasWidgets；此处真实调用 addCanvasWidget 并断言
+    // canvasWidgets 增长、selectedItem 同步，证明壳内画布可交互。
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
+    QTest::qWait(60);
+    {
+        QObject* p11 = currentPageItem(window);
+        const bool hasItem = p11 != nullptr;
+        const int before = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
+        if (hasItem)
+            invokeVoid3svi(p11, "addCanvasWidget", QStringLiteral("测试按钮"), 200, 160);
+        QTest::qWait(60);
+        const int after = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
+        const bool sel = hasItem && p11->property("selectedItem").value<QVariantMap>().contains(QStringLiteral("nodeLabel"));
+        check(hasItem && after == before + 1 && sel,
+              QStringLiteral("P11.addCanvasWidget self-sufficient: before=%1 after=%2 selected=%3").arg(before).arg(after).arg(sel));
+    }
+
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;

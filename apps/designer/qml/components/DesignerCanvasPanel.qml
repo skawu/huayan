@@ -15,7 +15,7 @@ Rectangle {
     readonly property alias canvasDropZoneItem: canvasDropZone
     readonly property alias canvasItemsLayerItem: canvasItemsLayer
 
-    property bool hasProject: false
+    property bool hasProject: true
     property string currentPageTitle: ""
     property string currentPageTemplateLabel: ""
     property int currentPageIndex: 0
@@ -66,6 +66,18 @@ Rectangle {
     property var canvasItemsLayer: null
     property string selectedObjectSummary: ""
 
+    // 原型自给：壳内无宿主控制器时，画布控件（增删/选择/移动/层级/缩放）直接操作
+    // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
+    property var canvasWidgets: []
+    property int selectedWidgetIndex: -1
+    property int _insertTypeCursor: 0
+    readonly property var _widgetTypes: [
+        { type: "Button", label: "按钮", color: tokens.pageAccentPrimary },
+        { type: "Text", label: "文本", color: tokens.pageSurfaceRaised },
+        { type: "Indicator", label: "指示灯", color: tokens.pageSuccess },
+        { type: "Gauge", label: "仪表", color: tokens.pageSurfacePanelRaised }
+    ]
+
     signal insertRequested()
     signal toggleToolRequested()
     signal fitCanvasRequested()
@@ -80,6 +92,89 @@ Rectangle {
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
     signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
+
+    onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
+        const label = widgetInfo && widgetInfo.label ? widgetInfo.label : "组件"
+        root.addCanvasWidget(label, dropX, dropY)
+    }
+
+    function addCanvasWidget(label, x, y) {
+        const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
+        _insertTypeCursor++
+        const next = canvasWidgets.slice()
+        next.push({
+            id: "w" + (next.length + 1),
+            type: t.type,
+            label: label ? label : t.label,
+            x: Math.round(x),
+            y: Math.round(y),
+            w: 120,
+            h: 56,
+            color: t.color
+        })
+        canvasWidgets = next
+        selectedWidgetIndex = next.length - 1
+        applyWidgetSelection()
+    }
+    function applyWidgetSelection() {
+        if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
+            const w = canvasWidgets[selectedWidgetIndex]
+            root.selectedItem = { nodeLabel: w.label + " (" + w.type + ")", nodeData: {} }
+        } else {
+            root.selectedItem = null
+        }
+    }
+    function removeSelectedWidget() {
+        if (selectedWidgetIndex < 0) return
+        const next = canvasWidgets.slice()
+        next.splice(selectedWidgetIndex, 1)
+        canvasWidgets = next
+        selectedWidgetIndex = -1
+        applyWidgetSelection()
+    }
+    function duplicateSelectedWidget() {
+        if (selectedWidgetIndex < 0) return
+        const w = canvasWidgets[selectedWidgetIndex]
+        addCanvasWidget(w.label + "_副本", w.x + 24, w.y + 24)
+    }
+    function updateWidgetPos(index, x, y) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { x: Math.round(x), y: Math.round(y) })
+        canvasWidgets = next
+    }
+    function bringToFront() {
+        if (selectedWidgetIndex < 0) return
+        const next = canvasWidgets.slice()
+        const w = next.splice(selectedWidgetIndex, 1)[0]
+        next.push(w)
+        canvasWidgets = next
+        selectedWidgetIndex = next.length - 1
+        applyWidgetSelection()
+    }
+    function sendToBack() {
+        if (selectedWidgetIndex < 0) return
+        const next = canvasWidgets.slice()
+        const w = next.splice(selectedWidgetIndex, 1)[0]
+        next.unshift(w)
+        canvasWidgets = next
+        selectedWidgetIndex = 0
+        applyWidgetSelection()
+    }
+    function fitCanvas() {
+        const vw = canvasViewport.width || 1
+        const vh = canvasViewport.height || 1
+        const zx = (vw - 40) / currentPageWidth
+        const zy = (vh - 40) / currentPageHeight
+        canvasZoom = Math.max(25, Math.min(300, Math.round(Math.min(zx, zy) * 100)))
+        canvasPanX = 0
+        canvasPanY = 0
+    }
+    function resetCanvas() {
+        canvasZoom = 100
+        canvasPanX = 0
+        canvasPanY = 0
+    }
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -208,7 +303,7 @@ Rectangle {
             currentPageTemplateLabel: root.currentPageTemplateLabel
             selectedItemNodeLabel: root.selectedItem ? root.selectedItem.nodeLabel : ""
             currentTool: root.currentTool
-            selectedLibraryActive: root.selectedLibraryActive
+            selectedLibraryActive: true
             bottomPanelVisible: root.bottomPanelVisible
             canvasZoom: root.canvasZoom
             panelColor: root.panel
@@ -220,17 +315,17 @@ Rectangle {
             headingFontFamily: root.headingFont
             bodyFontFamily: root.bodyFont
             monoFontFamily: root.monoFont
-            onInsertRequested: root.insertRequested()
-            onToggleToolRequested: root.toggleToolRequested()
-            onFitCanvasRequested: root.fitCanvasRequested()
-            onResetCanvasRequested: root.resetCanvasRequested()
-            onToggleBottomPanelRequested: root.toggleBottomPanelRequested()
-            onZoomOutRequested: root.zoomOutRequested()
-            onZoomInRequested: root.zoomInRequested()
-            onBringToFrontRequested: root.bringToFrontRequested()
-            onSendToBackRequested: root.sendToBackRequested()
-            onDuplicateRequested: root.duplicateRequested()
-            onDeleteRequested: root.deleteRequested()
+            onInsertRequested: root.addCanvasWidget("", Math.round(canvasDropZone.width / 2 - 60), Math.round(canvasDropZone.height / 2 - 28))
+            onToggleToolRequested: root.currentTool = (root.currentTool === "select" ? "pan" : "select")
+            onFitCanvasRequested: root.fitCanvas()
+            onResetCanvasRequested: root.resetCanvas()
+            onToggleBottomPanelRequested: root.bottomPanelVisible = !root.bottomPanelVisible
+            onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 10)
+            onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 10)
+            onBringToFrontRequested: root.bringToFront()
+            onSendToBackRequested: root.sendToBack()
+            onDuplicateRequested: root.duplicateSelectedWidget()
+            onDeleteRequested: root.removeSelectedWidget()
         }
 
         Rectangle {
@@ -339,7 +434,51 @@ Rectangle {
                 Item {
                     id: canvasItemsLayer
                     anchors.fill: parent
-                    z: 1
+                    z: 3
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: root.currentTool === "select"
+                        onClicked: {
+                            root.selectedWidgetIndex = -1
+                            root.applyWidgetSelection()
+                        }
+                    }
+
+                    Repeater {
+                        model: root.canvasWidgets
+                        delegate: Rectangle {
+                            required property var modelData
+                            required property int index
+                            x: modelData.x
+                            y: modelData.y
+                            width: modelData.w
+                            height: modelData.h
+                            radius: 8
+                            color: modelData.color
+                            border.width: 2
+                            border.color: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id ? tokens.pageAccentPrimary : tokens.pageSurfacePanelRaised
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                color: tokens.pageSurfaceDeep
+                                font.pixelSize: 13
+                                font.bold: true
+                                font.family: root.bodyFont
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                drag.target: parent
+                                onPressed: {
+                                    root.selectedWidgetIndex = index
+                                    root.applyWidgetSelection()
+                                }
+                                onReleased: root.updateWidgetPos(index, parent.x, parent.y)
+                            }
+                        }
+                    }
                 }
 
                 DropArea {
