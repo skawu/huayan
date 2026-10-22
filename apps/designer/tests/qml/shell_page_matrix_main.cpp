@@ -454,7 +454,29 @@ int main(int argc, char* argv[])
               QStringLiteral("U4 P11 receives simulation preview boundary flag"));
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity, simulation-boundary)\n"
+    // ── 11. #1177 U5：发布真实/模拟边界（#2908 U 序列收尾）──
+    {
+        QObject* shell = window;
+        const QVariantMap pb = shell->property("publishBoundary").value<QVariantMap>();
+        const QVariantList real = pb.value(QStringLiteral("real")).value<QVariantList>();
+        const QVariantList mock = pb.value(QStringLiteral("mock")).value<QVariantList>();
+        check(real.size() >= 3 && mock.size() >= 2,
+              QStringLiteral("U5 publishBoundary enumerates real(%1)/mock(%2) subsystems").arg(real.size()).arg(mock.size()));
+        // 边界与运行模式一致：原型（默认模拟预览开启）时 mock 非空。
+        check(shell->property("simulationPreviewEnabled").toBool() ? (mock.size() > 0) : true,
+              QStringLiteral("U5 publish-boundary consistent with simulation runMode"));
+
+        // 边界作为可交付演示证据，在 P01 显式呈现给评审/用户。
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+        QTest::qWait(120);
+        QObject* p1 = currentPageItem(window);
+        const bool shown = p1 != nullptr
+            && p1->property("publishBoundary").value<QVariantMap>().value(QStringLiteral("real")).value<QVariantList>().size() >= 3;
+        check(shown,
+              QStringLiteral("U5 P01 surfaces the publish boundary (real/mock) to the deliverable demo"));
+    }
+
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity, simulation-boundary, publish-boundary)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;
