@@ -1,9 +1,15 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 import "../../../common/qml/theme" as SharedTokens
+
+// P01 启动与项目选择（#1177/#2991：首次创建与继续开发明确区分）
+// IA 任务：选择新建、继续、导入或示例入口；不自动打开最近工程。
+// 双路径分区：A「开始新工程」（首次）与 B「继续开发」（返回用户），
+// 四个入口动作均以信号暴露，由应用壳接线到对应页面（无死链接）。
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     id: root
@@ -26,198 +32,313 @@ Rectangle {
 
     color: Qt.darker(panelColor, 1.08)
 
-    ColumnLayout {
+    // 最近工程（mock；不自动打开——仅在有意图时进入）
+    readonly property var recentProjects: [
+        { name: "北翼中央泵房监控工程", path: "examples/projects/pump-room/", tag: "参考泵" },
+        { name: "huayan-v1-baseline.hy", path: "examples/projects/v1/", tag: "基线" },
+        { name: "conveyor-line-monitoring.hy", path: "examples/projects/v1/scenarios/", tag: "场景" }
+    ]
+
+    ScrollView {
         anchors.fill: parent
-        anchors.margins: 48
-        spacing: 32
+        anchors.margins: 40
+        clip: true
 
         ColumnLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 8
-
-            Text {
-                text: "Huayan Designer"
-                color: titleColor
-                font.pixelSize: 42
-                font.bold: true
-                font.family: headingFontFamily
-                font.letterSpacing: 2
-            }
-
-            Text {
-                // #2727：版本来自唯一构建期权威，禁止硬编码。
-                text: "V" + huayanProductVersion
-                color: mutedInkColor
-                font.pixelSize: 16
-                font.family: bodyFontFamily
-            }
-        }
-
-        Item { Layout.fillHeight: true }
-
-        ColumnLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 12
-            Layout.preferredWidth: 320
-
-            component WelcomeButton: Rectangle {
-                id: btn
-                required property string label
-                // 悬停反馈：本内联组件的根是 `Rectangle`（**没有** `hovered` 属性），原写法
-                // `btn.hovered` 恒为 undefined ⇒ 悬停配色静默失效（qmllint `missing-property` 命中）。
-                // 改用 `HoverHandler`（Qt 6 推荐、被动不抢事件）作为唯一悬停源。
-                HoverHandler { id: btnHover }
-                property string iconName: ""
-                implicitWidth: 320
-                implicitHeight: 52
-                radius: 12
-                color: btnHover.hovered ? Qt.lighter(panelAltColor, 1.08) : panelAltColor
-                border.width: 1
-                border.color: btnHover.hovered ? accentColor : borderColor
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 16
-                    spacing: 12
-
-                    Rectangle {
-                        implicitWidth: 28
-                        implicitHeight: 28
-                        radius: 14
-                        color: btnHover.hovered ? Qt.lighter(accentColor, 1.2) : accentColor
-                        opacity: btnHover.hovered ? 0.25 : 0.18
-                    }
-
-                    Text {
-                        text: btn.label
-                        color: inkColor
-                        font.pixelSize: 15
-                        font.family: bodyFontFamily
-                        font.bold: true
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignLeft
-                    }
-
-                    Text {
-                        text: "→"
-                        color: btnHover.hovered ? accentColor : mutedInkColor
-                        font.pixelSize: 16
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: {
-                        if (btn.label === "新建工程") root.newProjectRequested()
-                        else if (btn.label === "打开工程") root.openProjectRequested()
-                        else if (btn.label === "打开样例") root.openSampleRequested()
-                        else if (btn.label === "运行当前工程") root.runProjectRequested()
-                    }
-                }
-            }
-
-            WelcomeButton { label: "新建工程"; iconName: "new" }
-            WelcomeButton { label: "打开工程"; iconName: "open" }
-            WelcomeButton { label: "打开样例"; iconName: "sample" }
-
-            Rectangle {
-                implicitHeight: 1
-                Layout.fillWidth: true
-                color: borderColor
-            }
+            width: parent.width
+            spacing: 28
 
             ColumnLayout {
-                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignHCenter
                 spacing: 8
-
                 Text {
-                    text: "最近工程"
+                    text: "Huayan Designer"
+                    color: titleColor
+                    font.pixelSize: 40
+                    font.bold: true
+                    font.family: headingFontFamily
+                    font.letterSpacing: 2
+                }
+                Text {
+                    // #2727：版本来自唯一构建期权威，禁止硬编码。
+                    text: "V" + huayanProductVersion
                     color: mutedInkColor
-                    font.pixelSize: 12
+                    font.pixelSize: 15
                     font.family: bodyFontFamily
                 }
+            }
 
-                Repeater {
-                    model: [
-                        { name: "huayan-v1-baseline.hy", path: "examples/projects/v1/" },
-                        { name: "conveyor-line-monitoring.hy", path: "examples/projects/v1/scenarios/" },
-                        { name: "power-environment-monitoring.hy", path: "examples/projects/v1/scenarios/" }
-                    ]
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: 760
+                spacing: 20
 
-                    delegate: Rectangle {
-                        required property string name
-                        required property string path
-                        Layout.fillWidth: true
-                        implicitHeight: 40
-                        radius: 8
-                        color: "transparent"
-                        border.width: 0
+                // ── A. 开始新工程（首次创建路径）────────────────────────
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 240
+                    radius: 14
+                    color: Qt.lighter(panelAltColor, 1.04)
+                    border.color: borderColor
+                    border.width: 1
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 20
+                        spacing: 12
 
                         RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 12
+                            Layout.fillWidth: true
                             spacing: 8
-
                             Rectangle {
-                                implicitWidth: 4
-                                implicitHeight: 4
-                                radius: 2
-                                color: accentColor
+                                width: 8; height: 8; radius: 4
+                                color: titleColor
                             }
-
-                            ColumnLayout {
+                            Text {
                                 Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: name
-                                    color: inkColor
-                                    font.pixelSize: 13
-                                    font.family: bodyFontFamily
-                                }
-
-                                Text {
-                                    text: path
-                                    color: mutedInkColor
-                                    font.pixelSize: 11
-                                    font.family: bodyFontFamily
-                                }
+                                text: "开始新工程"
+                                color: inkColor
+                                font.pixelSize: 16
+                                font.bold: true
+                                font.family: headingFontFamily
+                            }
+                            Text {
+                                text: "首次使用"
+                                color: mutedInkColor
+                                font.family: bodyFontFamily
+                                font.pixelSize: 11
                             }
                         }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onEntered: parent.color = panelAltColor
-                            onExited: parent.color = "transparent"
-                            onClicked: root.openRecentRequested(path + name)
+                        Text {
+                            Layout.fillWidth: true
+                            text: "从空白、模板或批准输入创建新的用户工程身份。"
+                            color: mutedInkColor
+                            font.family: bodyFontFamily
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                        }
+                        Item { Layout.fillHeight: true }
+                        WelcomeAction {
+                            label: "新建工程"
+                            hint: "空白 / 模板 / 批准输入"
+                            primaryAction: true
+                            onClicked: root.newProjectRequested()
+                        }
+                        WelcomeAction {
+                            label: "打开样例"
+                            hint: "参考泵样例工程"
+                            onClicked: root.openSampleRequested()
                         }
                     }
                 }
 
+                // ── B. 继续开发（返回用户路径）──────────────────────────
                 Rectangle {
-                    implicitHeight: 1
                     Layout.fillWidth: true
-                    color: borderColor
+                    Layout.preferredHeight: 240
+                    radius: 14
+                    color: Qt.lighter(panelAltColor, 1.04)
+                    border.color: borderColor
+                    border.width: 1
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 20
+                        spacing: 12
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Rectangle {
+                                width: 8; height: 8; radius: 4
+                                color: accentColor
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "继续开发"
+                                color: inkColor
+                                font.pixelSize: 16
+                                font.bold: true
+                                font.family: headingFontFamily
+                            }
+                            Text {
+                                text: "返回用户"
+                                color: mutedInkColor
+                                font.family: bodyFontFamily
+                                font.pixelSize: 11
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "恢复上次有效上下文；最近工程不自动打开。"
+                            color: mutedInkColor
+                            font.family: bodyFontFamily
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                        }
+
+                        ListView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            spacing: 4
+                            model: root.recentProjects
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: ListView.view.width
+                                implicitHeight: 38
+                                radius: 8
+                                color: recHover.hovered ? Qt.lighter(panelAltColor, 1.15) : panelAltColor
+                                border.color: borderColor
+                                border.width: 1
+                                HoverHandler { id: recHover }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    spacing: 8
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        implicitWidth: tagText.implicitWidth + 12
+                                        implicitHeight: 18
+                                        radius: 9
+                                        color: accentColor
+                                        Text {
+                                            id: tagText
+                                            anchors.centerIn: parent
+                                            text: modelData.tag
+                                            color: tokens.onAccentText
+                                            font.family: bodyFontFamily
+                                            font.pixelSize: 10
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: modelData.name
+                                            color: inkColor
+                                            font.family: bodyFontFamily
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            text: modelData.path
+                                            color: mutedInkColor
+                                            font.family: bodyFontFamily
+                                            font.pixelSize: 10
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                    Text {
+                                        text: "→"
+                                        color: accentColor
+                                        font.pixelSize: 14
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.openRecentRequested(modelData.path + modelData.name)
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            WelcomeAction {
+                                Layout.fillWidth: true
+                                label: "打开工程"
+                                hint: "本地工程文件"
+                                compact: true
+                                onClicked: root.openProjectRequested()
+                            }
+                            WelcomeAction {
+                                Layout.fillWidth: true
+                                label: "导入工程"
+                                hint: "兼容性检查 / 迁移"
+                                compact: true
+                                onClicked: root.openProjectRequested()
+                            }
+                        }
+                    }
                 }
-
-                WelcomeButton { label: "运行当前工程"; iconName: "run" }
             }
-        }
 
-        Item { Layout.fillHeight: true }
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 16
+                WelcomeAction {
+                    label: "运行当前工程"
+                    hint: "预览 / 仿真（隔离投影）"
+                    compact: true
+                    onClicked: root.runProjectRequested()
+                }
+            }
 
-        ColumnLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 4
+            Item { Layout.fillHeight: true }
 
             Text {
+                Layout.alignment: Qt.AlignHCenter
                 text: "开源透明 · 本地优先 · 跨平台"
                 color: mutedInkColor
-                font.pixelSize: 11
                 font.family: bodyFontFamily
+                font.pixelSize: 11
             }
+        }
+    }
+
+    component WelcomeAction: Rectangle {
+        id: actionBtn
+        required property string label
+        property string hint: ""
+        property bool primaryAction: false
+        property bool compact: false
+        signal clicked()
+
+        implicitHeight: compact ? 40 : 52
+        radius: 10
+        color: actionHover.hovered
+            ? Qt.lighter(primaryAction ? accentColor : panelColor, primaryAction ? 1.12 : 1.1)
+            : (primaryAction ? accentColor : panelColor)
+        border.color: primaryAction ? accentColor : borderColor
+        border.width: 1
+        HoverHandler { id: actionHover }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: compact ? 10 : 14
+            spacing: 10
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Text {
+                    text: actionBtn.label
+                    color: primaryAction ? tokens.onAccentText : inkColor
+                    font.pixelSize: compact ? 12 : 14
+                    font.bold: true
+                    font.family: bodyFontFamily
+                }
+                Text {
+                    visible: actionBtn.hint !== ""
+                    text: actionBtn.hint
+                    color: primaryAction ? Qt.rgba(1, 1, 1, 0.75) : mutedInkColor
+                    font.family: bodyFontFamily
+                    font.pixelSize: 10
+                }
+            }
+            Text {
+                text: "→"
+                color: primaryAction ? tokens.onAccentText : (actionHover.hovered ? accentColor : mutedInkColor)
+                font.pixelSize: 15
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: actionBtn.clicked()
         }
     }
 }

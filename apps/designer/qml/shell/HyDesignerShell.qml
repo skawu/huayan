@@ -541,7 +541,17 @@ ApplicationWindow {
 
             Component {
                 id: welcomePageComponent
-                DesignerComponents.DesignerWelcomePage { anchors.fill: parent }
+                DesignerComponents.DesignerWelcomePage {
+                    anchors.fill: parent
+                    // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
+                    // 新建→P02 向导；打开/导入→P03；样例→P02（模板入口）；
+                    // 继续开发（最近工程）→P04 驾驶舱；运行→P20 预览仿真。
+                    onNewProjectRequested: root.activatePage("P02")
+                    onOpenProjectRequested: root.activatePage("P03")
+                    onOpenSampleRequested: root.activatePage("P02")
+                    onOpenRecentRequested: root.activatePage("P04")
+                    onRunProjectRequested: root.activatePage("P20")
+                }
             }
 
             Component {
@@ -560,7 +570,11 @@ ApplicationWindow {
 
             Component {
                 id: componentLibraryPageComponent
-                DesignerComponents.ComponentLibraryPanel { anchors.fill: parent }
+                DesignerComponents.ComponentLibraryPanel {
+                    anchors.fill: parent
+                    // 双击组件 → 进入画面编辑器（P11）；原型中简化为跳转画布。
+                    onDoubleClicked: root.activatePage("P11")
+                }
             }
 
             Component {
@@ -590,7 +604,17 @@ ApplicationWindow {
 
             Component {
                 id: templateEntryPageComponent
-                DesignerComponents.DesignerTemplateEntryPanel { anchors.fill: parent }
+                DesignerComponents.DesignerTemplateEntryPanel {
+                    anchors.fill: parent
+                    // 模板/起始页创建请求 → 画面编辑器（P11）；selectedTemplateKeyChangedByUser 为内部编辑器通知，无需宿主。
+                    onCreateTemplatePageRequested: root.activatePage("P11")
+                    onBuildOverviewStarterRequested: root.activatePage("P11")
+                    onBuildVideoStarterRequested: root.activatePage("P11")
+                    onBuildOverviewAssemblyRequested: root.activatePage("P11")
+                    onBuildVideoAssemblyRequested: root.activatePage("P11")
+                    onBuildProcessStarterRequested: root.activatePage("P11")
+                    onBuildProcessAssemblyRequested: root.activatePage("P11")
+                }
             }
 
             Component {
