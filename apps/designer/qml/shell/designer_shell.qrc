@@ -3,6 +3,9 @@
         <file alias="apps/designer/qml/shell/HyDesignerShell.qml">HyDesignerShell.qml</file>
         <file alias="apps/designer/qml/workspaces/HyWorkspacePage.qml">../workspaces/HyWorkspacePage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP13DataSourcePage.qml">../workspaces/HyP13DataSourcePage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP03ImportMigrationPage.qml">../workspaces/HyP03ImportMigrationPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP05StructureNavPage.qml">../workspaces/HyP05StructureNavPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP10PageManagerPage.qml">../workspaces/HyP10PageManagerPage.qml</file>
         <file alias="apps/designer/qml/shell/logo.png">../../../../assets/branding/huayan-logo-single.png</file>
     </qresource>
 </RCC>
