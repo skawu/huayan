@@ -56,6 +56,29 @@ ApplicationWindow {
     Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
+    // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
+    // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
+    property var objectBindings: ({})            // objectId -> [tagBinding,...]
+    property string pendingCanvasObjectId: ""    // P12 插入生成的稳定对象身份，供 P11 注入
+    property int _sharedObjectSeq: 0
+
+    // P12 双击组件时调用：生成稳定 objectId，持有选中身份，记录待放置组件，跳转 P11。
+    function insertSharedWidget(type, label) {
+        if (!projectDocumentController) return ""
+        root._sharedObjectSeq += 1
+        const oid = "obj-" + root._sharedObjectSeq
+        root.selectedObjectId = oid
+        root.pendingCanvasObjectId = oid
+        root.pendingCanvasWidgetLabel = label || type
+        root.activatePage("P11")
+        return oid
+    }
+    // P14/15 绑定 Tag 时调用：把 tag 绑到当前选中对象身份。
+    function bindTagToSelectedObject(tag) {
+        if (root.selectedObjectId.length === 0 || !tag) return
+        if (!root.objectBindings[root.selectedObjectId]) root.objectBindings[root.selectedObjectId] = []
+        root.objectBindings[root.selectedObjectId].push(tag)
+    }
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "P04" })
     property var openTabs: ["P04"]
@@ -570,8 +593,9 @@ ApplicationWindow {
                     if (root.pendingCanvasWidgetLabel !== "") {
                         const p11 = pageHost.item
                         if (p11 && typeof p11.addCanvasWidget === "function")
-                            p11.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150)
+                            p11.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150, root.pendingCanvasObjectId)
                         root.pendingCanvasWidgetLabel = ""
+                        root.pendingCanvasObjectId = ""
                     }
                 }
             }
@@ -614,8 +638,7 @@ ApplicationWindow {
                     // 双击组件 → 进入画面编辑器（P11）并真实把该组件放到画布本地模型：
                     // 记录待放置组件名，跳转 P11，pageHost.onLoaded 后由 P11.addCanvasWidget 注入。
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
-                        root.pendingCanvasWidgetLabel = displayName
-                        root.activatePage("P11")
+                        root.insertSharedWidget(widgetType, displayName)
                     }
                 }
             }
@@ -671,12 +694,19 @@ ApplicationWindow {
                     anchors.fill: parent
                     projectId: root.currentProject.projectId || ""
                     projectName: root.currentProject.name || ""
+                    objectBindings: root.objectBindings
+                    selectedObjectId: root.selectedObjectId
+                    onObjectIdentitySelected: root.selectedObjectId = objectId
                 }
             }
 
             Component {
                 id: pointImportPageComponent
-                DesignerComponents.DesignerPointImportPrototype { anchors.fill: parent }
+                DesignerComponents.DesignerPointImportPrototype {
+                    anchors.fill: parent
+                    selectedObjectId: root.selectedObjectId
+                    objectBindings: root.objectBindings
+                }
             }
 
             Component {
