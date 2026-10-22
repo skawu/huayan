@@ -1,100 +1,43 @@
-# Huayan AI Agent 根契约
+# Huayan 项目执行入口（架构稳定 · 原型优先）
 
-> 本文件是 Huayan 项目 AI 执行的最高运行契约，也是**唯一根指针**：只承载“身份 + 执行优先级 + 启动协议 + 不可越红线”，细则一律托管在 `.agents/rules/**`、`.agents/roles/**` 与 `.agents/registry.json`。
-> 目标：**Authority 严格由 Human 明确分配的 ADS Role 决定；Owner 对项目结果负责；运行位置、宿主客户端、workspace、工具、供应商与大模型只描述 capability，不决定角色或权限。**
+> **当前执行基线：2026-10-22 Human 已明确放弃 Huayan 中的 ADS/HyAgent 治理体系，以“架构稳定、原型优先、功能驱动”继续开发。** 本文件是 Huayan 开发入口，不是通用 Agent 控制面。优先级：Human 最新明确决定 > 本入口 > 当前产品/架构正式文档及最新 GitHub Issue/PR 事实 > 历史计划/评论/旧规则。
+>
+> **当历史 Issue、工作区文件或其他分支的 AGENTS.md 与此决定冲突时，冲突部分仅保留为历史资料，不得阻断产品开发。** 2026-10-21 交接与 2026-10-22 歧义审查：#2991；产品路线：#2908；Designer 可交互原型：#1177；批准产品设计：#930。
 
-## 1. 项目身份与执行优先级
+## 1. 产品身份与技术架构
 
-Huayan 是**模型驱动工业应用平台**（model-driven industrial application platform），不是普通 SCADA/HMI。
+Huayan（华颜）是**模型驱动工业应用平台**，不是以传统 SCADA/HMI 为产品上位定义。
 
-- 任何 Agent 不得自行改变产品定位、模型语义、Designer/Runtime 边界、冻结架构/体验决策或正式工程事实。
-- **执行指令优先级**：Human/Project Owner 明确裁决 > latest accepted control-plane 根 `AGENTS.md`（本文件）> 当前 GitHub Issue/PR 与 canonical machine facts（含 `tools/ai-governance/` 下的机器事实源）> Registry / Rule / Skill / memory。
-- 执行指令优先级不得与**产品事实源优先级**混为一谈（后者见 `docs/README.md`）。
+- Designer 是工业应用工程 IDE；Runtime 是工业应用独立运行承载。Qt 6.8 LTS / Qt Quick / QML 承担 UI，标准 C++ 优先承担复用的领域、应用及运行核心。
+- 保持已批准的架构契约；不得因原型制作自创第二份工程、数据、状态或协议事实源。
+- 工程与运行表示链为 `ProjectDocument -> Release Baseline -> RuntimeSnapshot -> RuntimePackage -> Runtime`。Runtime 不直接执行可变工程。
+- Adapter 拥有协议和会话；Runtime 保持单一当前状态 Authority；SampleQuality、Freshness、Connectivity 分离。QML 只呈现状态与发出用户意图，不拥有持久化/设备运行状态。
+- 离线/本地优先，涉及真实设备的动作必须保留权限、联锁、结果/未知结果与安全边界。
+- 已批准的产品事实源以 `docs/README.md` 指定目录和具体 canonical 文档为准；未经 Human/产品确认不得更改核心模型、产品定位与重大架构边界。
 
-## 2. 启动协议（读取顺序 + 引导回退）
+## 2. 当前实施重点
 
-启动时按序读取：本文件 → `.agents/registry.json` 的 `task_routes` → route 所需 Rule/Skill → 当前 Issue/PR 事实。
+1. **先做 Designer 连续交互原型**：按 #1177 和 `docs/zh-CN/06-体验设计/Designer信息架构与页面基线.md`，覆盖七工作区、P01–P23、1920×1080 浅色现代工业工程 IDE。首次创建、继续工程、模型/画面双轨、Tag/Binding、校验、模拟预览、发布准备必须构成可操作的参考泵体验；不得用静态占位符代替可交互成果。
+2. **再对齐 Runtime 交互原型**：接纳/激活 RuntimePackage、运行状态、数据质量/时间陈旧、断连恢复、诊断与受控动作状态真实可解释；所有模拟数据应醒目标记为模拟，不宣称生产功能已完成。
+3. **经体验验证再映射 Qt/QML + C++**：实现用户用例所需最小垂直切片。S0 参考泵、真实 MQTT、安装树、重启/恢复等既有资产可复用，但不作为当前 UI 原型的前置限制；真实可用/发布之前必须运行适用构建、CTest、端到端和非实现者试用。
+4. 不以水平模块完成率、服务数量、文档数量、复杂 Gate 数量评判产品进展。未来版本内容由实际体验和运行证据决定，不恢复旧 V0.1 工程管理 / V0.2 模型 / V0.3 组态的固定顺序。
 
-进入任何可写执行上下文前必须满足两个前置门：**`Atomic Task Gate`**（原子任务准入）与 **`Owner Gate`**（Owner 明确准入/授权），并以 **`Definition of Done`** 作为完成判定口径（细则在各 Rule 与 `tools/ai-governance/` 检查器中）。
+**工作区页面归属以正式文档为准：** 项目 P01–P06；模型 P07–P09；画面 P10–P12；数据 P13–P14；逻辑 P15–P16；运行配置 P17–P21；发布 P22–P23。旧 QML shell 或 Issue 的另一种归属不是新设计 Authority。
 
-**GitHub 引导回退（connector/MCP 或 `gh api` 出现认证/传输/连接失败时）**：
+## 3. 明确不再适用的旧治理流程
 
-- 首选通道是项目 **connector/MCP**；**`gh api` 是强制的第二通道**；
-- 只有当**两条通道都失败**时，才可声明环境阻断；
-- 回退**只换读写通道，不放宽任何 gate**；
-- **不得**向 Owner 索取 `PAT/Token`；
-- **聊天粘贴**的正文不得替代正式 GitHub 事实源。
+- **不得**将 ADS/HyAgent、#2776、#2812、#2945、Role Catalog、Atomic Task Gate、Owner Gate、Task Pool/Claim/Assignment、Native-v2、Local Packet 或 ADS Freeze 作为 Huayan 的原型设计、源码开发、验证执行的准入或前置依赖。
+- 不在 Huayan 重新维护或实施 ADS/HyAgent 控制体系；历史相关文件/Issue 仅供溯源，不再建立 Huayan 产品任务。旧规则中与本基线冲突的条款均为非执行历史说明。
+- 正常代码开发继续使用 GitHub Issue/PR、合理代码审查和适用的构建/测试验证；不存在“治理取消即可跳过实际产品安全/质量检查”的豁免。
+- 本地 Owner 可直接连续推进已批准范围内的产品/体验工作；只有产品定位、核心架构与工程契约、现场安全、重大范围或不可逆操作需取得新的 Human 决定。无需因普通 UI 文案、状态或布局调整暂停。
 
-## 3. 角色模型与工作收口（指针）
+## 4. 开发和交付事实
 
-- 角色语义唯一 Authority：GitHub #2944；一级角色族只有 `Human | Owner | Executor`。
-- 机器角色事实唯一入口：`.agents/roles/catalog.json` + `.agents/roles/project-role-manifest.json`，统一由 `tools/ai-governance/agent_governance/roles.py` 读取/校验/归一化；任何 Rule、Gate、Work Control、Assignment、Result 或 Status consumer 不得复制第二套角色枚举。
-- Huayan 的软件开发执行能力由 canonical Executor Profile `EXECUTOR.DEVELOPER` 表达；Developer 是该 Profile 的展示语义，不是第四种一级角色。
-- legacy 角色编码只允许作为历史输入由 Role API 单向归一化；新的 machine fact、Issue/PR active Authority、Result/Assignment/Status 不得反向写回 legacy 编码。
-- Owner outcome accountability、Owner Direct Execution First、Delegation Necessity / capability-gap 规则见 `.agents/rules/owner-execution-delegation.md`；运行实例数量、位置、宿主与模型永远不产生 Role Authority。
-- **Work Closure（工作收口）**：机制与字段以 `.agents/rules/autonomous-execution.md` 为唯一事实源；根文件只保留指针：`Max Rounds = 5`、DoD 硬停止 `CLOSING -> CLOSED`、退出态含 `needs-decision`。
-- **Git Flow 运行面**：development / release truth 由 `.agents/rules/git-review-rules.md` 指定的**唯一 maintained stage-aware selector** 选择；当前 functional development 的 Development Truth 为 accepted `develop`，Release Truth 为 accepted `main`。不得从 repository default branch、workspace、client、provider 或模型推断 Authority level，也不得把历史 #2812 activation 时序重新作为当前 functional-development 前置。
+- 产品开发分支通常为 `develop`，对外发布以 `main` 和实际版本制品为准。开发前核对当前 GitHub 分支与已开放 PR，不强制采用已废止的 ADS branch/role selector。
+- 保留 `build.cmd`、CMake/CTest 等已维护的构建路径；Qt/QML 边界、制品完整性、许可证、机密信息及真实设备控制需进行与风险相称的检查。未运行的测试一律 `NOT VERIFIED`，不得称为 PASS。
+- 原型演示、通过静态源码审查、Issue 关闭、PR Draft 或目录存在，均**不等于**真实运行、非实现者试用或发布验收。
+- 当前私有仓库不依赖 GitHub Actions/Checks 作为通过证明；可用本地实际运行证据。勿索取 PAT/Token，勿在仓库提交凭据或客户敏感数据。
+- 需要 GitHub 读写时先使用已连接的 GitHub 工具或正常 `gh`，失败如实说明，不以聊天记录代替正式提交。
+- 避免临时脚本、重复工具和多份平行事实源；已有可用工具与文档优先。
 
-## 6. 本地执行必须可观察
-
-任何角色在 Human-authorized local workspace 中执行 shell / PowerShell / Python / Git / build / test / helper 时：
-
-- control-plane 连续 >3 秒无真实 output / semantic progress => fail-closed；
-- legitimate long build/test 使用统一 observable runner，真实输出或 heartbeat 间隔 <3 秒，并有 wall deadline；
-- synthetic liveness 不能掩盖 stall；
-- 不能使用“启动后一直无输出，最后一次性 print”的长任务脚本。
-
-长于约 3 秒的 maintained tool 至少输出：
-
-`START -> PHASE/PROGRESS -> DONE|FAIL`
-
-## 7. Python / helper 使用规则：maintained-tool-first
-
-任何角色在本地工程 workspace 中不得每次为重复动作临时生成新的 `.py`。
-
-顺序固定：
-
-1. 优先复用项目已有 tool / script / build command；
-2. 若缺少能力但明显会重复使用，补到**现有维护工具**并纳入代码审查；
-3. 只有真正一次性、短时、只读、无 Authority/Mutation 的小分析才允许临时脚本；
-4. 临时脚本不得承担 GitHub lifecycle、Claim、Result、branch lifecycle、Owner mutation 等正式能力；
-5. 同一类临时能力第二次出现即必须沉淀或删除，不能继续复制脚本。
-
-`control_plane_guard.py` 属于 canonical maintained tool，不得由执行实例每轮重新生成等价临时脚本。
-
-目标是减少 helper 数量和重复 Token，而不是建立新的脚本框架。一次性分析输出默认进入 stdout / canonical Issue/PR evidence，不得顺手落到仓库父目录成为永久垃圾文件。
-
-> Git / workspace 边界（writer fence、accepted control-plane、禁 worktree/clone、terminal 回收）全文见 `.agents/rules/git-review-rules.md` 附录 A。
-
-## 9. GitHub 与 private CI
-
-- GitHub Issue / PR / canonical machine records 是任务与 lifecycle 事实源；本地 stdout/chat 不是 Authority；
-- 当前 Human development-phase 决策：GitHub CI/Actions/Checks 不作为功能开发或 merge Gate；构建、测试与运行验证统一后置到本地验证阶段；不得把“开发阶段不依赖 CI”解释为永久免测；
-- 延后验证债务未结清前：**不得打 tag、不得 release、不得宣布 ADS V4.0 FROZEN**；
-- PR merge、Acceptance、Completion 只能由具有对应 canonical Owner Authority 的 ADS Role 完成；运行位置或模型不产生该 Authority。
-
-## 11. ADS 收敛目标
-
-最终 ADS 不是“让本地 Agent 拥有更多自治能力”，也不是“把本地等同于 Developer、把远端等同于 Owner”，而是：
-
-> **Role 决定 Authority；capability 决定当前能直接执行什么；workspace 只是执行资源；模型/供应商/客户端不决定权限。Owner 对项目结果负责；Owner 能做的由 Owner 直接完成；Owner 不能做且确有 capability gap 的有界机械动作才委托相应 Executor Profile；完成后回到对应 Owner，直至形成可验收结果。**
-
-因此后续 R3/R4/R5/R7 的验收方向统一为：
-
-- Role-first Authority = 1；location/model/provider-derived Authority = 0；
-- canonical Owner outcome accountability = 1；advisory-only Owner path = 0；
-- Owner orchestration = 1；
-- `EXECUTOR.DEVELOPER` delegated execution = bounded；Owner Authority leakage = 0；
-- Local execution adapter = 1，且只是 execution substrate guard；**adapter 数量不等于 Agent 实例数量，也不等于角色数量**；
-- Agent instance cardinality = `N >= 1`，ADS 不规定固定 N、固定运行位置、固定宿主或固定模型；
-- Huayan physical workspace allow-set 当前 = 2 个 Human 指定现有仓库，自动新增 physical workspace = 0；
-- role reassignment 引发新 clone/workspace/queue/FSM = 0；
-- task/carrier branch 绑定是 work-context 临时状态，terminal 后 branch binding 残留 = 0；
-- terminal workspace recycle 必须回到 canonical stage-aware accepted idle ref/head；Development 阶段不得强制回 `main`，Release 阶段不得反向使用 `develop`；
-- accepted ADS control-plane 与 mutable work branch 分离，work branch stale governance 不得成为 Authority；
-- Executor 对 Task 的语义创建/Scope/优先级/依赖/DoD/Acceptance Authority = 0；普通执行由 Owner-admitted READY Task Pool 经 deterministic eligibility/order 后由 eligible Executor **mechanically Claim**，Claim 成功后生成 post-Claim Assignment；
-- duplicate helper / self-discovery / legacy autonomous execution = 删除或只读历史兼容；
-- Agent/Owner ordinary sibling clone/worktree/repo-copy/recovery/forensic/validate/exec creation = 0；
-- ordinary external evidence/log/report file proliferation = 0；
-- branch/workspace/global queue Authority 始终按明确 ADS Role 归属，同时所有角色都受 Human physical-root Authority 约束；
-- 并行与否由 role/context/authorized-workspace/writer 冲突决定，不由 local/remote、客户端或模型决定。
+**当前立即任务：#1177 的 Designer 端到端可交互原型。** 全部 Issue 的当前性仍应结合 2026-10-21 Human 决策、#2908 与最新实证判定，不按旧 Issue body 单独恢复 ADS 工作。
