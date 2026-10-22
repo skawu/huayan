@@ -219,6 +219,26 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.RouteContract PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # 4b) #1177/#2991 第二阶段：23 页全路由机械走查（IA 归属 + 死链 + 上下文保持）。
+    add_executable(HuayanDesignerShellPageMatrix
+        "${_ds_test_src}/shell_page_matrix_main.cpp"
+        ../../resources.qrc
+        qml/shell/designer_shell.qrc
+    )
+    target_link_libraries(HuayanDesignerShellPageMatrix PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+        Qt6::Test
+    )
+    add_test(NAME Designer.Shell.PageMatrix
+        COMMAND HuayanDesignerShellPageMatrix
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.PageMatrix PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # 5) AT-02 1920x1080 应用壳截图证据。
     add_executable(HuayanDesignerShellEvidence
         "${_ds_test_src}/shell_evidence_main.cpp"
