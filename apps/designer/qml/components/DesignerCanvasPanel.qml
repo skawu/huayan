@@ -15,7 +15,7 @@ Rectangle {
     // 实现"保存 → 完整关闭 → 重新打开 → 几何/属性仍在"。路径由控制器按 projectId 解析。
     property string projectId: ""
     property string projectName: ""
-    readonly property string canvasProjectPath: (root.projectId && root.projectId.length > 0)
+    readonly property string canvasProjectPath: (root.projectId && root.projectId.length > 0 && projectDocumentController)
         ? projectDocumentController.projectFilePath(root.projectId)
         : ""
 
@@ -79,6 +79,10 @@ Rectangle {
     property var canvasWidgets: []
     property int selectedWidgetIndex: -1
     readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
+    // #1177 U2：跨页共享编辑对象身份。objectBindings（来自 Shell）以 objectId 为键存 Tag 绑定；
+    // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 P14/15 绑定到同一身份。
+    property var objectBindings: ({})
+    property string selectedObjectId: ""
     property int _insertTypeCursor: 0
     readonly property var _widgetTypes: [
         { type: "Button", label: "按钮", color: tokens.pageAccentPrimary },
@@ -101,18 +105,20 @@ Rectangle {
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
     signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
+    // #1177 U2：选中对象身份变化时上报（P14/15 据此绑定到同一 objectId）。
+    signal objectIdentitySelected(string objectId)
 
     onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
         const label = widgetInfo && widgetInfo.label ? widgetInfo.label : "组件"
         root.addCanvasWidget(label, dropX, dropY)
     }
 
-    function addCanvasWidget(label, x, y) {
+    function addCanvasWidget(label, x, y, objectId) {
         const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
         _insertTypeCursor++
         const next = canvasWidgets.slice()
         next.push({
-            id: "w" + (next.length + 1),
+            id: (objectId && objectId.length > 0) ? objectId : ("w" + (next.length + 1)),
             type: t.type,
             label: label ? label : t.label,
             x: Math.round(x),
@@ -129,8 +135,11 @@ Rectangle {
         if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
             const w = canvasWidgets[selectedWidgetIndex]
             root.selectedItem = { nodeLabel: w.label + " (" + w.type + ")", nodeData: {} }
+            // #1177 U2：上报当前选中对象的稳定身份，供 P14/15 绑定到同一 objectId。
+            root.objectIdentitySelected(w.id)
         } else {
             root.selectedItem = null
+            root.objectIdentitySelected("")
         }
     }
     function renameSelectedWidget(newLabel) {
@@ -193,8 +202,11 @@ Rectangle {
     }
     function saveCanvasLayout() {
         if (!projectDocumentController || !root.canvasProjectPath) return
+        // #1177 U2：每个 widget 携带其 objectId 对应的 Tag 绑定（从共享 objectBindings 取），
+        // 随 items 一起经 canonical 合并保留。
         const items = canvasWidgets.map(function (w) {
-            return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h }
+            const b = (root.objectBindings && root.objectBindings[w.id]) ? root.objectBindings[w.id] : []
+            return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h, bindings: b }
         })
         const document = {
             project: {
@@ -218,6 +230,8 @@ Rectangle {
         const arr = target.items
         const next = arr.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
+            // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引）。
+            if (root.objectBindings && w.bindings) root.objectBindings[w.id] = w.bindings
             return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h, color: t ? t.color : tokens.pageSurfaceRaised }
         })
         canvasWidgets = next

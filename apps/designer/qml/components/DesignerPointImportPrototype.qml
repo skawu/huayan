@@ -11,6 +11,17 @@ Rectangle {
     id: root
     color: HyPrototypeTheme.bgLight
 
+    // #1177 U2：接收 Shell 的共享选中身份与绑定表，使 P11 选中对象 = 此处绑定目标。
+    property string selectedObjectId: ""
+    property var objectBindings: ({})
+    property var currentBindings: []
+
+    function refreshBindings() {
+        root.currentBindings = (root.objectBindings && root.objectBindings[root.selectedObjectId])
+            ? root.objectBindings[root.selectedObjectId].slice() : []
+    }
+    onSelectedObjectIdChanged: root.refreshBindings()
+
     // #2991 场景复核修正：本页原在壳内再渲染一套 240px 深色侧导航，与应用壳的
     // 三层导航重复（双重导航、焦点分裂）。壳已提供 IA 三层导航，页面内容区
     // 直接铺满编辑器区域。
@@ -41,6 +52,68 @@ Rectangle {
                 color: HyPrototypeTheme.textSecondary
                 font.family: HyPrototypeTheme.bodyFont
                 font.pixelSize: 10
+            }
+        }
+
+        // #1177 U2：选中对象 Tag 绑定卡——P11 选中的画布对象身份即此处绑定目标，
+        // 证明跨页共享同一 objectId（P12 插入 → P11 编辑 → P14 绑定）。
+        Rectangle {
+            Layout.fillWidth: true
+            radius: 10
+            color: HyPrototypeTheme.bgLight
+            border.width: 1
+            border.color: HyPrototypeTheme.textSecondary
+            Layout.preferredHeight: 140
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 6
+
+                Text {
+                    text: selectedObjectId ? ("选中对象：" + selectedObjectId) : "未选中对象（先在 P11 选择画布控件，再回来此处绑定 Tag）"
+                    color: HyPrototypeTheme.textPrimary
+                    font.family: HyPrototypeTheme.bodyFont
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    TextField {
+                        id: tagInput
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        placeholderText: "点表 / Tag 名（如 pump.current）"
+                        color: HyPrototypeTheme.textPrimary
+                        font.family: HyPrototypeTheme.bodyFont
+                        font.pixelSize: 12
+                        background: Rectangle { radius: 6; color: HyPrototypeTheme.bgDeep; border.width: 1; border.color: HyPrototypeTheme.textSecondary }
+                    }
+
+                    Button {
+                        text: "绑定到选中对象"
+                        enabled: selectedObjectId !== ""
+                        onClicked: {
+                            if (!selectedObjectId || !tagInput.text) return
+                            if (!objectBindings[selectedObjectId]) objectBindings[selectedObjectId] = []
+                            objectBindings[selectedObjectId].push(tagInput.text)
+                            root.refreshBindings()
+                            tagInput.text = ""
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "已绑定：" + (currentBindings.length ? currentBindings.join("，") : "（无）")
+                    color: HyPrototypeTheme.textSecondary
+                    font.family: HyPrototypeTheme.bodyFont
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
             }
         }
 

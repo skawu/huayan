@@ -342,7 +342,12 @@ int main(int argc, char* argv[])
         const bool hasItem = p11 != nullptr;
         const int before = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
         if (hasItem)
-            invokeVoid3svi(p11, "addCanvasWidget", QStringLiteral("测试按钮"), 200, 160);
+            QMetaObject::invokeMethod(p11, "addCanvasWidget",
+                Qt::DirectConnection,
+                Q_ARG(QVariant, QVariant(QStringLiteral("测试按钮"))),
+                Q_ARG(QVariant, QVariant(200)),
+                Q_ARG(QVariant, QVariant(160)),
+                Q_ARG(QVariant, QVariant(QStringLiteral(""))));
         QTest::qWait(60);
         const int after = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
         const bool sel = hasItem && p11->property("selectedItem").value<QVariantMap>().contains(QStringLiteral("nodeLabel"));
@@ -371,7 +376,53 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session)\n"
+    // ── 9. #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14 Tag 绑定同一身份）──
+    {
+        // 本测试加载 HyDesignerApp.qml，其根对象即 Designer Shell（window 已是 shell 根，
+        // 既有断言已直接读 window->property("currentProject"/"activePageId")）。
+        QObject* shell = window;
+        check(shell != nullptr, QStringLiteral("U2 designerShell reachable"));
+
+        // 先离开 P11，确保 insertSharedWidget -> activatePage(\"P11\") 真正触发加载与注入。
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("P12")));
+        QTest::qWait(80);
+
+        // P12 双击插入一个带稳定 objectId 的共享对象，导航到 P11 并持有选中身份。
+        QVariant oidVar;
+        const bool created = QMetaObject::invokeMethod(
+            shell, "insertSharedWidget", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, oidVar),
+            Q_ARG(QVariant, QVariant(QStringLiteral("Button"))),
+            Q_ARG(QVariant, QVariant(QStringLiteral("共享按钮"))));
+        const QString oid = oidVar.toString();
+        check(created && !oid.isEmpty(),
+              QStringLiteral("U2 insertSharedWidget returns stable objectId: oid=%1").arg(oid));
+        check(shell->property("selectedObjectId").toString() == oid,
+              QStringLiteral("U2 selectedObjectId holds shared identity: %1").arg(shell->property("selectedObjectId").toString()));
+
+        // 等待 P11 加载并把该对象（id=oid）注入画布。
+        QTest::qWait(250);
+        QObject* p11 = currentPageItem(window);
+        bool placedWithIdentity = false;
+        if (p11) {
+            const QVariantList widgets = p11->property("canvasWidgets").value<QVariantList>();
+            for (const QVariant& w : widgets) {
+                if (w.toMap().value(QStringLiteral("id")).toString() == oid) placedWithIdentity = true;
+            }
+        }
+        check(placedWithIdentity,
+              QStringLiteral("U2 P11 canvas holds the shared object identity (id=%1)").arg(oid));
+
+        // P14 按 selectedObjectId 将 Tag 绑到同一身份（与 P11 选中对象是同一 objectId）。
+        QMetaObject::invokeMethod(shell, "bindTagToSelectedObject", Qt::DirectConnection,
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))));
+        const QVariantMap binds = shell->property("objectBindings").value<QVariantMap>();
+        const bool bound = binds.value(oid).value<QVariantList>().contains(QVariant(QStringLiteral("pump.current")));
+        check(bound,
+              QStringLiteral("U2 P14 tag binding targets the same shared identity: oid=%1").arg(oid));
+    }
+
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;
