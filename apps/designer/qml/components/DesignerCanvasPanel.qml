@@ -4,12 +4,20 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
+import Qt.labs.settings 1.0
 
 import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     id: root
+
+    // 原型 mock 持久化：画布布局保存到本地（Qt.labs.settings，跨会话保留），
+    // 让"设计产出"可落盘、演示端到端闭环。后续可平滑替换为真实文件存储。
+    Settings {
+        id: canvasStore
+        property string canvasLayout: ""
+    }
 
     readonly property alias canvasViewportItem: canvasViewport
     readonly property alias canvasDropZoneItem: canvasDropZone
@@ -182,6 +190,24 @@ Rectangle {
         canvasZoom = 100
         canvasPanX = 0
         canvasPanY = 0
+    }
+    function saveCanvasLayout() {
+        const clean = canvasWidgets.map(function (w) {
+            return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h }
+        })
+        canvasStore.canvasLayout = JSON.stringify(clean)
+    }
+    function loadCanvasLayout() {
+        const raw = canvasStore.canvasLayout || "[]"
+        let arr = []
+        try { arr = JSON.parse(raw) } catch (e) { arr = [] }
+        const next = arr.map(function (w) {
+            const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
+            return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h, color: t ? t.color : tokens.pageSurfaceRaised }
+        })
+        canvasWidgets = next
+        selectedWidgetIndex = -1
+        applyWidgetSelection()
     }
 
     Layout.fillWidth: true
@@ -553,6 +579,16 @@ Rectangle {
                         canvasZoom = Math.max(25, canvasZoom - 10)
                     }
                 }
+            }
+
+            RowLayout {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.margins: 12
+                z: 7
+                spacing: 6
+                CanvasButton { text: "保存布局"; onClicked: root.saveCanvasLayout() }
+                CanvasButton { text: "载入布局"; onClicked: root.loadCanvasLayout() }
             }
 
             Item {
