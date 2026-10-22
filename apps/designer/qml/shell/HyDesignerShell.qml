@@ -519,6 +519,7 @@ ApplicationWindow {
                     case "P09": return deviceModelPageComponent
                     case "P11": return canvasEditorPageComponent
                     case "P12": return componentLibraryPageComponent
+                    case "P13": return dataSourcePageComponent
                     case "P14": return pointImportPageComponent
                     case "P15":
                     case "P16": return bindingsActionsPageComponent
@@ -550,6 +551,11 @@ ApplicationWindow {
             Component {
                 id: componentLibraryPageComponent
                 DesignerComponents.ComponentLibraryPanel { anchors.fill: parent }
+            }
+
+            Component {
+                id: dataSourcePageComponent
+                Workspaces.HyP13DataSourcePage { anchors.fill: parent }
             }
 
             Component {

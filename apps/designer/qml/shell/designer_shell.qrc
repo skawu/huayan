@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="apps/designer/qml/shell/HyDesignerShell.qml">HyDesignerShell.qml</file>
         <file alias="apps/designer/qml/workspaces/HyWorkspacePage.qml">../workspaces/HyWorkspacePage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP13DataSourcePage.qml">../workspaces/HyP13DataSourcePage.qml</file>
         <file alias="apps/designer/qml/shell/logo.png">../../../../assets/branding/huayan-logo-single.png</file>
     </qresource>
 </RCC>
