@@ -15,6 +15,8 @@ Rectangle {
     property string selectedObjectId: ""
     property var objectBindings: ({})
     property var currentBindings: []
+    // #1177 U4：接收 Shell 的隔离模拟预览开关（边界在顶栏角标统一标注）。
+    property bool simulationPreviewEnabled: false
 
     function refreshBindings() {
         root.currentBindings = (root.objectBindings && root.objectBindings[root.selectedObjectId])

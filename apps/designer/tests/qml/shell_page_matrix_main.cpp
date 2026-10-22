@@ -422,7 +422,39 @@ int main(int argc, char* argv[])
               QStringLiteral("U2 P14 tag binding targets the same shared identity: oid=%1").arg(oid));
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity)\n"
+    // ── 10. #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）──
+    {
+        QObject* shell = window;
+        // 原型默认即开启隔离模拟预览（不依赖真实 Tag/RTDB，故障可独立预览）。
+        check(shell->property("simulationPreviewEnabled").toBool() == true,
+              QStringLiteral("U4 simulation preview enabled by default (prototype)"));
+        // runMode 随开关在 real / prototype-mock 间切换，角标据此清晰标注边界。
+        shell->setProperty("simulationPreviewEnabled", false);
+        check(shell->property("runMode").toString() == QStringLiteral("real"),
+              QStringLiteral("U4 runMode=real when simulation off"));
+        shell->setProperty("simulationPreviewEnabled", true);
+        check(shell->property("runMode").toString() == QStringLiteral("prototype-mock"),
+              QStringLiteral("U4 runMode=prototype-mock when simulation on"));
+
+        // 隔离模拟数据源：纯函数、确定性、与真实 Tag 层无关（故障可定位）。
+        QVariant v1, v2;
+        QMetaObject::invokeMethod(shell, "simulateValue", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, v1), Q_ARG(QVariant, QVariant(QStringLiteral("obj-1"))), Q_ARG(QVariant, QVariant(QStringLiteral("Gauge"))));
+        QMetaObject::invokeMethod(shell, "simulateValue", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, v2), Q_ARG(QVariant, QVariant(QStringLiteral("obj-1"))), Q_ARG(QVariant, QVariant(QStringLiteral("Gauge"))));
+        const QString s1 = v1.toString();
+        check(!s1.isEmpty() && s1 == v2.toString() && s1.contains(QStringLiteral("%")),
+              QStringLiteral("U4 simulateValue deterministic & isolated from real Tag layer: %1").arg(s1));
+
+        // 边界接线：P11 画布接收到模拟预览开关，预览以隔离 mock 在画布内驱动。
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
+        QTest::qWait(120);
+        QObject* p11 = currentPageItem(window);
+        check(p11 != nullptr && p11->property("simulationPreviewEnabled").toBool() == true,
+              QStringLiteral("U4 P11 receives simulation preview boundary flag"));
+    }
+
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity, simulation-boundary)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;

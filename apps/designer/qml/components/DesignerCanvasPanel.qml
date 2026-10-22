@@ -83,6 +83,10 @@ Rectangle {
     // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 P14/15 绑定到同一身份。
     property var objectBindings: ({})
     property string selectedObjectId: ""
+    // #1177 U4：隔离模拟预览开关与 mock 数据源（来自 Shell）。开启时画布值由纯函数 mock 驱动，
+    // 不依赖真实 Tag/RTDB，清晰标注为 Prototype/Mock 边界。
+    property bool simulationPreviewEnabled: false
+    property var simulateValue: null
     property int _insertTypeCursor: 0
     readonly property var _widgetTypes: [
         { type: "Button", label: "按钮", color: tokens.pageAccentPrimary },
@@ -522,13 +526,46 @@ Rectangle {
                             border.width: 2
                             border.color: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id ? tokens.pageAccentPrimary : tokens.pageSurfacePanelRaised
 
-                            Text {
+                            ColumnLayout {
                                 anchors.centerIn: parent
-                                text: modelData.label
-                                color: tokens.pageSurfaceDeep
-                                font.pixelSize: 13
-                                font.bold: true
-                                font.family: root.bodyFont
+                                spacing: 2
+                                Text {
+                                    text: modelData.label
+                                    color: tokens.pageSurfaceDeep
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    font.family: root.bodyFont
+                                }
+                                // #1177 U4：隔离模拟预览值（纯函数 mock，零依赖真实 Tag/RTDB）。
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: (root.simulationPreviewEnabled && root.simulateValue)
+                                        ? root.simulateValue(modelData.id, modelData.type) : ""
+                                    color: "#fffbe6"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    font.family: root.bodyFont
+                                    visible: text !== ""
+                                }
+                            }
+
+                            // #1177 U4：隔离模拟预览角标——画布值由 mock 驱动，与真实 Tag 层无关。
+                            Rectangle {
+                                anchors { top: parent.top; right: parent.right; topMargin: 3; rightMargin: 3 }
+                                radius: 5
+                                visible: root.simulationPreviewEnabled
+                                color: "#ff9f43"
+                                width: mockChipText.width + 6
+                                height: 14
+                                Text {
+                                    id: mockChipText
+                                    anchors.centerIn: parent
+                                    text: "MOCK"
+                                    color: "#1a1000"
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                    font.family: root.bodyFont
+                                }
                             }
 
                             MouseArea {
