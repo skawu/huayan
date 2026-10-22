@@ -506,6 +506,7 @@ ApplicationWindow {
             // HyWorkspacePage 静态容器并保持明确占位状态——不用假数据冒充能力。
             Loader {
                 id: pageHost
+                objectName: "pageHost"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 sourceComponent: {
