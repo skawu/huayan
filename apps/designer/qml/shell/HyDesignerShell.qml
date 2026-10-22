@@ -512,12 +512,15 @@ ApplicationWindow {
                     switch (root.activePageId) {
                     case "P01": return welcomePageComponent
                     case "P02": return templateEntryPageComponent
+                    case "P03": return importMigrationPageComponent
+                    case "P05": return structureNavPageComponent
                     case "P04": return overviewPageComponent
                     case "P06": return projectSettingsPageComponent
                     case "P07":
                     case "P08":
                     case "P09": return deviceModelPageComponent
                     case "P11": return canvasEditorPageComponent
+                    case "P10": return pageManagerPageComponent
                     case "P12": return componentLibraryPageComponent
                     case "P13": return dataSourcePageComponent
                     case "P14": return pointImportPageComponent
@@ -556,6 +559,21 @@ ApplicationWindow {
             Component {
                 id: dataSourcePageComponent
                 Workspaces.HyP13DataSourcePage { anchors.fill: parent }
+            }
+
+            Component {
+                id: importMigrationPageComponent
+                Workspaces.HyP03ImportMigrationPage { anchors.fill: parent }
+            }
+
+            Component {
+                id: structureNavPageComponent
+                Workspaces.HyP05StructureNavPage { anchors.fill: parent }
+            }
+
+            Component {
+                id: pageManagerPageComponent
+                Workspaces.HyP10PageManagerPage { anchors.fill: parent }
             }
 
             Component {
