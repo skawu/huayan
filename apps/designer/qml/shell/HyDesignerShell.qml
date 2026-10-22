@@ -96,6 +96,20 @@ ApplicationWindow {
         if (type === "Button" || type === "Switch") return (n % 2 === 0) ? "运行" : "停止"
         return "模拟 " + n
     }
+    // #1177 U5：发布真实/模拟边界（#2908 U 序列收尾）——明确哪些能力已接真实子系统、哪些是原型 mock，
+    // 作为可交付演示的边界证据。真实接入与模拟预览的边界在此显式定义，发布时只替换 mock 数据源。
+    readonly property var publishBoundary: ({
+        real: [
+            "工程会话接入 (ProjectDocumentController：listProjects / getProject / createProject)",
+            "画布几何/属性真实落盘 (.hy：saveProject / loadProject，借道 presentation.pages[].items)",
+            "跨页共享编辑对象身份 (objectId：P12 插入 → P11 编辑 → P14/15 Tag 绑定同一身份)"
+        ],
+        mock: [
+            "演示数据源 (simulateValue：纯函数确定性 mock，零依赖真实 Tag/RTDB)",
+            "隔离模拟预览值与 MOCK 角标 (P11 画布)"
+        ],
+        note: "真实接入与模拟预览的发布边界：工程/画布/身份走真实子系统；演示数据由隔离 mock 驱动。发布时以真实 Tag/RTDB 适配器替换 simulateValue 即完成真实数据接入，架构边界保持不变。"
+    })
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "P04" })
     property var openTabs: ["P04"]
@@ -644,6 +658,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     currentProjectName: root.currentProject.name || ""
                     prototypeMode: true
+                    publishBoundary: root.publishBoundary
                     // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
                     // 新建→P02 向导；打开/导入→P03；样例→P02（模板入口）；
                     // 继续开发（最近工程）→P04 驾驶舱；运行→P20 预览仿真。

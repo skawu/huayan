@@ -33,6 +33,8 @@ Rectangle {
     // #1177 U1：真实工程会话（来自 Shell 接入的 projectDocumentController）。
     property string currentProjectName: ""
     property bool prototypeMode: false
+    // #1177 U5：发布真实/模拟边界（来自 Shell 的 publishBoundary 清单），作为可交付演示的边界证据。
+    property var publishBoundary: ({})
 
     color: Qt.darker(panelColor, 1.08)
 
@@ -314,6 +316,93 @@ Rectangle {
                     hint: "预览 / 仿真（隔离投影）"
                     compact: true
                     onClicked: root.runProjectRequested()
+                }
+            }
+
+            // #1177 U5：发布真实/模拟边界（#2908 U 序列收尾）——可交付演示的边界证据，
+            // 明确哪些能力已接真实子系统、哪些是原型 mock，避免把模拟预览误当真实运行。
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: 760
+                Layout.fillWidth: true
+                radius: 14
+                color: Qt.lighter(panelAltColor, 1.02)
+                border.color: borderColor
+                border.width: 1
+                Layout.preferredHeight: boundaryCol.implicitHeight + 32
+
+                ColumnLayout {
+                    id: boundaryCol
+                    anchors { fill: parent; margins: 16 }
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Rectangle { width: 8; height: 8; radius: 4; color: "#ff9f43" }
+                        Text {
+                            text: "发布边界 · Publish Boundary"
+                            color: inkColor
+                            font.pixelSize: 15
+                            font.bold: true
+                            font.family: headingFontFamily
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignRight
+                            text: root.prototypeMode ? "Prototype / Mock" : "Real"
+                            color: "#ff9f43"
+                            font.family: bodyFontFamily
+                            font.pixelSize: 11
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "真实接入：下列能力已接真实子系统，发布时不替换；模拟预览：演示数据由隔离 mock 驱动，发布时以真实 Tag/RTDB 适配器替换 simulateValue 即完成真实数据接入。"
+                        color: mutedInkColor
+                        font.family: bodyFontFamily
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 16
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Text { text: "✓ 真实接入 (Real)"; color: "#1ec98b"; font.bold: true; font.family: bodyFontFamily; font.pixelSize: 12 }
+                            Repeater {
+                                model: root.publishBoundary.real || []
+                                delegate: Text {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: "• " + modelData
+                                    color: inkColor
+                                    font.family: bodyFontFamily
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Text { text: "◐ 模拟预览 (Mock)"; color: "#ff9f43"; font.bold: true; font.family: bodyFontFamily; font.pixelSize: 12 }
+                            Repeater {
+                                model: root.publishBoundary.mock || []
+                                delegate: Text {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: "• " + modelData
+                                    color: inkColor
+                                    font.family: bodyFontFamily
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
