@@ -31,6 +31,29 @@ ApplicationWindow {
     property string activePageId: "P04"
     // 原型设计流：P12 组件库双击组件 → 记录待放置组件名，跳转 P11 后由 pageHost.onLoaded 注入到画布本地模型。
     property string pendingCanvasWidgetLabel: ""
+
+    // #1177 U1：真正打开/创建单一 canonical 工程（接入已有 projectDocumentController），
+    // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
+    property var currentProject: ({})
+    property bool projectReady: false
+
+    // 复用已有工程（首次运行则创建参考泵演示工程），使保存→关闭→重开具备连续身份（U3 基础）。
+    function ensureCurrentProject() {
+        if (!projectDocumentController) return
+        let list = []
+        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
+        if (list && list.length > 0) {
+            let p = {}
+            try { p = projectDocumentController.getProject(list[0].projectId) || {} } catch (e) { p = {} }
+            root.currentProject = { projectId: p.projectId || list[0].projectId, name: p.name || list[0].name, status: p.status || "" }
+        } else {
+            let p = {}
+            try { p = projectDocumentController.createProject("参考泵演示工程-原型", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
+            if (p && p.projectId) root.currentProject = { projectId: p.projectId, name: p.name, status: p.status }
+        }
+        root.projectReady = true
+    }
+    Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
     property string selectedProblemId: ""
@@ -557,6 +580,8 @@ ApplicationWindow {
                 id: welcomePageComponent
                 DesignerComponents.DesignerWelcomePage {
                     anchors.fill: parent
+                    currentProjectName: root.currentProject.name || ""
+                    prototypeMode: true
                     // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
                     // 新建→P02 向导；打开/导入→P03；样例→P02（模板入口）；
                     // 继续开发（最近工程）→P04 驾驶舱；运行→P20 预览仿真。
