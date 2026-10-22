@@ -9,6 +9,9 @@
         <file alias="apps/designer/qml/workspaces/HyP17AlarmRulesPage.qml">../workspaces/HyP17AlarmRulesPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP18HistoryTrendPage.qml">../workspaces/HyP18HistoryTrendPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP20PreviewSimulationPage.qml">../workspaces/HyP20PreviewSimulationPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP21OnlineDiagnosticsPage.qml">../workspaces/HyP21OnlineDiagnosticsPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP22DeployTargetPage.qml">../workspaces/HyP22DeployTargetPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP23BuildReleasePage.qml">../workspaces/HyP23BuildReleasePage.qml</file>
         <file alias="apps/designer/qml/shell/logo.png">../../../../assets/branding/huayan-logo-single.png</file>
     </qresource>
 </RCC>

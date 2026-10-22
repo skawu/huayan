@@ -530,6 +530,9 @@ ApplicationWindow {
                     case "P18": return historyTrendPageComponent
                     case "P19": return validationPageComponent
                     case "P20": return previewSimulationPageComponent
+                    case "P21": return onlineDiagnosticsPageComponent
+                    case "P22": return deployTargetPageComponent
+                    case "P23": return buildReleasePageComponent
                     default: return placeholderPageComponent
                     }
                 }
@@ -622,6 +625,21 @@ ApplicationWindow {
             Component {
                 id: previewSimulationPageComponent
                 Workspaces.HyP20PreviewSimulationPage { anchors.fill: parent }
+            }
+
+            Component {
+                id: onlineDiagnosticsPageComponent
+                Workspaces.HyP21OnlineDiagnosticsPage { anchors.fill: parent }
+            }
+
+            Component {
+                id: deployTargetPageComponent
+                Workspaces.HyP22DeployTargetPage { anchors.fill: parent }
+            }
+
+            Component {
+                id: buildReleasePageComponent
+                Workspaces.HyP23BuildReleasePage { anchors.fill: parent }
             }
 
             Component {
