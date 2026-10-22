@@ -526,7 +526,10 @@ ApplicationWindow {
                     case "P14": return pointImportPageComponent
                     case "P15":
                     case "P16": return bindingsActionsPageComponent
+                    case "P17": return alarmRulesPageComponent
+                    case "P18": return historyTrendPageComponent
                     case "P19": return validationPageComponent
+                    case "P20": return previewSimulationPageComponent
                     default: return placeholderPageComponent
                     }
                 }
@@ -604,6 +607,21 @@ ApplicationWindow {
             Component {
                 id: validationPageComponent
                 DesignerComponents.ValidationErrorPanel { anchors.fill: parent }
+            }
+
+            Component {
+                id: alarmRulesPageComponent
+                Workspaces.HyP17AlarmRulesPage { anchors.fill: parent }
+            }
+
+            Component {
+                id: historyTrendPageComponent
+                Workspaces.HyP18HistoryTrendPage { anchors.fill: parent }
+            }
+
+            Component {
+                id: previewSimulationPageComponent
+                Workspaces.HyP20PreviewSimulationPage { anchors.fill: parent }
             }
 
             Component {
