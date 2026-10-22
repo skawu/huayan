@@ -27,6 +27,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStandardPaths>
 #include <QSysInfo>
 #include <QVariant>
 
@@ -1271,6 +1272,15 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     setLastError(QString());
     setPersistenceState(PersistenceState::CanonicalOpened);
     return true;
+}
+
+QString ProjectDocumentController::projectFilePath(const QString &projectId) const
+{
+    const QString base =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString dir = base + QStringLiteral("/huayan/designer");
+    QDir().mkpath(dir);
+    return dir + QStringLiteral("/") + projectId + QStringLiteral(".hy");
 }
 
 bool ProjectDocumentController::exportProject(const QString &filePath, const QVariantMap &document)
