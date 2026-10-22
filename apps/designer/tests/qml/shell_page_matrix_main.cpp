@@ -83,6 +83,39 @@ bool invokeBool(QObject* obj, const char* method, const QVariant& arg)
     return invoked && result.toBool();
 }
 
+QObject* currentPageItem(QObject* window)
+{
+    QObject* ph = window->findChild<QObject*>(QStringLiteral("pageHost"));
+    if (ph == nullptr)
+        return nullptr;
+    QObject* it = ph->property("item").value<QObject*>();
+    for (int i = 0; i < 10 && it == nullptr; ++i) {
+        QTest::qWait(30);
+        QCoreApplication::processEvents();
+        it = ph->property("item").value<QObject*>();
+    }
+    return it;
+}
+
+bool emitSignal0(QObject* item, const char* name)
+{
+    return item != nullptr && QMetaObject::invokeMethod(item, name);
+}
+
+bool emitSignal1s(QObject* item, const char* name, const QString& a0)
+{
+    return item != nullptr
+        && QMetaObject::invokeMethod(item, name, Q_ARG(QString, a0));
+}
+
+bool emitSignal3ssv(QObject* item, const char* name,
+                    const QString& a0, const QString& a1, const QVariant& a2)
+{
+    return item != nullptr
+        && QMetaObject::invokeMethod(item, name, Q_ARG(QString, a0),
+                                     Q_ARG(QString, a1), Q_ARG(QVariant, a2));
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -170,7 +203,60 @@ int main(int argc, char* argv[])
           QStringLiteral("context: project workspace did not restore P04 (got %1)")
               .arg(window->property("activePageId").toString()));
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved)\n"
+    // ── 6. 导航意图信号死链修复（真实 invoke 页面信号，验证 handler 路由）────
+    // #2991 走查发现：P01 入口/最近工程/模板创建/组件双击等信号在壳内未接线，
+    // 点击无响应。此处真实触发信号并断言页面跳转，证明死链接已修复。
+    auto expectPage = [&](const QString& fromPage, const char* sig, QObject* item,
+                          const QString& toPage) {
+        const bool ok = (item != nullptr)
+            && window->property("activePageId").toString() == toPage;
+        check(ok, QStringLiteral("%1.%2 -> expected %3 (got %4)")
+                  .arg(fromPage, QString::fromLatin1(sig), toPage,
+                       window->property("activePageId").toString()));
+    };
+
+    // P01 欢迎页四类入口
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+    QTest::qWait(60);
+    emitSignal0(currentPageItem(window), "newProjectRequested");
+    QTest::qWait(60);
+    expectPage(QStringLiteral("P01"), "newProjectRequested", currentPageItem(window), QStringLiteral("P02"));
+
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+    QTest::qWait(60);
+    emitSignal1s(currentPageItem(window), "openRecentRequested", QStringLiteral("examples/pump-room/"));
+    QTest::qWait(60);
+    expectPage(QStringLiteral("P01"), "openRecentRequested", currentPageItem(window), QStringLiteral("P04"));
+
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+    QTest::qWait(60);
+    emitSignal0(currentPageItem(window), "openSampleRequested");
+    QTest::qWait(60);
+    expectPage(QStringLiteral("P01"), "openSampleRequested", currentPageItem(window), QStringLiteral("P02"));
+
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+    QTest::qWait(60);
+    emitSignal0(currentPageItem(window), "runProjectRequested");
+    QTest::qWait(60);
+    expectPage(QStringLiteral("P01"), "runProjectRequested", currentPageItem(window), QStringLiteral("P20"));
+
+    // P02 模板入口 → 画面编辑器 P11
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("P02")));
+    QTest::qWait(60);
+    emitSignal0(currentPageItem(window), "createTemplatePageRequested");
+    QTest::qWait(60);
+    expectPage(QStringLiteral("P02"), "createTemplatePageRequested", currentPageItem(window), QStringLiteral("P11"));
+
+    // P12 组件库双击 → 画面编辑器 P11
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("P12")));
+    QTest::qWait(60);
+    emitSignal3ssv(currentPageItem(window), "doubleClicked",
+                   QStringLiteral("Button"), QStringLiteral("按钮"),
+                   QVariant::fromValue(QVariantMap()));
+    QTest::qWait(60);
+    expectPage(QStringLiteral("P12"), "doubleClicked", currentPageItem(window), QStringLiteral("P11"));
+
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;

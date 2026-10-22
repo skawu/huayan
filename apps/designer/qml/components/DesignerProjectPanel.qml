@@ -15,8 +15,38 @@ Item {
     property string currentProjectCreated
     property string currentProjectModified
     property int themeIndex
-    property var projectTags
-    property int selectedProjectTagIndex
+    property var projectTags: [
+        { name: "pressure", dataType: "double", value: "1.72", description: "泵前压力", isValid: true },
+        { name: "motor_status", dataType: "string", value: "running", description: "电机状态", isValid: true },
+        { name: "tank_level", dataType: "double", value: "0.45", description: "罐液位", isValid: true }
+    ]
+    property int selectedProjectTagIndex: -1
+
+    function handleAddProjectTag() {
+        const next = (projectTags || []).slice()
+        next.push({ name: "tag_" + (next.length + 1), dataType: "double",
+                    value: "0", description: "", isValid: true })
+        projectTags = next
+        selectedProjectTagIndex = next.length - 1
+        addProjectTag()
+    }
+    function handleRemoveProjectTag() {
+        if (selectedProjectTagIndex < 0) return
+        const next = (projectTags || []).slice()
+        next.splice(selectedProjectTagIndex, 1)
+        projectTags = next
+        selectedProjectTagIndex = Math.min(selectedProjectTagIndex, next.length - 1)
+        removeSelectedProjectTag()
+    }
+    function handleUpdateProjectTag(fieldName, fieldValue) {
+        if (selectedProjectTagIndex < 0) return
+        const next = (projectTags || []).slice()
+        const patch = {}
+        patch[fieldName] = fieldValue
+        next[selectedProjectTagIndex] = Object.assign({}, next[selectedProjectTagIndex], patch)
+        projectTags = next
+        updateSelectedProjectTag(fieldName, fieldValue)
+    }
     property var projectTagDataTypes
     property string currentPageTemplateLabel
     property color panelColor
@@ -259,14 +289,14 @@ Item {
                     Button {
                         text: "Add Tag"
                         Layout.fillWidth: true
-                        onClicked: addProjectTag()
+                        onClicked: handleAddProjectTag()
                     }
 
                     Button {
                         text: "Remove Tag"
                         Layout.fillWidth: true
                         enabled: selectedProjectTagIndex >= 0
-                        onClicked: removeSelectedProjectTag()
+                        onClicked: handleRemoveProjectTag()
                     }
                 }
 
@@ -360,7 +390,7 @@ Item {
                     }
                     onEditingFinished: {
                         if (selectedProjectTagIndex >= 0) {
-                            updateSelectedProjectTag("name", text)
+                            handleUpdateProjectTag("name", text)
                         }
                     }
                 }
@@ -380,7 +410,7 @@ Item {
                     bodyFontFamily: projectPanel.bodyFontFamily
                     onActivated: {
                         if (selectedProjectTagIndex >= 0) {
-                            updateSelectedProjectTag("dataType", currentText)
+                            handleUpdateProjectTag("dataType", currentText)
                         }
                     }
                 }
@@ -401,7 +431,7 @@ Item {
                     }
                     onEditingFinished: {
                         if (selectedProjectTagIndex >= 0) {
-                            updateSelectedProjectTag("value", text)
+                            handleUpdateProjectTag("value", text)
                         }
                     }
                 }
@@ -422,7 +452,7 @@ Item {
                     }
                     onEditingFinished: {
                         if (selectedProjectTagIndex >= 0) {
-                            updateSelectedProjectTag("description", text)
+                            handleUpdateProjectTag("description", text)
                         }
                     }
                 }
@@ -433,7 +463,7 @@ Item {
                     text: "Tag is valid"
                     onToggled: {
                         if (selectedProjectTagIndex >= 0) {
-                            updateSelectedProjectTag("isValid", checked)
+                            handleUpdateProjectTag("isValid", checked)
                         }
                     }
                 }
