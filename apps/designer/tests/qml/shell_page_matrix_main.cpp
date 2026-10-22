@@ -132,6 +132,11 @@ bool invokeVoid1sv(QObject* item, const char* name, const QString& a0)
         && QMetaObject::invokeMethod(item, name, Q_ARG(QVariant, QVariant(a0)));
 }
 
+bool invokeVoid0(QObject* item, const char* name)
+{
+    return item != nullptr && QMetaObject::invokeMethod(item, name);
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -334,9 +339,22 @@ int main(int argc, char* argv[])
             : QString();
         check(hasItem && renamed == QStringLiteral("改名测试"),
               QStringLiteral("P11.renameSelectedWidget self-sufficient: renamed=%1").arg(renamed));
+
+        // 布局保存/载入本地持久化：保存 → 清空 → 载入，断言恢复一致（端到端落盘闭环）
+        if (hasItem) {
+            const int savedCount = p11->property("canvasWidgets").value<QVariantList>().size();
+            invokeVoid0(p11, "saveCanvasLayout");
+            p11->setProperty("canvasWidgets", QVariantList());
+            QTest::qWait(30);
+            invokeVoid0(p11, "loadCanvasLayout");
+            QTest::qWait(60);
+            const int restored = p11->property("canvasWidgets").value<QVariantList>().size();
+            check(restored == savedCount && savedCount > 0,
+                  QStringLiteral("P11 save/load layout round-trip: saved=%1 restored=%2").arg(savedCount).arg(restored));
+        }
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas)\n"
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;
