@@ -4,20 +4,20 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
-import Qt.labs.settings 1.0
-
 import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
-    // 原型 mock 持久化：画布布局保存到本地（Qt.labs.settings，跨会话保留），
-    // 让"设计产出"可落盘、演示端到端闭环。后续可平滑替换为真实文件存储。
-    Settings {
-        id: canvasStore
-        property string canvasLayout: ""
-    }
+    // #1177 U3：真实落盘到 .hy。画布几何/属性经 projectDocumentController.saveProject/
+    // loadProject 写入/读回 canonical 工程文件（presentation.pages[].items），
+    // 实现"保存 → 完整关闭 → 重新打开 → 几何/属性仍在"。路径由控制器按 projectId 解析。
+    property string projectId: ""
+    property string projectName: ""
+    readonly property string canvasProjectPath: (root.projectId && root.projectId.length > 0)
+        ? projectDocumentController.projectFilePath(root.projectId)
+        : ""
 
     readonly property alias canvasViewportItem: canvasViewport
     readonly property alias canvasDropZoneItem: canvasDropZone
@@ -192,15 +192,30 @@ Rectangle {
         canvasPanY = 0
     }
     function saveCanvasLayout() {
-        const clean = canvasWidgets.map(function (w) {
+        if (!projectDocumentController || !root.canvasProjectPath) return
+        const items = canvasWidgets.map(function (w) {
             return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h }
         })
-        canvasStore.canvasLayout = JSON.stringify(clean)
+        const document = {
+            project: {
+                projectId: root.projectId,
+                name: (root.projectName && root.projectName.length > 0) ? root.projectName : "Designer工程",
+                pages: [ { id: "P11", title: "画面编辑器", items: items } ]
+            }
+        }
+        projectDocumentController.saveProject(root.canvasProjectPath, document)
     }
     function loadCanvasLayout() {
-        const raw = canvasStore.canvasLayout || "[]"
-        let arr = []
-        try { arr = JSON.parse(raw) } catch (e) { arr = [] }
+        if (!projectDocumentController || !root.canvasProjectPath) return
+        const doc = projectDocumentController.loadProject(root.canvasProjectPath)
+        if (!doc || !doc.project) return
+        const pages = doc.project.pages || []
+        let target = null
+        for (let i = 0; i < pages.length; i++) {
+            if (pages[i] && pages[i].id === "P11") { target = pages[i]; break }
+        }
+        if (!target || !target.items) return
+        const arr = target.items
         const next = arr.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
             return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h, color: t ? t.color : tokens.pageSurfaceRaised }
@@ -587,8 +602,8 @@ Rectangle {
                 anchors.margins: 12
                 z: 7
                 spacing: 6
-                CanvasButton { text: "保存布局"; onClicked: root.saveCanvasLayout() }
-                CanvasButton { text: "载入布局"; onClicked: root.loadCanvasLayout() }
+                CanvasButton { text: "保存到工程"; onClicked: root.saveCanvasLayout() }
+                CanvasButton { text: "载入工程"; onClicked: root.loadCanvasLayout() }
             }
 
             Item {

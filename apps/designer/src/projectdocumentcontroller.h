@@ -51,6 +51,9 @@ public:
     Q_INVOKABLE bool saveProject(const QString &filePath, const QVariantMap &document);
     Q_INVOKABLE bool exportProject(const QString &filePath, const QVariantMap &document);
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);
+    /// #1177 U3：按 projectId 解析该工程 canonical 文件的稳定落盘路径
+    ///（AppData/huayan/designer/<projectId>.hy），供 Shell/画布读写用。
+    Q_INVOKABLE QString projectFilePath(const QString &projectId) const;
     Q_INVOKABLE QVariantList componentMetadataCatalog() const;
     Q_INVOKABLE QVariantMap componentMetadataFor(const QString &type) const;
 

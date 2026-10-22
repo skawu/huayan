@@ -367,7 +367,7 @@ int main(int argc, char* argv[])
             QTest::qWait(60);
             const int restored = p11->property("canvasWidgets").value<QVariantList>().size();
             check(restored == savedCount && savedCount > 0,
-                  QStringLiteral("P11 save/load layout round-trip: saved=%1 restored=%2").arg(savedCount).arg(restored));
+                  QStringLiteral("P11 save/load via projectDocumentController (.hy) round-trip: saved=%1 restored=%2").arg(savedCount).arg(restored));
         }
     }
 

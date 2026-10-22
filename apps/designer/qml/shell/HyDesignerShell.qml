@@ -667,7 +667,11 @@ ApplicationWindow {
 
             Component {
                 id: canvasEditorPageComponent
-                DesignerComponents.DesignerCanvasPanel { anchors.fill: parent }
+                DesignerComponents.DesignerCanvasPanel {
+                    anchors.fill: parent
+                    projectId: root.currentProject.projectId || ""
+                    projectName: root.currentProject.name || ""
+                }
             }
 
             Component {
