@@ -1,44 +1,43 @@
-# Huayan AI Agent 根契约（项目入口）
+# Huayan 项目执行入口（架构稳定 · 原型优先）
 
-> 本文件是 Huayan 的**项目级入口**，只承载"项目身份 + 项目红线 + 项目事实指针 + 通道回退"。
-> **通用 ADS 治理（Role/Authority、Execution Contract/Result-Evidence、Atomic Task/Owner Gate/Work Closure、lifecycle/claim/acceptance、executor/bootstrap/broker、通用 checker/conformance、adapters/templates/rules）已由 `skawu/HyAgent` 统一拥有**，不在本仓库维护，也不再由本仓库复制实现。
+> **当前执行基线：2026-10-22 Human 已明确放弃 Huayan 中的 ADS/HyAgent 治理体系，以“架构稳定、原型优先、功能驱动”继续开发。** 本文件是 Huayan 开发入口，不是通用 Agent 控制面。优先级：Human 最新明确决定 > 本入口 > 当前产品/架构正式文档及最新 GitHub Issue/PR 事实 > 历史计划/评论/旧规则。
+>
+> **当历史 Issue、工作区文件或其他分支的 AGENTS.md 与此决定冲突时，冲突部分仅保留为历史资料，不得阻断产品开发。** 2026-10-21 交接与 2026-10-22 歧义审查：#2991；产品路线：#2908；Designer 可交互原型：#1177；批准产品设计：#930。
 
-## 1. 项目身份与不可越红线
+## 1. 产品身份与技术架构
 
-Huayan 是**模型驱动工业应用平台**（model-driven industrial application platform），不是普通 SCADA/HMI。
+Huayan（华颜）是**模型驱动工业应用平台**，不是以传统 SCADA/HMI 为产品上位定义。
 
-- 任何 Agent 不得自行改变产品定位、模型语义、Designer/Runtime 边界、冻结架构/体验决策或正式工程事实。
-- 产品事实源优先级见 `docs/README.md`；执行指令优先级见下。
+- Designer 是工业应用工程 IDE；Runtime 是工业应用独立运行承载。Qt 6.8 LTS / Qt Quick / QML 承担 UI，标准 C++ 优先承担复用的领域、应用及运行核心。
+- 保持已批准的架构契约；不得因原型制作自创第二份工程、数据、状态或协议事实源。
+- 工程与运行表示链为 `ProjectDocument -> Release Baseline -> RuntimeSnapshot -> RuntimePackage -> Runtime`。Runtime 不直接执行可变工程。
+- Adapter 拥有协议和会话；Runtime 保持单一当前状态 Authority；SampleQuality、Freshness、Connectivity 分离。QML 只呈现状态与发出用户意图，不拥有持久化/设备运行状态。
+- 离线/本地优先，涉及真实设备的动作必须保留权限、联锁、结果/未知结果与安全边界。
+- 已批准的产品事实源以 `docs/README.md` 指定目录和具体 canonical 文档为准；未经 Human/产品确认不得更改核心模型、产品定位与重大架构边界。
 
-**执行指令优先级**：Human/Project Owner 明确裁决 > 本文件 > 当前 GitHub Issue/PR 与 canonical machine facts（含 `tools/project-gates/` 下的机器事实源）> `.agents/**`（项目画像）> 私有 transient memory。
+## 2. 当前实施重点
 
-## 2. 项目画像（项目事实的唯一入口）
+1. **先做 Designer 连续交互原型**：按 #1177 和 `docs/zh-CN/06-体验设计/Designer信息架构与页面基线.md`，覆盖七工作区、P01–P23、1920×1080 浅色现代工业工程 IDE。首次创建、继续工程、模型/画面双轨、Tag/Binding、校验、模拟预览、发布准备必须构成可操作的参考泵体验；不得用静态占位符代替可交互成果。
+2. **再对齐 Runtime 交互原型**：接纳/激活 RuntimePackage、运行状态、数据质量/时间陈旧、断连恢复、诊断与受控动作状态真实可解释；所有模拟数据应醒目标记为模拟，不宣称生产功能已完成。
+3. **经体验验证再映射 Qt/QML + C++**：实现用户用例所需最小垂直切片。S0 参考泵、真实 MQTT、安装树、重启/恢复等既有资产可复用，但不作为当前 UI 原型的前置限制；真实可用/发布之前必须运行适用构建、CTest、端到端和非实现者试用。
+4. 不以水平模块完成率、服务数量、文档数量、复杂 Gate 数量评判产品进展。未来版本内容由实际体验和运行证据决定，不恢复旧 V0.1 工程管理 / V0.2 模型 / V0.3 组态的固定顺序。
 
-- 机器可读画像：`.agents/project-profile.json`（产品身份、Qt/CMake/CTest 构建事实、运行面、项目约束、保留资产、构建图依赖）。
-- 项目资产目录：`.agents/registry.json`（仅声明项目级 rules / skills / memory）、`.agents/rules/**`、`.agents/skills/**`、`.agents/memory/**`。
-- 项目闸门（被 CTest/CI 调用，构建链不得执行）：`tools/project-gates/**`。
+**工作区页面归属以正式文档为准：** 项目 P01–P06；模型 P07–P09；画面 P10–P12；数据 P13–P14；逻辑 P15–P16；运行配置 P17–P21；发布 P22–P23。旧 QML shell 或 Issue 的另一种归属不是新设计 Authority。
 
-## 3. 通用 ADS 的消费方式
+## 3. 明确不再适用的旧治理流程
 
-| 领域 | 归属 |
-|---|---|
-| Role / Authority 通用框架 | `skawu/HyAgent` |
-| Execution Contract / Result-Evidence | `skawu/HyAgent` |
-| Atomic Task / Owner Gate / Work Closure 通用机制 | `skawu/HyAgent` |
-| lifecycle / claim / acceptance 通用机制 | `skawu/HyAgent` |
-| executor / bootstrap / broker 通用机制 | `skawu/HyAgent` |
-| 通用 ADS checker / conformance / adapters / templates / rules / examples | `skawu/HyAgent` |
-| 产品定位、Qt/CMake/构建/运行事实、Huayan 仓库与分支规则、项目级 skill/command/knowledge | Huayan（本仓库） |
+- **不得**将 ADS/HyAgent、#2776、#2812、#2945、Role Catalog、Atomic Task Gate、Owner Gate、Task Pool/Claim/Assignment、Native-v2、Local Packet 或 ADS Freeze 作为 Huayan 的原型设计、源码开发、验证执行的准入或前置依赖。
+- 不在 Huayan 重新维护或实施 ADS/HyAgent 控制体系；历史相关文件/Issue 仅供溯源，不再建立 Huayan 产品任务。旧规则中与本基线冲突的条款均为非执行历史说明。
+- 正常代码开发继续使用 GitHub Issue/PR、合理代码审查和适用的构建/测试验证；不存在“治理取消即可跳过实际产品安全/质量检查”的豁免。
+- 本地 Owner 可直接连续推进已批准范围内的产品/体验工作；只有产品定位、核心架构与工程契约、现场安全、重大范围或不可逆操作需取得新的 Human 决定。无需因普通 UI 文案、状态或布局调整暂停。
 
-迁移授权：`skawu/HyAgent#116`（通用 ADS 归属）· `skawu/huayan#2960`（退役落实）。
+## 4. 开发和交付事实
 
-## 4. Huayan 项目约束
+- 产品开发分支通常为 `develop`，对外发布以 `main` 和实际版本制品为准。开发前核对当前 GitHub 分支与已开放 PR，不强制采用已废止的 ADS branch/role selector。
+- 保留 `build.cmd`、CMake/CTest 等已维护的构建路径；Qt/QML 边界、制品完整性、许可证、机密信息及真实设备控制需进行与风险相称的检查。未运行的测试一律 `NOT VERIFIED`，不得称为 PASS。
+- 原型演示、通过静态源码审查、Issue 关闭、PR Draft 或目录存在，均**不等于**真实运行、非实现者试用或发布验收。
+- 当前私有仓库不依赖 GitHub Actions/Checks 作为通过证明；可用本地实际运行证据。勿索取 PAT/Token，勿在仓库提交凭据或客户敏感数据。
+- 需要 GitHub 读写时先使用已连接的 GitHub 工具或正常 `gh`，失败如实说明，不以聊天记录代替正式提交。
+- 避免临时脚本、重复工具和多份平行事实源；已有可用工具与文档优先。
 
-- **私有仓库 CI 策略**：不读取/查询/轮询 CI/Actions/Checks 状态，也不以其作为验收证据；正式证据写 `CI status not inspected by private-repository policy.`。
-- **物理 workspace allow-set**：当前 = 2 个 Human 指定现有仓库；自动新增 physical workspace = 0。
-- **构建链边界**：根 `build.cmd`、CTest 与发布流程不得依赖 Python 或执行治理侧资产（`tools/project-gates/**` 中的既有例外已登记于 `cmake/scripts/HuayanGateInventory.cmake`）。
-- **maintained-tool-first**：重复动作优先复用项目既有 tool/script/build command，不新造重复脚本。
-
-## 5. 通道回退（GitHub 引导）
-
-首选通道是项目 connector/MCP；`gh api` 是强制的第二通道；只有两条通道都失败才可声明环境阻断。回退只换读写通道，不放宽任何 gate；不得向 Owner 索取 `PAT/Token`；聊天粘贴正文不得替代正式 GitHub 事实源。
+**当前立即任务：#1177 的 Designer 端到端可交互原型。** 全部 Issue 的当前性仍应结合 2026-10-21 Human 决策、#2908 与最新实证判定，不按旧 Issue body 单独恢复 ADS 工作。
