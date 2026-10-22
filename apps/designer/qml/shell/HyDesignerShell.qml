@@ -29,6 +29,8 @@ ApplicationWindow {
 
     property string activeWorkspaceId: "project"
     property string activePageId: "P04"
+    // 原型设计流：P12 组件库双击组件 → 记录待放置组件名，跳转 P11 后由 pageHost.onLoaded 注入到画布本地模型。
+    property string pendingCanvasWidgetLabel: ""
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
     property string selectedProblemId: ""
@@ -539,6 +541,18 @@ ApplicationWindow {
                 }
             }
 
+            Connections {
+                target: pageHost
+                function onLoaded() {
+                    if (root.pendingCanvasWidgetLabel !== "") {
+                        const p11 = pageHost.item
+                        if (p11 && typeof p11.addCanvasWidget === "function")
+                            p11.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150)
+                        root.pendingCanvasWidgetLabel = ""
+                    }
+                }
+            }
+
             Component {
                 id: welcomePageComponent
                 DesignerComponents.DesignerWelcomePage {
@@ -572,8 +586,12 @@ ApplicationWindow {
                 id: componentLibraryPageComponent
                 DesignerComponents.ComponentLibraryPanel {
                     anchors.fill: parent
-                    // 双击组件 → 进入画面编辑器（P11）；原型中简化为跳转画布。
-                    onDoubleClicked: root.activatePage("P11")
+                    // 双击组件 → 进入画面编辑器（P11）并真实把该组件放到画布本地模型：
+                    // 记录待放置组件名，跳转 P11，pageHost.onLoaded 后由 P11.addCanvasWidget 注入。
+                    onDoubleClicked: function(widgetType, displayName, widgetInfo) {
+                        root.pendingCanvasWidgetLabel = displayName
+                        root.activatePage("P11")
+                    }
                 }
             }
 

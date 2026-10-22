@@ -263,14 +263,28 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     expectPage(QStringLiteral("P02"), "createTemplatePageRequested", currentPageItem(window), QStringLiteral("P11"));
 
-    // P12 组件库双击 → 画面编辑器 P11
+    // P12 组件库双击 → 画面编辑器 P11，并真实放置组件到画布本地模型
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P12")));
     QTest::qWait(60);
     emitSignal3ssv(currentPageItem(window), "doubleClicked",
                    QStringLiteral("Button"), QStringLiteral("按钮"),
                    QVariant::fromValue(QVariantMap()));
-    QTest::qWait(60);
+    QTest::qWait(200); // 等 P11 加载 + onLoaded 触发 addCanvasWidget
     expectPage(QStringLiteral("P12"), "doubleClicked", currentPageItem(window), QStringLiteral("P11"));
+    {
+        QObject* p11 = currentPageItem(window);
+        const bool hasItem = p11 != nullptr;
+        bool placed = false;
+        if (hasItem) {
+            const QVariantList widgets = p11->property("canvasWidgets").value<QVariantList>();
+            for (const QVariant& w : widgets) {
+                if (w.toMap().value(QStringLiteral("label")).toString() == QStringLiteral("按钮"))
+                    placed = true;
+            }
+        }
+        check(hasItem && placed,
+              QStringLiteral("P12.doubleClicked places component on P11 canvas: placed=%1").arg(placed));
+    }
 
     // ── 7. 面板主交互自给验证（P15 绑定提交写回本地模型）──────────────────
     // P15/P16 原为宿主驱动面板：壳内 selectedItem 为空 → 列表恒空、Apply 无效。
@@ -322,7 +336,7 @@ int main(int argc, char* argv[])
               QStringLiteral("P11.renameSelectedWidget self-sufficient: renamed=%1").arg(renamed));
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive)\n"
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;
