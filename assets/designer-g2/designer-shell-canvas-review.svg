@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" font-family="Segoe UI, sans-serif">
+  <rect width="1280" height="720" fill="#0f1620"/>
+  <rect x="0" y="0" width="1280" height="48" fill="#16202c"/>
+  <text x="20" y="30" fill="#e6edf5" font-size="16" font-weight="bold">Huayan Designer</text>
+  <text x="1180" y="30" fill="#7d8da0" font-size="13" fill-opacity="0.8">2026/10/22</text>
+  <rect x="0" y="48" width="200" height="672" fill="#121a24"/>
+  <rect x="12" y="64" width="176" height="34" rx="8" fill="#1f2c3a"/>
+  <text x="24" y="86" fill="#9fb3c8" font-size="13">项目</text>
+  <rect x="12" y="104" width="176" height="34" rx="8" fill="#1f2c3a"/>
+  <text x="24" y="126" fill="#9fb3c8" font-size="13">模型</text>
+  <rect x="12" y="144" width="176" height="34" rx="8" fill="#2b6cb0"/>
+  <text x="24" y="166" fill="#ffffff" font-size="13" font-weight="bold">画面</text>
+  <rect x="12" y="184" width="176" height="34" rx="8" fill="#1f2c3a"/>
+  <text x="24" y="206" fill="#9fb3c8" font-size="13">数据</text>
+  <rect x="12" y="224" width="176" height="34" rx="8" fill="#1f2c3a"/>
+  <text x="24" y="246" fill="#9fb3c8" font-size="13">逻辑</text>
+  <rect x="12" y="264" width="176" height="34" rx="8" fill="#1f2c3a"/>
+  <text x="24" y="286" fill="#9fb3c8" font-size="13">运行</text>
+  <rect x="200" y="48" width="1080" height="672" fill="#0b1118"/>
+  <rect x="216" y="64" width="120" height="28" rx="6" fill="#1f2c3a" stroke="#2b6cb0"/>
+  <text x="232" y="83" fill="#cfe0f0" font-size="12">概览 [总览起始页]</text>
+  <rect x="344" y="64" width="120" height="28" rx="6" fill="#1f2c3a"/>
+  <text x="360" y="83" fill="#9fb3c8" font-size="12">主监控 [过程画面]</text>
+  <rect x="1216" y="64" width="48" height="28" rx="6" fill="#1f2c3a"/>
+  <text x="1228" y="83" fill="#9fb3c8" font-size="12">+P</text>
+  <rect x="216" y="100" width="1048" height="36" rx="8" fill="#16202c"/>
+  <circle cx="240" cy="118" r="9" fill="#2b6cb0"/>
+  <text x="256" y="122" fill="#cfe0f0" font-size="12">Insert</text>
+  <rect x="320" y="110" width="44" height="20" rx="4" fill="#22303f"/>
+  <rect x="372" y="110" width="44" height="20" rx="4" fill="#22303f"/>
+  <text x="1180" y="122" fill="#7d8da0" font-size="12">100%</text>
+  <rect x="240" y="148" width="1000" height="540" rx="14" fill="#0e1620" stroke="#22303f"/>
+  <text x="740" y="190" fill="#e6edf5" font-size="22" font-weight="bold" text-anchor="middle">煤矿皮带运输系统总览</text>
+  <rect x="296" y="220" width="260" height="120" rx="10" fill="#16202c" stroke="#22303f"/>
+  <text x="312" y="246" fill="#9fb3c8" font-size="14" font-weight="bold">系统状态</text>
+  <rect x="560" y="210" width="300" height="92" rx="10" fill="#16202c" stroke="#2b6cb0"/>
+  <text x="576" y="238" fill="#cfe0f0" font-size="13" font-weight="bold">1#皮带机</text>
+  <rect x="576" y="250" width="60" height="22" rx="11" fill="#2e9e5b"/>
+  <text x="588" y="266" fill="#ffffff" font-size="11">运行</text>
+  <rect x="900" y="220" width="300" height="120" rx="10" fill="#16202c" stroke="#22303f"/>
+  <text x="916" y="246" fill="#9fb3c8" font-size="14" font-weight="bold">水泵房</text>
+  <rect x="556" y="206" width="308" height="100" rx="12" fill="none" stroke="#2b6cb0" stroke-width="2"/>
+  <rect x="200" y="688" width="1080" height="32" fill="#121a24"/>
+  <text x="216" y="708" fill="#7d8da0" font-size="11">日志 · 10:24:01 信息 工程加载成功</text>
+</svg>

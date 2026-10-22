@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" font-family="Segoe UI, sans-serif">
+  <rect width="1280" height="720" fill="#0f1620"/>
+  <rect x="0" y="0" width="1280" height="48" fill="#16202c"/>
+  <text x="20" y="30" fill="#e6edf5" font-size="16" font-weight="bold">Huayan Designer · 设计系统叠层</text>
+  <!-- color tokens -->
+  <text x="40" y="92" fill="#cfe0f0" font-size="15" font-weight="bold">Color Tokens</text>
+  <rect x="40" y="108" width="160" height="80" rx="10" fill="#0b1118" stroke="#2b6cb0"/>
+  <rect x="56" y="124" width="128" height="34" rx="6" fill="#2b6cb0"/>
+  <text x="64" y="200" fill="#9fb3c8" font-size="12">accent / pageAccentStrong</text>
+  <rect x="240" y="108" width="160" height="80" rx="10" fill="#0b1118" stroke="#22303f"/>
+  <rect x="256" y="124" width="128" height="34" rx="6" fill="#2e9e5b"/>
+  <text x="264" y="200" fill="#9fb3c8" font-size="12">success / pageSuccess</text>
+  <rect x="440" y="108" width="160" height="80" rx="10" fill="#0b1118" stroke="#22303f"/>
+  <rect x="456" y="124" width="128" height="34" rx="6" fill="#e07a5f"/>
+  <text x="464" y="200" fill="#9fb3c8" font-size="12">danger / colorDanger</text>
+  <rect x="640" y="108" width="160" height="80" rx="10" fill="#0b1118" stroke="#22303f"/>
+  <rect x="656" y="124" width="128" height="34" rx="6" fill="#e0a458"/>
+  <text x="664" y="200" fill="#9fb3c8" font-size="12">warning / pageWarning</text>
+  <rect x="840" y="108" width="160" height="80" rx="10" fill="#0b1118" stroke="#22303f"/>
+  <rect x="856" y="124" width="128" height="34" rx="6" fill="#38465a"/>
+  <text x="864" y="200" fill="#9fb3c8" font-size="12">panel / pageSurfaceDeep</text>
+  <!-- typography -->
+  <text x="40" y="260" fill="#cfe0f0" font-size="15" font-weight="bold">Typography</text>
+  <text x="40" y="300" fill="#e6edf5" font-size="28" font-weight="bold">Segoe UI · Heading 28/Bold</text>
+  <text x="40" y="340" fill="#e6edf5" font-size="16">Segoe UI · Body 16/Regular</text>
+  <text x="40" y="372" fill="#9fb3c8" font-size="13">Cascadia Mono · monoFont 13</text>
+  <!-- spacing / radius -->
+  <text x="40" y="430" fill="#cfe0f0" font-size="15" font-weight="bold">Spacing &amp; Radius</text>
+  <rect x="40" y="446" width="24" height="24" rx="4" fill="#2b6cb0"/>
+  <rect x="72" y="446" width="48" height="24" rx="6" fill="#2b6cb0"/>
+  <rect x="128" y="446" width="96" height="24" rx="10" fill="#2b6cb0"/>
+  <text x="240" y="464" fill="#9fb3c8" font-size="12">4 / 8 / 12 radius · 10/12 outer margin</text>
+  <!-- overlay example -->
+  <rect x="900" y="108" width="320" height="420" rx="14" fill="#0b1118" stroke="#2b6cb0" stroke-width="2"/>
+  <text x="924" y="144" fill="#cfe0f0" font-size="14" font-weight="bold">Overlay Preview</text>
+  <rect x="924" y="164" width="272" height="60" rx="10" fill="#16202c" stroke="#22303f"/>
+  <text x="940" y="200" fill="#e6edf5" font-size="13">Button · accent</text>
+  <rect x="924" y="236" width="272" height="60" rx="10" fill="#2e9e5b"/>
+  <text x="940" y="272" fill="#ffffff" font-size="13" font-weight="bold">Start · success</text>
+  <rect x="924" y="308" width="272" height="60" rx="10" fill="#e07a5f"/>
+  <text x="940" y="344" fill="#ffffff" font-size="13" font-weight="bold">Stop · danger</text>
+  <rect x="924" y="380" width="272" height="60" rx="10" fill="#38465a"/>
+  <text x="940" y="416" fill="#e6edf5" font-size="13">Idle · panel</text>
+</svg>

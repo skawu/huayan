@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" font-family="Segoe UI, sans-serif">
+  <rect width="1280" height="720" fill="#0f1620"/>
+  <rect x="0" y="0" width="1280" height="48" fill="#16202c"/>
+  <text x="20" y="30" fill="#e6edf5" font-size="16" font-weight="bold">Huayan Designer · 项目驾驶舱</text>
+  <rect x="0" y="48" width="200" height="672" fill="#121a24"/>
+  <rect x="12" y="64" width="176" height="34" rx="8" fill="#2b6cb0"/>
+  <text x="24" y="86" fill="#ffffff" font-size="13" font-weight="bold">项目</text>
+  <rect x="12" y="104" width="176" height="34" rx="8" fill="#1f2c3a"/>
+  <text x="24" y="126" fill="#9fb3c8" font-size="13">模型</text>
+  <rect x="200" y="48" width="1080" height="672" fill="#0b1118"/>
+  <!-- KPI cards -->
+  <rect x="216" y="72" width="240" height="120" rx="12" fill="#16202c" stroke="#22303f"/>
+  <text x="236" y="104" fill="#9fb3c8" font-size="13">瞬时流量</text>
+  <text x="236" y="150" fill="#e6edf5" font-size="26" font-weight="bold">1250.6 t/h</text>
+  <rect x="472" y="72" width="240" height="120" rx="12" fill="#16202c" stroke="#22303f"/>
+  <text x="492" y="104" fill="#9fb3c8" font-size="13">累计产量</text>
+  <text x="492" y="150" fill="#e6edf5" font-size="26" font-weight="bold">12580.3 t</text>
+  <rect x="728" y="72" width="240" height="120" rx="12" fill="#16202c" stroke="#22303f"/>
+  <text x="748" y="104" fill="#9fb3c8" font-size="13">运行时间</text>
+  <text x="748" y="150" fill="#e6edf5" font-size="26" font-weight="bold">236.5 h</text>
+  <rect x="984" y="72" width="272" height="120" rx="12" fill="#16202c" stroke="#22303f"/>
+  <text x="1004" y="104" fill="#9fb3c8" font-size="13">故障 / 报警</text>
+  <text x="1004" y="150" fill="#e07a5f" font-size="26" font-weight="bold">2 / 5</text>
+  <!-- tag table -->
+  <rect x="216" y="216" width="1040" height="400" rx="12" fill="#121a24" stroke="#22303f"/>
+  <rect x="216" y="216" width="1040" height="40" rx="12" fill="#16202c"/>
+  <text x="240" y="242" fill="#cfe0f0" font-size="13" font-weight="bold">工程标签 (Project Tags)</text>
+  <text x="240" y="296" fill="#9fb3c8" font-size="13">name</text>
+  <text x="460" y="296" fill="#9fb3c8" font-size="13">dataType</text>
+  <text x="640" y="296" fill="#9fb3c8" font-size="13">value</text>
+  <text x="860" y="296" fill="#9fb3c8" font-size="13">description</text>
+  <text x="1080" y="296" fill="#2e9e5b" font-size="13">valid</text>
+  <line x1="240" y1="312" x2="1232" y2="312" stroke="#22303f"/>
+  <text x="240" y="346" fill="#e6edf5" font-size="13">pressure</text>
+  <text x="460" y="346" fill="#e6edf5" font-size="13">double</text>
+  <text x="640" y="346" fill="#e6edf5" font-size="13">1.72</text>
+  <text x="860" y="346" fill="#cfe0f0" font-size="13">泵前压力</text>
+  <text x="1080" y="346" fill="#2e9e5b" font-size="13">OK</text>
+  <text x="240" y="386" fill="#e6edf5" font-size="13">motor_status</text>
+  <text x="460" y="386" fill="#e6edf5" font-size="13">string</text>
+  <text x="640" y="386" fill="#e6edf5" font-size="13">running</text>
+  <text x="860" y="386" fill="#cfe0f0" font-size="13">电机状态</text>
+  <text x="1080" y="386" fill="#2e9e5b" font-size="13">OK</text>
+  <text x="240" y="426" fill="#e6edf5" font-size="13">tank_level</text>
+  <text x="460" y="426" fill="#e6edf5" font-size="13">double</text>
+  <text x="640" y="426" fill="#e6edf5" font-size="13">0.45</text>
+  <text x="860" y="426" fill="#cfe0f0" font-size="13">罐液位</text>
+  <text x="1080" y="426" fill="#2e9e5b" font-size="13">OK</text>
+  <rect x="216" y="608" width="1040" height="48" rx="10" fill="#16202c"/>
+  <text x="240" y="636" fill="#7d8da0" font-size="12">+ 新增标签    - 删除选中    编辑选中行以写回 projectTags</text>
+</svg>
