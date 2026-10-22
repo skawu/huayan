@@ -30,14 +30,26 @@ Rectangle {
     signal openRecentRequested(string filePath)
     signal runProjectRequested()
 
+    // #1177 U1：真实工程会话（来自 Shell 接入的 projectDocumentController）。
+    property string currentProjectName: ""
+    property bool prototypeMode: false
+
     color: Qt.darker(panelColor, 1.08)
 
-    // 最近工程（mock；不自动打开——仅在有意图时进入）
+    // 最近工程（下方样例为 mock 示例；顶部"当前工程"为真实 canonical 工程，不自动打开——仅在有意图时进入）
     readonly property var recentProjects: [
         { name: "北翼中央泵房监控工程", path: "examples/projects/pump-room/", tag: "参考泵" },
         { name: "huayan-v1-baseline.hy", path: "examples/projects/v1/", tag: "基线" },
         { name: "conveyor-line-monitoring.hy", path: "examples/projects/v1/scenarios/", tag: "场景" }
     ]
+
+    // 真实当前工程置顶展示，样例工程随后，明确区分"真实/示例"。
+    readonly property var displayProjects: {
+        const cur = root.currentProjectName
+            ? [{ name: root.currentProjectName, path: "当前 canonical 工程", tag: "当前·Prototype" }]
+            : []
+        return cur.concat(root.recentProjects)
+    }
 
     ScrollView {
         anchors.fill: parent
@@ -64,6 +76,33 @@ Rectangle {
                     text: "V" + huayanProductVersion
                     color: mutedInkColor
                     font.pixelSize: 15
+                    font.family: bodyFontFamily
+                }
+            }
+
+            // 当前 canonical 工程 + Prototype 标识（#1177 U1/#2908：状态明确标 Prototype/Mock）
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                visible: root.currentProjectName !== ""
+                spacing: 10
+                Rectangle {
+                    implicitWidth: 84
+                    implicitHeight: 22
+                    radius: 11
+                    color: accentColor
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Prototype"
+                        color: tokens.onAccentText
+                        font.family: bodyFontFamily
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                }
+                Text {
+                    text: "当前工程：" + root.currentProjectName
+                    color: inkColor
+                    font.pixelSize: 13
                     font.family: bodyFontFamily
                 }
             }
@@ -182,7 +221,7 @@ Rectangle {
                             Layout.fillHeight: true
                             clip: true
                             spacing: 4
-                            model: root.recentProjects
+                            model: root.displayProjects
                             delegate: Rectangle {
                                 required property var modelData
                                 width: ListView.view.width

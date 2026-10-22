@@ -14,6 +14,7 @@
 #include <QSGRendererInterface>
 #include <QQuickWindow>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QString>
 #include <QStringList>
 #include <QTest>
@@ -21,6 +22,8 @@
 #include <QVariantList>
 #include <QVector>
 #include <cstdio>
+
+#include "testprojectcontroller.h"
 
 namespace {
 
@@ -148,6 +151,10 @@ int main(int argc, char* argv[])
 
     QQmlApplicationEngine engine;
     engine.addImportPath(QStringLiteral("qrc:/"));
+    // 注入测试用工程控制器替身，使 Shell 的 U1 接线（接入 projectDocumentController）
+    // 在走查环境中可被真实消费与验证。
+    TestProjectController testProjectController;
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &testProjectController);
     engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
     if (engine.rootObjects().isEmpty()) {
         std::printf("FAIL: shell root did not load\n");
@@ -261,6 +268,16 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     expectPage(QStringLiteral("P01"), "runProjectRequested", currentPageItem(window), QStringLiteral("P20"));
 
+    // ── 7. #1177 U1：Shell 接入真实 projectDocumentController 工程会话 ──
+    {
+        const QVariant cur = window->property("currentProject");
+        const QVariantMap m = cur.toMap();
+        const bool hasProject = !m.value(QStringLiteral("projectId")).toString().isEmpty();
+        check(hasProject,
+              QStringLiteral("U1 shell wired real canonical project via projectDocumentController: projectId=%1")
+                  .arg(m.value(QStringLiteral("projectId")).toString()));
+    }
+
     // P02 模板入口 → 画面编辑器 P11
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P02")));
     QTest::qWait(60);
@@ -354,7 +371,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist)\n"
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;

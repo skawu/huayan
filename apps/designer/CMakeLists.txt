@@ -222,6 +222,7 @@ if(HUAYAN_BUILD_TESTS)
     # 4b) #1177/#2991 第二阶段：23 页全路由机械走查（IA 归属 + 死链 + 上下文保持）。
     add_executable(HuayanDesignerShellPageMatrix
         "${_ds_test_src}/shell_page_matrix_main.cpp"
+        "${_ds_test_src}/testprojectcontroller.h"
         ../../resources.qrc
         qml/shell/designer_shell.qrc
     )
