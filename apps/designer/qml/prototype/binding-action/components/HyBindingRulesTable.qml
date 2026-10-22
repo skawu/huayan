@@ -36,6 +36,12 @@ Rectangle {
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.monoFont
             }
+            Label {
+                text: "⚠ = 绑定失效（源缺失/类型不匹配）：沿数据质量传播，不伪造有效值"
+                color: HyPrototypeTheme.dangerRed
+                font.pixelSize: 11
+                font.family: HyPrototypeTheme.bodyFont
+            }
         }
 
         ListView {
@@ -45,12 +51,13 @@ Rectangle {
             spacing: 3
 
             model: ListModel {
-                ListElement { prop: "颜色"; source: "Belt101.runState / faultState"; rule: "故障=true→红色；运行=true→绿色；停止→灰色"; active: true }
-                ListElement { prop: "文本"; source: "Belt101.displayName"; rule: "显示设备名称"; active: false }
-                ListElement { prop: "可见性"; source: "Belt101.visible"; rule: "false 时隐藏"; active: false }
-                ListElement { prop: "可用性"; source: "Belt101.permission.control"; rule: "无权限时禁用控制按钮"; active: false }
-                ListElement { prop: "状态图标"; source: "Belt101.status"; rule: "running/fault/stopped 映射图标"; active: false }
-                ListElement { prop: "带速文本"; source: "Belt101.beltSpeed"; rule: "保留 2 位小数，单位 m/s"; active: false }
+                ListElement { prop: "颜色"; source: "Belt101.runState / faultState"; rule: "故障=true→红色；运行=true→绿色；停止→灰色"; active: true; status: "ok" }
+                ListElement { prop: "文本"; source: "Belt101.displayName"; rule: "显示设备名称"; active: false; status: "ok" }
+                ListElement { prop: "可见性"; source: "Belt101.visible"; rule: "false 时隐藏"; active: false; status: "ok" }
+                ListElement { prop: "可用性"; source: "Belt101.permission.control"; rule: "无权限时禁用控制按钮"; active: false; status: "ok" }
+                ListElement { prop: "状态图标"; source: "Belt101.status"; rule: "running/fault/stopped 映射图标"; active: false; status: "ok" }
+                ListElement { prop: "带速文本"; source: "Belt101.beltSpeed"; rule: "保留 2 位小数，单位 m/s"; active: false; status: "ok" }
+                ListElement { prop: "运行时长"; source: "Belt101.runHours（源缺失）"; rule: "类型不匹配 string→int，需显式转换；当前绑定失效"; active: false; status: "invalid" }
             }
 
             delegate: HyBindingRulesRow {
@@ -60,6 +67,7 @@ Rectangle {
                 source: model.source
                 rule: model.rule
                 active: model.active
+                status: model.status
 
                 MouseArea {
                     anchors.fill: parent

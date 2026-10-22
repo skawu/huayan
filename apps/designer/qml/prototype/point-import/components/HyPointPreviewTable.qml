@@ -12,6 +12,10 @@ Rectangle {
     border.width: 1
     border.color: HyPrototypeTheme.borderLight
 
+    // 场景开关：#2991「无点位」场景——开启后隐藏数据行并显示空态，
+    // 不用空白表格冒充有数据。
+    property bool showEmpty: false
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 10
@@ -56,6 +60,7 @@ Rectangle {
             Layout.fillHeight: true
             clip: true
             spacing: 1
+            visible: !root.showEmpty
 
             model: ListModel {
                 ListElement { device: "Belt101"; name: "runState"; desc: "1#皮带运行状态"; ptype: "bool"; proto: "Modbus"; addr: "40001"; unit: "-"; rw: "R"; alarm: "无"; act: true }
@@ -91,6 +96,34 @@ Rectangle {
                 alarm: alarm
                 active: act
             }
+        }
+
+        // 空态（无点位场景）：明确指引，不用空白表格冒充有数据。
+        ColumnLayout {
+            visible: root.showEmpty
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 8
+            Item { Layout.fillHeight: true }
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: "未识别到任何点位"
+                color: HyPrototypeTheme.textPrimary
+                font.family: HyPrototypeTheme.headingFont
+                font.pixelSize: 15
+                font.bold: true
+            }
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: 460
+                horizontalAlignment: Text.AlignHCenter
+                text: "请检查数据源连接与点表配置，或从文件导入点位定义。空点位集不会写入任何默认值——Target 侧保持未定义语义。"
+                color: HyPrototypeTheme.textSecondary
+                font.family: HyPrototypeTheme.bodyFont
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            Item { Layout.fillHeight: true }
         }
 
         component HeaderCell: Text {
