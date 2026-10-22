@@ -126,6 +126,12 @@ bool invokeVoid3svi(QObject* item, const char* name,
                                      Q_ARG(QVariant, a2));
 }
 
+bool invokeVoid1sv(QObject* item, const char* name, const QString& a0)
+{
+    return item != nullptr
+        && QMetaObject::invokeMethod(item, name, Q_ARG(QVariant, QVariant(a0)));
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -306,6 +312,14 @@ int main(int argc, char* argv[])
         const bool sel = hasItem && p11->property("selectedItem").value<QVariantMap>().contains(QStringLiteral("nodeLabel"));
         check(hasItem && after == before + 1 && sel,
               QStringLiteral("P11.addCanvasWidget self-sufficient: before=%1 after=%2 selected=%3").arg(before).arg(after).arg(sel));
+        if (hasItem)
+            invokeVoid1sv(p11, "renameSelectedWidget", QStringLiteral("改名测试"));
+        QTest::qWait(60);
+        const QString renamed = hasItem
+            ? p11->property("canvasWidgets").value<QVariantList>().at(p11->property("selectedWidgetIndex").toInt()).toMap().value(QStringLiteral("label")).toString()
+            : QString();
+        check(hasItem && renamed == QStringLiteral("改名测试"),
+              QStringLiteral("P11.renameSelectedWidget self-sufficient: renamed=%1").arg(renamed));
     }
 
     std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive)\n"

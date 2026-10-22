@@ -70,6 +70,7 @@ Rectangle {
     // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
     property var canvasWidgets: []
     property int selectedWidgetIndex: -1
+    readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
     property int _insertTypeCursor: 0
     readonly property var _widgetTypes: [
         { type: "Button", label: "按钮", color: tokens.pageAccentPrimary },
@@ -123,6 +124,13 @@ Rectangle {
         } else {
             root.selectedItem = null
         }
+    }
+    function renameSelectedWidget(newLabel) {
+        if (selectedWidgetIndex < 0 || !newLabel) return
+        const next = canvasWidgets.slice()
+        next[selectedWidgetIndex] = Object.assign({}, next[selectedWidgetIndex], { label: newLabel })
+        canvasWidgets = next
+        applyWidgetSelection()
     }
     function removeSelectedWidget() {
         if (selectedWidgetIndex < 0) return
@@ -544,6 +552,67 @@ Rectangle {
                     } else if (event.angleDelta.y < 0) {
                         canvasZoom = Math.max(25, canvasZoom - 10)
                     }
+                }
+            }
+
+            Item {
+                id: propertiesCard
+                visible: root.selectedWidget !== null
+                x: canvasViewport.width - 228
+                y: 12
+                width: 212
+                height: 138
+                z: 6
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 12
+                    color: tokens.pageSurfaceRaised
+                    border.width: 1
+                    border.color: tokens.pageSurfacePanel
+                    opacity: 0.97
+                }
+
+                Text {
+                    x: 14; y: 12
+                    text: "属性"
+                    color: tokens.pageTextPrimary
+                    font.pixelSize: 13
+                    font.bold: true
+                    font.family: root.bodyFont
+                }
+                Text {
+                    x: 14; y: 38
+                    text: "类型：" + (root.selectedWidget ? root.selectedWidget.type : "")
+                    color: tokens.pageTextSecondary
+                    font.pixelSize: 12
+                    font.family: root.bodyFont
+                }
+                Text {
+                    x: 14; y: 62
+                    text: "位置：X " + (root.selectedWidget ? root.selectedWidget.x : 0) + "  Y " + (root.selectedWidget ? root.selectedWidget.y : 0)
+                    color: tokens.pageTextSecondary
+                    font.pixelSize: 12
+                    font.family: root.monoFont
+                }
+                Text {
+                    x: 14; y: 88
+                    text: "名称"
+                    color: tokens.pageTextSecondary
+                    font.pixelSize: 12
+                    font.family: root.bodyFont
+                }
+                TextInput {
+                    x: 14; y: 104
+                    width: 184
+                    height: 22
+                    text: root.selectedWidget ? root.selectedWidget.label : ""
+                    color: tokens.pageTextPrimary
+                    font.pixelSize: 12
+                    font.family: root.bodyFont
+                    selectByMouse: true
+                    onAccepted: root.renameSelectedWidget(text)
+                    onEditingFinished: root.renameSelectedWidget(text)
                 }
             }
         }
