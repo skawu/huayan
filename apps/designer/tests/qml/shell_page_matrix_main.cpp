@@ -256,7 +256,30 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     expectPage(QStringLiteral("P12"), "doubleClicked", currentPageItem(window), QStringLiteral("P11"));
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired)\n"
+    // ── 7. 面板主交互自给验证（P15 绑定提交写回本地模型）──────────────────
+    // P15/P16 原为宿主驱动面板：壳内 selectedItem 为空 → 列表恒空、Apply 无效。
+    // 现默认样例节点且 commit 写回本地 nodeData；此处真实调用 commitBinding 并
+    // 断言 bindingList 增长，证明无宿主时面板可演示。
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("P15")));
+    QTest::qWait(60);
+    {
+        QObject* p15 = currentPageItem(window);
+        const bool hasItem = p15 != nullptr;
+        const int before = hasItem ? p15->property("bindingList").value<QVariantList>().size() : -1;
+        if (hasItem) {
+            p15->setProperty("bindingProperty", QVariant(QStringLiteral("运行时长")));
+            p15->setProperty("bindingTag", QVariant(QStringLiteral("Belt101.runHours")));
+            p15->setProperty("bindingSourcePath", QVariant(QStringLiteral("Belt101.runHours")));
+            p15->setProperty("bindingFallback", QVariant(QStringLiteral("0")));
+        }
+        emitSignal0(p15, "commitBinding");
+        QTest::qWait(60);
+        const int after = hasItem ? p15->property("bindingList").value<QVariantList>().size() : -1;
+        check(hasItem && after == before + 1,
+              QStringLiteral("P15.commitBinding self-sufficient: before=%1 after=%2").arg(before).arg(after));
+    }
+
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;

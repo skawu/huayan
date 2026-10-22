@@ -10,19 +10,31 @@ Rectangle {
 
     property var tokens: SharedTokens.HySharedDesignTokens
     property var selectedComponentMetadata: ({})
-    property var selectedItem: null
-    property var bindingPropertyOptions: []
+    // 原型自给：壳内无宿主选中项时，默认使用参考泵样例节点，使绑定/动作编辑与
+    // 列表可演示（宿主 HyDesignerWindow 会显式设置 selectedItem 覆盖此默认）。
+    property var selectedItem: ({
+        nodeData: {
+            bindings: {
+                "颜色": { tag: "Belt101.runState", sourcePath: "Belt101.runState / faultState", fallbackValue: "" },
+                "状态文本": { tag: "Belt101.displayName", sourcePath: "Belt101.displayName", fallbackValue: "" }
+            },
+            actions: {
+                "故障": { type: "writeTag", tag: "Belt101.alarmAck", value: "true" }
+            }
+        }
+    })
+    property var bindingPropertyOptions: ["颜色", "文本", "可见性", "可用性", "状态图标", "带速文本", "运行时长"]
     property string bindingProperty: ""
     property string bindingTag: ""
     property string bindingSourcePath: ""
     property string bindingFallback: ""
-    property var actionTriggerOptions: []
+    property var actionTriggerOptions: ["故障", "启动", "停止", "急停"]
     property string actionTrigger: ""
     property string actionType: "setProperty"
     property string actionTarget: ""
     property string actionProperty: ""
     property string actionValue: ""
-    property var projectTags: []
+    property var projectTags: ["Belt101.runState", "Belt101.displayName", "Belt101.visible", "Belt101.permission.control", "Belt101.beltSpeed", "Belt101.status"]
     property color panelColor: tokens.colorBgPanel
     property color panelAltColor: tokens.colorBgPanelAlt
     property color borderColor: tokens.colorBorder
@@ -147,6 +159,7 @@ Rectangle {
                         model: root.bindingPropertyOptions
                         currentIndex: Math.max(0, root.bindingPropertyOptions.indexOf(root.bindingProperty))
                         onActivated: {
+                            root.bindingProperty = currentText
                             root.bindingPropertyChangedByUser(currentText)
                         }
                         background: Rectangle {
@@ -171,6 +184,7 @@ Rectangle {
                         model: root.projectTags
                         currentIndex: Math.max(0, root.projectTags.indexOf(root.bindingTag))
                         onActivated: {
+                            root.bindingTag = currentText
                             root.bindingTagChangedByUser(currentText)
                         }
                         background: Rectangle {
@@ -197,7 +211,10 @@ Rectangle {
                         color: root.inkColor
                         font.family: root.monoFontFamily
                         font.pixelSize: tokens.fontXs
-                        onTextChanged: root.bindingSourcePathChangedByUser(text)
+                        onTextChanged: {
+                            root.bindingSourcePath = text
+                            root.bindingSourcePathChangedByUser(text)
+                        }
                         background: Rectangle {
                             radius: tokens.radiusSm
                             color: root.panelAltColor
@@ -222,7 +239,10 @@ Rectangle {
                         color: root.inkColor
                         font.family: root.bodyFontFamily
                         font.pixelSize: tokens.fontXs
-                        onTextChanged: root.bindingFallbackChangedByUser(text)
+                        onTextChanged: {
+                            root.bindingFallback = text
+                            root.bindingFallbackChangedByUser(text)
+                        }
                         background: Rectangle {
                             radius: tokens.radiusSm
                             color: root.panelAltColor
@@ -236,7 +256,7 @@ Rectangle {
                     Layout.fillWidth: true
                     enabled: root.selectedItem !== null && root.bindingProperty.length > 0 && root.bindingTag.length > 0
                     text: root.bindingProperty.length > 0 && root.bindingTag.length > 0 ? "更新绑定" : "添加绑定"
-                    onClicked: root.applyBindingRequested()
+                    onClicked: root.commitBinding()
                 }
 
                 Label {
@@ -245,14 +265,14 @@ Rectangle {
                     color: root.mutedInkColor
                     font.pixelSize: tokens.fontXs
                     font.family: root.bodyFontFamily
-                    visible: root.bindingEntries().length > 0
+                    visible: root.bindingList.length > 0
                 }
 
                 ListView {
                     id: bindingList
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(root.bindingEntries().length * 36, 108)
-                    model: root.bindingEntries()
+                    Layout.preferredHeight: Math.min(root.bindingList.length * 36, 108)
+                    model: root.bindingList
                     spacing: 4
                     clip: true
                     visible: root.bindingEntries().length > 0
@@ -302,7 +322,7 @@ Rectangle {
 
                             ToolButton {
                                 text: "×"
-                                onClicked: root.removeBindingRequested(modelData.propertyName)
+                                onClicked: root.removeBinding(modelData.propertyName)
                             }
                         }
                     }
@@ -369,7 +389,10 @@ Rectangle {
                         enabled: root.selectedItem !== null && root.actionTriggerOptions.length > 0
                         model: root.actionTriggerOptions
                         currentIndex: Math.max(0, root.actionTriggerOptions.indexOf(root.actionTrigger))
-                        onActivated: root.actionTriggerChangedByUser(currentText)
+                        onActivated: {
+                            root.actionTrigger = currentText
+                            root.actionTriggerChangedByUser(currentText)
+                        }
                         background: Rectangle {
                             radius: tokens.radiusSm
                             color: root.panelAltColor
@@ -391,7 +414,10 @@ Rectangle {
                         enabled: root.selectedItem !== null
                         model: ["writeTag", "setProperty", "switchPage"]
                         currentIndex: actionTypeIndex(root.actionType)
-                        onActivated: root.actionTypeChangedByUser(currentText)
+                        onActivated: {
+                            root.actionType = currentText
+                            root.actionTypeChangedByUser(currentText)
+                        }
                         background: Rectangle {
                             radius: tokens.radiusSm
                             color: root.panelAltColor
@@ -417,7 +443,10 @@ Rectangle {
                         color: root.inkColor
                         font.family: root.bodyFontFamily
                         font.pixelSize: tokens.fontXs
-                        onTextChanged: root.actionTargetChangedByUser(text)
+                        onTextChanged: {
+                            root.actionTarget = text
+                            root.actionTargetChangedByUser(text)
+                        }
                         background: Rectangle {
                             radius: tokens.radiusSm
                             color: root.panelAltColor
@@ -444,7 +473,10 @@ Rectangle {
                         color: root.inkColor
                         font.family: root.bodyFontFamily
                         font.pixelSize: tokens.fontXs
-                        onTextChanged: root.actionPropertyChangedByUser(text)
+                        onTextChanged: {
+                            root.actionProperty = text
+                            root.actionPropertyChangedByUser(text)
+                        }
                         background: Rectangle {
                             radius: tokens.radiusSm
                             color: root.panelAltColor
@@ -469,7 +501,10 @@ Rectangle {
                         color: root.inkColor
                         font.family: root.bodyFontFamily
                         font.pixelSize: tokens.fontXs
-                        onTextChanged: root.actionValueChangedByUser(text)
+                        onTextChanged: {
+                            root.actionValue = text
+                            root.actionValueChangedByUser(text)
+                        }
                         background: Rectangle {
                             radius: tokens.radiusSm
                             color: root.panelAltColor
@@ -483,7 +518,7 @@ Rectangle {
                     Layout.fillWidth: true
                     enabled: root.selectedItem !== null && root.actionTrigger.length > 0 && root.actionType.length > 0
                     text: root.actionTrigger.length > 0 ? "更新动作" : "添加动作"
-                    onClicked: root.applyActionRequested()
+                    onClicked: root.commitAction()
                 }
 
                 Label {
@@ -492,14 +527,14 @@ Rectangle {
                     color: root.mutedInkColor
                     font.pixelSize: tokens.fontXs
                     font.family: root.bodyFontFamily
-                    visible: root.actionEntries().length > 0
+                    visible: root.actionList.length > 0
                 }
 
                 ListView {
                     id: actionList
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(root.actionEntries().length * 36, 108)
-                    model: root.actionEntries()
+                    Layout.preferredHeight: Math.min(root.actionList.length * 36, 108)
+                    model: root.actionList
                     spacing: 4
                     clip: true
                     visible: root.actionEntries().length > 0
@@ -550,7 +585,7 @@ Rectangle {
 
                             ToolButton {
                                 text: "×"
-                                onClicked: root.removeActionRequested(modelData.trigger)
+                                onClicked: root.removeAction(modelData.trigger)
                             }
                         }
                     }
@@ -613,5 +648,60 @@ Rectangle {
             })
         }
         return entries
+    }
+
+    // 原型自给：壳内无宿主时，提交/删除直接写入本地 selectedItem.nodeData 并刷新
+    // 本地列表；同时仍发射宿主通知信号（宿主存在时由宿主接管持久化）。
+    property var bindingList: []
+    property var actionList: []
+
+    function refreshLists() {
+        root.bindingList = root.bindingEntries()
+        root.actionList = root.actionEntries()
+    }
+
+    Component.onCompleted: root.refreshLists()
+
+    function commitBinding() {
+        const target = root.selectedItem
+        if (!target || !target.nodeData) return
+        if (!target.nodeData.bindings) target.nodeData.bindings = {}
+        const prop = root.bindingProperty
+        if (!prop) return
+        target.nodeData.bindings[prop] = {
+            tag: root.bindingTag,
+            sourcePath: root.bindingSourcePath,
+            fallbackValue: root.bindingFallback
+        }
+        root.refreshLists()
+        root.applyBindingRequested()
+    }
+    function removeBinding(propertyName) {
+        const target = root.selectedItem
+        if (!target || !target.nodeData || !target.nodeData.bindings) return
+        delete target.nodeData.bindings[propertyName]
+        root.refreshLists()
+        root.removeBindingRequested(propertyName)
+    }
+    function commitAction() {
+        const target = root.selectedItem
+        if (!target || !target.nodeData) return
+        if (!target.nodeData.actions) target.nodeData.actions = {}
+        const trigger = root.actionTrigger
+        if (!trigger) return
+        const spec = { type: root.actionType }
+        if (root.actionType === "writeTag") { spec.tag = root.actionTarget; spec.value = root.actionValue }
+        else if (root.actionType === "setProperty") { spec.property = root.actionProperty; spec.value = root.actionValue }
+        else if (root.actionType === "switchPage") { spec.pageId = root.actionValue }
+        target.nodeData.actions[trigger] = spec
+        root.refreshLists()
+        root.applyActionRequested()
+    }
+    function removeAction(triggerName) {
+        const target = root.selectedItem
+        if (!target || !target.nodeData || !target.nodeData.actions) return
+        delete target.nodeData.actions[triggerName]
+        root.refreshLists()
+        root.removeActionRequested(triggerName)
     }
 }

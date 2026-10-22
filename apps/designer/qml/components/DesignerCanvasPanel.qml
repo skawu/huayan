@@ -56,7 +56,11 @@ Rectangle {
     property string bodyFontFamily: bodyFont
     property string monoFont: "Cascadia Mono"
     property string monoFontFamily: monoFont
-    property var pageModel: []
+    property var pageModel: [
+        { pageName: "概览", templateName: "总览起始页" },
+        { pageName: "主监控", templateName: "过程画面" },
+        { pageName: "报警视图", templateName: "报警画面" }
+    ]
     property var layerModel: []
     property int layerCount: Array.isArray(layerModel) ? layerModel.length : ((layerModel && layerModel.count !== undefined) ? layerModel.count : 0)
     property var canvasItemsLayer: null
@@ -109,24 +113,27 @@ Rectangle {
                         implicitWidth: Math.max(100, pageTabLabel.implicitWidth + 30)
                         implicitHeight: 30
                         radius: 8
-                        color: index === 0 ? panelAlt : "transparent"
+                        color: index === currentPageIndex ? panelAlt : "transparent"
                         border.width: 1
-                        border.color: index === 0 ? accent : "transparent"
+                        border.color: index === currentPageIndex ? accent : "transparent"
 
                         Text {
                             id: pageTabLabel
                             anchors.centerIn: parent
                             text: pageName + "  [" + templateName + "]"
-                            color: index === 0 ? ink : mutedInk
+                            color: index === currentPageIndex ? ink : mutedInk
                             font.pixelSize: 12
-                            font.bold: index === 0
+                            font.bold: index === currentPageIndex
                             font.family: bodyFont
                         }
 
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.switchPage(index)
+                            onClicked: {
+                                currentPageIndex = index
+                                root.switchPage(index)
+                            }
                         }
                     }
                 }
@@ -171,8 +178,27 @@ Rectangle {
                 }
 
                 Item { Layout.fillWidth: true }
-                CanvasButton { text: "+ Page"; onClicked: {} }
-                CanvasButton { text: "- Page"; enabled: pageModel.length > 1; onClicked: {} }
+                CanvasButton {
+                    text: "+ Page"
+                    onClicked: {
+                        if (!Array.isArray(pageModel)) return
+                        const next = pageModel.slice()
+                        next.push({ pageName: "新页面" + (next.length + 1), templateName: "空白" })
+                        pageModel = next
+                        currentPageIndex = next.length - 1
+                    }
+                }
+                CanvasButton {
+                    text: "- Page"
+                    enabled: Array.isArray(pageModel) && pageModel.length > 1
+                    onClicked: {
+                        if (!Array.isArray(pageModel) || pageModel.length <= 1) return
+                        const next = pageModel.slice()
+                        next.splice(currentPageIndex, 1)
+                        pageModel = next
+                        currentPageIndex = Math.min(currentPageIndex, next.length - 1)
+                    }
+                }
             }
         }
 
