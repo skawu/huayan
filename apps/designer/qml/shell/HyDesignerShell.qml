@@ -79,6 +79,23 @@ ApplicationWindow {
         if (!root.objectBindings[root.selectedObjectId]) root.objectBindings[root.selectedObjectId] = []
         root.objectBindings[root.selectedObjectId].push(tag)
     }
+    // #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）。
+    // 原型默认运行在隔离模拟预览下：画布值由纯函数 mock 驱动，零依赖真实 Tag/RTDB，
+    // 故障可定位、可独立预览；角标明确标注当前为模拟还是真实接入，避免把原型误当真实运行。
+    property bool simulationPreviewEnabled: true
+    readonly property string runMode: root.simulationPreviewEnabled ? "prototype-mock" : "real"
+    // 隔离的模拟数据源：仅依据 objectId/type 生成确定性演示值，绝不触碰 canonical Tag 层。
+    function simulateValue(objectId, type) {
+        if (!objectId) return ""
+        let h = 0
+        const s = String(objectId)
+        for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+        const n = h % 100
+        if (type === "Trend" || type === "Chart") return "历史点 " + n
+        if (type === "Gauge" || type === "Indicator") return (10 + n).toFixed(1) + " %"
+        if (type === "Button" || type === "Switch") return (n % 2 === 0) ? "运行" : "停止"
+        return "模拟 " + n
+    }
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "P04" })
     property var openTabs: ["P04"]
@@ -301,6 +318,27 @@ ApplicationWindow {
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeBody
+            }
+
+            // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
+            Rectangle {
+                Layout.leftMargin: HyTokens.spaceMd
+                radius: 12
+                Layout.preferredHeight: 22
+                width: modeLabel.width + 18
+                color: root.simulationPreviewEnabled ? "#3a2a00" : "#06231a"
+                border.color: root.simulationPreviewEnabled ? "#ff9f43" : "#1ec98b"
+                border.width: 1
+
+                Text {
+                    id: modeLabel
+                    anchors.centerIn: parent
+                    text: root.simulationPreviewEnabled ? "模拟预览 · PROTOTYPE MOCK" : "真实接入 · REAL"
+                    color: root.simulationPreviewEnabled ? "#ffd28a" : "#9af0cf"
+                    font.family: HyTokens.fontFamily
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                }
             }
 
             Repeater {
@@ -696,6 +734,8 @@ ApplicationWindow {
                     projectName: root.currentProject.name || ""
                     objectBindings: root.objectBindings
                     selectedObjectId: root.selectedObjectId
+                    simulationPreviewEnabled: root.simulationPreviewEnabled
+                    simulateValue: root.simulateValue
                     onObjectIdentitySelected: root.selectedObjectId = objectId
                 }
             }
@@ -706,6 +746,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     selectedObjectId: root.selectedObjectId
                     objectBindings: root.objectBindings
+                    simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
             }
 
