@@ -236,6 +236,28 @@ function(huayan_register_source_gates)
              COMMAND "${CMAKE_COMMAND}"
                      "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
                      -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanTokenConsistency.cmake")
+
+    # 工程数据 / 契约门禁（label: validate）：验证 .hy 工业工程可解析、canonical
+    # 严格通过 project-document.schema.json（契约 1.0.0）、legacy 结构完整。
+    # 刻意 label=validate，**不参与** verify 的 unit/contract/integration/boundary
+    # 阶段（保持 CMake 原生 verify 链不依赖 Python，符合 D11）；由 CI / `ctest -L validate`
+    # 显式执行。Python 依赖已在 HuayanGateInventory.cmake 的 _GI_ALLOW 登记披露。
+    set(HUAYAN_TEST_LABEL "validate")
+    add_test(NAME huayan.validate-projects
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                     -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanValidateProjects.cmake")
+
+    # Designer headless 自动化门禁（label: validate）：验证 Designer 的
+    # `--automation-open X --automation-save Y` 在 offscreen 下确实落盘且产物为合法
+    # canonical 文档（回归 #2991 早期「headless 下不落盘」演示缺口）。纯 CMake 实现
+    # （file(READ)+string(FIND) 校验 canonical 标记），**不依赖 Python**；若当前 Scope
+    # 未构建 Designer 则 SKIP（exit 0），不影响跨 Scope 的 verify 收敛。
+    add_test(NAME huayan.validate-designer-automation
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DHUAYAN_ROOT=${CMAKE_SOURCE_DIR}"
+                     "-DHUAYAN_BUILD_BIN=${CMAKE_BINARY_DIR}"
+                     -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanValidateDesignerAutomation.cmake")
 endfunction()
 
 # huayan_test_label_summary()

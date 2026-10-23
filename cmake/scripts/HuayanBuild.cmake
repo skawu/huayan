@@ -427,7 +427,7 @@ function(huayan_stage_test_inventory)
     message(NOTICE "  Scope=${HUAYAN_SCOPE} Action=${HUAYAN_ACTION} CTest 总用例数=${_total}")
 
     # 逐标签清点实际匹配数。
-    set(_labels unit contract integration boundary smoke benchmark thirdparty)
+    set(_labels unit contract integration boundary smoke benchmark thirdparty validate)
     foreach(_l IN LISTS _labels)
         execute_process(
             COMMAND "${CTEST_COMMAND}" -N -L "${_l}"
