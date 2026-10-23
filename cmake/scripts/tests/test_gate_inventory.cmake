@@ -59,6 +59,8 @@ endforeach()
     file(WRITE "${_fx}/cmake/scripts/tests/test_gate_inventory.cmake" "message(NOTICE \"stub\")\n")
     file(WRITE "${_fx}/cmake/scripts/tests/test_qml_style_scatter_equivalence.cmake" "message(NOTICE \"stub\")\n")
     file(WRITE "${_fx}/cmake/scripts/HuayanGateInventory.cmake" "message(NOTICE \"stub\")\n")
+    # 已登记例外（commit B：huayan.validate-projects 需 Python/jsonschema）路径必须在场
+    file(WRITE "${_fx}/cmake/scripts/HuayanValidateProjects.cmake" "message(NOTICE \"stub\")\n")
 endfunction()
 
 function(run_inv _extra _out_rc _out_text)
