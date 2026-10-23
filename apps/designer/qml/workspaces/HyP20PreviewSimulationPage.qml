@@ -20,7 +20,6 @@ Rectangle {
     ]
     property string selectedRevision: "rev-3"
     property bool running: false
-    property var liveValues: ({ "pressure": 1.20, "motor_status": 1, "tank_level": 0.55 })
     property int tickCount: 0
     // #1177 候选 B：P20 的隔离模拟预览只在全局「模拟预览」模式下可用（U4 边界不变）；
     // 深化点：「运行当前工程」改为按 P11/P14 实际绑定（objectBindings：objectId→Tag）驱动，
