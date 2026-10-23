@@ -82,15 +82,47 @@ function kindDefaultSize(kind) {
         }
 }
 
+// #1177 阶段 B 候选 B：模板单一真理源——优先 C++ 规范目录 assetCatalog().templates
+// （与新建工程对话框 NewProjectDialog 一致），缺失/为空回退静态 _Catalogs.templateCatalog()。
+// chips（rebuildTemplateModel）与标题/按钮（templateMeta/templateLabel）都走此口径，保证一致。
+function designerTemplateEntries() {
+    var cat = (typeof projectDocumentControllerRef !== "undefined" && projectDocumentControllerRef && projectDocumentControllerRef.assetCatalog)
+        ? projectDocumentControllerRef.assetCatalog() : null
+    if (cat && cat.templates && cat.templates.length > 0)
+        return cat.templates
+    return _Catalogs.templateCatalog()
+}
+
+// 规范为 P02 面板字段：委托 required key/shortLabel；标题/按钮读 label/description；
+// makeDefaultPage 读 key/background。C++ 目录模板无 shortLabel/background，这里补齐默认。
+function normalizeDesignerTemplate(src, index) {
+    src = src || {}
+    var label = src.label || src.name || src.id || "模板"
+    return {
+        key: src.key || src.templateType || src.id || ("template-" + index),
+        label: label,
+        shortLabel: src.shortLabel || label,
+        description: src.description || "",
+        background: src.background || "#08131f"
+    }
+}
+
 function templateMeta(templateKey) {
     with (_win) {
+        var entries = designerTemplateEntries()
+        for (var i = 0; i < entries.length; ++i) {
+            var entry = normalizeDesignerTemplate(entries[i], i)
+            if (entry.key === templateKey)
+                return entry
+        }
+        // 未命中目录（如既有工程使用的静态键 overview/detail/video/process）→ 回退静态清单，避免破坏既有页面
         return _Metadata.templateMeta(templateKey)
         }
 }
 
 function templateLabel(templateKey) {
     with (_win) {
-        return _Metadata.templateLabel(templateKey)
+        return templateMeta(templateKey).label
         }
 }
 
@@ -196,8 +228,9 @@ function makeDefaultPage(index, templateKey) {
 function rebuildTemplateModel() {
     with (_win) {
         templateModel.clear()
-        for (var i = 0; i < _Catalogs.templateCatalog().length; ++i) {
-            templateModel.append(_Catalogs.templateCatalog()[i])
+        var entries = designerTemplateEntries()
+        for (var i = 0; i < entries.length; ++i) {
+            templateModel.append(normalizeDesignerTemplate(entries[i], i))
         }
         }
 }
