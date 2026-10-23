@@ -30,6 +30,7 @@ Rectangle {
     signal sectionSelected(string sectionKey)
     signal togglePanelRequested
     signal widgetComponentDoubleClicked(string widgetType, string displayName, var widgetInfo)
+    signal kitDoubleClicked(var kitInfo)
 
     // ── 组件库面板弹出（用于拖放源，非 section）──
     property Item componentLibraryHost: null
@@ -364,9 +365,13 @@ Rectangle {
                         bodyFont: leftPanel.bodyFontFamily
                         monoFont: leftPanel.monoFontFamily
                         assetComponents: leftPanel.assetComponents
+                        assetKits: leftPanel.assetKits
 
                         onDoubleClicked: function(widgetType, displayName, widgetInfo) {
                             leftPanel.widgetComponentDoubleClicked(widgetType, displayName, widgetInfo)
+                        }
+                        onKitDoubleClicked: function(kitInfo) {
+                            leftPanel.kitDoubleClicked(kitInfo)
                         }
                     }
                 }
@@ -667,6 +672,7 @@ Rectangle {
     property var libraryModel
     property var assetModel
     property var assetComponents: []
+    property var assetKits: []
     property string selectedTemplateKey: ""
     property string selectedTemplateLabel: ""
     property string selectedTemplateDescription: ""

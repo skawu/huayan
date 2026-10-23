@@ -17,6 +17,7 @@ RowLayout {
     property var assetModel: null
     property var libraryModel: null
     property var assetComponents: []
+    property var assetKits: []
 
     property alias canvasViewportItem: canvasPanel.canvasViewportItem
     property alias canvasDropZoneItem: canvasPanel.canvasDropZoneItem
@@ -33,6 +34,9 @@ RowLayout {
             var snap = projectDocumentController.assetCatalog()
             if (snap && snap.components && snap.components.length > 0) {
                 root.assetComponents = snap.components
+            }
+            if (snap && snap.kits && snap.kits.length > 0) {
+                root.assetKits = snap.kits
             }
         } catch (e) {
             console.warn("[WorkspacePane] assetCatalog() failed, fallback:", e)
@@ -61,6 +65,7 @@ RowLayout {
         libraryModel: root.libraryModel
         assetModel: root.assetModel
         assetComponents: root.assetComponents
+        assetKits: root.assetKits
         selectedTemplateKey: root.designerContext.selectedTemplateKey
         selectedTemplateLabel: root.designerContext.templateLabel(root.designerContext.selectedTemplateKey)
         selectedTemplateDescription: root.designerContext.templateMeta(root.designerContext.selectedTemplateKey).description
@@ -118,6 +123,9 @@ RowLayout {
         onInsertSelectedLibraryItem: root.designerContext.insertSelectedLibraryItem()
         onWidgetComponentDoubleClicked: function(widgetType, displayName, widgetInfo) {
             root.designerContext.insertWidgetComponent(widgetType, displayName, widgetInfo)
+        }
+        onKitDoubleClicked: function(kitInfo) {
+            root.designerContext.insertWidgetKit(kitInfo)
         }
         onUpdatePresetConfig: function(presetKind, key, value) {
             root.designerContext.updatePresetConfig(presetKind, key, value)

@@ -17,6 +17,10 @@ Item {
     id: root
 
     property var assetComponents: []
+    property var assetKits: []
+    property var kitModel: []
+    function reloadKits() { root.kitModel = (root.assetKits || []).map(root.normalizeAssetKit) }
+    onAssetKitsChanged: root.reloadKits()
     property var allWidgets: root.effectiveWidgets()
 
     property color panelColor: tokens.pageSurfaceDeep
@@ -65,6 +69,19 @@ Item {
             },
             defaultProperties: entry.defaultProperties || {},
             fromAssetCatalog: true
+        }
+    }
+
+    function normalizeAssetKit(entry) {
+        entry = entry || {}
+        return {
+            id: entry.id || "",
+            name: entry.name || entry.id || "未命名套件",
+            displayName: entry.name || entry.id || "未命名套件",
+            scenario: entry.scenario || "",
+            description: entry.description || "",
+            componentIds: entry.componentIds || [],
+            fromAssetKit: true
         }
     }
 
@@ -140,6 +157,7 @@ Item {
     property string activeCategory: "all"
 
     signal doubleClicked(string widgetType, string displayName, var widgetInfo)
+    signal kitDoubleClicked(var kitInfo)
 
     function updateFilter() {
         var result = []
@@ -173,6 +191,7 @@ Item {
 
     function reloadWidgets() {
         root.allWidgets = root.effectiveWidgets()
+        if (root.reloadKits) root.reloadKits()
         root.updateFilter()
     }
 
@@ -279,6 +298,121 @@ Item {
                 color: root.mutedInkColor
                 font.pixelSize: 9
                 font.family: root.bodyFont
+            }
+        }
+
+        // ── 资产套件（Kit）：可复用的多组件分组，拖拽 / 双击整组落入画布 ──
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            spacing: 6
+            Text {
+                text: "资产套件 (Kit)"
+                color: "#cbd5e1"
+                font.family: root.bodyFont
+                font.pixelSize: 11
+                font.bold: true
+            }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.borderColor }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.kitModel.length > 0
+            spacing: 4
+            Repeater {
+                model: root.kitModel
+                delegate: Rectangle {
+                    id: cardRoot
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 56
+                    radius: 8
+                    color: "#0f2540"
+                    border.color: "#1e3a5f"
+                    border.width: 1
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 2
+                        RowLayout {
+                            spacing: 6
+                            Text {
+                                text: modelData.displayName
+                                color: "#e2e8f0"
+                                font.family: root.bodyFont
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            Rectangle {
+                                radius: 4
+                                color: "#22d3ee"
+                                implicitWidth: kitTag.width + 8
+                                implicitHeight: 14
+                                Text {
+                                    id: kitTag
+                                    anchors.centerIn: parent
+                                    text: "KIT"
+                                    color: "#06222b"
+                                    font.pixelSize: 8
+                                    font.bold: true
+                                    font.family: root.bodyFont
+                                }
+                            }
+                            Text {
+                                visible: (modelData.scenario || "").length > 0
+                                text: modelData.scenario
+                                color: "#7dd3fc"
+                                font.family: root.bodyFont
+                                font.pixelSize: 10
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: modelData.componentIds.length + " 组件"
+                                color: "#94a3b8"
+                                font.family: root.bodyFont
+                                font.pixelSize: 10
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: modelData.description || ""
+                            color: "#94a3b8"
+                            font.family: root.bodyFont
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                        }
+                    }
+                    DragHandler {
+                        id: kitDragHandler
+                        target: null
+                        dragThreshold: 4
+                        onActiveChanged: {
+                            if (kitDragHandler.active) {
+                                var kitInfo = {
+                                    fromAssetKit: true,
+                                    kitId: modelData.id,
+                                    kitName: modelData.displayName,
+                                    scenario: modelData.scenario,
+                                    description: modelData.description,
+                                    componentIds: modelData.componentIds
+                                }
+                                cardRoot.Drag.mimeData = { "application/x-widget-component": JSON.stringify(kitInfo) }
+                                cardRoot.Drag.active = true
+                            }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onDoubleClicked: root.kitDoubleClicked({
+                            fromAssetKit: true,
+                            kitId: modelData.id,
+                            kitName: modelData.displayName,
+                            scenario: modelData.scenario,
+                            description: modelData.description,
+                            componentIds: modelData.componentIds
+                        })
+                    }
+                }
             }
         }
 
