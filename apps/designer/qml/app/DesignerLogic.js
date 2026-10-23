@@ -570,7 +570,22 @@ function addComponent(kind, label, fill, options) {
 
         setWidgetDisplayLabel(widgetData, insertionOptions.instanceLabel || (label + " " + nextComponentIndex))
         var componentMeta = resolveComponentMetadata(kind)
-        var useReal = (componentMeta && componentMeta.runtimeEntry && String(componentMeta.runtimeEntry).length > 0)
+        // #1177 阶段 B：资产组件按 catalog 的 designerEntryUri 真实渲染（设计态预览），
+        // componentMetadataFor 仅查 builtin 注册表、对资产返回空，故在此按资产字段构造 componentMeta 并强制 useReal。
+        if (insertionOptions.fromAssetCatalog) {
+            var _adi = insertionOptions.designerEntryUri || ""
+            var _ari = insertionOptions.runtimeEntryUri || ""
+            componentMeta = {
+                type: kind,
+                name: label,
+                designerEntryUri: _adi,
+                runtimeEntryUri: _ari,
+                runtimeEntry: _ari
+            }
+        }
+        var useReal = insertionOptions.fromAssetCatalog
+            ? true
+            : (componentMeta && componentMeta.runtimeEntry && String(componentMeta.runtimeEntry).length > 0)
         var item = useReal
             ? realWidgetComponent.createObject(canvasItemsLayerRef, {
                 "nodeId": widgetData.id,
@@ -899,34 +914,120 @@ function insertWidgetComponent(widgetType, displayName, widgetInfo) {
             return
         }
 
+        var fromAsset = !!(widgetInfo && widgetInfo.fromAssetCatalog)
         // 从 _widgetFactory 获取元数据确定默认大小
         var meta = (typeof _widgetFactory !== "undefined" && _widgetFactory.widgetMeta)
             ? _widgetFactory.widgetMeta(widgetType)
             : ({})
         var defaultW = meta && meta.defaultSize ? meta.defaultSize.width : 140
         var defaultH = meta && meta.defaultSize ? meta.defaultSize.height : 92
-
-        var props = {
-            libraryCategory: meta.category || ""
+        if (widgetInfo && widgetInfo.defaultSize && widgetInfo.defaultSize.width > 0) {
+            defaultW = widgetInfo.defaultSize.width
+            defaultH = widgetInfo.defaultSize.height || defaultW * 0.6
         }
 
-        // 保留双击插入的 asset catalog 字段
-        if (widgetInfo && widgetInfo.assetId) {
-            props.assetId = widgetInfo.assetId
+        var props = {
+            libraryCategory: (widgetInfo && widgetInfo.category) || meta.category || ""
+        }
+
+        // 保留双击插入的 asset catalog 字段，并按预览类型补齐设计态默认量
+        if (fromAsset) {
+            props.assetId = (widgetInfo && widgetInfo.assetId) || ""
             props.fromAssetCatalog = true
+            props.runtimeEntryUri = (widgetInfo && widgetInfo.runtimeEntryUri) || ""
+            props.designerEntryUri = (widgetInfo && widgetInfo.designerEntryUri) || ""
+            var _adef = assetComponentProperties((widgetInfo && widgetInfo.designerEntryUri) || "", displayName, (widgetInfo && widgetInfo.description) || "")
+            for (var _k in _adef) props[_k] = _adef[_k]
         }
 
         addComponent(widgetType, displayName, "#2563eb", {
             width: defaultW,
             height: defaultH,
-            properties: props
+            properties: props,
+            fromAssetCatalog: fromAsset,
+            designerEntryUri: (widgetInfo && widgetInfo.designerEntryUri) || "",
+            runtimeEntryUri: (widgetInfo && widgetInfo.runtimeEntryUri) || ""
         })
         statusMessage = "Inserted widget " + displayName
         }
 }
 
+// #1177 阶段 B：套件（多组件分组）展开为一组资产组件，按网格偏移逐一真实渲染。
+function insertWidgetKit(kitInfo, baseX, baseY) {
+    with (_win) {
+        if (!kitInfo || !kitInfo.componentIds || kitInfo.componentIds.length === 0) {
+            statusMessage = "Empty kit"
+            return
+        }
+        var gap = 24
+        var cols = 2
+        var baseXv = (baseX !== undefined && baseX !== null) ? baseX : 80
+        var baseYv = (baseY !== undefined && baseY !== null) ? baseY : 80
+        for (var i = 0; i < kitInfo.componentIds.length; ++i) {
+            var info = assetComponentCatalogInfo(kitInfo.componentIds[i])
+            if (!info) { statusMessage = "Kit component not found: " + kitInfo.componentIds[i]; continue }
+            var col = i % cols
+            var row = Math.floor(i / cols)
+            var x = baseXv + col * (info.defaultWidth + gap)
+            var y = baseYv + row * (info.defaultHeight + gap)
+            insertWidgetComponentAt({
+                id: info.id,
+                assetId: info.id,
+                type: info.type,
+                displayName: info.name,
+                category: info.category,
+                description: info.description,
+                defaultSize: { width: info.defaultWidth, height: info.defaultHeight },
+                fromAssetCatalog: true,
+                runtimeEntryUri: info.runtimeEntryUri,
+                designerEntryUri: info.designerEntryUri,
+                name: info.type
+            }, x, y)
+        }
+        statusMessage = "Inserted kit " + (kitInfo.kitName || kitInfo.kitId || "")
+    }
+}
+
+// #1177 阶段 B：从规范资产目录按 componentId 解析组件快照（designerEntryUri / 默认尺寸等）。
+function assetComponentCatalogInfo(componentId) {
+    var cat = (typeof projectDocumentControllerRef !== "undefined" && projectDocumentControllerRef && projectDocumentControllerRef.assetCatalog)
+        ? projectDocumentControllerRef.assetCatalog() : null
+    if (!cat) return null
+    var comps = cat.components || []
+    for (var i = 0; i < comps.length; ++i) {
+        if ((comps[i].id || "") === componentId) {
+            var c = comps[i]
+            return {
+                id: c.id,
+                type: c.type || c.id,
+                name: c.name || c.id,
+                category: c.category || "工业资产",
+                description: c.description || "",
+                designerEntryUri: c.designerEntryUri || "",
+                runtimeEntryUri: c.runtimeEntryUri || "",
+                defaultWidth: c.defaultWidth || 200,
+                defaultHeight: c.defaultHeight || 110
+            }
+        }
+    }
+    return null
+}
+
+// #1177 阶段 B：按预览类型构造设计态默认量（工业泵显示真实运行/压力/流量；其余信息卡显示名称/说明）。
+function assetComponentProperties(designerEntryUri, name, description) {
+    if ((designerEntryUri || "").indexOf("IndustrialPumpPreview") >= 0) {
+        return { running: true, fault: false, pressure: 0.42, flow: 125 }
+    }
+    return { title: name || "资产组件", body: description || "" }
+}
+
 function insertWidgetComponentAt(widgetInfo, dropX, dropY) {
     with (_win) {
+        // #1177 阶段 B：套件按 componentIds 展开为一组资产组件（一次性放置）。
+        if (widgetInfo && widgetInfo.fromAssetKit) {
+            insertWidgetKit(widgetInfo, dropX, dropY)
+            return
+        }
         if (!widgetInfo || !widgetInfo.type || widgetInfo.type.length === 0) {
             statusMessage = "No widget type specified"
             return
@@ -957,6 +1058,9 @@ function insertWidgetComponentAt(widgetInfo, dropX, dropY) {
             extraProps.fromAssetCatalog = true
             extraProps.runtimeEntryUri = widgetInfo.runtimeEntryUri || ""
             extraProps.designerEntryUri = widgetInfo.designerEntryUri || ""
+            // 按预览类型补齐设计态默认量（快照不携带 defaultProperties）。
+            var _adef = assetComponentProperties(widgetInfo.designerEntryUri, displayName, widgetInfo.description)
+            for (var _k in _adef) extraProps[_k] = _adef[_k]
         }
 
         addComponent(widgetType, displayName, "#2563eb", {
@@ -964,7 +1068,10 @@ function insertWidgetComponentAt(widgetInfo, dropX, dropY) {
             y: dropY,
             width: defaultW,
             height: defaultH,
-            properties: extraProps
+            properties: extraProps,
+            fromAssetCatalog: fromAsset,
+            designerEntryUri: widgetInfo.designerEntryUri || "",
+            runtimeEntryUri: widgetInfo.runtimeEntryUri || ""
         })
         statusMessage = "Dropped widget " + displayName + " at (" + dropX + ", " + dropY + ")"
         }

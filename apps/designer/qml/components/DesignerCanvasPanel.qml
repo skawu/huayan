@@ -170,6 +170,50 @@ Rectangle {
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
     }
+
+    // #1177 阶段 B（套件）：从规范资产目录按 componentIds 解析组件，供 addCanvasKit 展开。
+    function resolveKitComponentInfo(componentId) {
+        const cat = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
+            ? (projectDocumentController.assetCatalog() || {}) : {}
+        const comps = cat.components || []
+        for (let i = 0; i < comps.length; ++i) {
+            if ((comps[i].id || "") === componentId) {
+                const c = comps[i]
+                return {
+                    id: c.id, assetId: c.id,
+                    type: c.type || c.id,
+                    displayName: c.name || c.id,
+                    category: c.category || "工业资产",
+                    description: c.description || "",
+                    runtimeEntryUri: c.runtimeEntryUri || "",
+                    designerEntryUri: c.designerEntryUri || "",
+                    defaultSize: { width: c.defaultWidth || 200, height: c.defaultHeight || 110 },
+                    defaultProperties: {},
+                    fromAssetCatalog: true
+                }
+            }
+        }
+        return null
+    }
+
+    // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
+    function addCanvasKit(kitInfo, baseX, baseY) {
+        if (!kitInfo || !kitInfo.componentIds) return
+        const gap = 24
+        const cols = 2
+        let placed = 0
+        for (let i = 0; i < kitInfo.componentIds.length; ++i) {
+            const info = root.resolveKitComponentInfo(kitInfo.componentIds[i])
+            if (!info) continue
+            const col = placed % cols
+            const row = Math.floor(placed / cols)
+            const w = info.defaultSize.width
+            const h = info.defaultSize.height
+            root.addCanvasWidget(info.displayName, baseX + col * (w + gap), baseY + row * (h + gap), "", info)
+            placed++
+        }
+    }
+
     function applyWidgetSelection() {
         if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
             const w = canvasWidgets[selectedWidgetIndex]

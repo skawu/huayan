@@ -61,6 +61,7 @@ ApplicationWindow {
     property var objectBindings: ({})            // objectId -> [tagBinding,...]
     property string pendingCanvasObjectId: ""    // P12 插入生成的稳定对象身份，供 P11 注入
     property var pendingCanvasWidgetInfo: ({})  // P12 双击携带的资产组件信息（designerEntryUri 等），供 P11 注入
+    property var pendingCanvasKitInfo: ({})     // P12 双击携带的资产套件信息（componentIds 等），供 P11 注入
     property int _sharedObjectSeq: 0
 
     // P12 双击组件时调用：生成稳定 objectId，持有选中身份，记录待放置组件（含资产信息），跳转 P11。
@@ -74,6 +75,12 @@ ApplicationWindow {
         root.pendingCanvasWidgetInfo = widgetInfo || {}
         root.activatePage("P11")
         return oid
+    }
+    // #1177 阶段 B（套件）：P12 双击套件 → 记录待放置套件（componentIds），跳转 P11，onLoaded 后由 P11.addCanvasKit 展开。
+    function insertSharedKit(kitInfo) {
+        if (!projectDocumentController) return
+        root.pendingCanvasKitInfo = kitInfo || {}
+        root.activatePage("P11")
     }
     // P14/15 绑定 Tag 时调用：把 tag 绑到当前选中对象身份。
     function bindTagToSelectedObject(tag) {
@@ -709,6 +716,12 @@ ApplicationWindow {
                         root.pendingCanvasObjectId = ""
                         root.pendingCanvasWidgetInfo = {}
                     }
+                    if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
+                        const p11 = pageHost.item
+                        if (p11 && typeof p11.addCanvasKit === "function")
+                            p11.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
+                        root.pendingCanvasKitInfo = {}
+                    }
                 }
             }
 
@@ -748,15 +761,22 @@ ApplicationWindow {
                 id: componentLibraryPageComponent
                 DesignerComponents.ComponentLibraryPanel {
                     anchors.fill: parent
-                    // #1177 阶段 B：接入规范资产目录（C++ 只读投影 assetCatalog().components），
-                    // 让工业资产组件出现在库里，可拖拽 / 双击进入画布并按 designerEntryUri 真实渲染。
+                    // #1177 阶段 B：接入规范资产目录（C++ 只读投影 assetCatalog()），
+                    // 让工业资产组件 / 套件出现在库里，可拖拽 / 双击进入画布并按 designerEntryUri 真实渲染。
                     assetComponents: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
                         ? (projectDocumentController.assetCatalog().components || [])
+                        : []
+                    assetKits: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
+                        ? (projectDocumentController.assetCatalog().kits || [])
                         : []
                     // 双击组件 → 进入画面编辑器（P11）并真实把该组件放到画布本地模型：
                     // 记录待放置组件名与资产信息，跳转 P11，pageHost.onLoaded 后由 P11.addCanvasWidget 注入。
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
                         root.insertSharedWidget(widgetType, displayName, widgetInfo)
+                    }
+                    // 双击套件 → 进入 P11 并整组展开为资产组件（addCanvasKit）。
+                    onKitDoubleClicked: function(kitInfo) {
+                        root.insertSharedKit(kitInfo)
                     }
                 }
             }
