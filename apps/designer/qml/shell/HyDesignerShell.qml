@@ -783,7 +783,10 @@ ApplicationWindow {
 
             Component {
                 id: historyTrendPageComponent
-                Workspaces.HyP18HistoryTrendPage { anchors.fill: parent }
+                Workspaces.HyP18HistoryTrendPage {
+                    anchors.fill: parent
+                    simulationPreviewEnabled: root.simulationPreviewEnabled
+                }
             }
 
             Component {

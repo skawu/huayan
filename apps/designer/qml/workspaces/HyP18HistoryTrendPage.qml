@@ -26,6 +26,9 @@ Rectangle {
         { id: "tr-3", name: "电机状态趋势", tag: "motor_status", range: "最近 7 天", agg: "1h 平均", color: HyPrototypeTheme.warning }
     ]
     property string selectedId: "tr-1"
+    // #1177 U4 边界：趋势预览只在全局「模拟预览」模式下绘制 mock 序列；
+    // REAL 模式下趋势数据由历史服务/RTDB 提供，原型不绘制模拟序列（与 P20 一致）。
+    property bool simulationPreviewEnabled: true
 
     function selectedTrend() {
         for (let i = 0; i < trends.length; ++i) if (trends[i].id === selectedId) return trends[i]
@@ -335,6 +338,7 @@ Rectangle {
                             Canvas {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
+                                visible: root.simulationPreviewEnabled
                                 property var trend: root.selectedTrend()
                                 property var points: trend ? root.seriesPoints(trend.tag) : []
                                 onPaint: {
@@ -370,6 +374,15 @@ Rectangle {
                                 color: HyPrototypeTheme.textSecondary
                                 font.family: HyPrototypeTheme.bodyFont
                                 font.pixelSize: 10
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: !root.simulationPreviewEnabled
+                                text: "真实接入模式：趋势数据由历史服务 / RTDB 提供，原型不绘制模拟序列。"
+                                color: HyPrototypeTheme.dangerRed
+                                font.family: HyPrototypeTheme.bodyFont
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
                             }
                         }
                     }
