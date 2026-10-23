@@ -228,15 +228,19 @@ int main(int argc, char *argv[]) {
             const QVariantMap openedDocument = projectDocumentController.loadProject(openPath);
             const QVariantMap openedProject = openedDocument.value(QStringLiteral("project")).toMap();
             if (!openedProject.contains(QStringLiteral("schemaVersion"))) {
+                appendStartupLog(QStringLiteral("Automation open failed: ") + projectDocumentController.lastError());
                 qCritical() << "Automation open failed:" << projectDocumentController.lastError();
                 return 1;
             }
 
             if (!projectDocumentController.saveProject(savePath, openedDocument)) {
+                appendStartupLog(QStringLiteral("Automation save failed: ") + projectDocumentController.lastError());
                 qCritical() << "Automation save failed:" << projectDocumentController.lastError();
                 return 1;
             }
 
+            appendStartupLog(QStringLiteral("Automation open/save completed from ") + openPath
+                            + QStringLiteral(" to ") + savePath);
             qInfo() << "Automation open/save completed from" << openPath << "to" << savePath;
             return 0;
         }

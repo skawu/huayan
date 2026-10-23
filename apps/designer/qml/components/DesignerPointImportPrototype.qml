@@ -17,6 +17,8 @@ Rectangle {
     property var currentBindings: []
     // #1177 U4：接收 Shell 的隔离模拟预览开关（边界在顶栏角标统一标注）。
     property bool simulationPreviewEnabled: false
+    // #1177 U4 可诊断性：点位可用性变化回调（壳据此清空/恢复 tagCatalog，模拟数据源被移除）。
+    property var onPointsAvailabilityChanged: null
 
     function refreshBindings() {
         root.currentBindings = (root.objectBindings && root.objectBindings[root.selectedObjectId])
@@ -46,7 +48,10 @@ Rectangle {
                 text: "无点位演示"
                 font.pixelSize: 11
                 checked: false
-                onToggled: pointTable.showEmpty = checked
+                onToggled: {
+                    pointTable.showEmpty = checked
+                    if (root.onPointsAvailabilityChanged) root.onPointsAvailabilityChanged(!checked)
+                }
             }
             Text {
                 Layout.fillWidth: true

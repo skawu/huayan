@@ -22,6 +22,9 @@ Rectangle {
     property bool running: false
     property var liveValues: ({ "pressure": 1.20, "motor_status": 1, "tank_level": 0.55 })
     property int tickCount: 0
+    // #1177 U4 边界：P20 的隔离模拟预览只在全局「模拟预览」模式下可用；
+    // 若全局为真实接入（REAL），预览不可用——它不连接现场设备 / RTDB，不得冒充真实运行。
+    property bool simulationPreviewEnabled: true
 
     readonly property var tagMeta: [
         { tag: "pressure", label: "泵前压力", unit: "MPa", min: 1.0, max: 2.0 },
@@ -180,19 +183,19 @@ Rectangle {
                             implicitWidth: startBtnText.implicitWidth + 24
                             implicitHeight: 32
                             radius: HyPrototypeTheme.radiusSm
-                            color: (root.running || !root.selectedRev() || root.selectedRev().state !== "validated")
+                            color: (!root.simulationPreviewEnabled || root.running || !root.selectedRev() || root.selectedRev().state !== "validated")
                                 ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
                             Text {
                                 id: startBtnText
                                 anchors.centerIn: parent
-                                text: "启动预览"
+                                text: root.simulationPreviewEnabled ? "启动预览" : "模拟预览已禁用"
                                 color: HyPrototypeTheme.onAccentText
                                 font.family: HyPrototypeTheme.bodyFont
                                 font.pixelSize: 12
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                enabled: !root.running && !!root.selectedRev() && root.selectedRev().state === "validated"
+                                enabled: root.simulationPreviewEnabled && !root.running && !!root.selectedRev() && root.selectedRev().state === "validated"
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
                                     root.running = true
@@ -236,6 +239,26 @@ Rectangle {
                             anchors.fill: parent
                             anchors.margins: 8
                             text: "边界声明：预览/仿真在隔离投影中进行，使用模拟数据；它不连接现场设备，也不是生产 RuntimeSnapshot/RuntimePackage。"
+                            color: HyPrototypeTheme.textPrimary
+                            font.family: HyPrototypeTheme.bodyFont
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 52
+                        radius: HyPrototypeTheme.radiusMd
+                        visible: !root.simulationPreviewEnabled
+                        color: HyPrototypeTheme.bgLight
+                        border.color: HyPrototypeTheme.dangerRed
+                        border.width: 1
+                        Text {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            text: "当前为真实接入模式（REAL）：模拟预览不可用——它不连接现场设备 / RTDB。演示请保持「模拟预览」开启；发布时以真实 Tag/RTDB 适配器替换模拟数据源即完成真实接入。"
                             color: HyPrototypeTheme.textPrimary
                             font.family: HyPrototypeTheme.bodyFont
                             font.pixelSize: 10
