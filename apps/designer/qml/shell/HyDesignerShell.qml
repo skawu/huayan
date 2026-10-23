@@ -122,6 +122,11 @@ ApplicationWindow {
         if (issue.objectId) root.selectedObjectId = issue.objectId
         root.activatePage(issue.targetPageId || "P14")
     }
+    // #1177 U3：主工具栏「保存」→ 触发当前活动页（P11 画布）经 projectDocumentController 真实落盘 .hy。
+    function saveActivePage() {
+        const it = pageHost.item
+        if (it && typeof it.saveCanvasLayout === "function") it.saveCanvasLayout()
+    }
     // #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）。
     // 原型默认运行在隔离模拟预览下：画布值由纯函数 mock 驱动，零依赖真实 Tag/RTDB，
     // 故障可定位、可独立预览；角标明确标注当前为模拟还是真实接入，避免把原型误当真实运行。
@@ -404,8 +409,17 @@ ApplicationWindow {
                 delegate: HyToolButton {
                     required property string modelData
                     text: modelData
-                    enabled: false
-                    opacity: 0.72
+                    enabled: true
+                    onClicked: {
+                        switch (modelData) {
+                        case "新建": root.activatePage("P02"); break
+                        case "打开": root.activatePage("P01"); break
+                        case "保存": root.saveActivePage(); break
+                        case "校验": root.activatePage("P19"); root.runValidation(); break
+                        case "预览": root.activatePage("P20"); break
+                        case "发布": root.activatePage("P22"); break
+                        }
+                    }
                 }
             }
         }
@@ -440,7 +454,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "静态壳基线 · 不包含业务实现"
+                text: "参考泵原型 · 已接入工程会话与 .hy 真实落盘"
                 color: HyTokens.textDisabled
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption

@@ -204,8 +204,21 @@ Rectangle {
         canvasPanX = 0
         canvasPanY = 0
     }
+    // #1177 U3：保存/载入结果反馈（成功/IO 失败/无权限），避免静默保存。
+    property bool statusVisible: false
+    property bool statusIsError: false
+    property string statusText: ""
+    function showStatus(msg) {
+        root.statusIsError = msg.indexOf("失败") >= 0
+        root.statusText = msg
+        root.statusVisible = true
+        statusTimer.restart()
+    }
     function saveCanvasLayout() {
-        if (!projectDocumentController || !root.canvasProjectPath) return
+        if (!projectDocumentController || !root.canvasProjectPath) {
+            root.showStatus("保存失败：无工程会话或路径")
+            return
+        }
         // #1177 U2：每个 widget 携带其 objectId 对应的 Tag 绑定（从共享 objectBindings 取），
         // 随 items 一起经 canonical 合并保留。
         const items = canvasWidgets.map(function (w) {
@@ -219,18 +232,32 @@ Rectangle {
                 pages: [ { id: "P11", title: "画面编辑器", items: items } ]
             }
         }
-        projectDocumentController.saveProject(root.canvasProjectPath, document)
+        const ok = projectDocumentController.saveProject(root.canvasProjectPath, document)
+        if (ok) root.showStatus("已保存：" + root.canvasProjectPath)
+        else {
+            const le = projectDocumentController.lastError
+            const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
+            root.showStatus("保存失败：" + (detail ? detail : "IO/权限错误"))
+        }
     }
     function loadCanvasLayout() {
-        if (!projectDocumentController || !root.canvasProjectPath) return
+        if (!projectDocumentController || !root.canvasProjectPath) {
+            root.showStatus("载入失败：无工程会话或路径")
+            return
+        }
         const doc = projectDocumentController.loadProject(root.canvasProjectPath)
-        if (!doc || !doc.project) return
+        if (!doc || !doc.project) {
+            const le = projectDocumentController.lastError
+            const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
+            root.showStatus("载入失败：" + (detail ? detail : "无内容"))
+            return
+        }
         const pages = doc.project.pages || []
         let target = null
         for (let i = 0; i < pages.length; i++) {
             if (pages[i] && pages[i].id === "P11") { target = pages[i]; break }
         }
-        if (!target || !target.items) return
+        if (!target || !target.items) { root.showStatus("载入：无 P11 画布数据"); return }
         const arr = target.items
         const next = arr.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
@@ -241,6 +268,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = -1
         applyWidgetSelection()
+        root.showStatus("已载入工程：" + (root.projectName || root.projectId))
     }
 
     Layout.fillWidth: true
@@ -655,6 +683,32 @@ Rectangle {
                 spacing: 6
                 CanvasButton { text: "保存到工程"; onClicked: root.saveCanvasLayout() }
                 CanvasButton { text: "载入工程"; onClicked: root.loadCanvasLayout() }
+            }
+
+            Rectangle {
+                id: statusToast
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.topMargin: 12
+                z: 20
+                visible: root.statusVisible
+                radius: 6
+                height: 30
+                width: statusToastLabel.width + 28
+                color: root.statusIsError ? "#b3261e" : "#1f7a3d"
+                Text {
+                    id: statusToastLabel
+                    anchors.centerIn: parent
+                    text: root.statusText
+                    color: "#ffffff"
+                    font.pixelSize: 12
+                }
+            }
+
+            Timer {
+                id: statusTimer
+                interval: 2600
+                onTriggered: root.statusVisible = false
             }
 
             Item {
