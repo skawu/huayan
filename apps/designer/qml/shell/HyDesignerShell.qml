@@ -782,7 +782,10 @@ ApplicationWindow {
 
             Component {
                 id: previewSimulationPageComponent
-                Workspaces.HyP20PreviewSimulationPage { anchors.fill: parent }
+                Workspaces.HyP20PreviewSimulationPage {
+                    anchors.fill: parent
+                    simulationPreviewEnabled: root.simulationPreviewEnabled
+                }
             }
 
             Component {
