@@ -29,7 +29,6 @@
     "apps/designer/qml/components/ValidationErrorPanel.qml|missing-property": 15,
     "apps/designer/qml/dialogs/NewProjectDialog.qml|missing-property": 1,
     "apps/designer/qml/integration/MesConfigPanel.qml|missing-property": 1,
-    "apps/designer/qml/prototype/device-model/components/HyModelInspector.qml|missing-property": 2,
     "apps/designer/qml/prototype/overview/components/HyPropertyPanel.qml|missing-property": 7,
     "apps/designer/qml/prototype/point-import/components/HyPointPreviewRow.qml|missing-property": 1,
     "apps/designer/qml/shell/HyDesignerShell.qml|missing-property": 3,

@@ -82,15 +82,6 @@
         <file alias="apps/runtime/qml/prototype/runtime-components/HyRuntimeInfoSidePanel.qml">apps/runtime/qml/prototype/runtime-components/HyRuntimeInfoSidePanel.qml</file>
         <file alias="apps/runtime/qml/prototype/runtime-components/HyRuntimeEventLogPanel.qml">apps/runtime/qml/prototype/runtime-components/HyRuntimeEventLogPanel.qml</file>
         <file alias="apps/runtime/qml/prototype/runtime-components/qmldir">apps/runtime/qml/prototype/runtime-components/qmldir</file>
-        <!-- device-model prototype components -->
-        <file alias="apps/designer/qml/prototype/device-model/components/HyDeviceTreePanel.qml">apps/designer/qml/prototype/device-model/components/HyDeviceTreePanel.qml</file>
-        <file alias="apps/designer/qml/prototype/device-model/components/HyModelSubTabBar.qml">apps/designer/qml/prototype/device-model/components/HyModelSubTabBar.qml</file>
-        <file alias="apps/designer/qml/prototype/device-model/components/HyModelFieldTable.qml">apps/designer/qml/prototype/device-model/components/HyModelFieldTable.qml</file>
-        <file alias="apps/designer/qml/prototype/device-model/components/HyModelFieldRow.qml">apps/designer/qml/prototype/device-model/components/HyModelFieldRow.qml</file>
-        <file alias="apps/designer/qml/prototype/device-model/components/HyModelInspector.qml">apps/designer/qml/prototype/device-model/components/HyModelInspector.qml</file>
-        <file alias="apps/designer/qml/prototype/device-model/components/HyModelSummaryBar.qml">apps/designer/qml/prototype/device-model/components/HyModelSummaryBar.qml</file>
-        <file alias="apps/designer/qml/prototype/device-model/components/HyTemplatePanels.qml">apps/designer/qml/prototype/device-model/components/HyTemplatePanels.qml</file>
-        <file alias="apps/designer/qml/prototype/device-model/components/qmldir">apps/designer/qml/prototype/device-model/components/qmldir</file>
         <!-- point-import prototype components -->
         <file alias="apps/designer/qml/prototype/point-import/components/HyImportHeaderBar.qml">apps/designer/qml/prototype/point-import/components/HyImportHeaderBar.qml</file>
         <file alias="apps/designer/qml/prototype/point-import/components/HyPointPreviewTable.qml">apps/designer/qml/prototype/point-import/components/HyPointPreviewTable.qml</file>

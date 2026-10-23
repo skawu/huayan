@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 // T6-1 提取：总览页（原 HyDesignerWindow.qml 的 overviewPage）
 import "../../../common/qml/theme" as SharedTokens
+import "../prototype/overview/components"
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     anchors.fill: parent
@@ -18,19 +19,6 @@ Rectangle {
     readonly property color border: tokens.pageSurfacePanelRaised
     readonly property color highlight: tokens.pageAccentPrimary
     readonly property color muted: tokens.pageTextSecondary
-    readonly property var designerWindow: QtObject {
-        property color ink: tokens.pageTextPrimary
-        property color mutedInk: tokens.pageTextSecondary
-        property color panel: tokens.colorBgBase
-        property color panelAlt: tokens.shadowColorBase
-        property color panelSoft: tokens.pageSurfaceRaised
-        property color border: tokens.pageSurfacePanelRaised
-        property color accent: tokens.pageAccentStrong
-        property color highlight: tokens.pageAccentPrimary
-        property string headingFont: "Segoe UI"
-        property string bodyFont: "Segoe UI"
-        property string monoFont: "Cascadia Mono"
-    }
     signal backToWelcomeRequested()
     property string designerState: "overview"
     color: Qt.darker(panel, 1.08)
@@ -73,6 +61,23 @@ Rectangle {
                     }
                 }
 
+                Button {
+                    text: "绑定与动作"
+                    implicitHeight: 28
+                    flat: true
+                    contentItem: Text {
+                        text: parent.text
+                        color: highlight
+                        font.pixelSize: 12
+                        font.family: "Segoe UI"
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
+                    }
+                    onClicked: baDialog.open()
+                }
+
                 Item { Layout.fillWidth: true }
 
                 Text {
@@ -85,28 +90,32 @@ Rectangle {
             }
         }
 
-        Item {
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            spacing: 0
 
-            DesignerOverviewScene {
-                id: overviewScene
-                anchors.centerIn: parent
-                width: 1920
-                height: 1080
-                scale: Math.min(parent.width / 1920, parent.height / 1080)
-                inkColor: designerWindow.ink
-                mutedInkColor: designerWindow.mutedInk
-                panelColor: designerWindow.panel
-                panelAltColor: designerWindow.panelAlt
-                panelSoftColor: designerWindow.panelSoft
-                borderColor: designerWindow.border
-                accentColor: designerWindow.accent
-                highlightColor: designerWindow.highlight
-                headingFontFamily: designerWindow.headingFont
-                bodyFontFamily: designerWindow.bodyFont
-                monoFontFamily: designerWindow.monoFont
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+
+                HyDesignCanvas { anchors.fill: parent }
+            }
+
+            HyPropertyPanel {
+                Layout.preferredWidth: 300
+                Layout.minimumWidth: 240
+                Layout.fillHeight: true
             }
         }
+    }
+
+    // #1177 U3：把 prototype/binding-action 资产（事件列表 + 动作链配置）以模态
+    // 对话框形式接入产品入口，使其在产品内可见（此前仅存在于原型评审 App）。
+    // 语义上更贴切的归宿是画面编辑器 P11（有选中对象上下文），此处先在最
+    // 高可见性的总览入口暴露，后续可平移到 P11。
+    DesignerBindingActionPrototype {
+        id: baDialog
     }
 }
