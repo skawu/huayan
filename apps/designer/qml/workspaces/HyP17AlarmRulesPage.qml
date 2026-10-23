@@ -24,6 +24,9 @@ Rectangle {
     property string selectedId: "ar-1"
     // 模拟当前值（真实运行态由 Runtime 唯一权威提供；原型本地演示）
     property var currentValues: ({ "pressure": 1.72, "motor_status": 1, "tank_level": 0.45 })
+    // #1177 U4 边界：求值预览只在全局「模拟预览」模式下展示 mock 当前值；
+    // REAL 模式下当前值由 RTDB/运行态提供，原型不预览（与 P20 一致）。
+    property bool simulationPreviewEnabled: true
 
     readonly property var ops: [">", ">=", "<", "<=", "=="]
     readonly property var levels: [
@@ -48,6 +51,8 @@ Rectangle {
         rules = next
     }
     function evaluate(rule) {
+        if (!root.simulationPreviewEnabled)
+            return { state: "offline", text: "真实接入模式：当前值由 RTDB/运行态提供，原型不预览" }
         const v = currentValues[rule.tag]
         if (v === undefined) return { state: "unknown", text: "无当前值（离线）" }
         let hit = false

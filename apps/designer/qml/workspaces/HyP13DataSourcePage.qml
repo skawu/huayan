@@ -48,6 +48,9 @@ Rectangle {
     ]
     property string selectedId: sources.length > 0 ? sources[0].id : ""
     property bool readOnly: false
+    // #1177 U4 边界：「连接测试（模拟）」只在全局「模拟预览」模式下可用；
+    // REAL 模式下连接由 Adapter 真实建立，原型不模拟测试（与 P20 一致）。
+    property bool simulationPreviewEnabled: true
     property string testResult: ""      // "" | "testing" | "ok" | "fail"
     property int testProgress: 0
 
@@ -392,21 +395,23 @@ Rectangle {
                                     implicitWidth: testBtnText.implicitWidth + 24
                                     implicitHeight: 30
                                     radius: HyPrototypeTheme.radiusSm
-                                    color: (root.readOnly || root.testResult === "testing" || !root.selectedSource())
+                                    color: (root.readOnly || !root.simulationPreviewEnabled || root.testResult === "testing" || !root.selectedSource())
                                         ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
                                     Text {
                                         id: testBtnText
                                         anchors.centerIn: parent
-                                        text: root.testResult === "testing"
-                                            ? "测试中 " + Math.round(root.testProgress / 12 * 100) + "%"
-                                            : "测试连接"
+                                        text: !root.simulationPreviewEnabled
+                                            ? "测试连接（模拟禁用）"
+                                            : (root.testResult === "testing"
+                                                ? "测试中 " + Math.round(root.testProgress / 12 * 100) + "%"
+                                                : "测试连接")
                                         color: HyPrototypeTheme.onAccentText
                                         font.family: HyPrototypeTheme.bodyFont
                                         font.pixelSize: 12
                                     }
                                     MouseArea {
                                         anchors.fill: parent
-                                        enabled: !root.readOnly && root.testResult !== "testing" && !!root.selectedSource()
+                                        enabled: !root.readOnly && root.simulationPreviewEnabled && root.testResult !== "testing" && !!root.selectedSource()
                                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                         onClicked: {
                                             root.testResult = "testing"
@@ -450,6 +455,16 @@ Rectangle {
                                     font.pixelSize: 12
                                     wrapMode: Text.WordWrap
                                 }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                visible: !root.simulationPreviewEnabled
+                                text: "真实接入模式：连接由 Adapter 真实建立，原型不执行模拟连接测试。"
+                                color: HyPrototypeTheme.textSecondary
+                                font.family: HyPrototypeTheme.bodyFont
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
                             }
 
                             // 状态目录（#1177 目标 4：loading/empty/error/offline/read-only/disabled/blocked 的可视说明）

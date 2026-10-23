@@ -698,7 +698,10 @@ ApplicationWindow {
 
             Component {
                 id: dataSourcePageComponent
-                Workspaces.HyP13DataSourcePage { anchors.fill: parent }
+                Workspaces.HyP13DataSourcePage {
+                    anchors.fill: parent
+                    simulationPreviewEnabled: root.simulationPreviewEnabled
+                }
             }
 
             Component {
@@ -772,7 +775,10 @@ ApplicationWindow {
 
             Component {
                 id: alarmRulesPageComponent
-                Workspaces.HyP17AlarmRulesPage { anchors.fill: parent }
+                Workspaces.HyP17AlarmRulesPage {
+                    anchors.fill: parent
+                    simulationPreviewEnabled: root.simulationPreviewEnabled
+                }
             }
 
             Component {
