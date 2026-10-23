@@ -855,6 +855,8 @@ ApplicationWindow {
                 Workspaces.HyP20PreviewSimulationPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
+                    objectBindings: root.objectBindings
+                    simulateValue: root.simulateValue
                 }
             }
 
