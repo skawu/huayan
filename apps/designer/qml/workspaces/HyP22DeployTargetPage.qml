@@ -66,6 +66,25 @@ Rectangle {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: p22Banner.implicitHeight + 16
+            radius: HyPrototypeTheme.radiusMd
+            color: HyPrototypeTheme.bgLight
+            border.color: HyPrototypeTheme.warning
+            border.width: 1
+            Text {
+                id: p22Banner
+                anchors.fill: parent
+                anchors.margins: 8
+                text: "原型演示边界：本页仅采集发布配置（目标 / 依赖锁 / 参数）。真实 Release Baseline / RuntimePackage 构建与发布由持续集成 / 交付流水线执行，本页不触发真实发布。"
+                color: HyPrototypeTheme.textPrimary
+                font.family: HyPrototypeTheme.bodyFont
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true

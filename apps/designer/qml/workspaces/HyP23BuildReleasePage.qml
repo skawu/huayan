@@ -103,10 +103,11 @@ Rectangle {
                     font.bold: true
                 }
                 Text {
-                    text: "发起 Release Baseline / RuntimeSnapshot / RuntimePackage 构建任务，并呈现校验、制品与审计证据。"
+                    text: "演示 Release Baseline / RuntimeSnapshot / RuntimePackage 构建流程；呈现的校验、制品与证据为界面示例，不代表真实产物（真实构建 / 发布由 CI / CD 流水线执行）。"
                     color: HyPrototypeTheme.textSecondary
                     font.family: HyPrototypeTheme.bodyFont
                     font.pixelSize: 12
+                    wrapMode: Text.WordWrap
                 }
             }
             Rectangle {
@@ -120,12 +121,31 @@ Rectangle {
                 Text {
                     id: buildStateText
                     anchors.centerIn: parent
-                    text: root.buildState === "idle" ? "未发起" : (root.buildState === "running" ? "构建中"
-                        : (root.buildState === "done" ? "已完成" : "失败"))
+                    text: root.buildState === "idle" ? "未发起" : (root.buildState === "running" ? "构建演示中"
+                        : (root.buildState === "done" ? "演示完成" : "演示失败"))
                     color: HyPrototypeTheme.textSecondary
                     font.family: HyPrototypeTheme.bodyFont
                     font.pixelSize: 12
                 }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: p23Banner.implicitHeight + 16
+            radius: HyPrototypeTheme.radiusMd
+            color: HyPrototypeTheme.bgLight
+            border.color: HyPrototypeTheme.warning
+            border.width: 1
+            Text {
+                id: p23Banner
+                anchors.fill: parent
+                anchors.margins: 8
+                text: "原型演示边界：本页不生成正式 RuntimePackage / 真实制品。下方构建流程与制品清单为界面演示（含占位 SHA-256）；真实构建、签名与发布由持续集成 / 交付流水线执行，本原型不触发真实发布。"
+                color: HyPrototypeTheme.textPrimary
+                font.family: HyPrototypeTheme.bodyFont
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
             }
         }
 
@@ -141,7 +161,7 @@ Rectangle {
                 Text {
                     id: buildBtnText
                     anchors.centerIn: parent
-                    text: root.buildState === "running" ? "构建中…" : "发起构建（0.1.0 / internal）"
+                    text: root.buildState === "running" ? "构建演示中…" : "发起构建演示（0.1.0 / internal）"
                     color: HyPrototypeTheme.onAccentText
                     font.family: HyPrototypeTheme.bodyFont
                     font.pixelSize: 12
@@ -277,7 +297,7 @@ Rectangle {
 
                     Text {
                         Layout.topMargin: HyPrototypeTheme.spacingSm
-                        text: "校验与问题"
+                        text: "校验与问题（示例项 · 演示）"
                         color: HyPrototypeTheme.textPrimary
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 12
@@ -328,16 +348,24 @@ Rectangle {
                     spacing: HyPrototypeTheme.spacingSm
 
                     Text {
-                        text: "制品（" + root.artifacts.length + "）"
+                        text: "制品（模拟示例 · " + root.artifacts.length + " 条占位）"
                         color: HyPrototypeTheme.textPrimary
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 13
                         font.bold: true
                     }
                     Text {
+                        Layout.fillWidth: true
+                        text: "以下为构建流程演示占位条目；SHA-256 为示例值，不代表真实文件摘要，亦不可用于真实部署校验。"
+                        color: HyPrototypeTheme.warning
+                        font.family: HyPrototypeTheme.bodyFont
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                    Text {
                         visible: root.artifacts.length === 0
                         Layout.fillWidth: true
-                        text: root.buildState === "done" ? "构建完成但无制品（异常）。" : "尚未产生制品。发起构建并完成后在此列示。"
+                        text: root.buildState === "done" ? "演示流程完成但无占位制品（异常）。" : "尚未产生占位制品。发起构建演示并完成后在此列示。"
                         color: HyPrototypeTheme.textSecondary
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 12
@@ -393,11 +421,19 @@ Rectangle {
 
                     Text {
                         Layout.topMargin: HyPrototypeTheme.spacingSm
-                        text: "证据"
+                        text: "证据（界面演示 · 模拟）"
                         color: HyPrototypeTheme.textPrimary
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 12
                         font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "以下证据为界面演示（模拟），非真实审计 / 校验记录；真实发布需由流水线产出可核验证据。"
+                        color: HyPrototypeTheme.warning
+                        font.family: HyPrototypeTheme.bodyFont
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
                     }
                     Rectangle {
                         Layout.fillWidth: true
