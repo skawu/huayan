@@ -16,10 +16,20 @@ Rectangle {
     // ── Properties ──
     property var controller: null
 
-    // Validation results from controller
-    property var validationErrors: []
-    property var validationWarnings: []
-    property var validationInfos: []
+    // Validation results from controller (bound when a controller is wired; falls back to empty).
+    // Handles both property (array, live) and legacy function controllers (device-model editor stub).
+    property var validationErrors: root.controller
+        ? (typeof root.controller.validationErrors === "function"
+            ? root.controller.validationErrors() : root.controller.validationErrors)
+        : []
+    property var validationWarnings: root.controller
+        ? (typeof root.controller.validationWarnings === "function"
+            ? root.controller.validationWarnings() : root.controller.validationWarnings)
+        : []
+    property var validationInfos: root.controller
+        ? (typeof root.controller.validationInfos === "function"
+            ? root.controller.validationInfos() : root.controller.validationInfos)
+        : []
 
     property color panelColor: tokens.pageSurfaceDeep
     property color panelAltColor: tokens.pageSurfaceDeep
@@ -209,6 +219,24 @@ Rectangle {
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
+
+                            Text {
+                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                color: root.accentColor
+                                font.pixelSize: 9
+                                font.family: root.bodyFontFamily
+                                visible: !!modelData.objectId
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.controller && root.controller.jumpToIssue)
+                                    root.controller.jumpToIssue(modelData)
+                            }
                         }
                     }
 
@@ -257,6 +285,24 @@ Rectangle {
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
+
+                            Text {
+                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                color: root.accentColor
+                                font.pixelSize: 9
+                                font.family: root.bodyFontFamily
+                                visible: !!modelData.objectId
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.controller && root.controller.jumpToIssue)
+                                    root.controller.jumpToIssue(modelData)
+                            }
                         }
                     }
 
@@ -304,6 +350,24 @@ Rectangle {
                                 visible: modelData.sourceFb && modelData.sourceFb.length > 0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                color: root.accentColor
+                                font.pixelSize: 9
+                                font.family: root.bodyFontFamily
+                                visible: !!modelData.objectId
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.controller && root.controller.jumpToIssue)
+                                    root.controller.jumpToIssue(modelData)
                             }
                         }
                     }

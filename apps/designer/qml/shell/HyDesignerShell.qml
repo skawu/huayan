@@ -79,6 +79,49 @@ ApplicationWindow {
         if (!root.objectBindings[root.selectedObjectId]) root.objectBindings[root.selectedObjectId] = []
         root.objectBindings[root.selectedObjectId].push(tag)
     }
+    // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
+    // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
+    property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
+    property var validationErrors: []
+    property var validationWarnings: []
+    property var validationInfos: []
+    // P14「无点位演示」开关调用：true=恢复点目录；false=清空（模拟数据源被移除）。
+    function setPointsAvailable(available) {
+        root.tagCatalog = available
+            ? ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
+            : []
+    }
+    // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定。
+    function runValidation() {
+        const errs = []
+        const obs = root.objectBindings || {}
+        for (const oid in obs) {
+            const tags = obs[oid] || []
+            for (const t of tags) {
+                if (!root.tagCatalog.includes(t)) {
+                    errs.push({
+                        level: "error",
+                        message: "对象 " + oid + " 绑定的数据源 '" + t + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
+                        sourceFb: t,
+                        objectId: oid,
+                        targetPageId: "P14"
+                    })
+                }
+            }
+        }
+        root.validationErrors = errs
+        root.validationWarnings = []
+        root.validationInfos = errs.length === 0
+            ? [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }]
+            : []
+        return errs
+    }
+    // 从 P19 问题行跳回具体对象：选定身份并切到绑定管理页，便于修复。
+    function jumpToIssue(issue) {
+        if (!issue) return
+        if (issue.objectId) root.selectedObjectId = issue.objectId
+        root.activatePage(issue.targetPageId || "P14")
+    }
     // #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）。
     // 原型默认运行在隔离模拟预览下：画布值由纯函数 mock 驱动，零依赖真实 Tag/RTDB，
     // 故障可定位、可独立预览；角标明确标注当前为模拟还是真实接入，避免把原型误当真实运行。
@@ -765,12 +808,16 @@ ApplicationWindow {
                     selectedObjectId: root.selectedObjectId
                     objectBindings: root.objectBindings
                     simulationPreviewEnabled: root.simulationPreviewEnabled
+                    onPointsAvailabilityChanged: root.setPointsAvailable
                 }
             }
 
             Component {
                 id: validationPageComponent
-                DesignerComponents.ValidationErrorPanel { anchors.fill: parent }
+                DesignerComponents.ValidationErrorPanel {
+                    anchors.fill: parent
+                    controller: root
+                }
             }
 
             Component {
