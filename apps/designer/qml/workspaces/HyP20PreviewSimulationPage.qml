@@ -22,15 +22,36 @@ Rectangle {
     property bool running: false
     property var liveValues: ({ "pressure": 1.20, "motor_status": 1, "tank_level": 0.55 })
     property int tickCount: 0
-    // #1177 U4 边界：P20 的隔离模拟预览只在全局「模拟预览」模式下可用；
-    // 若全局为真实接入（REAL），预览不可用——它不连接现场设备 / RTDB，不得冒充真实运行。
+    // #1177 候选 B：P20 的隔离模拟预览只在全局「模拟预览」模式下可用（U4 边界不变）；
+    // 深化点：「运行当前工程」改为按 P11/P14 实际绑定（objectBindings：objectId→Tag）驱动，
+    // 复用壳的 simulateValue 纯函数 mock，与 U4 画布 MOCK 值同源一致，形成端到端演示闭环。
     property bool simulationPreviewEnabled: true
+    readonly property var _fallbackSimulate: function (objectId) {
+        if (!objectId) return ""
+        let h = 0
+        const s = String(objectId)
+        for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+        return "模拟 " + (h % 100)
+    }
+    property var simulateValue: root._fallbackSimulate   // 壳注入；缺省用本地同构实现（面板自给）
+    property var objectBindings: ({})                    // 壳注入：objectId -> [ {tag, ...} ]
+    property var liveValues: ({})                        // key(objectId::tag) -> 模拟值字符串
 
-    readonly property var tagMeta: [
-        { tag: "pressure", label: "泵前压力", unit: "MPa", min: 1.0, max: 2.0 },
-        { tag: "motor_status", label: "电机状态", unit: "", min: 0, max: 1 },
-        { tag: "tank_level", label: "罐液位", unit: "%", min: 0.2, max: 0.9 }
-    ]
+    // 从真实绑定派生运行行：每个 objectId 的每条 Tag 绑定一行（与 P14 绑定同源）。
+    function bindingRows() {
+        const out = []
+        const b = root.objectBindings || {}
+        const ids = Object.keys(b)
+        for (let i = 0; i < ids.length; ++i) {
+            const arr = b[ids[i]] || []
+            if (!arr.length) { out.push({ objectId: ids[i], tag: "—", key: ids[i] + "::—" }); continue }
+            for (let j = 0; j < arr.length; ++j) {
+                const tag = (arr[j] && arr[j].tag) ? arr[j].tag : "—"
+                out.push({ objectId: ids[i], tag: tag, key: ids[i] + "::" + tag })
+            }
+        }
+        return out
+    }
 
     function selectedRev() {
         for (let i = 0; i < revisions.length; ++i)
@@ -44,12 +65,10 @@ Rectangle {
         repeat: true
         onTriggered: {
             root.tickCount += 1
-            const t = root.tickCount
-            const next = {
-                "pressure": 1.2 + Math.sin(t * 0.5) * 0.25 + (t % 9 === 0 ? 0.3 : 0),
-                "motor_status": (t % 17 === 0) ? 0 : 1,
-                "tank_level": 0.55 + Math.cos(t * 0.3) * 0.15
-            }
+            const rows = root.bindingRows()
+            const next = {}
+            for (let i = 0; i < rows.length; ++i)
+                next[rows[i].key] = root.simulateValue(rows[i].objectId)
             root.liveValues = next
         }
     }
@@ -72,10 +91,11 @@ Rectangle {
                     font.bold: true
                 }
                 Text {
-                    text: "从固定、已验证的工程修订投影启动隔离预览或仿真；该投影不是生产 RuntimeSnapshot。"
+                    text: "运行当前工程：按 P11/P14 实际绑定（objectId→Tag）驱动隔离模拟预览；该投影不是生产 RuntimeSnapshot。"
                     color: HyPrototypeTheme.textSecondary
                     font.family: HyPrototypeTheme.bodyFont
                     font.pixelSize: 12
+                    wrapMode: Text.WordWrap
                 }
             }
             Rectangle {
@@ -290,8 +310,17 @@ Rectangle {
                         font.bold: true
                     }
 
+                    Text {
+                        visible: root.bindingRows().length === 0
+                        Layout.fillWidth: true
+                        text: "当前工程尚未绑定任何点位。在 P14 为对象绑定 Tag 后，回到此页即可运行该工程的隔离模拟预览。"
+                        color: HyPrototypeTheme.textSecondary
+                        font.family: HyPrototypeTheme.bodyFont
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
                     Repeater {
-                        model: root.tagMeta
+                        model: root.bindingRows()
                         delegate: Rectangle {
                             required property var modelData
                             Layout.fillWidth: true
@@ -308,17 +337,13 @@ Rectangle {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Text {
-                                        text: modelData.label + "（" + modelData.tag + "）"
+                                        text: modelData.objectId + " · " + modelData.tag
                                         color: HyPrototypeTheme.textSecondary
                                         font.family: HyPrototypeTheme.bodyFont
                                         font.pixelSize: 10
                                     }
                                     Text {
-                                        text: root.running
-                                            ? (modelData.tag === "motor_status"
-                                                ? (root.liveValues["motor_status"] === 1 ? "运行" : "停止")
-                                                : root.liveValues[modelData.tag].toFixed(2) + " " + modelData.unit)
-                                            : "—"
+                                        text: root.running ? (root.liveValues[modelData.key] || "—") : "—"
                                         color: HyPrototypeTheme.textPrimary
                                         font.family: HyPrototypeTheme.monoFont
                                         font.pixelSize: 16
