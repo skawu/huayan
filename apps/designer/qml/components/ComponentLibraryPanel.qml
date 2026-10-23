@@ -322,6 +322,7 @@ Item {
                                 runtimeEntryUri: modelData.runtimeEntryUri || "",
                                 designerEntryUri: modelData.designerEntryUri || "",
                                 name: modelData.type || "",
+                                description: modelData.description || "",
                                 defaultProperties: modelData.defaultProperties || {}
                             }
                             parent.Drag.mimeData = {
@@ -431,6 +432,7 @@ Item {
                             category: modelData.category || "",
                             qmlTypeName: modelData.qmlTypeName || modelData.type || "",
                             name: modelData.type || "",
+                            description: modelData.description || "",
                             defaultProperties: modelData.defaultProperties || {},
                             fromAssetCatalog: !!modelData.fromAssetCatalog
                         }

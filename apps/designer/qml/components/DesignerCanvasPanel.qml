@@ -113,23 +113,58 @@ Rectangle {
     signal objectIdentitySelected(string objectId)
 
     onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
-        const label = widgetInfo && widgetInfo.label ? widgetInfo.label : "组件"
-        root.addCanvasWidget(label, dropX, dropY)
+        const label = widgetInfo && widgetInfo.label ? widgetInfo.label
+            : (widgetInfo && widgetInfo.displayName ? widgetInfo.displayName : "组件")
+        root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
     }
 
-    function addCanvasWidget(label, x, y, objectId) {
-        const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
-        _insertTypeCursor++
+    // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
+    // 资产组件按 catalog 指定的 designerEntryUri 真实渲染；非资产组件维持既有 4 类型 mock 轮询。
+    function addCanvasWidget(label, x, y, objectId, widgetInfo) {
+        const info = widgetInfo || {}
+        const isAsset = !!info.fromAssetCatalog
+        const size = info.defaultSize || {}
+        const srcProps = info.defaultProperties || {}
+        const mergedProps = Object.assign({}, srcProps)
+        if (mergedProps.title === undefined) mergedProps.title = (info.displayName || info.type || "资产组件")
+        if (mergedProps.body === undefined) mergedProps.body = (info.description || info.type || "")
+        // 预览为工业泵时补齐其设计态默认量（快照不携带 defaultProperties，故在此按预览类型补齐）。
+        if ((info.designerEntryUri || "").indexOf("IndustrialPumpPreview") >= 0) {
+            if (mergedProps.title === undefined) mergedProps.title = "1# 水泵"
+            if (mergedProps.running === undefined) mergedProps.running = true
+            if (mergedProps.fault === undefined) mergedProps.fault = false
+            if (mergedProps.pressure === undefined) mergedProps.pressure = 0.42
+            if (mergedProps.flow === undefined) mergedProps.flow = 125
+        }
         const next = canvasWidgets.slice()
+        let type, lbl, col
+        if (isAsset) {
+            type = info.type || "Asset"
+            lbl = label ? label : (info.displayName || info.type || "资产组件")
+            col = tokens.pageSurfaceRaised
+        } else {
+            const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
+            type = t.type
+            lbl = label ? label : t.label
+            col = t.color
+            _insertTypeCursor++
+        }
         next.push({
             id: (objectId && objectId.length > 0) ? objectId : ("w" + (next.length + 1)),
-            type: t.type,
-            label: label ? label : t.label,
+            type: type,
+            label: lbl,
             x: Math.round(x),
             y: Math.round(y),
-            w: 120,
-            h: 56,
-            color: t.color
+            w: Math.round(size.width || (isAsset ? 200 : 120)),
+            h: Math.round(size.height || (isAsset ? 110 : 56)),
+            color: col,
+            fromAssetCatalog: isAsset,
+            designerEntryUri: info.designerEntryUri || "",
+            runtimeEntryUri: info.runtimeEntryUri || "",
+            assetId: info.assetId || (isAsset ? (info.id || "") : ""),
+            componentType: isAsset ? (info.type || "") : "",
+            componentProperties: mergedProps,
+            bindingModels: info.bindingModels || []
         })
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
@@ -164,7 +199,12 @@ Rectangle {
     function duplicateSelectedWidget() {
         if (selectedWidgetIndex < 0) return
         const w = canvasWidgets[selectedWidgetIndex]
-        addCanvasWidget(w.label + "_副本", w.x + 24, w.y + 24)
+        const next = canvasWidgets.slice()
+        const copy = Object.assign({}, w, { id: "w" + (next.length + 1), x: w.x + 24, y: w.y + 24 })
+        next.push(copy)
+        canvasWidgets = next
+        selectedWidgetIndex = next.length - 1
+        applyWidgetSelection()
     }
     function updateWidgetPos(index, x, y) {
         if (index < 0 || index >= canvasWidgets.length) return
@@ -223,7 +263,16 @@ Rectangle {
         // 随 items 一起经 canonical 合并保留。
         const items = canvasWidgets.map(function (w) {
             const b = (root.objectBindings && root.objectBindings[w.id]) ? root.objectBindings[w.id] : []
-            return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h, bindings: b }
+            return {
+                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h, bindings: b,
+                fromAssetCatalog: !!w.fromAssetCatalog,
+                designerEntryUri: w.designerEntryUri || "",
+                runtimeEntryUri: w.runtimeEntryUri || "",
+                assetId: w.assetId || "",
+                componentType: w.componentType || "",
+                componentProperties: w.componentProperties || {},
+                bindingModels: w.bindingModels || []
+            }
         })
         const document = {
             project: {
@@ -263,7 +312,17 @@ Rectangle {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引）。
             if (root.objectBindings && w.bindings) root.objectBindings[w.id] = w.bindings
-            return { id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h, color: t ? t.color : tokens.pageSurfaceRaised }
+            return {
+                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h,
+                color: t ? t.color : tokens.pageSurfaceRaised,
+                fromAssetCatalog: !!w.fromAssetCatalog,
+                designerEntryUri: w.designerEntryUri || "",
+                runtimeEntryUri: w.runtimeEntryUri || "",
+                assetId: w.assetId || "",
+                componentType: w.componentType || "",
+                componentProperties: w.componentProperties || {},
+                bindingModels: w.bindingModels || []
+            }
         })
         canvasWidgets = next
         selectedWidgetIndex = -1
@@ -550,12 +609,30 @@ Rectangle {
                             width: modelData.w
                             height: modelData.h
                             radius: 8
-                            color: modelData.color
-                            border.width: 2
+                            color: modelData.fromAssetCatalog ? "transparent" : modelData.color
+                            border.width: modelData.fromAssetCatalog ? 0 : 2
                             border.color: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id ? tokens.pageAccentPrimary : tokens.pageSurfacePanelRaised
 
+                            // #1177 阶段 B：资产组件按 catalog 指定的 designerEntryUri 真实渲染（设计态预览）。
+                            DesignerComponents.DesignerComponentHost {
+                                anchors.fill: parent
+                                visible: !!modelData.fromAssetCatalog && modelData.designerEntryUri.length > 0
+                                componentMetadata: ({
+                                    designerEntryUri: modelData.designerEntryUri,
+                                    runtimeEntryUri: modelData.runtimeEntryUri,
+                                    bindingModels: modelData.bindingModels || [],
+                                    id: modelData.assetId,
+                                    name: modelData.label,
+                                    type: modelData.componentType
+                                })
+                                componentProperties: modelData.componentProperties || {}
+                                selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
+                            }
+
+                            // 非资产组件：原型 mock 形状（保持既有 4 类型轮询渲染）。
                             ColumnLayout {
                                 anchors.centerIn: parent
+                                visible: !modelData.fromAssetCatalog
                                 spacing: 2
                                 Text {
                                     text: modelData.label
@@ -577,11 +654,11 @@ Rectangle {
                                 }
                             }
 
-                            // #1177 U4：隔离模拟预览角标——画布值由 mock 驱动，与真实 Tag 层无关。
+                            // #1177 U4：隔离模拟预览角标——画布值由 mock 驱动，与真实 Tag 层无关（资产组件不显示）。
                             Rectangle {
                                 anchors { top: parent.top; right: parent.right; topMargin: 3; rightMargin: 3 }
                                 radius: 5
-                                visible: root.simulationPreviewEnabled
+                                visible: root.simulationPreviewEnabled && !modelData.fromAssetCatalog
                                 color: "#ff9f43"
                                 width: mockChipText.width + 6
                                 height: 14
