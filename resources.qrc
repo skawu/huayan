@@ -18,6 +18,8 @@
         <file alias="huayan/runtime/components/IndustrialMetricCardRuntime.qml">apps/designer/qml/components/industrial/IndustrialMetricCardRuntime.qml</file>
         <file alias="huayan/designer/components/IndustrialPumpPreview.qml">apps/designer/qml/components/industrial/IndustrialPumpPreview.qml</file>
         <file alias="huayan/runtime/components/IndustrialPumpRuntime.qml">apps/designer/qml/components/industrial/IndustrialPumpRuntime.qml</file>
+        <file alias="huayan/designer/components/IndustrialStatusLightPreview.qml">apps/designer/qml/components/industrial/IndustrialStatusLightPreview.qml</file>
+        <file alias="huayan/designer/components/IndustrialLabeledValuePreview.qml">apps/designer/qml/components/industrial/IndustrialLabeledValuePreview.qml</file>
         <file alias="apps/designer/qml/components/DesignerBindingsActionsPanel.qml">apps/designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file alias="apps/designer/qml/components/DesignerBottomPanel.qml">apps/designer/qml/components/DesignerBottomPanel.qml</file>
         <file alias="apps/designer/qml/components/DesignerCanvasToolbar.qml">apps/designer/qml/components/DesignerCanvasToolbar.qml</file>

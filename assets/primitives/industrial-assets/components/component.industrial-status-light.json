@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "category": "数据组件",
   "description": "根据标签状态显示运行/停止/报警等状态灯，适合泵站、产线等设备的在线状态指示。",
-  "designerEntryUri": "qrc:/apps/designer/qml/components/DesignerInfoCard.qml",
+  "designerEntryUri": "qrc:/huayan/designer/components/IndustrialStatusLightPreview.qml",
   "runtimeEntryUri": "qrc:/apps/runtime/qml/components/common/HyStatusLight.qml",
   "defaultSize": {
     "width": 160,
