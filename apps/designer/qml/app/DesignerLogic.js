@@ -1013,10 +1013,20 @@ function assetComponentCatalogInfo(componentId) {
     return null
 }
 
-// #1177 阶段 B：按预览类型构造设计态默认量（工业泵显示真实运行/压力/流量；其余信息卡显示名称/说明）。
+// #1177 阶段 B：按预览类型构造设计态默认量（快照不携带 defaultProperties，故在此按 catalog 预览类型补齐）。
 function assetComponentProperties(designerEntryUri, name, description) {
-    if ((designerEntryUri || "").indexOf("IndustrialPumpPreview") >= 0) {
+    var uri = designerEntryUri || ""
+    if (uri.indexOf("IndustrialPumpPreview") >= 0) {
         return { running: true, fault: false, pressure: 0.42, flow: 125 }
+    }
+    if (uri.indexOf("IndustrialMetricCardPreview") >= 0) {
+        return { title: name || "指标卡", unit: "MPa", value: 0.42, status: "normal" }
+    }
+    if (uri.indexOf("IndustrialStatusLightPreview") >= 0) {
+        return { title: name || "状态灯", label: name || "状态灯", on: true, status: "normal" }
+    }
+    if (uri.indexOf("IndustrialLabeledValuePreview") >= 0) {
+        return { title: name || "标签数值", label: name || "标签数值", value: "--", unit: "", status: "normal" }
     }
     return { title: name || "资产组件", body: description || "" }
 }

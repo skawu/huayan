@@ -126,15 +126,29 @@ Rectangle {
         const size = info.defaultSize || {}
         const srcProps = info.defaultProperties || {}
         const mergedProps = Object.assign({}, srcProps)
+        const _uri = info.designerEntryUri || ""
         if (mergedProps.title === undefined) mergedProps.title = (info.displayName || info.type || "资产组件")
-        if (mergedProps.body === undefined) mergedProps.body = (info.description || info.type || "")
-        // 预览为工业泵时补齐其设计态默认量（快照不携带 defaultProperties，故在此按预览类型补齐）。
-        if ((info.designerEntryUri || "").indexOf("IndustrialPumpPreview") >= 0) {
-            if (mergedProps.title === undefined) mergedProps.title = "1# 水泵"
+        // 按 catalog 预览类型补齐设计态默认量（快照不携带 defaultProperties）。
+        if (_uri.indexOf("IndustrialPumpPreview") >= 0) {
             if (mergedProps.running === undefined) mergedProps.running = true
             if (mergedProps.fault === undefined) mergedProps.fault = false
             if (mergedProps.pressure === undefined) mergedProps.pressure = 0.42
             if (mergedProps.flow === undefined) mergedProps.flow = 125
+        } else if (_uri.indexOf("IndustrialMetricCardPreview") >= 0) {
+            if (mergedProps.unit === undefined) mergedProps.unit = "MPa"
+            if (mergedProps.value === undefined) mergedProps.value = 0.42
+            if (mergedProps.status === undefined) mergedProps.status = "normal"
+        } else if (_uri.indexOf("IndustrialStatusLightPreview") >= 0) {
+            if (mergedProps.label === undefined) mergedProps.label = (info.displayName || "状态灯")
+            if (mergedProps.on === undefined) mergedProps.on = true
+            if (mergedProps.status === undefined) mergedProps.status = "normal"
+        } else if (_uri.indexOf("IndustrialLabeledValuePreview") >= 0) {
+            if (mergedProps.label === undefined) mergedProps.label = (info.displayName || "指标")
+            if (mergedProps.value === undefined) mergedProps.value = "--"
+            if (mergedProps.unit === undefined) mergedProps.unit = ""
+            if (mergedProps.status === undefined) mergedProps.status = "normal"
+        } else {
+            if (mergedProps.body === undefined) mergedProps.body = (info.description || info.type || "")
         }
         const next = canvasWidgets.slice()
         let type, lbl, col
