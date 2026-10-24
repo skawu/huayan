@@ -347,7 +347,8 @@ int main(int argc, char* argv[])
                 Q_ARG(QVariant, QVariant(QStringLiteral("测试按钮"))),
                 Q_ARG(QVariant, QVariant(200)),
                 Q_ARG(QVariant, QVariant(160)),
-                Q_ARG(QVariant, QVariant(QStringLiteral(""))));
+                Q_ARG(QVariant, QVariant(QStringLiteral(""))),
+                Q_ARG(QVariant, QVariantMap()));
         QTest::qWait(60);
         const int after = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
         const bool sel = hasItem && p11->property("selectedItem").value<QVariantMap>().contains(QStringLiteral("nodeLabel"));
@@ -393,7 +394,8 @@ int main(int argc, char* argv[])
             shell, "insertSharedWidget", Qt::DirectConnection,
             Q_RETURN_ARG(QVariant, oidVar),
             Q_ARG(QVariant, QVariant(QStringLiteral("Button"))),
-            Q_ARG(QVariant, QVariant(QStringLiteral("共享按钮"))));
+            Q_ARG(QVariant, QVariant(QStringLiteral("共享按钮"))),
+            Q_ARG(QVariant, QVariantMap()));
         const QString oid = oidVar.toString();
         check(created && !oid.isEmpty(),
               QStringLiteral("U2 insertSharedWidget returns stable objectId: oid=%1").arg(oid));
