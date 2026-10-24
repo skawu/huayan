@@ -510,7 +510,7 @@ int main(int argc, char *argv[])
 
     // ── #2917 S0 Trial Bundle：将监测引擎接入运行时受控投影 ──
     // 消费 MqttDataBridge 的公开 Qt 信号（多消费者投影），不占用端口唯一 sink，
-    // 因此不破坏既有数据流。Good 样本入监测、非 Good 丢弃、连接态驱动 stale。
+    // 因此不破坏既有数据流。样本携自身质量入监测（三轴分离，#3029：非 Good 记录质量而非丢弃）、连接态驱动 stale。
     {
         auto *s0Bridge = new huayan::runtime::s0::S0TrialBundleQmlBridge(&app);
         // 从内嵌资源读取已批准参考泵 canonical 文档
