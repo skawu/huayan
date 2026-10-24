@@ -320,7 +320,7 @@ void s0DisconnectReconnectCase()
 
     const auto viewC = huayan::runtime::s0::s0DeriveMonitorView(session);
     check(viewC.size() == 4, "s0-session: view has 4 metrics while connected");
-    check(findIn(viewC, "pump.pressure") && findIn(viewC, "pump.pressure")->quality == "good"
+    check(findIn(viewC, "pump.pressure") && findIn(viewC, "pump.pressure")->freshness == "good"
               && findIn(viewC, "pump.pressure")->value == "1.2",
           "s0-session: connected -> pressure good=1.2");
 
@@ -328,7 +328,7 @@ void s0DisconnectReconnectCase()
     huayan::runtime::s0::s0SetConnection(session,
         huayan::runtime::s0::S0ConnectionState::Disconnected);
     const auto viewD = huayan::runtime::s0::s0DeriveMonitorView(session);
-    check(findIn(viewD, "pump.pressure") && findIn(viewD, "pump.pressure")->quality == "stale"
+    check(findIn(viewD, "pump.pressure") && findIn(viewD, "pump.pressure")->freshness == "stale"
               && findIn(viewD, "pump.pressure")->value == "1.2",
           "s0-session: disconnected -> pressure stale but retained 1.2");
 
@@ -342,13 +342,13 @@ void s0DisconnectReconnectCase()
     huayan::runtime::s0::s0SetConnection(session,
         huayan::runtime::s0::S0ConnectionState::Connected);
     const auto viewR = huayan::runtime::s0::s0DeriveMonitorView(session);
-    check(findIn(viewR, "pump.pressure") && findIn(viewR, "pump.pressure")->quality == "stale",
+    check(findIn(viewR, "pump.pressure") && findIn(viewR, "pump.pressure")->freshness == "stale",
           "s0-session: reconnect without fresh sample stays stale");
 
     // 新样本到达 -> good
     huayan::runtime::s0::s0ApplySample(session, "pump.pressure", "double", "0.8");
     const auto viewF = huayan::runtime::s0::s0DeriveMonitorView(session);
-    check(findIn(viewF, "pump.pressure") && findIn(viewF, "pump.pressure")->quality == "good"
+    check(findIn(viewF, "pump.pressure") && findIn(viewF, "pump.pressure")->freshness == "good"
               && findIn(viewF, "pump.pressure")->value == "0.8",
           "s0-session: fresh sample after reconnect -> good=0.8");
 }
@@ -398,10 +398,10 @@ void s0MqttIngestCase()
     huayan::runtime::s0::s0IngestMqttMessage(session, bindings,
         "huayan/v1/tags/pump.pressure", "1.2");
     const auto view1 = huayan::runtime::s0::s0DeriveMonitorView(session);
-    check(findIn(view1, "pump.running") && findIn(view1, "pump.running")->quality == "good"
+    check(findIn(view1, "pump.running") && findIn(view1, "pump.running")->freshness == "good"
               && findIn(view1, "pump.running")->value == "true",
           "s0-ingest: running good=true from mqtt");
-    check(findIn(view1, "pump.pressure") && findIn(view1, "pump.pressure")->quality == "good"
+    check(findIn(view1, "pump.pressure") && findIn(view1, "pump.pressure")->freshness == "good"
               && findIn(view1, "pump.pressure")->value == "1.2",
           "s0-ingest: pressure good=1.2 from mqtt");
 
@@ -427,7 +427,7 @@ void s0MqttIngestCase()
     huayan::runtime::s0::s0IngestMqttMessage(session, bindings,
         "huayan/v1/tags/pump.fault", "true");
     const auto view4 = huayan::runtime::s0::s0DeriveMonitorView(session);
-    check(findIn(view4, "pump.fault") && findIn(view4, "pump.fault")->quality == "good"
+    check(findIn(view4, "pump.fault") && findIn(view4, "pump.fault")->freshness == "good"
               && findIn(view4, "pump.fault")->value == "true",
           "s0-ingest: fresh message after reconnect -> good=true");
 }
@@ -459,16 +459,16 @@ void s0TrialBundleMonitorCase()
         return nullptr;
     };
     check(view.size() == 4, "s0-monitor: orchestrator view has 4 metrics");
-    check(findIn(view, "pump.running") && findIn(view, "pump.running")->quality == "good"
+    check(findIn(view, "pump.running") && findIn(view, "pump.running")->freshness == "good"
               && findIn(view, "pump.running")->value == "true",
           "s0-monitor: running good=true");
-    check(findIn(view, "pump.fault") && findIn(view, "pump.fault")->quality == "good"
+    check(findIn(view, "pump.fault") && findIn(view, "pump.fault")->freshness == "good"
               && findIn(view, "pump.fault")->value == "false",
           "s0-monitor: fault good=false");
-    check(findIn(view, "pump.pressure") && findIn(view, "pump.pressure")->quality == "good"
+    check(findIn(view, "pump.pressure") && findIn(view, "pump.pressure")->freshness == "good"
               && findIn(view, "pump.pressure")->value == "1.2",
           "s0-monitor: pressure good=1.2");
-    check(findIn(view, "pump.flow") && findIn(view, "pump.flow")->quality == "good"
+    check(findIn(view, "pump.flow") && findIn(view, "pump.flow")->freshness == "good"
               && findIn(view, "pump.flow")->value == "3.4",
           "s0-monitor: flow good=3.4");
 }
@@ -513,8 +513,8 @@ private:
 }
 
 /// S0 Reference Pump Runner (#2917 / #2908)：接线层。Trial Bundle 通过对接受控
-/// 投影端口 IRuntimeMessagingPort 真实监测（不解析 MQTT），Good 样本入监测、
-/// 非 Good 丢弃、断线转 stale。
+/// 投影端口 IRuntimeMessagingPort 真实监测（不解析 MQTT），样本携自身质量入监测
+/// （三轴分离：非 Good 记录质量而非丢弃）、断线转 stale。
 void s0RuntimeLinkCase()
 {
     const auto result = loadFixture("reference-pump.json");
@@ -542,13 +542,13 @@ void s0RuntimeLinkCase()
         return nullptr;
     };
     check(view.size() == 4, "s0-link: 4 metrics projected");
-    check(findIn(view, "pump.running") && findIn(view, "pump.running")->quality == "good"
+    check(findIn(view, "pump.running") && findIn(view, "pump.running")->freshness == "good"
               && findIn(view, "pump.running")->value == "true", "s0-link: running good=true");
-    check(findIn(view, "pump.fault") && findIn(view, "pump.fault")->quality == "good"
+    check(findIn(view, "pump.fault") && findIn(view, "pump.fault")->freshness == "good"
               && findIn(view, "pump.fault")->value == "true", "s0-link: fault good=true");
-    check(findIn(view, "pump.pressure") && findIn(view, "pump.pressure")->quality == "good"
+    check(findIn(view, "pump.pressure") && findIn(view, "pump.pressure")->freshness == "good"
               && std::stod(findIn(view, "pump.pressure")->value) == 1.2, "s0-link: pressure good=1.2");
-    check(findIn(view, "pump.flow") && findIn(view, "pump.flow")->quality == "good"
+    check(findIn(view, "pump.flow") && findIn(view, "pump.flow")->freshness == "good"
               && std::stod(findIn(view, "pump.flow")->value) == 3.4, "s0-link: flow good=3.4");
 
     // 未受监测标签被忽略
@@ -556,19 +556,22 @@ void s0RuntimeLinkCase()
     check(findIn(monitor.view(), "pump.unmonitored") == nullptr,
           "s0-link: unmonitored tag ignored");
 
-    // 非 Good 质量被丢弃
+    // 三轴分离：非 Good 样本不再丢弃——值更新为样本值，但 sample-quality 标为 bad，
+    // 且因刚在连接态到达，freshness 仍为 good（质量差 ≠ 不新鲜，二者独立可辨）。
     port.pushTag("pump.pressure", 0.0,
                  static_cast<int>(huayan::runtime::messaging::TagQuality::Bad));
-    check(std::stod(findIn(monitor.view(), "pump.pressure")->value) == 1.2,
-          "s0-link: bad-quality sample dropped (pressure stays 1.2)");
+    check(std::stod(findIn(monitor.view(), "pump.pressure")->value) == 0.0
+              && findIn(monitor.view(), "pump.pressure")->sampleQuality == "bad"
+              && findIn(monitor.view(), "pump.pressure")->freshness == "good",
+          "s0-link: bad-quality sample recorded (value=0.0, sample-quality=bad, freshness=good)");
 
     // 断线 -> stale；重连 -> 新样本转 good
     port.pushState(huayan::runtime::messaging::ConnectionState::Disconnected);
-    check(findIn(monitor.view(), "pump.running")->quality == "stale",
+    check(findIn(monitor.view(), "pump.running")->freshness == "stale",
           "s0-link: disconnect flags stale");
     port.pushState(huayan::runtime::messaging::ConnectionState::Connected);
     port.pushTag("pump.running", 0.0);
-    check(findIn(monitor.view(), "pump.running")->quality == "good"
+    check(findIn(monitor.view(), "pump.running")->freshness == "good"
               && findIn(monitor.view(), "pump.running")->value == "false",
           "s0-link: reconnect + fresh sample -> good=false");
 }

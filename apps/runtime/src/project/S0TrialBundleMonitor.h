@@ -25,7 +25,7 @@ namespace s0 {
 ///   if (!m.admissible()) { /* reject in UI */ }
 ///   runtime.onTagValue([&](topic, payload){ m.ingest(topic, payload); });
 ///   m.setConnection(Connected);
-///   for (const auto& v : m.view()) { /* render v.tagName/v.value/v.quality */ }
+///   for (const auto& v : m.view()) { /* render v.tagName/v.value/v.freshness/v.sampleQuality */ }
 struct S0TrialBundleMonitor {
     S0MonitorModel model;
     std::vector<S0MqttBinding> bindings;

@@ -38,7 +38,10 @@ public:
         return m_monitor.session.connection == S0ConnectionState::Connected;
     }
 
-    /// Live monitor view: each entry is a map { tagName, dataType, value, quality }.
+    /// Live monitor view: each entry is a map
+    /// { tagName, dataType, value, freshness, sampleQuality }.
+    /// freshness    = "good" | "stale"（新鲜度）
+    /// sampleQuality= "good" | "bad" | "uncertain" | "unknown"（数据质量）
     QVariantList metricsView() const {
         QVariantList out;
         for (const auto& v : m_monitor.view()) {
@@ -46,7 +49,8 @@ public:
             m.insert(QStringLiteral("tagName"), QString::fromStdString(v.tagName));
             m.insert(QStringLiteral("dataType"), QString::fromStdString(v.dataType));
             m.insert(QStringLiteral("value"), QString::fromStdString(v.value));
-            m.insert(QStringLiteral("quality"), QString::fromStdString(v.quality));
+            m.insert(QStringLiteral("freshness"), QString::fromStdString(v.freshness));
+            m.insert(QStringLiteral("sampleQuality"), QString::fromStdString(v.sampleQuality));
             out.append(m);
         }
         return out;
@@ -71,13 +75,19 @@ public:
 
     /// Feed a typed tag projection from the runtime controlled surface — the
     /// `MqttDataBridge::tagUpdated` signal. Routes by `tagPath` against the monitor
-    /// bindings; only `Good` quality is applied (the runtime link path drops
-    /// non-Good samples). Connection state gates freshness (see S0MonitorSession).
+    /// bindings. 三轴分离：不再丢弃非 Good 样本——记录其 sample-quality，让"数据质量"
+    /// 与"新鲜度"在 UI 上分别呈现（质量差但新到达 ≠ 无更新；非 Good 样本在连接态仍算新鲜）。
     Q_INVOKABLE void applyProjection(const QString& tagPath, double value, int quality) {
         using huayan::runtime::messaging::TagQuality;
-        if (quality != static_cast<int>(TagQuality::Good)) return;
+        std::string sq;
+        switch (static_cast<TagQuality>(quality)) {
+            case TagQuality::Good:     sq = "good";     break;
+            case TagQuality::Bad:      sq = "bad";      break;
+            case TagQuality::Uncertain:sq = "uncertain";break;
+            default:                   sq = "unknown";  break;
+        }
         s0ApplyTagValue(m_monitor.session, m_monitor.bindings,
-                        tagPath.toStdString(), value);
+                        tagPath.toStdString(), value, sq);
         emit monitorChanged();
     }
 
