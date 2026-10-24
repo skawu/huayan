@@ -11,16 +11,7 @@
     "width": 1920,
     "height": 1080
   },
-  "requiredKits": [
-    {
-      "id": "kit.alarm.basic",
-      "version": "0.1.0"
-    },
-    {
-      "id": "kit.trend.basic",
-      "version": "0.1.0"
-    }
-  ],
+  "requiredKits": [],
   "pages": [
     {
       "id": "page-industrial-overview-p0",

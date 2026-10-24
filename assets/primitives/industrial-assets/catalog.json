@@ -18,29 +18,29 @@
     {
       "path": "components/component.industrial-metric-card.json",
       "kind": "component",
-      "bytes": 1169,
-      "sha256": "89225719c483f76135d42eff2aa7381a610bc21df6c5da3f89f303340d74e34c"
+      "bytes": 1183,
+      "sha256": "1375be5e8b2448682b15f8aae232b76dcd538b77e61cb88a0260621f14a1a682"
     },
     {
       "path": "components/component.industrial-status-light.json",
       "kind": "component",
-      "bytes": 1180,
-      "sha256": "da04466a72be94739a0257c1f6a5e9923e1cc4931ced0c6f3bc5e11eec1a37a2"
+      "bytes": 1195,
+      "sha256": "71e4c132897529f118171724c66c038d0172fb526066e52e6229919119483b97"
     },
     {
       "path": "components/component.industrial-labeled-value.json",
       "kind": "component",
-      "bytes": 1453,
-      "sha256": "bc28f778afa858cc4b6b72b8d9712b177f54219044065e6ce25285122b6a1f79"
+      "bytes": 1469,
+      "sha256": "68853f5f369dea7388ed53d80a046ae9e319a94221a909799d4a37cfbeb13d4f"
     },
     {
       "path": "components/component.industrial-pump.json",
       "kind": "component",
-      "bytes": 2087,
-      "sha256": "5d309713f272b3b53d3c7570fe4eda26e9fe9ec92b7b00012c17f226e3160967"
+      "bytes": 2095,
+      "sha256": "c4238d8343ccaef5b499832085b19f3f46f42aa6fa5830a19e02af7d885c469e"
     },
     {
-      "path": "kits/kit.pump-station.monitoring.json",
+      "path": "kits/kit.pump-station-monitoring.json",
       "kind": "kit",
       "bytes": 1140,
       "sha256": "d868001200926230f8c69c005524876130fce73a327ebb18f29d8d0b946ce310"
@@ -54,8 +54,8 @@
     {
       "path": "templates/template.industrial.overview-p0.json",
       "kind": "template",
-      "bytes": 941,
-      "sha256": "998c7f088380aa57fcf1cca3461733d68081858b58d720f73ece8c1434a5dff6"
+      "bytes": 792,
+      "sha256": "7025e8dd5d75a41dd316d18a2edbb4b31993d6af5c1ab5d3972486b933697d2e"
     },
     {
       "path": "templates/template.industrial.process-p0.json",
@@ -89,7 +89,7 @@
     "templates/template.industrial.video-p0.json"
   ],
   "kits": [
-    "kits/kit.pump-station.monitoring.json",
+    "kits/kit.pump-station-monitoring.json",
     "kits/kit.conveyor.monitoring.json",
     "kits/kit.video.linkage.json"
   ],
