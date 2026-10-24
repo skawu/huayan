@@ -503,6 +503,28 @@ ApplicationWindow {
         source: "qrc:/apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml"
     }
 
+    // #2908 步骤②：模拟数据醒目标记——原型阶段无真实 MQTT/设备，所有数据为模拟，不得冒充真实运行。
+    Rectangle {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.margins: 12
+        z: 100
+        radius: 4
+        color: "#78350f"
+        border.color: "#f59e0b"
+        border.width: 1
+        implicitWidth: simBadgeTxt.implicitWidth + 12
+        implicitHeight: 20
+        Text {
+            id: simBadgeTxt
+            anchors.centerIn: parent
+            text: "模拟数据 SIMULATED · 原型 PROTOTYPE"
+            color: "#fde68a"
+            font.pixelSize: 11
+            font.bold: true
+        }
+    }
+
     Button {
         anchors.top: parent.top
         anchors.right: parent.right
