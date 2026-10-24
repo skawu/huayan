@@ -108,7 +108,7 @@ Item {
 
             // ── 指标列表（含新鲜度 freshness） ──────────────────────
             Text {
-                text: "监测指标（tag = 值 · 新鲜度 freshness）"
+                text: "监测指标（tag = 值 · 数据质量 sample-quality + 新鲜度 freshness）"
                 color: "#9ca3af"
                 font.pixelSize: 12
             }
@@ -117,16 +117,33 @@ Item {
                 model: s0TrialBundle.metricsView
                 delegate: Row {
                     spacing: 8
+                    // 数据质量 sample-quality 徽标
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         radius: 3
-                        color: modelData.quality === "good" ? "#16a34a" : "#a16207"
+                        color: modelData.sampleQuality === "good" ? "#0e7490"
+                             : (modelData.sampleQuality === "bad" ? "#b91c1c" : "#a16207")
+                        implicitWidth: sqTxt.implicitWidth + 10
+                        implicitHeight: 18
+                        Text {
+                            id: sqTxt
+                            anchors.centerIn: parent
+                            text: "质量 " + (modelData.sampleQuality === "" ? "unknown" : modelData.sampleQuality)
+                            color: "white"
+                            font.pixelSize: 10
+                        }
+                    }
+                    // 新鲜度 freshness 徽标
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        radius: 3
+                        color: modelData.freshness === "good" ? "#16a34a" : "#a16207"
                         implicitWidth: frTxt.implicitWidth + 10
                         implicitHeight: 18
                         Text {
                             id: frTxt
                             anchors.centerIn: parent
-                            text: modelData.quality === "good" ? "新鲜 good" : "陈旧 stale"
+                            text: modelData.freshness === "good" ? "新鲜 good" : "陈旧 stale"
                             color: "white"
                             font.pixelSize: 10
                         }
@@ -161,7 +178,7 @@ Item {
                     Text {
                         width: parent.width
                         wrapMode: Text.WordWrap
-                        text: "· 连接 connectivity：Local Runtime 链路是否连通。\n· 新鲜度 freshness：当前值是否是在连接态收到的新样本（good=新鲜；stale=陈旧，即断连期间保留的最后已知值）。\n· 数据质量 sample-quality：仅 Good 质量样本被采用，非 Good 样本在源头过滤、不进入本视图。"
+                        text: "· 连接 connectivity：Local Runtime 链路是否连通。\n· 新鲜度 freshness：当前值是否是在连接态收到的新样本（good=新鲜；stale=陈旧，即断连期间保留的最后已知值）。\n· 数据质量 sample-quality：最后一次收到样本的质量（good/bad/uncertain/unknown）。非 Good 样本不再被丢弃——其值会显示并标为对应质量，可与新鲜度组合判断（如 新到达但质量差）。"
                         color: "#a1a1aa"
                         font.pixelSize: 11
                     }

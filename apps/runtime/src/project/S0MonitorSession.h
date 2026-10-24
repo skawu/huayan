@@ -16,11 +16,17 @@ namespace s0 {
 enum class S0ConnectionState { Connected, Disconnected };
 
 /// User-facing view of one monitored metric.
+/// 三轴分离（#2908 步骤②：质量/新鲜度/连接不可混淆）：
+///   · freshness    —— 新鲜度：当前值是否是在连接态收到的新样本（good=新鲜；stale=断连保留值）；
+///   · sampleQuality—— 数据质量：最后一次收到样本的质量（good/bad/uncertain/unknown）。
+/// 二者独立：可能有"新到达但质量差"（freshness=good, sampleQuality=bad），
+/// 也可能有"质量好但陈旧"（freshness=stale, sampleQuality=good）。
 struct S0MetricView {
     std::string tagName;
-    std::string dataType;   // "bool" | "double"
-    std::string value;      // last known value (stringified)
-    std::string quality;    // "good" | "stale"
+    std::string dataType;      // "bool" | "double"
+    std::string value;         // last received value (stringified)
+    std::string freshness;     // "good" | "stale"
+    std::string sampleQuality; // "good" | "bad" | "uncertain" | "unknown"
 };
 
 /// Per-session monitor state: last-known samples keyed by tag name + connection.
@@ -30,18 +36,21 @@ struct S0MonitorSession {
 };
 
 /// Apply an incoming live sample. Honored only while Connected; samples
-/// received during a disconnect are ignored (truthful monitoring).
+/// received during a disconnect are ignored (truthful monitoring). Records the
+/// sample's own quality so 数据质量 stays independent from 新鲜度.
 inline void s0ApplySample(S0MonitorSession& s,
                           const std::string& tagName,
                           const std::string& dataType,
-                          const std::string& value)
+                          const std::string& value,
+                          const std::string& sampleQuality = "good")
 {
     if (s.connection != S0ConnectionState::Connected) return;
     S0MetricView v;
     v.tagName = tagName;
     v.dataType = dataType;
     v.value = value;
-    v.quality = "good";
+    v.freshness = "good";
+    v.sampleQuality = sampleQuality.empty() ? "unknown" : sampleQuality;
     s.lastKnown[tagName] = std::move(v);
 }
 
@@ -50,7 +59,7 @@ inline void s0ApplySample(S0MonitorSession& s,
 inline void s0SetConnection(S0MonitorSession& s, S0ConnectionState st)
 {
     if (st == S0ConnectionState::Disconnected) {
-        for (auto& kv : s.lastKnown) kv.second.quality = "stale";
+        for (auto& kv : s.lastKnown) kv.second.freshness = "stale";
     }
     s.connection = st;
 }
@@ -86,7 +95,8 @@ inline std::string s0FormatDouble(double v)
 inline void s0ApplyTagValue(S0MonitorSession& s,
                             const std::vector<S0MqttBinding>& bindings,
                             const std::string& tagPath,
-                            double value)
+                            double value,
+                            const std::string& sampleQuality = "good")
 {
     if (s.connection != S0ConnectionState::Connected) return;
     for (const auto& b : bindings) {
@@ -94,7 +104,7 @@ inline void s0ApplyTagValue(S0MonitorSession& s,
             std::string v;
             if (b.dataType == "bool") v = (value != 0.0) ? "true" : "false";
             else v = s0FormatDouble(value);
-            s0ApplySample(s, b.tagName, b.dataType, v);
+            s0ApplySample(s, b.tagName, b.dataType, v, sampleQuality);
             return;
         }
     }
@@ -114,7 +124,7 @@ inline void s0IngestMqttMessage(S0MonitorSession& s,
     if (s.connection != S0ConnectionState::Connected) return;
     for (const auto& b : bindings) {
         if (b.topic == topic) {
-            s0ApplySample(s, b.tagName, b.dataType, payload);
+            s0ApplySample(s, b.tagName, b.dataType, payload, "good");
             return;
         }
     }
