@@ -86,7 +86,9 @@ private Q_SLOTS:
         tagService->updateTagValue("valve.open", true);
         tagService->updateTagValue("energy.kwh", 1250.5);
 
-        QCOMPARE(bridge->getAllTags().size(), names.size() + 5);
+        // 与 unit 测试 test_runtimedatabridge 一致：getAllTags 恰好返回已注册标签集
+        // （#1020 canonical store 重构后不再预置系统/默认标签，旧的 +5 期望已失效）。
+        QCOMPARE(bridge->getAllTags().size(), names.size());
         QCOMPARE(bridge->getTagValue("boiler.temp").toDouble(), 85.5);
         QCOMPARE(bridge->getTagValue("pump.speed").toInt(), 1480);
         QCOMPARE(bridge->getTagValue("valve.open").toBool(), true);

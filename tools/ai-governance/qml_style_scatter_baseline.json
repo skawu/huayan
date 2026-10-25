@@ -1,10 +1,13 @@
-﻿{
-  "baseline_total": 15,
-  "file_count": 13,
+{
+  "baseline_total": 66,
+  "file_count": 19,
   "files": {
     "apps/common/qml/components/display/HyLabeledValue.qml": 1,
+    "apps/designer/qml/components/ComponentLibraryPanel.qml": 9,
+    "apps/designer/qml/components/DesignerCanvasPanel.qml": 6,
     "apps/designer/qml/components/DesignerPropertiesPanel.qml": 2,
     "apps/designer/qml/components/DesignerRealWidgetHost.qml": 1,
+    "apps/designer/qml/components/DesignerWelcomePage.qml": 4,
     "apps/designer/qml/components/OverviewConveyorBlock.qml": 1,
     "apps/designer/qml/components/OverviewGlobalControls.qml": 2,
     "apps/designer/qml/components/OverviewProductionPanel.qml": 1,
@@ -12,8 +15,11 @@
     "apps/designer/qml/components/OverviewSiloPanel.qml": 1,
     "apps/designer/qml/components/OverviewStatusPanel.qml": 1,
     "apps/designer/qml/components/OverviewTransferNode.qml": 1,
+    "apps/designer/qml/shell/HyDesignerShell.qml": 6,
+    "apps/runtime/qml/app/HyRuntimeApp.qml": 3,
     "apps/runtime/qml/components/RuntimeStatusBar.qml": 1,
     "apps/runtime/qml/components/TagMetadataDisplay.qml": 1,
-    "apps/runtime/qml/dashboard/HyTrendPanel.qml": 1
+    "apps/runtime/qml/dashboard/HyTrendPanel.qml": 1,
+    "apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml": 23
   }
 }

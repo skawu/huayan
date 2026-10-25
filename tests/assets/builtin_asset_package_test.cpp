@@ -250,9 +250,11 @@ int main(int argc, char** argv)
         check(report.readOnly, "builtin package is readOnly");
         check(report.offline, "builtin package is offline");
         check(report.license == "Apache-2.0", "package license recorded");
-        check(report.assets.size() == 4, "package resource inventory size");
+        // 资源库存：4 组件 + 3 套件 + 4 模板 = 11（包已从早期 4 资源增长，勿改此数除非同步增删资产）。
+        check(report.assets.size() == 11, "package resource inventory size");
         check(report.contentDigest.size() == 64, "package content digest computed");
-        check(report.planCount == 1, "template plan resolved offline");
+        // 4 个模板（pump-station-overview / overview-p0 / process-p0 / video-p0）均离线解析成功。
+        check(report.planCount == 4, "template plan resolved offline");
 
         // 内置安装资产必须只读：磁盘文件不被校验过程修改。
         const auto digestBefore = validatePackage(packageRoot).contentDigest;
@@ -335,8 +337,8 @@ int main(int argc, char** argv)
             const auto cloneBytes = static_cast<long long>(raw.size());
             // 将 clone 加入 components 登记与 resources 清单（路径/类型/字节/摘要齐全）。
             replaceFirst(pkg / "catalog.json",
-                         "\"components/component.industrial-metric-card.json\"\n  ]",
-                         "\"components/component.industrial-metric-card.json\",\n    \"components/component.industrial-pump.copy.json\"\n  ]");
+                         "\"components/component.industrial-labeled-value.json\"\n  ]",
+                         "\"components/component.industrial-labeled-value.json\",\n    \"components/component.industrial-pump.copy.json\"\n  ]");
             addResource(pkg, "components/component.industrial-pump.copy.json", "component",
                         cloneBytes, cloneDigest);
             expectRejected(pkg, "same id/version with different content fails closed",
@@ -352,8 +354,8 @@ int main(int argc, char** argv)
             const auto cloneDigest = Sha256::hexDigestOf(raw);
             const auto cloneBytes = static_cast<long long>(raw.size());
             replaceFirst(pkg / "catalog.json",
-                         "\"components/component.industrial-metric-card.json\"\n  ]",
-                         "\"components/component.industrial-metric-card.json\",\n    \"components/component.industrial-pump.copy.json\"\n  ]");
+                         "\"components/component.industrial-labeled-value.json\"\n  ]",
+                         "\"components/component.industrial-labeled-value.json\",\n    \"components/component.industrial-pump.copy.json\"\n  ]");
             addResource(pkg, "components/component.industrial-pump.copy.json", "component",
                         cloneBytes, cloneDigest);
             expectRejected(pkg, "same id/version with identical content fails closed",

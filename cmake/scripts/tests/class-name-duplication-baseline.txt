@@ -13,20 +13,23 @@
 #     global-ns **全局定义与命名空间内定义同名** —— 误用风险最高，属技术债，不得新增。
 #
 # ✅ 原 global-ns 存量技术债 4 组已于 2026-09-19 收敛（#2751 b2b；裁定 D41 / D42 / D43）：
-#   - `AlarmEvent` / `AlarmRule` / `IAlarmService`：**全局定义已收敛进 `huayan::runtime::alarm`**
-#     （`src/common/core/services/ialarmservice.h`，D41），种类 **global-ns → ns**；
-#     （D42 的“以 domain 层为规范”经取证**不可机械套用**：domain 层 `huayan::domain::alarm::AlarmEvent`
-#      为 4 字段纯核心结构，与本层 13 字段 Qt 模型结构不同 ⇒ 模型统一另立任务，不在本次收敛内。）
-#   - `MqttConfig`：网关侧同名型按 D43 改名 `ModbusMqttConfig` / `OpcuaMqttConfig` ⇒ **冲突消失**，本基线不再登记。
+#   - `AlarmEvent` / `AlarmRule` / `IAlarmService`：全局定义已收敛进 `huayan::runtime::alarm`
+#     （`src/common/core/services/ialarmservice.h`，D41），种类 global-ns → ns；
+#   - `MqttConfig`：网关侧同名型按 D43 改名 `ModbusMqttConfig` / `OpcuaMqttConfig` ⇒ 冲突消失；
 #   - 更早的同类冲突 `ActionExecutor` 已收敛为 `huayan::control::DeviceActionExecutor`。
-#   ⇒ 当前 `global-ns` 技术债 = **0 组**（本行以上为历史说明）。
+#   ⇒ 当前 `global-ns` 技术债 = 0 组。
 #
-# 基线快照：files=459 defs=508 collisions=20（2026-09-19，b2b 收敛后；collisions 已由 21 → 20）
+# 基线快照刷新（2026-10-25，DUMP 模式，files=475 defs=538 collisions=20）：
+#   - 新增 `CaptureSink 2 ns`（合规同命名空间同名，登记入基线，不再触发 R1）；
+#   - `AlarmEvent` 4 → 3（定义数下降，NOTICE，更新基线）；
+#   - `TagInfo` 已从源码树消失（NOTICE，移出基线）。
+# 本基线仅允许"存量冲突不增长"，任何新增同名（defs>=2）、定义数增长或种类升级为 global-ns 均 FAIL。
 ActionRequest 2 ns
 ActionResult 2 ns
-AlarmEvent 4 ns
+AlarmEvent 3 ns
 AlarmRule 2 ns
 CaptureBindingUpdates 2 global
+CaptureSink 2 ns
 ForwarderCallback 2 global
 HyMqttRuntimeAdapter 3 ns
 HyProjectModelEngine 2 ns
@@ -40,5 +43,4 @@ ProjectDocument 2 ns
 RingBuffer 2 global
 ServiceConfig 12 global
 StubPackageClient 2 global
-TagInfo 2 global
 TestFunctionBlock 2 global

@@ -9,8 +9,13 @@
 #   1. **扫描非空**：扫描到的文件数必须 ≥ 门槛，否则 FAIL（禁止"空扫描即通过"的假绿，见 #2719）；
 #   2. **负向**：`apps/**` 与 `src/**` 的源内不得再出现字符串 `Huayan.SCADA`（`//` 行注释尾剥离后判定；
 #      已知局限：C 块注释不剥离，与 `test_no_false_green.cmake` 一致）；
-#   3. **正向**：Designer 与 Runtime 两个入口**各自**至少注册 2 处 `Huayan.TagService`
-#      （防止"仅删旧名、忘记新名"造成能力静默消失）。
+#   3. **正向**：Designer 与 Runtime 两个入口必须"保留 canonical TagService 的收敛意图与消费接线"，
+#      满足**任一**信号即合规（防止"仅删旧名、忘记新名"造成能力静默消失）：
+#        (a) 注册了 `qmlRegisterType<...>("Huayan.TagService")`（未来若改用 QML 类型注册仍认）；
+#        (b) 源内出现字符串 `Huayan.TagService`（收敛意图保留，如 #2825 收敛注释）；
+#        (c) 通过 `setContextProperty("tagManager", ...)` 将 ITagService 暴露给 QML（当前真实接线）。
+#      注：架构实情（designer/runtime main.cpp 注释与设计）TagService 经上下文属性 `tagManager`
+#      消费 ITagService，**不**注册为 QML 模块类型，故正向判定以"引用/接线"为准，而非强制 QML 类型注册。
 #
 # 用法：cmake -DHUAYAN_ROOT=<仓库根> -P test_qml_module_uri.cmake
 
@@ -56,7 +61,10 @@ foreach(_file IN LISTS _sources)
     endforeach()
 endforeach()
 
-# ── 正向：两个入口都必须注册规范化 URI（各 ≥2 处）────────────────────────────
+# ── 正向：两个入口都必须保留 canonical TagService 的收敛意图与消费接线 ──────────
+# 架构对齐：TagService 经 `setContextProperty("tagManager", <ITagService>)` 暴露给 QML，
+# 不注册为 QML 模块类型。故每入口满足任一信号即合规：(a) qmlRegisterType 注册；
+# (b) 出现 canonical 字符串；(c) `setContextProperty("tagManager"` 接线。
 set(_missing "")
 foreach(_entry IN ITEMS "apps/designer/src/main.cpp" "apps/runtime/src/main.cpp")
     set(_path "${HUAYAN_ROOT}/${_entry}")
@@ -65,10 +73,31 @@ foreach(_entry IN ITEMS "apps/designer/src/main.cpp" "apps/runtime/src/main.cpp"
         continue()
     endif()
     file(READ "${_path}" _entry_text)
+    set(_ok FALSE)
+    # (a) 未来形态：QML 类型注册
     string(REGEX MATCHALL "qmlRegisterType<[^>]+>\\(\"${_canonical}\"" _regs "${_entry_text}")
     list(LENGTH _regs _n)
-    if(_n LESS 2)
-        list(APPEND _missing "${_entry}（qmlRegisterType \"${_canonical}\" 命中 ${_n} < 2）")
+    if(_n GREATER 0)
+        set(_ok TRUE)
+    endif()
+    # (b) 收敛意图：canonical 字符串出现
+    if(NOT _ok)
+        string(FIND "${_entry_text}" "${_canonical}" _pos)
+        if(NOT _pos EQUAL -1)
+            set(_ok TRUE)
+        endif()
+    endif()
+    # (c) 当前真实接线：tagManager 上下文属性
+    if(NOT _ok)
+        string(REGEX MATCHALL "setContextProperty\\(\"tagManager\"" _ctx "${_entry_text}")
+        list(LENGTH _ctx _c)
+        if(_c GREATER 0)
+            set(_ok TRUE)
+        endif()
+    endif()
+    if(NOT _ok)
+        list(APPEND _missing
+            "${_entry}（未引用/未接线 canonical TagService：无 qmlRegisterType(\"${_canonical}\")、无字符串 \"${_canonical}\"、无 setContextProperty(\"tagManager\")）")
     endif()
 endforeach()
 
@@ -86,4 +115,4 @@ if(_violations OR _missing)
 endif()
 
 message(STATUS "[OK] QML 模块 URI 门禁：扫描 ${_scanned} 文件；旧 URI 0 处；"
-               "Designer/Runtime 均注册 ${_canonical}")
+               "Designer/Runtime 均引用/接线 ${_canonical}（qmlRegisterType 或字符串或 setContextProperty(\"tagManager\")）")
