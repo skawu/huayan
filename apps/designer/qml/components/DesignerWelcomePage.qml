@@ -38,12 +38,9 @@ Rectangle {
 
     color: Qt.darker(panelColor, 1.08)
 
-    // 最近工程（下方样例为 mock 示例；顶部"当前工程"为真实 canonical 工程，不自动打开——仅在有意图时进入）
-    readonly property var recentProjects: [
-        { name: "北翼中央泵房监控工程", path: "examples/projects/pump-room/", tag: "参考泵" },
-        { name: "huayan-v1-baseline.hy", path: "examples/projects/v1/", tag: "基线" },
-        { name: "conveyor-line-monitoring.hy", path: "examples/projects/v1/scenarios/", tag: "场景" }
-    ]
+    // #1177 闭环：最近工程由 Shell 经 projectDocumentController.listProjects 注入（真实 canonical 工程），
+    // 不再硬编码 mock；顶部"当前工程"为真实 canonical 工程，不自动打开——仅在有意图时进入。
+    property var recentProjects: []
 
     // 真实当前工程置顶展示，样例工程随后，明确区分"真实/示例"。
     readonly property var displayProjects: {
@@ -281,7 +278,7 @@ Rectangle {
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.openRecentRequested(modelData.path + modelData.name)
+                                    onClicked: root.openRecentRequested(modelData.path)
                                 }
                             }
                         }

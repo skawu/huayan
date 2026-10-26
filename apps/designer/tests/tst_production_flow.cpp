@@ -659,6 +659,70 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // ── 证据 10（#1177 闭环）：画布实际写出的 item.bindings 数组形态经 ordinary
+    //   save/load 往返存活——画布 saveCanvasLayout 把 objectBindings[w.id]（数组：
+    //   [{sourceRef, targetProperty, sourcePath, fallbackValue}]）随 items 写入，
+    //   重开核对必须保留该数组形态，否则 P15 绑定在「保存→退出→重开」后丢失。
+    {
+        const auto root = makeRoot("e10");
+        const auto target = root / "canvas-bindings.hyp";
+
+        QVariantMap bind;
+        bind[QStringLiteral("sourceRef")] = QStringLiteral("pump.current");
+        bind[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        bind[QStringLiteral("sourcePath")] = QStringLiteral("tag(pump).current");
+        bind[QStringLiteral("fallbackValue")] = QStringLiteral("0");
+        QVariantMap w;
+        w[QStringLiteral("id")] = QStringLiteral("obj-1");
+        w[QStringLiteral("type")] = QStringLiteral("gauge");
+        w[QStringLiteral("x")] = 10; w[QStringLiteral("y")] = 20;
+        w[QStringLiteral("width")] = 120; w[QStringLiteral("height")] = 80;
+        w[QStringLiteral("bindings")] = QVariantList{bind};
+        QVariantMap page;
+        page[QStringLiteral("id")] = QStringLiteral("P11");
+        page[QStringLiteral("title")] = QStringLiteral("画面编辑器");
+        page[QStringLiteral("items")] = QVariantList{w};
+        QVariantMap project;
+        project[QStringLiteral("name")] = QStringLiteral("ref-pump-loop");
+        project[QStringLiteral("pages")] = QVariantList{page};
+        QVariantMap doc;
+        doc[QStringLiteral("project")] = project;
+        doc[QStringLiteral("metadata")] =
+            QVariantMap{{QStringLiteral("name"), QStringLiteral("ref-pump-loop")}};
+
+        ProjectDocumentController controller;
+        check(controller.saveProject(QString::fromStdString(target.string()), doc),
+              "e10(#1177 闭环): canvas-shaped project with array bindings first-saves");
+
+        ProjectDocumentController reopened;
+        const QVariantMap back =
+            reopened.openProjectCanonical(QString::fromStdString(target.string()));
+        check(reopened.persistenceState() == QStringLiteral("canonical-opened"),
+              "e10: reopen after canvas-shaped save stays canonical");
+        const QVariantMap backProject = back.value("project").toMap();
+        const QVariantList backPages = backProject.value("pages").toList();
+        check(backPages.size() == 1, "e10: P11 page survives reopen");
+        if (backPages.size() == 1) {
+            const QVariantMap backPage = backPages.at(0).toMap();
+            const QVariantList backItems = backPage.value("items").toList();
+            check(backItems.size() == 1, "e10: canvas widget survives reopen");
+            if (backItems.size() == 1) {
+                const QVariantMap bw = backItems.at(0).toMap();
+                const QVariantList backBinds = bw.value("bindings").toList();
+                check(backBinds.size() == 1,
+                      "e10(#1177 闭环): canvas item.bindings ARRAY survives reopen");
+                if (backBinds.size() == 1) {
+                    const QVariantMap b0 = backBinds.at(0).toMap();
+                    check(b0.value("sourceRef").toString() == QStringLiteral("pump.current")
+                              && b0.value("targetProperty").toString()
+                                     == QStringLiteral("value"),
+                          "e10(#1177 闭环): binding semantic survives reopen");
+                }
+            }
+        }
+        std::filesystem::remove_all(root);
+    }
+
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;

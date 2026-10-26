@@ -36,6 +36,12 @@ ApplicationWindow {
     // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
     property var currentProject: ({})
     property bool projectReady: false
+    // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 P01「继续开发」选择，
+    // 替换此前硬编码 mock；QML 不得各自建长期工程副本，recent 列表由唯一控制器权威提供。
+    property var realRecentProjects: []
+    // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
+    // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
+    property string _canvasLoadedProjectId: ""
 
     // 复用已有工程（首次运行则创建参考泵演示工程），使保存→关闭→重开具备连续身份（U3 基础）。
     function ensureCurrentProject() {
@@ -52,6 +58,7 @@ ApplicationWindow {
             if (p && p.projectId) root.currentProject = { projectId: p.projectId, name: p.name, status: p.status }
         }
         root.projectReady = true
+        root.refreshRecentProjects()
     }
     Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
@@ -159,6 +166,56 @@ ApplicationWindow {
     function saveActivePage() {
         const it = pageHost.item
         if (it && typeof it.saveCanvasLayout === "function") it.saveCanvasLayout()
+    }
+    // #1177 闭环：真实「新建工程」——经唯一持久化 Authority 创建新 canonical 工程身份（.hy），
+    // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。
+    // #1177 闭环：进入 P11 时按需从 .hy 载入画布——仅当工程身份变化（_canvasLoadedProjectId
+    // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
+    function ensureCanvasLoaded() {
+        if (root.activePageId !== "P11") return
+        const it = pageHost.item
+        if (it && typeof it.loadCanvasLayout === "function"
+                && root._canvasLoadedProjectId !== root.currentProject.projectId) {
+            it.loadCanvasLayout()
+            root._canvasLoadedProjectId = root.currentProject.projectId
+        }
+    }
+    function createAndOpenNewProject(name) {
+        if (!projectDocumentController) return
+        let p = {}
+        try { p = projectDocumentController.createProject(name || "未命名工程", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
+        if (p && p.projectId) {
+            root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
+            root.refreshRecentProjects()
+        }
+        root.activatePage("P11")
+    }
+    // #1177 闭环：真实「打开工程」——经控制器 loadProject 读回 canonical 文档，切换当前工程并进入画布；
+    // 进入 P11 时 ensureCanvasLoaded 在工程身份变化后自动 reload（_canvasLoadedProjectId 守卫），实现「重开核对」。
+    function openProjectAt(filePath) {
+        if (!projectDocumentController || !filePath) return
+        root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
+        const doc = projectDocumentController.loadProject(filePath)
+        if (doc && doc.project && doc.project.projectId) {
+            root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
+            root.refreshRecentProjects()
+            root.activatePage("P11")
+        }
+    }
+    // 头部「打开」：优先打开最近工程，无可打开工程时落到导入/迁移页（P03）。
+    function openMostRecentOrP03() {
+        let list = []
+        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
+        if (list && list.length > 0) root.openProjectAt(projectDocumentController.projectFilePath(list[0].projectId))
+        else root.activatePage("P03")
+    }
+    // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
+    function refreshRecentProjects() {
+        let list = []
+        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
+        root.realRecentProjects = (list || []).map(function (p) {
+            return { name: p.name || p.projectId, path: projectDocumentController.projectFilePath(p.projectId), tag: p.status || "工程" }
+        })
     }
     // #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）。
     // 原型默认运行在隔离模拟预览下：画布值由纯函数 mock 驱动，零依赖真实 Tag/RTDB，
@@ -354,6 +411,9 @@ ApplicationWindow {
 
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
+
+        // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
+        if (pageId === "P11") Qt.callLater(root.ensureCanvasLoaded)
 
         if (openTabs.indexOf(pageId) === -1)
             openTabs = openTabs.concat([pageId])
@@ -776,13 +836,14 @@ ApplicationWindow {
                 DesignerComponents.DesignerWelcomePage {
                     anchors.fill: parent
                     currentProjectName: root.currentProject.name || ""
+                    recentProjects: root.realRecentProjects
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
                     // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
                     // 新建→P02 向导；打开/导入→P03；样例→P02（模板入口）；
                     // 继续开发（最近工程）→P04 驾驶舱；运行→P20 预览仿真。
                     onNewProjectRequested: root.activatePage("P02")
-                    onOpenProjectRequested: root.activatePage("P03")
+                    onOpenProjectRequested: root.openMostRecentOrP03()
                     onOpenSampleRequested: root.activatePage("P02")
                     onOpenRecentRequested: root.activatePage("P04")
                     onRunProjectRequested: root.activatePage("P20")
@@ -865,7 +926,7 @@ ApplicationWindow {
                 DesignerComponents.DesignerTemplateEntryPanel {
                     anchors.fill: parent
                     // 模板/起始页创建请求 → 画面编辑器（P11）；selectedTemplateKeyChangedByUser 为内部编辑器通知，无需宿主。
-                    onCreateTemplatePageRequested: root.activatePage("P11")
+                    onCreateTemplatePageRequested: root.createAndOpenNewProject("未命名工程")
                     onBuildOverviewStarterRequested: root.activatePage("P11")
                     onBuildVideoStarterRequested: root.activatePage("P11")
                     onBuildOverviewAssemblyRequested: root.activatePage("P11")
