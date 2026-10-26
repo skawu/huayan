@@ -674,6 +674,9 @@ Rectangle {
                             // #1177 阶段 B：资产组件按 catalog 指定的 designerEntryUri 真实渲染（设计态预览）。
                             DesignerComponents.DesignerComponentHost {
                                 anchors.fill: parent
+                                // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
+                                // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
+                                livePreview: !root.simulationPreviewEnabled
                                 visible: !!modelData.fromAssetCatalog && modelData.designerEntryUri.length > 0
                                 componentMetadata: ({
                                     designerEntryUri: modelData.designerEntryUri,

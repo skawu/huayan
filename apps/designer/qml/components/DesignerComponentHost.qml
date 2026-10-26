@@ -13,6 +13,10 @@ Item {
     property bool selected: false
     property color fallbackFill: tokens.colorAccent
     property string componentKind: ""
+    // #1177 阶段 C：live 预览开关。由画布在「真实接入」(REAL) 模式下置 true，
+    // 此时加载 Designer 侧已做 live-tag 绑定的运行态变体（复用 tagManager + bindingModels），
+    // 使画布资产组件显示真实标签值，而非设计态静态预览。
+    property bool livePreview: false
 
     readonly property string runtimeEntry: componentMetadata && componentMetadata.runtimeEntry
                                          ? String(componentMetadata.runtimeEntry)
@@ -22,13 +26,28 @@ Item {
                                           : (componentMetadata && componentMetadata.runtimeEntry
                                              ? String(componentMetadata.runtimeEntry)
                                              : "")
+    // Designer 侧已做 live-tag 绑定的运行态变体（按资产 componentType 映射）。
+    // 这些变体经 tagManager 订阅真实/模拟标签值（pressure/flow_rate/motor_status 等），
+    // 与设计态 Preview 变体区分开，避免把原型误当真实运行。
+    readonly property string liveSource: {
+        const kind = (componentMetadata && componentMetadata.type)
+                     ? String(componentMetadata.type) : ""
+        if (kind === "IndustrialPump")
+            return "apps/designer/qml/components/industrial/IndustrialPumpRuntime.qml"
+        if (kind === "IndustrialMetricCard")
+            return "apps/designer/qml/components/industrial/IndustrialMetricCardRuntime.qml"
+        return ""
+    }
     // 修复双重 qrc:/ 前缀：designerEntryUri 已含 qrc:/ 前缀，叠加会导致
     // `qrc:/qrc:/huayan/...` 加载失败。兼容两种写法（带/不带前缀）。
-    readonly property string effectiveSource: designerEntry.length > 0
-                                            ? (designerEntry.startsWith("qrc:/")
-                                               ? designerEntry
-                                               : ("qrc:/" + designerEntry))
-                                            : ""
+    // live 模式下优先用 liveSource（按 type 映射的 Designer 运行态变体）。
+    readonly property string effectiveSource: (host.livePreview && host.liveSource.length > 0)
+                                            ? ("qrc:/" + host.liveSource)
+                                            : (designerEntry.length > 0
+                                               ? (designerEntry.startsWith("qrc:/")
+                                                  ? designerEntry
+                                                  : ("qrc:/" + designerEntry))
+                                               : "")
     readonly property bool ready: componentLoader.status === Loader.Ready && componentLoader.item !== null
 
     function applyPropertyMap(target, propertyMap) {
@@ -117,5 +136,23 @@ Item {
         border.width: 2
         border.color: tokens.pageAccentPrimary
         radius: 14
+    }
+
+    // #1177 阶段 C：live 预览态提示——资产组件正经 tagManager 绑定真实/模拟标签值。
+    Rectangle {
+        anchors { top: parent.top; left: parent.left; topMargin: 3; leftMargin: 3 }
+        radius: 5
+        visible: host.livePreview && host.ready
+        color: tokens.stateSuccess
+        width: liveChipText.width + 6
+        height: 14
+        Text {
+            id: liveChipText
+            anchors.centerIn: parent
+            text: "LIVE"
+            color: tokens.colorBgBase
+            font.pixelSize: 8
+            font.bold: true
+        }
     }
 }

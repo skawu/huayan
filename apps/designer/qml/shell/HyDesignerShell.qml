@@ -392,6 +392,7 @@ ApplicationWindow {
             }
 
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
+            // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（P11）预览态。
             Rectangle {
                 Layout.leftMargin: HyTokens.spaceMd
                 radius: 12
@@ -400,6 +401,12 @@ ApplicationWindow {
                 color: root.simulationPreviewEnabled ? "#3a2a00" : "#06231a"
                 border.color: root.simulationPreviewEnabled ? "#ff9f43" : "#1ec98b"
                 border.width: 1
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.simulationPreviewEnabled = !root.simulationPreviewEnabled
+                }
 
                 Text {
                     id: modeLabel
@@ -721,6 +728,21 @@ ApplicationWindow {
                         if (p11 && typeof p11.addCanvasKit === "function")
                             p11.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
                         root.pendingCanvasKitInfo = {}
+                    }
+                    // #1177 U4：把壳的隔离模拟预览开关同步给画布（画布自有 simulationPreviewEnabled
+                    // 默认 false，需跟随壳的全局开关，使顶部角标与画布预览态一致；REAL 模式下画布
+                    // 资产组件改由 DesignerComponentHost 加载 live-tag 运行态变体）。
+                    if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
+                        pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
+                    }
+                }
+            }
+
+            Connections {
+                target: root
+                function onSimulationPreviewEnabledChanged() {
+                    if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
+                        pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
                     }
                 }
             }
