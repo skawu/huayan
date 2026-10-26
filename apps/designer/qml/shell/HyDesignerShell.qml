@@ -902,6 +902,9 @@ ApplicationWindow {
                 id: pointImportPageComponent
                 DesignerComponents.DesignerPointImportPrototype {
                     anchors.fill: parent
+                    // #1177 阶段 D：P14 经 hostShell 读写壳共享绑定存储（与 P15 一致），
+                    // 并在数据/Tag 页常驻呈现跨页绑定健康度（悬空诊断）。
+                    hostShell: root
                     selectedObjectId: root.selectedObjectId
                     objectBindings: root.objectBindings
                     simulationPreviewEnabled: root.simulationPreviewEnabled

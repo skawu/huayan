@@ -19,12 +19,60 @@ Rectangle {
     property bool simulationPreviewEnabled: false
     // #1177 U4 可诊断性：点位可用性变化回调（壳据此清空/恢复 tagCatalog，模拟数据源被移除）。
     property var onPointsAvailabilityChanged: null
+    // #1177 阶段 D：宿主壳引用，供绑定写入走壳共享存储（与 P15 一致）。
+    property var hostShell: null
+
+    // #1177 阶段 D：跨页绑定健康度（悬空诊断）。从 objectBindings + tagManager 实时计算，
+    // 与 shell.runValidation 的悬空判定逻辑一致，但在数据/Tag 页常驻呈现，使用户能在绑定的
+    // 「另一端」看到健康度，完成绑定闭环的可诊断性。
+    property int healthyCount: 0
+    property int danglingCount: 0
+    property var danglingList: []
+    property var tagUsageRows: []
+    property string healthSummary: ""
+
+    function computeHealth() {
+        const obs = root.objectBindings || {}
+        const dangling = []
+        const usage = {}
+        let healthy = 0
+        for (const oid in obs) {
+            const binds = obs[oid] || []
+            for (const b of binds) {
+                const ref = (b && typeof b === "object") ? b.sourceRef : b
+                if (!ref) continue
+                const prop = (b && typeof b === "object") ? b.targetProperty : ""
+                const tagOk = (typeof tagManager !== "undefined" && tagManager) ? tagManager.hasTag(String(ref)) : true
+                if (tagOk) { healthy++; usage[ref] = (usage[ref] || 0) + 1 }
+                else { dangling.push({ objectId: oid, propertyName: prop || "", sourceRef: String(ref) }) }
+            }
+        }
+        const total = healthy + dangling.length
+        root.healthyCount = healthy
+        root.danglingCount = dangling.length
+        root.danglingList = dangling
+        const live = (typeof tagManager !== "undefined" && tagManager) ? tagManager.getAllTags() : []
+        const allTags = live.concat(Object.keys(usage).filter(function (t) { return live.indexOf(t) < 0 }))
+        const rows = []
+        for (const t of allTags) {
+            const c = usage[t] || 0
+            const ok = (typeof tagManager !== "undefined" && tagManager) ? tagManager.hasTag(String(t)) : true
+            rows.push({ tag: t, count: c, status: c === 0 ? "未绑定" : (ok ? "已绑定" : "悬空") })
+        }
+        root.tagUsageRows = rows
+        root.healthSummary = total === 0
+            ? "暂无跨页绑定：在 P11 选中控件后，可在本页或 P15 绑定数据点位。"
+            : ("有效绑定 " + healthy + " 个，悬空绑定 " + dangling.length + " 个（指向已不存在的点位）。")
+    }
 
     function refreshBindings() {
-        root.currentBindings = (root.objectBindings && root.objectBindings[root.selectedObjectId])
-            ? root.objectBindings[root.selectedObjectId].slice() : []
+        const store = root.hostShell ? root.hostShell.objectBindings : root.objectBindings
+        root.currentBindings = (store && store[root.selectedObjectId])
+            ? store[root.selectedObjectId].slice() : []
     }
-    onSelectedObjectIdChanged: root.refreshBindings()
+    onSelectedObjectIdChanged: { root.refreshBindings(); root.computeHealth() }
+    onObjectBindingsChanged: root.computeHealth()
+    Component.onCompleted: root.computeHealth()
 
     // #2991 场景复核修正：本页原在壳内再渲染一套 240px 深色侧导航，与应用壳的
     // 三层导航重复（双重导航、焦点分裂）。壳已提供 IA 三层导航，页面内容区
@@ -51,6 +99,7 @@ Rectangle {
                 onToggled: {
                     pointTable.showEmpty = checked
                     if (root.onPointsAvailabilityChanged) root.onPointsAvailabilityChanged(!checked)
+                    root.computeHealth()
                 }
             }
             Text {
@@ -102,11 +151,13 @@ Rectangle {
 
                     Button {
                         text: "绑定到选中对象"
-                        enabled: selectedObjectId !== ""
+                        enabled: selectedObjectId !== "" && tagInput.text.length > 0
                         onClicked: {
                             if (!selectedObjectId || !tagInput.text) return
-                            if (!objectBindings[selectedObjectId]) objectBindings[selectedObjectId] = []
-                            objectBindings[selectedObjectId].push(tagInput.text)
+                            // #1177 阶段 D：经 hostShell 写入壳共享存储（与 P15 同契约：
+                            // {sourceRef, targetProperty}，默认 targetProperty="value"）。
+                            if (root.hostShell) root.hostShell.bindTagToSelectedObject(tagInput.text, "value")
+                            else { if (!objectBindings[selectedObjectId]) objectBindings[selectedObjectId] = []; objectBindings[selectedObjectId].push(tagInput.text) }
                             root.refreshBindings()
                             tagInput.text = ""
                         }
@@ -115,11 +166,78 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "已绑定：" + (currentBindings.length ? currentBindings.join("，") : "（无）")
+                    text: "已绑定：" + (currentBindings.length
+                        ? currentBindings.map(function (b) { return (b && typeof b === "object") ? (b.sourceRef || "") : b }).join("，")
+                        : "（无）")
                     color: HyPrototypeTheme.textSecondary
                     font.family: HyPrototypeTheme.bodyFont
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        // #1177 阶段 D：跨页绑定健康度（悬空诊断）——在数据/Tag 页常驻呈现 runValidation 同款
+        // 悬空判定，用户能在绑定的「另一端」看到健康度，完成绑定闭环的可诊断性。
+        Rectangle {
+            Layout.fillWidth: true
+            radius: 10
+            color: HyPrototypeTheme.bgLight
+            border.width: 1
+            border.color: HyPrototypeTheme.textSecondary
+            Layout.preferredHeight: healthInner.implicitHeight + 24
+
+            ColumnLayout {
+                id: healthInner
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 8
+
+                Text {
+                    text: "绑定健康度（跨页诊断）"
+                    color: HyPrototypeTheme.textPrimary
+                    font.family: HyPrototypeTheme.bodyFont
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: root.healthSummary
+                    color: root.danglingCount > 0 ? "#e0533d" : "#5fd39b"
+                    font.family: HyPrototypeTheme.bodyFont
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+
+                Repeater {
+                    model: root.danglingList
+                    delegate: Text {
+                        Layout.fillWidth: true
+                        text: "⚠ 对象 " + modelData.objectId + " 的 " + (modelData.propertyName || "?") + " 绑定到已不存在的点位 " + modelData.sourceRef + "：请在 P15 重新绑定或删除。"
+                        color: "#e0533d"
+                        font.family: HyPrototypeTheme.bodyFont
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text { Layout.fillWidth: true; text: "点位(Tag)"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; font.bold: true }
+                    Text { text: "绑定数"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; font.bold: true }
+                    Text { text: "状态"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; font.bold: true }
+                }
+                Repeater {
+                    model: root.tagUsageRows
+                    delegate: RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text { Layout.fillWidth: true; text: modelData.tag; color: HyPrototypeTheme.textPrimary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                        Text { text: String(modelData.count); color: HyPrototypeTheme.textPrimary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                        Text { text: modelData.status; color: modelData.status === "悬空" ? "#e0533d" : (modelData.status === "已绑定" ? "#5fd39b" : HyPrototypeTheme.textSecondary); font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                    }
                 }
             }
         }
