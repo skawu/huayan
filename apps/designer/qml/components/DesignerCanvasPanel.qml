@@ -528,7 +528,7 @@ Rectangle {
             headingFontFamily: root.headingFont
             bodyFontFamily: root.bodyFont
             monoFontFamily: root.monoFont
-            onInsertRequested: root.addCanvasWidget("", Math.round(canvasDropZone.width / 2 - 60), Math.round(canvasDropZone.height / 2 - 28))
+            onInsertRequested: libraryOverlay.visible = true
             onToggleToolRequested: root.currentTool = (root.currentTool === "select" ? "pan" : "select")
             onFitCanvasRequested: root.fitCanvas()
             onResetCanvasRequested: root.resetCanvas()
@@ -540,6 +540,8 @@ Rectangle {
             onDuplicateRequested: root.duplicateSelectedWidget()
             onDeleteRequested: root.removeSelectedWidget()
         }
+
+
 
         Rectangle {
             Layout.fillWidth: true
@@ -1161,5 +1163,47 @@ Rectangle {
         width: 260; height: 24
         Text { x: 0; y: 2; text: metric.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
         Text { x: 120; y: 2; text: metric.value; color: tokens.pageAccentLight; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
+    }
+
+    // #1177 资产复用垂直打通：画布「Insert」打开构件库选择器（复用 ComponentLibraryPanel，
+    // 数据源回退到 widgetFactory.availableWidgets() 真实构件目录），双击构件即按真实 widgetInfo
+    // 插入画布——把 P12 构件库与 P11 画布在产品中连成「浏览→挑选→落位」的闭环
+    // （此前 P12 与 P11 互斥页面，跨页拖拽不可行，构件库被孤立；此选择器是落点）。
+    // 注：用普通 Item 模态遮罩 + 居中面板，而非 Popup——qmllint 对 Popup 显式 x/y/width/height
+    // 会判 Quick.layout-positioning，且 Popup.CloseOnOutsideClick 等枚举值会误报 missing-property；
+    // 该覆盖层置于 root 直接子项（与 ColumnLayout 同级），避免被误判为布局托管。
+    Item {
+        id: libraryOverlay
+        anchors.fill: parent
+        visible: false
+        Rectangle {
+            anchors.fill: parent
+            color: "#80000000"
+            MouseArea { anchors.fill: parent; onClicked: libraryOverlay.visible = false }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+            Item { Layout.fillWidth: true; Layout.fillHeight: true }
+            Rectangle {
+                id: libraryPanel
+                Layout.preferredWidth: Math.max(360, Math.min(760, libraryOverlay.width - 80))
+                Layout.preferredHeight: Math.max(320, Math.min(540, libraryOverlay.height - 80))
+                radius: 12
+                color: root.panel
+                border.width: 1
+                border.color: root.border
+                DesignerComponents.ComponentLibraryPanel {
+                    anchors.fill: parent
+                    onDoubleClicked: function(widgetType, displayName, widgetInfo) {
+                        const cx = Math.round(canvasDropZone.width / 2 - 80)
+                        const cy = Math.round(canvasDropZone.height / 2 - 50)
+                        root.addCanvasWidget(displayName, cx, cy, "", widgetInfo)
+                        libraryOverlay.visible = false
+                    }
+                }
+            }
+            Item { Layout.fillWidth: true; Layout.fillHeight: true }
+        }
     }
 }
