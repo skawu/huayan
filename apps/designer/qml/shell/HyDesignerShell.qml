@@ -58,7 +58,9 @@ ApplicationWindow {
     property string selectedObjectId: ""
     // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
-    property var objectBindings: ({})            // objectId -> [tagBinding,...]
+    property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
+    property var selectedObjectBindableProperties: []   // 选中构件可绑定的运行态属性（资产 bindingModels 的 targetProperty 集合）
+    property string selectedObjectLabel: ""
     property string pendingCanvasObjectId: ""    // P12 插入生成的稳定对象身份，供 P11 注入
     property var pendingCanvasWidgetInfo: ({})  // P12 双击携带的资产组件信息（designerEntryUri 等），供 P11 注入
     property var pendingCanvasKitInfo: ({})     // P12 双击携带的资产套件信息（componentIds 等），供 P11 注入
@@ -82,11 +84,29 @@ ApplicationWindow {
         root.pendingCanvasKitInfo = kitInfo || {}
         root.activatePage("P11")
     }
-    // P14/15 绑定 Tag 时调用：把 tag 绑到当前选中对象身份。
-    function bindTagToSelectedObject(tag) {
-        if (root.selectedObjectId.length === 0 || !tag) return
-        if (!root.objectBindings[root.selectedObjectId]) root.objectBindings[root.selectedObjectId] = []
-        root.objectBindings[root.selectedObjectId].push(tag)
+    // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
+    // 形状与 IndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
+    // 同一 targetProperty 的用户绑定覆盖既有（去重），使画布组件按用户绑定显示 live 值。
+    function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
+        if (root.selectedObjectId.length === 0 || !sourceRef) return
+        // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
+        const tgt = targetProperty || String(sourceRef)
+        const prev = root.objectBindings[root.selectedObjectId] || []
+        const filtered = prev.filter(b => !(b && b.targetProperty === tgt))
+        filtered.push({ sourceRef: sourceRef, targetProperty: tgt,
+                        sourcePath: sourcePath || "", fallbackValue: fallbackValue || "" })
+        const all = Object.assign({}, root.objectBindings)
+        all[root.selectedObjectId] = filtered
+        root.objectBindings = all
+    }
+    // 解除某 targetProperty 的绑定。
+    function unbindTagFromSelectedObject(targetProperty) {
+        if (root.selectedObjectId.length === 0) return
+        const prev = root.objectBindings[root.selectedObjectId] || []
+        const filtered = prev.filter(b => !(b && b.targetProperty === targetProperty))
+        const all = Object.assign({}, root.objectBindings)
+        all[root.selectedObjectId] = filtered
+        root.objectBindings = all
     }
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
@@ -105,15 +125,19 @@ ApplicationWindow {
         const errs = []
         const obs = root.objectBindings || {}
         for (const oid in obs) {
-            const tags = obs[oid] || []
-            for (const t of tags) {
-                if (!root.tagCatalog.includes(t)) {
+            const binds = obs[oid] || []
+            for (const b of binds) {
+                const ref = (b && typeof b === "object") ? b.sourceRef : b
+                if (!ref) continue
+                const tagExists = (typeof tagManager !== "undefined" && tagManager && tagManager.hasTag(ref))
+                                || (root.tagCatalog.indexOf(ref) >= 0)
+                if (!tagExists) {
                     errs.push({
                         level: "error",
-                        message: "对象 " + oid + " 绑定的数据源 '" + t + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
-                        sourceFb: t,
+                        message: "对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
+                        sourceFb: ref,
                         objectId: oid,
-                        targetPageId: "P14"
+                        targetPageId: "P15"
                     })
                 }
             }
@@ -220,8 +244,8 @@ ApplicationWindow {
             label: "逻辑",
             shortLabel: "逻",
             pages: [
-                { id: "P15", title: "Binding 编辑器", state: "blocked" },
-                { id: "P16", title: "逻辑与动作编辑器", state: "blocked" }
+                { id: "P15", title: "Binding 编辑器", state: "active" },
+                { id: "P16", title: "逻辑与动作编辑器", state: "active" }
             ]
         },
         {
@@ -828,7 +852,12 @@ ApplicationWindow {
 
             Component {
                 id: bindingsActionsPageComponent
-                DesignerComponents.DesignerBindingsActionsPanel { anchors.fill: parent }
+                DesignerComponents.DesignerBindingsActionsPanel {
+                    anchors.fill: parent
+                    // #1177 阶段 D：绑定编辑器经 hostShell 读写壳共享存储（objectBindings /
+                    // selectedObjectId / selectedObjectBindableProperties / bindTagToSelectedObject）。
+                    hostShell: root
+                }
             }
 
             Component {
@@ -861,7 +890,11 @@ ApplicationWindow {
                     selectedObjectId: root.selectedObjectId
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     simulateValue: root.simulateValue
-                    onObjectIdentitySelected: root.selectedObjectId = objectId
+                    onObjectIdentitySelected: {
+                        root.selectedObjectId = objectId
+                        root.selectedObjectBindableProperties = bindableProperties || []
+                        root.selectedObjectLabel = label || ""
+                    }
                 }
             }
 

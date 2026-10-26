@@ -10,6 +10,10 @@ Rectangle {
 
     property var tokens: SharedTokens.HySharedDesignTokens
     property var selectedComponentMetadata: ({})
+    // #1177 阶段 D：宿主壳引用（HyDesignerShell）。绑定编辑器经它读写共享存储
+    // objectBindings / selectedObjectId / selectedObjectBindableProperties，
+    // 并调用 bindTagToSelectedObject / unbindTagFromSelectedObject 持久化绑定。
+    property var hostShell: null
     // 原型自给：壳内无宿主选中项时，默认使用参考泵样例节点，使绑定/动作编辑与
     // 列表可演示（宿主 HyDesignerWindow 会显式设置 selectedItem 覆盖此默认）。
     property var selectedItem: ({
@@ -23,7 +27,8 @@ Rectangle {
             }
         }
     })
-    property var bindingPropertyOptions: ["颜色", "文本", "可见性", "可用性", "状态图标", "带速文本", "运行时长"]
+    property var bindingPropertyOptions: hostShell ? (hostShell.selectedObjectBindableProperties || []) : []
+    property bool hasSelectedObject: hostShell ? (hostShell.selectedObjectId.length > 0) : (root.hasSelectedObject)
     property string bindingProperty: ""
     property string bindingTag: ""
     property string bindingSourcePath: ""
@@ -34,7 +39,7 @@ Rectangle {
     property string actionTarget: ""
     property string actionProperty: ""
     property string actionValue: ""
-    property var projectTags: ["Belt101.runState", "Belt101.displayName", "Belt101.visible", "Belt101.permission.control", "Belt101.beltSpeed", "Belt101.status"]
+    property var projectTags: (typeof tagManager !== "undefined" && tagManager) ? tagManager.getAllTags() : ["temperature", "pressure", "flow_rate", "motor_status", "valve_position"]
     property color panelColor: tokens.colorBgPanel
     property color panelAltColor: tokens.colorBgPanelAlt
     property color borderColor: tokens.colorBorder
@@ -128,7 +133,7 @@ Rectangle {
 
                     Button {
                         text: "清空"
-                        enabled: root.selectedItem !== null && root.bindingProperty.length > 0
+                        enabled: root.hasSelectedObject && root.bindingProperty.length > 0
                         onClicked: {
                             root.clearBindingEditorRequested()
                             root.bindingProperty = ""
@@ -155,7 +160,7 @@ Rectangle {
                     ComboBox {
                         id: bindingPropertyCombo
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null && root.bindingPropertyOptions.length > 0
+                        enabled: root.hasSelectedObject && root.bindingPropertyOptions.length > 0
                         model: root.bindingPropertyOptions
                         currentIndex: Math.max(0, root.bindingPropertyOptions.indexOf(root.bindingProperty))
                         onActivated: {
@@ -180,7 +185,7 @@ Rectangle {
                     ComboBox {
                         id: bindingTagCombo
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null && root.projectTags.length > 0
+                        enabled: root.hasSelectedObject && root.projectTags.length > 0
                         model: root.projectTags
                         currentIndex: Math.max(0, root.projectTags.indexOf(root.bindingTag))
                         onActivated: {
@@ -205,7 +210,7 @@ Rectangle {
                     TextField {
                         id: bindingSourcePathField
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null
+                        enabled: root.hasSelectedObject
                         placeholderText: "data.value"
                         text: root.bindingSourcePath
                         color: root.inkColor
@@ -233,7 +238,7 @@ Rectangle {
                     TextField {
                         id: bindingFallbackField
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null
+                        enabled: root.hasSelectedObject
                         placeholderText: "默认值（可选）"
                         text: root.bindingFallback
                         color: root.inkColor
@@ -254,7 +259,7 @@ Rectangle {
 
                 Button {
                     Layout.fillWidth: true
-                    enabled: root.selectedItem !== null && root.bindingProperty.length > 0 && root.bindingTag.length > 0
+                    enabled: root.hasSelectedObject && root.bindingProperty.length > 0 && root.bindingTag.length > 0
                     text: root.bindingProperty.length > 0 && root.bindingTag.length > 0 ? "更新绑定" : "添加绑定"
                     onClicked: root.commitBinding()
                 }
@@ -358,7 +363,7 @@ Rectangle {
 
                     Button {
                         text: "清空"
-                        enabled: root.selectedItem !== null && root.actionTrigger.length > 0
+                        enabled: root.hasSelectedObject && root.actionTrigger.length > 0
                         onClicked: {
                             root.clearActionEditorRequested()
                             root.actionTrigger = ""
@@ -386,7 +391,7 @@ Rectangle {
                     ComboBox {
                         id: actionTriggerCombo
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null && root.actionTriggerOptions.length > 0
+                        enabled: root.hasSelectedObject && root.actionTriggerOptions.length > 0
                         model: root.actionTriggerOptions
                         currentIndex: Math.max(0, root.actionTriggerOptions.indexOf(root.actionTrigger))
                         onActivated: {
@@ -411,7 +416,7 @@ Rectangle {
                     ComboBox {
                         id: actionTypeCombo
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null
+                        enabled: root.hasSelectedObject
                         model: ["writeTag", "setProperty", "switchPage"]
                         currentIndex: actionTypeIndex(root.actionType)
                         onActivated: {
@@ -436,7 +441,7 @@ Rectangle {
                     TextField {
                         id: actionTargetField
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null
+                        enabled: root.hasSelectedObject
                         visible: root.actionType !== "switchPage" || root.actionType === ""
                         placeholderText: root.actionType === "writeTag" ? "标签名" : "组件ID"
                         text: root.actionTarget
@@ -466,7 +471,7 @@ Rectangle {
                     TextField {
                         id: actionPropertyField
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null
+                        enabled: root.hasSelectedObject
                         visible: root.actionType === "setProperty"
                         placeholderText: "visible, text, value..."
                         text: root.actionProperty
@@ -495,7 +500,7 @@ Rectangle {
                     TextField {
                         id: actionValueField
                         Layout.fillWidth: true
-                        enabled: root.selectedItem !== null
+                        enabled: root.hasSelectedObject
                         placeholderText: root.actionType === "switchPage" ? "page_1" : "0, true, hello..."
                         text: root.actionValue
                         color: root.inkColor
@@ -516,7 +521,7 @@ Rectangle {
 
                 Button {
                     Layout.fillWidth: true
-                    enabled: root.selectedItem !== null && root.actionTrigger.length > 0 && root.actionType.length > 0
+                    enabled: root.hasSelectedObject && root.actionTrigger.length > 0 && root.actionType.length > 0
                     text: root.actionTrigger.length > 0 ? "更新动作" : "添加动作"
                     onClicked: root.commitAction()
                 }
@@ -605,19 +610,16 @@ Rectangle {
     }
 
     function bindingEntries() {
-        if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.bindings) {
-            return []
-        }
-
+        if (!hostShell || !hostShell.objectBindings) return []
+        const oid = hostShell.selectedObjectId
+        const binds = (oid && hostShell.objectBindings[oid]) ? hostShell.objectBindings[oid] : []
         const entries = []
-        const bindingMap = root.selectedItem.nodeData.bindings
-        for (let propertyName in bindingMap) {
-            const bindingValue = bindingMap[propertyName]
+        for (const b of binds) {
             entries.push({
-                propertyName: propertyName,
-                tag: bindingValue && bindingValue.tag ? String(bindingValue.tag) : "",
-                sourcePath: bindingValue && bindingValue.sourcePath ? String(bindingValue.sourcePath) : "",
-                fallback: bindingValue && bindingValue.fallbackValue !== undefined ? String(bindingValue.fallbackValue) : ""
+                propertyName: b && b.targetProperty ? String(b.targetProperty) : "",
+                tag: b && b.sourceRef ? String(b.sourceRef) : "",
+                sourcePath: b && b.sourcePath ? String(b.sourcePath) : "",
+                fallback: b && b.fallbackValue !== undefined ? String(b.fallbackValue) : ""
             })
         }
         return entries
@@ -661,25 +663,37 @@ Rectangle {
     }
 
     Component.onCompleted: root.refreshLists()
+    // #1177 阶段 D：选中对象或绑定存储变化时刷新现有绑定列表。
+    onHostShellChanged: root.refreshLists()
+    Connections {
+        target: root.hostShell
+        function onSelectedObjectIdChanged() { root.refreshLists() }
+        function onObjectBindingsChanged() { root.refreshLists() }
+    }
 
     function commitBinding() {
-        const target = root.selectedItem
-        if (!target || !target.nodeData) return
-        if (!target.nodeData.bindings) target.nodeData.bindings = {}
         const prop = root.bindingProperty
-        if (!prop) return
-        target.nodeData.bindings[prop] = {
-            tag: root.bindingTag,
-            sourcePath: root.bindingSourcePath,
-            fallbackValue: root.bindingFallback
+        const tag = root.bindingTag
+        if (!prop || !tag) return
+        if (hostShell) {
+            hostShell.bindTagToSelectedObject(tag, prop, root.bindingSourcePath, root.bindingFallback)
+        } else if (root.selectedItem && root.selectedItem.nodeData) {
+            if (!root.selectedItem.nodeData.bindings) root.selectedItem.nodeData.bindings = {}
+            root.selectedItem.nodeData.bindings[prop] = {
+                tag: tag,
+                sourcePath: root.bindingSourcePath,
+                fallbackValue: root.bindingFallback
+            }
         }
         root.refreshLists()
         root.applyBindingRequested()
     }
     function removeBinding(propertyName) {
-        const target = root.selectedItem
-        if (!target || !target.nodeData || !target.nodeData.bindings) return
-        delete target.nodeData.bindings[propertyName]
+        if (hostShell) {
+            hostShell.unbindTagFromSelectedObject(propertyName)
+        } else if (root.selectedItem && root.selectedItem.nodeData && root.selectedItem.nodeData.bindings) {
+            delete root.selectedItem.nodeData.bindings[propertyName]
+        }
         root.refreshLists()
         root.removeBindingRequested(propertyName)
     }

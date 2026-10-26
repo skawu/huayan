@@ -110,7 +110,7 @@ Rectangle {
     signal selectCanvasItem(var item, string message)
     signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
     // #1177 U2：选中对象身份变化时上报（P14/15 据此绑定到同一 objectId）。
-    signal objectIdentitySelected(string objectId)
+    signal objectIdentitySelected(string objectId, var bindableProperties, string label)
 
     onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
         const label = widgetInfo && widgetInfo.label ? widgetInfo.label
@@ -178,7 +178,8 @@ Rectangle {
             assetId: info.assetId || (isAsset ? (info.id || "") : ""),
             componentType: isAsset ? (info.type || "") : "",
             componentProperties: mergedProps,
-            bindingModels: info.bindingModels || []
+            bindingModels: info.bindingModels || [],
+            bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
         })
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
@@ -232,11 +233,11 @@ Rectangle {
         if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
             const w = canvasWidgets[selectedWidgetIndex]
             root.selectedItem = { nodeLabel: w.label + " (" + w.type + ")", nodeData: {} }
-            // #1177 U2：上报当前选中对象的稳定身份，供 P14/15 绑定到同一 objectId。
-            root.objectIdentitySelected(w.id)
+            // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 P15 绑定到同一 objectId。
+            root.objectIdentitySelected(w.id, w.bindableProperties || [], w.label)
         } else {
             root.selectedItem = null
-            root.objectIdentitySelected("")
+            root.objectIdentitySelected("", [], "")
         }
     }
     function renameSelectedWidget(newLabel) {
@@ -681,7 +682,22 @@ Rectangle {
                                 componentMetadata: ({
                                     designerEntryUri: modelData.designerEntryUri,
                                     runtimeEntryUri: modelData.runtimeEntryUri,
-                                    bindingModels: modelData.bindingModels || [],
+                                    // #1177 阶段 D：合并资产默认 bindingModels 与用户在 P15 写入的
+                                    // objectBindings（按 targetProperty 去重，用户绑定覆盖默认），
+                                    // 使画布 live 组件按用户绑定显示真实标签值。
+                                    bindingModels: (function () {
+                                        const base = (modelData.bindingModels || []).map(function (b) { return { sourceRef: b.sourceRef, targetProperty: b.targetProperty } })
+                                        const ob = (root.objectBindings && root.objectBindings[modelData.id]) ? root.objectBindings[modelData.id] : []
+                                        const user = ob.map(function (b) { return { sourceRef: b.sourceRef, targetProperty: b.targetProperty } })
+                                        const seen = {}
+                                        const out = []
+                                        for (const m of base.concat(user)) {
+                                            if (!m.targetProperty || seen[m.targetProperty]) continue
+                                            seen[m.targetProperty] = true
+                                            out.push(m)
+                                        }
+                                        return out
+                                    })(),
                                     id: modelData.assetId,
                                     name: modelData.label,
                                     type: modelData.componentType
