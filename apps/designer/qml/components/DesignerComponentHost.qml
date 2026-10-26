@@ -38,6 +38,8 @@ Item {
             return "apps/designer/qml/components/industrial/IndustrialMetricCardRuntime.qml"
         if (kind === "IndustrialStatusLight")
             return "apps/designer/qml/components/industrial/IndustrialStatusLightRuntime.qml"
+        if (kind === "IndustrialLabeledValue")
+            return "apps/designer/qml/components/industrial/IndustrialLabeledValueRuntime.qml"
         return ""
     }
     // 修复双重 qrc:/ 前缀：designerEntryUri 已含 qrc:/ 前缀，叠加会导致
