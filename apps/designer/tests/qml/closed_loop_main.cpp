@@ -192,13 +192,43 @@ int main(int argc, char* argv[])
                    foundBinding ? QStringLiteral("重开后 Tag 绑定 pump.current→value 已恢复")
                                 : QStringLiteral("重开后未恢复 obj-loop-1 绑定"));
 
-            res.evidence[QStringLiteral("steps")] = steps;
-            res.evidence[QStringLiteral("projectPath")] = projectPath;
-            QFile f(outPath);
-            if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
-            if (res.ok) std::cout << "CLOSED_LOOP_PASS\n";
-            else std::cout << "CLOSED_LOOP_FAIL\n";
-            app.exit(res.ok ? 0 : 1);
+            // 阶段 E：导航到 P20（预览与仿真），运行时断言修订投影反映真实当前工程
+            // 且绑定门控生效（P20 模拟就绪切片：修订投影=当前工程本身；仅当已绑定点位才 validated）。
+            invoke1(root, "activatePage", QVariant(QStringLiteral("P20")));
+            QTimer::singleShot(800, &app, [&, projectPath]() {
+                QObject* p20 = findCanvas(root);
+                const QVariant curProj = root->property("currentProject");
+                const QString curProjId = curProj.toMap().value(QStringLiteral("projectId")).toString();
+                bool projOk = !curProjId.isEmpty() && p20 != nullptr;
+                bool revOk = false;
+                QString revDetail;
+                if (projOk) {
+                    const QVariantList revs = p20->property("revisions").value<QVariantList>();
+                    if (revs.size() == 1) {
+                        const QVariantMap r0 = revs.first().toMap();
+                        const bool idMatch = r0[QStringLiteral("id")].toString() == curProjId;
+                        const bool stateOk = r0[QStringLiteral("state")].toString() == QStringLiteral("validated");
+                        revOk = idMatch && stateOk;
+                        revDetail = idMatch
+                            ? (stateOk ? QStringLiteral("修订投影=当前工程且已绑定(状态 validated)")
+                                       : QStringLiteral("修订投影=当前工程但状态非 validated"))
+                            : QStringLiteral("修订投影 id 与当前工程不符");
+                    } else {
+                        revDetail = QStringLiteral("revisions 数量=%1(期望 1)").arg(revs.size());
+                    }
+                } else {
+                    revDetail = QStringLiteral("P20 未就绪或当前工程为空");
+                }
+                record(QStringLiteral("p20-sim-projection"), projOk && revOk, revDetail);
+
+                res.evidence[QStringLiteral("steps")] = steps;
+                res.evidence[QStringLiteral("projectPath")] = projectPath;
+                QFile f(outPath);
+                if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
+                if (res.ok) std::cout << "CLOSED_LOOP_PASS\n";
+                else std::cout << "CLOSED_LOOP_FAIL\n";
+                app.exit(res.ok ? 0 : 1);
+            });
         });
     });
 
