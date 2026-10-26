@@ -9,8 +9,11 @@
 #   1. **扫描非空**：扫描到的文件数必须 ≥ 门槛，否则 FAIL（禁止"空扫描即通过"的假绿，见 #2719）；
 #   2. **负向**：`apps/**` 与 `src/**` 的源内不得再出现字符串 `Huayan.SCADA`（`//` 行注释尾剥离后判定；
 #      已知局限：C 块注释不剥离，与 `test_no_false_green.cmake` 一致）；
-#   3. **正向**：Designer 与 Runtime 两个入口**各自**至少注册 2 处 `Huayan.TagService`
-#      （防止"仅删旧名、忘记新名"造成能力静默消失）。
+#   3. **正向**：Designer 与 Runtime 两个入口**各自**必须暴露规范化 `Huayan.TagService`
+#      能力——入口内 ≥2 处 `qmlRegisterType<...>("Huayan.TagService")`，或经
+#      `setContextProperty("tagManager", <ITagService>)` 暴露（#1020 收敛后 canonical
+#      单一实现 TagServiceAdapter 非默认构造、不注册模块 URI，改由上下文属性暴露；
+#      两种机制皆无才判缺失，防能力静默消失）。
 #
 # 用法：cmake -DHUAYAN_ROOT=<仓库根> -P test_qml_module_uri.cmake
 
@@ -56,7 +59,7 @@ foreach(_file IN LISTS _sources)
     endforeach()
 endforeach()
 
-# ── 正向：两个入口都必须注册规范化 URI（各 ≥2 处）────────────────────────────
+# ── 正向：两个入口都必须暴露规范化 TagService 能力（qmlRegisterType 或 tagManager）──
 set(_missing "")
 foreach(_entry IN ITEMS "apps/designer/src/main.cpp" "apps/runtime/src/main.cpp")
     set(_path "${HUAYAN_ROOT}/${_entry}")
@@ -67,8 +70,12 @@ foreach(_entry IN ITEMS "apps/designer/src/main.cpp" "apps/runtime/src/main.cpp"
     file(READ "${_path}" _entry_text)
     string(REGEX MATCHALL "qmlRegisterType<[^>]+>\\(\"${_canonical}\"" _regs "${_entry_text}")
     list(LENGTH _regs _n)
-    if(_n LESS 2)
-        list(APPEND _missing "${_entry}（qmlRegisterType \"${_canonical}\" 命中 ${_n} < 2）")
+    # #1020：canonical TagServiceAdapter 非默认构造、无法 qmlRegisterType；能力改经
+    # 上下文属性 "tagManager"（ITagService*）暴露。两者皆无才判缺失。
+    string(REGEX MATCH "setContextProperty\\(\"tagManager\"" _ctx "${_entry_text}")
+    if(_n LESS 2 AND _ctx STREQUAL "")
+        list(APPEND _missing
+            "${_entry}（既无 qmlRegisterType \"${_canonical}\" ≥2（命中 ${_n}），也无 setContextProperty(\"tagManager\")）")
     endif()
 endforeach()
 
@@ -86,4 +93,4 @@ if(_violations OR _missing)
 endif()
 
 message(STATUS "[OK] QML 模块 URI 门禁：扫描 ${_scanned} 文件；旧 URI 0 处；"
-               "Designer/Runtime 均注册 ${_canonical}")
+               "Designer/Runtime 均暴露 ${_canonical}（qmlRegisterType 或 tagManager 上下文属性）")

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 // 运行态标签数值构件（② 模型驱动看板 / 资产构件）。与 IndustrialLabeledValuePreview 同视觉，

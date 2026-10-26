@@ -13,7 +13,7 @@
 namespace dom = huayan::domain::tag;
 namespace app = huayan::application::tag;
 
-class CaptureSink : public app::ITagSubscriptionSink {
+class CanonicalMockTagStoreCaptureSink : public app::ITagSubscriptionSink {
 public:
     void onTagUpdated(const dom::TagSnapshot& snap) override
     {
@@ -51,7 +51,7 @@ int main()
     CHECK(!store.findById("does.not.exist").has_value());
 
     // Subscription port: ticks notify registered sinks.
-    CaptureSink sink;
+    CanonicalMockTagStoreCaptureSink sink;
     store.subscribe(&sink);
     CHECK(sink.m_count == 0);
     store.simulateTick();

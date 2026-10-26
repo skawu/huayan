@@ -5,7 +5,6 @@ pragma ComponentBehavior: Bound
 // 交互：修订选择 → 启动/停止预览 → 模拟运行态（tag 值 tick + 质量/新鲜度/连通性指示）
 //       → 边界声明：该投影不是生产 RuntimeSnapshot。
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
 

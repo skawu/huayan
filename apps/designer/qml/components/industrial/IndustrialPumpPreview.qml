@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 
 // 设计时预览构件（② 模型驱动看板 / 资产构件）：渲染设计态水泵状态。
 Item {

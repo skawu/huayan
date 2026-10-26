@@ -24,7 +24,7 @@
 # 基线快照：files=459 defs=508 collisions=20（2026-09-19，b2b 收敛后；collisions 已由 21 → 20）
 ActionRequest 2 ns
 ActionResult 2 ns
-AlarmEvent 4 ns
+AlarmEvent 3 ns
 AlarmRule 2 ns
 CaptureBindingUpdates 2 global
 ForwarderCallback 2 global
@@ -40,5 +40,4 @@ ProjectDocument 2 ns
 RingBuffer 2 global
 ServiceConfig 12 global
 StubPackageClient 2 global
-TagInfo 2 global
 TestFunctionBlock 2 global

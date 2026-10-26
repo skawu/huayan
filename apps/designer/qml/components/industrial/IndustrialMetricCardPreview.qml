@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 
 // 设计时预览构件（② 模型驱动看板 / 资产构件）：渲染设计态标题 / 数值 / 单位 / 状态。
 // 实时值由运行态 IndustrialMetricCardRuntime.qml 经 tagManager 绑定，这里只展示设计态。

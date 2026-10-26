@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
-import "../prototype/components"
 import "../prototype/point-import/components" as PImp
 
 Rectangle {
@@ -18,7 +17,7 @@ Rectangle {
     // #1177 U4：接收 Shell 的隔离模拟预览开关（边界在顶栏角标统一标注）。
     property bool simulationPreviewEnabled: false
     // #1177 U4 可诊断性：点位可用性变化回调（壳据此清空/恢复 tagCatalog，模拟数据源被移除）。
-    property var onPointsAvailabilityChanged: null
+    signal pointsAvailabilityChanged(bool available)
     // #1177 阶段 D：宿主壳引用，供绑定写入走壳共享存储（与 P15 一致）。
     property var hostShell: null
 
@@ -98,7 +97,7 @@ Rectangle {
                 checked: false
                 onToggled: {
                     pointTable.showEmpty = checked
-                    if (root.onPointsAvailabilityChanged) root.onPointsAvailabilityChanged(!checked)
+                    root.pointsAvailabilityChanged(!checked)
                     root.computeHealth()
                 }
             }

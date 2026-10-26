@@ -4,7 +4,6 @@ pragma ComponentBehavior: Bound
 // 职责：检查兼容性、迁移问题与恢复策略后导入工程（IA 基线任务）。
 // 交互：选择来源 → 兼容性检查（模拟）→ 问题清单按严重级呈现 → 选择恢复策略 → 导入。
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
 
