@@ -1004,6 +1004,7 @@ ApplicationWindow {
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     objectBindings: root.objectBindings
                     simulateValue: root.simulateValue
+                    currentProject: root.currentProject
                 }
             }
 
