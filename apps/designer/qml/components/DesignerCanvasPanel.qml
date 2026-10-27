@@ -511,6 +511,7 @@ Rectangle {
         }
 
         DesignerComponents.DesignerCanvasToolbar {
+            objectName: "canvasToolbar"
             Layout.fillWidth: true
             currentPageTitle: root.currentPageTitle
             currentPageTemplateLabel: root.currentPageTemplateLabel
@@ -1174,6 +1175,7 @@ Rectangle {
     // 该覆盖层置于 root 直接子项（与 ColumnLayout 同级），避免被误判为布局托管。
     Item {
         id: libraryOverlay
+        objectName: "libraryOverlay"
         anchors.fill: parent
         visible: false
         Rectangle {

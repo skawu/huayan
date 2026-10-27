@@ -192,42 +192,75 @@ int main(int argc, char* argv[])
                    foundBinding ? QStringLiteral("重开后 Tag 绑定 pump.current→value 已恢复")
                                 : QStringLiteral("重开后未恢复 obj-loop-1 绑定"));
 
-            // 阶段 E：导航到 P20（预览与仿真），运行时断言修订投影反映真实当前工程
-            // 且绑定门控生效（P20 模拟就绪切片：修订投影=当前工程本身；仅当已绑定点位才 validated）。
-            invoke1(root, "activatePage", QVariant(QStringLiteral("P20")));
+            // 阶段 E0：回到 P11，运行时断言「Insert」打开构件库选择器覆盖层
+            // （资产复用垂直打通切片：onInsertRequested → libraryOverlay.visible=true）。
+            invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
             QTimer::singleShot(800, &app, [&, projectPath]() {
-                QObject* p20 = findCanvas(root);
-                const QVariant curProj = root->property("currentProject");
-                const QString curProjId = curProj.toMap().value(QStringLiteral("projectId")).toString();
-                bool projOk = !curProjId.isEmpty() && p20 != nullptr;
-                bool revOk = false;
-                QString revDetail;
-                if (projOk) {
-                    const QVariantList revs = p20->property("revisions").value<QVariantList>();
-                    if (revs.size() == 1) {
-                        const QVariantMap r0 = revs.first().toMap();
-                        const bool idMatch = r0[QStringLiteral("id")].toString() == curProjId;
-                        const bool stateOk = r0[QStringLiteral("state")].toString() == QStringLiteral("validated");
-                        revOk = idMatch && stateOk;
-                        revDetail = idMatch
-                            ? (stateOk ? QStringLiteral("修订投影=当前工程且已绑定(状态 validated)")
-                                       : QStringLiteral("修订投影=当前工程但状态非 validated"))
-                            : QStringLiteral("修订投影 id 与当前工程不符");
-                    } else {
-                        revDetail = QStringLiteral("revisions 数量=%1(期望 1)").arg(revs.size());
-                    }
-                } else {
-                    revDetail = QStringLiteral("P20 未就绪或当前工程为空");
-                }
-                record(QStringLiteral("p20-sim-projection"), projOk && revOk, revDetail);
+                QObject* p11 = findCanvas(root);
+                QObject* overlay = p11 ? p11->findChild<QObject*>(QStringLiteral("libraryOverlay")) : nullptr;
+                QObject* toolbar = p11 ? p11->findChild<QObject*>(QStringLiteral("canvasToolbar")) : nullptr;
+                auto gotoP20 = [&, projectPath]() {
+                    // 阶段 E：导航到 P20（预览与仿真），运行时断言修订投影反映真实当前工程
+                    // 且绑定门控生效（P20 模拟就绪切片：修订投影=当前工程本身；仅当已绑定点位才 validated）。
+                    invoke1(root, "activatePage", QVariant(QStringLiteral("P20")));
+                    QTimer::singleShot(800, &app, [&, projectPath]() {
+                        QObject* p20 = findCanvas(root);
+                        const QVariant curProj = root->property("currentProject");
+                        const QString curProjId = curProj.toMap().value(QStringLiteral("projectId")).toString();
+                        bool projOk = !curProjId.isEmpty() && p20 != nullptr;
+                        bool revOk = false;
+                        QString revDetail;
+                        if (projOk) {
+                            const QVariantList revs = p20->property("revisions").value<QVariantList>();
+                            if (revs.size() == 1) {
+                                const QVariantMap r0 = revs.first().toMap();
+                                const bool idMatch = r0[QStringLiteral("id")].toString() == curProjId;
+                                const bool stateOk = r0[QStringLiteral("state")].toString() == QStringLiteral("validated");
+                                revOk = idMatch && stateOk;
+                                revDetail = idMatch
+                                    ? (stateOk ? QStringLiteral("修订投影=当前工程且已绑定(状态 validated)")
+                                               : QStringLiteral("修订投影=当前工程但状态非 validated"))
+                                    : QStringLiteral("修订投影 id 与当前工程不符");
+                            } else {
+                                revDetail = QStringLiteral("revisions 数量=%1(期望 1)").arg(revs.size());
+                            }
+                        } else {
+                            revDetail = QStringLiteral("P20 未就绪或当前工程为空");
+                        }
+                        record(QStringLiteral("p20-sim-projection"), projOk && revOk, revDetail);
 
-                res.evidence[QStringLiteral("steps")] = steps;
-                res.evidence[QStringLiteral("projectPath")] = projectPath;
-                QFile f(outPath);
-                if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
-                if (res.ok) std::cout << "CLOSED_LOOP_PASS\n";
-                else std::cout << "CLOSED_LOOP_FAIL\n";
-                app.exit(res.ok ? 0 : 1);
+                        res.evidence[QStringLiteral("steps")] = steps;
+                        res.evidence[QStringLiteral("projectPath")] = projectPath;
+                        QFile f(outPath);
+                        if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
+                        if (res.ok) std::cout << "CLOSED_LOOP_PASS\n";
+                        else std::cout << "CLOSED_LOOP_FAIL\n";
+                        app.exit(res.ok ? 0 : 1);
+                    });
+                };
+                if (overlay && toolbar) {
+                    // 按钮 onClicked: root.insertRequested() 中 root=工具栏本身，发射的是工具栏的
+                    // insertRequested 信号（与画布根 line 98 的同名信号是不同的对象）；故此处对工具栏发射，
+                    // 以真实复刻「Insert 按钮 → 打开构件库选择器」的产品链路。
+                    const bool invoked = invokeVoid(toolbar, "insertRequested");
+                    // onInsertRequested 同步置 visible=true，200ms 足够。
+                    QTimer::singleShot(200, &app, [&, overlay, projectPath, gotoP20, invoked]() {
+                        const bool vis = overlay->property("visible").toBool();
+                        const bool ok = vis && invoked;
+                        record(QStringLiteral("insert-open-library"), ok,
+                               ok ? QStringLiteral("Insert 已打开构件库选择器覆盖层(libraryOverlay.visible=true)")
+                                  : QStringLiteral("invoked=%1, visible=%2").arg(invoked).arg(vis));
+                        gotoP20();
+                    });
+                } else {
+                    QString why = p11 ? QStringLiteral("") : QStringLiteral("P11 未就绪; ");
+                    if (p11) {
+                        if (!overlay) why += QStringLiteral("libraryOverlay 未找到; ");
+                        if (!toolbar) why += QStringLiteral("canvasToolbar 未找到; ");
+                    }
+                    record(QStringLiteral("insert-open-library"), false, why);
+                    gotoP20();
+                }
             });
         });
     });
