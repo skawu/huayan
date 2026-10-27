@@ -226,6 +226,40 @@ private slots:
             Q_ARG(QString, QString()));
         QCOMPARE(tagService.getTagQuality(QStringLiteral("quality.clamp")), QString::number(static_cast<int>(TagQuality::Unknown)));
     }
+    void testApplySourceConnectivityMarksStaleAndSignals()
+    {
+        huayan::tagstore::InMemoryTagStore tagStore;
+        TagServiceAdapter tagService(tagStore, tagStore, nullptr);
+        tagService.registerTag(QStringLiteral("t1"), QStringLiteral("int"));
+        // 注入一个 Good 样本 → observed + Fresh
+        QVERIFY(tagService.updateRuntimeSample(QStringLiteral("t1"), QVariant(42),
+            SampleQuality::Good, 0, QStringLiteral("src")));
+
+        RuntimeDataBridge bridge(&tagService);
+        QVariantMap info = bridge.getTagInfo(QStringLiteral("t1"));
+        QCOMPARE(info.value(QStringLiteral("freshness")).toString(), QStringLiteral("fresh"));
+
+        // 监听连接态变更信号
+        int lastConn = -1;
+        int sigCount = 0;
+        connect(&bridge, &RuntimeDataBridge::sourceConnectivityChanged, this,
+            [&](int c) { lastConn = c; ++sigCount; });
+
+        // 断连（Disconnected=3）→ 已观测样本应变 stale，并仅发一次信号
+        bridge.applySourceConnectivity(TagConnectivity::Disconnected);
+        QCOMPARE(sigCount, 1);
+        QCOMPARE(lastConn, static_cast<int>(TagConnectivity::Disconnected));
+        QCOMPARE(bridge.sourceConnectivity(), static_cast<int>(TagConnectivity::Disconnected));
+
+        info = bridge.getTagInfo(QStringLiteral("t1"));
+        QCOMPARE(info.value(QStringLiteral("freshness")).toString(), QStringLiteral("stale"));
+
+        // 恢复连接（Connected=2）→ 不把 stale 改回 fresh（仅新样本可恢复）
+        bridge.applySourceConnectivity(TagConnectivity::Connected);
+        QCOMPARE(bridge.sourceConnectivity(), static_cast<int>(TagConnectivity::Connected));
+        info = bridge.getTagInfo(QStringLiteral("t1"));
+        QCOMPARE(info.value(QStringLiteral("freshness")).toString(), QStringLiteral("stale"));
+    }
 };
 
 QTEST_MAIN(TestRuntimeDataBridge)

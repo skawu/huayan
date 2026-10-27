@@ -199,6 +199,15 @@ void RuntimeDataBridge::applySourceConnectivity(TagConnectivity connectivity)
             m_tagService->updateTagFreshness(tagName, TagFreshness::Stale);
         }
     }
+
+    // #1177 阶段②诚实合规：刷新缓存，使 getTagInfo 反映最新 connectivity/freshness
+    // （断连→stale），并在连接态变更时发信号，让 QML 重跑每控件状态、不冻结在最后 Good。
+    syncAllTags();
+    const int newConn = static_cast<int>(connectivity);
+    if (newConn != m_sourceConnectivity) {
+        m_sourceConnectivity = newConn;
+        emit sourceConnectivityChanged(m_sourceConnectivity);
+    }
 }
 
 QVariantMap RuntimeDataBridge::snapshot() const
