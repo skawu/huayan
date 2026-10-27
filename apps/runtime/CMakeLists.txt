@@ -226,6 +226,30 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     )
     add_test(NAME runtime-widget-freshness
              COMMAND HuayanRuntimeWidgetFreshnessTest)
+
+    # #1177 阶段② / AGENTS.md 硬规则：受控动作按钮诚实标注（模拟执行/未接入真实设备）。
+    # 纯 QML 组件（无 paho / 完整 shell 依赖），确定性实例化 HyButton 并断言
+    # __actionLive / actionStateLabel 在未接入 vs 已接入两种情形正确切换。
+    qt_add_executable(HuayanRuntimeActionButtonTest
+        tests/tst_runtime_action_button.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeActionButtonTest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+        HuayanShared
+    )
+    target_compile_features(HuayanRuntimeActionButtonTest PRIVATE cxx_std_20)
+    set_target_properties(HuayanRuntimeActionButtonTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-action-button
+             COMMAND HuayanRuntimeActionButtonTest)
 endif()
 
 install(
