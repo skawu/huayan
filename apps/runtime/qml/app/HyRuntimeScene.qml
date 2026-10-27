@@ -237,7 +237,35 @@ Item {
         return merged
     }
 
+    // #1177 阶段②诚实合规：用 canonical getTagInfo 填充每控件的 新鲜度/质量，
+    // 使 无样本/陈旧 不被误读为实时 Good（修复此前 tagQuality 恒为默认 0=Good 的缺口）。
+    function applyTagState(target) {
+        if (!target || !target.tagName) {
+            return
+        }
+        if (!tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function") {
+            return
+        }
+        const info = tagSignalSourceRef.getTagInfo(target.tagName)
+        if (!info || Object.keys(info).length === 0) {
+            if ("tagFreshness" in target) {
+                target.tagFreshness = "never-observed"
+            }
+            return
+        }
+        if ("tagFreshness" in target) {
+            target.tagFreshness = info.freshness || "never-observed"
+        }
+        if ("tagQuality" in target) {
+            const sq = (info.sampleQuality || "").toString().toLowerCase()
+            // unknown 不得冒充 Good：归入 Uncertain(2)，避免空/未知质量被读成实时 Good。
+            target.tagQuality = (sq === "bad") ? 1
+                              : (sq === "uncertain" || sq === "unknown") ? 2 : 0
+        }
+    }
+
     function syncTagValue(target) {
+        applyTagState(target)
         if (!target || !target.tagName || !tagServiceRef || !("tagValue" in target)) {
             return
         }
@@ -795,6 +823,7 @@ Item {
                 const widget = sceneRoot.runtimeWidgets[i]
                 if (widget && ("tagName" in widget) && ("tagValue" in widget) && widget.tagName === name) {
                     widget.tagValue = newValue
+                    sceneRoot.applyTagState(widget)
                 }
             }
         }

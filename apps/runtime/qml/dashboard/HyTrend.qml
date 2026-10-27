@@ -36,6 +36,10 @@ Item {
     /// Tag quality: 0=Good, 1=Bad, 2=Uncertain
     property int tagQuality: 0
 
+    /// Tag freshness (canonical TagFreshness): "never-observed" | "fresh" | "stale"。
+    /// 无样本/陈旧不得被误读为实时 Good（#1177 阶段②诚实合规）。
+    property string tagFreshness: "never-observed"
+
     /// Display label
     property string label: ""
 
@@ -56,11 +60,21 @@ Item {
     readonly property color colorBad:     tokens.pageDanger
     readonly property color colorUncertain: tokens.pageWarningAmber
 
+    // 新鲜度优先于质量：无样本(never-observed)/陈旧(stale) 必须显式标出。
     readonly property color __qualityColor:
+        tagFreshness === "never-observed" ? tokens.pageTextNeutral :
+        tagFreshness === "stale" ? tokens.colorWarning :
         tagQuality === 0 ? colorGood :
         tagQuality === 1 ? colorBad :
         tagQuality === 2 ? colorUncertain :
         colorGood
+
+    readonly property string __qualityLabel:
+        tagFreshness === "never-observed" ? "无数据" :
+        tagFreshness === "stale" ? "陈旧" :
+        tagQuality === 0 ? "Good" :
+        tagQuality === 1 ? "BAD" :
+        tagQuality === 2 ? "Uncertain" : ""
 
     // ── Visual ─────────────────────────────────────────────────
     Rectangle {
@@ -162,13 +176,25 @@ Item {
             color: tokens.pageTextMutedAlt
         }
 
-        // Value (top-right)
+        // Value (top-right)（无样本时显 "—"，不冒充实时值）
         Text {
             anchors.top: parent.top
             anchors.right: parent.right
             anchors.margins: 6
-            text: root.value.toFixed(1) + (root.unit ? " " + root.unit : "")
+            text: root.tagFreshness === "never-observed" ? "—"
+                  : root.value.toFixed(1) + (root.unit ? " " + root.unit : "")
             font.pixelSize: 12
+            font.bold: true
+            color: root.__qualityColor
+        }
+
+        // Quality label (bottom-left)：显式标注 无数据/陈旧/Good/BAD/Uncertain
+        Text {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.margins: 6
+            text: root.__qualityLabel
+            font.pixelSize: 9
             font.bold: true
             color: root.__qualityColor
         }
