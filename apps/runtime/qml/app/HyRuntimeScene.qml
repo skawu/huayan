@@ -23,6 +23,9 @@ Item {
     property real userZoom: 1.0
     property real panX: 0
     property real panY: 0
+    // #1177 阶段②诚实合规：最近一次源/会话连接态（TagConnectivity 整数值），
+    // 由 tagSignalSourceRef.sourceConnectivityChanged 更新；驱动断连诚实呈现。
+    property int sourceConnectivity: 0
     readonly property var tagSignalSourceRef: (typeof runtimeDataBridge !== "undefined" && runtimeDataBridge)
                                               ? runtimeDataBridge
                                               : ((typeof tagManager !== "undefined" && tagManager) ? tagManager : null)
@@ -823,6 +826,18 @@ Item {
                 const widget = sceneRoot.runtimeWidgets[i]
                 if (widget && ("tagName" in widget) && ("tagValue" in widget) && widget.tagName === name) {
                     widget.tagValue = newValue
+                    sceneRoot.applyTagState(widget)
+                }
+            }
+        }
+
+        // #1177 阶段②诚实合规：连接态变更时重跑每控件状态刷新，使断连(stale)/恢复
+        // 能诚实反映到控件，不冻结在最后 Good（#3037 已让 stale→"陈旧"渲染）。
+        function onSourceConnectivityChanged(connectivity) {
+            sceneRoot.sourceConnectivity = connectivity
+            for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
+                const widget = sceneRoot.runtimeWidgets[i]
+                if (widget) {
                     sceneRoot.applyTagState(widget)
                 }
             }

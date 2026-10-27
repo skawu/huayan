@@ -37,6 +37,12 @@ public:
     Q_INVOKABLE bool updateTagValue(const QString &name, const QVariant &value);
     Q_INVOKABLE QVariantMap snapshot() const;
 
+    /// Last projected source/session connectivity (TagConnectivity as int).
+    /// Drives honest Runtime disconnect display (#1177 阶段②); emitted via
+    /// sourceConnectivityChanged so QML can re-apply per-widget freshness/quality.
+    Q_PROPERTY(int sourceConnectivity READ sourceConnectivity NOTIFY sourceConnectivityChanged)
+    int sourceConnectivity() const { return m_sourceConnectivity; }
+
     /// Real sample ingestion into the ONE Runtime current-state authority.
     /// qualityCode uses adapter semantics: 0=Good, 1=Bad, 2=Uncertain.
     Q_INVOKABLE bool applySample(const QString &name, const QVariant &value,
@@ -61,6 +67,10 @@ signals:
     void tagValueChanged(const QString &name, const QVariant &newValue);
     void tagAdded(const QString &name);
     void tagRemoved(const QString &name);
+    /// Emitted whenever applySourceConnectivity() projects a new source/session
+    /// connectivity. Carries TagConnectivity as int so QML can re-apply per-widget
+    /// freshness/quality without re-registering a meta enum (#1177 阶段②).
+    void sourceConnectivityChanged(int connectivity);
 
 private slots:
     void handleTagValueChanged(const QString &name, const QVariant &newValue);
@@ -81,6 +91,7 @@ private:
 
     ITagService *m_tagService = nullptr;
     QHash<QString, QVariantMap> m_tagCache;
+    int m_sourceConnectivity = static_cast<int>(TagConnectivity::Unknown);
 };
 
 #endif // HUAYAN_CORE_SERVICES_RUNTIMEDATABRIDGE_H
