@@ -42,6 +42,7 @@
 // 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectview.h"
+#include "project/runtimeprojectloader.h"
 // #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
 #include "project/S0TrialBundleQmlBridge.h"
 #include <QTemporaryFile>
@@ -586,6 +587,11 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("runtimeProjectLoadState", projectLoadState);
     engine.rootContext()->setContextProperty("runtimeProjectLoadMessage", projectLoadMessage);
     engine.rootContext()->setContextProperty("runtimeProjectLoadDetail", projectLoadDetail);
+    // #1177 阶段②：暴露 canonical 加载器给 QML，使「打开工程」流程真正摄取 .hy
+    // （复用 #983 唯一 canonical 加载链，fail-closed，绝不回落 legacy）。
+    auto* runtimeProjectLoader = new huayan::runtime::RuntimeProjectLoader(&engine);
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("runtimeProjectLoader"), runtimeProjectLoader);
     // #2727：产品版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION）交给 QML，
     // 避免欢迎页保留与真实制品不符的硬编码版本字符串。
     engine.rootContext()->setContextProperty(

@@ -61,6 +61,9 @@ qt_add_executable(HuayanRuntime
     src/project/runtimecanonicalload.cpp
     src/project/runtimeprojectview.h
     src/project/runtimeprojectview.cpp
+    # #1177 阶段②：QML「打开工程」摄取薄壳（复用 #983 唯一 canonical 加载链）
+    src/project/runtimeprojectloader.h
+    src/project/runtimeprojectloader.cpp
 
     # #2917 S0 Trial Bundle：监测引擎 + QML 桥接（header-only 引擎 + 桥接 cpp）
     src/project/S0TrialBundleQmlBridge.h
@@ -196,6 +199,8 @@ if(HUAYAN_BUILD_TESTS)
     add_executable(HuayanRuntimeCanonicalLoad
         tests/tst_canonical_load.cpp
         src/project/runtimecanonicalload.cpp
+        src/project/runtimeprojectview.cpp
+        src/project/runtimeprojectloader.cpp
         ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
         ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
@@ -209,6 +214,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
     )
     target_link_libraries(HuayanRuntimeCanonicalLoad PRIVATE
+        Qt6::Core
         hy_application
         hy_domain
         hy_infrastructure
