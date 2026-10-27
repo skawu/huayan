@@ -210,13 +210,14 @@ build-realtime/
 services/user-service/server
 
 # ── CodeBuddy 项目共享适配文件：仅显式 allowlist；其余本地状态仍忽略 ──
-.codebuddy/
-!.codebuddy/
+.codebuddy/*
 !.codebuddy/CODEBUDDY.md
 !.codebuddy/skills/
+.codebuddy/skills/*
 !.codebuddy/skills/engineering-task-execution/
+.codebuddy/skills/engineering-task-execution/*
 !.codebuddy/skills/engineering-task-execution/SKILL.md
-# settings.local.json、会话/缓存/日志及其他未 allowlist 内容继续被忽略。
+# 本地设置、会话、缓存、日志和其他未 allowlist 内容均保持忽略。
 /.workbuddy/
 
 # ── 本机会话临时产物（构建日志/截图/API 调试输出） ──
