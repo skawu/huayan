@@ -244,13 +244,39 @@ int main(int argc, char* argv[])
                     // 以真实复刻「Insert 按钮 → 打开构件库选择器」的产品链路。
                     const bool invoked = invokeVoid(toolbar, "insertRequested");
                     // onInsertRequested 同步置 visible=true，200ms 足够。
-                    QTimer::singleShot(200, &app, [&, overlay, projectPath, gotoP20, invoked]() {
+                    QTimer::singleShot(200, &app, [&, overlay, p11, projectPath, gotoP20, invoked]() {
                         const bool vis = overlay->property("visible").toBool();
                         const bool ok = vis && invoked;
                         record(QStringLiteral("insert-open-library"), ok,
                                ok ? QStringLiteral("Insert 已打开构件库选择器覆盖层(libraryOverlay.visible=true)")
                                   : QStringLiteral("invoked=%1, visible=%2").arg(invoked).arg(vis));
-                        gotoP20();
+                        if (ok) {
+                            // 阶段 E0b：运行时断言「双击构件 → 落位画布」（资产复用闭环收口）。
+                            QObject* panel = p11->findChild<QObject*>(QStringLiteral("libraryPanelContent"));
+                            if (panel) {
+                                const int before = p11->property("canvasWidgets").value<QVariantList>().size();
+                                QVariantMap info;
+                                info[QStringLiteral("fromAssetCatalog")] = false;
+                                const bool dbl = QMetaObject::invokeMethod(
+                                    panel, "doubleClicked",
+                                    Q_ARG(QString, QStringLiteral("Button")),
+                                    Q_ARG(QString, QStringLiteral("泵电流")),
+                                    Q_ARG(QVariant, QVariant::fromValue(info)));
+                                QTimer::singleShot(200, &app, [&, p11, before, gotoP20, dbl]() {
+                                    const int after = p11->property("canvasWidgets").value<QVariantList>().size();
+                                    const bool inserted = dbl && after == before + 1;
+                                    record(QStringLiteral("insert-doubleclick-drop"), inserted,
+                                           inserted ? QStringLiteral("双击构件已落位画布(canvasWidgets %1→%2)").arg(before).arg(after)
+                                                    : QStringLiteral("dbl=%1, before=%2, after=%3").arg(dbl).arg(before).arg(after));
+                                    gotoP20();
+                                });
+                            } else {
+                                record(QStringLiteral("insert-doubleclick-drop"), false, QStringLiteral("libraryPanelContent 未找到"));
+                                gotoP20();
+                            }
+                        } else {
+                            gotoP20();
+                        }
                     });
                 } else {
                     QString why = p11 ? QStringLiteral("") : QStringLiteral("P11 未就绪; ");

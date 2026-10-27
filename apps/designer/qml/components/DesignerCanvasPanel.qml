@@ -1196,6 +1196,7 @@ Rectangle {
                 border.width: 1
                 border.color: root.border
                 DesignerComponents.ComponentLibraryPanel {
+                    objectName: "libraryPanelContent"
                     anchors.fill: parent
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
                         const cx = Math.round(canvasDropZone.width / 2 - 80)
