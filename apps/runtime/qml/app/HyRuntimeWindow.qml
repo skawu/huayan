@@ -17,6 +17,9 @@ Item {
     property string runtimeStatus: "normal"
     property int activeAlarmCount: 0
     property bool dataConnected: true
+    // #1177 阶段② / AGENTS.md 硬规则：数据来源诚实声明。原型默认 "simulated"
+    // （未接入现场数据源）；接入真实 adapter/MQTT 后翻为 "online-readonly"。
+    readonly property string dataSourceMode: "simulated"
     property string errorTitle: ""
     property string errorPath: ""
     property string errorReason: ""
@@ -117,17 +120,18 @@ Item {
         runtimeState = "loading"
         projectFilePath = filePath
 
-        try {
-            if (filePath.length > 0) {
-                runtimeState = "running"
-            } else {
-                runtimeState = "welcome"
-            }
-        } catch (e) {
+        // #1177 阶段②：真正摄取 .hy（复用 #983 canonical 加载链，fail-closed）。
+        // 加载成功后把真实工程投影喂给本窗口 projectDocument（进而喂 HyRuntimeScene），
+        // 替换硬编码 demo；失败则进入 Error 态并展示 canonical 给出的用户可见原因。
+        var doc = runtimeProjectLoader.loadFromPath(filePath)
+        if (runtimeProjectLoader.ok) {
+            projectDocument = doc
+            runtimeState = "running"
+        } else {
             errorTitle = "加载失败"
             errorPath = filePath
-            errorReason = e.message || "未知错误"
-            errorDetails = "项目文件加载过程中发生错误，请检查文件路径是否正确。"
+            errorReason = runtimeProjectLoader.loadMessage
+            errorDetails = runtimeProjectLoader.loadDetail
             runtimeState = "error"
         }
     }
@@ -251,6 +255,7 @@ Item {
                     status: runtimeWindow.runtimeStatus
                     alarmCount: runtimeWindow.activeAlarmCount
                     dataConnected: runtimeWindow.dataConnected
+                    dataSourceMode: runtimeWindow.dataSourceMode
                     projectName: runtimeWindow.activeProjectDocument ? (runtimeWindow.activeProjectDocument.name || "") : ""
                     currentPage: runtimeScene.currentPageTitle
                 }

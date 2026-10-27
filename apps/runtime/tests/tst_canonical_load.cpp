@@ -9,6 +9,7 @@
 // 本测试不依赖 Qt/GUI：直接驱动 Runtime 生产加载入口与 canonical codec。
 
 #include "project/runtimecanonicalload.h"
+#include "project/runtimeprojectloader.h"
 #include "project/S0MonitorModel.h"
 #include "project/S0RuntimePackage.h"
 #include "project/S0MonitorSession.h"
@@ -24,6 +25,10 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include <QCoreApplication>
+#include <QVariantMap>
+#include <QVariantList>
 
 #ifndef HUAYAN_RUNTIME_SOURCE_DIR
 #error "HUAYAN_RUNTIME_SOURCE_DIR must be defined by the build"
@@ -733,10 +738,33 @@ void legacyFallbackMechanicallyAbsent()
           "fallback-scan: no ProjectFileReader/legacy fallback entry remains");
 }
 
+// #1177 阶段②：QML「打开工程」摄取薄壳（RuntimeProjectLoader）的确定性回归。
+// 仅复用 #983 canonical 加载链，不引入第二读取入口；fail-closed 语义由被复用函数保证。
+void runtimeProjectLoaderCase()
+{
+    huayan::runtime::RuntimeProjectLoader loader;
+    const QString path = QString::fromStdString(fixture("canonical-valid.json").string());
+    const QVariantMap doc = loader.loadFromPath(path);
+    check(loader.ok(), "loader: accepts canonical fixture via QML facade");
+    check(std::string("canonical-project-loaded") == loader.loadState().toStdString(),
+          "loader: state token is canonical-project-loaded");
+    check(!doc.isEmpty(), "loader: returns non-empty derived view map");
+    check(doc.value(QStringLiteral("projectId")).toString().toStdString()
+              == "5f0f2b1e-0f6a-4a3f-9f18-8a5c1b2d3e4f",
+          "loader: view projectId projected from canonical metadata.id");
+    const QVariantList pages = doc.value(QStringLiteral("pages")).toList();
+    check(pages.size() == 1, "loader: view projects exactly 1 page");
+    const QVariantMap propDoc = loader.projectDocument();
+    check(propDoc.value(QStringLiteral("projectId")).toString()
+              == doc.value(QStringLiteral("projectId")).toString(),
+          "loader: projectDocument() property mirrors returned view");
+}
+
 }  // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    QCoreApplication app(argc, argv);
     std::cout << "== #983 Runtime canonical load chain regression ==\n";
     canonicalSuccessCase();
     referencePumpCase();
@@ -756,6 +784,7 @@ int main()
     ioFailureCase();
     emptyFileCase();
     legacyFallbackMechanicallyAbsent();
+    runtimeProjectLoaderCase();
 
     std::cout << "checks=" << g_checks << " failures=" << g_failures << "\n";
     if (g_failures != 0) {

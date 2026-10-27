@@ -61,6 +61,9 @@ qt_add_executable(HuayanRuntime
     src/project/runtimecanonicalload.cpp
     src/project/runtimeprojectview.h
     src/project/runtimeprojectview.cpp
+    # #1177 阶段②：QML「打开工程」摄取薄壳（复用 #983 唯一 canonical 加载链）
+    src/project/runtimeprojectloader.h
+    src/project/runtimeprojectloader.cpp
 
     # #2917 S0 Trial Bundle：监测引擎 + QML 桥接（header-only 引擎 + 桥接 cpp）
     src/project/S0TrialBundleQmlBridge.h
@@ -176,6 +179,29 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     )
     add_test(NAME runtime-qml-shell-construction
              COMMAND HuayanRuntimeQmlShellSmoke)
+
+    # #1177 阶段② / AGENTS.md 硬规则：RuntimeStatusBar 数据来源诚实标记回归。
+    # 纯 QML 组件（无 paho / 完整 shell 依赖），确定性实例化并断言徽标文本。
+    qt_add_executable(HuayanRuntimeStatusBarTest
+        tests/tst_runtime_statusbar.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeStatusBarTest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+        HuayanShared
+    )
+    target_compile_features(HuayanRuntimeStatusBarTest PRIVATE cxx_std_20)
+    set_target_properties(HuayanRuntimeStatusBarTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-statusbar-datasource
+             COMMAND HuayanRuntimeStatusBarTest)
 endif()
 
 install(
@@ -196,6 +222,8 @@ if(HUAYAN_BUILD_TESTS)
     add_executable(HuayanRuntimeCanonicalLoad
         tests/tst_canonical_load.cpp
         src/project/runtimecanonicalload.cpp
+        src/project/runtimeprojectview.cpp
+        src/project/runtimeprojectloader.cpp
         ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
         ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
@@ -209,6 +237,7 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
     )
     target_link_libraries(HuayanRuntimeCanonicalLoad PRIVATE
+        Qt6::Core
         hy_application
         hy_domain
         hy_infrastructure
