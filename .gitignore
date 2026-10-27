@@ -209,8 +209,15 @@ build-realtime/
 .pytest_cache/
 services/user-service/server
 
-# ── AI/大模型编辑器本地数据（IDE 专属，不跟踪） ──
-.codebuddy/
+# ── CodeBuddy 项目共享适配文件：仅显式 allowlist；其余本地状态仍忽略 ──
+.codebuddy/*
+!.codebuddy/CODEBUDDY.md
+!.codebuddy/skills/
+.codebuddy/skills/*
+!.codebuddy/skills/engineering-task-execution/
+.codebuddy/skills/engineering-task-execution/*
+!.codebuddy/skills/engineering-task-execution/SKILL.md
+# 本地设置、会话、缓存、日志和其他未 allowlist 内容均保持忽略。
 /.workbuddy/
 
 # ── 本机会话临时产物（构建日志/截图/API 调试输出） ──
