@@ -110,7 +110,7 @@ Rectangle {
     signal selectCanvasItem(var item, string message)
     signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
     // #1177 U2：选中对象身份变化时上报（P14/15 据此绑定到同一 objectId）。
-    signal objectIdentitySelected(string objectId)
+    signal objectIdentitySelected(string objectId, var bindableProperties, string label)
 
     onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
         const label = widgetInfo && widgetInfo.label ? widgetInfo.label
@@ -178,7 +178,8 @@ Rectangle {
             assetId: info.assetId || (isAsset ? (info.id || "") : ""),
             componentType: isAsset ? (info.type || "") : "",
             componentProperties: mergedProps,
-            bindingModels: info.bindingModels || []
+            bindingModels: info.bindingModels || [],
+            bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
         })
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
@@ -232,11 +233,11 @@ Rectangle {
         if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
             const w = canvasWidgets[selectedWidgetIndex]
             root.selectedItem = { nodeLabel: w.label + " (" + w.type + ")", nodeData: {} }
-            // #1177 U2：上报当前选中对象的稳定身份，供 P14/15 绑定到同一 objectId。
-            root.objectIdentitySelected(w.id)
+            // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 P15 绑定到同一 objectId。
+            root.objectIdentitySelected(w.id, w.bindableProperties || [], w.label)
         } else {
             root.selectedItem = null
-            root.objectIdentitySelected("")
+            root.objectIdentitySelected("", [], "")
         }
     }
     function renameSelectedWidget(newLabel) {
@@ -510,6 +511,7 @@ Rectangle {
         }
 
         DesignerComponents.DesignerCanvasToolbar {
+            objectName: "canvasToolbar"
             Layout.fillWidth: true
             currentPageTitle: root.currentPageTitle
             currentPageTemplateLabel: root.currentPageTemplateLabel
@@ -527,7 +529,7 @@ Rectangle {
             headingFontFamily: root.headingFont
             bodyFontFamily: root.bodyFont
             monoFontFamily: root.monoFont
-            onInsertRequested: root.addCanvasWidget("", Math.round(canvasDropZone.width / 2 - 60), Math.round(canvasDropZone.height / 2 - 28))
+            onInsertRequested: libraryOverlay.visible = true
             onToggleToolRequested: root.currentTool = (root.currentTool === "select" ? "pan" : "select")
             onFitCanvasRequested: root.fitCanvas()
             onResetCanvasRequested: root.resetCanvas()
@@ -539,6 +541,8 @@ Rectangle {
             onDuplicateRequested: root.duplicateSelectedWidget()
             onDeleteRequested: root.removeSelectedWidget()
         }
+
+
 
         Rectangle {
             Layout.fillWidth: true
@@ -674,11 +678,29 @@ Rectangle {
                             // #1177 阶段 B：资产组件按 catalog 指定的 designerEntryUri 真实渲染（设计态预览）。
                             DesignerComponents.DesignerComponentHost {
                                 anchors.fill: parent
+                                // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
+                                // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
+                                livePreview: !root.simulationPreviewEnabled
                                 visible: !!modelData.fromAssetCatalog && modelData.designerEntryUri.length > 0
                                 componentMetadata: ({
                                     designerEntryUri: modelData.designerEntryUri,
                                     runtimeEntryUri: modelData.runtimeEntryUri,
-                                    bindingModels: modelData.bindingModels || [],
+                                    // #1177 阶段 D：合并资产默认 bindingModels 与用户在 P15 写入的
+                                    // objectBindings（按 targetProperty 去重，用户绑定覆盖默认），
+                                    // 使画布 live 组件按用户绑定显示真实标签值。
+                                    bindingModels: (function () {
+                                        const base = (modelData.bindingModels || []).map(function (b) { return { sourceRef: b.sourceRef, targetProperty: b.targetProperty } })
+                                        const ob = (root.objectBindings && root.objectBindings[modelData.id]) ? root.objectBindings[modelData.id] : []
+                                        const user = ob.map(function (b) { return { sourceRef: b.sourceRef, targetProperty: b.targetProperty } })
+                                        const seen = {}
+                                        const out = []
+                                        for (const m of base.concat(user)) {
+                                            if (!m.targetProperty || seen[m.targetProperty]) continue
+                                            seen[m.targetProperty] = true
+                                            out.push(m)
+                                        }
+                                        return out
+                                    })(),
                                     id: modelData.assetId,
                                     name: modelData.label,
                                     type: modelData.componentType
@@ -1142,5 +1164,49 @@ Rectangle {
         width: 260; height: 24
         Text { x: 0; y: 2; text: metric.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
         Text { x: 120; y: 2; text: metric.value; color: tokens.pageAccentLight; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
+    }
+
+    // #1177 资产复用垂直打通：画布「Insert」打开构件库选择器（复用 ComponentLibraryPanel，
+    // 数据源回退到 widgetFactory.availableWidgets() 真实构件目录），双击构件即按真实 widgetInfo
+    // 插入画布——把 P12 构件库与 P11 画布在产品中连成「浏览→挑选→落位」的闭环
+    // （此前 P12 与 P11 互斥页面，跨页拖拽不可行，构件库被孤立；此选择器是落点）。
+    // 注：用普通 Item 模态遮罩 + 居中面板，而非 Popup——qmllint 对 Popup 显式 x/y/width/height
+    // 会判 Quick.layout-positioning，且 Popup.CloseOnOutsideClick 等枚举值会误报 missing-property；
+    // 该覆盖层置于 root 直接子项（与 ColumnLayout 同级），避免被误判为布局托管。
+    Item {
+        id: libraryOverlay
+        objectName: "libraryOverlay"
+        anchors.fill: parent
+        visible: false
+        Rectangle {
+            anchors.fill: parent
+            color: "#80000000"
+            MouseArea { anchors.fill: parent; onClicked: libraryOverlay.visible = false }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+            Item { Layout.fillWidth: true; Layout.fillHeight: true }
+            Rectangle {
+                id: libraryPanel
+                Layout.preferredWidth: Math.max(360, Math.min(760, libraryOverlay.width - 80))
+                Layout.preferredHeight: Math.max(320, Math.min(540, libraryOverlay.height - 80))
+                radius: 12
+                color: root.panel
+                border.width: 1
+                border.color: root.border
+                DesignerComponents.ComponentLibraryPanel {
+                    objectName: "libraryPanelContent"
+                    anchors.fill: parent
+                    onDoubleClicked: function(widgetType, displayName, widgetInfo) {
+                        const cx = Math.round(canvasDropZone.width / 2 - 80)
+                        const cy = Math.round(canvasDropZone.height / 2 - 50)
+                        root.addCanvasWidget(displayName, cx, cy, "", widgetInfo)
+                        libraryOverlay.visible = false
+                    }
+                }
+            }
+            Item { Layout.fillWidth: true; Layout.fillHeight: true }
+        }
     }
 }

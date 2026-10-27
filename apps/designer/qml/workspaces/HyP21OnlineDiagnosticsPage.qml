@@ -5,7 +5,6 @@ pragma ComponentBehavior: Bound
 // 交互：Backend 连接状态 → 只读实时表（刷新）→ 选中 Tag 三轴详情 + 差异视图 →
 //       受控操作区（只读禁用，附说明）。
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
 

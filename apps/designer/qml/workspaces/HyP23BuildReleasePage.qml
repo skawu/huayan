@@ -5,7 +5,6 @@ pragma ComponentBehavior: Bound
 //       校验、制品、失败、部署准备和审计证据（IA 基线任务）。
 // 交互：发起构建（模拟三阶段进度）→ 阶段状态 → 制品清单（名称/大小/SHA-256）→ 证据面板。
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
 

@@ -1,11 +1,10 @@
 pragma ComponentBehavior: Bound
 
 // P20 预览与仿真（#1177 第一阶段：目的建设页面）
-// 职责：从固定、已验证的工程修订投影启动隔离预览或仿真（IA 基线任务）。
+// 职责：以当前工程（未发布工作草稿）为隔离投影启动预览或仿真（IA 基线任务）；修订投影即当前工程，非历史基线。
 // 交互：修订选择 → 启动/停止预览 → 模拟运行态（tag 值 tick + 质量/新鲜度/连通性指示）
 //       → 边界声明：该投影不是生产 RuntimeSnapshot。
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
 
@@ -13,12 +12,23 @@ Rectangle {
     id: root
     color: HyPrototypeTheme.bgLight
 
-    property var revisions: [
-        { id: "rev-3", label: "rev-3 · 2026-10-21 14:20", state: "validated", note: "校验通过（0 错误 2 提示）" },
-        { id: "rev-2", label: "rev-2 · 2026-10-20 09:11", state: "validated", note: "校验通过（0 错误 0 提示）" },
-        { id: "rev-1", label: "rev-1 · 2026-10-18 16:02", state: "rejected", note: "校验未通过（1 阻塞：引用缺失）" }
-    ]
-    property string selectedRevision: "rev-3"
+    // 修订投影即当前工程本身（未发布工作草稿），而非历史基线——使「运行当前工程」字面成立，
+    // 杜绝占位假修订；模拟投影仍严格隔离、不连接现场设备（见底部边界声明 + 顶栏 PROTOTYPE MOCK 标记）。
+    // 投影可用性由真实条件决定：必须已绑定至少一条点位（objectBindings 非空）方可运行隔离模拟，
+    // 否则标记为 rejected（不可用于预览）——串联 P14/P15 绑定 → P20 仿真的真实链路。
+    property var currentProject: ({})                    // 壳注入：当前工程身份
+    property var revisions: ((currentProject && currentProject.projectId)
+        ? (function () {
+              const hasBinds = !!(objectBindings && Object.keys(objectBindings).length > 0)
+              return [{ id: currentProject.projectId,
+                        label: (currentProject.name || "未命名工程") + " · 工作草稿",
+                        state: hasBinds ? "validated" : "rejected",
+                        note: hasBinds
+                            ? "当前工程未发布草稿（隔离模拟投影，不连接现场设备）"
+                            : "当前工程尚未绑定任何点位：在 P14/P15 绑定 Tag 后方可运行隔离模拟预览" }]
+          })()
+        : [])
+    property string selectedRevision: (revisions.length ? revisions[0].id : "")
     property bool running: false
     property int tickCount: 0
     // #1177 候选 B：P20 的隔离模拟预览只在全局「模拟预览」模式下可用（U4 边界不变）；

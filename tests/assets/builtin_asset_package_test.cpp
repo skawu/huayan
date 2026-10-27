@@ -250,9 +250,13 @@ int main(int argc, char** argv)
         check(report.readOnly, "builtin package is readOnly");
         check(report.offline, "builtin package is offline");
         check(report.license == "Apache-2.0", "package license recorded");
-        check(report.assets.size() == 4, "package resource inventory size");
+        // 内置包当前含 4 组件 + 3 套件 + 4 模板 = 11 个资产。此快照需与
+        // assets/primitives/industrial-assets/catalog.json 的 components/kits/templates
+        // 条目数保持一致（资产包演进增长时同步更新，而非放松校验）。
+        check(report.assets.size() == 11, "package resource inventory size");
         check(report.contentDigest.size() == 64, "package content digest computed");
-        check(report.planCount == 1, "template plan resolved offline");
+        // 内置包含 4 个模板 plan。需与 catalog.json 的 templates 条目数一致。
+        check(report.planCount == 4, "template plan resolved offline");
 
         // 内置安装资产必须只读：磁盘文件不被校验过程修改。
         const auto digestBefore = validatePackage(packageRoot).contentDigest;
@@ -334,9 +338,11 @@ int main(int argc, char** argv)
             const auto cloneDigest = Sha256::hexDigestOf(raw);
             const auto cloneBytes = static_cast<long long>(raw.size());
             // 将 clone 加入 components 登记与 resources 清单（路径/类型/字节/摘要齐全）。
+            // 在 components 数组末尾追加 clone：`]\n}` 唯一对应 components 数组收尾，
+            // 不依赖末项组件名（包演进时末项会变，旧针会失效）。
             replaceFirst(pkg / "catalog.json",
-                         "\"components/component.industrial-metric-card.json\"\n  ]",
-                         "\"components/component.industrial-metric-card.json\",\n    \"components/component.industrial-pump.copy.json\"\n  ]");
+                         "]\n}",
+                         ",\n    \"components/component.industrial-pump.copy.json\"\n  ]\n}");
             addResource(pkg, "components/component.industrial-pump.copy.json", "component",
                         cloneBytes, cloneDigest);
             expectRejected(pkg, "same id/version with different content fails closed",
@@ -351,9 +357,11 @@ int main(int argc, char** argv)
             writeAll(clone, raw);
             const auto cloneDigest = Sha256::hexDigestOf(raw);
             const auto cloneBytes = static_cast<long long>(raw.size());
+            // 在 components 数组末尾追加 clone：`]\n}` 唯一对应 components 数组收尾，
+            // 不依赖末项组件名（包演进时末项会变，旧针会失效）。
             replaceFirst(pkg / "catalog.json",
-                         "\"components/component.industrial-metric-card.json\"\n  ]",
-                         "\"components/component.industrial-metric-card.json\",\n    \"components/component.industrial-pump.copy.json\"\n  ]");
+                         "]\n}",
+                         ",\n    \"components/component.industrial-pump.copy.json\"\n  ]\n}");
             addResource(pkg, "components/component.industrial-pump.copy.json", "component",
                         cloneBytes, cloneDigest);
             expectRejected(pkg, "same id/version with identical content fails closed",

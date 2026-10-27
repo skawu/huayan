@@ -5,7 +5,6 @@ pragma ComponentBehavior: Bound
 // 交互：目标选择（本机 Runtime / 边缘网关，含能力说明）→ 依赖锁展示 →
 //       发布参数表单（版本/通道/说明）→ 配置摘要。
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
 

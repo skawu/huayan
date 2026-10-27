@@ -1,0 +1,295 @@
+// #1177 闭环真实运行证据：加载生产壳 → 建工程 → 加图元+绑定 → 保存 → 重新打开 → 断言恢复。
+// 对应 develop AGENTS.md(2026-10-26) «保存→完全退出→重启/重开核对» 验收证据；不靠单测/编译通过冒充运行。
+#include <QByteArray>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMetaObject>
+#include <QObject>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
+
+#include "projectdocumentcontroller.h"
+#include <QTimer>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QString>
+#include <iostream>
+
+namespace {
+
+bool invokeVoid(QObject* t, const char* m)
+{
+    return QMetaObject::invokeMethod(t, m);
+}
+
+bool invoke1(QObject* t, const char* m, const QVariant& a)
+{
+    return QMetaObject::invokeMethod(t, m, Q_ARG(QVariant, a));
+}
+
+QObject* findCanvas(QObject* root)
+{
+    if (!root) return nullptr;
+    QObject* loader = root->findChild<QObject*>(QStringLiteral("pageHost"));
+    if (!loader) return nullptr;
+    return loader->property("item").value<QObject*>();
+}
+
+struct Result {
+    bool ok = true;
+    QJsonObject evidence;
+};
+
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    QGuiApplication app(argc, argv);
+
+    QQmlApplicationEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    // 注入真实工程控制器（生产壳的 projectDocumentController 接线依赖该上下文属性；
+    // 测试基座须自行注入，使 create/save/open 走真实 .hy 持久化而非占位）。
+    ProjectDocumentController controller;
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+    engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+    if (engine.rootObjects().isEmpty())
+        return 1;
+
+    QObject* root = engine.rootObjects().constFirst();
+    if (root == nullptr || root->objectName() != QStringLiteral("HyDesignerShell"))
+        return 1;
+
+    Result res;
+    const QString outPath = QDir::tempPath() + QStringLiteral("/closed_loop_evidence.json");
+    QJsonArray steps;
+    auto record = [&](const QString& name, bool ok, const QString& detail) {
+        QJsonObject o;
+        o[QStringLiteral("step")] = name;
+        o[QStringLiteral("ok")] = ok;
+        o[QStringLiteral("detail")] = detail;
+        steps.append(o);
+        if (!ok) res.ok = false;
+    };
+
+    // 阶段 A：真实「新建工程」——经 ProjectDocumentController.createProject 创建 canonical 工程身份。
+    const QString projectName = QStringLiteral("闭环验证工程");
+    if (!invoke1(root, "createAndOpenNewProject", QVariant(projectName))) {
+        record(QStringLiteral("create-project"), false, QStringLiteral("createAndOpenNewProject 调用失败"));
+        res.evidence[QStringLiteral("steps")] = steps;
+        QFile f(outPath); if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
+        return 1;
+    }
+    record(QStringLiteral("create-project"), true,
+           QStringLiteral("已调用 createAndOpenNewProject，导航至 P11"));
+
+    // 等待画布 Loader 加载 + ensureCanvasLoaded(Qt.callLater) 完成。
+    QTimer::singleShot(800, &app, [&]() {
+        QObject* canvas = findCanvas(root);
+        if (canvas == nullptr) {
+            record(QStringLiteral("canvas-ready"), false, QStringLiteral("pageHost.item 未就绪"));
+            res.evidence[QStringLiteral("steps")] = steps;
+            QFile f(outPath); if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
+            app.exit(1); return;
+        }
+        record(QStringLiteral("canvas-ready"), true, QStringLiteral("画布已加载"));
+
+        // 阶段 B：向画布注入一个图元（id=obj-loop-1）与一条 Tag 绑定，写进壳共享 objectBindings。
+        // 经生产壳公共保存路径（saveActivePage → canvas.saveCanvasLayout）落盘 .hy。
+        QVariantMap w;
+        w[QStringLiteral("id")] = QStringLiteral("obj-loop-1");
+        w[QStringLiteral("type")] = QStringLiteral("Button");
+        w[QStringLiteral("label")] = QStringLiteral("泵电流");
+        w[QStringLiteral("x")] = 10;
+        w[QStringLiteral("y")] = 20;
+        w[QStringLiteral("w")] = 120;
+        w[QStringLiteral("h")] = 56;
+        QVariantList widgets;
+        widgets.append(QVariant::fromValue(w));
+        canvas->setProperty("canvasWidgets", QVariant::fromValue(widgets));
+        const bool added = canvas->property("canvasWidgets").value<QVariantList>().size() == 1;
+        if (!added) {
+            record(QStringLiteral("add-widget"), false, QStringLiteral("画布 widgets 注入失败"));
+            res.evidence[QStringLiteral("steps")] = steps;
+            QFile f(outPath); if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
+            app.exit(1); return;
+        }
+
+        QVariantMap binding;
+        binding[QStringLiteral("sourceRef")] = QStringLiteral("pump.current");
+        binding[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        binding[QStringLiteral("sourcePath")] = QStringLiteral("tag(pump).current");
+        binding[QStringLiteral("fallbackValue")] = QStringLiteral("0");
+        QVariantMap obs;
+        obs[QStringLiteral("obj-loop-1")] = QVariant::fromValue(QVariantList{QVariant::fromValue(binding)});
+        root->setProperty("objectBindings", QVariant::fromValue(obs));
+        record(QStringLiteral("add-widget"), true, QStringLiteral("已加图元 obj-loop-1 与绑定 pump.current→value"));
+
+        // 阶段 C：保存（经画布 saveCanvasLayout 落盘 .hy）。
+        invokeVoid(root, "saveActivePage");
+        const QString projectPath = canvas->property("canvasProjectPath").toString();
+        const bool saved = !projectPath.isEmpty() && QFile::exists(projectPath);
+        record(QStringLiteral("save"), saved,
+               saved ? (QStringLiteral("已保存：") + projectPath)
+                     : QStringLiteral("canvasProjectPath 为空或文件不存在"));
+        if (!saved) {
+            res.evidence[QStringLiteral("steps")] = steps;
+            QFile f(outPath); if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
+            app.exit(1); return;
+        }
+
+        // 阶段 D：重新打开（经 loadProject + 进入 P11 触发 ensureCanvasLoaded 重载）。
+        invoke1(root, "openProjectAt", QVariant(projectPath));
+        QTimer::singleShot(800, &app, [&, projectPath]() {
+            QObject* canvas2 = findCanvas(root);
+            if (canvas2 == nullptr) {
+                record(QStringLiteral("reopen-load"), false, QStringLiteral("重开后画布未就绪"));
+                res.evidence[QStringLiteral("steps")] = steps;
+                QFile f(outPath); if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
+                app.exit(1); return;
+            }
+
+            const QVariant widgets = canvas2->property("canvasWidgets");
+            const QVariantList wlist = widgets.value<QVariantList>();
+            bool foundWidget = false;
+            for (const QVariant& v : wlist) {
+                const QVariantMap w = v.toMap();
+                if (w[QStringLiteral("id")].toString() == QStringLiteral("obj-loop-1")) {
+                    foundWidget = (w[QStringLiteral("type")].toString() == QStringLiteral("Button")
+                                  && w[QStringLiteral("x")].toInt() == 10
+                                  && w[QStringLiteral("y")].toInt() == 20);
+                    break;
+                }
+            }
+            record(QStringLiteral("reopen-widget"), foundWidget,
+                   foundWidget ? QStringLiteral("重开后图元几何(x=10,y=20,type=Button)已恢复")
+                               : QStringLiteral("重开后未找到 obj-loop-1 或几何不符"));
+
+            const QVariant obsAfter = root->property("objectBindings");
+            const QVariantMap obsMap = obsAfter.value<QVariantMap>();
+            bool foundBinding = false;
+            auto it = obsMap.find(QStringLiteral("obj-loop-1"));
+            if (it != obsMap.end()) {
+                const QVariantList blist = it.value().value<QVariantList>();
+                if (!blist.isEmpty()) {
+                    const QVariantMap b0 = blist.first().toMap();
+                    foundBinding = (b0[QStringLiteral("sourceRef")].toString() == QStringLiteral("pump.current")
+                                && b0[QStringLiteral("targetProperty")].toString() == QStringLiteral("value"));
+                }
+            }
+            record(QStringLiteral("reopen-binding"), foundBinding,
+                   foundBinding ? QStringLiteral("重开后 Tag 绑定 pump.current→value 已恢复")
+                                : QStringLiteral("重开后未恢复 obj-loop-1 绑定"));
+
+            // 阶段 E0：回到 P11，运行时断言「Insert」打开构件库选择器覆盖层
+            // （资产复用垂直打通切片：onInsertRequested → libraryOverlay.visible=true）。
+            invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+            QTimer::singleShot(800, &app, [&, projectPath]() {
+                QObject* p11 = findCanvas(root);
+                QObject* overlay = p11 ? p11->findChild<QObject*>(QStringLiteral("libraryOverlay")) : nullptr;
+                QObject* toolbar = p11 ? p11->findChild<QObject*>(QStringLiteral("canvasToolbar")) : nullptr;
+                auto gotoP20 = [&, projectPath]() {
+                    // 阶段 E：导航到 P20（预览与仿真），运行时断言修订投影反映真实当前工程
+                    // 且绑定门控生效（P20 模拟就绪切片：修订投影=当前工程本身；仅当已绑定点位才 validated）。
+                    invoke1(root, "activatePage", QVariant(QStringLiteral("P20")));
+                    QTimer::singleShot(800, &app, [&, projectPath]() {
+                        QObject* p20 = findCanvas(root);
+                        const QVariant curProj = root->property("currentProject");
+                        const QString curProjId = curProj.toMap().value(QStringLiteral("projectId")).toString();
+                        bool projOk = !curProjId.isEmpty() && p20 != nullptr;
+                        bool revOk = false;
+                        QString revDetail;
+                        if (projOk) {
+                            const QVariantList revs = p20->property("revisions").value<QVariantList>();
+                            if (revs.size() == 1) {
+                                const QVariantMap r0 = revs.first().toMap();
+                                const bool idMatch = r0[QStringLiteral("id")].toString() == curProjId;
+                                const bool stateOk = r0[QStringLiteral("state")].toString() == QStringLiteral("validated");
+                                revOk = idMatch && stateOk;
+                                revDetail = idMatch
+                                    ? (stateOk ? QStringLiteral("修订投影=当前工程且已绑定(状态 validated)")
+                                               : QStringLiteral("修订投影=当前工程但状态非 validated"))
+                                    : QStringLiteral("修订投影 id 与当前工程不符");
+                            } else {
+                                revDetail = QStringLiteral("revisions 数量=%1(期望 1)").arg(revs.size());
+                            }
+                        } else {
+                            revDetail = QStringLiteral("P20 未就绪或当前工程为空");
+                        }
+                        record(QStringLiteral("p20-sim-projection"), projOk && revOk, revDetail);
+
+                        res.evidence[QStringLiteral("steps")] = steps;
+                        res.evidence[QStringLiteral("projectPath")] = projectPath;
+                        QFile f(outPath);
+                        if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
+                        if (res.ok) std::cout << "CLOSED_LOOP_PASS\n";
+                        else std::cout << "CLOSED_LOOP_FAIL\n";
+                        app.exit(res.ok ? 0 : 1);
+                    });
+                };
+                if (overlay && toolbar) {
+                    // 按钮 onClicked: root.insertRequested() 中 root=工具栏本身，发射的是工具栏的
+                    // insertRequested 信号（与画布根 line 98 的同名信号是不同的对象）；故此处对工具栏发射，
+                    // 以真实复刻「Insert 按钮 → 打开构件库选择器」的产品链路。
+                    const bool invoked = invokeVoid(toolbar, "insertRequested");
+                    // onInsertRequested 同步置 visible=true，200ms 足够。
+                    QTimer::singleShot(200, &app, [&, overlay, p11, projectPath, gotoP20, invoked]() {
+                        const bool vis = overlay->property("visible").toBool();
+                        const bool ok = vis && invoked;
+                        record(QStringLiteral("insert-open-library"), ok,
+                               ok ? QStringLiteral("Insert 已打开构件库选择器覆盖层(libraryOverlay.visible=true)")
+                                  : QStringLiteral("invoked=%1, visible=%2").arg(invoked).arg(vis));
+                        if (ok) {
+                            // 阶段 E0b：运行时断言「双击构件 → 落位画布」（资产复用闭环收口）。
+                            QObject* panel = p11->findChild<QObject*>(QStringLiteral("libraryPanelContent"));
+                            if (panel) {
+                                const int before = p11->property("canvasWidgets").value<QVariantList>().size();
+                                QVariantMap info;
+                                info[QStringLiteral("fromAssetCatalog")] = false;
+                                const bool dbl = QMetaObject::invokeMethod(
+                                    panel, "doubleClicked",
+                                    Q_ARG(QString, QStringLiteral("Button")),
+                                    Q_ARG(QString, QStringLiteral("泵电流")),
+                                    Q_ARG(QVariant, QVariant::fromValue(info)));
+                                QTimer::singleShot(200, &app, [&, p11, before, gotoP20, dbl]() {
+                                    const int after = p11->property("canvasWidgets").value<QVariantList>().size();
+                                    const bool inserted = dbl && after == before + 1;
+                                    record(QStringLiteral("insert-doubleclick-drop"), inserted,
+                                           inserted ? QStringLiteral("双击构件已落位画布(canvasWidgets %1→%2)").arg(before).arg(after)
+                                                    : QStringLiteral("dbl=%1, before=%2, after=%3").arg(dbl).arg(before).arg(after));
+                                    gotoP20();
+                                });
+                            } else {
+                                record(QStringLiteral("insert-doubleclick-drop"), false, QStringLiteral("libraryPanelContent 未找到"));
+                                gotoP20();
+                            }
+                        } else {
+                            gotoP20();
+                        }
+                    });
+                } else {
+                    QString why = p11 ? QStringLiteral("") : QStringLiteral("P11 未就绪; ");
+                    if (p11) {
+                        if (!overlay) why += QStringLiteral("libraryOverlay 未找到; ");
+                        if (!toolbar) why += QStringLiteral("canvasToolbar 未找到; ");
+                    }
+                    record(QStringLiteral("insert-open-library"), false, why);
+                    gotoP20();
+                }
+            });
+        });
+    });
+
+    return app.exec();
+}

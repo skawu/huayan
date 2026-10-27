@@ -14,7 +14,7 @@
 namespace dom = huayan::domain::tag;
 namespace app = huayan::application::tag;
 
-class CaptureSink : public app::ITagSubscriptionSink {
+class CanonicalTagStoreCaptureSink : public app::ITagSubscriptionSink {
 public:
     void onTagUpdated(const dom::TagSnapshot& snap) override
     {
@@ -61,7 +61,7 @@ int main()
     CHECK(!store.findById("does.not.exist").has_value());
 
     // updateSnapshot replaces state and notifies subscribers.
-    CaptureSink sink;
+    CanonicalTagStoreCaptureSink sink;
     store.subscribe(&sink);
     dom::TagSnapshot snap;
     snap.definition = def;

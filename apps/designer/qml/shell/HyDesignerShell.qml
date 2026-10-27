@@ -36,6 +36,12 @@ ApplicationWindow {
     // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
     property var currentProject: ({})
     property bool projectReady: false
+    // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 P01「继续开发」选择，
+    // 替换此前硬编码 mock；QML 不得各自建长期工程副本，recent 列表由唯一控制器权威提供。
+    property var realRecentProjects: []
+    // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
+    // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
+    property string _canvasLoadedProjectId: ""
 
     // 复用已有工程（首次运行则创建参考泵演示工程），使保存→关闭→重开具备连续身份（U3 基础）。
     function ensureCurrentProject() {
@@ -52,13 +58,16 @@ ApplicationWindow {
             if (p && p.projectId) root.currentProject = { projectId: p.projectId, name: p.name, status: p.status }
         }
         root.projectReady = true
+        root.refreshRecentProjects()
     }
     Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
     // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
-    property var objectBindings: ({})            // objectId -> [tagBinding,...]
+    property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
+    property var selectedObjectBindableProperties: []   // 选中构件可绑定的运行态属性（资产 bindingModels 的 targetProperty 集合）
+    property string selectedObjectLabel: ""
     property string pendingCanvasObjectId: ""    // P12 插入生成的稳定对象身份，供 P11 注入
     property var pendingCanvasWidgetInfo: ({})  // P12 双击携带的资产组件信息（designerEntryUri 等），供 P11 注入
     property var pendingCanvasKitInfo: ({})     // P12 双击携带的资产套件信息（componentIds 等），供 P11 注入
@@ -82,11 +91,29 @@ ApplicationWindow {
         root.pendingCanvasKitInfo = kitInfo || {}
         root.activatePage("P11")
     }
-    // P14/15 绑定 Tag 时调用：把 tag 绑到当前选中对象身份。
-    function bindTagToSelectedObject(tag) {
-        if (root.selectedObjectId.length === 0 || !tag) return
-        if (!root.objectBindings[root.selectedObjectId]) root.objectBindings[root.selectedObjectId] = []
-        root.objectBindings[root.selectedObjectId].push(tag)
+    // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
+    // 形状与 IndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
+    // 同一 targetProperty 的用户绑定覆盖既有（去重），使画布组件按用户绑定显示 live 值。
+    function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
+        if (root.selectedObjectId.length === 0 || !sourceRef) return
+        // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
+        const tgt = targetProperty || String(sourceRef)
+        const prev = root.objectBindings[root.selectedObjectId] || []
+        const filtered = prev.filter(b => !(b && b.targetProperty === tgt))
+        filtered.push({ sourceRef: sourceRef, targetProperty: tgt,
+                        sourcePath: sourcePath || "", fallbackValue: fallbackValue || "" })
+        const all = Object.assign({}, root.objectBindings)
+        all[root.selectedObjectId] = filtered
+        root.objectBindings = all
+    }
+    // 解除某 targetProperty 的绑定。
+    function unbindTagFromSelectedObject(targetProperty) {
+        if (root.selectedObjectId.length === 0) return
+        const prev = root.objectBindings[root.selectedObjectId] || []
+        const filtered = prev.filter(b => !(b && b.targetProperty === targetProperty))
+        const all = Object.assign({}, root.objectBindings)
+        all[root.selectedObjectId] = filtered
+        root.objectBindings = all
     }
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
@@ -105,15 +132,19 @@ ApplicationWindow {
         const errs = []
         const obs = root.objectBindings || {}
         for (const oid in obs) {
-            const tags = obs[oid] || []
-            for (const t of tags) {
-                if (!root.tagCatalog.includes(t)) {
+            const binds = obs[oid] || []
+            for (const b of binds) {
+                const ref = (b && typeof b === "object") ? b.sourceRef : b
+                if (!ref) continue
+                const tagExists = (typeof tagManager !== "undefined" && tagManager && tagManager.hasTag(ref))
+                                || (root.tagCatalog.indexOf(ref) >= 0)
+                if (!tagExists) {
                     errs.push({
                         level: "error",
-                        message: "对象 " + oid + " 绑定的数据源 '" + t + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
-                        sourceFb: t,
+                        message: "对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
+                        sourceFb: ref,
                         objectId: oid,
-                        targetPageId: "P14"
+                        targetPageId: "P15"
                     })
                 }
             }
@@ -135,6 +166,56 @@ ApplicationWindow {
     function saveActivePage() {
         const it = pageHost.item
         if (it && typeof it.saveCanvasLayout === "function") it.saveCanvasLayout()
+    }
+    // #1177 闭环：真实「新建工程」——经唯一持久化 Authority 创建新 canonical 工程身份（.hy），
+    // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。
+    // #1177 闭环：进入 P11 时按需从 .hy 载入画布——仅当工程身份变化（_canvasLoadedProjectId
+    // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
+    function ensureCanvasLoaded() {
+        if (root.activePageId !== "P11") return
+        const it = pageHost.item
+        if (it && typeof it.loadCanvasLayout === "function"
+                && root._canvasLoadedProjectId !== root.currentProject.projectId) {
+            it.loadCanvasLayout()
+            root._canvasLoadedProjectId = root.currentProject.projectId
+        }
+    }
+    function createAndOpenNewProject(name) {
+        if (!projectDocumentController) return
+        let p = {}
+        try { p = projectDocumentController.createProject(name || "未命名工程", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
+        if (p && p.projectId) {
+            root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
+            root.refreshRecentProjects()
+        }
+        root.activatePage("P11")
+    }
+    // #1177 闭环：真实「打开工程」——经控制器 loadProject 读回 canonical 文档，切换当前工程并进入画布；
+    // 进入 P11 时 ensureCanvasLoaded 在工程身份变化后自动 reload（_canvasLoadedProjectId 守卫），实现「重开核对」。
+    function openProjectAt(filePath) {
+        if (!projectDocumentController || !filePath) return
+        root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
+        const doc = projectDocumentController.loadProject(filePath)
+        if (doc && doc.project && doc.project.projectId) {
+            root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
+            root.refreshRecentProjects()
+            root.activatePage("P11")
+        }
+    }
+    // 头部「打开」：优先打开最近工程，无可打开工程时落到导入/迁移页（P03）。
+    function openMostRecentOrP03() {
+        let list = []
+        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
+        if (list && list.length > 0) root.openProjectAt(projectDocumentController.projectFilePath(list[0].projectId))
+        else root.activatePage("P03")
+    }
+    // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
+    function refreshRecentProjects() {
+        let list = []
+        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
+        root.realRecentProjects = (list || []).map(function (p) {
+            return { name: p.name || p.projectId, path: projectDocumentController.projectFilePath(p.projectId), tag: p.status || "工程" }
+        })
     }
     // #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）。
     // 原型默认运行在隔离模拟预览下：画布值由纯函数 mock 驱动，零依赖真实 Tag/RTDB，
@@ -220,8 +301,8 @@ ApplicationWindow {
             label: "逻辑",
             shortLabel: "逻",
             pages: [
-                { id: "P15", title: "Binding 编辑器", state: "blocked" },
-                { id: "P16", title: "逻辑与动作编辑器", state: "blocked" }
+                { id: "P15", title: "Binding 编辑器", state: "active" },
+                { id: "P16", title: "逻辑与动作编辑器", state: "active" }
             ]
         },
         {
@@ -331,6 +412,9 @@ ApplicationWindow {
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
 
+        // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
+        if (pageId === "P11") Qt.callLater(root.ensureCanvasLoaded)
+
         if (openTabs.indexOf(pageId) === -1)
             openTabs = openTabs.concat([pageId])
         return true
@@ -392,6 +476,7 @@ ApplicationWindow {
             }
 
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
+            // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（P11）预览态。
             Rectangle {
                 Layout.leftMargin: HyTokens.spaceMd
                 radius: 12
@@ -400,6 +485,12 @@ ApplicationWindow {
                 color: root.simulationPreviewEnabled ? "#3a2a00" : "#06231a"
                 border.color: root.simulationPreviewEnabled ? "#ff9f43" : "#1ec98b"
                 border.width: 1
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.simulationPreviewEnabled = !root.simulationPreviewEnabled
+                }
 
                 Text {
                     id: modeLabel
@@ -722,6 +813,21 @@ ApplicationWindow {
                             p11.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
                         root.pendingCanvasKitInfo = {}
                     }
+                    // #1177 U4：把壳的隔离模拟预览开关同步给画布（画布自有 simulationPreviewEnabled
+                    // 默认 false，需跟随壳的全局开关，使顶部角标与画布预览态一致；REAL 模式下画布
+                    // 资产组件改由 DesignerComponentHost 加载 live-tag 运行态变体）。
+                    if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
+                        pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
+                    }
+                }
+            }
+
+            Connections {
+                target: root
+                function onSimulationPreviewEnabledChanged() {
+                    if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
+                        pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
+                    }
                 }
             }
 
@@ -730,13 +836,14 @@ ApplicationWindow {
                 DesignerComponents.DesignerWelcomePage {
                     anchors.fill: parent
                     currentProjectName: root.currentProject.name || ""
+                    recentProjects: root.realRecentProjects
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
                     // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
                     // 新建→P02 向导；打开/导入→P03；样例→P02（模板入口）；
                     // 继续开发（最近工程）→P04 驾驶舱；运行→P20 预览仿真。
                     onNewProjectRequested: root.activatePage("P02")
-                    onOpenProjectRequested: root.activatePage("P03")
+                    onOpenProjectRequested: root.openMostRecentOrP03()
                     onOpenSampleRequested: root.activatePage("P02")
                     onOpenRecentRequested: root.activatePage("P04")
                     onRunProjectRequested: root.activatePage("P20")
@@ -806,7 +913,12 @@ ApplicationWindow {
 
             Component {
                 id: bindingsActionsPageComponent
-                DesignerComponents.DesignerBindingsActionsPanel { anchors.fill: parent }
+                DesignerComponents.DesignerBindingsActionsPanel {
+                    anchors.fill: parent
+                    // #1177 阶段 D：绑定编辑器经 hostShell 读写壳共享存储（objectBindings /
+                    // selectedObjectId / selectedObjectBindableProperties / bindTagToSelectedObject）。
+                    hostShell: root
+                }
             }
 
             Component {
@@ -814,7 +926,7 @@ ApplicationWindow {
                 DesignerComponents.DesignerTemplateEntryPanel {
                     anchors.fill: parent
                     // 模板/起始页创建请求 → 画面编辑器（P11）；selectedTemplateKeyChangedByUser 为内部编辑器通知，无需宿主。
-                    onCreateTemplatePageRequested: root.activatePage("P11")
+                    onCreateTemplatePageRequested: root.createAndOpenNewProject("未命名工程")
                     onBuildOverviewStarterRequested: root.activatePage("P11")
                     onBuildVideoStarterRequested: root.activatePage("P11")
                     onBuildOverviewAssemblyRequested: root.activatePage("P11")
@@ -839,7 +951,11 @@ ApplicationWindow {
                     selectedObjectId: root.selectedObjectId
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     simulateValue: root.simulateValue
-                    onObjectIdentitySelected: root.selectedObjectId = objectId
+                    onObjectIdentitySelected: {
+                        root.selectedObjectId = objectId
+                        root.selectedObjectBindableProperties = bindableProperties || []
+                        root.selectedObjectLabel = label || ""
+                    }
                 }
             }
 
@@ -847,6 +963,9 @@ ApplicationWindow {
                 id: pointImportPageComponent
                 DesignerComponents.DesignerPointImportPrototype {
                     anchors.fill: parent
+                    // #1177 阶段 D：P14 经 hostShell 读写壳共享绑定存储（与 P15 一致），
+                    // 并在数据/Tag 页常驻呈现跨页绑定健康度（悬空诊断）。
+                    hostShell: root
                     selectedObjectId: root.selectedObjectId
                     objectBindings: root.objectBindings
                     simulationPreviewEnabled: root.simulationPreviewEnabled
@@ -885,6 +1004,7 @@ ApplicationWindow {
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     objectBindings: root.objectBindings
                     simulateValue: root.simulateValue
+                    currentProject: root.currentProject
                 }
             }
 

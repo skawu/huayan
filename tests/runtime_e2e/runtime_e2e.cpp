@@ -86,7 +86,9 @@ private Q_SLOTS:
         tagService->updateTagValue("valve.open", true);
         tagService->updateTagValue("energy.kwh", 1250.5);
 
-        QCOMPARE(bridge->getAllTags().size(), names.size() + 5);
+        // #1020 后 initTestCase 不再预注册 legacy 标签，bridge 仅反映本测试注册的
+        // names（10 个）。此前硬编码 names.size() + 5 是重构前的过时快照，导致确定性失败。
+        QCOMPARE(bridge->getAllTags().size(), names.size());
         QCOMPARE(bridge->getTagValue("boiler.temp").toDouble(), 85.5);
         QCOMPARE(bridge->getTagValue("pump.speed").toInt(), 1480);
         QCOMPARE(bridge->getTagValue("valve.open").toBool(), true);

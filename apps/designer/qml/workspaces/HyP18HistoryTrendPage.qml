@@ -4,7 +4,6 @@ pragma ComponentBehavior: Bound
 // 职责：配置采样、历史保留和趋势展示要求（IA 基线任务）。
 // 交互：采样/保留策略表单 + 趋势定义列表（增删选择）+ 选中趋势的 Canvas 预览。
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
 

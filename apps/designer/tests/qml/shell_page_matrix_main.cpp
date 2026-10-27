@@ -416,10 +416,23 @@ int main(int argc, char* argv[])
               QStringLiteral("U2 P11 canvas holds the shared object identity (id=%1)").arg(oid));
 
         // P14 按 selectedObjectId 将 Tag 绑到同一身份（与 P11 选中对象是同一 objectId）。
+        // 绑定形状为 {sourceRef, targetProperty}（与 live 组件消费一致）；targetProperty 取泵的
+        // 运行态属性之一，sourcePath/fallback 留空。
         QMetaObject::invokeMethod(shell, "bindTagToSelectedObject", Qt::DirectConnection,
-                                  Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))));
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))),
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("pressure"))),
+                                  Q_ARG(QVariant, QVariant(QStringLiteral(""))),
+                                  Q_ARG(QVariant, QVariant(QStringLiteral(""))));
         const QVariantMap binds = shell->property("objectBindings").value<QVariantMap>();
-        const bool bound = binds.value(oid).value<QVariantList>().contains(QVariant(QStringLiteral("pump.current")));
+        const QVariantList bindings = binds.value(oid).value<QVariantList>();
+        bool bound = false;
+        for (const QVariant& b : bindings) {
+            const QVariantMap m = b.toMap();
+            if (m.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pump.current")) {
+                bound = true;
+                break;
+            }
+        }
         check(bound,
               QStringLiteral("U2 P14 tag binding targets the same shared identity: oid=%1").arg(oid));
     }
