@@ -76,6 +76,14 @@ Item {
     /// Reference to the ActionExecutor context property
     property var actionExecutor: null
 
+    // #1177 阶段②诚实合规：控制动作真实可执行性。原型未接入真实动作执行器
+    // （actionExecutor 为 null 或未配置 area/tag），点击仅模拟/打日志、不下发真实命令——
+    // 必须醒目标注（琥珀边框 + "模拟执行" 角标 + Tooltip），不冒充真实控制。
+    readonly property bool __actionLive:
+        actionExecutor !== null && actionArea.length > 0 && actionTag.length > 0
+    readonly property string actionStateLabel:
+        __actionLive ? "实时控制" : "模拟执行"
+
     implicitWidth: 100
     implicitHeight: 40
 
@@ -174,8 +182,9 @@ Item {
                mouseArea.containsMouse ? __hoverColor :
                toggled && !isMomentary ? __pressedColor :
                __baseColor
-        border.width: disabled || tagQuality === 1 ? 2 : 1
-        border.color: tagQuality === 1 ? tokens.pageDanger :
+        border.width: disabled || tagQuality === 1 || !root.__actionLive ? 2 : 1
+        border.color: !root.__actionLive ? tokens.pageWarningAmber :
+                      tagQuality === 1 ? tokens.pageDanger :
                       tagQuality === 2 ? tokens.pageWarningAmber :
                       tokens.pageTextMutedAlt
 
@@ -220,12 +229,29 @@ Item {
                    tagQuality === 2 ? tokens.pageWarningAmber : "transparent"
         }
 
+        // 受控动作诚实标注：未接入真实动作执行器时显 "模拟执行"（琥珀、醒目），不冒充真实控制。
+        Text {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.margins: 4
+            text: root.actionStateLabel
+            visible: !root.__actionLive
+            font.pixelSize: 8
+            font.bold: true
+            color: tokens.pageWarningAmber
+        }
+
         MouseArea {
             id: mouseArea
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: disabled || tagQuality === 1 ? Qt.ArrowCursor : Qt.PointingHandCursor
             enabled: !disabled && tagQuality !== 1
+            // 诚实 Tooltip：未接入真实设备时明确告知点击不会下发真实命令。
+            ToolTip.visible: mouseArea.containsMouse
+            ToolTip.text: root.__actionLive
+                ? "实时控制命令（已接入动作执行器）"
+                : "未接入真实设备：模拟执行，点击不会下发真实命令"
 
             onPressed: {
                 // Use ActionExecutor if available and configured
