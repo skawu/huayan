@@ -129,9 +129,7 @@ Rectangle {
 
                 Repeater {
                     model: [
-                        { name: "huayan-v1-baseline.hy", path: "examples/projects/v1/" },
-                        { name: "conveyor-line-monitoring.hy", path: "examples/projects/v1/scenarios/" },
-                        { name: "power-environment-monitoring.hy", path: "examples/projects/v1/scenarios/" }
+                        { name: "pump-station-monitoring-canonical.hy", path: "examples/projects/" }
                     ]
 
                     delegate: Item {

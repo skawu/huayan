@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
+import QtQuick.Dialogs
 import "../components" as RuntimeComponents
 
 import "../theme" as Theme
@@ -188,11 +189,15 @@ Item {
                     if (filePath.length > 0) {
                         tryLoadProject(filePath)
                     } else {
-                        tryLoadProject("examples/projects/v1/huayan-v1-baseline.hy")
+                        // #1177 端到端：未指定 --project 时由用户用文件对话框选择任意 .hy
+                        // （Designer 导出的 canonical 工程，或任意合规 .hy）。
+                        openProjectDialog.open()
                     }
                 }
                 onOpenSampleRequested: {
-                    tryLoadProject("examples/projects/v1/huayan-v1-baseline.hy")
+                    // #1177 端到端：默认样例指向 canonical 泵站工程（含真实 content.data.tags），
+                    // 替代 legacy v1 样例（canonical-only 规则下会 fail-closed）。
+                    tryLoadProject("examples/projects/pump-station-monitoring-canonical.hy")
                 }
                 onOpenRecentRequested: function(filePath) {
                     tryLoadProject(filePath)
@@ -273,6 +278,16 @@ Item {
                     tagName: "temperature"
                 }
             }
+        }
+
+        // #1177 端到端：选择任意 .hy 工程文件（Designer 导出的 canonical 工程）。
+        // 用户选定后交给 tryLoadProject 走 canonical 摄取链（fail-closed）。
+        FileDialog {
+            id: openProjectDialog
+            title: "打开工程 (.hy)"
+            nameFilters: ["Huayan 工程文件 (*.hy)"]
+            fileMode: FileDialog.OpenFile
+            onAccepted: tryLoadProject(selectedFile)
         }
 
         Component {
