@@ -202,6 +202,30 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     )
     add_test(NAME runtime-statusbar-datasource
              COMMAND HuayanRuntimeStatusBarTest)
+
+    # #1177 阶段② / AGENTS.md 硬规则：每控件 新鲜度/无数据 诚实显示回归。
+    # 纯 QML 组件（无 paho / 完整 shell 依赖），确定性实例化 HyGauge/HyTrend 并断言
+    # __qualityLabel 随 tagFreshness/tagQuality 正确切换（空值/陈旧不冒充实时 Good）。
+    qt_add_executable(HuayanRuntimeWidgetFreshnessTest
+        tests/tst_runtime_widget_freshness.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeWidgetFreshnessTest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+        HuayanShared
+    )
+    target_compile_features(HuayanRuntimeWidgetFreshnessTest PRIVATE cxx_std_20)
+    set_target_properties(HuayanRuntimeWidgetFreshnessTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-widget-freshness
+             COMMAND HuayanRuntimeWidgetFreshnessTest)
 endif()
 
 install(

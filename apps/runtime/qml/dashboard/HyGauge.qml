@@ -41,6 +41,10 @@ Item {
     /// Tag quality code: 0=Good, 1=Bad, 2=Uncertain
     property int tagQuality: 0
 
+    /// Tag freshness (canonical TagFreshness): "never-observed" | "fresh" | "stale"。
+    /// 用于诚实呈现：无样本/陈旧不得被误读为实时 Good（#1177 阶段②诚实合规）。
+    property string tagFreshness: "never-observed"
+
     /// High alarm threshold
     property real alarmHigh: 90.0
 
@@ -72,11 +76,21 @@ Item {
         value > warnHigh  ? colorWarning :
         colorNormal
 
+    // 新鲜度优先于质量：无样本(never-observed)/陈旧(stale) 必须显式标出，不得冒充实时 Good。
     readonly property color __qualityColor:
+        tagFreshness === "never-observed" ? tokens.pageTextNeutral :
+        tagFreshness === "stale" ? tokens.colorWarning :
         tagQuality === 0 ? colorGood :
         tagQuality === 1 ? colorBad :
         tagQuality === 2 ? colorUncertain :
         colorGood
+
+    readonly property string __qualityLabel:
+        tagFreshness === "never-observed" ? "无数据" :
+        tagFreshness === "stale" ? "陈旧" :
+        tagQuality === 0 ? "Good" :
+        tagQuality === 1 ? "BAD" :
+        tagQuality === 2 ? "Uncertain" : ""
 
     readonly property color __qualityBgColor:
         tagQuality === 0 ? qualityGoodBg :
@@ -165,12 +179,13 @@ Item {
                     ctx.stroke()
                 }
 
-                // Value text
+                // Value text（无样本时显 "—"，不冒充实时值）
                 ctx.fillStyle = root.__valueColor
                 ctx.font = "bold 22px 'Noto Sans SC'"
                 ctx.textAlign = "center"
                 ctx.textBaseline = "middle"
-                ctx.fillText(root.value.toFixed(root.decimals), cx, cy - 6)
+                ctx.fillText(root.tagFreshness === "never-observed" ? "—"
+                            : root.value.toFixed(root.decimals), cx, cy - 6)
 
                 // Unit
                 ctx.fillStyle = tokens.pageAccentSoft
@@ -206,9 +221,7 @@ Item {
                 anchors.left: qualityDot.right
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 4
-                text: root.tagQuality === 0 ? "Good" :
-                      root.tagQuality === 1 ? "BAD" :
-                      root.tagQuality === 2 ? "Uncertain" : ""
+                text: root.__qualityLabel
                 font.pixelSize: 10
                 font.bold: true
                 color: "white"
