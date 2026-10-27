@@ -17,6 +17,9 @@ Item {
     property string runtimeStatus: "normal"
     property int activeAlarmCount: 0
     property bool dataConnected: true
+    // #1177 阶段② / AGENTS.md 硬规则：数据来源诚实声明。原型默认 "simulated"
+    // （未接入现场数据源）；接入真实 adapter/MQTT 后翻为 "online-readonly"。
+    readonly property string dataSourceMode: "simulated"
     property string errorTitle: ""
     property string errorPath: ""
     property string errorReason: ""
@@ -252,6 +255,7 @@ Item {
                     status: runtimeWindow.runtimeStatus
                     alarmCount: runtimeWindow.activeAlarmCount
                     dataConnected: runtimeWindow.dataConnected
+                    dataSourceMode: runtimeWindow.dataSourceMode
                     projectName: runtimeWindow.activeProjectDocument ? (runtimeWindow.activeProjectDocument.name || "") : ""
                     currentPage: runtimeScene.currentPageTitle
                 }

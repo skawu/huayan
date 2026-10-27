@@ -179,6 +179,29 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     )
     add_test(NAME runtime-qml-shell-construction
              COMMAND HuayanRuntimeQmlShellSmoke)
+
+    # #1177 阶段② / AGENTS.md 硬规则：RuntimeStatusBar 数据来源诚实标记回归。
+    # 纯 QML 组件（无 paho / 完整 shell 依赖），确定性实例化并断言徽标文本。
+    qt_add_executable(HuayanRuntimeStatusBarTest
+        tests/tst_runtime_statusbar.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeStatusBarTest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+        HuayanShared
+    )
+    target_compile_features(HuayanRuntimeStatusBarTest PRIVATE cxx_std_20)
+    set_target_properties(HuayanRuntimeStatusBarTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-statusbar-datasource
+             COMMAND HuayanRuntimeStatusBarTest)
 endif()
 
 install(
