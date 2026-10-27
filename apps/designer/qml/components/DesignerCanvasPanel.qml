@@ -126,6 +126,15 @@ Rectangle {
         const size = info.defaultSize || {}
         const srcProps = info.defaultProperties || {}
         const mergedProps = Object.assign({}, srcProps)
+        // #1177 模型驱动复用：资产组件落位即消费 materializeComponentInstance，继承类型默认
+        // bindingModels（有效 = 类型默认 ∪ 实例覆盖；此处实例覆盖为空 → 纯继承），而非逐 item 重写。
+        let effectiveBindings = info.bindingModels || []
+        if (isAsset && effectiveBindings.length && typeof projectDocumentController !== "undefined"
+            && projectDocumentController && projectDocumentController.materializeComponentInstance) {
+            const eff = projectDocumentController.materializeComponentInstance(
+                info.defaultProperties || {}, info.bindingModels, {}, [])
+            if (eff.bindingModels && eff.bindingModels.length) effectiveBindings = eff.bindingModels
+        }
         const _uri = info.designerEntryUri || ""
         if (mergedProps.title === undefined) mergedProps.title = (info.displayName || info.type || "资产组件")
         // 按 catalog 预览类型补齐设计态默认量（快照不携带 defaultProperties）。
@@ -178,7 +187,7 @@ Rectangle {
             assetId: info.assetId || (isAsset ? (info.id || "") : ""),
             componentType: isAsset ? (info.type || "") : "",
             componentProperties: mergedProps,
-            bindingModels: info.bindingModels || [],
+            bindingModels: effectiveBindings,
             bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
         })
         canvasWidgets = next
@@ -204,6 +213,8 @@ Rectangle {
                     designerEntryUri: c.designerEntryUri || "",
                     defaultSize: { width: c.defaultWidth || 200, height: c.defaultHeight || 110 },
                     defaultProperties: {},
+                    // #1177 模型驱动复用：套件展开的资产组件同样继承类型默认 bindingModels。
+                    bindingModels: c.bindingModels || [],
                     fromAssetCatalog: true
                 }
             }
@@ -371,6 +382,22 @@ Rectangle {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引）。
             if (root.objectBindings && w.bindings) root.objectBindings[w.id] = w.bindings
+            // #1177 模型驱动复用：资产实例在重载时按当前 catalog 类型默认重新继承 bindingModels，
+            // 使"类型变更"能传播到所有实例（有效 = 类型默认 ∪ 实例覆盖；此处实例覆盖为空 → 纯继承）。
+            let effBindings = w.bindingModels || []
+            if (!!w.fromAssetCatalog && w.assetId && typeof projectDocumentController !== "undefined"
+                && projectDocumentController && projectDocumentController.materializeComponentInstance) {
+                const cat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+                const comps = cat.components || []
+                for (let i = 0; i < comps.length; ++i) {
+                    if ((comps[i].id || "") === w.assetId) {
+                        const eff = projectDocumentController.materializeComponentInstance(
+                            {}, comps[i].bindingModels || [], {}, [])
+                        if (eff.bindingModels && eff.bindingModels.length) effBindings = eff.bindingModels
+                        break
+                    }
+                }
+            }
             return {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h,
                 color: t ? t.color : tokens.pageSurfaceRaised,
@@ -380,7 +407,7 @@ Rectangle {
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
                 componentProperties: w.componentProperties || {},
-                bindingModels: w.bindingModels || []
+                bindingModels: effBindings
             }
         })
         canvasWidgets = next
@@ -707,6 +734,18 @@ Rectangle {
                                 })
                                 componentProperties: modelData.componentProperties || {}
                                 selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
+                            }
+
+                            // #1177 模型驱动复用：资产实例标注继承自类型的默认绑定条数，使差异化可见。
+                            Text {
+                                anchors { left: parent.left; bottom: parent.bottom; leftMargin: 4; bottomMargin: 2 }
+                                visible: !!modelData.fromAssetCatalog
+                                text: "↳ 类型 " + (modelData.componentType || modelData.assetId)
+                                      + " · 继承 " + ((modelData.bindingModels || []).length) + " 条默认绑定"
+                                color: tokens.pageAccentPrimary
+                                font.pixelSize: 9
+                                font.family: root.monoFont
+                                elide: Text.ElideRight
                             }
 
                             // 非资产组件：原型 mock 形状（保持既有 4 类型轮询渲染）。

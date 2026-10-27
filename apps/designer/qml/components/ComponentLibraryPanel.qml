@@ -457,7 +457,10 @@ Item {
                                 designerEntryUri: modelData.designerEntryUri || "",
                                 name: modelData.type || "",
                                 description: modelData.description || "",
-                                defaultProperties: modelData.defaultProperties || {}
+                                defaultProperties: modelData.defaultProperties || {},
+                                // #1177 模型驱动复用：把类型默认 bindingModels 一并带入落位流程，
+                                // 使实例继承类型默认（而非逐 item 重写 copy-paste）。
+                                bindingModels: modelData.bindingModels || []
                             }
                             parent.Drag.mimeData = {
                                 "application/x-widget-component": JSON.stringify(widgetInfo)
@@ -568,6 +571,8 @@ Item {
                             name: modelData.type || "",
                             description: modelData.description || "",
                             defaultProperties: modelData.defaultProperties || {},
+                            // #1177 模型驱动复用：把类型默认 bindingModels 一并带入落位流程。
+                            bindingModels: modelData.bindingModels || [],
                             fromAssetCatalog: !!modelData.fromAssetCatalog
                         }
                         root.doubleClicked(

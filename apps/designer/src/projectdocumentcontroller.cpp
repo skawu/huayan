@@ -17,6 +17,7 @@
 #include <rapidjson/writer.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include <huayan/application/assets/DesignerAssetCatalog.h>
+#include <huayan/application/assets/ComponentInstanceMaterializer.h>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
 
@@ -2022,6 +2023,67 @@ QVariantMap ProjectDocumentController::assetCatalog()
         setLastError(QString::fromStdString(e.what()));
         return {};
     }
+}
+
+// #1177 模型驱动复用：消费 ComponentInstanceMaterializer 引擎，把"类型默认 → 实例继承 +
+// 差异化覆盖"暴露给 QML。不改变 assetCatalog() 既有契约（仅加法）。类型默认与实例覆盖均来自
+// 已暴露的两个来源：bindingModels 取自 assetCatalog().components，editableProperties 取自
+// componentMetadataFor(type).defaultProperties；本函数只做合并，不引入第二目录。
+QVariantMap ProjectDocumentController::materializeComponentInstance(
+    const QVariantMap &typeEditableProperties,
+    const QVariantList &typeBindingModels,
+    const QVariantMap &propertyOverrides,
+    const QVariantList &bindingOverrides)
+{
+    using huayan::application::assets::ComponentType;
+    using huayan::application::assets::ComponentBindingModel;
+    using huayan::application::assets::InstanceOverride;
+    using huayan::application::assets::materializeInstance;
+    using huayan::domain::assets::PropertyDefinition;
+
+    ComponentType type;
+    for (auto it = typeEditableProperties.begin(); it != typeEditableProperties.end(); ++it) {
+        PropertyDefinition pd;
+        pd.id = toStd(it.key());
+        pd.defaultValue = toStd(it.value().toString());
+        type.editableProperties.push_back(pd);
+    }
+    for (const auto &v : typeBindingModels) {
+        const QVariantMap m = v.toMap();
+        type.bindingModels.push_back(ComponentBindingModel{
+            toStd(m.value(QStringLiteral("sourceRef")).toString()),
+            toStd(m.value(QStringLiteral("targetProperty")).toString())});
+    }
+
+    InstanceOverride ov;
+    for (auto it = propertyOverrides.begin(); it != propertyOverrides.end(); ++it) {
+        ov.propertyOverrides[toStd(it.key())] = toStd(it.value().toString());
+    }
+    for (const auto &v : bindingOverrides) {
+        const QVariantMap m = v.toMap();
+        ov.bindingOverrides.push_back(ComponentBindingModel{
+            toStd(m.value(QStringLiteral("sourceRef")).toString()),
+            toStd(m.value(QStringLiteral("targetProperty")).toString())});
+    }
+
+    const auto result = materializeInstance(type, ov);
+
+    QVariantMap out;
+    QVariantMap effProps;
+    for (const auto &p : result.effectiveEditableProperties) {
+        effProps.insert(QString::fromStdString(p.id), QString::fromStdString(p.defaultValue));
+    }
+    out.insert(QStringLiteral("editableProperties"), effProps);
+
+    QVariantList effBindings;
+    for (const auto &b : result.effectiveBindings) {
+        QVariantMap m;
+        m.insert(QStringLiteral("sourceRef"), QString::fromStdString(b.sourceRef));
+        m.insert(QStringLiteral("targetProperty"), QString::fromStdString(b.targetProperty));
+        effBindings.append(m);
+    }
+    out.insert(QStringLiteral("bindingModels"), effBindings);
+    return out;
 }
 
 // ───────────────────────────────────────────────────────────

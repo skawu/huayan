@@ -283,8 +283,8 @@ ApplicationWindow {
             shortLabel: "画",
             pages: [
                 { id: "P10", title: "页面管理", state: "empty" },
-                { id: "P11", title: "画面画布编辑器", state: "blocked" },
-                { id: "P12", title: "组件与图元资产浏览", state: "blocked" }
+                { id: "P11", title: "画面画布编辑器", state: "active" },
+                { id: "P12", title: "组件与图元资产浏览", state: "active" }
             ]
         },
         {
