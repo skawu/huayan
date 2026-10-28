@@ -265,6 +265,48 @@ Rectangle {
         root.applyWidgetSelection()
     }
 
+    // #1177 GUI 打磨：画布对齐辅助——拖拽实例时与「其它实例 / 页面中心」的边、中轴线对齐并显示对齐线，
+    // 否则吸附到网格（canvasGridSize）。返回吸附后的坐标与对齐线集合（画布局部坐标，随缩放）。
+    property int canvasGridSize: 8
+    property int alignThreshold: 6
+    property int draggingWidgetIndex: -1
+    property var alignGuides: []
+    function computeAlignSnap(idx, x, y, w, h) {
+        const pw = root.currentPageWidth || 0, ph = root.currentPageHeight || 0
+        const vTargets = [pw / 2], hTargets = [ph / 2]
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            if (i === idx) continue
+            const o = root.canvasWidgets[i]
+            const ow = o.w || 0, oh = o.h || 0
+            vTargets.push(o.x, o.x + ow / 2, o.x + ow)
+            hTargets.push(o.y, o.y + oh / 2, o.y + oh)
+        }
+        const dv = [x, x + w / 2, x + w], dh = [y, y + h / 2, y + h]
+        let bestV = null, bestVd = root.alignThreshold
+        for (const a of dv) for (const t of vTargets) { const d = Math.abs(a - t); if (d <= bestVd) { bestVd = d; bestV = t } }
+        let bestH = null, bestHd = root.alignThreshold
+        for (const a of dh) for (const t of hTargets) { const d = Math.abs(a - t); if (d <= bestHd) { bestHd = d; bestH = t } }
+        let gx = x, gy = y
+        const guides = []
+        if (bestV !== null) {
+            let anchor = dv[0]
+            for (const a of dv) if (Math.abs(a - bestV) < Math.abs(anchor - bestV)) anchor = a
+            gx = x + (bestV - anchor)
+            guides.push({ orient: "v", pos: bestV })
+        } else {
+            gx = Math.round(gx / root.canvasGridSize) * root.canvasGridSize
+        }
+        if (bestH !== null) {
+            let anchor = dh[0]
+            for (const a of dh) if (Math.abs(a - bestH) < Math.abs(anchor - bestH)) anchor = a
+            gy = y + (bestH - anchor)
+            guides.push({ orient: "h", pos: bestH })
+        } else {
+            gy = Math.round(gy / root.canvasGridSize) * root.canvasGridSize
+        }
+        return { x: gx, y: gy, guides: guides }
+    }
+
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
     // 资产组件按 catalog 指定的 designerEntryUri 真实渲染；非资产组件维持既有 4 类型 mock 轮询。
     function addCanvasWidget(label, x, y, objectId, widgetInfo) {
@@ -432,8 +474,11 @@ Rectangle {
     }
     function updateWidgetPos(index, x, y) {
         if (index < 0 || index >= canvasWidgets.length) return
+        // #1177 GUI 打磨：落盘位置吸附到网格，与拖拽对齐辅助一致。
+        const gx = Math.round(x / root.canvasGridSize) * root.canvasGridSize
+        const gy = Math.round(y / root.canvasGridSize) * root.canvasGridSize
         const next = canvasWidgets.slice()
-        next[index] = Object.assign({}, next[index], { x: Math.round(x), y: Math.round(y) })
+        next[index] = Object.assign({}, next[index], { x: gx, y: gy })
         canvasWidgets = next
     }
     function bringToFront() {
@@ -950,6 +995,19 @@ Rectangle {
                             y: modelData.y
                             width: modelData.w
                             height: modelData.h
+                            // #1177 GUI 打磨：拖拽时实时对齐吸附 + 显示对齐线（仅被拖拽实例计算）。
+                            onXChanged: {
+                                if (root.draggingWidgetIndex !== index) return
+                                const s = root.computeAlignSnap(index, x, y, width, height)
+                                root.alignGuides = s.guides
+                                if (s.x !== x) x = s.x
+                            }
+                            onYChanged: {
+                                if (root.draggingWidgetIndex !== index) return
+                                const s = root.computeAlignSnap(index, x, y, width, height)
+                                root.alignGuides = s.guides
+                                if (s.y !== y) y = s.y
+                            }
                             radius: 8
                             color: modelData.fromAssetCatalog ? "transparent" : modelData.color
                             border.width: modelData.fromAssetCatalog ? 0 : 2
@@ -1108,9 +1166,14 @@ Rectangle {
                                     } else {
                                         root.selectedWidgetIndex = index
                                         root.applyWidgetSelection()
+                                        root.draggingWidgetIndex = index
                                     }
                                 }
-                                onReleased: root.updateWidgetPos(index, parent.x, parent.y)
+                                onReleased: {
+                                    root.updateWidgetPos(index, parent.x, parent.y)
+                                    root.draggingWidgetIndex = -1
+                                    root.alignGuides = []
+                                }
                             }
                         }
                     }
@@ -1146,6 +1209,20 @@ Rectangle {
                     z: 0
                     enabled: currentTool === "select"
                     onPressed: {}
+                }
+
+                // #1177 GUI 打磨：拖拽对齐辅助——与其它实例 / 页面中心对齐时显示对齐线（画布局部坐标，随缩放）。
+                Repeater {
+                    model: root.alignGuides
+                    z: 10
+                    delegate: Rectangle {
+                        required property var modelData
+                        color: tokens.pageAccentPrimary
+                        x: modelData.orient === "v" ? modelData.pos - 0.5 : 0
+                        y: modelData.orient === "h" ? modelData.pos - 0.5 : 0
+                        width: modelData.orient === "v" ? 1 : canvasDropZone.width
+                        height: modelData.orient === "h" ? 1 : canvasDropZone.height
+                    }
                 }
             }
 

@@ -31,6 +31,15 @@ Rectangle {
     // 加载/新建/保存后刷新快照；任意字段编辑使 draft 变化即触发（与预览缩略同源实时）。
     property string savedSnapshot: "{}"
     readonly property bool draftDirty: JSON.stringify(root.draft || {}) !== root.savedSnapshot
+    // #1177 GUI 打磨：类型编辑影响提示——编辑已有类型时，统计其当前画布实例数，提示保存后的影响范围（与 P11 同源）。
+    readonly property int editImpactCount: (function () {
+        if (!root.selectedId || typeof root.shellRoot === "undefined" || !root.shellRoot) return 0
+        const lw = root.shellRoot.lastCanvasWidgets || []
+        let n = 0
+        for (let i = 0; i < lw.length; ++i)
+            if ((lw[i].componentType || lw[i].assetId || "") === root.selectedId) n++
+        return n
+    })()
     // 由壳注入：用于「类型→实例实时联动」（把选中类型广播为壳级 selectedComponentType）。
     property var shellRoot: null
 
@@ -431,6 +440,13 @@ Rectangle {
                             onClicked: root.saveDraft()
                         }
                         Text { text: root.statusText; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    }
+                    // #1177 GUI 打磨：类型编辑影响提示——编辑已有类型时提示其画布实例数（保存后重载实例继承新默认；已「冻结」实例不受影响）。
+                    Text {
+                        Layout.fillWidth: true
+                        visible: root.selectedId && root.editImpactCount > 0
+                        text: "编辑将影响 " + root.editImpactCount + " 个画布实例（保存后重载实例继承新默认；已「冻结」的实例不受影响）。"
+                        color: root.accentColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
                     }
                 }
             }
