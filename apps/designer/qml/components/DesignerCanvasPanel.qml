@@ -78,6 +78,9 @@ Rectangle {
     // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
     property var canvasWidgets: []
     property int selectedWidgetIndex: -1
+    // #1177 GUI 打磨：画布多选 + 批量删除实例（选择集 + 多选模式开关）。
+    property bool multiSelect: false
+    property var selectedWidgetIds: []
     // #1177 版本化模板：壳引用，用于把实例快照发布到壳（供 P09 跨页阅读）与接收升级指令。
     property var shellRoot: null
     property var lastCanvasWidgets: []
@@ -229,6 +232,37 @@ Rectangle {
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+    }
+
+    // #1177 GUI 打磨：画布多选 + 批量删除实例的选择集操作。
+    function toggleWidgetSelected(id) {
+        if (!id) return
+        const arr = root.selectedWidgetIds.slice()
+        const i = arr.indexOf(id)
+        if (i >= 0) arr.splice(i, 1); else arr.push(id)
+        root.selectedWidgetIds = arr
+    }
+    function selectAllWidgets() {
+        root.selectedWidgetIds = root.canvasWidgets.map(function (w) { return w.id })
+    }
+    function clearWidgetSelection() { root.selectedWidgetIds = [] }
+    function removeCanvasWidgetsByIds(ids) {
+        if (!ids || !ids.length) return
+        const set = {}
+        for (const id of ids) set[id] = true
+        const arr = canvasWidgets.filter(function (w) { return !set[w.id] })
+        canvasWidgets = arr
+        root.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+    }
+    function removeSelectedWidgets() {
+        const ids = root.selectedWidgetIds.slice()
+        if (root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
+            ids.push(root.canvasWidgets[root.selectedWidgetIndex].id)
+        root.removeCanvasWidgetsByIds(ids)
+        root.selectedWidgetIds = []
+        root.selectedWidgetIndex = -1
+        root.applyWidgetSelection()
     }
 
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
@@ -689,6 +723,41 @@ Rectangle {
             }
         }
 
+        // #1177 GUI 打磨：画布多选 + 批量删除实例工具条（选择集 + 多选模式开关）。
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            CanvasButton {
+                text: root.multiSelect ? "退出多选" : "多选"
+                onClicked: {
+                    root.multiSelect = !root.multiSelect
+                    if (!root.multiSelect) root.selectedWidgetIds = []
+                }
+            }
+            CanvasButton {
+                text: "全选"
+                enabled: root.multiSelect && root.canvasWidgets.length > 0
+                onClicked: root.selectAllWidgets()
+            }
+            CanvasButton {
+                text: "清空选择"
+                enabled: root.multiSelect && root.selectedWidgetIds.length > 0
+                onClicked: root.clearWidgetSelection()
+            }
+            CanvasButton {
+                text: "删除选中 (" + root.selectedWidgetIds.length + ")"
+                enabled: (root.multiSelect && root.selectedWidgetIds.length > 0) || (!root.multiSelect && root.selectedWidgetIndex >= 0)
+                onClicked: root.removeSelectedWidgets()
+            }
+            Item { Layout.fillWidth: true }
+            Text {
+                text: root.multiSelect ? "多选模式：点击实例切换选中" : "单选模式：点击实例编辑其属性"
+                color: root.mutedInk
+                font.pixelSize: 10
+                font.family: root.bodyFont
+            }
+        }
+
         DesignerComponents.DesignerCanvasToolbar {
             objectName: "canvasToolbar"
             Layout.fillWidth: true
@@ -774,6 +843,38 @@ Rectangle {
                         font.pixelSize: 12
                         font.family: bodyFont
                         Layout.alignment: Qt.AlignHCenter
+                    }
+                }
+            }
+
+            // #1177 GUI 打磨：画布无实例时的空态引导（与 No Project 空态互补）。
+            Item {
+                anchors.fill: parent
+                visible: root.hasProject && (!root.canvasWidgets || root.canvasWidgets.length === 0)
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 12
+
+                    Rectangle {
+                        implicitWidth: 56; implicitHeight: 56; radius: 14
+                        color: accent; opacity: 0.12
+                        Text { anchors.centerIn: parent; text: "＋"; color: accent; font.pixelSize: 26; font.bold: true }
+                    }
+                    Text {
+                        text: "画布暂无实例"
+                        color: ink
+                        font.pixelSize: 16; font.bold: true; font.family: root.headingFont
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+                    Text {
+                        text: "从 P08 拖入可复用类型，或在 P12 实例化后将落位于此；实例的继承 / 冻结 / 升级在此管理。"
+                        color: root.mutedInk
+                        font.pixelSize: 12; font.family: root.bodyFont
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.maximumWidth: 460
+                        wrapMode: Text.WordWrap
+                        horizontalAlignment: Text.AlignHCenter
                     }
                 }
             }
@@ -988,13 +1089,26 @@ Rectangle {
                                 border.color: tokens.pageWarningAmber
                                 visible: root.isWidgetHighlighted(modelData)
                             }
+                            // #1177 GUI 打磨：多选模式下被选中的实例高亮（accent 描边），供批量删除辨识。
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 8
+                                color: "transparent"
+                                border.width: 2
+                                border.color: tokens.pageAccentPrimary
+                                visible: root.multiSelect && root.selectedWidgetIds.indexOf(modelData.id) >= 0
+                            }
 
                             MouseArea {
                                 anchors.fill: parent
                                 drag.target: parent
                                 onPressed: {
-                                    root.selectedWidgetIndex = index
-                                    root.applyWidgetSelection()
+                                    if (root.multiSelect) {
+                                        root.toggleWidgetSelected(modelData.id)
+                                    } else {
+                                        root.selectedWidgetIndex = index
+                                        root.applyWidgetSelection()
+                                    }
                                 }
                                 onReleased: root.updateWidgetPos(index, parent.x, parent.y)
                             }
