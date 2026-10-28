@@ -11,6 +11,7 @@
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectloader.h"
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
+#include "huayan/infrastructure/engineering/ProjectRepository.h"
 #include "project/S0MonitorModel.h"
 #include "project/S0RuntimePackage.h"
 #include "project/S0MonitorSession.h"
@@ -818,6 +819,53 @@ void pumpStationCanonicalSampleCase()
           "pump-station: motor_status resolves to live string 运行");
 }
 
+/// #1177 端到端保真核对：Designer 创作 canonical 工程 → 保存 → Runtime 打开 → 退出/重开。
+/// 经 Designer 与 Runtime 共用的唯一 codec（ProjectRepository）做 保存→重开 往返，断言
+/// content.presentation / content.data 逐字节一致、content.data.tags 完全一致。这正是
+/// "ProjectDocument 是唯一持久化 Authority" 的可度量证据：重开时整份工程态由保存的文档重建，
+/// QML 无需各自留存工程/Tag/Binding 副本。
+void canonicalRoundTripFidelityCase()
+{
+    const auto path = exampleProject("pump-station-monitoring-canonical.hy");
+    const auto original = huayan::runtime::loadRuntimeProjectFromCanonicalPath(path);
+    check(original.ok(), "fidelity: canonical sample loads");
+    const auto& doc0 = original.document;
+
+    // 经共享 codec 原子写回（与 Designer ordinary Save 同一条持久化路径；content 即真值）。
+    const auto tmp = std::filesystem::temp_directory_path() / "huayan-fidelity-roundtrip.hy";
+    const auto outcome =
+        huayan::infrastructure::engineering::ProjectRepository::commitDocumentToPath(doc0, tmp);
+    check(outcome == huayan::application::engineering::ProjectWriteOutcome::Committed,
+          "fidelity: save committed via shared codec");
+    check(std::filesystem::exists(tmp), "fidelity: saved file exists");
+
+    // 重开（与 Runtime 摄取同一条解码路径）。
+    const auto reloaded =
+        huayan::infrastructure::engineering::ProjectRepository::readDocumentFromPath(tmp);
+    check(reloaded.has_value(), "fidelity: reopen ok");
+    const auto& doc1 = reloaded.value();
+
+    // 保真：用户创作内容逐字节一致（content 不被派生 model 镜像覆盖）。
+    check(doc0.content.presentation == doc1.content.presentation,
+          "fidelity: presentation verbatim across save/reopen");
+    check(doc0.content.data == doc1.content.data,
+          "fidelity: data slot verbatim across save/reopen");
+
+    // 保真：工程自带标签集完全一致（名称/类型/值）。
+    const auto t0 = huayan::infrastructure::engineering::extractTags(doc0);
+    const auto t1 = huayan::infrastructure::engineering::extractTags(doc1);
+    check(t0.size() == t1.size() && t0.size() == 3, "fidelity: tag count preserved (3)");
+    for (std::size_t i = 0; i < t0.size(); ++i) {
+        const bool same = t0[i].name == t1[i].name
+                          && t0[i].dataType == t1[i].dataType
+                          && t0[i].valueJson == t1[i].valueJson;
+        check(same, ("fidelity: tag[" + t0[i].name + "] preserved").c_str());
+    }
+
+    std::error_code ec;
+    std::filesystem::remove(tmp, ec);
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -844,6 +892,7 @@ int main(int argc, char** argv)
     legacyFallbackMechanicallyAbsent();
     runtimeProjectLoaderCase();
     pumpStationCanonicalSampleCase();
+    canonicalRoundTripFidelityCase();
 
     std::cout << "checks=" << g_checks << " failures=" << g_failures << "\n";
     if (g_failures != 0) {
