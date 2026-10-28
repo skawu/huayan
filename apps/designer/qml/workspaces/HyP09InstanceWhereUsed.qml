@@ -68,6 +68,12 @@ Rectangle {
         target: shellRoot
         function onLastCanvasWidgetsChanged() { if (shellRoot) root.reload() }
     }
+    // #1177 GUI 打磨：用户类型被编辑/保存/导入（userComponentsChanged）后，where-used 摘要即时反映
+    // 类型最新显示名与版本（与 P08 同源刷新），保证影响分析所见即定义端当前态。
+    Connections {
+        target: projectDocumentController
+        function onUserComponentsChanged() { root.reload() }
+    }
     // #1177 版本化模板：实例是否「待升级」——实例来源类型版本落后于类型当前版本（用户类型 + 内置资产均纳入）。
     function isDrifted(w) {
         if (!w) return false
@@ -151,6 +157,13 @@ Rectangle {
                         text: modelData.count + " 实例" + (modelData.drifted > 0 ? " · " + modelData.drifted + " 待升级" : " · 已同步")
                         color: modelData.drifted > 0 ? root.accentColor : root.successColor
                         font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                    }
+                    // #1177 GUI 打磨：按类型批量删除该类型在画布的全部实例（去 P11 应用），缩容即所见即所得。
+                    Button {
+                        visible: modelData.count > 0
+                        text: "删除全部实例"
+                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        onClicked: { if (root.shellRoot) { root.shellRoot.pendingDeleteType = modelData.id; root.shellRoot.activatePage("P11") } }
                     }
                 }
             }

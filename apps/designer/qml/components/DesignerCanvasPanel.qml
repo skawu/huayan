@@ -221,6 +221,16 @@ Rectangle {
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
 
+    // #1177 GUI 打磨：按类型删除该类型的全部画布实例（来自 P09「删除全部实例」批量操作）。
+    // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 P11 受 _canvasLoadedProjectId 守卫不重载，删除保留。
+    function removeCanvasWidgetsByType(typeId) {
+        if (!typeId) return
+        const arr = canvasWidgets.filter(function (w) { return (w.componentType || w.assetId || "") !== typeId })
+        canvasWidgets = arr
+        root.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+    }
+
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
     // 资产组件按 catalog 指定的 designerEntryUri 真实渲染；非资产组件维持既有 4 类型 mock 轮询。
     function addCanvasWidget(label, x, y, objectId, widgetInfo) {
@@ -548,6 +558,12 @@ Rectangle {
             const pid = root.shellRoot.pendingUpgradeWidgetId
             root.shellRoot.pendingUpgradeWidgetId = ""
             root.upgradeWidgetToCurrentType(pid)
+        }
+        // #1177 GUI 打磨：若 P09 触发了「删除某类型的全部实例」，在载入后应用（内存删除，待保存落盘）。
+        if (root.shellRoot && root.shellRoot.pendingDeleteType) {
+            const dt = root.shellRoot.pendingDeleteType
+            root.shellRoot.pendingDeleteType = ""
+            root.removeCanvasWidgetsByType(dt)
         }
         root.showStatus("已载入工程：" + (root.projectName || root.projectId))
         }
@@ -892,6 +908,14 @@ Rectangle {
                                 color: tokens.pageWarningAmber
                                 font.pixelSize: 9
                                 font.family: root.bodyFont
+                            }
+                            // #1177 GUI 打磨：冻结态在画布与 P09 一致——资产实例被「冻结」（inherit===false）时显示「冻结」徽标。
+                            Rectangle {
+                                anchors { left: parent.left; top: parent.top; leftMargin: 4; topMargin: 2 }
+                                visible: (modelData.inherit === false)
+                                width: 34; height: 16; radius: 8
+                                color: "transparent"; border.width: 1; border.color: tokens.pageAccentPrimary
+                                Text { anchors.centerIn: parent; text: "冻结"; color: tokens.pageAccentPrimary; font.pixelSize: 9; font.family: root.bodyFont }
                             }
                             RowLayout {
                                 anchors { right: parent.right; bottom: parent.bottom; rightMargin: 4; bottomMargin: 2 }

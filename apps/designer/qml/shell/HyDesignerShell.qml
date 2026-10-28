@@ -34,6 +34,8 @@ ApplicationWindow {
     // #1177 模型创作 UI 打磨：P08（按类型）/ P09（按实例）跳转 P11 时携带的高亮线索，注入到画布本地模型。
     property string pendingHighlightType: ""
     property string pendingHighlightWidgetId: ""
+    // #1177 GUI 打磨：P09「删除某类型的全部实例」跳转 P11 时携带的待删除类型线索（载入后由 P11 应用）。
+    property string pendingDeleteType: ""
     // #1177 GUI 打磨：当前选中的可复用类型（跨页持久），供 P09 高亮其 where-used 分组、P11 高亮其实例，
     // 实现「类型→实例实时联动」。与 pendingHighlight* 不同：本属性不被导航清理，跨页保持。
     property string selectedComponentType: ""
@@ -428,10 +430,11 @@ ApplicationWindow {
         // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
         if (pageId === "P11") Qt.callLater(root.ensureCanvasLoaded)
 
-        // #1177 模型创作 UI 打磨：离开 P11 时清除跳转高亮线索（进入 P11 时保留，供画布高亮）。
+        // #1177 模型创作 UI 打磨：离开 P11 时清除跳转高亮/删除线索（进入 P11 时保留，供画布处理）。
         if (pageId !== "P11") {
             root.pendingHighlightType = ""
             root.pendingHighlightWidgetId = ""
+            root.pendingDeleteType = ""
         }
 
         if (openTabs.indexOf(pageId) === -1)
