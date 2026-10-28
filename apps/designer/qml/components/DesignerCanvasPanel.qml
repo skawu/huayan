@@ -352,7 +352,11 @@ Rectangle {
             }
         }
         const ok = projectDocumentController.saveProject(root.canvasProjectPath, document)
-        if (ok) root.showStatus("已保存：" + root.canvasProjectPath)
+        if (ok) {
+            // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
+            root.lastCanvasWidgets = canvasWidgets
+            root.showStatus("已保存：" + root.canvasProjectPath)
+        }
         else {
             const le = projectDocumentController.lastError
             const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
@@ -387,12 +391,17 @@ Rectangle {
             let effBindings = w.bindingModels || []
             if (!!w.fromAssetCatalog && w.assetId && typeof projectDocumentController !== "undefined"
                 && projectDocumentController && projectDocumentController.materializeComponentInstance) {
-                const cat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-                const comps = cat.components || []
+                // #1177 模型创作：先在内置资产目录找类型默认绑定，未命中再到本工程用户定义类型
+                // （userComponentCatalog）找——两者都是"类型默认"来源，重载时按当前定义重算继承。
+                const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+                const builtinComps = builtinCat.components || []
+                const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+                const userComps = userCat.components || []
+                const comps = builtinComps.concat(userComps)
                 for (let i = 0; i < comps.length; ++i) {
                     if ((comps[i].id || "") === w.assetId) {
                         const eff = projectDocumentController.materializeComponentInstance(
-                            {}, comps[i].bindingModels || [], {}, [])
+                            comps[i].defaultProperties || {}, comps[i].bindingModels || [], {}, [])
                         if (eff.bindingModels && eff.bindingModels.length) effBindings = eff.bindingModels
                         break
                     }
@@ -413,6 +422,8 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = -1
         applyWidgetSelection()
+        // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
+        root.lastCanvasWidgets = next
         root.showStatus("已载入工程：" + (root.projectName || root.projectId))
     }
 

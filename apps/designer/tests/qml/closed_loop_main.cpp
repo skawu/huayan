@@ -94,6 +94,53 @@ int main(int argc, char* argv[])
     record(QStringLiteral("create-project"), true,
            QStringLiteral("已调用 createAndOpenNewProject，导航至 P11"));
 
+    // #1177 模型创作 UI（C 切片）真实运行证据：经控制器定义可复用类型 → 进入目录 → 实例化继承。
+    // 不走 UI 页面，直接在真实 ProjectDocumentController 上证明「定义端」语义闭环。
+    {
+        QVariantMap def;
+        def[QStringLiteral("id")] = QStringLiteral("user.test.pump");
+        def[QStringLiteral("type")] = QStringLiteral("CustomPump");
+        def[QStringLiteral("name")] = QStringLiteral("测试泵");
+        def[QStringLiteral("category")] = QStringLiteral("用户组件");
+        def[QStringLiteral("defaultWidth")] = 160;
+        def[QStringLiteral("defaultHeight")] = 100;
+        QVariantMap defaults;
+        defaults[QStringLiteral("title")] = QStringLiteral("泵");
+        defaults[QStringLiteral("unitName")] = QStringLiteral("P-99");
+        def[QStringLiteral("defaultProperties")] = defaults;
+        QVariantList bindings;
+        QVariantMap b1; b1[QStringLiteral("sourceRef")] = QStringLiteral("pressure"); b1[QStringLiteral("targetProperty")] = QStringLiteral("pressure"); bindings.append(b1);
+        QVariantMap b2; b2[QStringLiteral("sourceRef")] = QStringLiteral("flow"); b2[QStringLiteral("targetProperty")] = QStringLiteral("flow"); bindings.append(b2);
+        def[QStringLiteral("bindingModels")] = bindings;
+
+        const bool saved = controller.saveUserComponentType(def);
+        record(QStringLiteral("model-define-type"), saved,
+               saved ? QStringLiteral("已定义可复用类型 user.test.pump（2 默认绑定）")
+                     : QStringLiteral("saveUserComponentType 失败"));
+
+        const QVariantMap cat = controller.userComponentCatalog();
+        const QVariantList comps = cat.value(QStringLiteral("components")).value<QVariantList>();
+        bool found = false;
+        for (const QVariant& c : comps) {
+            if (c.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("user.test.pump")) {
+                found = c.toMap().value(QStringLiteral("bindingModels")).value<QVariantList>().size() == 2;
+                break;
+            }
+        }
+        record(QStringLiteral("model-catalog-shows-type"), found,
+               found ? QStringLiteral("userComponentCatalog 含该类型且默认绑定=2")
+                     : QStringLiteral("目录未含该类型或绑定数不符"));
+
+        // 实例化继承：实例不携带任何覆盖 → 有效绑定 = 类型默认全集（证明继承，非 copy-paste）。
+        const QVariantMap mat = controller.materializeComponentInstance(
+            def.value(QStringLiteral("defaultProperties")).value<QVariantMap>(),
+            bindings, QVariantMap(), QVariantList());
+        const QVariantList eff = mat.value(QStringLiteral("bindingModels")).value<QVariantList>();
+        record(QStringLiteral("model-inherit-bindings"), eff.size() == 2,
+               (eff.size() == 2) ? QStringLiteral("实例继承类型默认 2 条绑定（差异化·继承端）")
+                                 : QStringLiteral("实例未继承类型默认绑定"));
+    }
+
     // 等待画布 Loader 加载 + ensureCanvasLoaded(Qt.callLater) 完成。
     QTimer::singleShot(800, &app, [&]() {
         QObject* canvas = findCanvas(root);

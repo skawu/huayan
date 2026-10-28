@@ -72,6 +72,10 @@ ApplicationWindow {
     property var pendingCanvasWidgetInfo: ({})  // P12 双击携带的资产组件信息（designerEntryUri 等），供 P11 注入
     property var pendingCanvasKitInfo: ({})     // P12 双击携带的资产套件信息（componentIds 等），供 P11 注入
     property int _sharedObjectSeq: 0
+    // #1177 模型创作：用户定义可复用类型集合版本号；P12 库合并绑定依赖它，类型变化即重算。
+    property int userCatalogVersion: 0
+    // #1177 模型实例与影响（P09）：画布载入/保存后发布的实例快照（来自 P11 真实几何/继承信息）。
+    property var lastCanvasWidgets: []
 
     // P12 双击组件时调用：生成稳定 objectId，持有选中身份，记录待放置组件（含资产信息），跳转 P11。
     function insertSharedWidget(type, label, widgetInfo) {
@@ -272,9 +276,9 @@ ApplicationWindow {
             label: "模型",
             shortLabel: "模",
             pages: [
-                { id: "P07", title: "模型浏览器", state: "empty" },
-                { id: "P08", title: "模型定义编辑器", state: "blocked" },
-                { id: "P09", title: "模型实例配置", state: "blocked" }
+                { id: "P07", title: "模型定义编辑器", state: "active" },
+                { id: "P08", title: "模型浏览器", state: "active" },
+                { id: "P09", title: "模型实例与影响", state: "active" }
             ]
         },
         {
@@ -774,9 +778,9 @@ ApplicationWindow {
                     case "P05": return structureNavPageComponent
                     case "P04": return overviewPageComponent
                     case "P06": return projectSettingsPageComponent
-                    case "P07":
-                    case "P08":
-                    case "P09": return deviceModelPageComponent
+                    case "P07": return modelTypeDefPageComponent
+                    case "P08": return modelBrowserPageComponent
+                    case "P09": return modelInstancePageComponent
                     case "P11": return canvasEditorPageComponent
                     case "P10": return pageManagerPageComponent
                     case "P12": return componentLibraryPageComponent
@@ -831,6 +835,13 @@ ApplicationWindow {
                 }
             }
 
+            Connections {
+                target: projectDocumentController
+                function onUserComponentsChanged() {
+                    root.userCatalogVersion += 1
+                }
+            }
+
             Component {
                 id: welcomePageComponent
                 DesignerComponents.DesignerWelcomePage {
@@ -864,15 +875,40 @@ ApplicationWindow {
                 DesignerComponents.DesignerDeviceModelPrototype { anchors.fill: parent }
             }
 
+            // #1177 模型创作 UI：合并「规范资产目录（B 接入）+ 本工程用户定义可复用类型」
+            // 为单一组件源，使 P07 定义的类型也进入 P12 库并可拖拽实例化（继承类型默认）。
+
+            Component {
+                id: modelTypeDefPageComponent
+                Workspaces.HyP07ModelTypeDefinitions { anchors.fill: parent }
+            }
+
+            Component {
+                id: modelBrowserPageComponent
+                Workspaces.HyP08ReusableCatalog { anchors.fill: parent; shellRoot: root }
+            }
+
+            Component {
+                id: modelInstancePageComponent
+                Workspaces.HyP09InstanceWhereUsed { anchors.fill: parent; shellRoot: root }
+            }
+
             Component {
                 id: componentLibraryPageComponent
                 DesignerComponents.ComponentLibraryPanel {
                     anchors.fill: parent
-                    // #1177 阶段 B：接入规范资产目录（C++ 只读投影 assetCatalog()），
-                    // 让工业资产组件 / 套件出现在库里，可拖拽 / 双击进入画布并按 designerEntryUri 真实渲染。
-                    assetComponents: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
-                        ? (projectDocumentController.assetCatalog().components || [])
-                        : []
+                    // #1177 阶段 B + 模型创作：P12 库 = 规范资产目录 ∪ 本工程用户定义可复用类型。
+                    // userCatalogVersion 变化（保存/删除类型）即重算合并数组，使 P07 新类型即时入册。
+                    assetComponents: {
+                        root.userCatalogVersion  // 依赖：用户类型变化时触发重算
+                        const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
+                            ? (projectDocumentController.assetCatalog().components || [])
+                            : []
+                        const user = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.userComponentCatalog)
+                            ? (projectDocumentController.userComponentCatalog().components || [])
+                            : []
+                        return builtin.concat(user)
+                    }
                     assetKits: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
                         ? (projectDocumentController.assetCatalog().kits || [])
                         : []

@@ -18,6 +18,10 @@
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include <huayan/application/assets/DesignerAssetCatalog.h>
 #include <huayan/application/assets/ComponentInstanceMaterializer.h>
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
 
@@ -1250,6 +1254,14 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     }
 
     // 2) 经 ProjectRepository 的**唯一** path-targeted seam 原子提交。
+    //    #1177 模型创作：本工程正式拥有的可复用类型（content.definitions）由控制器内存权威
+    //    写出——仅当已加载过工程（新建或打开）且用户确有增删（dirty）时才覆盖基线 definitions，
+    //    否则保留基线 definitions 原值，避免无编辑时把既有 definitions 改写（破坏非拥有 slot 保真）。
+    if (m_hasLoadedDefinitions && m_userComponentTypesDirty) {
+        canonical.content.definitions = serializeUserComponentTypes();
+    }
+
+
     //    Designer 不再自行编排 serialize+commit+decode（D2/D5）；ordinary save 始终
     //    提交由 C++ canonical adapter 组装的 content 权威（既有目标基于完整读回的
     //    权威事实，首个保存建立富 Designer-owned 事实）。
@@ -1363,6 +1375,7 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
     if (canonical.has_value()) {
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
+        loadUserComponentTypesFromCanonical(canonical->content.definitions);
         return canonicalDocumentToQt(*canonical);
     }
 
@@ -1447,6 +1460,12 @@ QVariantMap ProjectDocumentController::createProject(const QString &name, const 
         doc.metadata.status      = ProjectStatus::Draft;
 
         auto meta = m_repository->createProject(doc);
+
+        // #1177 模型创作：新工程以空 definitions 作为权威起点，使随后用户定义的可复用类型
+        // 能在首次 saveProject 经 content.definitions 落盘（不擦除既有目标 definitions）。
+        m_userComponentTypes.clear();
+        m_hasLoadedDefinitions = true;
+        m_userComponentTypesDirty = false;
 
         QVariantMap result;
         result["projectId"]   = fromStd(meta.id.value);
@@ -1689,6 +1708,7 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
         QVariantMap result = canonicalDocumentToQt(*canonical);
+        loadUserComponentTypesFromCanonical(canonical->content.definitions);
         result["persistenceState"] =
             persistenceStateToken(PersistenceState::CanonicalOpened);
         // second-open-no-migration：已是 canonical 的文件再次打开不得再次迁移。
@@ -1814,6 +1834,9 @@ QVariantMap ProjectDocumentController::confirmLegacyMigration(
         // 2e) reopen/verify：经同一 seam 重新读取并校验，验证通过才允许进入可编辑态。
         const auto verified = ::huayan::infrastructure::engineering::ProjectRepository::
             readDocumentFromPath(std::filesystem::path(toStd(canonicalTarget)));
+        if (verified.has_value()) {
+            loadUserComponentTypesFromCanonical(verified->content.definitions);
+        }
         if (!verified.has_value()
             || verified->metadata.id.value != conversion.document.metadata.id.value) {
             // 提交已完成但无法验证：不得进入可编辑态，交由恢复流程。
@@ -2084,6 +2107,87 @@ QVariantMap ProjectDocumentController::materializeComponentInstance(
     }
     out.insert(QStringLiteral("bindingModels"), effBindings);
     return out;
+}
+
+// #1177 模型创作 UI：把本工程「正式拥有的本地定义」(content.definitions) 中的可复用类型
+// 暴露给 QML，与 assetCatalog() 同形状，使 P12 组件库可直接合并并复用实例化继承链路。
+// 类型默认来自两个既暴露来源：bindingModels 由本函数随类型返回，editableProperties 默认
+// 值经 defaultProperties 携带；不引入第二目录，不改 assetCatalog() 冻结契约。
+QVariantMap ProjectDocumentController::userComponentCatalog() const
+{
+    QVariantMap out;
+    out.insert(QStringLiteral("components"), m_userComponentTypes);
+    return out;
+}
+
+bool ProjectDocumentController::saveUserComponentType(const QVariantMap &def)
+{
+    const QString id = def.value(QStringLiteral("id")).toString();
+    if (id.isEmpty()) {
+        setLastError(QStringLiteral("USER_COMPONENT_ID_REQUIRED"));
+        return false;
+    }
+    // 按 id upsert，保持内存权威；下一次 saveProject 经 content.definitions 落盘。
+    for (int i = 0; i < m_userComponentTypes.size(); ++i) {
+        if (m_userComponentTypes.at(i).toMap().value(QStringLiteral("id")).toString() == id) {
+            m_userComponentTypes[i] = def;
+            emit userComponentsChanged();
+            setLastError(QString());
+            return true;
+        }
+    }
+    m_userComponentTypes.append(def);
+    m_userComponentTypesDirty = true;
+    emit userComponentsChanged();
+    setLastError(QString());
+    return true;
+}
+
+bool ProjectDocumentController::removeUserComponentType(const QString &id)
+{
+    if (id.isEmpty()) {
+        setLastError(QStringLiteral("USER_COMPONENT_ID_REQUIRED"));
+        return false;
+    }
+    for (int i = 0; i < m_userComponentTypes.size(); ++i) {
+        if (m_userComponentTypes.at(i).toMap().value(QStringLiteral("id")).toString() == id) {
+            m_userComponentTypes.removeAt(i);
+            m_userComponentTypesDirty = true;
+            emit userComponentsChanged();
+            setLastError(QString());
+            return true;
+        }
+    }
+    setLastError(QStringLiteral("USER_COMPONENT_NOT_FOUND"));
+    return false;
+}
+
+void ProjectDocumentController::loadUserComponentTypesFromCanonical(const std::string &definitionsJson)
+{
+    m_userComponentTypes.clear();
+    m_hasLoadedDefinitions = true;
+    m_userComponentTypesDirty = false;
+    if (definitionsJson.empty() || definitionsJson == "{}") {
+        return;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(definitionsJson));
+    if (!doc.isObject()) return;
+    const QJsonValue types = doc.object().value(QStringLiteral("componentTypes"));
+    if (!types.isArray()) return;
+    for (const auto &v : types.toArray()) {
+        m_userComponentTypes.append(v.toVariant().toMap());
+    }
+}
+
+std::string ProjectDocumentController::serializeUserComponentTypes() const
+{
+    QJsonObject root;
+    QJsonArray arr;
+    for (const auto &v : m_userComponentTypes) {
+        arr.append(QJsonValue::fromVariant(v));
+    }
+    root.insert(QStringLiteral("componentTypes"), arr);
+    return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }
 
 // ───────────────────────────────────────────────────────────
