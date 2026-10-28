@@ -27,6 +27,10 @@ Rectangle {
     property var draft: ({})
     property string selectedId: ""
     property int dragFromIndex: -1
+    // #1177 GUI 打磨：类型编辑「未保存」即时反馈——以 draft 的 JSON 快照判定是否有未落盘改动，
+    // 加载/新建/保存后刷新快照；任意字段编辑使 draft 变化即触发（与预览缩略同源实时）。
+    property string savedSnapshot: "{}"
+    readonly property bool draftDirty: JSON.stringify(root.draft || {}) !== root.savedSnapshot
     // 由壳注入：用于「类型→实例实时联动」（把选中类型广播为壳级 selectedComponentType）。
     property var shellRoot: null
 
@@ -43,6 +47,7 @@ Rectangle {
             defaultWidth: 160, defaultHeight: 100, description: "",
             editableProperties: [], bindingModels: [], version: "1.0.0"
         }
+        root.savedSnapshot = JSON.stringify(root.draft)
     }
 
     function selectType(id) {
@@ -64,6 +69,7 @@ Rectangle {
                         return { sourceRef: b.sourceRef || "", targetProperty: b.targetProperty || "" }
                     })
                 }
+                root.savedSnapshot = JSON.stringify(root.draft)
                 return
             }
         }
@@ -137,6 +143,8 @@ Rectangle {
         root.statusText = ok ? ("已保存类型 " + def.id + "（实例将继承其默认）") : ("保存失败：" + (projectDocumentController.lastError || ""))
         root.refreshTypes()
         root.selectedId = def.id
+        // #1177 GUI 打磨：保存成功后刷新快照，清除「未保存」标识。
+        if (ok) root.savedSnapshot = JSON.stringify(root.draft)
     }
 
     Component.onCompleted: root.refreshTypes()
@@ -248,7 +256,18 @@ Rectangle {
                     width: parent.width
                     spacing: 10
 
-                    Text { text: root.selectedId ? ("编辑类型：" + root.selectedId) : "新建可复用类型"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: root.selectedId ? ("编辑类型：" + root.selectedId) : "新建可复用类型"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
+                        Item { Layout.fillWidth: true }
+                        // #1177 GUI 打磨：类型编辑「未保存」即时反馈（与预览缩略同源实时）。
+                        Rectangle {
+                            visible: root.draftDirty
+                            Layout.preferredWidth: 76; Layout.preferredHeight: 22; radius: 11
+                            color: HyPrototypeTheme.rowActive; border.width: 1; border.color: root.dangerColor
+                            Label { anchors.centerIn: parent; text: "● 未保存"; color: root.dangerColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                        }
+                    }
 
                     // #1177 GUI 打磨：类型预览缩略——以迷你构件呈现该类型的默认继承（属性/绑定），
                     // 让「定义端」所见即「实例端」所得，强化差异化闭环的"定义→实例"直觉。

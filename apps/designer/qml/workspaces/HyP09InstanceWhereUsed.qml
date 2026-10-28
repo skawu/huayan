@@ -169,6 +169,13 @@ Rectangle {
             }
         }
 
+        // #1177 GUI 打磨：无类型实例分布时的摘要空态引导（与下方实例空态呼应）。
+        RowLayout {
+            Layout.fillWidth: true; Layout.leftMargin: 14; Layout.rightMargin: 14; Layout.preferredHeight: 36
+            visible: root.typeSummary.length === 0
+            Text { text: "暂无类型实例分布——在 P11 落位用户类型实例后，将在此按类型汇总实例数与待升级数。"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap }
+        }
+
         ListView {
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.margins: 12
