@@ -6,6 +6,7 @@
 
 #include <huayan/application/assets/AssetValidator.h>
 #include <huayan/application/assets/IndustrialAssetCatalog.h>
+#include <huayan/application/assets/ComponentInstanceMaterializer.h>
 #include <huayan/runtime/assets/BuiltinRuntimeAssets.h>
 
 #include <string>
@@ -109,6 +110,74 @@ int main()
     check(resolved.plan->templateId == "template.pump-station.overview", "resolved.plan->templateId == 'template.pump-station.overview'");
     check(resolved.plan->pages.size() == 1, "resolved.plan->pages.size() == 1");
     check(resolved.plan->pages.front().components.size() == 2, "resolved.plan->pages.front().components.size() == 2");
+
+    // === #1177 模型驱动复用差异化：类型默认 → 实例继承 + 差异化覆盖 + 类型变更传播 ===
+    // 代表类型贴近 assets/primitives/industrial-assets/components/component.industrial-pump.json
+    // 的默认 editableProperties 与默认 bindingModels。
+    using namespace huayan::application::assets;
+    using huayan::domain::assets::PropertyDefinition;
+    using huayan::domain::assets::AssetValueType;
+
+    ComponentType pumpType;
+    pumpType.id = "component.industrial.pump";
+    pumpType.type = "IndustrialPump";
+    pumpType.editableProperties = {
+        PropertyDefinition{"title", "标题", AssetValueType::String, "1# 水泵", {}, {}},
+        PropertyDefinition{"unitName", "设备编号", AssetValueType::String, "P-01", {}, {}},
+    };
+    pumpType.bindingModels = {
+        {"pressure", "pressure"},
+        {"flow_rate", "flow"},
+        {"motor_status", "motorStatus"},
+    };
+
+    // (1) 无覆盖实例：有效值 = 类型默认全集（同类多实例共享继承，非逐 item 重写）。
+    InstanceOverride none;
+    const auto m0 = materializeInstance(pumpType, none);
+    check(m0.effectiveEditableProperties.size() == 2, "m0: 2 editable properties inherited");
+    check(m0.effectiveEditableProperties[0].defaultValue == "1# 水泵", "m0: title default inherited");
+    check(m0.effectiveEditableProperties[1].defaultValue == "P-01", "m0: unitName default inherited");
+    check(m0.effectiveBindings.size() == 3, "m0: 3 type bindings inherited");
+    check(m0.effectiveBindings[0].sourceRef == "pressure"
+              && m0.effectiveBindings[0].targetProperty == "pressure",
+          "m0: pressure binding inherited");
+
+    // (2) 实例 A 仅覆盖 title：仅该属性变更，unitName 与全部绑定继承（未被 copy）。
+    InstanceOverride ovA;
+    ovA.propertyOverrides["title"] = "2# 水泵";
+    const auto mA = materializeInstance(pumpType, ovA);
+    check(mA.effectiveEditableProperties[0].defaultValue == "2# 水泵", "mA: title overridden");
+    check(mA.effectiveEditableProperties[1].defaultValue == "P-01", "mA: unitName still inherited (not copied)");
+    check(mA.effectiveBindings.size() == 3 && mA.effectiveBindings[0].sourceRef == "pressure",
+          "mA: bindings fully inherited");
+
+    // (3) 实例 B 仅覆盖一条绑定（pressure 的 sourceRef）：仅该绑定变更，其余继承。
+    InstanceOverride ovB;
+    ovB.bindingOverrides.push_back({"pressure.v2", "pressure"});
+    const auto mB = materializeInstance(pumpType, ovB);
+    check(mB.effectiveBindings.size() == 3, "mB: still 3 bindings");
+    check(mB.effectiveBindings[0].sourceRef == "pressure.v2", "mB: pressure binding overridden");
+    check(mB.effectiveBindings[1].sourceRef == "flow_rate"
+              && mB.effectiveBindings[2].sourceRef == "motor_status",
+          "mB: other bindings inherited");
+
+    // (4) 同类多实例共享继承基线：A/B 未覆盖的部分与无覆盖实例完全一致（证明不 copy-paste）。
+    check(mA.effectiveEditableProperties[1].defaultValue
+              == m0.effectiveEditableProperties[1].defaultValue,
+          "A/B share inherited unitName baseline");
+    check(mB.effectiveBindings[1].sourceRef == m0.effectiveBindings[1].sourceRef
+              && mB.effectiveBindings[2].sourceRef == m0.effectiveBindings[2].sourceRef,
+          "A/B share inherited bindings baseline");
+
+    // (5) 类型变更传播（轻量变更影响）：改类型一处默认绑定 → 所有未覆盖实例有效值同步变化。
+    ComponentType pumpTypeV2 = pumpType;
+    pumpTypeV2.bindingModels[0].sourceRef = "pressure.NEW";
+    const auto mA2 = materializeInstance(pumpTypeV2, ovA);  // ovA 只覆盖 title，无绑定覆盖
+    check(mA2.effectiveBindings[0].sourceRef == "pressure.NEW",
+          "type change propagates to instance A (no binding override)");
+    const auto mB2 = materializeInstance(pumpTypeV2, ovB);  // ovB 显式覆盖 pressure
+    check(mB2.effectiveBindings[0].sourceRef == "pressure.v2",
+          "instance B keeps its explicit override over changed type default");
 
     if (g_failures == 0) {
         std::printf("== ALL PASS ==\n");
