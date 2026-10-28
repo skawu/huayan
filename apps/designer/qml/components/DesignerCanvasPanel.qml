@@ -83,6 +83,9 @@ Rectangle {
     // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 P14/15 绑定到同一身份。
     property var objectBindings: ({})
     property string selectedObjectId: ""
+    // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮。
+    property string highlightedComponentType: ""
+    property string highlightedWidgetId: ""
     // #1177 U4：隔离模拟预览开关与 mock 数据源（来自 Shell）。开启时画布值由纯函数 mock 驱动，
     // 不依赖真实 Tag/RTDB，清晰标注为 Prototype/Mock 边界。
     property bool simulationPreviewEnabled: false
@@ -113,9 +116,16 @@ Rectangle {
     signal objectIdentitySelected(string objectId, var bindableProperties, string label)
 
     onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
-        const label = widgetInfo && widgetInfo.label ? widgetInfo.label
-            : (widgetInfo && widgetInfo.displayName ? widgetInfo.displayName : "组件")
+        const label = widgetInfo && widgetInfo.label ? widgetInfo.label            : (widgetInfo && widgetInfo.displayName ? widgetInfo.displayName : "组件")
         root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
+    }
+
+    // #1177 模型创作 UI 打磨：判断某画布实例是否命中 P08（按类型）/ P09（按 id）的跳转高亮。
+    function isWidgetHighlighted(w) {
+        if (!w) return false
+        if (root.highlightedWidgetId && w.id === root.highlightedWidgetId) return true
+        if (root.highlightedComponentType && (w.componentType || "") === root.highlightedComponentType) return true
+        return false
     }
 
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
@@ -184,8 +194,11 @@ Rectangle {
             fromAssetCatalog: isAsset,
             designerEntryUri: info.designerEntryUri || "",
             runtimeEntryUri: info.runtimeEntryUri || "",
-            assetId: info.assetId || (isAsset ? (info.id || "") : ""),
-            componentType: isAsset ? (info.type || "") : "",
+            // #1177 模型创作 UI 打磨：所有落位实例记录其类型标识（componentType=info.type）与来源 id
+            // （assetId=info.id，资产/用户类型统一），使「类型→实例」跳转可按类型高亮、且重载画布时
+            // 能按 id 在合并目录（内置∪本工程）中重新解析并重算继承（用户类型亦参与传播）。
+            assetId: info.id || info.assetId || "",
+            componentType: info.type || "",
             componentProperties: mergedProps,
             bindingModels: effectiveBindings,
             bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
@@ -801,6 +814,16 @@ Rectangle {
                                     font.bold: true
                                     font.family: root.bodyFont
                                 }
+                            }
+
+                            // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮环。
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 8
+                                color: "transparent"
+                                border.width: 3
+                                border.color: tokens.pageWarningAmber
+                                visible: root.isWidgetHighlighted(modelData)
                             }
 
                             MouseArea {

@@ -112,6 +112,13 @@ public:
     Q_INVOKABLE bool saveUserComponentType(const QVariantMap &def);
     /// 删除一个用户定义可复用类型（按 id）。
     Q_INVOKABLE bool removeUserComponentType(const QString &id);
+    // #1177 模型创作 UI 打磨：拖拽排序 / 导出 / 导入 本工程用户定义类型（均为加法，不改冻结契约）。
+    Q_INVOKABLE bool reorderUserComponentTypes(int from, int to);
+    Q_INVOKABLE QString exportUserComponentTypes() const;
+    Q_INVOKABLE bool importUserComponentTypes(const QString &json);
+    // #1177 模型创作 UI 打磨：类型 JSON 导入/导出的本地文件读写工具（通用工具，纯本地文件）。
+    Q_INVOKABLE bool writeTextFile(const QString &path, const QString &content);
+    Q_INVOKABLE QString readTextFile(const QString &path);
 
     QString lastError() const;
     QString lastErrorDetail() const;

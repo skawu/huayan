@@ -7,6 +7,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import "../prototype"
 
 Rectangle {
@@ -25,6 +26,7 @@ Rectangle {
     property var types: []
     property var draft: ({})
     property string selectedId: ""
+    property int dragFromIndex: -1
 
     function refreshTypes() {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) { root.types = []; return }
@@ -70,6 +72,14 @@ Rectangle {
         root.refreshTypes()
     }
 
+    // #1177 模型创作 UI 打磨：拖拽排序——把第 from 个类型移动到第 to 个位置（经控制器重排内存权威）。
+    function reorderTypes(from, to) {
+        if (from < 0 || to < 0 || from === to) return
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        projectDocumentController.reorderUserComponentTypes(from, to)
+        root.refreshTypes()
+    }
+
     function addPropRow() {
         const d = root.draft
         d.editableProperties = d.editableProperties.concat([{ id: "", defaultValue: "" }])
@@ -95,6 +105,8 @@ Rectangle {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
         const d = root.draft
         if (!d.id || !d.id.trim()) { root.statusText = "类型 id 不能为空"; return }
+        if (/\s/.test(d.id)) { root.statusText = "类型 id 不能含空格"; return }
+        if (!d.name || !d.name.trim()) { root.statusText = "显示名不能为空"; return }
         const props = {}
         for (let i = 0; i < d.editableProperties.length; ++i) {
             const p = d.editableProperties[i]
@@ -102,7 +114,9 @@ Rectangle {
         }
         const def = {
             id: d.id.trim(),
-            type: (d.type || "CustomComponent").trim(),
+            // #1177 模型创作 UI 打磨：本工程用户定义类型的「类型标识」即其唯一 id，使画布实例能按类型溯源
+            // （componentType=id）并支持「类型→实例」跳转与重载时按类型重算继承。
+            type: (d.id || "").trim(),
             name: d.name || d.id.trim(),
             category: d.category || "用户组件",
             description: d.description || "",
@@ -162,14 +176,32 @@ Rectangle {
                     clip: true
                     delegate: Rectangle {
                         required property var modelData
+                        required property int index
                         width: ListView.view.width
                         implicitHeight: 46
                         radius: 6
                         color: (modelData.id === root.selectedId) ? HyPrototypeTheme.rowActive : root.panelAltColor
                         border.width: 1; border.color: root.borderColor
+                        opacity: ma.drag.active ? 0.6 : 1.0
+                        z: ma.drag.active ? 10 : 0
+                        Drag.active: ma.drag.active
+                        Drag.hotSpot.x: width / 2
+                        Drag.hotSpot.y: height / 2
                         MouseArea {
+                            id: ma
                             anchors.fill: parent
-                            onClicked: root.selectType(modelData.id)
+                            drag.axis: Drag.YAxis
+                            drag.threshold: 8
+                            onPressed: root.dragFromIndex = index
+                            onClicked: { if (!ma.drag.active) root.selectType(modelData.id) }
+                        }
+                        // #1177 模型创作 UI 打磨：拖拽到另一条目即重排（经控制器内存权威）。
+                        DropArea {
+                            anchors.fill: parent
+                            onEntered: {
+                                if (root.dragFromIndex >= 0 && root.dragFromIndex !== index)
+                                    root.reorderTypes(root.dragFromIndex, index)
+                            }
                         }
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6
@@ -188,6 +220,11 @@ Rectangle {
                             }
                         }
                     }
+                }
+                RowLayout {
+                    Layout.fillWidth: true; Layout.leftMargin: 8; Layout.rightMargin: 8; Layout.bottomMargin: 8
+                    Button { text: "导出 JSON"; font.family: HyPrototypeTheme.bodyFont; onClicked: root.doExport() }
+                    Button { text: "导入 JSON"; font.family: HyPrototypeTheme.bodyFont; onClicked: { root.ioText = ""; root.ioMode = "import" } }
                 }
             }
         }
@@ -319,6 +356,81 @@ Rectangle {
                         }
                         Text { text: root.statusText; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     }
+                }
+            }
+        }
+    }
+
+    // #1177 模型创作 UI 打磨：导入/导出类型 JSON（overlay + 文件读写，均经控制器）。
+    property string ioMode: ""
+    property string ioText: ""
+
+    function doExport() {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        root.ioText = projectDocumentController.exportUserComponentTypes()
+        root.ioMode = "export"
+    }
+    function doImportText() {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        const ok = projectDocumentController.importUserComponentTypes(root.ioText)
+        root.statusText = ok ? "已导入类型 JSON" : ("导入失败：" + (projectDocumentController.lastError || ""))
+        if (ok) root.ioMode = ""
+        root.refreshTypes()
+    }
+
+    FileDialog {
+        id: exportDialog
+        title: "导出可复用类型 JSON"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: ["JSON 文件 (*.json)"]
+        onAccepted: {
+            if (typeof projectDocumentController !== "undefined" && projectDocumentController)
+                projectDocumentController.writeTextFile(exportDialog.fileUrl.toString().replace("file:///", ""), root.ioText)
+        }
+    }
+    FileDialog {
+        id: importDialog
+        title: "导入可复用类型 JSON"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["JSON 文件 (*.json)"]
+        onAccepted: {
+            if (typeof projectDocumentController !== "undefined" && projectDocumentController)
+                root.ioText = projectDocumentController.readTextFile(importDialog.fileUrl.toString().replace("file:///", ""))
+        }
+    }
+
+    Rectangle {
+        id: ioOverlay
+        anchors.fill: parent
+        visible: root.ioMode !== ""
+        Rectangle {
+            anchors.fill: parent
+            color: HyPrototypeTheme.bgDark
+            opacity: 0.6
+            MouseArea { anchors.fill: parent; onClicked: root.ioMode = "" }
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: 520; height: 360; radius: 10
+            color: root.panelColor; border.width: 1; border.color: root.borderColor
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 14; spacing: 10
+                Text { text: root.ioMode === "export" ? "导出可复用类型 JSON" : "导入可复用类型 JSON"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 14 }
+                TextArea {
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    text: root.ioText
+                    readOnly: root.ioMode === "export"
+                    font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    background: Rectangle { color: root.panelAltColor; radius: 6; border.width: 1; border.color: root.borderColor }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button { text: root.ioMode === "export" ? "保存到文件" : "从文件读取"; font.family: HyPrototypeTheme.bodyFont; onClicked: { if (root.ioMode === "export") exportDialog.open(); else importDialog.open() } }
+                    Button { text: "完成"; font.family: HyPrototypeTheme.bodyFont; onClicked: { if (root.ioMode === "import") root.doImportText(); else root.ioMode = "" } }
+                    Item { Layout.fillWidth: true }
+                    Button { text: "关闭"; font.family: HyPrototypeTheme.bodyFont; onClicked: root.ioMode = "" }
                 }
             }
         }

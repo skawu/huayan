@@ -31,6 +31,9 @@ ApplicationWindow {
     property string activePageId: "P04"
     // 原型设计流：P12 组件库双击组件 → 记录待放置组件名，跳转 P11 后由 pageHost.onLoaded 注入到画布本地模型。
     property string pendingCanvasWidgetLabel: ""
+    // #1177 模型创作 UI 打磨：P08（按类型）/ P09（按实例）跳转 P11 时携带的高亮线索，注入到画布本地模型。
+    property string pendingHighlightType: ""
+    property string pendingHighlightWidgetId: ""
 
     // #1177 U1：真正打开/创建单一 canonical 工程（接入已有 projectDocumentController），
     // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
@@ -418,6 +421,12 @@ ApplicationWindow {
 
         // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
         if (pageId === "P11") Qt.callLater(root.ensureCanvasLoaded)
+
+        // #1177 模型创作 UI 打磨：离开 P11 时清除跳转高亮线索（进入 P11 时保留，供画布高亮）。
+        if (pageId !== "P11") {
+            root.pendingHighlightType = ""
+            root.pendingHighlightWidgetId = ""
+        }
 
         if (openTabs.indexOf(pageId) === -1)
             openTabs = openTabs.concat([pageId])
@@ -987,6 +996,9 @@ ApplicationWindow {
                     selectedObjectId: root.selectedObjectId
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     simulateValue: root.simulateValue
+                    // #1177 模型创作 UI 打磨：来自 P08/P09 的跳转高亮线索。
+                    highlightedComponentType: root.pendingHighlightType
+                    highlightedWidgetId: root.pendingHighlightWidgetId
                     onObjectIdentitySelected: {
                         root.selectedObjectId = objectId
                         root.selectedObjectBindableProperties = bindableProperties || []

@@ -141,6 +141,39 @@ int main(int argc, char* argv[])
                                  : QStringLiteral("实例未继承类型默认绑定"));
     }
 
+    // #1177 模型创作 UI 打磨：导出 / 导入 / 拖拽排序 经真实控制器验证（不走 UI）。
+    {
+        const QString exported = controller.exportUserComponentTypes();
+        const bool expOk = !exported.isEmpty() && exported.contains(QStringLiteral("user.test.pump"));
+        record(QStringLiteral("model-export-json"), expOk,
+               expOk ? QStringLiteral("exportUserComponentTypes 含 user.test.pump")
+                     : QStringLiteral("导出 JSON 缺失类型"));
+
+        const bool impOk = controller.importUserComponentTypes(exported);
+        const int nAfterImport = controller.userComponentCatalog().value(QStringLiteral("components")).value<QVariantList>().size();
+        record(QStringLiteral("model-import-json"), impOk && nAfterImport == 1,
+               (impOk && nAfterImport == 1) ? QStringLiteral("importUserComponentTypes 往返成功且类型保留")
+                                            : QStringLiteral("导入往返失败或类型数不符"));
+
+        QVariantMap def2;
+        def2[QStringLiteral("id")] = QStringLiteral("user.test.valve");
+        def2[QStringLiteral("type")] = QStringLiteral("CustomValve");
+        def2[QStringLiteral("name")] = QStringLiteral("测试阀");
+        def2[QStringLiteral("category")] = QStringLiteral("用户组件");
+        def2[QStringLiteral("defaultWidth")] = 120;
+        def2[QStringLiteral("defaultHeight")] = 80;
+        def2[QStringLiteral("bindingModels")] = QVariantList();
+        def2[QStringLiteral("defaultProperties")] = QVariantMap();
+        controller.saveUserComponentType(def2);
+        const bool reordOk = controller.reorderUserComponentTypes(1, 0); // 第 2 个 → 首位
+        const QVariantList after = controller.userComponentCatalog().value(QStringLiteral("components")).value<QVariantList>();
+        const bool moved = reordOk && after.size() == 2
+            && after.first().toMap().value(QStringLiteral("id")).toString() == QStringLiteral("user.test.valve");
+        record(QStringLiteral("model-reorder-types"), moved,
+               moved ? QStringLiteral("reorderUserComponentTypes 将 valve 移到首位")
+                     : QStringLiteral("拖拽排序失败或顺序不符"));
+    }
+
     // 等待画布 Loader 加载 + ensureCanvasLoaded(Qt.callLater) 完成。
     QTimer::singleShot(800, &app, [&]() {
         QObject* canvas = findCanvas(root);
