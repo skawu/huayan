@@ -2162,6 +2162,93 @@ bool ProjectDocumentController::removeUserComponentType(const QString &id)
     return false;
 }
 
+bool ProjectDocumentController::reorderUserComponentTypes(int from, int to)
+{
+    if (from < 0 || to < 0 || from >= m_userComponentTypes.size() || to >= m_userComponentTypes.size()) {
+        setLastError(QStringLiteral("USER_COMPONENT_INDEX_OUT_OF_RANGE"));
+        return false;
+    }
+    if (from == to) return true;
+    const QVariant moved = m_userComponentTypes.at(from);
+    m_userComponentTypes.removeAt(from);
+    m_userComponentTypes.insert(to, moved);
+    m_userComponentTypesDirty = true;
+    emit userComponentsChanged();
+    setLastError(QString());
+    return true;
+}
+
+QString ProjectDocumentController::exportUserComponentTypes() const
+{
+    QJsonArray arr;
+    for (const auto &v : m_userComponentTypes) {
+        arr.append(QJsonValue::fromVariant(v));
+    }
+    return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+bool ProjectDocumentController::importUserComponentTypes(const QString &json)
+{
+    if (json.trimmed().isEmpty()) {
+        setLastError(QStringLiteral("USER_COMPONENT_IMPORT_EMPTY"));
+        return false;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
+    if (doc.isArray()) {
+        QVariantList next;
+        for (const auto &v : doc.array()) next.append(v.toVariant().toMap());
+        m_userComponentTypes = next;
+    } else if (doc.isObject() && doc.object().value(QStringLiteral("componentTypes")).isArray()) {
+        const QJsonArray arr = doc.object().value(QStringLiteral("componentTypes")).toArray();
+        QVariantList next;
+        for (const auto &v : arr) next.append(v.toVariant().toMap());
+        m_userComponentTypes = next;
+    } else {
+        setLastError(QStringLiteral("USER_COMPONENT_IMPORT_INVALID_JSON"));
+        return false;
+    }
+    for (const auto &v : m_userComponentTypes) {
+        if (v.toMap().value(QStringLiteral("id")).toString().isEmpty()) {
+            setLastError(QStringLiteral("USER_COMPONENT_IMPORT_MISSING_ID"));
+            return false;
+        }
+    }
+    m_userComponentTypesDirty = true;
+    emit userComponentsChanged();
+    setLastError(QString());
+    return true;
+}
+
+bool ProjectDocumentController::writeTextFile(const QString &path, const QString &content)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        setLastError(f.errorString());
+        return false;
+    }
+    const qint64 n = f.write(content.toUtf8());
+    f.close();
+    if (n < 0) {
+        setLastError(f.errorString());
+        return false;
+    }
+    setLastError(QString());
+    return true;
+}
+
+QString ProjectDocumentController::readTextFile(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        setLastError(f.errorString());
+        return QString();
+    }
+    const QByteArray data = f.readAll();
+    f.close();
+    setLastError(QString());
+    return QString::fromUtf8(data);
+}
+
 void ProjectDocumentController::loadUserComponentTypesFromCanonical(const std::string &definitionsJson)
 {
     m_userComponentTypes.clear();

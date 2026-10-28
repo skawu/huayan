@@ -31,6 +31,13 @@ Rectangle {
         target: shellRoot
         function onLastCanvasWidgetsChanged() { if (shellRoot) root.reload() }
     }
+    // #1177 模型创作 UI 打磨：实例→画布跳转——点击实例行去 P11 高亮该实例（按 id）。
+    function goToWidget(w) {
+        if (typeof root.shellRoot === "undefined" || !root.shellRoot || !w) return
+        root.shellRoot.pendingHighlightWidgetId = w.id || ""
+        root.shellRoot.activatePage("P11")
+    }
+
     Component.onCompleted: root.reload()
 
     ColumnLayout {
@@ -76,11 +83,17 @@ Rectangle {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10
                     Column {
                         Layout.fillWidth: true
+                        MouseArea { anchors.fill: parent; onClicked: root.goToWidget(modelData) }
                         Text { text: (modelData.label || modelData.id || ""); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
                         Text {
                             text: "继承类型：" + (modelData.componentType || modelData.assetId || modelData.type || "—") + (modelData.fromAssetCatalog ? "（资产/类型继承）" : "（原型）")
                             color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                         }
+                    }
+                    Button {
+                        text: "定位"
+                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        onClicked: root.goToWidget(modelData)
                     }
                     Text {
                         text: "↳ 继承 " + ((modelData.bindingModels || []).length) + " 条默认绑定"

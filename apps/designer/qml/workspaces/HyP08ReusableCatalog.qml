@@ -42,6 +42,19 @@ Rectangle {
         target: projectDocumentController
         function onUserComponentsChanged() { root.catalog = root.merged() }
     }
+    // #1177 模型创作 UI 打磨：类型→实例跳转——点击类型行去看该类型在 P11 的实例（高亮），
+    // 点「实例化」去 P12 拖拽落位新实例。
+    function goToInstances(t) {
+        if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
+        root.shellRoot.pendingHighlightType = t.type || t.id || ""
+        root.shellRoot.activatePage("P11")
+    }
+    function goToInstantiate(t) {
+        if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
+        root.shellRoot.pendingHighlightType = t.type || t.id || ""
+        root.shellRoot.activatePage("P12")
+    }
+
     Component.onCompleted: root.catalog = root.merged()
 
     ColumnLayout {
@@ -81,11 +94,17 @@ Rectangle {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10
                     Column {
                         Layout.fillWidth: true
+                        MouseArea { anchors.fill: parent; onClicked: root.goToInstances(modelData) }
                         Text { text: (modelData.name || modelData.id || ""); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 13 }
                         Text {
                             text: (modelData.category || "") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定 · " + ((modelData.editableProperties || []).length) + " 默认属性"
                             color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                         }
+                    }
+                    Button {
+                        text: "实例化"
+                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        onClicked: root.goToInstantiate(modelData)
                     }
                     Rectangle {
                         Layout.preferredWidth: 74; Layout.preferredHeight: 22; radius: 11
