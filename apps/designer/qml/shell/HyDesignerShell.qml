@@ -34,6 +34,9 @@ ApplicationWindow {
     // #1177 模型创作 UI 打磨：P08（按类型）/ P09（按实例）跳转 P11 时携带的高亮线索，注入到画布本地模型。
     property string pendingHighlightType: ""
     property string pendingHighlightWidgetId: ""
+    // #1177 GUI 打磨：当前选中的可复用类型（跨页持久），供 P09 高亮其 where-used 分组、P11 高亮其实例，
+    // 实现「类型→实例实时联动」。与 pendingHighlight* 不同：本属性不被导航清理，跨页保持。
+    property string selectedComponentType: ""
 
     // #1177 U1：真正打开/创建单一 canonical 工程（接入已有 projectDocumentController），
     // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
@@ -892,7 +895,7 @@ ApplicationWindow {
 
             Component {
                 id: modelTypeDefPageComponent
-                Workspaces.HyP07ModelTypeDefinitions { anchors.fill: parent }
+                Workspaces.HyP07ModelTypeDefinitions { anchors.fill: parent; shellRoot: root }
             }
 
             Component {

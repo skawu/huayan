@@ -124,10 +124,12 @@ Rectangle {
     }
 
     // #1177 模型创作 UI 打磨：判断某画布实例是否命中 P08（按类型）/ P09（按 id）的跳转高亮。
+    // #1177 GUI 打磨：额外命中壳级 selectedComponentType（P07/P08 选中类型、P09 点击实例），实现类型→实例实时联动。
     function isWidgetHighlighted(w) {
         if (!w) return false
         if (root.highlightedWidgetId && w.id === root.highlightedWidgetId) return true
         if (root.highlightedComponentType && (w.componentType || "") === root.highlightedComponentType) return true
+        if (root.shellRoot && root.shellRoot.selectedComponentType && (w.componentType || w.assetId || "") === root.shellRoot.selectedComponentType) return true
         return false
     }
 

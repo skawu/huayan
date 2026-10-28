@@ -28,6 +28,8 @@ Rectangle {
     property var typeNames: ({})        // 类型 id → 显示名
     property var typeSummary: []        // where-used 摘要：按类型分组（实例数 / 待升级数）
     property int driftedCount: 0        // 全部待升级实例数（用于批量升级）
+    // #1177 GUI 打磨：壳级选中类型（P07/P08 选中类型、P09 点击实例均写入），用于高亮其 where-used 分组。
+    property string highlightedType: (typeof shellRoot !== "undefined" && shellRoot) ? shellRoot.selectedComponentType : ""
     function reload() {
         root.instances = shellRoot ? (shellRoot.lastCanvasWidgets || []) : []
         const map = {}; const names = {}; const byType = {}
@@ -75,9 +77,11 @@ Rectangle {
     }
     function currentVersionOf(w) { return root.typeVersions[w.componentType || w.assetId || ""] || "" }
     // #1177 模型创作 UI 打磨：实例→画布跳转——点击实例行去 P11 高亮该实例（按 id）。
+    // 同时把该实例的来源类型广播为壳级选中类型，使 P11 高亮同类型全部实例（类型→实例联动）。
     function goToWidget(w) {
         if (typeof root.shellRoot === "undefined" || !root.shellRoot || !w) return
         root.shellRoot.pendingHighlightWidgetId = w.id || ""
+        root.shellRoot.selectedComponentType = w.componentType || w.assetId || ""
         root.shellRoot.activatePage("P11")
     }
 
@@ -129,13 +133,14 @@ Rectangle {
                 width: ListView.view.width
                 implicitHeight: 40
                 radius: 6
-                color: root.panelAltColor
-                border.width: 1; border.color: root.borderColor
-                // #1177 版本化模板：依赖图视觉提示——左侧连接条，漂移时高亮 accent。
+                // #1177 GUI 打磨：选中类型（P07/P08）实时高亮其 where-used 分组（accent 边框 + 浅底）。
+                color: (modelData.id === root.highlightedType) ? HyPrototypeTheme.rowActive : root.panelAltColor
+                border.width: 1; border.color: (modelData.id === root.highlightedType) ? root.accentColor : root.borderColor
+                // #1177 版本化模板：依赖图视觉提示——左侧连接条，漂移/选中高亮 accent。
                 Rectangle {
                     anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                     width: 4; radius: 2
-                    color: modelData.drifted > 0 ? root.accentColor : root.borderColor
+                    color: (modelData.id === root.highlightedType || modelData.drifted > 0) ? root.accentColor : root.borderColor
                 }
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8
@@ -171,10 +176,19 @@ Rectangle {
                         MouseArea { anchors.fill: parent; onClicked: root.goToWidget(modelData) }
                         Text { text: (modelData.label || modelData.id || ""); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
                         Text {
-                            text: "继承类型：" + (root.typeNames[modelData.componentType || modelData.assetId || ""] || (modelData.componentType || modelData.assetId || modelData.type || "—"))
-                                + "（v" + (modelData.sourceVersion || "?") + (root.isDrifted(modelData) ? " → 类型 v" + root.currentVersionOf(modelData) + " 待升级" : "）")
+                            text: (modelData.inherit === false)
+                                ? ("已冻结 · 钉定 v" + (modelData.sourceVersion || "?"))
+                                : ("继承类型：" + (root.typeNames[modelData.componentType || modelData.assetId || ""] || (modelData.componentType || modelData.assetId || modelData.type || "—"))
+                                    + "（v" + (modelData.sourceVersion || "?") + (root.isDrifted(modelData) ? " → 类型 v" + root.currentVersionOf(modelData) + " 待升级" : "）"))
                             color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                         }
+                    }
+                    // #1177 GUI 打磨：冻结态可视化——该实例在画布被「冻结」，重载保留钉定快照。
+                    Rectangle {
+                        visible: (modelData.inherit === false)
+                        Layout.preferredWidth: 42; Layout.preferredHeight: 20; radius: 10
+                        color: "transparent"; border.width: 1; border.color: root.accentColor
+                        Label { anchors.centerIn: parent; text: "冻结"; color: root.accentColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
                     }
                     Button {
                         visible: root.isDrifted(modelData)
