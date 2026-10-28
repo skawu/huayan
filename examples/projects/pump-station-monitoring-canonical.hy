@@ -233,6 +233,14 @@
           ]
         }
       ]
+    },
+    "data": {
+      "tags": [
+        { "name": "pressure", "dataType": "double", "value": 1.28, "unit": "MPa", "description": "出口压力" },
+        { "name": "flow_rate", "dataType": "double", "value": 86.5, "unit": "m³/h", "description": "实时流量" },
+        { "name": "motor_status", "dataType": "string", "value": "运行", "description": "1#泵电机状态" }
+      ],
+      "dataSources": []
     }
   }
 }

@@ -263,11 +263,14 @@ int main(int argc, char *argv[])
                 m.insert(QStringLiteral("dataType"), QString::fromStdString(tag.dataType));
                 QVariant tagValue;
                 if (!tag.valueJson.empty()) {
+                    // #1177 端到端：valueJson 是标量 JSON 文本（如 1.28 / "运行"）。
+                    // 裸标量经 QJsonDocument::fromJson 后 toVariant() 会丢失，故包成
+                    // {"v":<value>} 对象取标量——确保 project-tag 后端解析出真实值（非 fallback）。
+                    const std::string wrapped = std::string("{\"v\":") + tag.valueJson + "}";
                     const QJsonDocument vd = QJsonDocument::fromJson(
-                        QByteArray(tag.valueJson.data(),
-                                   static_cast<int>(tag.valueJson.size())));
-                    if (!vd.isNull())
-                        tagValue = vd.toVariant();
+                        QByteArray(wrapped.data(), static_cast<int>(wrapped.size())));
+                    if (!vd.isNull() && vd.isObject())
+                        tagValue = vd.object().value(QStringLiteral("v")).toVariant();
                 }
                 m.insert(QStringLiteral("value"), tagValue);
                 m.insert(QStringLiteral("description"), QString::fromStdString(tag.description));

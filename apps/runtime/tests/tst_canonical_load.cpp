@@ -10,6 +10,7 @@
 
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectloader.h"
+#include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "project/S0MonitorModel.h"
 #include "project/S0RuntimePackage.h"
 #include "project/S0MonitorSession.h"
@@ -29,6 +30,9 @@
 #include <QCoreApplication>
 #include <QVariantMap>
 #include <QVariantList>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMetaType>
 
 #ifndef HUAYAN_RUNTIME_SOURCE_DIR
 #error "HUAYAN_RUNTIME_SOURCE_DIR must be defined by the build"
@@ -56,6 +60,12 @@ void check(bool condition, const std::string& description)
 std::filesystem::path fixture(const std::string& name)
 {
     return std::filesystem::path(HUAYAN_RUNTIME_FIXTURE_DIR) / name;
+}
+
+/// #1177 端到端：定位仓库内真实 Designer 导出的 canonical 样例工程（examples/projects）。
+std::filesystem::path exampleProject(const std::string& name)
+{
+    return std::filesystem::path(HUAYAN_RUNTIME_SOURCE_DIR) / "../../examples/projects" / name;
 }
 
 bool contains(const std::vector<std::string>& lines, const std::string& needle)
@@ -760,6 +770,54 @@ void runtimeProjectLoaderCase()
           "loader: projectDocument() property mirrors returned view");
 }
 
+/// #1177 端到端闭环：Designer 导出的 canonical 样例（examples/projects/
+/// pump-station-monitoring-canonical.hy）携带 content.data.tags，Runtime 在未按
+/// --tag-backend 时以工程自带静态标签集为权威（main.cpp project-tag 路径）。本用例断言
+/// 该样例被正确摄取且 tags 的名称/类型/值齐全，使主看板绑定解析为 live 值（而非 fallback）。
+void pumpStationCanonicalSampleCase()
+{
+    const auto path = exampleProject("pump-station-monitoring-canonical.hy");
+    const auto result = huayan::runtime::loadRuntimeProjectFromCanonicalPath(path);
+    check(result.state == huayan::runtime::RuntimeProjectLoadState::CanonicalLoaded,
+          "pump-station: canonical sample loads as canonical (not legacy fail-closed)");
+    check(result.ok(), "pump-station: ok()");
+
+    const auto tags = huayan::infrastructure::engineering::extractTags(result.document);
+    check(tags.size() == 3, "pump-station: 3 project tags extracted");
+
+    const auto find = [&](const std::string& n)
+            -> const huayan::infrastructure::engineering::CanonicalProjectTag* {
+        for (const auto& t : tags) if (t.name == n) return &t;
+        return nullptr;
+    };
+    const auto* pressure = find("pressure");
+    const auto* flow = find("flow_rate");
+    const auto* motor = find("motor_status");
+    check(pressure && pressure->dataType == "double", "pump-station: pressure is double");
+    check(flow && flow->dataType == "double", "pump-station: flow_rate is double");
+    check(motor && motor->dataType == "string", "pump-station: motor_status is string");
+
+    // valueJson 是标量 JSON 文本；包成 {"v":<value>} 后取标量，复刻 main.cpp 的 project-tag
+    // 值解析（已修复裸标量丢失），断言样例设计值能被解析为 live 值。
+    const auto valueVariant = [](const huayan::infrastructure::engineering::CanonicalProjectTag* t)
+            -> QVariant {
+        if (!t || t->valueJson.empty()) return QVariant();
+        const std::string wrapped = std::string("{\"v\":") + t->valueJson + "}";
+        const auto doc = QJsonDocument::fromJson(QByteArray(wrapped.data(), (int)wrapped.size()));
+        if (doc.isNull() || !doc.isObject()) return QVariant();
+        return doc.object().value(QStringLiteral("v")).toVariant();
+    };
+    const QVariant pv = valueVariant(pressure);
+    check(pv.isValid() && pv.typeId() == QMetaType::Double && qAbs(pv.toDouble() - 1.28) < 1e-9,
+          "pump-station: pressure resolves to live 1.28");
+    const QVariant fv = valueVariant(flow);
+    check(fv.isValid() && fv.typeId() == QMetaType::Double && qAbs(fv.toDouble() - 86.5) < 1e-9,
+          "pump-station: flow_rate resolves to live 86.5");
+    const QVariant mv = valueVariant(motor);
+    check(mv.isValid() && mv.typeId() == QMetaType::QString && mv.toString() == QStringLiteral("运行"),
+          "pump-station: motor_status resolves to live string 运行");
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -785,6 +843,7 @@ int main(int argc, char** argv)
     emptyFileCase();
     legacyFallbackMechanicallyAbsent();
     runtimeProjectLoaderCase();
+    pumpStationCanonicalSampleCase();
 
     std::cout << "checks=" << g_checks << " failures=" << g_failures << "\n";
     if (g_failures != 0) {
