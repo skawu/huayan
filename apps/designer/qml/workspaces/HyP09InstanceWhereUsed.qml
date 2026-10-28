@@ -175,6 +175,7 @@ Rectangle {
             model: root.instances
             spacing: 6
             clip: true
+            visible: root.instances.length > 0
             delegate: Rectangle {
                 required property var modelData
                 width: ListView.view.width
@@ -220,6 +221,17 @@ Rectangle {
                         font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                     }
                 }
+            }
+        }
+        // #1177 GUI 打磨：无实例时的空态引导（与 P11 画布空态呼应）。
+        Item {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            visible: root.instances.length === 0
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 10
+                Text { text: "画布暂无实例"; color: root.inkColor; font.bold: true; font.pixelSize: 15; font.family: HyPrototypeTheme.headingFont; Layout.alignment: Qt.AlignHCenter }
+                Text { text: "在 P11 放置组件或从 P08 实例化后，将在此显示「模型实例与影响」分析（继承 / 冻结 / 待升级）。"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter; Layout.maximumWidth: 420; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
             }
         }
     }
