@@ -91,6 +91,17 @@ public:
     /// 加载链路替代）；控件现由 DesignerWorkspacePane → ComponentLibraryPanel 消费。
     Q_INVOKABLE QVariantMap assetCatalog();
 
+    /// #1177 模型驱动复用：把"类型默认 → 实例继承 + 差异化覆盖"合并语义暴露给 QML。
+    /// 传入类型默认 editableProperties（id->defaultValue）与 bindingModels（{sourceRef,targetProperty}），
+    /// 以及实例差异化覆盖，返回有效 editableProperties / bindingModels（有效 = 类型默认 ∪ 实例覆盖）。
+    /// 不改变 assetCatalog() 既有契约；本函数为增量加法，消费 ComponentInstanceMaterializer 引擎，
+    /// 使画布落位的资产实例继承类型默认（而非逐 item 重写 copy-paste），并支持类型变更传播。
+    Q_INVOKABLE QVariantMap materializeComponentInstance(
+        const QVariantMap &typeEditableProperties,
+        const QVariantList &typeBindingModels,
+        const QVariantMap &propertyOverrides,
+        const QVariantList &bindingOverrides);
+
     QString lastError() const;
     QString lastErrorDetail() const;
     QString persistenceState() const;
