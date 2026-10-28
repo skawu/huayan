@@ -131,51 +131,92 @@ Rectangle {
         return false
     }
 
-    // #1177 版本化模板：实例来源类型版本是否落后于类型当前版本（仅本工程用户类型纳入）。
+    // #1177 版本化模板：实例来源类型版本是否落后于类型当前版本（内置资产目录 + 本工程用户类型均纳入）。
     function isWidgetDrifted(w) {
         if (!w) return false
-        const key = w.componentType || w.assetId || ""
-        if (typeof projectDocumentController === "undefined" || !projectDocumentController
-            || !projectDocumentController.userComponentCatalog) return false
-        const comps = projectDocumentController.userComponentCatalog().components || []
-        for (let i = 0; i < comps.length; ++i) {
-            if ((comps[i].id || "") === key) {
-                const cur = comps[i].version || "1.0.0"
+        const key = w.assetId || w.componentType || ""
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return false
+        const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+        const builtinComps = builtinCat.components || []
+        for (let i = 0; i < builtinComps.length; ++i) {
+            if ((builtinComps[i].id || "") === key) {
+                const cur = builtinComps[i].version || ""
+                return (w.sourceVersion || "") !== cur   // 无版本信息的类型不纳入 drift
+            }
+        }
+        const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+        const userComps = userCat.components || []
+        for (let i = 0; i < userComps.length; ++i) {
+            if ((userComps[i].id || "") === key) {
+                const cur = userComps[i].version || ""
                 return (w.sourceVersion || "") !== cur
             }
         }
         return false
     }
 
-    // #1177 版本化模板：把某画布实例的继承重置为当前类型默认（升级到最新版本）并记 sourceVersion。
-    // 用户类型实例默认钉定快照（重载不重算），此函数用于 P09「变更影响」按需把实例同步到类型当前定义。
+    // #1177 版本化模板：把某实例的继承重置为当前类型默认（升级到最新版本）并记 sourceVersion。
+    // 支持资产（内置目录）与本工程用户类型；widgetId="__ALL__" 时批量升级所有漂移实例。
     function upgradeWidgetToCurrentType(widgetId) {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
-        const arr = canvasWidgets
-        for (let i = 0; i < arr.length; ++i) {
-            const w = arr[i]
-            if (w.id !== widgetId) continue
-            const key = w.componentType || w.assetId || ""
-            const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-            const userComps = userCat.components || []
-            let typeDef = null
-            for (let j = 0; j < userComps.length; ++j) {
-                if ((userComps[j].id || "") === key) { typeDef = userComps[j]; break }
-            }
-            const eff = typeDef ? projectDocumentController.materializeComponentInstance(
-                typeDef.defaultProperties || {}, typeDef.bindingModels || [], {}, []) : null
-            const newBindings = (eff && eff.bindingModels && eff.bindingModels.length) ? eff.bindingModels
-                : (typeDef ? (typeDef.bindingModels || []) : w.bindingModels)
-            arr[i] = Object.assign({}, w, {
-                bindingModels: newBindings,
-                sourceVersion: typeDef ? (typeDef.version || "1.0.0") : (w.sourceVersion || ""),
-                inherit: true
-            })
-            canvasWidgets = arr
-            root.lastCanvasWidgets = arr
-            if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
-            return
+        const arr = canvasWidgets.slice()
+        if (widgetId === "__ALL__") {
+            for (let i = 0; i < arr.length; ++i)
+                if (root.isWidgetDrifted(arr[i])) arr[i] = root.upgradedWidget(arr[i])
+        } else {
+            for (let i = 0; i < arr.length; ++i)
+                if (arr[i].id === widgetId) { arr[i] = root.upgradedWidget(arr[i]); break }
         }
+        canvasWidgets = arr
+        root.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+    }
+    function upgradedWidget(w) {
+        const key = w.assetId || w.componentType || ""
+        const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+        const builtinComps = builtinCat.components || []
+        const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+        const userComps = userCat.components || []
+        const comps = builtinComps.concat(userComps)
+        let typeDef = null
+        for (let j = 0; j < comps.length; ++j) {
+            if ((comps[j].id || "") === key) { typeDef = comps[j]; break }
+        }
+        if (!typeDef) return w
+        const eff = projectDocumentController.materializeComponentInstance(
+            typeDef.defaultProperties || {}, typeDef.bindingModels || [], {}, [])
+        const newBindings = (eff && eff.bindingModels && eff.bindingModels.length) ? eff.bindingModels
+            : (typeDef.bindingModels || [])
+        return Object.assign({}, w, {
+            bindingModels: newBindings,
+            sourceVersion: typeDef.version || "1.0.0",
+            inherit: true
+        })
+    }
+
+    // #1177 版本化模板：冻结/解冻某实例（仅资产实例有意义）。冻结后重载保留快照、免类型变更覆盖；
+    // 解冻后恢复继承（下次重载按当前目录重算）。冻结时以当前类型版本作钉定基准。
+    function setWidgetPinned(widgetId, pinned) {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        const arr = canvasWidgets.slice()
+        for (let i = 0; i < arr.length; ++i) {
+            if (arr[i].id === widgetId) {
+                const key = arr[i].assetId || arr[i].componentType || ""
+                let ver = arr[i].sourceVersion || ""
+                if (pinned) {
+                    const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+                    const builtinComps = builtinCat.components || []
+                    const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+                    const comps = builtinComps.concat(userCat.components || [])
+                    for (let j = 0; j < comps.length; ++j) if ((comps[j].id || "") === key) { ver = comps[j].version || ver; break }
+                }
+                arr[i] = Object.assign({}, arr[i], { inherit: !pinned, sourceVersion: ver })
+                break
+            }
+        }
+        canvasWidgets = arr
+        root.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
 
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
@@ -454,10 +495,14 @@ Rectangle {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引）。
             if (root.objectBindings && w.bindings) root.objectBindings[w.id] = w.bindings
-            // #1177 模型驱动复用：资产实例在重载时按当前 catalog 类型默认重新继承 bindingModels，
+            // #1177 模型驱动复用：资产实例在重载时默认按当前 catalog 类型默认重新继承 bindingModels，
             // 使"类型变更"能传播到所有实例（有效 = 类型默认 ∪ 实例覆盖；此处实例覆盖为空 → 纯继承）。
+            // #1177 版本化模板：若该实例被「冻结」（inherit===false，资产实例可经画布切换），则保留
+            // 落位快照、不随类型变更覆盖；并重算继承后把 sourceVersion 同步为当前类型版本，避免误报 drift。
             let effBindings = w.bindingModels || []
-            if (!!w.fromAssetCatalog && w.assetId && typeof projectDocumentController !== "undefined"
+            const canReinherit = (!w.fromAssetCatalog) ? false : (w.inherit !== false)
+            let currentVersion = w.sourceVersion || ""
+            if (canReinherit && w.assetId && typeof projectDocumentController !== "undefined"
                 && projectDocumentController && projectDocumentController.materializeComponentInstance) {
                 // #1177 模型创作：先在内置资产目录找类型默认绑定，未命中再到本工程用户定义类型
                 // （userComponentCatalog）找——两者都是"类型默认"来源，重载时按当前定义重算继承。
@@ -471,6 +516,7 @@ Rectangle {
                         const eff = projectDocumentController.materializeComponentInstance(
                             comps[i].defaultProperties || {}, comps[i].bindingModels || [], {}, [])
                         if (eff.bindingModels && eff.bindingModels.length) effBindings = eff.bindingModels
+                        currentVersion = comps[i].version || currentVersion
                         break
                     }
                 }
@@ -483,7 +529,7 @@ Rectangle {
                 runtimeEntryUri: w.runtimeEntryUri || "",
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
-                sourceVersion: w.sourceVersion || "",
+                sourceVersion: currentVersion,
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.componentProperties || {},
                 bindingModels: effBindings
@@ -845,13 +891,22 @@ Rectangle {
                                 font.pixelSize: 9
                                 font.family: root.bodyFont
                             }
-                            Button {
+                            RowLayout {
                                 anchors { right: parent.right; bottom: parent.bottom; rightMargin: 4; bottomMargin: 2 }
-                                visible: root.isWidgetDrifted(modelData)
-                                text: "升级"
-                                font.pixelSize: 9
-                                font.family: root.bodyFont
-                                onClicked: root.upgradeWidgetToCurrentType(modelData.id)
+                                spacing: 4
+                                // #1177 版本化模板：资产实例可冻结/解冻——冻结后重载保留快照、免类型变更覆盖。
+                                Button {
+                                    text: (modelData.inherit !== false) ? "冻结" : "解冻"
+                                    font.pixelSize: 9; font.family: root.bodyFont
+                                    visible: !!modelData.fromAssetCatalog
+                                    onClicked: root.setWidgetPinned(modelData.id, modelData.inherit === false ? false : true)
+                                }
+                                Button {
+                                    text: "升级"
+                                    font.pixelSize: 9; font.family: root.bodyFont
+                                    visible: root.isWidgetDrifted(modelData)
+                                    onClicked: root.upgradeWidgetToCurrentType(modelData.id)
+                                }
                             }
 
                             // 非资产组件：原型 mock 形状（保持既有 4 类型轮询渲染）。

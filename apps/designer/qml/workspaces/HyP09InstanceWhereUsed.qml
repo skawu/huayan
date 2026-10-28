@@ -24,38 +24,49 @@ Rectangle {
     property var shellRoot: null
 
     property var instances: []
-    property var typeVersions: ({})     // 本工程用户类型 id → 当前版本
-    property var typeNames: ({})        // 本工程用户类型 id → 显示名
+    property var typeVersions: ({})     // 类型 id（用户类型 ∪ 内置资产）→ 当前版本
+    property var typeNames: ({})        // 类型 id → 显示名
     property var typeSummary: []        // where-used 摘要：按类型分组（实例数 / 待升级数）
+    property int driftedCount: 0        // 全部待升级实例数（用于批量升级）
     function reload() {
         root.instances = shellRoot ? (shellRoot.lastCanvasWidgets || []) : []
         const map = {}; const names = {}; const byType = {}
-        if (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.userComponentCatalog) {
-            const comps = projectDocumentController.userComponentCatalog().components || []
-            for (let i = 0; i < comps.length; ++i) {
-                map[comps[i].id] = comps[i].version || "1.0.0"
-                names[comps[i].id] = comps[i].name || comps[i].id
+        if (typeof projectDocumentController !== "undefined" && projectDocumentController) {
+            const uc = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+            const ucComps = uc.components || []
+            for (let i = 0; i < ucComps.length; ++i) {
+                map[ucComps[i].id] = ucComps[i].version || "1.0.0"
+                names[ucComps[i].id] = ucComps[i].name || ucComps[i].id
+            }
+            const ac = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+            const acComps = ac.components || []
+            for (let i = 0; i < acComps.length; ++i) {
+                const aid = acComps[i].id || ""
+                if (acComps[i].version) map[aid] = acComps[i].version   // 无版本的内置资产不纳入 drift
+                if (!names[aid]) names[aid] = acComps[i].name || acComps[i].displayName || aid
             }
         }
+        let totalDrifted = 0
         for (let k = 0; k < root.instances.length; ++k) {
             const w = root.instances[k]
             const id = w.componentType || w.assetId || ""
             if (!map[id]) continue
             if (!byType[id]) byType[id] = { id: id, name: names[id] || id, version: map[id], count: 0, drifted: 0 }
             byType[id].count += 1
-            if (w.sourceVersion && w.sourceVersion !== map[id]) byType[id].drifted += 1
+            if (w.sourceVersion && w.sourceVersion !== map[id]) { byType[id].drifted += 1; totalDrifted += 1 }
         }
         const summary = []
         for (const key in byType) summary.push(byType[key])
         root.typeVersions = map
         root.typeNames = names
         root.typeSummary = summary
+        root.driftedCount = totalDrifted
     }
     Connections {
         target: shellRoot
         function onLastCanvasWidgetsChanged() { if (shellRoot) root.reload() }
     }
-    // #1177 版本化模板：实例是否「待升级」——实例来源类型版本落后于类型当前版本（仅本工程用户类型纳入）。
+    // #1177 版本化模板：实例是否「待升级」——实例来源类型版本落后于类型当前版本（用户类型 + 内置资产均纳入）。
     function isDrifted(w) {
         if (!w) return false
         const id = w.componentType || w.assetId || ""
@@ -82,8 +93,15 @@ Rectangle {
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
                 Text { text: "模型实例与影响"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
-                Text { text: root.instances.length + " 个画布实例"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11 }
+                Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : " · 全同步"); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
+                // #1177 版本化模板：批量升级所有漂移实例（去 P11 应用）。
+                Button {
+                    visible: root.driftedCount > 0
+                    text: "全部升级（" + root.driftedCount + "）"
+                    font.family: HyPrototypeTheme.bodyFont
+                    onClicked: { if (root.shellRoot) { root.shellRoot.pendingUpgradeWidgetId = "__ALL__"; root.shellRoot.activatePage("P11") } }
+                }
                 Button { text: "去 P11 画布"; font.family: HyPrototypeTheme.bodyFont; onClicked: { if (root.shellRoot) root.shellRoot.activatePage("P11") } }
             }
         }
@@ -93,7 +111,7 @@ Rectangle {
             color: root.panelAltColor
             Text {
                 anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
-                text: "变更影响：在 P07 修改类型默认 → P11 落位实例钉定该版本快照（重载不自动覆盖）；类型升级后此处标记「待升级」，可逐实例「升级」采纳新默认。"
+                text: "变更影响：在 P07 改用户类型默认 → P11 落位实例钉定该版本快照（重载不自动覆盖）；内置资产默认随类型传播、可经画布「冻结」钉定；类型升级后此处标记「待升级」，可逐实例或批量「升级」采纳新默认。"
                 color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
             }
         }
@@ -113,8 +131,14 @@ Rectangle {
                 radius: 6
                 color: root.panelAltColor
                 border.width: 1; border.color: root.borderColor
+                // #1177 版本化模板：依赖图视觉提示——左侧连接条，漂移时高亮 accent。
+                Rectangle {
+                    anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                    width: 4; radius: 2
+                    color: modelData.drifted > 0 ? root.accentColor : root.borderColor
+                }
                 RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 8
+                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8
                     Text { text: (modelData.name || modelData.id); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
                     Text { text: "v" + modelData.version; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
                     Item { Layout.fillWidth: true }
@@ -139,7 +163,7 @@ Rectangle {
                 implicitHeight: 48
                 radius: 8
                 color: root.panelAltColor
-                border.width: 1; border.color: (modelData.fromAssetCatalog ? root.successColor : root.borderColor)
+                border.width: 1; border.color: (root.isDrifted(modelData) ? root.accentColor : (modelData.fromAssetCatalog ? root.successColor : root.borderColor))
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10
                     Column {
@@ -165,7 +189,8 @@ Rectangle {
                     }
                     Text {
                         text: "↳ 继承 " + ((modelData.bindingModels || []).length) + " 条默认绑定"
-                        color: root.successColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        color: root.isDrifted(modelData) ? root.accentColor : root.successColor
+                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                     }
                 }
             }
