@@ -102,6 +102,17 @@ public:
         const QVariantMap &propertyOverrides,
         const QVariantList &bindingOverrides);
 
+    /// #1177 模型创作 UI（P07）：暴露本工程「正式拥有的本地定义」中的可复用类型
+    /// （content.definitions 内的 componentTypes）。返回 { components: [...] }，与 assetCatalog()
+    /// 同形状（id/type/name/category/defaultWidth/defaultHeight/bindingModels/defaultProperties/...），
+    /// 使 P12 组件库可直接合并这类用户定义类型，并复用实例化继承链路（同 B）。
+    Q_INVOKABLE QVariantMap userComponentCatalog() const;
+    /// 新增/更新一个用户定义可复用类型（按 id upsert）；内存权威，下一次 saveProject 经
+    /// content.definitions 落盘。仅改工程本地定义，不动冻结的 assetCatalog() 输出。
+    Q_INVOKABLE bool saveUserComponentType(const QVariantMap &def);
+    /// 删除一个用户定义可复用类型（按 id）。
+    Q_INVOKABLE bool removeUserComponentType(const QString &id);
+
     QString lastError() const;
     QString lastErrorDetail() const;
     QString persistenceState() const;
@@ -119,6 +130,8 @@ signals:
     void projectSaved(const QString &projectId);
     void projectLoaded(const QString &projectId);
     void validationCompleted(const QString &projectId, const QVariantMap &result);
+    /// #1177 模型创作：用户定义可复用类型集合变化（P07/P12 据此刷新）。
+    void userComponentsChanged();
 
 private:
     void setLastError(const QString &message);
@@ -136,4 +149,11 @@ private:
     std::shared_ptr<huayan::application::engineering::IProjectService> m_projectService;
     std::shared_ptr<huayan::infrastructure::engineering::ProjectRepository> m_repository;
     std::shared_ptr<huayan::infrastructure::engineering::AssetRepository> m_assetRepository;
+
+    // #1177 模型创作：本工程正式拥有的本地可复用类型（content.definitions 内存权威）。
+    QVariantList m_userComponentTypes;
+    bool m_hasLoadedDefinitions{false};
+    bool m_userComponentTypesDirty{false};
+    void loadUserComponentTypesFromCanonical(const std::string &definitionsJson);
+    std::string serializeUserComponentTypes() const;
 };
