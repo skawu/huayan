@@ -163,4 +163,6 @@ private:
     bool m_userComponentTypesDirty{false};
     void loadUserComponentTypesFromCanonical(const std::string &definitionsJson);
     std::string serializeUserComponentTypes() const;
+    // #1177 版本化模板：把版本号补丁号 +1（解析失败则归零后自增）。
+    QString bumpVersionPatch(const QString &ver) const;
 };

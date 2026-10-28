@@ -2127,20 +2127,47 @@ bool ProjectDocumentController::saveUserComponentType(const QVariantMap &def)
         setLastError(QStringLiteral("USER_COMPONENT_ID_REQUIRED"));
         return false;
     }
-    // 按 id upsert，保持内存权威；下一次 saveProject 经 content.definitions 落盘。
+    // #1177 版本化模板：按 id upsert，保持内存权威；下一次 saveProject 经 content.definitions 落盘。
+    // 更新既有类型且「除 version 外」的定义内容有变更时，自动升级补丁号（版本钉定/变更影响的来源）。
+    QVariantMap d = def;
     for (int i = 0; i < m_userComponentTypes.size(); ++i) {
-        if (m_userComponentTypes.at(i).toMap().value(QStringLiteral("id")).toString() == id) {
-            m_userComponentTypes[i] = def;
+        const QVariantMap existing = m_userComponentTypes.at(i).toMap();
+        if (existing.value(QStringLiteral("id")).toString() == id) {
+            if (!d.contains(QStringLiteral("version")) || d.value(QStringLiteral("version")).toString().isEmpty())
+                d[QStringLiteral("version")] = existing.value(QStringLiteral("version")).toString();
+            QVariantMap oldContent = existing; oldContent.remove(QStringLiteral("version"));
+            QVariantMap newContent = d; newContent.remove(QStringLiteral("version"));
+            const bool changed = (QJsonDocument::fromVariant(oldContent).toJson(QJsonDocument::Compact)
+                                 != QJsonDocument::fromVariant(newContent).toJson(QJsonDocument::Compact));
+            if (changed)
+                d[QStringLiteral("version")] = bumpVersionPatch(d.value(QStringLiteral("version")).toString());
+            m_userComponentTypes[i] = d;
+            m_userComponentTypesDirty = true;
             emit userComponentsChanged();
             setLastError(QString());
             return true;
         }
     }
-    m_userComponentTypes.append(def);
+    if (!d.contains(QStringLiteral("version")) || d.value(QStringLiteral("version")).toString().isEmpty())
+        d[QStringLiteral("version")] = QStringLiteral("1.0.0");
+    m_userComponentTypes.append(d);
     m_userComponentTypesDirty = true;
     emit userComponentsChanged();
     setLastError(QString());
     return true;
+}
+
+QString ProjectDocumentController::bumpVersionPatch(const QString &ver) const
+{
+    QStringList parts = ver.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    int nums[3] = { 0, 0, 0 };
+    for (int i = 0; i < parts.size() && i < 3; ++i) {
+        bool ok = false;
+        const int n = parts.at(i).toInt(&ok);
+        if (ok) nums[i] = n;
+    }
+    nums[2] += 1;
+    return QStringLiteral("%1.%2.%3").arg(nums[0]).arg(nums[1]).arg(nums[2]);
 }
 
 bool ProjectDocumentController::removeUserComponentType(const QString &id)

@@ -92,6 +92,9 @@ ApplicationWindow {
         root.activatePage("P11")
         return oid
     }
+    // #1177 版本化模板：P09「变更影响」升级某画布实例到类型当前定义时，记录待升级实例并跳 P11，
+    // 由 P11 的 loadCanvasLayout 在载入后应用（避免跨页方法调用，qml-lint 友好）。
+    property string pendingUpgradeWidgetId: ""
     // #1177 阶段 B（套件）：P12 双击套件 → 记录待放置套件（componentIds），跳转 P11，onLoaded 后由 P11.addCanvasKit 展开。
     function insertSharedKit(kitInfo) {
         if (!projectDocumentController) return
@@ -990,6 +993,8 @@ ApplicationWindow {
                 id: canvasEditorPageComponent
                 DesignerComponents.DesignerCanvasPanel {
                     anchors.fill: parent
+                    // #1177 版本化模板：把壳引用注入 P11，使其能把实例快照发布到壳（供 P09 跨页阅读）。
+                    shellRoot: root
                     projectId: root.currentProject.projectId || ""
                     projectName: root.currentProject.name || ""
                     objectBindings: root.objectBindings
