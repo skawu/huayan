@@ -39,7 +39,7 @@ Rectangle {
         root.draft = {
             id: "", name: "", type: "CustomComponent", category: "用户组件",
             defaultWidth: 160, defaultHeight: 100, description: "",
-            editableProperties: [], bindingModels: []
+            editableProperties: [], bindingModels: [], version: "1.0.0"
         }
     }
 
@@ -52,7 +52,7 @@ Rectangle {
                     id: t.id, name: t.name || "", type: t.type || "CustomComponent",
                     category: t.category || "用户组件",
                     defaultWidth: t.defaultWidth || 160, defaultHeight: t.defaultHeight || 100,
-                    description: t.description || "",
+                    description: t.description || "", version: t.version || "1.0.0",
                     editableProperties: (t.editableProperties || []).map(function (p) {
                         return { id: p.id, defaultValue: p.defaultValue !== undefined ? String(p.defaultValue) : "" }
                     }),
@@ -209,7 +209,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 Text { text: modelData.name || modelData.id; color: root.inkColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
                                 Text {
-                                    text: (modelData.category || "") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定"
+                                    text: (modelData.category || "") + " · v" + (modelData.version || "1.0.0") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定"
                                     color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                                 }
                             }
@@ -281,6 +281,11 @@ Rectangle {
                                 text: root.draft.defaultHeight ? String(root.draft.defaultHeight) : "100"
                                 onTextChanged: root.draft = Object.assign({}, root.draft, { defaultHeight: text })
                             }
+                        }
+                        Label { text: "版本"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont }
+                        Text {
+                            text: (root.draft.version || "1.0.0") + (root.selectedId ? "（保存时若定义变更自动升级）" : "（新建为 1.0.0）")
+                            color: root.inkColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11
                         }
                     }
 

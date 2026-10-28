@@ -68,6 +68,8 @@ Item {
                 height: entry.defaultHeight || (entry.defaultSize ? entry.defaultSize.height : 100) || 100
             },
             defaultProperties: entry.defaultProperties || {},
+            // #1177 版本化模板：把类型版本一并带入落位流程，使画布实例记录 sourceVersion（版本钉定/变更影响）。
+            version: entry.version || "",
             fromAssetCatalog: true
         }
     }
@@ -460,7 +462,9 @@ Item {
                                 defaultProperties: modelData.defaultProperties || {},
                                 // #1177 模型驱动复用：把类型默认 bindingModels 一并带入落位流程，
                                 // 使实例继承类型默认（而非逐 item 重写 copy-paste）。
-                                bindingModels: modelData.bindingModels || []
+                                bindingModels: modelData.bindingModels || [],
+                                // #1177 版本化模板：带入类型版本，使实例记录 sourceVersion。
+                                version: modelData.version || ""
                             }
                             parent.Drag.mimeData = {
                                 "application/x-widget-component": JSON.stringify(widgetInfo)
@@ -573,6 +577,8 @@ Item {
                             defaultProperties: modelData.defaultProperties || {},
                             // #1177 模型驱动复用：把类型默认 bindingModels 一并带入落位流程。
                             bindingModels: modelData.bindingModels || [],
+                            // #1177 版本化模板：带入类型版本，使实例记录 sourceVersion。
+                            version: modelData.version || "",
                             fromAssetCatalog: !!modelData.fromAssetCatalog
                         }
                         root.doubleClicked(

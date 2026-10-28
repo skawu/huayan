@@ -78,6 +78,9 @@ Rectangle {
     // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
     property var canvasWidgets: []
     property int selectedWidgetIndex: -1
+    // #1177 版本化模板：壳引用，用于把实例快照发布到壳（供 P09 跨页阅读）与接收升级指令。
+    property var shellRoot: null
+    property var lastCanvasWidgets: []
     readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
     // #1177 U2：跨页共享编辑对象身份。objectBindings（来自 Shell）以 objectId 为键存 Tag 绑定；
     // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 P14/15 绑定到同一身份。
@@ -126,6 +129,53 @@ Rectangle {
         if (root.highlightedWidgetId && w.id === root.highlightedWidgetId) return true
         if (root.highlightedComponentType && (w.componentType || "") === root.highlightedComponentType) return true
         return false
+    }
+
+    // #1177 版本化模板：实例来源类型版本是否落后于类型当前版本（仅本工程用户类型纳入）。
+    function isWidgetDrifted(w) {
+        if (!w) return false
+        const key = w.componentType || w.assetId || ""
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController
+            || !projectDocumentController.userComponentCatalog) return false
+        const comps = projectDocumentController.userComponentCatalog().components || []
+        for (let i = 0; i < comps.length; ++i) {
+            if ((comps[i].id || "") === key) {
+                const cur = comps[i].version || "1.0.0"
+                return (w.sourceVersion || "") !== cur
+            }
+        }
+        return false
+    }
+
+    // #1177 版本化模板：把某画布实例的继承重置为当前类型默认（升级到最新版本）并记 sourceVersion。
+    // 用户类型实例默认钉定快照（重载不重算），此函数用于 P09「变更影响」按需把实例同步到类型当前定义。
+    function upgradeWidgetToCurrentType(widgetId) {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        const arr = canvasWidgets
+        for (let i = 0; i < arr.length; ++i) {
+            const w = arr[i]
+            if (w.id !== widgetId) continue
+            const key = w.componentType || w.assetId || ""
+            const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+            const userComps = userCat.components || []
+            let typeDef = null
+            for (let j = 0; j < userComps.length; ++j) {
+                if ((userComps[j].id || "") === key) { typeDef = userComps[j]; break }
+            }
+            const eff = typeDef ? projectDocumentController.materializeComponentInstance(
+                typeDef.defaultProperties || {}, typeDef.bindingModels || [], {}, []) : null
+            const newBindings = (eff && eff.bindingModels && eff.bindingModels.length) ? eff.bindingModels
+                : (typeDef ? (typeDef.bindingModels || []) : w.bindingModels)
+            arr[i] = Object.assign({}, w, {
+                bindingModels: newBindings,
+                sourceVersion: typeDef ? (typeDef.version || "1.0.0") : (w.sourceVersion || ""),
+                inherit: true
+            })
+            canvasWidgets = arr
+            root.lastCanvasWidgets = arr
+            if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+            return
+        }
     }
 
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
@@ -199,6 +249,10 @@ Rectangle {
             // 能按 id 在合并目录（内置∪本工程）中重新解析并重算继承（用户类型亦参与传播）。
             assetId: info.id || info.assetId || "",
             componentType: info.type || "",
+            // #1177 版本化模板：记录实例化时的来源类型版本（sourceVersion）+ 是否随类型自动继承（inherit）。
+            // 默认 inherit=true（重载时按当前目录重算继承）；P11 可冻结为 false 以钉定某版本快照。
+            sourceVersion: info.version || "",
+            inherit: true,
             componentProperties: mergedProps,
             bindingModels: effectiveBindings,
             bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
@@ -368,6 +422,7 @@ Rectangle {
         if (ok) {
             // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
             root.lastCanvasWidgets = canvasWidgets
+            if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
             root.showStatus("已保存：" + root.canvasProjectPath)
         }
         else {
@@ -428,6 +483,8 @@ Rectangle {
                 runtimeEntryUri: w.runtimeEntryUri || "",
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
+                sourceVersion: w.sourceVersion || "",
+                inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.componentProperties || {},
                 bindingModels: effBindings
             }
@@ -437,8 +494,15 @@ Rectangle {
         applyWidgetSelection()
         // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
         root.lastCanvasWidgets = next
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = next
+        // #1177 版本化模板：若 P09 触发了「升级某实例到类型当前定义」，在载入后应用。
+        if (root.shellRoot && root.shellRoot.pendingUpgradeWidgetId) {
+            const pid = root.shellRoot.pendingUpgradeWidgetId
+            root.shellRoot.pendingUpgradeWidgetId = ""
+            root.upgradeWidgetToCurrentType(pid)
+        }
         root.showStatus("已载入工程：" + (root.projectName || root.projectId))
-    }
+        }
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -770,6 +834,24 @@ Rectangle {
                                 font.pixelSize: 9
                                 font.family: root.monoFont
                                 elide: Text.ElideRight
+                            }
+
+                            // #1177 版本化模板：实例来源类型升级后，钉定快照的实例标记「待升级」并可在此升级。
+                            Text {
+                                anchors { right: parent.right; top: parent.top; rightMargin: 4; topMargin: 2 }
+                                visible: root.isWidgetDrifted(modelData)
+                                text: "类型已升级 · 待升级"
+                                color: tokens.pageWarningAmber
+                                font.pixelSize: 9
+                                font.family: root.bodyFont
+                            }
+                            Button {
+                                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 4; bottomMargin: 2 }
+                                visible: root.isWidgetDrifted(modelData)
+                                text: "升级"
+                                font.pixelSize: 9
+                                font.family: root.bodyFont
+                                onClicked: root.upgradeWidgetToCurrentType(modelData.id)
                             }
 
                             // 非资产组件：原型 mock 形状（保持既有 4 类型轮询渲染）。

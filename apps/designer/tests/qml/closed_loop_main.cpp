@@ -174,6 +174,41 @@ int main(int argc, char* argv[])
                      : QStringLiteral("拖拽排序失败或顺序不符"));
     }
 
+    // #1177 版本化模板：类型定义变更自动升级补丁号（独立类型，不影响其它相位）。
+    {
+        auto findVer = [&](const QString& id) -> QString {
+            const QVariantList cs = controller.userComponentCatalog().value(QStringLiteral("components")).value<QVariantList>();
+            for (const QVariant& c : cs)
+                if (c.toMap().value(QStringLiteral("id")).toString() == id)
+                    return c.toMap().value(QStringLiteral("version")).toString();
+            return QString();
+        };
+        QVariantMap vd;
+        vd[QStringLiteral("id")] = QStringLiteral("user.test.versioned");
+        vd[QStringLiteral("type")] = QStringLiteral("CustomVer");
+        vd[QStringLiteral("name")] = QStringLiteral("版本测试");
+        vd[QStringLiteral("category")] = QStringLiteral("用户组件");
+        vd[QStringLiteral("defaultWidth")] = 120;
+        vd[QStringLiteral("defaultHeight")] = 80;
+        QVariantMap vdef; vdef[QStringLiteral("title")] = QStringLiteral("T");
+        vd[QStringLiteral("defaultProperties")] = vdef;
+        QVariantList vb; QVariantMap vb1; vb1[QStringLiteral("sourceRef")] = QStringLiteral("a");
+        vb1[QStringLiteral("targetProperty")] = QStringLiteral("a"); vb.append(vb1);
+        vd[QStringLiteral("bindingModels")] = vb;
+        controller.saveUserComponentType(vd);
+        const QString v1 = findVer(QStringLiteral("user.test.versioned"));
+        // 增加一条绑定 → 定义内容变化 → 自动升到 1.0.1
+        QVariantList vb2 = vb; QVariantMap vb3; vb3[QStringLiteral("sourceRef")] = QStringLiteral("b");
+        vb3[QStringLiteral("targetProperty")] = QStringLiteral("b"); vb2.append(vb3);
+        vd[QStringLiteral("bindingModels")] = vb2;
+        controller.saveUserComponentType(vd);
+        const QString v2 = findVer(QStringLiteral("user.test.versioned"));
+        const bool verOk = v1 == QStringLiteral("1.0.0") && v2 == QStringLiteral("1.0.1");
+        record(QStringLiteral("model-version-bump"), verOk,
+               verOk ? QStringLiteral("saveUserComponentType 定义变更自动升版本 1.0.0→1.0.1")
+                     : QStringLiteral("版本未自动升级（v1=") + v1 + QStringLiteral(" v2=") + v2 + QStringLiteral(")"));
+    }
+
     // 等待画布 Loader 加载 + ensureCanvasLoaded(Qt.callLater) 完成。
     QTimer::singleShot(800, &app, [&]() {
         QObject* canvas = findCanvas(root);
