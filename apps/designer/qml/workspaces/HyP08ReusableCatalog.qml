@@ -47,11 +47,13 @@ Rectangle {
     function goToInstances(t) {
         if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
         root.shellRoot.pendingHighlightType = t.type || t.id || ""
+        root.shellRoot.selectedComponentType = t.type || t.id || ""
         root.shellRoot.activatePage("P11")
     }
     function goToInstantiate(t) {
         if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
         root.shellRoot.pendingHighlightType = t.type || t.id || ""
+        root.shellRoot.selectedComponentType = t.type || t.id || ""
         root.shellRoot.activatePage("P12")
     }
 

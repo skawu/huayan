@@ -27,6 +27,8 @@ Rectangle {
     property var draft: ({})
     property string selectedId: ""
     property int dragFromIndex: -1
+    // 由壳注入：用于「类型→实例实时联动」（把选中类型广播为壳级 selectedComponentType）。
+    property var shellRoot: null
 
     function refreshTypes() {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) { root.types = []; return }
@@ -48,6 +50,8 @@ Rectangle {
             if (root.types[i].id === id) {
                 const t = root.types[i]
                 root.selectedId = id
+                // #1177 GUI 打磨：把选中类型广播为壳级选中类型，使 P09（where-used 分组）/ P11（实例）实时高亮。
+                if (typeof root.shellRoot !== "undefined" && root.shellRoot) root.shellRoot.selectedComponentType = id
                 root.draft = {
                     id: t.id, name: t.name || "", type: t.type || "CustomComponent",
                     category: t.category || "用户组件",
@@ -245,6 +249,54 @@ Rectangle {
                     spacing: 10
 
                     Text { text: root.selectedId ? ("编辑类型：" + root.selectedId) : "新建可复用类型"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
+
+                    // #1177 GUI 打磨：类型预览缩略——以迷你构件呈现该类型的默认继承（属性/绑定），
+                    // 让「定义端」所见即「实例端」所得，强化差异化闭环的"定义→实例"直觉。
+                    Rectangle {
+                        Layout.fillWidth: true
+                        radius: 8
+                        color: root.panelAltColor
+                        border.width: 1; border.color: root.borderColor
+                        implicitHeight: previewCol.implicitHeight + 20
+                        ColumnLayout {
+                            id: previewCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { text: (root.draft.name || root.draft.id || "（未命名类型）"); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 13 }
+                                Rectangle {
+                                    Layout.preferredWidth: 60; Layout.preferredHeight: 18; radius: 9
+                                    color: HyPrototypeTheme.rowActive; border.width: 1; border.color: root.successColor
+                                    Label { anchors.centerIn: parent; text: "v" + (root.draft.version || "1.0.0"); color: root.successColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                                }
+                                Item { Layout.fillWidth: true }
+                                Text { text: ((root.draft.bindingModels || []).length) + " 默认绑定 · " + ((root.draft.editableProperties || []).length) + " 默认属性"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                visible: (root.draft.bindingModels || []).length > 0
+                                Repeater {
+                                    model: root.draft.bindingModels || []
+                                    Rectangle {
+                                        width: chipText.width + 16; height: 20; radius: 10
+                                        color: root.panelColor; border.width: 1; border.color: root.borderColor
+                                        Text {
+                                            id: chipText
+                                            anchors.centerIn: parent; text: (modelData.sourceRef || "?") + " → " + (modelData.targetProperty || "?")
+                                            color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true; visible: (root.draft.bindingModels || []).length === 0
+                                text: "（该类型暂无默认绑定；落位实例不继承任何 Tag 绑定）"
+                                color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                            }
+                        }
+                    }
 
                     GridLayout {
                         columns: 2; Layout.fillWidth: true
