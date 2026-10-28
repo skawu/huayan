@@ -24,6 +24,7 @@ Rectangle {
     property var shellRoot: null
 
     // 合并目录：内置资产 + 本工程用户定义（与 P12 库同源）。
+    property int userTypeCount: 0
     function merged() {
         const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
             ? (projectDocumentController.assetCatalog().components || []) : []
@@ -34,6 +35,8 @@ Rectangle {
             out.push(Object.assign({}, builtin[i], { _source: "内置资产" }))
         for (let i = 0; i < user.length; ++i)
             out.push(Object.assign({}, user[i], { _source: "本工程定义" }))
+        // #1177 GUI 打磨：记录本工程自定义类型数，用于「暂无自定义类型」引导（与 P07 呼应）。
+        root.userTypeCount = user.length
         return out
     }
 
@@ -79,12 +82,25 @@ Rectangle {
             }
         }
 
+        // #1177 GUI 打磨：本工程暂无自定义可复用类型时的引导（与 P07 定义端呼应）。
+        Rectangle {
+            Layout.fillWidth: true; Layout.preferredHeight: 40
+            visible: root.userTypeCount === 0
+            color: root.panelAltColor
+            Text {
+                anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
+                text: "本工程暂无自定义可复用类型——在 P07 定义类型后，会出现在此库（与内置资产一起可被实例化到画布）。"
+                color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
+            }
+        }
+
         ListView {
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.margins: 12
             model: root.catalog
             spacing: 6
             clip: true
+            visible: root.catalog.length > 0
             delegate: Rectangle {
                 required property var modelData
                 width: ListView.view.width
@@ -120,6 +136,18 @@ Rectangle {
                         }
                     }
                 }
+            }
+        }
+
+        // #1177 GUI 打磨：整个可复用构件库为空时的空态引导（防御性，与 P09/P11 空态呼应）。
+        Item {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            visible: root.catalog.length === 0
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 10
+                Text { text: "可复用构件库为空"; color: root.inkColor; font.bold: true; font.pixelSize: 15; font.family: HyPrototypeTheme.headingFont; Layout.alignment: Qt.AlignHCenter }
+                Text { text: "内置资产与本工程类型均不可用，请确认工程已正确加载。"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter }
             }
         }
     }
