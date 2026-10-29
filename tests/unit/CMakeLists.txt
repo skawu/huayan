@@ -118,6 +118,35 @@ else()
         "该测试的 Runtime/MQTT 适配器前提不成立。")
 endif()
 
+# #1177 ENG-P0 — Runtime 真实数据纵向（MQTT→权威 tag 库）集成测试。
+# 用桩 IRuntimeMessagingPort 注入 MqttDataBridge，无需真实 broker / GUI / paho，
+# 在任何 scope 下确定性验证：参考泵 tag 落入权威库、未注册 tag 拒绝、质量门控、
+# --broker 自动连接态投影。MqttDataBridge.cpp 自身无 paho 依赖、无 MQTT 宏守卫。
+add_executable(test_runtime_mqtt_vertical
+    test_runtime_mqtt_vertical.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
+)
+target_link_libraries(test_runtime_mqtt_vertical
+    PRIVATE
+    HuayanShared
+    Qt6::Test
+    Qt6::Qml
+    Qt6::Quick
+    hy_tagstore
+)
+target_include_directories(test_runtime_mqtt_vertical
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
+    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/messaging/include
+)
+set_target_properties(test_runtime_mqtt_vertical PROPERTIES AUTOMOC ON)
+add_test(NAME test_runtime_mqtt_vertical COMMAND test_runtime_mqtt_vertical)
+set_tests_properties(test_runtime_mqtt_vertical PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
 # #2751-b（D38=统一 m_）— 成员命名零容忍门禁：源码扫描（类体成员不得使用尾下划线形式）。
 # 判据 = 判据 A+（字符串/注释感知剥离 + 类体定位 + 成员声明匹配），与 #2751 b1 报告一致；
 # b2 已把 108 处尾下划线成员归一为 m_（44 文件）⇒ 本门禁**无需基线**，直接零容忍；
