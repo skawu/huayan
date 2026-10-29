@@ -288,7 +288,7 @@ Item {
                     anchors.rightMargin: 12
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 40
-                    width: 336; height: 132
+                    width: 336; height: 168
                     radius: 8
                     color: tokens.colorBgBase
                     border.width: 1; border.color: tokens.pageSurfaceRaised
@@ -304,19 +304,44 @@ Item {
                     Text {
                         id: stateText
                         anchors.left: parent.left; anchors.leftMargin: 10
-                        y: 50
+                        y: 48
                         text: brokerLinkPanel.__linked ? "已连接 · 在线只读" : "离线（fail-closed）"
                         color: brokerLinkPanel.__linked ? tokens.colorSuccess : tokens.pageDanger
                         font.pixelSize: 11; font.family: "Consolas"
                     }
                     Button {
                         anchors.right: parent.right; anchors.rightMargin: 10
-                        y: 42
+                        y: 40
                         text: brokerLinkPanel.__linked ? "断开" : "连接 Broker"
                         font.pixelSize: 10
                         onClicked: {
                             if (!brokerLinkPanel.__linked) mqttDataBridge.connectToBroker()
                             else mqttDataBridge.disconnectFromBroker()
+                        }
+                    }
+                    Text {
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        y: 64
+                        text: "Broker URL（参考泵 MQTT 代理）"
+                        color: tokens.pageTextMuted; font.pixelSize: 9
+                    }
+                    TextField {
+                        id: brokerUrlField
+                        anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 10; anchors.rightMargin: 10
+                        y: 78
+                        height: 26
+                        font.pixelSize: 10; font.family: "Consolas"
+                        selectByMouse: true
+                        placeholderText: "tcp://localhost:1883"
+                        text: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.brokerUrl : ""
+                        onAccepted: {
+                            if (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
+                                mqttDataBridge.brokerUrl = brokerUrlField.text
+                        }
+                        onEditingFinished: {
+                            if (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
+                                mqttDataBridge.brokerUrl = brokerUrlField.text
                         }
                     }
                     Text {
