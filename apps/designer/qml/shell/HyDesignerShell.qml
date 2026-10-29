@@ -29,29 +29,29 @@ ApplicationWindow {
 
     property string activeWorkspaceId: "project"
     property string activePageId: "P04"
-    // åŸå‹è®¾è®¡æµï¼šP12 ç»„ä»¶åº“åŒå‡»ç»„ä»¶ â†’ è®°å½•å¾…æ”¾ç½®ç»„ä»¶åï¼Œè·³è½¬ P11 åç”± pageHost.onLoaded æ³¨å…¥åˆ°ç”»å¸ƒæœ¬åœ°æ¨¡å‹ã€‚
+    // Ô­ĞÍÉè¼ÆÁ÷£ºP12 ×é¼ş¿âË«»÷×é¼ş ¡ú ¼ÇÂ¼´ı·ÅÖÃ×é¼şÃû£¬Ìø×ª P11 ºóÓÉ pageHost.onLoaded ×¢Èëµ½»­²¼±¾µØÄ£ĞÍ¡£
     property string pendingCanvasWidgetLabel: ""
-    // #1177 æ¨¡å‹åˆ›ä½œ UI æ‰“ç£¨ï¼šP08ï¼ˆæŒ‰ç±»å‹ï¼‰/ P09ï¼ˆæŒ‰å®ä¾‹ï¼‰è·³è½¬ P11 æ—¶æºå¸¦çš„é«˜äº®çº¿ç´¢ï¼Œæ³¨å…¥åˆ°ç”»å¸ƒæœ¬åœ°æ¨¡å‹ã€‚
+    // #1177 Ä£ĞÍ´´×÷ UI ´òÄ¥£ºP08£¨°´ÀàĞÍ£©/ P09£¨°´ÊµÀı£©Ìø×ª P11 Ê±Ğ¯´øµÄ¸ßÁÁÏßË÷£¬×¢Èëµ½»­²¼±¾µØÄ£ĞÍ¡£
     property string pendingHighlightType: ""
     property string pendingHighlightWidgetId: ""
-    // #1177 GUI æ‰“ç£¨ï¼šP09ã€Œåˆ é™¤æŸç±»å‹çš„å…¨éƒ¨å®ä¾‹ã€è·³è½¬ P11 æ—¶æºå¸¦çš„å¾…åˆ é™¤ç±»å‹çº¿ç´¢ï¼ˆè½½å…¥åç”± P11 åº”ç”¨ï¼‰ã€‚
+    // #1177 GUI ´òÄ¥£ºP09¡¸É¾³ıÄ³ÀàĞÍµÄÈ«²¿ÊµÀı¡¹Ìø×ª P11 Ê±Ğ¯´øµÄ´ıÉ¾³ıÀàĞÍÏßË÷£¨ÔØÈëºóÓÉ P11 Ó¦ÓÃ£©¡£
     property string pendingDeleteType: ""
-    // #1177 GUI æ‰“ç£¨ï¼šå½“å‰é€‰ä¸­çš„å¯å¤ç”¨ç±»å‹ï¼ˆè·¨é¡µæŒä¹…ï¼‰ï¼Œä¾› P09 é«˜äº®å…¶ where-used åˆ†ç»„ã€P11 é«˜äº®å…¶å®ä¾‹ï¼Œ
-    // å®ç°ã€Œç±»å‹â†’å®ä¾‹å®æ—¶è”åŠ¨ã€ã€‚ä¸ pendingHighlight* ä¸åŒï¼šæœ¬å±æ€§ä¸è¢«å¯¼èˆªæ¸…ç†ï¼Œè·¨é¡µä¿æŒã€‚
+    // #1177 GUI ´òÄ¥£ºµ±Ç°Ñ¡ÖĞµÄ¿É¸´ÓÃÀàĞÍ£¨¿çÒ³³Ö¾Ã£©£¬¹© P09 ¸ßÁÁÆä where-used ·Ö×é¡¢P11 ¸ßÁÁÆäÊµÀı£¬
+    // ÊµÏÖ¡¸ÀàĞÍ¡úÊµÀıÊµÊ±Áª¶¯¡¹¡£Óë pendingHighlight* ²»Í¬£º±¾ÊôĞÔ²»±»µ¼º½ÇåÀí£¬¿çÒ³±£³Ö¡£
     property string selectedComponentType: ""
 
-    // #1177 U1ï¼šçœŸæ­£æ‰“å¼€/åˆ›å»ºå•ä¸€ canonical å·¥ç¨‹ï¼ˆæ¥å…¥å·²æœ‰ projectDocumentControllerï¼‰ï¼Œ
-    // ä¸ä»¥è·³åˆ°é©¾é©¶èˆ±ä»£æ›¿ã€‚ç”Ÿäº§ Shell æ­¤å‰å®Œå…¨æœªæ¥æ§åˆ¶å™¨ï¼›æœ¬å±æ€§æ‰¿è½½å½“å‰å·¥ç¨‹ä¼šè¯ã€‚
+    // #1177 U1£ºÕæÕı´ò¿ª/´´½¨µ¥Ò» canonical ¹¤³Ì£¨½ÓÈëÒÑÓĞ projectDocumentController£©£¬
+    // ²»ÒÔÌøµ½¼İÊ»²Õ´úÌæ¡£Éú²ú Shell ´ËÇ°ÍêÈ«Î´½Ó¿ØÖÆÆ÷£»±¾ÊôĞÔ³ĞÔØµ±Ç°¹¤³Ì»á»°¡£
     property var currentProject: ({})
     property bool projectReady: false
-    // #1177 é—­ç¯ï¼šçœŸå®æœ€è¿‘å·¥ç¨‹åˆ—è¡¨ï¼ˆæ¥è‡ª projectDocumentController.listProjectsï¼‰ï¼Œä¾› P01ã€Œç»§ç»­å¼€å‘ã€é€‰æ‹©ï¼Œ
-    // æ›¿æ¢æ­¤å‰ç¡¬ç¼–ç  mockï¼›QML ä¸å¾—å„è‡ªå»ºé•¿æœŸå·¥ç¨‹å‰¯æœ¬ï¼Œrecent åˆ—è¡¨ç”±å”¯ä¸€æ§åˆ¶å™¨æƒå¨æä¾›ã€‚
+    // #1177 ±Õ»·£ºÕæÊµ×î½ü¹¤³ÌÁĞ±í£¨À´×Ô projectDocumentController.listProjects£©£¬¹© P01¡¸¼ÌĞø¿ª·¢¡¹Ñ¡Ôñ£¬
+    // Ìæ»»´ËÇ°Ó²±àÂë mock£»QML ²»µÃ¸÷×Ô½¨³¤ÆÚ¹¤³Ì¸±±¾£¬recent ÁĞ±íÓÉÎ¨Ò»¿ØÖÆÆ÷È¨ÍşÌá¹©¡£
     property var realRecentProjects: []
-    // #1177 é—­ç¯ï¼šè®°å½•ç”»å¸ƒå·²è½½å…¥çš„å·¥ç¨‹èº«ä»½ï¼›ä»…å½“å·¥ç¨‹èº«ä»½å˜åŒ–æ—¶æ‰è‡ªåŠ¨ä» .hy è½½å…¥ç”»å¸ƒï¼Œ
-    // é¿å…æ¯æ¬¡è¿›å…¥ P11 éƒ½å†²æ‰å†…å­˜æœªä¿å­˜ç¼–è¾‘ï¼ˆç ´å U2 å…±äº«èº«ä»½ï¼‰ï¼ŒåŒæ—¶ä¿è¯ã€Œé‡å¼€æ ¸å¯¹ã€æ¢å¤å‡ ä½•/ç»‘å®šã€‚
+    // #1177 ±Õ»·£º¼ÇÂ¼»­²¼ÒÑÔØÈëµÄ¹¤³ÌÉí·İ£»½öµ±¹¤³ÌÉí·İ±ä»¯Ê±²Å×Ô¶¯´Ó .hy ÔØÈë»­²¼£¬
+    // ±ÜÃâÃ¿´Î½øÈë P11 ¶¼³åµôÄÚ´æÎ´±£´æ±à¼­£¨ÆÆ»µ U2 ¹²ÏíÉí·İ£©£¬Í¬Ê±±£Ö¤¡¸ÖØ¿ªºË¶Ô¡¹»Ö¸´¼¸ºÎ/°ó¶¨¡£
     property string _canvasLoadedProjectId: ""
 
-    // å¤ç”¨å·²æœ‰å·¥ç¨‹ï¼ˆé¦–æ¬¡è¿è¡Œåˆ™åˆ›å»ºå‚è€ƒæ³µæ¼”ç¤ºå·¥ç¨‹ï¼‰ï¼Œä½¿ä¿å­˜â†’å…³é—­â†’é‡å¼€å…·å¤‡è¿ç»­èº«ä»½ï¼ˆU3 åŸºç¡€ï¼‰ã€‚
+    // ¸´ÓÃÒÑÓĞ¹¤³Ì£¨Ê×´ÎÔËĞĞÔò´´½¨²Î¿¼±ÃÑİÊ¾¹¤³Ì£©£¬Ê¹±£´æ¡ú¹Ø±Õ¡úÖØ¿ª¾ß±¸Á¬ĞøÉí·İ£¨U3 »ù´¡£©¡£
     function ensureCurrentProject() {
         if (!projectDocumentController) return
         let list = []
@@ -62,7 +62,7 @@ ApplicationWindow {
             root.currentProject = { projectId: p.projectId || list[0].projectId, name: p.name || list[0].name, status: p.status || "" }
         } else {
             let p = {}
-            try { p = projectDocumentController.createProject("å‚è€ƒæ³µæ¼”ç¤ºå·¥ç¨‹-åŸå‹", "åŸå‹ä¼˜å…ˆæ¼”ç¤ºå·¥ç¨‹", "designer") || {} } catch (e) { p = {} }
+            try { p = projectDocumentController.createProject("²Î¿¼±ÃÑİÊ¾¹¤³Ì-Ô­ĞÍ", "Ô­ĞÍÓÅÏÈÑİÊ¾¹¤³Ì", "designer") || {} } catch (e) { p = {} }
             if (p && p.projectId) root.currentProject = { projectId: p.projectId, name: p.name, status: p.status }
         }
         root.projectReady = true
@@ -71,21 +71,21 @@ ApplicationWindow {
     Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
-    // #1177 U2ï¼šè·¨é¡µå…±äº«ç¼–è¾‘å¯¹è±¡èº«ä»½ï¼ˆP12 æ’å…¥ â†’ P11 ç¼–è¾‘ â†’ P14/15 Tag/Binding åŒä¸€èº«ä»½ï¼‰ã€‚
-    // å„é¡µå›´ç»•åŒä¸€ objectId åä½œï¼šselectedObjectId æŒæœ‰å½“å‰é€‰ä¸­èº«ä»½ï¼ŒobjectBindings å­˜è¯¥èº«ä»½çš„ Tag ç»‘å®šã€‚
+    // #1177 U2£º¿çÒ³¹²Ïí±à¼­¶ÔÏóÉí·İ£¨P12 ²åÈë ¡ú P11 ±à¼­ ¡ú P14/15 Tag/Binding Í¬Ò»Éí·İ£©¡£
+    // ¸÷Ò³Î§ÈÆÍ¬Ò» objectId Ğ­×÷£ºselectedObjectId ³ÖÓĞµ±Ç°Ñ¡ÖĞÉí·İ£¬objectBindings ´æ¸ÃÉí·İµÄ Tag °ó¶¨¡£
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
-    property var selectedObjectBindableProperties: []   // é€‰ä¸­æ„ä»¶å¯ç»‘å®šçš„è¿è¡Œæ€å±æ€§ï¼ˆèµ„äº§ bindingModels çš„ targetProperty é›†åˆï¼‰
+    property var selectedObjectBindableProperties: []   // Ñ¡ÖĞ¹¹¼ş¿É°ó¶¨µÄÔËĞĞÌ¬ÊôĞÔ£¨×Ê²ú bindingModels µÄ targetProperty ¼¯ºÏ£©
     property string selectedObjectLabel: ""
-    property string pendingCanvasObjectId: ""    // P12 æ’å…¥ç”Ÿæˆçš„ç¨³å®šå¯¹è±¡èº«ä»½ï¼Œä¾› P11 æ³¨å…¥
-    property var pendingCanvasWidgetInfo: ({})  // P12 åŒå‡»æºå¸¦çš„èµ„äº§ç»„ä»¶ä¿¡æ¯ï¼ˆdesignerEntryUri ç­‰ï¼‰ï¼Œä¾› P11 æ³¨å…¥
-    property var pendingCanvasKitInfo: ({})     // P12 åŒå‡»æºå¸¦çš„èµ„äº§å¥—ä»¶ä¿¡æ¯ï¼ˆcomponentIds ç­‰ï¼‰ï¼Œä¾› P11 æ³¨å…¥
+    property string pendingCanvasObjectId: ""    // P12 ²åÈëÉú³ÉµÄÎÈ¶¨¶ÔÏóÉí·İ£¬¹© P11 ×¢Èë
+    property var pendingCanvasWidgetInfo: ({})  // P12 Ë«»÷Ğ¯´øµÄ×Ê²ú×é¼şĞÅÏ¢£¨designerEntryUri µÈ£©£¬¹© P11 ×¢Èë
+    property var pendingCanvasKitInfo: ({})     // P12 Ë«»÷Ğ¯´øµÄ×Ê²úÌ×¼şĞÅÏ¢£¨componentIds µÈ£©£¬¹© P11 ×¢Èë
     property int _sharedObjectSeq: 0
-    // #1177 æ¨¡å‹åˆ›ä½œï¼šç”¨æˆ·å®šä¹‰å¯å¤ç”¨ç±»å‹é›†åˆç‰ˆæœ¬å·ï¼›P12 åº“åˆå¹¶ç»‘å®šä¾èµ–å®ƒï¼Œç±»å‹å˜åŒ–å³é‡ç®—ã€‚
+    // #1177 Ä£ĞÍ´´×÷£ºÓÃ»§¶¨Òå¿É¸´ÓÃÀàĞÍ¼¯ºÏ°æ±¾ºÅ£»P12 ¿âºÏ²¢°ó¶¨ÒÀÀµËü£¬ÀàĞÍ±ä»¯¼´ÖØËã¡£
     property int userCatalogVersion: 0
-    // #1177 æ¨¡å‹å®ä¾‹ä¸å½±å“ï¼ˆP09ï¼‰ï¼šç”»å¸ƒè½½å…¥/ä¿å­˜åå‘å¸ƒçš„å®ä¾‹å¿«ç…§ï¼ˆæ¥è‡ª P11 çœŸå®å‡ ä½•/ç»§æ‰¿ä¿¡æ¯ï¼‰ã€‚
+    // #1177 Ä£ĞÍÊµÀıÓëÓ°Ïì£¨P09£©£º»­²¼ÔØÈë/±£´æºó·¢²¼µÄÊµÀı¿ìÕÕ£¨À´×Ô P11 ÕæÊµ¼¸ºÎ/¼Ì³ĞĞÅÏ¢£©¡£
     property var lastCanvasWidgets: []
 
-    // P12 åŒå‡»ç»„ä»¶æ—¶è°ƒç”¨ï¼šç”Ÿæˆç¨³å®š objectIdï¼ŒæŒæœ‰é€‰ä¸­èº«ä»½ï¼Œè®°å½•å¾…æ”¾ç½®ç»„ä»¶ï¼ˆå«èµ„äº§ä¿¡æ¯ï¼‰ï¼Œè·³è½¬ P11ã€‚
+    // P12 Ë«»÷×é¼şÊ±µ÷ÓÃ£ºÉú³ÉÎÈ¶¨ objectId£¬³ÖÓĞÑ¡ÖĞÉí·İ£¬¼ÇÂ¼´ı·ÅÖÃ×é¼ş£¨º¬×Ê²úĞÅÏ¢£©£¬Ìø×ª P11¡£
     function insertSharedWidget(type, label, widgetInfo) {
         if (!projectDocumentController) return ""
         root._sharedObjectSeq += 1
@@ -97,21 +97,21 @@ ApplicationWindow {
         root.activatePage("P11")
         return oid
     }
-    // #1177 ç‰ˆæœ¬åŒ–æ¨¡æ¿ï¼šP09ã€Œå˜æ›´å½±å“ã€å‡çº§æŸç”»å¸ƒå®ä¾‹åˆ°ç±»å‹å½“å‰å®šä¹‰æ—¶ï¼Œè®°å½•å¾…å‡çº§å®ä¾‹å¹¶è·³ P11ï¼Œ
-    // ç”± P11 çš„ loadCanvasLayout åœ¨è½½å…¥ååº”ç”¨ï¼ˆé¿å…è·¨é¡µæ–¹æ³•è°ƒç”¨ï¼Œqml-lint å‹å¥½ï¼‰ã€‚
+    // #1177 °æ±¾»¯Ä£°å£ºP09¡¸±ä¸üÓ°Ïì¡¹Éı¼¶Ä³»­²¼ÊµÀıµ½ÀàĞÍµ±Ç°¶¨ÒåÊ±£¬¼ÇÂ¼´ıÉı¼¶ÊµÀı²¢Ìø P11£¬
+    // ÓÉ P11 µÄ loadCanvasLayout ÔÚÔØÈëºóÓ¦ÓÃ£¨±ÜÃâ¿çÒ³·½·¨µ÷ÓÃ£¬qml-lint ÓÑºÃ£©¡£
     property string pendingUpgradeWidgetId: ""
-    // #1177 é˜¶æ®µ Bï¼ˆå¥—ä»¶ï¼‰ï¼šP12 åŒå‡»å¥—ä»¶ â†’ è®°å½•å¾…æ”¾ç½®å¥—ä»¶ï¼ˆcomponentIdsï¼‰ï¼Œè·³è½¬ P11ï¼ŒonLoaded åç”± P11.addCanvasKit å±•å¼€ã€‚
+    // #1177 ½×¶Î B£¨Ì×¼ş£©£ºP12 Ë«»÷Ì×¼ş ¡ú ¼ÇÂ¼´ı·ÅÖÃÌ×¼ş£¨componentIds£©£¬Ìø×ª P11£¬onLoaded ºóÓÉ P11.addCanvasKit Õ¹¿ª¡£
     function insertSharedKit(kitInfo) {
         if (!projectDocumentController) return
         root.pendingCanvasKitInfo = kitInfo || {}
         root.activatePage("P11")
     }
-    // P15 ç»‘å®šç¼–è¾‘ï¼šæŠŠ (sourceRef æ ‡ç­¾, targetProperty æ„ä»¶å±æ€§) ç»‘åˆ°å½“å‰é€‰ä¸­å¯¹è±¡èº«ä»½ã€‚
-    // å½¢çŠ¶ä¸ IndustrialPumpRuntime ç­‰ live ç»„ä»¶æ¶ˆè´¹çš„ bindingModels ä¸€è‡´ï¼ˆ{sourceRef, targetProperty}ï¼‰ï¼Œ
-    // åŒä¸€ targetProperty çš„ç”¨æˆ·ç»‘å®šè¦†ç›–æ—¢æœ‰ï¼ˆå»é‡ï¼‰ï¼Œä½¿ç”»å¸ƒç»„ä»¶æŒ‰ç”¨æˆ·ç»‘å®šæ˜¾ç¤º live å€¼ã€‚
+    // P15 °ó¶¨±à¼­£º°Ñ (sourceRef ±êÇ©, targetProperty ¹¹¼şÊôĞÔ) °óµ½µ±Ç°Ñ¡ÖĞ¶ÔÏóÉí·İ¡£
+    // ĞÎ×´Óë IndustrialPumpRuntime µÈ live ×é¼şÏû·ÑµÄ bindingModels Ò»ÖÂ£¨{sourceRef, targetProperty}£©£¬
+    // Í¬Ò» targetProperty µÄÓÃ»§°ó¶¨¸²¸Ç¼ÈÓĞ£¨È¥ÖØ£©£¬Ê¹»­²¼×é¼ş°´ÓÃ»§°ó¶¨ÏÔÊ¾ live Öµ¡£
     function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
         if (root.selectedObjectId.length === 0 || !sourceRef) return
-        // å…¼å®¹æ—§å•å‚æ•°è°ƒç”¨ï¼ˆä»…ä¼  tagï¼‰ï¼šä»¥ tag åä½œä¸ºé»˜è®¤ targetPropertyã€‚
+        // ¼æÈİ¾Éµ¥²ÎÊıµ÷ÓÃ£¨½ö´« tag£©£ºÒÔ tag Ãû×÷ÎªÄ¬ÈÏ targetProperty¡£
         const tgt = targetProperty || String(sourceRef)
         const prev = root.objectBindings[root.selectedObjectId] || []
         const filtered = prev.filter(b => !(b && b.targetProperty === tgt))
@@ -121,7 +121,7 @@ ApplicationWindow {
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
     }
-    // è§£é™¤æŸ targetProperty çš„ç»‘å®šã€‚
+    // ½â³ıÄ³ targetProperty µÄ°ó¶¨¡£
     function unbindTagFromSelectedObject(targetProperty) {
         if (root.selectedObjectId.length === 0) return
         const prev = root.objectBindings[root.selectedObjectId] || []
@@ -130,19 +130,19 @@ ApplicationWindow {
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
     }
-    // #1177 U4 å¯è¯Šæ–­æ€§ï¼ˆå®¡æŸ¥è¦æ±‚ï¼šç§»é™¤ Binding source â†’ P19 æ˜¾ç¤ºæ˜ç¡®é—®é¢˜å¹¶å¯è·³å›å…·ä½“å¯¹è±¡ï¼‰ã€‚
-    // tagCatalog = å·¥ç¨‹å½“å‰å·²å¯¼å…¥çš„ç‚¹è¡¨ï¼ˆæ•°æ®æºï¼‰ï¼›ç»‘å®šè‹¥å¼•ç”¨å…¶ä¸­ä¸å­˜åœ¨çš„ tagï¼Œå³â€œBinding source è¢«ç§»é™¤â€ã€‚
+    // #1177 U4 ¿ÉÕï¶ÏĞÔ£¨Éó²éÒªÇó£ºÒÆ³ı Binding source ¡ú P19 ÏÔÊ¾Ã÷È·ÎÊÌâ²¢¿ÉÌø»Ø¾ßÌå¶ÔÏó£©¡£
+    // tagCatalog = ¹¤³Ìµ±Ç°ÒÑµ¼ÈëµÄµã±í£¨Êı¾İÔ´£©£»°ó¶¨ÈôÒıÓÃÆäÖĞ²»´æÔÚµÄ tag£¬¼´¡°Binding source ±»ÒÆ³ı¡±¡£
     property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
     property var validationErrors: []
     property var validationWarnings: []
     property var validationInfos: []
-    // P14ã€Œæ— ç‚¹ä½æ¼”ç¤ºã€å¼€å…³è°ƒç”¨ï¼štrue=æ¢å¤ç‚¹ç›®å½•ï¼›false=æ¸…ç©ºï¼ˆæ¨¡æ‹Ÿæ•°æ®æºè¢«ç§»é™¤ï¼‰ã€‚
+    // P14¡¸ÎŞµãÎ»ÑİÊ¾¡¹¿ª¹Øµ÷ÓÃ£ºtrue=»Ö¸´µãÄ¿Â¼£»false=Çå¿Õ£¨Ä£ÄâÊı¾İÔ´±»ÒÆ³ı£©¡£
     function setPointsAvailable(available) {
         root.tagCatalog = available
             ? ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
             : []
     }
-    // æ‰«æè·¨é¡µç»‘å®šï¼Œæ‰¾å‡ºå¼•ç”¨äº†å·²ä¸å­˜åœ¨æ•°æ®æºï¼ˆtag ä¸åœ¨ tagCatalogï¼‰çš„æ‚¬ç©ºç»‘å®šã€‚
+    // É¨Ãè¿çÒ³°ó¶¨£¬ÕÒ³öÒıÓÃÁËÒÑ²»´æÔÚÊı¾İÔ´£¨tag ²»ÔÚ tagCatalog£©µÄĞü¿Õ°ó¶¨¡£
     function runValidation() {
         const errs = []
         const obs = root.objectBindings || {}
@@ -156,7 +156,7 @@ ApplicationWindow {
                 if (!tagExists) {
                     errs.push({
                         level: "error",
-                        message: "å¯¹è±¡ " + oid + " ç»‘å®šçš„æ•°æ®æº '" + ref + "' å·²ä¸å­˜åœ¨ï¼ˆç‚¹ä½å·²è¢«ç§»é™¤ï¼‰ï¼šè¯·é‡æ–°ç»‘å®šæˆ–åˆ é™¤è¯¥ç»‘å®šã€‚",
+                        message: "¶ÔÏó " + oid + " °ó¶¨µÄÊı¾İÔ´ '" + ref + "' ÒÑ²»´æÔÚ£¨µãÎ»ÒÑ±»ÒÆ³ı£©£ºÇëÖØĞÂ°ó¶¨»òÉ¾³ı¸Ã°ó¶¨¡£",
                         sourceFb: ref,
                         objectId: oid,
                         targetPageId: "P15"
@@ -167,25 +167,25 @@ ApplicationWindow {
         root.validationErrors = errs
         root.validationWarnings = []
         root.validationInfos = errs.length === 0
-            ? [{ level: "info", message: "æœªæ£€æµ‹åˆ°æ‚¬ç©ºç»‘å®šï¼šæ‰€æœ‰è·¨é¡µæ•°æ®æºç»‘å®šå‡æŒ‡å‘å·²å­˜åœ¨çš„ç‚¹ä½ã€‚", sourceFb: "", objectId: "", targetPageId: "" }]
+            ? [{ level: "info", message: "Î´¼ì²âµ½Ğü¿Õ°ó¶¨£ºËùÓĞ¿çÒ³Êı¾İÔ´°ó¶¨¾ùÖ¸ÏòÒÑ´æÔÚµÄµãÎ»¡£", sourceFb: "", objectId: "", targetPageId: "" }]
             : []
         return errs
     }
-    // ä» P19 é—®é¢˜è¡Œè·³å›å…·ä½“å¯¹è±¡ï¼šé€‰å®šèº«ä»½å¹¶åˆ‡åˆ°ç»‘å®šç®¡ç†é¡µï¼Œä¾¿äºä¿®å¤ã€‚
+    // ´Ó P19 ÎÊÌâĞĞÌø»Ø¾ßÌå¶ÔÏó£ºÑ¡¶¨Éí·İ²¢ÇĞµ½°ó¶¨¹ÜÀíÒ³£¬±ãÓÚĞŞ¸´¡£
     function jumpToIssue(issue) {
         if (!issue) return
         if (issue.objectId) root.selectedObjectId = issue.objectId
         root.activatePage(issue.targetPageId || "P14")
     }
-    // #1177 U3ï¼šä¸»å·¥å…·æ ã€Œä¿å­˜ã€â†’ è§¦å‘å½“å‰æ´»åŠ¨é¡µï¼ˆP11 ç”»å¸ƒï¼‰ç» projectDocumentController çœŸå®è½ç›˜ .hyã€‚
+    // #1177 U3£ºÖ÷¹¤¾ßÀ¸¡¸±£´æ¡¹¡ú ´¥·¢µ±Ç°»î¶¯Ò³£¨P11 »­²¼£©¾­ projectDocumentController ÕæÊµÂäÅÌ .hy¡£
     function saveActivePage() {
         const it = pageHost.item
         if (it && typeof it.saveCanvasLayout === "function") it.saveCanvasLayout()
     }
-    // #1177 é—­ç¯ï¼šçœŸå®ã€Œæ–°å»ºå·¥ç¨‹ã€â€”â€”ç»å”¯ä¸€æŒä¹…åŒ– Authority åˆ›å»ºæ–° canonical å·¥ç¨‹èº«ä»½ï¼ˆ.hyï¼‰ï¼Œ
-    // åˆ‡æ¢å½“å‰å·¥ç¨‹å¹¶è¿›å…¥ç”»å¸ƒï¼›ä¸å†ä»¥è·³åˆ°æ¨¡æ¿é¡µä»£æ›¿çœŸå®åˆ›å»ºã€‚
-    // #1177 é—­ç¯ï¼šè¿›å…¥ P11 æ—¶æŒ‰éœ€ä» .hy è½½å…¥ç”»å¸ƒâ€”â€”ä»…å½“å·¥ç¨‹èº«ä»½å˜åŒ–ï¼ˆ_canvasLoadedProjectId
-    // ä¸å½“å‰ projectId ä¸åŒï¼‰æ‰è½½å…¥ï¼Œæ—¢ä¿è¯ã€Œé‡å¼€æ ¸å¯¹ã€æ¢å¤å‡ ä½•/ç»‘å®šï¼Œåˆä¸å†²æ‰å†…å­˜æœªä¿å­˜ç¼–è¾‘ã€‚
+    // #1177 ±Õ»·£ºÕæÊµ¡¸ĞÂ½¨¹¤³Ì¡¹¡ª¡ª¾­Î¨Ò»³Ö¾Ã»¯ Authority ´´½¨ĞÂ canonical ¹¤³ÌÉí·İ£¨.hy£©£¬
+    // ÇĞ»»µ±Ç°¹¤³Ì²¢½øÈë»­²¼£»²»ÔÙÒÔÌøµ½Ä£°åÒ³´úÌæÕæÊµ´´½¨¡£
+    // #1177 ±Õ»·£º½øÈë P11 Ê±°´Ğè´Ó .hy ÔØÈë»­²¼¡ª¡ª½öµ±¹¤³ÌÉí·İ±ä»¯£¨_canvasLoadedProjectId
+    // Óëµ±Ç° projectId ²»Í¬£©²ÅÔØÈë£¬¼È±£Ö¤¡¸ÖØ¿ªºË¶Ô¡¹»Ö¸´¼¸ºÎ/°ó¶¨£¬ÓÖ²»³åµôÄÚ´æÎ´±£´æ±à¼­¡£
     function ensureCanvasLoaded() {
         if (root.activePageId !== "P11") return
         const it = pageHost.item
@@ -198,70 +198,72 @@ ApplicationWindow {
     function createAndOpenNewProject(name) {
         if (!projectDocumentController) return
         let p = {}
-        try { p = projectDocumentController.createProject(name || "æœªå‘½åå·¥ç¨‹", "åŸå‹ä¼˜å…ˆæ¼”ç¤ºå·¥ç¨‹", "designer") || {} } catch (e) { p = {} }
+        try { p = projectDocumentController.createProject(name || "Î´ÃüÃû¹¤³Ì", "Ô­ĞÍÓÅÏÈÑİÊ¾¹¤³Ì", "designer") || {} } catch (e) { p = {} }
         if (p && p.projectId) {
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
             root.refreshRecentProjects()
         }
         root.activatePage("P11")
     }
-    // #1177 é—­ç¯ï¼šçœŸå®ã€Œæ‰“å¼€å·¥ç¨‹ã€â€”â€”ç»æ§åˆ¶å™¨ loadProject è¯»å› canonical æ–‡æ¡£ï¼Œåˆ‡æ¢å½“å‰å·¥ç¨‹å¹¶è¿›å…¥ç”»å¸ƒï¼›
-    // è¿›å…¥ P11 æ—¶ ensureCanvasLoaded åœ¨å·¥ç¨‹èº«ä»½å˜åŒ–åè‡ªåŠ¨ reloadï¼ˆ_canvasLoadedProjectId å®ˆå«ï¼‰ï¼Œå®ç°ã€Œé‡å¼€æ ¸å¯¹ã€ã€‚
+    // #1177 ±Õ»·£ºÕæÊµ¡¸´ò¿ª¹¤³Ì¡¹¡ª¡ª¾­¿ØÖÆÆ÷ loadProject ¶Á»Ø canonical ÎÄµµ£¬ÇĞ»»µ±Ç°¹¤³Ì²¢½øÈë»­²¼£»
+    // ½øÈë P11 Ê± ensureCanvasLoaded ÔÚ¹¤³ÌÉí·İ±ä»¯ºó×Ô¶¯ reload£¨_canvasLoadedProjectId ÊØÎÀ£©£¬ÊµÏÖ¡¸ÖØ¿ªºË¶Ô¡¹¡£
     function openProjectAt(filePath) {
-        if (!projectDocumentController || !filePath) return
-        root._canvasLoadedProjectId = ""   // å¼ºåˆ¶ç”»å¸ƒåœ¨å·¥ç¨‹èº«ä»½å˜åŒ–åé‡æ–°è½½å…¥
+        if (!projectDocumentController || !filePath) return false
+        root._canvasLoadedProjectId = ""   // Ç¿ÖÆ»­²¼ÔÚ¹¤³ÌÉí·İ±ä»¯ºóÖØĞÂÔØÈë
         const doc = projectDocumentController.loadProject(filePath)
         if (doc && doc.project && doc.project.projectId) {
             root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
             root.refreshRecentProjects()
             root.activatePage("P11")
+            return true
         }
+        return false
     }
-    // å¤´éƒ¨ã€Œæ‰“å¼€ã€ï¼šä¼˜å…ˆæ‰“å¼€æœ€è¿‘å·¥ç¨‹ï¼Œæ— å¯æ‰“å¼€å·¥ç¨‹æ—¶è½åˆ°å¯¼å…¥/è¿ç§»é¡µï¼ˆP03ï¼‰ã€‚
+    // Í·²¿¡¸´ò¿ª¡¹£ºÓÅÏÈ´ò¿ª×î½ü¹¤³Ì£¬ÎŞ¿É´ò¿ª¹¤³ÌÊ±Âäµ½µ¼Èë/Ç¨ÒÆÒ³£¨P03£©¡£
     function openMostRecentOrP03() {
         let list = []
         try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
         if (list && list.length > 0) root.openProjectAt(projectDocumentController.projectFilePath(list[0].projectId))
         else root.activatePage("P03")
     }
-    // ç”± listProjects æŠ•å½±å‡º P01ã€Œç»§ç»­å¼€å‘ã€çœŸå®åˆ—è¡¨ï¼ˆname/path/tagï¼‰ï¼Œä¸ç¼“å­˜å·¥ç¨‹äº‹å®ã€‚
+    // ÓÉ listProjects Í¶Ó°³ö P01¡¸¼ÌĞø¿ª·¢¡¹ÕæÊµÁĞ±í£¨name/path/tag£©£¬²»»º´æ¹¤³ÌÊÂÊµ¡£
     function refreshRecentProjects() {
         let list = []
         try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
         root.realRecentProjects = (list || []).map(function (p) {
-            return { name: p.name || p.projectId, path: projectDocumentController.projectFilePath(p.projectId), tag: p.status || "å·¥ç¨‹" }
+            return { name: p.name || p.projectId, path: projectDocumentController.projectFilePath(p.projectId), tag: p.status || "¹¤³Ì" }
         })
     }
-    // #1177 U4ï¼šæ¸…æ™°æ ‡è¯†çš„éš”ç¦»æ¨¡æ‹Ÿé¢„è§ˆï¼ˆPrototype/Mock è¾¹ç•Œï¼‰ã€‚
-    // åŸå‹é»˜è®¤è¿è¡Œåœ¨éš”ç¦»æ¨¡æ‹Ÿé¢„è§ˆä¸‹ï¼šç”»å¸ƒå€¼ç”±çº¯å‡½æ•° mock é©±åŠ¨ï¼Œé›¶ä¾èµ–çœŸå® Tag/RTDBï¼Œ
-    // æ•…éšœå¯å®šä½ã€å¯ç‹¬ç«‹é¢„è§ˆï¼›è§’æ ‡æ˜ç¡®æ ‡æ³¨å½“å‰ä¸ºæ¨¡æ‹Ÿè¿˜æ˜¯çœŸå®æ¥å…¥ï¼Œé¿å…æŠŠåŸå‹è¯¯å½“çœŸå®è¿è¡Œã€‚
+    // #1177 U4£ºÇåÎú±êÊ¶µÄ¸ôÀëÄ£ÄâÔ¤ÀÀ£¨Prototype/Mock ±ß½ç£©¡£
+    // Ô­ĞÍÄ¬ÈÏÔËĞĞÔÚ¸ôÀëÄ£ÄâÔ¤ÀÀÏÂ£º»­²¼ÖµÓÉ´¿º¯Êı mock Çı¶¯£¬ÁãÒÀÀµÕæÊµ Tag/RTDB£¬
+    // ¹ÊÕÏ¿É¶¨Î»¡¢¿É¶ÀÁ¢Ô¤ÀÀ£»½Ç±êÃ÷È·±ê×¢µ±Ç°ÎªÄ£Äâ»¹ÊÇÕæÊµ½ÓÈë£¬±ÜÃâ°ÑÔ­ĞÍÎóµ±ÕæÊµÔËĞĞ¡£
     property bool simulationPreviewEnabled: true
     readonly property string runMode: root.simulationPreviewEnabled ? "prototype-mock" : "real"
-    // éš”ç¦»çš„æ¨¡æ‹Ÿæ•°æ®æºï¼šä»…ä¾æ® objectId/type ç”Ÿæˆç¡®å®šæ€§æ¼”ç¤ºå€¼ï¼Œç»ä¸è§¦ç¢° canonical Tag å±‚ã€‚
+    // ¸ôÀëµÄÄ£ÄâÊı¾İÔ´£º½öÒÀ¾İ objectId/type Éú³ÉÈ·¶¨ĞÔÑİÊ¾Öµ£¬¾ø²»´¥Åö canonical Tag ²ã¡£
     function simulateValue(objectId, type) {
         if (!objectId) return ""
         let h = 0
         const s = String(objectId)
         for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
         const n = h % 100
-        if (type === "Trend" || type === "Chart") return "å†å²ç‚¹ " + n
+        if (type === "Trend" || type === "Chart") return "ÀúÊ·µã " + n
         if (type === "Gauge" || type === "Indicator") return (10 + n).toFixed(1) + " %"
-        if (type === "Button" || type === "Switch") return (n % 2 === 0) ? "è¿è¡Œ" : "åœæ­¢"
-        return "æ¨¡æ‹Ÿ " + n
+        if (type === "Button" || type === "Switch") return (n % 2 === 0) ? "ÔËĞĞ" : "Í£Ö¹"
+        return "Ä£Äâ " + n
     }
-    // #1177 U5ï¼šå‘å¸ƒçœŸå®/æ¨¡æ‹Ÿè¾¹ç•Œï¼ˆ#2908 U åºåˆ—æ”¶å°¾ï¼‰â€”â€”æ˜ç¡®å“ªäº›èƒ½åŠ›å·²æ¥çœŸå®å­ç³»ç»Ÿã€å“ªäº›æ˜¯åŸå‹ mockï¼Œ
-    // ä½œä¸ºå¯äº¤ä»˜æ¼”ç¤ºçš„è¾¹ç•Œè¯æ®ã€‚çœŸå®æ¥å…¥ä¸æ¨¡æ‹Ÿé¢„è§ˆçš„è¾¹ç•Œåœ¨æ­¤æ˜¾å¼å®šä¹‰ï¼Œå‘å¸ƒæ—¶åªæ›¿æ¢ mock æ•°æ®æºã€‚
+    // #1177 U5£º·¢²¼ÕæÊµ/Ä£Äâ±ß½ç£¨#2908 U ĞòÁĞÊÕÎ²£©¡ª¡ªÃ÷È·ÄÄĞ©ÄÜÁ¦ÒÑ½ÓÕæÊµ×ÓÏµÍ³¡¢ÄÄĞ©ÊÇÔ­ĞÍ mock£¬
+    // ×÷Îª¿É½»¸¶ÑİÊ¾µÄ±ß½çÖ¤¾İ¡£ÕæÊµ½ÓÈëÓëÄ£ÄâÔ¤ÀÀµÄ±ß½çÔÚ´ËÏÔÊ½¶¨Òå£¬·¢²¼Ê±Ö»Ìæ»» mock Êı¾İÔ´¡£
     readonly property var publishBoundary: ({
         real: [
-            "å·¥ç¨‹ä¼šè¯æ¥å…¥ (ProjectDocumentControllerï¼šlistProjects / getProject / createProject)",
-            "ç”»å¸ƒå‡ ä½•/å±æ€§çœŸå®è½ç›˜ (.hyï¼šsaveProject / loadProjectï¼Œå€Ÿé“ presentation.pages[].items)",
-            "è·¨é¡µå…±äº«ç¼–è¾‘å¯¹è±¡èº«ä»½ (objectIdï¼šP12 æ’å…¥ â†’ P11 ç¼–è¾‘ â†’ P14/15 Tag ç»‘å®šåŒä¸€èº«ä»½)"
+            "¹¤³Ì»á»°½ÓÈë (ProjectDocumentController£ºlistProjects / getProject / createProject)",
+            "»­²¼¼¸ºÎ/ÊôĞÔÕæÊµÂäÅÌ (.hy£ºsaveProject / loadProject£¬½èµÀ presentation.pages[].items)",
+            "¿çÒ³¹²Ïí±à¼­¶ÔÏóÉí·İ (objectId£ºP12 ²åÈë ¡ú P11 ±à¼­ ¡ú P14/15 Tag °ó¶¨Í¬Ò»Éí·İ)"
         ],
         mock: [
-            "æ¼”ç¤ºæ•°æ®æº (simulateValueï¼šçº¯å‡½æ•°ç¡®å®šæ€§ mockï¼Œé›¶ä¾èµ–çœŸå® Tag/RTDB)",
-            "éš”ç¦»æ¨¡æ‹Ÿé¢„è§ˆå€¼ä¸ MOCK è§’æ ‡ (P11 ç”»å¸ƒ)"
+            "ÑİÊ¾Êı¾İÔ´ (simulateValue£º´¿º¯ÊıÈ·¶¨ĞÔ mock£¬ÁãÒÀÀµÕæÊµ Tag/RTDB)",
+            "¸ôÀëÄ£ÄâÔ¤ÀÀÖµÓë MOCK ½Ç±ê (P11 »­²¼)"
         ],
-        note: "çœŸå®æ¥å…¥ä¸æ¨¡æ‹Ÿé¢„è§ˆçš„å‘å¸ƒè¾¹ç•Œï¼šå·¥ç¨‹/ç”»å¸ƒ/èº«ä»½èµ°çœŸå®å­ç³»ç»Ÿï¼›æ¼”ç¤ºæ•°æ®ç”±éš”ç¦» mock é©±åŠ¨ã€‚å‘å¸ƒæ—¶ä»¥çœŸå® Tag/RTDB é€‚é…å™¨æ›¿æ¢ simulateValue å³å®ŒæˆçœŸå®æ•°æ®æ¥å…¥ï¼Œæ¶æ„è¾¹ç•Œä¿æŒä¸å˜ã€‚"
+        note: "ÕæÊµ½ÓÈëÓëÄ£ÄâÔ¤ÀÀµÄ·¢²¼±ß½ç£º¹¤³Ì/»­²¼/Éí·İ×ßÕæÊµ×ÓÏµÍ³£»ÑİÊ¾Êı¾İÓÉ¸ôÀë mock Çı¶¯¡£·¢²¼Ê±ÒÔÕæÊµ Tag/RTDB ÊÊÅäÆ÷Ìæ»» simulateValue ¼´Íê³ÉÕæÊµÊı¾İ½ÓÈë£¬¼Ü¹¹±ß½ç±£³Ö²»±ä¡£"
     })
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "P04" })
@@ -271,74 +273,74 @@ ApplicationWindow {
     readonly property var workspaceCatalog: [
         {
             id: "project",
-            label: "é¡¹ç›®",
-            shortLabel: "é¡¹",
+            label: "ÏîÄ¿",
+            shortLabel: "Ïî",
             pages: [
-                { id: "P01", title: "å¯åŠ¨ä¸é¡¹ç›®é€‰æ‹©", state: "empty" },
-                { id: "P02", title: "æ–°å»ºå·¥ç¨‹å‘å¯¼", state: "blocked" },
-                { id: "P03", title: "å·¥ç¨‹å¯¼å…¥ä¸è¿ç§»", state: "blocked" },
-                { id: "P04", title: "é¡¹ç›®é©¾é©¶èˆ±", state: "empty" },
-                { id: "P05", title: "å·¥ç¨‹ç»“æ„ä¸å¯¼èˆªé…ç½®", state: "blocked" },
-                { id: "P06", title: "é¡¹ç›®è®¾ç½®", state: "read-only" }
+                { id: "P01", title: "Æô¶¯ÓëÏîÄ¿Ñ¡Ôñ", state: "empty" },
+                { id: "P02", title: "ĞÂ½¨¹¤³ÌÏòµ¼", state: "blocked" },
+                { id: "P03", title: "¹¤³Ìµ¼ÈëÓëÇ¨ÒÆ", state: "blocked" },
+                { id: "P04", title: "ÏîÄ¿¼İÊ»²Õ", state: "empty" },
+                { id: "P05", title: "¹¤³Ì½á¹¹Óëµ¼º½ÅäÖÃ", state: "blocked" },
+                { id: "P06", title: "ÏîÄ¿ÉèÖÃ", state: "read-only" }
             ]
         },
         {
             id: "model",
-            label: "æ¨¡å‹",
-            shortLabel: "æ¨¡",
+            label: "Ä£ĞÍ",
+            shortLabel: "Ä£",
             pages: [
-                { id: "P07", title: "æ¨¡å‹å®šä¹‰ç¼–è¾‘å™¨", state: "active" },
-                { id: "P08", title: "æ¨¡å‹æµè§ˆå™¨", state: "active" },
-                { id: "P09", title: "æ¨¡å‹å®ä¾‹ä¸å½±å“", state: "active" }
+                { id: "P07", title: "Ä£ĞÍ¶¨Òå±à¼­Æ÷", state: "active" },
+                { id: "P08", title: "Ä£ĞÍä¯ÀÀÆ÷", state: "active" },
+                { id: "P09", title: "Ä£ĞÍÊµÀıÓëÓ°Ïì", state: "active" }
             ]
         },
         {
             id: "screen",
-            label: "ç”»é¢",
-            shortLabel: "ç”»",
+            label: "»­Ãæ",
+            shortLabel: "»­",
             pages: [
-                { id: "P10", title: "é¡µé¢ç®¡ç†", state: "empty" },
-                { id: "P11", title: "ç”»é¢ç”»å¸ƒç¼–è¾‘å™¨", state: "active" },
-                { id: "P12", title: "ç»„ä»¶ä¸å›¾å…ƒèµ„äº§æµè§ˆ", state: "active" }
+                { id: "P10", title: "Ò³Ãæ¹ÜÀí", state: "empty" },
+                { id: "P11", title: "»­Ãæ»­²¼±à¼­Æ÷", state: "active" },
+                { id: "P12", title: "×é¼şÓëÍ¼Ôª×Ê²úä¯ÀÀ", state: "active" }
             ]
         },
         {
             id: "data",
-            label: "æ•°æ®",
-            shortLabel: "æ•°",
+            label: "Êı¾İ",
+            shortLabel: "Êı",
             pages: [
-                { id: "P13", title: "æ•°æ®æºç®¡ç†", state: "blocked" },
-                { id: "P14", title: "Tag ä¸ç‚¹ä½æ˜ å°„", state: "blocked" }
+                { id: "P13", title: "Êı¾İÔ´¹ÜÀí", state: "blocked" },
+                { id: "P14", title: "Tag ÓëµãÎ»Ó³Éä", state: "blocked" }
             ]
         },
         {
             id: "logic",
-            label: "é€»è¾‘",
-            shortLabel: "é€»",
+            label: "Âß¼­",
+            shortLabel: "Âß",
             pages: [
-                { id: "P15", title: "Binding ç¼–è¾‘å™¨", state: "active" },
-                { id: "P16", title: "é€»è¾‘ä¸åŠ¨ä½œç¼–è¾‘å™¨", state: "active" }
+                { id: "P15", title: "Binding ±à¼­Æ÷", state: "active" },
+                { id: "P16", title: "Âß¼­Óë¶¯×÷±à¼­Æ÷", state: "active" }
             ]
         },
         {
             id: "run",
-            label: "è¿è¡Œé…ç½®",
-            shortLabel: "è¿",
+            label: "ÔËĞĞÅäÖÃ",
+            shortLabel: "ÔË",
             pages: [
-                { id: "P17", title: "å‘Šè­¦è§„åˆ™ç¼–è¾‘å™¨", state: "blocked" },
-                { id: "P18", title: "å†å²ç­–ç•¥ä¸è¶‹åŠ¿ç¼–è¾‘å™¨", state: "blocked" },
-                { id: "P19", title: "æ ¡éªŒä¸é—®é¢˜ä¸­å¿ƒ", state: "empty" },
-                { id: "P20", title: "é¢„è§ˆä¸ä»¿çœŸ", state: "disabled" },
-                { id: "P21", title: "åœ¨çº¿è¯Šæ–­", state: "read-only" }
+                { id: "P17", title: "¸æ¾¯¹æÔò±à¼­Æ÷", state: "blocked" },
+                { id: "P18", title: "ÀúÊ·²ßÂÔÓëÇ÷ÊÆ±à¼­Æ÷", state: "blocked" },
+                { id: "P19", title: "Ğ£ÑéÓëÎÊÌâÖĞĞÄ", state: "empty" },
+                { id: "P20", title: "Ô¤ÀÀÓë·ÂÕæ", state: "disabled" },
+                { id: "P21", title: "ÔÚÏßÕï¶Ï", state: "read-only" }
             ]
         },
         {
             id: "publish",
-            label: "å‘å¸ƒ",
-            shortLabel: "å‘",
+            label: "·¢²¼",
+            shortLabel: "·¢",
             pages: [
-                { id: "P22", title: "éƒ¨ç½²ç›®æ ‡ä¸å‘å¸ƒé…ç½®", state: "blocked" },
-                { id: "P23", title: "æ„å»ºã€å‘å¸ƒä¸è¯æ®", state: "disabled" }
+                { id: "P22", title: "²¿ÊğÄ¿±êÓë·¢²¼ÅäÖÃ", state: "blocked" },
+                { id: "P23", title: "¹¹½¨¡¢·¢²¼ÓëÖ¤¾İ", state: "disabled" }
             ]
         }
     ]
@@ -415,8 +417,8 @@ ApplicationWindow {
         const workspaceId = workspaceIdForPage(pageId)
         const nextLastPages = Object.assign({}, lastPageByWorkspace)
 
-        // é¡µç­¾è·¯ç”±å¯ç›´æ¥è·³åˆ°å…¶å®ƒå·¥ä½œåŒºçš„é¡µé¢ã€‚è·³è½¬å‰å¿…é¡»å…ˆè®°å½•è¢«ç¦»å¼€å·¥ä½œåŒºçš„
-        // å½“å‰é¡µï¼Œå¦åˆ™è¯¥å·¥ä½œåŒºçš„ä¸Šä¸‹æ–‡ä¼šé€€å›åˆ°è¿‡æœŸçš„å†å²é¡µã€‚
+        // Ò³Ç©Â·ÓÉ¿ÉÖ±½ÓÌøµ½ÆäËü¹¤×÷ÇøµÄÒ³Ãæ¡£Ìø×ªÇ°±ØĞëÏÈ¼ÇÂ¼±»Àë¿ª¹¤×÷ÇøµÄ
+        // µ±Ç°Ò³£¬·ñÔò¸Ã¹¤×÷ÇøµÄÉÏÏÂÎÄ»áÍË»Øµ½¹ıÆÚµÄÀúÊ·Ò³¡£
         if (activeWorkspaceId.length > 0 && activePageId.length > 0)
             nextLastPages[activeWorkspaceId] = activePageId
 
@@ -427,10 +429,10 @@ ApplicationWindow {
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
 
-        // #1177 é—­ç¯ï¼šè¿›å…¥ç”»å¸ƒæ—¶æŒ‰éœ€ä» .hy æ¢å¤å‡ ä½•/ç»‘å®šï¼ˆä»…å·¥ç¨‹èº«ä»½å˜åŒ–æ—¶ï¼‰ï¼Œå®ç°é‡å¼€æ ¸å¯¹ã€‚
+        // #1177 ±Õ»·£º½øÈë»­²¼Ê±°´Ğè´Ó .hy »Ö¸´¼¸ºÎ/°ó¶¨£¨½ö¹¤³ÌÉí·İ±ä»¯Ê±£©£¬ÊµÏÖÖØ¿ªºË¶Ô¡£
         if (pageId === "P11") Qt.callLater(root.ensureCanvasLoaded)
 
-        // #1177 æ¨¡å‹åˆ›ä½œ UI æ‰“ç£¨ï¼šç¦»å¼€ P11 æ—¶æ¸…é™¤è·³è½¬é«˜äº®/åˆ é™¤çº¿ç´¢ï¼ˆè¿›å…¥ P11 æ—¶ä¿ç•™ï¼Œä¾›ç”»å¸ƒå¤„ç†ï¼‰ã€‚
+        // #1177 Ä£ĞÍ´´×÷ UI ´òÄ¥£ºÀë¿ª P11 Ê±Çå³ıÌø×ª¸ßÁÁ/É¾³ıÏßË÷£¨½øÈë P11 Ê±±£Áô£¬¹©»­²¼´¦Àí£©¡£
         if (pageId !== "P11") {
             root.pendingHighlightType = ""
             root.pendingHighlightWidgetId = ""
@@ -475,7 +477,7 @@ ApplicationWindow {
                 }
 
                 Text {
-                    text: "æ¨¡å‹é©±åŠ¨å·¥ä¸šåº”ç”¨å·¥ç¨‹ IDE"
+                    text: "Ä£ĞÍÇı¶¯¹¤ÒµÓ¦ÓÃ¹¤³Ì IDE"
                     color: HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: HyTokens.fontSizeCaption
@@ -491,14 +493,14 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "æœªæ‰“å¼€å·¥ç¨‹"
+                text: "Î´´ò¿ª¹¤³Ì"
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeBody
             }
 
-            // #1177 U4ï¼šæ¸…æ™°æ ‡è¯†éš”ç¦»æ¨¡æ‹Ÿé¢„è§ˆè¾¹ç•Œï¼ˆPrototype/Mock vs Realï¼‰ï¼Œé¿å…æŠŠåŸå‹è¯¯å½“çœŸå®è¿è¡Œã€‚
-            // è§’æ ‡æœ¬èº«å³å¼€å…³ï¼šç‚¹å‡»åœ¨ã€Œæ¨¡æ‹Ÿé¢„è§ˆã€ä¸ã€ŒçœŸå®æ¥å…¥ã€é—´åˆ‡æ¢ï¼Œå¹¶é©±åŠ¨ç”»å¸ƒï¼ˆP11ï¼‰é¢„è§ˆæ€ã€‚
+            // #1177 U4£ºÇåÎú±êÊ¶¸ôÀëÄ£ÄâÔ¤ÀÀ±ß½ç£¨Prototype/Mock vs Real£©£¬±ÜÃâ°ÑÔ­ĞÍÎóµ±ÕæÊµÔËĞĞ¡£
+            // ½Ç±ê±¾Éí¼´¿ª¹Ø£ºµã»÷ÔÚ¡¸Ä£ÄâÔ¤ÀÀ¡¹Óë¡¸ÕæÊµ½ÓÈë¡¹¼äÇĞ»»£¬²¢Çı¶¯»­²¼£¨P11£©Ô¤ÀÀÌ¬¡£
             Rectangle {
                 Layout.leftMargin: HyTokens.spaceMd
                 radius: 12
@@ -517,7 +519,7 @@ ApplicationWindow {
                 Text {
                     id: modeLabel
                     anchors.centerIn: parent
-                    text: root.simulationPreviewEnabled ? "æ¨¡æ‹Ÿé¢„è§ˆ Â· PROTOTYPE MOCK" : "çœŸå®æ¥å…¥ Â· REAL"
+                    text: root.simulationPreviewEnabled ? "Ä£ÄâÔ¤ÀÀ ¡¤ PROTOTYPE MOCK" : "ÕæÊµ½ÓÈë ¡¤ REAL"
                     color: root.simulationPreviewEnabled ? "#ffd28a" : "#9af0cf"
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 11
@@ -526,7 +528,7 @@ ApplicationWindow {
             }
 
             Repeater {
-                model: ["æ–°å»º", "æ‰“å¼€", "ä¿å­˜", "æ ¡éªŒ", "é¢„è§ˆ", "å‘å¸ƒ"]
+                model: ["ĞÂ½¨", "´ò¿ª", "±£´æ", "Ğ£Ñé", "Ô¤ÀÀ", "·¢²¼"]
 
                 delegate: HyToolButton {
                     required property string modelData
@@ -534,12 +536,12 @@ ApplicationWindow {
                     enabled: true
                     onClicked: {
                         switch (modelData) {
-                        case "æ–°å»º": root.activatePage("P02"); break
-                        case "æ‰“å¼€": root.activatePage("P01"); break
-                        case "ä¿å­˜": root.saveActivePage(); break
-                        case "æ ¡éªŒ": root.activatePage("P19"); root.runValidation(); break
-                        case "é¢„è§ˆ": root.activatePage("P20"); break
-                        case "å‘å¸ƒ": root.activatePage("P22"); break
+                        case "ĞÂ½¨": root.activatePage("P02"); break
+                        case "´ò¿ª": root.activatePage("P01"); break
+                        case "±£´æ": root.saveActivePage(); break
+                        case "Ğ£Ñé": root.activatePage("P19"); root.runValidation(); break
+                        case "Ô¤ÀÀ": root.activatePage("P20"); break
+                        case "·¢²¼": root.activatePage("P22"); break
                         }
                     }
                 }
@@ -560,7 +562,7 @@ ApplicationWindow {
             spacing: HyTokens.spaceLg
 
             Text {
-                text: "ç¦»çº¿"
+                text: "ÀëÏß"
                 color: HyTokens.stateOffline
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -576,7 +578,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "å‚è€ƒæ³µåŸå‹ Â· å·²æ¥å…¥å·¥ç¨‹ä¼šè¯ä¸ .hy çœŸå®è½ç›˜"
+                text: "²Î¿¼±ÃÔ­ĞÍ ¡¤ ÒÑ½ÓÈë¹¤³Ì»á»°Óë .hy ÕæÊµÂäÅÌ"
                 color: HyTokens.textDisabled
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -584,7 +586,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: "1920 Ã— 1080"
+                text: "1920 ¡Á 1080"
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontCodeFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -633,7 +635,7 @@ ApplicationWindow {
                                           : "transparent"
                             border.width: HyTokens.borderWidthDefault
 
-                            // å·¥ä½œåŒºçŸ¢é‡å›¾æ ‡
+                            // ¹¤×÷ÇøÊ¸Á¿Í¼±ê
                             Shape {
                                 anchors.centerIn: parent
                                 width: 24
@@ -780,9 +782,9 @@ ApplicationWindow {
                 }
             }
 
-            // #1177 ç¬¬ä¸€é˜¶æ®µï¼šé¡µé¢è·¯ç”±å™¨ã€‚å·²æœ‰å¯äº¤äº’åŸå‹çš„é¡µé¢æ¸²æŸ“çœŸå®é¡µé¢
-            // ï¼ˆqml/components ä¸‹ç»åŸå‹è¯„å®¡éªŒè¯è¿‡çš„èµ„äº§ï¼‰ï¼Œå…¶ä½™é¡µé¢å›é€€åˆ°
-            // HyWorkspacePage é™æ€å®¹å™¨å¹¶ä¿æŒæ˜ç¡®å ä½çŠ¶æ€â€”â€”ä¸ç”¨å‡æ•°æ®å†’å……èƒ½åŠ›ã€‚
+            // #1177 µÚÒ»½×¶Î£ºÒ³ÃæÂ·ÓÉÆ÷¡£ÒÑÓĞ¿É½»»¥Ô­ĞÍµÄÒ³ÃæäÖÈ¾ÕæÊµÒ³Ãæ
+            // £¨qml/components ÏÂ¾­Ô­ĞÍÆÀÉóÑéÖ¤¹ıµÄ×Ê²ú£©£¬ÆäÓàÒ³Ãæ»ØÍËµ½
+            // HyWorkspacePage ¾²Ì¬ÈİÆ÷²¢±£³ÖÃ÷È·Õ¼Î»×´Ì¬¡ª¡ª²»ÓÃ¼ÙÊı¾İÃ°³äÄÜÁ¦¡£
             Loader {
                 id: pageHost
                 objectName: "pageHost"
@@ -835,9 +837,9 @@ ApplicationWindow {
                             p11.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
                         root.pendingCanvasKitInfo = {}
                     }
-                    // #1177 U4ï¼šæŠŠå£³çš„éš”ç¦»æ¨¡æ‹Ÿé¢„è§ˆå¼€å…³åŒæ­¥ç»™ç”»å¸ƒï¼ˆç”»å¸ƒè‡ªæœ‰ simulationPreviewEnabled
-                    // é»˜è®¤ falseï¼Œéœ€è·Ÿéšå£³çš„å…¨å±€å¼€å…³ï¼Œä½¿é¡¶éƒ¨è§’æ ‡ä¸ç”»å¸ƒé¢„è§ˆæ€ä¸€è‡´ï¼›REAL æ¨¡å¼ä¸‹ç”»å¸ƒ
-                    // èµ„äº§ç»„ä»¶æ”¹ç”± DesignerComponentHost åŠ è½½ live-tag è¿è¡Œæ€å˜ä½“ï¼‰ã€‚
+                    // #1177 U4£º°Ñ¿ÇµÄ¸ôÀëÄ£ÄâÔ¤ÀÀ¿ª¹ØÍ¬²½¸ø»­²¼£¨»­²¼×ÔÓĞ simulationPreviewEnabled
+                    // Ä¬ÈÏ false£¬Ğè¸úËæ¿ÇµÄÈ«¾Ö¿ª¹Ø£¬Ê¹¶¥²¿½Ç±êÓë»­²¼Ô¤ÀÀÌ¬Ò»ÖÂ£»REAL Ä£Ê½ÏÂ»­²¼
+                    // ×Ê²ú×é¼ş¸ÄÓÉ DesignerComponentHost ¼ÓÔØ live-tag ÔËĞĞÌ¬±äÌå£©¡£
                     if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
                         pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
                     }
@@ -868,9 +870,9 @@ ApplicationWindow {
                     recentProjects: root.realRecentProjects
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
-                    // P01 å››ç±»å…¥å£æ¥çº¿ï¼ˆ#2991 èµ°æŸ¥ï¼šåŸä¿¡å·æœªæ¥=æ­»é“¾æ¥ï¼‰ï¼š
-                    // æ–°å»ºâ†’P02 å‘å¯¼ï¼›æ‰“å¼€/å¯¼å…¥â†’P03ï¼›æ ·ä¾‹â†’P02ï¼ˆæ¨¡æ¿å…¥å£ï¼‰ï¼›
-                    // ç»§ç»­å¼€å‘ï¼ˆæœ€è¿‘å·¥ç¨‹ï¼‰â†’P04 é©¾é©¶èˆ±ï¼›è¿è¡Œâ†’P20 é¢„è§ˆä»¿çœŸã€‚
+                    // P01 ËÄÀàÈë¿Ú½ÓÏß£¨#2991 ×ß²é£ºÔ­ĞÅºÅÎ´½Ó=ËÀÁ´½Ó£©£º
+                    // ĞÂ½¨¡úP02 Ïòµ¼£»´ò¿ª/µ¼Èë¡úP03£»ÑùÀı¡úP02£¨Ä£°åÈë¿Ú£©£»
+                    // ¼ÌĞø¿ª·¢£¨×î½ü¹¤³Ì£©¡úP04 ¼İÊ»²Õ£»ÔËĞĞ¡úP20 Ô¤ÀÀ·ÂÕæ¡£
                     onNewProjectRequested: root.activatePage("P02")
                     onOpenProjectRequested: root.openMostRecentOrP03()
                     onOpenSampleRequested: root.activatePage("P02")
@@ -883,7 +885,7 @@ ApplicationWindow {
                 id: overviewPageComponent
                 DesignerComponents.DesignerOverviewPage {
                     anchors.fill: parent
-                    // é©¾é©¶èˆ±"å›åˆ°æ¬¢è¿é¡µ"â†’ å£³å±‚è·¯ç”± P01(å·¥ä½œåŒºåˆ‡æ¢åªæ”¹è§†å›¾ä¸Šä¸‹æ–‡)ã€‚
+                    // ¼İÊ»²Õ"»Øµ½»¶Ó­Ò³"¡ú ¿Ç²ãÂ·ÓÉ P01(¹¤×÷ÇøÇĞ»»Ö»¸ÄÊÓÍ¼ÉÏÏÂÎÄ)¡£
                     onBackToWelcomeRequested: root.activatePage("P01")
                 }
             }
@@ -893,8 +895,8 @@ ApplicationWindow {
                 DesignerComponents.DesignerDeviceModelPrototype { anchors.fill: parent }
             }
 
-            // #1177 æ¨¡å‹åˆ›ä½œ UIï¼šåˆå¹¶ã€Œè§„èŒƒèµ„äº§ç›®å½•ï¼ˆB æ¥å…¥ï¼‰+ æœ¬å·¥ç¨‹ç”¨æˆ·å®šä¹‰å¯å¤ç”¨ç±»å‹ã€
-            // ä¸ºå•ä¸€ç»„ä»¶æºï¼Œä½¿ P07 å®šä¹‰çš„ç±»å‹ä¹Ÿè¿›å…¥ P12 åº“å¹¶å¯æ‹–æ‹½å®ä¾‹åŒ–ï¼ˆç»§æ‰¿ç±»å‹é»˜è®¤ï¼‰ã€‚
+            // #1177 Ä£ĞÍ´´×÷ UI£ººÏ²¢¡¸¹æ·¶×Ê²úÄ¿Â¼£¨B ½ÓÈë£©+ ±¾¹¤³ÌÓÃ»§¶¨Òå¿É¸´ÓÃÀàĞÍ¡¹
+            // Îªµ¥Ò»×é¼şÔ´£¬Ê¹ P07 ¶¨ÒåµÄÀàĞÍÒ²½øÈë P12 ¿â²¢¿ÉÍÏ×§ÊµÀı»¯£¨¼Ì³ĞÀàĞÍÄ¬ÈÏ£©¡£
 
             Component {
                 id: modelTypeDefPageComponent
@@ -915,10 +917,10 @@ ApplicationWindow {
                 id: componentLibraryPageComponent
                 DesignerComponents.ComponentLibraryPanel {
                     anchors.fill: parent
-                    // #1177 é˜¶æ®µ B + æ¨¡å‹åˆ›ä½œï¼šP12 åº“ = è§„èŒƒèµ„äº§ç›®å½• âˆª æœ¬å·¥ç¨‹ç”¨æˆ·å®šä¹‰å¯å¤ç”¨ç±»å‹ã€‚
-                    // userCatalogVersion å˜åŒ–ï¼ˆä¿å­˜/åˆ é™¤ç±»å‹ï¼‰å³é‡ç®—åˆå¹¶æ•°ç»„ï¼Œä½¿ P07 æ–°ç±»å‹å³æ—¶å…¥å†Œã€‚
+                    // #1177 ½×¶Î B + Ä£ĞÍ´´×÷£ºP12 ¿â = ¹æ·¶×Ê²úÄ¿Â¼ ¡È ±¾¹¤³ÌÓÃ»§¶¨Òå¿É¸´ÓÃÀàĞÍ¡£
+                    // userCatalogVersion ±ä»¯£¨±£´æ/É¾³ıÀàĞÍ£©¼´ÖØËãºÏ²¢Êı×é£¬Ê¹ P07 ĞÂÀàĞÍ¼´Ê±Èë²á¡£
                     assetComponents: {
-                        root.userCatalogVersion  // ä¾èµ–ï¼šç”¨æˆ·ç±»å‹å˜åŒ–æ—¶è§¦å‘é‡ç®—
+                        root.userCatalogVersion  // ÒÀÀµ£ºÓÃ»§ÀàĞÍ±ä»¯Ê±´¥·¢ÖØËã
                         const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
                             ? (projectDocumentController.assetCatalog().components || [])
                             : []
@@ -930,12 +932,12 @@ ApplicationWindow {
                     assetKits: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
                         ? (projectDocumentController.assetCatalog().kits || [])
                         : []
-                    // åŒå‡»ç»„ä»¶ â†’ è¿›å…¥ç”»é¢ç¼–è¾‘å™¨ï¼ˆP11ï¼‰å¹¶çœŸå®æŠŠè¯¥ç»„ä»¶æ”¾åˆ°ç”»å¸ƒæœ¬åœ°æ¨¡å‹ï¼š
-                    // è®°å½•å¾…æ”¾ç½®ç»„ä»¶åä¸èµ„äº§ä¿¡æ¯ï¼Œè·³è½¬ P11ï¼ŒpageHost.onLoaded åç”± P11.addCanvasWidget æ³¨å…¥ã€‚
+                    // Ë«»÷×é¼ş ¡ú ½øÈë»­Ãæ±à¼­Æ÷£¨P11£©²¢ÕæÊµ°Ñ¸Ã×é¼ş·Åµ½»­²¼±¾µØÄ£ĞÍ£º
+                    // ¼ÇÂ¼´ı·ÅÖÃ×é¼şÃûÓë×Ê²úĞÅÏ¢£¬Ìø×ª P11£¬pageHost.onLoaded ºóÓÉ P11.addCanvasWidget ×¢Èë¡£
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
                         root.insertSharedWidget(widgetType, displayName, widgetInfo)
                     }
-                    // åŒå‡»å¥—ä»¶ â†’ è¿›å…¥ P11 å¹¶æ•´ç»„å±•å¼€ä¸ºèµ„äº§ç»„ä»¶ï¼ˆaddCanvasKitï¼‰ã€‚
+                    // Ë«»÷Ì×¼ş ¡ú ½øÈë P11 ²¢Õû×éÕ¹¿ªÎª×Ê²ú×é¼ş£¨addCanvasKit£©¡£
                     onKitDoubleClicked: function(kitInfo) {
                         root.insertSharedKit(kitInfo)
                     }
@@ -969,8 +971,8 @@ ApplicationWindow {
                 id: bindingsActionsPageComponent
                 DesignerComponents.DesignerBindingsActionsPanel {
                     anchors.fill: parent
-                    // #1177 é˜¶æ®µ Dï¼šç»‘å®šç¼–è¾‘å™¨ç» hostShell è¯»å†™å£³å…±äº«å­˜å‚¨ï¼ˆobjectBindings /
-                    // selectedObjectId / selectedObjectBindableProperties / bindTagToSelectedObjectï¼‰ã€‚
+                    // #1177 ½×¶Î D£º°ó¶¨±à¼­Æ÷¾­ hostShell ¶ÁĞ´¿Ç¹²Ïí´æ´¢£¨objectBindings /
+                    // selectedObjectId / selectedObjectBindableProperties / bindTagToSelectedObject£©¡£
                     hostShell: root
                 }
             }
@@ -979,8 +981,8 @@ ApplicationWindow {
                 id: templateEntryPageComponent
                 DesignerComponents.DesignerTemplateEntryPanel {
                     anchors.fill: parent
-                    // æ¨¡æ¿/èµ·å§‹é¡µåˆ›å»ºè¯·æ±‚ â†’ ç”»é¢ç¼–è¾‘å™¨ï¼ˆP11ï¼‰ï¼›selectedTemplateKeyChangedByUser ä¸ºå†…éƒ¨ç¼–è¾‘å™¨é€šçŸ¥ï¼Œæ— éœ€å®¿ä¸»ã€‚
-                    onCreateTemplatePageRequested: root.createAndOpenNewProject("æœªå‘½åå·¥ç¨‹")
+                    // Ä£°å/ÆğÊ¼Ò³´´½¨ÇëÇó ¡ú »­Ãæ±à¼­Æ÷£¨P11£©£»selectedTemplateKeyChangedByUser ÎªÄÚ²¿±à¼­Æ÷Í¨Öª£¬ÎŞĞèËŞÖ÷¡£
+                    onCreateTemplatePageRequested: root.createAndOpenNewProject("Î´ÃüÃû¹¤³Ì")
                     onBuildOverviewStarterRequested: root.activatePage("P11")
                     onBuildVideoStarterRequested: root.activatePage("P11")
                     onBuildOverviewAssemblyRequested: root.activatePage("P11")
@@ -999,7 +1001,7 @@ ApplicationWindow {
                 id: canvasEditorPageComponent
                 DesignerComponents.DesignerCanvasPanel {
                     anchors.fill: parent
-                    // #1177 ç‰ˆæœ¬åŒ–æ¨¡æ¿ï¼šæŠŠå£³å¼•ç”¨æ³¨å…¥ P11ï¼Œä½¿å…¶èƒ½æŠŠå®ä¾‹å¿«ç…§å‘å¸ƒåˆ°å£³ï¼ˆä¾› P09 è·¨é¡µé˜…è¯»ï¼‰ã€‚
+                    // #1177 °æ±¾»¯Ä£°å£º°Ñ¿ÇÒıÓÃ×¢Èë P11£¬Ê¹ÆäÄÜ°ÑÊµÀı¿ìÕÕ·¢²¼µ½¿Ç£¨¹© P09 ¿çÒ³ÔÄ¶Á£©¡£
                     shellRoot: root
                     projectId: root.currentProject.projectId || ""
                     projectName: root.currentProject.name || ""
@@ -1007,7 +1009,7 @@ ApplicationWindow {
                     selectedObjectId: root.selectedObjectId
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     simulateValue: root.simulateValue
-                    // #1177 æ¨¡å‹åˆ›ä½œ UI æ‰“ç£¨ï¼šæ¥è‡ª P08/P09 çš„è·³è½¬é«˜äº®çº¿ç´¢ã€‚
+                    // #1177 Ä£ĞÍ´´×÷ UI ´òÄ¥£ºÀ´×Ô P08/P09 µÄÌø×ª¸ßÁÁÏßË÷¡£
                     highlightedComponentType: root.pendingHighlightType
                     highlightedWidgetId: root.pendingHighlightWidgetId
                     onObjectIdentitySelected: {
@@ -1022,8 +1024,8 @@ ApplicationWindow {
                 id: pointImportPageComponent
                 DesignerComponents.DesignerPointImportPrototype {
                     anchors.fill: parent
-                    // #1177 é˜¶æ®µ Dï¼šP14 ç» hostShell è¯»å†™å£³å…±äº«ç»‘å®šå­˜å‚¨ï¼ˆä¸ P15 ä¸€è‡´ï¼‰ï¼Œ
-                    // å¹¶åœ¨æ•°æ®/Tag é¡µå¸¸é©»å‘ˆç°è·¨é¡µç»‘å®šå¥åº·åº¦ï¼ˆæ‚¬ç©ºè¯Šæ–­ï¼‰ã€‚
+                    // #1177 ½×¶Î D£ºP14 ¾­ hostShell ¶ÁĞ´¿Ç¹²Ïí°ó¶¨´æ´¢£¨Óë P15 Ò»ÖÂ£©£¬
+                    // ²¢ÔÚÊı¾İ/Tag Ò³³£×¤³ÊÏÖ¿çÒ³°ó¶¨½¡¿µ¶È£¨Ğü¿ÕÕï¶Ï£©¡£
                     hostShell: root
                     selectedObjectId: root.selectedObjectId
                     objectBindings: root.objectBindings
@@ -1087,20 +1089,20 @@ ApplicationWindow {
                 Workspaces.HyWorkspacePage {
                     anchors.fill: parent
                     pageId: root.activePage ? root.activePage.id : "P00"
-                    pageTitle: root.activePage ? root.activePage.title : "æœªé€‰æ‹©é¡µé¢"
+                    pageTitle: root.activePage ? root.activePage.title : "Î´Ñ¡ÔñÒ³Ãæ"
                     workspaceTitle: root.activeWorkspace ? root.activeWorkspace.label : ""
                     pageState: root.activePage ? root.activePage.state : "empty"
                     description: {
                         const pid = root.activePage ? root.activePage.id : ""
                         switch (pid) {
                         case "P16":
-                            return "ä¸šåŠ¡é€»è¾‘å¼•æ“æ˜¯ Huayan ç›®æ ‡èƒ½åŠ›ï¼Œå½“å‰ AT-02 ä»…å»ºç«‹å…¥å£å’Œç»“æ„å£³ã€‚ä¸ä»£è¡¨èŠ‚ç‚¹ç¼–è¾‘ã€æ ¡éªŒã€ä»¿çœŸã€å‘å¸ƒæˆ–è¿è¡Œæ‰§è¡Œå·²ç»å®ç°ã€‚"
+                            return "ÒµÎñÂß¼­ÒıÇæÊÇ Huayan Ä¿±êÄÜÁ¦£¬µ±Ç° AT-02 ½ö½¨Á¢Èë¿ÚºÍ½á¹¹¿Ç¡£²»´ú±í½Úµã±à¼­¡¢Ğ£Ñé¡¢·ÂÕæ¡¢·¢²¼»òÔËĞĞÖ´ĞĞÒÑ¾­ÊµÏÖ¡£"
                         case "P17":
-                            return "å‘Šè­¦è§„åˆ™ç¼–è¾‘å™¨å…¥å£å·²å»ºç«‹ï¼Œå‘Šè­¦è§„åˆ™å®šä¹‰ä¸ä¸šåŠ¡é€»è¾‘å¼•æ“åä½œèƒ½åŠ›ç”±åç»­ Atomic Task å®ç°ã€‚"
+                            return "¸æ¾¯¹æÔò±à¼­Æ÷Èë¿ÚÒÑ½¨Á¢£¬¸æ¾¯¹æÔò¶¨ÒåÓëÒµÎñÂß¼­ÒıÇæĞ­×÷ÄÜÁ¦ÓÉºóĞø Atomic Task ÊµÏÖ¡£"
                         case "P18":
-                            return "å†å²ç­–ç•¥ä¸è¶‹åŠ¿ç¼–è¾‘å™¨å…¥å£å·²å»ºç«‹ï¼Œå†å²è®°å½•ç­–ç•¥å’Œè¶‹åŠ¿åˆ†æèƒ½åŠ›ç”±åç»­ Atomic Task å®ç°ã€‚"
+                            return "ÀúÊ·²ßÂÔÓëÇ÷ÊÆ±à¼­Æ÷Èë¿ÚÒÑ½¨Á¢£¬ÀúÊ·¼ÇÂ¼²ßÂÔºÍÇ÷ÊÆ·ÖÎöÄÜÁ¦ÓÉºóĞø Atomic Task ÊµÏÖ¡£"
                         default:
-                            return "è¯¥é¡µé¢è·¯ç”±å·²å»ºç«‹ï¼Œä¸šåŠ¡èƒ½åŠ›å°†åœ¨åç»­ Atomic Task ä¸­å®ç°ã€‚"
+                            return "¸ÃÒ³ÃæÂ·ÓÉÒÑ½¨Á¢£¬ÒµÎñÄÜÁ¦½«ÔÚºóĞø Atomic Task ÖĞÊµÏÖ¡£"
                         }
                     }
                 }
@@ -1124,7 +1126,7 @@ ApplicationWindow {
                         Layout.rightMargin: HyTokens.spaceMd
 
                         Text {
-                            text: "é—®é¢˜"
+                            text: "ÎÊÌâ"
                             color: HyTokens.textPrimary
                             font.family: HyTokens.fontFamily
                             font.pixelSize: HyTokens.fontSizeControl
@@ -1141,7 +1143,7 @@ ApplicationWindow {
                         Item { Layout.fillWidth: true }
 
                         HyToolButton {
-                            text: root.problemsVisible ? "æ”¶èµ·" : "å±•å¼€"
+                            text: root.problemsVisible ? "ÊÕÆğ" : "Õ¹¿ª"
                             onClicked: root.problemsVisible = !root.problemsVisible
                         }
                     }
@@ -1158,7 +1160,7 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         Layout.margins: HyTokens.spaceMd
                         visible: root.problemsVisible
-                        text: "AT-02 ä»…å»ºç«‹é—®é¢˜é¢æ¿å®¹å™¨ï¼›Schemaã€å¼•ç”¨ã€èµ„äº§å’Œå‘å¸ƒæ ¡éªŒå°†åœ¨åç»­ä»»åŠ¡æ¥å…¥ã€‚"
+                        text: "AT-02 ½ö½¨Á¢ÎÊÌâÃæ°åÈİÆ÷£»Schema¡¢ÒıÓÃ¡¢×Ê²úºÍ·¢²¼Ğ£Ñé½«ÔÚºóĞøÈÎÎñ½ÓÈë¡£"
                         color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: HyTokens.fontSizeBody
@@ -1186,9 +1188,9 @@ ApplicationWindow {
 
                     Repeater {
                         model: [
-                            { id: "properties", label: "å±æ€§" },
+                            { id: "properties", label: "ÊôĞÔ" },
                             { id: "binding", label: "Binding" },
-                            { id: "state", label: "çŠ¶æ€" }
+                            { id: "state", label: "×´Ì¬" }
                         ]
 
                         delegate: HyTabItem {
@@ -1215,9 +1217,9 @@ ApplicationWindow {
 
                     Text {
                         Layout.fillWidth: true
-                        text: root.activeInspectorTab === "properties" ? "æœªé€‰æ‹©å¯¹è±¡" :
-                              root.activeInspectorTab === "binding" ? "Binding å°šæœªæ¥å…¥" :
-                              "çŠ¶æ€æŠ•å½±å°šæœªæ¥å…¥"
+                        text: root.activeInspectorTab === "properties" ? "Î´Ñ¡Ôñ¶ÔÏó" :
+                              root.activeInspectorTab === "binding" ? "Binding ÉĞÎ´½ÓÈë" :
+                              "×´Ì¬Í¶Ó°ÉĞÎ´½ÓÈë"
                         color: HyTokens.textPrimary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: HyTokens.fontSizePanelTitle
@@ -1226,7 +1228,7 @@ ApplicationWindow {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "æ£€æŸ¥å™¨å®¹å™¨å·²å»ºç«‹ã€‚å¯¹è±¡å±æ€§ã€Binding ä¸çŠ¶æ€åªè¯»æŠ•å½±ç”±åç»­çºµå‘åˆ‡ç‰‡æ¥å…¥ã€‚"
+                        text: "¼ì²éÆ÷ÈİÆ÷ÒÑ½¨Á¢¡£¶ÔÏóÊôĞÔ¡¢Binding Óë×´Ì¬Ö»¶ÁÍ¶Ó°ÓÉºóĞø×İÏòÇĞÆ¬½ÓÈë¡£"
                         color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: HyTokens.fontSizeBody
