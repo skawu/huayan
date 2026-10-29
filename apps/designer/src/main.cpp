@@ -3,6 +3,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QDebug>
 #include <QIcon>
@@ -146,6 +147,12 @@ int main(int argc, char *argv[]) {
         QStringLiteral("Milliseconds to wait before taking screenshot (default: 500)."),
         QStringLiteral("ms"),
         QStringLiteral("500")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("open"),
+        QStringLiteral("Open the given project document (.hy) in the Designer on startup "
+                      "(e.g. a reference sample). Serves the 'open reference pump' step."),
+        QStringLiteral("file")
     ));
     parser.process(app);
 
@@ -538,6 +545,24 @@ int main(int argc, char *argv[]) {
                 appendStartupLog(QStringLiteral("designer root object missing show method"));
                 qInfo() << "Designer root object is not a window and has no show() method";
             }
+        }
+    }
+
+    // #1177 ENG-P0：一键打开样例——`--open <file>` 在启动后把指定工程载入真实画布，
+    // 服务 D0/D1「打开参考泵 .hy」第一步，便于人工/CI 一键加载（与欢迎页「打开」同源：
+    // HyDesignerShell.openProjectAt）。
+    if (parser.isSet(QStringLiteral("open"))) {
+        const QString openPath =
+            QFileInfo(parser.value(QStringLiteral("open"))).absoluteFilePath();
+        if (rootObject) {
+            QTimer::singleShot(0, rootObject, [rootObject, openPath, &appendStartupLog]() {
+                const bool ok = QMetaObject::invokeMethod(
+                    rootObject, "openProjectAt", Q_ARG(QString, openPath));
+                appendStartupLog(QStringLiteral("open-requested: %1 ok=%2")
+                                     .arg(openPath).arg(ok));
+                if (!ok)
+                    qWarning() << "Failed to invoke openProjectAt for" << openPath;
+            });
         }
     }
 
