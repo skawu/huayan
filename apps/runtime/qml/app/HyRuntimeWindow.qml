@@ -17,7 +17,9 @@ Item {
     property string runtimeState: "welcome"
     property string runtimeStatus: "normal"
     property int activeAlarmCount: 0
-    property bool dataConnected: true
+    // #1177 Runtime 贯通：顶栏/诊断的「连线态」随真实 broker 连接翻转（诚实合规，不冒充），
+    // 与 dataSourceMode 的 online-readonly/simulated 呼应；默认 fail-closed（无连线即离线）。
+    property bool dataConnected: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.connected : false
     // #1177 阶段② / AGENTS.md 硬规则：数据来源诚实声明。原型默认 "simulated"
     // （未接入现场数据源）；接入真实 adapter/MQTT 后翻为 "online-readonly"（诚实合规，不编造）。
     // #1177 Runtime 贯通：连线真实 broker 时即翻为 online-readonly，断开保持 simulated/设计态。
