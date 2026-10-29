@@ -125,7 +125,7 @@
                   "sourcePath": "value",
                   "targetProperty": "isRunning",
                   "enabled": true,
-                  "transformExpression": "\"运行\" === value",
+                  "transformExpression": "value === 1",
                   "options": { "fallback": true, "valueType": "bool" }
                 },
                 {
@@ -135,7 +135,7 @@
                   "sourcePath": "value",
                   "targetProperty": "hasAlarm",
                   "enabled": true,
-                  "transformExpression": "\"故障\" === value",
+                  "transformExpression": "value === 2",
                   "options": { "fallback": false, "valueType": "bool" }
                 }
               ]
@@ -172,7 +172,7 @@
                   "sourcePath": "value",
                   "targetProperty": "status",
                   "enabled": true,
-                  "transformExpression": "value === \"故障\" ? \"alarm\" : \"normal\"",
+                  "transformExpression": "value === 2 ? \"alarm\" : \"normal\"",
                   "options": { "fallback": "normal", "valueType": "string" }
                 }
               ]
@@ -198,7 +198,7 @@
                   "sourcePath": "value",
                   "targetProperty": "state",
                   "enabled": true,
-                  "transformExpression": "\"故障\" === value ? \"alarm\" : (\"停止\" === value ? \"stopped\" : \"normal\")",
+                  "transformExpression": "value === 2 ? \"alarm\" : (value === 0 ? \"stopped\" : \"normal\")",
                   "options": { "fallback": "normal", "valueType": "string" }
                 }
               ]
@@ -238,7 +238,7 @@
       "tags": [
         { "name": "pressure", "dataType": "double", "value": 1.28, "unit": "MPa", "description": "出口压力" },
         { "name": "flow_rate", "dataType": "double", "value": 86.5, "unit": "m³/h", "description": "实时流量" },
-        { "name": "motor_status", "dataType": "string", "value": "运行", "description": "1#泵电机状态" }
+        { "name": "motor_status", "dataType": "int", "value": 1, "description": "1#泵电机状态（0=停止 / 1=运行 / 2=故障）" }
       ],
       "dataSources": []
     }

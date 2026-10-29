@@ -796,7 +796,7 @@ void pumpStationCanonicalSampleCase()
     const auto* motor = find("motor_status");
     check(pressure && pressure->dataType == "double", "pump-station: pressure is double");
     check(flow && flow->dataType == "double", "pump-station: flow_rate is double");
-    check(motor && motor->dataType == "string", "pump-station: motor_status is string");
+    check(motor && motor->dataType == "int", "pump-station: motor_status is int (0=停止/1=运行/2=故障)");
 
     // valueJson 是标量 JSON 文本；包成 {"v":<value>} 后取标量，复刻 main.cpp 的 project-tag
     // 值解析（已修复裸标量丢失），断言样例设计值能被解析为 live 值。
@@ -815,8 +815,8 @@ void pumpStationCanonicalSampleCase()
     check(fv.isValid() && fv.typeId() == QMetaType::Double && qAbs(fv.toDouble() - 86.5) < 1e-9,
           "pump-station: flow_rate resolves to live 86.5");
     const QVariant mv = valueVariant(motor);
-    check(mv.isValid() && mv.typeId() == QMetaType::QString && mv.toString() == QStringLiteral("运行"),
-          "pump-station: motor_status resolves to live string 运行");
+    check(mv.isValid() && mv.typeId() != QMetaType::QString && mv.toInt() == 1,
+          "pump-station: motor_status resolves to live numeric 1 (0=停止/1=运行/2=故障)");
 }
 
 /// #1177 端到端保真核对：Designer 创作 canonical 工程 → 保存 → Runtime 打开 → 退出/重开。
