@@ -423,6 +423,42 @@ if(HUAYAN_BUILD_TESTS)
         COMMAND HuayanDesignerProductionFlow)
     set_tests_properties(Designer.Persistence.ProductionFlow PROPERTIES TIMEOUT 60)
 
+    # #1177 ENG-P0：Designer 加载「参考泵」canonical 样例保真回归（Designer 专属入口）。
+    add_executable(HuayanDesignerPumpSample
+        tests/tst_pump_sample_fidelity.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerPumpSample PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerPumpSample PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerPumpSample PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanDesignerPumpSample PRIVATE
+        HUAYAN_DESIGNER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME Designer.Persistence.PumpSample
+        COMMAND HuayanDesignerPumpSample)
+    set_tests_properties(Designer.Persistence.PumpSample PROPERTIES TIMEOUT 60)
+
     # 9) #1222 Round-5 生产级会话污染回归（Owner review 5193175002 P0-A/P0-B/P0-C）
     #    加载**真实** HyDesignerWindow.qml，走真实 JS/QML 会话路径，
     #    覆盖 open A -> New B、open A -> open B、ordinary vs migration 等价。
