@@ -723,6 +723,75 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // ── 证据 11（#1177 ENG-P0 绑定编辑落盘）：画布 item 的「简单绑定 bindings」
+    //   （P15 绑定面板经 objectBindings 写入的 objectId→Tag 数组）在 ordinary save 时须
+    //   合并进正式 bindingModels（运行时消费的权威绑定集合），使 P15 创建的 Tag 绑定经保存/
+    //   重开后被运行时加载驱动——而非仅停留在 Designer 内部简单 bindings。
+    {
+        const auto root = makeRoot("e11");
+        const auto target = root / "binding-fold.hyp";
+
+        QVariantMap bind;
+        bind[QStringLiteral("sourceRef")] = QStringLiteral("pump.current");
+        bind[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        bind[QStringLiteral("sourcePath")] = QStringLiteral("tag(pump).current");
+        bind[QStringLiteral("fallbackValue")] = QStringLiteral("0");
+        QVariantMap w;
+        w[QStringLiteral("id")] = QStringLiteral("obj-1");
+        w[QStringLiteral("type")] = QStringLiteral("gauge");
+        w[QStringLiteral("x")] = 10; w[QStringLiteral("y")] = 20;
+        w[QStringLiteral("width")] = 120; w[QStringLiteral("height")] = 80;
+        w[QStringLiteral("bindings")] = QVariantList{bind};   // 仅简单绑定，无 bindingModels
+        QVariantMap page;
+        page[QStringLiteral("id")] = QStringLiteral("P11");
+        page[QStringLiteral("title")] = QStringLiteral("画面编辑器");
+        page[QStringLiteral("items")] = QVariantList{w};
+        QVariantMap project;
+        project[QStringLiteral("name")] = QStringLiteral("binding-fold");
+        project[QStringLiteral("pages")] = QVariantList{page};
+        QVariantMap doc;
+        doc[QStringLiteral("project")] = project;
+        doc[QStringLiteral("metadata")] =
+            QVariantMap{{QStringLiteral("name"), QStringLiteral("binding-fold")}};
+
+        ProjectDocumentController controller;
+        check(controller.saveProject(QString::fromStdString(target.string()), doc),
+              "e11(#1177 ENG-P0): item with simple bindings first-saves");
+
+        ProjectDocumentController reopened;
+        const QVariantMap back =
+            reopened.loadProject(QString::fromStdString(target.string()));   // 真实读路径
+        check(reopened.persistenceState() == QStringLiteral("canonical-opened"),
+              "e11: reopen after save stays canonical");
+        const QVariantMap backProject = back.value("project").toMap();
+        const QVariantList backPages = backProject.value("pages").toList();
+        bool foundFolded = false, foundSimple = false;
+        for (const QVariant& pv : backPages) {
+            const QVariantMap pm = pv.toMap();
+            for (const QVariant& iv : pm.value("items").toList()) {
+                const QVariantMap im = iv.toMap();
+                if (im.value("id").toString() != QStringLiteral("obj-1"))
+                    continue;
+                if (!im.value("bindings").toList().isEmpty())
+                    foundSimple = true;   // 简单 bindings 向后兼容保留
+                for (const QVariant& bm : im.value("bindingModels").toList()) {
+                    const QVariantMap bmm = bm.toMap();
+                    if (bmm.value("sourceRef").toString() == QStringLiteral("pump.current")
+                        && bmm.value("targetProperty").toString() == QStringLiteral("value")
+                        && bmm.value("sourceType").toString() == QStringLiteral("tag")) {
+                        foundFolded = true;
+                    }
+                }
+            }
+        }
+        check(foundSimple,
+              "e11(#1177 ENG-P0): 简单 bindings 字段向后兼容保留");
+        check(foundFolded,
+              "e11(#1177 ENG-P0): 简单绑定已合并为正式 bindingModels（运行时可驱动）");
+
+        std::filesystem::remove_all(root);
+    }
+
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";
     return g_failures == 0 ? 0 : 1;

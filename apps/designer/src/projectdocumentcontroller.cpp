@@ -35,6 +35,8 @@
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QVariant>
+#include <QString>
+#include <map>
 
 #include <chrono>
 
@@ -753,6 +755,114 @@ void variantToJsonValue(const QVariant& value, rapidjson::Value& out,
 //  既**不**采用「陈旧 canonical 快照」（丢弃用户编辑），也**不**用 lossy 派生
 //  ProjectModel 覆盖 canonical。
 // ───────────────────────────────────────────────────────────────────
+// #1177 ENG-P0：绑定编辑落盘——把画布 item 的「简单绑定 bindings」（P15 绑定面板经壳共享
+// objectBindings 写入的 objectId→Tag 数组）合并进「正式 bindingModels」（运行时消费的权威绑定
+// 集合）。这样用户在 P15 面板创建的 Tag 绑定，保存后也进入 canonical 正式绑定集合，经重开/导出
+// 被运行时加载并驱动控件；而非仅停留在 Designer 内部的简单 bindings。
+// 合并规则：按 targetProperty 对齐——正式 bindingModels 优先保留其 id（避免重开产生重复模型）；
+// 简单 bindings 以同 targetProperty 覆盖（用户最后经 P15 编辑的绑定为权威）；简单绑定独有的
+// targetProperty 追加为正式模型（id 采用 deriveBindingModels 约定 widgetId-binding-<targetProperty>）。
+// 不改动既有 bindings 字段（向后兼容），亦不删除任何正式模型。
+static void foldItemSimpleBindingsIntoBindingModels(
+    rapidjson::Value& item, rapidjson::Document::AllocatorType& alloc)
+{
+    if (!item.IsObject())
+        return;
+    if (!item.HasMember("bindings") || !item["bindings"].IsArray())
+        return;
+
+    rapidjson::Value* bm = item.HasMember("bindingModels") ? &item["bindingModels"] : nullptr;
+    if (!bm || !bm->IsArray()) {
+        item.AddMember(rapidjson::Value("bindingModels", alloc),
+                       rapidjson::Value(rapidjson::kArrayType), alloc);
+        bm = &item["bindingModels"];
+    }
+
+    std::map<QString, rapidjson::SizeType> byTarget;
+    for (rapidjson::SizeType i = 0; i < bm->Size(); ++i) {
+        const rapidjson::Value& m = (*bm)[i];
+        if (m.IsObject() && m.HasMember("targetProperty") && m["targetProperty"].IsString()) {
+            byTarget[QString::fromUtf8(m["targetProperty"].GetString(),
+                                       static_cast<int>(m["targetProperty"].GetStringLength()))] = i;
+        }
+    }
+
+    const QString widgetId =
+        (item.HasMember("id") && item["id"].IsString())
+            ? QString::fromUtf8(item["id"].GetString(),
+                                static_cast<int>(item["id"].GetStringLength()))
+            : QStringLiteral("widget");
+
+    for (const rapidjson::Value& sb : item["bindings"].GetArray()) {
+        if (!sb.IsObject())
+            continue;
+        if (!sb.HasMember("targetProperty") || !sb["targetProperty"].IsString())
+            continue;
+        const QString tp = QString::fromUtf8(sb["targetProperty"].GetString(),
+                                            static_cast<int>(sb["targetProperty"].GetStringLength()));
+
+        auto addStr = [&](rapidjson::Value& model, const char* key,
+                          const char* srcKey, const QString& dflt) {
+            QString val = dflt;
+            if (sb.HasMember(srcKey) && sb[srcKey].IsString())
+                val = QString::fromUtf8(sb[srcKey].GetString(),
+                                        static_cast<int>(sb[srcKey].GetStringLength()));
+            const QByteArray b = val.toUtf8();
+            model.AddMember(rapidjson::Value(key, alloc),
+                            rapidjson::Value(b.constData(), b.size(), alloc), alloc);
+        };
+
+        rapidjson::Value model(rapidjson::kObjectType);
+        QString mid;
+        if (byTarget.count(tp)) {
+            const rapidjson::Value& existing = (*bm)[byTarget[tp]];
+            if (existing.HasMember("id") && existing["id"].IsString())
+                mid = QString::fromUtf8(existing["id"].GetString(),
+                                        static_cast<int>(existing["id"].GetStringLength()));
+        }
+        if (mid.isEmpty())
+            mid = widgetId + QStringLiteral("-binding-") + tp;
+        {
+            const QByteArray b = mid.toUtf8();
+            model.AddMember(rapidjson::Value("id", alloc),
+                            rapidjson::Value(b.constData(), b.size(), alloc), alloc);
+        }
+        addStr(model, "sourceType", "sourceType", QStringLiteral("tag"));
+        addStr(model, "sourceRef", "sourceRef", QString());
+        addStr(model, "sourcePath", "sourcePath", QStringLiteral("value"));
+        addStr(model, "targetProperty", "targetProperty", tp);
+        addStr(model, "transformExpression", "transformExpression", QString());
+        const bool enabled =
+            !(sb.HasMember("enabled") && sb["enabled"].IsBool() && !sb["enabled"].GetBool());
+        model.AddMember(rapidjson::Value("enabled", alloc), rapidjson::Value(enabled), alloc);
+
+        rapidjson::Value opts(rapidjson::kObjectType);
+        const auto addOptStr = [&](const char* key, const char* srcKey) {
+            if (!sb.HasMember(srcKey) || !sb[srcKey].IsString())
+                return;
+            const QByteArray b = QString::fromUtf8(sb[srcKey].GetString(),
+                static_cast<int>(sb[srcKey].GetStringLength())).toUtf8();
+            opts.AddMember(rapidjson::Value(key, alloc),
+                           rapidjson::Value(b.constData(), b.size(), alloc), alloc);
+        };
+        if (sb.HasMember("fallbackValue")) {
+            addOptStr("fallbackValue", "fallbackValue");
+            addOptStr("fallback", "fallbackValue");
+        } else if (sb.HasMember("fallback")) {
+            addOptStr("fallbackValue", "fallback");
+            addOptStr("fallback", "fallback");
+        }
+        if (sb.HasMember("valueType"))
+            addOptStr("valueType", "valueType");
+        model.AddMember(rapidjson::Value("options", alloc), opts, alloc);
+
+        if (byTarget.count(tp))
+            (*bm)[byTarget[tp]] = model;   // 覆盖既有正式模型（保留位置，避免重开重复）
+        else
+            bm->PushBack(model, alloc);    // 追加 P15 新增绑定
+    }
+}
+
 void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
                                   const QVariantMap& uiPage,
                                   rapidjson::Document::AllocatorType& alloc)
@@ -767,6 +877,13 @@ void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
             rapidjson::Value key(k.constData(),
                                  static_cast<rapidjson::SizeType>(k.size()), alloc);
             page.AddMember(key, member, alloc);
+        }
+    }
+    // #1177 ENG-P0：item 级简单 bindings → 正式 bindingModels 合并（绑定编辑落盘）。
+    if (page.HasMember("items") && page["items"].IsArray()) {
+        for (auto& it : page["items"].GetArray()) {
+            if (it.IsObject())
+                foldItemSimpleBindingsIntoBindingModels(it, alloc);
         }
     }
 }
