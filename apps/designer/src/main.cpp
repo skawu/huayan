@@ -156,12 +156,12 @@ int main(int argc, char *argv[]) {
     ));
     parser.process(app);
 
-    // #1020ï¼šDesigner çš„ tag åç«¯æ”¶æ•›åˆ° canonical å±‚â€”â€”canonical store +
-    // TagServiceAdapter(ä¸ Runtime ç›¸åŒçš„å•ä¸€ ITagService å®ç°,å–ä»£å·²é€€å½¹çš„
-    // TagServiceFactory/MockTagService/StaticTagService)ã€‚
-    //   * --tag-backend staticï¼šç» TagServiceAdapter::loadFromFile çŒå…¥ canonical store;
-    //   * --tag-backend mock / æœªé€‰æ‹© / ä¸æ”¯æŒï¼šå›é€€ mock å…œåº•(ä¸ legacy
-    //     MockTagService ç›¸åŒçš„ 5 ä¸ª demo tag,ä¿æŒ Designer ç”»å¸ƒæ¼”ç¤ºè¡Œä¸ºä¸å˜)ã€‚
+    // #1020£ºDesigner µÄ tag ºó¶ËÊÕÁ²µ½ canonical ²ã¡ª¡ªcanonical store +
+    // TagServiceAdapter(Óë Runtime ÏàÍ¬µÄµ¥Ò» ITagService ÊµÏÖ,È¡´úÒÑÍËÒÛµÄ
+    // TagServiceFactory/MockTagService/StaticTagService)¡£
+    //   * --tag-backend static£º¾­ TagServiceAdapter::loadFromFile ¹àÈë canonical store;
+    //   * --tag-backend mock / Î´Ñ¡Ôñ / ²»Ö§³Ö£º»ØÍË mock ¶µµ×(Óë legacy
+    //     MockTagService ÏàÍ¬µÄ 5 ¸ö demo tag,±£³Ö Designer »­²¼ÑİÊ¾ĞĞÎª²»±ä)¡£
     QString tagServiceError;
     auto tagStore = std::make_unique<huayan::tagstore::InMemoryTagStore>();
     std::unique_ptr<ITagService> tagService;
@@ -193,7 +193,7 @@ int main(int argc, char *argv[]) {
             qWarning() << "Failed to create requested tag backend:" << tagServiceError;
             qWarning() << "Falling back to mock tag backend.";
         }
-        // canonical mock å…œåº•:ä¸ legacy MockTagService æ„é€ æ—¶ç›¸åŒçš„ 5 ä¸ª demo tagã€‚
+        // canonical mock ¶µµ×:Óë legacy MockTagService ¹¹ÔìÊ±ÏàÍ¬µÄ 5 ¸ö demo tag¡£
         auto *adapter = new TagServiceAdapter(*tagStore, *tagStore, &app);
         adapter->registerTag(QStringLiteral("temperature"), QStringLiteral("double"));
         adapter->registerTag(QStringLiteral("pressure"), QStringLiteral("double"));
@@ -203,10 +203,10 @@ int main(int argc, char *argv[]) {
         tagService.reset(adapter);
     }
 
-    // #1020ï¼šlegacy MockTagService/StaticTagService çš„ QML ç±»å‹æ³¨å†Œå·²éš legacy ç±»
-    // é€€å½¹ç§»é™¤â€”â€”Designer QML ä»…ç»ä¸Šä¸‹æ–‡å±æ€§ "tagManager" æ¶ˆè´¹ ITagServiceã€‚
+    // #1020£ºlegacy MockTagService/StaticTagService µÄ QML ÀàĞÍ×¢²áÒÑËæ legacy Àà
+    // ÍËÒÛÒÆ³ı¡ª¡ªDesigner QML ½ö¾­ÉÏÏÂÎÄÊôĞÔ "tagManager" Ïû·Ñ ITagService¡£
 
-    // ADR-HY-001: JSON èµ„äº§ä½œä¸ºå•ä¸€çœŸæºï¼Œå¯åŠ¨æ—¶åŠ è½½å¹¶è¦†ç›– C++ å†…ç½®ç»„ä»¶æ³¨å†Œ
+    // ADR-HY-001: JSON ×Ê²ú×÷Îªµ¥Ò»ÕæÔ´£¬Æô¶¯Ê±¼ÓÔØ²¢¸²¸Ç C++ ÄÚÖÃ×é¼ş×¢²á
     ComponentMetadataRegistry::loadBuiltinAssetCatalog();
     WidgetMetaRegistry::loadBuiltinAssetCatalog();
 
@@ -297,9 +297,9 @@ int main(int argc, char *argv[]) {
             } else if (valueType == QStringLiteral("bool")) {
                 tagModel.insert(QStringLiteral("value"), true);
             } else {
-                tagModel.insert(QStringLiteral("value"), QStringLiteral("è”åŠ¨ä¸­"));
+                tagModel.insert(QStringLiteral("value"), QStringLiteral("Áª¶¯ÖĞ"));
             }
-            tagModel.insert(QStringLiteral("description"), QStringLiteral("è‡ªåŠ¨åŒ–æ ·ä¾‹æ ‡ç­¾"));
+            tagModel.insert(QStringLiteral("description"), QStringLiteral("×Ô¶¯»¯ÑùÀı±êÇ©"));
             tagModel.insert(QStringLiteral("isValid"), true);
             projectTags.append(tagModel);
         }
@@ -362,7 +362,7 @@ int main(int argc, char *argv[]) {
 
         QVariantMap page;
         page.insert(QStringLiteral("id"), QStringLiteral("page-1"));
-        page.insert(QStringLiteral("title"), QStringLiteral("è‡ªåŠ¨åŒ–æ ·ä¾‹é¡µ"));
+        page.insert(QStringLiteral("title"), QStringLiteral("×Ô¶¯»¯ÑùÀıÒ³"));
         page.insert(QStringLiteral("templateType"), templateKey.isEmpty() ? QStringLiteral("video-p0") : templateKey);
         page.insert(QStringLiteral("width"), 1920);
         page.insert(QStringLiteral("height"), 1080);
@@ -376,7 +376,7 @@ int main(int argc, char *argv[]) {
 
         QVariantMap project;
         project.insert(QStringLiteral("projectId"), QStringLiteral("automation-mvp-sample"));
-        project.insert(QStringLiteral("name"), QStringLiteral("è‡ªåŠ¨åŒ– MVP æ ·ä¾‹"));
+        project.insert(QStringLiteral("name"), QStringLiteral("×Ô¶¯»¯ MVP ÑùÀı"));
         project.insert(QStringLiteral("entryPageId"), QStringLiteral("page-1"));
         project.insert(QStringLiteral("schemaVersion"), QStringLiteral("1.0.0"));
         QVariantMap designResolution;
@@ -432,12 +432,12 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("deviceModelEditor", &deviceModelEditorController);
     engine.rootContext()->setContextProperty("fbCanvasController", &fbCanvasController);
     engine.rootContext()->setContextProperty("designerAutomation", designerAutomation);
-    // #2727ï¼šäº§å“ç‰ˆæœ¬å”¯ä¸€æƒå¨ï¼ˆæ„å»ºæœŸ HUAYAN_PRODUCT_VERSIONï¼‰äº¤ç»™ QMLï¼Œ
-    // é¿å…æ¬¢è¿é¡µä¿ç•™ä¸çœŸå®åˆ¶å“ä¸ç¬¦çš„ç¡¬ç¼–ç ç‰ˆæœ¬å­—ç¬¦ä¸²ã€‚
+    // #2727£º²úÆ·°æ±¾Î¨Ò»È¨Íş£¨¹¹½¨ÆÚ HUAYAN_PRODUCT_VERSION£©½»¸ø QML£¬
+    // ±ÜÃâ»¶Ó­Ò³±£ÁôÓëÕæÊµÖÆÆ·²»·ûµÄÓ²±àÂë°æ±¾×Ö·û´®¡£
     engine.rootContext()->setContextProperty(
         "huayanProductVersion", QStringLiteral(HUAYAN_PRODUCT_VERSION));
 
-    // â”€â”€ Online mode C++ bridges â”€â”€
+    // ©¤©¤ Online mode C++ bridges ©¤©¤
     MqttConnectionManager *mqttMgr = new MqttConnectionManager(&engine);
     OnlineConfigManager *onlineCfgMgr = new OnlineConfigManager(&engine);
     // wire MQTT messages to config manager
@@ -457,10 +457,10 @@ int main(int argc, char *argv[]) {
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
     engine.addImportPath(QDir(appDir).filePath(QStringLiteral("../qml")));
-    // PRODUCTION QML AUTHORITYï¼ˆTD-05 / #2717ï¼ŒHR-06 å†»ç»“ï¼‰ï¼šDesigner å”¯ä¸€ç”Ÿäº§ QML å…¥å£ã€‚
-    //   HyDesignerApp.qml â†’ DesignerShell.HyDesignerShellï¼›
-    //   HyDesignerWindow.qmlï¼ˆlegacy-referenceï¼‰ä¸ HyPrototypeReviewApp.qmlï¼ˆprototype-reviewï¼‰
-    //   å·²æ˜¾å¼åˆ†ç±»ä¸º non-productionï¼Œç¦æ­¢åœ¨æ­¤åŠ è½½ä¸ºç”Ÿäº§æ ¹ã€‚
+    // PRODUCTION QML AUTHORITY£¨TD-05 / #2717£¬HR-06 ¶³½á£©£ºDesigner Î¨Ò»Éú²ú QML Èë¿Ú¡£
+    //   HyDesignerApp.qml ¡ú DesignerShell.HyDesignerShell£»
+    //   HyDesignerWindow.qml£¨legacy-reference£©Óë HyPrototypeReviewApp.qml£¨prototype-review£©
+    //   ÒÑÏÔÊ½·ÖÀàÎª non-production£¬½ûÖ¹ÔÚ´Ë¼ÓÔØÎªÉú²ú¸ù¡£
     const QUrl url(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml"));
     QObject::connect(
         &engine,
@@ -485,8 +485,8 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty()) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qCritical() << "Failed to load designer UI:" << url;
-        // fallback error pageï¼šä¸»ç•Œé¢åŠ è½½å¤±è´¥æ—¶å±•ç¤ºå…œåº•é¡µå¹¶è¿›å…¥äº‹ä»¶å¾ªç¯ï¼Œ
-        // ä¸ runtime/main.cpp ä¸€è‡´ï¼ˆé¿å…é™é»˜é€€å‡ºä¸”æ— æ³•æç¤ºç”¨æˆ·ï¼‰ã€‚
+        // fallback error page£ºÖ÷½çÃæ¼ÓÔØÊ§°ÜÊ±Õ¹Ê¾¶µµ×Ò³²¢½øÈëÊÂ¼şÑ­»·£¬
+        // Óë runtime/main.cpp Ò»ÖÂ£¨±ÜÃâ¾²Ä¬ÍË³öÇÒÎŞ·¨ÌáÊ¾ÓÃ»§£©¡£
         const QUrl errorUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerErrorPage.qml"));
         engine.load(errorUrl);
         if (engine.rootObjects().isEmpty()) {
@@ -548,20 +548,22 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // #1177 ENG-P0ï¼šä¸€é”®æ‰“å¼€æ ·ä¾‹â€”â€”`--open <file>` åœ¨å¯åŠ¨åæŠŠæŒ‡å®šå·¥ç¨‹è½½å…¥çœŸå®ç”»å¸ƒï¼Œ
-    // æœåŠ¡ D0/D1ã€Œæ‰“å¼€å‚è€ƒæ³µ .hyã€ç¬¬ä¸€æ­¥ï¼Œä¾¿äºäººå·¥/CI ä¸€é”®åŠ è½½ï¼ˆä¸æ¬¢è¿é¡µã€Œæ‰“å¼€ã€åŒæºï¼š
-    // HyDesignerShell.openProjectAtï¼‰ã€‚
+    // #1177 ENG-P0£ºÒ»¼ü´ò¿ªÑùÀı¡ª¡ª`--open <file>` ÔÚÆô¶¯ºó°ÑÖ¸¶¨¹¤³ÌÔØÈëÕæÊµ»­²¼£¬
+    // ·şÎñ D0/D1¡¸´ò¿ª²Î¿¼±Ã .hy¡¹µÚÒ»²½£¬±ãÓÚÈË¹¤/CI Ò»¼ü¼ÓÔØ£¨Óë»¶Ó­Ò³¡¸´ò¿ª¡¹Í¬Ô´£º
+    // HyDesignerShell.openProjectAt£©¡£
     if (parser.isSet(QStringLiteral("open"))) {
         const QString openPath =
             QFileInfo(parser.value(QStringLiteral("open"))).absoluteFilePath();
         if (rootObject) {
             QTimer::singleShot(0, rootObject, [rootObject, openPath, &appendStartupLog]() {
-                const bool ok = QMetaObject::invokeMethod(
-                    rootObject, "openProjectAt", Q_ARG(QString, openPath));
-                appendStartupLog(QStringLiteral("open-requested: %1 ok=%2")
-                                     .arg(openPath).arg(ok));
-                if (!ok)
-                    qWarning() << "Failed to invoke openProjectAt for" << openPath;
+                QVariant loadedRet;
+                QMetaObject::invokeMethod(
+                    rootObject, "openProjectAt", Q_RETURN_ARG(QVariant, loadedRet),
+                    Q_ARG(QVariant, QVariant(openPath)));
+                appendStartupLog(QStringLiteral("open-requested: %1 loaded=%2")
+                                     .arg(openPath).arg(loaded));
+                if (!loaded)
+                    qWarning() << "Failed to open project at" << openPath;
             });
         }
     }
