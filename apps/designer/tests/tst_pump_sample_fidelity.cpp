@@ -15,6 +15,7 @@
 
 #include "projectdocumentcontroller.h"
 
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -148,6 +149,54 @@ int main()
     check(pressureDouble, "tag pressure is double");
     check(flowDouble, "tag flow_rate is double");
     check(motorInt, "tag motor_status is int (0=停止/1=运行/2=故障; numeric, MQTT-drivable)");
+
+    // ④ ENG-P0「保存 → 完全退出 → 重开核对」：经 Designer 专属 ordinary-save 路径
+    //    （toCanonicalModel + mergeUiEditsIntoCanonicalPresentation）落地后再读回，
+    //    断言 item 级正式 bindingModels（含 transformExpression 与 sourceRef）与 tags
+    //    仍完整——这是 Designer 持久化 Authority 闭环回归（运行时侧已由 codec 级
+    //    canonicalRoundTripFidelityCase 证明；此处锁 Designer 控制器写路径）。
+    const QString tmpTarget =
+        QDir::tempPath() + QStringLiteral("/huayan_pump_sample_roundtrip.hy");
+    QFile::remove(tmpTarget);
+    const bool saved = controller.saveProject(tmpTarget, out);
+    check(saved, "controller ordinary-saves pump sample (Designer persistence path)");
+    if (saved) {
+        const QVariantMap reopened = controller.loadProject(tmpTarget);
+        const QVariantMap rc = reopened.value(QStringLiteral("canonicalContent")).toMap();
+        const QString rp = rc.value(QStringLiteral("presentation")).toString();
+        const QString rd = rc.value(QStringLiteral("data")).toString();
+        std::vector<std::string> refs2, trans2;
+        collectBindingFacts(QJsonDocument::fromJson(rp.toUtf8()).object(),
+                            refs2, trans2);
+        check(hasSourceRef(refs2, "pressure")
+                  && hasSourceRef(refs2, "flow_rate")
+                  && hasSourceRef(refs2, "motor_status"),
+              "after save->reopen: binding sourceRefs intact (pressure/flow_rate/motor_status)");
+        check(trans2.size() >= 3,
+              "after save->reopen: >=3 formal bindingModels keep transformExpression");
+        bool hasToFixed2 = false, hasMotorRunning2 = false;
+        for (const auto& t : trans2) {
+            if (t.find("toFixed") != std::string::npos)
+                hasToFixed2 = true;
+            if (t.find("value === 1") != std::string::npos)
+                hasMotorRunning2 = true;
+        }
+        check(hasToFixed2,
+              "after save->reopen: 'Number(value).toFixed(2)' transformExpression preserved");
+        check(hasMotorRunning2,
+              "after save->reopen: 'value === 1' transformExpression preserved");
+        const QJsonObject rdObj = QJsonDocument::fromJson(rd.toUtf8()).object();
+        const QJsonArray rTags = rdObj.value(QStringLiteral("tags")).toArray();
+        bool motorInt2 = false;
+        for (const QJsonValue& t : rTags) {
+            const QJsonObject to = t.toObject();
+            if (to.value(QStringLiteral("name")).toString() == QStringLiteral("motor_status")
+                && to.value(QStringLiteral("dataType")).toString() == QStringLiteral("int"))
+                motorInt2 = true;
+        }
+        check(motorInt2, "after save->reopen: motor_status tag stays int");
+        QFile::remove(tmpTarget);
+    }
 
     std::cout << (g_failures == 0 ? "RESULT: PASSED\n" : "RESULT: FAILED\n");
     return g_failures == 0 ? 0 : 1;
