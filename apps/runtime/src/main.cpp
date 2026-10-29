@@ -183,6 +183,12 @@ int main(int argc, char *argv[])
         QStringLiteral("sec"),
         QStringLiteral("15")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("broker"),
+        QStringLiteral("MQTT broker URI to auto-connect on startup (e.g. tcp://localhost:1883). "
+                      "Enables the real-data vertical without a manual connect click."),
+        QStringLiteral("uri")
+    ));
     parser.process(app);
     
     // ????QML??
@@ -490,6 +496,18 @@ int main(int argc, char *argv[])
             runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
                                            QStringLiteral("mqtt"));
         });
+
+    // #1177 ENG-P0·Runtime 纵向：启动即按 --broker 自动连接 broker，使真实数据纵向
+    // （外部 publisher → huayan/v1/tags/# → 权威 tag 库 → 看板实时值）在 D0/D1/CI 一键贯通，
+    // 无需手动点击连接。缺省（无 --broker）保持原行为：真实模式但不自动连接。
+    const QString brokerUri = parser.value(QStringLiteral("broker"));
+    if (!brokerUri.isEmpty()) {
+        mqttDataBridge->setBrokerUrl(brokerUri);
+        QTimer::singleShot(0, mqttDataBridge, [mqttDataBridge]() {
+            mqttDataBridge->connectToBroker();
+        });
+        qInfo() << "Runtime will auto-connect to broker" << brokerUri << "on startup";
+    }
 
     // #1438 finding 3：将 MQTT 会话/连接态投影进同一 Runtime authority。
     // Disconnect/Error ⇒ 已观测样本变 Stale（保留 value 与 SampleQuality）；
