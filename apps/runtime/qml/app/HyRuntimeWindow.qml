@@ -19,8 +19,9 @@ Item {
     property int activeAlarmCount: 0
     property bool dataConnected: true
     // #1177 阶段② / AGENTS.md 硬规则：数据来源诚实声明。原型默认 "simulated"
-    // （未接入现场数据源）；接入真实 adapter/MQTT 后翻为 "online-readonly"。
-    readonly property string dataSourceMode: "simulated"
+    // （未接入现场数据源）；接入真实 adapter/MQTT 后翻为 "online-readonly"（诚实合规，不编造）。
+    // #1177 Runtime 贯通：连线真实 broker 时即翻为 online-readonly，断开保持 simulated/设计态。
+    readonly property string dataSourceMode: (typeof mqttDataBridge !== "undefined" && mqttDataBridge && mqttDataBridge.connected) ? "online-readonly" : "simulated"
     property string errorTitle: ""
     property string errorPath: ""
     property string errorReason: ""
@@ -276,6 +277,54 @@ Item {
                     visible: runtimeState === "running"
                     dataBridge: typeof runtimeDataBridge !== "undefined" ? runtimeDataBridge : null
                     tagName: "temperature"
+                }
+
+                // #1177 Runtime 贯通：真实参考泵纵向链路的可操作 + 可见入口。
+                // 连线真实 broker 即让「broker → RTDB 单一状态 → 控件绑定 → 质量/新鲜度可视化」
+                // 全链路落位；默认 fail-closed（不自动连接、不编造数据），断开即回退离线/设计态。
+                Rectangle {
+                    id: brokerLinkPanel
+                    anchors.right: tagMetaDisplay.left
+                    anchors.rightMargin: 12
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 40
+                    width: 336; height: 132
+                    radius: 8
+                    color: tokens.colorBgBase
+                    border.width: 1; border.color: tokens.pageSurfaceRaised
+                    visible: runtimeState === "running"
+                    readonly property bool __linked: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.connected : false
+
+                    Text {
+                        anchors.top: parent.top; anchors.left: parent.left
+                        anchors.topMargin: 10; anchors.leftMargin: 10
+                        text: "数据源连接（真实参考泵纵向贯通）"
+                        font.pixelSize: 11; font.bold: true; color: tokens.colorTextPrimary
+                    }
+                    Text {
+                        id: stateText
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        y: 50
+                        text: brokerLinkPanel.__linked ? "已连接 · 在线只读" : "离线（fail-closed）"
+                        color: brokerLinkPanel.__linked ? tokens.colorSuccess : tokens.pageDanger
+                        font.pixelSize: 11; font.family: "Consolas"
+                    }
+                    Button {
+                        anchors.right: parent.right; anchors.rightMargin: 10
+                        y: 42
+                        text: brokerLinkPanel.__linked ? "断开" : "连接 Broker"
+                        font.pixelSize: 10
+                        onClicked: {
+                            if (!brokerLinkPanel.__linked) mqttDataBridge.connectToBroker()
+                            else mqttDataBridge.disconnectFromBroker()
+                        }
+                    }
+                    Text {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.bottomMargin: 10; anchors.leftMargin: 10; anchors.rightMargin: 10
+                        text: "订阅命名空间 huayan/v1/tags/# · 参考泵标签：pressure / flow_rate / motor_status"
+                        color: tokens.pageTextMuted; font.pixelSize: 9; wrapMode: Text.Wrap
+                    }
                 }
             }
         }
