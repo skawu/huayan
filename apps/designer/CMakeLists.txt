@@ -361,6 +361,46 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.RealPumpStation PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # #1177 P0-B 数据安全：真实工程「保存 → 全新实例重新打开」字段级保真验证（跨进程等价）。
+    # 直接用真实 ProjectDocumentController（GUI 同一持久化 Authority），两个独立实例模拟退出后重启，
+    # 证明 canonical 元数据（描述/创建/更新时间）不被清零、item/page 级未知字段不丢失、
+    # 6 对象 ID/几何/属性/Binding 保持、修订链推进、未修改 slot 不丢弃。
+    add_executable(HuayanDesignerSaveRestore
+        tests/qml/save_restore_main.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerSaveRestore PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerSaveRestore PRIVATE
+        Qt6::Core
+        Qt6::Test
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_definitions(HuayanDesignerSaveRestore PRIVATE
+        HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    target_compile_features(HuayanDesignerSaveRestore PRIVATE cxx_std_20)
+    add_test(NAME Designer.Shell.SaveRestore
+        COMMAND HuayanDesignerSaveRestore
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.SaveRestore PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # 6) #1222 TD-05：canonical 持久化三态 / recovery-required 状态契约。
     #    验证 HR-02 blocker 1/2 与 HR-06 八态在 Designer 边界不被压平。
     add_executable(HuayanDesignerPersistenceState

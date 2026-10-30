@@ -740,7 +740,7 @@ Rectangle {
             canvasWidgets = []
             selectedWidgetIndex = -1
             applyWidgetSelection()
-            return true
+            return false   // #1177 P0-B #3：类型错误必须失败关闭，不得标记成功
         }
         if (itemsRes.value.length === 0) {
             // #1177 #4：画面存在但为空——真实空画布，非加载失败。

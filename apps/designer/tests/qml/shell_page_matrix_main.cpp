@@ -602,8 +602,10 @@ int main(int argc, char* argv[])
             const bool hasItem = p11 != nullptr;
             const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
             const bool err = hasItem ? p11->property("statusIsError").toBool() : false;
-            check(badItemsOk && n == 0 && err,
-                  QStringLiteral("P0-B items type-error reports error (not silent empty): widgets=%1 statusIsError=%2")
+            // #1177 P0-B #3：类型错误必须 fail-close——画布显示失败（statusIsError），不静默转空画布；
+            // 会话通过 _preOpen 回滚保留旧工程身份（openProjectAt 为发起语义，结果由 ensureCanvasLoaded 敲定）。
+            check(n == 0 && err,
+                  QStringLiteral("P0-B items type-error FAILS CLOSED (canvas error, not silent empty): widgets=%1 statusIsError=%2")
                       .arg(n).arg(err));
         }
 
@@ -615,8 +617,8 @@ int main(int argc, char* argv[])
             const bool hasItem = p11 != nullptr;
             const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
             const bool err = hasItem ? p11->property("statusIsError").toBool() : false;
-            check(badPagesOk && n == 0 && err,
-                  QStringLiteral("P0-B pages type-error reports error (not silent empty): widgets=%1 statusIsError=%2")
+            check(n == 0 && err,
+                  QStringLiteral("P0-B pages type-error FAILS CLOSED (canvas error, not silent empty): widgets=%1 statusIsError=%2")
                       .arg(n).arg(err));
         }
         invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));

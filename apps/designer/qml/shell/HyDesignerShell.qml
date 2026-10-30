@@ -56,6 +56,9 @@ ApplicationWindow {
     // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
     // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
     property string _canvasLoadedProjectId: ""
+    // #1177 P0-B #4：打开工程前的快照（失败回滚用）与待敲定的新工程身份。
+    property var _preOpen: null
+    property var _pendingProject: null
 
     // 已批准《Designer 信息架构与页面基线》：启动不自动选择或创建工程。
     // P01 由用户明确选择「新建 / 继续 / 导入 / 示例」后才改变当前工程身份。
@@ -213,8 +216,32 @@ ApplicationWindow {
         if (it && typeof it.loadCanvasLayout === "function"
                 && root._canvasLoadedProjectId !== root.currentProject.projectId) {
             const ok = it.loadCanvasLayout()
-            // #1177 P0-B：仅当画布真实载入成功才标记为已载入，避免失败后永不重试、长期残留旧工程内容。
-            if (ok) root._canvasLoadedProjectId = root.currentProject.projectId
+            // #1177 P0-B #3：仅当画布真实载入成功才敲定会话；失败则回滚到打开前的旧工程
+            // （保留原身份与未保存数据），保证工程会话与画布加载状态一致、打开失败不标记成功。
+            if (ok) {
+                root._canvasLoadedProjectId = root.currentProject.projectId
+                // currentProject 已在 openProjectAt 写入；此处仅敲定会话就绪状态（#1177 #3 一致性）。
+                root.projectReady = true
+                root.refreshRecentProjects()
+                root._pendingProject = null
+                root._preOpen = null
+            } else if (root._pendingProject) {
+                // 画布载入失败：回滚到打开前的旧工程会话，保留原身份与未保存数据（#1177 #4）。
+                const po = root._preOpen || {}
+                root.currentProject = po.project
+                root.currentProjectFilePath = po.path
+                root.projectReady = po.ready
+                root.objectBindings = po.bindings
+                root.selectedObjectId = po.selId
+                root.selectedObjectBindableProperties = po.selProps
+                root.selectedObjectLabel = po.selLabel
+                root._canvasLoadedProjectId = ""
+                root._pendingProject = null
+                root._preOpen = null
+                root.showStatus("打开失败：画布载入错误 " + root.currentProjectFilePath)
+            } else {
+                root.projectReady = false
+            }
         }
         // #1177：无论是否重新载入，待放置组件/套件都在画布就绪后注入（位于载入之后，避免被覆盖）。
         applyPendingCanvasInserts(it)
@@ -244,22 +271,32 @@ ApplicationWindow {
     // 进入 P11 时 ensureCanvasLoaded 在工程身份变化后自动 reload（_canvasLoadedProjectId 守卫），实现「重开核对」。
     function openProjectAt(filePath) {
         if (!projectDocumentController || !filePath) return false
+        const doc = projectDocumentController.loadProject(filePath)
+        if (!(doc && doc.project && doc.project.projectId)) {
+            root.showStatus("打开失败：未读取到工程身份 " + filePath)
+            return false   // 旧工程会话保持不变（#1177 #4：失败不得覆盖有效编辑上下文）
+        }
+        // #1177 #4/#3：快照旧工程会话；待画布真实载入成功后才敲定新身份，失败则回滚，
+        // 避免打开失败覆盖有效编辑上下文（不依赖同步载入，规避 loader/绑定时序）。
+        root._preOpen = {
+            project: root.currentProject, path: root.currentProjectFilePath,
+            ready: root.projectReady, bindings: root.objectBindings,
+            selId: root.selectedObjectId, selProps: root.selectedObjectBindableProperties,
+            selLabel: root.selectedObjectLabel
+        }
+        root._pendingProject = { projectId: doc.project.projectId, name: doc.project.name }
         // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
         root.objectBindings = ({})
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
-        const doc = projectDocumentController.loadProject(filePath)
-        if (doc && doc.project && doc.project.projectId) {
-            root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
-            root.currentProjectFilePath = filePath
-            root.refreshRecentProjects()
-            root.activatePage("P11")
-            return true
-        }
-        root.showStatus("打开失败：未读取到工程身份 " + filePath)
-        return false
+        // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
+        root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
+        root.currentProjectFilePath = filePath
+        root.projectReady = false
+        root.activatePage("P11")           // 进入 P11；画布在工程身份变化后由 ensureCanvasLoaded 异步载入
+        return true
     }
     // #1177 闭环：真实「打开工程」经标准文件对话框由用户显式选择 .hy，再 openProjectAt 载入，
     // 绝不自动选取最近工程（避免未经确认自动打开）。对话框无工程会话时不可用。
