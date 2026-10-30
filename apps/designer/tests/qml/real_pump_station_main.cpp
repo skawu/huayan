@@ -46,6 +46,8 @@ int main(int argc, char** argv)
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    // 平台插件直接复用 Qt SDK 目录（HUAYAN_QT_OFFSCREEN_PLUGIN_DIR 由 CMake 注入），不手工复制。
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
 
     const QString hyPath = QStringLiteral(HUAYAN_SOURCE_ROOT)

@@ -16,6 +16,12 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
     Network
 )
 
+# 测试专用 offscreen 平台插件路径（offscreen 环境整改，独立工程质量改动）：直接复用 Qt SDK
+# 的 platforms 目录，不手工复制 qoffscreen DLL，也不将其加入正式产品安装包。测试源码据此
+# qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", ...) 让 Qt 在 SDK 中找到 qoffscreend.dll。
+get_filename_component(_huayan_qt_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
+add_compile_definitions(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR="${_huayan_qt_prefix}/plugins/platforms")
+
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
