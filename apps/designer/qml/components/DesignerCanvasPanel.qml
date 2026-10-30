@@ -19,6 +19,11 @@ Rectangle {
         ? projectDocumentController.projectFilePath(root.projectId)
         : ""
 
+    // #1177 P0-B：当前工程被打开/加载时对应的真实源文件路径（外部打开时为被打开路径，
+    // 保存到 AppData 后由 Shell 切换为 projectFilePath）。loadCanvasLayout 优先从此路径读取，
+    // 避免「从 examples/ 打开 canonical 却回退到 AppData 稳定路径导致画布加载失败」。
+    property string projectSourcePath: ""
+
     readonly property alias canvasViewportItem: canvasViewport
     readonly property alias canvasDropZoneItem: canvasDropZone
     readonly property alias canvasItemsLayerItem: canvasItemsLayer
@@ -64,11 +69,9 @@ Rectangle {
     property string bodyFontFamily: bodyFont
     property string monoFont: "Cascadia Mono"
     property string monoFontFamily: monoFont
-    property var pageModel: [
-        { pageName: "概览", templateName: "总览起始页" },
-        { pageName: "主监控", templateName: "过程画面" },
-        { pageName: "报警视图", templateName: "报警画面" }
-    ]
+    // #1177 闭环：画面页签(屏幕)默认空；载入工程后由 loadCanvasLayout 从 .hy 的
+    // presentation.pages 真实填充，绝不使用硬编码演示页。
+    property var pageModel: []
     property var layerModel: []
     property int layerCount: Array.isArray(layerModel) ? layerModel.length : ((layerModel && layerModel.count !== undefined) ? layerModel.count : 0)
     property var canvasItemsLayer: null
@@ -564,23 +567,41 @@ Rectangle {
         }
     }
     function loadCanvasLayout() {
-        if (!projectDocumentController || !root.canvasProjectPath) {
-            root.showStatus("载入失败：无工程会话或路径")
-            return
+        if (!projectDocumentController) {
+            root.showStatus("载入失败：无工程会话")
+            return false
         }
-        const doc = projectDocumentController.loadProject(root.canvasProjectPath)
+        const src = (root.projectSourcePath && root.projectSourcePath.length > 0)
+            ? root.projectSourcePath
+            : root.canvasProjectPath
+        if (!src) {
+            root.showStatus("载入失败：无工程路径")
+            return false
+        }
+        const doc = projectDocumentController.loadProject(src)
         if (!doc || !doc.project) {
             const le = projectDocumentController.lastError
             const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
             root.showStatus("载入失败：" + (detail ? detail : "无内容"))
-            return
+            return false
         }
         const pages = doc.project.pages || []
+        // #1177 闭环：画面页签(屏幕)真正来自当前 .hy 工程的 presentation.pages，
+        // 使 P11 显示工程的真实画面对象清单；并定位 P11 页签为高亮。
+        root.pageModel = pages.map(function (pg) {
+            return { pageName: (pg && (pg.title || pg.id)) ? (pg.title || pg.id) : "未命名页",
+                     templateName: (pg && pg.id) ? pg.id : "" }
+        })
+        let _pidx = 0
+        for (let i = 0; i < pages.length; i++) {
+            if (pages[i] && pages[i].id === "P11") { _pidx = i; break }
+        }
+        root.currentPageIndex = _pidx
         let target = null
         for (let i = 0; i < pages.length; i++) {
             if (pages[i] && pages[i].id === "P11") { target = pages[i]; break }
         }
-        if (!target || !target.items) { root.showStatus("载入：无 P11 画布数据"); return }
+        if (!target || !target.items) { root.showStatus("载入：无 P11 画布数据"); return true }
         const arr = target.items
         const next = arr.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
@@ -645,6 +666,7 @@ Rectangle {
             root.removeCanvasWidgetsByType(dt)
         }
         root.showStatus("已载入工程：" + (root.projectName || root.projectId))
+        return true
         }
 
     Layout.fillWidth: true
@@ -708,10 +730,10 @@ Rectangle {
                     implicitWidth: 158
                     implicitHeight: 30
                     radius: 8
-                    color: pageModel && pageModel.count === 0 ? panelAlt : "transparent"
+                    color: pageModel && pageModel.length === 0 ? panelAlt : "transparent"
                     border.width: 1
-                    border.color: pageModel && pageModel.count === 0 ? accent : border
-                    visible: !pageModel || pageModel.count === 0
+                    border.color: pageModel && pageModel.length === 0 ? accent : border
+                    visible: !pageModel || pageModel.length === 0
 
                     Text {
                         anchors.centerIn: parent
@@ -956,21 +978,9 @@ Rectangle {
                     }
                 }
 
-                DesignerOverviewReplica {
-                    anchors.fill: parent
-                    z: 0.4
-                    inkColor: root.ink
-                    mutedInkColor: root.mutedInk
-                    panelColor: root.panel
-                    panelAltColor: root.panelAlt
-                    panelSoftColor: root.panelSoftColor
-                    borderColor: root.border
-                    accentColor: root.accent
-                    highlightColor: root.highlightColor
-                    headingFontFamily: root.headingFont
-                    bodyFontFamily: root.bodyFont
-                    monoFontFamily: root.monoFont
-                }
+                // #1177 P0-B：固定「煤矿皮带运输系统」演示场景不得作为正式工程画布默认内容
+                // （禁止伪装为用户工程）。该场景保留为明确标记的参考资产（DesignerOverviewReplica 组件），
+                // 仅可在独立的「参考资产」视图中显式呈现，不在此作为 canvas 内容渲染。
 
                 Item {
                     id: canvasItemsLayer
@@ -1363,7 +1373,7 @@ Rectangle {
             bottomPanelVisible: root.bottomPanelVisible
             activeBottomPanel: "logs"
             bottomPanelTitle: "日志"
-            bottomPanelText: "10:24:01.123  信息  运行  工程 煤矿皮带运输系统 加载成功\n10:24:02.345  信息  仿真  仿真已启动\n10:24:05.678  警告  校验  点位 设备.电流 在 3#皮带机 中未绑定\n10:24:06.789  错误  绑定  绑定表达式错误：设备.带速 对象不存在\n10:24:10.234  信息  发布  发布配置检查完成"
+            bottomPanelText: "（演示日志占位 · 未接入真实工程日志；固定演示场景不作为正式工程加载结果）"
             panelColor: root.panel
             panelSoftColor: panelAlt
             borderColor: root.border

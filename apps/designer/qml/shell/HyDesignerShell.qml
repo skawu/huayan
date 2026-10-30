@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Dialogs
 import Huayan.DesignSystem 1.0
 import "../workspaces" as Workspaces
 import "../components" as DesignerComponents
@@ -44,6 +45,9 @@ ApplicationWindow {
     // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
     property var currentProject: ({})
     property bool projectReady: false
+    // #1177 P0-B：当前工程被打开/加载时的真实源文件路径（外部打开=被打开路径；保存后=AppData projectFilePath）。
+    // 画布 loadCanvasLayout 优先从此路径读取，避免回到 AppData 稳定路径导致外部打开的工程画布加载失败。
+    property string currentProjectFilePath: ""
     // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 P01「继续开发」选择，
     // 替换此前硬编码 mock；QML 不得各自建长期工程副本，recent 列表由唯一控制器权威提供。
     property var realRecentProjects: []
@@ -51,21 +55,15 @@ ApplicationWindow {
     // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
     property string _canvasLoadedProjectId: ""
 
-    // 复用已有工程（首次运行则创建参考泵演示工程），使保存→关闭→重开具备连续身份（U3 基础）。
+    // 已批准《Designer 信息架构与页面基线》：启动不自动选择或创建工程。
+    // P01 由用户明确选择「新建 / 继续 / 导入 / 示例」后才改变当前工程身份。
+    // 这里仅初始化「无工程」真实状态，并投影本地工程列表供 P01「继续开发」选择（不自动打开）。
     function ensureCurrentProject() {
         if (!projectDocumentController) return
-        let list = []
-        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
-        if (list && list.length > 0) {
-            let p = {}
-            try { p = projectDocumentController.getProject(list[0].projectId) || {} } catch (e) { p = {} }
-            root.currentProject = { projectId: p.projectId || list[0].projectId, name: p.name || list[0].name, status: p.status || "" }
-        } else {
-            let p = {}
-            try { p = projectDocumentController.createProject("参考泵演示工程-原型", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
-            if (p && p.projectId) root.currentProject = { projectId: p.projectId, name: p.name, status: p.status }
-        }
-        root.projectReady = true
+        root.currentProject = { projectId: "", name: "", status: "" }
+        root.currentProjectFilePath = ""
+        root.projectReady = false
+        root._canvasLoadedProjectId = ""
         root.refreshRecentProjects()
     }
     Component.onCompleted: root.ensureCurrentProject()
@@ -188,11 +186,13 @@ ApplicationWindow {
     // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
     function ensureCanvasLoaded() {
         if (root.activePageId !== "P11") return
+        if (!root.currentProject || !root.currentProject.projectId) return
         const it = pageHost.item
         if (it && typeof it.loadCanvasLayout === "function"
                 && root._canvasLoadedProjectId !== root.currentProject.projectId) {
-            it.loadCanvasLayout()
-            root._canvasLoadedProjectId = root.currentProject.projectId
+            const ok = it.loadCanvasLayout()
+            // #1177 P0-B：仅当画布真实载入成功才标记为已载入，避免失败后永不重试、长期残留旧工程内容。
+            if (ok) root._canvasLoadedProjectId = root.currentProject.projectId
         }
     }
     function createAndOpenNewProject(name) {
@@ -201,28 +201,31 @@ ApplicationWindow {
         try { p = projectDocumentController.createProject(name || "未命名工程", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
         if (p && p.projectId) {
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
+            root.currentProjectFilePath = projectDocumentController.projectFilePath(p.projectId)
             root.refreshRecentProjects()
         }
+        root.projectReady = true
         root.activatePage("P11")
     }
     // #1177 闭环：真实「打开工程」——经控制器 loadProject 读回 canonical 文档，切换当前工程并进入画布；
     // 进入 P11 时 ensureCanvasLoaded 在工程身份变化后自动 reload（_canvasLoadedProjectId 守卫），实现「重开核对」。
     function openProjectAt(filePath) {
-        if (!projectDocumentController || !filePath) return
+        if (!projectDocumentController || !filePath) return false
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
         const doc = projectDocumentController.loadProject(filePath)
         if (doc && doc.project && doc.project.projectId) {
             root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
+            root.currentProjectFilePath = filePath
             root.refreshRecentProjects()
             root.activatePage("P11")
+            return true
         }
+        return false
     }
-    // 头部「打开」：优先打开最近工程，无可打开工程时落到导入/迁移页（P03）。
-    function openMostRecentOrP03() {
-        let list = []
-        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
-        if (list && list.length > 0) root.openProjectAt(projectDocumentController.projectFilePath(list[0].projectId))
-        else root.activatePage("P03")
+    // #1177 闭环：真实「打开工程」经标准文件对话框由用户显式选择 .hy，再 openProjectAt 载入，
+    // 绝不自动选取最近工程（避免未经确认自动打开）。对话框无工程会话时不可用。
+    function requestOpenProjectFile() {
+        if (typeof openProjectFileDialog !== "undefined" && openProjectFileDialog) openProjectFileDialog.open()
     }
     // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
     function refreshRecentProjects() {
@@ -491,7 +494,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "未打开工程"
+                text: (root.currentProject && root.currentProject.name) ? root.currentProject.name : "未打开工程"
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeBody
@@ -517,7 +520,7 @@ ApplicationWindow {
                 Text {
                     id: modeLabel
                     anchors.centerIn: parent
-                    text: root.simulationPreviewEnabled ? "模拟预览 · PROTOTYPE MOCK" : "真实接入 · REAL"
+                    text: root.simulationPreviewEnabled ? "模拟预览 · PROTOTYPE MOCK" : "真实模式 · 数据源未连接"
                     color: root.simulationPreviewEnabled ? "#ffd28a" : "#9af0cf"
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 11
@@ -576,7 +579,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "参考泵原型 · 已接入工程会话与 .hy 真实落盘"
+                text: (root.currentProject && root.currentProject.name) ? (root.currentProject.name + " · 工程会话已加载") : "未打开工程 · 等待选择"
                 color: HyTokens.textDisabled
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -860,6 +863,19 @@ ApplicationWindow {
                 }
             }
 
+            // #1177 闭环：标准「打开工程」文件对话框——用户显式选择 .hy，绝不自动选取。
+            FileDialog {
+                id: openProjectFileDialog
+                title: "打开工程"
+                nameFilters: ["Huayan Project (*.hy)", "JSON files (*.json)"]
+                onAccepted: {
+                    let url = openProjectFileDialog.selectedFile.toString()
+                    if (url.startsWith("file:///")) url = url.slice("file:///".length)
+                    else if (url.startsWith("file://")) url = url.slice("file://".length)
+                    root.openProjectAt(url)
+                }
+            }
+
             Component {
                 id: welcomePageComponent
                 DesignerComponents.DesignerWelcomePage {
@@ -871,10 +887,11 @@ ApplicationWindow {
                     // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
                     // 新建→P02 向导；打开/导入→P03；样例→P02（模板入口）；
                     // 继续开发（最近工程）→P04 驾驶舱；运行→P20 预览仿真。
+                    // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
                     onNewProjectRequested: root.activatePage("P02")
-                    onOpenProjectRequested: root.openMostRecentOrP03()
+                    onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.activatePage("P02")
-                    onOpenRecentRequested: root.activatePage("P04")
+                    onOpenRecentRequested: root.openProjectAt(filePath)     // 载入用户选中的最近工程
                     onRunProjectRequested: root.activatePage("P20")
                 }
             }
@@ -1003,6 +1020,10 @@ ApplicationWindow {
                     shellRoot: root
                     projectId: root.currentProject.projectId || ""
                     projectName: root.currentProject.name || ""
+                    // #1177 P0-B：hasProject 必须反映真实会话状态（工程身份非空），
+                    // 不得硬编码 true 而伪装已有工程；projectSourcePath 指向被打开/保存的真实文件。
+                    hasProject: !!(root.currentProject && root.currentProject.projectId)
+                    projectSourcePath: root.currentProjectFilePath
                     objectBindings: root.objectBindings
                     selectedObjectId: root.selectedObjectId
                     simulationPreviewEnabled: root.simulationPreviewEnabled

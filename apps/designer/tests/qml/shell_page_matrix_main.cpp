@@ -173,6 +173,14 @@ int main(int argc, char* argv[])
     QObject* pageHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
     check(pageHost != nullptr, QStringLiteral("pageHost Loader not found"));
 
+    // ── P0-A(a)：启动不得自动选择或创建工程（在任何用户动作之前校验）──
+    {
+        const QVariantMap m0 = window->property("currentProject").toMap();
+        check(m0.value(QStringLiteral("projectId")).toString().isEmpty(),
+              QStringLiteral("P0-A startup must NOT auto-select/create project: projectId=%1")
+                  .arg(m0.value(QStringLiteral("projectId")).toString()));
+    }
+
     // ── 1–3. 23 页逐页路由 + 归属 + 页面组件类型 ────────────────────────
     for (const PageExpectation& page : kPages) {
         const QString pageId = QString::fromLatin1(page.pageId);
@@ -254,7 +262,7 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     emitSignal1s(currentPageItem(window), "openRecentRequested", QStringLiteral("examples/pump-room/"));
     QTest::qWait(60);
-    expectPage(QStringLiteral("P01"), "openRecentRequested", currentPageItem(window), QStringLiteral("P04"));
+    expectPage(QStringLiteral("P01"), "openRecentRequested", currentPageItem(window), QStringLiteral("P11"));
 
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
     QTest::qWait(60);
@@ -268,14 +276,17 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     expectPage(QStringLiteral("P01"), "runProjectRequested", currentPageItem(window), QStringLiteral("P20"));
 
-    // ── 7. #1177 U1：Shell 接入真实 projectDocumentController 工程会话 ──
+    // ── 7. #1177 U1 / P0-A(b)：显式新建后工程身份才生效 ──
+    // P0-A(a)「启动无工程」已在启动时（任何用户动作之前）校验，见上方 P0-A(a) 块。
     {
-        const QVariant cur = window->property("currentProject");
-        const QVariantMap m = cur.toMap();
-        const bool hasProject = !m.value(QStringLiteral("projectId")).toString().isEmpty();
-        check(hasProject,
-              QStringLiteral("U1 shell wired real canonical project via projectDocumentController: projectId=%1")
-                  .arg(m.value(QStringLiteral("projectId")).toString()));
+        // (b) 用户明确新建后，工程身份才生效（验证 U1 接线与 createAndOpenNewProject）。
+        invokeVoid1sv(window, "createAndOpenNewProject", QStringLiteral("P0A-测试工程"));
+        QTest::qWait(60);
+        const QVariantMap m2 = window->property("currentProject").toMap();
+        const QString newId = m2.value(QStringLiteral("projectId")).toString();
+        check(!newId.isEmpty() && window->property("projectReady").toBool(),
+              QStringLiteral("P0-A explicit create sets currentProject: projectId=%1 projectReady=%2")
+                  .arg(newId).arg(window->property("projectReady").toBool()));
     }
 
     // P02 模板入口 → 画面编辑器 P11

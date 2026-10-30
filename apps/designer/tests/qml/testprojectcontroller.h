@@ -50,10 +50,23 @@ public:
         m_store[filePath] = document;
         return true;
     }
+    Q_INVOKABLE QVariantMap currentProject() { return m_currentProject; }
+
     Q_INVOKABLE QVariantMap loadProject(const QString& filePath) {
-        return m_store.value(filePath, QVariantMap());
+        if (m_store.contains(filePath)) {
+            m_currentProject = m_store.value(filePath).value(QStringLiteral("project")).toMap();
+            return m_store.value(filePath);
+        }
+        // 默认返回一个可加载工程文档，使 openProjectAt 走通完整闭环（真实实现按 path 解析 .hy）。
+        QVariantMap page; page.insert(QStringLiteral("id"), QStringLiteral("P11")); page.insert(QStringLiteral("title"), QStringLiteral("主监控画面"));
+        QVariantList pages; pages.append(page);
+        QVariantMap proj; proj.insert(QStringLiteral("projectId"), filePath); proj.insert(QStringLiteral("name"), QStringLiteral("默认测试工程")); proj.insert(QStringLiteral("status"), QStringLiteral("open"));
+        QVariantMap doc; doc.insert(QStringLiteral("project"), proj); doc.insert(QStringLiteral("pages"), pages);
+        m_currentProject = proj;
+        return doc;
     }
 
 private:
     QHash<QString, QVariantMap> m_store;
+    QVariantMap m_currentProject;
 };
