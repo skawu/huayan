@@ -557,6 +557,9 @@ int main(int argc, char* argv[])
     // ── 12. #1177 P0-B：数组安全读取的正/负向回归（0/1/多对象 + 字段类型错误）──
     {
         QObject* shell = window;
+        // #1177 P0-B Task1：本段专注数组安全，与「未保存修改确认流」无关；先清除脏标记
+        // （代表用户在切换前已放弃/保存），避免打开被 保存/放弃/取消 确认流延迟。
+        shell->setProperty("projectDirty", false);
         // 0 个对象：合法空画面（page-pump-station 存在，但 items 为空）→ 画布为空、非失败。
         const bool emptyOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("empty.hy")));
         QTest::qWait(250);
@@ -596,32 +599,35 @@ int main(int argc, char* argv[])
                       .arg(n).arg(geomOk ? "Y" : "N").arg(propOk ? "Y" : "N").arg(err));
         }
 
-        // 负向：items 字段类型错误（非数组）→ 明确报错，不静默转空画布。
+        // 负向：items 字段类型错误（非数组）→ 失败关闭：B 不被接受，完整回滚到上一工程 A（single.hy），
+        // 画布仍显示 A、不静默转空画布，且报告打开失败（lastOpenError 非空）。
         const bool badItemsOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("baditems.hy")));
         QTest::qWait(250);
         {
             QObject* p11 = currentPageItem(window);
             const bool hasItem = p11 != nullptr;
             const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
-            const bool err = hasItem ? p11->property("statusIsError").toBool() : false;
-            // #1177 P0-B #3：类型错误必须 fail-close——画布显示失败（statusIsError），不静默转空画布；
-            // 会话通过 _preOpen 回滚保留旧工程身份（openProjectAt 为发起语义，结果由 ensureCanvasLoaded 敲定）。
-            check(n == 0 && err,
-                  QStringLiteral("P0-B items type-error FAILS CLOSED (canvas error, not silent empty): widgets=%1 statusIsError=%2")
-                      .arg(n).arg(err));
+            const QString curId = shell->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
+            const bool reported = !shell->property("lastOpenError").toString().isEmpty();
+            // #1177 P0-B #3/#4/#6：类型错误必须 fail-close——B 不被接受，工程会话与画布完整回滚到 A，
+            // 不静默转空画布；失败由 lastOpenError 报告（而非谎称成功）。
+            check(curId == QStringLiteral("single.hy") && n == 1 && reported,
+                  QStringLiteral("P0-B items type-error FAILS CLOSED (rollback to prev project A, not silent): badItemsOk=%1 curId=%2 widgets=%3 reported=%4")
+                      .arg(badItemsOk).arg(curId).arg(n).arg(reported));
         }
 
-        // 负向：pages 字段类型错误（非数组）→ 明确报错。
+        // 负向：pages 字段类型错误（非数组）→ 失败关闭：B 不被接受，完整回滚到上一工程 A（single.hy）。
         const bool badPagesOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("badpages.hy")));
         QTest::qWait(250);
         {
             QObject* p11 = currentPageItem(window);
             const bool hasItem = p11 != nullptr;
             const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
-            const bool err = hasItem ? p11->property("statusIsError").toBool() : false;
-            check(n == 0 && err,
-                  QStringLiteral("P0-B pages type-error FAILS CLOSED (canvas error, not silent empty): widgets=%1 statusIsError=%2")
-                      .arg(n).arg(err));
+            const QString curId = shell->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
+            const bool reported = !shell->property("lastOpenError").toString().isEmpty();
+            check(curId == QStringLiteral("single.hy") && n == 1 && reported,
+                  QStringLiteral("P0-B pages type-error FAILS CLOSED (rollback to prev project A, not silent): badPagesOk=%1 curId=%2 widgets=%3 reported=%4")
+                      .arg(badPagesOk).arg(curId).arg(n).arg(reported));
         }
         invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
         QTest::qWait(120);

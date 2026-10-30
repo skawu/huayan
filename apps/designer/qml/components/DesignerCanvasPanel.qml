@@ -395,6 +395,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：画布变更标记未保存
     }
 
     // #1177 阶段 B（套件）：从规范资产目录按 componentIds 解析组件，供 addCanvasKit 展开。
@@ -536,7 +537,7 @@ Rectangle {
         // width/height/properties（与 load 边界对称），并使用 canonical 的 bindingModels
         // 字段（不写入 shell 级 objectBindings 的临时 bindings，避免污染 canonical）。
         return canvasWidgets.map(function (w) {
-            return {
+            const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
                 width: w.w, height: w.h,
                 fromAssetCatalog: !!w.fromAssetCatalog,
@@ -547,6 +548,10 @@ Rectangle {
                 properties: w.componentProperties || {},
                 bindingModels: w.bindingModels || []
             }
+            // #1177 P0-B Task3：回放 item 级未知扩展字段（首次保存无基线时保真）。
+            const unkn = w.unknown || {}
+            for (const k in unkn) item[k] = unkn[k]
+            return item
         })
     }
     function saveCanvasLayout() {
@@ -559,24 +564,43 @@ Rectangle {
             root.showStatus("保存失败：无工程会话或路径")
             return
         }
-        const idx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
-            ? root.currentPageIndex : 0
-        const pageMeta = root._loadedPages[idx] || {}
-        const pageId = pageMeta.id || (root.pageModel[idx] ? root.pageModel[idx].templateName : "") || root.projectId
-        const pageTitle = pageMeta.title || (root.pageModel[idx] ? root.pageModel[idx].pageName : "") || "画面编辑器"
         const items = buildItemsFromCanvas()
-        // 按真实工程页面 id 合并（C++ 侧按 id 合并，保留同工程其它页面与未知字段）。
+        const curIdx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
+            ? root.currentPageIndex : 0
+        // #1177 P0-B Task3：保存**全部**真实工程页面——当前页用画布编辑结果，其它页原样保留
+        // （含其 items 与未知字段），避免多页面工程保存/切换时丢失其它页面。
+        const allPages = []
+        for (let pi = 0; pi < root._loadedPages.length; ++pi) {
+            const pg = root._loadedPages[pi] || {}
+            if (pi === curIdx) {
+                const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || root.projectId
+                const pageTitle = pg.title || (root.pageModel[pi] ? root.pageModel[pi].pageName : "") || "画面编辑器"
+                allPages.push({ id: pageId, title: pageTitle, items: items })
+            } else {
+                allPages.push(pg)   // 其它页面原样保留（含未知字段与 items）
+            }
+        }
+        // 新建工程尚无任何页面：保存时建立默认首页面，使添加的组件可落盘恢复。
+        if (allPages.length === 0) {
+            allPages.push({ id: "page-1", title: (root.projectName && root.projectName.length > 0) ? root.projectName : "画面编辑器", items: items })
+        }
         const document = {
             project: {
                 projectId: root.projectId,
                 name: (root.projectName && root.projectName.length > 0) ? root.projectName : "Designer工程",
-                pages: [ { id: pageId, title: pageTitle, items: items } ]
+                pages: allPages
             }
         }
         const ok = projectDocumentController.saveProject(savePath, document)
         if (ok) {
-            // 同步缓存，使页面切换/重开从缓存读回一致内容。
-            root._loadedPages[idx] = Object.assign({}, pageMeta, { id: pageId, title: pageTitle, items: items })
+            // #1177 P0-B Task1：画布保存成功即清除工程未保存标记（无论是否经 Shell 转发）。
+            if (root.shellRoot) root.shellRoot.projectDirty = false
+            // 同步缓存，使页面切换/重开从缓存读回一致内容（仅更新当前页）。
+            const pageId = (root._loadedPages[curIdx] && root._loadedPages[curIdx].id)
+                ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || root.projectId
+            const pageTitle = (root._loadedPages[curIdx] && root._loadedPages[curIdx].title)
+                ? root._loadedPages[curIdx].title : (root.pageModel[curIdx] ? root.pageModel[curIdx].pageName : "") || "画面编辑器"
+            root._loadedPages[curIdx] = Object.assign({}, (root._loadedPages[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
             root.lastCanvasWidgets = canvasWidgets
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
             root.showStatus("已保存：" + savePath)
@@ -586,6 +610,7 @@ Rectangle {
             const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
             root.showStatus("保存失败：" + (detail ? detail : "IO/权限错误"))
         }
+        return ok   // #1177 P0-B Task1：返回保存结果，供 Shell 清除 projectDirty
     }
     // #1177 P0-B/#3：把工程的 widget 数组映射为画布可编辑对象（与 save 映射对应）。
     // 注意：C++ 经 QVariantMap/QVariantList 投影到 QML 的嵌套集合可能是原生 JS Array，
@@ -609,6 +634,12 @@ Rectangle {
         if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
         return res.value.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
+            // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
+            const knownItemKeys = ["id","type","label","x","y","width","height","properties",
+                "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
+                "assetId","componentType","sourceVersion","inherit","bindings"]
+            const unkn = {}
+            for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引）。
             if (root.objectBindings && w.bindings) root.objectBindings[w.id] = w.bindings
             // #1177 模型驱动复用：资产实例在重载时默认按当前 catalog 类型默认重新继承 bindingModels，
@@ -647,7 +678,8 @@ Rectangle {
                 sourceVersion: currentVersion,
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
-                bindingModels: effBindings
+                bindingModels: effBindings,
+                unknown: unkn
             }
         })
     }
@@ -694,6 +726,12 @@ Rectangle {
         }
         const doc = projectDocumentController.loadProject(src)
         if (!doc || !doc.project) {
+            // #1177 P0-B Task2：文件缺失/损坏时清空画布与页面（如新建工程尚无 .hy），避免残留上一工程内容。
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root._loadedPages = []
+            root.pageModel = []
             const le = projectDocumentController.lastError
             const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
             root.showStatus("载入失败：" + (detail ? detail : "无内容"))

@@ -59,6 +59,12 @@ ApplicationWindow {
     // #1177 P0-B #4：打开工程前的快照（失败回滚用）与待敲定的新工程身份。
     property var _preOpen: null
     property var _pendingProject: null
+    // #1177 P0-B Task1：当前工程是否存在未保存修改；切换工程时据此触发 保存/放弃/取消 确认。
+    property bool projectDirty: false
+    // #1177 P0-B Task1/#4：最近一次打开失败的说明；成功打开时清空，用于验证「失败关闭」而非静默成功。
+    property string lastOpenError: ""
+    // #1177 P0-B Task1：打开冲突确认状态（保存/放弃/取消）。active=true 表示等待用户决定。
+    property var openConfirm: ({ active: false, filePath: "" })
 
     // 已批准《Designer 信息架构与页面基线》：启动不自动选择或创建工程。
     // P01 由用户明确选择「新建 / 继续 / 导入 / 示例」后才改变当前工程身份。
@@ -188,7 +194,10 @@ ApplicationWindow {
     // #1177 U3：主工具栏「保存」→ 触发当前活动页（P11 画布）经 projectDocumentController 真实落盘 .hy。
     function saveActivePage() {
         const it = pageHost.item
-        if (it && typeof it.saveCanvasLayout === "function") it.saveCanvasLayout()
+        if (it && typeof it.saveCanvasLayout === "function") {
+            const ok = it.saveCanvasLayout()
+            if (ok) root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+        }
     }
     // #1177 闭环：真实「新建工程」——经唯一持久化 Authority 创建新 canonical 工程身份（.hy），
     // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。
@@ -202,11 +211,13 @@ ApplicationWindow {
             root.pendingCanvasWidgetLabel = ""
             root.pendingCanvasObjectId = ""
             root.pendingCanvasWidgetInfo = {}
+            root.projectDirty = true   // #1177 P0-B Task1：注入组件即产生未保存修改
         }
         if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
             if (it && typeof it.addCanvasKit === "function")
                 it.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
             root.pendingCanvasKitInfo = {}
+            root.projectDirty = true
         }
     }
     function ensureCanvasLoaded() {
@@ -220,14 +231,24 @@ ApplicationWindow {
             // （保留原身份与未保存数据），保证工程会话与画布加载状态一致、打开失败不标记成功。
             if (ok) {
                 root._canvasLoadedProjectId = root.currentProject.projectId
-                // currentProject 已在 openProjectAt 写入；此处仅敲定会话就绪状态（#1177 #3 一致性）。
+                // currentProject 已在 _doOpen 写入；此处仅敲定会话就绪状态（#1177 #3 一致性）。
                 root.projectReady = true
+                root.projectDirty = false   // #1177 P0-B Task1：成功打开后无未保存修改
+                root.lastOpenError = ""      // #1177 P0-B Task1：成功打开清除失败标记
                 root.refreshRecentProjects()
                 root._pendingProject = null
                 root._preOpen = null
             } else if (root._pendingProject) {
-                // 画布载入失败：回滚到打开前的旧工程会话，保留原身份与未保存数据（#1177 #4）。
+                // #1177 P0-B Task1 #4/#6/#5：画布载入失败 → 完整回滚到打开前的旧工程 A。
+                // 不仅回滚 QML 属性，还要恢复 Controller 内部工程状态（用户定义类型等）：
+                // 通过重新 loadProject(A)（下面 it.loadCanvasLayout() 会调用）把 A 的定义等
+                // 内部状态恢复，避免随后保存 A 时把失败工程 B 的定义写入 A 文件。
                 const po = root._preOpen || {}
+                // 先清除属于失败工程 B 的待注入组件，避免错误工程内容泄漏（Task1 #5）。
+                root.pendingCanvasWidgetLabel = ""
+                root.pendingCanvasObjectId = ""
+                root.pendingCanvasWidgetInfo = {}
+                root.pendingCanvasKitInfo = {}
                 root.currentProject = po.project
                 root.currentProjectFilePath = po.path
                 root.projectReady = po.ready
@@ -235,13 +256,15 @@ ApplicationWindow {
                 root.selectedObjectId = po.selId
                 root.selectedObjectBindableProperties = po.selProps
                 root.selectedObjectLabel = po.selLabel
-                root._canvasLoadedProjectId = ""
+                // 重新载入 A：恢复画布内容与 Controller 内部状态（用户定义类型等）。
+                if (it && typeof it.loadCanvasLayout === "function") it.loadCanvasLayout()
+                root._canvasLoadedProjectId = (po.project && po.project.projectId) ? po.project.projectId : ""
                 root._pendingProject = null
                 root._preOpen = null
-                root.showStatus("打开失败：画布载入错误 " + root.currentProjectFilePath)
-            } else {
-                root.projectReady = false
+                root.lastOpenError = "打开失败：画布载入错误 " + (po.path || "")
+                root.showStatus(root.lastOpenError)
             }
+            // else：非待切换的画布载入失败（如新建工程尚无 .hy、合法空工程）→ 不降级有效工程就绪态。
         }
         // #1177：无论是否重新载入，待放置组件/套件都在画布就绪后注入（位于载入之后，避免被覆盖）。
         applyPendingCanvasInserts(it)
@@ -269,11 +292,41 @@ ApplicationWindow {
     }
     // #1177 闭环：真实「打开工程」——经控制器 loadProject 读回 canonical 文档，切换当前工程并进入画布；
     // 进入 P11 时 ensureCanvasLoaded 在工程身份变化后自动 reload（_canvasLoadedProjectId 守卫），实现「重开核对」。
+    // #1177 P0-B Task1：openProjectAt 为调度入口——存在未保存修改时先进入 保存/放弃/取消 确认；
+    // 实际打开逻辑见 _doOpen。
     function openProjectAt(filePath) {
+        if (!projectDocumentController || !filePath) return false
+        if (root.projectReady && root.projectDirty) {
+            root.openConfirm = { active: true, filePath: filePath }   // 等待用户决定，不立即切换
+            return false
+        }
+        return root._doOpen(filePath)
+    }
+    // #1177 P0-B Task1：用户选择「取消」切换 → 保留当前工程（含未保存修改），不打开目标。
+    function confirmOpenCancel() {
+        root.openConfirm = { active: false, filePath: "" }
+    }
+    // #1177 P0-B Task1：用户选择「放弃」→ 不保存，直接打开目标工程。
+    function confirmOpenDiscard() {
+        const f = root.openConfirm.filePath
+        root.openConfirm = { active: false, filePath: "" }
+        return root._doOpen(f)
+    }
+    // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程，再打开目标工程。
+    function confirmOpenSave() {
+        const f = root.openConfirm.filePath
+        root.openConfirm = { active: false, filePath: "" }
+        root.saveActivePage()   // 保存当前工程（成功会清 projectDirty）
+        return root._doOpen(f)
+    }
+    // #1177 P0-B Task1：实际打开逻辑（不含确认）。成功切换由 ensureCanvasLoaded 在画布载入后敲定；
+    // 失败则回滚到打开前的旧工程（含 Controller 内部状态），见 ensureCanvasLoaded。
+    function _doOpen(filePath) {
         if (!projectDocumentController || !filePath) return false
         const doc = projectDocumentController.loadProject(filePath)
         if (!(doc && doc.project && doc.project.projectId)) {
-            root.showStatus("打开失败：未读取到工程身份 " + filePath)
+            root.lastOpenError = "打开失败：未读取到工程身份 " + filePath
+            root.showStatus(root.lastOpenError)
             return false   // 旧工程会话保持不变（#1177 #4：失败不得覆盖有效编辑上下文）
         }
         // #1177 #4/#3：快照旧工程会话；待画布真实载入成功后才敲定新身份，失败则回滚，

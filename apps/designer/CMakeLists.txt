@@ -407,6 +407,57 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.SaveRestore PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # #1177 P0-B 任务一/二/三阻断项：工程切换与失败回滚 / 新建工程真实可编辑性 / 画布→canonical 完整保真。
+    # 均使用真实 ProjectDocumentController + 真实 DesignerCanvasPanel 的 load/save 函数（非仅 C++ Controller）。
+    set(_tests ProjectSession:project_session_main NewProject:new_project_main CanvasFidelity:canvas_fidelity_main)
+    foreach(_e ${_tests})
+        string(REPLACE ":" ";" _pair "${_e}")
+        list(GET _pair 0 _t)
+        list(GET _pair 1 _src)
+        add_executable(HuayanDesigner${_t}
+            tests/qml/${_src}.cpp
+            src/projectdocumentcontroller.cpp
+            src/projectdocumentcontroller.h
+            ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+            ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+            ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+            ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+            ${CMAKE_SOURCE_DIR}/resources.qrc
+            ${CMAKE_CURRENT_SOURCE_DIR}/qml/shell/designer_shell.qrc
+        )
+        target_include_directories(HuayanDesigner${_t} PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+            ${CMAKE_BINARY_DIR}/src/common
+            ${CMAKE_BINARY_DIR}
+        )
+        target_link_libraries(HuayanDesigner${_t} PRIVATE
+            Qt6::Core
+            Qt6::Quick
+            Qt6::Qml
+            Qt6::QuickControls2
+            Qt6::QuickLayouts
+            Qt6::Test
+            HuayanShared
+            hy_application hy_domain hy_infrastructure hy_foundation
+        )
+        target_compile_definitions(HuayanDesigner${_t} PRIVATE
+            HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+        target_compile_features(HuayanDesigner${_t} PRIVATE cxx_std_20)
+        add_test(NAME Designer.Shell.${_t}
+            COMMAND HuayanDesigner${_t}
+            WORKING_DIRECTORY "${_ds_test_src}")
+        set_tests_properties(Designer.Shell.${_t} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
+
     # 6) #1222 TD-05：canonical 持久化三态 / recovery-required 状态契约。
     #    验证 HR-02 blocker 1/2 与 HR-06 八态在 Designer 边界不被压平。
     add_executable(HuayanDesignerPersistenceState
