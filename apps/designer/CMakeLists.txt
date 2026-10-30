@@ -316,6 +316,51 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.ClosedLoop PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # #1177 P0-B：真实工程路径验证——经真实 ProjectDocumentController 加载现存 canonical .hy，
+    # 断言 P11 画布按真实画面身份显示/编辑/保存/恢复 6 个实际画面对象（几何/属性/Binding），
+    # 并验证保存→重开往返保持。不依赖测试替身或硬编码演示数据。
+    add_executable(HuayanDesignerRealPumpStation
+        tests/qml/real_pump_station_main.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+        ${CMAKE_SOURCE_DIR}/resources.qrc
+        ${CMAKE_CURRENT_SOURCE_DIR}/qml/shell/designer_shell.qrc
+    )
+    target_include_directories(HuayanDesignerRealPumpStation PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerRealPumpStation PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+        Qt6::Test
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_definitions(HuayanDesignerRealPumpStation PRIVATE
+        HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    target_compile_features(HuayanDesignerRealPumpStation PRIVATE cxx_std_20)
+    add_test(NAME Designer.Shell.RealPumpStation
+        COMMAND HuayanDesignerRealPumpStation
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.RealPumpStation PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # 6) #1222 TD-05：canonical 持久化三态 / recovery-required 状态契约。
     #    验证 HR-02 blocker 1/2 与 HR-06 八态在 Designer 边界不被压平。
     add_executable(HuayanDesignerPersistenceState

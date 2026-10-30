@@ -29,7 +29,9 @@ ApplicationWindow {
     readonly property int problemsHeight: 156
 
     property string activeWorkspaceId: "project"
-    property string activePageId: "P04"
+    // #1177 #1：启动进入 P01（启动与项目选择），不自动进入项目驾驶舱（P04）；
+    // 无显式启动参数且不打开工程时，用户停留在 P01 选择界面。
+    property string activePageId: "P01"
     // 原型设计流：P12 组件库双击组件 → 记录待放置组件名，跳转 P11 后由 pageHost.onLoaded 注入到画布本地模型。
     property string pendingCanvasWidgetLabel: ""
     // #1177 模型创作 UI 打磨：P08（按类型）/ P09（按实例）跳转 P11 时携带的高亮线索，注入到画布本地模型。
@@ -60,10 +62,15 @@ ApplicationWindow {
     // 这里仅初始化「无工程」真实状态，并投影本地工程列表供 P01「继续开发」选择（不自动打开）。
     function ensureCurrentProject() {
         if (!projectDocumentController) return
+        // #1177 #5：启动/重置时清空上一工程遗留的跨页状态，避免状态污染。
         root.currentProject = { projectId: "", name: "", status: "" }
         root.currentProjectFilePath = ""
         root.projectReady = false
         root._canvasLoadedProjectId = ""
+        root.objectBindings = ({})
+        root.selectedObjectId = ""
+        root.selectedObjectBindableProperties = []
+        root.selectedObjectLabel = ""
         root.refreshRecentProjects()
     }
     Component.onCompleted: root.ensureCurrentProject()
@@ -184,6 +191,21 @@ ApplicationWindow {
     // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。
     // #1177 闭环：进入 P11 时按需从 .hy 载入画布——仅当工程身份变化（_canvasLoadedProjectId
     // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
+    // #1177：待放置组件/套件在画布就绪后注入（且位于载入之后，避免被覆盖）。
+    function applyPendingCanvasInserts(it) {
+        if (root.pendingCanvasWidgetLabel !== "") {
+            if (it && typeof it.addCanvasWidget === "function")
+                it.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150, root.pendingCanvasObjectId, root.pendingCanvasWidgetInfo)
+            root.pendingCanvasWidgetLabel = ""
+            root.pendingCanvasObjectId = ""
+            root.pendingCanvasWidgetInfo = {}
+        }
+        if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
+            if (it && typeof it.addCanvasKit === "function")
+                it.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
+            root.pendingCanvasKitInfo = {}
+        }
+    }
     function ensureCanvasLoaded() {
         if (root.activePageId !== "P11") return
         if (!root.currentProject || !root.currentProject.projectId) return
@@ -194,23 +216,39 @@ ApplicationWindow {
             // #1177 P0-B：仅当画布真实载入成功才标记为已载入，避免失败后永不重试、长期残留旧工程内容。
             if (ok) root._canvasLoadedProjectId = root.currentProject.projectId
         }
+        // #1177：无论是否重新载入，待放置组件/套件都在画布就绪后注入（位于载入之后，避免被覆盖）。
+        applyPendingCanvasInserts(it)
     }
     function createAndOpenNewProject(name) {
         if (!projectDocumentController) return
+        // #1177 #5：新建前先清空上一工程遗留的跨页状态。
+        root.objectBindings = ({})
+        root.selectedObjectId = ""
+        root.selectedObjectBindableProperties = []
+        root.selectedObjectLabel = ""
+        root._canvasLoadedProjectId = ""
         let p = {}
         try { p = projectDocumentController.createProject(name || "未命名工程", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
+        // #1177 #2：创建成功才更新工程身份、置就绪并进入画布；失败不得谎称就绪或进入 P11。
         if (p && p.projectId) {
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
             root.currentProjectFilePath = projectDocumentController.projectFilePath(p.projectId)
+            root.projectReady = true
             root.refreshRecentProjects()
+            root.activatePage("P11")
+        } else {
+            root.showStatus("新建工程失败：未获得工程身份")
         }
-        root.projectReady = true
-        root.activatePage("P11")
     }
     // #1177 闭环：真实「打开工程」——经控制器 loadProject 读回 canonical 文档，切换当前工程并进入画布；
     // 进入 P11 时 ensureCanvasLoaded 在工程身份变化后自动 reload（_canvasLoadedProjectId 守卫），实现「重开核对」。
     function openProjectAt(filePath) {
         if (!projectDocumentController || !filePath) return false
+        // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
+        root.objectBindings = ({})
+        root.selectedObjectId = ""
+        root.selectedObjectBindableProperties = []
+        root.selectedObjectLabel = ""
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
         const doc = projectDocumentController.loadProject(filePath)
         if (doc && doc.project && doc.project.projectId) {
@@ -220,6 +258,7 @@ ApplicationWindow {
             root.activatePage("P11")
             return true
         }
+        root.showStatus("打开失败：未读取到工程身份 " + filePath)
         return false
     }
     // #1177 闭环：真实「打开工程」经标准文件对话框由用户显式选择 .hy，再 openProjectAt 载入，
@@ -267,8 +306,8 @@ ApplicationWindow {
         note: "真实接入与模拟预览的发布边界：工程/画布/身份走真实子系统；演示数据由隔离 mock 驱动。发布时以真实 Tag/RTDB 适配器替换 simulateValue 即完成真实数据接入，架构边界保持不变。"
     })
     property string selectedProblemId: ""
-    property var lastPageByWorkspace: ({ "project": "P04" })
-    property var openTabs: ["P04"]
+    property var lastPageByWorkspace: ({ "project": "P01" })
+    property var openTabs: ["P01"]
     property bool problemsVisible: true
 
     readonly property var workspaceCatalog: [
@@ -429,6 +468,10 @@ ApplicationWindow {
 
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
+
+        // #1177 P0-B #5：离开画布页（进入其它页）时清空载入守卫，使再次进入 P11 时
+        // 重新从 .hy 载入，避免页面切换销毁/重建画布实例后残留空画布。
+        if (pageId !== "P11") root._canvasLoadedProjectId = ""
 
         // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
         if (pageId === "P11") Qt.callLater(root.ensureCanvasLoaded)
@@ -824,23 +867,13 @@ ApplicationWindow {
             Connections {
                 target: pageHost
                 function onLoaded() {
-                    if (root.pendingCanvasWidgetLabel !== "") {
-                        const p11 = pageHost.item
-                        if (p11 && typeof p11.addCanvasWidget === "function")
-                            p11.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150, root.pendingCanvasObjectId, root.pendingCanvasWidgetInfo)
-                        root.pendingCanvasWidgetLabel = ""
-                        root.pendingCanvasObjectId = ""
-                        root.pendingCanvasWidgetInfo = {}
+                    // #1177：画布实例就绪后由其自身 ensureCanvasLoaded 完成载入（避免 callLater 早于
+                    // Loader 创建实例而跳过载入）。待放置组件/套件也在 ensureCanvasLoaded（载入之后）注入。
+                    if (root.activePageId === "P11" && pageHost.item
+                            && typeof pageHost.item.loadCanvasLayout === "function") {
+                        root.ensureCanvasLoaded()
                     }
-                    if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
-                        const p11 = pageHost.item
-                        if (p11 && typeof p11.addCanvasKit === "function")
-                            p11.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
-                        root.pendingCanvasKitInfo = {}
-                    }
-                    // #1177 U4：把壳的隔离模拟预览开关同步给画布（画布自有 simulationPreviewEnabled
-                    // 默认 false，需跟随壳的全局开关，使顶部角标与画布预览态一致；REAL 模式下画布
-                    // 资产组件改由 DesignerComponentHost 加载 live-tag 运行态变体）。
+                    // #1177：同步隔离模拟预览开关给画布。
                     if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
                         pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
                     }
@@ -869,10 +902,18 @@ ApplicationWindow {
                 title: "打开工程"
                 nameFilters: ["Huayan Project (*.hy)", "JSON files (*.json)"]
                 onAccepted: {
-                    let url = openProjectFileDialog.selectedFile.toString()
-                    if (url.startsWith("file:///")) url = url.slice("file:///".length)
-                    else if (url.startsWith("file://")) url = url.slice("file://".length)
-                    root.openProjectAt(url)
+                    // #1177 #6：FileDialog.selectedFile 是 url；须解码 percent-encoding
+                    // （中文/空格/特殊字符）并正确剥离 scheme，才能作为 Windows 文件系统路径。
+                    let raw = openProjectFileDialog.selectedFile.toString()
+                    let local
+                    try { local = decodeURIComponent(raw) } catch (e) { local = raw }
+                    if (local.startsWith("file:///")) {
+                        local = local.slice("file:///".length)
+                    } else if (local.startsWith("file://")) {
+                        // file://host/share → //host/share（UNC）
+                        local = "/" + local.slice("file://".length)
+                    }
+                    root.openProjectAt(local)
                 }
             }
 

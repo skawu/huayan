@@ -146,7 +146,7 @@ int main(int argc, char* argv[])
 {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen")); // 无头 CI/本地验证：offscreen 插件随 Qt 部署
     QGuiApplication app(argc, argv);
 
     QQmlApplicationEngine engine;
@@ -264,6 +264,20 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     expectPage(QStringLiteral("P01"), "openRecentRequested", currentPageItem(window), QStringLiteral("P11"));
 
+    // #1177 P0-B #4 / P0-A #2：损坏/不存在文件加载失败 → 不谎称成功、不改变工程身份、清空跨页状态。
+    {
+        const QString beforeId = window->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
+        const bool wasReady = window->property("projectReady").toBool();
+        const bool ok = invokeBool(window, "openProjectAt", QVariant(QStringLiteral("corrupt-does-not-exist.hy")));
+        QTest::qWait(60);
+        const QString afterId = window->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
+        const bool afterReady = window->property("projectReady").toBool();
+        const bool bindingsCleared = window->property("objectBindings").toMap().isEmpty();
+        check(!ok && afterId == beforeId && afterReady == wasReady && bindingsCleared,
+              QStringLiteral("openProjectAt(corrupt) returns false, keeps identity/ready, clears bindings: ok=%1 before=%2 after=%3 ready=%4 cleared=%5")
+                  .arg(ok).arg(beforeId).arg(afterId).arg(afterReady).arg(bindingsCleared));
+    }
+
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
     QTest::qWait(60);
     emitSignal0(currentPageItem(window), "openSampleRequested");
@@ -287,6 +301,10 @@ int main(int argc, char* argv[])
         check(!newId.isEmpty() && window->property("projectReady").toBool(),
               QStringLiteral("P0-A explicit create sets currentProject: projectId=%1 projectReady=%2")
                   .arg(newId).arg(window->property("projectReady").toBool()));
+        // #1177 P0-B #5：新建/打开切换工程时清空上一工程遗留的跨页状态，避免污染。
+        check(window->property("objectBindings").toMap().isEmpty()
+                  && window->property("selectedObjectId").toString().isEmpty(),
+              QStringLiteral("P0-A create clears cross-page state (bindings/selectedObjectId)"));
     }
 
     // P02 模板入口 → 画面编辑器 P11
@@ -347,10 +365,42 @@ int main(int argc, char* argv[])
     // 层级/缩放均操作本地 canvasWidgets；此处真实调用 addCanvasWidget 并断言
     // canvasWidgets 增长、selectedItem 同步，证明壳内画布可交互。
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
-    QTest::qWait(60);
+    QTest::qWait(250);
     {
         QObject* p11 = currentPageItem(window);
         const bool hasItem = p11 != nullptr;
+        // #1177 P0-B/#3/#4：画布必须按真实工程页面 id（page-pump-station）加载，
+        // 不得把编辑器页编号 P11 当作工程画面 id；并真实取出 items（非伪造成功）。
+        const QVariantList pm = hasItem ? p11->property("pageModel").value<QVariantList>() : QVariantList();
+        const int cpi = hasItem ? p11->property("currentPageIndex").toInt() : -1;
+        const QString loadedPageId = (pm.size() > 0) ? pm.at(0).toMap().value(QStringLiteral("templateName")).toString() : QString();
+        const int loadedN = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
+        // #1177 P0-B：验证真实 canonical item 形状被正确映射（尺寸 width/height→画布 w/h，
+        // 属性 properties→componentProperties，绑定 bindingModels 保留），而非按 w/h/componentProperties 臆造结构。
+        QVariantMap pressureWidget;
+        if (hasItem) {
+            const QVariantList widgets = p11->property("canvasWidgets").value<QVariantList>();
+            for (const QVariant& w : widgets) {
+                const QVariantMap m = w.toMap();
+                if (m.value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) { pressureWidget = m; break; }
+            }
+        }
+        const bool geomOk = !pressureWidget.isEmpty()
+            && pressureWidget.value(QStringLiteral("x")).toInt() == 96
+            && pressureWidget.value(QStringLiteral("y")).toInt() == 90
+            && pressureWidget.value(QStringLiteral("w")).toInt() == 240
+            && pressureWidget.value(QStringLiteral("h")).toInt() == 120;
+        const QVariantMap cp = pressureWidget.value(QStringLiteral("componentProperties")).toMap();
+        const bool propOk = cp.value(QStringLiteral("title")).toString() == QStringLiteral("出口压力");
+        const QVariantList bms = pressureWidget.value(QStringLiteral("bindingModels")).toList();
+        const bool bindOk = bms.size() == 1;
+        check(hasItem && loadedPageId == QStringLiteral("page-pump-station") && cpi == 0
+              && loadedN == 6 && geomOk && propOk && bindOk,
+              QStringLiteral("P11 loads REAL engineering page id + 6 canonical widgets (geometry/props/bindings): "
+                             "pageId=%1 cpi=%2 widgets=%3 geom=%4 prop=%5 bind=%6")
+                  .arg(loadedPageId).arg(cpi).arg(loadedN)
+                  .arg(geomOk ? "Y" : "N").arg(propOk ? "Y" : "N").arg(bindOk ? "Y" : "N"));
+
         const int before = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
         if (hasItem)
             QMetaObject::invokeMethod(p11, "addCanvasWidget",
@@ -502,7 +552,78 @@ int main(int argc, char* argv[])
               QStringLiteral("U5 P01 surfaces the publish boundary (real/mock) to the deliverable demo"));
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity, simulation-boundary, publish-boundary)\n"
+    // ── 12. #1177 P0-B：数组安全读取的正/负向回归（0/1/多对象 + 字段类型错误）──
+    {
+        QObject* shell = window;
+        // 0 个对象：合法空画面（page-pump-station 存在，但 items 为空）→ 画布为空、非失败。
+        const bool emptyOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("empty.hy")));
+        QTest::qWait(250);
+        {
+            QObject* p11 = currentPageItem(window);
+            const bool hasItem = p11 != nullptr;
+            const QVariantList pm = hasItem ? p11->property("pageModel").value<QVariantList>() : QVariantList();
+            const QString loadedPageId = (pm.size() > 0) ? pm.at(0).toMap().value(QStringLiteral("templateName")).toString() : QString();
+            const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
+            const bool err = hasItem ? p11->property("statusIsError").toBool() : true;
+            check(emptyOk && loadedPageId == QStringLiteral("page-pump-station") && n == 0 && !err,
+                  QStringLiteral("P0-B empty project (legal empty canvas, not failure): pageId=%1 widgets=%2 statusIsError=%3")
+                      .arg(loadedPageId).arg(n).arg(err));
+        }
+
+        // 1 个对象：单 widget 的 canonical 几何/属性映射正确。
+        const bool singleOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("single.hy")));
+        QTest::qWait(250);
+        {
+            QObject* p11 = currentPageItem(window);
+            const bool hasItem = p11 != nullptr;
+            const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
+            QVariantMap w;
+            if (hasItem) {
+                const QVariantList widgets = p11->property("canvasWidgets").value<QVariantList>();
+                for (const QVariant& it : widgets)
+                    if (it.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("widget-pressure")) w = it.toMap();
+            }
+            const bool geomOk = !w.isEmpty() && w.value(QStringLiteral("x")).toInt() == 96
+                && w.value(QStringLiteral("y")).toInt() == 90 && w.value(QStringLiteral("w")).toInt() == 240
+                && w.value(QStringLiteral("h")).toInt() == 120;
+            const QVariantMap cp = w.value(QStringLiteral("componentProperties")).toMap();
+            const bool propOk = cp.value(QStringLiteral("title")).toString() == QStringLiteral("出口压力");
+            const bool err = hasItem ? p11->property("statusIsError").toBool() : true;
+            check(singleOk && n == 1 && geomOk && propOk && !err,
+                  QStringLiteral("P0-B single widget canonical mapping: widgets=%1 geom=%2 prop=%3 statusIsError=%4")
+                      .arg(n).arg(geomOk ? "Y" : "N").arg(propOk ? "Y" : "N").arg(err));
+        }
+
+        // 负向：items 字段类型错误（非数组）→ 明确报错，不静默转空画布。
+        const bool badItemsOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("baditems.hy")));
+        QTest::qWait(250);
+        {
+            QObject* p11 = currentPageItem(window);
+            const bool hasItem = p11 != nullptr;
+            const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
+            const bool err = hasItem ? p11->property("statusIsError").toBool() : false;
+            check(badItemsOk && n == 0 && err,
+                  QStringLiteral("P0-B items type-error reports error (not silent empty): widgets=%1 statusIsError=%2")
+                      .arg(n).arg(err));
+        }
+
+        // 负向：pages 字段类型错误（非数组）→ 明确报错。
+        const bool badPagesOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("badpages.hy")));
+        QTest::qWait(250);
+        {
+            QObject* p11 = currentPageItem(window);
+            const bool hasItem = p11 != nullptr;
+            const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
+            const bool err = hasItem ? p11->property("statusIsError").toBool() : false;
+            check(badPagesOk && n == 0 && err,
+                  QStringLiteral("P0-B pages type-error reports error (not silent empty): widgets=%1 statusIsError=%2")
+                      .arg(n).arg(err));
+        }
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+        QTest::qWait(120);
+    }
+
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (27/27 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity, simulation-boundary, publish-boundary, array-safety)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;

@@ -134,7 +134,7 @@ RowLayout {
         onRebuildOverviewP0AssemblyFromPresetDefaults: root.designerContext.rebuildOverviewP0AssemblyFromPresetDefaults()
         onRebuildP0AssemblyFromPresetDefaults: root.designerContext.rebuildP0AssemblyFromPresetDefaults()
         onSwitchPage: function(index) {
-            root.designerContext.switchPage(index)
+            root.designerContext.applyPageIndex(index)
         }
         onSelectCanvasItem: function(item, message) {
             root.designerContext.selectCanvasItem(item, message)
