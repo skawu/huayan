@@ -36,6 +36,7 @@
 #include <QSysInfo>
 #include <QVariant>
 #include <QString>
+#include <QUrl>
 #include <map>
 
 #include <chrono>
@@ -2527,4 +2528,22 @@ std::string ProjectDocumentController::toStd(const QString &q)
 QString ProjectDocumentController::fromStd(const std::string &s)
 {
     return QString::fromStdString(s);
+}
+
+// #1177 P0-B/P1：FileDialog 选中 url → 本地路径。在 C++ 边界用 QUrl::toLocalFile()
+// 完成转换，正确解码百分号转义并兼容 Windows/macOS/Linux（含 UNC），避免 QML 手动
+// 剥离 file:// 前缀导致的相对路径/转义错误（codex review P1）。
+QString ProjectDocumentController::urlToLocalFile(const QString &url) const
+{
+    if (url.isEmpty()) return url;
+    const QUrl u(url);
+    if (u.isLocalFile()) {
+        return u.toLocalFile();                       // 跨平台正确，自动解码 %20 等
+    }
+    if (u.scheme().isEmpty()) {
+        // 已是裸本地路径（无 URL 方案），仅解码百分号转义后原样返回
+        return QUrl::fromPercentEncoding(url.toUtf8());
+    }
+    // 其他方案（如 http）不应出现于文件对话框，原样返回，由上层 openProjectAt 报错
+    return url;
 }
