@@ -7,4 +7,4 @@
 - [参考泵工程闭环-5-8分钟演示脚本.md](./参考泵工程闭环-5-8分钟演示脚本.md)：U1–U5 真实工程闭环（工程会话 / 画布 / 数据 / 绑定 / 趋势 / 持久化）的完整 Human 演示脚本。
 
 > 代码基线：`develop` @ `917e8549`（阶段 B：组件切片 #3021 / 套件切片 #3022 / 预览扩展 #3023，含 P20 #3020）。
-> 构建与验证：`build.cmd dev --scope desktop-core`（沙箱两 `Designer.Shell` 测试因 DLL 部署限制 `0xc0000135` 非回归；CI 正常）。
+> 构建与验证：`build.cmd dev --scope desktop-core`（编译/qml-lint 全绿；`Designer.Shell.PageMatrix`/`Evidence` 等 Shell 测试在该域编译并可在本机沙箱 offscreen 运行，CI 正常）。
