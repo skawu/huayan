@@ -1,7 +1,7 @@
 # 参考泵演示录制脚本（阶段 B · 资产/套件真实渲染）
 
 > 当前合并基线：`develop` @ `917e8549`（PR #3023 预览扩展，含 PR #3022 套件切片 + PR #3021 组件切片 + PR #3020 P20）。
-> 构建门禁：`build.cmd dev --scope desktop-core` 编译/qml-lint 全绿；`Designer.Shell.PageMatrix`/`Evidence` 两测试在本机沙箱因 DLL 部署限制（Exit 0xc0000135，测试宿主加载失败、发生在 QML 解析前）无法自动运行，CI 正常——非回归。
+> 构建门禁：`build.cmd dev --scope desktop-core` 编译/qml-lint 全绿；`Designer.Shell.PageMatrix`/`Evidence` 等 Shell 测试在该域编译并可在本机沙箱 offscreen 运行（需确保 Qt 运行时在 PATH；已实测 `RouteContract`/`PageMatrix`/`Evidence`/`ClosedLoop`/`AuthoritySession` 全绿），CI 正常。历史备注的「0xc0000135 DLL 部署限制」系 Qt 运行时未进 PATH 所致，非构建/代码缺陷；`win-msvc-debug-designer` 域不编译这些测试 exe，故该域 CTest 显示 Not Run（构建域差异，非回归）。
 
 ## 演示主线（≈5–8 分钟）
 1. **开场（30s）**：一句话定位——Huayan 是模型驱动工业应用平台；本演示证明「设计器内可拖拽复用行业资产/套件，并按 catalog 真实渲染」，不是静态占位。
