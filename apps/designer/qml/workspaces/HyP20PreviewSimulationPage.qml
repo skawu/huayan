@@ -7,6 +7,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "../prototype"
+import "../components" as DesignerComponents
 
 Rectangle {
     id: root
@@ -44,6 +45,7 @@ Rectangle {
     }
     property var simulateValue: root._fallbackSimulate   // 壳注入；缺省用本地同构实现（面板自给）
     property var objectBindings: ({})                    // 壳注入：objectId -> [ {tag, ...} ]
+    property var canvasWidgets: []                        // 壳注入：当前工程画布组件快照（lastCanvasWidgets），用于按真实几何回放
     property var liveValues: ({})                        // key(objectId::tag) -> 模拟值字符串
 
     // 从真实绑定派生运行行：每个 objectId 的每条 Tag 绑定一行（与 P14 绑定同源）。
@@ -66,6 +68,19 @@ Rectangle {
         for (let i = 0; i < revisions.length; ++i)
             if (revisions[i].id === selectedRevision) return revisions[i]
         return null
+    }
+
+    // 画布回放区域尺寸：取所有组件几何右下角最大值（含最小画布）。
+    function _canvasBounds() {
+        let maxX = 200, maxY = 150
+        const ws = root.canvasWidgets || []
+        for (let i = 0; i < ws.length; ++i) {
+            const w = ws[i]; if (!w) continue
+            const ww = (w.w || w.width || 0), hh = (w.h || w.height || 0)
+            maxX = Math.max(maxX, (w.x || 0) + ww)
+            maxY = Math.max(maxY, (w.y || 0) + hh)
+        }
+        return { width: maxX, height: maxY }
     }
 
     Timer {
@@ -416,6 +431,75 @@ Rectangle {
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
+
+        // ── 画面回放（按 P11 画布真实几何回放 catalog 组件，打通 设计(P11)→绑定(P14/15)→预览(P20) 闭环）──
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 400
+            radius: HyPrototypeTheme.radiusLg
+            color: HyPrototypeTheme.panelLight
+            border.color: HyPrototypeTheme.borderLight
+            border.width: 1
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: HyPrototypeTheme.spacingMd
+                spacing: HyPrototypeTheme.spacingSm
+
+                Text {
+                    text: "画面回放（按 P11 画布真实几何回放 catalog 组件）"
+                    color: HyPrototypeTheme.textPrimary
+                    font.family: HyPrototypeTheme.bodyFont
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+
+                Text {
+                    visible: (root.canvasWidgets || []).filter(function (w) { return !!w && !!w.fromAssetCatalog && (w.designerEntryUri || "").length > 0 }).length === 0
+                    Layout.fillWidth: true
+                    text: "当前工程画布暂无已渲染资产组件。在 P11 拖入工业资产组件并保存后，回到此页即可回放其真实渲染。"
+                    color: HyPrototypeTheme.textSecondary
+                    font.family: HyPrototypeTheme.bodyFont
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    contentWidth: root._canvasBounds().width
+                    contentHeight: root._canvasBounds().height
+                    Rectangle {
+                        width: root._canvasBounds().width
+                        height: root._canvasBounds().height
+                        color: HyPrototypeTheme.bgLight
+                        Repeater {
+                            model: root.canvasWidgets
+                            delegate: Item {
+                                required property var modelData
+                                visible: !!modelData && !!modelData.fromAssetCatalog && (modelData.designerEntryUri || "").length > 0
+                                x: modelData.x || 0
+                                y: modelData.y || 0
+                                width: modelData.w || modelData.width || 120
+                                height: modelData.h || modelData.height || 110
+                                DesignerComponents.DesignerComponentHost {
+                                    anchors.fill: parent
+                                    livePreview: !root.simulationPreviewEnabled
+                                    componentMetadata: ({
+                                        designerEntryUri: modelData.designerEntryUri || "",
+                                        runtimeEntryUri: modelData.runtimeEntryUri || "",
+                                        bindingModels: modelData.bindingModels || [],
+                                        name: modelData.label || "",
+                                        type: modelData.componentType || ""
+                                    })
+                                    componentProperties: modelData.componentProperties || {}
+                                }
+                            }
+                        }
                     }
                 }
             }

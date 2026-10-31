@@ -1266,6 +1266,7 @@ ApplicationWindow {
                     objectBindings: root.objectBindings
                     simulateValue: root.simulateValue
                     currentProject: root.currentProject
+                    canvasWidgets: root.lastCanvasWidgets
                 }
             }
 
