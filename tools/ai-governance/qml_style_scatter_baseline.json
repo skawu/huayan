@@ -1,6 +1,6 @@
-﻿{
-  "baseline_total": 149,
-  "file_count": 28,
+{
+  "baseline_total": 92,
+  "file_count": 22,
   "files": {
     "apps/common/qml/components/display/HyLabeledValue.qml": 1,
     "apps/designer/qml/components/ComponentLibraryPanel.qml": 9,
@@ -16,15 +16,9 @@
     "apps/designer/qml/components/OverviewSiloPanel.qml": 1,
     "apps/designer/qml/components/OverviewStatusPanel.qml": 1,
     "apps/designer/qml/components/OverviewTransferNode.qml": 1,
-    "apps/designer/qml/components/industrial/IndustrialLabeledValuePreview.qml": 9,
     "apps/designer/qml/components/industrial/IndustrialLabeledValueRuntime.qml": 9,
-    "apps/designer/qml/components/industrial/IndustrialMetricCardPreview.qml": 9,
-    "apps/designer/qml/components/industrial/IndustrialMetricCardRuntime.qml": 9,
-    "apps/designer/qml/components/industrial/IndustrialPumpPreview.qml": 11,
-    "apps/designer/qml/components/industrial/IndustrialPumpRuntime.qml": 11,
-    "apps/designer/qml/components/industrial/IndustrialStatusLightPreview.qml": 10,
     "apps/designer/qml/components/industrial/IndustrialStatusLightRuntime.qml": 10,
-    "apps/designer/qml/shell/HyDesignerShell.qml": 6,
+    "apps/designer/qml/shell/HyDesignerShell.qml": 8,
     "apps/runtime/qml/app/HyRuntimeApp.qml": 3,
     "apps/runtime/qml/components/RuntimeStatusBar.qml": 1,
     "apps/runtime/qml/components/TagMetadataDisplay.qml": 1,
