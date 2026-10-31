@@ -119,6 +119,10 @@ public:
     // #1177 模型创作 UI 打磨：类型 JSON 导入/导出的本地文件读写工具（通用工具，纯本地文件）。
     Q_INVOKABLE bool writeTextFile(const QString &path, const QString &content);
     Q_INVOKABLE QString readTextFile(const QString &path);
+    /// #1177 P0-B/P1：把 FileDialog 选中的 url（`file:///C:/x`、`file:///Users/x`、UNC 等）
+    /// 在 C++ 边界用 QUrl::toLocalFile() 转换为本地路径，正确解码百分号转义并兼容
+    /// Windows/macOS/Linux；避免在 QML 手动剥离 `file://` 前缀导致的相对路径/转义错误。
+    Q_INVOKABLE QString urlToLocalFile(const QString &url) const;
 
     QString lastError() const;
     QString lastErrorDetail() const;

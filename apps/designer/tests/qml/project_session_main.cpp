@@ -422,6 +422,15 @@ int main(int argc, char* argv[])
             QStringLiteral("G-mouse-discard: cur=%1").arg(curAfterDiscardClick).toLocal8Bit().constData());
     }
 
+    // #1177 P0-B/P1：验证 C++ 边界 url→本地路径转换（codex review P1）。
+    {
+        const QString r1 = controller.urlToLocalFile(QStringLiteral("file:///C:/a/b.hy"));
+        const QString r2 = controller.urlToLocalFile(QStringLiteral("file:///Users/me/b.hy"));
+        const QString r3 = controller.urlToLocalFile(QStringLiteral("C:/a/b.hy"));
+        eng::check(r1 == QStringLiteral("C:/a/b.hy") && r2 == QStringLiteral("/Users/me/b.hy") && r3 == QStringLiteral("C:/a/b.hy"),
+            QStringLiteral("P1 urlToLocalFile: r1=%1 r2=%2 r3=%3").arg(r1).arg(r2).arg(r3).toLocal8Bit().constData());
+    }
+
     std::printf(eng::g_failures == 0
         ? "PROJECT-SESSION PASS (switch/cancel/rollback, real-edit dirty, save-success/failure/cancel/discard, two failure paths, controller-state restored, no residual, new/exit protection, mouse-operated confirm dialog, dialog screenshots)\n"
         : "PROJECT-SESSION FAIL (%d failures)\n", eng::g_failures);

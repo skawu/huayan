@@ -1049,17 +1049,10 @@ ApplicationWindow {
                 title: "打开工程"
                 nameFilters: ["Huayan Project (*.hy)", "JSON files (*.json)"]
                 onAccepted: {
-                    // #1177 #6：FileDialog.selectedFile 是 url；须解码 percent-encoding
-                    // （中文/空格/特殊字符）并正确剥离 scheme，才能作为 Windows 文件系统路径。
-                    let raw = openProjectFileDialog.selectedFile.toString()
-                    let local
-                    try { local = decodeURIComponent(raw) } catch (e) { local = raw }
-                    if (local.startsWith("file:///")) {
-                        local = local.slice("file:///".length)
-                    } else if (local.startsWith("file://")) {
-                        // file://host/share → //host/share（UNC）
-                        local = "/" + local.slice("file://".length)
-                    }
+                    // #1177 P0-B/P1：选中 url 在 C++ 边界经 QUrl::toLocalFile() 转换，
+                    // 兼容 Windows/macOS/Linux 并正确解码转义，避免手动剥离 file:// 前缀出错。
+                    const raw = openProjectFileDialog.selectedFile.toString()
+                    const local = projectDocumentController.urlToLocalFile(raw)
                     root.openProjectAt(local)
                 }
             }
