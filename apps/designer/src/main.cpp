@@ -154,6 +154,19 @@ int main(int argc, char *argv[]) {
                       "(e.g. a reference sample). Serves the 'open reference pump' step."),
         QStringLiteral("file")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("open-page"),
+        QStringLiteral("Open the given workspace page (e.g. P01..P23) on startup. "
+                      "Evidence-capture aid: routes the shell to a specific page before a "
+                      "--screenshot-path grab. Hidden, no product behavior change."),
+        QStringLiteral("page")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("geometry"),
+        QStringLiteral("Set window geometry WxH (e.g. 1280x720) for low-resolution evidence "
+                      "capture. Hidden, no product behavior change."),
+        QStringLiteral("WxH")
+    ));
     parser.process(app);
 
     // #1020：Designer 的 tag 后端收敛到 canonical 层——canonical store +
@@ -513,6 +526,23 @@ int main(int argc, char *argv[]) {
             appendStartupLog(QStringLiteral("designer window shown"));
             qInfo() << "Designer window shown successfully";
 
+            // 证据采集辅助：将窗口设为指定几何尺寸（非最大化），用于低分辨率实跑截图。
+            // 隐藏参数，不影响正常产品行为。
+            if (parser.isSet(QStringLiteral("geometry"))) {
+                const QStringList gparts =
+                    parser.value(QStringLiteral("geometry")).split(QLatin1Char('x'));
+                if (gparts.size() == 2) {
+                    bool okW = false, okH = false;
+                    const int gw = gparts.at(0).toInt(&okW);
+                    const int gh = gparts.at(1).toInt(&okH);
+                    if (okW && okH && gw > 0 && gh > 0) {
+                        window->setVisibility(QWindow::Windowed);
+                        window->resize(gw, gh);
+                        qInfo() << "Window geometry set to" << gw << "x" << gh;
+                    }
+                }
+            }
+
             const QString screenshotPath = parser.value(QStringLiteral("screenshot-path"));
             if (!screenshotPath.isEmpty()) {
                 QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
@@ -521,18 +551,32 @@ int main(int argc, char *argv[]) {
                     if (delayMs < 100) delayMs = 100;
                     qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
                     QTimer::singleShot(delayMs, [qw, screenshotPath, &app]() {
-                        auto grabResult = qw->contentItem()->grabToImage();
-                        if (grabResult) {
-                            QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
-                                [grabResult, screenshotPath, &app]() {
-                                    grabResult->image().save(screenshotPath);
-                                    qInfo() << "Screenshot saved to" << screenshotPath;
-                                    app.quit();
-                                });
-                        } else {
-                            qWarning() << "Failed to grab window content";
-                            app.quit();
+                        // 离屏渲染抓取：grabWindow() 直接渲染窗口内容到 QImage，
+                        // 不依赖物理显示器，能在无头/服务会话中产出真实 QML 像素
+                        // （真实运行的 Qt/QML 渲染结果，非伪造）。失败再回退 contentItem 抓图。
+                        QImage img = qw->grabWindow();
+                        if (img.isNull()) {
+                            qWarning() << "grabWindow() returned null, falling back to contentItem grab";
+                            auto grabResult = qw->contentItem()->grabToImage();
+                            if (grabResult) {
+                                QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                                    [grabResult, screenshotPath, &app]() {
+                                        grabResult->image().save(screenshotPath);
+                                        qInfo() << "Screenshot saved to" << screenshotPath;
+                                        app.quit();
+                                    });
+                            } else {
+                                qWarning() << "Failed to grab window content";
+                                app.quit();
+                            }
+                            return;
                         }
+                        if (img.save(screenshotPath)) {
+                            qInfo() << "Screenshot saved to" << screenshotPath << "size" << img.size();
+                        } else {
+                            qWarning() << "Failed to save screenshot to" << screenshotPath;
+                        }
+                        app.quit();
                     });
                 }
             }
@@ -556,12 +600,36 @@ int main(int argc, char *argv[]) {
             QFileInfo(parser.value(QStringLiteral("open"))).absoluteFilePath();
         if (rootObject) {
             QTimer::singleShot(0, rootObject, [rootObject, openPath, &appendStartupLog]() {
+                // 注意：invokeMethod 的返回 bool 仅表示“方法被调用”，不代表加载成败；
+                // openProjectAt 现返回 true/false 表示 loadProject 是否成功取出工程。
+                QVariant loadedRet;
+                QMetaObject::invokeMethod(
+                    rootObject, "openProjectAt", Q_RETURN_ARG(QVariant, loadedRet),
+                    Q_ARG(QVariant, QVariant(openPath)));
+                const bool loaded = loadedRet.toBool();
+                const QVariantMap cpAfter = rootObject->property("currentProject").toMap();
+                appendStartupLog(QStringLiteral("open-requested: %1 loaded=%2 projectId=%3 name=%4")
+                                     .arg(openPath).arg(loaded)
+                                     .arg(cpAfter.value(QStringLiteral("projectId")).toString())
+                                     .arg(cpAfter.value(QStringLiteral("name")).toString()));
+                if (!loaded)
+                    qWarning() << "Failed to open project at" << openPath;
+            });
+        }
+    }
+
+    // 证据采集辅助：启动后把 shell 路由到指定页面（如 P01..P23），再经 --screenshot-path 抓图。
+    // 隐藏参数，不影响正常产品行为；与既有 --open / --screenshot-path 同属取证工具链。
+    if (parser.isSet(QStringLiteral("open-page"))) {
+        const QString pageId = parser.value(QStringLiteral("open-page"));
+        if (rootObject) {
+            QTimer::singleShot(0, rootObject, [rootObject, pageId, &appendStartupLog]() {
                 const bool ok = QMetaObject::invokeMethod(
-                    rootObject, "openProjectAt", Q_ARG(QString, openPath));
-                appendStartupLog(QStringLiteral("open-requested: %1 ok=%2")
-                                     .arg(openPath).arg(ok));
+                    rootObject, "activatePage", Q_ARG(QVariant, QVariant(pageId)));
+                appendStartupLog(QStringLiteral("open-page-requested: %1 ok=%2")
+                                     .arg(pageId).arg(ok));
                 if (!ok)
-                    qWarning() << "Failed to invoke openProjectAt for" << openPath;
+                    qWarning() << "Failed to invoke activatePage for" << pageId;
             });
         }
     }

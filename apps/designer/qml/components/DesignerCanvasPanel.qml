@@ -19,6 +19,11 @@ Rectangle {
         ? projectDocumentController.projectFilePath(root.projectId)
         : ""
 
+    // #1177 P0-B：当前工程被打开/加载时对应的真实源文件路径（外部打开时为被打开路径，
+    // 保存到 AppData 后由 Shell 切换为 projectFilePath）。loadCanvasLayout 优先从此路径读取，
+    // 避免「从 examples/ 打开 canonical 却回退到 AppData 稳定路径导致画布加载失败」。
+    property string projectSourcePath: ""
+
     readonly property alias canvasViewportItem: canvasViewport
     readonly property alias canvasDropZoneItem: canvasDropZone
     readonly property alias canvasItemsLayerItem: canvasItemsLayer
@@ -64,11 +69,12 @@ Rectangle {
     property string bodyFontFamily: bodyFont
     property string monoFont: "Cascadia Mono"
     property string monoFontFamily: monoFont
-    property var pageModel: [
-        { pageName: "概览", templateName: "总览起始页" },
-        { pageName: "主监控", templateName: "过程画面" },
-        { pageName: "报警视图", templateName: "报警画面" }
-    ]
+    // #1177 闭环：画面页签(屏幕)默认空；载入工程后由 loadCanvasLayout 从 .hy 的
+    // presentation.pages 真实填充，绝不使用硬编码演示页。
+    property var pageModel: []
+    // #1177 P0-B/#3：最近一次 load 得到的真实工程页面数组（按工程真实 page.id 索引），
+    // 供切换页面、保存时按真实 id 定位，避免把编辑器页 P11 与用户工程画面 id 混淆。
+    property var _loadedPages: []
     property var layerModel: []
     property int layerCount: Array.isArray(layerModel) ? layerModel.length : ((layerModel && layerModel.count !== undefined) ? layerModel.count : 0)
     property var canvasItemsLayer: null
@@ -232,6 +238,7 @@ Rectangle {
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
 
     // #1177 GUI 打磨：画布多选 + 批量删除实例的选择集操作。
@@ -254,6 +261,7 @@ Rectangle {
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function removeSelectedWidgets() {
         const ids = root.selectedWidgetIds.slice()
@@ -389,6 +397,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：画布变更标记未保存
     }
 
     // #1177 阶段 B（套件）：从规范资产目录按 componentIds 解析组件，供 addCanvasKit 展开。
@@ -453,6 +462,7 @@ Rectangle {
         next[selectedWidgetIndex] = Object.assign({}, next[selectedWidgetIndex], { label: newLabel })
         canvasWidgets = next
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function removeSelectedWidget() {
         if (selectedWidgetIndex < 0) return
@@ -461,6 +471,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = -1
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function duplicateSelectedWidget() {
         if (selectedWidgetIndex < 0) return
@@ -471,6 +482,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function updateWidgetPos(index, x, y) {
         if (index < 0 || index >= canvasWidgets.length) return
@@ -480,6 +492,32 @@ Rectangle {
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy })
         canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
+    }
+    // #1177 P0-B Task1：缩放（尺寸变更）标记未保存。
+    function resizeWidget(index, w, h) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { w: w, h: h })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
+    // #1177 P0-B Task1：属性修改标记未保存（P14/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
+    function updateWidgetProperties(index, props) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        const merged = Object.assign({}, next[index].componentProperties || {}, props || {})
+        next[index] = Object.assign({}, next[index], { componentProperties: merged })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
+    // #1177 P0-B Task1：Binding 修改标记未保存。
+    function updateWidgetBindings(index, bindings) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { bindingModels: bindings || [] })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
     }
     function bringToFront() {
         if (selectedWidgetIndex < 0) return
@@ -489,6 +527,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function sendToBack() {
         if (selectedWidgetIndex < 0) return
@@ -498,6 +537,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = 0
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function fitCanvas() {
         const vw = canvasViewport.width || 1
@@ -523,80 +563,126 @@ Rectangle {
         root.statusVisible = true
         statusTimer.restart()
     }
-    function saveCanvasLayout() {
-        if (!projectDocumentController || !root.canvasProjectPath) {
-            root.showStatus("保存失败：无工程会话或路径")
-            return
-        }
-        // #1177 U2：每个 widget 携带其 objectId 对应的 Tag 绑定（从共享 objectBindings 取），
-        // 随 items 一起经 canonical 合并保留。
-        const items = canvasWidgets.map(function (w) {
-            const b = (root.objectBindings && root.objectBindings[w.id]) ? root.objectBindings[w.id] : []
-            return {
-                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h, bindings: b,
+    // #1177 P0-B/#3：把当前画布 widgets 序列化为工程页面 items（与 load 映射对应）。
+    // 不发明 page.id：保存时由调用方按当前编辑的真实工程页面 id 包裹。
+    function buildItemsFromCanvas() {
+        // 画布内部模型使用 w/h/componentProperties；写入 canonical 工程文档时映射回
+        // width/height/properties（与 load 边界对称），并使用 canonical 的 bindingModels
+        // 字段（不写入 shell 级 objectBindings 的临时 bindings，避免污染 canonical）。
+        return canvasWidgets.map(function (w) {
+            const item = {
+                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
+                width: w.w, height: w.h,
                 fromAssetCatalog: !!w.fromAssetCatalog,
                 designerEntryUri: w.designerEntryUri || "",
                 runtimeEntryUri: w.runtimeEntryUri || "",
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
-                componentProperties: w.componentProperties || {},
+                properties: w.componentProperties || {},
                 bindingModels: w.bindingModels || []
             }
+            // #1177 P0-B Task3：回放 item 级未知扩展字段（首次保存无基线时保真）。
+            const unkn = w.unknown || {}
+            for (const k in unkn) item[k] = unkn[k]
+            return item
         })
+    }
+    function saveCanvasLayout() {
+        // #1177 #6：保存到「被打开/编辑的真实文件」优先（projectSourcePath），
+        // 避免「从 A 打开、向 AppData 的 B 保存」造成的工程身份错乱。
+        const savePath = (root.projectSourcePath && root.projectSourcePath.length > 0)
+            ? root.projectSourcePath
+            : root.canvasProjectPath
+        if (!projectDocumentController || !savePath) {
+            root.showStatus("保存失败：无工程会话或路径")
+            return
+        }
+        const items = buildItemsFromCanvas()
+        const curIdx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
+            ? root.currentPageIndex : 0
+        // #1177 P0-B Task3：保存**全部**真实工程页面——当前页用画布编辑结果，其它页原样保留
+        // （含其 items 与未知字段），避免多页面工程保存/切换时丢失其它页面。
+        const allPages = []
+        for (let pi = 0; pi < root._loadedPages.length; ++pi) {
+            const pg = root._loadedPages[pi] || {}
+            if (pi === curIdx) {
+                const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || root.projectId
+                const pageTitle = pg.title || (root.pageModel[pi] ? root.pageModel[pi].pageName : "") || "画面编辑器"
+                allPages.push({ id: pageId, title: pageTitle, items: items })
+            } else {
+                allPages.push(pg)   // 其它页面原样保留（含未知字段与 items）
+            }
+        }
+        // 新建工程尚无任何页面：保存时建立默认首页面，使添加的组件可落盘恢复。
+        if (allPages.length === 0) {
+            allPages.push({ id: "page-1", title: (root.projectName && root.projectName.length > 0) ? root.projectName : "画面编辑器", items: items })
+        }
         const document = {
             project: {
                 projectId: root.projectId,
                 name: (root.projectName && root.projectName.length > 0) ? root.projectName : "Designer工程",
-                pages: [ { id: "P11", title: "画面编辑器", items: items } ]
+                pages: allPages
             }
         }
-        const ok = projectDocumentController.saveProject(root.canvasProjectPath, document)
+        const ok = projectDocumentController.saveProject(savePath, document)
         if (ok) {
-            // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
+            // #1177 P0-B Task1：画布保存成功即清除工程未保存标记（无论是否经 Shell 转发）。
+            if (root.shellRoot) root.shellRoot.projectDirty = false
+            // 同步缓存，使页面切换/重开从缓存读回一致内容（仅更新当前页）。
+            const pageId = (root._loadedPages[curIdx] && root._loadedPages[curIdx].id)
+                ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || root.projectId
+            const pageTitle = (root._loadedPages[curIdx] && root._loadedPages[curIdx].title)
+                ? root._loadedPages[curIdx].title : (root.pageModel[curIdx] ? root.pageModel[curIdx].pageName : "") || "画面编辑器"
+            root._loadedPages[curIdx] = Object.assign({}, (root._loadedPages[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
             root.lastCanvasWidgets = canvasWidgets
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
-            root.showStatus("已保存：" + root.canvasProjectPath)
+            root.showStatus("已保存：" + savePath)
         }
         else {
             const le = projectDocumentController.lastError
             const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
             root.showStatus("保存失败：" + (detail ? detail : "IO/权限错误"))
         }
+        return ok   // #1177 P0-B Task1：返回保存结果，供 Shell 清除 projectDirty
     }
-    function loadCanvasLayout() {
-        if (!projectDocumentController || !root.canvasProjectPath) {
-            root.showStatus("载入失败：无工程会话或路径")
-            return
+    // #1177 P0-B/#3：把工程的 widget 数组映射为画布可编辑对象（与 save 映射对应）。
+    // 注意：C++ 经 QVariantMap/QVariantList 投影到 QML 的嵌套集合可能是原生 JS Array，
+    // 也可能是 QJSValue 类数组（有 length、可索引，但 Array.isArray 为 false）。本助手统一
+    // 把它们转为原生数组，并区分「缺失 / 合法空 / 合法非空 / 类型错误」四种情况，避免：
+    //  - 把有效 QJSValue 类数组误判为非数组（旧 Array.isArray 缺陷）；
+    //  - 把错误字段类型静默当成空集合。
+    // 返回 { present: 字段是否出现, valid: 是否为合法数组（含空）, value: 归一化后的原生数组 }。
+    function readList(x, fieldName) {
+        if (x === undefined || x === null) return { present: false, valid: true, value: [] }   // 缺失字段
+        if (typeof x === "object" && typeof x.length === "number") {
+            const out = []
+            for (let i = 0; i < x.length; ++i) out.push(x[i])
+            return { present: true, valid: true, value: out }                                   // 合法（空或非空）
         }
-        const doc = projectDocumentController.loadProject(root.canvasProjectPath)
-        if (!doc || !doc.project) {
-            const le = projectDocumentController.lastError
-            const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
-            root.showStatus("载入失败：" + (detail ? detail : "无内容"))
-            return
-        }
-        const pages = doc.project.pages || []
-        let target = null
-        for (let i = 0; i < pages.length; i++) {
-            if (pages[i] && pages[i].id === "P11") { target = pages[i]; break }
-        }
-        if (!target || !target.items) { root.showStatus("载入：无 P11 画布数据"); return }
-        const arr = target.items
-        const next = arr.map(function (w) {
+        console.warn("readList: 字段 " + (fieldName || "?") + " 不是数组（类型错误），已忽略")
+        return { present: true, valid: false, value: [] }                                        // 错误字段类型
+    }
+    function mapItems(arr) {
+        const res = readList(arr, "items")
+        if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
+        return res.value.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
+            // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
+            const knownItemKeys = ["id","type","label","x","y","width","height","properties",
+                "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
+                "assetId","componentType","sourceVersion","inherit","bindings"]
+            const unkn = {}
+            for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引）。
             if (root.objectBindings && w.bindings) root.objectBindings[w.id] = w.bindings
             // #1177 模型驱动复用：资产实例在重载时默认按当前 catalog 类型默认重新继承 bindingModels，
-            // 使"类型变更"能传播到所有实例（有效 = 类型默认 ∪ 实例覆盖；此处实例覆盖为空 → 纯继承）。
-            // #1177 版本化模板：若该实例被「冻结」（inherit===false，资产实例可经画布切换），则保留
-            // 落位快照、不随类型变更覆盖；并重算继承后把 sourceVersion 同步为当前类型版本，避免误报 drift。
-            let effBindings = w.bindingModels || []
+            // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
+            const bm = readList(w.bindingModels, "bindingModels")
+            let effBindings = bm.valid ? bm.value : []
             const canReinherit = (!w.fromAssetCatalog) ? false : (w.inherit !== false)
             let currentVersion = w.sourceVersion || ""
             if (canReinherit && w.assetId && typeof projectDocumentController !== "undefined"
                 && projectDocumentController && projectDocumentController.materializeComponentInstance) {
-                // #1177 模型创作：先在内置资产目录找类型默认绑定，未命中再到本工程用户定义类型
-                // （userComponentCatalog）找——两者都是"类型默认"来源，重载时按当前定义重算继承。
                 const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
                 const builtinComps = builtinCat.components || []
                 const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
@@ -612,8 +698,10 @@ Rectangle {
                     }
                 }
             }
+            // 画布内部模型固定使用 w/h/componentProperties（渲染与本地编辑一致），
+            // 而在工程 canonical 文档中尺寸/属性分别命名为 width/height/properties，此处做边界映射。
             return {
-                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.w, h: w.h,
+                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.width, h: w.height,
                 color: t ? t.color : tokens.pageSurfaceRaised,
                 fromAssetCatalog: !!w.fromAssetCatalog,
                 designerEntryUri: w.designerEntryUri || "",
@@ -622,16 +710,125 @@ Rectangle {
                 componentType: w.componentType || "",
                 sourceVersion: currentVersion,
                 inherit: (w.inherit !== undefined ? w.inherit : true),
-                componentProperties: w.componentProperties || {},
-                bindingModels: effBindings
+                componentProperties: w.properties || {},
+                bindingModels: effBindings,
+                unknown: unkn
             }
         })
-        canvasWidgets = next
+    }
+    // #1177 P0-B/#3：在工程真实页面之间切换（按真实 page.id 索引），并保留当前页未保存编辑。
+    function applyPageIndex(index) {
+        // 以「存在且 length>0」判定（Qt 嵌套 QVariantList 暴露为 QJSValue 类数组，Array.isArray 为 false）。
+        if (!root._loadedPages || root._loadedPages.length === 0) return
+        const i = (index >= 0 && index < root._loadedPages.length) ? index : 0
+        // 先把当前页编辑写回缓存，避免切换丢失（#1177 U2 跨页共享编辑身份）。
+        if (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length
+                && Array.isArray(canvasWidgets)) {
+            const cur = root._loadedPages[root.currentPageIndex] || {}
+            root._loadedPages[root.currentPageIndex] = Object.assign({}, cur, { items: buildItemsFromCanvas() })
+        }
+        root.currentPageIndex = i
+        const page = root._loadedPages[i] || {}
+        const items = page.items
+        // 以 length 判定（同 loadCanvasLayout：QJSValue 类数组 Array.isArray 为 false）。
+        if (!items || items.length === 0) {
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root.showStatus("画布为空：" + (page.title || page.id || "页面"))
+            return
+        }
+        canvasWidgets = mapItems(items)
+        selectedWidgetIndex = -1
+        applyWidgetSelection()
+        root.lastCanvasWidgets = canvasWidgets
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
+        root.showStatus("已切换至：" + (page.title || page.id || "页面"))
+    }
+    function loadCanvasLayout() {
+        if (!projectDocumentController) {
+            root.showStatus("载入失败：无工程会话")
+            return false
+        }
+        const src = (root.projectSourcePath && root.projectSourcePath.length > 0)
+            ? root.projectSourcePath
+            : root.canvasProjectPath
+        if (!src) {
+            root.showStatus("载入失败：无工程路径")
+            return false
+        }
+        const doc = projectDocumentController.loadProject(src)
+        if (!doc || !doc.project) {
+            // #1177 P0-B Task2：文件缺失/损坏时清空画布与页面（如新建工程尚无 .hy），避免残留上一工程内容。
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root._loadedPages = []
+            root.pageModel = []
+            const le = projectDocumentController.lastError
+            const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
+            root.showStatus("载入失败：" + (detail ? detail : "无内容"))
+            return false
+        }
+        const pagesRes = readList((doc.project && doc.project.pages) ? doc.project.pages : doc.pages, "pages")
+        if (!pagesRes.valid) {
+            root.showStatus("载入失败：工程 pages 字段类型错误（非数组）")
+            return false
+        }
+        const pages = pagesRes.value
+        // #1177 闭环/#3：画面页签真正来自工程 presentation.pages（真实页面 id，如 page-pump-station），
+        // 绝不用编辑器页编号 P11 充当工程画面 id。
+        root.pageModel = pages.map(function (pg) {
+            return { pageName: (pg && (pg.title || pg.id)) ? (pg.title || pg.id) : "未命名页",
+                     templateName: (pg && pg.id) ? pg.id : "" }
+        })
+        root._loadedPages = pages
+        // #1177 #3：默认进入工程 entryPageId 对应画面；缺失时取第一页。
+        const entryId = (doc.project && doc.project.entryPageId) ? doc.project.entryPageId : ""
+        let entryIdx = 0
+        if (entryId) {
+            for (let i = 0; i < pages.length; i++) {
+                if (pages[i] && pages[i].id === entryId) { entryIdx = i; break }
+            }
+        }
+        if (pages.length === 0) {
+            // #1177 #4：工程没有画面（presentation 无 pages）——真实状态，非失败。
+            root.currentPageIndex = 0
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root.showStatus("工程没有画面（presentation 无 pages）")
+            return true
+        }
+        root.currentPageIndex = entryIdx
+        const target = pages[entryIdx] || {}
+        // #1177：Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（有 length、可索引、可 map，
+        // 但 Array.isArray 为 false）。统一经 readList 归一化为原生数组后再判定，避免把真实
+        // 工程画面误判为空画布，也能对错误字段类型给出明确错误（不静默转空画布）。
+        const itemsRes = readList(target.items, "items")
+        if (!itemsRes.valid) {
+            root.showStatus("载入失败：页面 " + (target.title || target.id || "?") + " 的 items 字段类型错误（非数组）")
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            return false   // #1177 P0-B #3：类型错误必须失败关闭，不得标记成功
+        }
+        if (itemsRes.value.length === 0) {
+            // #1177 #4：画面存在但为空——真实空画布，非加载失败。
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root.lastCanvasWidgets = []
+            if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []
+            root.showStatus("画布为空：" + (target.title || target.id || "页面"))
+            return true
+        }
+        canvasWidgets = mapItems(itemsRes.value)
         selectedWidgetIndex = -1
         applyWidgetSelection()
         // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
-        root.lastCanvasWidgets = next
-        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = next
+        root.lastCanvasWidgets = canvasWidgets
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
         // #1177 版本化模板：若 P09 触发了「升级某实例到类型当前定义」，在载入后应用。
         if (root.shellRoot && root.shellRoot.pendingUpgradeWidgetId) {
             const pid = root.shellRoot.pendingUpgradeWidgetId
@@ -644,8 +841,9 @@ Rectangle {
             root.shellRoot.pendingDeleteType = ""
             root.removeCanvasWidgetsByType(dt)
         }
-        root.showStatus("已载入工程：" + (root.projectName || root.projectId))
-        }
+        root.showStatus("已载入工程：" + (root.projectName || root.projectId) + "（" + itemsRes.value.length + " 个对象）")
+        return true
+    }
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -697,8 +895,7 @@ Rectangle {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                currentPageIndex = index
-                                root.switchPage(index)
+                                root.applyPageIndex(index)
                             }
                         }
                     }
@@ -708,10 +905,10 @@ Rectangle {
                     implicitWidth: 158
                     implicitHeight: 30
                     radius: 8
-                    color: pageModel && pageModel.count === 0 ? panelAlt : "transparent"
+                    color: pageModel && pageModel.length === 0 ? panelAlt : "transparent"
                     border.width: 1
-                    border.color: pageModel && pageModel.count === 0 ? accent : border
-                    visible: !pageModel || pageModel.count === 0
+                    border.color: pageModel && pageModel.length === 0 ? accent : border
+                    visible: !pageModel || pageModel.length === 0
 
                     Text {
                         anchors.centerIn: parent
@@ -752,6 +949,7 @@ Rectangle {
                         next.push({ pageName: "新页面" + (next.length + 1), templateName: "空白" })
                         pageModel = next
                         currentPageIndex = next.length - 1
+                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
                     }
                 }
                 CanvasButton {
@@ -763,6 +961,7 @@ Rectangle {
                         next.splice(currentPageIndex, 1)
                         pageModel = next
                         currentPageIndex = Math.min(currentPageIndex, next.length - 1)
+                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
                     }
                 }
             }
@@ -956,21 +1155,9 @@ Rectangle {
                     }
                 }
 
-                DesignerOverviewReplica {
-                    anchors.fill: parent
-                    z: 0.4
-                    inkColor: root.ink
-                    mutedInkColor: root.mutedInk
-                    panelColor: root.panel
-                    panelAltColor: root.panelAlt
-                    panelSoftColor: root.panelSoftColor
-                    borderColor: root.border
-                    accentColor: root.accent
-                    highlightColor: root.highlightColor
-                    headingFontFamily: root.headingFont
-                    bodyFontFamily: root.bodyFont
-                    monoFontFamily: root.monoFont
-                }
+                // #1177 P0-B：固定「煤矿皮带运输系统」演示场景不得作为正式工程画布默认内容
+                // （禁止伪装为用户工程）。该场景保留为明确标记的参考资产（DesignerOverviewReplica 组件），
+                // 仅可在独立的「参考资产」视图中显式呈现，不在此作为 canvas 内容渲染。
 
                 Item {
                     id: canvasItemsLayer
@@ -1363,7 +1550,7 @@ Rectangle {
             bottomPanelVisible: root.bottomPanelVisible
             activeBottomPanel: "logs"
             bottomPanelTitle: "日志"
-            bottomPanelText: "10:24:01.123  信息  运行  工程 煤矿皮带运输系统 加载成功\n10:24:02.345  信息  仿真  仿真已启动\n10:24:05.678  警告  校验  点位 设备.电流 在 3#皮带机 中未绑定\n10:24:06.789  错误  绑定  绑定表达式错误：设备.带速 对象不存在\n10:24:10.234  信息  发布  发布配置检查完成"
+            bottomPanelText: "（演示日志占位 · 未接入真实工程日志；固定演示场景不作为正式工程加载结果）"
             panelColor: root.panel
             panelSoftColor: panelAlt
             borderColor: root.border

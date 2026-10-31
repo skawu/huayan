@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Dialogs
 import Huayan.DesignSystem 1.0
 import "../workspaces" as Workspaces
 import "../components" as DesignerComponents
@@ -19,6 +20,13 @@ ApplicationWindow {
     visible: true
     title: "Huayan Designer"
     color: HyTokens.surfaceCanvas
+    // #1177 P0-B：进程退出前保护——存在未保存修改且未获准关闭时，拦截关闭并弹出 保存/放弃/取消 确认。
+    onClosing: function(close) {
+        if (!root._allowClose && root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            close.accepted = false
+            root.openConfirm = { active: true, action: "exit", filePath: "", label: "" }
+        }
+    }
 
     readonly property int workspaceCount: 7
     readonly property int pageCount: 23
@@ -28,7 +36,9 @@ ApplicationWindow {
     readonly property int problemsHeight: 156
 
     property string activeWorkspaceId: "project"
-    property string activePageId: "P04"
+    // #1177 #1：启动进入 P01（启动与项目选择），不自动进入项目驾驶舱（P04）；
+    // 无显式启动参数且不打开工程时，用户停留在 P01 选择界面。
+    property string activePageId: "P01"
     // 原型设计流：P12 组件库双击组件 → 记录待放置组件名，跳转 P11 后由 pageHost.onLoaded 注入到画布本地模型。
     property string pendingCanvasWidgetLabel: ""
     // #1177 模型创作 UI 打磨：P08（按类型）/ P09（按实例）跳转 P11 时携带的高亮线索，注入到画布本地模型。
@@ -44,28 +54,45 @@ ApplicationWindow {
     // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
     property var currentProject: ({})
     property bool projectReady: false
+    // #1177 P0-B：当前工程被打开/加载时的真实源文件路径（外部打开=被打开路径；保存后=AppData projectFilePath）。
+    // 画布 loadCanvasLayout 优先从此路径读取，避免回到 AppData 稳定路径导致外部打开的工程画布加载失败。
+    property string currentProjectFilePath: ""
     // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 P01「继续开发」选择，
     // 替换此前硬编码 mock；QML 不得各自建长期工程副本，recent 列表由唯一控制器权威提供。
     property var realRecentProjects: []
     // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
     // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
     property string _canvasLoadedProjectId: ""
+    // #1177 P0-B #4：打开工程前的快照（失败回滚用）与待敲定的新工程身份。
+    property var _preOpen: null
+    property var _pendingProject: null
+    // #1177 P0-B Task1：当前工程是否存在未保存修改；切换工程时据此触发 保存/放弃/取消 确认。
+    property bool projectDirty: false
+    // #1177 P0-B Task1/#4：最近一次打开失败的说明；成功打开时清空，用于验证「失败关闭」而非静默成功。
+    property string lastOpenError: ""
+    // #1177 P0-B Task1：打开冲突确认状态（保存/放弃/取消）。active=true 表示等待用户决定。
+    // action ∈ {"open","new","exit"} 表示确认后待执行的动作；label 为面向用户的说明（目标文件/新工程名）。
+    property var openConfirm: ({ active: false, action: "", filePath: "", label: "" })
+    // #1177 P0-B：退出/新建保护的内部状态：允许关闭标志、退出已发起标志、真实退出开关（测试置 false 防误退）、待建工程名。
+    property bool _allowClose: false
+    property bool _exitRequested: false
+    property bool allowRealQuit: true
+    property string _pendingNewName: ""
 
-    // 复用已有工程（首次运行则创建参考泵演示工程），使保存→关闭→重开具备连续身份（U3 基础）。
+    // 已批准《Designer 信息架构与页面基线》：启动不自动选择或创建工程。
+    // P01 由用户明确选择「新建 / 继续 / 导入 / 示例」后才改变当前工程身份。
+    // 这里仅初始化「无工程」真实状态，并投影本地工程列表供 P01「继续开发」选择（不自动打开）。
     function ensureCurrentProject() {
         if (!projectDocumentController) return
-        let list = []
-        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
-        if (list && list.length > 0) {
-            let p = {}
-            try { p = projectDocumentController.getProject(list[0].projectId) || {} } catch (e) { p = {} }
-            root.currentProject = { projectId: p.projectId || list[0].projectId, name: p.name || list[0].name, status: p.status || "" }
-        } else {
-            let p = {}
-            try { p = projectDocumentController.createProject("参考泵演示工程-原型", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
-            if (p && p.projectId) root.currentProject = { projectId: p.projectId, name: p.name, status: p.status }
-        }
-        root.projectReady = true
+        // #1177 #5：启动/重置时清空上一工程遗留的跨页状态，避免状态污染。
+        root.currentProject = { projectId: "", name: "", status: "" }
+        root.currentProjectFilePath = ""
+        root.projectReady = false
+        root._canvasLoadedProjectId = ""
+        root.objectBindings = ({})
+        root.selectedObjectId = ""
+        root.selectedObjectBindableProperties = []
+        root.selectedObjectLabel = ""
         root.refreshRecentProjects()
     }
     Component.onCompleted: root.ensureCurrentProject()
@@ -180,49 +207,211 @@ ApplicationWindow {
     // #1177 U3：主工具栏「保存」→ 触发当前活动页（P11 画布）经 projectDocumentController 真实落盘 .hy。
     function saveActivePage() {
         const it = pageHost.item
-        if (it && typeof it.saveCanvasLayout === "function") it.saveCanvasLayout()
+        if (it && typeof it.saveCanvasLayout === "function") {
+            const ok = it.saveCanvasLayout()
+            if (ok) root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            return ok
+        }
+        return false
     }
     // #1177 闭环：真实「新建工程」——经唯一持久化 Authority 创建新 canonical 工程身份（.hy），
     // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。
     // #1177 闭环：进入 P11 时按需从 .hy 载入画布——仅当工程身份变化（_canvasLoadedProjectId
     // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
+    // #1177：待放置组件/套件在画布就绪后注入（且位于载入之后，避免被覆盖）。
+    function applyPendingCanvasInserts(it) {
+        if (root.pendingCanvasWidgetLabel !== "") {
+            if (it && typeof it.addCanvasWidget === "function")
+                it.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150, root.pendingCanvasObjectId, root.pendingCanvasWidgetInfo)
+            root.pendingCanvasWidgetLabel = ""
+            root.pendingCanvasObjectId = ""
+            root.pendingCanvasWidgetInfo = {}
+            root.projectDirty = true   // #1177 P0-B Task1：注入组件即产生未保存修改
+        }
+        if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
+            if (it && typeof it.addCanvasKit === "function")
+                it.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
+            root.pendingCanvasKitInfo = {}
+            root.projectDirty = true
+        }
+    }
     function ensureCanvasLoaded() {
         if (root.activePageId !== "P11") return
+        if (!root.currentProject || !root.currentProject.projectId) return
         const it = pageHost.item
         if (it && typeof it.loadCanvasLayout === "function"
                 && root._canvasLoadedProjectId !== root.currentProject.projectId) {
-            it.loadCanvasLayout()
-            root._canvasLoadedProjectId = root.currentProject.projectId
+            const ok = it.loadCanvasLayout()
+            // #1177 P0-B #3：仅当画布真实载入成功才敲定会话；失败则回滚到打开前的旧工程
+            // （保留原身份与未保存数据），保证工程会话与画布加载状态一致、打开失败不标记成功。
+            if (ok) {
+                root._canvasLoadedProjectId = root.currentProject.projectId
+                // currentProject 已在 _doOpen 写入；此处仅敲定会话就绪状态（#1177 #3 一致性）。
+                root.projectReady = true
+                root.projectDirty = false   // #1177 P0-B Task1：成功打开后无未保存修改
+                root.lastOpenError = ""      // #1177 P0-B Task1：成功打开清除失败标记
+                root.refreshRecentProjects()
+                root._pendingProject = null
+                root._preOpen = null
+            } else if (root._pendingProject) {
+                // #1177 P0-B Task1 #4/#6/#5：画布载入失败 → 完整回滚到打开前的旧工程 A。
+                // 不仅回滚 QML 属性，还要恢复 Controller 内部工程状态（用户定义类型等）：
+                // 通过重新 loadProject(A)（下面 it.loadCanvasLayout() 会调用）把 A 的定义等
+                // 内部状态恢复，避免随后保存 A 时把失败工程 B 的定义写入 A 文件。
+                const po = root._preOpen || {}
+                // 先清除属于失败工程 B 的待注入组件，避免错误工程内容泄漏（Task1 #5）。
+                root.pendingCanvasWidgetLabel = ""
+                root.pendingCanvasObjectId = ""
+                root.pendingCanvasWidgetInfo = {}
+                root.pendingCanvasKitInfo = {}
+                root.currentProject = po.project
+                root.currentProjectFilePath = po.path
+                root.projectReady = po.ready
+                root.objectBindings = po.bindings
+                root.selectedObjectId = po.selId
+                root.selectedObjectBindableProperties = po.selProps
+                root.selectedObjectLabel = po.selLabel
+                // 重新载入 A：恢复画布内容与 Controller 内部状态（用户定义类型等）。
+                if (it && typeof it.loadCanvasLayout === "function") it.loadCanvasLayout()
+                root._canvasLoadedProjectId = (po.project && po.project.projectId) ? po.project.projectId : ""
+                root._pendingProject = null
+                root._preOpen = null
+                root.lastOpenError = "打开失败：画布载入错误 " + (po.path || "")
+                root.showStatus(root.lastOpenError)
+            }
+            // else：非待切换的画布载入失败（如新建工程尚无 .hy、合法空工程）→ 不降级有效工程就绪态。
         }
+        // #1177：无论是否重新载入，待放置组件/套件都在画布就绪后注入（位于载入之后，避免被覆盖）。
+        applyPendingCanvasInserts(it)
     }
     function createAndOpenNewProject(name) {
         if (!projectDocumentController) return
+        // #1177 #5：新建前先清空上一工程遗留的跨页状态。
+        root.objectBindings = ({})
+        root.selectedObjectId = ""
+        root.selectedObjectBindableProperties = []
+        root.selectedObjectLabel = ""
+        root._canvasLoadedProjectId = ""
         let p = {}
         try { p = projectDocumentController.createProject(name || "未命名工程", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
+        // #1177 #2：创建成功才更新工程身份、置就绪并进入画布；失败不得谎称就绪或进入 P11。
         if (p && p.projectId) {
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
+            root.currentProjectFilePath = projectDocumentController.projectFilePath(p.projectId)
+            root.projectReady = true
+            root.projectDirty = false   // 新建工程为干净状态
             root.refreshRecentProjects()
+            root.activatePage("P11")
+        } else {
+            root.showStatus("新建工程失败：未获得工程身份")
         }
-        root.activatePage("P11")
     }
     // #1177 闭环：真实「打开工程」——经控制器 loadProject 读回 canonical 文档，切换当前工程并进入画布；
     // 进入 P11 时 ensureCanvasLoaded 在工程身份变化后自动 reload（_canvasLoadedProjectId 守卫），实现「重开核对」。
+    // #1177 P0-B Task1：openProjectAt 为调度入口——存在未保存修改时先进入 保存/放弃/取消 确认；
+    // 实际打开逻辑见 _doOpen。
     function openProjectAt(filePath) {
-        if (!projectDocumentController || !filePath) return
-        root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
-        const doc = projectDocumentController.loadProject(filePath)
-        if (doc && doc.project && doc.project.projectId) {
-            root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
-            root.refreshRecentProjects()
-            root.activatePage("P11")
+        if (!projectDocumentController || !filePath) return false
+        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            root.openConfirm = { active: true, action: "open", filePath: filePath, label: filePath }
+            return false
+        }
+        return root._doOpen(filePath)
+    }
+    // #1177 P0-B：新建工程入口（受未保存修改保护）。dirty 时先进入 保存/放弃/取消 确认，
+    // 不调用 createAndOpenNewProject 绕过保护；仅在确认后才真正新建。
+    function requestNewProject(name) {
+        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            root._pendingNewName = name || "未命名工程"
+            root.openConfirm = { active: true, action: "new", filePath: "", label: root._pendingNewName }
+            return false
+        }
+        root.createAndOpenNewProject(name)
+        return true
+    }
+    // #1177 P0-B：进程退出前保护。dirty 时先进入 保存/放弃/取消 确认；onClosing 亦会触发本确认。
+    function requestExit() {
+        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            root.openConfirm = { active: true, action: "exit", filePath: "", label: "" }
+            return false
+        }
+        return true
+    }
+    // #1177 P0-B Task1：用户选择「取消」→ 保留当前工程（含未保存修改），不执行待定动作（含退出则保持应用打开）。
+    function confirmOpenCancel() {
+        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
+    }
+    // #1177 P0-B Task1：用户选择「放弃」→ 不保存，直接执行待定动作（打开目标 / 新建 / 退出）。
+    function confirmOpenDiscard() {
+        const act = root.openConfirm.action
+        const f = root.openConfirm.filePath
+        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
+        root._performPendingAction(act, f)
+    }
+    // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程；只有保存确实成功才执行待定动作，否则保留原工程并报错。
+    function confirmOpenSave() {
+        const act = root.openConfirm.action
+        const f = root.openConfirm.filePath
+        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
+        const ok = root.saveActivePage()   // 真实落盘；成功会清 projectDirty 并返回 true
+        if (!ok) {
+            // #1177 P0-B A：保存失败 → 保留原工程身份、全部未保存编辑、dirty 状态与用户上下文，明确报错，不执行待定动作。
+            root.lastOpenError = "保存失败：未保存当前工程，已取消操作"
+            root.showStatus(root.lastOpenError)
+            return false
+        }
+        root._performPendingAction(act, f)
+        return true
+    }
+    // #1177 P0-B：执行确认后的待定动作（打开 / 新建 / 退出）。
+    function _performPendingAction(act, f) {
+        if (act === "open") {
+            root._doOpen(f)
+        } else if (act === "new") {
+            root.createAndOpenNewProject(root._pendingNewName)
+        } else if (act === "exit") {
+            root._exitRequested = true
+            root._allowClose = true
+            if (root.allowRealQuit !== false) root.close()
         }
     }
-    // 头部「打开」：优先打开最近工程，无可打开工程时落到导入/迁移页（P03）。
-    function openMostRecentOrP03() {
-        let list = []
-        try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
-        if (list && list.length > 0) root.openProjectAt(projectDocumentController.projectFilePath(list[0].projectId))
-        else root.activatePage("P03")
+    // #1177 P0-B Task1：实际打开逻辑（不含确认）。成功切换由 ensureCanvasLoaded 在画布载入后敲定；
+    // 失败则回滚到打开前的旧工程（含 Controller 内部状态），见 ensureCanvasLoaded。
+    function _doOpen(filePath) {
+        if (!projectDocumentController || !filePath) return false
+        const doc = projectDocumentController.loadProject(filePath)
+        if (!(doc && doc.project && doc.project.projectId)) {
+            root.lastOpenError = "打开失败：未读取到工程身份 " + filePath
+            root.showStatus(root.lastOpenError)
+            return false   // 旧工程会话保持不变（#1177 #4：失败不得覆盖有效编辑上下文）
+        }
+        // #1177 #4/#3：快照旧工程会话；待画布真实载入成功后才敲定新身份，失败则回滚，
+        // 避免打开失败覆盖有效编辑上下文（不依赖同步载入，规避 loader/绑定时序）。
+        root._preOpen = {
+            project: root.currentProject, path: root.currentProjectFilePath,
+            ready: root.projectReady, bindings: root.objectBindings,
+            selId: root.selectedObjectId, selProps: root.selectedObjectBindableProperties,
+            selLabel: root.selectedObjectLabel
+        }
+        root._pendingProject = { projectId: doc.project.projectId, name: doc.project.name }
+        // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
+        root.objectBindings = ({})
+        root.selectedObjectId = ""
+        root.selectedObjectBindableProperties = []
+        root.selectedObjectLabel = ""
+        root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
+        // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
+        root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
+        root.currentProjectFilePath = filePath
+        root.projectReady = false
+        root.projectDirty = false   // 载入的工程与磁盘一致，未保存状态清零
+        root.activatePage("P11")           // 进入 P11；画布在工程身份变化后由 ensureCanvasLoaded 异步载入
+        return true
+    }
+    // #1177 闭环：真实「打开工程」经标准文件对话框由用户显式选择 .hy，再 openProjectAt 载入，
+    // 绝不自动选取最近工程（避免未经确认自动打开）。对话框无工程会话时不可用。
+    function requestOpenProjectFile() {
+        if (typeof openProjectFileDialog !== "undefined" && openProjectFileDialog) openProjectFileDialog.open()
     }
     // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
     function refreshRecentProjects() {
@@ -264,8 +453,8 @@ ApplicationWindow {
         note: "真实接入与模拟预览的发布边界：工程/画布/身份走真实子系统；演示数据由隔离 mock 驱动。发布时以真实 Tag/RTDB 适配器替换 simulateValue 即完成真实数据接入，架构边界保持不变。"
     })
     property string selectedProblemId: ""
-    property var lastPageByWorkspace: ({ "project": "P04" })
-    property var openTabs: ["P04"]
+    property var lastPageByWorkspace: ({ "project": "P01" })
+    property var openTabs: ["P01"]
     property bool problemsVisible: true
 
     readonly property var workspaceCatalog: [
@@ -427,6 +616,10 @@ ApplicationWindow {
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
 
+        // #1177 P0-B #5：离开画布页（进入其它页）时清空载入守卫，使再次进入 P11 时
+        // 重新从 .hy 载入，避免页面切换销毁/重建画布实例后残留空画布。
+        if (pageId !== "P11") root._canvasLoadedProjectId = ""
+
         // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
         if (pageId === "P11") Qt.callLater(root.ensureCanvasLoaded)
 
@@ -491,7 +684,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "未打开工程"
+                text: (root.currentProject && root.currentProject.name) ? root.currentProject.name : "未打开工程"
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeBody
@@ -517,7 +710,7 @@ ApplicationWindow {
                 Text {
                     id: modeLabel
                     anchors.centerIn: parent
-                    text: root.simulationPreviewEnabled ? "模拟预览 · PROTOTYPE MOCK" : "真实接入 · REAL"
+                    text: root.simulationPreviewEnabled ? "模拟预览 · PROTOTYPE MOCK" : "真实模式 · 数据源未连接"
                     color: root.simulationPreviewEnabled ? "#ffd28a" : "#9af0cf"
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 11
@@ -576,7 +769,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "参考泵原型 · 已接入工程会话与 .hy 真实落盘"
+                text: (root.currentProject && root.currentProject.name) ? (root.currentProject.name + " · 工程会话已加载") : "未打开工程 · 等待选择"
                 color: HyTokens.textDisabled
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -821,23 +1014,13 @@ ApplicationWindow {
             Connections {
                 target: pageHost
                 function onLoaded() {
-                    if (root.pendingCanvasWidgetLabel !== "") {
-                        const p11 = pageHost.item
-                        if (p11 && typeof p11.addCanvasWidget === "function")
-                            p11.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150, root.pendingCanvasObjectId, root.pendingCanvasWidgetInfo)
-                        root.pendingCanvasWidgetLabel = ""
-                        root.pendingCanvasObjectId = ""
-                        root.pendingCanvasWidgetInfo = {}
+                    // #1177：画布实例就绪后由其自身 ensureCanvasLoaded 完成载入（避免 callLater 早于
+                    // Loader 创建实例而跳过载入）。待放置组件/套件也在 ensureCanvasLoaded（载入之后）注入。
+                    if (root.activePageId === "P11" && pageHost.item
+                            && typeof pageHost.item.loadCanvasLayout === "function") {
+                        root.ensureCanvasLoaded()
                     }
-                    if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
-                        const p11 = pageHost.item
-                        if (p11 && typeof p11.addCanvasKit === "function")
-                            p11.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
-                        root.pendingCanvasKitInfo = {}
-                    }
-                    // #1177 U4：把壳的隔离模拟预览开关同步给画布（画布自有 simulationPreviewEnabled
-                    // 默认 false，需跟随壳的全局开关，使顶部角标与画布预览态一致；REAL 模式下画布
-                    // 资产组件改由 DesignerComponentHost 加载 live-tag 运行态变体）。
+                    // #1177：同步隔离模拟预览开关给画布。
                     if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
                         pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
                     }
@@ -860,6 +1043,27 @@ ApplicationWindow {
                 }
             }
 
+            // #1177 闭环：标准「打开工程」文件对话框——用户显式选择 .hy，绝不自动选取。
+            FileDialog {
+                id: openProjectFileDialog
+                title: "打开工程"
+                nameFilters: ["Huayan Project (*.hy)", "JSON files (*.json)"]
+                onAccepted: {
+                    // #1177 #6：FileDialog.selectedFile 是 url；须解码 percent-encoding
+                    // （中文/空格/特殊字符）并正确剥离 scheme，才能作为 Windows 文件系统路径。
+                    let raw = openProjectFileDialog.selectedFile.toString()
+                    let local
+                    try { local = decodeURIComponent(raw) } catch (e) { local = raw }
+                    if (local.startsWith("file:///")) {
+                        local = local.slice("file:///".length)
+                    } else if (local.startsWith("file://")) {
+                        // file://host/share → //host/share（UNC）
+                        local = "/" + local.slice("file://".length)
+                    }
+                    root.openProjectAt(local)
+                }
+            }
+
             Component {
                 id: welcomePageComponent
                 DesignerComponents.DesignerWelcomePage {
@@ -871,10 +1075,11 @@ ApplicationWindow {
                     // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
                     // 新建→P02 向导；打开/导入→P03；样例→P02（模板入口）；
                     // 继续开发（最近工程）→P04 驾驶舱；运行→P20 预览仿真。
+                    // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
                     onNewProjectRequested: root.activatePage("P02")
-                    onOpenProjectRequested: root.openMostRecentOrP03()
+                    onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.activatePage("P02")
-                    onOpenRecentRequested: root.activatePage("P04")
+                    onOpenRecentRequested: root.openProjectAt(filePath)     // 载入用户选中的最近工程
                     onRunProjectRequested: root.activatePage("P20")
                 }
             }
@@ -980,7 +1185,7 @@ ApplicationWindow {
                 DesignerComponents.DesignerTemplateEntryPanel {
                     anchors.fill: parent
                     // 模板/起始页创建请求 → 画面编辑器（P11）；selectedTemplateKeyChangedByUser 为内部编辑器通知，无需宿主。
-                    onCreateTemplatePageRequested: root.createAndOpenNewProject("未命名工程")
+                    onCreateTemplatePageRequested: root.requestNewProject("未命名工程")
                     onBuildOverviewStarterRequested: root.activatePage("P11")
                     onBuildVideoStarterRequested: root.activatePage("P11")
                     onBuildOverviewAssemblyRequested: root.activatePage("P11")
@@ -1003,6 +1208,10 @@ ApplicationWindow {
                     shellRoot: root
                     projectId: root.currentProject.projectId || ""
                     projectName: root.currentProject.name || ""
+                    // #1177 P0-B：hasProject 必须反映真实会话状态（工程身份非空），
+                    // 不得硬编码 true 而伪装已有工程；projectSourcePath 指向被打开/保存的真实文件。
+                    hasProject: !!(root.currentProject && root.currentProject.projectId)
+                    projectSourcePath: root.currentProjectFilePath
                     objectBindings: root.objectBindings
                     selectedObjectId: root.selectedObjectId
                     simulationPreviewEnabled: root.simulationPreviewEnabled
@@ -1256,5 +1465,79 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    // ── #1177 P0-B Task1：未保存修改确认对话框（保存 / 放弃 / 取消），鼠标可操作 ──
+    Popup {
+        id: openConfirmDialog
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        closePolicy: Popup.NoAutoClose
+        width: 520
+        height: 240
+        visible: root.openConfirm.active
+        background: Rectangle {
+            color: HyTokens.surfacePanel
+            radius: HyTokens.radiusMd
+            border.color: HyTokens.borderSubtle
+            border.width: HyTokens.borderWidthDefault
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 24
+            spacing: 16
+            Text {
+                text: "未保存的修改"
+                color: HyTokens.textPrimary
+                font.family: HyTokens.fontFamily
+                font.pixelSize: HyTokens.fontSizeControl
+                font.bold: true
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                text: root.openConfirm.action === "open"
+                    ? ("工程「" + (root.openConfirm.label || "其他工程") + "」有未保存的修改。是否在打开前保存？")
+                    : (root.openConfirm.action === "new"
+                        ? "当前工程有未保存的修改。是否在新建工程前保存？"
+                        : "当前工程有未保存的修改。是否在退出前保存？")
+                color: HyTokens.textSecondary
+                font.family: HyTokens.fontFamily
+                font.pixelSize: HyTokens.fontSizeBody
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 12
+                Button {
+                    objectName: "openConfirmSave"
+                    text: "保存"
+                    font.family: HyTokens.fontFamily
+                    background: Rectangle { color: "#2563EB"; radius: 6 }
+                    contentItem: Text { text: "保存"; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
+                    onClicked: root.confirmOpenSave()
+                }
+                Button {
+                    objectName: "openConfirmDiscard"
+                    text: "放弃"
+                    font.family: HyTokens.fontFamily
+                    background: Rectangle { color: HyTokens.surfaceCanvas; radius: 6; border.color: HyTokens.borderSubtle; border.width: 1 }
+                    contentItem: Text { text: "放弃"; color: HyTokens.textPrimary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
+                    onClicked: root.confirmOpenDiscard()
+                }
+                Button {
+                    objectName: "openConfirmCancel"
+                    text: "取消"
+                    font.family: HyTokens.fontFamily
+                    background: Rectangle { color: HyTokens.surfaceCanvas; radius: 6; border.color: HyTokens.borderSubtle; border.width: 1 }
+                    contentItem: Text { text: "取消"; color: HyTokens.textPrimary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
+                    onClicked: root.confirmOpenCancel()
+                }
+            }
+        }
+        Keys.onReturnPressed: root.confirmOpenSave()
+        Keys.onEscapePressed: root.confirmOpenCancel()
+        onVisibleChanged: if (visible) forceActiveFocus()
     }
 }

@@ -58,6 +58,9 @@ QString snapshotVariant(const QVariant& value)
 int main(int argc, char* argv[])
 {
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    // offscreen 平台插件直接复用 Qt SDK 目录（HUAYAN_QT_OFFSCREEN_PLUGIN_DIR 由 CMake 注入），
+    // 不依赖手工复制 qoffscreen DLL，也不将其加入正式产品安装包。
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
 
     QQmlApplicationEngine engine;

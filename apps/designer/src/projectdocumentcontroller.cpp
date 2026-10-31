@@ -867,10 +867,51 @@ void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
                                   const QVariantMap& uiPage,
                                   rapidjson::Document::AllocatorType& alloc)
 {
+    // #1177 P0-B #2：items 按 objectId 逐对象合并，保留 canonical 中 UI 未表示的字段
+    // （未知扩展字段等）；UI 删除的项移除，UI 新增的项追加。整组替换会丢失 item 级未知字段。
+    auto itemsIt = uiPage.constFind(QStringLiteral("items"));
+    if (itemsIt != uiPage.constEnd()) {
+        const QVariantList uiItems = itemsIt.value().toList();
+        rapidjson::Value mergedItems(rapidjson::kArrayType);
+        for (const QVariant& v : uiItems) {
+            const QVariantMap uiItem = v.toMap();
+            const QString id = uiItem.value(QStringLiteral("id")).toString();
+            rapidjson::Value merged(rapidjson::kObjectType);
+            // 以 canonical 中同 id 项为基底（保留未知字段），再用 UI 项覆盖。
+            if (!id.isEmpty() && page.HasMember("items") && page["items"].IsArray()) {
+                for (auto& c : page["items"].GetArray()) {
+                    if (c.IsObject() && c.HasMember("id") && c["id"].IsString()
+                            && id == QString::fromUtf8(c["id"].GetString(),
+                                    static_cast<int>(c["id"].GetStringLength()))) {
+                        for (auto itc = c.MemberBegin(); itc != c.MemberEnd(); ++itc) {
+                            rapidjson::Value ck; ck.CopyFrom(itc->name, alloc);
+                            rapidjson::Value cv; cv.CopyFrom(itc->value, alloc);
+                            merged.AddMember(ck, cv, alloc);
+                        }
+                        break;
+                    }
+                }
+            }
+            // UI 项覆盖（含 Designer-owned 键：width/height/properties/bindingModels…）。
+            for (auto it = uiItem.constBegin(); it != uiItem.constEnd(); ++it) {
+                const QByteArray k = it.key().toUtf8();
+                rapidjson::Value member; variantToJsonValue(it.value(), member, alloc);
+                rapidjson::Value key(k.constData(),
+                                     static_cast<rapidjson::SizeType>(k.size()), alloc);
+                if (merged.HasMember(key)) merged[key] = member;
+                else merged.AddMember(key, member, alloc);
+            }
+            mergedItems.PushBack(merged, alloc);
+        }
+        rapidjson::Value keyItems("items", alloc);
+        if (page.HasMember("items")) page["items"] = mergedItems;
+        else page.AddMember(keyItems, mergedItems, alloc);
+    }
+    // 其余 page 级键：UI 覆盖 canonical；UI 未表示键逐字保留（未知字段不丢）。
     for (auto it = uiPage.constBegin(); it != uiPage.constEnd(); ++it) {
+        if (it.key() == QStringLiteral("items")) continue;
         const QByteArray k = it.key().toUtf8();
-        rapidjson::Value member;
-        variantToJsonValue(it.value(), member, alloc);
+        rapidjson::Value member; variantToJsonValue(it.value(), member, alloc);
         if (page.HasMember(k.constData())) {
             page[k.constData()] = member;   // Designer 拥有该 key ⇒ 以 UI 为准
         } else {
@@ -1326,16 +1367,26 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     }
 
     const QVariantMap meta = document.value(QStringLiteral("metadata")).toMap();
-    canonical.metadata.name =
-        qs(projectMap.contains(QStringLiteral("name"))
-               ? projectMap.value(QStringLiteral("name"))
-               : meta.value(QStringLiteral("name")));
-    canonical.metadata.description = qs(projectMap.value(QStringLiteral("description")));
-    // createdAt/updatedAt 是 canonical 的 int64 epoch 秒（非字符串）。
-    canonical.metadata.createdAt =
-        projectMap.value(QStringLiteral("createdAt")).toLongLong();
+    // #1177 P0-B #1：UI 未提供的元数据字段必须保留 canonical 基线值，不得清零/清空。
+    // （QML 画布保存只携带 projectId/name/pages，绝不能因此把描述/创建/更新时间覆盖为空或 0）。
+    const QVariant uiName = projectMap.contains(QStringLiteral("name"))
+        ? projectMap.value(QStringLiteral("name")) : meta.value(QStringLiteral("name"));
+    if (!uiName.toString().isEmpty()) canonical.metadata.name = qs(uiName);
+    const QVariant uiDesc = projectMap.contains(QStringLiteral("description"))
+        ? projectMap.value(QStringLiteral("description")) : meta.value(QStringLiteral("description"));
+    if (uiDesc.isValid() && !uiDesc.isNull() && !uiDesc.toString().isEmpty())
+        canonical.metadata.description = qs(uiDesc.toString());
+    // createdAt 是创建时间，不随保存改变；仅当 UI 显式提供非零值才覆盖基线。
+    const qint64 uiCreated = projectMap.contains(QStringLiteral("createdAt"))
+        ? projectMap.value(QStringLiteral("createdAt")).toLongLong()
+        : meta.value(QStringLiteral("createdAt")).toLongLong();
+    if (uiCreated > 0) canonical.metadata.createdAt = uiCreated;
+    // updatedAt 随保存推进；UI 未提供则取当前时间（不为 0/空），避免静默归零。
+    const qint64 uiModified = projectMap.contains(QStringLiteral("modifiedAt"))
+        ? projectMap.value(QStringLiteral("modifiedAt")).toLongLong()
+        : meta.value(QStringLiteral("modifiedAt")).toLongLong();
     canonical.metadata.updatedAt =
-        projectMap.value(QStringLiteral("modifiedAt")).toLongLong();
+        (uiModified > 0) ? uiModified : QDateTime::currentSecsSinceEpoch();
 
     // #1222 R2：canonical 身份必须来自**授权来源**（QML 已在 canonical 打开时
     // 获得 `projectId`），**绝不用 slug/name/path 推断**。
