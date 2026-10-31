@@ -6,6 +6,7 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QMetaObject>
+#include <QMetaType>
 #include <QObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -57,6 +58,46 @@ inline bool invokeVoid1s(QObject* obj, const char* method, const QString& a0)
 {
     return obj != nullptr
         && QMetaObject::invokeMethod(obj, method, Q_ARG(QVariant, QVariant(a0)));
+}
+
+// 多参 QML 调用（QML 函数形参为 QVariant）。用于 updateWidgetPos/resizeWidget/
+// updateWidgetProperties/updateWidgetBindings 等真实画布编辑入口。
+inline bool invokeVoidArgs(QObject* obj, const char* method, const QVariantList& args)
+{
+    const int n = args.size();
+    QVariant copy[8];
+    QGenericArgument ga[8];
+    for (int i = 0; i < 8; ++i) {
+        if (i < n) {
+            copy[i] = args[i];
+            ga[i] = QGenericArgument(QMetaType::fromType<QVariant>().name(), &copy[i]);
+        } else {
+            ga[i] = QGenericArgument();
+        }
+    }
+    return obj != nullptr && QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+        ga[0], ga[1], ga[2], ga[3], ga[4], ga[5], ga[6], ga[7]);
+}
+
+// 多参 QML 调用并返回 bool（如 confirmOpenSave）。
+inline bool invokeBoolArgs(QObject* obj, const char* method, const QVariantList& args)
+{
+    const int n = args.size();
+    QVariant copy[8];
+    QGenericArgument ga[8];
+    for (int i = 0; i < 8; ++i) {
+        if (i < n) {
+            copy[i] = args[i];
+            ga[i] = QGenericArgument(QMetaType::fromType<QVariant>().name(), &copy[i]);
+        } else {
+            ga[i] = QGenericArgument();
+        }
+    }
+    QVariant result;
+    const bool invoked = obj != nullptr && QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+        Q_RETURN_ARG(QVariant, result), ga[0], ga[1], ga[2], ga[3], ga[4], ga[5], ga[6], ga[7]);
+    Q_UNUSED(invoked);
+    return result.toBool();
 }
 
 inline QObject* pageHost(QObject* window)

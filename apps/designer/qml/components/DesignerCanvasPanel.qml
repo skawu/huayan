@@ -238,6 +238,7 @@ Rectangle {
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
 
     // #1177 GUI 打磨：画布多选 + 批量删除实例的选择集操作。
@@ -260,6 +261,7 @@ Rectangle {
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function removeSelectedWidgets() {
         const ids = root.selectedWidgetIds.slice()
@@ -460,6 +462,7 @@ Rectangle {
         next[selectedWidgetIndex] = Object.assign({}, next[selectedWidgetIndex], { label: newLabel })
         canvasWidgets = next
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function removeSelectedWidget() {
         if (selectedWidgetIndex < 0) return
@@ -468,6 +471,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = -1
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function duplicateSelectedWidget() {
         if (selectedWidgetIndex < 0) return
@@ -478,6 +482,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function updateWidgetPos(index, x, y) {
         if (index < 0 || index >= canvasWidgets.length) return
@@ -487,6 +492,32 @@ Rectangle {
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy })
         canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
+    }
+    // #1177 P0-B Task1：缩放（尺寸变更）标记未保存。
+    function resizeWidget(index, w, h) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { w: w, h: h })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
+    // #1177 P0-B Task1：属性修改标记未保存（P14/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
+    function updateWidgetProperties(index, props) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        const merged = Object.assign({}, next[index].componentProperties || {}, props || {})
+        next[index] = Object.assign({}, next[index], { componentProperties: merged })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
+    // #1177 P0-B Task1：Binding 修改标记未保存。
+    function updateWidgetBindings(index, bindings) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { bindingModels: bindings || [] })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
     }
     function bringToFront() {
         if (selectedWidgetIndex < 0) return
@@ -496,6 +527,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function sendToBack() {
         if (selectedWidgetIndex < 0) return
@@ -505,6 +537,7 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = 0
         applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function fitCanvas() {
         const vw = canvasViewport.width || 1
@@ -916,6 +949,7 @@ Rectangle {
                         next.push({ pageName: "新页面" + (next.length + 1), templateName: "空白" })
                         pageModel = next
                         currentPageIndex = next.length - 1
+                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
                     }
                 }
                 CanvasButton {
@@ -927,6 +961,7 @@ Rectangle {
                         next.splice(currentPageIndex, 1)
                         pageModel = next
                         currentPageIndex = Math.min(currentPageIndex, next.length - 1)
+                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
                     }
                 }
             }

@@ -30,14 +30,15 @@
 #include "engineering_helpers.h"
 
 namespace {
-// 多页面 + 未知字段合法测试工程（page-1 含 3 对象，其一带 item 级未知字段；page-2 含 1 对象与 page 级未知字段；
-// 工程级未知字段 metadata.customFlag）。
+// 多页面 + 未知字段合法测试工程（page-1 含 3 对象，其一带 item 级未知字段；page-2 含 1 对象与 page 级未知字段）。
+// 注意：合法扩展仅限 item/page 级 opaque slot（如 z_custom_ext / x_page_ext）；metadata 等核心字段
+// 不允许未知字段（遵循现有 ProjectDocument Schema，不修改契约）。
 QString fidelityFixture(const QString& id)
 {
     return QStringLiteral(
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
-        "  \"metadata\": { \"id\": \"%1\", \"name\": \"P0B-Fidelity\", \"customFlag\": true },\n"
+        "  \"metadata\": { \"id\": \"%1\", \"name\": \"P0B-Fidelity\" },\n"
         "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
         "  \"content\": {\n"
         "    \"presentation\": {\n"
@@ -166,8 +167,8 @@ int main(int argc, char* argv[])
                 unknownPageOk = true;
         // revision sequence 推进（0 → 1）。
         const int seq = rev.value(QStringLiteral("sequence")).toInt();
-        // 注：metadata 级未知字段（customFlag）当前由 Controller canonical 契约丢弃，
-        // 属 P0-B item/page 级 opaque slot 范围之外的已知限制，不在本阻断项断言内。
+        // 合法扩展保真：item/page 级未知字段（z_custom_ext / x_page_ext）保留；metadata 等核心字段
+        // 不允许未知字段（遵循现有 ProjectDocument Schema）。
         (void)meta;
         eng::check(twoPages && totalItems == 4 && geomOk && bindingsOk && unknownItemOk && uneditedOk && unknownPageOk && seq == 1,
             QStringLiteral("file fidelity: twoPages=%1 items=%2 geom=%3 binds=%4 unknownItem=%5 unedited=%6 unknownPage=%7 sequence=%8")

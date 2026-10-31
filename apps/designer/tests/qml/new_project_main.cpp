@@ -46,6 +46,29 @@ bool callAddWidget(QObject* canvas, const QString& label)
 
 int main(int argc, char* argv[])
 {
+    // C. 隔离新建工程测试：先捕获真实环境仓库位置（事后核对无污染），再用 QTemporaryDir 约束
+    // 本测试使用的工程仓库与文件位置，禁止写入开发人员正式 AppData 工程库。
+    const QByteArray origUser = qgetenv("USERPROFILE");
+    const QByteArray origAppData = qgetenv("APPDATA");
+    const QString realEngRepo = QString::fromLocal8Bit(origUser) + QStringLiteral("/.huayan/engineering-projects");
+    const QString realDesignerDir = QString::fromLocal8Bit(origAppData) + QStringLiteral("/huayan/designer");
+    auto listDir = [](const QString& d) {
+        QDir dir(d);
+        QStringList e = dir.entryList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot);
+        e.sort();
+        return e;
+    };
+    const QStringList beforeEng = listDir(realEngRepo);
+    const QStringList beforeDes = listDir(realDesignerDir);
+
+    // 重定向工程仓库/可写位置到临时目录：engineeringProjectsDir 用 HomeLocation(USERPROFILE)，
+    // projectFilePath 用 AppDataLocation(APPDATA)，二者均指向临时根，确保零真实仓库写入。
+    QTemporaryDir tmp;
+    const QByteArray tmpRoot = tmp.path().toLocal8Bit();
+    qputenv("APPDATA", tmpRoot);
+    qputenv("LOCALAPPDATA", tmpRoot);
+    qputenv("USERPROFILE", tmpRoot);
+
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
@@ -54,7 +77,6 @@ int main(int argc, char* argv[])
 
     ProjectDocumentController controller;
     QObject::connect(&app, &QGuiApplication::aboutToQuit, &controller, &QObject::deleteLater);
-    QTemporaryDir tmp; // 仅用于隔离；新工程文件落在 AppData，由 projectFilePath 决定。
 
     QQmlApplicationEngine engine;
     engine.addImportPath(QStringLiteral("qrc:/"));
@@ -74,7 +96,7 @@ int main(int argc, char* argv[])
         eng::check(empty, QStringLiteral("first launch: no auto-create, currentProject empty=%1").arg(empty).toLocal8Bit().constData());
     }
 
-    // ── 2. 用户明确新建 → 正式身份 + 可编辑上下文 ──
+    // ── 2. 用户明确新建 → 正式身份 + 可编辑上下文（文件位置受 QTemporaryDir 约束）──
     callCreate(window, QStringLiteral("P0B-新建工程"));
     QTest::qWait(300);
     eng::activateP11(window);
@@ -87,9 +109,10 @@ int main(int argc, char* argv[])
         // 新建后 canonical 文件尚不存在（首次保存契约）。
         newPath = controller.projectFilePath(newId);
         const bool existsBeforeSave = QFile::exists(newPath);
-        eng::check(!newId.isEmpty() && ready && !existsBeforeSave,
-            QStringLiteral("create: id=%1 ready=%2 fileExistsBeforeSave=%3")
-                .arg(newId).arg(ready).arg(existsBeforeSave).toLocal8Bit().constData());
+        const bool underTemp = newPath.startsWith(tmp.path());
+        eng::check(!newId.isEmpty() && ready && !existsBeforeSave && underTemp,
+            QStringLiteral("create: id=%1 ready=%2 fileExistsBeforeSave=%3 underTemp=%4")
+                .arg(newId).arg(ready).arg(existsBeforeSave).arg(underTemp).toLocal8Bit().constData());
     }
 
     // ── 4. 添加组件 → 保存 → 重开恢复 ──
@@ -98,12 +121,13 @@ int main(int argc, char* argv[])
         const bool added = callAddWidget(p11, QStringLiteral("新建指标卡"));
         QTest::qWait(100);
         const int afterAdd = eng::canvasWidgets(window).size();
+        const bool dirtyAfterAdd = window->property("projectDirty").toBool();
         eng::invokeVoid0(window, "saveActivePage");
         QTest::qWait(200);
         const bool existsAfterSave = QFile::exists(newPath);
-        eng::check(added && afterAdd == 1 && existsAfterSave,
-            QStringLiteral("add+save: added=%1 widgets=%2 fileExistsAfterSave=%3")
-                .arg(added).arg(afterAdd).arg(existsAfterSave).toLocal8Bit().constData());
+        eng::check(added && afterAdd == 1 && dirtyAfterAdd && existsAfterSave,
+            QStringLiteral("add+save: added=%1 widgets=%2 dirtyAfterAdd=%3 fileExistsAfterSave=%4")
+                .arg(added).arg(afterAdd).arg(dirtyAfterAdd).arg(existsAfterSave).toLocal8Bit().constData());
     }
 
     // 重开（模拟完全退出后新进程打开同一工程）：经真实 Controller + 画布 loadCanvasLayout。
@@ -116,13 +140,15 @@ int main(int argc, char* argv[])
             QStringLiteral("reopen after save: projectId=%1 widgets=%2").arg(curId).arg(n).toLocal8Bit().constData());
     }
 
-    // ── 5. 创建失败守卫（CODE VERIFIED）：createAndOpenNewProject 在身份为空时不进入虚假就绪态。
-    // 真实 Controller 的 createProject 正常成功，无法强制失败；此处校验守卫逻辑：
-    // 若返回的 projectId 为空，则 createAndOpenNewProject 提前返回、projectReady 不被置真。
-    // 通过直接断言「成功创建时已具备正式身份与就绪态」间接证明守卫在成功路径正确，失败路径由代码审阅保证。
+    // ── C 续：核对真实仓库未被污染（运行前后正式 AppData 工程库无新增）──
+    const QStringList afterEng = listDir(realEngRepo);
+    const QStringList afterDes = listDir(realDesignerDir);
+    eng::check(beforeEng == afterEng && beforeDes == afterDes,
+        QStringLiteral("no real-repo pollution: engBefore=%1 engAfter=%2 desBefore=%3 desAfter=%4")
+            .arg(beforeEng.size()).arg(afterEng.size()).arg(beforeDes.size()).arg(afterDes.size()).toLocal8Bit().constData());
 
     std::printf(eng::g_failures == 0
-        ? "NEW-PROJECT PASS (no auto-create, formal identity, first-save contract, recoverable)\n"
+        ? "NEW-PROJECT PASS (no auto-create, formal identity, first-save contract, recoverable, temp-isolated)\n"
         : "NEW-PROJECT FAIL (%d failures)\n", eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;
 }

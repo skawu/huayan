@@ -197,7 +197,9 @@ ApplicationWindow {
         if (it && typeof it.saveCanvasLayout === "function") {
             const ok = it.saveCanvasLayout()
             if (ok) root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            return ok
         }
+        return false
     }
     // #1177 闭环：真实「新建工程」——经唯一持久化 Authority 创建新 canonical 工程身份（.hy），
     // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。
@@ -312,11 +314,17 @@ ApplicationWindow {
         root.openConfirm = { active: false, filePath: "" }
         return root._doOpen(f)
     }
-    // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程，再打开目标工程。
+    // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程；只有保存确实成功才打开目标工程。
     function confirmOpenSave() {
         const f = root.openConfirm.filePath
         root.openConfirm = { active: false, filePath: "" }
-        root.saveActivePage()   // 保存当前工程（成功会清 projectDirty）
+        const ok = root.saveActivePage()   // 真实落盘；成功会清 projectDirty 并返回 true
+        if (!ok) {
+            // #1177 P0-B A：保存失败 → 保留原工程身份、全部未保存编辑、dirty 状态与用户上下文，明确报错，不打开目标。
+            root.lastOpenError = "保存失败：未保存当前工程，已取消打开 " + f
+            root.showStatus(root.lastOpenError)
+            return false
+        }
         return root._doOpen(f)
     }
     // #1177 P0-B Task1：实际打开逻辑（不含确认）。成功切换由 ensureCanvasLoaded 在画布载入后敲定；
