@@ -11,6 +11,7 @@
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
+#include <QQmlError>
 #include <QQmlContext>
 #include <QString>
 #include <QStringList>
@@ -25,6 +26,9 @@
 #include <QDir>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QImage>
+#include <QQuickItem>
+#include <QPointF>
 #include <cstdio>
 
 #include "engineering_helpers.h"
@@ -334,8 +338,92 @@ int main(int argc, char* argv[])
             QStringLiteral("post-rollback save B: items=%1 defB=%2").arg(totalItems).arg(hasDefB).toLocal8Bit().constData());
     }
 
+    // ── G. 新建工程 / 退出保护 + 真实鼠标点击确认对话框（不调用内部函数）──
+    {
+        window->setProperty("allowRealQuit", false);  // 测试中不真正退出进程
+        // 载入 A 并产生真实未保存修改。
+        eng::openAndLoad(window, aPath);
+        eng::invokeVoidArgs(eng::canvasItem(window), "updateWidgetPos", QVariantList() << 0 << 200 << 200);
+        QTest::qWait(50);
+        const bool dirtyG = window->property("projectDirty").toBool();
+
+        // 新建保护：dirty 时 requestNewProject 不得直接创建（openConfirm 拦截，action=new）。
+        eng::invokeVoidArgs(window, "requestNewProject", QVariantList() << QVariant(QStringLiteral("P0B-新建保护")));
+        QTest::qWait(50);
+        const QVariantMap nc = window->property("openConfirm").toMap();
+        const QString curAfterNewReq = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
+        eng::check(dirtyG && nc.value(QStringLiteral("active")).toBool()
+            && nc.value(QStringLiteral("action")).toString() == QStringLiteral("new") && curAfterNewReq == aId,
+            QStringLiteral("G-new-guard: dirty=%1 confirmActive=%2 action=%3 cur=%4").arg(dirtyG)
+                .arg(nc.value(QStringLiteral("active")).toBool()).arg(nc.value(QStringLiteral("action")).toString()).arg(curAfterNewReq).toLocal8Bit().constData());
+        // 放弃 → 真正新建（新身份，非 A）。
+        eng::invokeVoid0(window, "confirmOpenDiscard");
+        QTest::qWait(150);
+        const QString newProjId = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
+        const bool readyNew = window->property("projectReady").toBool();
+        eng::check(!newProjId.isEmpty() && newProjId != aId && readyNew,
+            QStringLiteral("G-new-discard: newId=%1 notA=%2 ready=%3").arg(newProjId).arg(newProjId != aId).arg(readyNew).toLocal8Bit().constData());
+
+        // 退出保护：dirty 时 requestExit → openConfirm(action=exit)；onClosing 亦拦截。
+        eng::openAndLoad(window, aPath);
+        eng::invokeVoidArgs(eng::canvasItem(window), "updateWidgetPos", QVariantList() << 0 << 210 << 210);
+        QTest::qWait(50);
+        eng::invokeVoid0(window, "requestExit");
+        QTest::qWait(50);
+        const QVariantMap ec = window->property("openConfirm").toMap();
+        eng::check(ec.value(QStringLiteral("active")).toBool() && ec.value(QStringLiteral("action")).toString() == QStringLiteral("exit"),
+            QStringLiteral("G-exit-guard: confirmActive=%1 action=%2").arg(ec.value(QStringLiteral("active")).toBool()).arg(ec.value(QStringLiteral("action")).toString()).toLocal8Bit().constData());
+        // 退出确认「放弃」→ 发起退出（_exitRequested=true；allowRealQuit=false 时测试进程不真正退出）。
+        eng::invokeVoid0(window, "confirmOpenDiscard");
+        QTest::qWait(50);
+        const bool exitRequested = window->property("_exitRequested").toBool();
+        eng::check(exitRequested,
+            QStringLiteral("G-exit-discard: exitRequested=%1").arg(exitRequested).toLocal8Bit().constData());
+
+        // 真实鼠标点击验证（不调用内部函数）：dirty 时打开确认对话框，点击「取消/放弃」完成操作。
+        // 清理 G-exit 段遗留状态：exit 确认「放弃」因 allowRealQuit=false 不关闭进程、且不清除 dirty；
+        // 先保存当前工程 A 清空未保存标记，使后续 openProjectAt(B) 直接进入、不被再次拦截。
+        eng::invokeVoid0(window, "saveActivePage");
+        QTest::qWait(120);
+        eng::openAndLoad(window, bPath);
+        eng::invokeVoidArgs(eng::canvasItem(window), "updateWidgetPos", QVariantList() << 0 << 220 << 220);
+        QTest::qWait(50);
+        eng::invokeBool(window, "openProjectAt", QVariant(aPath));  // dirty → 显示确认对话框
+        QTest::qWait(250);
+        auto clickButton = [&](const char* name) {
+            QObject* btn = window->findChild<QObject*>(QString::fromUtf8(name));
+            QQuickItem* it = qobject_cast<QQuickItem*>(btn);
+            const QPointF center = it->mapToItem(it->window()->contentItem(), QPointF(it->width() / 2.0, it->height() / 2.0));
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+        };
+        // 对话框可见时抓取真实 QML 渲染像素（1920×1080 与 1280×720 各一），非伪造。
+        window->grabWindow().save(tmp.filePath(QStringLiteral("open_confirm_1920.png")));
+        window->resize(1280, 720);
+        QTest::qWait(120);
+        window->grabWindow().save(tmp.filePath(QStringLiteral("open_confirm_1280.png")));
+        window->resize(1920, 1080);
+        QTest::qWait(120);
+        // 点击「取消」→ 保留 B（对话框关闭）。
+        clickButton("openConfirmCancel");
+        QTest::qWait(80);
+        const QString curAfterCancelClick = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
+        const bool confirmClosedAfterClick = !window->property("openConfirm").value<QVariantMap>().value(QStringLiteral("active")).toBool();
+        eng::check(curAfterCancelClick == bId && confirmClosedAfterClick,
+            QStringLiteral("G-mouse-cancel: cur=%1 closed=%2").arg(curAfterCancelClick).arg(confirmClosedAfterClick).toLocal8Bit().constData());
+        // 再次触发确认，点击「放弃」→ 打开 A。
+        eng::invokeBool(window, "openProjectAt", QVariant(aPath));
+        QTest::qWait(80);
+        clickButton("openConfirmDiscard");
+        QTest::qWait(200);
+        eng::invokeVoid0(window, "ensureCanvasLoaded");
+        QTest::qWait(150);
+        const QString curAfterDiscardClick = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
+        eng::check(curAfterDiscardClick == aId,
+            QStringLiteral("G-mouse-discard: cur=%1").arg(curAfterDiscardClick).toLocal8Bit().constData());
+    }
+
     std::printf(eng::g_failures == 0
-        ? "PROJECT-SESSION PASS (switch/cancel/rollback, real-edit dirty, save-success/failure/cancel/discard, two failure paths, controller-state restored, no residual)\n"
+        ? "PROJECT-SESSION PASS (switch/cancel/rollback, real-edit dirty, save-success/failure/cancel/discard, two failure paths, controller-state restored, no residual, new/exit protection, mouse-operated confirm dialog, dialog screenshots)\n"
         : "PROJECT-SESSION FAIL (%d failures)\n", eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;
 }

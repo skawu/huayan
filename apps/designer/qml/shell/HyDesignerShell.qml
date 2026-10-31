@@ -20,6 +20,13 @@ ApplicationWindow {
     visible: true
     title: "Huayan Designer"
     color: HyTokens.surfaceCanvas
+    // #1177 P0-B：进程退出前保护——存在未保存修改且未获准关闭时，拦截关闭并弹出 保存/放弃/取消 确认。
+    onClosing: function(close) {
+        if (!root._allowClose && root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            close.accepted = false
+            root.openConfirm = { active: true, action: "exit", filePath: "", label: "" }
+        }
+    }
 
     readonly property int workspaceCount: 7
     readonly property int pageCount: 23
@@ -64,7 +71,13 @@ ApplicationWindow {
     // #1177 P0-B Task1/#4：最近一次打开失败的说明；成功打开时清空，用于验证「失败关闭」而非静默成功。
     property string lastOpenError: ""
     // #1177 P0-B Task1：打开冲突确认状态（保存/放弃/取消）。active=true 表示等待用户决定。
-    property var openConfirm: ({ active: false, filePath: "" })
+    // action ∈ {"open","new","exit"} 表示确认后待执行的动作；label 为面向用户的说明（目标文件/新工程名）。
+    property var openConfirm: ({ active: false, action: "", filePath: "", label: "" })
+    // #1177 P0-B：退出/新建保护的内部状态：允许关闭标志、退出已发起标志、真实退出开关（测试置 false 防误退）、待建工程名。
+    property bool _allowClose: false
+    property bool _exitRequested: false
+    property bool allowRealQuit: true
+    property string _pendingNewName: ""
 
     // 已批准《Designer 信息架构与页面基线》：启动不自动选择或创建工程。
     // P01 由用户明确选择「新建 / 继续 / 导入 / 示例」后才改变当前工程身份。
@@ -286,6 +299,7 @@ ApplicationWindow {
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
             root.currentProjectFilePath = projectDocumentController.projectFilePath(p.projectId)
             root.projectReady = true
+            root.projectDirty = false   // 新建工程为干净状态
             root.refreshRecentProjects()
             root.activatePage("P11")
         } else {
@@ -298,34 +312,68 @@ ApplicationWindow {
     // 实际打开逻辑见 _doOpen。
     function openProjectAt(filePath) {
         if (!projectDocumentController || !filePath) return false
-        if (root.projectReady && root.projectDirty) {
-            root.openConfirm = { active: true, filePath: filePath }   // 等待用户决定，不立即切换
+        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            root.openConfirm = { active: true, action: "open", filePath: filePath, label: filePath }
             return false
         }
         return root._doOpen(filePath)
     }
-    // #1177 P0-B Task1：用户选择「取消」切换 → 保留当前工程（含未保存修改），不打开目标。
+    // #1177 P0-B：新建工程入口（受未保存修改保护）。dirty 时先进入 保存/放弃/取消 确认，
+    // 不调用 createAndOpenNewProject 绕过保护；仅在确认后才真正新建。
+    function requestNewProject(name) {
+        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            root._pendingNewName = name || "未命名工程"
+            root.openConfirm = { active: true, action: "new", filePath: "", label: root._pendingNewName }
+            return false
+        }
+        root.createAndOpenNewProject(name)
+        return true
+    }
+    // #1177 P0-B：进程退出前保护。dirty 时先进入 保存/放弃/取消 确认；onClosing 亦会触发本确认。
+    function requestExit() {
+        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            root.openConfirm = { active: true, action: "exit", filePath: "", label: "" }
+            return false
+        }
+        return true
+    }
+    // #1177 P0-B Task1：用户选择「取消」→ 保留当前工程（含未保存修改），不执行待定动作（含退出则保持应用打开）。
     function confirmOpenCancel() {
-        root.openConfirm = { active: false, filePath: "" }
+        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
     }
-    // #1177 P0-B Task1：用户选择「放弃」→ 不保存，直接打开目标工程。
+    // #1177 P0-B Task1：用户选择「放弃」→ 不保存，直接执行待定动作（打开目标 / 新建 / 退出）。
     function confirmOpenDiscard() {
+        const act = root.openConfirm.action
         const f = root.openConfirm.filePath
-        root.openConfirm = { active: false, filePath: "" }
-        return root._doOpen(f)
+        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
+        root._performPendingAction(act, f)
     }
-    // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程；只有保存确实成功才打开目标工程。
+    // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程；只有保存确实成功才执行待定动作，否则保留原工程并报错。
     function confirmOpenSave() {
+        const act = root.openConfirm.action
         const f = root.openConfirm.filePath
-        root.openConfirm = { active: false, filePath: "" }
+        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
         const ok = root.saveActivePage()   // 真实落盘；成功会清 projectDirty 并返回 true
         if (!ok) {
-            // #1177 P0-B A：保存失败 → 保留原工程身份、全部未保存编辑、dirty 状态与用户上下文，明确报错，不打开目标。
-            root.lastOpenError = "保存失败：未保存当前工程，已取消打开 " + f
+            // #1177 P0-B A：保存失败 → 保留原工程身份、全部未保存编辑、dirty 状态与用户上下文，明确报错，不执行待定动作。
+            root.lastOpenError = "保存失败：未保存当前工程，已取消操作"
             root.showStatus(root.lastOpenError)
             return false
         }
-        return root._doOpen(f)
+        root._performPendingAction(act, f)
+        return true
+    }
+    // #1177 P0-B：执行确认后的待定动作（打开 / 新建 / 退出）。
+    function _performPendingAction(act, f) {
+        if (act === "open") {
+            root._doOpen(f)
+        } else if (act === "new") {
+            root.createAndOpenNewProject(root._pendingNewName)
+        } else if (act === "exit") {
+            root._exitRequested = true
+            root._allowClose = true
+            if (root.allowRealQuit !== false) root.close()
+        }
     }
     // #1177 P0-B Task1：实际打开逻辑（不含确认）。成功切换由 ensureCanvasLoaded 在画布载入后敲定；
     // 失败则回滚到打开前的旧工程（含 Controller 内部状态），见 ensureCanvasLoaded。
@@ -356,6 +404,7 @@ ApplicationWindow {
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
         root.currentProjectFilePath = filePath
         root.projectReady = false
+        root.projectDirty = false   // 载入的工程与磁盘一致，未保存状态清零
         root.activatePage("P11")           // 进入 P11；画布在工程身份变化后由 ensureCanvasLoaded 异步载入
         return true
     }
@@ -1136,7 +1185,7 @@ ApplicationWindow {
                 DesignerComponents.DesignerTemplateEntryPanel {
                     anchors.fill: parent
                     // 模板/起始页创建请求 → 画面编辑器（P11）；selectedTemplateKeyChangedByUser 为内部编辑器通知，无需宿主。
-                    onCreateTemplatePageRequested: root.createAndOpenNewProject("未命名工程")
+                    onCreateTemplatePageRequested: root.requestNewProject("未命名工程")
                     onBuildOverviewStarterRequested: root.activatePage("P11")
                     onBuildVideoStarterRequested: root.activatePage("P11")
                     onBuildOverviewAssemblyRequested: root.activatePage("P11")
@@ -1416,5 +1465,79 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    // ── #1177 P0-B Task1：未保存修改确认对话框（保存 / 放弃 / 取消），鼠标可操作 ──
+    Popup {
+        id: openConfirmDialog
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        closePolicy: Popup.NoAutoClose
+        width: 520
+        height: 240
+        visible: root.openConfirm.active
+        background: Rectangle {
+            color: HyTokens.surfacePanel
+            radius: HyTokens.radiusMd
+            border.color: HyTokens.borderSubtle
+            border.width: HyTokens.borderWidthDefault
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 24
+            spacing: 16
+            Text {
+                text: "未保存的修改"
+                color: HyTokens.textPrimary
+                font.family: HyTokens.fontFamily
+                font.pixelSize: HyTokens.fontSizeControl
+                font.bold: true
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                text: root.openConfirm.action === "open"
+                    ? ("工程「" + (root.openConfirm.label || "其他工程") + "」有未保存的修改。是否在打开前保存？")
+                    : (root.openConfirm.action === "new"
+                        ? "当前工程有未保存的修改。是否在新建工程前保存？"
+                        : "当前工程有未保存的修改。是否在退出前保存？")
+                color: HyTokens.textSecondary
+                font.family: HyTokens.fontFamily
+                font.pixelSize: HyTokens.fontSizeBody
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 12
+                Button {
+                    objectName: "openConfirmSave"
+                    text: "保存"
+                    font.family: HyTokens.fontFamily
+                    background: Rectangle { color: "#2563EB"; radius: 6 }
+                    contentItem: Text { text: "保存"; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
+                    onClicked: root.confirmOpenSave()
+                }
+                Button {
+                    objectName: "openConfirmDiscard"
+                    text: "放弃"
+                    font.family: HyTokens.fontFamily
+                    background: Rectangle { color: HyTokens.surfaceCanvas; radius: 6; border.color: HyTokens.borderSubtle; border.width: 1 }
+                    contentItem: Text { text: "放弃"; color: HyTokens.textPrimary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
+                    onClicked: root.confirmOpenDiscard()
+                }
+                Button {
+                    objectName: "openConfirmCancel"
+                    text: "取消"
+                    font.family: HyTokens.fontFamily
+                    background: Rectangle { color: HyTokens.surfaceCanvas; radius: 6; border.color: HyTokens.borderSubtle; border.width: 1 }
+                    contentItem: Text { text: "取消"; color: HyTokens.textPrimary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
+                    onClicked: root.confirmOpenCancel()
+                }
+            }
+        }
+        Keys.onReturnPressed: root.confirmOpenSave()
+        Keys.onEscapePressed: root.confirmOpenCancel()
+        onVisibleChanged: if (visible) forceActiveFocus()
     }
 }
