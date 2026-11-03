@@ -206,15 +206,102 @@ ApplicationWindow {
         if (issue.objectId) root.selectedObjectId = issue.objectId
         root.activatePage(issue.targetPageId || "P14")
     }
-    // #1177 U3：主工具栏「保存」→ 触发当前活动页（P11 画布）经 projectDocumentController 真实落盘 .hy。
+    // #1177 ENG-P0：绑定合并（统一在根级，供画布保存与跨页保存共用）。
+    // item：画布 widget 或已缓存页面 item（含 bindingModels / loadedBoundTps / id / fromAssetCatalog / inherit）。
+    // ob：shell.objectBindings（按 objectId 索引的编辑投影）。
+    function mergeBindingsForSave(item, ob) {
+        const obj = ob || {}
+        const u0 = obj[item.id]
+        const user = (u0 && (Array.isArray(u0) || (u0 && typeof u0.length === "number")))
+            ? (Array.isArray(u0) ? u0 : [u0]) : []
+        const base = (item.bindingModels && typeof item.bindingModels.length === "number") ? item.bindingModels : []
+        const loadedUserTps = ((item.loadedBoundTps && typeof item.loadedBoundTps.length === "number") ? item.loadedBoundTps
+            : (item._loadedBoundTps && typeof item._loadedBoundTps.length === "number") ? item._loadedBoundTps : [])
+        const isReinheritingAsset = (!!item.fromAssetCatalog) && (item.inherit !== false)
+        const byTp = {}
+        for (let i = 0; i < base.length; ++i) { const m = base[i]; if (m && m.targetProperty) byTp[m.targetProperty] = { base: m } }
+        for (let i = 0; i < user.length; ++i) { const b = user[i]; if (b && b.targetProperty) { if (!byTp[b.targetProperty]) byTp[b.targetProperty] = {} } }
+        const findUser = function (tp) { for (let i = 0; i < user.length; ++i) if (user[i] && user[i].targetProperty === tp) return user[i]; return null }
+        const out = []
+        for (const tp in byTp) {
+            const e = byTp[tp]
+            const userB = findUser(tp)
+            if (userB) {
+                const baseM = e.base || {}
+                const model = {}
+                for (const k in baseM) model[k] = baseM[k]   // 保留 id/transform/options/未知扩展
+                model.id = baseM.id || (item.id + "-binding-" + tp)
+                model.sourceRef = userB.sourceRef
+                if (userB.sourceType) model.sourceType = userB.sourceType
+                model.sourcePath = (userB.sourcePath !== undefined && userB.sourcePath !== null)
+                    ? userB.sourcePath : (baseM.sourcePath || "value")
+                model.targetProperty = tp
+                if (typeof userB.enabled === "boolean") model.enabled = userB.enabled
+                if (userB.transformExpression !== undefined) model.transformExpression = userB.transformExpression
+                const opts = (baseM.options && typeof baseM.options === "object") ? Object.assign({}, baseM.options) : {}
+                if (userB.fallbackValue !== undefined) { opts.fallbackValue = userB.fallbackValue; opts.fallback = userB.fallbackValue }
+                if (userB.valueType !== undefined) opts.valueType = userB.valueType
+                model.options = opts
+                out.push(model)
+            } else {
+                // 基底（类型默认 / 冻结快照 / 载入即存在的用户绑定）。
+                // 再继承资产实例：保留基底（解除用户覆盖即回退类型默认）；
+                // 否则：若该 tp 载入时即属用户绑定而今被解除，则丢弃（避免重开复活已解除实例绑定）。
+                if (isReinheritingAsset) { if (e.base) out.push(e.base); continue }
+                if (loadedUserTps.indexOf(tp) >= 0) continue
+                if (e.base) out.push(e.base)
+            }
+        }
+        return out
+    }
+    // #1177 ENG-P0：把当前 _loadedPages（已合并画布页 objectBindings）经控制器真实落盘 .hy。
+    function commitProject(savePath) {
+        if (!projectDocumentController || !savePath) {
+            root.showStatus("保存失败：无工程会话或路径")
+            return false
+        }
+        const document = {
+            project: {
+                projectId: root.projectId,
+                name: (root.projectName && root.projectName.length > 0) ? root.projectName : "Designer工程",
+                pages: root._loadedPages || []
+            }
+        }
+        const ok = projectDocumentController.saveProject(savePath, document)
+        if (ok) {
+            root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            root.showStatus("已保存：" + savePath)
+        } else {
+            const le = projectDocumentController.lastError
+            const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
+            root.showStatus("保存失败：" + (detail ? detail : "IO/权限错误"))
+        }
+        return ok
+    }
+    // #1177 U3 / ENG-P0：主工具栏「保存」→ 真实落盘 .hy。
+    // 始终刷新画布页缓存（合并 objectBindings），使停留在 P15 等其它页时也能持久化 Binding 编辑。
     function saveActivePage() {
+        const savePath = (root.projectSourcePath && root.projectSourcePath.length > 0)
+            ? root.projectSourcePath : root.canvasProjectPath
+        const ci = root._canvasPageIdx
+        if (typeof ci === "number" && ci >= 0 && ci < (root._loadedPages || []).length) {
+            const pg = root._loadedPages[ci] || {}
+            const items = pg.items || []
+            const merged = items.map(function (it) {
+                return Object.assign({}, it, { bindingModels: root.mergeBindingsForSave(it, root.objectBindings) })
+            })
+            const np = (root._loadedPages || []).slice()
+            np[ci] = Object.assign({}, pg, { items: merged })
+            root._loadedPages = np
+        }
         const it = pageHost.item
         if (it && typeof it.saveCanvasLayout === "function") {
             const ok = it.saveCanvasLayout()
-            if (ok) root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            if (ok) root.projectDirty = false
             return ok
         }
-        return false
+        // 活动页非画布（如 P15）：画布页已刷新，直接提交全部页面。
+        return root.commitProject(savePath)
     }
     // #1177 闭环：真实「新建工程」——经唯一持久化 Authority 创建新 canonical 工程身份（.hy），
     // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。

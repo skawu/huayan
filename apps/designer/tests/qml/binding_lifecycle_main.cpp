@@ -3,8 +3,10 @@
 //   新增 → 保存 → 重开（同进程模拟重开，等价真实 .hy 往返）
 //   修改 sourceRef → 保存 → 重开
 //   解除绑定 → 保存 → 重开（必须不恢复已解除实例绑定）
+//   停留在 P15 时主工具栏保存也能持久化（跨页保存）
 //   两个对象分别绑定同一 targetProperty（互不串台）
-//   既有 BindingModel 稳定 id 保真（bm.pressure 跨保存不变）
+//   已有 BindingModel 稳定 id 保真（bm.pressure 跨保存不变）
+//   写入失败保护（失败不清除 dirty、不丢编辑）、连续保存幂等、跨对象负例
 // 注意：本测试为 offscreen headless（QT_QPA_PLATFORM=offscreen），属「同进程模拟重开」，
 // 不等于「实际进程退出→新进程打开」或「真实 GUI 操作」；后两者需真实窗口环境，本环境未验证。
 #include <QCoreApplication>
@@ -20,6 +22,7 @@
 #include <QTest>
 #include <QStandardPaths>
 #include <QFile>
+#include <QDir>
 #include <QString>
 #include <cstdio>
 
@@ -61,7 +64,16 @@ bool hasBinding(const QVariantList& bms, const QString& tp, const QString& srcRe
     }
     return false;
 }
-// 选择对象并经 shell 新增/修改一条绑定（targetProperty 去重覆盖）。
+bool hasBindingId(const QVariantList& bms, const QString& tp, const QString& id)
+{
+    for (const QVariant& b : bms) {
+        const QVariantMap m = b.toMap();
+        if (m.value(QStringLiteral("targetProperty")).toString() == tp &&
+            (id.isEmpty() || m.value(QStringLiteral("id")).toString() == id))
+            return true;
+    }
+    return false;
+}
 void bind(QObject* root, const QString& oid, const QString& srcRef, const QString& tp)
 {
     root->setProperty("selectedObjectId", oid);
@@ -71,11 +83,23 @@ void bind(QObject* root, const QString& oid, const QString& srcRef, const QStrin
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
         Q_ARG(QVariant, QVariant(QStringLiteral(""))));
 }
-void saveAndReopen(QObject* root, QObject* controller, const QString& tmpPath)
+void unbind(QObject* root, const QString& oid, const QString& tp)
+{
+    root->setProperty("selectedObjectId", oid);
+    QMetaObject::invokeMethod(root, "unbindTagFromSelectedObject",
+        Q_ARG(QVariant, QVariant(tp)));
+}
+bool saveActivePage(QObject* root)
+{
+    bool ok = false;
+    QMetaObject::invokeMethod(root, "saveActivePage", Q_RETURN_ARG(bool, ok));
+    return ok;
+}
+void saveAndReopen(QObject* root, const QString& tmpPath)
 {
     root->setProperty("projectSourcePath", tmpPath);
     root->setProperty("currentProjectFilePath", tmpPath);
-    QMetaObject::invokeMethod(root, "saveActivePage");
+    saveActivePage(root);
     QTest::qWait(80);
     root->setProperty("selectedObjectId", QString());
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(tmpPath)));
@@ -108,7 +132,7 @@ int main(int argc, char** argv)
         check(false, "root not HyDesignerShell"); return 1;
     }
 
-    // 载入现存 canonical 工程（metric-pressure 既有 bm.pressure）。
+    // 载入现存 canonical 工程（metric-pressure 既有 bm.pressure，targetProperty="value"）。
     check(QFile::exists(hyPath), "canonical .hy exists");
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(hyPath)));
     QTest::qWait(600);
@@ -116,64 +140,87 @@ int main(int argc, char** argv)
         QObject* canvas = findCanvas(root);
         const QVariantMap w = findWidget(canvas, QStringLiteral("metric-pressure"));
         check(!w.isEmpty(), "loaded metric-pressure widget");
+        // #6 修正前置断言：canonical 中既有绑定的 targetProperty 是 "value"（id 为 bm.pressure）。
         const QVariantList bms = w.value(QStringLiteral("bindingModels")).toList();
-        check(hasBinding(bms, QStringLiteral("pressure"), QString()),
-              "pre-existing bm.pressure retained after load");
+        check(hasBinding(bms, QStringLiteral("value"), QString()), "pre-existing binding targetProperty=value retained after load");
+        check(hasBindingId(bms, QStringLiteral("value"), QStringLiteral("bm.pressure")), "pre-existing binding id=bm.pressure retained after load");
     }
 
-    // 1) 新增绑定：motor.status → status
-    bind(root, QStringLiteral("metric-pressure"), QStringLiteral("motor.status"), QStringLiteral("status"));
+    // 1) 新增绑定：motor.status → alarmState（独立 tp，避免覆盖既有 value 绑定）
+    bind(root, QStringLiteral("metric-pressure"), QStringLiteral("motor.status"), QStringLiteral("alarmState"));
     QTest::qWait(20);
     {
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
-        check(hasBinding(bms, QStringLiteral("status"), QStringLiteral("motor.status")),
-              "P15 add: in-memory binding present (status<-motor.status)");
+        check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("motor.status")),
+              "P15 add: in-memory binding present (alarmState<-motor.status)");
         check(root->property("projectDirty").toBool(), "P15 add marks projectDirty");
+        check(hasBinding(bms, QStringLiteral("value"), QString()), "P15 add: pre-existing value binding intact in memory");
     }
-    saveAndReopen(root, &controller, tmpPath);
+    saveAndReopen(root, tmpPath);
     {
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
-        check(hasBinding(bms, QStringLiteral("status"), QStringLiteral("motor.status")),
-              "add->save->reopen: binding restored (status<-motor.status)");
-        check(hasBinding(bms, QStringLiteral("pressure"), QString()),
-              "add->save->reopen: pre-existing bm.pressure still present");
+        check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("motor.status")),
+              "add->save->reopen: binding restored (alarmState<-motor.status)");
+        check(hasBinding(bms, QStringLiteral("value"), QString()),
+              "add->save->reopen: pre-existing value binding still present");
     }
 
-    // 2) 修改 sourceRef：status <- valve.position
-    bind(root, QStringLiteral("metric-pressure"), QStringLiteral("valve.position"), QStringLiteral("status"));
+    // 2) 修改 sourceRef：alarmState <- valve.position
+    bind(root, QStringLiteral("metric-pressure"), QStringLiteral("valve.position"), QStringLiteral("alarmState"));
     QTest::qWait(20);
-    saveAndReopen(root, &controller, tmpPath);
+    saveAndReopen(root, tmpPath);
     {
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
-        check(hasBinding(bms, QStringLiteral("status"), QStringLiteral("valve.position")),
-              "modify->save->reopen: sourceRef updated (status<-valve.position)");
-        check(!hasBinding(bms, QStringLiteral("status"), QStringLiteral("motor.status")),
+        check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("valve.position")),
+              "modify->save->reopen: sourceRef updated (alarmState<-valve.position)");
+        check(!hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("motor.status")),
               "modify: old sourceRef gone");
     }
 
-    // 3) 解除绑定：unbind status
-    root->setProperty("selectedObjectId", QStringLiteral("metric-pressure"));
-    QMetaObject::invokeMethod(root, "unbindTagFromSelectedObject",
-        Q_ARG(QVariant, QVariant(QStringLiteral("status"))));
+    // 3) 解除绑定：unbind alarmState
+    unbind(root, QStringLiteral("metric-pressure"), QStringLiteral("alarmState"));
     QTest::qWait(20);
-    saveAndReopen(root, &controller, tmpPath);
+    saveAndReopen(root, tmpPath);
     {
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
-        check(!hasBinding(bms, QStringLiteral("status"), QString()),
-              "unbind->save->reopen: binding NOT resurrected (status absent)");
-        check(hasBinding(bms, QStringLiteral("pressure"), QString()),
-              "unbind: other binding (pressure) intact");
+        check(!hasBinding(bms, QStringLiteral("alarmState"), QString()),
+              "unbind->save->reopen: binding NOT resurrected (alarmState absent)");
+        check(hasBinding(bms, QStringLiteral("value"), QString()),
+              "unbind: other binding (value) intact");
     }
 
-    // 4) 两个对象分别绑定同一 targetProperty（value），互不串台
+    // 4) 停留在 P15 时主工具栏保存也能持久化（跨页保存，#5）
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QTest::qWait(120);
+    bind(root, QStringLiteral("metric-pressure"), QStringLiteral("pump.temperature"), QStringLiteral("alarmState"));
+    QTest::qWait(20);
+    check(root->property("projectDirty").toBool(), "P15 bind marks projectDirty while on P15");
+    saveAndReopen(root, tmpPath);
+    {
+        QObject* canvas = findCanvas(root);
+        const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
+        check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("pump.temperature")),
+              "P15-stay save->reopen: binding from P15 persisted (alarmState<-pump.temperature)");
+    }
+    unbind(root, QStringLiteral("metric-pressure"), QStringLiteral("alarmState"));
+    QTest::qWait(20);
+    saveAndReopen(root, tmpPath);
+    {
+        QObject* canvas = findCanvas(root);
+        const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
+        check(!hasBinding(bms, QStringLiteral("alarmState"), QString()),
+              "P15-stay unbind->reopen: still not resurrected");
+    }
+
+    // 5) 两个对象分别绑定同一 targetProperty（value），互不串台
     bind(root, QStringLiteral("metric-pressure"), QStringLiteral("tank.level"), QStringLiteral("value"));
     bind(root, QStringLiteral("metric-flow"), QStringLiteral("flow.rate"), QStringLiteral("value"));
     QTest::qWait(20);
-    saveAndReopen(root, &controller, tmpPath);
+    saveAndReopen(root, tmpPath);
     {
         QObject* canvas = findCanvas(root);
         const QVariantList bmA = bindingsOf(canvas, QStringLiteral("metric-pressure"));
@@ -182,17 +229,59 @@ int main(int argc, char** argv)
               "two-objects: metric-pressure value<-tank.level");
         check(hasBinding(bmB, QStringLiteral("value"), QStringLiteral("flow.rate")),
               "two-objects: metric-flow value<-flow.rate (no cross-talk)");
+        check(!hasBinding(bmA, QStringLiteral("value"), QStringLiteral("flow.rate")),
+              "two-objects negative: metric-pressure value not flow.rate");
+        check(!hasBinding(bmB, QStringLiteral("value"), QStringLiteral("tank.level")),
+              "two-objects negative: metric-flow value not tank.level");
     }
 
-    // 5) 既有 BindingModel 稳定 id 保真
+    // 6) 已有 BindingModel 稳定 id 保真（bm.pressure 跨保存不变）
     {
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
-        bool idOk = false;
-        for (const QVariant& b : bms)
-            if (b.toMap().value(QStringLiteral("targetProperty")).toString() == QStringLiteral("pressure"))
-                idOk = b.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("bm.pressure");
-        check(idOk, "existing binding id preserved (bm.pressure) across save/reopen");
+        check(hasBindingId(bms, QStringLiteral("value"), QStringLiteral("bm.pressure")),
+              "existing binding id preserved (bm.pressure) across save/reopen");
+    }
+
+    // 7) 写入失败保护：写入路径为目录时应失败，且不清除 dirty、不丢编辑
+    {
+        const QString wfailDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+            + QStringLiteral("/huayan_wfail");
+        QDir().mkpath(wfailDir);
+        bind(root, QStringLiteral("metric-pressure"), QStringLiteral("motor.vibration"), QStringLiteral("alarmState"));
+        QTest::qWait(20);
+        const bool dirtyBefore = root->property("projectDirty").toBool();
+        root->setProperty("projectSourcePath", wfailDir);   // 目录 → 保存失败
+        root->setProperty("currentProjectFilePath", wfailDir);
+        const bool saveOk = saveActivePage(root);
+        QTest::qWait(80);
+        check(!saveOk, "write-failure: saveActivePage returns false on unwritable path");
+        check(root->property("projectDirty").toBool(), "write-failure: projectDirty preserved (not cleared on failure)");
+        check(dirtyBefore, "write-failure: dirty was set by edit before failed save");
+        // 恢复有效路径后再次保存应成功，且编辑被保留
+        root->setProperty("projectSourcePath", tmpPath);
+        root->setProperty("currentProjectFilePath", tmpPath);
+        const bool saveOk2 = saveActivePage(root);
+        QTest::qWait(80);
+        check(saveOk2, "write-failure: recover save to valid path succeeds");
+        QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(tmpPath)));
+        QTest::qWait(600);
+        QObject* canvas = findCanvas(root);
+        const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
+        check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("motor.vibration")),
+              "write-failure: edit preserved after recover save");
+    }
+
+    // 8) 连续保存幂等：再次保存同一编辑后重开仍保真
+    {
+        bind(root, QStringLiteral("metric-pressure"), QStringLiteral("motor.vibration"), QStringLiteral("alarmState"));
+        QTest::qWait(20);
+        saveAndReopen(root, tmpPath);   // 第一次保存+重开
+        saveAndReopen(root, tmpPath);   // 连续第二次保存+重开
+        QObject* canvas = findCanvas(root);
+        const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
+        check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("motor.vibration")),
+              "consecutive-save: binding idempotent across repeated save/reopen");
     }
 
     std::printf(g_failures == 0 ? "BINDING-LIFECYCLE PASS\n" : "BINDING-LIFECYCLE FAIL (%d)\n", g_failures);

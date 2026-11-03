@@ -563,65 +563,16 @@ Rectangle {
         root.statusVisible = true
         statusTimer.restart()
     }
-    // #1177 ENG-P0：把 shell 端 P15 编辑投影 objectBindings 同步进 canonical 正式绑定集合。
-    // 支持新增/修改/解除三种操作，且保留既有正式模型 id 与未知扩展字段（transform/options/继承语义）。
-    // 规则：以加载态正式绑定 w.bindingModels 为基底 → 用 objectBindings[w.id]（用户当前绑定集合）
-    // 覆盖同 targetProperty 项 / 追加新项；若某 tp 在载入时即属用户绑定（w._loadedBoundTps）
-    // 而本次编辑集合已不含它，视为用户已解除，从保存结果中移除（避免重开复活已解除实例绑定）。
-    function mergeBindingsForSave(w) {
-        const base = (w.bindingModels && typeof w.bindingModels.length === "number") ? w.bindingModels : []
-        const user = (root.objectBindings && root.objectBindings[w.id]) ? root.objectBindings[w.id] : []
-        const loadedUserTps = (w._loadedBoundTps && typeof w._loadedBoundTps.length === "number") ? w._loadedBoundTps : []
-        const byTp = {}
-        for (let i = 0; i < base.length; ++i) {
-            const m = base[i]
-            if (m && m.targetProperty) byTp[m.targetProperty] = { base: m }
-        }
-        for (let i = 0; i < user.length; ++i) {
-            const b = user[i]
-            if (b && b.targetProperty) { if (!byTp[b.targetProperty]) byTp[b.targetProperty] = {} }
-        }
-        const findUser = function (tp) {
-            for (let i = 0; i < user.length; ++i) if (user[i] && user[i].targetProperty === tp) return user[i]
-            return null
-        }
-        const out = []
-        for (const tp in byTp) {
-            const e = byTp[tp]
-            const userB = findUser(tp)
-            if (userB) {
-                const baseM = e.base || {}
-                const model = {}
-                for (const k in baseM) model[k] = baseM[k]   // 保留 id/transform/options/未知扩展
-                model.id = baseM.id || (w.id + "-binding-" + tp)
-                model.sourceRef = userB.sourceRef
-                if (userB.sourceType) model.sourceType = userB.sourceType
-                model.sourcePath = (userB.sourcePath !== undefined && userB.sourcePath !== null)
-                    ? userB.sourcePath : (baseM.sourcePath || "value")
-                model.targetProperty = tp
-                if (typeof userB.enabled === "boolean") model.enabled = userB.enabled
-                if (userB.transformExpression !== undefined) model.transformExpression = userB.transformExpression
-                const opts = (baseM.options && typeof baseM.options === "object") ? Object.assign({}, baseM.options) : {}
-                if (userB.fallbackValue !== undefined) { opts.fallbackValue = userB.fallbackValue; opts.fallback = userB.fallbackValue }
-                if (userB.valueType !== undefined) opts.valueType = userB.valueType
-                model.options = opts
-                out.push(model)
-            } else {
-                // 仅基底（类型默认 / 冻结快照 / 载入即存在的用户绑定）。
-                // 若该 tp 载入时即属用户绑定而今被解除，则丢弃；否则保留。
-                if (loadedUserTps.indexOf(tp) >= 0) continue
-                if (e.base) out.push(e.base)
-            }
-        }
-        return out
-    }
+    // #1177 ENG-P0：绑定合并逻辑统一在 HyDesignerShell.mergeBindingsForSave（根级），
+    // 供画布保存（buildItemsFromCanvas）与主工具栏保存（saveActivePage 跨页合并）共用，
+    // 支持新增/修改/解除三态并保留 id/transform/options/未知扩展/类型默认优先级。
     // #1177 P0-B/#3：把当前画布 widgets 序列化为工程页面 items（与 load 映射对应）。
     // 不发明 page.id：保存时由调用方按当前编辑的真实工程页面 id 包裹。
     function buildItemsFromCanvas() {
         // 画布内部模型使用 w/h/componentProperties；写入 canonical 工程文档时映射回
         // width/height/properties（与 load 边界对称）。
         return canvasWidgets.map(function (w) {
-            const merged = mergeBindingsForSave(w)
+            const merged = root.mergeBindingsForSave(w, root.objectBindings)
             const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
                 width: w.w, height: w.h,
@@ -631,7 +582,8 @@ Rectangle {
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
                 properties: w.componentProperties || {},
-                bindingModels: merged
+                bindingModels: merged,
+                loadedBoundTps: w.loadedBoundTps
             }
             // #1177 ENG-P0：把 P15 经壳写入的编辑投影 objectBindings 作为简单 bindings 一并落盘，
             // 供重开时恢复 shell.objectBindings（与 C++ foldItemSimpleBindingsIntoBindingModels 对称）。
@@ -732,6 +684,9 @@ Rectangle {
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引），
             // 并记录载入时即属用户绑定的 targetProperty 集合，供保存时识别「解除」操作。
             const loadedBindings = readList(w.bindings, "bindings")
+            // #1177 ENG-P0：loadedBoundTps 标识「载入时即属用户编辑投影(objectBindings)的绑定 tp」，
+            // 供保存识别「解除」——仅统计 w.bindings（P15 编辑投影恢复项），不统计 w.bindingModels
+            // （非资产 widget 的 bindingModels 含历史正式绑定，误计入会导致未编辑的既有绑定被当作可解除项删除）。
             const loadedTps = loadedBindings.valid
                 ? loadedBindings.value.filter(function (x) { return x && x.targetProperty }).map(function (x) { return x.targetProperty })
                 : []
@@ -863,6 +818,7 @@ Rectangle {
             return true
         }
         root.currentPageIndex = entryIdx
+        root._canvasPageIdx = root.currentPageIndex   // #1177 ENG-P0：锚定画布页索引，供 saveActivePage 跨页保存
         const target = pages[entryIdx] || {}
         // #1177：Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（有 length、可索引、可 map，
         // 但 Array.isArray 为 false）。统一经 readList 归一化为原生数组后再判定，避免把真实
