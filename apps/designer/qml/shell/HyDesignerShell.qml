@@ -147,6 +147,7 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
+        root.projectDirty = true   // #1177 P0-B Task1：P15 绑定编辑产生未保存修改
     }
     // 解除某 targetProperty 的绑定。
     function unbindTagFromSelectedObject(targetProperty) {
@@ -156,6 +157,7 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
+        root.projectDirty = true   // #1177 P0-B Task1：P15 解除绑定产生未保存修改
     }
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。

@@ -794,6 +794,22 @@ static void foldItemSimpleBindingsIntoBindingModels(
                                 static_cast<int>(item["id"].GetStringLength()))
             : QStringLiteral("widget");
 
+    // 简单绑定会覆盖的已知键：复制既有正式模型时跳过，稍后显式设置，避免重复成员断言。
+    auto isOverriddenKey = [](const QString& mk) {
+        return mk == QStringLiteral("id") || mk == QStringLiteral("sourceType") ||
+               mk == QStringLiteral("sourceRef") || mk == QStringLiteral("sourcePath") ||
+               mk == QStringLiteral("targetProperty") || mk == QStringLiteral("transformExpression") ||
+               mk == QStringLiteral("enabled") || mk == QStringLiteral("options");
+    };
+
+    auto setStr = [&](rapidjson::Value& model, const char* key, const QString& val) {
+        rapidjson::Value k(key, alloc);
+        const QByteArray vb = val.toUtf8();
+        rapidjson::Value v(vb.constData(), static_cast<rapidjson::SizeType>(vb.size()), alloc);
+        if (model.HasMember(k)) model[k] = v;
+        else model.AddMember(k, v, alloc);
+    };
+
     for (const rapidjson::Value& sb : item["bindings"].GetArray()) {
         if (!sb.IsObject())
             continue;
@@ -802,18 +818,21 @@ static void foldItemSimpleBindingsIntoBindingModels(
         const QString tp = QString::fromUtf8(sb["targetProperty"].GetString(),
                                             static_cast<int>(sb["targetProperty"].GetStringLength()));
 
-        auto addStr = [&](rapidjson::Value& model, const char* key,
-                          const char* srcKey, const QString& dflt) {
-            QString val = dflt;
-            if (sb.HasMember(srcKey) && sb[srcKey].IsString())
-                val = QString::fromUtf8(sb[srcKey].GetString(),
-                                        static_cast<int>(sb[srcKey].GetStringLength()));
-            const QByteArray b = val.toUtf8();
-            model.AddMember(rapidjson::Value(key, alloc),
-                            rapidjson::Value(b.constData(), b.size(), alloc), alloc);
-        };
-
         rapidjson::Value model(rapidjson::kObjectType);
+        // 复制既有正式模型全部未知/非覆盖字段（保留 transform / options 未知键 / 继承语义 / 未知扩展）。
+        if (byTarget.count(tp)) {
+            const rapidjson::Value& existing = (*bm)[byTarget[tp]];
+            for (auto it = existing.MemberBegin(); it != existing.MemberEnd(); ++it) {
+                const QString mk = QString::fromUtf8(it->name.GetString(),
+                    static_cast<int>(it->name.GetStringLength()));
+                if (isOverriddenKey(mk)) continue;
+                rapidjson::Value ck; ck.CopyFrom(it->name, alloc);
+                rapidjson::Value cv; cv.CopyFrom(it->value, alloc);
+                model.AddMember(ck, cv, alloc);
+            }
+        }
+
+        // id：保留既有，否则派生（避免重开产生重复模型）。
         QString mid;
         if (byTarget.count(tp)) {
             const rapidjson::Value& existing = (*bm)[byTarget[tp]];
@@ -821,30 +840,48 @@ static void foldItemSimpleBindingsIntoBindingModels(
                 mid = QString::fromUtf8(existing["id"].GetString(),
                                         static_cast<int>(existing["id"].GetStringLength()));
         }
-        if (mid.isEmpty())
-            mid = widgetId + QStringLiteral("-binding-") + tp;
-        {
-            const QByteArray b = mid.toUtf8();
-            model.AddMember(rapidjson::Value("id", alloc),
-                            rapidjson::Value(b.constData(), b.size(), alloc), alloc);
-        }
-        addStr(model, "sourceType", "sourceType", QStringLiteral("tag"));
-        addStr(model, "sourceRef", "sourceRef", QString());
-        addStr(model, "sourcePath", "sourcePath", QStringLiteral("value"));
-        addStr(model, "targetProperty", "targetProperty", tp);
-        addStr(model, "transformExpression", "transformExpression", QString());
+        if (mid.isEmpty()) mid = widgetId + QStringLiteral("-binding-") + tp;
+        setStr(model, "id", mid);
+
+        QString srcType = (sb.HasMember("sourceType") && sb["sourceType"].IsString())
+            ? QString::fromUtf8(sb["sourceType"].GetString(), static_cast<int>(sb["sourceType"].GetStringLength()))
+            : QStringLiteral("tag");
+        setStr(model, "sourceType", srcType);
+        QString srcRef = (sb.HasMember("sourceRef") && sb["sourceRef"].IsString())
+            ? QString::fromUtf8(sb["sourceRef"].GetString(), static_cast<int>(sb["sourceRef"].GetStringLength()))
+            : QString();
+        setStr(model, "sourceRef", srcRef);
+        QString srcPath = (sb.HasMember("sourcePath") && sb["sourcePath"].IsString())
+            ? QString::fromUtf8(sb["sourcePath"].GetString(), static_cast<int>(sb["sourcePath"].GetStringLength()))
+            : QStringLiteral("value");
+        setStr(model, "sourcePath", srcPath);
+        setStr(model, "targetProperty", tp);
+        QString tfExpr = (sb.HasMember("transformExpression") && sb["transformExpression"].IsString())
+            ? QString::fromUtf8(sb["transformExpression"].GetString(), static_cast<int>(sb["transformExpression"].GetStringLength()))
+            : QString();
+        setStr(model, "transformExpression", tfExpr);
         const bool enabled =
             !(sb.HasMember("enabled") && sb["enabled"].IsBool() && !sb["enabled"].GetBool());
-        model.AddMember(rapidjson::Value("enabled", alloc), rapidjson::Value(enabled), alloc);
+        { rapidjson::Value k("enabled", alloc); rapidjson::Value v(enabled);
+          if (model.HasMember(k)) model[k] = v; else model.AddMember(k, v, alloc); }
 
+        // options：保留既有选项未知键，仅覆盖简单绑定提供的 fallback/valueType。
         rapidjson::Value opts(rapidjson::kObjectType);
+        if (byTarget.count(tp)) {
+            const rapidjson::Value& existing = (*bm)[byTarget[tp]];
+            if (existing.HasMember("options") && existing["options"].IsObject())
+                for (auto it = existing["options"].MemberBegin(); it != existing["options"].MemberEnd(); ++it) {
+                    rapidjson::Value ck; ck.CopyFrom(it->name, alloc);
+                    rapidjson::Value cv; cv.CopyFrom(it->value, alloc);
+                    opts.AddMember(ck, cv, alloc);
+                }
+        }
         const auto addOptStr = [&](const char* key, const char* srcKey) {
-            if (!sb.HasMember(srcKey) || !sb[srcKey].IsString())
-                return;
+            if (!sb.HasMember(srcKey) || !sb[srcKey].IsString()) return;
             const QByteArray b = QString::fromUtf8(sb[srcKey].GetString(),
                 static_cast<int>(sb[srcKey].GetStringLength())).toUtf8();
-            opts.AddMember(rapidjson::Value(key, alloc),
-                           rapidjson::Value(b.constData(), b.size(), alloc), alloc);
+            rapidjson::Value k(key, alloc); rapidjson::Value v(b.constData(), static_cast<rapidjson::SizeType>(b.size()), alloc);
+            if (opts.HasMember(k)) opts[k] = v; else opts.AddMember(k, v, alloc);
         };
         if (sb.HasMember("fallbackValue")) {
             addOptStr("fallbackValue", "fallbackValue");
@@ -855,10 +892,11 @@ static void foldItemSimpleBindingsIntoBindingModels(
         }
         if (sb.HasMember("valueType"))
             addOptStr("valueType", "valueType");
-        model.AddMember(rapidjson::Value("options", alloc), opts, alloc);
+        { rapidjson::Value k("options", alloc);
+          if (model.HasMember(k)) model[k] = opts; else model.AddMember(k, opts, alloc); }
 
         if (byTarget.count(tp))
-            (*bm)[byTarget[tp]] = model;   // 覆盖既有正式模型（保留位置，避免重开重复）
+            (*bm)[byTarget[tp]] = model;   // 覆盖既有正式模型（保留位置与未知字段）
         else
             bm->PushBack(model, alloc);    // 追加 P15 新增绑定
     }
