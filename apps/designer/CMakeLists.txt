@@ -483,17 +483,12 @@ if(HUAYAN_BUILD_TESTS)
     target_compile_definitions(HuayanDesignerCrossProcess PRIVATE
         HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
     target_compile_features(HuayanDesignerCrossProcess PRIVATE cxx_std_20)
-    set(_xproc_hy "${CMAKE_CURRENT_BINARY_DIR}/xproc_verify.hy")
-    add_test(NAME Designer.Shell.CrossProcessSave
-        COMMAND HuayanDesignerCrossProcess save "${_xproc_hy}"
+    # 单测试：由主进程以 QTemporaryDir 派生两个独立 OS 子进程（save→退出→load），
+    # 共享唯一临时 .hy，杜绝 build 目录固定路径残留导致的假 PASS。负例一并自包含验证。
+    add_test(NAME Designer.Shell.CrossProcess
+        COMMAND HuayanDesignerCrossProcess
         WORKING_DIRECTORY "${_ds_test_src}")
-    set_tests_properties(Designer.Shell.CrossProcessSave PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    add_test(NAME Designer.Shell.CrossProcessLoad
-        COMMAND HuayanDesignerCrossProcess load "${_xproc_hy}"
-        WORKING_DIRECTORY "${_ds_test_src}")
-    set_tests_properties(Designer.Shell.CrossProcessLoad PROPERTIES
-        DEPENDS Designer.Shell.CrossProcessSave
+    set_tests_properties(Designer.Shell.CrossProcess PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # #1177 P0-B 任务一/二/三阻断项：工程切换与失败回滚 / 新建工程真实可编辑性 / 画布→canonical 完整保真。
