@@ -244,6 +244,60 @@ ApplicationWindow {
         if (issue.objectId) root.selectedObjectId = issue.objectId
         root.activatePage(issue.targetPageId || "P14")
     }
+    // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
+    // 未知/缺失 valueType 不施加约束；空串表示用户显式清空，按哨兵值放行。
+    function fallbackTypeCompatible(valueType, value) {
+        const vt = String(valueType || "").toLowerCase()
+        if (vt.length === 0 || value === "") return true
+        const numeric = (vt === "double" || vt === "float" || vt === "number" || vt === "real" ||
+                         vt === "int" || vt === "integer" || vt === "long" || vt === "short")
+        if (numeric) return typeof value === "number"
+        if (vt === "bool" || vt === "boolean") return typeof value === "boolean"
+        if (vt === "string" || vt === "text") return typeof value === "string"
+        return true
+    }
+
+    // #3073 R3：资产继承实例解除用户覆盖后，按已批准语义回退到「类型默认」。
+    // 类型默认来自 assetCatalog 的正式 component bindingModels，经 materializeComponentInstance
+    // 物化（与画布 mapItems 同一事实源），不另造默认值、不新增 Schema 字段。
+    function typeDefaultBindingFor(item, tp) {
+        if (!projectDocumentController || !item.assetId) return null
+        let builtin = {}
+        let user = {}
+        try { builtin = projectDocumentController.assetCatalog() || {} } catch (e) { return null }
+        if (projectDocumentController.userComponentCatalog) {
+            try { user = projectDocumentController.userComponentCatalog() || {} }
+            catch (e) { /* 用户目录不可用时仅用内置目录 */ }
+        }
+        const groups = [builtin.components, user.components]
+        for (let g = 0; g < groups.length; ++g) {
+            const comps = groups[g]
+            if (!comps || typeof comps.length !== "number") continue
+            for (let i = 0; i < comps.length; ++i) {
+                const comp = comps[i]
+                if (!comp || (comp.id || "") !== item.assetId) continue
+                let eff = {}
+                try {
+                    eff = projectDocumentController.materializeComponentInstance(
+                        comp.defaultProperties || {}, comp.bindingModels || [], {}, []) || {}
+                } catch (e) { return null }
+                const defs = eff.bindingModels
+                if (!defs || typeof defs.length !== "number") return null
+                for (let k = 0; k < defs.length; ++k) {
+                    const d = defs[k]
+                    if (d && d.targetProperty === tp)
+                        return {
+                            id: item.id + "-default-binding-" + tp,
+                            sourceType: "tag", sourceRef: d.sourceRef,
+                            sourcePath: "value", targetProperty: tp, enabled: true
+                        }
+                }
+                return null
+            }
+        }
+        return null
+    }
+
     // #1177 ENG-P0：绑定合并（统一在根级，供画布保存与跨页保存共用）。
     // item：画布 widget 或已缓存页面 item（含 bindingModels / loadedBoundTps / id / fromAssetCatalog / inherit）。
     // ob：shell.objectBindings（按 objectId 索引的编辑投影）。
@@ -281,21 +335,47 @@ ApplicationWindow {
                 if (typeof userB.enabled === "boolean") model.enabled = userB.enabled
                 if (userB.transformExpression !== undefined) model.transformExpression = userB.transformExpression
                 const opts = (baseM.options && typeof baseM.options === "object") ? Object.assign({}, baseM.options) : {}
-                if (userB.fallbackValue !== undefined) {
-                    // #3073 R2：回退值在 P15 已按正式 valueType 解析为 JSON 原生类型
-                    // （number / bool / string），此处只做保真传递。不得再用「数字字符串」
-                    // 猜测去改写：用户显式选择「文本」输入 "12" 时，它是合法字符串值，
-                    // 不能被悄悄转回数值 12。未修改时该键不出现，原值/原类型整体保真。
-                    const v = userB.fallbackValue
-                    opts.fallbackValue = v
-                    opts.fallback = v
+                // #3073 R2/R3：valueType 与 fallback 必须作为「原子对」一起判定/写入。
+                // 判定用「生效类型」= 显式提供的 valueType 或继承的正式类型；若只改了类型
+                // 却留下不兼容的旧 fallback，同样会形成自相矛盾的 canonical 数据。
+                // 不做数字字符串猜测（合法字符串 "12" 不被悄悄转回数值）。
+                const pendingVt = (userB.valueType !== undefined) ? userB.valueType : opts.valueType
+                const existingFb = (opts.fallback !== undefined) ? opts.fallback : opts.fallbackValue
+                const hasNewFb = (userB.fallbackValue !== undefined)
+                const candidateFb = hasNewFb ? userB.fallbackValue : existingFb
+                if (root.fallbackTypeCompatible(pendingVt, candidateFb)) {
+                    if (userB.valueType !== undefined) opts.valueType = userB.valueType
+                    if (hasNewFb) {
+                        opts.fallbackValue = candidateFb
+                        opts.fallback = candidateFb
+                    }
                 }
-                if (userB.valueType !== undefined) opts.valueType = userB.valueType
                 model.options = opts
                 out.push(model)
             } else {
-                // 基底（类型默认 / 资产冻结快照）：解除用户覆盖即回退默认并保留；
-                // 载入时即用户绑定而今被解除 → 丢弃（避免重开复活已解除的实例绑定）。
+                // #3073 R3：解除用户覆盖后的即时态与重开态必须一致。
+                // 可继承资产实例（fromAssetCatalog 且未冻结）按已批准语义回退到类型默认：
+                // 解除只是移除用户覆盖，不能让绑定在编辑器当前态暂时消失、重开时又被
+                // mapItems 重新物化出来。类型默认持久化进 canonical bindingModels，
+                // 重开后不会二次补默认，也不会"自动恢复"用户覆盖。
+                const inheritable = !!item.fromAssetCatalog && item.inherit !== false
+                if (inheritable && loadedUserTps.indexOf(tp) >= 0) {
+                    const def = root.typeDefaultBindingFor(item, tp)
+                    if (def) {
+                        // 只回退 sourceRef 到类型默认；实例/类型模型的正式契约
+                        // （options.valueType、transformExpression、enabled、未知扩展、稳定 id）
+                        // 必须原样保留，否则解除覆盖会丢掉类型约束，后续 P15 编辑无硬约束。
+                        const restored = Object.assign({}, def)
+                        const keep = e.base || {}
+                        for (const k in keep) {
+                            if (k === "sourceRef") continue
+                            restored[k] = keep[k]
+                        }
+                        out.push(restored)
+                        continue
+                    }
+                }
+                // 非继承对象：载入时即用户绑定而今被解除 → 丢弃（避免重开复活）。
                 if (loadedUserTps.indexOf(tp) >= 0) continue
                 if (e.base) out.push(e.base)
             }

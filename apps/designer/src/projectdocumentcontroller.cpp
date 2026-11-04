@@ -902,15 +902,51 @@ static void foldItemSimpleBindingsIntoBindingModels(
             rapidjson::Value k(key, alloc);
             if (opts.HasMember(k)) opts[k] = v; else opts.AddMember(k, v, alloc);
         };
-        if (sb.HasMember("fallbackValue")) {
-            addOptValue("fallbackValue", "fallbackValue");
-            addOptValue("fallback", "fallbackValue");
-        } else if (sb.HasMember("fallback")) {
-            addOptValue("fallbackValue", "fallback");
-            addOptValue("fallback", "fallback");
+        // #3073 R3：与 QML mergeBindingsForSave 同一契约。options.valueType 是正式类型
+        // 事实源，写入的 fallback 必须与之兼容；否则「valueType=double + fallback="5"」
+        // 会形成自相矛盾的 canonical 数据。无 valueType 时不施加约束；空串是用户显式清空的
+        // 哨兵值，按放行处理。显式提供的 valueType 优先于继承值。
+        const auto readFormalValueType = [&]() -> QString {
+            rapidjson::Value kv("valueType", alloc);
+            // 生效类型：显式提供的 valueType 优先，否则继承既有正式 options.valueType。
+            if (sb.HasMember(kv) && sb[kv].IsString())
+                return QString::fromUtf8(sb[kv].GetString(), static_cast<int>(sb[kv].GetStringLength()));
+            if (opts.HasMember(kv) && opts[kv].IsString())
+                return QString::fromUtf8(opts[kv].GetString(), static_cast<int>(opts[kv].GetStringLength()));
+            return QString();
+        };
+        const auto fallbackMatchesFormalType = [&](const rapidjson::Value& v) -> bool {
+            // fallback 只接受 JSON 标量原生类型；数组/对象不是合法回退值，一律拒绝。
+            if (!(v.IsString() || v.IsBool() || v.IsNumber() || v.IsNull())) return false;
+            const QString vt = readFormalValueType().toLower();
+            if (vt.isEmpty() || v.IsNull()) return true;
+            if (v.IsString() && v.GetStringLength() == 0) return true;   // 显式清空哨兵
+            if (vt == QStringLiteral("bool") || vt == QStringLiteral("boolean")) return v.IsBool();
+            if (vt == QStringLiteral("string") || vt == QStringLiteral("text")) return v.IsString();
+            if (vt == QStringLiteral("double") || vt == QStringLiteral("float") ||
+                vt == QStringLiteral("number") || vt == QStringLiteral("real") ||
+                vt == QStringLiteral("int") || vt == QStringLiteral("integer") ||
+                vt == QStringLiteral("long") || vt == QStringLiteral("short")) return v.IsNumber();
+            return true;   // 未知 valueType 不施加约束
+        };
+        // #3073 R3：valueType 与 fallback 作为「原子对」判定。候选 fallback 取本次简单绑定
+        // 提供的值（没有则沿用既有 options.fallback）；只有兼容时才同时写入两者，避免
+        // 「只改类型却留下不兼容旧值」或「只写坏值」形成自相矛盾的 canonical 数据。
+        const char* fallbackKey = nullptr;
+        if (sb.HasMember("fallbackValue")) fallbackKey = "fallbackValue";
+        else if (sb.HasMember("fallback")) fallbackKey = "fallback";
+        rapidjson::Value fkExisting("fallback", alloc);
+        const rapidjson::Value* candidate = nullptr;
+        if (fallbackKey) candidate = &sb[fallbackKey];
+        else if (opts.HasMember(fkExisting)) candidate = &opts[fkExisting];
+        const bool compatible = candidate == nullptr || fallbackMatchesFormalType(*candidate);
+        if (compatible) {
+            if (sb.HasMember("valueType")) addOptValue("valueType", "valueType");
+            if (fallbackKey) {
+                addOptValue("fallbackValue", fallbackKey);
+                addOptValue("fallback", fallbackKey);
+            }
         }
-        if (sb.HasMember("valueType"))
-            addOptValue("valueType", "valueType");
         { rapidjson::Value k("options", alloc);
           if (model.HasMember(k)) model[k] = opts; else model.AddMember(k, opts, alloc); }
 

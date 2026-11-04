@@ -16,6 +16,7 @@
 #include "projectdocumentcontroller.h"
 
 #include <QFile>
+#include <QMetaType>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -260,6 +261,81 @@ int main()
               "merge reopen: new binding sourceRef preserved");
         check(newBm.value(QStringLiteral("enabled"), QVariant(true)).toBool() == true,
               "merge reopen: new binding defaults to enabled (not disabled)");
+    }
+
+    // 5) #3073 R3 反例：绕过 UI 层，直接向 C++ 保存层注入「正式 valueType 与 fallback 矛盾」
+    //    的简单绑定投影。canonical 正式模型的 options.valueType=double 是硬类型事实源；
+    //    折叠层不得把字符串/布尔/数组写进 numeric 绑定的 fallback，否则磁盘出现
+    //    「valueType=double + fallback="oops"」自相矛盾的数据。
+    //    删掉 foldItemSimpleBindingsIntoBindingModels 的类型守卫，下面的断言就会 FAIL。
+    {
+        const auto typeRoot = makeTempRoot("merge-types");
+        const auto typeTarget = typeRoot / "contradiction.hy";
+        const QString typePath = QString::fromStdString(typeTarget.string());
+
+        QVariantMap formalOpts;
+        formalOpts[QStringLiteral("fallback")] = 1.28;
+        formalOpts[QStringLiteral("fallbackValue")] = 1.28;
+        formalOpts[QStringLiteral("valueType")] = QStringLiteral("double");
+        QVariantMap formal;
+        formal[QStringLiteral("id")] = QStringLiteral("bm.numeric");
+        formal[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        formal[QStringLiteral("sourceType")] = QStringLiteral("tag");
+        formal[QStringLiteral("sourceRef")] = QStringLiteral("pressure");
+        formal[QStringLiteral("sourcePath")] = QStringLiteral("value");
+        formal[QStringLiteral("options")] = formalOpts;
+
+        // 矛盾投影 1：字符串型 fallback 注入 numeric 绑定。
+        QVariantMap badString;
+        badString[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        badString[QStringLiteral("sourceRef")] = QStringLiteral("pressure");
+        badString[QStringLiteral("fallbackValue")] = QStringLiteral("oops");
+        // 矛盾投影 2：布尔型 fallback 注入 numeric 绑定。
+        QVariantMap badBool;
+        badBool[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        badBool[QStringLiteral("sourceRef")] = QStringLiteral("pressure");
+        badBool[QStringLiteral("fallbackValue")] = true;
+        // 矛盾投影 3：数组/对象型 fallback 不是合法回退值，任何类型下都不得写入。
+        QVariantMap badArray;
+        badArray[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        badArray[QStringLiteral("sourceRef")] = QStringLiteral("pressure");
+        badArray[QStringLiteral("fallbackValue")] = QVariantList() << 1 << 2;
+
+        const QVariantList contradictions = { badString, badBool, badArray };
+        for (int i = 0; i < contradictions.size(); ++i) {
+            QVariantMap item;
+            item[QStringLiteral("id")] = QStringLiteral("metric-pressure");
+            item[QStringLiteral("type")] = QStringLiteral("widget");
+            item[QStringLiteral("bindingModels")] = QVariantList() << formal;
+            item[QStringLiteral("bindings")] = QVariantList() << contradictions.at(i);
+            QVariantMap page;
+            page[QStringLiteral("id")] = QStringLiteral("P11");
+            page[QStringLiteral("title")] = QStringLiteral("TypeGuard");
+            page[QStringLiteral("items")] = QVariantList() << item;
+            QVariantMap project;
+            project[QStringLiteral("name")] = QStringLiteral("type-guard");
+            project[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
+            project[QStringLiteral("pages")] = QVariantList() << page;
+            QVariantMap document;
+            document[QStringLiteral("project")] = project;
+            document[QStringLiteral("documentVersion")] = QStringLiteral("1.0.0");
+
+            const bool saved = controller.saveProject(typePath, document);
+            const QVariantMap loaded = controller.loadProject(typePath);
+            const QVariantMap bm = findModel(loaded.value(QStringLiteral("project")).toMap(),
+                QStringLiteral("metric-pressure"), QStringLiteral("value"));
+            const QVariantMap opts = bm.value(QStringLiteral("options")).toMap();
+            const QVariant fb = opts.value(QStringLiteral("fallback"));
+            const QVariant fbMirror = opts.value(QStringLiteral("fallbackValue"));
+            const bool numericFallback = (fb.typeId() == QMetaType::Double || fb.typeId() == QMetaType::Int)
+                && (fbMirror.typeId() == QMetaType::Double || fbMirror.typeId() == QMetaType::Int);
+            check(saved && !bm.isEmpty()
+                      && opts.value(QStringLiteral("valueType")).toString() == QStringLiteral("double")
+                      && numericFallback && qAbs(fb.toDouble() - 1.28) < 1e-9,
+                  "R3 type-guard: contradictory injected fallback #" + std::to_string(i + 1)
+                      + " rejected in C++ fold (numeric fallback preserved, no contradictory pair)");
+        }
+        std::filesystem::remove_all(typeRoot);
     }
 
     std::filesystem::remove_all(root);

@@ -150,15 +150,39 @@ int main(int argc, char* argv[])
 
     eng::activateP11(window);
 
-    // ── 1. 成功切换：A → B，B 成功后不得残留 A 的对象/Binding ──
+    // ── 1. 打开 A：工程身份生效，6 个真实对象及其编辑投影/正式 Binding 都要保真恢复 ──
+    // #3073 R3 正式契约：mapItems 为每个载入 widget 建立 objectBindings 投影键（即使没有
+    // 简单 bindings，readList(undefined) 也返回空数组），并把 canonical bindingModels
+    // 恢复进画布。故 binds.size() == 6 是契约要求的保真结果，不是污染；旧断言 isEmpty() 已过时。
     eng::openAndLoad(window, aPath);
     {
         const QVariantMap m = window->property("currentProject").toMap();
         const QString curId = m.value(QStringLiteral("projectId")).toString();
         const int n = eng::canvasWidgets(window).size();
         const QVariantMap binds = window->property("objectBindings").toMap();
-        eng::check(curId == aId && n == 6 && binds.isEmpty(),
-            QStringLiteral("open A: projectId=%1 widgets=%2 bindings=%3").arg(curId).arg(n).arg(binds.size()).toLocal8Bit().constData());
+        bool keysAreExactlyA = (binds.size() == 6);
+        for (int i = 0; i < 6; ++i)
+            if (!binds.contains(QStringLiteral("a-%1").arg(i))) keysAreExactlyA = false;
+        bool noResidualB = true;
+        for (auto it = binds.constBegin(); it != binds.constEnd(); ++it)
+            if (it.key().startsWith(QStringLiteral("b-"))) noResidualB = false;
+        // 正式 bindingModels 必须随对象一起恢复（不能只剩空投影键）。
+        bool formalBindingsIntact = true;
+        for (const QVariant& w : eng::canvasWidgets(window)) {
+            const QVariantList bms = w.toMap().value(QStringLiteral("bindingModels")).toList();
+            bool hasPressureValue = false;
+            for (const QVariant& b : bms) {
+                const QVariantMap bm = b.toMap();
+                if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
+                        && bm.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure"))
+                    hasPressureValue = true;
+            }
+            if (!hasPressureValue) formalBindingsIntact = false;
+        }
+        eng::check(curId == aId && n == 6 && keysAreExactlyA && noResidualB && formalBindingsIntact,
+            QStringLiteral("open A: projectId=%1 widgets=%2 bindings=%3 exactAKeys=%4 noResidualB=%5 formalBindingsIntact=%6")
+                .arg(curId).arg(n).arg(binds.size()).arg(keysAreExactlyA).arg(noResidualB).arg(formalBindingsIntact)
+                .toLocal8Bit().constData());
     }
 
     // ── B. 真实画布编辑自动标记未保存（不注入 projectDirty）──

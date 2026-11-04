@@ -787,44 +787,68 @@ Rectangle {
         root.bindingFallbackError = ""
     }
 
-    // #3073 R2：按正式类型约束把 UI 文本解析成 JSON 原生类型。
+    // #3073 R3：正式模型的 options.valueType 是类型事实源。把值类型归一为 number/bool/string，
+    // 未知 valueType 返回空串表示「无硬约束」（此时仅按原始值做弱推断）。
+    function formalFallbackMode(vt) {
+        const t = String(vt || "").toLowerCase()
+        if (t === "bool" || t === "boolean") return "bool"
+        if (t === "double" || t === "float" || t === "number" || t === "real" ||
+            t === "int" || t === "integer" || t === "long" || t === "short") return "number"
+        if (t === "string" || t === "text") return "string"
+        return ""
+    }
+
+    // #3073 R2/R3：按正式类型约束把 UI 文本解析成 JSON 原生类型。
     //  - 空串 => ""（主动清空，string），零值 "0" 是合法数值，绝不当空处理。
+    //  - 正式 valueType 存在时，显式下拉选择与之不兼容的类型一律拒绝，避免落盘
+    //    「valueType=double, fallback="5"」这类矛盾组合（R3 Owner 反例 A）。
     //  - number/bool 模式做严格合法性校验，非法输入拒绝提交并给出错误，不静默改类型。
-    //  - string 模式或 auto 且无类型约束 => 原样保留字符串（合法字符串 "5"/"true"/"good" 不被误转）。
+    //  - 无正式类型约束时 string 模式 / auto 弱推断保留合法字符串（"5"/"true"/"good" 不被误转）。
     function parseFallbackValue(text) {
         const s = String(text)
         if (s.length === 0) return { ok: true, value: "", cleared: true }
         const vt = String(root.bindingFallbackValueType || "").toLowerCase()
+        const formal = root.formalFallbackMode(vt)
         const orig = root.bindingFallbackOriginal
         let mode = root.bindingFallbackTypeMode
-        // auto 下只有「正式模型的 valueType」才构成硬类型约束；原始值类型仅作弱推断，
-        // 不能据此拒收合法字符串或把 "good" 强转数值（合法字符串 fallback 必须支持）。
-        const hasFormalType = (vt.length > 0)
+        const explicitMode = (mode !== "auto")
+        if (formal.length > 0 && explicitMode && mode !== formal) {
+            return { ok: false, error: "回退类型与正式模型 valueType=" + vt
+                + " 不兼容（所选 " + mode + "）；请改用「自动」或 " + formal + " 类型" }
+        }
+        // auto 下只有「正式模型的 valueType」才构成硬类型约束；原始值类型仅作弱推断。
         if (mode === "auto") {
-            if (vt === "bool" || vt === "boolean") mode = "bool"
-            else if (vt === "double" || vt === "float" || vt === "number" || vt === "real" ||
-                     vt === "int" || vt === "integer" || vt === "long" || vt === "short") mode = "number"
-            else if (vt === "string" || vt === "text") mode = "string"
+            if (formal.length > 0) mode = formal
             else if (typeof orig === "number") mode = "infer-number"
             else if (typeof orig === "boolean") mode = "infer-bool"
             else mode = "string"
         }
+        // 解析结果必须仍与正式类型一致（防御：任何绕过 UI 的路径都不允许写入矛盾值）。
+        const guard = function (v) {
+            if (formal.length > 0) {
+                const actual = (typeof v === "number") ? "number"
+                    : (typeof v === "boolean") ? "bool" : "string"
+                if (actual !== formal)
+                    return { ok: false, error: "回退值类型 " + actual + " 与正式 valueType=" + vt + " 不一致" }
+            }
+            return { ok: true, value: v, cleared: false }
+        }
         const numericRe = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
-        const strict = (mode === "number" || mode === "bool") && (root.bindingFallbackTypeMode !== "auto" || hasFormalType)
+        const strict = (mode === "number" || mode === "bool") && (explicitMode || formal.length > 0)
         if (mode === "number" || mode === "infer-number") {
             const t = s.trim()
-            if (numericRe.test(t) && isFinite(Number(t))) return { ok: true, value: Number(t), cleared: false }
+            if (numericRe.test(t) && isFinite(Number(t))) return guard(Number(t))
             if (strict) return { ok: false, error: "回退值必须是数值（收到 \"" + s + "\"）" }
-            return { ok: true, value: s, cleared: false }   // 弱推断：保留合法字符串
+            return guard(s)   // 弱推断：保留合法字符串
         }
         if (mode === "bool" || mode === "infer-bool") {
             const t = s.trim().toLowerCase()
-            if (t === "true") return { ok: true, value: true, cleared: false }
-            if (t === "false") return { ok: true, value: false, cleared: false }
+            if (t === "true") return guard(true)
+            if (t === "false") return guard(false)
             if (strict) return { ok: false, error: "回退值必须是 true 或 false（收到 \"" + s + "\"）" }
-            return { ok: true, value: s, cleared: false }   // 弱推断：保留合法字符串
+            return guard(s)   // 弱推断：保留合法字符串
         }
-        return { ok: true, value: s, cleared: false }
+        return guard(s)
     }
 
     function actionEntries() {

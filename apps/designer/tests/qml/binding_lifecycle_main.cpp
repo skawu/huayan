@@ -592,34 +592,49 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
         check(fb.isValid() && fb.typeId() == QMetaType::QString && fb.toString() == QStringLiteral("5"),
               "R2-P15(字符串): legal string \"5\" NOT coerced into number");
     }
-    // 场景 6b：经真实类型下拉的 onActivated 选择「文本」，即使正式模型是 double，也保留字符串。
+    // 场景 6b（#3073 R3 正式契约）：正式 valueType=double 的绑定上，用户经真实类型下拉
+    // 选择「文本」属于类型不兼容，必须被拒绝并给出可见错误；且不得落盘
+    //「valueType=double + fallback="5"」这类矛盾组合。
+    // 注：「合法数字字符串不被误转数值」的价值由场景 6（正式 string 约束）与 R3 反例 A 覆盖。
     seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("double"));
     typeCombo->setProperty("currentIndex", 3);
     const bool comboActivated =
         QMetaObject::invokeMethod(typeCombo, "activated", Q_ARG(int, 3))
         || QMetaObject::invokeMethod(typeCombo, "activated", Q_ARG(QVariant, QVariant(3)));
-    check(comboActivated, "R2-P15(强制文本): real type ComboBox onActivated fired");
+    check(comboActivated, "R3-P15(double/文本下拉): real type ComboBox onActivated fired");
     check(panel->property("bindingFallbackTypeMode").toString() == QStringLiteral("string"),
-          "R2-P15(强制文本): type mode actually switched to string");
+          "R3-P15(double/文本下拉): type mode actually switched to string");
     field->setProperty("text", QStringLiteral("5"));
-    check(submitViaUi(), "R2-P15(强制文本): apply button clicked");
+    check(submitViaUi(), "R3-P15(double/文本下拉): apply button clicked");
+    check(!panel->property("bindingFallbackError").toString().isEmpty(),
+          "R3-P15(double/文本下拉): incompatible type rejected with visible error");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
-        check(fb.isValid() && fb.typeId() == QMetaType::QString && fb.toString() == QStringLiteral("5"),
-              "R2-P15(强制文本): explicit text type keeps \"5\" as string");
+        check(fb.isValid() && fb.typeId() != QMetaType::QString && fb.toDouble() == 12.0,
+              "R3-P15(double/文本下拉): existing numeric fallback 12 preserved after rejection");
     }
-    // 磁盘反例：合法数字字符串 "5" 保存后必须仍是 JSON string。
-    // 旧版 mergeBindingsForSave 的「数字字符串猜测」会把它转回数值 5；此断言能检出该退化。
-    check(saveActivePage(root), "R2-P15(强制文本): saveActivePage returned true");
+    check(saveActivePage(root), "R3-P15(double/文本下拉): saveActivePage returned true");
     QTest::qWait(60);
     {
         bool ok = false;
         const QJsonObject doc = readCanonicalFromDisk(tmpPath, &ok);
-        const QJsonObject model = canonicalBindingModel(findCanonicalItem(doc, oid), tp);
-        const QJsonValue fb = model.value(QStringLiteral("options")).toObject().value(QStringLiteral("fallback"));
-        check(ok && !model.isEmpty() && fb.isString() && fb.toString() == QStringLiteral("5"),
-              "R2-P15(强制文本/disk): legal numeric-looking string \"5\" stays JSON string (no numeric guessing)");
+        const CanonicalAudit audit = auditCanonicalPages(doc);
+        const QJsonObject item = findCanonicalItem(doc, oid);
+        // 有效反例：旧逻辑会把被拒绝的「文本 "5"」写进正式 double 绑定，形成矛盾组合。
+        // 修复后磁盘该 item 的 canonical 文本中不得出现任何字符串型 "5" 的 fallback。
+        // 零扫描守卫：磁盘可读、真实页面/项 >0、item 非空且确实含绑定容器（bindings 或
+        // bindingModels）——本场景前序编辑可能清空 bindingModels，故不假设其形态。
+        // 严格的三类正式 valueType 一致性由 testFormalValueTypeConsistency 在 pristine 工程覆盖。
+        const QString itemText = QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact));
+        const bool hasBindingContainer = item.contains(QStringLiteral("bindingModels"))
+            || item.contains(QStringLiteral("bindings"));
+        const bool rejectedStringLeaked = itemText.contains(QStringLiteral("\"fallback\":\"5\""))
+            || itemText.contains(QStringLiteral("\"fallbackValue\":\"5\""));
+        check(ok && audit.pageCount > 0 && audit.itemCount > 0 && !item.isEmpty()
+                  && hasBindingContainer && !rejectedStringLeaked,
+              QStringLiteral("R3-P15(double/文本下拉/disk): rejected incompatible string \"5\" NOT persisted (pages=%1 items=%2 container=%3 leaked=%4)")
+                  .arg(audit.pageCount).arg(audit.itemCount).arg(hasBindingContainer).arg(rejectedStringLeaked));
     }
     typeCombo->setProperty("currentIndex", 0);
     panel->setProperty("bindingFallbackTypeMode", QStringLiteral("auto"));
@@ -1118,6 +1133,446 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
     check(reopenOk, "R2-ASSET(reopen): user override + stable id survive full reopen");
 }
 
+// ============================================================================
+// #3073 R3 BLOCKER A：正式 options.valueType 与用户下拉类型的一致性。
+// 三类正式绑定（数值/布尔/文本）各验证：不兼容下拉输入被拒绝、磁盘 valueType 与
+// fallback 类型始终一致、兼容输入被接受、保存与重开后仍一致。
+// 类型事实源由 P15 的 resolveFallbackContract 从真实画布正式模型读取，不注入假类型。
+// ============================================================================
+void testFormalValueTypeConsistency(QObject* root, const QString& typePath)
+{
+    // 独立工程事实源：前序用例改写的 tmpPath 与当前工程身份无关，直接复用会被
+    // C++ 身份 fail-closed 拒绝打开，lastCanvasWidgets 也会停留在上一个工程。
+    QVariant openRet;
+    const bool opened = QMetaObject::invokeMethod(root, "openProjectAt",
+        Q_RETURN_ARG(QVariant, openRet), Q_ARG(QVariant, QVariant(typePath)));
+    check(opened && openRet.toBool(), "R3-TYPE: independent typed-value project opened");
+    QTest::qWait(80);
+    ensureCanvasLoaded(root);
+    check(saveAndReopen(root, typePath), "R3-TYPE: typed-value project roundtrip established lastCanvasWidgets");
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QTest::qWait(120);
+    QObject* panel = findP15Panel(root);
+    check(panel != nullptr, "R3-TYPE: real P15 panel instantiated");
+    if (!panel) return;
+    QObject* field = panel->findChild<QObject*>(QStringLiteral("bindingFallbackField"));
+    QObject* apply = panel->findChild<QObject*>(QStringLiteral("applyBindingButton"));
+    QObject* combo = panel->findChild<QObject*>(QStringLiteral("bindingFallbackTypeCombo"));
+    check(field && apply && combo, "R3-TYPE: real fallback field / apply button / type combo found");
+    if (!field || !apply || !combo) return;
+
+    struct TypeCase {
+        QString oid, tp, formal;
+        int badMode, okMode;
+        QString badText, okText;
+    };
+    const QList<TypeCase> cases = {
+        { QStringLiteral("metric-pressure"), QStringLiteral("value"),
+          QStringLiteral("double"), 3, 1, QStringLiteral("oops"), QStringLiteral("7") },
+        { QStringLiteral("pump-01"), QStringLiteral("isRunning"),
+          QStringLiteral("bool"), 3, 2, QStringLiteral("7"), QStringLiteral("false") },
+        { QStringLiteral("status-motor"), QStringLiteral("state"),
+          QStringLiteral("string"), 1, 3, QStringLiteral("7"), QStringLiteral("alarm") },
+    };
+
+    auto activateCombo = [&](int idx) {
+        combo->setProperty("currentIndex", idx);
+        return QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, idx))
+            || QMetaObject::invokeMethod(combo, "activated", Q_ARG(QVariant, QVariant(idx)));
+    };
+    auto loadReal = [&](const TypeCase& c) {
+        root->setProperty("selectedObjectId", c.oid);
+        QMetaObject::invokeMethod(panel, "loadBindingIntoEditor",
+            Q_ARG(QVariant, QVariant(c.tp)),
+            Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))),
+            Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+            Q_ARG(QVariant, QVariant()),                 // 不注入原始值
+            Q_ARG(QVariant, QVariant(QString())));       // 不注入类型：强制走 resolveFallbackContract
+    };
+    auto diskContract = [&](const TypeCase& c, QJsonValue* outFallback, QString* outType) {
+        bool ok = false;
+        const QJsonObject doc = readCanonicalFromDisk(typePath, &ok);
+        const QJsonObject m = canonicalBindingModel(findCanonicalItem(doc, c.oid), c.tp);
+        const QJsonObject opts = m.value(QStringLiteral("options")).toObject();
+        if (outFallback) *outFallback = opts.value(QStringLiteral("fallback"));
+        if (outType) *outType = opts.value(QStringLiteral("valueType")).toString();
+        return ok && !m.isEmpty() && !opts.isEmpty();
+    };
+    auto fallbackKindMatches = [&](const QString& vt, const QJsonValue& fb) {
+        if (vt == QStringLiteral("double")) return fb.isDouble();
+        if (vt == QStringLiteral("bool")) return fb.isBool();
+        if (vt == QStringLiteral("string")) return fb.isString();
+        return false;
+    };
+
+    // 阶段 1：正式类型事实源 + 不兼容下拉输入被拒绝。
+    for (const TypeCase& c : cases) {
+        loadReal(c);
+        const QString resolved = panel->property("bindingFallbackValueType").toString();
+        check(resolved == c.formal,
+              QStringLiteral("R3-TYPE(%1/%2): resolveFallbackContract read formal valueType=%3 (got %4)")
+                  .arg(c.oid, c.tp, c.formal, resolved));
+        check(activateCombo(c.badMode),
+              QStringLiteral("R3-TYPE(%1): real type ComboBox onActivated(%2) fired").arg(c.oid).arg(c.badMode));
+        field->setProperty("text", c.badText);
+        check(clickQmlButton(apply),
+              QStringLiteral("R3-TYPE(%1): real apply button clicked").arg(c.oid));
+        const QString err = panel->property("bindingFallbackError").toString();
+        check(!err.isEmpty(),
+              QStringLiteral("R3-TYPE(%1/%2): incompatible dropdown input rejected with visible error: %3")
+                  .arg(c.oid, c.tp, err));
+        check(panel->property("bindingFallbackEditState").toInt() == 2,
+              QStringLiteral("R3-TYPE(%1): rejected edit keeps UI in 'typed new value' state (not silently committed)").arg(c.oid));
+    }
+
+    // 阶段 2：拒绝后保存，磁盘三类绑定仍是「正式 valueType 与 fallback 类型一致」的原始值。
+    check(saveActivePage(root), "R3-TYPE(reject-save): saveActivePage returned true");
+    QTest::qWait(80);
+    {
+        const QJsonValue expected[3] = { QJsonValue(1.28), QJsonValue(true), QJsonValue(QStringLiteral("normal")) };
+        for (int i = 0; i < cases.size(); ++i) {
+            const TypeCase& c = cases.at(i);
+            QJsonValue fb; QString vt;
+            const bool readOk = diskContract(c, &fb, &vt);
+            check(readOk && vt == c.formal && fallbackKindMatches(vt, fb) && fb == expected[i],
+                  QStringLiteral("R3-TYPE(%1/disk-after-reject): valueType=%2 and fallback type+value unchanged (no contradictory pair)")
+                      .arg(c.oid, vt));
+        }
+    }
+
+    // 阶段 3：兼容下拉输入被接受，且磁盘类型仍与正式 valueType 一致。
+    for (const TypeCase& c : cases) {
+        loadReal(c);
+        check(activateCombo(c.okMode),
+              QStringLiteral("R3-TYPE(%1): compatible ComboBox onActivated(%2) fired").arg(c.oid).arg(c.okMode));
+        field->setProperty("text", c.okText);
+        check(clickQmlButton(apply), QStringLiteral("R3-TYPE(%1): compatible apply clicked").arg(c.oid));
+        check(panel->property("bindingFallbackError").toString().isEmpty(),
+              QStringLiteral("R3-TYPE(%1): compatible input accepted without error").arg(c.oid));
+        const QVariant inMemory = fallbackOf(root, c.oid, c.tp);
+        const QString wantKind = (c.formal == QStringLiteral("double")) ? QStringLiteral("number")
+            : (c.formal == QStringLiteral("bool")) ? QStringLiteral("bool") : QStringLiteral("string");
+        const QString gotKind = (inMemory.typeId() == QMetaType::Bool) ? QStringLiteral("bool")
+            : (inMemory.typeId() == QMetaType::QString) ? QStringLiteral("string") : QStringLiteral("number");
+        check(inMemory.isValid() && gotKind == wantKind,
+              QStringLiteral("R3-TYPE(%1/memory): accepted value typed as formal kind %2 (got %3)")
+                  .arg(c.oid, wantKind, gotKind));
+    }
+    check(saveActivePage(root), "R3-TYPE(accept-save): saveActivePage returned true");
+    QTest::qWait(80);
+    {
+        const QJsonValue expected[3] = { QJsonValue(7.0), QJsonValue(false), QJsonValue(QStringLiteral("alarm")) };
+        for (int i = 0; i < cases.size(); ++i) {
+            const TypeCase& c = cases.at(i);
+            QJsonValue fb; QString vt;
+            const bool readOk = diskContract(c, &fb, &vt);
+            check(readOk && vt == c.formal && fallbackKindMatches(vt, fb) && fb == expected[i],
+                  QStringLiteral("R3-TYPE(%1/disk-after-accept): valueType=%2 matches JSON fallback type (no contradiction)")
+                      .arg(c.oid, vt));
+        }
+    }
+
+    // 阶段 4：重开后磁盘契约不变（正式类型与值一致，且值持久化）。
+    check(saveAndReopen(root, typePath), "R3-TYPE(reopen): full save+reopen roundtrip passed");
+    {
+        const QJsonValue expected[3] = { QJsonValue(7.0), QJsonValue(false), QJsonValue(QStringLiteral("alarm")) };
+        for (int i = 0; i < cases.size(); ++i) {
+            const TypeCase& c = cases.at(i);
+            QJsonValue fb; QString vt;
+            const bool readOk = diskContract(c, &fb, &vt);
+            check(readOk && vt == c.formal && fallbackKindMatches(vt, fb) && fb == expected[i],
+                  QStringLiteral("R3-TYPE(%1/reopen): typed fallback persisted with consistent formal valueType")
+                      .arg(c.oid));
+        }
+    }
+}
+
+// #3073 R3：QML 保存层守卫的独立反例。UI 层会拒绝不兼容下拉输入，因此必须
+// 绕过 UI、直接向 mergeBindingsForSave 注入矛盾的 (valueType, fallback) 投影，
+// 证明 mergeBindingsForSave 自身不会写出自相矛盾的 canonical 数据。
+// 删掉 HyDesignerShell.fallbackTypeCompatible 或其调用点，下面的断言就会 FAIL。
+void testQmlMergeTypeGuard(QObject* root)
+{
+    const QString baseJson = QStringLiteral(
+        "[{\"id\":\"bm.numeric\",\"targetProperty\":\"value\",\"sourceRef\":\"pressure\","
+        "\"options\":{\"fallback\":1.28,\"fallbackValue\":1.28,\"valueType\":\"double\"}}]");
+    struct GuardCase { QString label; QString injected; };
+    const QList<GuardCase> cases = {
+        { QStringLiteral("string-into-double"), QStringLiteral("\"oops\"") },
+        { QStringLiteral("bool-into-double"), QStringLiteral("true") },
+        { QStringLiteral("explicit-wrong-valueType"), QStringLiteral("7") },
+    };
+    for (int i = 0; i < cases.size(); ++i) {
+        const GuardCase& c = cases.at(i);
+        // 第三例：显式把 valueType 改成 string 却传 number 7，验证「生效类型」判定。
+        const QString extra = (i == 2) ? QStringLiteral(",\"valueType\":\"string\"") : QString();
+        const QString obJson = QStringLiteral("{\"obj-p4\":[{\"targetProperty\":\"value\","
+            "\"sourceRef\":\"pressure\",\"fallbackValue\":") + c.injected + extra + QStringLiteral("}]}");
+        QVariant merged;
+        const bool called = QMetaObject::invokeMethod(root, "mergeBindingsForSaveFromJson",
+            Q_RETURN_ARG(QVariant, merged),
+            Q_ARG(QVariant, QVariant(baseJson)), Q_ARG(QVariant, QVariant(obJson)));
+        const QJsonArray arr = QJsonDocument::fromJson(merged.toString().toUtf8()).array();
+        QJsonObject model;
+        for (const QJsonValue& v : arr) {
+            const QJsonObject m = v.toObject();
+            if (m.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")) {
+                model = m; break;
+            }
+        }
+        const QJsonObject opts = model.value(QStringLiteral("options")).toObject();
+        const QJsonValue fb = opts.value(QStringLiteral("fallback"));
+        const QString vt = opts.value(QStringLiteral("valueType")).toString();
+        // 三例都必须保持基线（正式 double + 数值 1.28）：坏值不得写入，
+        // 且显式 valueType=string 也不得单独生效留下矛盾组合。
+        const bool baselinePreserved = vt == QStringLiteral("double") && fb.isDouble()
+            && qAbs(fb.toDouble() - 1.28) < 1e-9;
+        check(called && !model.isEmpty() && baselinePreserved,
+              QStringLiteral("R3-QML-GUARD(%1): contradictory (valueType,fallback) pair rejected atomically (vt=%2 fbIsNumber=%3 fbIsString=%4)")
+                  .arg(c.label, vt).arg(fb.isDouble()).arg(fb.isString()));
+    }
+}
+
+// ============================================================================
+// #3073 R3 BLOCKER B：真实资产工程中「类型默认 → 用户覆盖 → 保存重开 → 解除覆盖
+// → 立即预览 → 保存 → 再次重开」的即时态/重开态一致性。
+// 纯类型默认资产实例（磁盘 bindingModels/bindings 均为空），避免与 R2 实例覆盖场景串扰。
+// ============================================================================
+void writePureInheritanceScenario(const QString& path)
+{
+    QJsonObject doc;
+    doc[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
+    QJsonObject meta;
+    meta[QStringLiteral("id")] = QStringLiteral("c3d4e5f6-0000-4000-8000-000000000003");
+    meta[QStringLiteral("name")] = QStringLiteral("纯继承解除覆盖工程");
+    meta[QStringLiteral("description")] = QStringLiteral("解除用户覆盖后即时态与重开态一致性验证");
+    meta[QStringLiteral("industry")] = QStringLiteral("water-treatment");
+    meta[QStringLiteral("scenario")] = QStringLiteral("asset-inheritance-unbind");
+    doc[QStringLiteral("metadata")] = meta;
+    QJsonObject rev;
+    rev[QStringLiteral("revisionId")] = QStringLiteral("b2c3d4e5-0000-4000-8000-000000000002");
+    rev[QStringLiteral("sequence")] = 0;
+    rev[QStringLiteral("parentRevision")] = QJsonValue::Null;
+    rev[QStringLiteral("committedAt")] = QStringLiteral("2026-11-04T00:00:00Z");
+    rev[QStringLiteral("committedBy")] = QStringLiteral("huayan-test");
+    rev[QStringLiteral("changeSummary")] = QStringLiteral("pure inheritance scenario");
+    doc[QStringLiteral("revision")] = rev;
+
+    const QString entry = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+    QJsonObject it;
+    it[QStringLiteral("id")] = QStringLiteral("asset-pure-1");
+    it[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
+    it[QStringLiteral("label")] = QStringLiteral("asset-pure-1");
+    it[QStringLiteral("x")] = 10; it[QStringLiteral("y")] = 10;
+    it[QStringLiteral("width")] = 240; it[QStringLiteral("height")] = 120;
+    it[QStringLiteral("properties")] = QJsonObject();
+    it[QStringLiteral("assetId")] = QStringLiteral("component.industrial.metric-card");
+    it[QStringLiteral("componentType")] = QStringLiteral("IndustrialMetricCard");
+    it[QStringLiteral("fromAssetCatalog")] = true;
+    it[QStringLiteral("inherit")] = true;
+    it[QStringLiteral("sourceVersion")] = QStringLiteral("0.1.0");
+    it[QStringLiteral("designerEntryUri")] = entry;
+    it[QStringLiteral("runtimeEntryUri")] = entry;
+    // 纯类型默认：只落盘一条带正式类型契约的 value 模型（无实例覆盖 sourceRef 差异）。
+    // 解除用户覆盖后回退类型默认时，options.valueType / transformExpression 必须原样保真。
+    QJsonObject formal;
+    formal[QStringLiteral("id")] = QStringLiteral("bm.pure.value");
+    formal[QStringLiteral("sourceType")] = QStringLiteral("tag");
+    formal[QStringLiteral("sourceRef")] = QStringLiteral("pressure");
+    formal[QStringLiteral("sourcePath")] = QStringLiteral("value");
+    formal[QStringLiteral("targetProperty")] = QStringLiteral("value");
+    formal[QStringLiteral("enabled")] = true;
+    formal[QStringLiteral("transformExpression")] = QStringLiteral("value * 1");
+    QJsonObject formalOpts;
+    formalOpts[QStringLiteral("fallback")] = 2.5;
+    formalOpts[QStringLiteral("valueType")] = QStringLiteral("double");
+    formal[QStringLiteral("options")] = formalOpts;
+    QJsonArray pureBms; pureBms << formal;
+    it[QStringLiteral("bindingModels")] = pureBms;
+    it[QStringLiteral("bindings")] = QJsonArray();
+    QJsonArray items; items << it;
+    QJsonObject page;
+    page[QStringLiteral("id")] = QStringLiteral("page-pure");
+    page[QStringLiteral("title")] = QStringLiteral("纯继承页");
+    page[QStringLiteral("width")] = 1920; page[QStringLiteral("height")] = 1080;
+    page[QStringLiteral("items")] = items;
+    QJsonArray pages; pages << page;
+    QJsonObject presentation;
+    presentation[QStringLiteral("entryPageId")] = QStringLiteral("page-pure");
+    presentation[QStringLiteral("pages")] = pages;
+    QJsonObject content;
+    content[QStringLiteral("presentation")] = presentation;
+    content[QStringLiteral("data")] = QJsonObject({{QStringLiteral("tags"), QJsonArray()}});
+    doc[QStringLiteral("content")] = content;
+
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
+}
+
+void testAssetUnbindOverrideConsistency(QObject* root, const QString& path)
+{
+    const QString instId = QStringLiteral("asset-pure-1");
+    const QString tp = QStringLiteral("value");
+    const QString typeDefaultRef = QStringLiteral("pressure");
+    const QString userRef = QStringLiteral("user.override.tag");
+
+    check(QFile::exists(path), "R3-ASSET-UNBIND: pure-inheritance .hy written to isolated temp dir");
+    QVariant openRet;
+    const bool invoked = QMetaObject::invokeMethod(root, "openProjectAt",
+        Q_RETURN_ARG(QVariant, openRet), Q_ARG(QVariant, QVariant(path)));
+    check(invoked && openRet.toBool(), "R3-ASSET-UNBIND: openProjectAt pure-asset project succeeded");
+    QTest::qWait(80);
+    ensureCanvasLoaded(root);
+    QObject* canvas = findCanvas(root);
+    check(canvas != nullptr, "R3-ASSET-UNBIND: real canvas available");
+
+    // 1) 加载后类型默认 value<-pressure 必须存在，且正式类型契约已就位。
+    {
+        const QVariantList bms = bindingsOf(canvas, instId);
+        bool hasDefault = false, hasFormalType = false;
+        for (const QVariant& v : bms) {
+            const QVariantMap m = v.toMap();
+            if (m.value(QStringLiteral("targetProperty")).toString() == tp
+                    && m.value(QStringLiteral("sourceRef")).toString() == typeDefaultRef) {
+                hasDefault = true;
+                hasFormalType = m.value(QStringLiteral("options")).toMap()
+                    .value(QStringLiteral("valueType")).toString() == QStringLiteral("double");
+            }
+        }
+        check(hasDefault, "R3-ASSET-UNBIND(load): type default value<-pressure present");
+        check(hasFormalType, "R3-ASSET-UNBIND(load): formal options.valueType=double present before unbind");
+    }
+
+    // 2) 用户覆盖 → 真实 P15 控件提交 → 保存。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QTest::qWait(120);
+    QObject* panel = findP15Panel(root);
+    check(panel != nullptr, "R3-ASSET-UNBIND(P15): real P15 panel instantiated");
+    if (!panel) return;
+    root->setProperty("selectedObjectId", instId);
+    QMetaObject::invokeMethod(panel, "loadBindingIntoEditor",
+        Q_ARG(QVariant, QVariant(tp)),
+        Q_ARG(QVariant, QVariant(userRef)),
+        Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+        Q_ARG(QVariant, QVariant(0.0)),
+        Q_ARG(QVariant, QVariant(QStringLiteral("double"))));
+    QObject* apply = panel->findChild<QObject*>(QStringLiteral("applyBindingButton"));
+    check(clickQmlButton(apply), "R3-ASSET-UNBIND(P15): real apply button clicked (user override)");
+    {
+        bool wrote = false;
+        const QVariantMap ob = root->property("objectBindings").toMap();
+        for (const QVariant& b : ob.value(instId).toList())
+            if (b.toMap().value(QStringLiteral("sourceRef")).toString() == userRef) wrote = true;
+        check(wrote, "R3-ASSET-UNBIND(P15): user override actually entered edit projection");
+    }
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QTest::qWait(80);
+    root->setProperty("projectSourcePath", path);
+    root->setProperty("currentProjectFilePath", path);
+    check(saveActivePage(root), "R3-ASSET-UNBIND(save-override): saveActivePage returned true");
+    QTest::qWait(80);
+    {
+        bool ok = false;
+        const QJsonObject doc = readCanonicalFromDisk(path, &ok);
+        const QJsonObject m = canonicalBindingModel(findCanonicalItem(doc, instId), tp);
+        check(ok && m.value(QStringLiteral("sourceRef")).toString() == userRef,
+              "R3-ASSET-UNBIND(disk-after-override): user override persisted to canonical");
+    }
+
+    // 3) 重开 → 覆盖仍在（用户覆盖必须持久）。
+    QVariant reopen1;
+    check(QMetaObject::invokeMethod(root, "openProjectAt",
+              Q_RETURN_ARG(QVariant, reopen1), Q_ARG(QVariant, QVariant(path))) && reopen1.toBool(),
+          "R3-ASSET-UNBIND(reopen-1): openProjectAt returned true");
+    QTest::qWait(80);
+    ensureCanvasLoaded(root);
+    canvas = findCanvas(root);
+    {
+        bool overridePresent = false;
+        for (const QVariant& v : bindingsOf(canvas, instId)) {
+            const QVariantMap m = v.toMap();
+            if (m.value(QStringLiteral("targetProperty")).toString() == tp
+                    && m.value(QStringLiteral("sourceRef")).toString() == userRef)
+                overridePresent = true;
+        }
+        check(overridePresent, "R3-ASSET-UNBIND(reopen-1): user override survives reopen");
+    }
+
+    // 4) 解除覆盖 → **立即**预览：绑定不能在编辑器当前态暂时丢失。
+    unbind(root, instId, tp);
+    QTest::qWait(40);
+    QString immediateRef;
+    {
+        QVariant previewJson;
+        const bool called = QMetaObject::invokeMethod(canvas, "previewBindingModelsForJson",
+            Q_RETURN_ARG(QVariant, previewJson), Q_ARG(QVariant, QVariant(instId)));
+        const QJsonArray arr = QJsonDocument::fromJson(previewJson.toString().toUtf8()).array();
+        bool hasTp = false;
+        for (const QJsonValue& v : arr) {
+            const QJsonObject m = v.toObject();
+            if (m.value(QStringLiteral("targetProperty")).toString() == tp) {
+                hasTp = true;
+                immediateRef = m.value(QStringLiteral("sourceRef")).toString();
+                break;
+            }
+        }
+        check(called && hasTp,
+              "R3-ASSET-UNBIND(immediate-preview): binding still present right after unbind (no transient loss)");
+        check(immediateRef == typeDefaultRef && immediateRef != userRef,
+              QStringLiteral("R3-ASSET-UNBIND(immediate-preview): immediately falls back to type default %1 (got %2)")
+                  .arg(typeDefaultRef, immediateRef));
+    }
+
+    // 5) 保存解除态 → 磁盘必须持久表达类型默认（不能留用户覆盖，也不能靠重开补默认）。
+    check(saveActivePage(root), "R3-ASSET-UNBIND(save-unbound): saveActivePage returned true");
+    QTest::qWait(80);
+    {
+        bool ok = false;
+        const QJsonObject doc = readCanonicalFromDisk(path, &ok);
+        const QJsonObject m = canonicalBindingModel(findCanonicalItem(doc, instId), tp);
+        const CanonicalAudit a = auditCanonicalPages(doc);
+        check(ok && !m.isEmpty() && m.value(QStringLiteral("sourceRef")).toString() == typeDefaultRef,
+              "R3-ASSET-UNBIND(disk-after-unbind): type default persisted in canonical (unbind expressed durably)");
+        check(!m.value(QStringLiteral("id")).toString().isEmpty()
+                  && !m.value(QStringLiteral("sourceType")).toString().isEmpty(),
+              "R3-ASSET-UNBIND(disk-after-unbind): reinstated default is a formal bindingModel with id/sourceType");
+        const QJsonObject reinstatedOpts = m.value(QStringLiteral("options")).toObject();
+        check(reinstatedOpts.value(QStringLiteral("valueType")).toString() == QStringLiteral("double")
+                  && reinstatedOpts.value(QStringLiteral("fallback")).isDouble()
+                  && m.value(QStringLiteral("transformExpression")).toString() == QStringLiteral("value * 1"),
+              "R3-ASSET-UNBIND(disk-after-unbind): formal options.valueType/fallback/transform preserved through unbind");
+        check(a.internalHits == 0, "R3-ASSET-UNBIND(disk-after-unbind): no internal helper fields leaked");
+    }
+
+    // 6) 再次重开 → 与即时态一致，且用户覆盖没有自动恢复。
+    QVariant reopen2;
+    check(QMetaObject::invokeMethod(root, "openProjectAt",
+              Q_RETURN_ARG(QVariant, reopen2), Q_ARG(QVariant, QVariant(path))) && reopen2.toBool(),
+          "R3-ASSET-UNBIND(reopen-2): openProjectAt returned true");
+    QTest::qWait(80);
+    ensureCanvasLoaded(root);
+    QObject* canvas3 = findCanvas(root);
+    QString reopenedRef;
+    {
+        bool hasTp = false;
+        for (const QVariant& v : bindingsOf(canvas3, instId)) {
+            const QVariantMap m = v.toMap();
+            if (m.value(QStringLiteral("targetProperty")).toString() == tp) {
+                hasTp = true;
+                reopenedRef = m.value(QStringLiteral("sourceRef")).toString();
+                break;
+            }
+        }
+        check(hasTp, "R3-ASSET-UNBIND(reopen-2): binding present after second reopen");
+    }
+    check(reopenedRef == typeDefaultRef,
+          QStringLiteral("R3-ASSET-UNBIND(reopen-2): no automatic restore of user override (got %1)").arg(reopenedRef));
+    check(!immediateRef.isEmpty() && immediateRef == reopenedRef,
+          QStringLiteral("R3-ASSET-UNBIND(consistency): immediate preview (%1) equals reopened state (%2)")
+              .arg(immediateRef, reopenedRef));
+}
+
 int main(int argc, char** argv)
 {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -1133,7 +1588,18 @@ int main(int argc, char** argv)
     check(testDir.isValid(), "R2-QA: isolated QTemporaryDir created");
     const QString tmpPath = testDir.filePath(QStringLiteral("binding-lifecycle.hy"));
     const QString assetPath = testDir.filePath(QStringLiteral("asset-inheritance.hy"));
+    const QString pureAssetPath = testDir.filePath(QStringLiteral("asset-pure-inheritance.hy"));
+    const QString typedPath = testDir.filePath(QStringLiteral("formal-value-types.hy"));
     const QString wfailDir = testDir.filePath(QStringLiteral("huayan_wfail"));
+    // R3 反例 A 的独立事实源：直接复制原始 canonical 样例（含 double/bool/string 三类
+    // 正式 options.valueType），不受后续 tmpPath 编辑影响。
+    {
+        QFile src(hyPath);
+        QFile dst(typedPath);
+        check(src.open(QIODevice::ReadOnly) && dst.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                  && dst.write(src.readAll()) > 0,
+              "R3-QA: independent formal-value-type .hy seeded from pristine sample");
+    }
 
     // 以真实样例为基线预置 tmpPath，并注入契约内 extensions opaque 与项级未知扩展。
     // 注意：canonical 根级只允许 7 个 envelope，任意根键会被 fail-closed 拒绝；
@@ -1462,6 +1928,15 @@ int main(int argc, char** argv)
             Q_RETURN_ARG(QVariant, guardRet4), Q_ARG(QVariant, QVariant(assetPath)));
         check(guardRet4.toBool(), "R2-QA(guard restored): valid owner + ready can save again");
     }
+
+    // ===== #3073 R3：云端 Owner 审查决定的两个剩余反例 =====
+    // A) 正式 valueType 与下拉类型一致性（真实 P15 控件 → 保存 → 磁盘 → 重开）。
+    testFormalValueTypeConsistency(root, typedPath);
+    // A') 绕过 UI 的 QML 保存层守卫独立反例（直接注入矛盾 valueType/fallback 对）。
+    testQmlMergeTypeGuard(root);
+    // B) 纯继承资产：解除覆盖后即时态与重开态一致（独立工程，不扰动 R2 场景）。
+    writePureInheritanceScenario(pureAssetPath);
+    testAssetUnbindOverrideConsistency(root, pureAssetPath);
 
     if (g_failures == 0)
         std::printf("BINDING-LIFECYCLE PASS\n");
