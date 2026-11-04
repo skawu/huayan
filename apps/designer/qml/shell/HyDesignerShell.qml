@@ -90,6 +90,8 @@ ApplicationWindow {
         root.projectReady = false
         root._canvasLoadedProjectId = ""
         root.objectBindings = ({})
+        root._loadedPages = []
+        root._loadedPagesProjectId = ""
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
@@ -104,6 +106,9 @@ ApplicationWindow {
     // #1177 ENG-P0/Fix-D：壳持有全部工程页面缓存（由画布在 load/save/切页时发布），
     // 使停留在 P15 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
     property var _loadedPages: []
+    // #1177 P0-3：页面缓存所属工程身份；仅当与 currentProject.projectId 一致时才允许落盘，
+    // 禁止把工程 A 的页面缓存写入工程 B。
+    property string _loadedPagesProjectId: ""
     property string statusMessage: ""
     function showStatus(msg) { root.statusMessage = (msg ? msg : "") }
     property var selectedObjectBindableProperties: []   // 选中构件可绑定的运行态属性（资产 bindingModels 的 targetProperty 集合）
@@ -160,9 +165,21 @@ ApplicationWindow {
         // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
         const tgt = targetProperty || String(sourceRef)
         const prev = root.objectBindings[root.selectedObjectId] || []
-        const filtered = prev.filter(b => !(b && b.targetProperty === tgt))
-        filtered.push({ sourceRef: sourceRef, targetProperty: tgt,
-                        sourcePath: sourcePath || "", fallbackValue: fallbackValue || "" })
+        const prevEntry = prev.find(function (b) { return b && b.targetProperty === tgt }) || null
+        const filtered = prev.filter(function (b) { return !(b && b.targetProperty === tgt) })
+        // #1177 P0-2：以既有条目为基底（保留未编辑配置：fallback/valueType/transform/enabled），
+        // 仅覆盖调用方**显式传入**的字段；未传入（undefined）表示「字段未修改」，保留原值。
+        // 禁止把空字符串当作「覆盖」写入，否则会抹掉既有数值 fallback 等配置。
+        const entry = prevEntry ? Object.assign({}, prevEntry) : {}
+        entry.sourceRef = sourceRef
+        entry.targetProperty = tgt
+        entry.sourcePath = (sourcePath !== undefined)
+            ? sourcePath
+            : (prevEntry && prevEntry.sourcePath !== undefined ? prevEntry.sourcePath : "")
+        // fallbackValue：仅当调用方显式提供（值 !== undefined）才覆盖；undefined 表示「字段未修改」保留原值，
+        // 显式空串 "" 表示「用户明确清空」。三种情况：未修改/清空/设新值。
+        if (fallbackValue !== undefined) entry.fallbackValue = fallbackValue
+        filtered.push(entry)
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
@@ -264,7 +281,18 @@ ApplicationWindow {
                 if (typeof userB.enabled === "boolean") model.enabled = userB.enabled
                 if (userB.transformExpression !== undefined) model.transformExpression = userB.transformExpression
                 const opts = (baseM.options && typeof baseM.options === "object") ? Object.assign({}, baseM.options) : {}
-                if (userB.fallbackValue !== undefined) { opts.fallbackValue = userB.fallbackValue; opts.fallback = userB.fallbackValue }
+                if (userB.fallbackValue !== undefined) {
+                    // #1177 P0-2：保留原始 JSON 数值类型——若编辑结果（多为 UI 文本字符串）与既有数值回退
+                    // 相等，沿用既有数值型，避免数值被改写成字符串（同时支持「未修改→不出现此键→原值保真」）。
+                    let v = userB.fallbackValue
+                    const baseFb = (baseM.options && baseM.options.fallbackValue)
+                    if (typeof v === "string" && baseFb !== undefined && baseFb !== null
+                            && !isNaN(Number(v)) && Number(v) === baseFb) {
+                        v = baseFb
+                    }
+                    opts.fallbackValue = v
+                    opts.fallback = v
+                }
                 if (userB.valueType !== undefined) opts.valueType = userB.valueType
                 model.options = opts
                 out.push(model)
@@ -277,6 +305,13 @@ ApplicationWindow {
         }
         return out
     }
+    // #1177 P0-4 验证辅助：以 JSON 字符串构造真实 JS 对象后驱动 mergeBindingsForSave，
+    // 返回合并结果 JSON（避免 C++↔QML 复杂嵌套对象传参的 marshaling 不确定性）。
+    function mergeBindingsForSaveFromJson(baseJson, obJson) {
+        const base = JSON.parse(baseJson)
+        const ob = JSON.parse(obJson)
+        return JSON.stringify(mergeBindingsForSave({ id: "obj-p4", loadedBindingModels: base }, ob))
+    }
     // #1177 ENG-P0/Fix-D：跨页保存——壳持有全部工程页面缓存；把 shell.objectBindings 编辑投影
     // 合并进每个页面各 widget 的 bindingModels（基线+增量），经控制器真实落盘 .hy。
     // 画布被 Loader 销毁（停留在 P15 等页）时仍能为画布页持久化 Binding 编辑。
@@ -285,7 +320,22 @@ ApplicationWindow {
             root.showStatus("保存失败：无工程会话或路径")
             return false
         }
+        // #1177 P0-1/P0-3：仅当存在有效工程会话、目标路径属于当前工程、且页面缓存归属一致时才保存；
+        // 禁止保存尚未加载完成或把工程 A 的页面缓存写入工程 B。
+        const cur = root.currentProject || {}
+        if (!cur.projectId) {
+            root.showStatus("保存失败：尚无有效工程会话")
+            return false
+        }
+        if (root._loadedPagesProjectId.length > 0 && root._loadedPagesProjectId !== cur.projectId) {
+            root.showStatus("保存失败：页面缓存与当前工程不一致")
+            return false
+        }
         const srcPages = root._loadedPages || []
+        if (srcPages.length === 0) {
+            root.showStatus("保存失败：尚无已加载的页面")
+            return false
+        }
         const pages = srcPages.map(function (pg) {
             const items = (pg.items || []).map(function (it) {
                 if (!it || typeof it !== "object") return it
@@ -295,7 +345,13 @@ ApplicationWindow {
                 // canonical 陈旧 bindings 被 C++ 折回 bindingModels 造成复活。
                 const rawOb = (root.objectBindings && root.objectBindings[it.id]) ? root.objectBindings[it.id] : []
                 const ob = Array.isArray(rawOb) ? rawOb : [rawOb]
-                return Object.assign({}, it, {
+                // #1177 P0-3：剔除纯内部辅助字段（loadedBoundTps/loadedBindingModels），
+                // 它们不得进入 canonical 项。
+                const cleanIt = Object.assign({}, it)
+                delete cleanIt.loadedBoundTps
+                delete cleanIt.loadedBindingModels
+                delete cleanIt._loadedBoundTps
+                return Object.assign({}, cleanIt, {
                     bindingModels: root.mergeBindingsForSave(it, root.objectBindings),
                     bindings: ob
                 })
@@ -304,15 +360,15 @@ ApplicationWindow {
         })
         const document = {
             project: {
-                projectId: root.projectId,
-                name: (root.projectName && root.projectName.length > 0) ? root.projectName : "Designer工程",
+                projectId: cur.projectId,
+                name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
                 pages: pages.length > 0 ? pages : srcPages
             }
         }
         const ok = projectDocumentController.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
-            if (pages.length > 0) root._loadedPages = pages   // 同步缓存，使后续重开/再保存一致
+            if (pages.length > 0) { root._loadedPages = pages; root._loadedPagesProjectId = cur.projectId }
             root.showStatus("已保存：" + savePath)
         } else {
             const le = projectDocumentController.lastError
@@ -431,6 +487,8 @@ ApplicationWindow {
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
         root._canvasLoadedProjectId = ""
+        root._loadedPages = []
+        root._loadedPagesProjectId = ""
         let p = {}
         try { p = projectDocumentController.createProject(name || "未命名工程", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
         // #1177 #2：创建成功才更新工程身份、置就绪并进入画布；失败不得谎称就绪或进入 P11。
@@ -538,6 +596,8 @@ ApplicationWindow {
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
+        root._loadedPages = []
+        root._loadedPagesProjectId = ""
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
         // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }

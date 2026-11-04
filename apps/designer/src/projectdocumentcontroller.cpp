@@ -952,6 +952,12 @@ void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
                 if (merged.HasMember(key)) merged[key] = member;
                 else merged.AddMember(key, member, alloc);
             }
+            // #1177 P0-3：剔除纯内部辅助字段，禁止 loadedBoundTps/loadedBindingModels/
+            // _loadedBoundTps 等进入 canonical 项（仅为内存态合并辅助，非持久化契约）。
+            for (const char* internalKey : { "loadedBoundTps", "loadedBindingModels", "_loadedBoundTps" }) {
+                rapidjson::Value ik(internalKey, alloc);
+                if (merged.HasMember(ik)) merged.RemoveMember(ik);
+            }
             mergedItems.PushBack(merged, alloc);
         }
         rapidjson::Value keyItems("items", alloc);

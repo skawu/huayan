@@ -26,6 +26,10 @@
 #include <QStandardPaths>
 #include <QFile>
 #include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QJsonValue>
 #include <QString>
 #include <cstdio>
 
@@ -39,75 +43,6 @@ void check(bool ok, const QString& msg)
     if (!ok) ++g_failures;
 }
 
-// ---- 临时诊断：捕获 Qt/QML 消息（含 QML console.log），可靠输出到 stderr ----
-void diagMsgHandler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
-{
-    Q_UNUSED(ctx);
-    const char* tag = "QT";
-    if (type == QtDebugMsg) tag = "DBG";
-    else if (type == QtInfoMsg) tag = "INF";
-    else if (type == QtWarningMsg) tag = "WRN";
-    else if (type == QtCriticalMsg) tag = "CRT";
-    else if (type == QtFatalMsg) tag = "FAT";
-    std::printf("[%s] %s\n", tag, msg.toUtf8().constData());
-    fflush(stdout);
-}
-
-// ---- 临时诊断：判定 canvasWidgets 是真为空还是测试读错 ----
-// 方法A：C++ property("canvasWidgets").value<QVariantList>()（与 engineering_helpers.h 同）
-// 方法B：QQmlExpression 在画布对象上下文中直接读 canvasWidgets.length / [0].id
-// 两路对比：B 有值而 A 为 0 → 测试读取类型转换问题；两路皆 0 → 画布确为空。
-void dumpState(QObject* root, QObject* canvas, const char* tag)
-{
-    const QVariant rawCw = canvas ? canvas->property("canvasWidgets") : QVariant();
-    const int metaId = rawCw.metaType().id();
-    const char* metaName = rawCw.metaType().name() ? rawCw.metaType().name() : "?";
-    const bool valid = rawCw.isValid();
-    const bool canConv = rawCw.canConvert<QVariantList>();
-    const int cppLen = rawCw.value<QVariantList>().size();
-
-    int exprLen = -2;
-    QString expr0Id;
-    if (canvas) {
-        QQmlContext* ctx = QQmlEngine::contextForObject(canvas);
-        if (ctx) {
-            QQmlExpression e1(ctx, nullptr, QStringLiteral("canvasWidgets ? canvasWidgets.length : -1"));
-            exprLen = e1.evaluate().toInt();
-            QQmlExpression e2(ctx, nullptr,
-                QStringLiteral("(canvasWidgets && canvasWidgets.length>0) ? canvasWidgets[0].id : ''"));
-            expr0Id = e2.evaluate().toString();
-        }
-    }
-    const QVariant activePageId = root->property("activePageId");
-    const QVariant projectReady = root->property("projectReady");
-    const QVariant canvasLoadedId = root->property("_canvasLoadedProjectId");
-    const QVariantMap curProj = root->property("currentProject").toMap();
-    const QString curProjId = curProj.value(QStringLiteral("projectId")).toString();
-    const QString curProjName = curProj.value(QStringLiteral("name")).toString();
-    const QVariant curProjFile = root->property("currentProjectFilePath");
-    QObject* loader = root->findChild<QObject*>(QStringLiteral("pageHost"));
-    const QVariant phStatus = loader ? loader->property("status") : QVariant();
-    QObject* phItem = loader ? loader->property("item").value<QObject*>() : nullptr;
-    const QString canvasSrc = canvas ? canvas->property("projectSourcePath").toString() : QString();
-    const QString canvasCp = canvas ? canvas->property("canvasProjectPath").toString() : QString();
-    const bool canvasHasLoad = canvas ? canvas->metaObject()->indexOfMethod("loadCanvasLayout()") >= 0 : false;
-    const int pageModelLen = root->property("pageModel").value<QVariantList>().size();
-    const QVariant lastOpenError = root->property("lastOpenError");
-    const QVariant canvasStatus = canvas ? canvas->property("statusMessage") : QVariant();
-
-    std::printf("[DIAG %s] cwMeta=%s(%d) valid=%d canConv=%d cppLen=%d exprLen=%d expr0Id=[%s] "
-        "activePage=[%s] projReady=%d canvasLoadedId=[%s] curProjId=[%s] curProjName=[%s] curProjFile=[%s] "
-        "phStatus=%d phItem=%p canvasSrc=[%s] canvasCp=[%s] canvasHasLoad=%d pageModelLen=%d "
-        "lastOpenErr=[%s] canvasStatus=[%s]\n",
-        tag, metaName, metaId, valid ? 1 : 0, canConv ? 1 : 0, cppLen, exprLen, expr0Id.toUtf8().constData(),
-        activePageId.toString().toUtf8().constData(), projectReady.toBool() ? 1 : 0,
-        canvasLoadedId.toString().toUtf8().constData(), curProjId.toUtf8().constData(),
-        curProjName.toUtf8().constData(), curProjFile.toString().toUtf8().constData(),
-        phStatus.toInt(), (void*)phItem, canvasSrc.toUtf8().constData(), canvasCp.toUtf8().constData(),
-        canvasHasLoad ? 1 : 0, pageModelLen, lastOpenError.toString().toUtf8().constData(),
-        canvasStatus.toString().toUtf8().constData());
-    fflush(stdout);
-}
 QObject* findCanvas(QObject* root)
 {
     if (!root) return nullptr;
@@ -172,17 +107,91 @@ bool hasBindingId(const QVariantList& bms, const QString& tp, const QString& id)
 void bind(QObject* root, const QString& oid, const QString& srcRef, const QString& tp)
 {
     root->setProperty("selectedObjectId", oid);
+    // #1177 P0-2：传入 4 个参数，第 4 个为 undefined（未修改 fallback），使 bindTagToSelectedObject
+    // 保留既有数值 fallback，不写入空字符串覆盖。
     QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
         Q_ARG(QVariant, QVariant(srcRef)),
         Q_ARG(QVariant, QVariant(tp)),
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
-        Q_ARG(QVariant, QVariant(QStringLiteral(""))));
+        Q_ARG(QVariant, QVariant()));
 }
 void unbind(QObject* root, const QString& oid, const QString& tp)
 {
     root->setProperty("selectedObjectId", oid);
     QMetaObject::invokeMethod(root, "unbindTagFromSelectedObject",
         Q_ARG(QVariant, QVariant(tp)));
+}
+
+// P0-2：从 P15 实际编辑路径（bindTagToSelectedObject）验证「仅改 sourceRef 保留数值 fallback」
+// 三种情况（未修改/明确清空/设新值），并落盘往返确认。
+// 说明：直接调用真实 QML 函数、读写真实 root.objectBindings 属性（非构造 QVariant 参数），
+// 避免 QVariant→JS 复杂嵌套对象传参的 marshaling 不确定性。
+void testP02FallbackFidelity(QObject* root)
+{
+    auto makeOb = [&]() -> QVariantMap {
+        QVariantMap entry;
+        entry[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        entry[QStringLiteral("sourceRef")] = QStringLiteral("motor.status");
+        entry[QStringLiteral("fallbackValue")] = 12;   // 数值回退（JSON number）
+        QVariantList list; list << entry;
+        QVariantMap ob = root->property("objectBindings").toMap();
+        ob[QStringLiteral("metric-pressure")] = list;
+        return ob;
+    };
+    auto readFb = [&](QString* outSrc) -> QVariant {
+        QVariantMap ob = root->property("objectBindings").toMap();
+        QVariantList bms = ob[QStringLiteral("metric-pressure")].toList();
+        for (const QVariant& b : bms) {
+            QVariantMap m = b.toMap();
+            if (m.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")) {
+                if (outSrc) *outSrc = m.value(QStringLiteral("sourceRef")).toString();
+                return m.value(QStringLiteral("fallbackValue"));
+            }
+        }
+        return QVariant();
+    };
+
+    // 情况 A：仅改 sourceRef（fallback 传 undefined）→ 保留数值 12
+    root->setProperty("objectBindings", makeOb());
+    root->setProperty("selectedObjectId", QStringLiteral("metric-pressure"));
+    QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+        Q_ARG(QVariant, QVariant(QStringLiteral("tank.level"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+        Q_ARG(QVariant, QVariant()));   // undefined：未修改 fallback
+    {
+        QString src; QVariant fb = readFb(&src);
+        const bool srcOk = (src == QStringLiteral("tank.level"));
+        const bool fbOk = (fb.toDouble() == 12.0) && (fb.type() != QVariant::String);
+        check(srcOk, "P0-2(A): sourceRef updated when only sourceRef edited");
+        check(fbOk, "P0-2(A): numeric fallbackValue (12) preserved (not overwritten by empty string)");
+    }
+
+    // 情况 B：用户明确清空（fallback 传 ""）→ 写入空串
+    root->setProperty("objectBindings", makeOb());
+    root->setProperty("selectedObjectId", QStringLiteral("metric-pressure"));
+    QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+        Q_ARG(QVariant, QVariant(QStringLiteral("tank.level"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral(""))));   // 明确清空
+    {
+        QString src; QVariant fb = readFb(&src);
+        check(fb.toString() == QStringLiteral(""), "P0-2(B): explicit clear writes empty fallback");
+    }
+
+    // 情况 C：用户设置新值（fallback 传 "5"）→ 写入新值
+    root->setProperty("objectBindings", makeOb());
+    root->setProperty("selectedObjectId", QStringLiteral("metric-pressure"));
+    QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+        Q_ARG(QVariant, QVariant(QStringLiteral("tank.level"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("5"))));   // 设新值
+    {
+        QString src; QVariant fb = readFb(&src);
+        check(fb.toString() == QStringLiteral("5"), "P0-2(C): explicit new value (5) written");
+    }
 }
 bool saveActivePage(QObject* root)
 {
@@ -206,6 +215,50 @@ void saveAndReopen(QObject* root, const QString& tmpPath)
 }
 }
 
+// P0-4：同一 targetProperty 下「类型默认 Binding」与「用户实例 Binding」的优先级。
+// 通过真实 mergeBindingsForSave（JSON-IO 辅助，避免 C++↔QML 嵌套对象 marshaling 不确定性）验证：
+//   基线含 [类型默认, 实例] 同 tp → 无用户编辑时实例胜出；有用户编辑时用户胜出。
+void testP04InheritancePriority(QObject* root)
+{
+    // 基线：同 targetProperty("value") 下，先类型默认、后实例覆盖。
+    const QString baseJson = QStringLiteral(
+        "[{\"id\":\"def\",\"targetProperty\":\"value\",\"sourceRef\":\"default.tag\",\"fromAssetCatalog\":true},"
+        "{\"id\":\"inst\",\"targetProperty\":\"value\",\"sourceRef\":\"instance.tag\",\"inherit\":true}]");
+
+    // 情况 1：无用户编辑 → 实例（inst，last）应胜出。
+    QVariant res1;
+    QMetaObject::invokeMethod(root, "mergeBindingsForSaveFromJson",
+        Q_RETURN_ARG(QVariant, res1),
+        Q_ARG(QVariant, QVariant(baseJson)), Q_ARG(QVariant, QVariant(QStringLiteral("{}"))));
+    const QJsonArray out1 = QJsonDocument::fromJson(res1.toString().toUtf8()).array();
+    bool p4a = false;
+    for (const QJsonValue& v : out1) {
+        const QJsonObject m = v.toObject();
+        if (m[QStringLiteral("targetProperty")].toString() == QStringLiteral("value")
+                && m[QStringLiteral("sourceRef")].toString() == QStringLiteral("instance.tag")
+                && m[QStringLiteral("id")].toString() == QStringLiteral("inst"))
+            p4a = true;
+    }
+    check(p4a, "P0-4(A): 同 tp 下实例绑定优先于类型默认（无用户编辑时实例胜出）");
+
+    // 情况 2：用户实例编辑 → 用户编辑覆盖实例。
+    const QString obJson = QStringLiteral(
+        "{\"obj-p4\":[{\"targetProperty\":\"value\",\"sourceRef\":\"user.edit.tag\"}]}");
+    QVariant res2;
+    QMetaObject::invokeMethod(root, "mergeBindingsForSaveFromJson",
+        Q_RETURN_ARG(QVariant, res2),
+        Q_ARG(QVariant, QVariant(baseJson)), Q_ARG(QVariant, QVariant(obJson)));
+    const QJsonArray out2 = QJsonDocument::fromJson(res2.toString().toUtf8()).array();
+    bool p4b = false;
+    for (const QJsonValue& v : out2) {
+        const QJsonObject m = v.toObject();
+        if (m[QStringLiteral("targetProperty")].toString() == QStringLiteral("value")
+                && m[QStringLiteral("sourceRef")].toString() == QStringLiteral("user.edit.tag"))
+            p4b = true;
+    }
+    check(p4b, "P0-4(B): 同 tp 下用户实例编辑优先于类型默认/实例基线");
+}
+
 int main(int argc, char** argv)
 {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -213,7 +266,6 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
-    qInstallMessageHandler(diagMsgHandler);
 
     const QString hyPath = QStringLiteral(HUAYAN_SOURCE_ROOT)
         + QStringLiteral("/examples/projects/pump-station-monitoring-canonical.hy");
@@ -237,17 +289,6 @@ int main(int argc, char** argv)
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(hyPath)));
     QTest::qWait(60);
     ensureCanvasLoaded(root);
-
-    // 临时诊断：判定 canvasWidgets 真为空还是测试读错（C++ property vs QQmlExpression 对比）+ 加载状态机。
-    {
-        QObject* canvas = findCanvas(root);
-        dumpState(root, canvas, "INITIAL");
-        // 诊断3 运行时确认：已提交的 QML 函数确实存在于加载的二进制中。
-        QVariant mergedProbe;
-        const bool okMbs = QMetaObject::invokeMethod(root, "mergeBindingsForSave",
-            Q_RETURN_ARG(QVariant, mergedProbe), Q_ARG(QVariant, QVariantMap()), Q_ARG(QVariant, QVariantMap()));
-        std::printf("[DIAG RES] mergeBindingsForSave present=%d (QML in binary)\n", okMbs ? 1 : 0);
-    }
 
     {
         QObject* canvas = findCanvas(root);
@@ -396,6 +437,81 @@ int main(int argc, char** argv)
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
         check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("motor.vibration")),
               "consecutive-save: binding idempotent across repeated save/reopen");
+    }
+
+    // P0-2 内存态三情况（未修改/清空/设新值）验证
+    testP02FallbackFidelity(root);
+
+    // P0-4：同 tp 下类型默认 vs 用户实例 Binding 优先级
+    testP04InheritancePriority(root);
+
+    // P0-2 落盘往返：仅改 sourceRef 保留数值 fallback（真实保存→重开）
+    {
+        QVariantMap entry;
+        entry[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        entry[QStringLiteral("sourceRef")] = QStringLiteral("motor.status");
+        entry[QStringLiteral("fallbackValue")] = 12;   // 数值回退
+        QVariantList list; list << entry;
+        QVariantMap ob = root->property("objectBindings").toMap();
+        ob[QStringLiteral("metric-pressure")] = list;
+        root->setProperty("objectBindings", ob);
+        // P15 仅改 sourceRef（不传 fallback → 保留）
+        bind(root, QStringLiteral("metric-pressure"), QStringLiteral("tank.level"), QStringLiteral("value"));
+        saveAndReopen(root, tmpPath);
+        QObject* canvas = findCanvas(root);
+        const QVariantList rbms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
+        bool rbSrc = false, rbFb = false;
+        for (const QVariant& b : rbms) {
+            QVariantMap m = b.toMap();
+            if (m.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")) {
+                rbSrc = (m.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("tank.level"));
+                QVariant fb = m.value(QStringLiteral("options")).toMap().value(QStringLiteral("fallbackValue"));
+                if (!fb.isValid()) fb = m.value(QStringLiteral("fallbackValue"));
+                rbFb = (fb.toDouble() == 12.0) && (fb.type() != QVariant::String);
+            }
+        }
+        check(rbSrc, "P0-2(reopen): sourceRef persisted after save+reopen");
+        check(rbFb, "P0-2(reopen): numeric fallbackValue (12) preserved after save+reopen");
+    }
+
+    // P0-1 / P0-3：工程身份保真（P15 commitProject 路径 + P11 画布路径）+ 内部字段不进入 canonical
+    {
+        // P0-1：工程身份保真（P15 commitProject 路径 + P11 画布路径）。
+        // 不使用注入身份：验证修复后保存写出「当前已加载工程」的真实身份（修复前误用未定义的 root.projectId）。
+        const QString curPid = root->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
+        // P15 路径：commitProject 用 currentProject 身份写出
+        QVariant vret;
+        QMetaObject::invokeMethod(root, "commitProject",
+            Q_RETURN_ARG(QVariant, vret), Q_ARG(QVariant, QVariant(tmpPath)));
+        check(vret.toBool(), "P0-1: commitProject saved with currentProject identity");
+        QTest::qWait(40);
+        // P11 路径：主工具栏保存（当前停留在画布页）也写出正确身份
+        saveActivePage(root);
+        QTest::qWait(60);
+        QFile f(tmpPath);
+        check(f.open(QIODevice::ReadOnly), "P0-1/3: saved .hy readable");
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        check(!doc.isNull(), "P0-1/3: .hy parses as JSON");
+        // 注意：ProjectDocumentController 将 document.project.projectId/name 落盘为 metadata.id/name，
+        // 页面落盘为顶层 pages（非 document.project.pages）。
+        const QJsonObject meta = doc.object().value(QStringLiteral("metadata")).toObject();
+        const QString savedPid = meta.value(QStringLiteral("id")).toString();
+        check(!savedPid.isEmpty(), "P0-1: saved .hy metadata.id non-empty (fix: not lost via root.projectId/Name)");
+        check(savedPid == curPid, "P0-1: saved projectId matches current project identity");
+        check(!meta.value(QStringLiteral("name")).toString().isEmpty(), "P0-1: saved project name non-empty (not lost)");
+        bool hasInternal = false;
+        const QJsonArray pages = doc.object().value(QStringLiteral("pages")).toArray();
+        for (const QJsonValue& pg : pages) {
+            const QJsonArray items = pg.toObject().value(QStringLiteral("items")).toArray();
+            for (const QJsonValue& it : items) {
+                const QJsonObject o = it.toObject();
+                if (o.contains(QStringLiteral("loadedBoundTps"))
+                        || o.contains(QStringLiteral("loadedBindingModels"))
+                        || o.contains(QStringLiteral("_loadedBoundTps")))
+                    hasInternal = true;
+            }
+        }
+        check(!hasInternal, "P0-3: no internal helper fields (loadedBoundTps/loadedBindingModels/_loadedBoundTps) in canonical items");
     }
 
     std::printf(g_failures == 0 ? "BINDING-LIFECYCLE PASS\n" : "BINDING-LIFECYCLE FAIL (%d)\n", g_failures);

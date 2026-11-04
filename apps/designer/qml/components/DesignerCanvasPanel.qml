@@ -15,8 +15,8 @@ Rectangle {
     // 实现"保存 → 完整关闭 → 重新打开 → 几何/属性仍在"。路径由控制器按 projectId 解析。
     property string projectId: ""
     property string projectName: ""
-    readonly property string canvasProjectPath: (root.projectId && root.projectId.length > 0 && projectDocumentController)
-        ? projectDocumentController.projectFilePath(root.projectId)
+    readonly property string canvasProjectPath: (projectId && projectId.length > 0 && projectDocumentController)
+        ? projectDocumentController.projectFilePath(projectId)
         : ""
 
     // #1177 P0-B：当前工程被打开/加载时对应的真实源文件路径（外部打开时为被打开路径，
@@ -622,7 +622,7 @@ Rectangle {
         for (let pi = 0; pi < root._loadedPages.length; ++pi) {
             const pg = root._loadedPages[pi] || {}
             if (pi === curIdx) {
-                const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || root.projectId
+                const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || projectId
                 const pageTitle = pg.title || (root.pageModel[pi] ? root.pageModel[pi].pageName : "") || "画面编辑器"
                 allPages.push({ id: pageId, title: pageTitle, items: items })
             } else {
@@ -631,12 +631,12 @@ Rectangle {
         }
         // 新建工程尚无任何页面：保存时建立默认首页面，使添加的组件可落盘恢复。
         if (allPages.length === 0) {
-            allPages.push({ id: "page-1", title: (root.projectName && root.projectName.length > 0) ? root.projectName : "画面编辑器", items: items })
+            allPages.push({ id: "page-1", title: (projectName && projectName.length > 0) ? projectName : "画面编辑器", items: items })
         }
         const document = {
             project: {
-                projectId: root.projectId,
-                name: (root.projectName && root.projectName.length > 0) ? root.projectName : "Designer工程",
+                projectId: projectId,
+                name: (projectName && projectName.length > 0) ? projectName : "Designer工程",
                 pages: allPages
             }
         }
@@ -646,7 +646,7 @@ Rectangle {
             if (root.shellRoot) root.shellRoot.projectDirty = false
             // 同步缓存，使页面切换/重开从缓存读回一致内容（仅更新当前页）。
             const pageId = (root._loadedPages[curIdx] && root._loadedPages[curIdx].id)
-                ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || root.projectId
+                ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || projectId
             const pageTitle = (root._loadedPages[curIdx] && root._loadedPages[curIdx].title)
                 ? root._loadedPages[curIdx].title : (root.pageModel[curIdx] ? root.pageModel[curIdx].pageName : "") || "画面编辑器"
             root._loadedPages[curIdx] = Object.assign({}, (root._loadedPages[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
@@ -655,6 +655,7 @@ Rectangle {
                 const sp = (root.shellRoot._loadedPages || []).slice()
                 sp[curIdx] = Object.assign({}, (sp[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
                 root.shellRoot._loadedPages = sp
+                root.shellRoot._loadedPagesProjectId = projectId
             }
             root.lastCanvasWidgets = canvasWidgets
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
@@ -704,7 +705,11 @@ Rectangle {
             const loadedTps = loadedBindings.valid
                 ? loadedBindings.value.filter(function (x) { return x && x.targetProperty }).map(function (x) { return x.targetProperty })
                 : []
-            if (root.objectBindings) root.objectBindings[w.id] = loadedBindings.valid ? loadedBindings.value : []
+            // #1177 P0-4/ClosedLoop：载入态恢复时仅在尚无内存编辑投影（undefined）时才用载入绑定初始化；
+            // 避免画布异步（重新）载完之后把用户已做的绑定编辑（objectBindings）覆盖掉。新建/打开工程时
+            // shell._doOpen 已先把 objectBindings 清空为 {}，故真正的工程载入不会因此漏载。
+            if (root.objectBindings && root.objectBindings[w.id] === undefined)
+                root.objectBindings[w.id] = loadedBindings.valid ? loadedBindings.value : []
             // #1177 模型驱动复用：资产实例在重载时默认按当前 catalog 类型默认重新继承 bindingModels，
             // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
             const bm = readList(w.bindingModels, "bindingModels")
@@ -763,6 +768,7 @@ Rectangle {
                 const sp = (root.shellRoot._loadedPages || []).slice()
                 sp[root.currentPageIndex] = root._loadedPages[root.currentPageIndex]
                 root.shellRoot._loadedPages = sp
+                root.shellRoot._loadedPagesProjectId = projectId
             }
         }
         root.currentPageIndex = i
@@ -822,7 +828,10 @@ Rectangle {
         })
         root._loadedPages = pages
         // #1177 ENG-P0/Fix-D：把真实工程页面缓存发布到壳，使跨页保存（画布被销毁时）仍能落盘。
-        if (root.shellRoot) root.shellRoot._loadedPages = pages.slice()
+        if (root.shellRoot) {
+            root.shellRoot._loadedPages = pages.slice()
+            root.shellRoot._loadedPagesProjectId = projectId
+        }
         // #1177 #3：默认进入工程 entryPageId 对应画面；缺失时取第一页。
         const entryId = (doc.project && doc.project.entryPageId) ? doc.project.entryPageId : ""
         let entryIdx = 0

@@ -222,19 +222,15 @@ int main(int argc, char* argv[])
         }
         record(QStringLiteral("canvas-ready"), true, QStringLiteral("画布已加载"));
 
-        // 阶段 B：向画布注入一个图元（id=obj-loop-1）与一条 Tag 绑定，写进壳共享 objectBindings。
-        // 经生产壳公共保存路径（saveActivePage → canvas.saveCanvasLayout）落盘 .hy。
-        QVariantMap w;
-        w[QStringLiteral("id")] = QStringLiteral("obj-loop-1");
-        w[QStringLiteral("type")] = QStringLiteral("Button");
-        w[QStringLiteral("label")] = QStringLiteral("泵电流");
-        w[QStringLiteral("x")] = 10;
-        w[QStringLiteral("y")] = 20;
-        w[QStringLiteral("w")] = 120;
-        w[QStringLiteral("h")] = 56;
-        QVariantList widgets;
-        widgets.append(QVariant::fromValue(w));
-        canvas->setProperty("canvasWidgets", QVariant::fromValue(widgets));
+        // 阶段 B：向画布落位一个图元（id=obj-loop-1）。走生产 addCanvasWidget（写入画布真实
+        // canvasWidgets，作为载入态与保存的同源真相；直接 setProperty 覆盖会被画布载入态重置、
+        // 且不被 syncWidgetBindingsToCanvas/saveActivePage 同源消费，导致绑定不落盘——测试桩缺陷）。
+        QMetaObject::invokeMethod(canvas, "addCanvasWidget",
+            Q_ARG(QVariant, QVariant(QStringLiteral("泵电流"))),
+            Q_ARG(QVariant, QVariant(10)),
+            Q_ARG(QVariant, QVariant(20)),
+            Q_ARG(QVariant, QVariant(QStringLiteral("obj-loop-1"))),
+            Q_ARG(QVariant, QVariant()));
         const bool added = canvas->property("canvasWidgets").value<QVariantList>().size() == 1;
         if (!added) {
             record(QStringLiteral("add-widget"), false, QStringLiteral("画布 widgets 注入失败"));
@@ -243,14 +239,15 @@ int main(int argc, char* argv[])
             app.exit(1); return;
         }
 
-        QVariantMap binding;
-        binding[QStringLiteral("sourceRef")] = QStringLiteral("pump.current");
-        binding[QStringLiteral("targetProperty")] = QStringLiteral("value");
-        binding[QStringLiteral("sourcePath")] = QStringLiteral("tag(pump).current");
-        binding[QStringLiteral("fallbackValue")] = QStringLiteral("0");
-        QVariantMap obs;
-        obs[QStringLiteral("obj-loop-1")] = QVariant::fromValue(QVariantList{QVariant::fromValue(binding)});
-        root->setProperty("objectBindings", QVariant::fromValue(obs));
+        // 阶段 B 绑定：走真实生产路径 bindTagToSelectedObject（会 syncWidgetBindingsToCanvas
+        // 把绑定同步进画布 widget 模型，保存才能落盘）。直接 set objectBindings 是非生产捷径，
+        // 会导致绑定不进入画布 widget 而不落盘（测试桩缺陷，已修正）。
+        root->setProperty("selectedObjectId", QStringLiteral("obj-loop-1"));
+        QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+            Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))),
+            Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+            Q_ARG(QVariant, QVariant(QStringLiteral("tag(pump).current"))),
+            Q_ARG(QVariant, QVariant()));
         record(QStringLiteral("add-widget"), true, QStringLiteral("已加图元 obj-loop-1 与绑定 pump.current→value"));
 
         // 阶段 C：保存（经画布 saveCanvasLayout 落盘 .hy）。
@@ -293,20 +290,30 @@ int main(int argc, char* argv[])
                    foundWidget ? QStringLiteral("重开后图元几何(x=10,y=20,type=Button)已恢复")
                                : QStringLiteral("重开后未找到 obj-loop-1 或几何不符"));
 
-            const QVariant obsAfter = root->property("objectBindings");
-            const QVariantMap obsMap = obsAfter.value<QVariantMap>();
+            // 阶段 D-绑定：从画布 widget 真实 bindingModels 读取。C++ 对 QML `var` 属性 objectBindings
+            // 的 property() 快照不可靠（QML 内部重置后 C++ 读到陈旧值），而 canvasWidgets 由引擎跟踪、
+            // marshaling 可靠（与 BindingLifecycle 的 bindingsOf 一致），更能反映重开后的真实运行态。
             bool foundBinding = false;
-            auto it = obsMap.find(QStringLiteral("obj-loop-1"));
-            if (it != obsMap.end()) {
-                const QVariantList blist = it.value().value<QVariantList>();
-                if (!blist.isEmpty()) {
-                    const QVariantMap b0 = blist.first().toMap();
-                    foundBinding = (b0[QStringLiteral("sourceRef")].toString() == QStringLiteral("pump.current")
-                                && b0[QStringLiteral("targetProperty")].toString() == QStringLiteral("value"));
+            for (const QVariant& v : wlist) {
+                const QVariantMap w = v.toMap();
+                if (w[QStringLiteral("id")].toString() == QStringLiteral("obj-loop-1")) {
+                    const auto matchBm = [&](const QVariantList& lst) {
+                        for (const QVariant& b : lst) {
+                            const QVariantMap m = b.toMap();
+                            if (m[QStringLiteral("sourceRef")].toString() == QStringLiteral("pump.current")
+                                    && m[QStringLiteral("targetProperty")].toString() == QStringLiteral("value"))
+                                return true;
+                        }
+                        return false;
+                    };
+                    if (matchBm(w[QStringLiteral("bindingModels")].toList())
+                            || matchBm(w[QStringLiteral("bindings")].toList()))
+                        foundBinding = true;
+                    break;
                 }
             }
             record(QStringLiteral("reopen-binding"), foundBinding,
-                   foundBinding ? QStringLiteral("重开后 Tag 绑定 pump.current→value 已恢复")
+                   foundBinding ? QStringLiteral("重开后 Tag 绑定 pump.current→value 已恢复（画布 widget bindingModels）")
                                 : QStringLiteral("重开后未恢复 obj-loop-1 绑定"));
 
             // 阶段 E0：回到 P11，运行时断言「Insert」打开构件库选择器覆盖层

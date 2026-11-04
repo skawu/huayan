@@ -675,8 +675,14 @@ Rectangle {
         const prop = root.bindingProperty
         const tag = root.bindingTag
         if (!prop || !tag) return
+        // #1177 P0-2：空字段视为「未修改」，传 undefined 以保留既有配置（含数值 fallback 类型）；
+        // 仅当用户实际填入值才覆盖。避免仅修改 sourceRef 时把空字符串覆盖掉既有数值 fallback。
+        const sp = (root.bindingSourcePath !== undefined && root.bindingSourcePath !== "")
+            ? root.bindingSourcePath : undefined
+        const fb = (root.bindingFallback !== undefined && root.bindingFallback !== "")
+            ? root.bindingFallback : undefined
         if (hostShell) {
-            hostShell.bindTagToSelectedObject(tag, prop, root.bindingSourcePath, root.bindingFallback)
+            hostShell.bindTagToSelectedObject(tag, prop, sp, fb)
         } else if (root.selectedItem && root.selectedItem.nodeData) {
             if (!root.selectedItem.nodeData.bindings) root.selectedItem.nodeData.bindings = {}
             root.selectedItem.nodeData.bindings[prop] = {
