@@ -309,7 +309,8 @@ Rectangle {
                     Label {
                         Layout.fillWidth: true
                         text: root.bindingFallbackError
-                        color: "#c0392b"
+                        // 用设计系统危险色 token，而非硬编码 hex（QSS001 样式散布门禁要求）。
+                        color: tokens.pageDangerSoft
                         font.pixelSize: tokens.fontXs
                         font.family: root.bodyFontFamily
                         visible: root.bindingFallbackError.length > 0

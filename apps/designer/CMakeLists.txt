@@ -451,6 +451,51 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.SaveRestore PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # #1177 / #3073：独立 OS 进程保存—退出—重启—恢复验证。两个单独进程分别 save/load，
+    # 共享磁盘 .hy，专门捕获「同进程内存态掩盖跨进程磁盘往返」的假 PASS。
+    add_executable(HuayanDesignerCrossProcess
+        tests/qml/crossprocess_verify_main.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerCrossProcess PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerCrossProcess PRIVATE
+        Qt6::Core
+        Qt6::Test
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_definitions(HuayanDesignerCrossProcess PRIVATE
+        HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    target_compile_features(HuayanDesignerCrossProcess PRIVATE cxx_std_20)
+    set(_xproc_hy "${CMAKE_CURRENT_BINARY_DIR}/xproc_verify.hy")
+    add_test(NAME Designer.Shell.CrossProcessSave
+        COMMAND HuayanDesignerCrossProcess save "${_xproc_hy}"
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.CrossProcessSave PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_test(NAME Designer.Shell.CrossProcessLoad
+        COMMAND HuayanDesignerCrossProcess load "${_xproc_hy}"
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.CrossProcessLoad PROPERTIES
+        DEPENDS Designer.Shell.CrossProcessSave
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # #1177 P0-B 任务一/二/三阻断项：工程切换与失败回滚 / 新建工程真实可编辑性 / 画布→canonical 完整保真。
     # 均使用真实 ProjectDocumentController + 真实 DesignerCanvasPanel 的 load/save 函数（非仅 C++ Controller）。
     set(_tests ProjectSession:project_session_main NewProject:new_project_main CanvasFidelity:canvas_fidelity_main)
