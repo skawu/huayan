@@ -282,14 +282,11 @@ ApplicationWindow {
                 if (userB.transformExpression !== undefined) model.transformExpression = userB.transformExpression
                 const opts = (baseM.options && typeof baseM.options === "object") ? Object.assign({}, baseM.options) : {}
                 if (userB.fallbackValue !== undefined) {
-                    // #1177 P0-2：保留原始 JSON 数值类型——若编辑结果（多为 UI 文本字符串）与既有数值回退
-                    // 相等，沿用既有数值型，避免数值被改写成字符串（同时支持「未修改→不出现此键→原值保真」）。
-                    let v = userB.fallbackValue
-                    const baseFb = (baseM.options && baseM.options.fallbackValue)
-                    if (typeof v === "string" && baseFb !== undefined && baseFb !== null
-                            && !isNaN(Number(v)) && Number(v) === baseFb) {
-                        v = baseFb
-                    }
+                    // #3073 R2：回退值在 P15 已按正式 valueType 解析为 JSON 原生类型
+                    // （number / bool / string），此处只做保真传递。不得再用「数字字符串」
+                    // 猜测去改写：用户显式选择「文本」输入 "12" 时，它是合法字符串值，
+                    // 不能被悄悄转回数值 12。未修改时该键不出现，原值/原类型整体保真。
+                    const v = userB.fallbackValue
                     opts.fallbackValue = v
                     opts.fallback = v
                 }
@@ -327,8 +324,22 @@ ApplicationWindow {
             root.showStatus("保存失败：尚无有效工程会话")
             return false
         }
-        if (root._loadedPagesProjectId.length > 0 && root._loadedPagesProjectId !== cur.projectId) {
+        // #3073 R2 质量门：缓存归属必须「已建立且精确匹配」。旧版只在归属非空且不匹配时
+        // 拦截，导致新建工程/失败回滚/尚未 ready 时（_loadedPages 非空但归属为空）可把
+        // 工程 A 的页面缓存写进工程 B。这里改为 fail-closed。
+        if (!root.projectReady) {
+            root.showStatus("保存失败：工程会话尚未就绪")
+            return false
+        }
+        if (root._loadedPagesProjectId.length === 0 || root._loadedPagesProjectId !== cur.projectId) {
             root.showStatus("保存失败：页面缓存与当前工程不一致")
+            return false
+        }
+        // #3073 R2 质量门：目标路径必须确实是当前工程已打开/保存的路径。
+        // 否则把工程 A 的页面缓存写进一个全新的 B 文件会绕过身份比对（首次提交无 previous）。
+        const ownerPath = (root.currentProjectFilePath || "").toString()
+        if (ownerPath.length === 0 || String(savePath) !== ownerPath) {
+            root.showStatus("保存失败：目标路径不属于当前工程")
             return false
         }
         const srcPages = root._loadedPages || []

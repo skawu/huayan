@@ -685,6 +685,39 @@ Rectangle {
         console.warn("readList: 字段 " + (fieldName || "?") + " 不是数组（类型错误），已忽略")
         return { present: true, valid: false, value: [] }                                        // 错误字段类型
     }
+    // #3073 R2 BLOCKER 3：P11 预览实际使用的合并（用户绑定优先于类型默认/实例基线）。
+    // delegate 与 C++ 测试共用这一份逻辑，避免「测试另算一套」的假证据。
+    function previewBindingModels(widget) {
+        const base = (widget.bindingModels || []).map(function (b) {
+            return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
+                     sourcePath: b.sourcePath, options: b.options, id: b.id }
+        })
+        // P15 用户编辑投影的权威在 Shell；画布属性只是其绑定投影。
+        const bindingsStore = (root.shellRoot && root.shellRoot.objectBindings)
+            ? root.shellRoot.objectBindings : root.objectBindings
+        const ob = (bindingsStore && bindingsStore[widget.id]) ? bindingsStore[widget.id] : []
+        const user = ob.map(function (b) {
+            return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
+                     sourcePath: b.sourcePath, fallbackValue: b.fallbackValue }
+        })
+        const seen = {}
+        const out = []
+        for (const m of user.concat(base)) {
+            if (!m.targetProperty || seen[m.targetProperty]) continue
+            seen[m.targetProperty] = true
+            out.push(m)
+        }
+        return out
+    }
+    // 供 C++ 无头测试读取「真实画布 widget 的预览合并结果」（JSON 字符串）。
+    function previewBindingModelsForJson(oid) {
+        const ws = root.canvasWidgets
+        for (let i = 0; i < ws.length; ++i) {
+            if (ws[i] && ws[i].id === oid) return JSON.stringify(root.previewBindingModels(ws[i]))
+        }
+        return "[]"
+    }
+
     function mapItems(arr) {
         const res = readList(arr, "items")
         if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
@@ -727,7 +760,34 @@ Rectangle {
                     if ((comps[i].id || "") === w.assetId) {
                         const eff = projectDocumentController.materializeComponentInstance(
                             comps[i].defaultProperties || {}, comps[i].bindingModels || [], {}, [])
-                        if (eff.bindingModels && eff.bindingModels.length) effBindings = eff.bindingModels
+                        const defaults = readList(eff.bindingModels, "catalogBindingModels").value
+                        // #3073 R2 BLOCKER 3：类型默认不得整体替换磁盘实例 bindingModels。
+                        // materializeComponentInstance 只返回 {sourceRef,targetProperty}，直接替换会
+                        // 丢掉实例的 sourceRef 覆盖、稳定 id、options.fallback/valueType 与未知扩展。
+                        // 磁盘实例数组原样保序保留（不按 tp 去重、不丢重复/无 tp 项）；
+                        // 类型默认只补「实例完全缺失的 tp」，并补齐正式模型必需的 id/sourceType/
+                        // sourcePath/enabled，避免写出没有 id 的 canonical bindingModel。
+                        const seenTp = {}
+                        const merged = []
+                        for (let k = 0; k < effBindings.length; ++k) {
+                            const m = effBindings[k]
+                            if (m && m.targetProperty) seenTp[m.targetProperty] = true
+                            merged.push(m)
+                        }
+                        for (let k = 0; k < defaults.length; ++k) {
+                            const d = defaults[k]
+                            if (!d || !d.targetProperty || seenTp[d.targetProperty]) continue
+                            seenTp[d.targetProperty] = true
+                            merged.push({
+                                id: w.id + "-default-binding-" + d.targetProperty,
+                                sourceType: "tag",
+                                sourceRef: d.sourceRef,
+                                sourcePath: "value",
+                                targetProperty: d.targetProperty,
+                                enabled: true
+                            })
+                        }
+                        effBindings = merged
                         currentVersion = comps[i].version || currentVersion
                         break
                     }
@@ -747,7 +807,8 @@ Rectangle {
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
                 bindingModels: effBindings,
-                loadedBindingModels: effBindings,   // #1177 ENG-P0：纯载入基线与有效绑定视图分离，避免编辑/解绑回写污染基线
+                // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
+                loadedBindingModels: effBindings.slice(),
                 loadedBoundTps: loadedTps,
                 unknown: unkn
             }
@@ -1262,19 +1323,7 @@ Rectangle {
                                     // #1177 阶段 D：合并资产默认 bindingModels 与用户在 P15 写入的
                                     // objectBindings（按 targetProperty 去重，用户绑定覆盖默认），
                                     // 使画布 live 组件按用户绑定显示真实标签值。
-                                    bindingModels: (function () {
-                                        const base = (modelData.bindingModels || []).map(function (b) { return { sourceRef: b.sourceRef, targetProperty: b.targetProperty } })
-                                        const ob = (root.objectBindings && root.objectBindings[modelData.id]) ? root.objectBindings[modelData.id] : []
-                                        const user = ob.map(function (b) { return { sourceRef: b.sourceRef, targetProperty: b.targetProperty } })
-                                        const seen = {}
-                                        const out = []
-                                        for (const m of base.concat(user)) {
-                                            if (!m.targetProperty || seen[m.targetProperty]) continue
-                                            seen[m.targetProperty] = true
-                                            out.push(m)
-                                        }
-                                        return out
-                                    })(),
+                                    bindingModels: root.previewBindingModels(modelData),
                                     id: modelData.assetId,
                                     name: modelData.label,
                                     type: modelData.componentType

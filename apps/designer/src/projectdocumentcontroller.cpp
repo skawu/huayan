@@ -888,22 +888,24 @@ static void foldItemSimpleBindingsIntoBindingModels(
                     opts.AddMember(ck, cv, alloc);
                 }
         }
-        const auto addOptStr = [&](const char* key, const char* srcKey) {
-            if (!sb.HasMember(srcKey) || !sb[srcKey].IsString()) return;
-            const QByteArray b = QString::fromUtf8(sb[srcKey].GetString(),
-                static_cast<int>(sb[srcKey].GetStringLength())).toUtf8();
-            rapidjson::Value k(key, alloc); rapidjson::Value v(b.constData(), static_cast<rapidjson::SizeType>(b.size()), alloc);
+        // #3073 R2 BLOCKER 1：回退值是 JSON 原生类型（number / bool / string），
+        // 不能只按字符串复制，否则数值 0、浮点与布尔会在落盘时被静默丢弃或退化成字符串。
+        // 直接按 rapidjson 原类型 CopyFrom，保持与 UI 正式类型约束一致。
+        const auto addOptValue = [&](const char* key, const char* srcKey) {
+            if (!sb.HasMember(srcKey) || sb[srcKey].IsNull()) return;
+            rapidjson::Value v; v.CopyFrom(sb[srcKey], alloc);
+            rapidjson::Value k(key, alloc);
             if (opts.HasMember(k)) opts[k] = v; else opts.AddMember(k, v, alloc);
         };
         if (sb.HasMember("fallbackValue")) {
-            addOptStr("fallbackValue", "fallbackValue");
-            addOptStr("fallback", "fallbackValue");
+            addOptValue("fallbackValue", "fallbackValue");
+            addOptValue("fallback", "fallbackValue");
         } else if (sb.HasMember("fallback")) {
-            addOptStr("fallbackValue", "fallback");
-            addOptStr("fallback", "fallback");
+            addOptValue("fallbackValue", "fallback");
+            addOptValue("fallback", "fallback");
         }
         if (sb.HasMember("valueType"))
-            addOptStr("valueType", "valueType");
+            addOptValue("valueType", "valueType");
         { rapidjson::Value k("options", alloc);
           if (model.HasMember(k)) model[k] = opts; else model.AddMember(k, opts, alloc); }
 
