@@ -19,6 +19,9 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QMetaObject>
+#include <QMetaType>
+#include <QQmlExpression>
+#include <QMessageLogContext>
 #include <QTest>
 #include <QStandardPaths>
 #include <QFile>
@@ -35,12 +38,104 @@ void check(bool ok, const QString& msg)
     std::printf("%s: %s\n", ok ? "PASS" : "FAIL", msg.toUtf8().constData());
     if (!ok) ++g_failures;
 }
+
+// ---- 临时诊断：捕获 Qt/QML 消息（含 QML console.log），可靠输出到 stderr ----
+void diagMsgHandler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
+{
+    Q_UNUSED(ctx);
+    const char* tag = "QT";
+    if (type == QtDebugMsg) tag = "DBG";
+    else if (type == QtInfoMsg) tag = "INF";
+    else if (type == QtWarningMsg) tag = "WRN";
+    else if (type == QtCriticalMsg) tag = "CRT";
+    else if (type == QtFatalMsg) tag = "FAT";
+    std::printf("[%s] %s\n", tag, msg.toUtf8().constData());
+    fflush(stdout);
+}
+
+// ---- 临时诊断：判定 canvasWidgets 是真为空还是测试读错 ----
+// 方法A：C++ property("canvasWidgets").value<QVariantList>()（与 engineering_helpers.h 同）
+// 方法B：QQmlExpression 在画布对象上下文中直接读 canvasWidgets.length / [0].id
+// 两路对比：B 有值而 A 为 0 → 测试读取类型转换问题；两路皆 0 → 画布确为空。
+void dumpState(QObject* root, QObject* canvas, const char* tag)
+{
+    const QVariant rawCw = canvas ? canvas->property("canvasWidgets") : QVariant();
+    const int metaId = rawCw.metaType().id();
+    const char* metaName = rawCw.metaType().name() ? rawCw.metaType().name() : "?";
+    const bool valid = rawCw.isValid();
+    const bool canConv = rawCw.canConvert<QVariantList>();
+    const int cppLen = rawCw.value<QVariantList>().size();
+
+    int exprLen = -2;
+    QString expr0Id;
+    if (canvas) {
+        QQmlContext* ctx = QQmlEngine::contextForObject(canvas);
+        if (ctx) {
+            QQmlExpression e1(ctx, nullptr, QStringLiteral("canvasWidgets ? canvasWidgets.length : -1"));
+            exprLen = e1.evaluate().toInt();
+            QQmlExpression e2(ctx, nullptr,
+                QStringLiteral("(canvasWidgets && canvasWidgets.length>0) ? canvasWidgets[0].id : ''"));
+            expr0Id = e2.evaluate().toString();
+        }
+    }
+    const QVariant activePageId = root->property("activePageId");
+    const QVariant projectReady = root->property("projectReady");
+    const QVariant canvasLoadedId = root->property("_canvasLoadedProjectId");
+    const QVariantMap curProj = root->property("currentProject").toMap();
+    const QString curProjId = curProj.value(QStringLiteral("projectId")).toString();
+    const QString curProjName = curProj.value(QStringLiteral("name")).toString();
+    const QVariant curProjFile = root->property("currentProjectFilePath");
+    QObject* loader = root->findChild<QObject*>(QStringLiteral("pageHost"));
+    const QVariant phStatus = loader ? loader->property("status") : QVariant();
+    QObject* phItem = loader ? loader->property("item").value<QObject*>() : nullptr;
+    const QString canvasSrc = canvas ? canvas->property("projectSourcePath").toString() : QString();
+    const QString canvasCp = canvas ? canvas->property("canvasProjectPath").toString() : QString();
+    const bool canvasHasLoad = canvas ? canvas->metaObject()->indexOfMethod("loadCanvasLayout()") >= 0 : false;
+    const int pageModelLen = root->property("pageModel").value<QVariantList>().size();
+    const QVariant lastOpenError = root->property("lastOpenError");
+    const QVariant canvasStatus = canvas ? canvas->property("statusMessage") : QVariant();
+
+    std::printf("[DIAG %s] cwMeta=%s(%d) valid=%d canConv=%d cppLen=%d exprLen=%d expr0Id=[%s] "
+        "activePage=[%s] projReady=%d canvasLoadedId=[%s] curProjId=[%s] curProjName=[%s] curProjFile=[%s] "
+        "phStatus=%d phItem=%p canvasSrc=[%s] canvasCp=[%s] canvasHasLoad=%d pageModelLen=%d "
+        "lastOpenErr=[%s] canvasStatus=[%s]\n",
+        tag, metaName, metaId, valid ? 1 : 0, canConv ? 1 : 0, cppLen, exprLen, expr0Id.toUtf8().constData(),
+        activePageId.toString().toUtf8().constData(), projectReady.toBool() ? 1 : 0,
+        canvasLoadedId.toString().toUtf8().constData(), curProjId.toUtf8().constData(),
+        curProjName.toUtf8().constData(), curProjFile.toString().toUtf8().constData(),
+        phStatus.toInt(), (void*)phItem, canvasSrc.toUtf8().constData(), canvasCp.toUtf8().constData(),
+        canvasHasLoad ? 1 : 0, pageModelLen, lastOpenError.toString().toUtf8().constData(),
+        canvasStatus.toString().toUtf8().constData());
+    fflush(stdout);
+}
 QObject* findCanvas(QObject* root)
 {
     if (!root) return nullptr;
     QObject* loader = root->findChild<QObject*>(QStringLiteral("pageHost"));
     if (!loader) return nullptr;
-    return loader->property("item").value<QObject*>();
+    QObject* it = loader->property("item").value<QObject*>();
+    // 仿 engineering_helpers.h::canvasItem：等待 Loader 实例化画布页（pageHost.item 异步就绪）。
+    for (int i = 0; i < 80 && it == nullptr; ++i) {
+        QTest::qWait(50);
+        QCoreApplication::processEvents();
+        it = loader->property("item").value<QObject*>();
+    }
+    return it;
+}
+// 确保 P11 激活且画布真正载入（重开 / 停留 P15 后画布可能未激活、canvasWidgets 为空）。
+// 仿 engineering_helpers.h::openAndLoad + canvasItem：activatePage("P11") → ensureCanvasLoaded →
+// 循环等待 canvasWidgets 非空（最长 ~4s），消除「列表空」假阳性。
+void ensureCanvasLoaded(QObject* root)
+{
+    if (!root) return;
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    for (int i = 0; i < 80; ++i) {
+        QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
+        QTest::qWait(50);
+        QCoreApplication::processEvents();
+        QObject* c = findCanvas(root);
+        if (c && !c->property("canvasWidgets").value<QVariantList>().isEmpty()) return;
+    }
 }
 QVariantMap findWidget(QObject* canvas, const QString& id)
 {
@@ -91,8 +186,11 @@ void unbind(QObject* root, const QString& oid, const QString& tp)
 }
 bool saveActivePage(QObject* root)
 {
-    bool ok = false;
-    QMetaObject::invokeMethod(root, "saveActivePage", Q_RETURN_ARG(bool, ok));
+    // 注意：QML 函数经元对象返回值为 QVariant，用 Q_RETURN_ARG(bool) 会因类型不匹配导致
+    // invokeMethod 返回 false 且【方法体不执行】。改用 QVariant 接收再转 bool，确保真正调用。
+    QVariant vret;
+    bool invoked = QMetaObject::invokeMethod(root, "saveActivePage", Q_RETURN_ARG(QVariant, vret));
+    bool ok = vret.toBool();
     return ok;
 }
 void saveAndReopen(QObject* root, const QString& tmpPath)
@@ -103,7 +201,8 @@ void saveAndReopen(QObject* root, const QString& tmpPath)
     QTest::qWait(80);
     root->setProperty("selectedObjectId", QString());
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(tmpPath)));
-    QTest::qWait(600);
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
 }
 }
 
@@ -114,6 +213,7 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
+    qInstallMessageHandler(diagMsgHandler);
 
     const QString hyPath = QStringLiteral(HUAYAN_SOURCE_ROOT)
         + QStringLiteral("/examples/projects/pump-station-monitoring-canonical.hy");
@@ -135,7 +235,20 @@ int main(int argc, char** argv)
     // 载入现存 canonical 工程（metric-pressure 既有 bm.pressure，targetProperty="value"）。
     check(QFile::exists(hyPath), "canonical .hy exists");
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(hyPath)));
-    QTest::qWait(600);
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
+
+    // 临时诊断：判定 canvasWidgets 真为空还是测试读错（C++ property vs QQmlExpression 对比）+ 加载状态机。
+    {
+        QObject* canvas = findCanvas(root);
+        dumpState(root, canvas, "INITIAL");
+        // 诊断3 运行时确认：已提交的 QML 函数确实存在于加载的二进制中。
+        QVariant mergedProbe;
+        const bool okMbs = QMetaObject::invokeMethod(root, "mergeBindingsForSave",
+            Q_RETURN_ARG(QVariant, mergedProbe), Q_ARG(QVariant, QVariantMap()), Q_ARG(QVariant, QVariantMap()));
+        std::printf("[DIAG RES] mergeBindingsForSave present=%d (QML in binary)\n", okMbs ? 1 : 0);
+    }
+
     {
         QObject* canvas = findCanvas(root);
         const QVariantMap w = findWidget(canvas, QStringLiteral("metric-pressure"));
@@ -265,7 +378,8 @@ int main(int argc, char** argv)
         QTest::qWait(80);
         check(saveOk2, "write-failure: recover save to valid path succeeds");
         QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(tmpPath)));
-        QTest::qWait(600);
+        QTest::qWait(60);
+        ensureCanvasLoaded(root);
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
         check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("motor.vibration")),

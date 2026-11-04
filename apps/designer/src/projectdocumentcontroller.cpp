@@ -795,11 +795,14 @@ static void foldItemSimpleBindingsIntoBindingModels(
             : QStringLiteral("widget");
 
     // 简单绑定会覆盖的已知键：复制既有正式模型时跳过，稍后显式设置，避免重复成员断言。
+    // #3073：enabled / transformExpression 是「正式 bindingModels 拥有、而简单 bindings
+    // 投影通常不含」的字段。若列入覆盖键，会在复制既有正式模型时被跳过、再被下方
+    // 无条件默认值覆盖，导致 enabled=false 被翻转为 true、transform 被清空。
+    // 故二者不列入覆盖键（从既有正式模型原样保留），仅在简单绑定**显式**提供时才覆盖。
     auto isOverriddenKey = [](const QString& mk) {
         return mk == QStringLiteral("id") || mk == QStringLiteral("sourceType") ||
                mk == QStringLiteral("sourceRef") || mk == QStringLiteral("sourcePath") ||
-               mk == QStringLiteral("targetProperty") || mk == QStringLiteral("transformExpression") ||
-               mk == QStringLiteral("enabled") || mk == QStringLiteral("options");
+               mk == QStringLiteral("targetProperty") || mk == QStringLiteral("options");
     };
 
     auto setStr = [&](rapidjson::Value& model, const char* key, const QString& val) {
@@ -856,14 +859,23 @@ static void foldItemSimpleBindingsIntoBindingModels(
             : QStringLiteral("value");
         setStr(model, "sourcePath", srcPath);
         setStr(model, "targetProperty", tp);
-        QString tfExpr = (sb.HasMember("transformExpression") && sb["transformExpression"].IsString())
-            ? QString::fromUtf8(sb["transformExpression"].GetString(), static_cast<int>(sb["transformExpression"].GetStringLength()))
-            : QString();
-        setStr(model, "transformExpression", tfExpr);
-        const bool enabled =
-            !(sb.HasMember("enabled") && sb["enabled"].IsBool() && !sb["enabled"].GetBool());
-        { rapidjson::Value k("enabled", alloc); rapidjson::Value v(enabled);
-          if (model.HasMember(k)) model[k] = v; else model.AddMember(k, v, alloc); }
+        // 仅当简单绑定显式提供 transformExpression 时才覆盖；否则保留正式模型的原值。
+        if (sb.HasMember("transformExpression") && sb["transformExpression"].IsString()) {
+            const QString tfExpr = QString::fromUtf8(
+                sb["transformExpression"].GetString(),
+                static_cast<int>(sb["transformExpression"].GetStringLength()));
+            setStr(model, "transformExpression", tfExpr);
+        }
+        // enabled：简单绑定显式提供时以此为准；否则保留既有正式模型的值。
+        // 既无显式值、也无既有模型（全新绑定）时默认启用，保持与新建绑定约定一致。
+        if (sb.HasMember("enabled") && sb["enabled"].IsBool()) {
+            const bool enabled = sb["enabled"].GetBool();
+            rapidjson::Value k("enabled", alloc); rapidjson::Value v(enabled);
+            if (model.HasMember(k)) model[k] = v; else model.AddMember(k, v, alloc);
+        } else if (!byTarget.count(tp)) {
+            rapidjson::Value k("enabled", alloc); rapidjson::Value v(true);
+            model.AddMember(k, v, alloc);
+        }
 
         // options：保留既有选项未知键，仅覆盖简单绑定提供的 fallback/valueType。
         rapidjson::Value opts(rapidjson::kObjectType);

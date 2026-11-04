@@ -101,6 +101,11 @@ ApplicationWindow {
     // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
+    // #1177 ENG-P0/Fix-D：壳持有全部工程页面缓存（由画布在 load/save/切页时发布），
+    // 使停留在 P15 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
+    property var _loadedPages: []
+    property string statusMessage: ""
+    function showStatus(msg) { root.statusMessage = (msg ? msg : "") }
     property var selectedObjectBindableProperties: []   // 选中构件可绑定的运行态属性（资产 bindingModels 的 targetProperty 集合）
     property string selectedObjectLabel: ""
     property string pendingCanvasObjectId: ""    // P12 插入生成的稳定对象身份，供 P11 注入
@@ -136,6 +141,20 @@ ApplicationWindow {
     // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
     // 形状与 IndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
     // 同一 targetProperty 的用户绑定覆盖既有（去重），使画布组件按用户绑定显示 live 值。
+    // #1177 ENG-P0：绑定编辑（增/改/解）后，把合并结果即时写回画布 widget 的 bindingModels，
+    // 使画布在内存中即时反映编辑（GUI 立即可见），并让画布载入态与编辑投影保持一致。
+    function syncWidgetBindingsToCanvas(oid) {
+        const canvas = pageHost.item
+        if (!canvas || !canvas.canvasWidgets) return
+        const ws = canvas.canvasWidgets
+        for (let i = 0; i < ws.length; ++i) {
+            const w = ws[i]
+            if (w && w.id === oid) {
+                w.bindingModels = root.mergeBindingsForSave(w, root.objectBindings)
+                return
+            }
+        }
+    }
     function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
         if (root.selectedObjectId.length === 0 || !sourceRef) return
         // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
@@ -148,6 +167,7 @@ ApplicationWindow {
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
         root.projectDirty = true   // #1177 P0-B Task1：P15 绑定编辑产生未保存修改
+        root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
     // 解除某 targetProperty 的绑定。
     function unbindTagFromSelectedObject(targetProperty) {
@@ -158,6 +178,7 @@ ApplicationWindow {
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
         root.projectDirty = true   // #1177 P0-B Task1：P15 解除绑定产生未保存修改
+        root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
@@ -214,10 +235,14 @@ ApplicationWindow {
         const u0 = obj[item.id]
         const user = (u0 && (Array.isArray(u0) || (u0 && typeof u0.length === "number")))
             ? (Array.isArray(u0) ? u0 : [u0]) : []
-        const base = (item.bindingModels && typeof item.bindingModels.length === "number") ? item.bindingModels : []
+        // #1177 ENG-P0：基线取纯载入态 loadedBindingModels（与有效视图 bindingModels 分离），
+        // 避免编辑/解绑后把「合并结果」误当作基线再次合并，导致解除后旧数据复活或重复叠加。
+        const base = (item.loadedBindingModels && typeof item.loadedBindingModels.length === "number") ? item.loadedBindingModels
+            : (item.bindingModels && typeof item.bindingModels.length === "number") ? item.bindingModels : []
         const loadedUserTps = ((item.loadedBoundTps && typeof item.loadedBoundTps.length === "number") ? item.loadedBoundTps
-            : (item._loadedBoundTps && typeof item._loadedBoundTps.length === "number") ? item._loadedBoundTps : [])
-        const isReinheritingAsset = (!!item.fromAssetCatalog) && (item.inherit !== false)
+            : (item._loadedBoundTps && typeof item._loadedBoundTps.length === "number") ? item._loadedBoundTps
+            : (item.bindings && Array.isArray(item.bindings)) ? item.bindings.map(function (b) { return b.targetProperty }).filter(function (t) { return typeof t === "string" })
+            : [])
         const byTp = {}
         for (let i = 0; i < base.length; ++i) { const m = base[i]; if (m && m.targetProperty) byTp[m.targetProperty] = { base: m } }
         for (let i = 0; i < user.length; ++i) { const b = user[i]; if (b && b.targetProperty) { if (!byTp[b.targetProperty]) byTp[b.targetProperty] = {} } }
@@ -244,32 +269,50 @@ ApplicationWindow {
                 model.options = opts
                 out.push(model)
             } else {
-                // 基底（类型默认 / 冻结快照 / 载入即存在的用户绑定）。
-                // 再继承资产实例：保留基底（解除用户覆盖即回退类型默认）；
-                // 否则：若该 tp 载入时即属用户绑定而今被解除，则丢弃（避免重开复活已解除实例绑定）。
-                if (isReinheritingAsset) { if (e.base) out.push(e.base); continue }
+                // 基底（类型默认 / 资产冻结快照）：解除用户覆盖即回退默认并保留；
+                // 载入时即用户绑定而今被解除 → 丢弃（避免重开复活已解除的实例绑定）。
                 if (loadedUserTps.indexOf(tp) >= 0) continue
                 if (e.base) out.push(e.base)
             }
         }
         return out
     }
-    // #1177 ENG-P0：把当前 _loadedPages（已合并画布页 objectBindings）经控制器真实落盘 .hy。
+    // #1177 ENG-P0/Fix-D：跨页保存——壳持有全部工程页面缓存；把 shell.objectBindings 编辑投影
+    // 合并进每个页面各 widget 的 bindingModels（基线+增量），经控制器真实落盘 .hy。
+    // 画布被 Loader 销毁（停留在 P15 等页）时仍能为画布页持久化 Binding 编辑。
     function commitProject(savePath) {
         if (!projectDocumentController || !savePath) {
             root.showStatus("保存失败：无工程会话或路径")
             return false
         }
+        const srcPages = root._loadedPages || []
+        const pages = srcPages.map(function (pg) {
+            const items = (pg.items || []).map(function (it) {
+                if (!it || typeof it !== "object") return it
+                // 基线（loadedBindingModels/bindingModels）+ 增量（objectBindings）合并；
+                // 新增/修改叠加、解除删除、既有基线（如 bm.pressure）id 保真。
+                // 始终携带简单 bindings 投影（含空数组），与画布路径一致：避免解绑(空投影)时
+                // canonical 陈旧 bindings 被 C++ 折回 bindingModels 造成复活。
+                const rawOb = (root.objectBindings && root.objectBindings[it.id]) ? root.objectBindings[it.id] : []
+                const ob = Array.isArray(rawOb) ? rawOb : [rawOb]
+                return Object.assign({}, it, {
+                    bindingModels: root.mergeBindingsForSave(it, root.objectBindings),
+                    bindings: ob
+                })
+            })
+            return Object.assign({}, pg, { items: items })
+        })
         const document = {
             project: {
                 projectId: root.projectId,
                 name: (root.projectName && root.projectName.length > 0) ? root.projectName : "Designer工程",
-                pages: root._loadedPages || []
+                pages: pages.length > 0 ? pages : srcPages
             }
         }
         const ok = projectDocumentController.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            if (pages.length > 0) root._loadedPages = pages   // 同步缓存，使后续重开/再保存一致
             root.showStatus("已保存：" + savePath)
         } else {
             const le = projectDocumentController.lastError
@@ -281,9 +324,16 @@ ApplicationWindow {
     // #1177 U3 / ENG-P0：主工具栏「保存」→ 真实落盘 .hy。
     // 始终刷新画布页缓存（合并 objectBindings），使停留在 P15 等其它页时也能持久化 Binding 编辑。
     function saveActivePage() {
-        const savePath = (root.projectSourcePath && root.projectSourcePath.length > 0)
-            ? root.projectSourcePath : root.canvasProjectPath
-        const ci = root._canvasPageIdx
+        // #1177 ENG-P0/Fix-D：保存路径优先用壳持有的 currentProjectFilePath（测试/EnsureCurrentProject 已设为目标路径），
+        // 而非壳未声明的 projectSourcePath（画布才经 binding 持有）。回退到 projectSourcePath/canvasProjectPath。
+        const savePath = (root.currentProjectFilePath && root.currentProjectFilePath.length > 0)
+            ? root.currentProjectFilePath
+            : (root.projectSourcePath && root.projectSourcePath.length > 0) ? root.projectSourcePath
+            : root.canvasProjectPath
+        // #1177 ENG-P0：画布页索引来自画布组件自身的 currentPageIndex（已声明且随页签同步），
+        // 不再经未声明的 _canvasPageIdx 中转（其写入会因属性不存在而抛错，曾导致 loadCanvasLayout 中断）。
+        const canvasItem = pageHost.item
+        const ci = (canvasItem && typeof canvasItem.currentPageIndex === "number") ? canvasItem.currentPageIndex : -1
         if (typeof ci === "number" && ci >= 0 && ci < (root._loadedPages || []).length) {
             const pg = root._loadedPages[ci] || {}
             const items = pg.items || []

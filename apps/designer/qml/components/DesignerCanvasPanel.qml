@@ -571,8 +571,14 @@ Rectangle {
     function buildItemsFromCanvas() {
         // 画布内部模型使用 w/h/componentProperties；写入 canonical 工程文档时映射回
         // width/height/properties（与 load 边界对称）。
+        // #1177 ENG-P0：用户绑定编辑投影位于 Shell（root.shellRoot.objectBindings），由 Shell 的
+        // mergeBindingsForSave 统一合并；画布自身的 objectBindings 仅承载载入态，不能替代。
+        const shell = root.shellRoot
+        const obSrc = (shell && shell.objectBindings) ? shell.objectBindings : root.objectBindings
+        const mergeFn = (shell && typeof shell.mergeBindingsForSave === "function")
+            ? shell.mergeBindingsForSave : null
         return canvasWidgets.map(function (w) {
-            const merged = root.mergeBindingsForSave(w, root.objectBindings)
+            const merged = mergeFn ? mergeFn(w, obSrc) : (w.bindingModels || [])
             const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
                 width: w.w, height: w.h,
@@ -585,10 +591,12 @@ Rectangle {
                 bindingModels: merged,
                 loadedBoundTps: w.loadedBoundTps
             }
-            // #1177 ENG-P0：把 P15 经壳写入的编辑投影 objectBindings 作为简单 bindings 一并落盘，
-            // 供重开时恢复 shell.objectBindings（与 C++ foldItemSimpleBindingsIntoBindingModels 对称）。
-            const ob = (root.objectBindings && root.objectBindings[w.id]) ? root.objectBindings[w.id] : []
-            if (Array.isArray(ob) && ob.length > 0) item.bindings = ob
+            // #1177 ENG-P0/Fix-B：始终把 P15 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
+            // （含空数组）。若仅在非空时写，解绑(空投影)时 canonical 陈旧 bindings 会被 C++ 折回 bindingModels，
+            // 导致解绑复活。与 C++ foldItemSimpleBindingsIntoBindingModels 对称。
+            const rawOb = (obSrc && obSrc[w.id]) ? obSrc[w.id] : []
+            const ob = Array.isArray(rawOb) ? rawOb : [rawOb]
+            item.bindings = ob
             // #1177 P0-B Task3：回放 item 级未知扩展字段（首次保存无基线时保真）。
             const unkn = w.unknown || {}
             for (const k in unkn) item[k] = unkn[k]
@@ -642,6 +650,12 @@ Rectangle {
             const pageTitle = (root._loadedPages[curIdx] && root._loadedPages[curIdx].title)
                 ? root._loadedPages[curIdx].title : (root.pageModel[curIdx] ? root.pageModel[curIdx].pageName : "") || "画面编辑器"
             root._loadedPages[curIdx] = Object.assign({}, (root._loadedPages[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
+            // #1177 ENG-P0/Fix-D：同步已合并的当前页到壳缓存，供跨页保存复用。
+            if (root.shellRoot) {
+                const sp = (root.shellRoot._loadedPages || []).slice()
+                sp[curIdx] = Object.assign({}, (sp[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
+                root.shellRoot._loadedPages = sp
+            }
             root.lastCanvasWidgets = canvasWidgets
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
             root.showStatus("已保存：" + savePath)
@@ -728,6 +742,7 @@ Rectangle {
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
                 bindingModels: effBindings,
+                loadedBindingModels: effBindings,   // #1177 ENG-P0：纯载入基线与有效绑定视图分离，避免编辑/解绑回写污染基线
                 loadedBoundTps: loadedTps,
                 unknown: unkn
             }
@@ -743,6 +758,12 @@ Rectangle {
                 && Array.isArray(canvasWidgets)) {
             const cur = root._loadedPages[root.currentPageIndex] || {}
             root._loadedPages[root.currentPageIndex] = Object.assign({}, cur, { items: buildItemsFromCanvas() })
+            // #1177 ENG-P0/Fix-D：切页写回时也同步到壳缓存。
+            if (root.shellRoot) {
+                const sp = (root.shellRoot._loadedPages || []).slice()
+                sp[root.currentPageIndex] = root._loadedPages[root.currentPageIndex]
+                root.shellRoot._loadedPages = sp
+            }
         }
         root.currentPageIndex = i
         const page = root._loadedPages[i] || {}
@@ -800,6 +821,8 @@ Rectangle {
                      templateName: (pg && pg.id) ? pg.id : "" }
         })
         root._loadedPages = pages
+        // #1177 ENG-P0/Fix-D：把真实工程页面缓存发布到壳，使跨页保存（画布被销毁时）仍能落盘。
+        if (root.shellRoot) root.shellRoot._loadedPages = pages.slice()
         // #1177 #3：默认进入工程 entryPageId 对应画面；缺失时取第一页。
         const entryId = (doc.project && doc.project.entryPageId) ? doc.project.entryPageId : ""
         let entryIdx = 0
@@ -818,9 +841,8 @@ Rectangle {
             return true
         }
         root.currentPageIndex = entryIdx
-        root._canvasPageIdx = root.currentPageIndex   // #1177 ENG-P0：锚定画布页索引，供 saveActivePage 跨页保存
         const target = pages[entryIdx] || {}
-        // #1177：Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（有 length、可索引、可 map，
+        // #1177：Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（有长度、可索引、可 map，
         // 但 Array.isArray 为 false）。统一经 readList 归一化为原生数组后再判定，避免把真实
         // 工程画面误判为空画布，也能对错误字段类型给出明确错误（不静默转空画布）。
         const itemsRes = readList(target.items, "items")
