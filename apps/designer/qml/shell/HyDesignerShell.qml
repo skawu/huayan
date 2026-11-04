@@ -184,7 +184,47 @@ ApplicationWindow {
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
         root.projectDirty = true   // #1177 P0-B Task1：P15 绑定编辑产生未保存修改
-        root.syncWidgetBindingsToCanvas(root.selectedObjectId)
+        const oid = root.selectedObjectId
+        root.syncWidgetBindingsToCanvas(oid)
+        // #3073 数据安全收口（任务二）：把本次赋值的 tp 纳入「已载入目标索引」(loadedBoundTps)，
+        // 使同会话解绑能被正确识别为显式解绑（与载入时即属用户投影的 tp 同等处理），避免新增绑定
+        // 解绑后误判为保留而复活。优先更新实时画布 widget；画布已销毁时回退到 _loadedPages 缓存项。
+        if (tgt && typeof tgt === "string" && tgt.length > 0) {
+            let synced = false
+            const cv = pageHost.item
+            if (cv && cv.canvasWidgets) {
+                const ws = cv.canvasWidgets
+                for (let i = 0; i < ws.length; ++i) {
+                    const w = ws[i]
+                    if (w && w.id === oid) {
+                        const lt = (w.loadedBoundTps && Array.isArray(w.loadedBoundTps)) ? w.loadedBoundTps.slice() : []
+                        if (lt.indexOf(tgt) < 0) lt.push(tgt)
+                        w.loadedBoundTps = lt
+                        synced = true
+                        break
+                    }
+                }
+            }
+            if (!synced && root._loadedPages) {
+                const np = root._loadedPages.slice()
+                for (let i = 0; i < np.length; ++i) {
+                    const items = np[i] && np[i].items
+                    if (!Array.isArray(items)) continue
+                    for (let j = 0; j < items.length; ++j) {
+                        if (items[j] && items[j].id === oid) {
+                            const lt = (items[j].loadedBoundTps && Array.isArray(items[j].loadedBoundTps)) ? items[j].loadedBoundTps.slice() : []
+                            if (lt.indexOf(tgt) < 0) lt.push(tgt)
+                            items[j] = Object.assign({}, items[j], { loadedBoundTps: lt })
+                            np[i] = Object.assign({}, np[i], { items: items })
+                            root._loadedPages = np
+                            synced = true
+                            break
+                        }
+                    }
+                    if (synced) break
+                }
+            }
+        }
     }
     // 解除某 targetProperty 的绑定。
     function unbindTagFromSelectedObject(targetProperty) {
@@ -304,15 +344,30 @@ ApplicationWindow {
     function mergeBindingsForSave(item, ob) {
         const obj = ob || {}
         const u0 = obj[item.id]
+        // #3073 任务一：编辑投影未初始化（页面未访问 / 从未编辑）→ 持久化绑定必须原样保留，
+        // 不得误判为显式解绑。与「显式置空投影」(u0 为 [] 数组) 严格区分：后者才是用户主动解除全部绑定。
+        // 旧版以 persisted item.bindings 反推 unbind 集合，会把未编辑页面（含未知字段）的既有绑定/回退项丢弃。
+        if (u0 === undefined) {
+            const toNative = function (x) {
+                if (!x) return []
+                if (Array.isArray(x)) return x.slice()
+                if (typeof x.length === "number") { const o = []; for (let i = 0; i < x.length; ++i) o.push(x[i]); return o }
+                return []
+            }
+            const pers = toNative(item.bindingModels)
+            const persisted = toNative(item.loadedBindingModels)
+            return (pers.length ? pers : persisted).slice()
+        }
         const user = (u0 && (Array.isArray(u0) || (u0 && typeof u0.length === "number")))
             ? (Array.isArray(u0) ? u0 : [u0]) : []
         // #1177 ENG-P0：基线取纯载入态 loadedBindingModels（与有效视图 bindingModels 分离），
         // 避免编辑/解绑后把「合并结果」误当作基线再次合并，导致解除后旧数据复活或重复叠加。
         const base = (item.loadedBindingModels && typeof item.loadedBindingModels.length === "number") ? item.loadedBindingModels
             : (item.bindingModels && typeof item.bindingModels.length === "number") ? item.bindingModels : []
+        // #3073 任务一：unbind 判定仅基于「载入时即属用户编辑投影的 tp 集合」(loadedBoundTps/_loadedBoundTps)，
+        // 绝不回退到 persisted item.bindings 反推——后者会把未编辑页面的既有绑定误判为已解除而被丢弃或回退。
         const loadedUserTps = ((item.loadedBoundTps && typeof item.loadedBoundTps.length === "number") ? item.loadedBoundTps
             : (item._loadedBoundTps && typeof item._loadedBoundTps.length === "number") ? item._loadedBoundTps
-            : (item.bindings && Array.isArray(item.bindings)) ? item.bindings.map(function (b) { return b.targetProperty }).filter(function (t) { return typeof t === "string" })
             : [])
         const byTp = {}
         for (let i = 0; i < base.length; ++i) { const m = base[i]; if (m && m.targetProperty) byTp[m.targetProperty] = { base: m } }
@@ -388,6 +443,17 @@ ApplicationWindow {
         const base = JSON.parse(baseJson)
         const ob = JSON.parse(obJson)
         return JSON.stringify(mergeBindingsForSave({ id: "obj-p4", loadedBindingModels: base }, ob))
+    }
+    // #3073 任务一反例辅助：构造「编辑投影未初始化(u0===undefined) + 持久化 bindings 存在」的 item，
+    // 驱动真实 mergeBindingsForSave。注意：bindings 参数仅用于复现旧版触发条件（旧版 loadedUserTps 会
+    // 回退到 persisted item.bindings 反推 unbind 集合）；新版短路分支只读 bindingModels/loadedBindingModels，
+    // 不会消费 bindings。bindings 经 JSON.parse 为原生数组，精确复现审查点描述的触发条件（红→绿对比）。
+    function mergeBindingsForSaveWithBindingsFromJson(baseJson, obJson, bindingsJson) {
+        const base = JSON.parse(baseJson)
+        const ob = JSON.parse(obJson)
+        const bindings = JSON.parse(bindingsJson)
+        return JSON.stringify(mergeBindingsForSave(
+            { id: "obj-review", loadedBindingModels: base, bindingModels: base, bindings: bindings }, ob))
     }
     // #1177 ENG-P0/Fix-D：跨页保存——壳持有全部工程页面缓存；把 shell.objectBindings 编辑投影
     // 合并进每个页面各 widget 的 bindingModels（基线+增量），经控制器真实落盘 .hy。
