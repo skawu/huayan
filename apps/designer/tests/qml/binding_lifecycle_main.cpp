@@ -1,14 +1,11 @@
-// #1177 ENG-P0 失败反例 + 修复验证：P15 Binding 完整生命周期。
-// 经真实 ProjectDocumentController + 真实 P11 画布（非测试替身）走通：
-//   新增 → 保存 → 重开（同进程模拟重开，等价真实 .hy 往返）
-//   修改 sourceRef → 保存 → 重开
-//   解除绑定 → 保存 → 重开（必须不恢复已解除实例绑定）
-//   停留在 P15 时主工具栏保存也能持久化（跨页保存）
-//   两个对象分别绑定同一 targetProperty（互不串台）
-//   已有 BindingModel 稳定 id 保真（bm.pressure 跨保存不变）
-//   写入失败保护（失败不清除 dirty、不丢编辑）、连续保存幂等、跨对象负例
-// 注意：本测试为 offscreen headless（QT_QPA_PLATFORM=offscreen），属「同进程模拟重开」，
-// 不等于「实际进程退出→新进程打开」或「真实 GUI 操作」；后两者需真实窗口环境，本环境未验证。
+// #1177 P15 Binding 生命周期回归：以生产 ProjectDocumentController 与真实画布验证
+// 新增/修改/解除的落盘与重开、跨页保存、类型保真、资产继承优先级与缓存归属守卫。
+//
+// 设计意图：断言集中在「磁盘 canonical 事实」而非内存态，避免内存投影变化造成假 PASS；
+// 每个反例都使用当前工程自身的真实路径，避免被 fail-closed 身份检查兜底掩盖。
+//
+// 证据边界：offscreen headless、同一进程内重新打开；不等价真实桌面 GUI、跨进程退出重启、
+// 非实现者试用或真实设备运行。断言通过只证明上述范围内的工程事实。
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QQuickWindow>

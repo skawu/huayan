@@ -1,5 +1,5 @@
-// #1177 闭环真实运行证据：加载生产壳 → 建工程 → 加图元+绑定 → 保存 → 重新打开 → 断言恢复。
-// 对应 develop AGENTS.md(2026-10-26) «保存→完全退出→重启/重开核对» 验收证据；不靠单测/编译通过冒充运行。
+// #1177 P15 闭环回归：验证生产 Designer Shell 的「创建/加载 → 画布编辑 → 保存 → 重新打开」链路。
+// 证据边界：offscreen headless、同一进程内重新打开；不代表真实桌面 GUI、跨进程退出重启或真实设备运行。
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>

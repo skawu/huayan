@@ -1,3 +1,8 @@
+// Designer 工程文档持久化边界：把 QML 的 QVariantMap 投影组装为 canonical 文档，
+// 并只经 IProjectService / ProjectRepository 的 path-targeted seam 原子提交。
+// 本文件是 UI 与工程事实源之间唯一的写入适配层；失败与恢复语义由
+// persistenceState/lastError 承载，调用方不得自行判断提交是否落地。
+
 #include "projectdocumentcontroller.h"
 #include "core/metadata/componentmetadata.h"
 
