@@ -5,10 +5,11 @@
 // OS 子进程：（1）save 落盘 .hy 后退出；（2）load 全新进程重新打开并做**严格磁盘 JSON**断言。
 // QTemporaryDir 每次运行唯一、自动清理，彻底消除 build 目录里固定路径 .hy 残留造成的假 PASS。
 //
-// 严格断言（load 子进程直接读磁盘原始 JSON，不用 QVariant 擦拭类型）：
-//   - 工程身份 metadata.name（保存时写 "xproc"）与保存时一致；
-//   - Binding 稳定 id、sourceRef 与保存时一致；
-//   - options.valueType == "double" 且 options.fallback 为 JSON 原生 number（isDouble），值 == 1.28。
+// 严格断言（load 子进程同时做两层校验，均须通过）：
+//   1) 磁盘原始 JSON（不用 QVariant 擦拭类型）：工程身份 metadata.name、binding id、sourceRef、
+//      valueType=="double"、fallback 为 JSON 原生 number（isDouble），值 == 1.28；
+//   2) 正式 ProjectDocumentController::loadProject() 恢复：经真实 Controller 反序列化后，工程身份、
+//      binding id、sourceRef、valueType 与 fallback 数值类型（QMetaType::Double，非字符串）均一致。
 //
 // 负例：
 //   - 保存失败时加载必须失败（坏路径 / 不可写目录）；
@@ -29,6 +30,7 @@
 #include <QJsonValue>
 #include <QFile>
 #include <QDir>
+#include <QMetaType>
 #include <cstdio>
 
 #include "projectdocumentcontroller.h"
@@ -134,6 +136,54 @@ bool verifyLoadedFile(const QString& path)
     return false;
 }
 
+// 在正式 Controller 恢复出的 QVariantMap 中定位指定 targetProperty 的 bindingModel。
+QVariantMap findBindingModel(const QVariantMap& project, const QString& tp)
+{
+    const QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    for (const QVariant& pv : pages) {
+        const QVariantMap page = pv.toMap();
+        const QVariantList items = page.value(QStringLiteral("items")).toList();
+        for (const QVariant& iv : items) {
+            const QVariantMap item = iv.toMap();
+            const QVariantList bms = item.value(QStringLiteral("bindingModels")).toList();
+            for (const QVariant& bv : bms) {
+                const QVariantMap bm = bv.toMap();
+                if (bm.value(QStringLiteral("targetProperty")).toString() == tp)
+                    return bm;
+            }
+        }
+    }
+    return QVariantMap();
+}
+
+// 经正式 ProjectDocumentController::loadProject() 恢复后的断言：验证 Controller 反序列化未擦拭数值类型。
+// 工程身份、binding id、sourceRef、valueType 与 fallback 数值类型（QMetaType::Double，非字符串）均须一致。
+bool verifyLoadedViaController(const QVariantMap& doc)
+{
+    const QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    if (project.value(QStringLiteral("name")).toString() != QStringLiteral("xproc"))
+        return false;   // 工程身份
+    const QVariantMap bm = findBindingModel(project, QStringLiteral("value"));
+    if (bm.isEmpty()) return false;
+    if (bm.value(QStringLiteral("id")).toString() != kBindingId) return false;
+    if (bm.value(QStringLiteral("sourceRef")).toString() != kSourceRef) return false;
+    const QVariantMap opts = bm.value(QStringLiteral("options")).toMap();
+    if (opts.value(QStringLiteral("valueType")).toString() != QStringLiteral("double"))
+        return false;
+    // 正式 Controller 必须把磁盘数值 1.28 恢复为数值类型，而非把字符串 "1.28" 静默接受为数值。
+    const auto isNumeric = [](const QVariant& v) {
+        return v.userType() == QMetaType::Double || v.userType() == QMetaType::Float
+            || v.userType() == QMetaType::Int || v.userType() == QMetaType::LongLong
+            || v.userType() == QMetaType::UInt || v.userType() == QMetaType::ULongLong;
+    };
+    const QVariant fb = opts.value(QStringLiteral("fallback"));
+    const QVariant fbv = opts.value(QStringLiteral("fallbackValue"));
+    if (!isNumeric(fb) || !isNumeric(fbv)) return false;
+    if (qAbs(fb.toDouble() - 1.28) >= 1e-9) return false;
+    if (qAbs(fbv.toDouble() - 1.28) >= 1e-9) return false;
+    return true;
+}
+
 int runChild(const QString& selfPath, const QStringList& args, QProcess& proc)
 {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
@@ -142,11 +192,21 @@ int runChild(const QString& selfPath, const QStringList& args, QProcess& proc)
     proc.setArguments(args);
     proc.setProcessEnvironment(env);
     proc.start();
-    if (!proc.waitForStarted())
-        return -1;
-    proc.waitForFinished();
-    if (proc.exitStatus() != QProcess::NormalExit)
-        return -1;
+    if (!proc.waitForStarted(30000)) {
+        std::fprintf(stderr, "XPROC child start failed: %s\n",
+                     qPrintable(args.join(QLatin1Char(' '))));
+        return -1;   // 启动失败
+    }
+    if (!proc.waitForFinished(30000)) {
+        std::fprintf(stderr, "XPROC child timeout (no normal exit): %s\n",
+                     qPrintable(args.join(QLatin1Char(' '))));
+        return -2;   // 超时：子进程未在时限内退出
+    }
+    if (proc.exitStatus() != QProcess::NormalExit) {
+        std::fprintf(stderr, "XPROC child abnormal exit (crashed): %s\n",
+                     qPrintable(args.join(QLatin1Char(' '))));
+        return -3;   // 崩溃 / 被信号杀死（非正常退出）
+    }
     return proc.exitCode();
 }
 
@@ -261,8 +321,16 @@ int main(int argc, char** argv)
         return ok ? 0 : 1;
     }
     if (mode == QStringLiteral("load")) {
-        const bool ok = verifyLoadedFile(path);
+        // 1) 严格磁盘原始 JSON 原生类型断言（不依赖 Controller 擦拭）。
+        const bool rawOk = verifyLoadedFile(path);
+        // 2) 正式 ProjectDocumentController::loadProject() 恢复断言（验证 Controller 反序列化）。
+        ProjectDocumentController controller;
+        const QVariantMap loaded = controller.loadProject(path);
+        const bool ctrlOk = verifyLoadedViaController(loaded);
+        const bool ok = rawOk && ctrlOk;
         std::fprintf(stdout, ok ? "XPROC LOAD OK\n" : "XPROC LOAD FAIL\n");
+        if (!ok)
+            std::fprintf(stderr, "XPROC LOAD rawOk=%d ctrlOk=%d\n", rawOk ? 1 : 0, ctrlOk ? 1 : 0);
         return ok ? 0 : 1;
     }
     std::fprintf(stderr, "unknown mode: %s\n", argv[1]);
