@@ -184,6 +184,9 @@ bool verifyLoadedViaController(const QVariantMap& doc)
     return true;
 }
 
+// 派生子进程并返回其退出码。语义：0=正常成功；1=子进程正常退出且主动应用拒绝（负例期望）；
+// -1=启动失败；-2=超时（未在时限内退出）；-3=非正常退出（崩溃/被杀死）。负例必须要求返回码 == 1，
+// 启动失败/超时/崩溃都不能算负例通过；正例必须要求返回码 == 0。
 int runChild(const QString& selfPath, const QStringList& args, QProcess& proc)
 {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
@@ -271,8 +274,9 @@ int selfTest(const QString& selfPath)
         f.close();
         QProcess badLoad;
         const int badRc = runChild(selfPath, QStringList() << QStringLiteral("load") << hy, badLoad);
-        if (badRc == 0) {
-            std::fprintf(stdout, "XPROC NEG-B FAIL: load passed on string fallback (should fail)\n");
+        // 负例必须通过：子进程须正常退出且返回应用拒绝码 1。启动失败/超时/崩溃（-1/-2/-3）不算通过。
+        if (badRc != 1) {
+            std::fprintf(stdout, "XPROC NEG-B FAIL: string fallback must be rejected with exit code 1 (got rc=%d)\n", badRc);
             return 1;
         }
     }
@@ -282,14 +286,15 @@ int selfTest(const QString& selfPath)
         const QString badPath = dir.filePath(QStringLiteral("missing_dir/xproc.hy"));
         QProcess badSave;
         const int bsRc = runChild(selfPath, QStringList() << QStringLiteral("save") << badPath, badSave);
-        if (bsRc == 0) {
-            std::fprintf(stdout, "XPROC NEG-A FAIL: save to bad path succeeded (should fail)\n");
+        // 负例必须通过：子进程须正常退出且返回应用拒绝码 1。启动失败/超时/崩溃（-1/-2/-3）不算通过。
+        if (bsRc != 1) {
+            std::fprintf(stdout, "XPROC NEG-A FAIL: save to bad path must reject with exit code 1 (got rc=%d)\n", bsRc);
             return 1;
         }
         QProcess badLoad;
         const int blRc = runChild(selfPath, QStringList() << QStringLiteral("load") << badPath, badLoad);
-        if (blRc == 0) {
-            std::fprintf(stdout, "XPROC NEG-A FAIL: load passed on missing file (should fail)\n");
+        if (blRc != 1) {
+            std::fprintf(stdout, "XPROC NEG-A FAIL: load of missing file must reject with exit code 1 (got rc=%d)\n", blRc);
             return 1;
         }
     }
