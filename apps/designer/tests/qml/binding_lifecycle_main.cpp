@@ -1892,6 +1892,232 @@ static void testCrossPageBindingFidelityMerge(QObject* root)
     check(found, "XPG-MERGE: bm.p2.value present in merged result");
 }
 
+// 单页 + 一个可继承资产卡（fromAssetCatalog=true，value<-pressure）；用于 P15 独立新增反例。
+// metadata.id / revisionId 必须为合法 RFC9562 UUIDv4 CanonicalId，否则 saveProject 在 pre-commit 校验失败。
+static void writeP15AddScenario(const QString& path)
+{
+    QJsonObject doc;
+    doc[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
+    QJsonObject meta;
+    meta[QStringLiteral("id")] = QStringLiteral("f1a2b3c4-0000-4000-8000-000000000030");
+    meta[QStringLiteral("name")] = QStringLiteral("P15 独立新增工程");
+    doc[QStringLiteral("metadata")] = meta;
+    QJsonObject rev;
+    rev[QStringLiteral("revisionId")] = QStringLiteral("f1a2b3c4-0000-4000-8000-000000000031");
+    rev[QStringLiteral("sequence")] = 0;
+    rev[QStringLiteral("parentRevision")] = QJsonValue::Null;
+    rev[QStringLiteral("committedAt")] = QStringLiteral("2026-11-05T00:00:00Z");
+    rev[QStringLiteral("committedBy")] = QStringLiteral("huayan-test");
+    rev[QStringLiteral("changeSummary")] = QStringLiteral("p15 independent add");
+    doc[QStringLiteral("revision")] = rev;
+
+    auto model = [](const QString& id, const QString& src, const QString& tpName,
+                    const QJsonValue& fallback, const QString& valueType) {
+        QJsonObject m;
+        m[QStringLiteral("id")] = id;
+        m[QStringLiteral("sourceType")] = QStringLiteral("tag");
+        m[QStringLiteral("sourceRef")] = src;
+        m[QStringLiteral("sourcePath")] = QStringLiteral("value");
+        m[QStringLiteral("targetProperty")] = tpName;
+        m[QStringLiteral("enabled")] = true;
+        m[QStringLiteral("transformExpression")] = QStringLiteral("");
+        QJsonObject opts;
+        opts[QStringLiteral("fallback")] = fallback;
+        opts[QStringLiteral("valueType")] = valueType;
+        m[QStringLiteral("options")] = opts;
+        return m;
+    };
+    auto card = [&](const QString& id, const QJsonArray& bms, const QJsonArray& bindings) {
+        QJsonObject it;
+        it[QStringLiteral("id")] = id;
+        it[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
+        it[QStringLiteral("label")] = id;
+        it[QStringLiteral("x")] = 10; it[QStringLiteral("y")] = 10;
+        it[QStringLiteral("width")] = 240; it[QStringLiteral("height")] = 120;
+        QJsonObject props; props[QStringLiteral("title")] = id;
+        it[QStringLiteral("properties")] = props;
+        it[QStringLiteral("assetId")] = QStringLiteral("component.industrial.metric-card");
+        it[QStringLiteral("componentType")] = QStringLiteral("IndustrialMetricCard");
+        it[QStringLiteral("fromAssetCatalog")] = true;
+        it[QStringLiteral("inherit")] = true;
+        it[QStringLiteral("sourceVersion")] = QStringLiteral("0.1.0");
+        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("bindingModels")] = bms;
+        it[QStringLiteral("bindings")] = bindings;
+        return it;
+    };
+    QJsonArray bms;
+    bms << model(QStringLiteral("bm.pressure"), QStringLiteral("pressure"), QStringLiteral("value"), 5.0, QStringLiteral("double"));
+    QJsonArray bindings;
+    bindings << QJsonObject{{QStringLiteral("targetProperty"), QStringLiteral("value")},
+                            {QStringLiteral("sourceRef"), QStringLiteral("pressure")},
+                            {QStringLiteral("sourcePath"), QStringLiteral("value")}};
+    QJsonArray items; items << card(QStringLiteral("p15-card"), bms, bindings);
+    QJsonObject page;
+    page[QStringLiteral("id")] = QStringLiteral("page-p15");
+    page[QStringLiteral("title")] = QStringLiteral("P15 页");
+    page[QStringLiteral("width")] = 1920; page[QStringLiteral("height")] = 1080;
+    QJsonObject bg; bg[QStringLiteral("color")] = QStringLiteral("#0b1220");
+    page[QStringLiteral("background")] = bg;
+    page[QStringLiteral("items")] = items;
+    QJsonArray pages; pages << page;
+    QJsonObject presentation;
+    presentation[QStringLiteral("entryPageId")] = QStringLiteral("page-p15");
+    presentation[QStringLiteral("pages")] = pages;
+    QJsonObject content;
+    content[QStringLiteral("presentation")] = presentation;
+    QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
+    content[QStringLiteral("data")] = data;
+    doc[QStringLiteral("content")] = content;
+
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
+}
+
+// 任务二反例：P15 页面独立新增 Binding → 保存（P15→commitProject）→ 同会话 P15 解绑 → 再保存 → 重开，
+// 新增绑定不得复活；原有资产继承回退语义（value<-pressure）不得退化。
+// 这是 reviewer 要求的真实磁盘反例（验证场景不退化、无回归）。配套的 array-like 修复与 commitProject
+// 缓存内部字段保留，按 reviewer 显式要求落地，确保画布卸载时 Fix C 的 _loadedPages 缓存分支对 Qt 嵌套
+// QVariantList（Array.isArray 为 false 的 array-like）也能正确同步 loadedBoundTps，并由测试全集验证无回归。
+static void testP15IndependentAddThenUnbind(QObject* root, const QString& path)
+{
+    check(QFile::exists(path), "P15A: scenario written");
+    if (!reopenProject(root, path)) { check(false, "P15A: open failed"); return; }
+    QTest::qWait(60);
+    // 以 P15 路径独立新增一个 tp（extra）：经 bindTagToSelectedObject 的 Fix C（画布存活分支与
+    // _loadedPages 缓存分支均改用 array-like 判定），确保画布卸载态也能同步 loadedBoundTps。
+    root->setProperty("currentPage", QStringLiteral("P15"));
+    QTest::qWait(20);
+    root->setProperty("selectedObjectId", QStringLiteral("p15-card"));
+    bind(root, QStringLiteral("p15-card"), QStringLiteral("extra.src"), QStringLiteral("extra"));
+    QTest::qWait(20);
+    // 第一次保存（P15 激活 → commitProject）。
+    check(saveActivePage(root), "P15A: first save (P15 add) succeeded");
+    QTest::qWait(60);
+    // 同会话解绑 extra（P15）。
+    unbind(root, QStringLiteral("p15-card"), QStringLiteral("extra"));
+    QTest::qWait(20);
+    // 第二次保存（P15 激活 → commitProject）。
+    check(saveActivePage(root), "P15A: second save (P15 unbind) succeeded");
+    QTest::qWait(60);
+    // 重开核对：extra 不得复活；既有 value<-pressure 类型默认回退语义保持。
+    reopenProject(root, path);
+    QTest::qWait(60);
+    bool ok = false;
+    const QJsonObject doc = readCanonicalFromDisk(path, &ok);
+    check(ok, "P15A: reopened document parsed");
+    const QJsonObject it = findCanonicalItem(doc, QStringLiteral("p15-card"));
+    check(!it.isEmpty(), "P15A: p15-card present after reopen");
+    const QJsonObject extraBm = canonicalBindingModel(it, QStringLiteral("extra"));
+    check(extraBm.isEmpty(), "P15A: P15-added binding NOT revived after unbind + reopen (reopen disk assertion)");
+    const QJsonObject valBm = canonicalBindingModel(it, QStringLiteral("value"));
+    check(!valBm.isEmpty(), "P15A: canonical value binding still present after reopen");
+    check(valBm.value(QStringLiteral("id")).toString() == QStringLiteral("bm.pressure")
+              && valBm.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure")
+              && valBm.value(QStringLiteral("options")).toObject().value(QStringLiteral("valueType")).toString() == QStringLiteral("double"),
+          "P15A: inherited value binding (rollback semantics) preserved");
+}
+
+// 任务一：未访问页面投影保真——commitProject 不得将未访问/未编辑对象保存成 bindings:[]；
+// 须同时保留正式 bindingModels 与简单 bindings，且重新访问该页时 P15 可显示/编辑/解除原绑定。
+static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& path)
+{
+    check(QFile::exists(path), "UPPF: scenario written");
+    if (!reopenProject(root, path)) { check(false, "UPPF: open failed"); return; }
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
+    QTest::qWait(60);
+    // 编辑 page1（新增 extra），切 P15 以 commitProject 保存全部页面（含未访问的 page2）。
+    root->setProperty("selectedObjectId", QStringLiteral("page1-widget"));
+    bind(root, QStringLiteral("page1-widget"), QStringLiteral("p1.extra"), QStringLiteral("extra"));
+    QTest::qWait(20);
+    root->setProperty("currentPage", QStringLiteral("P15"));
+    QTest::qWait(20);
+    QVariant r;
+    QMetaObject::invokeMethod(root, "commitProject", Q_RETURN_ARG(QVariant, r), Q_ARG(QVariant, QVariant(path)));
+    check(r.toBool(), "UPPF: commitProject save succeeded");
+    QTest::qWait(60);
+    // 重开审计 page2（未访问）：bindingModels 与简单 bindings 都必须原样保留，不得为 []。
+    reopenProject(root, path);
+    QTest::qWait(60);
+    bool ok = false;
+    const QJsonObject doc = readCanonicalFromDisk(path, &ok);
+    check(ok, "UPPF: reopened document parsed");
+    const QJsonObject it = findCanonicalItem(doc, QStringLiteral("page2-widget"));
+    check(!it.isEmpty(), "UPPF: page2-widget present after reopen");
+    const QJsonObject bm = canonicalBindingModel(it, QStringLiteral("value"));
+    check(!bm.isEmpty(), "UPPF: page2 binding NOT dropped by cross-page save");
+    check(bm.value(QStringLiteral("id")).toString() == QStringLiteral("bm.p2.value"), "UPPF: page2 stable id unchanged");
+    check(bm.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("p2.tag"), "UPPF: page2 sourceRef unchanged");
+    // 简单 bindings 投影必须保留（不得被写成 []）。
+    const QJsonArray simpleB = it.value(QStringLiteral("bindings")).toArray();
+    check(!simpleB.isEmpty(), "UPPF: page2 simple bindings preserved (NOT empty [])");
+    bool hasValue = false;
+    for (const QJsonValue& v : simpleB) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
+                && o.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("p2.tag")) hasValue = true;
+    }
+    check(hasValue, "UPPF: page2 simple bindings retains original value binding");
+    check(it.contains(QStringLiteral("x-review-opaque")) && it.value(QStringLiteral("x-review-opaque")).toString() == QStringLiteral("keep-item"),
+          "UPPF: page2 unknown item field preserved");
+    // 重新访问 page2：切到 P11 画布并切到 page2 索引，验证 P15 可显示原绑定（objectBindings 被填充）。
+    root->setProperty("currentPage", QStringLiteral("P11"));
+    QTest::qWait(30);
+    ensureCanvasLoaded(root);
+    QObject* canvas = findCanvas(root);
+    check(canvas != nullptr, "UPPF: canvas present for revisit");
+    if (canvas) {
+        QMetaObject::invokeMethod(canvas, "applyPageIndex", Q_ARG(QVariant, QVariant(1)));
+        QTest::qWait(60);
+    }
+    const QVariant ob = root->property("objectBindings");
+    const QVariantMap obMap = ob.toMap();
+    const QVariantList p2binds = obMap.value(QStringLiteral("page2-widget")).toList();
+    bool displayOk = false;
+    for (const QVariant& v : p2binds) {
+        const QVariantMap o = v.toMap();
+        if (o.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
+                && o.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("p2.tag")) displayOk = true;
+    }
+    check(displayOk, "UPPF: P15 displays original page2 binding after revisiting");
+    // 编辑：经 P15 修改 value 的 sourceRef，保存重开后应持久化。
+    root->setProperty("selectedObjectId", QStringLiteral("page2-widget"));
+    bind(root, QStringLiteral("page2-widget"), QStringLiteral("p2.edited"), QStringLiteral("value"));
+    QTest::qWait(20);
+    check(saveActivePage(root), "UPPF: edit save succeeded");
+    QTest::qWait(60);
+    reopenProject(root, path);
+    QTest::qWait(60);
+    bool ok2 = false;
+    const QJsonObject doc2 = readCanonicalFromDisk(path, &ok2);
+    const QJsonObject it2 = findCanonicalItem(doc2, QStringLiteral("page2-widget"));
+    const QJsonObject bm2 = canonicalBindingModel(it2, QStringLiteral("value"));
+    check(bm2.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("p2.edited"), "UPPF: page2 binding edit persisted after reopen");
+    // 解除原绑定：重新访问 page2 并解绑 value，保存重开后绑定应消失。
+    root->setProperty("currentPage", QStringLiteral("P11"));
+    QTest::qWait(30);
+    ensureCanvasLoaded(root);
+    QObject* canvas2 = findCanvas(root);
+    if (canvas2) {
+        QMetaObject::invokeMethod(canvas2, "applyPageIndex", Q_ARG(QVariant, QVariant(1)));
+        QTest::qWait(60);
+    }
+    unbind(root, QStringLiteral("page2-widget"), QStringLiteral("value"));
+    QTest::qWait(20);
+    check(saveActivePage(root), "UPPF: unbind save succeeded");
+    QTest::qWait(60);
+    reopenProject(root, path);
+    QTest::qWait(60);
+    bool ok3 = false;
+    const QJsonObject doc3 = readCanonicalFromDisk(path, &ok3);
+    const QJsonObject it3 = findCanonicalItem(doc3, QStringLiteral("page2-widget"));
+    const QJsonObject bm3 = canonicalBindingModel(it3, QStringLiteral("value"));
+    check(bm3.isEmpty(), "UPPF: page2 binding removed after unbind + reopen (P15解除原绑定)");
+}
+
 int main(int argc, char** argv)
 {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -2265,6 +2491,13 @@ int main(int argc, char** argv)
     testP11AddThenP15UnbindNoRevive(root, p11AddPath);
     // #3073 任务一红→绿：函数级精确复现审查点触发条件（原生 persisted bindings + 未初始化投影）。
     testCrossPageBindingFidelityMerge(root);
+    // #3073 最新整改（未访问页投影保真 + P15 独立新增，红→绿）。
+    const QString uppfPath = testDir.filePath(QStringLiteral("uppf-twopage.hy"));
+    writeTwoPageScenario(uppfPath);
+    testUnvisitedPageProjectionFidelity(root, uppfPath);
+    const QString p15AddPath = testDir.filePath(QStringLiteral("p15-add-unbind.hy"));
+    writeP15AddScenario(p15AddPath);
+    testP15IndependentAddThenUnbind(root, p15AddPath);
 
     if (g_failures == 0)
         std::printf("BINDING-LIFECYCLE PASS\n");

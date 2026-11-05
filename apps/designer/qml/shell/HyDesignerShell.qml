@@ -197,7 +197,8 @@ ApplicationWindow {
                 for (let i = 0; i < ws.length; ++i) {
                     const w = ws[i]
                     if (w && w.id === oid) {
-                        const lt = (w.loadedBoundTps && Array.isArray(w.loadedBoundTps)) ? w.loadedBoundTps.slice() : []
+                        const ltRaw = (w.loadedBoundTps && typeof w.loadedBoundTps.length === "number") ? w.loadedBoundTps : []
+                        const lt = asNativeArray(ltRaw)
                         if (lt.indexOf(tgt) < 0) lt.push(tgt)
                         w.loadedBoundTps = lt
                         synced = true
@@ -209,10 +210,11 @@ ApplicationWindow {
                 const np = root._loadedPages.slice()
                 for (let i = 0; i < np.length; ++i) {
                     const items = np[i] && np[i].items
-                    if (!Array.isArray(items)) continue
+                    if (!items || typeof items.length !== "number") continue
                     for (let j = 0; j < items.length; ++j) {
                         if (items[j] && items[j].id === oid) {
-                            const lt = (items[j].loadedBoundTps && Array.isArray(items[j].loadedBoundTps)) ? items[j].loadedBoundTps.slice() : []
+                            const ltRaw = (items[j].loadedBoundTps && typeof items[j].loadedBoundTps.length === "number") ? items[j].loadedBoundTps : []
+                            const lt = asNativeArray(ltRaw)
                             if (lt.indexOf(tgt) < 0) lt.push(tgt)
                             items[j] = Object.assign({}, items[j], { loadedBoundTps: lt })
                             np[i] = Object.assign({}, np[i], { items: items })
@@ -341,6 +343,16 @@ ApplicationWindow {
     // #1177 ENG-P0：绑定合并（统一在根级，供画布保存与跨页保存共用）。
     // item：画布 widget 或已缓存页面 item（含 bindingModels / loadedBoundTps / id / fromAssetCatalog / inherit）。
     // ob：shell.objectBindings（按 objectId 索引的编辑投影）。
+
+    // Qt 把嵌套 QVariantList 暴露为「类数组」QJSValue：Array.isArray 返回 false，但 typeof x.length === "number"。
+    // 统一转换为原生 JS 数组，供保真保存与缓存同步使用（避免误判为非数组而跳过）。
+    function asNativeArray(x) {
+        if (!x) return []
+        if (Array.isArray(x)) return x.slice()
+        if (typeof x.length === "number") { const o = []; for (let i = 0; i < x.length; ++i) o.push(x[i]); return o }
+        return []
+    }
+
     function mergeBindingsForSave(item, ob) {
         const obj = ob || {}
         const u0 = obj[item.id]
@@ -348,14 +360,8 @@ ApplicationWindow {
         // 不得误判为显式解绑。与「显式置空投影」(u0 为 [] 数组) 严格区分：后者才是用户主动解除全部绑定。
         // 旧版以 persisted item.bindings 反推 unbind 集合，会把未编辑页面（含未知字段）的既有绑定/回退项丢弃。
         if (u0 === undefined) {
-            const toNative = function (x) {
-                if (!x) return []
-                if (Array.isArray(x)) return x.slice()
-                if (typeof x.length === "number") { const o = []; for (let i = 0; i < x.length; ++i) o.push(x[i]); return o }
-                return []
-            }
-            const pers = toNative(item.bindingModels)
-            const persisted = toNative(item.loadedBindingModels)
+            const pers = asNativeArray(item.bindingModels)
+            const persisted = asNativeArray(item.loadedBindingModels)
             return (pers.length ? pers : persisted).slice()
         }
         const user = (u0 && (Array.isArray(u0) || (u0 && typeof u0.length === "number")))
@@ -437,6 +443,23 @@ ApplicationWindow {
         }
         return out
     }
+    // #3073 任务二验证辅助：返回 _loadedPages 中指定 item 的 loadedBoundTps（原生数组）。
+    // 用于确认画布卸载（P15）时 Fix C 的 _loadedPages 缓存分支仍能同步 loadedBoundTps——
+    // 该分支处理 Qt 嵌套 QVariantList 的 array-like 结构，旧版 Array.isArray 会跳过，导致同步失败。
+    function loadedBoundTpsForItem(itemId) {
+        const np = root._loadedPages || []
+        for (let i = 0; i < np.length; ++i) {
+            const items = np[i] && np[i].items
+            if (!items || typeof items.length !== "number") continue
+            for (let j = 0; j < items.length; ++j) {
+                if (items[j] && items[j].id === itemId) {
+                    const lt = items[j].loadedBoundTps
+                    return (lt && typeof lt.length === "number") ? asNativeArray(lt) : []
+                }
+            }
+        }
+        return []
+    }
     // #1177 P0-4 验证辅助：以 JSON 字符串构造真实 JS 对象后驱动 mergeBindingsForSave，
     // 返回合并结果 JSON（避免 C++↔QML 复杂嵌套对象传参的 marshaling 不确定性）。
     function mergeBindingsForSaveFromJson(baseJson, obJson) {
@@ -495,37 +518,43 @@ ApplicationWindow {
         }
         const pages = srcPages.map(function (pg) {
             const items = (pg.items || []).map(function (it) {
-                if (!it || typeof it !== "object") return it
-                // 基线（loadedBindingModels/bindingModels）+ 增量（objectBindings）合并；
-                // 新增/修改叠加、解除删除、既有基线（如 bm.pressure）id 保真。
-                // 始终携带简单 bindings 投影（含空数组），与画布路径一致：避免解绑(空投影)时
-                // canonical 陈旧 bindings 被 C++ 折回 bindingModels 造成复活。
-                const rawOb = (root.objectBindings && root.objectBindings[it.id]) ? root.objectBindings[it.id] : []
-                const ob = Array.isArray(rawOb) ? rawOb : [rawOb]
-                // #1177 P0-3：剔除纯内部辅助字段（loadedBoundTps/loadedBindingModels），
-                // 它们不得进入 canonical 项。
+                if (!it || typeof it !== "object") return { saved: it, cached: it }
+                // #3073 任务一：编辑投影未初始化（页面未访问 / 从未编辑）→ 简单 bindings 投影必须原样保留，
+                // 绝不得以 [] 覆盖持久化 simple bindings（与「显式置空投影」u0 为 [] 严格区分）。
+                const projRaw = (root.objectBindings && root.objectBindings[it.id]) ? root.objectBindings[it.id] : undefined
+                const hasProjection = projRaw !== undefined
+                const ob = hasProjection ? (Array.isArray(projRaw) ? projRaw : [projRaw]) : []
+                const merged = root.mergeBindingsForSave(it, root.objectBindings)
+                const simpleBindings = hasProjection ? ob : asNativeArray(it.bindings)
+                // #1177 P0-3：剔除纯内部辅助字段（loadedBoundTps/loadedBindingModels）后方可进入 canonical 项。
                 const cleanIt = Object.assign({}, it)
                 delete cleanIt.loadedBoundTps
                 delete cleanIt.loadedBindingModels
                 delete cleanIt._loadedBoundTps
-                return Object.assign({}, cleanIt, {
-                    bindingModels: root.mergeBindingsForSave(it, root.objectBindings),
-                    bindings: ob
-                })
+                return {
+                    // 落盘项：剔除内部同步字段。
+                    saved: Object.assign({}, cleanIt, { bindingModels: merged, bindings: simpleBindings }),
+                    // #3073 任务二：缓存写回须保留内部同步字段（loadedBoundTps/loadedBindingModels），
+                    // 使同会话解绑能被正确识别为显式解绑（与载入时即属用户投影的 tp 同等处理），避免新增/解除后误判复活。
+                    cached: Object.assign({}, it, { bindingModels: merged, bindings: simpleBindings })
+                }
             })
-            return Object.assign({}, pg, { items: items })
+            return {
+                saved: Object.assign({}, pg, { items: items.map(function (e) { return e.saved }) }),
+                cached: Object.assign({}, pg, { items: items.map(function (e) { return e.cached }) })
+            }
         })
         const document = {
             project: {
                 projectId: cur.projectId,
                 name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
-                pages: pages.length > 0 ? pages : srcPages
+                pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages
             }
         }
         const ok = projectDocumentController.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
-            if (pages.length > 0) { root._loadedPages = pages; root._loadedPagesProjectId = cur.projectId }
+            if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
             root.showStatus("已保存：" + savePath)
         } else {
             const le = projectDocumentController.lastError
