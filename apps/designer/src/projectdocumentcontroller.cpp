@@ -1,3 +1,8 @@
+// Designer 工程文档持久化边界：把 QML 的 QVariantMap 投影组装为 canonical 文档，
+// 并只经 IProjectService / ProjectRepository 的 path-targeted seam 原子提交。
+// 本文件是 UI 与工程事实源之间唯一的写入适配层；失败与恢复语义由
+// persistenceState/lastError 承载，调用方不得自行判断提交是否落地。
+
 #include "projectdocumentcontroller.h"
 #include "core/metadata/componentmetadata.h"
 
@@ -794,6 +799,25 @@ static void foldItemSimpleBindingsIntoBindingModels(
                                 static_cast<int>(item["id"].GetStringLength()))
             : QStringLiteral("widget");
 
+    // 简单绑定会覆盖的已知键：复制既有正式模型时跳过，稍后显式设置，避免重复成员断言。
+    // #3073：enabled / transformExpression 是「正式 bindingModels 拥有、而简单 bindings
+    // 投影通常不含」的字段。若列入覆盖键，会在复制既有正式模型时被跳过、再被下方
+    // 无条件默认值覆盖，导致 enabled=false 被翻转为 true、transform 被清空。
+    // 故二者不列入覆盖键（从既有正式模型原样保留），仅在简单绑定**显式**提供时才覆盖。
+    auto isOverriddenKey = [](const QString& mk) {
+        return mk == QStringLiteral("id") || mk == QStringLiteral("sourceType") ||
+               mk == QStringLiteral("sourceRef") || mk == QStringLiteral("sourcePath") ||
+               mk == QStringLiteral("targetProperty") || mk == QStringLiteral("options");
+    };
+
+    auto setStr = [&](rapidjson::Value& model, const char* key, const QString& val) {
+        rapidjson::Value k(key, alloc);
+        const QByteArray vb = val.toUtf8();
+        rapidjson::Value v(vb.constData(), static_cast<rapidjson::SizeType>(vb.size()), alloc);
+        if (model.HasMember(k)) model[k] = v;
+        else model.AddMember(k, v, alloc);
+    };
+
     for (const rapidjson::Value& sb : item["bindings"].GetArray()) {
         if (!sb.IsObject())
             continue;
@@ -802,18 +826,21 @@ static void foldItemSimpleBindingsIntoBindingModels(
         const QString tp = QString::fromUtf8(sb["targetProperty"].GetString(),
                                             static_cast<int>(sb["targetProperty"].GetStringLength()));
 
-        auto addStr = [&](rapidjson::Value& model, const char* key,
-                          const char* srcKey, const QString& dflt) {
-            QString val = dflt;
-            if (sb.HasMember(srcKey) && sb[srcKey].IsString())
-                val = QString::fromUtf8(sb[srcKey].GetString(),
-                                        static_cast<int>(sb[srcKey].GetStringLength()));
-            const QByteArray b = val.toUtf8();
-            model.AddMember(rapidjson::Value(key, alloc),
-                            rapidjson::Value(b.constData(), b.size(), alloc), alloc);
-        };
-
         rapidjson::Value model(rapidjson::kObjectType);
+        // 复制既有正式模型全部未知/非覆盖字段（保留 transform / options 未知键 / 继承语义 / 未知扩展）。
+        if (byTarget.count(tp)) {
+            const rapidjson::Value& existing = (*bm)[byTarget[tp]];
+            for (auto it = existing.MemberBegin(); it != existing.MemberEnd(); ++it) {
+                const QString mk = QString::fromUtf8(it->name.GetString(),
+                    static_cast<int>(it->name.GetStringLength()));
+                if (isOverriddenKey(mk)) continue;
+                rapidjson::Value ck; ck.CopyFrom(it->name, alloc);
+                rapidjson::Value cv; cv.CopyFrom(it->value, alloc);
+                model.AddMember(ck, cv, alloc);
+            }
+        }
+
+        // id：保留既有，否则派生（避免重开产生重复模型）。
         QString mid;
         if (byTarget.count(tp)) {
             const rapidjson::Value& existing = (*bm)[byTarget[tp]];
@@ -821,44 +848,110 @@ static void foldItemSimpleBindingsIntoBindingModels(
                 mid = QString::fromUtf8(existing["id"].GetString(),
                                         static_cast<int>(existing["id"].GetStringLength()));
         }
-        if (mid.isEmpty())
-            mid = widgetId + QStringLiteral("-binding-") + tp;
-        {
-            const QByteArray b = mid.toUtf8();
-            model.AddMember(rapidjson::Value("id", alloc),
-                            rapidjson::Value(b.constData(), b.size(), alloc), alloc);
-        }
-        addStr(model, "sourceType", "sourceType", QStringLiteral("tag"));
-        addStr(model, "sourceRef", "sourceRef", QString());
-        addStr(model, "sourcePath", "sourcePath", QStringLiteral("value"));
-        addStr(model, "targetProperty", "targetProperty", tp);
-        addStr(model, "transformExpression", "transformExpression", QString());
-        const bool enabled =
-            !(sb.HasMember("enabled") && sb["enabled"].IsBool() && !sb["enabled"].GetBool());
-        model.AddMember(rapidjson::Value("enabled", alloc), rapidjson::Value(enabled), alloc);
+        if (mid.isEmpty()) mid = widgetId + QStringLiteral("-binding-") + tp;
+        setStr(model, "id", mid);
 
-        rapidjson::Value opts(rapidjson::kObjectType);
-        const auto addOptStr = [&](const char* key, const char* srcKey) {
-            if (!sb.HasMember(srcKey) || !sb[srcKey].IsString())
-                return;
-            const QByteArray b = QString::fromUtf8(sb[srcKey].GetString(),
-                static_cast<int>(sb[srcKey].GetStringLength())).toUtf8();
-            opts.AddMember(rapidjson::Value(key, alloc),
-                           rapidjson::Value(b.constData(), b.size(), alloc), alloc);
-        };
-        if (sb.HasMember("fallbackValue")) {
-            addOptStr("fallbackValue", "fallbackValue");
-            addOptStr("fallback", "fallbackValue");
-        } else if (sb.HasMember("fallback")) {
-            addOptStr("fallbackValue", "fallback");
-            addOptStr("fallback", "fallback");
+        QString srcType = (sb.HasMember("sourceType") && sb["sourceType"].IsString())
+            ? QString::fromUtf8(sb["sourceType"].GetString(), static_cast<int>(sb["sourceType"].GetStringLength()))
+            : QStringLiteral("tag");
+        setStr(model, "sourceType", srcType);
+        QString srcRef = (sb.HasMember("sourceRef") && sb["sourceRef"].IsString())
+            ? QString::fromUtf8(sb["sourceRef"].GetString(), static_cast<int>(sb["sourceRef"].GetStringLength()))
+            : QString();
+        setStr(model, "sourceRef", srcRef);
+        QString srcPath = (sb.HasMember("sourcePath") && sb["sourcePath"].IsString())
+            ? QString::fromUtf8(sb["sourcePath"].GetString(), static_cast<int>(sb["sourcePath"].GetStringLength()))
+            : QStringLiteral("value");
+        setStr(model, "sourcePath", srcPath);
+        setStr(model, "targetProperty", tp);
+        // 仅当简单绑定显式提供 transformExpression 时才覆盖；否则保留正式模型的原值。
+        if (sb.HasMember("transformExpression") && sb["transformExpression"].IsString()) {
+            const QString tfExpr = QString::fromUtf8(
+                sb["transformExpression"].GetString(),
+                static_cast<int>(sb["transformExpression"].GetStringLength()));
+            setStr(model, "transformExpression", tfExpr);
         }
-        if (sb.HasMember("valueType"))
-            addOptStr("valueType", "valueType");
-        model.AddMember(rapidjson::Value("options", alloc), opts, alloc);
+        // enabled：简单绑定显式提供时以此为准；否则保留既有正式模型的值。
+        // 既无显式值、也无既有模型（全新绑定）时默认启用，保持与新建绑定约定一致。
+        if (sb.HasMember("enabled") && sb["enabled"].IsBool()) {
+            const bool enabled = sb["enabled"].GetBool();
+            rapidjson::Value k("enabled", alloc); rapidjson::Value v(enabled);
+            if (model.HasMember(k)) model[k] = v; else model.AddMember(k, v, alloc);
+        } else if (!byTarget.count(tp)) {
+            rapidjson::Value k("enabled", alloc); rapidjson::Value v(true);
+            model.AddMember(k, v, alloc);
+        }
+
+        // options：保留既有选项未知键，仅覆盖简单绑定提供的 fallback/valueType。
+        rapidjson::Value opts(rapidjson::kObjectType);
+        if (byTarget.count(tp)) {
+            const rapidjson::Value& existing = (*bm)[byTarget[tp]];
+            if (existing.HasMember("options") && existing["options"].IsObject())
+                for (auto it = existing["options"].MemberBegin(); it != existing["options"].MemberEnd(); ++it) {
+                    rapidjson::Value ck; ck.CopyFrom(it->name, alloc);
+                    rapidjson::Value cv; cv.CopyFrom(it->value, alloc);
+                    opts.AddMember(ck, cv, alloc);
+                }
+        }
+        // #3073 R2 BLOCKER 1：回退值是 JSON 原生类型（number / bool / string），
+        // 不能只按字符串复制，否则数值 0、浮点与布尔会在落盘时被静默丢弃或退化成字符串。
+        // 直接按 rapidjson 原类型 CopyFrom，保持与 UI 正式类型约束一致。
+        const auto addOptValue = [&](const char* key, const char* srcKey) {
+            if (!sb.HasMember(srcKey) || sb[srcKey].IsNull()) return;
+            rapidjson::Value v; v.CopyFrom(sb[srcKey], alloc);
+            rapidjson::Value k(key, alloc);
+            if (opts.HasMember(k)) opts[k] = v; else opts.AddMember(k, v, alloc);
+        };
+        // #3073 R3：与 QML mergeBindingsForSave 同一契约。options.valueType 是正式类型
+        // 事实源，写入的 fallback 必须与之兼容；否则「valueType=double + fallback="5"」
+        // 会形成自相矛盾的 canonical 数据。无 valueType 时不施加约束；空串是用户显式清空的
+        // 哨兵值，按放行处理。显式提供的 valueType 优先于继承值。
+        const auto readFormalValueType = [&]() -> QString {
+            rapidjson::Value kv("valueType", alloc);
+            // 生效类型：显式提供的 valueType 优先，否则继承既有正式 options.valueType。
+            if (sb.HasMember(kv) && sb[kv].IsString())
+                return QString::fromUtf8(sb[kv].GetString(), static_cast<int>(sb[kv].GetStringLength()));
+            if (opts.HasMember(kv) && opts[kv].IsString())
+                return QString::fromUtf8(opts[kv].GetString(), static_cast<int>(opts[kv].GetStringLength()));
+            return QString();
+        };
+        const auto fallbackMatchesFormalType = [&](const rapidjson::Value& v) -> bool {
+            // fallback 只接受 JSON 标量原生类型；数组/对象不是合法回退值，一律拒绝。
+            if (!(v.IsString() || v.IsBool() || v.IsNumber() || v.IsNull())) return false;
+            const QString vt = readFormalValueType().toLower();
+            if (vt.isEmpty() || v.IsNull()) return true;
+            if (v.IsString() && v.GetStringLength() == 0) return true;   // 显式清空哨兵
+            if (vt == QStringLiteral("bool") || vt == QStringLiteral("boolean")) return v.IsBool();
+            if (vt == QStringLiteral("string") || vt == QStringLiteral("text")) return v.IsString();
+            if (vt == QStringLiteral("double") || vt == QStringLiteral("float") ||
+                vt == QStringLiteral("number") || vt == QStringLiteral("real") ||
+                vt == QStringLiteral("int") || vt == QStringLiteral("integer") ||
+                vt == QStringLiteral("long") || vt == QStringLiteral("short")) return v.IsNumber();
+            return true;   // 未知 valueType 不施加约束
+        };
+        // #3073 R3：valueType 与 fallback 作为「原子对」判定。候选 fallback 取本次简单绑定
+        // 提供的值（没有则沿用既有 options.fallback）；只有兼容时才同时写入两者，避免
+        // 「只改类型却留下不兼容旧值」或「只写坏值」形成自相矛盾的 canonical 数据。
+        const char* fallbackKey = nullptr;
+        if (sb.HasMember("fallbackValue")) fallbackKey = "fallbackValue";
+        else if (sb.HasMember("fallback")) fallbackKey = "fallback";
+        rapidjson::Value fkExisting("fallback", alloc);
+        const rapidjson::Value* candidate = nullptr;
+        if (fallbackKey) candidate = &sb[fallbackKey];
+        else if (opts.HasMember(fkExisting)) candidate = &opts[fkExisting];
+        const bool compatible = candidate == nullptr || fallbackMatchesFormalType(*candidate);
+        if (compatible) {
+            if (sb.HasMember("valueType")) addOptValue("valueType", "valueType");
+            if (fallbackKey) {
+                addOptValue("fallbackValue", fallbackKey);
+                addOptValue("fallback", fallbackKey);
+            }
+        }
+        { rapidjson::Value k("options", alloc);
+          if (model.HasMember(k)) model[k] = opts; else model.AddMember(k, opts, alloc); }
 
         if (byTarget.count(tp))
-            (*bm)[byTarget[tp]] = model;   // 覆盖既有正式模型（保留位置，避免重开重复）
+            (*bm)[byTarget[tp]] = model;   // 覆盖既有正式模型（保留位置与未知字段）
         else
             bm->PushBack(model, alloc);    // 追加 P15 新增绑定
     }
@@ -901,6 +994,12 @@ void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
                                      static_cast<rapidjson::SizeType>(k.size()), alloc);
                 if (merged.HasMember(key)) merged[key] = member;
                 else merged.AddMember(key, member, alloc);
+            }
+            // #1177 P0-3：剔除纯内部辅助字段，禁止 loadedBoundTps/loadedBindingModels/
+            // _loadedBoundTps 等进入 canonical 项（仅为内存态合并辅助，非持久化契约）。
+            for (const char* internalKey : { "loadedBoundTps", "loadedBindingModels", "_loadedBoundTps" }) {
+                rapidjson::Value ik(internalKey, alloc);
+                if (merged.HasMember(ik)) merged.RemoveMember(ik);
             }
             mergedItems.PushBack(merged, alloc);
         }

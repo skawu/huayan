@@ -90,6 +90,8 @@ ApplicationWindow {
         root.projectReady = false
         root._canvasLoadedProjectId = ""
         root.objectBindings = ({})
+        root._loadedPages = []
+        root._loadedPagesProjectId = ""
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
@@ -101,6 +103,14 @@ ApplicationWindow {
     // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
+    // #1177 ENG-P0/Fix-D：壳持有全部工程页面缓存（由画布在 load/save/切页时发布），
+    // 使停留在 P15 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
+    property var _loadedPages: []
+    // #1177 P0-3：页面缓存所属工程身份；仅当与 currentProject.projectId 一致时才允许落盘，
+    // 禁止把工程 A 的页面缓存写入工程 B。
+    property string _loadedPagesProjectId: ""
+    property string statusMessage: ""
+    function showStatus(msg) { root.statusMessage = (msg ? msg : "") }
     property var selectedObjectBindableProperties: []   // 选中构件可绑定的运行态属性（资产 bindingModels 的 targetProperty 集合）
     property string selectedObjectLabel: ""
     property string pendingCanvasObjectId: ""    // P12 插入生成的稳定对象身份，供 P11 注入
@@ -136,17 +146,87 @@ ApplicationWindow {
     // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
     // 形状与 IndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
     // 同一 targetProperty 的用户绑定覆盖既有（去重），使画布组件按用户绑定显示 live 值。
+    // #1177 ENG-P0：绑定编辑（增/改/解）后，把合并结果即时写回画布 widget 的 bindingModels，
+    // 使画布在内存中即时反映编辑（GUI 立即可见），并让画布载入态与编辑投影保持一致。
+    function syncWidgetBindingsToCanvas(oid) {
+        const canvas = pageHost.item
+        if (!canvas || !canvas.canvasWidgets) return
+        const ws = canvas.canvasWidgets
+        for (let i = 0; i < ws.length; ++i) {
+            const w = ws[i]
+            if (w && w.id === oid) {
+                w.bindingModels = root.mergeBindingsForSave(w, root.objectBindings)
+                return
+            }
+        }
+    }
     function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
         if (root.selectedObjectId.length === 0 || !sourceRef) return
         // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
         const tgt = targetProperty || String(sourceRef)
         const prev = root.objectBindings[root.selectedObjectId] || []
-        const filtered = prev.filter(b => !(b && b.targetProperty === tgt))
-        filtered.push({ sourceRef: sourceRef, targetProperty: tgt,
-                        sourcePath: sourcePath || "", fallbackValue: fallbackValue || "" })
+        const prevEntry = prev.find(function (b) { return b && b.targetProperty === tgt }) || null
+        const filtered = prev.filter(function (b) { return !(b && b.targetProperty === tgt) })
+        // #1177 P0-2：以既有条目为基底（保留未编辑配置：fallback/valueType/transform/enabled），
+        // 仅覆盖调用方**显式传入**的字段；未传入（undefined）表示「字段未修改」，保留原值。
+        // 禁止把空字符串当作「覆盖」写入，否则会抹掉既有数值 fallback 等配置。
+        const entry = prevEntry ? Object.assign({}, prevEntry) : {}
+        entry.sourceRef = sourceRef
+        entry.targetProperty = tgt
+        entry.sourcePath = (sourcePath !== undefined)
+            ? sourcePath
+            : (prevEntry && prevEntry.sourcePath !== undefined ? prevEntry.sourcePath : "")
+        // fallbackValue：仅当调用方显式提供（值 !== undefined）才覆盖；undefined 表示「字段未修改」保留原值，
+        // 显式空串 "" 表示「用户明确清空」。三种情况：未修改/清空/设新值。
+        if (fallbackValue !== undefined) entry.fallbackValue = fallbackValue
+        filtered.push(entry)
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
+        root.projectDirty = true   // #1177 P0-B Task1：P15 绑定编辑产生未保存修改
+        const oid = root.selectedObjectId
+        root.syncWidgetBindingsToCanvas(oid)
+        // #3073 数据安全收口（任务二）：把本次赋值的 tp 纳入「已载入目标索引」(loadedBoundTps)，
+        // 使同会话解绑能被正确识别为显式解绑（与载入时即属用户投影的 tp 同等处理），避免新增绑定
+        // 解绑后误判为保留而复活。优先更新实时画布 widget；画布已销毁时回退到 _loadedPages 缓存项。
+        if (tgt && typeof tgt === "string" && tgt.length > 0) {
+            let synced = false
+            const cv = pageHost.item
+            if (cv && cv.canvasWidgets) {
+                const ws = cv.canvasWidgets
+                for (let i = 0; i < ws.length; ++i) {
+                    const w = ws[i]
+                    if (w && w.id === oid) {
+                        const ltRaw = (w.loadedBoundTps && typeof w.loadedBoundTps.length === "number") ? w.loadedBoundTps : []
+                        const lt = asNativeArray(ltRaw)
+                        if (lt.indexOf(tgt) < 0) lt.push(tgt)
+                        w.loadedBoundTps = lt
+                        synced = true
+                        break
+                    }
+                }
+            }
+            if (!synced && root._loadedPages) {
+                const np = root._loadedPages.slice()
+                for (let i = 0; i < np.length; ++i) {
+                    const items = np[i] && np[i].items
+                    if (!items || typeof items.length !== "number") continue
+                    for (let j = 0; j < items.length; ++j) {
+                        if (items[j] && items[j].id === oid) {
+                            const ltRaw = (items[j].loadedBoundTps && typeof items[j].loadedBoundTps.length === "number") ? items[j].loadedBoundTps : []
+                            const lt = asNativeArray(ltRaw)
+                            if (lt.indexOf(tgt) < 0) lt.push(tgt)
+                            items[j] = Object.assign({}, items[j], { loadedBoundTps: lt })
+                            np[i] = Object.assign({}, np[i], { items: items })
+                            root._loadedPages = np
+                            synced = true
+                            break
+                        }
+                    }
+                    if (synced) break
+                }
+            }
+        }
     }
     // 解除某 targetProperty 的绑定。
     function unbindTagFromSelectedObject(targetProperty) {
@@ -156,6 +236,8 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
+        root.projectDirty = true   // #1177 P0-B Task1：P15 解除绑定产生未保存修改
+        root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
@@ -204,15 +286,314 @@ ApplicationWindow {
         if (issue.objectId) root.selectedObjectId = issue.objectId
         root.activatePage(issue.targetPageId || "P14")
     }
-    // #1177 U3：主工具栏「保存」→ 触发当前活动页（P11 画布）经 projectDocumentController 真实落盘 .hy。
+    // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
+    // 未知/缺失 valueType 不施加约束；空串表示用户显式清空，按哨兵值放行。
+    function fallbackTypeCompatible(valueType, value) {
+        const vt = String(valueType || "").toLowerCase()
+        if (vt.length === 0 || value === "") return true
+        const numeric = (vt === "double" || vt === "float" || vt === "number" || vt === "real" ||
+                         vt === "int" || vt === "integer" || vt === "long" || vt === "short")
+        if (numeric) return typeof value === "number"
+        if (vt === "bool" || vt === "boolean") return typeof value === "boolean"
+        if (vt === "string" || vt === "text") return typeof value === "string"
+        return true
+    }
+
+    // #3073 R3：资产继承实例解除用户覆盖后，按已批准语义回退到「类型默认」。
+    // 类型默认来自 assetCatalog 的正式 component bindingModels，经 materializeComponentInstance
+    // 物化（与画布 mapItems 同一事实源），不另造默认值、不新增 Schema 字段。
+    function typeDefaultBindingFor(item, tp) {
+        if (!projectDocumentController || !item.assetId) return null
+        let builtin = {}
+        let user = {}
+        try { builtin = projectDocumentController.assetCatalog() || {} } catch (e) { return null }
+        if (projectDocumentController.userComponentCatalog) {
+            try { user = projectDocumentController.userComponentCatalog() || {} }
+            catch (e) { /* 用户目录不可用时仅用内置目录 */ }
+        }
+        const groups = [builtin.components, user.components]
+        for (let g = 0; g < groups.length; ++g) {
+            const comps = groups[g]
+            if (!comps || typeof comps.length !== "number") continue
+            for (let i = 0; i < comps.length; ++i) {
+                const comp = comps[i]
+                if (!comp || (comp.id || "") !== item.assetId) continue
+                let eff = {}
+                try {
+                    eff = projectDocumentController.materializeComponentInstance(
+                        comp.defaultProperties || {}, comp.bindingModels || [], {}, []) || {}
+                } catch (e) { return null }
+                const defs = eff.bindingModels
+                if (!defs || typeof defs.length !== "number") return null
+                for (let k = 0; k < defs.length; ++k) {
+                    const d = defs[k]
+                    if (d && d.targetProperty === tp)
+                        return {
+                            id: item.id + "-default-binding-" + tp,
+                            sourceType: "tag", sourceRef: d.sourceRef,
+                            sourcePath: "value", targetProperty: tp, enabled: true
+                        }
+                }
+                return null
+            }
+        }
+        return null
+    }
+
+    // #1177 ENG-P0：绑定合并（统一在根级，供画布保存与跨页保存共用）。
+    // item：画布 widget 或已缓存页面 item（含 bindingModels / loadedBoundTps / id / fromAssetCatalog / inherit）。
+    // ob：shell.objectBindings（按 objectId 索引的编辑投影）。
+
+    // Qt 把嵌套 QVariantList 暴露为「类数组」QJSValue：Array.isArray 返回 false，但 typeof x.length === "number"。
+    // 统一转换为原生 JS 数组，供保真保存与缓存同步使用（避免误判为非数组而跳过）。
+    function asNativeArray(x) {
+        if (!x) return []
+        if (Array.isArray(x)) return x.slice()
+        if (typeof x.length === "number") { const o = []; for (let i = 0; i < x.length; ++i) o.push(x[i]); return o }
+        return []
+    }
+
+    function mergeBindingsForSave(item, ob) {
+        const obj = ob || {}
+        const u0 = obj[item.id]
+        // #3073 任务一：编辑投影未初始化（页面未访问 / 从未编辑）→ 持久化绑定必须原样保留，
+        // 不得误判为显式解绑。与「显式置空投影」(u0 为 [] 数组) 严格区分：后者才是用户主动解除全部绑定。
+        // 旧版以 persisted item.bindings 反推 unbind 集合，会把未编辑页面（含未知字段）的既有绑定/回退项丢弃。
+        if (u0 === undefined) {
+            const pers = asNativeArray(item.bindingModels)
+            const persisted = asNativeArray(item.loadedBindingModels)
+            return (pers.length ? pers : persisted).slice()
+        }
+        const user = (u0 && (Array.isArray(u0) || (u0 && typeof u0.length === "number")))
+            ? (Array.isArray(u0) ? u0 : [u0]) : []
+        // #1177 ENG-P0：基线取纯载入态 loadedBindingModels（与有效视图 bindingModels 分离），
+        // 避免编辑/解绑后把「合并结果」误当作基线再次合并，导致解除后旧数据复活或重复叠加。
+        const base = (item.loadedBindingModels && typeof item.loadedBindingModels.length === "number") ? item.loadedBindingModels
+            : (item.bindingModels && typeof item.bindingModels.length === "number") ? item.bindingModels : []
+        // #3073 任务一：unbind 判定仅基于「载入时即属用户编辑投影的 tp 集合」(loadedBoundTps/_loadedBoundTps)，
+        // 绝不回退到 persisted item.bindings 反推——后者会把未编辑页面的既有绑定误判为已解除而被丢弃或回退。
+        const loadedUserTps = ((item.loadedBoundTps && typeof item.loadedBoundTps.length === "number") ? item.loadedBoundTps
+            : (item._loadedBoundTps && typeof item._loadedBoundTps.length === "number") ? item._loadedBoundTps
+            : [])
+        const byTp = {}
+        for (let i = 0; i < base.length; ++i) { const m = base[i]; if (m && m.targetProperty) byTp[m.targetProperty] = { base: m } }
+        for (let i = 0; i < user.length; ++i) { const b = user[i]; if (b && b.targetProperty) { if (!byTp[b.targetProperty]) byTp[b.targetProperty] = {} } }
+        const findUser = function (tp) { for (let i = 0; i < user.length; ++i) if (user[i] && user[i].targetProperty === tp) return user[i]; return null }
+        const out = []
+        for (const tp in byTp) {
+            const e = byTp[tp]
+            const userB = findUser(tp)
+            if (userB) {
+                const baseM = e.base || {}
+                const model = {}
+                for (const k in baseM) model[k] = baseM[k]   // 保留 id/transform/options/未知扩展
+                model.id = baseM.id || (item.id + "-binding-" + tp)
+                model.sourceRef = userB.sourceRef
+                if (userB.sourceType) model.sourceType = userB.sourceType
+                model.sourcePath = (userB.sourcePath !== undefined && userB.sourcePath !== null)
+                    ? userB.sourcePath : (baseM.sourcePath || "value")
+                model.targetProperty = tp
+                if (typeof userB.enabled === "boolean") model.enabled = userB.enabled
+                if (userB.transformExpression !== undefined) model.transformExpression = userB.transformExpression
+                const opts = (baseM.options && typeof baseM.options === "object") ? Object.assign({}, baseM.options) : {}
+                // #3073 R2/R3：valueType 与 fallback 必须作为「原子对」一起判定/写入。
+                // 判定用「生效类型」= 显式提供的 valueType 或继承的正式类型；若只改了类型
+                // 却留下不兼容的旧 fallback，同样会形成自相矛盾的 canonical 数据。
+                // 不做数字字符串猜测（合法字符串 "12" 不被悄悄转回数值）。
+                const pendingVt = (userB.valueType !== undefined) ? userB.valueType : opts.valueType
+                const existingFb = (opts.fallback !== undefined) ? opts.fallback : opts.fallbackValue
+                const hasNewFb = (userB.fallbackValue !== undefined)
+                const candidateFb = hasNewFb ? userB.fallbackValue : existingFb
+                if (root.fallbackTypeCompatible(pendingVt, candidateFb)) {
+                    if (userB.valueType !== undefined) opts.valueType = userB.valueType
+                    if (hasNewFb) {
+                        opts.fallbackValue = candidateFb
+                        opts.fallback = candidateFb
+                    }
+                }
+                model.options = opts
+                out.push(model)
+            } else {
+                // #3073 R3：解除用户覆盖后的即时态与重开态必须一致。
+                // 可继承资产实例（fromAssetCatalog 且未冻结）按已批准语义回退到类型默认：
+                // 解除只是移除用户覆盖，不能让绑定在编辑器当前态暂时消失、重开时又被
+                // mapItems 重新物化出来。类型默认持久化进 canonical bindingModels，
+                // 重开后不会二次补默认，也不会"自动恢复"用户覆盖。
+                const inheritable = !!item.fromAssetCatalog && item.inherit !== false
+                if (inheritable && loadedUserTps.indexOf(tp) >= 0) {
+                    const def = root.typeDefaultBindingFor(item, tp)
+                    if (def) {
+                        // 只回退 sourceRef 到类型默认；实例/类型模型的正式契约
+                        // （options.valueType、transformExpression、enabled、未知扩展、稳定 id）
+                        // 必须原样保留，否则解除覆盖会丢掉类型约束，后续 P15 编辑无硬约束。
+                        const restored = Object.assign({}, def)
+                        const keep = e.base || {}
+                        for (const k in keep) {
+                            if (k === "sourceRef") continue
+                            restored[k] = keep[k]
+                        }
+                        out.push(restored)
+                        continue
+                    }
+                }
+                // 非继承对象：载入时即用户绑定而今被解除 → 丢弃（避免重开复活）。
+                if (loadedUserTps.indexOf(tp) >= 0) continue
+                if (e.base) out.push(e.base)
+            }
+        }
+        return out
+    }
+    // #3073 任务二验证辅助：返回 _loadedPages 中指定 item 的 loadedBoundTps（原生数组）。
+    // 用于确认画布卸载（P15）时 Fix C 的 _loadedPages 缓存分支仍能同步 loadedBoundTps——
+    // 该分支处理 Qt 嵌套 QVariantList 的 array-like 结构，旧版 Array.isArray 会跳过，导致同步失败。
+    function loadedBoundTpsForItem(itemId) {
+        const np = root._loadedPages || []
+        for (let i = 0; i < np.length; ++i) {
+            const items = np[i] && np[i].items
+            if (!items || typeof items.length !== "number") continue
+            for (let j = 0; j < items.length; ++j) {
+                if (items[j] && items[j].id === itemId) {
+                    const lt = items[j].loadedBoundTps
+                    return (lt && typeof lt.length === "number") ? asNativeArray(lt) : []
+                }
+            }
+        }
+        return []
+    }
+    // #1177 P0-4 验证辅助：以 JSON 字符串构造真实 JS 对象后驱动 mergeBindingsForSave，
+    // 返回合并结果 JSON（避免 C++↔QML 复杂嵌套对象传参的 marshaling 不确定性）。
+    function mergeBindingsForSaveFromJson(baseJson, obJson) {
+        const base = JSON.parse(baseJson)
+        const ob = JSON.parse(obJson)
+        return JSON.stringify(mergeBindingsForSave({ id: "obj-p4", loadedBindingModels: base }, ob))
+    }
+    // #3073 任务一反例辅助：构造「编辑投影未初始化(u0===undefined) + 持久化 bindings 存在」的 item，
+    // 驱动真实 mergeBindingsForSave。注意：bindings 参数仅用于复现旧版触发条件（旧版 loadedUserTps 会
+    // 回退到 persisted item.bindings 反推 unbind 集合）；新版短路分支只读 bindingModels/loadedBindingModels，
+    // 不会消费 bindings。bindings 经 JSON.parse 为原生数组，精确复现审查点描述的触发条件（红→绿对比）。
+    function mergeBindingsForSaveWithBindingsFromJson(baseJson, obJson, bindingsJson) {
+        const base = JSON.parse(baseJson)
+        const ob = JSON.parse(obJson)
+        const bindings = JSON.parse(bindingsJson)
+        return JSON.stringify(mergeBindingsForSave(
+            { id: "obj-review", loadedBindingModels: base, bindingModels: base, bindings: bindings }, ob))
+    }
+    // #1177 ENG-P0/Fix-D：跨页保存——壳持有全部工程页面缓存；把 shell.objectBindings 编辑投影
+    // 合并进每个页面各 widget 的 bindingModels（基线+增量），经控制器真实落盘 .hy。
+    // 画布被 Loader 销毁（停留在 P15 等页）时仍能为画布页持久化 Binding 编辑。
+    function commitProject(savePath) {
+        if (!projectDocumentController || !savePath) {
+            root.showStatus("保存失败：无工程会话或路径")
+            return false
+        }
+        // #1177 P0-1/P0-3：仅当存在有效工程会话、目标路径属于当前工程、且页面缓存归属一致时才保存；
+        // 禁止保存尚未加载完成或把工程 A 的页面缓存写入工程 B。
+        const cur = root.currentProject || {}
+        if (!cur.projectId) {
+            root.showStatus("保存失败：尚无有效工程会话")
+            return false
+        }
+        // #3073 R2 质量门：缓存归属必须「已建立且精确匹配」。旧版只在归属非空且不匹配时
+        // 拦截，导致新建工程/失败回滚/尚未 ready 时（_loadedPages 非空但归属为空）可把
+        // 工程 A 的页面缓存写进工程 B。这里改为 fail-closed。
+        if (!root.projectReady) {
+            root.showStatus("保存失败：工程会话尚未就绪")
+            return false
+        }
+        if (root._loadedPagesProjectId.length === 0 || root._loadedPagesProjectId !== cur.projectId) {
+            root.showStatus("保存失败：页面缓存与当前工程不一致")
+            return false
+        }
+        // #3073 R2 质量门：目标路径必须确实是当前工程已打开/保存的路径。
+        // 否则把工程 A 的页面缓存写进一个全新的 B 文件会绕过身份比对（首次提交无 previous）。
+        const ownerPath = (root.currentProjectFilePath || "").toString()
+        if (ownerPath.length === 0 || String(savePath) !== ownerPath) {
+            root.showStatus("保存失败：目标路径不属于当前工程")
+            return false
+        }
+        const srcPages = root._loadedPages || []
+        if (srcPages.length === 0) {
+            root.showStatus("保存失败：尚无已加载的页面")
+            return false
+        }
+        const pages = srcPages.map(function (pg) {
+            const items = (pg.items || []).map(function (it) {
+                if (!it || typeof it !== "object") return { saved: it, cached: it }
+                // #3073 任务一：编辑投影未初始化（页面未访问 / 从未编辑）→ 简单 bindings 投影必须原样保留，
+                // 绝不得以 [] 覆盖持久化 simple bindings（与「显式置空投影」u0 为 [] 严格区分）。
+                const projRaw = (root.objectBindings && root.objectBindings[it.id]) ? root.objectBindings[it.id] : undefined
+                const hasProjection = projRaw !== undefined
+                const ob = hasProjection ? (Array.isArray(projRaw) ? projRaw : [projRaw]) : []
+                const merged = root.mergeBindingsForSave(it, root.objectBindings)
+                const simpleBindings = hasProjection ? ob : asNativeArray(it.bindings)
+                // #1177 P0-3：剔除纯内部辅助字段（loadedBoundTps/loadedBindingModels）后方可进入 canonical 项。
+                const cleanIt = Object.assign({}, it)
+                delete cleanIt.loadedBoundTps
+                delete cleanIt.loadedBindingModels
+                delete cleanIt._loadedBoundTps
+                return {
+                    // 落盘项：剔除内部同步字段。
+                    saved: Object.assign({}, cleanIt, { bindingModels: merged, bindings: simpleBindings }),
+                    // #3073 任务二：缓存写回须保留内部同步字段（loadedBoundTps/loadedBindingModels），
+                    // 使同会话解绑能被正确识别为显式解绑（与载入时即属用户投影的 tp 同等处理），避免新增/解除后误判复活。
+                    cached: Object.assign({}, it, { bindingModels: merged, bindings: simpleBindings })
+                }
+            })
+            return {
+                saved: Object.assign({}, pg, { items: items.map(function (e) { return e.saved }) }),
+                cached: Object.assign({}, pg, { items: items.map(function (e) { return e.cached }) })
+            }
+        })
+        const document = {
+            project: {
+                projectId: cur.projectId,
+                name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
+                pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages
+            }
+        }
+        const ok = projectDocumentController.saveProject(savePath, document)
+        if (ok) {
+            root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
+            root.showStatus("已保存：" + savePath)
+        } else {
+            const le = projectDocumentController.lastError
+            const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
+            root.showStatus("保存失败：" + (detail ? detail : "IO/权限错误"))
+        }
+        return ok
+    }
+    // #1177 U3 / ENG-P0：主工具栏「保存」→ 真实落盘 .hy。
+    // 始终刷新画布页缓存（合并 objectBindings），使停留在 P15 等其它页时也能持久化 Binding 编辑。
     function saveActivePage() {
+        // #1177 ENG-P0/Fix-D：保存路径优先用壳持有的 currentProjectFilePath（测试/EnsureCurrentProject 已设为目标路径），
+        // 而非壳未声明的 projectSourcePath（画布才经 binding 持有）。回退到 projectSourcePath/canvasProjectPath。
+        const savePath = (root.currentProjectFilePath && root.currentProjectFilePath.length > 0)
+            ? root.currentProjectFilePath
+            : (root.projectSourcePath && root.projectSourcePath.length > 0) ? root.projectSourcePath
+            : root.canvasProjectPath
+        // #1177 ENG-P0：画布页索引来自画布组件自身的 currentPageIndex（已声明且随页签同步），
+        // 不再经未声明的 _canvasPageIdx 中转（其写入会因属性不存在而抛错，曾导致 loadCanvasLayout 中断）。
+        const canvasItem = pageHost.item
+        const ci = (canvasItem && typeof canvasItem.currentPageIndex === "number") ? canvasItem.currentPageIndex : -1
+        if (typeof ci === "number" && ci >= 0 && ci < (root._loadedPages || []).length) {
+            const pg = root._loadedPages[ci] || {}
+            const items = pg.items || []
+            const merged = items.map(function (it) {
+                return Object.assign({}, it, { bindingModels: root.mergeBindingsForSave(it, root.objectBindings) })
+            })
+            const np = (root._loadedPages || []).slice()
+            np[ci] = Object.assign({}, pg, { items: merged })
+            root._loadedPages = np
+        }
         const it = pageHost.item
         if (it && typeof it.saveCanvasLayout === "function") {
             const ok = it.saveCanvasLayout()
-            if (ok) root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            if (ok) root.projectDirty = false
             return ok
         }
-        return false
+        // 活动页非画布（如 P15）：画布页已刷新，直接提交全部页面。
+        return root.commitProject(savePath)
     }
     // #1177 闭环：真实「新建工程」——经唯一持久化 Authority 创建新 canonical 工程身份（.hy），
     // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。
@@ -292,6 +673,8 @@ ApplicationWindow {
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
         root._canvasLoadedProjectId = ""
+        root._loadedPages = []
+        root._loadedPagesProjectId = ""
         let p = {}
         try { p = projectDocumentController.createProject(name || "未命名工程", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
         // #1177 #2：创建成功才更新工程身份、置就绪并进入画布；失败不得谎称就绪或进入 P11。
@@ -399,6 +782,8 @@ ApplicationWindow {
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
+        root._loadedPages = []
+        root._loadedPagesProjectId = ""
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
         // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }

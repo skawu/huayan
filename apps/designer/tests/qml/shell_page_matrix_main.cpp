@@ -266,18 +266,28 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     expectPage(QStringLiteral("P01"), "openRecentRequested", currentPageItem(window), QStringLiteral("P11"));
 
-    // #1177 P0-B #4 / P0-A #2：损坏/不存在文件加载失败 → 不谎称成功、不改变工程身份、清空跨页状态。
+    // #1177 / #3073 R3 正式契约：损坏/不存在文件读取失败时 fail-closed，
+    // 保留原工程身份/ready/未保存编辑与全部跨页上下文，不得谎称成功或清空用户状态。
     {
         const QString beforeId = window->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
         const bool wasReady = window->property("projectReady").toBool();
+        const QVariantMap beforeBindings = window->property("objectBindings").toMap();
+        const QString beforeSelId = window->property("selectedObjectId").toString();
+        const bool beforeDirty = window->property("projectDirty").toBool();
         const bool ok = invokeBool(window, "openProjectAt", QVariant(QStringLiteral("corrupt-does-not-exist.hy")));
         QTest::qWait(60);
         const QString afterId = window->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
         const bool afterReady = window->property("projectReady").toBool();
-        const bool bindingsCleared = window->property("objectBindings").toMap().isEmpty();
-        check(!ok && afterId == beforeId && afterReady == wasReady && bindingsCleared,
-              QStringLiteral("openProjectAt(corrupt) returns false, keeps identity/ready, clears bindings: ok=%1 before=%2 after=%3 ready=%4 cleared=%5")
-                  .arg(ok).arg(beforeId).arg(afterId).arg(afterReady).arg(bindingsCleared));
+        const QVariantMap afterBindings = window->property("objectBindings").toMap();
+        const QString afterSelId = window->property("selectedObjectId").toString();
+        const bool afterDirty = window->property("projectDirty").toBool();
+        const QString openErr = window->property("lastOpenError").toString();
+        check(!ok && afterId == beforeId && afterReady == wasReady
+                  && afterBindings == beforeBindings && afterSelId == beforeSelId && afterDirty == beforeDirty
+                  && !openErr.isEmpty(),
+              QStringLiteral("openProjectAt(corrupt) fail-closed: keeps identity/ready/bindings/selection/dirty and reports error: ok=%1 before=%2 after=%3 ready=%4 bindingsEqual=%5 err=%6")
+                  .arg(ok).arg(beforeId).arg(afterId).arg(afterReady)
+                  .arg(afterBindings == beforeBindings).arg(openErr));
     }
 
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
@@ -296,17 +306,51 @@ int main(int argc, char* argv[])
     // P0-A(a)「启动无工程」已在启动时（任何用户动作之前）校验，见上方 P0-A(a) 块。
     {
         // (b) 用户明确新建后，工程身份才生效（验证 U1 接线与 createAndOpenNewProject）。
+        // #3073 R3 正式契约：切换瞬间清空上一工程跨页状态；画布载入成功后又按每个真实
+        // widget 恢复编辑投影（mapItems 为每个 w.id 建立键）。因此终态不是「objectBindings 为空」，
+        // 而是「旧工程零残留 + 投影只属于新工程」——比 isEmpty() 更强的断言。
+        const QString legacyKey = QStringLiteral("legacy-old-project-object");
+        const QString legacyTag = QStringLiteral("legacy.old.tag");
+        const QString beforeId = window->property("currentProject").toMap()
+            .value(QStringLiteral("projectId")).toString();
+        QVariantMap seeded = window->property("objectBindings").toMap();
+        QVariantMap legacyBinding;
+        legacyBinding[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        legacyBinding[QStringLiteral("sourceRef")] = legacyTag;
+        seeded[legacyKey] = QVariantList() << legacyBinding;
+        window->setProperty("objectBindings", seeded);
+        window->setProperty("selectedObjectId", legacyKey);
+
         invokeVoid1sv(window, "createAndOpenNewProject", QStringLiteral("P0A-测试工程"));
         QTest::qWait(60);
         const QVariantMap m2 = window->property("currentProject").toMap();
         const QString newId = m2.value(QStringLiteral("projectId")).toString();
-        check(!newId.isEmpty() && window->property("projectReady").toBool(),
-              QStringLiteral("P0-A explicit create sets currentProject: projectId=%1 projectReady=%2")
-                  .arg(newId).arg(window->property("projectReady").toBool()));
-        // #1177 P0-B #5：新建/打开切换工程时清空上一工程遗留的跨页状态，避免污染。
-        check(window->property("objectBindings").toMap().isEmpty()
-                  && window->property("selectedObjectId").toString().isEmpty(),
-              QStringLiteral("P0-A create clears cross-page state (bindings/selectedObjectId)"));
+        check(!newId.isEmpty() && newId != beforeId && window->property("projectReady").toBool(),
+              QStringLiteral("P0-A explicit create sets a NEW currentProject: old=%1 new=%2 projectReady=%3")
+                  .arg(beforeId, newId).arg(window->property("projectReady").toBool()));
+
+        // 收集新工程画布真实 widget id，作为投影归属白名单。
+        QStringList newWidgetIds;
+        for (int i = 0; i < 20 && newWidgetIds.isEmpty(); ++i) {
+            QObject* p11 = currentPageItem(window);
+            if (p11) {
+                for (const QVariant& w : p11->property("canvasWidgets").value<QVariantList>())
+                    newWidgetIds << w.toMap().value(QStringLiteral("id")).toString();
+            }
+            if (newWidgetIds.isEmpty()) { QTest::qWait(30); QCoreApplication::processEvents(); }
+        }
+        const QVariantMap after = window->property("objectBindings").toMap();
+        bool legacyBindingGone = true;
+        for (const QVariant& b : after.value(legacyKey).toList())
+            if (b.toMap().value(QStringLiteral("sourceRef")).toString() == legacyTag) legacyBindingGone = false;
+        const QString selAfter = window->property("selectedObjectId").toString();
+        bool allKeysBelongToNewProject = !newWidgetIds.isEmpty();
+        for (auto it = after.constBegin(); it != after.constEnd(); ++it)
+            if (!newWidgetIds.contains(it.key())) allKeysBelongToNewProject = false;
+        check(legacyBindingGone && selAfter != legacyKey && allKeysBelongToNewProject,
+              QStringLiteral("P0-A create: legacy cross-page state removed and projections belong only to new project: legacyGone=%1 sel=%2 scoped=%3 newWidgets=%4 keys=%5")
+                  .arg(legacyBindingGone).arg(selAfter).arg(allKeysBelongToNewProject)
+                  .arg(newWidgetIds.size()).arg(after.size()));
     }
 
     // P02 模板入口 → 画面编辑器 P11

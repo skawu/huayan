@@ -48,8 +48,15 @@ public:
     ~ProjectDocumentController() override;
 
     // ── 离线工程 CRUD ──
+    // saveProject/exportProject：把 UI 投影组装为 canonical 文档并原子提交到 filePath。
+    // 失败时返回 false 并更新 lastError/persistenceState；调用方必须据此区分两种失败：
+    //   - IoOrPrecommitFailure：确定未提交，可安全重试（canRetrySafely == true）；
+    //   - RecoveryRequired：提交结果未知，必须停止自动重试并交由用户恢复。
+    // 成功不改变工程身份；既有目标保留 metadata.id，首次提交由 path-targeted seam 铸新身份。
     Q_INVOKABLE bool saveProject(const QString &filePath, const QVariantMap &document);
     Q_INVOKABLE bool exportProject(const QString &filePath, const QVariantMap &document);
+    // loadProject：确定性分类输入；canonical-shaped 但损坏/缺 envelope/版本不支持的文档
+    // fail-closed 返回空 map，绝不回退到 legacy 重解释。调用方须检查返回值与 persistenceState。
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);
     /// #1177 U3：按 projectId 解析该工程 canonical 文件的稳定落盘路径
     ///（AppData/huayan/designer/<projectId>.hy），供 Shell/画布读写用。

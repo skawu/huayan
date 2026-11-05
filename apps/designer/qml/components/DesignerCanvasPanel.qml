@@ -15,8 +15,8 @@ Rectangle {
     // 实现"保存 → 完整关闭 → 重新打开 → 几何/属性仍在"。路径由控制器按 projectId 解析。
     property string projectId: ""
     property string projectName: ""
-    readonly property string canvasProjectPath: (root.projectId && root.projectId.length > 0 && projectDocumentController)
-        ? projectDocumentController.projectFilePath(root.projectId)
+    readonly property string canvasProjectPath: (projectId && projectId.length > 0 && projectDocumentController)
+        ? projectDocumentController.projectFilePath(projectId)
         : ""
 
     // #1177 P0-B：当前工程被打开/加载时对应的真实源文件路径（外部打开时为被打开路径，
@@ -563,13 +563,22 @@ Rectangle {
         root.statusVisible = true
         statusTimer.restart()
     }
+    // #1177 ENG-P0：绑定合并逻辑统一在 HyDesignerShell.mergeBindingsForSave（根级），
+    // 供画布保存（buildItemsFromCanvas）与主工具栏保存（saveActivePage 跨页合并）共用，
+    // 支持新增/修改/解除三态并保留 id/transform/options/未知扩展/类型默认优先级。
     // #1177 P0-B/#3：把当前画布 widgets 序列化为工程页面 items（与 load 映射对应）。
     // 不发明 page.id：保存时由调用方按当前编辑的真实工程页面 id 包裹。
     function buildItemsFromCanvas() {
         // 画布内部模型使用 w/h/componentProperties；写入 canonical 工程文档时映射回
-        // width/height/properties（与 load 边界对称），并使用 canonical 的 bindingModels
-        // 字段（不写入 shell 级 objectBindings 的临时 bindings，避免污染 canonical）。
+        // width/height/properties（与 load 边界对称）。
+        // #1177 ENG-P0：用户绑定编辑投影位于 Shell（root.shellRoot.objectBindings），由 Shell 的
+        // mergeBindingsForSave 统一合并；画布自身的 objectBindings 仅承载载入态，不能替代。
+        const shell = root.shellRoot
+        const obSrc = (shell && shell.objectBindings) ? shell.objectBindings : root.objectBindings
+        const mergeFn = (shell && typeof shell.mergeBindingsForSave === "function")
+            ? shell.mergeBindingsForSave : null
         return canvasWidgets.map(function (w) {
+            const merged = mergeFn ? mergeFn(w, obSrc) : (w.bindingModels || [])
             const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
                 width: w.w, height: w.h,
@@ -579,8 +588,15 @@ Rectangle {
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
                 properties: w.componentProperties || {},
-                bindingModels: w.bindingModels || []
+                bindingModels: merged,
+                loadedBoundTps: w.loadedBoundTps
             }
+            // #1177 ENG-P0/Fix-B：始终把 P15 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
+            // （含空数组）。若仅在非空时写，解绑(空投影)时 canonical 陈旧 bindings 会被 C++ 折回 bindingModels，
+            // 导致解绑复活。与 C++ foldItemSimpleBindingsIntoBindingModels 对称。
+            const rawOb = (obSrc && obSrc[w.id]) ? obSrc[w.id] : []
+            const ob = Array.isArray(rawOb) ? rawOb : [rawOb]
+            item.bindings = ob
             // #1177 P0-B Task3：回放 item 级未知扩展字段（首次保存无基线时保真）。
             const unkn = w.unknown || {}
             for (const k in unkn) item[k] = unkn[k]
@@ -606,7 +622,7 @@ Rectangle {
         for (let pi = 0; pi < root._loadedPages.length; ++pi) {
             const pg = root._loadedPages[pi] || {}
             if (pi === curIdx) {
-                const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || root.projectId
+                const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || projectId
                 const pageTitle = pg.title || (root.pageModel[pi] ? root.pageModel[pi].pageName : "") || "画面编辑器"
                 allPages.push({ id: pageId, title: pageTitle, items: items })
             } else {
@@ -615,12 +631,12 @@ Rectangle {
         }
         // 新建工程尚无任何页面：保存时建立默认首页面，使添加的组件可落盘恢复。
         if (allPages.length === 0) {
-            allPages.push({ id: "page-1", title: (root.projectName && root.projectName.length > 0) ? root.projectName : "画面编辑器", items: items })
+            allPages.push({ id: "page-1", title: (projectName && projectName.length > 0) ? projectName : "画面编辑器", items: items })
         }
         const document = {
             project: {
-                projectId: root.projectId,
-                name: (root.projectName && root.projectName.length > 0) ? root.projectName : "Designer工程",
+                projectId: projectId,
+                name: (projectName && projectName.length > 0) ? projectName : "Designer工程",
                 pages: allPages
             }
         }
@@ -630,10 +646,17 @@ Rectangle {
             if (root.shellRoot) root.shellRoot.projectDirty = false
             // 同步缓存，使页面切换/重开从缓存读回一致内容（仅更新当前页）。
             const pageId = (root._loadedPages[curIdx] && root._loadedPages[curIdx].id)
-                ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || root.projectId
+                ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || projectId
             const pageTitle = (root._loadedPages[curIdx] && root._loadedPages[curIdx].title)
                 ? root._loadedPages[curIdx].title : (root.pageModel[curIdx] ? root.pageModel[curIdx].pageName : "") || "画面编辑器"
             root._loadedPages[curIdx] = Object.assign({}, (root._loadedPages[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
+            // #1177 ENG-P0/Fix-D：同步已合并的当前页到壳缓存，供跨页保存复用。
+            if (root.shellRoot) {
+                const sp = (root.shellRoot._loadedPages || []).slice()
+                sp[curIdx] = Object.assign({}, (sp[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
+                root.shellRoot._loadedPages = sp
+                root.shellRoot._loadedPagesProjectId = projectId
+            }
             root.lastCanvasWidgets = canvasWidgets
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
             root.showStatus("已保存：" + savePath)
@@ -662,6 +685,39 @@ Rectangle {
         console.warn("readList: 字段 " + (fieldName || "?") + " 不是数组（类型错误），已忽略")
         return { present: true, valid: false, value: [] }                                        // 错误字段类型
     }
+    // #3073 R2 BLOCKER 3：P11 预览实际使用的合并（用户绑定优先于类型默认/实例基线）。
+    // delegate 与 C++ 测试共用这一份逻辑，避免「测试另算一套」的假证据。
+    function previewBindingModels(widget) {
+        const base = (widget.bindingModels || []).map(function (b) {
+            return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
+                     sourcePath: b.sourcePath, options: b.options, id: b.id }
+        })
+        // P15 用户编辑投影的权威在 Shell；画布属性只是其绑定投影。
+        const bindingsStore = (root.shellRoot && root.shellRoot.objectBindings)
+            ? root.shellRoot.objectBindings : root.objectBindings
+        const ob = (bindingsStore && bindingsStore[widget.id]) ? bindingsStore[widget.id] : []
+        const user = ob.map(function (b) {
+            return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
+                     sourcePath: b.sourcePath, fallbackValue: b.fallbackValue }
+        })
+        const seen = {}
+        const out = []
+        for (const m of user.concat(base)) {
+            if (!m.targetProperty || seen[m.targetProperty]) continue
+            seen[m.targetProperty] = true
+            out.push(m)
+        }
+        return out
+    }
+    // 供 C++ 无头测试读取「真实画布 widget 的预览合并结果」（JSON 字符串）。
+    function previewBindingModelsForJson(oid) {
+        const ws = root.canvasWidgets
+        for (let i = 0; i < ws.length; ++i) {
+            if (ws[i] && ws[i].id === oid) return JSON.stringify(root.previewBindingModels(ws[i]))
+        }
+        return "[]"
+    }
+
     function mapItems(arr) {
         const res = readList(arr, "items")
         if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
@@ -673,8 +729,20 @@ Rectangle {
                 "assetId","componentType","sourceVersion","inherit","bindings"]
             const unkn = {}
             for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
-            // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引）。
-            if (root.objectBindings && w.bindings) root.objectBindings[w.id] = w.bindings
+            // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引），
+            // 并记录载入时即属用户绑定的 targetProperty 集合，供保存时识别「解除」操作。
+            const loadedBindings = readList(w.bindings, "bindings")
+            // #1177 ENG-P0：loadedBoundTps 标识「载入时即属用户编辑投影(objectBindings)的绑定 tp」，
+            // 供保存识别「解除」——仅统计 w.bindings（P15 编辑投影恢复项），不统计 w.bindingModels
+            // （非资产 widget 的 bindingModels 含历史正式绑定，误计入会导致未编辑的既有绑定被当作可解除项删除）。
+            const loadedTps = loadedBindings.valid
+                ? loadedBindings.value.filter(function (x) { return x && x.targetProperty }).map(function (x) { return x.targetProperty })
+                : []
+            // #1177 P0-4/ClosedLoop：载入态恢复时仅在尚无内存编辑投影（undefined）时才用载入绑定初始化；
+            // 避免画布异步（重新）载完之后把用户已做的绑定编辑（objectBindings）覆盖掉。新建/打开工程时
+            // shell._doOpen 已先把 objectBindings 清空为 {}，故真正的工程载入不会因此漏载。
+            if (root.objectBindings && root.objectBindings[w.id] === undefined)
+                root.objectBindings[w.id] = loadedBindings.valid ? loadedBindings.value : []
             // #1177 模型驱动复用：资产实例在重载时默认按当前 catalog 类型默认重新继承 bindingModels，
             // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
             const bm = readList(w.bindingModels, "bindingModels")
@@ -692,7 +760,34 @@ Rectangle {
                     if ((comps[i].id || "") === w.assetId) {
                         const eff = projectDocumentController.materializeComponentInstance(
                             comps[i].defaultProperties || {}, comps[i].bindingModels || [], {}, [])
-                        if (eff.bindingModels && eff.bindingModels.length) effBindings = eff.bindingModels
+                        const defaults = readList(eff.bindingModels, "catalogBindingModels").value
+                        // #3073 R2 BLOCKER 3：类型默认不得整体替换磁盘实例 bindingModels。
+                        // materializeComponentInstance 只返回 {sourceRef,targetProperty}，直接替换会
+                        // 丢掉实例的 sourceRef 覆盖、稳定 id、options.fallback/valueType 与未知扩展。
+                        // 磁盘实例数组原样保序保留（不按 tp 去重、不丢重复/无 tp 项）；
+                        // 类型默认只补「实例完全缺失的 tp」，并补齐正式模型必需的 id/sourceType/
+                        // sourcePath/enabled，避免写出没有 id 的 canonical bindingModel。
+                        const seenTp = {}
+                        const merged = []
+                        for (let k = 0; k < effBindings.length; ++k) {
+                            const m = effBindings[k]
+                            if (m && m.targetProperty) seenTp[m.targetProperty] = true
+                            merged.push(m)
+                        }
+                        for (let k = 0; k < defaults.length; ++k) {
+                            const d = defaults[k]
+                            if (!d || !d.targetProperty || seenTp[d.targetProperty]) continue
+                            seenTp[d.targetProperty] = true
+                            merged.push({
+                                id: w.id + "-default-binding-" + d.targetProperty,
+                                sourceType: "tag",
+                                sourceRef: d.sourceRef,
+                                sourcePath: "value",
+                                targetProperty: d.targetProperty,
+                                enabled: true
+                            })
+                        }
+                        effBindings = merged
                         currentVersion = comps[i].version || currentVersion
                         break
                     }
@@ -712,6 +807,9 @@ Rectangle {
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
                 bindingModels: effBindings,
+                // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
+                loadedBindingModels: effBindings.slice(),
+                loadedBoundTps: loadedTps,
                 unknown: unkn
             }
         })
@@ -726,6 +824,13 @@ Rectangle {
                 && Array.isArray(canvasWidgets)) {
             const cur = root._loadedPages[root.currentPageIndex] || {}
             root._loadedPages[root.currentPageIndex] = Object.assign({}, cur, { items: buildItemsFromCanvas() })
+            // #1177 ENG-P0/Fix-D：切页写回时也同步到壳缓存。
+            if (root.shellRoot) {
+                const sp = (root.shellRoot._loadedPages || []).slice()
+                sp[root.currentPageIndex] = root._loadedPages[root.currentPageIndex]
+                root.shellRoot._loadedPages = sp
+                root.shellRoot._loadedPagesProjectId = projectId
+            }
         }
         root.currentPageIndex = i
         const page = root._loadedPages[i] || {}
@@ -783,6 +888,11 @@ Rectangle {
                      templateName: (pg && pg.id) ? pg.id : "" }
         })
         root._loadedPages = pages
+        // #1177 ENG-P0/Fix-D：把真实工程页面缓存发布到壳，使跨页保存（画布被销毁时）仍能落盘。
+        if (root.shellRoot) {
+            root.shellRoot._loadedPages = pages.slice()
+            root.shellRoot._loadedPagesProjectId = projectId
+        }
         // #1177 #3：默认进入工程 entryPageId 对应画面；缺失时取第一页。
         const entryId = (doc.project && doc.project.entryPageId) ? doc.project.entryPageId : ""
         let entryIdx = 0
@@ -802,7 +912,7 @@ Rectangle {
         }
         root.currentPageIndex = entryIdx
         const target = pages[entryIdx] || {}
-        // #1177：Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（有 length、可索引、可 map，
+        // #1177：Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（有长度、可索引、可 map，
         // 但 Array.isArray 为 false）。统一经 readList 归一化为原生数组后再判定，避免把真实
         // 工程画面误判为空画布，也能对错误字段类型给出明确错误（不静默转空画布）。
         const itemsRes = readList(target.items, "items")
@@ -1213,19 +1323,7 @@ Rectangle {
                                     // #1177 阶段 D：合并资产默认 bindingModels 与用户在 P15 写入的
                                     // objectBindings（按 targetProperty 去重，用户绑定覆盖默认），
                                     // 使画布 live 组件按用户绑定显示真实标签值。
-                                    bindingModels: (function () {
-                                        const base = (modelData.bindingModels || []).map(function (b) { return { sourceRef: b.sourceRef, targetProperty: b.targetProperty } })
-                                        const ob = (root.objectBindings && root.objectBindings[modelData.id]) ? root.objectBindings[modelData.id] : []
-                                        const user = ob.map(function (b) { return { sourceRef: b.sourceRef, targetProperty: b.targetProperty } })
-                                        const seen = {}
-                                        const out = []
-                                        for (const m of base.concat(user)) {
-                                            if (!m.targetProperty || seen[m.targetProperty]) continue
-                                            seen[m.targetProperty] = true
-                                            out.push(m)
-                                        }
-                                        return out
-                                    })(),
+                                    bindingModels: root.previewBindingModels(modelData),
                                     id: modelData.assetId,
                                     name: modelData.label,
                                     type: modelData.componentType

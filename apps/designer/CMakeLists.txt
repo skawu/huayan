@@ -367,6 +367,50 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.RealPumpStation PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # #1177 ENG-P0：P15 Binding 完整生命周期（新增/修改/解除/双对象/稳定id）经真实画布保存→重开验证。
+    # 失败反例：修复前 P15 用户绑定仅存于 shell.objectBindings，保存不落盘 canonical，重开即丢。
+    add_executable(HuayanDesignerBindingLifecycle
+        tests/qml/binding_lifecycle_main.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+        ${CMAKE_SOURCE_DIR}/resources.qrc
+        ${CMAKE_CURRENT_SOURCE_DIR}/qml/shell/designer_shell.qrc
+    )
+    target_include_directories(HuayanDesignerBindingLifecycle PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerBindingLifecycle PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+        Qt6::Test
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_definitions(HuayanDesignerBindingLifecycle PRIVATE
+        HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    target_compile_features(HuayanDesignerBindingLifecycle PRIVATE cxx_std_20)
+    add_test(NAME Designer.Shell.BindingLifecycle
+        COMMAND HuayanDesignerBindingLifecycle
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.BindingLifecycle PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # #1177 P0-B 数据安全：真实工程「保存 → 全新实例重新打开」字段级保真验证（跨进程等价）。
     # 直接用真实 ProjectDocumentController（GUI 同一持久化 Authority），两个独立实例模拟退出后重启，
     # 证明 canonical 元数据（描述/创建/更新时间）不被清零、item/page 级未知字段不丢失、
@@ -405,6 +449,46 @@ if(HUAYAN_BUILD_TESTS)
         COMMAND HuayanDesignerSaveRestore
         WORKING_DIRECTORY "${_ds_test_src}")
     set_tests_properties(Designer.Shell.SaveRestore PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # #1177 / #3073：独立 OS 进程保存—退出—重启—恢复验证。两个单独进程分别 save/load，
+    # 共享磁盘 .hy，专门捕获「同进程内存态掩盖跨进程磁盘往返」的假 PASS。
+    add_executable(HuayanDesignerCrossProcess
+        tests/qml/crossprocess_verify_main.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerCrossProcess PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerCrossProcess PRIVATE
+        Qt6::Core
+        Qt6::Test
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_definitions(HuayanDesignerCrossProcess PRIVATE
+        HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    target_compile_features(HuayanDesignerCrossProcess PRIVATE cxx_std_20)
+    # 单测试：由主进程以 QTemporaryDir 派生两个独立 OS 子进程（save→退出→load），
+    # 共享唯一临时 .hy，杜绝 build 目录固定路径残留导致的假 PASS。负例一并自包含验证。
+    add_test(NAME Designer.Shell.CrossProcess
+        COMMAND HuayanDesignerCrossProcess
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.CrossProcess PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # #1177 P0-B 任务一/二/三阻断项：工程切换与失败回滚 / 新建工程真实可编辑性 / 画布→canonical 完整保真。
@@ -494,6 +578,41 @@ if(HUAYAN_BUILD_TESTS)
     add_test(NAME Designer.Persistence.StateContract
         COMMAND HuayanDesignerPersistenceState)
     set_tests_properties(Designer.Persistence.StateContract PROPERTIES TIMEOUT 60)
+
+    # 6b) #3073 / #1177 ENG-P0：C++ 合并器字段保真反例（enabled=false、非空 transform、
+    #     数值回退值、稳定 id、未知扩展字段）在「目标已存在 → 基线合并 + foldItem」路径下不得丢失。
+    add_executable(HuayanDesignerBindingMergeFidelity
+        tests/tst_binding_merge_fidelity.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerBindingMergeFidelity PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerBindingMergeFidelity PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerBindingMergeFidelity PRIVATE cxx_std_20)
+    add_test(NAME Designer.Persistence.BindingMergeFidelity
+        COMMAND HuayanDesignerBindingMergeFidelity)
+    set_tests_properties(Designer.Persistence.BindingMergeFidelity PROPERTIES TIMEOUT 60)
 
     # 7) #1222 R7：17 项 mandatory regression matrix 的可执行证据
     #    （矩阵 7/8/9/10/12：提交失败保 SHA、原子替换、无孤儿 temp、

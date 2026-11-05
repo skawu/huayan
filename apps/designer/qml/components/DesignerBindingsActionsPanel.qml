@@ -33,6 +33,20 @@ Rectangle {
     property string bindingTag: ""
     property string bindingSourcePath: ""
     property string bindingFallback: ""
+    // #3073 R2 BLOCKER 1：Fallback 编辑三态（由真实 UI 编辑动作驱动，而非靠空字符串猜测）。
+    // 0=未修改（提交保留既有值/类型）、1=主动清空（点「清空默认值」或删空输入框）、
+    // 2=输入新值（按正式 valueType 解析为 number/bool/string）。
+    property int bindingFallbackEditState: 0
+    property int bindingSourcePathEditState: 0
+    // 当前绑定在正式模型中的数据类型约束（options.valueType），决定文本解析方式。
+    property string bindingFallbackValueType: ""
+    // 载入该绑定时的原始 typed fallback，用于无显式 valueType 时推断类型。
+    property var bindingFallbackOriginal: undefined
+    property string bindingFallbackError: ""
+    // 类型下拉：auto / number / bool / string。auto 依据正式 valueType 或原始值类型推断。
+    property string bindingFallbackTypeMode: "auto"
+    // 回填编辑器时为 true，避免程序化写入伪装成「用户编辑」。
+    property bool _loadingEditor: false
     property var actionTriggerOptions: ["故障", "启动", "停止", "急停"]
     property string actionTrigger: ""
     property string actionType: "setProperty"
@@ -134,13 +148,7 @@ Rectangle {
                     Button {
                         text: "清空"
                         enabled: root.hasSelectedObject && root.bindingProperty.length > 0
-                        onClicked: {
-                            root.clearBindingEditorRequested()
-                            root.bindingProperty = ""
-                            root.bindingTag = ""
-                            root.bindingSourcePath = ""
-                            root.bindingFallback = ""
-                        }
+                        onClicked: root.resetBindingEditor()
                     }
                 }
 
@@ -209,16 +217,19 @@ Rectangle {
 
                     TextField {
                         id: bindingSourcePathField
+                        objectName: "bindingSourcePathField"
                         Layout.fillWidth: true
                         enabled: root.hasSelectedObject
                         placeholderText: "data.value"
-                        text: root.bindingSourcePath
+                        // 与 fallback 一致：不声明绑定，统一由显式回填驱动，避免绑定被解除后不对称。
+                        text: ""
                         color: root.inkColor
                         font.family: root.monoFontFamily
                         font.pixelSize: tokens.fontXs
                         onTextChanged: {
                             root.bindingSourcePath = text
                             root.bindingSourcePathChangedByUser(text)
+                            if (!root._loadingEditor) root.userEditSourcePath(text)
                         }
                         background: Rectangle {
                             radius: tokens.radiusSm
@@ -237,16 +248,23 @@ Rectangle {
 
                     TextField {
                         id: bindingFallbackField
+                        objectName: "bindingFallbackField"
                         Layout.fillWidth: true
                         enabled: root.hasSelectedObject
                         placeholderText: "默认值（可选）"
-                        text: root.bindingFallback
+                        // #3073 R2：不声明 text: root.bindingFallback 绑定。真实用户键入会解除
+                        // 声明式绑定，之后程序化回填就会失效；改为一律由 loadBindingIntoEditor /
+                        // resetBindingEditor / clearFallbackByUser 显式写 text，避免绑定被破坏。
+                        text: ""
                         color: root.inkColor
                         font.family: root.bodyFontFamily
                         font.pixelSize: tokens.fontXs
                         onTextChanged: {
                             root.bindingFallback = text
                             root.bindingFallbackChangedByUser(text)
+                            // #3073 R2：只有真实 UI 编辑（含 TextField.text 被用户/自动化改动）才改变三态；
+                            // 程序化回填由 _loadingEditor 守卫，不能伪装成用户编辑。
+                            if (!root._loadingEditor) root.userEditFallback(text)
                         }
                         background: Rectangle {
                             radius: tokens.radiusSm
@@ -255,9 +273,53 @@ Rectangle {
                             border.color: root.borderColor
                         }
                     }
+
+                    Label {
+                        text: "Fallback 类型"
+                        color: root.mutedInkColor
+                        font.pixelSize: tokens.fontXs
+                        font.family: root.bodyFontFamily
+                    }
+
+                    // #3073 R2：类型约束显式可选。默认「自动」按 options.valueType / 原始值类型推断；
+                    // 用户可强制「文本」以保留字符串 "5"，或强制「数值」「布尔」做严格合法性校验。
+                    ComboBox {
+                        id: bindingFallbackTypeCombo
+                        objectName: "bindingFallbackTypeCombo"
+                        Layout.fillWidth: true
+                        enabled: root.hasSelectedObject
+                        model: ["自动", "数值", "布尔", "文本"]
+                        currentIndex: 0
+                        onActivated: root.setFallbackTypeMode(currentIndex)
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: tokens.spaceSm
+
+                    Button {
+                        objectName: "clearFallbackButton"
+                        text: "清空默认值"
+                        enabled: root.hasSelectedObject
+                        // #3073 R2：显式「主动清空」动作，区别于「从未编辑」。
+                        onClicked: root.clearFallbackByUser()
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.bindingFallbackError
+                        // 用设计系统危险色 token，而非硬编码 hex（QSS001 样式散布门禁要求）。
+                        color: tokens.pageDangerSoft
+                        font.pixelSize: tokens.fontXs
+                        font.family: root.bodyFontFamily
+                        visible: root.bindingFallbackError.length > 0
+                        wrapMode: Text.WordWrap
+                    }
                 }
 
                 Button {
+                    objectName: "applyBindingButton"
                     Layout.fillWidth: true
                     enabled: root.hasSelectedObject && root.bindingProperty.length > 0 && root.bindingTag.length > 0
                     text: root.bindingProperty.length > 0 && root.bindingTag.length > 0 ? "更新绑定" : "添加绑定"
@@ -298,12 +360,10 @@ Rectangle {
                             MouseArea {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                onClicked: {
-                                    root.bindingPropertyChangedByUser(modelData.propertyName)
-                                    root.bindingTagChangedByUser(modelData.tag)
-                                    root.bindingSourcePathChangedByUser(modelData.sourcePath || "")
-                                    root.bindingFallbackChangedByUser(modelData.fallback || "")
-                                }
+                                onClicked: root.loadBindingIntoEditor(
+                                    modelData.propertyName, modelData.tag,
+                                    modelData.sourcePath || "", modelData.fallbackRaw,
+                                    modelData.valueType || "")
                             }
 
                             ColumnLayout {
@@ -619,10 +679,177 @@ Rectangle {
                 propertyName: b && b.targetProperty ? String(b.targetProperty) : "",
                 tag: b && b.sourceRef ? String(b.sourceRef) : "",
                 sourcePath: b && b.sourcePath ? String(b.sourcePath) : "",
-                fallback: b && b.fallbackValue !== undefined ? String(b.fallbackValue) : ""
+                fallback: b && b.fallbackValue !== undefined ? String(b.fallbackValue) : "",
+                // #3073 R2：保留原始 typed 值与正式类型约束，不得在列表投影里丢类型。
+                fallbackRaw: b ? b.fallbackValue : undefined,
+                valueType: (b && b.options && b.options.valueType !== undefined)
+                    ? String(b.options.valueType) : (b && b.valueType !== undefined ? String(b.valueType) : "")
             })
         }
         return entries
+    }
+
+    // #3073 R2：从正式 canonical 绑定模型读取 (options.valueType / options.fallback) 作为类型约束，
+    // 而不是凭 UI 文本猜测。P15 只呈现与编辑，类型事实源在画布 widget 的正式 bindingModels。
+    function resolveFallbackContract(prop) {
+        let vt = ""
+        let orig = undefined
+        const shell = root.hostShell
+        if (!shell || !shell.lastCanvasWidgets) return { valueType: vt, original: orig }
+        const oid = shell.selectedObjectId
+        const ws = shell.lastCanvasWidgets
+        for (let i = 0; i < ws.length; ++i) {
+            const w = ws[i]
+            if (!w || w.id !== oid) continue
+            const bms = w.bindingModels
+            if (!bms || typeof bms.length !== "number") break
+            for (let j = 0; j < bms.length; ++j) {
+                const m = bms[j]
+                if (!m || m.targetProperty !== prop) continue
+                const opts = m.options || {}
+                if (opts.valueType !== undefined) vt = String(opts.valueType)
+                if (opts.fallback !== undefined) orig = opts.fallback
+                else if (opts.fallbackValue !== undefined) orig = opts.fallbackValue
+                break
+            }
+            break
+        }
+        return { valueType: vt, original: orig }
+    }
+
+    // #3073 R2：把一条既有绑定回填进编辑器（用户点列表项），三态复位为「未修改」。
+    // 控件不依赖声明式绑定，一律显式写 text；_loadingEditor 守卫避免回填被误判为用户编辑。
+    function loadBindingIntoEditor(prop, tag, sourcePath, fallbackRaw, valueType) {
+        const contract = root.resolveFallbackContract(prop)
+        const fbText = (fallbackRaw === undefined || fallbackRaw === null) ? "" : String(fallbackRaw)
+        const spText = sourcePath || ""
+        root._loadingEditor = true
+        root.bindingProperty = prop || ""
+        root.bindingTag = tag || ""
+        root.bindingSourcePath = spText
+        root.bindingFallback = fbText
+        bindingFallbackField.text = fbText
+        bindingSourcePathField.text = spText
+        root._loadingEditor = false
+        // 回填完成后强制复位三态：即便 QML 属性信号延迟送达 onTextChanged，也不会残留 state=2。
+        root.bindingFallbackValueType = valueType || contract.valueType
+        root.bindingFallbackOriginal = (fallbackRaw !== undefined && fallbackRaw !== null)
+            ? fallbackRaw : contract.original
+        root.bindingFallbackTypeMode = "auto"
+        if (bindingFallbackTypeCombo) bindingFallbackTypeCombo.currentIndex = 0
+        root.bindingFallbackEditState = 0
+        root.bindingSourcePathEditState = 0
+        root.bindingFallbackError = ""
+        root.bindingPropertyChangedByUser(root.bindingProperty)
+        root.bindingTagChangedByUser(root.bindingTag)
+    }
+
+    // 顶部「清空」= 重置整个编辑器（不是把 fallback 清空），三态回到「未修改」。
+    function resetBindingEditor() {
+        root._loadingEditor = true
+        root.bindingProperty = ""
+        root.bindingTag = ""
+        root.bindingSourcePath = ""
+        root.bindingFallback = ""
+        bindingFallbackField.text = ""
+        bindingSourcePathField.text = ""
+        root._loadingEditor = false
+        root.bindingFallbackValueType = ""
+        root.bindingFallbackOriginal = undefined
+        root.bindingFallbackTypeMode = "auto"
+        if (bindingFallbackTypeCombo) bindingFallbackTypeCombo.currentIndex = 0
+        root.bindingFallbackEditState = 0
+        root.bindingSourcePathEditState = 0
+        root.bindingFallbackError = ""
+        root.clearBindingEditorRequested()
+    }
+
+    function setFallbackTypeMode(idx) {
+        const modes = ["auto", "number", "bool", "string"]
+        root.bindingFallbackTypeMode = modes[idx] || "auto"
+        root.bindingFallbackError = ""
+    }
+
+    // 真实 TextField 编辑动作：空文本 = 主动清空，非空 = 输入新值。
+    function userEditFallback(text) {
+        root.bindingFallbackError = ""
+        root.bindingFallbackEditState = (String(text).length === 0) ? 1 : 2
+    }
+    function userEditSourcePath(text) {
+        root.bindingSourcePathEditState = (String(text).length === 0) ? 1 : 2
+    }
+    // 显式「清空默认值」按钮：与「从未编辑」严格区分。
+    function clearFallbackByUser() {
+        root._loadingEditor = true
+        root.bindingFallback = ""
+        bindingFallbackField.text = ""
+        root._loadingEditor = false
+        root.bindingFallbackEditState = 1
+        root.bindingFallbackError = ""
+    }
+
+    // #3073 R3：正式模型的 options.valueType 是类型事实源。把值类型归一为 number/bool/string，
+    // 未知 valueType 返回空串表示「无硬约束」（此时仅按原始值做弱推断）。
+    function formalFallbackMode(vt) {
+        const t = String(vt || "").toLowerCase()
+        if (t === "bool" || t === "boolean") return "bool"
+        if (t === "double" || t === "float" || t === "number" || t === "real" ||
+            t === "int" || t === "integer" || t === "long" || t === "short") return "number"
+        if (t === "string" || t === "text") return "string"
+        return ""
+    }
+
+    // #3073 R2/R3：按正式类型约束把 UI 文本解析成 JSON 原生类型。
+    //  - 空串 => ""（主动清空，string），零值 "0" 是合法数值，绝不当空处理。
+    //  - 正式 valueType 存在时，显式下拉选择与之不兼容的类型一律拒绝，避免落盘
+    //    「valueType=double, fallback="5"」这类矛盾组合（R3 Owner 反例 A）。
+    //  - number/bool 模式做严格合法性校验，非法输入拒绝提交并给出错误，不静默改类型。
+    //  - 无正式类型约束时 string 模式 / auto 弱推断保留合法字符串（"5"/"true"/"good" 不被误转）。
+    function parseFallbackValue(text) {
+        const s = String(text)
+        if (s.length === 0) return { ok: true, value: "", cleared: true }
+        const vt = String(root.bindingFallbackValueType || "").toLowerCase()
+        const formal = root.formalFallbackMode(vt)
+        const orig = root.bindingFallbackOriginal
+        let mode = root.bindingFallbackTypeMode
+        const explicitMode = (mode !== "auto")
+        if (formal.length > 0 && explicitMode && mode !== formal) {
+            return { ok: false, error: "回退类型与正式模型 valueType=" + vt
+                + " 不兼容（所选 " + mode + "）；请改用「自动」或 " + formal + " 类型" }
+        }
+        // auto 下只有「正式模型的 valueType」才构成硬类型约束；原始值类型仅作弱推断。
+        if (mode === "auto") {
+            if (formal.length > 0) mode = formal
+            else if (typeof orig === "number") mode = "infer-number"
+            else if (typeof orig === "boolean") mode = "infer-bool"
+            else mode = "string"
+        }
+        // 解析结果必须仍与正式类型一致（防御：任何绕过 UI 的路径都不允许写入矛盾值）。
+        const guard = function (v) {
+            if (formal.length > 0) {
+                const actual = (typeof v === "number") ? "number"
+                    : (typeof v === "boolean") ? "bool" : "string"
+                if (actual !== formal)
+                    return { ok: false, error: "回退值类型 " + actual + " 与正式 valueType=" + vt + " 不一致" }
+            }
+            return { ok: true, value: v, cleared: false }
+        }
+        const numericRe = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+        const strict = (mode === "number" || mode === "bool") && (explicitMode || formal.length > 0)
+        if (mode === "number" || mode === "infer-number") {
+            const t = s.trim()
+            if (numericRe.test(t) && isFinite(Number(t))) return guard(Number(t))
+            if (strict) return { ok: false, error: "回退值必须是数值（收到 \"" + s + "\"）" }
+            return guard(s)   // 弱推断：保留合法字符串
+        }
+        if (mode === "bool" || mode === "infer-bool") {
+            const t = s.trim().toLowerCase()
+            if (t === "true") return guard(true)
+            if (t === "false") return guard(false)
+            if (strict) return { ok: false, error: "回退值必须是 true 或 false（收到 \"" + s + "\"）" }
+            return guard(s)   // 弱推断：保留合法字符串
+        }
+        return guard(s)
     }
 
     function actionEntries() {
@@ -671,20 +898,36 @@ Rectangle {
         function onObjectBindingsChanged() { root.refreshLists() }
     }
 
+    // #3073 R2：P15 真实提交路径。「更新绑定」按钮 onClicked 直接调用本函数。
+    // 三态由控件编辑动作驱动：0=未修改(undefined，保留既有值/类型)、1=主动清空("")、
+    // 2=输入新值(按正式 valueType 解析成 number/bool/string)。非法输入不提交并报错。
     function commitBinding() {
         const prop = root.bindingProperty
         const tag = root.bindingTag
         if (!prop || !tag) return
+        root.bindingFallbackError = ""
+        const sp = (root.bindingSourcePathEditState === 0) ? undefined : root.bindingSourcePath
+        let fb = undefined
+        if (root.bindingFallbackEditState !== 0) {
+            const raw = (root.bindingFallbackEditState === 1) ? "" : root.bindingFallback
+            const parsed = root.parseFallbackValue(raw)
+            if (!parsed.ok) {
+                root.bindingFallbackError = parsed.error
+                return          // 非法输入：拒绝提交，保留既有值，不落盘
+            }
+            fb = parsed.value
+        }
         if (hostShell) {
-            hostShell.bindTagToSelectedObject(tag, prop, root.bindingSourcePath, root.bindingFallback)
+            hostShell.bindTagToSelectedObject(tag, prop, sp, fb)
         } else if (root.selectedItem && root.selectedItem.nodeData) {
             if (!root.selectedItem.nodeData.bindings) root.selectedItem.nodeData.bindings = {}
-            root.selectedItem.nodeData.bindings[prop] = {
-                tag: tag,
-                sourcePath: root.bindingSourcePath,
-                fallbackValue: root.bindingFallback
-            }
+            const local = { tag: tag, sourcePath: root.bindingSourcePath }
+            if (fb !== undefined) local.fallbackValue = fb
+            root.selectedItem.nodeData.bindings[prop] = local
         }
+        // 提交成功后本次编辑动作结束，避免下一次仅改 tag 时把旧编辑重复当新值。
+        root.bindingFallbackEditState = 0
+        root.bindingSourcePathEditState = 0
         root.refreshLists()
         root.applyBindingRequested()
     }
