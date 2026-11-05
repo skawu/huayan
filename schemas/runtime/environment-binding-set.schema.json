@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "huayan://schemas/runtime/environment-binding-set/1",
+  "title": "Huayan Local Runtime EnvironmentBindingSet v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "bindingSetId", "revision", "runtimeProfileId", "bindings", "updatedAt"],
+  "properties": {
+    "contract": { "const": "huayan.environment-binding-set/1" },
+    "bindingSetId": { "type": "string", "minLength": 1 },
+    "revision": { "type": "integer", "minimum": 1 },
+    "runtimeProfileId": { "type": "string", "minLength": 1 },
+    "updatedAt": { "type": "string", "minLength": 1 },
+    "bindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirementKey", "kind", "enabled", "nonSecretValues"],
+        "properties": {
+          "requirementKey": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9._-]+$" },
+          "kind": { "type": "string", "minLength": 1 },
+          "enabled": { "type": "boolean" },
+          "nonSecretValues": {
+            "type": "object",
+            "additionalProperties": { "type": ["string", "number", "integer", "boolean"] }
+          },
+          "secretRef": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

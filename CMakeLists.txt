@@ -314,6 +314,11 @@ endif()
 
 if(HUAYAN_BUILD_SERVICE_SKELETONS)
     add_subdirectory(services)
+elseif(_huayan_wants_runtime)
+    # S0 desktop product requires the independent RuntimePackage operator even
+    # in runtime-minimal/desktop-core; do not silently ship UI-only packages.
+    # This is the sole backend required by the read-only Reference Pump slice.
+    add_subdirectory(services/hy-service-runtime-engine)
 endif()
 
 # 恢复 Qt autogen：测试目标（tests/）包含 Qt/QML 测试。
