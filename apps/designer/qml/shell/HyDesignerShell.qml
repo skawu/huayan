@@ -100,6 +100,9 @@ ApplicationWindow {
     Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
+    // 当前激活的「工程真实页面」索引（presentation.pages 顺序）。与画布的 currentPageIndex 同步；
+    // 在 P15 等编辑器页激活（画布 Loader 销毁）后仍保留，作为工程页定位的事实源（供 P19 跳回/测试断言）。
+    property int currentPageIndex: 0
     // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
@@ -243,6 +246,8 @@ ApplicationWindow {
     // （工程数据源 ITagService 中无此 tag）的悬空绑定。数据来源权威 = tagManager（ITagService，工程真实数据源）；
     // tagCatalog 仅为 tagManager 不可用时的降级回退，绝不用于掩盖缺失项。
     property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
+    // 数据源服务可用性开关（测试用：模拟 tagManager 不可用，验证 unknown/warning 分支；生产不为 true）。
+    property bool dataSourceServiceDisabled: false
     property var validationErrors: []
     property var validationWarnings: []
     property var validationInfos: []
@@ -256,12 +261,13 @@ ApplicationWindow {
     function runValidation() {
         const errs = []
         const warns = []
-        // 真实数据源权威：ITagService（tagManager）。仅当其不可用时降级到 tagCatalog，避免无谓报错/误报。
-        const hasService = (typeof tagManager !== "undefined" && tagManager && typeof tagManager.hasTag === "function")
-        const isValidSource = function (ref) {
+        // 真实数据源权威：ITagService（tagManager）；dataSourceServiceDisabled 仅在测试时模拟服务不可用。
+        // 服务可用时 hasTag 是唯一事实源；服务不可用时不得用固定 tagCatalog 臆断为存在（避免掩盖缺失项）。
+        const hasService = (typeof tagManager !== "undefined" && tagManager && typeof tagManager.hasTag === "function") && !root.dataSourceServiceDisabled
+        const sourceConfirmedExists = function (ref) {
             if (!ref) return true
             if (hasService) return tagManager.hasTag(ref)
-            return root.tagCatalog.indexOf(ref) >= 0
+            return false   // 服务不可用：无法确认，归为 unknown，不得用 tagCatalog 证明存在
         }
         const pages = root._loadedPages || []
         const obs = root.objectBindings || {}
@@ -275,51 +281,75 @@ ApplicationWindow {
                 if (!it || typeof it !== "object") continue
                 const oid = it.id
                 if (!oid) continue
-                // 有效绑定 = 已访问对象的未保存编辑投影优先；否则取 canonical bindingModels / bindings。
-                let binds
-                if (obs[oid] !== undefined) {
-                    const ep = obs[oid]
-                    binds = (Array.isArray(ep) || (ep && typeof ep.length === "number")) ? (Array.isArray(ep) ? ep : [ep]) : []
-                } else {
-                    binds = asNativeArray(it.bindingModels).concat(asNativeArray(it.bindings))
-                }
+                // 始终校验该对象在本页的 canonical 绑定（页面正确，不受同名 id 跨页 objectBindings 碰撞影响）；
+                // 已访问页的未保存编辑投影 objectBindings 仅作补充（同名 id 时只含某一页，故不能覆盖 canonical）。
+                // 编辑投影与 canonical 均经 asNativeArray 处理 Qt array-like，避免整列对象被当成单个绑定。
+                const binds = asNativeArray(it.bindingModels).concat(
+                    asNativeArray(it.bindings),
+                    (obs[oid] !== undefined) ? asNativeArray(obs[oid]) : [])
                 const seenRefs = {}
                 for (let k = 0; k < binds.length; ++k) {
                     const b = binds[k]
                     const ref = (b && typeof b === "object") ? (b.sourceRef || "") : b
                     if (!ref || seenRefs[ref]) continue
                     seenRefs[ref] = true
-                    if (!isValidSource(ref)) {
-                        // 数据源确实缺失：服务可用时判定悬空（dangling/error）；服务不可用时改 unknown（避免误报）。
-                        const level = hasService ? "error" : "warning"
-                        errs.push({
-                            level: level,
-                            message: "页面 " + pageId + " 对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（数据源已被移除）：请重新绑定或删除该绑定。",
-                            sourceFb: ref,
-                            objectId: oid,
-                            pageId: pageId,
-                            targetProperty: (b && typeof b === "object") ? b.targetProperty : "",
-                            targetPageId: "P15",
-                            severity: hasService ? "dangling" : "unknown"
-                        })
+                    if (!sourceConfirmedExists(ref)) {
+                        if (hasService) {
+                            // 确知不存在 → 悬空 dangling/error（validationErrors）。
+                            errs.push({
+                                level: "error",
+                                message: "页面 " + pageId + " 对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（数据源已被移除）：请重新绑定或删除该绑定。",
+                                sourceFb: ref, objectId: oid, pageId: pageId,
+                                targetProperty: (b && typeof b === "object") ? b.targetProperty : "",
+                                targetPageId: "P15", severity: "dangling"
+                            })
+                        } else {
+                            // 服务不可用/未知 → unknown/warning（validationWarnings），不得误判为存在或缺失。
+                            warns.push({
+                                level: "warning",
+                                message: "页面 " + pageId + " 对象 " + oid + " 绑定的数据源 '" + ref + "' 暂无法确认是否存在（数据源服务不可用）：请检查数据源连接或重新校验。",
+                                sourceFb: ref, objectId: oid, pageId: pageId,
+                                targetProperty: (b && typeof b === "object") ? b.targetProperty : "",
+                                targetPageId: "P15", severity: "unknown"
+                            })
+                        }
                     }
                 }
             }
         }
         root.validationErrors = errs
-        root.validationWarnings = (hasService ? [] : warns)
-        root.validationInfos = errs.length === 0
-            ? [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", pageId: "", targetPageId: "" }]
+        root.validationWarnings = warns
+        root.validationInfos = (errs.length === 0 && warns.length === 0)
+            ? [{ level: "info", message: "未检测到悬空或未知绑定：所有跨页数据源绑定均指向可确认的点位。", sourceFb: "", objectId: "", pageId: "", targetPageId: "" }]
             : []
         return errs
     }
-    // 从 P19 问题行跳回具体对象：选定身份，先切到对象所属页面（确保画布加载该页、对象可见），
-    // 再切到 P15 绑定编辑页（selectedObjectId 持久，不丢对象；不因同名 id 跨页误定位）。
+    // 从 P19 问题行跳回具体对象：区分「工程页面」与「编辑器 Pxx」。工程页（presentation.pages[].id）
+    // 经画布 applyPageIndex / root.currentPageIndex 路由；编辑器页（P01–P23）经 activatePage。
+    // 先定位到对象所属工程页（确保画布加载该页、objectBindings 被填充，P15 可编辑其绑定），再切到 P15。
     function jumpToIssue(issue) {
         if (!issue) return
-        if (issue.objectId) root.selectedObjectId = issue.objectId
-        if (issue.pageId) root.activatePage(issue.pageId)
+        const oid = issue.objectId
+        const pid = issue.pageId
+        if (pid) {
+            const lp = root._loadedPages || []
+            let idx = -1
+            for (let i = 0; i < lp.length; ++i) { const p = lp[i] || {}; if (p.id === pid) { idx = i; break } }
+            if (idx >= 0) {
+                // 工程页面：记录 shell.currentPageIndex（持久，Loader 销毁后仍保留），先激活画布 P11，
+                // 再以 applyPageIndex 切到该工程页（画布加载目标页、objectBindings 被填充，P15 可编辑其绑定）。
+                root.currentPageIndex = idx
+                root.activatePage("P11")
+                const canvas = (typeof pageHost !== "undefined" && pageHost) ? pageHost.item : null
+                if (canvas && typeof canvas.applyPageIndex === "function") canvas.applyPageIndex(idx)
+            } else {
+                // 编辑器页（Pxx）：直接切换。
+                root.activatePage(pid)
+            }
+        }
         root.activatePage(issue.targetPageId || "P15")
+        // 最后设置 selectedObjectId：切页过程（画布/P15 加载）可能清空调用方的选中态，置于末尾可保证 P15 仍持有对象。
+        if (oid) root.selectedObjectId = oid
     }
     // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
     // 未知/缺失 valueType 不施加约束；空串表示用户显式清空，按哨兵值放行。
