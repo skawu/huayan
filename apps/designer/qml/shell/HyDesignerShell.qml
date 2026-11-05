@@ -98,6 +98,64 @@ ApplicationWindow {
     Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
+    // #1177 展示闭环：检查器真正接上画布选中对象。inspectorRevision 在几何/属性变更后自增，
+    // 驱动右侧检查器重新读取选中实例的当前值（Qt JS 对象内字段变化不触发属性通知）。
+    property int inspectorRevision: 0
+    property var inspectorTags: (typeof tagManager !== "undefined" && tagManager
+                                 && typeof tagManager.getAllTags === "function")
+                                ? tagManager.getAllTags() : []
+    function inspectorCanvas() {
+        var it = pageHost.item
+        return (root.activePageId === "P11" && it && ("updateWidgetPos" in it)) ? it : null
+    }
+    function inspectorWidget() {
+        root.inspectorRevision
+        const c = root.inspectorCanvas()
+        if (!c || !c.selectedWidget) return null
+        return c.selectedWidget
+    }
+    // 右侧检查器编辑：按字段写回画布当前选中实例，立即重绘并标记未保存。
+    function applyInspectorEdit(field, value) {
+        const c = root.inspectorCanvas()
+        if (!c) return
+        const i = c.selectedWidgetIndex
+        if (typeof i !== "number" || i < 0) return
+        if (field === "label") c.renameSelectedWidget(String(value))
+        else if (field === "x") c.updateWidgetPos(i, Number(value), c.selectedWidget.y)
+        else if (field === "y") c.updateWidgetPos(i, c.selectedWidget.x, Number(value))
+        else if (field === "w") c.resizeWidget(i, Number(value), c.selectedWidget.h)
+        else if (field === "h") c.resizeWidget(i, c.selectedWidget.w, Number(value))
+        else if (field === "color") c.setWidgetColor(i, value)
+        else {
+            const patch = {}
+            patch[field] = value
+            c.updateWidgetProperties(i, patch)
+        }
+        root.inspectorRevision += 1
+    }
+    // P01「样例」直接打开随程序安装的参考泵工程（不再跳到空白模板页）。
+    function openBundledSample() {
+        const p = (typeof bundledSampleProjectPath !== "undefined" && bundledSampleProjectPath)
+            ? String(bundledSampleProjectPath) : ""
+        if (p.length > 0 && root.openProjectAt(p)) {
+            root.activatePage("P11")
+            return
+        }
+        // 未随安装提供样例（如无头测试环境）时回退到模板入口，保持既有路由语义。
+        root.activatePage("P02")
+    }
+    // 按 objectId 汇总当前用户 Binding，供检查器 Binding 页显示（不另立数据源）。
+    function inspectorBindings() {
+        root.inspectorRevision
+        const oid = root.selectedObjectId
+        const raw = (root.objectBindings && oid) ? root.objectBindings[oid] : undefined
+        if (raw === undefined) return []
+        const arr = root.asNativeArray(raw)
+        return arr.map(function (b) {
+            return { tp: (b && b.targetProperty) ? String(b.targetProperty) : "",
+                     ref: (b && b.sourceRef) ? String(b.sourceRef) : "" }
+        })
+    }
     // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
@@ -136,6 +194,57 @@ ApplicationWindow {
     // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
     // 形状与 IndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
     // 同一 targetProperty 的用户绑定覆盖既有（去重），使画布组件按用户绑定显示 live 值。
+    // #1177 展示闭环：记录会话内某对象被用户编辑过的 targetProperty，
+    // 供保存合并识别「显式解除」（投影为空数组时旧绑定不得复活）。
+    property var bindingTouchedTps: ({})
+    function noteBindingTouched(oid, tp) {
+        if (!oid || !tp) return
+        const m = Object.assign({}, root.bindingTouchedTps)
+        const arr = (m[oid] && typeof m[oid].length === "number") ? Array.prototype.slice.call(m[oid]) : []
+        if (arr.indexOf(String(tp)) < 0) arr.push(String(tp))
+        m[oid] = arr
+        root.bindingTouchedTps = m
+    }
+    // P15 编辑投影必须同步进画布 widget 的 bindingModels，否则 saveCanvasLayout 落盘时
+    // 绑定丢失，用户「保存 → 关闭 → 重开」后关联消失。按 targetProperty 覆盖正式绑定。
+    function syncWidgetBindingsToCanvas(oid) {
+        var canvas = pageHost.item
+        if (!canvas) return
+        const widgetsKey = "canvasWidgets"
+        const widgets = canvas[widgetsKey]
+        if (!widgets || typeof widgets.length !== "number") return
+        const projRaw = root.objectBindings[oid]
+        if (projRaw === undefined) return
+        const proj = Array.isArray(projRaw) ? projRaw : [projRaw]
+        const touched = root.bindingTouchedTps[oid] || []
+        const covered = {}
+        for (let k = 0; k < touched.length; ++k) covered[String(touched[k])] = true
+        for (let k = 0; k < proj.length; ++k)
+            if (proj[k] && proj[k].targetProperty) covered[String(proj[k].targetProperty)] = true
+        const ws = widgets.slice()
+        for (let i = 0; i < ws.length; ++i) {
+            const w = ws[i]
+            if (!w || w.id !== oid) continue
+            const formal = (w.bindingModels && typeof w.bindingModels.length === "number") ? w.bindingModels : []
+            const kept = []
+            for (let k = 0; k < formal.length; ++k) {
+                const m = formal[k]
+                const tp = (m && m.targetProperty) ? String(m.targetProperty) : ""
+                if (tp && covered[tp]) continue
+                kept.push(m)
+            }
+            for (let k = 0; k < proj.length; ++k) {
+                const b = proj[k]
+                if (!b || !b.targetProperty) continue
+                kept.push({ id: oid + "-binding-" + b.targetProperty, sourceType: "tag",
+                            sourceRef: b.sourceRef, sourcePath: b.sourcePath || "value",
+                            targetProperty: b.targetProperty, enabled: true })
+            }
+            ws[i] = Object.assign({}, w, { bindingModels: kept })
+            canvas[widgetsKey] = ws
+            return
+        }
+    }
     function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
         if (root.selectedObjectId.length === 0 || !sourceRef) return
         // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
@@ -147,6 +256,9 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
+        root.noteBindingTouched(root.selectedObjectId, tgt)
+        root.syncWidgetBindingsToCanvas(root.selectedObjectId)
+        root.inspectorRevision += 1
     }
     // 解除某 targetProperty 的绑定。
     function unbindTagFromSelectedObject(targetProperty) {
@@ -156,6 +268,9 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
+        root.noteBindingTouched(root.selectedObjectId, targetProperty)
+        root.syncWidgetBindingsToCanvas(root.selectedObjectId)
+        root.inspectorRevision += 1
     }
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
@@ -1071,7 +1186,7 @@ ApplicationWindow {
                     // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
                     onNewProjectRequested: root.activatePage("P02")
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
-                    onOpenSampleRequested: root.activatePage("P02")
+                    onOpenSampleRequested: root.openBundledSample()
                     onOpenRecentRequested: root.openProjectAt(filePath)     // 载入用户选中的最近工程
                     onRunProjectRequested: root.activatePage("P20")
                 }
@@ -1410,52 +1525,305 @@ ApplicationWindow {
                     color: HyTokens.borderSubtle
                 }
 
-                ColumnLayout {
+                // #1177 展示闭环：检查器真正读写 P11 选中实例（文字/颜色/位置/尺寸），
+                // 绑定页显示并可直接绑定模拟点位，状态页明确标注模拟数据、不暗示 REAL/LIVE。
+                StackLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.margins: HyTokens.spaceLg
-                    spacing: HyTokens.spaceMd
+                    currentIndex: root.activeInspectorTab === "properties" ? 0
+                                : root.activeInspectorTab === "binding" ? 1 : 2
 
-                    Text {
+                    // ── 属性页 ──
+                    ScrollView {
                         Layout.fillWidth: true
-                        text: root.activeInspectorTab === "properties" ? "未选择对象" :
-                              root.activeInspectorTab === "binding" ? "Binding 尚未接入" :
-                              "状态投影尚未接入"
-                        color: HyTokens.textPrimary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizePanelTitle
-                        font.weight: HyTokens.fontWeightTitle
-                    }
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: availableWidth
+                        ColumnLayout {
+                            width: parent.width
+                            spacing: HyTokens.spaceSm
 
-                    Text {
-                        Layout.fillWidth: true
-                        text: "检查器容器已建立。对象属性、Binding 与状态只读投影由后续纵向切片接入。"
-                        color: HyTokens.textSecondary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizeBody
-                        wrapMode: Text.WordWrap
-                    }
+                            Text {
+                                Layout.fillWidth: true
+                                text: {
+                                    const w = root.inspectorWidget()
+                                    return w ? ("选中：" + (w.label || w.id) + "  ·  " + (w.componentType || w.type || "图元"))
+                                             : "在 P11 画布中点选一个图元"
+                                }
+                                color: HyTokens.textPrimary
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizePanelTitle
+                                font.weight: HyTokens.fontWeightTitle
+                                wrapMode: Text.WordWrap
+                            }
 
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 96
-                        radius: HyTokens.radiusMd
-                        color: HyTokens.fillReadOnly
-                        border.color: HyTokens.borderSubtle
-                        border.width: HyTokens.borderWidthDefault
+                            Text {
+                                Layout.fillWidth: true
+                                visible: !root.inspectorWidget()
+                                text: "可双击左侧组件库放置工业图元；拖动移动、滚轮缩放、此处精调数值。"
+                                color: HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizeBody
+                                wrapMode: Text.WordWrap
+                            }
 
-                        Text {
-                            anchors.centerIn: parent
-                            width: parent.width - HyTokens.spaceLg * 2
-                            text: "read-only / empty"
-                            horizontalAlignment: Text.AlignHCenter
-                            color: HyTokens.textDisabled
-                            font.family: HyTokens.fontCodeFamily
-                            font.pixelSize: HyTokens.fontSizeCaption
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: !!root.inspectorWidget()
+                                spacing: HyTokens.spaceSm
+
+                                Text {
+                                    text: "名称 / 文字"
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                TextField {
+                                    id: inspectorLabelField
+                                    Layout.fillWidth: true
+                                    text: { const w = root.inspectorWidget(); return w ? (w.label || "") : "" }
+                                    placeholderText: "图元名称"
+                                    onEditingFinished: if (text.length > 0) root.applyInspectorEdit("label", text)
+                                }
+
+                                Text {
+                                    text: "标题 / 数值 / 单位（工业构件可见）"
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                TextField {
+                                    id: inspectorTitleField
+                                    Layout.fillWidth: true
+                                    text: { const w = root.inspectorWidget(); return (w && w.componentProperties && w.componentProperties.title !== undefined) ? String(w.componentProperties.title) : "" }
+                                    placeholderText: "标题"
+                                    onEditingFinished: root.applyInspectorEdit("title", text)
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    TextField {
+                                        id: inspectorValueField
+                                        Layout.fillWidth: true
+                                        text: { const w = root.inspectorWidget(); return (w && w.componentProperties && w.componentProperties.value !== undefined) ? String(w.componentProperties.value) : "" }
+                                        placeholderText: "数值"
+                                        onEditingFinished: root.applyInspectorEdit("value", text)
+                                    }
+                                    TextField {
+                                        id: inspectorUnitField
+                                        Layout.preferredWidth: 72
+                                        text: { const w = root.inspectorWidget(); return (w && w.componentProperties && w.componentProperties.unit !== undefined) ? String(w.componentProperties.unit) : "" }
+                                        placeholderText: "单位"
+                                        onEditingFinished: root.applyInspectorEdit("unit", text)
+                                    }
+                                }
+
+                                Text {
+                                    text: "状态 / 配色（边框与指示灯实时变色）"
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                ComboBox {
+                                    id: inspectorStatusCombo
+                                    Layout.fillWidth: true
+                                    model: ["正常 (绿)", "预警 (黄)", "报警 (红)"]
+                                    onActivated: {
+                                        const status = currentIndex === 1 ? "warning" : (currentIndex === 2 ? "alarm" : "normal")
+                                        root.applyInspectorEdit("status", status)
+                                        root.applyInspectorEdit("fault", status === "alarm")
+                                    }
+                                }
+
+                                Text {
+                                    text: "颜色（画布图元填充）"
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                ComboBox {
+                                    id: inspectorColorCombo
+                                    Layout.fillWidth: true
+                                    model: ["蓝色", "绿色", "橙色", "红色", "灰色"]
+                                    onActivated: {
+                                        const colors = [HyTokens.borderFocus, HyTokens.stateGood,
+                                                        HyTokens.stateWarning, HyTokens.stateCritical,
+                                                        HyTokens.stateOffline]
+                                        root.applyInspectorEdit("color", colors[currentIndex])
+                                    }
+                                }
+
+                                Text {
+                                    text: "位置与尺寸（像素）"
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    rowSpacing: HyTokens.spaceSm
+                                    columnSpacing: HyTokens.spaceSm
+                                    Repeater {
+                                        model: [
+                                            { key: "x", label: "X" }, { key: "y", label: "Y" },
+                                            { key: "w", label: "宽" }, { key: "h", label: "高" }
+                                        ]
+                                        RowLayout {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Text {
+                                                text: modelData.label
+                                                Layout.preferredWidth: 26
+                                                color: HyTokens.textSecondary
+                                                font.family: HyTokens.fontFamily
+                                                font.pixelSize: HyTokens.fontSizeCaption
+                                            }
+                                            SpinBox {
+                                                Layout.fillWidth: true
+                                                from: 0
+                                                to: 4000
+                                                editable: true
+                                                value: {
+                                                    const w = root.inspectorWidget()
+                                                    return w ? Math.round(Number(w[modelData.key]) || 0) : 0
+                                                }
+                                                onValueModified: root.applyInspectorEdit(modelData.key, value)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Item { Layout.fillHeight: true }
                         }
                     }
 
-                    Item { Layout.fillHeight: true }
+                    // ── Binding 页 ──
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.margins: HyTokens.spaceLg
+                        spacing: HyTokens.spaceSm
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Binding · 模拟点位"
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizePanelTitle
+                            font.weight: HyTokens.fontWeightTitle
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "模拟数据 · PROTOTYPE MOCK（不连接真实设备 / 非 REAL/LIVE）"
+                            color: HyTokens.stateSimulated
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeCaption
+                            wrapMode: Text.WordWrap
+                        }
+                        Repeater {
+                            model: root.inspectorBindings()
+                            Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 34
+                                radius: HyTokens.radiusSm
+                                color: HyTokens.fillReadOnly
+                                border.color: HyTokens.borderSubtle
+                                border.width: HyTokens.borderWidthDefault
+                                Text {
+                                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                                    anchors.margins: HyTokens.spaceSm
+                                    text: modelData.tp + "  ←  " + modelData.ref
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontCodeFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: root.inspectorBindings().length === 0
+                            text: "当前对象尚无绑定。可在此直接绑定模拟点位，或到 P15 编辑。"
+                            color: HyTokens.textSecondary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeBody
+                            wrapMode: Text.WordWrap
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ComboBox {
+                                id: inspectorTagCombo
+                                Layout.fillWidth: true
+                                model: root.inspectorTags.length > 0 ? root.inspectorTags : ["pressure", "flow_rate", "motor_status"]
+                            }
+                            Button {
+                                text: "绑定"
+                                enabled: root.selectedObjectId.length > 0
+                                onClicked: {
+                                    root.bindTagToSelectedObject(inspectorTagCombo.currentText,
+                                                                 "value", "value", undefined)
+                                    root.inspectorRevision += 1
+                                }
+                            }
+                        }
+                        Button {
+                            Layout.fillWidth: true
+                            text: "在 P15 编辑 Binding / 解除绑定"
+                            onClicked: root.activatePage("P15")
+                        }
+                        Item { Layout.fillHeight: true }
+                    }
+
+                    // ── 状态页 ──
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.margins: HyTokens.spaceLg
+                        spacing: HyTokens.spaceSm
+                        Text {
+                            Layout.fillWidth: true
+                            text: "状态 · 隔离模拟投影"
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizePanelTitle
+                            font.weight: HyTokens.fontWeightTitle
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 40
+                            radius: HyTokens.radiusSm
+                            color: HyTokens.fillReadOnly
+                            border.color: HyTokens.stateSimulated
+                            border.width: HyTokens.borderWidthDefault
+                            Text {
+                                anchors.centerIn: parent
+                                text: "PROTOTYPE MOCK · 非真实设备"
+                                color: HyTokens.stateSimulated
+                                font.family: HyTokens.fontCodeFamily
+                                font.pixelSize: HyTokens.fontSizeCaption
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: {
+                                const w = root.inspectorWidget()
+                                if (!w) return "选中图元后显示模拟预览值。"
+                                const v = root.simulateValue(w.id, w.type)
+                                return "对象 " + w.id + " 的模拟值：" + (v === undefined ? "--" : v)
+                                      + "\n（纯函数 mock，与真实 Tag/RTDB 无关）"
+                            }
+                            color: HyTokens.textSecondary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeBody
+                            wrapMode: Text.WordWrap
+                        }
+                        Button {
+                            Layout.fillWidth: true
+                            text: "打开 P20 预览与仿真"
+                            onClicked: root.activatePage("P20")
+                        }
+                        Item { Layout.fillHeight: true }
+                    }
                 }
             }
         }

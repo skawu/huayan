@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "../../../../common/qml/theme" as SharedTokens
+import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计时预览构件（② 模型驱动看板 / 资产构件）：渲染设计态「标签 + 数值 + 状态点」。
 // 实时值由运行态 IndustrialLabeledValueRuntime.qml 经 tagManager 绑定，这里只展示设计态。

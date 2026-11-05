@@ -445,6 +445,16 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("deviceModelEditor", &deviceModelEditorController);
     engine.rootContext()->setContextProperty("fbCanvasController", &fbCanvasController);
     engine.rootContext()->setContextProperty("designerAutomation", designerAutomation);
+    // #1177 展示闭环：P01「样例」可直接打开随程序安装的参考泵工程（不自动打开、不新建工程）。
+    // 仅在文件真实存在时提供路径；QML 侧据此调用与「打开」同源的 openProjectAt。
+    {
+        const QString bundledSample = QDir(QDir(QCoreApplication::applicationDirPath())
+                                              .filePath(QStringLiteral("..")))
+                                          .filePath(QStringLiteral("examples/projects/pump-station-monitoring-canonical.hy"));
+        engine.rootContext()->setContextProperty(
+            QStringLiteral("bundledSampleProjectPath"),
+            QFileInfo::exists(bundledSample) ? QFileInfo(bundledSample).absoluteFilePath() : QString());
+    }
     // #2727：产品版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION）交给 QML，
     // 避免欢迎页保留与真实制品不符的硬编码版本字符串。
     engine.rootContext()->setContextProperty(

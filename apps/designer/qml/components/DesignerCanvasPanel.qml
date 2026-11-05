@@ -502,6 +502,34 @@ Rectangle {
         canvasWidgets = next
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
+    // #1177 展示闭环：统计画布上已真正加载（Loader.Ready）的工业构件数。
+    // 用于无头回归断言「真实组件渲染而非 fallback 占位矩形」；不参与产品逻辑。
+    function industrialHostStats() {
+        let total = 0, ready = 0
+        for (let i = 0; i < widgetRepeater.count; ++i) {
+            const item = widgetRepeater.itemAt(i)
+            if (!item) continue
+            for (let k = 0; k < item.data.length; ++k) {
+                const h = item.data[k]
+                if (!h || h.objectName !== "industrialComponentHost") continue
+                ++total
+                if (h.ready) ++ready
+            }
+        }
+        return { total: total, ready: ready }
+    }
+    // #1177 展示闭环：右侧检查器改颜色（非资产 mock 图元的填充色），立即重绘并标记未保存。
+    function setWidgetColor(index, value) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { color: value })
+        canvasWidgets = next
+        root.lastCanvasWidgets = next
+        if (root.shellRoot) {
+            root.shellRoot.lastCanvasWidgets = next
+            root.shellRoot.projectDirty = true
+        }
+    }
     // #1177 P0-B Task1：属性修改标记未保存（P14/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
     function updateWidgetProperties(index, props) {
         if (index < 0 || index >= canvasWidgets.length) return
@@ -569,10 +597,13 @@ Rectangle {
         // 画布内部模型使用 w/h/componentProperties；写入 canonical 工程文档时映射回
         // width/height/properties（与 load 边界对称），并使用 canonical 的 bindingModels
         // 字段（不写入 shell 级 objectBindings 的临时 bindings，避免污染 canonical）。
+        const shell = root.shellRoot
+        const shellBindings = (shell && shell.objectBindings) ? shell.objectBindings : ({})
         return canvasWidgets.map(function (w) {
             const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
                 width: w.w, height: w.h,
+                color: w.color || "",
                 fromAssetCatalog: !!w.fromAssetCatalog,
                 designerEntryUri: w.designerEntryUri || "",
                 runtimeEntryUri: w.runtimeEntryUri || "",
@@ -581,6 +612,10 @@ Rectangle {
                 properties: w.componentProperties || {},
                 bindingModels: w.bindingModels || []
             }
+            // 用户在 P15/检查器写入的编辑投影（含显式解除的空数组）随工程落盘，
+            // 使「保存 → 关闭 → 重开」后 Tag 绑定与解除状态都能恢复。
+            const proj = shellBindings[w.id]
+            if (proj !== undefined) item.bindings = proj
             // #1177 P0-B Task3：回放 item 级未知扩展字段（首次保存无基线时保真）。
             const unkn = w.unknown || {}
             for (const k in unkn) item[k] = unkn[k]
@@ -662,18 +697,59 @@ Rectangle {
         console.warn("readList: 字段 " + (fieldName || "?") + " 不是数组（类型错误），已忽略")
         return { present: true, valid: false, value: [] }                                        // 错误字段类型
     }
+    // #1177 展示闭环：canonical 工程项常只写 assetId/type + bindingModels，不带设计态渲染 URI。
+    // 从唯一资产目录按 id/type 解析预览与运行态入口，使打开参考泵工程渲染真实工业构件
+    // 而非 fallback 占位矩形；解析不到时保持原字段，不臆造资产。
+    function resolveAssetEntry(w) {
+        const empty = { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
+                        isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
+                        componentType: w.componentType || "" }
+        if (empty.designer.length > 0) {
+            empty.isAsset = true
+            return empty
+        }
+        if (typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.assetCatalog)
+            return empty
+        const comps = (projectDocumentController.assetCatalog().components) || []
+        for (let i = 0; i < comps.length; ++i) {
+            const c = comps[i] || {}
+            const hit = (w.assetId && (c.id === w.assetId || c.type === w.assetId))
+                     || (w.type && c.type === w.type)
+            if (!hit) continue
+            return { designer: c.designerEntryUri || "", runtime: c.runtimeEntryUri || empty.runtime,
+                     isAsset: true, assetId: c.id || w.assetId || "", componentType: c.type || w.type || "" }
+        }
+        // 安装版未随附离线资产包时，目录回退只有两类内置构件。这里按 type 映射到
+        // resources.qrc 中确实存在的工业预览/运行态 QML（只补渲染入口，不新增工程事实源），
+        // 避免参考泵工程的状态灯/标签数值退化成占位色块。
+        const builtin = {
+            IndustrialPump: "IndustrialPump",
+            IndustrialMetricCard: "IndustrialMetricCard",
+            IndustrialStatusLight: "IndustrialStatusLight",
+            IndustrialLabeledValue: "IndustrialLabeledValue"
+        }
+        const kind = builtin[String(w.type || "")]
+        if (!kind) return empty
+        return { designer: "qrc:/huayan/designer/components/" + kind + "Preview.qml",
+                 runtime: "qrc:/huayan/runtime/components/" + kind + "Runtime.qml",
+                 isAsset: true, assetId: w.assetId || "", componentType: kind }
+    }
     function mapItems(arr) {
         const res = readList(arr, "items")
         if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
         return res.value.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
+            const asset = root.resolveAssetEntry(w)
             // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
-            const knownItemKeys = ["id","type","label","x","y","width","height","properties",
+            const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
                 "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
                 "assetId","componentType","sourceVersion","inherit","bindings"]
             const unkn = {}
             for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引）。
+            // 只有工程显式带简单 bindings 投影才初始化；不得从正式 bindingModels 反推，
+            // 否则「载入即产生用户编辑投影」会破坏 #3073 的未初始化语义与保存保真。
             if (root.objectBindings && w.bindings) root.objectBindings[w.id] = w.bindings
             // #1177 模型驱动复用：资产实例在重载时默认按当前 catalog 类型默认重新继承 bindingModels，
             // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
@@ -701,13 +777,15 @@ Rectangle {
             // 画布内部模型固定使用 w/h/componentProperties（渲染与本地编辑一致），
             // 而在工程 canonical 文档中尺寸/属性分别命名为 width/height/properties，此处做边界映射。
             return {
-                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.width, h: w.height,
-                color: t ? t.color : tokens.pageSurfaceRaised,
-                fromAssetCatalog: !!w.fromAssetCatalog,
-                designerEntryUri: w.designerEntryUri || "",
-                runtimeEntryUri: w.runtimeEntryUri || "",
-                assetId: w.assetId || "",
-                componentType: w.componentType || "",
+                id: w.id, type: w.type,
+                label: w.label || (w.properties && w.properties.title) || w.type || w.id,
+                x: w.x, y: w.y, w: w.width, h: w.height,
+                color: w.color || (t ? t.color : tokens.pageSurfaceRaised),
+                fromAssetCatalog: asset.isAsset,
+                designerEntryUri: asset.designer,
+                runtimeEntryUri: asset.runtime,
+                assetId: asset.assetId,
+                componentType: asset.componentType,
                 sourceVersion: currentVersion,
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
@@ -1174,6 +1252,7 @@ Rectangle {
                     }
 
                     Repeater {
+                        id: widgetRepeater
                         model: root.canvasWidgets
                         delegate: Rectangle {
                             required property var modelData

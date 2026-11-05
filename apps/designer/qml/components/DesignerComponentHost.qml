@@ -6,6 +6,7 @@ import "../../../common/qml/theme" as SharedTokens
 Item {
     property var tokens: SharedTokens.HySharedDesignTokens
     id: host
+    objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真实 Ready（非 fallback）
 
     property var componentMetadata: ({})
     property var componentProperties: ({})
@@ -33,13 +34,13 @@ Item {
         const kind = (componentMetadata && componentMetadata.type)
                      ? String(componentMetadata.type) : ""
         if (kind === "IndustrialPump")
-            return "apps/designer/qml/components/industrial/IndustrialPumpRuntime.qml"
+            return "huayan/runtime/components/IndustrialPumpRuntime.qml"
         if (kind === "IndustrialMetricCard")
-            return "apps/designer/qml/components/industrial/IndustrialMetricCardRuntime.qml"
+            return "huayan/runtime/components/IndustrialMetricCardRuntime.qml"
         if (kind === "IndustrialStatusLight")
-            return "apps/designer/qml/components/industrial/IndustrialStatusLightRuntime.qml"
+            return "huayan/runtime/components/IndustrialStatusLightRuntime.qml"
         if (kind === "IndustrialLabeledValue")
-            return "apps/designer/qml/components/industrial/IndustrialLabeledValueRuntime.qml"
+            return "huayan/runtime/components/IndustrialLabeledValueRuntime.qml"
         return ""
     }
     // 修复双重 qrc:/ 前缀：designerEntryUri 已含 qrc:/ 前缀，叠加会导致

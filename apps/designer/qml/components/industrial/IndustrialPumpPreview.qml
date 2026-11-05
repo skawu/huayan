@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../../../../common/qml/theme" as SharedTokens
+import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计时预览构件（② 模型驱动看板 / 资产构件）：渲染设计态水泵状态。
 // 颜色全部走共享令牌宿主，不再写死散值（qml-style-scatter 门禁）。

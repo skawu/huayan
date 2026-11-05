@@ -98,6 +98,25 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/v1")
     )
 endif()
 
+# ── #1177 展示闭环：随程序提供可一键打开的参考泵工程与离线工业资产包 ──────
+# Designer 的 assetCatalog() 从安装布局下 assets/primitives/<pkg>/catalog.json 解析
+# 内置资产（含 sha256/schema 校验）；缺包会退化为占位矩形，故必须随安装包分发。
+if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/pump-station-monitoring-canonical.hy")
+    install(
+        FILES "${CMAKE_SOURCE_DIR}/examples/projects/pump-station-monitoring-canonical.hy"
+        DESTINATION "examples/projects"
+    )
+endif()
+if(EXISTS "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets/catalog.json")
+    install(
+        DIRECTORY "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets"
+        DESTINATION "assets/primitives"
+    )
+endif()
+# 不随包分发 schemas/：C++ 目录解析在找不到 schema 时仍做 sha256 完整性校验，
+# 而现存的 component.industrial-pump.json 含历史 valueType "int"（不在 schema 枚举内），
+# 安装 schema 反而会让水泵资产被校验跳过。此处只做最小展示修复，不改资产定义。
+
 # ── User docs (authored separately; may be absent in minimal checkouts) ────
 # Never fail the install when these docs are missing.
 set(_huayan_user_docs "")

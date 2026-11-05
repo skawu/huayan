@@ -122,6 +122,24 @@ Rectangle {
                     wrapMode: Text.WordWrap
                 }
             }
+            // #1177 展示闭环：显著标识模拟数据边界，绝不暗示 REAL/LIVE 现场接入。
+            Rectangle {
+                implicitWidth: mockBadgeText.implicitWidth + 20
+                implicitHeight: 24
+                radius: HyPrototypeTheme.radiusMd
+                color: HyPrototypeTheme.bgLight
+                border.color: HyPrototypeTheme.warning
+                border.width: 1
+                Text {
+                    id: mockBadgeText
+                    anchors.centerIn: parent
+                    text: "模拟数据 · PROTOTYPE MOCK（非 REAL/LIVE）"
+                    color: HyPrototypeTheme.warning
+                    font.family: HyPrototypeTheme.bodyFont
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+            }
             Rectangle {
                 implicitWidth: runStateText.implicitWidth + 20
                 implicitHeight: 24
@@ -132,7 +150,7 @@ Rectangle {
                 Text {
                     id: runStateText
                     anchors.centerIn: parent
-                    text: root.running ? "运行中" : "已停止"
+                    text: root.running ? "模拟运行中" : "已停止"
                     color: root.running ? HyPrototypeTheme.success : HyPrototypeTheme.textSecondary
                     font.family: HyPrototypeTheme.bodyFont
                     font.pixelSize: 12
