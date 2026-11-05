@@ -239,8 +239,9 @@ ApplicationWindow {
         root.projectDirty = true   // #1177 P0-B Task1：P15 解除绑定产生未保存修改
         root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
-    // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
-    // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
+    // #1177 P19 多页 Binding 校验与定位：扫描跨页（含未访问页）绑定，找出引用了已不存在数据源
+    // （工程数据源 ITagService 中无此 tag）的悬空绑定。数据来源权威 = tagManager（ITagService，工程真实数据源）；
+    // tagCatalog 仅为 tagManager 不可用时的降级回退，绝不用于掩盖缺失项。
     property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
     property var validationErrors: []
     property var validationWarnings: []
@@ -251,40 +252,74 @@ ApplicationWindow {
             ? ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
             : []
     }
-    // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定。
+    // 扫描跨页绑定：已访问对象的未保存编辑投影（objectBindings）优先；否则取 canonical bindingModels / bindings。
     function runValidation() {
         const errs = []
+        const warns = []
+        // 真实数据源权威：ITagService（tagManager）。仅当其不可用时降级到 tagCatalog，避免无谓报错/误报。
+        const hasService = (typeof tagManager !== "undefined" && tagManager && typeof tagManager.hasTag === "function")
+        const isValidSource = function (ref) {
+            if (!ref) return true
+            if (hasService) return tagManager.hasTag(ref)
+            return root.tagCatalog.indexOf(ref) >= 0
+        }
+        const pages = root._loadedPages || []
         const obs = root.objectBindings || {}
-        for (const oid in obs) {
-            const binds = obs[oid] || []
-            for (const b of binds) {
-                const ref = (b && typeof b === "object") ? b.sourceRef : b
-                if (!ref) continue
-                const tagExists = (typeof tagManager !== "undefined" && tagManager && tagManager.hasTag(ref))
-                                || (root.tagCatalog.indexOf(ref) >= 0)
-                if (!tagExists) {
-                    errs.push({
-                        level: "error",
-                        message: "对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
-                        sourceFb: ref,
-                        objectId: oid,
-                        targetPageId: "P15"
-                    })
+        for (let i = 0; i < pages.length; ++i) {
+            const pg = pages[i] || {}
+            const pageId = pg.id ? pg.id : ""
+            const items = pg.items
+            if (!items || typeof items.length !== "number") continue
+            for (let j = 0; j < items.length; ++j) {
+                const it = items[j]
+                if (!it || typeof it !== "object") continue
+                const oid = it.id
+                if (!oid) continue
+                // 有效绑定 = 已访问对象的未保存编辑投影优先；否则取 canonical bindingModels / bindings。
+                let binds
+                if (obs[oid] !== undefined) {
+                    const ep = obs[oid]
+                    binds = (Array.isArray(ep) || (ep && typeof ep.length === "number")) ? (Array.isArray(ep) ? ep : [ep]) : []
+                } else {
+                    binds = asNativeArray(it.bindingModels).concat(asNativeArray(it.bindings))
+                }
+                const seenRefs = {}
+                for (let k = 0; k < binds.length; ++k) {
+                    const b = binds[k]
+                    const ref = (b && typeof b === "object") ? (b.sourceRef || "") : b
+                    if (!ref || seenRefs[ref]) continue
+                    seenRefs[ref] = true
+                    if (!isValidSource(ref)) {
+                        // 数据源确实缺失：服务可用时判定悬空（dangling/error）；服务不可用时改 unknown（避免误报）。
+                        const level = hasService ? "error" : "warning"
+                        errs.push({
+                            level: level,
+                            message: "页面 " + pageId + " 对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（数据源已被移除）：请重新绑定或删除该绑定。",
+                            sourceFb: ref,
+                            objectId: oid,
+                            pageId: pageId,
+                            targetProperty: (b && typeof b === "object") ? b.targetProperty : "",
+                            targetPageId: "P15",
+                            severity: hasService ? "dangling" : "unknown"
+                        })
+                    }
                 }
             }
         }
         root.validationErrors = errs
-        root.validationWarnings = []
+        root.validationWarnings = (hasService ? [] : warns)
         root.validationInfos = errs.length === 0
-            ? [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }]
+            ? [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", pageId: "", targetPageId: "" }]
             : []
         return errs
     }
-    // 从 P19 问题行跳回具体对象：选定身份并切到绑定管理页，便于修复。
+    // 从 P19 问题行跳回具体对象：选定身份，先切到对象所属页面（确保画布加载该页、对象可见），
+    // 再切到 P15 绑定编辑页（selectedObjectId 持久，不丢对象；不因同名 id 跨页误定位）。
     function jumpToIssue(issue) {
         if (!issue) return
         if (issue.objectId) root.selectedObjectId = issue.objectId
-        root.activatePage(issue.targetPageId || "P14")
+        if (issue.pageId) root.activatePage(issue.pageId)
+        root.activatePage(issue.targetPageId || "P15")
     }
     // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
     // 未知/缺失 valueType 不施加约束；空串表示用户显式清空，按哨兵值放行。
