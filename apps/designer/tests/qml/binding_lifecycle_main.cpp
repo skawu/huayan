@@ -1976,23 +1976,44 @@ static void writeP15AddScenario(const QString& path)
         f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
 }
 
-// 任务二反例：P15 页面独立新增 Binding → 保存（P15→commitProject）→ 同会话 P15 解绑 → 再保存 → 重开，
-// 新增绑定不得复活；原有资产继承回退语义（value<-pressure）不得退化。
-// 这是 reviewer 要求的真实磁盘反例（验证场景不退化、无回归）。配套的 array-like 修复与 commitProject
-// 缓存内部字段保留，按 reviewer 显式要求落地，确保画布卸载时 Fix C 的 _loadedPages 缓存分支对 Qt 嵌套
-// QVariantList（Array.isArray 为 false 的 array-like）也能正确同步 loadedBoundTps，并由测试全集验证无回归。
+// 任务二反例（真实工作区切换卸载 P11 画布）：进入 P11 并载入画布 → 真实切到 P15（Loader 销毁 P11 画布）
+// → 以 P15 路径独立新增 Binding → 保存 → 同会话 P15 解绑 → 再保存 → 重开。
+// 重点：切到 P15 后画布被真实销毁（pageHost.item 不再是画布 widget，无 canvasWidgets），
+// bindTagToSelectedObject 的 Fix C 走 _loadedPages 缓存分支；该分支须正确处理 Qt 嵌套 QVariantList 的
+// array-like 结构（旧版 Array.isArray 对 array-like 返回 false 会跳过项），把本次 tp 同步进 loadedBoundTps，
+// 否则同会话解绑后该绑定会被误判复活。这是 reviewer 要求的「真实工作区切换卸载 P11 画布」反例，
+// 直接验证 Qt 类数组缓存分支是否实际执行，而非仅模拟画布未激活态。
 static void testP15IndependentAddThenUnbind(QObject* root, const QString& path)
 {
     check(QFile::exists(path), "P15A: scenario written");
     if (!reopenProject(root, path)) { check(false, "P15A: open failed"); return; }
     QTest::qWait(60);
-    // 以 P15 路径独立新增一个 tp（extra）：经 bindTagToSelectedObject 的 Fix C（画布存活分支与
-    // _loadedPages 缓存分支均改用 array-like 判定），确保画布卸载态也能同步 loadedBoundTps。
-    root->setProperty("currentPage", QStringLiteral("P15"));
-    QTest::qWait(20);
+    // 真实工作区切换：进入 P11 并载入画布（_loadedPages 由画布 mapItems 初始化，items 为 Qt array-like）。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
+    QTest::qWait(60);
+    // 真实工作区切换：切到 P15 —— Loader 销毁 P11 画布（pageHost.item 换成 P15 面板，无 canvasWidgets）。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QTest::qWait(150);
+    QObject* ph = root->findChild<QObject*>(QStringLiteral("pageHost"));
+    QObject* after = ph ? ph->property("item").value<QObject*>() : nullptr;
+    const bool canvasDestroyed = (after != nullptr)
+        && after->property("canvasWidgets").value<QVariantList>().isEmpty();
+    check(canvasDestroyed, "P15A: real workspace switch unloaded P11 canvas (pageHost.item no longer canvas widget)");
+    // 以 P15 路径独立新增一个 tp（extra）：Fix C 走 _loadedPages 缓存分支（画布已真实销毁）。
     root->setProperty("selectedObjectId", QStringLiteral("p15-card"));
     bind(root, QStringLiteral("p15-card"), QStringLiteral("extra.src"), QStringLiteral("extra"));
     QTest::qWait(20);
+    // 核实 Qt 类数组缓存分支实际执行：绑定后 _loadedPages 中 p15-card 的 loadedBoundTps 必须包含 extra。
+    // 旧版 Array.isArray(items[j].loadedBoundTps) 对 Qt array-like 返回 false → 跳过 → 不同步（红→绿）。
+    QVariant p15ltVar;
+    const bool gotLt = QMetaObject::invokeMethod(root, "loadedBoundTpsForItem",
+        Q_RETURN_ARG(QVariant, p15ltVar), Q_ARG(QVariant, QVariant(QStringLiteral("p15-card"))));
+    const QVariantList p15lt = (gotLt ? p15ltVar : QVariant()).toList();
+    bool synced = false;
+    for (const QVariant& t : p15lt) if (t.toString() == QStringLiteral("extra")) synced = true;
+    check(synced, "P15A: Fix C _loadedPages array-like branch synced loadedBoundTps on real canvas-unload (old version FAILS)");
     // 第一次保存（P15 激活 → commitProject）。
     check(saveActivePage(root), "P15A: first save (P15 add) succeeded");
     QTest::qWait(60);
@@ -2033,8 +2054,8 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
     root->setProperty("selectedObjectId", QStringLiteral("page1-widget"));
     bind(root, QStringLiteral("page1-widget"), QStringLiteral("p1.extra"), QStringLiteral("extra"));
     QTest::qWait(20);
-    root->setProperty("currentPage", QStringLiteral("P15"));
-    QTest::qWait(20);
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QTest::qWait(120);
     QVariant r;
     QMetaObject::invokeMethod(root, "commitProject", Q_RETURN_ARG(QVariant, r), Q_ARG(QVariant, QVariant(path)));
     check(r.toBool(), "UPPF: commitProject save succeeded");
@@ -2064,8 +2085,6 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
     check(it.contains(QStringLiteral("x-review-opaque")) && it.value(QStringLiteral("x-review-opaque")).toString() == QStringLiteral("keep-item"),
           "UPPF: page2 unknown item field preserved");
     // 重新访问 page2：切到 P11 画布并切到 page2 索引，验证 P15 可显示原绑定（objectBindings 被填充）。
-    root->setProperty("currentPage", QStringLiteral("P11"));
-    QTest::qWait(30);
     ensureCanvasLoaded(root);
     QObject* canvas = findCanvas(root);
     check(canvas != nullptr, "UPPF: canvas present for revisit");
