@@ -31,6 +31,24 @@
 
 #include "projectdocumentcontroller.h"
 
+// P19 多页 Binding 校验：受控 mock ITagService 充当「工程数据源真实权威」(tagManager)，替代固定演示 tagCatalog。
+// hasTag/getAllTags/getTagValue 由测试按场景调整，验证 runValidation 的跨页扫描与悬空判定。
+class TestTagService : public QObject {
+    Q_OBJECT
+public:
+    explicit TestTagService(QObject* parent = nullptr) : QObject(parent) {
+        m_tags << "pump.current" << "tank.level" << "motor.status"
+               << "valve.position" << "flow.rate" << "pump.vibration";
+    }
+    Q_INVOKABLE bool hasTag(const QString& ref) const { return m_tags.contains(ref); }
+    Q_INVOKABLE QStringList getAllTags() const { return m_tags; }
+    Q_INVOKABLE QVariant getTagValue(const QString& ref) const { Q_UNUSED(ref); return QVariant(); }
+    void setTags(const QStringList& t) { m_tags = t; }
+private:
+    QStringList m_tags;
+};
+static TestTagService* g_tagService = nullptr;
+
 namespace {
 int g_failures = 0;
 void check(bool ok, const QString& msg)
@@ -251,6 +269,23 @@ QJsonObject findCanonicalItem(const QJsonObject& doc, const QString& itemId)
         .value(QStringLiteral("pages")).toArray();
     for (const QJsonValue& pv : pages) {
         for (const QJsonValue& iv : pv.toObject().value(QStringLiteral("items")).toArray()) {
+            const QJsonObject o = iv.toObject();
+            if (o.value(QStringLiteral("id")).toString() == itemId) return o;
+        }
+    }
+    return QJsonObject();
+}
+
+// 同名 objectId 跨页时，必须按工程页精确取项，否则 findCanonicalItem 只会返回第一处匹配。
+QJsonObject findCanonicalItemOnPage(const QJsonObject& doc, const QString& pageId, const QString& itemId)
+{
+    const QJsonArray pages = doc.value(QStringLiteral("content")).toObject()
+        .value(QStringLiteral("presentation")).toObject()
+        .value(QStringLiteral("pages")).toArray();
+    for (const QJsonValue& pv : pages) {
+        const QJsonObject pg = pv.toObject();
+        if (pg.value(QStringLiteral("id")).toString() != pageId) continue;
+        for (const QJsonValue& iv : pg.value(QStringLiteral("items")).toArray()) {
             const QJsonObject o = iv.toObject();
             if (o.value(QStringLiteral("id")).toString() == itemId) return o;
         }
@@ -1685,6 +1720,554 @@ static void writeTwoPageScenario(const QString& path)
         f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
 }
 
+// P19 多页校验：page-a（访问）含合法绑定（tank.level，tagManager 中存在）；page-b（全程不访问）含悬空绑定
+// （boiler.temp，tagManager 中不存在）。用于验证 runValidation 跨页扫描未访问页、并以真实 ITagService 为权威。
+static void writeP19Scenario(const QString& path)
+{
+    QJsonObject doc;
+    doc[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
+    QJsonObject meta;
+    meta[QStringLiteral("id")] = QStringLiteral("a0b1c2d3-0000-4000-8000-000000000019");
+    meta[QStringLiteral("name")] = QStringLiteral("P19 多页校验工程");
+    doc[QStringLiteral("metadata")] = meta;
+    QJsonObject rev;
+    rev[QStringLiteral("revisionId")] = QStringLiteral("a0b1c2d3-0000-4000-8000-00000000001a");
+    rev[QStringLiteral("sequence")] = 0;
+    rev[QStringLiteral("parentRevision")] = QJsonValue::Null;
+    rev[QStringLiteral("committedAt")] = QStringLiteral("2026-11-05T00:00:00Z");
+    rev[QStringLiteral("committedBy")] = QStringLiteral("huayan-test");
+    rev[QStringLiteral("changeSummary")] = QStringLiteral("P19 multi-page validation scenario");
+    doc[QStringLiteral("revision")] = rev;
+
+    auto model = [](const QString& id, const QString& src, const QString& tpName,
+                    const QJsonValue& fallback, const QString& valueType) {
+        QJsonObject m;
+        m[QStringLiteral("id")] = id;
+        m[QStringLiteral("sourceType")] = QStringLiteral("tag");
+        m[QStringLiteral("sourceRef")] = src;
+        m[QStringLiteral("sourcePath")] = QStringLiteral("value");
+        m[QStringLiteral("targetProperty")] = tpName;
+        m[QStringLiteral("enabled")] = true;
+        m[QStringLiteral("transformExpression")] = QStringLiteral("");
+        QJsonObject opts;
+        opts[QStringLiteral("fallback")] = fallback;
+        opts[QStringLiteral("valueType")] = valueType;
+        m[QStringLiteral("options")] = opts;
+        return m;
+    };
+    auto item = [&](const QString& id, const QJsonArray& bms, const QJsonArray& bindings) {
+        QJsonObject it;
+        it[QStringLiteral("id")] = id;
+        it[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
+        it[QStringLiteral("label")] = id;
+        it[QStringLiteral("x")] = 10; it[QStringLiteral("y")] = 10;
+        it[QStringLiteral("width")] = 240; it[QStringLiteral("height")] = 120;
+        QJsonObject props; props[QStringLiteral("title")] = id;
+        it[QStringLiteral("properties")] = props;
+        it[QStringLiteral("fromAssetCatalog")] = false;
+        it[QStringLiteral("sourceVersion")] = QStringLiteral("0.1.0");
+        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("bindingModels")] = bms;
+        it[QStringLiteral("bindings")] = bindings;
+        return it;
+    };
+    auto mkPage = [](const QString& id, const QJsonArray& items) {
+        QJsonObject p;
+        p[QStringLiteral("id")] = id;
+        p[QStringLiteral("title")] = id;
+        p[QStringLiteral("width")] = 1920; p[QStringLiteral("height")] = 1080;
+        QJsonObject bg; bg[QStringLiteral("color")] = QStringLiteral("#0b1220");
+        p[QStringLiteral("background")] = bg;
+        p[QStringLiteral("items")] = items;
+        return p;
+    };
+
+    QJsonArray bmsA;
+    bmsA << model(QStringLiteral("bm.tank"), QStringLiteral("tank.level"), QStringLiteral("value"), 1.0, QStringLiteral("double"));
+    QJsonArray bindA;
+    bindA << QJsonObject{{QStringLiteral("targetProperty"), QStringLiteral("value")},
+                         {QStringLiteral("sourceRef"), QStringLiteral("tank.level")},
+                         {QStringLiteral("sourcePath"), QStringLiteral("value")}};
+    QJsonArray bmsB;
+    bmsB << model(QStringLiteral("bm.boiler"), QStringLiteral("boiler.temp"), QStringLiteral("value"), 0.0, QStringLiteral("double"));
+    QJsonArray bindB;
+    bindB << QJsonObject{{QStringLiteral("targetProperty"), QStringLiteral("value")},
+                         {QStringLiteral("sourceRef"), QStringLiteral("boiler.temp")},
+                         {QStringLiteral("sourcePath"), QStringLiteral("value")}};
+
+    QJsonArray itemsA; itemsA << item(QStringLiteral("a-card"), bmsA, bindA);
+    QJsonArray itemsB; itemsB << item(QStringLiteral("b-card"), bmsB, bindB);
+    QJsonArray pages;
+    pages << mkPage(QStringLiteral("page-a"), itemsA) << mkPage(QStringLiteral("page-b"), itemsB);
+    QJsonObject presentation;
+    presentation[QStringLiteral("entryPageId")] = QStringLiteral("page-a");
+    presentation[QStringLiteral("pages")] = pages;
+    QJsonObject content;
+    content[QStringLiteral("presentation")] = presentation;
+    QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
+    content[QStringLiteral("data")] = data;
+    doc[QStringLiteral("content")] = content;
+
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
+}
+
+// P19 多页 Binding 校验与定位（修订）：未访问页 page-b 的悬空绑定（boiler.temp）必须被检出（旧版仅扫描已访问页
+// 编辑投影 objectBindings，漏报）；定位须用真实工程页路由（applyPageIndex/currentPageIndex）而非编辑器
+// activatePage；服务不可用时不臆断存在（unknown/warning，非 error，也不靠固定 tagCatalog 证明存在）。
+// 合法绑定（a-card/tank.level）不得误报；修复后 P19 不再报错，且 A 页不变、磁盘不丢数据。
+static void testP19MultiPageMissingSource(QObject* root, const QString& path)
+{
+    check(QFile::exists(path), "P19: scenario written");
+    if (!reopenProject(root, path)) { check(false, "P19: open failed"); return; }
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);   // 仅载入 entry page-a；page-b 全程不访问
+    QTest::qWait(60);
+
+    // 前置断言：_loadedPages 已包含未访问的 page-b 及其悬空绑定（跨页扫描的数据前提）；并记录 page-b 索引。
+    const QVariantList pages = root->property("_loadedPages").toList();
+    bool pageBFound = false, bCardDanglingCached = false;
+    int idxPageB = -1;
+    for (int pi = 0; pi < pages.size(); ++pi) {
+        const QVariantMap pg = pages[pi].toMap();
+        if (pg.value(QStringLiteral("id")).toString() != QStringLiteral("page-b")) continue;
+        pageBFound = true; idxPageB = pi;
+        const QVariantList its = pg.value(QStringLiteral("items")).toList();
+        for (const QVariant& iv : its) {
+            const QVariantMap it = iv.toMap();
+            if (it.value(QStringLiteral("id")).toString() != QStringLiteral("b-card")) continue;
+            QVariantList bms = it.value(QStringLiteral("bindingModels")).toList();
+            if (bms.isEmpty()) bms = it.value(QStringLiteral("loadedBindingModels")).toList();
+            for (const QVariant& bv : bms) {
+                const QVariantMap bm = bv.toMap();
+                if (bm.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("boiler.temp")) bCardDanglingCached = true;
+            }
+        }
+    }
+    check(pageBFound, "P19: unvisited page-b present in _loadedPages");
+    check(bCardDanglingCached, "P19: unvisited b-card dangling binding present in _loadedPages cache");
+    check(idxPageB >= 0, "P19: page-b index resolved");
+
+    // 运行校验：应检出 page-b/b-card/boiler.temp 的悬空绑定（dangling/error）。
+    QVariant valVar;
+    const bool okVal = QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, valVar));
+    check(okVal, "P19: runValidation invoked");
+    const QVariantList errs = valVar.toList();
+
+    bool foundDangling = false, falsePositive = false;
+    for (const QVariant& ev : errs) {
+        const QVariantMap e = ev.toMap();
+        const QString oid = e.value(QStringLiteral("objectId")).toString();
+        const QString ref = e.value(QStringLiteral("sourceFb")).toString();
+        const QString pg = e.value(QStringLiteral("pageId")).toString();
+        const QString sev = e.value(QStringLiteral("severity")).toString();
+        if (oid == QStringLiteral("b-card") && ref == QStringLiteral("boiler.temp")
+                && pg == QStringLiteral("page-b") && sev == QStringLiteral("dangling"))
+            foundDangling = true;
+        if (oid == QStringLiteral("a-card")) falsePositive = true;   // 合法绑定不得误报
+    }
+    check(foundDangling, "P19: unvisited page-b dangling binding DETECTED (old version FAILS)");
+    check(!falsePositive, "P19: valid a-card/tank.level NOT falsely flagged");
+
+    // 幂等：再次运行结果一致。
+    QVariant valVar2;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, valVar2));
+    check(valVar2.toList().size() == errs.size(), "P19: validation idempotent (same error count)");
+
+    // 可定位：点击问题须用真实工程页路由（currentPageIndex=page-b），且选定正确对象（不丢对象、不因同名 id 跨页误定位）。
+    check(!errs.isEmpty(), "P19: errs non-empty before jumpToIssue (guard against no-hit crash)");
+    if (!errs.isEmpty())
+        QMetaObject::invokeMethod(root, "jumpToIssue", Q_ARG(QVariant, errs.first()));
+    check(root->property("currentPageIndex").toInt() == idxPageB,
+          "P19: jumpToIssue routes to REAL engineering page (currentPageIndex == page-b, not editor Pxx)");
+    check(root->property("selectedObjectId").toString() == QStringLiteral("b-card"),
+          "P19: jumpToIssue selects correct object (no object loss)");
+
+    // 未知数据源告警：服务不可用时，缺失项归 unknown/warning（validationWarnings），不得误判 error，
+    // 也不得靠固定 tagCatalog 臆断为存在——即便 ref 在固定 catalog（tank.level）中亦然。
+    root->setProperty("dataSourceServiceDisabled", true);
+    QVariant valVarU;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, valVarU));
+    const QVariantList errsU = valVarU.toList();
+    const QVariantList warnsU = root->property("validationWarnings").toList();
+    check(errsU.isEmpty(), "P19-unknown: service unavailable -> NO dangling/error (tagCatalog must not prove existence)");
+    bool boilerUnknown = false, tankUnknown = false;
+    for (const QVariant& wv : warnsU) {
+        const QVariantMap w = wv.toMap();
+        if (w.value(QStringLiteral("severity")).toString() != QStringLiteral("unknown")) continue;
+        const QString ref = w.value(QStringLiteral("sourceFb")).toString();
+        if (ref == QStringLiteral("boiler.temp")) boilerUnknown = true;   // 不在固定 catalog
+        if (ref == QStringLiteral("tank.level")) tankUnknown = true;     // 在固定 catalog，仍不得臆断为存在
+    }
+    check(boilerUnknown, "P19-unknown: boiler.temp (not in catalog) -> unknown/warning");
+    check(tankUnknown, "P19-unknown: tank.level (in catalog) -> still unknown/warning, NOT proven-exists");
+    root->setProperty("dataSourceServiceDisabled", false);
+
+    // 修复（恢复数据源）：把 boiler.temp 加入真实 ITagService → 悬空错误消失。
+    if (g_tagService) g_tagService->setTags(QStringList() << QStringLiteral("pump.current")
+        << QStringLiteral("tank.level") << QStringLiteral("motor.status") << QStringLiteral("valve.position")
+        << QStringLiteral("flow.rate") << QStringLiteral("pump.vibration") << QStringLiteral("boiler.temp"));
+    QVariant valVar3;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, valVar3));
+    const QVariantList errs3 = valVar3.toList();
+    check(errs3.isEmpty(), "P19: after restoring data source, dangling error cleared");
+
+    // 保存 + 重开 + 再校验：不再报错，且 b-card(boiler.temp)/a-card(tank.level) 在磁盘 canonical 保留（A 页不变、不丢数据）。
+    // 定位后落在 P11 画布；切到 P15 走 commitProject 全页合并路径（与本用例原验证路径一致）。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QTest::qWait(80);
+    check(saveActivePage(root), "P19: save after restore succeeded");
+    QTest::qWait(60);
+    reopenProject(root, path);
+    QTest::qWait(60);
+    QVariant valVar4;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, valVar4));
+    check(valVar4.toList().isEmpty(), "P19: after save+reopen, no dangling error (no revival)");
+    bool okDoc = false;
+    const QJsonObject doc = readCanonicalFromDisk(path, &okDoc);
+    check(okDoc, "P19: reopened document parsed");
+    const QJsonObject itB = findCanonicalItem(doc, QStringLiteral("b-card"));
+    check(!itB.isEmpty(), "P19: b-card present after reopen");
+    const QJsonObject bmB = canonicalBindingModel(itB, QStringLiteral("value"));
+    check(!bmB.isEmpty() && bmB.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("boiler.temp"),
+          "P19: b-card binding (boiler.temp) retained on disk (no data loss)");
+    const QJsonObject itA = findCanonicalItem(doc, QStringLiteral("a-card"));
+    const QJsonObject bmA = canonicalBindingModel(itA, QStringLiteral("value"));
+    check(!bmA.isEmpty() && bmA.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("tank.level"),
+          "P19: a-card binding (tank.level) retained, A page unchanged");
+
+    // 复位 tagManager 与 service 开关为默认（本用例为最后执行，避免影响其它用例）。
+    if (g_tagService) g_tagService->setTags(QStringList() << QStringLiteral("pump.current")
+        << QStringLiteral("tank.level") << QStringLiteral("motor.status") << QStringLiteral("valve.position")
+        << QStringLiteral("flow.rate") << QStringLiteral("pump.vibration"));
+    root->setProperty("dataSourceServiceDisabled", false);
+}
+
+// P19 同名 id 跨页定位：page-a 与 page-b 均有对象 "dup"，page-b 的 dup 绑定 boiler.temp（悬空）、page-a 的 dup 绑定
+// tank.level（合法）。定位 page-b/dup 的问题时，必须切到 page-b（currentPageIndex），不因同名 id 误定位到 page-a。
+static void writeP19SameNameScenario(const QString& path)
+{
+    QJsonObject doc;
+    doc[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
+    QJsonObject meta;
+    meta[QStringLiteral("id")] = QStringLiteral("a0b1c2d3-0000-4000-8000-00000000001b");
+    meta[QStringLiteral("name")] = QStringLiteral("P19 同名id跨页定位工程");
+    doc[QStringLiteral("metadata")] = meta;
+    QJsonObject rev;
+    rev[QStringLiteral("revisionId")] = QStringLiteral("a0b1c2d3-0000-4000-8000-00000000001c");
+    rev[QStringLiteral("sequence")] = 0;
+    rev[QStringLiteral("parentRevision")] = QJsonValue::Null;
+    rev[QStringLiteral("committedAt")] = QStringLiteral("2026-11-05T00:00:00Z");
+    rev[QStringLiteral("committedBy")] = QStringLiteral("huayan-test");
+    rev[QStringLiteral("changeSummary")] = QStringLiteral("P19 same-name cross-page location");
+    doc[QStringLiteral("revision")] = rev;
+    auto model = [](const QString& id, const QString& src, const QString& tpName, const QJsonValue& fb, const QString& vt) {
+        QJsonObject m; m[QStringLiteral("id")] = id; m[QStringLiteral("sourceType")] = QStringLiteral("tag");
+        m[QStringLiteral("sourceRef")] = src; m[QStringLiteral("sourcePath")] = QStringLiteral("value");
+        m[QStringLiteral("targetProperty")] = tpName; m[QStringLiteral("enabled")] = true;
+        m[QStringLiteral("transformExpression")] = QStringLiteral("");
+        QJsonObject opts; opts[QStringLiteral("fallback")] = fb; opts[QStringLiteral("valueType")] = vt;
+        m[QStringLiteral("options")] = opts; return m;
+    };
+    auto item = [&](const QString& id, const QJsonArray& bms, const QJsonArray& binds) {
+        QJsonObject it; it[QStringLiteral("id")] = id; it[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
+        it[QStringLiteral("label")] = id; it[QStringLiteral("x")] = 10; it[QStringLiteral("y")] = 10;
+        it[QStringLiteral("width")] = 240; it[QStringLiteral("height")] = 120;
+        QJsonObject props; props[QStringLiteral("title")] = id; it[QStringLiteral("properties")] = props;
+        it[QStringLiteral("fromAssetCatalog")] = false; it[QStringLiteral("sourceVersion")] = QStringLiteral("0.1.0");
+        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("bindingModels")] = bms; it[QStringLiteral("bindings")] = binds; return it;
+    };
+    auto mkPage = [](const QString& id, const QJsonArray& items) {
+        QJsonObject p; p[QStringLiteral("id")] = id; p[QStringLiteral("title")] = id;
+        p[QStringLiteral("width")] = 1920; p[QStringLiteral("height")] = 1080;
+        QJsonObject bg; bg[QStringLiteral("color")] = QStringLiteral("#0b1220"); p[QStringLiteral("background")] = bg;
+        p[QStringLiteral("items")] = items; return p;
+    };
+    // page-a/dup 用与 page-b 不同的合法点位 pump.current：修复 B 后可严格断言 A 未被改动。
+    QJsonArray bmsA; bmsA << model(QStringLiteral("bm.dup.a"), QStringLiteral("pump.current"), QStringLiteral("value"), 1.0, QStringLiteral("double"));
+    QJsonArray bindA; bindA << QJsonObject{{QStringLiteral("targetProperty"), QStringLiteral("value")}, {QStringLiteral("sourceRef"), QStringLiteral("pump.current")}, {QStringLiteral("sourcePath"), QStringLiteral("value")}};
+    QJsonArray bmsB; bmsB << model(QStringLiteral("bm.dup.b"), QStringLiteral("boiler.temp"), QStringLiteral("value"), 0.0, QStringLiteral("double"));
+    QJsonArray bindB; bindB << QJsonObject{{QStringLiteral("targetProperty"), QStringLiteral("value")}, {QStringLiteral("sourceRef"), QStringLiteral("boiler.temp")}, {QStringLiteral("sourcePath"), QStringLiteral("value")}};
+    QJsonArray itemsA; itemsA << item(QStringLiteral("dup"), bmsA, bindA);
+    QJsonArray itemsB; itemsB << item(QStringLiteral("dup"), bmsB, bindB);
+    QJsonArray pages; pages << mkPage(QStringLiteral("page-a"), itemsA) << mkPage(QStringLiteral("page-b"), itemsB);
+    QJsonObject presentation; presentation[QStringLiteral("entryPageId")] = QStringLiteral("page-a");
+    presentation[QStringLiteral("pages")] = pages;
+    QJsonObject content; content[QStringLiteral("presentation")] = presentation;
+    QJsonObject data; data[QStringLiteral("tags")] = QJsonArray(); content[QStringLiteral("data")] = data;
+    doc[QStringLiteral("content")] = content;
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
+}
+
+static void testP19SameNameLocation(QObject* root, const QString& path)
+{
+    check(QFile::exists(path), "P19-sameName: scenario written");
+    if (!reopenProject(root, path)) { check(false, "P19-sameName: open failed"); return; }
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
+    QTest::qWait(60);
+    const QVariantList pages = root->property("_loadedPages").toList();
+    int idxPageB = -1;
+    for (int pi = 0; pi < pages.size(); ++pi)
+        if (pages[pi].toMap().value(QStringLiteral("id")).toString() == QStringLiteral("page-b")) { idxPageB = pi; break; }
+    check(idxPageB >= 0, "P19-sameName: page-b index resolved");
+    QVariant valVar;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, valVar));
+    const QVariantList errs = valVar.toList();
+    QVariant dupErr;
+    for (const QVariant& ev : errs) {
+        const QVariantMap e = ev.toMap();
+        if (e.value(QStringLiteral("objectId")).toString() == QStringLiteral("dup")
+                && e.value(QStringLiteral("sourceFb")).toString() == QStringLiteral("boiler.temp")
+                && e.value(QStringLiteral("pageId")).toString() == QStringLiteral("page-b")) { dupErr = ev; break; }
+    }
+    check(!dupErr.isNull(), "P19-sameName: page-b/dup dangling detected (carries pageId=page-b)");
+    if (!dupErr.isNull()) {
+        QMetaObject::invokeMethod(root, "jumpToIssue", Q_ARG(QVariant, dupErr));
+        check(root->property("currentPageIndex").toInt() == idxPageB,
+              "P19-sameName: jumpToIssue targets page-b (no cross-page confusion by same id)");
+        check(root->property("selectedObjectId").toString() == QStringLiteral("dup"),
+              "P19-sameName: jumpToIssue selects same-id object on correct page");
+    }
+}
+
+// ============================================================================
+// #1177 P19 云端复核两项用户闭环反例（真实画布 + 真实 P15，不读壳影子属性）：
+//  A. 点击问题 → 真正落在目标工程画面（Canvas.currentPageIndex 指向 page-b），随后 P15
+//     能读出 page-b/dup/boiler.temp 且不串入同名 id 的 page-a 绑定。
+//  B. 在 P15 改源 / 显式解除后「未保存」重新校验错误立刻消失；保存重开不复活；A 页不变。
+// ============================================================================
+static void resetP19Env(QObject* root)
+{
+    root->setProperty("dataSourceServiceDisabled", false);
+    if (g_tagService) g_tagService->setTags(QStringList()
+        << QStringLiteral("pump.current") << QStringLiteral("tank.level")
+        << QStringLiteral("motor.status") << QStringLiteral("valve.position")
+        << QStringLiteral("flow.rate") << QStringLiteral("pump.vibration"));
+}
+
+static QStringList p15BindingTags(QObject* panel)
+{
+    QStringList out;
+    if (!panel) return out;
+    QMetaObject::invokeMethod(panel, "refreshLists");
+    for (const QVariant& v : panel->property("bindingList").toList())
+        out << v.toMap().value(QStringLiteral("tag")).toString();
+    return out;
+}
+
+// 重新进入 P11 并等待真实画布实例与索引稳定，返回画布对象（可能为空）。
+static QObject* waitForRealCanvasPage(QObject* root, int expectedIdx)
+{
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    for (int i = 0; i < 80; ++i) {
+        QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
+        QTest::qWait(50);
+        QCoreApplication::processEvents();
+        QObject* c = findCanvas(root);
+        if (c && c->property("currentPageIndex").toInt() == expectedIdx
+                && !c->property("canvasWidgets").value<QVariantList>().isEmpty())
+            return c;
+    }
+    return findCanvas(root);
+}
+
+static bool hasDangling(const QVariantList& errs, const QString& pageId,
+                        const QString& oid, const QString& ref)
+{
+    for (const QVariant& ev : errs) {
+        const QVariantMap e = ev.toMap();
+        if (e.value(QStringLiteral("pageId")).toString() == pageId
+                && e.value(QStringLiteral("objectId")).toString() == oid
+                && e.value(QStringLiteral("sourceFb")).toString() == ref
+                && e.value(QStringLiteral("severity")).toString() == QStringLiteral("dangling"))
+            return true;
+    }
+    return false;
+}
+
+// 打开同名 id 场景 → 检出问题 → 点击定位 → 等待画布 → 进入 P15，返回真实 P15 面板。
+static QObject* prepareP19IssueOnP15(QObject* root, const QString& path, int idxPageB)
+{
+    resetP19Env(root);
+    if (!reopenProject(root, path)) return nullptr;
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
+    QTest::qWait(60);
+    QVariant v;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, v));
+    QVariant issue;
+    for (const QVariant& ev : v.toList()) {
+        const QVariantMap e = ev.toMap();
+        if (e.value(QStringLiteral("pageId")).toString() == QStringLiteral("page-b")
+                && e.value(QStringLiteral("objectId")).toString() == QStringLiteral("dup")
+                && e.value(QStringLiteral("sourceFb")).toString() == QStringLiteral("boiler.temp")) {
+            issue = ev;
+            break;
+        }
+    }
+    if (issue.isNull()) return nullptr;
+    QMetaObject::invokeMethod(root, "jumpToIssue", Q_ARG(QVariant, issue));
+    QTest::qWait(120);
+    waitForRealCanvasPage(root, idxPageB);
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QTest::qWait(120);
+    return findP15Panel(root);
+}
+
+// 反例 A：真实工程画面定位 + P15 对象（同 ID 不误读 A 页）。
+static void testP19LocateRealCanvasAndP15(QObject* root, const QString& path)
+{
+    resetP19Env(root);
+    if (!reopenProject(root, path)) { check(false, "P19-LOC: open failed"); return; }
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
+    QTest::qWait(60);
+    const QVariantList pages = root->property("_loadedPages").toList();
+    int idxPageB = -1;
+    for (int i = 0; i < pages.size(); ++i)
+        if (pages[i].toMap().value(QStringLiteral("id")).toString() == QStringLiteral("page-b")) { idxPageB = i; break; }
+    check(idxPageB > 0, "P19-LOC: page-b index resolved");
+
+    QVariant v;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, v));
+    QVariant issue;
+    for (const QVariant& ev : v.toList()) {
+        const QVariantMap e = ev.toMap();
+        if (e.value(QStringLiteral("pageId")).toString() == QStringLiteral("page-b")
+                && e.value(QStringLiteral("objectId")).toString() == QStringLiteral("dup")
+                && e.value(QStringLiteral("sourceFb")).toString() == QStringLiteral("boiler.temp")) {
+            issue = ev;
+            break;
+        }
+    }
+    check(!issue.isNull(), "P19-LOC: dangling issue page-b/dup/boiler.temp found");
+    if (issue.isNull()) return;
+
+    QMetaObject::invokeMethod(root, "jumpToIssue", Q_ARG(QVariant, issue));
+    QTest::qWait(120);
+    QObject* canvas = waitForRealCanvasPage(root, idxPageB);
+    check(canvas != nullptr, "P19-LOC: real canvas instantiated");
+    if (canvas) {
+        check(canvas->property("currentPageIndex").toInt() == idxPageB,
+              "P19-LOC: REAL Canvas.currentPageIndex points to page-b (OLD: loadCanvasLayout resets to entry page-a)");
+        const QVariantList pl = root->property("_loadedPages").toList();
+        const QString idAt = (idxPageB < pl.size())
+            ? pl[idxPageB].toMap().value(QStringLiteral("id")).toString() : QString();
+        check(idAt == QStringLiteral("page-b"),
+              "P19-LOC: presentation.pages[Canvas.currentPageIndex].id == page-b");
+        bool canvasShowsB = false;
+        for (const QVariant& wv : canvas->property("canvasWidgets").value<QVariantList>()) {
+            const QVariantMap w = wv.toMap();
+            if (w.value(QStringLiteral("id")).toString() == QStringLiteral("dup")
+                    && hasBinding(w.value(QStringLiteral("bindingModels")).toList(),
+                                  QStringLiteral("value"), QStringLiteral("boiler.temp")))
+                canvasShowsB = true;
+        }
+        check(canvasShowsB, "P19-LOC: canvas really shows page-b/dup/boiler.temp widget");
+    }
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QTest::qWait(120);
+    QObject* panel = findP15Panel(root);
+    check(panel != nullptr, "P19-LOC: real P15 panel instantiated");
+    if (panel) {
+        const QStringList tags = p15BindingTags(panel);
+        check(tags.contains(QStringLiteral("boiler.temp")),
+              "P19-LOC: P15 bindingList shows page-b/dup/boiler.temp (OLD: empty/page-a projection)");
+        check(!tags.contains(QStringLiteral("pump.current")),
+              "P19-LOC: same-ID page-a binding NOT leaked into P15");
+    }
+    check(root->property("selectedObjectId").toString() == QStringLiteral("dup"),
+          "P19-LOC: located object id retained");
+}
+
+// 反例 B：改源 / 解绑后未保存重新校验立即消除错误；保存重开不复活；A 页不变。
+static void testP19UnsavedFixClearsError(QObject* root, const QString& path)
+{
+    // 案例 1：P15 把悬空源改为存在的 tank.level（未保存）。
+    QObject* panel = prepareP19IssueOnP15(root, path, 1);
+    check(panel != nullptr, "P19-FIX(modify): located to real P15");
+    if (!panel) return;
+    root->setProperty("selectedObjectId", QStringLiteral("dup"));
+    panel->setProperty("bindingProperty", QStringLiteral("value"));
+    panel->setProperty("bindingTag", QStringLiteral("tank.level"));
+    QObject* apply = panel->findChild<QObject*>(QStringLiteral("applyBindingButton"));
+    check(apply != nullptr, "P19-FIX(modify): real P15 apply button found");
+    if (apply) clickQmlButton(apply);
+    QTest::qWait(80);
+    const QStringList tags1 = p15BindingTags(panel);
+    check(tags1.contains(QStringLiteral("tank.level")) && !tags1.contains(QStringLiteral("boiler.temp")),
+          "P19-FIX(modify): P15 list shows tank.level after real commitBinding");
+    QVariant v1;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, v1));
+    check(!hasDangling(v1.toList(), QStringLiteral("page-b"), QStringLiteral("dup"), QStringLiteral("boiler.temp")),
+          "P19-FIX(modify): UNSAVED source change clears dangling error immediately (OLD: ghost error)");
+    check(saveActivePage(root), "P19-FIX(modify): save succeeded");
+    QTest::qWait(80);
+    reopenProject(root, path);
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
+    QVariant v2;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, v2));
+    check(!hasDangling(v2.toList(), QStringLiteral("page-b"), QStringLiteral("dup"), QStringLiteral("boiler.temp")),
+          "P19-FIX(modify): no revival after save+reopen");
+    bool docOk = false;
+    const QJsonObject doc = readCanonicalFromDisk(path, &docOk);
+    check(docOk, "P19-FIX(modify): disk parsed");
+    check(canonicalBindingModel(findCanonicalItemOnPage(doc, QStringLiteral("page-b"), QStringLiteral("dup")),
+                                QStringLiteral("value")).value(QStringLiteral("sourceRef")).toString()
+              == QStringLiteral("tank.level"),
+          "P19-FIX(modify): page-b/dup changed to tank.level on disk");
+    check(canonicalBindingModel(findCanonicalItemOnPage(doc, QStringLiteral("page-a"), QStringLiteral("dup")),
+                                QStringLiteral("value")).value(QStringLiteral("sourceRef")).toString()
+              == QStringLiteral("pump.current"),
+          "P19-FIX(modify): page-a/dup binding unchanged (same id isolation)");
+
+    // 案例 2：重建原始场景，P15 显式解除 value 绑定（未保存）。
+    writeP19SameNameScenario(path);
+    QObject* panel2 = prepareP19IssueOnP15(root, path, 1);
+    check(panel2 != nullptr, "P19-FIX(unbind): located to real P15");
+    if (!panel2) return;
+    root->setProperty("selectedObjectId", QStringLiteral("dup"));
+    QMetaObject::invokeMethod(panel2, "removeBinding",
+                              Q_ARG(QVariant, QVariant(QStringLiteral("value"))));
+    QTest::qWait(80);
+    check(!p15BindingTags(panel2).contains(QStringLiteral("boiler.temp")),
+          "P19-FIX(unbind): P15 list cleared by real removeBinding");
+    QVariant v3;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, v3));
+    check(!hasDangling(v3.toList(), QStringLiteral("page-b"), QStringLiteral("dup"), QStringLiteral("boiler.temp")),
+          "P19-FIX(unbind): UNSAVED unbind clears dangling error immediately (OLD: ghost error)");
+    check(saveActivePage(root), "P19-FIX(unbind): save succeeded");
+    QTest::qWait(80);
+    reopenProject(root, path);
+    QTest::qWait(60);
+    ensureCanvasLoaded(root);
+    QVariant v4;
+    QMetaObject::invokeMethod(root, "runValidation", Q_RETURN_ARG(QVariant, v4));
+    check(!hasDangling(v4.toList(), QStringLiteral("page-b"), QStringLiteral("dup"), QStringLiteral("boiler.temp")),
+          "P19-FIX(unbind): no revival after save+reopen");
+    bool docOk2 = false;
+    const QJsonObject doc2 = readCanonicalFromDisk(path, &docOk2);
+    check(docOk2, "P19-FIX(unbind): disk parsed");
+    const QString bRef = canonicalBindingModel(
+        findCanonicalItemOnPage(doc2, QStringLiteral("page-b"), QStringLiteral("dup")),
+        QStringLiteral("value")).value(QStringLiteral("sourceRef")).toString();
+    check(bRef != QStringLiteral("boiler.temp"),
+          "P19-FIX(unbind): page-b/dup no longer binds boiler.temp on disk");
+    check(canonicalBindingModel(findCanonicalItemOnPage(doc2, QStringLiteral("page-a"), QStringLiteral("dup")),
+                                QStringLiteral("value")).value(QStringLiteral("sourceRef")).toString()
+              == QStringLiteral("pump.current"),
+          "P19-FIX(unbind): page-a/dup binding unchanged (same id isolation)");
+    resetP19Env(root);
+}
+
 // 反例一：编辑 page1 → 经 commitProject（P15 激活路径，重合并全部页面）→ 重开，
 // page2（未访问）的 Binding 之 id / sourceRef / options / 未知字段必须原样不变。
 static void testCrossPageBindingFidelity(QObject* root, const QString& path)
@@ -2197,10 +2780,14 @@ int main(int argc, char** argv)
         sf.write(QJsonDocument(seed).toJson(QJsonDocument::Indented));
     }
 
+    TestTagService tagService;
+    g_tagService = &tagService;
+
     QQmlApplicationEngine engine;
     engine.addImportPath(QStringLiteral("qrc:/"));
     ProjectDocumentController controller;
     engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+    engine.rootContext()->setContextProperty(QStringLiteral("tagManager"), &tagService);
     engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
     if (engine.rootObjects().isEmpty()) { check(false, "shell root did not load"); return 1; }
     QObject* root = engine.rootObjects().constFirst();
@@ -2517,6 +3104,19 @@ int main(int argc, char** argv)
     const QString p15AddPath = testDir.filePath(QStringLiteral("p15-add-unbind.hy"));
     writeP15AddScenario(p15AddPath);
     testP15IndependentAddThenUnbind(root, p15AddPath);
+    // #1177 P19 多页 Binding 校验与定位：未访问页悬空绑定检出 + 真实 ITagService 权威 + 页面感知定位。
+    const QString p19Path = testDir.filePath(QStringLiteral("p19-multpage.hy"));
+    writeP19Scenario(p19Path);
+    testP19MultiPageMissingSource(root, p19Path);
+    // P19 同名 id 跨页定位：对象 "dup" 在 page-a/page-b 同名，page-b/dup 悬空 → 定位须切到 page-b（不误定位 page-a）。
+    const QString p19SamePath = testDir.filePath(QStringLiteral("p19-samename.hy"));
+    writeP19SameNameScenario(p19SamePath);
+    testP19SameNameLocation(root, p19SamePath);
+    // #1177 P19 云端复核两项用户闭环反例：真实画布/P15 定位 + 未保存修复即时消除错误。
+    writeP19SameNameScenario(p19SamePath);
+    testP19LocateRealCanvasAndP15(root, p19SamePath);
+    writeP19SameNameScenario(p19SamePath);
+    testP19UnsavedFixClearsError(root, p19SamePath);
 
     if (g_failures == 0)
         std::printf("BINDING-LIFECYCLE PASS\n");
@@ -2524,3 +3124,5 @@ int main(int argc, char** argv)
         std::printf("BINDING-LIFECYCLE FAIL (%d)\n", g_failures);
     return g_failures == 0 ? 0 : 1;
 }
+
+#include "binding_lifecycle_main.moc"

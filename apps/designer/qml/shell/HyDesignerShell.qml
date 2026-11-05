@@ -90,6 +90,7 @@ ApplicationWindow {
         root.projectReady = false
         root._canvasLoadedProjectId = ""
         root.objectBindings = ({})
+        root.resetBindingEditState()
         root._loadedPages = []
         root._loadedPagesProjectId = ""
         root.selectedObjectId = ""
@@ -100,9 +101,18 @@ ApplicationWindow {
     Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
+    // 当前激活的「工程真实页面」索引（presentation.pages 顺序）。与画布的 currentPageIndex 同步；
+    // 在 P15 等编辑器页激活（画布 Loader 销毁）后仍保留，作为工程页定位的事实源（供 P19 跳回/测试断言）。
+    property int currentPageIndex: 0
     // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
+    // P19：objectBindings 按 objectId 索引，同名 id 跨工程页会串数据。这里记录每条编辑投影归属的
+    // 真实工程页与「载入时可编辑的 targetProperty 集合」，供校验/保存/定位精确归属（复用壳缓存，
+    // 不另立长寿命工程 Authority）。pendingIssuePageId 是跨 Loader 的一次性待定位意图，由画布消费。
+    property var objectBindingPages: ({})        // objectId -> pageId
+    property var objectBindingBaselineTps: ({})  // objectId -> [targetProperty]
+    property string pendingIssuePageId: ""
     // #1177 ENG-P0/Fix-D：壳持有全部工程页面缓存（由画布在 load/save/切页时发布），
     // 使停留在 P15 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
     property var _loadedPages: []
@@ -185,6 +195,7 @@ ApplicationWindow {
         root.objectBindings = all
         root.projectDirty = true   // #1177 P0-B Task1：P15 绑定编辑产生未保存修改
         const oid = root.selectedObjectId
+        root.noteBindingEdit(oid, tgt)   // P19：记录该编辑投影所属工程页与覆盖的 targetProperty
         root.syncWidgetBindingsToCanvas(oid)
         // #3073 数据安全收口（任务二）：把本次赋值的 tp 纳入「已载入目标索引」(loadedBoundTps)，
         // 使同会话解绑能被正确识别为显式解绑（与载入时即属用户投影的 tp 同等处理），避免新增绑定
@@ -237,11 +248,15 @@ ApplicationWindow {
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
         root.projectDirty = true   // #1177 P0-B Task1：P15 解除绑定产生未保存修改
+        root.noteBindingEdit(root.selectedObjectId, targetProperty)   // P19：显式解除也记录归属与覆盖目标
         root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
-    // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
-    // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
+    // #1177 P19 多页 Binding 校验与定位：扫描跨页（含未访问页）绑定，找出引用了已不存在数据源
+    // （工程数据源 ITagService 中无此 tag）的悬空绑定。数据来源权威 = tagManager（ITagService，工程真实数据源）；
+    // tagCatalog 仅为 tagManager 不可用时的降级回退，绝不用于掩盖缺失项。
     property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
+    // 数据源服务可用性开关（测试用：模拟 tagManager 不可用，验证 unknown/warning 分支；生产不为 true）。
+    property bool dataSourceServiceDisabled: false
     property var validationErrors: []
     property var validationWarnings: []
     property var validationInfos: []
@@ -251,40 +266,99 @@ ApplicationWindow {
             ? ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
             : []
     }
-    // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定。
+    // 扫描跨页绑定：已访问对象的未保存编辑投影（objectBindings）优先；否则取 canonical bindingModels / bindings。
     function runValidation() {
         const errs = []
-        const obs = root.objectBindings || {}
-        for (const oid in obs) {
-            const binds = obs[oid] || []
-            for (const b of binds) {
-                const ref = (b && typeof b === "object") ? b.sourceRef : b
-                if (!ref) continue
-                const tagExists = (typeof tagManager !== "undefined" && tagManager && tagManager.hasTag(ref))
-                                || (root.tagCatalog.indexOf(ref) >= 0)
-                if (!tagExists) {
-                    errs.push({
-                        level: "error",
-                        message: "对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
-                        sourceFb: ref,
-                        objectId: oid,
-                        targetPageId: "P15"
-                    })
+        const warns = []
+        // 真实数据源权威：ITagService（tagManager）；dataSourceServiceDisabled 仅在测试时模拟服务不可用。
+        // 服务可用时 hasTag 是唯一事实源；服务不可用时不得用固定 tagCatalog 臆断为存在（避免掩盖缺失项）。
+        const hasService = (typeof tagManager !== "undefined" && tagManager && typeof tagManager.hasTag === "function") && !root.dataSourceServiceDisabled
+        const sourceConfirmedExists = function (ref) {
+            if (!ref) return true
+            if (hasService) return tagManager.hasTag(ref)
+            return false   // 服务不可用：无法确认，归为 unknown，不得用 tagCatalog 证明存在
+        }
+        const pages = root._loadedPages || []
+        for (let i = 0; i < pages.length; ++i) {
+            const pg = pages[i] || {}
+            const pageId = pg.id ? pg.id : ""
+            const items = pg.items
+            if (!items || typeof items.length !== "number") continue
+            for (let j = 0; j < items.length; ++j) {
+                const it = items[j]
+                if (!it || typeof it !== "object") continue
+                const oid = it.id
+                if (!oid) continue
+                // 有效绑定：本页 canonical 正式绑定为基线，按 (pageId, objectId, targetProperty) 应用
+                // 归属本页的用户编辑投影（含 [] 显式解绑）。用户改源/解除后未保存即生效，不留幽灵报错；
+                // 其余未编辑正式绑定保真；同名 id 跨页不会混用另一页的投影。
+                const binds = root.effectiveBindingsForItem(it, pageId)
+                const seenRefs = {}
+                for (let k = 0; k < binds.length; ++k) {
+                    const b = binds[k]
+                    const ref = (b && typeof b === "object") ? (b.sourceRef || "") : b
+                    if (!ref || seenRefs[ref]) continue
+                    seenRefs[ref] = true
+                    if (!sourceConfirmedExists(ref)) {
+                        if (hasService) {
+                            // 确知不存在 → 悬空 dangling/error（validationErrors）。
+                            errs.push({
+                                level: "error",
+                                message: "页面 " + pageId + " 对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（数据源已被移除）：请重新绑定或删除该绑定。",
+                                sourceFb: ref, objectId: oid, pageId: pageId,
+                                targetProperty: (b && typeof b === "object") ? b.targetProperty : "",
+                                targetPageId: "P15", severity: "dangling"
+                            })
+                        } else {
+                            // 服务不可用/未知 → unknown/warning（validationWarnings），不得误判为存在或缺失。
+                            warns.push({
+                                level: "warning",
+                                message: "页面 " + pageId + " 对象 " + oid + " 绑定的数据源 '" + ref + "' 暂无法确认是否存在（数据源服务不可用）：请检查数据源连接或重新校验。",
+                                sourceFb: ref, objectId: oid, pageId: pageId,
+                                targetProperty: (b && typeof b === "object") ? b.targetProperty : "",
+                                targetPageId: "P15", severity: "unknown"
+                            })
+                        }
+                    }
                 }
             }
         }
         root.validationErrors = errs
-        root.validationWarnings = []
-        root.validationInfos = errs.length === 0
-            ? [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }]
+        root.validationWarnings = warns
+        root.validationInfos = (errs.length === 0 && warns.length === 0)
+            ? [{ level: "info", message: "未检测到悬空或未知绑定：所有跨页数据源绑定均指向可确认的点位。", sourceFb: "", objectId: "", pageId: "", targetPageId: "" }]
             : []
         return errs
     }
-    // 从 P19 问题行跳回具体对象：选定身份并切到绑定管理页，便于修复。
+    // 从 P19 问题行跳回具体对象：区分「工程页面」与「编辑器 Pxx」。工程页（presentation.pages[].id）
+    // 经画布真实 currentPageIndex 定位；编辑器页（P01–P23）经 activatePage。
+    // 点击后落在目标工程画面（P11）：pendingIssuePageId 是跨 Loader 的一次性意图，由画布 loadCanvasLayout
+    // 消费（它原本会重置为 entryIdx）；同时按目标页 canonical 建好 P15 可编辑投影，使随后进入 P15
+    // 能读出/修改/解除该对象的真实绑定。不另立长寿命工程 Authority，只复用壳现有页面缓存。
     function jumpToIssue(issue) {
         if (!issue) return
-        if (issue.objectId) root.selectedObjectId = issue.objectId
-        root.activatePage(issue.targetPageId || "P14")
+        const oid = issue.objectId ? String(issue.objectId) : ""
+        const pid = issue.pageId ? String(issue.pageId) : ""
+        const lp = root._loadedPages || []
+        let idx = -1
+        if (pid) for (let i = 0; i < lp.length; ++i) { const p = lp[i] || {}; if (String(p.id || "") === pid) { idx = i; break } }
+        if (idx >= 0) {
+            root.currentPageIndex = idx
+            root.pendingIssuePageId = pid
+            root.seedBindingProjection(pid, oid)
+            root.activatePage("P11")
+            // 触发一次真实载入以消费 pending（Loader 未就绪时由 onLoaded 再次调用 ensureCanvasLoaded）。
+            root._canvasLoadedProjectId = ""
+            root.ensureCanvasLoaded()
+            const canvas = (typeof pageHost !== "undefined" && pageHost) ? pageHost.item : null
+            if (canvas && typeof canvas.applyPageIndex === "function"
+                    && canvas.currentPageIndex !== idx) canvas.applyPageIndex(idx)
+            if (oid) root.selectedObjectId = oid
+            return
+        }
+        if (pid) root.activatePage(pid)
+        else root.activatePage(issue.targetPageId || "P15")
+        if (oid) root.selectedObjectId = oid
     }
     // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
     // 未知/缺失 valueType 不施加约束；空串表示用户显式清空，按哨兵值放行。
@@ -351,6 +425,146 @@ ApplicationWindow {
         if (Array.isArray(x)) return x.slice()
         if (typeof x.length === "number") { const o = []; for (let i = 0; i < x.length; ++i) o.push(x[i]); return o }
         return []
+    }
+
+    // 工程切换时清空 P19 编辑投影归属与跨 Loader 待定位意图，避免上一工程状态污染新工程。
+    function resetBindingEditState() {
+        root.objectBindingPages = ({})
+        root.objectBindingBaselineTps = ({})
+        root.pendingIssuePageId = ""
+    }
+    // #1177 P19：P15 编辑投影跨同名 id 的归属解析。objectBindings 只按 objectId 索引，若对象在多个
+    // 工程页出现则由 objectBindingPages 精确指定归属页；未记录归属时仅当对象全局唯一出现才视为本页投影。
+    function objectBindingsForPage(pageId) {
+        const src = root.objectBindings || ({})
+        const lp = root._loadedPages || []
+        if (lp.length === 0) return src   // 尚无工程页缓存：保持旧行为（兼容单页会话）
+        const owners = root.objectBindingPages || ({})
+        const out = {}
+        for (const oid in src) {
+            const owner = owners[oid] ? String(owners[oid]) : ""
+            if (owner.length > 0) {
+                if (owner === String(pageId)) out[oid] = src[oid]
+                continue
+            }
+            let count = 0, only = ""
+            for (let i = 0; i < lp.length; ++i) {
+                const items = lp[i] && lp[i].items
+                if (!items || typeof items.length !== "number") continue
+                for (let j = 0; j < items.length; ++j) {
+                    if (items[j] && items[j].id === oid) {
+                        ++count
+                        only = (lp[i] && lp[i].id) ? String(lp[i].id) : ""
+                        break
+                    }
+                }
+            }
+            // count===0：对象尚未进入页面缓存（P15 新建），按本页处理；count>1 无归属：不臆断，跳过。
+            if (count === 0 || (count === 1 && only === String(pageId))) out[oid] = src[oid]
+        }
+        return out
+    }
+    function noteBindingEdit(oid, tp) {
+        if (!oid) return
+        const pid = ((root._loadedPages || [])[root.currentPageIndex] || {}).id || ""
+        const owners = Object.assign({}, root.objectBindingPages || ({}))
+        owners[oid] = String(pid)
+        root.objectBindingPages = owners
+        const baseline = Object.assign({}, root.objectBindingBaselineTps || ({}))
+        const tps = asNativeArray(baseline[oid])
+        const t = tp ? String(tp) : ""
+        if (t && tps.indexOf(t) < 0) tps.push(t)
+        baseline[oid] = tps
+        root.objectBindingBaselineTps = baseline
+    }
+    // 从目标工程页的 canonical 绑定建立该对象的 P15 可编辑投影（含同 ID 隔离：以目标页为准覆盖）。
+    // 未访问页在画布载入前 P15 也能读出/修改/解除其真实绑定；不写磁盘，仅建立内存编辑上下文。
+    function seedBindingProjection(pageId, oid) {
+        if (!pageId || !oid) return false
+        const owner = (root.objectBindingPages || ({}))[oid]
+        if (owner && String(owner) === String(pageId) && root.objectBindings[oid] !== undefined) return true
+        const lp = (root._loadedPages || []).slice()
+        for (let i = 0; i < lp.length; ++i) {
+            const pg = lp[i] || {}
+            if (String(pg.id || "") !== String(pageId)) continue
+            const items = pg.items
+            if (!items || typeof items.length !== "number") return false
+            for (let j = 0; j < items.length; ++j) {
+                const it = items[j]
+                if (!it || it.id !== oid) continue
+                const formal = asNativeArray(it.bindingModels)
+                const simple = asNativeArray(it.bindings)
+                const src = formal.length ? formal : simple
+                const proj = []
+                const tps = []
+                for (let k = 0; k < src.length; ++k) {
+                    const b = src[k]
+                    if (!b || typeof b !== "object" || !b.targetProperty) continue
+                    const tp = String(b.targetProperty)
+                    if (tps.indexOf(tp) >= 0) continue
+                    tps.push(tp)
+                    const e = { targetProperty: tp, sourceRef: b.sourceRef || "", sourcePath: b.sourcePath || "value" }
+                    if (b.id !== undefined) e.id = b.id
+                    const opts = (b.options && typeof b.options === "object") ? b.options : {}
+                    const fb = (opts.fallback !== undefined) ? opts.fallback
+                        : (opts.fallbackValue !== undefined ? opts.fallbackValue : b.fallbackValue)
+                    if (fb !== undefined) e.fallbackValue = fb
+                    const vt = (opts.valueType !== undefined) ? opts.valueType : b.valueType
+                    if (vt !== undefined) e.valueType = vt
+                    proj.push(e)
+                }
+                const all = Object.assign({}, root.objectBindings || ({}))
+                all[oid] = proj
+                root.objectBindings = all
+                const owners = Object.assign({}, root.objectBindingPages || ({}))
+                owners[oid] = String(pageId)
+                root.objectBindingPages = owners
+                const baseline = Object.assign({}, root.objectBindingBaselineTps || ({}))
+                baseline[oid] = tps
+                root.objectBindingBaselineTps = baseline
+                const loadedTps = asNativeArray(it.loadedBoundTps)
+                for (let k = 0; k < tps.length; ++k)
+                    if (loadedTps.indexOf(tps[k]) < 0) loadedTps.push(tps[k])
+                const itemsCopy = []
+                for (let k = 0; k < items.length; ++k) itemsCopy.push(items[k])
+                itemsCopy[j] = Object.assign({}, it, { loadedBoundTps: loadedTps })
+                lp[i] = Object.assign({}, pg, { items: itemsCopy })
+                root._loadedPages = lp
+                return true
+            }
+            return false
+        }
+        return false
+    }
+    // 有效绑定 = 每页 canonical 正式绑定 + 按 (pageId, objectId, targetProperty) 覆盖的用户编辑投影。
+    // 投影存在（含 []）代表当前用户选择：其覆盖的 tp 旧 canonical 绑定被替换/删除；其余未编辑正式绑定保真。
+    function effectiveBindingsForItem(it, pageId) {
+        const formal = asNativeArray(it.bindingModels)
+        const simple = asNativeArray(it.bindings)
+        const all = formal.concat(simple)
+        const projMap = root.objectBindingsForPage(pageId)
+        const projRaw = projMap[it.id]
+        if (projRaw === undefined) return all
+        const proj = asNativeArray(projRaw)
+        const covered = {}
+        for (let i = 0; i < proj.length; ++i) {
+            const b = proj[i]
+            if (b && b.targetProperty) covered[String(b.targetProperty)] = true
+        }
+        // 载入时/定位时即属用户编辑投影的 tp，即使被显式解除（投影中缺失）也必须视为已覆盖，
+        // 否则旧 canonical 绑定会作为幽灵残留（#3073 语义 + P19 未保存修复即时生效）。
+        const baseline = asNativeArray((root.objectBindingBaselineTps || ({}))[it.id])
+        for (let i = 0; i < baseline.length; ++i) covered[String(baseline[i])] = true
+        const loaded = asNativeArray(it.loadedBoundTps)
+        for (let i = 0; i < loaded.length; ++i) covered[String(loaded[i])] = true
+        const out = []
+        for (let i = 0; i < all.length; ++i) {
+            const b = all[i]
+            const tp = (b && b.targetProperty) ? String(b.targetProperty) : ""
+            if (tp && covered[tp]) continue
+            out.push(b)
+        }
+        return out.concat(proj)
     }
 
     function mergeBindingsForSave(item, ob) {
@@ -517,14 +731,22 @@ ApplicationWindow {
             return false
         }
         const pages = srcPages.map(function (pg) {
+            const pageId = (pg && pg.id) ? String(pg.id) : ""
+            // P19：只把归属本工程页的编辑投影合并进本页（同名 id 跨页不得把他页用户选择写进本页）。
+            const obForPage = root.objectBindingsForPage(pageId)
             const items = (pg.items || []).map(function (it) {
                 if (!it || typeof it !== "object") return { saved: it, cached: it }
                 // #3073 任务一：编辑投影未初始化（页面未访问 / 从未编辑）→ 简单 bindings 投影必须原样保留，
                 // 绝不得以 [] 覆盖持久化 simple bindings（与「显式置空投影」u0 为 [] 严格区分）。
-                const projRaw = (root.objectBindings && root.objectBindings[it.id]) ? root.objectBindings[it.id] : undefined
+                const projRaw = obForPage[it.id]
                 const hasProjection = projRaw !== undefined
                 const ob = hasProjection ? (Array.isArray(projRaw) ? projRaw : [projRaw]) : []
-                const merged = root.mergeBindingsForSave(it, root.objectBindings)
+                // 显式解绑（投影为 []）时 mergeBindingsForSave 需知道哪些 tp 属于用户可编辑投影；
+                // 载入态缓存可能已被 loadCanvasLayout 重建，故用壳记录的基线 tp 补齐。
+                const baseTps = (root.objectBindingBaselineTps || ({}))[it.id]
+                const mergeItem = (hasProjection && baseTps !== undefined)
+                    ? Object.assign({}, it, { loadedBoundTps: asNativeArray(baseTps) }) : it
+                const merged = root.mergeBindingsForSave(mergeItem, obForPage)
                 const simpleBindings = hasProjection ? ob : asNativeArray(it.bindings)
                 // #1177 P0-3：剔除纯内部辅助字段（loadedBoundTps/loadedBindingModels）后方可进入 canonical 项。
                 const cleanIt = Object.assign({}, it)
@@ -578,9 +800,12 @@ ApplicationWindow {
         const ci = (canvasItem && typeof canvasItem.currentPageIndex === "number") ? canvasItem.currentPageIndex : -1
         if (typeof ci === "number" && ci >= 0 && ci < (root._loadedPages || []).length) {
             const pg = root._loadedPages[ci] || {}
+            const obForPage = root.objectBindingsForPage(String(pg.id || ""))
             const items = pg.items || []
             const merged = items.map(function (it) {
-                return Object.assign({}, it, { bindingModels: root.mergeBindingsForSave(it, root.objectBindings) })
+                const baseTps = (root.objectBindingBaselineTps || ({}))[it.id]
+                const src = (baseTps !== undefined) ? Object.assign({}, it, { loadedBoundTps: asNativeArray(baseTps) }) : it
+                return Object.assign({}, it, { bindingModels: root.mergeBindingsForSave(src, obForPage) })
             })
             const np = (root._loadedPages || []).slice()
             np[ci] = Object.assign({}, pg, { items: merged })
@@ -669,6 +894,7 @@ ApplicationWindow {
         if (!projectDocumentController) return
         // #1177 #5：新建前先清空上一工程遗留的跨页状态。
         root.objectBindings = ({})
+        root.resetBindingEditState()
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
@@ -779,6 +1005,7 @@ ApplicationWindow {
         root._pendingProject = { projectId: doc.project.projectId, name: doc.project.name }
         // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
         root.objectBindings = ({})
+        root.resetBindingEditState()
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""

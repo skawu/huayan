@@ -574,7 +574,12 @@ Rectangle {
         // #1177 ENG-P0：用户绑定编辑投影位于 Shell（root.shellRoot.objectBindings），由 Shell 的
         // mergeBindingsForSave 统一合并；画布自身的 objectBindings 仅承载载入态，不能替代。
         const shell = root.shellRoot
-        const obSrc = (shell && shell.objectBindings) ? shell.objectBindings : root.objectBindings
+        // P19：只应用归属当前工程页的编辑投影（同名 id 跨页不得串用另一页的用户选择）。
+        const curPage = (root._loadedPages && root._loadedPages[root.currentPageIndex]) || {}
+        const pageId = String(curPage.id || "")
+        const obSrc = (shell && typeof shell.objectBindingsForPage === "function")
+            ? shell.objectBindingsForPage(pageId)
+            : ((shell && shell.objectBindings) ? shell.objectBindings : root.objectBindings)
         const mergeFn = (shell && typeof shell.mergeBindingsForSave === "function")
             ? shell.mergeBindingsForSave : null
         return canvasWidgets.map(function (w) {
@@ -594,8 +599,10 @@ Rectangle {
             // #1177 ENG-P0/Fix-B：始终把 P15 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
             // （含空数组）。若仅在非空时写，解绑(空投影)时 canonical 陈旧 bindings 会被 C++ 折回 bindingModels，
             // 导致解绑复活。与 C++ foldItemSimpleBindingsIntoBindingModels 对称。
-            const rawOb = (obSrc && obSrc[w.id]) ? obSrc[w.id] : []
-            const ob = Array.isArray(rawOb) ? rawOb : [rawOb]
+            const rawOb = (obSrc && obSrc[w.id] !== undefined) ? obSrc[w.id] : undefined
+            const ob = rawOb !== undefined
+                ? (Array.isArray(rawOb) ? rawOb : [rawOb])
+                : (w.loadedSimpleBindings || [])
             item.bindings = ob
             // #1177 P0-B Task3：回放 item 级未知扩展字段（首次保存无基线时保真）。
             const unkn = w.unknown || {}
@@ -810,6 +817,9 @@ Rectangle {
                 // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
                 loadedBindingModels: effBindings.slice(),
                 loadedBoundTps: loadedTps,
+                // 载入时的简单 bindings 投影：某对象在本页没有有效编辑投影时，保存须原样保留，
+                // 避免同名 id 跨页定位把他页投影应用的判断误写为空数组而丢失本页绑定。
+                loadedSimpleBindings: loadedBindings.valid ? loadedBindings.value : [],
                 unknown: unkn
             }
         })
@@ -833,6 +843,10 @@ Rectangle {
             }
         }
         root.currentPageIndex = i
+        if (root.shellRoot) {
+            root.shellRoot.currentPageIndex = i
+            root.shellRoot.pendingIssuePageId = ""
+        }
         const page = root._loadedPages[i] || {}
         const items = page.items
         // 以 length 判定（同 loadCanvasLayout：QJSValue 类数组 Array.isArray 为 false）。
@@ -901,9 +915,21 @@ Rectangle {
                 if (pages[i] && pages[i].id === entryId) { entryIdx = i; break }
             }
         }
+        // #1177 P19：壳持有的一次性待定位工程页优先于 entryPageId。loadCanvasLayout 是跨 Loader
+        // 之后画布真正建立的地方，只有在这里覆盖索引才能保证 Canvas.currentPageIndex 指向问题所属页。
+        const pendingId = root.shellRoot ? String(root.shellRoot.pendingIssuePageId || "") : ""
+        if (pendingId.length > 0) {
+            for (let i = 0; i < pages.length; ++i) {
+                if (pages[i] && String(pages[i].id || "") === pendingId) { entryIdx = i; break }
+            }
+        }
         if (pages.length === 0) {
             // #1177 #4：工程没有画面（presentation 无 pages）——真实状态，非失败。
             root.currentPageIndex = 0
+            if (root.shellRoot) {
+                root.shellRoot.currentPageIndex = 0
+                root.shellRoot.pendingIssuePageId = ""
+            }
             canvasWidgets = []
             selectedWidgetIndex = -1
             applyWidgetSelection()
@@ -911,6 +937,11 @@ Rectangle {
             return true
         }
         root.currentPageIndex = entryIdx
+        // 壳索引是画布真实索引的镜像（而非独立影子），正常用户切工程时也随 applyPageIndex 同步。
+        if (root.shellRoot) {
+            root.shellRoot.currentPageIndex = entryIdx
+            root.shellRoot.pendingIssuePageId = ""
+        }
         const target = pages[entryIdx] || {}
         // #1177：Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（有长度、可索引、可 map，
         // 但 Array.isArray 为 false）。统一经 readList 归一化为原生数组后再判定，避免把真实
