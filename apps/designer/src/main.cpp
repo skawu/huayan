@@ -18,6 +18,8 @@
 #include <QStandardPaths>
 #include <QtGui/QWindow>
 #include <memory>
+#include <QSurfaceFormat>
+#include <QColorSpace>
 
 #include "core/services/itagservice.h"
 #include "core/services/TagServiceAdapter.h"
@@ -54,6 +56,15 @@ public:
 int main(int argc, char *argv[]) {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    // #1177: 强制所有窗口使用有效 sRGB 色彩空间，确保颜色转换有合法目标。
+    // 部分显示器（自定义/解析失败的 ICC 配置）会让 Qt 6.8 推导出无效屏幕色彩空间，
+    // 在绘制时触发 QColorSpace 转换断言（qlist.h:651 !isEmpty）。显式 sRGB 保持
+    // 转换目标有效，属于根因修复（非关闭断言/掩盖）。
+    {
+        QSurfaceFormat fmt = QSurfaceFormat::defaultFormat();
+        fmt.setColorSpace(QColorSpace(QColorSpace::SRgb));
+        QSurfaceFormat::setDefaultFormat(fmt);
+    }
     QGuiApplication app(argc, argv);
 
     const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-designer-startup.log"));
