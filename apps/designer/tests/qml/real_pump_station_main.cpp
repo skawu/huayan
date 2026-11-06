@@ -93,6 +93,18 @@ int main(int argc, char** argv)
             && mp.value(QStringLiteral("w")).toInt() == 432
             && mp.value(QStringLiteral("h")).toInt() == 216;
         check(geomOk, QStringLiteral("widget geometry from canonical .hy (x=173 y=162 w=432 h=216)"));
+
+        // 6 个工业构件必须由资产目录解析到真实 designerEntryUri，Loader 真正进入 Ready
+        // （resolveAssetEntry 修复前只会退化成占位矩形）。
+        QVariant statsRet;
+        const bool statsOk = QMetaObject::invokeMethod(
+            canvas, "industrialHostStats", Q_RETURN_ARG(QVariant, statsRet));
+        const QVariantMap stats = statsRet.toMap();
+        const int readyHosts = stats.value(QStringLiteral("ready")).toInt();
+        const int totalHosts = stats.value(QStringLiteral("total")).toInt();
+        check(statsOk && totalHosts == 6 && readyHosts == 6,
+              QStringLiteral("all 6 industrial Loaders truly Ready (no fallback): %1/%2")
+                  .arg(readyHosts).arg(totalHosts));
         const QVariantMap cp = mp.value(QStringLiteral("componentProperties")).toMap();
         check(cp.value(QStringLiteral("title")).toString() == QStringLiteral("出口压力"),
               QStringLiteral("widget properties from canonical .hy: title=%1").arg(cp.value(QStringLiteral("title")).toString()));

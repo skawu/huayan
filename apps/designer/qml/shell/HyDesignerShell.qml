@@ -282,13 +282,15 @@ ApplicationWindow {
         })
     }
     // P01「样例」直接打开随程序安装的参考泵工程（不再跳到空白模板页）。
+    // P01「样例」安全打开随程序安装的参考泵工程：首次把只读安装样例复制为用户副本，
+    // 后续打开与保存只作用于副本，安装样例 SHA 不变（不要求 Human 手动复制模板）。
     function openBundledSample() {
         const p = (typeof bundledSampleProjectPath !== "undefined" && bundledSampleProjectPath)
             ? String(bundledSampleProjectPath) : ""
-        if (p.length > 0 && root.openProjectAt(p)) {
-            root.activatePage("P11")
-            return
-        }
+        if (p.length === 0) { root.activatePage("P02"); return }
+        const userCopy = (typeof sampleHelper !== "undefined") ? sampleHelper.ensureUserCopy(p) : ""
+        const target = (userCopy && userCopy.length > 0) ? userCopy : ""
+        if (target.length > 0 && root.openProjectAt(target)) { root.activatePage("P11"); return }
         root.activatePage("P02")
     }
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。

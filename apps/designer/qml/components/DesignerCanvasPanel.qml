@@ -519,6 +519,24 @@ Rectangle {
         canvasWidgets = next
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
+    // #1177 工作台：统计画布上已真正加载（Loader.Ready）的工业构件数，用于无头回归断言
+    // 「真实组件渲染而非 fallback 占位矩形」；不参与产品逻辑。
+    function industrialHostStats() {
+        let total = 0, ready = 0
+        for (let i = 0; i < widgetRepeater.count; ++i) {
+            const item = widgetRepeater.itemAt(i)
+            if (!item) continue
+            const ds = item.data
+            if (!ds) continue
+            for (let k = 0; k < ds.length; ++k) {
+                const h = ds[k]
+                if (!h || h.objectName !== "industrialComponentHost") continue
+                ++total
+                if (h.ready) ++ready
+            }
+        }
+        return { total: total, ready: ready }
+    }
     // #1177 P0-B Task1：Binding 修改标记未保存。
     function updateWidgetBindings(index, bindings) {
         if (index < 0 || index >= canvasWidgets.length) return
@@ -590,6 +608,7 @@ Rectangle {
             const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
                 width: w.w, height: w.h,
+                color: w.color,
                 fromAssetCatalog: !!w.fromAssetCatalog,
                 designerEntryUri: w.designerEntryUri || "",
                 runtimeEntryUri: w.runtimeEntryUri || "",
@@ -726,13 +745,57 @@ Rectangle {
         return "[]"
     }
 
+    // #1177 工作台：按资产目录把 item 的 assetId/type 解析为真实 designerEntryUri/runtimeEntryUri。
+    // 参考泵 .hy 仅携带 assetId/type、不含 designerEntryUri，必须在此解析，否则 DesignerComponentHost
+    // 收到空 URI 退化为占位矩形。目录未随附时回退到 resources.qrc 中真实存在的工业预览/运行态 QML。
+    function resolveAssetEntry(w) {
+        const empty = { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
+                        isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
+                        componentType: w.componentType || "" }
+        if (empty.designer.length > 0) {
+            empty.isAsset = true
+            return empty
+        }
+        if (typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.assetCatalog)
+            return empty
+        const comps = (projectDocumentController.assetCatalog().components) || []
+        for (let i = 0; i < comps.length; ++i) {
+            const c = comps[i] || {}
+            const hit = (w.assetId && (c.id === w.assetId || c.type === w.assetId))
+                     || (w.type && c.type === w.type)
+            if (!hit) continue
+            return { designer: c.designerEntryUri || "", runtime: c.runtimeEntryUri || empty.runtime,
+                     isAsset: true, assetId: c.id || w.assetId || "", componentType: c.type || w.type || "" }
+        }
+        // 安装版未随附离线资产包时，目录回退只有四类内置工业构件。按 type 映射到
+        // resources.qrc 中确实存在的工业预览/运行态 QML（只补渲染入口，不新增工程事实源）。
+        const builtin = {
+            IndustrialPump: "IndustrialPump",
+            IndustrialMetricCard: "IndustrialMetricCard",
+            IndustrialStatusLight: "IndustrialStatusLight",
+            IndustrialLabeledValue: "IndustrialLabeledValue"
+        }
+        const kind = builtin[String(w.type || "")]
+        if (!kind) return empty
+        return { designer: "qrc:/huayan/designer/components/" + kind + "Preview.qml",
+                 runtime: "qrc:/huayan/runtime/components/" + kind + "Runtime.qml",
+                 isAsset: true, assetId: w.assetId || "", componentType: kind }
+    }
     function mapItems(arr) {
         const res = readList(arr, "items")
         if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
         return res.value.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
+            // 资产入口解析：仅用于解析真实 designerEntryUri/runtimeEntryUri（渲染所需）；
+            // fromAssetCatalog / assetId / componentType 仍取原 item 字段，避免把非资产实例误判为资产
+            // 实例而触发绑定重继承（会丢失 options.fallback 等用户编辑）。
+            const asset = (typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(w)
+                                                                      : { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
+                                                                          isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
+                                                                          componentType: w.componentType || "" }
             // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
-            const knownItemKeys = ["id","type","label","x","y","width","height","properties",
+            const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
                 "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
                 "assetId","componentType","sourceVersion","inherit","bindings"]
             const unkn = {}
@@ -807,8 +870,8 @@ Rectangle {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.width, h: w.height,
                 color: t ? t.color : tokens.pageSurfaceRaised,
                 fromAssetCatalog: !!w.fromAssetCatalog,
-                designerEntryUri: w.designerEntryUri || "",
-                runtimeEntryUri: w.runtimeEntryUri || "",
+                designerEntryUri: asset.designer,
+                runtimeEntryUri: asset.runtime,
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
                 sourceVersion: currentVersion,
@@ -1292,6 +1355,7 @@ Rectangle {
                     }
 
                     Repeater {
+                        id: widgetRepeater
                         model: root.canvasWidgets
                         delegate: Rectangle {
                             required property var modelData
@@ -1314,17 +1378,18 @@ Rectangle {
                                 if (s.y !== y) y = s.y
                             }
                             radius: 8
-                            color: modelData.fromAssetCatalog ? "transparent" : modelData.color
+                            color: (modelData.fromAssetCatalog || (modelData.designerEntryUri && modelData.designerEntryUri.length > 0)) ? "transparent" : modelData.color
                             border.width: modelData.fromAssetCatalog ? 0 : 2
                             border.color: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id ? tokens.pageAccentPrimary : tokens.pageSurfacePanelRaised
 
                             // #1177 阶段 B：资产组件按 catalog 指定的 designerEntryUri 真实渲染（设计态预览）。
                             DesignerComponents.DesignerComponentHost {
                                 anchors.fill: parent
+                                objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真实 Ready（非 fallback）
                                 // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
                                 // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
                                 livePreview: !root.simulationPreviewEnabled
-                                visible: !!modelData.fromAssetCatalog && modelData.designerEntryUri.length > 0
+                                visible: modelData.designerEntryUri.length > 0
                                 componentMetadata: ({
                                     designerEntryUri: modelData.designerEntryUri,
                                     runtimeEntryUri: modelData.runtimeEntryUri,

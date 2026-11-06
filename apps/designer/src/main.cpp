@@ -15,6 +15,7 @@
 #include <QTimer>
 #include <QTextStream>
 #include <QVariantList>
+#include <QStandardPaths>
 #include <QtGui/QWindow>
 #include <memory>
 
@@ -29,6 +30,26 @@
 #include "canvas/CanvasController.h"
 #include "online/MqttConnectionManager.h"
 #include "online/OnlineConfigManager.h"
+
+// #1177 工作台：P01「样例」安全复制只读安装样例到用户可写工程目录；用户对副本编辑保存，
+// 绝不写回安装文件（避免覆盖只应作为只读模板的原始样例，保证安装样例 SHA 不变）。
+class SampleHelper : public QObject {
+    Q_OBJECT
+public:
+    explicit SampleHelper(QObject *parent = nullptr) : QObject(parent) {}
+    Q_INVOKABLE QString ensureUserCopy(const QString &installPath) const {
+        if (installPath.isEmpty() || !QFile::exists(installPath)) return QString();
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                            + QStringLiteral("/Huayan/projects");
+        QDir().mkpath(dir);
+        const QString fileName = QFileInfo(installPath).fileName();
+        const QString userCopy = dir + QLatin1Char('/') + fileName;
+        if (!QFile::exists(userCopy)) {
+            if (!QFile::copy(installPath, userCopy)) return QString();
+        }
+        return userCopy;
+    }
+};
 
 int main(int argc, char *argv[]) {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -162,6 +183,15 @@ int main(int argc, char *argv[]) {
                       "Evidence-capture aid: routes the shell to a specific page before a "
                       "--screenshot-path grab. Hidden, no product behavior change."),
         QStringLiteral("page")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("open-sample"),
+        QStringLiteral("Open the bundled reference-pump project via the same safe user-copy "
+                      "path as the P01 '样例' button (copies the read-only install sample to a "
+                      "user-writable project dir, then opens the copy). Evidence-capture aid for "
+                      "verifying the sample-open flow headlessly. Hidden, no product behavior change."),
+        QStringLiteral("bool"),
+        QStringLiteral("true")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("geometry"),
@@ -503,6 +533,10 @@ int main(int argc, char *argv[]) {
         QStringLiteral("bundledSampleProjectPath"), bundledSamplePath);
     qInfo() << "Bundled sample project:" << QDir::toNativeSeparators(bundledSamplePath);
 
+    // 样例安全副本助手：首次打开时把只读安装样例复制为用户副本，保存只写副本。
+    SampleHelper sampleHelper;
+    engine.rootContext()->setContextProperty(QStringLiteral("sampleHelper"), &sampleHelper);
+
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
@@ -630,6 +664,16 @@ int main(int argc, char *argv[]) {
 
     // 证据采集辅助：启动后把 shell 路由到指定页面（如 P01..P23），再经 --screenshot-path 抓图。
     // 隐藏参数，不影响正常产品行为；与既有 --open / --screenshot-path 同属取证工具链。
+    if (parser.isSet(QStringLiteral("open-sample"))) {
+        if (rootObject) {
+            QTimer::singleShot(0, rootObject, [rootObject, &appendStartupLog]() {
+                const bool ok = QMetaObject::invokeMethod(rootObject, "openBundledSample");
+                appendStartupLog(QStringLiteral("open-sample-requested ok=%1").arg(ok));
+                if (!ok)
+                    qWarning() << "Failed to open bundled sample";
+            });
+        }
+    }
     if (parser.isSet(QStringLiteral("open-page"))) {
         const QString pageId = parser.value(QStringLiteral("open-page"));
         if (rootObject) {
@@ -660,3 +704,5 @@ int main(int argc, char *argv[]) {
     tagService.release();
     return app.exec();
 }
+
+#include "main.moc"   // SampleHelper 含 Q_OBJECT，AUTOMOC 要求本文件包含自身 moc 输出

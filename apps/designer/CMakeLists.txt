@@ -50,6 +50,7 @@ qt_add_executable(HuayanDesigner
     ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
     ../../resources.qrc
     qml/shell/designer_shell.qrc
+    app_icon.rc
 )
 
 target_include_directories(HuayanDesigner
@@ -66,7 +67,6 @@ target_include_directories(HuayanDesigner
 
 set_target_properties(HuayanDesigner PROPERTIES
     WIN32_EXECUTABLE TRUE
-    RC_FILE "${CMAKE_CURRENT_SOURCE_DIR}/app_icon.rc"
 )
 
 target_compile_definitions(HuayanDesigner PRIVATE
@@ -102,6 +102,7 @@ if(HUAYAN_PROTOTYPE_REVIEW)
         src/prototype_review_main.cpp
         ../../resources.qrc
         qml/prototype_review.qrc
+        app_icon.rc
     )
     target_include_directories(HuayanPrototypeReview
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -120,7 +121,6 @@ if(HUAYAN_PROTOTYPE_REVIEW)
         HUAYAN_PRODUCT_VERSION=\"${HUAYAN_PRODUCT_VERSION}\")
     set_target_properties(HuayanPrototypeReview PROPERTIES
         WIN32_EXECUTABLE TRUE
-        RC_FILE "${CMAKE_CURRENT_SOURCE_DIR}/app_icon.rc"
     )
     install(TARGETS HuayanPrototypeReview
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

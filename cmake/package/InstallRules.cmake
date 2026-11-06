@@ -98,6 +98,22 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/v1")
     )
 endif()
 
+# ── Reference pump project (canonical, shipped as read-only template) ──────────
+# P01「样例」一键打开此工程；首次打开时由程序安全复制为用户副本，绝不写回安装文件。
+if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/pump-station-monitoring-canonical.hy")
+    install(
+        FILES "${CMAKE_SOURCE_DIR}/examples/projects/pump-station-monitoring-canonical.hy"
+        DESTINATION "examples/projects"
+    )
+endif()
+# 离线工业资产包（catalog + 构件定义 + 预览/运行态 QML 依赖）。
+if(EXISTS "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets")
+    install(
+        DIRECTORY "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets"
+        DESTINATION "assets/primitives"
+    )
+endif()
+
 # ── User docs (authored separately; may be absent in minimal checkouts) ────
 # Never fail the install when these docs are missing.
 set(_huayan_user_docs "")
