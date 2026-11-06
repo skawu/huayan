@@ -413,6 +413,51 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.BindingLifecycle PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # #1177 PR#3077：右侧检查器真实可操作验证（控件级真实路径）。打开用户副本（安全）→ P11 真实选中图元
+    # → 经右栏真实 TextField/SpinBox/绑定面板输入新标题/位置/尺寸/Tag 绑定 → 保存 → 完全销毁后重开同一
+    # 用户工程 → 检查实际图元与绑定一致；安装样例 SHA 不变。不调用内部 applyInspectorEdit/bindTagToSelectedObject。
+    add_executable(HuayanDesignerInspectorEdit
+        tests/qml/inspector_edit_main.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+        ${CMAKE_SOURCE_DIR}/resources.qrc
+        ${CMAKE_CURRENT_SOURCE_DIR}/qml/shell/designer_shell.qrc
+    )
+    target_include_directories(HuayanDesignerInspectorEdit PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerInspectorEdit PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+        Qt6::Test
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_definitions(HuayanDesignerInspectorEdit PRIVATE
+        HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    target_compile_features(HuayanDesignerInspectorEdit PRIVATE cxx_std_20)
+    add_test(NAME Designer.Shell.InspectorEdit
+        COMMAND HuayanDesignerInspectorEdit
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.InspectorEdit PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # #1177 P0-B 数据安全：真实工程「保存 → 全新实例重新打开」字段级保真验证（跨进程等价）。
     # 直接用真实 ProjectDocumentController（GUI 同一持久化 Authority），两个独立实例模拟退出后重启，
     # 证明 canonical 元数据（描述/创建/更新时间）不被清零、item/page 级未知字段不丢失、

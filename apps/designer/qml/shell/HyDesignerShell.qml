@@ -241,6 +241,12 @@ ApplicationWindow {
     }
     // #1177 展示闭环：右侧检查器编辑（文字/几何/颜色/属性）→ 写回画布当前选中实例，立即重绘并标记未保存。
     property int inspectorRevision: 0
+    // 当前选中（P11 画布）的图元快照，供右栏真实检查器绑定显示；选中或编辑后刷新。
+    property var activeInspectorWidget: null
+    function refreshInspectorWidget() {
+        const c = root.inspectorCanvas()
+        root.activeInspectorWidget = c ? c.selectedWidget : null
+    }
     function inspectorCanvas() {
         const it = pageHost.item
         return (root.activePageId === "P11" && it && ("updateWidgetPos" in it)) ? it : null
@@ -269,6 +275,20 @@ ApplicationWindow {
         if (!c || !c.selectedWidget) return null
         return c.selectedWidget
     }
+    // 取证/测试辅助：按 id 在 P11 画布真实选中图元（等同鼠标点选，触发选中→检查器刷新）。
+    function selectWidgetById(id) {
+        const c = root.inspectorCanvas()
+        if (!c) return false
+        const ws = c.canvasWidgets
+        for (let i = 0; i < ws.length; ++i) {
+            if (ws[i] && ws[i].id === id) {
+                c.selectedWidgetIndex = i
+                c.applyWidgetSelection()
+                return true
+            }
+        }
+        return false
+    }
     // 按 objectId 汇总当前用户 Binding，供检查器 Binding 页显示（不另立数据源）。
     function inspectorBindings() {
         root.inspectorRevision
@@ -281,9 +301,13 @@ ApplicationWindow {
                      ref: (b && b.sourceRef) ? String(b.sourceRef) : "" }
         })
     }
-    // P01「样例」直接打开随程序安装的参考泵工程（不再跳到空白模板页）。
     // P01「样例」安全打开随程序安装的参考泵工程：首次把只读安装样例复制为用户副本，
     // 后续打开与保存只作用于副本，安装样例 SHA 不变（不要求 Human 手动复制模板）。
+    Connections {
+        target: root
+        function onSelectedObjectIdChanged() { root.refreshInspectorWidget() }
+        function onInspectorRevisionChanged() { root.refreshInspectorWidget() }
+    }
     function openBundledSample() {
         const p = (typeof bundledSampleProjectPath !== "undefined" && bundledSampleProjectPath)
             ? String(bundledSampleProjectPath) : ""
@@ -1829,46 +1853,198 @@ ApplicationWindow {
                     Layout.margins: HyTokens.spaceLg
                     spacing: HyTokens.spaceMd
 
+                    // 非画布页：不展示假的组件属性（P11 才有可点选图元）。
                     Text {
                         Layout.fillWidth: true
-                        text: root.activeInspectorTab === "properties" ? "未选择对象" :
-                              root.activeInspectorTab === "binding" ? "Binding 尚未接入" :
-                              "状态投影尚未接入"
-                        color: HyTokens.textPrimary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizePanelTitle
-                        font.weight: HyTokens.fontWeightTitle
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "检查器容器已建立。对象属性、Binding 与状态只读投影由后续纵向切片接入。"
+                        visible: root.activePageId !== "P11"
+                        text: "组件属性 / Binding 仅在画布页（P11）可用。切换到画布页后在其中点选图元。"
                         color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: HyTokens.fontSizeBody
                         wrapMode: Text.WordWrap
                     }
 
-                    Rectangle {
+                    // ── 真实检查器（P11 选中图元） ──
+                    Item {
+                        id: inspectorContainer
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 96
-                        radius: HyTokens.radiusMd
-                        color: HyTokens.fillReadOnly
-                        border.color: HyTokens.borderSubtle
-                        border.width: HyTokens.borderWidthDefault
+                        Layout.fillHeight: true
+                        visible: root.activePageId === "P11"
+                        readonly property var w: root.activeInspectorWidget
+                        readonly property bool hasSel: w !== null
+                        readonly property bool isAsset: !!(w && (w.fromAssetCatalog
+                                || (w.designerEntryUri && w.designerEntryUri.length > 0)))
 
+                        // 未选中：真实空状态
                         Text {
-                            anchors.centerIn: parent
-                            width: parent.width - HyTokens.spaceLg * 2
-                            text: "read-only / empty"
-                            horizontalAlignment: Text.AlignHCenter
-                            color: HyTokens.textDisabled
-                            font.family: HyTokens.fontCodeFamily
-                            font.pixelSize: HyTokens.fontSizeCaption
+                            anchors.fill: parent
+                            visible: !inspectorContainer.hasSel
+                            text: "在画布中点选一个图元，可在此编辑其标题、位置、尺寸与 Binding。"
+                            color: HyTokens.textSecondary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeBody
+                            wrapMode: Text.WordWrap
+                        }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: inspectorContainer.hasSel
+                            spacing: HyTokens.spaceMd
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: (inspectorContainer.w ? inspectorContainer.w.type : "")
+                                        + " · " + (inspectorContainer.w ? inspectorContainer.w.id : "")
+                                color: HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizeCaption
+                            }
+
+                            // 属性页
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.activeInspectorTab === "properties"
+                                spacing: HyTokens.spaceSm
+
+                                Text { text: "标题"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                TextField {
+                                    objectName: "inspLabel"
+                                    Layout.fillWidth: true
+                                    text: inspectorContainer.w ? inspectorContainer.w.label : ""
+                                    onEditingFinished: {
+                                        if (inspectorContainer.w) root.applyInspectorEdit("label", text)
+                                    }
+                                }
+
+                                GridLayout {
+                                    columns: 2
+                                    rowSpacing: HyTokens.spaceSm
+                                    columnSpacing: HyTokens.spaceMd
+                                    Layout.fillWidth: true
+
+                                    Text { text: "X"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    SpinBox {
+                                        objectName: "inspX"
+                                        Layout.fillWidth: true
+                                        from: -10000; to: 10000
+                                        value: inspectorContainer.w ? inspectorContainer.w.x : 0
+                                        onValueModified: {
+                                            if (inspectorContainer.w) root.applyInspectorEdit("x", value)
+                                        }
+                                    }
+                                    Text { text: "Y"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    SpinBox {
+                                        objectName: "inspY"
+                                        Layout.fillWidth: true
+                                        from: -10000; to: 10000
+                                        value: inspectorContainer.w ? inspectorContainer.w.y : 0
+                                        onValueModified: {
+                                            if (inspectorContainer.w) root.applyInspectorEdit("y", value)
+                                        }
+                                    }
+                                    Text { text: "宽"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    SpinBox {
+                                        objectName: "inspW"
+                                        Layout.fillWidth: true
+                                        from: 8; to: 10000
+                                        value: inspectorContainer.w ? inspectorContainer.w.w : 100
+                                        onValueModified: {
+                                            if (inspectorContainer.w) root.applyInspectorEdit("w", value)
+                                        }
+                                    }
+                                    Text { text: "高"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    SpinBox {
+                                        objectName: "inspH"
+                                        Layout.fillWidth: true
+                                        from: 8; to: 10000
+                                        value: inspectorContainer.w ? inspectorContainer.w.h : 100
+                                        onValueModified: {
+                                            if (inspectorContainer.w) root.applyInspectorEdit("h", value)
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    visible: !inspectorContainer.isAsset
+                                    spacing: HyTokens.spaceSm
+                                    Text { text: "填充色"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    Button {
+                                        objectName: "inspColorBtn"
+                                        implicitWidth: 120
+                                        implicitHeight: HyTokens.controlHeight
+                                        background: Rectangle {
+                                            radius: HyTokens.radiusMd
+                                            border.color: HyTokens.borderSubtle
+                                            border.width: HyTokens.borderWidthDefault
+                                            color: (inspectorContainer.w && inspectorContainer.w.color) ? inspectorContainer.w.color : "#000000"
+                                        }
+                                        contentItem: Text {
+                                            text: (inspectorContainer.w && inspectorContainer.w.color) ? inspectorContainer.w.color : "#000000"
+                                            color: HyTokens.textPrimary
+                                            font.family: HyTokens.fontFamily
+                                            font.pixelSize: HyTokens.fontSizeCaption
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        onClicked: colorDialog.open()
+                                    }
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: inspectorContainer.isAsset
+                                    text: "工业构件外观由组件自身决定，填充色不可在外部设置。"
+                                    color: HyTokens.textDisabled
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                            }
+
+                            // Binding 页：复用既有真实绑定编辑器（与单 Controller Binding 语义一致）。
+                            DesignerComponents.DesignerBindingsActionsPanel {
+                                objectName: "bindingActionsPanel"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                visible: root.activeInspectorTab === "binding"
+                                hostShell: root
+                            }
+
+                            // 状态页：真实只读投影（当前对象已绑定项 + 来源/回退）。
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.activeInspectorTab === "state"
+                                spacing: HyTokens.spaceSm
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "当前对象 Binding（只读）："
+                                    color: HyTokens.textSecondary
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                Repeater {
+                                    model: root.inspectorBindings()
+                                    delegate: Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.tp.length ? (modelData.tp + " ← " + modelData.ref) : "（无）"
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontCodeFamily
+                                        font.pixelSize: HyTokens.fontSizeCaption
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    Item { Layout.fillHeight: true }
+                    Item { Layout.fillHeight: true; visible: root.activePageId !== "P11" }
+                }
+
+                ColorDialog {
+                    id: colorDialog
+                    objectName: "inspColorDialog"
+                    selectedColor: (function () {
+                        const w = root.activeInspectorWidget
+                        return (w && w.color) ? w.color : "#000000"
+                    })()
+                    onAccepted: root.applyInspectorEdit("color", colorDialog.color)
                 }
             }
         }

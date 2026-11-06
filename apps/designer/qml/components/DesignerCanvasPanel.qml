@@ -868,7 +868,8 @@ Rectangle {
             // 而在工程 canonical 文档中尺寸/属性分别命名为 width/height/properties，此处做边界映射。
             return {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.width, h: w.height,
-                color: t ? t.color : tokens.pageSurfaceRaised,
+                color: (typeof w.color === "string" && w.color.length > 0) ? w.color
+                                                                  : (t ? t.color : tokens.pageSurfaceRaised),
                 fromAssetCatalog: !!w.fromAssetCatalog,
                 designerEntryUri: asset.designer,
                 runtimeEntryUri: asset.runtime,
@@ -877,6 +878,7 @@ Rectangle {
                 sourceVersion: currentVersion,
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
+                bindableProperties: w.bindableProperties || [],
                 bindingModels: effBindings,
                 // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
                 loadedBindingModels: effBindings.slice(),

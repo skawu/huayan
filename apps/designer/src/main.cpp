@@ -199,6 +199,13 @@ int main(int argc, char *argv[]) {
                       "capture. Hidden, no product behavior change."),
         QStringLiteral("WxH")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("select-widget"),
+        QStringLiteral("Select the given widget id on the P11 canvas at startup (mirrors a real "
+                      "mouse click). Evidence-capture aid to show the populated right-side inspector "
+                      "in a screenshot. Hidden, no product behavior change."),
+        QStringLiteral("id")
+    ));
     parser.process(app);
 
     // #1020：Designer 的 tag 后端收敛到 canonical 层——canonical store +
@@ -684,6 +691,32 @@ int main(int argc, char *argv[]) {
                                      .arg(pageId).arg(ok));
                 if (!ok)
                     qWarning() << "Failed to invoke activatePage for" << pageId;
+            });
+        }
+    }
+    // 证据采集辅助：启动后于 P11 画布真实选中指定 id 的图元（等同鼠标点选），
+    // 使右侧检查器渲染出属性/Binding 控件。
+    if (parser.isSet(QStringLiteral("select-widget"))) {
+        const QString wid = parser.value(QStringLiteral("select-widget"));
+        if (rootObject) {
+            // 重试直到画布就绪（openBundledSample 为异步工程加载）。
+            QTimer::singleShot(1500, rootObject, [rootObject, wid, &appendStartupLog]() {
+                auto *retry = new QTimer(rootObject);
+                int attempts = 0;
+                QObject::connect(retry, &QTimer::timeout, rootObject,
+                                 [rootObject, wid, &appendStartupLog, retry, attempts]() mutable {
+                    QVariant ret;
+                    QMetaObject::invokeMethod(
+                        rootObject, "selectWidgetById", Q_RETURN_ARG(QVariant, ret),
+                        Q_ARG(QVariant, QVariant(wid)));
+                    const bool ok = ret.toBool();
+                    ++attempts;
+                    appendStartupLog(QStringLiteral("select-widget-requested: %1 ok=%2 attempt=%3")
+                                         .arg(wid).arg(ok).arg(attempts));
+                    if (ok || attempts >= 12)
+                        retry->stop();
+                });
+                retry->start(500);
             });
         }
     }

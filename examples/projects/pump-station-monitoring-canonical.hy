@@ -60,6 +60,14 @@
                     "valueType": "double"
                   }
                 }
+              ],
+              "bindableProperties": [
+                "pressure",
+                "flow",
+                "level",
+                "temperature",
+                "status",
+                "quality"
               ]
             },
             {
@@ -90,6 +98,14 @@
                     "valueType": "double"
                   }
                 }
+              ],
+              "bindableProperties": [
+                "pressure",
+                "flow",
+                "level",
+                "temperature",
+                "status",
+                "quality"
               ]
             },
             {
@@ -161,6 +177,14 @@
                     "valueType": "bool"
                   }
                 }
+              ],
+              "bindableProperties": [
+                "runState",
+                "faultState",
+                "power",
+                "frequency",
+                "speed",
+                "status"
               ]
             },
             {
@@ -204,6 +228,11 @@
                     "valueType": "string"
                   }
                 }
+              ],
+              "bindableProperties": [
+                "value",
+                "status",
+                "quality"
               ]
             },
             {
@@ -233,6 +262,11 @@
                     "valueType": "string"
                   }
                 }
+              ],
+              "bindableProperties": [
+                "runState",
+                "faultState",
+                "status"
               ]
             },
             {
@@ -263,6 +297,11 @@
                     "valueType": "string"
                   }
                 }
+              ],
+              "bindableProperties": [
+                "value",
+                "status",
+                "quality"
               ]
             }
           ]
