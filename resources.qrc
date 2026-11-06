@@ -225,6 +225,8 @@
         <file alias="apps/common/qml/theme/HySharedDesignTokens.qml">apps/common/qml/theme/HySharedDesignTokens.qml</file>
         <file alias="apps/common/qml/theme/ThemeTokens.qml">apps/common/qml/theme/ThemeTokens.qml</file>
         <file alias="apps/common/qml/theme/qmldir">apps/common/qml/theme/qmldir</file>
+    <!-- #1177 展示闭环：Windows 原生应用图标（多尺寸 ICO），供 setWindowIcon 与 EXE/任务栏。 -->
+    <file alias="huayan-designer.ico">apps/designer/huayan-designer.ico</file>
         <!-- AT-01: Designer Alpha 设计系统基座 (Huayan.DesignSystem) -->
         <file alias="Huayan/DesignSystem/qmldir">apps/common/qml/Huayan/DesignSystem/qmldir</file>
         <file alias="Huayan/DesignSystem/HyTokens.qml">apps/common/qml/Huayan/DesignSystem/HyTokens.qml</file>

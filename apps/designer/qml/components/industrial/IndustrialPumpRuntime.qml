@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../../../../common/qml/theme" as SharedTokens
+import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 运行态水泵（② 模型驱动看板；②-2 事件驱动绑定）。
 // ②-2：用 tagManager.tagValueChanged 信号订阅替代 500ms 轮询；初始值由

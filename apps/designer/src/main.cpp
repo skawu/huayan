@@ -49,7 +49,9 @@ int main(int argc, char *argv[]) {
     app.setApplicationName("Huayan Designer");
     app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
     app.setOrganizationName("Huayan Software");
-    app.setWindowIcon(QIcon(QStringLiteral(":/assets/primitives/icons/generic/huayan_app_logo.svg")));
+    // #1177 展示闭环：使用随产品编译的多尺寸 ICO（资源 + RC 嵌入），保证标题栏/任务栏/EXE/快捷方式一致，
+    // 不再引用不存在的 SVG 导致系统随机图标。
+    app.setWindowIcon(QIcon(QStringLiteral(":/huayan-designer.ico")));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Huayan Designer"));
@@ -493,6 +495,14 @@ int main(int argc, char *argv[]) {
     qInfo() << "Launching designer from" << url;
     qInfo() << "Application directory:" << QDir::toNativeSeparators(appDir);
     appendStartupLog(QStringLiteral("engine load begin: %1").arg(url.toString()));
+
+    // #1177 工作台：随程序安装的参考泵工程，供 P01「样例」一键打开（不再跳空白模板页）。
+    const QString bundledSamplePath = QDir(appDir).filePath(
+        QStringLiteral("../examples/projects/pump-station-monitoring-canonical.hy"));
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("bundledSampleProjectPath"), bundledSamplePath);
+    qInfo() << "Bundled sample project:" << QDir::toNativeSeparators(bundledSamplePath);
+
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {

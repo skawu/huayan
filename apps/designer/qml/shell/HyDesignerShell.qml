@@ -239,6 +239,58 @@ ApplicationWindow {
         root.projectDirty = true   // #1177 P0-B Task1：P15 解除绑定产生未保存修改
         root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
+    // #1177 展示闭环：右侧检查器编辑（文字/几何/颜色/属性）→ 写回画布当前选中实例，立即重绘并标记未保存。
+    property int inspectorRevision: 0
+    function inspectorCanvas() {
+        const it = pageHost.item
+        return (root.activePageId === "P11" && it && ("updateWidgetPos" in it)) ? it : null
+    }
+    function applyInspectorEdit(field, value) {
+        const c = root.inspectorCanvas()
+        if (!c) return
+        const i = c.selectedWidgetIndex
+        if (typeof i !== "number" || i < 0) return
+        if (field === "label") c.renameSelectedWidget(String(value))
+        else if (field === "x") c.updateWidgetPos(i, Number(value), c.selectedWidget.y)
+        else if (field === "y") c.updateWidgetPos(i, c.selectedWidget.x, Number(value))
+        else if (field === "w") c.resizeWidget(i, Number(value), c.selectedWidget.h)
+        else if (field === "h") c.resizeWidget(i, c.selectedWidget.w, Number(value))
+        else if (field === "color") c.setWidgetColor(i, value)
+        else {
+            const patch = {}
+            patch[field] = value
+            c.updateWidgetProperties(i, patch)
+        }
+        root.inspectorRevision += 1
+    }
+    function inspectorWidget() {
+        root.inspectorRevision
+        const c = root.inspectorCanvas()
+        if (!c || !c.selectedWidget) return null
+        return c.selectedWidget
+    }
+    // 按 objectId 汇总当前用户 Binding，供检查器 Binding 页显示（不另立数据源）。
+    function inspectorBindings() {
+        root.inspectorRevision
+        const oid = root.selectedObjectId
+        const raw = (root.objectBindings && oid) ? root.objectBindings[oid] : undefined
+        if (raw === undefined) return []
+        const arr = root.asNativeArray(raw)
+        return arr.map(function (b) {
+            return { tp: (b && b.targetProperty) ? String(b.targetProperty) : "",
+                     ref: (b && b.sourceRef) ? String(b.sourceRef) : "" }
+        })
+    }
+    // P01「样例」直接打开随程序安装的参考泵工程（不再跳到空白模板页）。
+    function openBundledSample() {
+        const p = (typeof bundledSampleProjectPath !== "undefined" && bundledSampleProjectPath)
+            ? String(bundledSampleProjectPath) : ""
+        if (p.length > 0 && root.openProjectAt(p)) {
+            root.activatePage("P11")
+            return
+        }
+        root.activatePage("P02")
+    }
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
     property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
@@ -1146,7 +1198,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: root.activeWorkspace.label + " / " + root.activePageId
+                text: root.activeWorkspace.label
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -1316,7 +1368,7 @@ ApplicationWindow {
                     delegate: HyListItemDelegate {
                         required property var modelData
                         width: pageList.width
-                        text: modelData.id + "  " + modelData.title
+                        text: modelData.title
                         selected: modelData.id === root.activePageId
                         onClicked: root.activatePage(modelData.id)
                     }
@@ -1329,34 +1381,8 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: HyTokens.controlHeightLg
-                color: HyTokens.surfacePanel
-                border.color: HyTokens.borderSubtle
-                border.width: HyTokens.borderWidthDefault
-
-                RowLayout {
-                    anchors.fill: parent
-                    spacing: 0
-
-                    Repeater {
-                        model: root.openTabs
-
-                        delegate: HyTabItem {
-                            required property string modelData
-                            text: {
-                                const page = root.pageById(modelData)
-                                return page ? modelData + " " + page.title : modelData
-                            }
-                            selected: modelData === root.activePageId
-                            onClicked: root.activatePage(modelData)
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true }
-                }
-            }
+            // #1177 工作台：去掉内页标签条（Pxx 暴露 + 与画布自带页面标题重复）。
+            // 页面切换改由左侧工程树（当前工作区页面）承担；画布自带标题栏显示当前页。
 
             // #1177 第一阶段：页面路由器。已有可交互原型的页面渲染真实页面
             // （qml/components 下经原型评审验证过的资产），其余页面回退到
@@ -1456,7 +1482,7 @@ ApplicationWindow {
                     // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
                     onNewProjectRequested: root.activatePage("P02")
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
-                    onOpenSampleRequested: root.activatePage("P02")
+                    onOpenSampleRequested: root.openBundledSample()
                     onOpenRecentRequested: root.openProjectAt(filePath)     // 载入用户选中的最近工程
                     onRunProjectRequested: root.activatePage("P20")
                 }

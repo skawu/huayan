@@ -88,11 +88,11 @@ int main(int argc, char** argv)
         for (const QVariant& w : widgets)
             if (w.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) { mp = w.toMap(); break; }
         const bool geomOk = !mp.isEmpty()
-            && mp.value(QStringLiteral("x")).toInt() == 96
-            && mp.value(QStringLiteral("y")).toInt() == 90
-            && mp.value(QStringLiteral("w")).toInt() == 240
-            && mp.value(QStringLiteral("h")).toInt() == 120;
-        check(geomOk, QStringLiteral("widget geometry from canonical .hy (x=96 y=90 w=240 h=120)"));
+            && mp.value(QStringLiteral("x")).toInt() == 173
+            && mp.value(QStringLiteral("y")).toInt() == 162
+            && mp.value(QStringLiteral("w")).toInt() == 432
+            && mp.value(QStringLiteral("h")).toInt() == 216;
+        check(geomOk, QStringLiteral("widget geometry from canonical .hy (x=173 y=162 w=432 h=216)"));
         const QVariantMap cp = mp.value(QStringLiteral("componentProperties")).toMap();
         check(cp.value(QStringLiteral("title")).toString() == QStringLiteral("出口压力"),
               QStringLiteral("widget properties from canonical .hy: title=%1").arg(cp.value(QStringLiteral("title")).toString()));

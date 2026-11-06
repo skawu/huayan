@@ -112,8 +112,8 @@ int main(int argc, char** argv)
     for (const QVariant& v : itemsB)
         if (v.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) { mp = v.toMap(); break; }
     check(mp.value(QStringLiteral("x")).toInt() == 300, QStringLiteral("B metric-pressure x=300 preserved"));
-    check(mp.value(QStringLiteral("width")).toInt() == 240 && mp.value(QStringLiteral("height")).toInt() == 120,
-          QStringLiteral("B geometry preserved (w=240 h=120)"));
+    check(mp.value(QStringLiteral("width")).toInt() == 432 && mp.value(QStringLiteral("height")).toInt() == 216,
+          QStringLiteral("B geometry preserved (w=432 h=216)"));
     check(mp.value(QStringLiteral("properties")).toMap().value(QStringLiteral("title")).toString() == QStringLiteral("出口压力"),
           QStringLiteral("B properties preserved"));
     check(mp.value(QStringLiteral("bindingModels")).toList().size() == 1, QStringLiteral("B bindingModels preserved (1)"));

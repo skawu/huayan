@@ -511,6 +511,14 @@ Rectangle {
         canvasWidgets = next
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
+    // #1177 展示闭环：右侧检查器改颜色（非资产 mock 图元的填充色），立即重绘并标记未保存。
+    function setWidgetColor(index, color) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { color: String(color) })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
     // #1177 P0-B Task1：Binding 修改标记未保存。
     function updateWidgetBindings(index, bindings) {
         if (index < 0 || index >= canvasWidgets.length) return
@@ -994,7 +1002,7 @@ Rectangle {
                         Text {
                             id: pageTabLabel
                             anchors.centerIn: parent
-                            text: pageName + "  [" + templateName + "]"
+                            text: pageName
                             color: index === currentPageIndex ? ink : mutedInk
                             font.pixelSize: 12
                             font.bold: index === currentPageIndex
@@ -1222,7 +1230,7 @@ Rectangle {
                         Layout.alignment: Qt.AlignHCenter
                     }
                     Text {
-                        text: "从 P08 拖入可复用类型，或在 P12 实例化后将落位于此；实例的继承 / 冻结 / 升级在此管理。"
+                        text: "从模型库拖入可复用类型，或在组件库实例化后将落位于此；实例的继承 / 冻结 / 升级在此管理。"
                         color: root.mutedInk
                         font.pixelSize: 12; font.family: root.bodyFont
                         Layout.alignment: Qt.AlignHCenter

@@ -18,23 +18,28 @@
   "content": {
     "presentation": {
       "entryPageId": "page-pump-station",
-      "designResolution": { "width": 1920, "height": 1080 },
+      "designResolution": {
+        "width": 1920,
+        "height": 1080
+      },
       "pages": [
         {
           "id": "page-pump-station",
           "title": "泵站监控总览",
           "width": 1920,
           "height": 1080,
-          "background": { "color": "#0b1220" },
+          "background": {
+            "color": "#0b1220"
+          },
           "items": [
             {
               "id": "metric-pressure",
               "assetId": "component.industrial.metric-card",
               "type": "IndustrialMetricCard",
-              "x": 96,
-              "y": 90,
-              "width": 240,
-              "height": 120,
+              "x": 173,
+              "y": 162,
+              "width": 432,
+              "height": 216,
               "properties": {
                 "title": "出口压力",
                 "unit": "MPa",
@@ -50,7 +55,10 @@
                   "targetProperty": "value",
                   "enabled": true,
                   "transformExpression": "",
-                  "options": { "fallback": 1.28, "valueType": "double" }
+                  "options": {
+                    "fallback": 1.28,
+                    "valueType": "double"
+                  }
                 }
               ]
             },
@@ -58,10 +66,10 @@
               "id": "metric-flow",
               "assetId": "component.industrial.metric-card",
               "type": "IndustrialMetricCard",
-              "x": 360,
-              "y": 90,
-              "width": 240,
-              "height": 120,
+              "x": 648,
+              "y": 162,
+              "width": 432,
+              "height": 216,
               "properties": {
                 "title": "实时流量",
                 "unit": "m³/h",
@@ -77,7 +85,10 @@
                   "targetProperty": "value",
                   "enabled": true,
                   "transformExpression": "",
-                  "options": { "fallback": 86.5, "valueType": "double" }
+                  "options": {
+                    "fallback": 86.5,
+                    "valueType": "double"
+                  }
                 }
               ]
             },
@@ -85,10 +96,10 @@
               "id": "pump-01",
               "assetId": "component.industrial.pump",
               "type": "IndustrialPump",
-              "x": 690,
-              "y": 280,
-              "width": 220,
-              "height": 150,
+              "x": 1242,
+              "y": 504,
+              "width": 396,
+              "height": 270,
               "properties": {
                 "title": "1# 排水泵",
                 "dischargePressure": 1.28,
@@ -106,7 +117,10 @@
                   "targetProperty": "dischargePressure",
                   "enabled": true,
                   "transformExpression": "",
-                  "options": { "fallback": 1.28, "valueType": "double" }
+                  "options": {
+                    "fallback": 1.28,
+                    "valueType": "double"
+                  }
                 },
                 {
                   "id": "bm.pump.flow",
@@ -116,7 +130,10 @@
                   "targetProperty": "flowRate",
                   "enabled": true,
                   "transformExpression": "",
-                  "options": { "fallback": 86.5, "valueType": "double" }
+                  "options": {
+                    "fallback": 86.5,
+                    "valueType": "double"
+                  }
                 },
                 {
                   "id": "bm.pump.running",
@@ -126,7 +143,10 @@
                   "targetProperty": "isRunning",
                   "enabled": true,
                   "transformExpression": "value === 1",
-                  "options": { "fallback": true, "valueType": "bool" }
+                  "options": {
+                    "fallback": true,
+                    "valueType": "bool"
+                  }
                 },
                 {
                   "id": "bm.pump.alarm",
@@ -136,7 +156,10 @@
                   "targetProperty": "hasAlarm",
                   "enabled": true,
                   "transformExpression": "value === 2",
-                  "options": { "fallback": false, "valueType": "bool" }
+                  "options": {
+                    "fallback": false,
+                    "valueType": "bool"
+                  }
                 }
               ]
             },
@@ -144,10 +167,10 @@
               "id": "labeled-pressure",
               "assetId": "component.industrial.labeled-value",
               "type": "IndustrialLabeledValue",
-              "x": 96,
-              "y": 230,
-              "width": 240,
-              "height": 64,
+              "x": 173,
+              "y": 414,
+              "width": 432,
+              "height": 115,
               "properties": {
                 "label": "出口压力",
                 "unit": "MPa",
@@ -163,7 +186,10 @@
                   "targetProperty": "value",
                   "enabled": true,
                   "transformExpression": "value == null ? \"\" : Number(value).toFixed(2)",
-                  "options": { "fallback": "1.28", "valueType": "double" }
+                  "options": {
+                    "fallback": "1.28",
+                    "valueType": "double"
+                  }
                 },
                 {
                   "id": "bm.lv.status",
@@ -173,7 +199,10 @@
                   "targetProperty": "status",
                   "enabled": true,
                   "transformExpression": "value === 2 ? \"alarm\" : \"normal\"",
-                  "options": { "fallback": "normal", "valueType": "string" }
+                  "options": {
+                    "fallback": "normal",
+                    "valueType": "string"
+                  }
                 }
               ]
             },
@@ -181,10 +210,10 @@
               "id": "status-motor",
               "assetId": "component.industrial.status-light",
               "type": "IndustrialStatusLight",
-              "x": 690,
-              "y": 460,
-              "width": 160,
-              "height": 32,
+              "x": 1242,
+              "y": 828,
+              "width": 288,
+              "height": 58,
               "properties": {
                 "label": "1#泵状态",
                 "showLabel": true,
@@ -199,7 +228,10 @@
                   "targetProperty": "state",
                   "enabled": true,
                   "transformExpression": "value === 2 ? \"alarm\" : (value === 0 ? \"stopped\" : \"normal\")",
-                  "options": { "fallback": "normal", "valueType": "string" }
+                  "options": {
+                    "fallback": "normal",
+                    "valueType": "string"
+                  }
                 }
               ]
             },
@@ -207,10 +239,10 @@
               "id": "quality-pressure",
               "assetId": "component.industrial.labeled-value",
               "type": "IndustrialLabeledValue",
-              "x": 96,
-              "y": 310,
-              "width": 240,
-              "height": 56,
+              "x": 173,
+              "y": 558,
+              "width": 432,
+              "height": 101,
               "properties": {
                 "label": "压力数据质量",
                 "unit": "",
@@ -226,7 +258,10 @@
                   "targetProperty": "value",
                   "enabled": true,
                   "transformExpression": "",
-                  "options": { "fallback": "good", "valueType": "string" }
+                  "options": {
+                    "fallback": "good",
+                    "valueType": "string"
+                  }
                 }
               ]
             }
@@ -236,9 +271,26 @@
     },
     "data": {
       "tags": [
-        { "name": "pressure", "dataType": "double", "value": 1.28, "unit": "MPa", "description": "出口压力" },
-        { "name": "flow_rate", "dataType": "double", "value": 86.5, "unit": "m³/h", "description": "实时流量" },
-        { "name": "motor_status", "dataType": "int", "value": 1, "description": "1#泵电机状态（0=停止 / 1=运行 / 2=故障）" }
+        {
+          "name": "pressure",
+          "dataType": "double",
+          "value": 1.28,
+          "unit": "MPa",
+          "description": "出口压力"
+        },
+        {
+          "name": "flow_rate",
+          "dataType": "double",
+          "value": 86.5,
+          "unit": "m³/h",
+          "description": "实时流量"
+        },
+        {
+          "name": "motor_status",
+          "dataType": "int",
+          "value": 1,
+          "description": "1#泵电机状态（0=停止 / 1=运行 / 2=故障）"
+        }
       ],
       "dataSources": []
     }

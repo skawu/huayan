@@ -66,6 +66,7 @@ target_include_directories(HuayanDesigner
 
 set_target_properties(HuayanDesigner PROPERTIES
     WIN32_EXECUTABLE TRUE
+    RC_FILE "${CMAKE_CURRENT_SOURCE_DIR}/app_icon.rc"
 )
 
 target_compile_definitions(HuayanDesigner PRIVATE
@@ -119,6 +120,7 @@ if(HUAYAN_PROTOTYPE_REVIEW)
         HUAYAN_PRODUCT_VERSION=\"${HUAYAN_PRODUCT_VERSION}\")
     set_target_properties(HuayanPrototypeReview PROPERTIES
         WIN32_EXECUTABLE TRUE
+        RC_FILE "${CMAKE_CURRENT_SOURCE_DIR}/app_icon.rc"
     )
     install(TARGETS HuayanPrototypeReview
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
