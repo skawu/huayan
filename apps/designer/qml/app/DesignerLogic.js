@@ -2029,7 +2029,45 @@ function saveCurrentPageState() {
             return
         }
 
-        var snapshot = collectComponents()
+        var snapshot
+        // Designer 旗舰画布（DesignerCanvasPanel）以 canvasWidgets 为单一事实源；
+        // 直接序列化，字段名映射 canonical 文档格式（w/h→width/height、componentProperties→properties），
+        // 与画布加载侧 mapItems 的解析契约对称，闭合「拖放→保存→重开」。
+        // typeof 守卫：测试桩/_win 可能未声明 canvasWidgetModel，直接访问会 ReferenceError，
+        // 故先 typeof 判定再决定走新路径还是回退 collectComponents（旧画布/桩）。
+        if (typeof canvasWidgetModel !== "undefined" && canvasWidgetModel
+                && canvasWidgetModel.length) {
+            snapshot = []
+            for (var ci = 0; ci < canvasWidgetModel.length; ++ci) {
+                var w = canvasWidgetModel[ci]
+                var props = {}
+                var cp = w.componentProperties
+                if (cp && typeof cp === "object") {
+                    for (var pk in cp) { props[pk] = cp[pk] }
+                }
+                snapshot.push({
+                    id: w.id,
+                    type: w.type || "IndustrialMetricCard",
+                    label: w.label || "",
+                    x: Math.round(w.x || 0),
+                    y: Math.round(w.y || 0),
+                    width: Math.round(w.w || 0),
+                    height: Math.round(w.h || 0),
+                    color: w.color || "#FFFFFF",
+                    fromAssetCatalog: !!w.fromAssetCatalog,
+                    designerEntryUri: w.designerEntryUri || "",
+                    runtimeEntryUri: w.runtimeEntryUri || "",
+                    componentType: w.componentType || (w.type || ""),
+                    assetId: w.assetId || "",
+                    sourceVersion: w.sourceVersion || "",
+                    inherit: w.inherit !== false,
+                    properties: props,
+                    bindingModels: (w.bindingModels || [])
+                })
+            }
+        } else {
+            snapshot = collectComponents()
+        }
         var nextPages = pages.slice()
         var currentPage = Object.assign({}, nextPages[currentPageIndex])
         currentPage.items = snapshot

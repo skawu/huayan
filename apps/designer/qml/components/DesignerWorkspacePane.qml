@@ -22,6 +22,7 @@ RowLayout {
     property alias canvasViewportItem: canvasPanel.canvasViewportItem
     property alias canvasDropZoneItem: canvasPanel.canvasDropZoneItem
     property alias canvasItemsLayerItem: canvasPanel.canvasItemsLayerItem
+    property alias canvasWidgetModel: canvasPanel.canvasWidgets
 
     // Device model editor
     property var deviceModelEditor: null

@@ -113,6 +113,7 @@ ApplicationWindow {
     readonly property var canvasViewportRef: workspacePane ? workspacePane.canvasViewportItem : null
     readonly property var canvasDropZoneRef: workspacePane ? workspacePane.canvasDropZoneItem : null
     readonly property var canvasItemsLayerRef: workspacePane ? workspacePane.canvasItemsLayerItem : null
+    readonly property var canvasWidgetModel: workspacePane ? workspacePane.canvasWidgetModel : null
     property string selectedLibraryKind: ""
     property string selectedLibraryLabel: ""
     property string selectedLibraryCategory: ""
