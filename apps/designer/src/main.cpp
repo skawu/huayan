@@ -61,10 +61,13 @@ int main(int argc, char *argv[]) {
     // TextField/SpinBox 边框不渲染、属性编辑器看起来像残缺方框、难以点击输入。
     // 固定为 Basic 风格（纯 QML 实现），使 DesignSystem 令牌真实生效、输入控件可见可用。
     QQuickStyle::setStyle(QStringLiteral("Basic"));
-    // #1177: 强制所有窗口使用有效 sRGB 色彩空间，确保颜色转换有合法目标。
-    // 部分显示器（自定义/解析失败的 ICC 配置）会让 Qt 6.8 推导出无效屏幕色彩空间，
-    // 在绘制时触发 QColorSpace 转换断言（qlist.h:651 !isEmpty）。显式 sRGB 保持
-    // 转换目标有效，属于根因修复（非关闭断言/掩盖）。
+    // #1177 P0（状态 OPEN / GUI NOT VERIFIED）：针对 Human 在真实 Windows 桌面遇到的
+    // Qt6Cored.dll 6.8.3 / QtCore qlist.h:651 / ASSERT "!isEmpty()" 的**假设性缓解**。
+    // 目前既没有原事故的符号化调用栈，也没有同一图形环境下的复现/复验对照；
+    // 无法证明本设置与该断言存在因果关系。QSurfaceFormat::setColorSpace 按 Qt 文档
+    // 只是向平台请求首选色彩空间，平台可忽略；在强制 QSG Software 渲染下是否改变
+    // 断言路径同样未经验证。此处仅保留该候选设置供真机 A/B 复验，不禁用断言、
+    // 不改写 Qt、不据此宣称 P0 已修复。
     {
         QSurfaceFormat fmt = QSurfaceFormat::defaultFormat();
         fmt.setColorSpace(QColorSpace(QColorSpace::SRgb));

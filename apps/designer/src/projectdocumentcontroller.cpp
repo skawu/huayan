@@ -1712,6 +1712,73 @@ QVariantMap ProjectDocumentController::componentMetadataFor(const QString &type)
 //  #1177 组态编辑：当前编辑工程文档的单一内存权威
 //  QML 只做投影；所有属性/绑定编辑与保存都经此处，避免各页自造长期工程副本。
 // ───────────────────────────────────────────────────────────
+namespace {
+// 按稳定 objectId 合并：以权威基线为底保留未知扩展字段，仅用 UI 投影提供的键覆盖。
+// dropMissing=true：投影未提到的对象视为用户删除（画布同步）；
+// dropMissing=false：保留基线中未提到的对象（保存补丁，防止陈旧缓存误删并发新增）。
+QVariantList mergeItemsById(const QVariantList &baseline, const QVariantList &incoming,
+                            bool dropMissing)
+{
+    QMap<QString, QVariantMap> baseById;
+    for (const QVariant &bv : baseline) {
+        const QVariantMap m = bv.toMap();
+        const QString id = m.value(QStringLiteral("id")).toString();
+        if (!id.isEmpty()) baseById.insert(id, m);
+    }
+    QVariantList out;
+    QList<QString> seen;
+    for (const QVariant &iv : incoming) {
+        const QVariantMap in = iv.toMap();
+        const QString id = in.value(QStringLiteral("id")).toString();
+        QVariantMap merged = baseById.value(id);
+        for (auto it = in.constBegin(); it != in.constEnd(); ++it) {
+            const QString k = it.key();
+            if (k == QStringLiteral("loadedBoundTps") ||
+                k == QStringLiteral("loadedBindingModels"))
+                continue;   // QML 内部辅助字段不进入工程权威
+            merged.insert(k, it.value());
+        }
+        if (!id.isEmpty()) seen.append(id);
+        out.append(merged);
+    }
+    if (!dropMissing) {
+        for (const QVariant &bv : baseline) {
+            const QString id = bv.toMap().value(QStringLiteral("id")).toString();
+            if (!seen.contains(id)) out.append(bv);
+        }
+    }
+    return out;
+}
+
+// 保存专用补丁：QML 只被允许提交它独有的编辑投影（objectBindings 合并结果）。
+// 几何/属性/颜色/类型/未知扩展一律以 Controller 权威为准，防止陈旧 QML 缓存
+// （尤其画布被 Loader 卸载后）在保存时把已改过的属性反向覆盖。
+QVariantList mergeBindingProjectionById(const QVariantList &baseline,
+                                        const QVariantList &incoming)
+{
+    QMap<QString, QVariantMap> projById;
+    for (const QVariant &iv : incoming) {
+        const QVariantMap m = iv.toMap();
+        const QString id = m.value(QStringLiteral("id")).toString();
+        if (!id.isEmpty()) projById.insert(id, m);
+    }
+    QVariantList out;
+    for (const QVariant &bv : baseline) {
+        QVariantMap item = bv.toMap();
+        const QString id = item.value(QStringLiteral("id")).toString();
+        if (projById.contains(id)) {
+            const QVariantMap p = projById.value(id);
+            if (p.contains(QStringLiteral("bindings")))
+                item.insert(QStringLiteral("bindings"), p.value(QStringLiteral("bindings")));
+            if (p.contains(QStringLiteral("bindingModels")))
+                item.insert(QStringLiteral("bindingModels"), p.value(QStringLiteral("bindingModels")));
+        }
+        out.append(item);
+    }
+    return out;
+}
+} // namespace
+
 bool ProjectDocumentController::beginEditing(const QVariantMap &document)
 {
     if (document.isEmpty() || !document.contains(QStringLiteral("project"))) {
@@ -1719,6 +1786,8 @@ bool ProjectDocumentController::beginEditing(const QVariantMap &document)
         return false;
     }
     m_editingDocument = document;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
     emit editingDocumentChanged();
     return true;
 }
@@ -1727,6 +1796,8 @@ bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &docume
 {
     if (document.isEmpty() || !document.contains(QStringLiteral("project"))) return false;
     m_editingDocument = document;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
     return true;
 }
 
@@ -1734,6 +1805,8 @@ void ProjectDocumentController::endEditing()
 {
     if (m_editingDocument.isEmpty()) return;
     m_editingDocument.clear();
+    ++m_editingRevision;
+    emit editingRevisionChanged();
     emit editingDocumentChanged();
 }
 
@@ -1778,13 +1851,22 @@ bool ProjectDocumentController::updateEditingItem(const QString &objectId, const
     project.insert(QStringLiteral("pages"), pages);
     doc.insert(QStringLiteral("project"), project);
     m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
     emit editingDocumentChanged();
     return true;
 }
 
-bool ProjectDocumentController::syncEditingPageItems(const QString &pageId, const QVariantList &items)
+bool ProjectDocumentController::syncEditingPageItems(const QString &pageId,
+                                                    const QVariantList &items,
+                                                    int expectedRevision)
 {
     if (!hasEditingSession()) return false;
+    // 陈旧/并发投影一律拒绝，禁止用旧画布快照覆盖期间发生的属性或 Binding 编辑。
+    if (expectedRevision >= 0 && expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画布投影已过期，请刷新后重试（避免覆盖并发编辑）"));
+        return false;
+    }
     QVariantMap doc = m_editingDocument;
     QVariantMap project = doc.value(QStringLiteral("project")).toMap();
     QVariantList pages = project.value(QStringLiteral("pages")).toList();
@@ -1798,12 +1880,69 @@ bool ProjectDocumentController::syncEditingPageItems(const QString &pageId, cons
     if (target < 0 && pages.size() == 1) target = 0;
     if (target < 0) return false;
     QVariantMap page = pages.at(target).toMap();
-    page.insert(QStringLiteral("items"), items);
+    const QVariantList baselineItems = page.value(QStringLiteral("items")).toList();
+    // fail-closed：权威页有对象但投影为空时，通常是画布尚未加载/被 Loader 卸载，
+    // 不能据此清空整页。用户主动删空由显式 objectId 删除路径处理。
+    if (items.isEmpty() && !baselineItems.isEmpty()) {
+        setLastError(QStringLiteral("投影为空但页面仍有对象，拒绝清空（画布可能未加载）"));
+        return false;
+    }
+    // 按稳定 ID 增量合并：保留权威中该对象的未知扩展字段，投影未提到的对象视为删除。
+    page.insert(QStringLiteral("items"),
+                mergeItemsById(baselineItems, items, true));
     pages[target] = page;
     project.insert(QStringLiteral("pages"), pages);
     doc.insert(QStringLiteral("project"), project);
     m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
     emit editingDocumentChanged();
+    return true;
+}
+
+bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocument,
+                                                      int expectedRevision)
+{
+    if (!hasEditingSession()) return false;
+    if (expectedRevision >= 0 && expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("保存投影已过期，请刷新后重试（避免覆盖并发编辑）"));
+        return false;
+    }
+    const QVariantList uiPages = uiDocument.value(QStringLiteral("project")).toMap()
+                                     .value(QStringLiteral("pages")).toList();
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    bool changed = false;
+    for (const QVariant &upv : uiPages) {
+        const QVariantMap up = upv.toMap();
+        const QString pid = up.value(QStringLiteral("id")).toString();
+        int target = -1;
+        for (int i = 0; i < pages.size(); ++i) {
+            if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == pid) {
+                target = i;
+                break;
+            }
+        }
+        // QML 只提交补丁：不得凭投影新增/替换页面结构，也不得改动 root 级工程事实；
+        // 更不得让陈旧投影覆盖几何/属性/颜色/未知扩展（仅 Binding 投影可写）。
+        if (target < 0 || !up.contains(QStringLiteral("items"))) continue;
+        QVariantMap page = pages.at(target).toMap();
+        page.insert(QStringLiteral("items"),
+                    mergeBindingProjectionById(page.value(QStringLiteral("items")).toList(),
+                                              up.value(QStringLiteral("items")).toList()));
+        pages[target] = page;
+        changed = true;
+    }
+    if (changed) {
+        project.insert(QStringLiteral("pages"), pages);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+    emit editingRevisionChanged();
+        // 保存专用补丁：不 emit editingDocumentChanged，避免保存动作触发画布重投影 /
+        // 反向同步循环。QML 缓存本就持有等价内容，落盘后自然一致。
+    }
     return true;
 }
 

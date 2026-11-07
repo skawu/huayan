@@ -138,10 +138,15 @@ Rectangle {
             ? root.currentPageIndex : 0
         const pg = root._loadedPages[curIdx] || ({})
         const pageId = pg.id || (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || ""
+        // 携带投影所基于的修订号：期间若 Controller 已被属性/Binding 编辑推进，
+        // 该陈旧投影会被拒绝，避免整页数据反向覆盖并发增量。
+        const rev = (typeof projectDocumentController.editingRevision === "number")
+            ? projectDocumentController.editingRevision : -1
         root._syncingFromController = true
         let ok = false
         try {
-            ok = projectDocumentController.syncEditingPageItems(String(pageId), buildItemsFromCanvas())
+            ok = projectDocumentController.syncEditingPageItems(
+                String(pageId), buildItemsFromCanvas(), rev)
         } finally {
             root._syncingFromController = false
         }
@@ -729,12 +734,18 @@ Rectangle {
                 pages: allPages
             }
         }
-        // #1177 组态编辑：C++ 权威可用时由权威统一落盘；旧宿主/测试替身回退既有契约。
+        // #1177 组态编辑：C++ 权威可用时，QML 只把独有编辑投影（尤其 objectBindings
+        // 合并结果）作为受控补丁按 pageId/objectId 合并进权威，再由权威直接落盘；
+        // 绝不用 QML 旧快照整份替换权威。旧宿主/测试替身回退既有契约。
         const ctrl = projectDocumentController
-        const hasAuthority = (typeof ctrl.replaceEditingDocument === "function"
-                              && typeof ctrl.saveEditingProject === "function")
+        // 新建工程等尚无编辑会话的路径没有 C++ 权威可合并，回退既有 saveProject 契约；
+        // 有会话时一律走「受控补丁 + 权威落盘」，不允许 QML 旧快照整份替换。
+        const hasAuthority = ctrl.hasEditingSession
+                && (typeof ctrl.applyUiProjectionPatch === "function")
+                && (typeof ctrl.saveEditingProject === "function")
+        const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
         const ok = hasAuthority
-                ? (ctrl.replaceEditingDocument(document) && ctrl.saveEditingProject(savePath))
+                ? (ctrl.applyUiProjectionPatch(document, rev) && ctrl.saveEditingProject(savePath))
                 : ctrl.saveProject(savePath, document)
         if (ok) {
             // #1177 P0-B Task1：画布保存成功即清除工程未保存标记（无论是否经 Shell 转发）。

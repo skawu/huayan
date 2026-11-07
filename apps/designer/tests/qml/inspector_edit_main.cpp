@@ -20,6 +20,11 @@
 #include <QFile>
 #include <QDir>
 #include <QString>
+#include <QProcess>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <cstdio>
 
 #include "projectdocumentcontroller.h"
@@ -71,8 +76,102 @@ int widgetIndex(QObject* canvas, const QString& id)
 }
 }
 
+// ── 独立 OS 进程模式（--verify-reopen <path>）──
+// 不构造 QGuiApplication / QML 引擎，只从磁盘读取 .hy 并校验。由父进程在
+// 完全销毁自己的 QML 引擎与 Controller 后用 QProcess 启动，因此不共享任何内存状态。
+int verifyReopenedProject(const QString& path)
+{
+    int failures = 0;
+    auto vcheck = [&failures](bool ok, const QString& msg) {
+        std::printf("%s: %s\n", ok ? "PASS" : "FAIL", msg.toUtf8().constData());
+        if (!ok) ++failures;
+    };
+
+    QFile f(path);
+    const bool readable = f.open(QIODevice::ReadOnly | QIODevice::Text);
+    vcheck(readable, QStringLiteral("cross-process: .hy readable"));
+    if (!readable) return 1;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    f.close();
+    vcheck(!doc.isNull() && doc.isObject(), QStringLiteral("cross-process: canonical JSON parses"));
+    if (doc.isNull() || !doc.isObject()) return 1;
+    const QJsonObject root = doc.object();
+    const QJsonObject meta = root.value(QStringLiteral("metadata")).toObject();
+    const QJsonObject rev = root.value(QStringLiteral("revision")).toObject();
+    vcheck(!meta.value(QStringLiteral("id")).toString().isEmpty(),
+           QStringLiteral("cross-process: project identity preserved: %1").arg(meta.value(QStringLiteral("id")).toString()));
+    vcheck(meta.value(QStringLiteral("name")).toString() == QStringLiteral("泵站监控样例工程"),
+           QStringLiteral("cross-process: project name preserved"));
+    vcheck(rev.value(QStringLiteral("sequence")).toInt() >= 1,
+           QStringLiteral("cross-process: revision sequence advanced: %1").arg(rev.value(QStringLiteral("sequence")).toInt()));
+    vcheck(!rev.value(QStringLiteral("parentRevision")).isNull(),
+           QStringLiteral("cross-process: revision parent chain preserved"));
+
+    const QJsonObject content = root.value(QStringLiteral("content")).toObject();
+    vcheck(content.contains(QStringLiteral("presentation")) && content.contains(QStringLiteral("data")),
+           QStringLiteral("cross-process: non-owned canonical slots preserved"));
+    const QJsonObject pres = content.value(QStringLiteral("presentation")).toObject();
+    const QJsonArray pages = pres.value(QStringLiteral("pages")).toArray();
+    vcheck(pages.size() >= 1, QStringLiteral("cross-process: all pages present: %1").arg(pages.size()));
+    if (pages.isEmpty()) return failures == 0 ? 0 : 1;
+    const QJsonObject page0 = pages.at(0).toObject();
+    vcheck(page0.value(QStringLiteral("id")).toString() == QStringLiteral("page-pump-station"),
+           QStringLiteral("cross-process: stable page id preserved"));
+    vcheck(page0.contains(QStringLiteral("background")),
+           QStringLiteral("cross-process: unknown page extension preserved"));
+
+    QJsonObject mp;
+    const QJsonArray items = page0.value(QStringLiteral("items")).toArray();
+    for (const QJsonValue& iv : items)
+        if (iv.toObject().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure"))
+            mp = iv.toObject();
+    vcheck(!mp.isEmpty(), QStringLiteral("cross-process: stable objectId metric-pressure preserved"));
+    vcheck(items.size() >= 6, QStringLiteral("cross-process: sibling objects not dropped: %1").arg(items.size()));
+    if (!mp.isEmpty()) {
+        vcheck(mp.value(QStringLiteral("label")).toString() == QStringLiteral("出口压力(右栏改)"),
+               QStringLiteral("cross-process: label edit persisted: %1").arg(mp.value(QStringLiteral("label")).toString()));
+        vcheck(mp.value(QStringLiteral("x")).toInt() == 640 && mp.value(QStringLiteral("width")).toInt() == 480,
+               QStringLiteral("cross-process: geometry edit persisted"));
+        const QJsonObject props = mp.value(QStringLiteral("properties")).toObject();
+        vcheck(props.value(QStringLiteral("unit")).toString() == QStringLiteral("kPa"),
+               QStringLiteral("cross-process: component property unit persisted"));
+        const double val = props.value(QStringLiteral("value")).toDouble();
+        vcheck(val > 3.749 && val < 3.751,
+               QStringLiteral("cross-process: component property value persisted: %1").arg(val));
+        vcheck(mp.contains(QStringLiteral("bindableProperties")),
+               QStringLiteral("cross-process: unknown item extension preserved"));
+        bool bindingFound = false;
+        for (const QJsonValue& bv : mp.value(QStringLiteral("bindingModels")).toArray())
+            if (bv.toObject().value(QStringLiteral("sourceRef")).toString().contains(QStringLiteral("压力读数")))
+                bindingFound = true;
+        vcheck(bindingFound, QStringLiteral("cross-process: BindingModel persisted"));
+    }
+
+    // 负例：缺失源与损坏 canonical 必须 fail-closed，绝不静默回退。
+    ProjectDocumentController checker;
+    vcheck(checker.loadProject(path + QStringLiteral(".does-not-exist")).isEmpty(),
+           QStringLiteral("cross-process negative: missing source fails closed"));
+    const QString corruptPath = path + QStringLiteral(".corrupt.hy");
+    {
+        QFile bad(corruptPath);
+        if (bad.open(QIODevice::WriteOnly | QIODevice::Text))
+            bad.write("{\"schemaVersion\":\"2.0\",\"metadata\":{},\"revision\":{},\"content\":{\"presentation\":{oops");
+    }
+    vcheck(checker.loadProject(corruptPath).isEmpty(),
+           QStringLiteral("cross-process negative: corrupt canonical fails closed"));
+    QFile::remove(corruptPath);
+
+    std::printf(failures == 0 ? "CROSS-PROCESS VERIFY PASS\n" : "CROSS-PROCESS VERIFY FAIL (%d)\n", failures);
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv)
 {
+    // 子进程验证模式：纯 C++ 读盘，不加载任何 QML。
+    if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
+        QCoreApplication core(argc, argv);
+        return verifyReopenedProject(QString::fromLocal8Bit(argv[2]));
+    }
     setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("INSPECTOR-EDIT start\n"); fflush(stdout);
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -212,6 +311,57 @@ int main(int argc, char** argv)
                   .value(QStringLiteral("unit")).toString() == QStringLiteral("kPa"),
               QStringLiteral("edit lands in Controller editing authority (single source of truth)"));
 
+        // ── 契约 4：按 schema 显式输入校验，非法值不得写入工程权威 ──
+        QObject* valueFieldForInvalid = fieldByName(QStringLiteral("inspProp_value"));
+        if (valueFieldForInvalid) {
+            const QStringList invalidTexts = {QStringLiteral(""), QStringLiteral("abc"), QStringLiteral("NaN")};
+            for (const QString& bad : invalidTexts) {
+                valueFieldForInvalid->setProperty("text", QVariant(bad));
+                emitSignal(valueFieldForInvalid, "editingFinished");
+                QTest::qWait(20);
+                const double vBad = controller.editingItem(QStringLiteral("metric-pressure"))
+                        .value(QStringLiteral("properties")).toMap()
+                        .value(QStringLiteral("value")).toDouble();
+                check(vBad > 3.749 && vBad < 3.751,
+                      QStringLiteral("schema rejects invalid double '%1' (no 0/NaN written): value=%2")
+                          .arg(bad).arg(vBad));
+            }
+            bool errorShown = false;
+            for (int i = 0; i < delegateCount; ++i) {
+                QQuickItem* d = delegateAt(i);
+                if (d && !d->property("fieldError").toString().isEmpty()) errorShown = true;
+            }
+            check(errorShown, QStringLiteral("invalid input surfaces a visible field-level error"));
+            check(valueFieldForInvalid->property("text").toString() == QStringLiteral("3.75"),
+                  QStringLiteral("invalid input restores last valid value in the field: %1")
+                      .arg(valueFieldForInvalid->property("text").toString()));
+        }
+        // 函数级覆盖 int / bool 分支（QML 校验函数由真实壳暴露）。
+        auto schemaValidate = [root](const QString& vt, const QString& text) -> QVariantMap {
+            QVariantMap desc;
+            desc[QStringLiteral("valueType")] = vt;
+            QVariant ret;
+            QMetaObject::invokeMethod(root, "validatePropertyInput",
+                                      Q_RETURN_ARG(QVariant, ret),
+                                      Q_ARG(QVariant, QVariant(desc)),
+                                      Q_ARG(QVariant, QVariant(text)));
+            return ret.toMap();
+        };
+        check(!schemaValidate(QStringLiteral("int"), QStringLiteral("1.5"))
+                   .value(QStringLiteral("ok")).toBool(),
+              QStringLiteral("int rejects fractional input"));
+        check(!schemaValidate(QStringLiteral("bool"), QStringLiteral("yes"))
+                   .value(QStringLiteral("ok")).toBool(),
+              QStringLiteral("bool rejects arbitrary text (no silent false)"));
+        check(!schemaValidate(QStringLiteral("double"), QStringLiteral(""))
+                   .value(QStringLiteral("ok")).toBool(),
+              QStringLiteral("double rejects empty string (no silent 0)"));
+        check(schemaValidate(QStringLiteral("bool"), QStringLiteral("false"))
+                  .value(QStringLiteral("ok")).toBool()
+              && !schemaValidate(QStringLiteral("bool"), QStringLiteral("false"))
+                     .value(QStringLiteral("value")).toBool(),
+              QStringLiteral("bool accepts false as a real boolean"));
+
         // ── Binding 页：经真实绑定面板输入 Tag ──
         QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
         check(panel != nullptr, QStringLiteral("real binding panel present in inspector"));
@@ -285,6 +435,119 @@ int main(int argc, char** argv)
             if (b.toMap().value(QStringLiteral("sourceRef")).toString().contains(QStringLiteral("压力读数")))
                 reopenBindOk = true;
         check(reopenBindOk, QStringLiteral("reopen preserves real Tag binding"));
+    }
+
+    // ── 独立 OS 进程读盘验证（不是同进程重建 QML 引擎）──
+    // 上面的重开与此处子进程都发生在父进程 QML 引擎完全销毁之后；子进程是
+    // 全新地址空间，只从磁盘 .hy 读取，不继承任何内存编辑状态。
+    {
+        QProcess child;
+        child.setProgram(QCoreApplication::applicationFilePath());
+        child.setArguments({QStringLiteral("--verify-reopen"), userCopy});
+        child.start();
+        const bool finished = child.waitForFinished(30000);
+        const QByteArray childOut = child.readAllStandardOutput();
+        const QByteArray childErr = child.readAllStandardError();
+        std::printf("%s", childOut.constData());
+        if (!childErr.isEmpty()) std::fprintf(stderr, "%s", childErr.constData());
+        check(finished && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
+              QStringLiteral("independent process reopened saved .hy: finished=%1 exit=%2")
+                  .arg(finished).arg(child.exitCode()));
+    }
+
+    // ── #1177 Review A/B 契约正反例（独立 Controller，不污染主流程）──
+    // 证明保存时陈旧 QML 投影不能反向覆盖 C++ 权威，且过期修订被拒绝。
+    {
+        ProjectDocumentController authority;
+        QVariantMap itemA;
+        itemA[QStringLiteral("id")] = QStringLiteral("obj-a");
+        itemA[QStringLiteral("type")] = QStringLiteral("Button");
+        itemA[QStringLiteral("label")] = QStringLiteral("已改标题");
+        itemA[QStringLiteral("x")] = 640;
+        itemA[QStringLiteral("width")] = 480;
+        itemA[QStringLiteral("unknownExt")] = QStringLiteral("keep-me");
+        QVariantMap props;
+        props[QStringLiteral("unit")] = QStringLiteral("kPa");
+        props[QStringLiteral("value")] = 3.75;
+        itemA[QStringLiteral("properties")] = props;
+        QVariantMap itemB;
+        itemB[QStringLiteral("id")] = QStringLiteral("obj-b");
+        itemB[QStringLiteral("label")] = QStringLiteral("B");
+        QVariantMap page;
+        page[QStringLiteral("id")] = QStringLiteral("page-1");
+        page[QStringLiteral("pageExt")] = QStringLiteral("keep-page");
+        page[QStringLiteral("items")] = QVariantList{itemA, itemB};
+        QVariantMap proj;
+        proj[QStringLiteral("projectId")] = QStringLiteral("pid-1");
+        proj[QStringLiteral("pages")] = QVariantList{page};
+        QVariantMap doc;
+        doc[QStringLiteral("project")] = proj;
+        doc[QStringLiteral("metadata")] = QVariantMap{{QStringLiteral("name"), QStringLiteral("契约工程")}};
+        check(authority.beginEditing(doc), QStringLiteral("A/B: beginEditing establishes authority"));
+        const int rev0 = authority.editingRevision();
+
+        // 陈旧 QML 快照：几何/属性是旧值，只带 QML 独有的新 Binding 投影。
+        QVariantMap staleItem;
+        staleItem[QStringLiteral("id")] = QStringLiteral("obj-a");
+        staleItem[QStringLiteral("label")] = QStringLiteral("旧标题");
+        staleItem[QStringLiteral("x")] = 1;
+        QVariantMap staleBind;
+        staleBind[QStringLiteral("sourceRef")] = QStringLiteral("stale.tag");
+        staleBind[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        staleItem[QStringLiteral("bindings")] = QVariantList{staleBind};
+        QVariantMap stalePage;
+        stalePage[QStringLiteral("id")] = QStringLiteral("page-1");
+        stalePage[QStringLiteral("items")] = QVariantList{staleItem};
+        QVariantMap staleProj;
+        staleProj[QStringLiteral("pages")] = QVariantList{stalePage};
+        QVariantMap staleDoc;
+        staleDoc[QStringLiteral("project")] = staleProj;
+
+        // 反例 1：过期修订必须拒绝，且权威一字不变。
+        check(!authority.applyUiProjectionPatch(staleDoc, rev0 - 1),
+              QStringLiteral("A: stale-revision save patch rejected (fail-closed)"));
+        const QVariantMap afterReject = authority.editingItem(QStringLiteral("obj-a"));
+        check(afterReject.value(QStringLiteral("label")).toString() == QStringLiteral("已改标题")
+              && afterReject.value(QStringLiteral("x")).toInt() == 640,
+              QStringLiteral("A: rejected patch leaves authority unchanged"));
+
+        // 正例：当前修订只合并 Binding 投影，几何/属性/未知扩展/兄弟对象/页面扩展全部保留。
+        check(authority.applyUiProjectionPatch(staleDoc, authority.editingRevision()),
+              QStringLiteral("A: current-revision save patch accepted"));
+        const QVariantMap afterPatch = authority.editingItem(QStringLiteral("obj-a"));
+        check(afterPatch.value(QStringLiteral("label")).toString() == QStringLiteral("已改标题"),
+              QStringLiteral("A: stale label cannot overwrite authority"));
+        check(afterPatch.value(QStringLiteral("x")).toInt() == 640,
+              QStringLiteral("A: stale geometry cannot overwrite authority"));
+        check(afterPatch.value(QStringLiteral("properties")).toMap()
+                  .value(QStringLiteral("unit")).toString() == QStringLiteral("kPa"),
+              QStringLiteral("A: stale properties cannot overwrite authority"));
+        check(afterPatch.value(QStringLiteral("unknownExt")).toString() == QStringLiteral("keep-me"),
+              QStringLiteral("A: item unknown extension preserved"));
+        check(!authority.editingItem(QStringLiteral("obj-b")).isEmpty(),
+              QStringLiteral("A: sibling object preserved"));
+        check(afterPatch.value(QStringLiteral("bindings")).toList().size() == 1
+              && afterPatch.value(QStringLiteral("bindings")).toList().first().toMap()
+                     .value(QStringLiteral("sourceRef")).toString() == QStringLiteral("stale.tag"),
+              QStringLiteral("A: QML-only binding projection merged"));
+        const QVariantList pagesAfter = authority.editingDocument()
+                .value(QStringLiteral("project")).toMap().value(QStringLiteral("pages")).toList();
+        check(pagesAfter.first().toMap().value(QStringLiteral("pageExt")).toString()
+                  == QStringLiteral("keep-page"),
+              QStringLiteral("A: page unknown extension preserved"));
+        check(authority.editingRevision() > rev0,
+              QStringLiteral("A: accepted patch advances revision"));
+
+        // 反例 2：过期修订的整页同步被拒绝；空投影不得清空有对象的页。
+        check(!authority.syncEditingPageItems(QStringLiteral("page-1"),
+                                              QVariantList{afterPatch},
+                                              authority.editingRevision() - 1),
+              QStringLiteral("B: stale-revision page sync rejected"));
+        check(!authority.syncEditingPageItems(QStringLiteral("page-1"), QVariantList{},
+                                              authority.editingRevision()),
+              QStringLiteral("B: empty projection cannot wipe populated page"));
+        check(!authority.editingItem(QStringLiteral("obj-a")).isEmpty(),
+              QStringLiteral("B: objects survive rejected syncs"));
     }
 
     // 安全：安装样例 SHA 不变（保存只写用户副本）。

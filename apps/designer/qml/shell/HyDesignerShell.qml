@@ -315,6 +315,28 @@ ApplicationWindow {
             return w.componentProperties[id]
         return (defaultValue !== undefined) ? defaultValue : ""
     }
+    // #1177 契约 4：按 catalog schema 显式校验输入。返回 {ok, value, message}。
+    // 空串/NaN/非法布尔/整数位小数一律拒绝，绝不把 0/NaN/false 静默写进工程权威。
+    function validatePropertyInput(desc, text) {
+        const vt = String((desc && desc.valueType) ? desc.valueType : "string").toLowerCase()
+        const raw = String(text === undefined || text === null ? "" : text)
+        if (vt === "double" || vt === "int" || vt === "number" || vt === "float") {
+            const t = raw.trim()
+            if (t.length === 0) return { ok: false, value: 0, message: "数值不能为空" }
+            const n = Number(t)
+            if (!isFinite(n)) return { ok: false, value: 0, message: "不是有效数值" }
+            if (vt === "int" && !Number.isInteger(n))
+                return { ok: false, value: 0, message: "需要整数" }
+            return { ok: true, value: n, message: "" }
+        }
+        if (vt === "bool" || vt === "boolean") {
+            const t = raw.trim().toLowerCase()
+            if (t === "true" || t === "1") return { ok: true, value: true, message: "" }
+            if (t === "false" || t === "0") return { ok: true, value: false, message: "" }
+            return { ok: false, value: false, message: "仅接受 true/false/1/0" }
+        }
+        return { ok: true, value: raw, message: "" }
+    }
     function inspectorWidget() {
         root.inspectorRevision
         const c = root.inspectorCanvas()
@@ -675,12 +697,17 @@ ApplicationWindow {
                 pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages
             }
         }
-        // #1177 组态编辑：C++ 权威可用时由权威统一落盘；旧宿主/测试替身回退既有契约。
+        // #1177 组态编辑：跨页保存同样只提交受控补丁（按 pageId/objectId 合并），
+        // 由 Controller 当前权威直接落盘；画布卸载时 stale 缓存不得整份覆盖权威。
         const ctrl = projectDocumentController
-        const hasAuthority = (typeof ctrl.replaceEditingDocument === "function"
-                              && typeof ctrl.saveEditingProject === "function")
+        // 无编辑会话（新建工程 / 旧宿主 / 测试替身）回退既有 saveProject 契约；
+        // 有会话时只提交受控补丁，由 Controller 当前权威落盘。
+        const hasAuthority = ctrl.hasEditingSession
+                && (typeof ctrl.applyUiProjectionPatch === "function")
+                && (typeof ctrl.saveEditingProject === "function")
+        const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
         const ok = hasAuthority
-                ? (ctrl.replaceEditingDocument(document) && ctrl.saveEditingProject(savePath))
+                ? (ctrl.applyUiProjectionPatch(document, rev) && ctrl.saveEditingProject(savePath))
                 : ctrl.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
@@ -2042,17 +2069,22 @@ ApplicationWindow {
                                         readonly property string propId: String(desc.id || "")
                                         readonly property var currentValue: root.componentPropertyValue(
                                             inspectorContainer.w, propId, desc.defaultValue)
+                                        property string fieldError: ""
                                         Text {
+                                            id: propFieldLabel
                                             anchors.left: parent.left
                                             anchors.right: parent.right
                                             anchors.top: parent.top
-                                            text: String(desc.name || propId)
-                                                  + (desc.unit ? (" (" + desc.unit + ")") : "")
-                                                  + (desc.kind === "bindable" ? " · 可绑定" : "")
-                                            color: HyTokens.textSecondary
+                                            color: parent.fieldError.length ? HyTokens.stateCritical : HyTokens.textSecondary
+                                            text: parent.fieldError.length
+                                                  ? (String(desc.name || propId) + " · " + parent.fieldError)
+                                                  : (String(desc.name || propId)
+                                                     + (desc.unit ? (" (" + desc.unit + ")") : "")
+                                                     + (desc.kind === "bindable" ? " · 可绑定" : ""))
                                             font.pixelSize: HyTokens.fontSizeCaption
                                         }
                                         TextField {
+                                            id: propField
                                             objectName: "inspProp_" + propId
                                             anchors.left: parent.left
                                             anchors.right: parent.right
@@ -2061,13 +2093,20 @@ ApplicationWindow {
                                             height: HyTokens.controlHeight
                                             text: (currentValue === undefined || currentValue === null)
                                                   ? "" : String(currentValue)
+                                            // 按 schema 显式校验：非法值不写工程权威，错误就地可见。
                                             onEditingFinished: {
-                                                const vt = String(desc.valueType || "string")
-                                                let v = text
-                                                if (vt === "double" || vt === "int" || vt === "number") v = Number(text)
-                                                else if (vt === "bool") v = (text === "true" || text === "1")
-                                                root.applyInspectorEdit(propId, v)
+                                                const r = root.validatePropertyInput(desc, text)
+                                                parent.fieldError = r.ok ? "" : r.message
+                                                if (!r.ok) {
+                                                    // 非法输入不写权威，并把输入框还原为当前有效值。
+                                                    text = (currentValue === undefined || currentValue === null)
+                                                           ? "" : String(currentValue)
+                                                    return
+                                                }
+                                                root.applyInspectorEdit(propId, r.value)
                                             }
+                                            ToolTip.visible: parent.fieldError.length > 0
+                                            ToolTip.text: parent.fieldError
                                         }
                                     }
                                 }

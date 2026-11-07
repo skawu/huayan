@@ -46,6 +46,9 @@ class ProjectDocumentController : public QObject {
     // QML 只做投影与用户意图转发，不得再长期持有并反向拼装整份工程文档。
     Q_PROPERTY(QVariantMap editingDocument READ editingDocument NOTIFY editingDocumentChanged)
     Q_PROPERTY(bool hasEditingSession READ hasEditingSession NOTIFY editingDocumentChanged)
+    // 每次受控变更 +1。QML 提交投影时必须携带其基于的修订号；过期投影被拒绝，
+    // 防止陈旧 QML 缓存反向覆盖期间发生的属性/Binding 编辑。
+    Q_PROPERTY(int editingRevision READ editingRevision NOTIFY editingRevisionChanged)
 
 public:
     explicit ProjectDocumentController(QObject *parent = nullptr);
@@ -72,7 +75,7 @@ public:
     // beginEditing：loadProject 成功后把整份 UI 投影交给 C++ 持有，此后所有编辑与保存
     // 都以本权威为准；QML 的 canvasWidgets / objectBindings / _loadedPages 只作投影缓存。
     Q_INVOKABLE bool beginEditing(const QVariantMap &document);
-    /// 保存前整份替换权威（不触发 QML 投影重建，避免保存动作重置选中/打断交互）。
+    /// 兼容接口：仅用于会话初始化/迁移。正式保存路径禁止调用——它会整份覆盖权威。
     Q_INVOKABLE bool replaceEditingDocument(const QVariantMap &document);
     Q_INVOKABLE void endEditing();
     /// 按稳定 objectId 取当前对象的 canonical item（跨页查找，找不到返回空 map）。
@@ -80,8 +83,15 @@ public:
     /// 按 objectId 增量更新对象（patch 为 canonical item 字段，浅合并；properties 整体替换）。
     /// 成功后发 editingDocumentChanged，QML 据此刷新投影（含组件预览）。
     Q_INVOKABLE bool updateEditingItem(const QString &objectId, const QVariantMap &patch);
-    /// 把画布当前页序列化结果同步进权威（拖拽/落件等画布原生操作结束后调用）。
-    Q_INVOKABLE bool syncEditingPageItems(const QString &pageId, const QVariantList &items);
+    /// 画布按对象稳定 ID 增量提交当前页（不再是整页无条件替换）：
+    /// 以权威中同 ID item 为基线保留未知扩展字段，仅覆盖 UI 提供的键；
+    /// expectedRevision 与当前修订不符时拒绝（陈旧投影 / 并发编辑冲突，fail-closed）。
+    Q_INVOKABLE bool syncEditingPageItems(const QString &pageId, const QVariantList &items,
+                                          int expectedRevision);
+    /// 保存前把 QML 独有的编辑投影（尤其 objectBindings 合并出的 bindings/bindingModels）
+    /// 作为受控补丁按 pageId/objectId 合并进权威；权威中 QML 未提供的页面、根字段、
+    /// 对象未知扩展一律保留。expectedRevision 不符则拒绝，保存方须 fail-closed。
+    Q_INVOKABLE bool applyUiProjectionPatch(const QVariantMap &uiDocument, int expectedRevision);
     /// 从权威直接落盘，不再由 QML 拼装整份 document。
     Q_INVOKABLE bool saveEditingProject(const QString &filePath);
     /// 组件属性编辑 schema：{type,title,properties:[{id,name,valueType,defaultValue,unit,kind}]}，
@@ -157,6 +167,7 @@ public:
 
     QVariantMap editingDocument() const { return m_editingDocument; }
     bool hasEditingSession() const { return !m_editingDocument.isEmpty(); }
+    int editingRevision() const { return m_editingRevision; }
 
     QString lastError() const;
     QString lastErrorDetail() const;
@@ -179,6 +190,9 @@ signals:
     void userComponentsChanged();
     /// 当前编辑文档发生任何增量变化时发出；QML 投影据此刷新。
     void editingDocumentChanged();
+    /// 修订号变化单独通知：保存补丁等"内容等价但修订推进"的路径只发本信号，
+    /// 避免保存动作触发画布重投影/反向同步循环。
+    void editingRevisionChanged();
 
 private:
     void setLastError(const QString &message);
@@ -199,6 +213,7 @@ private:
 
     // #1177 组态编辑：当前编辑工程的唯一内存权威（project.pages[].items 形状）。
     QVariantMap m_editingDocument;
+    int m_editingRevision = 0;
 
     // #1177 模型创作：本工程正式拥有的本地可复用类型（content.definitions 内存权威）。
     QVariantList m_userComponentTypes;
