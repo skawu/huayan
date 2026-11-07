@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Huayan.DesignSystem 1.0
 
 import "../../../common/qml/theme" as SharedTokens
 Item {
@@ -116,18 +117,20 @@ Item {
         onLoaded: host.syncLoadedItem()
     }
 
+    // 组件未加载时的诚实错误态：浅底深字，明确告知用户预览不可用，
+    // 而不是用浅色文字配浅色底做出一块「看起来空白」的假组件。
     Rectangle {
         anchors.fill: parent
         visible: !host.ready
-        radius: 12
-        color: Qt.lighter(host.fallbackFill, 1.35)
+        radius: 10
+        color: HyTokens.surfacePanel
         border.width: 1
-        border.color: Qt.darker(host.fallbackFill, 1.15)
+        border.color: HyTokens.borderStrong
 
         Text {
             anchors.centerIn: parent
-            text: host.componentKind.length > 0 ? host.componentKind : "Component"
-            color: tokens.pageTextPrimary
+            text: "预览未加载"
+            color: HyTokens.textSecondary
             font.pixelSize: 12
             font.bold: true
         }
@@ -141,22 +144,6 @@ Item {
         border.color: tokens.pageAccentPrimary
         radius: 14
     }
-
-    // #1177 阶段 C：live 预览态提示——资产组件正经 tagManager 绑定真实/模拟标签值。
-    Rectangle {
-        anchors { top: parent.top; left: parent.left; topMargin: 3; leftMargin: 3 }
-        radius: 5
-        visible: host.livePreview && host.ready
-        color: tokens.stateSuccess
-        width: liveChipText.width + 6
-        height: 14
-        Text {
-            id: liveChipText
-            anchors.centerIn: parent
-            text: "LIVE"
-            color: tokens.colorBgBase
-            font.pixelSize: 8
-            font.bold: true
-        }
-    }
+    // 设计态不显示 LIVE/MOCK 角标：顶栏已统一标明数据来源，图元上的调试角标
+    // 既干扰阅读，又会在「数据源未连接」时自相矛盾。
 }

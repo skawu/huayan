@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 
 import "../../../common/qml/theme" as SharedTokens
 
@@ -91,7 +92,7 @@ Rectangle {
                     color: accentColor
                     Text {
                         anchors.centerIn: parent
-                        text: "Prototype"
+                        text: "演示版"
                         color: tokens.onAccentText
                         font.family: bodyFontFamily
                         font.pixelSize: 11
@@ -336,9 +337,9 @@ Rectangle {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
-                        Rectangle { width: 8; height: 8; radius: 4; color: "#ff9f43" }
+                        Rectangle { width: 8; height: 8; radius: 4; color: HyTokens.stateWarning }
                         Text {
-                            text: "发布边界 · Publish Boundary"
+                            text: "能力边界"
                             color: inkColor
                             font.pixelSize: 15
                             font.bold: true
@@ -346,8 +347,8 @@ Rectangle {
                         }
                         Text {
                             Layout.alignment: Qt.AlignRight
-                            text: root.prototypeMode ? "Prototype / Mock" : "Real"
-                            color: "#ff9f43"
+                            text: root.prototypeMode ? "演示数据" : "未连接实时数据"
+                            color: HyTokens.stateWarning
                             font.family: bodyFontFamily
                             font.pixelSize: 11
                         }
@@ -355,7 +356,8 @@ Rectangle {
 
                     Text {
                         Layout.fillWidth: true
-                        text: "真实接入：下列能力已接真实子系统，发布时不替换；模拟预览：演示数据由隔离 mock 驱动，发布时以真实 Tag/RTDB 适配器替换 simulateValue 即完成真实数据接入。"
+                        // 诚实边界：复用接口或关闭模拟都不等于现场接入，无需暴露内部函数名。
+                        text: "当前为设计态演示。工程编辑与保存可真实使用；画面数值为示例，未连接实时数据源，也不代表已发布或已接入现场设备。"
                         color: mutedInkColor
                         font.family: bodyFontFamily
                         font.pixelSize: 11
@@ -368,7 +370,7 @@ Rectangle {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 4
-                            Text { text: "✓ 真实接入 (Real)"; color: "#1ec98b"; font.bold: true; font.family: bodyFontFamily; font.pixelSize: 12 }
+                            Text { text: "✓ 已可用"; color: HyTokens.stateGood; font.bold: true; font.family: bodyFontFamily; font.pixelSize: 12 }
                             Repeater {
                                 model: root.publishBoundary.real || []
                                 delegate: Text {
@@ -385,7 +387,7 @@ Rectangle {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 4
-                            Text { text: "◐ 模拟预览 (Mock)"; color: "#ff9f43"; font.bold: true; font.family: bodyFontFamily; font.pixelSize: 12 }
+                            Text { text: "◐ 演示 / 未验证"; color: HyTokens.stateWarning; font.bold: true; font.family: bodyFontFamily; font.pixelSize: 12 }
                             Repeater {
                                 model: root.publishBoundary.mock || []
                                 delegate: Text {

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
@@ -16,12 +17,12 @@ Rectangle {
     property bool bottomPanelVisible: false
     property int canvasZoom: 100
     property var tokens: SharedTokens.HySharedDesignTokens
-    property color panelColor: tokens.colorBgPanel
-    property color panelAltColor: tokens.colorBgPanelAlt
-    property color borderColor: tokens.colorBorder
-    property color inkColor: tokens.colorTextPrimary
-    property color mutedInkColor: tokens.colorTextSecondary
-    property color accentColor: tokens.colorAccent
+    property color panelColor: HyTokens.surfacePanel
+    property color panelAltColor: HyTokens.surfacePanelAlt
+    property color borderColor: HyTokens.borderSubtle
+    property color inkColor: HyTokens.textPrimary
+    property color mutedInkColor: HyTokens.textSecondary
+    property color accentColor: HyTokens.brandPrimary
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
@@ -76,14 +77,20 @@ Rectangle {
 
         Label { text: root.currentPageTitle; color: root.inkColor; font.pixelSize: tokens.fontLg; font.bold: true; font.family: root.headingFontFamily }
         Label { text: root.currentPageTemplateLabel; color: root.accentColor; font.pixelSize: tokens.fontXs; font.family: root.monoFontFamily }
-        Label { text: root.selectedItemNodeLabel.length > 0 ? ("Editing " + root.selectedItemNodeLabel) : "Canvas workspace"; color: root.mutedInkColor; font.pixelSize: tokens.fontXs; font.family: root.bodyFontFamily }
+        // 只显示用户可读的选中对象名称；不再拼 "Editing" 或暴露 undefined / 内部类型名。
+        Label {
+            text: root.selectedItemNodeLabel.length > 0 ? ("正在编辑：" + root.selectedItemNodeLabel) : "画布工作区"
+            color: root.mutedInkColor
+            font.pixelSize: tokens.fontXs
+            font.family: root.bodyFontFamily
+        }
         Item { Layout.fillWidth: true }
 
-        CanvasToolButton { text: "Insert"; enabled: root.selectedLibraryActive; onClicked: root.insertRequested() }
-        CanvasToolButton { text: root.currentTool === "select" ? "Select" : "Pan"; onClicked: root.toggleToolRequested() }
-        CanvasToolButton { text: "Fit"; implicitWidth: 52; onClicked: root.fitCanvasRequested() }
-        CanvasToolButton { text: "Reset"; implicitWidth: 58; onClicked: root.resetCanvasRequested() }
-        CanvasToolButton { text: root.bottomPanelVisible ? "Hide Panel" : "Show Panel"; implicitWidth: 88; onClicked: root.toggleBottomPanelRequested() }
+        CanvasToolButton { text: "插入"; enabled: root.selectedLibraryActive; onClicked: root.insertRequested() }
+        CanvasToolButton { text: root.currentTool === "select" ? "选择" : "平移"; onClicked: root.toggleToolRequested() }
+        CanvasToolButton { text: "适应"; implicitWidth: 52; onClicked: root.fitCanvasRequested() }
+        CanvasToolButton { text: "复位"; implicitWidth: 58; onClicked: root.resetCanvasRequested() }
+        CanvasToolButton { text: root.bottomPanelVisible ? "隐藏面板" : "显示面板"; implicitWidth: 88; onClicked: root.toggleBottomPanelRequested() }
         CanvasToolButton { text: "-"; implicitWidth: 36; onClicked: root.zoomOutRequested() }
 
         Rectangle {
@@ -97,9 +104,9 @@ Rectangle {
         }
 
         CanvasToolButton { text: "+"; implicitWidth: 36; onClicked: root.zoomInRequested() }
-        CanvasToolButton { text: "Front"; implicitWidth: 56; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.bringToFrontRequested() }
-        CanvasToolButton { text: "Back"; implicitWidth: 56; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.sendToBackRequested() }
-        CanvasToolButton { text: "Duplicate"; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.duplicateRequested() }
-        CanvasToolButton { text: "Delete"; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.deleteRequested() }
+        CanvasToolButton { text: "置顶"; implicitWidth: 56; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.bringToFrontRequested() }
+        CanvasToolButton { text: "置底"; implicitWidth: 56; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.sendToBackRequested() }
+        CanvasToolButton { text: "复制"; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.duplicateRequested() }
+        CanvasToolButton { text: "删除"; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.deleteRequested() }
     }
 }

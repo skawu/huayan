@@ -134,12 +134,13 @@ Rectangle {
                             implicitWidth: 10
                             implicitHeight: 10
                             radius: 5
-                            color: tokens.colorSuccess
+                            color: tokens.pageTextMuted
                         }
 
                         Text {
-                            text: "Live"
-                            color: tokens.colorSuccess
+                            // 设计态编辑器：不显示 Live，避免暗示已连接实时数据源。
+                            text: "设计态"
+                            color: tokens.pageTextMuted
                             font.pixelSize: tokens.fontXs
                             font.family: root.bodyFontFamily
                         }
@@ -209,7 +210,7 @@ Rectangle {
                     }
 
                     Label {
-                        text: "SourcePath"
+                        text: "数据路径"
                         color: root.mutedInkColor
                         font.pixelSize: tokens.fontXs
                         font.family: root.bodyFontFamily
@@ -240,7 +241,7 @@ Rectangle {
                     }
 
                     Label {
-                        text: "Fallback"
+                        text: "回退值"
                         color: root.mutedInkColor
                         font.pixelSize: tokens.fontXs
                         font.family: root.bodyFontFamily
@@ -275,7 +276,7 @@ Rectangle {
                     }
 
                     Label {
-                        text: "Fallback 类型"
+                        text: "回退值类型"
                         color: root.mutedInkColor
                         font.pixelSize: tokens.fontXs
                         font.family: root.bodyFontFamily

@@ -391,6 +391,8 @@ ApplicationWindow {
     property var validationErrors: []
     property var validationWarnings: []
     property var validationInfos: []
+    // 区分「尚未运行校验」与「校验通过」，避免默认显示假成功。
+    property bool validationRan: false
     // P14「无点位演示」开关调用：true=恢复点目录；false=清空（模拟数据源被移除）。
     function setPointsAvailable(available) {
         root.tagCatalog = available
@@ -421,6 +423,7 @@ ApplicationWindow {
         }
         root.validationErrors = errs
         root.validationWarnings = []
+        root.validationRan = true
         root.validationInfos = errs.length === 0
             ? [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }]
             : []
@@ -1239,8 +1242,9 @@ ApplicationWindow {
                 radius: 12
                 Layout.preferredHeight: 22
                 width: modeLabel.width + 18
-                color: root.simulationPreviewEnabled ? "#3a2a00" : "#06231a"
-                border.color: root.simulationPreviewEnabled ? "#ff9f43" : "#1ec98b"
+                // 统一浅色语义色：演示数据用警告浅底，未连接用中性浅底。
+                color: HyTokens.surfacePanelAlt
+                border.color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.borderStrong
                 border.width: 1
 
                 MouseArea {
@@ -1252,8 +1256,9 @@ ApplicationWindow {
                 Text {
                     id: modeLabel
                     anchors.centerIn: parent
-                    text: root.simulationPreviewEnabled ? "模拟预览 · PROTOTYPE MOCK" : "真实模式 · 数据源未连接"
-                    color: root.simulationPreviewEnabled ? "#ffd28a" : "#9af0cf"
+                    // 诚实说明数据来源；不写英文 PROTOTYPE MOCK，也不暗示已接入现场。
+                    text: root.simulationPreviewEnabled ? "演示数据 · 未连接实时数据源" : "真实模式 · 数据源未连接"
+                    color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 11
                     font.weight: Font.Bold
@@ -1850,8 +1855,10 @@ ApplicationWindow {
                             font.weight: HyTokens.fontWeightControl
                         }
 
+                        // 计数来自 runValidation 的真实结果，不再写死 0。
                         Text {
-                            text: "0"
+                            text: String(root.asNativeArray(root.validationErrors).length
+                                         + root.asNativeArray(root.validationWarnings).length)
                             color: HyTokens.textSecondary
                             font.family: HyTokens.fontCodeFamily
                             font.pixelSize: HyTokens.fontSizeCaption
@@ -1872,16 +1879,46 @@ ApplicationWindow {
                         visible: root.problemsVisible
                     }
 
-                    Text {
+                    // 显示 runValidation 的真实结果；未运行校验时给出诚实的空状态，
+                    // 不写「AT-02 / 后续任务接入」之类内部阶段说明。
+                    ColumnLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.margins: HyTokens.spaceMd
                         visible: root.problemsVisible
-                        text: "AT-02 仅建立问题面板容器；Schema、引用、资产和发布校验将在后续任务接入。"
-                        color: HyTokens.textSecondary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizeBody
-                        wrapMode: Text.WordWrap
+                        spacing: HyTokens.spaceSm
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: !root.validationRan
+                            text: "尚未运行校验。点击顶栏「校验」检查当前工程的绑定与点位引用。"
+                            color: HyTokens.textSecondary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeBody
+                            wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: root.validationRan && root.asNativeArray(root.validationErrors).length === 0
+                            text: "校验通过：未发现悬空绑定。"
+                            color: HyTokens.stateGood
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeBody
+                            wrapMode: Text.WordWrap
+                        }
+                        Repeater {
+                            model: root.validationRan ? root.asNativeArray(root.validationErrors) : []
+                            delegate: Text {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: "• " + String((modelData && modelData.message) ? modelData.message : "")
+                                color: HyTokens.stateCritical
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizeBody
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        Item { Layout.fillHeight: true }
                     }
                 }
             }
@@ -1906,7 +1943,7 @@ ApplicationWindow {
                     Repeater {
                         model: [
                             { id: "properties", label: "属性" },
-                            { id: "binding", label: "Binding" },
+                            { id: "binding", label: "绑定" },
                             { id: "state", label: "状态" }
                         ]
 
@@ -1936,7 +1973,7 @@ ApplicationWindow {
                     Text {
                         Layout.fillWidth: true
                         visible: root.activePageId !== "P11"
-                        text: "组件属性 / Binding 仅在画布页（P11）可用。切换到画布页后在其中点选图元。"
+                        text: "请在画面编辑器中点选一个图元，以查看和编辑其属性与绑定。"
                         color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: HyTokens.fontSizeBody
@@ -1958,7 +1995,7 @@ ApplicationWindow {
                         Text {
                             anchors.fill: parent
                             visible: !inspectorContainer.hasSel
-                            text: "在画布中点选一个图元，可在此编辑其标题、位置、尺寸与 Binding。"
+                            text: "在画面中点选一个图元，即可编辑其标题、位置、尺寸、组件属性与绑定。"
                             color: HyTokens.textSecondary
                             font.family: HyTokens.fontFamily
                             font.pixelSize: HyTokens.fontSizeBody
@@ -1970,13 +2007,16 @@ ApplicationWindow {
                             visible: inspectorContainer.hasSel
                             spacing: HyTokens.spaceMd
 
+                            // 只显示用户可读的图元名称，不暴露内部 type / objectId。
                             Text {
                                 Layout.fillWidth: true
-                                text: (inspectorContainer.w ? inspectorContainer.w.type : "")
-                                        + " · " + (inspectorContainer.w ? inspectorContainer.w.id : "")
-                                color: HyTokens.textSecondary
+                                text: (inspectorContainer.w && inspectorContainer.w.displayLabel
+                                       && String(inspectorContainer.w.displayLabel).length > 0)
+                                      ? String(inspectorContainer.w.displayLabel) : "未命名图元"
+                                color: HyTokens.textPrimary
                                 font.family: HyTokens.fontFamily
-                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.pixelSize: HyTokens.fontSizeBody
+                                font.weight: Font.Medium
                             }
 
                             // 属性页
@@ -1989,7 +2029,10 @@ ApplicationWindow {
                                 TextField {
                                     objectName: "inspLabel"
                                     Layout.fillWidth: true
-                                    text: inspectorContainer.w ? inspectorContainer.w.label : ""
+                                    // 初值用只读显示名（label 为空时回退到资产 title），
+                                    // 编辑仍写回 canonical label，不改变数据语义。
+                                    text: (inspectorContainer.w && inspectorContainer.w.displayLabel)
+                                          ? String(inspectorContainer.w.displayLabel) : ""
                                     onEditingFinished: {
                                         if (inspectorContainer.w) root.applyInspectorEdit("label", text)
                                     }

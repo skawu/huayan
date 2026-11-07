@@ -353,7 +353,7 @@ Item {
                                 Text {
                                     id: kitTag
                                     anchors.centerIn: parent
-                                    text: "KIT"
+                                    text: "套件"
                                     color: "#06222b"
                                     font.pixelSize: 8
                                     font.bold: true
@@ -515,7 +515,7 @@ Item {
 
                             Text {
                                 visible: !!modelData.fromAssetCatalog
-                                text: "ASSET"
+                                text: "资产"
                                 color: root.accentColor
                                 font.pixelSize: 8
                                 font.bold: true

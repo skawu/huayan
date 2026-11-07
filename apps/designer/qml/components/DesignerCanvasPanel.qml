@@ -3,12 +3,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components" as DesignerComponents
 import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     id: root
+    // #1177 可审核候选：画布与外壳统一使用已冻结的浅色 DesignSystem（HyTokens），
+    // 不再用 HSDT 的近黑 pageSurface* 令牌造成「白壳 + 黑画布」割裂。
 
     // #1177 U3：真实落盘到 .hy。画布几何/属性经 projectDocumentController.saveProject/
     // loadProject 写入/读回 canonical 工程文件（presentation.pages[].items），
@@ -45,22 +48,23 @@ Rectangle {
     property real canvasPanY: 0
     property int currentPageWidth: 1920
     property int currentPageHeight: 1080
-    property color currentPageBackgroundColor: tokens.pageSurfaceDeep
-    property color canvasTone: tokens.pageSurfaceDeep
-    property color canvasGrid: tokens.colorBorderSoft
-    property color canvasFrame: tokens.pageSurfacePanelRaised
-    property color panel: tokens.pageSurfaceDeep
+    // 浅色冻结主题：底/面板/边框取 HyTokens，文字用深墨色，对比度可读。
+    property color currentPageBackgroundColor: HyTokens.surfaceCanvas
+    property color canvasTone: HyTokens.surfaceCanvas
+    property color canvasGrid: HyTokens.borderSubtle
+    property color canvasFrame: HyTokens.borderStrong
+    property color panel: HyTokens.surfacePanel
     property color panelColor: panel
-    property color panelAlt: tokens.pageSurfaceRaised
+    property color panelAlt: HyTokens.surfacePanelAlt
     property color panelAltColor: panelAlt
     property color panelSoftColor: panelAlt
-    property color border: tokens.pageSurfacePanelRaised
+    property color border: HyTokens.borderSubtle
     property color borderColor: border
-    property color ink: tokens.pageTextPrimary
+    property color ink: HyTokens.textPrimary
     property color inkColor: ink
-    property color mutedInk: tokens.pageTextSecondary
+    property color mutedInk: HyTokens.textSecondary
     property color mutedInkColor: mutedInk
-    property color accent: tokens.pageAccentStrong
+    property color accent: HyTokens.brandPrimary
     property color accentColor: accent
     property color highlightColor: accent
     property string headingFont: "Segoe UI"
@@ -515,7 +519,10 @@ Rectangle {
     function applyWidgetSelection() {
         if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
             const w = canvasWidgets[selectedWidgetIndex]
-            root.selectedItem = { nodeLabel: w.label + " (" + w.type + ")", nodeData: {} }
+            // 只给用户可读名称：不拼 undefined，不暴露内部 type/id。
+            const displayLabel = (w.displayLabel && String(w.displayLabel).length > 0)
+                ? String(w.displayLabel) : "未命名图元"
+            root.selectedItem = { nodeLabel: displayLabel, nodeData: {} }
             // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 P15 绑定到同一 objectId。
             root.objectIdentitySelected(w.id, w.bindableProperties || [], w.label)
         } else {
@@ -945,8 +952,15 @@ Rectangle {
             }
             // 画布内部模型固定使用 w/h/componentProperties（渲染与本地编辑一致），
             // 而在工程 canonical 文档中尺寸/属性分别命名为 width/height/properties，此处做边界映射。
+            // 仅用于界面显示：样例资产常在 properties.title 里存名称、label 为空。
+            // 不写回工程，避免把显示名污染进 canonical label 字段。
+            const displayName = (w.label !== undefined && w.label !== null && String(w.label).length > 0)
+                ? String(w.label)
+                : ((w.properties && w.properties.title !== undefined && w.properties.title !== null
+                    && String(w.properties.title).length > 0) ? String(w.properties.title) : "未命名图元")
             return {
-                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y, w: w.width, h: w.height,
+                id: w.id, type: w.type, label: w.label, displayLabel: displayName,
+                x: w.x, y: w.y, w: w.width, h: w.height,
                 color: (typeof w.color === "string" && w.color.length > 0) ? w.color
                                                                   : (t ? t.color : tokens.pageSurfaceRaised),
                 fromAssetCatalog: !!w.fromAssetCatalog,
@@ -1109,7 +1123,7 @@ Rectangle {
             root.shellRoot.pendingDeleteType = ""
             root.removeCanvasWidgetsByType(dt)
         }
-        root.showStatus("已载入工程：" + (root.projectName || root.projectId) + "（" + itemsRes.value.length + " 个对象）")
+        root.showStatus("已打开 " + (root.projectName || root.projectId))
         return true
     }
 
@@ -1180,7 +1194,7 @@ Rectangle {
 
                     Text {
                         anchors.centerIn: parent
-                        text: "总览画面 - Designer"
+                        text: "总览画面"
                         color: ink
                         font.pixelSize: 12
                         font.bold: true
@@ -1210,7 +1224,7 @@ Rectangle {
 
                 Item { Layout.fillWidth: true }
                 CanvasButton {
-                    text: "+ Page"
+                    text: "新增页面"
                     onClicked: {
                         if (!Array.isArray(pageModel)) return
                         const next = pageModel.slice()
@@ -1221,7 +1235,7 @@ Rectangle {
                     }
                 }
                 CanvasButton {
-                    text: "- Page"
+                    text: "删除页面"
                     enabled: Array.isArray(pageModel) && pageModel.length > 1
                     onClicked: {
                         if (!Array.isArray(pageModel) || pageModel.length <= 1) return
@@ -1275,7 +1289,7 @@ Rectangle {
             Layout.fillWidth: true
             currentPageTitle: root.currentPageTitle
             currentPageTemplateLabel: root.currentPageTemplateLabel
-            selectedItemNodeLabel: root.selectedItem ? root.selectedItem.nodeLabel : ""
+            selectedItemNodeLabel: root.selectedItemNodeLabel
             currentTool: root.currentTool
             selectedLibraryActive: true
             bottomPanelVisible: root.bottomPanelVisible
@@ -1488,21 +1502,43 @@ Rectangle {
                                     name: modelData.label,
                                     type: modelData.componentType
                                 })
+                                // 直接传工程里的 componentProperties（含 title/label），
+                                // 不再用空值覆盖，否则预览组件标题会被抹成空白。
                                 componentProperties: modelData.componentProperties || {}
                                 selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
                             }
 
-                            // #1177 模型驱动复用：资产实例标注继承自类型的默认绑定条数，使差异化可见。
-                            Text {
-                                anchors { left: parent.left; bottom: parent.bottom; leftMargin: 4; bottomMargin: 2 }
-                                visible: !!modelData.fromAssetCatalog
-                                text: "↳ 类型 " + (modelData.componentType || modelData.assetId)
-                                      + " · 继承 " + ((modelData.bindingModels || []).length) + " 条默认绑定"
-                                color: tokens.pageAccentPrimary
-                                font.pixelSize: 9
-                                font.family: root.monoFont
-                                elide: Text.ElideRight
+                            // 设计态图元标签：由编辑器统一绘制，不依赖资产预览组件内部布局，
+                            // 保证每个图元都有可读名称与「示例」边界标注（浅色主题、深墨字）。
+                            Rectangle {
+                                id: widgetNameTag
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: 1
+                                height: 26
+                                radius: 6
+                                color: HyTokens.surfacePanel
+                                border.width: 1
+                                border.color: HyTokens.borderSubtle
+                                visible: (modelData.fromAssetCatalog || modelData.designerEntryUri.length > 0)
                             }
+                            // 设计态标注：图元名称由右侧检查器在点选后显示（含可编辑字段），
+                            // 画布上只用常量明确「这是设计态示例」的数据边界。
+                            Text {
+                                anchors.right: widgetNameTag.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: widgetNameTag.verticalCenter
+                                z: widgetNameTag.z + 1
+                                text: "工业组件 · 设计态示例"
+                                color: HyTokens.textPrimary
+                                font.pixelSize: 10
+                                font.family: root.bodyFont
+                                visible: widgetNameTag.visible
+                            }
+
+                            // 内部类型名 / 绑定条数属于模型细节，不再直接画在画布图元上；
+                            // 用户需要时可在检查器的「绑定」页查看。
 
                             // #1177 版本化模板：实例来源类型升级后，钉定快照的实例标记「待升级」并可在此升级。
                             Text {
@@ -1551,37 +1587,18 @@ Rectangle {
                                     font.bold: true
                                     font.family: root.bodyFont
                                 }
-                                // #1177 U4：隔离模拟预览值（纯函数 mock，零依赖真实 Tag/RTDB）。
+                                // 设计态示例值：明确标注为示例，不冒充实时工况数据。
                                 Text {
                                     Layout.alignment: Qt.AlignHCenter
                                     text: (root.simulationPreviewEnabled && root.simulateValue)
-                                        ? root.simulateValue(modelData.id, modelData.type) : ""
-                                    color: "#fffbe6"
+                                        ? ("示例值 " + root.simulateValue(modelData.id, modelData.type)) : ""
+                                    color: root.mutedInk
                                     font.pixelSize: 11
-                                    font.bold: true
                                     font.family: root.bodyFont
                                     visible: text !== ""
                                 }
                             }
-
-                            // #1177 U4：隔离模拟预览角标——画布值由 mock 驱动，与真实 Tag 层无关（资产组件不显示）。
-                            Rectangle {
-                                anchors { top: parent.top; right: parent.right; topMargin: 3; rightMargin: 3 }
-                                radius: 5
-                                visible: root.simulationPreviewEnabled && !modelData.fromAssetCatalog
-                                color: "#ff9f43"
-                                width: mockChipText.width + 6
-                                height: 14
-                                Text {
-                                    id: mockChipText
-                                    anchors.centerIn: parent
-                                    text: "MOCK"
-                                    color: "#1a1000"
-                                    font.pixelSize: 8
-                                    font.bold: true
-                                    font.family: root.bodyFont
-                                }
-                            }
+                            // 图元上的 MOCK 调试角标已移除：数据来源由顶栏统一说明。
 
                             // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮环。
                             Rectangle {
@@ -1704,16 +1721,8 @@ Rectangle {
                 }
             }
 
-            RowLayout {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.margins: 12
-                z: 7
-                spacing: 6
-                CanvasButton { text: "保存到工程"; onClicked: root.saveCanvasLayout() }
-                CanvasButton { text: "载入工程"; onClicked: root.loadCanvasLayout() }
-            }
-
+            // 保存 / 打开统一由顶栏提供，画布内不再暴露重复的调试按钮。
+            // 状态提示改为低调的浅色胶囊，不使用刺眼的绿色横幅。
             Rectangle {
                 id: statusToast
                 anchors.top: parent.top
@@ -1722,15 +1731,18 @@ Rectangle {
                 z: 20
                 visible: root.statusVisible
                 radius: 6
-                height: 30
-                width: statusToastLabel.width + 28
-                color: root.statusIsError ? "#b3261e" : "#1f7a3d"
+                height: 28
+                width: statusToastLabel.width + 24
+                color: HyTokens.surfacePanel
+                border.width: 1
+                border.color: root.statusIsError ? HyTokens.stateCritical : HyTokens.borderStrong
                 Text {
                     id: statusToastLabel
                     anchors.centerIn: parent
                     text: root.statusText
-                    color: "#ffffff"
-                    font.pixelSize: 12
+                    color: root.statusIsError ? HyTokens.stateCritical : HyTokens.textSecondary
+                    font.pixelSize: 11
+                    font.family: root.bodyFont
                 }
             }
 
@@ -1740,66 +1752,9 @@ Rectangle {
                 onTriggered: root.statusVisible = false
             }
 
-            Item {
-                id: propertiesCard
-                visible: root.selectedWidget !== null
-                x: canvasViewport.width - 228
-                y: 12
-                width: 212
-                height: 138
-                z: 6
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 12
-                    color: tokens.pageSurfaceRaised
-                    border.width: 1
-                    border.color: tokens.pageSurfacePanel
-                    opacity: 0.97
-                }
-
-                Text {
-                    x: 14; y: 12
-                    text: "属性"
-                    color: tokens.pageTextPrimary
-                    font.pixelSize: 13
-                    font.bold: true
-                    font.family: root.bodyFont
-                }
-                Text {
-                    x: 14; y: 38
-                    text: "类型：" + (root.selectedWidget ? root.selectedWidget.type : "")
-                    color: tokens.pageTextSecondary
-                    font.pixelSize: 12
-                    font.family: root.bodyFont
-                }
-                Text {
-                    x: 14; y: 62
-                    text: "位置：X " + (root.selectedWidget ? root.selectedWidget.x : 0) + "  Y " + (root.selectedWidget ? root.selectedWidget.y : 0)
-                    color: tokens.pageTextSecondary
-                    font.pixelSize: 12
-                    font.family: root.monoFont
-                }
-                Text {
-                    x: 14; y: 88
-                    text: "名称"
-                    color: tokens.pageTextSecondary
-                    font.pixelSize: 12
-                    font.family: root.bodyFont
-                }
-                TextInput {
-                    x: 14; y: 104
-                    width: 184
-                    height: 22
-                    text: root.selectedWidget ? root.selectedWidget.label : ""
-                    color: tokens.pageTextPrimary
-                    font.pixelSize: 12
-                    font.family: root.bodyFont
-                    selectByMouse: true
-                    onAccepted: root.renameSelectedWidget(text)
-                    onEditingFinished: root.renameSelectedWidget(text)
-                }
-            }
+            // 画布内浮动属性卡已移除：属性编辑统一由右侧检查器承担，
+            // 避免同一功能出现两套 UI、重复的内部类型名与深色浮块。
+            Item { id: propertiesCard; visible: false }
         }
 
         DesignerComponents.DesignerBottomPanel {
@@ -1808,7 +1763,7 @@ Rectangle {
             bottomPanelVisible: root.bottomPanelVisible
             activeBottomPanel: "logs"
             bottomPanelTitle: "日志"
-            bottomPanelText: "（演示日志占位 · 未接入真实工程日志；固定演示场景不作为正式工程加载结果）"
+            bottomPanelText: ""   // 无真实日志时由底面板显示诚实的空状态
             panelColor: root.panel
             panelSoftColor: panelAlt
             borderColor: root.border

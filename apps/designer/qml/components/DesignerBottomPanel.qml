@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
@@ -12,13 +13,17 @@ Rectangle {
     property string activeBottomPanel: "output"
     property string bottomPanelTitle: "输出"
     property string bottomPanelText: ""
+    // 真实运行计数（由宿主按校验/日志结果写入），默认 0 = 无数据，不伪造。
+    property int problemCount: 0
+    property int validationCount: 0
+    property int logCount: 0
     property var tokens: SharedTokens.HySharedDesignTokens
-    property color panelColor: tokens.colorBgPanelAlt
-    property color panelSoftColor: tokens.colorBgPanel
-    property color borderColor: tokens.colorBorder
-    property color inkColor: tokens.colorTextPrimary
-    property color mutedInkColor: tokens.colorTextSecondary
-    property color highlightColor: tokens.colorAccent
+    property color panelColor: HyTokens.surfacePanel
+    property color panelSoftColor: HyTokens.surfacePanelAlt
+    property color borderColor: HyTokens.borderSubtle
+    property color inkColor: HyTokens.textPrimary
+    property color mutedInkColor: HyTokens.textSecondary
+    property color highlightColor: HyTokens.brandPrimary
     property string bodyFontFamily: "Segoe UI"
 
     signal hideRequested()
@@ -26,7 +31,7 @@ Rectangle {
     Layout.fillWidth: true
     Layout.preferredHeight: 156
     radius: 0
-    color: Qt.darker(panelColor, 1.08)
+    color: root.panelColor
     border.width: tokens.borderThin
     border.color: borderColor
 
@@ -57,10 +62,11 @@ Rectangle {
                 spacing: 4
 
                 Repeater {
+                    // 计数来自真实运行态；无数据时不显示徽标，不用固定数字冒充校验结果。
                     model: [
-                        { key: "problems", label: "问题", badge: "1" },
-                        { key: "validation", label: "校验", badge: "1" },
-                        { key: "logs", label: "日志", badge: "3" },
+                        { key: "problems", label: "问题", badge: root.problemCount > 0 ? String(root.problemCount) : "" },
+                        { key: "validation", label: "校验", badge: root.validationCount > 0 ? String(root.validationCount) : "" },
+                        { key: "logs", label: "日志", badge: root.logCount > 0 ? String(root.logCount) : "" },
                         { key: "output", label: "输出", badge: "" },
                         { key: "simulation", label: "仿真结果", badge: "" }
                     ]
@@ -122,18 +128,23 @@ Rectangle {
                     implicitWidth: 210
                     implicitHeight: 26
                     radius: 4
-                    color: tokens.pageSurfaceDeep
+                    color: root.panelSoftColor
                     border.width: 1
-                    border.color: tokens.pageSurfaceRaised
+                    border.color: root.borderColor
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
                         spacing: 6
-                        Text { text: "✕ 错误 1"; color: tokens.pageDangerSoft; font.pixelSize: 11; font.family: root.bodyFontFamily }
-                        Text { text: "△ 警告 1"; color: tokens.pageWarning; font.pixelSize: 11; font.family: root.bodyFontFamily }
-                        Text { text: "ⓘ 信息 3"; color: tokens.pageAccentLight; font.pixelSize: 11; font.family: root.bodyFontFamily }
+                        // 无真实校验结果时明确写「暂无问题」，不显示伪造计数。
+                        Text {
+                            text: (root.problemCount + root.validationCount + root.logCount) === 0
+                                  ? "暂无问题" : ("问题 " + root.problemCount + " · 校验 " + root.validationCount)
+                            color: root.mutedInkColor
+                            font.pixelSize: 11
+                            font.family: root.bodyFontFamily
+                        }
                     }
                 }
 
@@ -192,17 +203,18 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 0
-            color: tokens.pageSurfaceDeep
+            color: root.panelColor
             border.width: tokens.borderThin
-            border.color: tokens.pageSurfaceRaised
+            border.color: root.borderColor
 
             TextArea {
                 anchors.fill: parent
                 anchors.margins: tokens.spaceSm
                 readOnly: true
                 wrapMode: TextArea.WrapAnywhere
-                text: root.bottomPanelText.length > 0 ? root.bottomPanelText : "10:24:01.123  信息  运行  工程加载成功\n10:24:02.345  信息  仿真  仿真已启动\n10:24:05.678  警告  校验  点位 设备.电流 在 3#皮带机 中未绑定\n10:24:06.789  错误  绑定  绑定表达式错误：设备.带速 对象不存在\n10:24:10.234  信息  发布  发布配置检查完成，未发现问题"
-                color: tokens.pageTextPrimary
+                // 无真实日志时显示诚实的空状态，绝不伪造运行/仿真/发布记录。
+                text: root.bottomPanelText.length > 0 ? root.bottomPanelText : "暂无日志输出。工程操作与校验结果会在此显示。"
+                color: root.inkColor
                 selectByMouse: true
                 font.pixelSize: tokens.fontSm
                 font.family: "Cascadia Mono"
