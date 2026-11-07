@@ -16,6 +16,21 @@ Item {
     property string unit: ""
     property string status: "normal"
 
+    readonly property bool compact: root.height > 0 && root.height < 120
+    readonly property bool hasValue: root.value !== undefined && root.value !== null
+                                         && String(root.value) !== ""
+    readonly property string designSample: {
+        const u = String(root.unit || "")
+        if (u.indexOf("MPa") >= 0) return "1.28"
+        if ((u.indexOf("m") >= 0) && (u.indexOf("3/h") >= 0 || u.indexOf("³/h") >= 0)) return "86.5"
+        if (u.indexOf("℃") >= 0 || u.indexOf("°C") >= 0) return "62.5"
+        if (u.indexOf("%") >= 0) return "78.0"
+        return "0.00"
+    }
+    readonly property string shownValue: root.hasValue ? String(root.value) : root.designSample
+    readonly property color statusColor: root.status === "alarm" ? HyTokens.stateCritical
+        : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
+
     Rectangle {
         anchors.fill: parent
         radius: 10
@@ -26,20 +41,41 @@ Item {
 
         Column {
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 3
-            Text {
-                text: (root.label && root.label.length > 0) ? root.label : root.title
-                color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true
+            anchors.margins: root.compact ? 8 : 12
+            spacing: root.compact ? 3 : 6
+
+            Row {
+                width: parent.width
+                spacing: 6
+                Rectangle {
+                    width: root.compact ? 6 : 8
+                    height: root.compact ? 6 : 8
+                    radius: width / 2
+                    color: root.statusColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: (root.label && root.label.length > 0) ? root.label : root.title
+                    color: HyTokens.textPrimary
+                    font.pixelSize: root.compact ? 11 : 13
+                    font.bold: true
+                    elide: Text.ElideRight
+                    width: parent.width - 14
+                }
             }
+
             Text {
-                text: ((root.value !== undefined && root.value !== null && root.value !== "")
-                       ? String(root.value) : "--") + (root.unit ? (" " + root.unit) : "")
-                color: HyTokens.brandPrimary; font.pixelSize: 20; font.bold: true
+                text: root.shownValue + (root.unit ? " " + root.unit : "")
+                color: HyTokens.brandPrimary
+                font.pixelSize: root.compact ? 18 : 20
+                font.bold: true
             }
+
             Text {
-                text: "设计态示例 · 未连接实时数据"
-                color: HyTokens.textSecondary; font.pixelSize: 10
+                visible: !root.compact
+                text: (root.hasValue ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
+                color: HyTokens.textSecondary
+                font.pixelSize: 10
             }
         }
     }

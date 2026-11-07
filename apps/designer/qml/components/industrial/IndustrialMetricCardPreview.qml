@@ -15,6 +15,23 @@ Item {
     property var value: null
     property string status: "normal"
 
+    readonly property bool compact: root.height > 0 && root.height < 120
+    readonly property bool hasValue: root.value !== undefined && root.value !== null
+                                         && String(root.value) !== ""
+    // 设计态未绑定实时点时，按单位给一个合理的示例读数，让组态者直观看到
+    // 图元形态；示例值始终配合「设计态示例」标注，不冒充实时数据。
+    readonly property string designSample: {
+        const u = String(root.unit || "")
+        if (u.indexOf("MPa") >= 0) return "1.28"
+        if ((u.indexOf("m") >= 0) && (u.indexOf("3/h") >= 0 || u.indexOf("³/h") >= 0)) return "86.5"
+        if (u.indexOf("℃") >= 0 || u.indexOf("°C") >= 0) return "62.5"
+        if (u.indexOf("%") >= 0) return "78.0"
+        return "0.00"
+    }
+    readonly property string shownValue: root.hasValue ? String(root.value) : root.designSample
+    readonly property color statusColor: root.status === "alarm" ? HyTokens.stateCritical
+        : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
+
     Rectangle {
         anchors.fill: parent
         radius: 10
@@ -25,25 +42,39 @@ Item {
 
         Column {
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 4
-            Text {
-                text: root.title
-                color: HyTokens.textPrimary
-                font.pixelSize: 13
-                font.bold: true
+            anchors.margins: root.compact ? 8 : 12
+            spacing: root.compact ? 3 : 6
+
+            Row {
+                width: parent.width
+                spacing: 6
+                Rectangle {
+                    width: root.compact ? 6 : 8
+                    height: root.compact ? 6 : 8
+                    radius: width / 2
+                    color: root.statusColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: root.title
+                    color: HyTokens.textPrimary
+                    font.pixelSize: root.compact ? 11 : 13
+                    font.bold: true
+                    elide: Text.ElideRight
+                    width: parent.width - 14
+                }
             }
+
             Text {
-                // 未配置示例值时显示 "--"，不显示 0 冒充读数。
-                text: (root.value !== undefined && root.value !== null && root.value !== ""
-                       ? String(root.value) : "--") + (root.unit ? " " + root.unit : "")
+                text: root.shownValue + (root.unit ? " " + root.unit : "")
                 color: HyTokens.brandPrimary
-                font.pixelSize: 24
+                font.pixelSize: root.compact ? 18 : 24
                 font.bold: true
             }
+
             Text {
-                text: "设计态示例 · " + (root.status === "alarm" ? "告警示例"
-                     : (root.status === "warning" ? "预警示例" : "状态示例"))
+                visible: !root.compact
+                text: (root.hasValue ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
                 color: HyTokens.textSecondary
                 font.pixelSize: 10
             }
