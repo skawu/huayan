@@ -83,6 +83,11 @@ Rectangle {
     // 原型自给：壳内无宿主控制器时，画布控件（增删/选择/移动/层级/缩放）直接操作
     // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
     property var canvasWidgets: []
+    // 画布本地增删/拖拽/缩放的任何结果都立即同步给 Controller 权威，
+    // 使"权威重投影"永远基于最新数据（避免旧权威覆盖刚落件的图元）。
+    onCanvasWidgetsChanged: {
+        if (!root._syncingFromController) root.syncCanvasToController()
+    }
     property int selectedWidgetIndex: -1
     // #1177 GUI 打磨：画布多选 + 批量删除实例（选择集 + 多选模式开关）。
     property bool multiSelect: false
@@ -103,6 +108,8 @@ Rectangle {
     property bool simulationPreviewEnabled: false
     property var simulateValue: null
     property int _insertTypeCursor: 0
+    // #1177 组态编辑：画布把本地增删/拖拽结果提交给 Controller 时抑制自身重建，避免打断交互。
+    property bool _syncingFromController: false
     readonly property var _widgetTypes: [
         { type: "Button", label: "按钮", color: tokens.pageAccentPrimary },
         { type: "Text", label: "文本", color: tokens.pageSurfaceRaised },
@@ -111,6 +118,61 @@ Rectangle {
     ]
 
     signal insertRequested()
+
+    // #1177 组态编辑：Controller 是当前编辑文档的唯一权威；canvasWidgets 只是其投影。
+    // 检查器/Binding 的每次增量编辑都会触发本信号，画布据此重投影（组件预览立即反映）。
+    Connections {
+        target: projectDocumentController
+        // 仅在真实 C++ 权威（暴露编辑会话）下启用；测试替身/旧宿主不订阅不存在的信号。
+        enabled: (projectDocumentController && projectDocumentController.hasEditingSession !== undefined)
+        function onEditingDocumentChanged() {
+            if (!root._syncingFromController) root.reloadFromEditingDocument()
+        }
+    }
+    // 画布本地增删/拖拽结果在检查器编辑前提交给 Controller，避免属性编辑覆盖未提交的几何变更。
+    // 提交期间抑制投影重建（syncEditingPageItems 会发信号），不打断当前交互。
+    function syncCanvasToController() {
+        if (!projectDocumentController || !projectDocumentController.hasEditingSession
+                || typeof projectDocumentController.syncEditingPageItems !== "function") return false
+        const curIdx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
+            ? root.currentPageIndex : 0
+        const pg = root._loadedPages[curIdx] || ({})
+        const pageId = pg.id || (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || ""
+        root._syncingFromController = true
+        let ok = false
+        try {
+            ok = projectDocumentController.syncEditingPageItems(String(pageId), buildItemsFromCanvas())
+        } finally {
+            root._syncingFromController = false
+        }
+        return ok
+    }
+    function reloadFromEditingDocument() {
+        if (!projectDocumentController || !projectDocumentController.hasEditingSession) return
+        const doc = projectDocumentController.editingDocument
+        const pagesRes = readList((doc && doc.project) ? doc.project.pages : [], "pages")
+        if (!pagesRes.valid || pagesRes.value.length === 0) return
+        const pages = pagesRes.value
+        const idx = (root.currentPageIndex >= 0 && root.currentPageIndex < pages.length) ? root.currentPageIndex : 0
+        const itemsRes = readList((pages[idx] || {}).items, "items")
+        if (!itemsRes.valid) return
+        const prevId = (root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
+            ? String(root.canvasWidgets[root.selectedWidgetIndex].id || "") : ""
+        root._syncingFromController = true
+        try {
+            root.canvasWidgets = mapItems(itemsRes.value)
+        } finally {
+            root._syncingFromController = false
+        }
+        let restored = -1
+        if (prevId.length > 0) {
+            for (let i = 0; i < root.canvasWidgets.length; ++i) {
+                if (String(root.canvasWidgets[i].id || "") === prevId) { restored = i; break }
+            }
+        }
+        root.selectedWidgetIndex = restored
+        applyWidgetSelection()
+    }
     signal toggleToolRequested()
     signal fitCanvasRequested()
     signal resetCanvasRequested()
@@ -667,7 +729,13 @@ Rectangle {
                 pages: allPages
             }
         }
-        const ok = projectDocumentController.saveProject(savePath, document)
+        // #1177 组态编辑：C++ 权威可用时由权威统一落盘；旧宿主/测试替身回退既有契约。
+        const ctrl = projectDocumentController
+        const hasAuthority = (typeof ctrl.replaceEditingDocument === "function"
+                              && typeof ctrl.saveEditingProject === "function")
+        const ok = hasAuthority
+                ? (ctrl.replaceEditingDocument(document) && ctrl.saveEditingProject(savePath))
+                : ctrl.saveProject(savePath, document)
         if (ok) {
             // #1177 P0-B Task1：画布保存成功即清除工程未保存标记（无论是否经 Shell 转发）。
             if (root.shellRoot) root.shellRoot.projectDirty = false
@@ -954,6 +1022,12 @@ Rectangle {
             return false
         }
         const pages = pagesRes.value
+        // #1177 组态编辑：把载入的真实工程文档交给 C++ 作为本会话唯一权威。
+        // 载入期抑制投影重建，仍由下方既有 load 逻辑设置页面/选中态。
+        if (typeof projectDocumentController.beginEditing === "function") {
+            root._syncingFromController = true
+            try { projectDocumentController.beginEditing(doc) } finally { root._syncingFromController = false }
+        }
         // #1177 闭环/#3：画面页签真正来自工程 presentation.pages（真实页面 id，如 page-pump-station），
         // 绝不用编辑器页编号 P11 充当工程画面 id。
         root.pageModel = pages.map(function (pg) {

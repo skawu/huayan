@@ -21,6 +21,10 @@ public:
     QVariantMap editableProperties;
     QVariantMap bindableProperties;
     QVariantMap actions;
+    // #1177 组态编辑：catalog 中每个属性的完整描述（有序），供检查器动态生成编辑器。
+    // 每项 {id,name,valueType,defaultValue,unit,kind(editable|bindable)}。
+    // 纯加法，不改变上面四个既有字段的语义（materializeComponentInstance 等仍按原契约消费）。
+    QVariantList propertySchema;
 
     QJsonObject toJson() const;
     QVariantMap toVariantMap() const;

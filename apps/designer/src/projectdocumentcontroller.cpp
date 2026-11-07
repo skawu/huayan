@@ -1709,6 +1709,147 @@ QVariantMap ProjectDocumentController::componentMetadataFor(const QString &type)
 }
 
 // ───────────────────────────────────────────────────────────
+//  #1177 组态编辑：当前编辑工程文档的单一内存权威
+//  QML 只做投影；所有属性/绑定编辑与保存都经此处，避免各页自造长期工程副本。
+// ───────────────────────────────────────────────────────────
+bool ProjectDocumentController::beginEditing(const QVariantMap &document)
+{
+    if (document.isEmpty() || !document.contains(QStringLiteral("project"))) {
+        setLastError(QStringLiteral("编辑会话需要有效的工程文档"));
+        return false;
+    }
+    m_editingDocument = document;
+    emit editingDocumentChanged();
+    return true;
+}
+
+bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &document)
+{
+    if (document.isEmpty() || !document.contains(QStringLiteral("project"))) return false;
+    m_editingDocument = document;
+    return true;
+}
+
+void ProjectDocumentController::endEditing()
+{
+    if (m_editingDocument.isEmpty()) return;
+    m_editingDocument.clear();
+    emit editingDocumentChanged();
+}
+
+QVariantMap ProjectDocumentController::editingItem(const QString &objectId) const
+{
+    if (objectId.isEmpty() || !hasEditingSession()) return {};
+    const QVariantList pages = m_editingDocument.value(QStringLiteral("project")).toMap()
+                                   .value(QStringLiteral("pages")).toList();
+    for (const QVariant &pv : pages) {
+        const QVariantList items = pv.toMap().value(QStringLiteral("items")).toList();
+        for (const QVariant &iv : items) {
+            const QVariantMap item = iv.toMap();
+            if (item.value(QStringLiteral("id")).toString() == objectId) return item;
+        }
+    }
+    return {};
+}
+
+bool ProjectDocumentController::updateEditingItem(const QString &objectId, const QVariantMap &patch)
+{
+    if (objectId.isEmpty() || patch.isEmpty() || !hasEditingSession()) return false;
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    bool found = false;
+    for (int pi = 0; pi < pages.size() && !found; ++pi) {
+        QVariantMap page = pages.at(pi).toMap();
+        QVariantList items = page.value(QStringLiteral("items")).toList();
+        for (int ii = 0; ii < items.size(); ++ii) {
+            QVariantMap item = items.at(ii).toMap();
+            if (item.value(QStringLiteral("id")).toString() != objectId) continue;
+            for (auto it = patch.constBegin(); it != patch.constEnd(); ++it)
+                item.insert(it.key(), it.value());
+            items[ii] = item;
+            page.insert(QStringLiteral("items"), items);
+            pages[pi] = page;
+            found = true;
+            break;
+        }
+    }
+    if (!found) return false;
+    project.insert(QStringLiteral("pages"), pages);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    emit editingDocumentChanged();
+    return true;
+}
+
+bool ProjectDocumentController::syncEditingPageItems(const QString &pageId, const QVariantList &items)
+{
+    if (!hasEditingSession()) return false;
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    int target = -1;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == pageId) {
+            target = i;
+            break;
+        }
+    }
+    if (target < 0 && pages.size() == 1) target = 0;
+    if (target < 0) return false;
+    QVariantMap page = pages.at(target).toMap();
+    page.insert(QStringLiteral("items"), items);
+    pages[target] = page;
+    project.insert(QStringLiteral("pages"), pages);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    emit editingDocumentChanged();
+    return true;
+}
+
+bool ProjectDocumentController::saveEditingProject(const QString &filePath)
+{
+    if (!hasEditingSession() || filePath.isEmpty()) return false;
+    // 直接以本权威落盘，复用 saveProject 的 canonical 合并 / 原子提交 / 三态失败语义。
+    return saveProject(filePath, m_editingDocument);
+}
+
+QVariantMap ProjectDocumentController::componentSchemaFor(const QString &type) const
+{
+    // 正式 Designer 由 main() 加载 catalog；测试宿主等其它消费者可能未加载，
+    // 这里做一次幂等兜底，保证检查器在任何宿主下都拿到真实组件属性定义。
+    static bool catalogEnsured = false;
+    if (!catalogEnsured) {
+        ComponentMetadataRegistry::loadBuiltinAssetCatalog();
+        catalogEnsured = true;
+    }
+    const ComponentMetadataRegistry &registry = ComponentMetadataRegistry::builtins();
+    if (!registry.contains(type)) return {};
+    const ComponentMetadata meta = registry.metadataFor(type);
+    QVariantList props = meta.propertySchema;
+    if (props.isEmpty()) {
+        // 兼容未从 catalog 解析出描述的注册项：按既有 id→valueType 契约降级构造。
+        auto append = [&props](const QVariantMap &m, const QString &kind) {
+            for (auto it = m.constBegin(); it != m.constEnd(); ++it) {
+                QVariantMap d;
+                d.insert(QStringLiteral("id"), it.key());
+                d.insert(QStringLiteral("name"), it.key());
+                d.insert(QStringLiteral("valueType"), it.value().toString());
+                d.insert(QStringLiteral("kind"), kind);
+                props.append(d);
+            }
+        };
+        append(meta.editableProperties, QStringLiteral("editable"));
+        append(meta.bindableProperties, QStringLiteral("bindable"));
+    }
+    QVariantMap result;
+    result.insert(QStringLiteral("type"), meta.type);
+    result.insert(QStringLiteral("title"), meta.title);
+    result.insert(QStringLiteral("properties"), props);
+    return result;
+}
+
+// ───────────────────────────────────────────────────────────
 //  新增：工程版本管理（委托给 Repository）
 // ───────────────────────────────────────────────────────────
 

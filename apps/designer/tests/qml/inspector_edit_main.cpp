@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QQuickWindow>
+#include <QQuickItem>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QObject>
@@ -146,6 +147,71 @@ int main(int argc, char** argv)
         check(mp.value(QStringLiteral("w")).toInt() == 480,
               QStringLiteral("real W control updated widget w=480: %1").arg(mp.value(QStringLiteral("w")).toInt()));
 
+        // ── 组件自身属性：catalog schema 驱动的检查器控件（标题/单位/实时值/数据质量）──
+        const QVariantMap schema = controller.componentSchemaFor(QStringLiteral("IndustrialMetricCard"));
+        check(schema.value(QStringLiteral("properties")).toList().size() > 0,
+              QStringLiteral("controller exposes component schema: n=%1 type=%2")
+                  .arg(schema.value(QStringLiteral("properties")).toList().size())
+                  .arg(schema.value(QStringLiteral("type")).toString()));
+        QObject* propRepeater = root->findChild<QObject*>(QStringLiteral("inspectorPropRepeater"));
+        check(propRepeater != nullptr, QStringLiteral("component-property Repeater exists"));
+        if (propRepeater)
+            check(propRepeater->property("count").toInt() > 0,
+                  QStringLiteral("component-property Repeater instantiated delegates: count=%1")
+                      .arg(propRepeater->property("count").toInt()));
+        // Repeater 的 delegate items 不挂在 shell 的 QObject 子树下，须经 itemAt() 遍历。
+        auto delegateAt = [propRepeater](int i) -> QQuickItem* {
+            QQuickItem* d = nullptr;
+            if (propRepeater)
+                QMetaObject::invokeMethod(propRepeater, "itemAt",
+                                          Q_RETURN_ARG(QQuickItem*, d), Q_ARG(int, i));
+            return d;
+        };
+        auto fieldByName = [&delegateAt, propRepeater](const QString& name) -> QObject* {
+            if (!propRepeater) return nullptr;
+            const int n = propRepeater->property("count").toInt();
+            for (int i = 0; i < n; ++i) {
+                QQuickItem* d = delegateAt(i);
+                if (d) if (QObject* f = d->findChild<QObject*>(name)) return f;
+            }
+            return nullptr;
+        };
+        QStringList propNames;
+        const int delegateCount = propRepeater ? propRepeater->property("count").toInt() : 0;
+        for (int i = 0; i < delegateCount; ++i) {
+            QQuickItem* d = delegateAt(i);
+            if (!d) continue;
+            for (QObject* o : d->findChildren<QObject*>())
+                if (o->objectName().startsWith(QStringLiteral("inspProp_"))) propNames << o->objectName();
+        }
+        check(!propNames.isEmpty(), QStringLiteral("schema-driven inspector fields instantiated: [%1]")
+              .arg(propNames.join(QLatin1Char(','))));
+        QObject* unitField = fieldByName(QStringLiteral("inspProp_unit"));
+        QObject* valueField = fieldByName(QStringLiteral("inspProp_value"));
+        check(unitField != nullptr, QStringLiteral("catalog-driven 单位 editor exists in inspector"));
+        check(valueField != nullptr, QStringLiteral("catalog-driven 实时值 editor exists in inspector"));
+        if (unitField) {
+            unitField->setProperty("text", QVariant(QStringLiteral("kPa")));
+            emitSignal(unitField, "editingFinished");
+        }
+        if (valueField) {
+            valueField->setProperty("text", QVariant(QStringLiteral("3.75")));
+            emitSignal(valueField, "editingFinished");
+        }
+        QTest::qWait(60);
+        const QVariantMap cpEdit = findWidget(canvas, QStringLiteral("metric-pressure"))
+                                       .value(QStringLiteral("componentProperties")).toMap();
+        check(cpEdit.value(QStringLiteral("unit")).toString() == QStringLiteral("kPa"),
+              QStringLiteral("real component-property editor updates preview: unit=%1")
+                  .arg(cpEdit.value(QStringLiteral("unit")).toString()));
+        const double editedValue = cpEdit.value(QStringLiteral("value")).toDouble();
+        check(editedValue > 3.749 && editedValue < 3.751,
+              QStringLiteral("real component-property editor updates preview: value=%1").arg(editedValue));
+        const QVariantMap authoritativeItem = controller.editingItem(QStringLiteral("metric-pressure"));
+        check(authoritativeItem.value(QStringLiteral("properties")).toMap()
+                  .value(QStringLiteral("unit")).toString() == QStringLiteral("kPa"),
+              QStringLiteral("edit lands in Controller editing authority (single source of truth)"));
+
         // ── Binding 页：经真实绑定面板输入 Tag ──
         QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
         check(panel != nullptr, QStringLiteral("real binding panel present in inspector"));
@@ -203,6 +269,13 @@ int main(int argc, char** argv)
               QStringLiteral("reopen preserves real-X edit x=640: %1").arg(mp.value(QStringLiteral("x")).toInt()));
         check(mp.value(QStringLiteral("w")).toInt() == 480,
               QStringLiteral("reopen preserves real-W edit w=480: %1").arg(mp.value(QStringLiteral("w")).toInt()));
+        const QVariantMap cpReopen = mp.value(QStringLiteral("componentProperties")).toMap();
+        check(cpReopen.value(QStringLiteral("unit")).toString() == QStringLiteral("kPa"),
+              QStringLiteral("reopen preserves component property unit=kPa: %1")
+                  .arg(cpReopen.value(QStringLiteral("unit")).toString()));
+        const double reopenedValue = cpReopen.value(QStringLiteral("value")).toDouble();
+        check(reopenedValue > 3.749 && reopenedValue < 3.751,
+              QStringLiteral("reopen preserves component property value=3.75: %1").arg(reopenedValue));
         const QVariantMap obs = root->property("objectBindings").toMap();
         const QString selId = root->property("selectedObjectId").toString();
         Q_UNUSED(selId);

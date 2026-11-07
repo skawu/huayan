@@ -48,6 +48,7 @@ QJsonObject ComponentMetadata::toJson() const
     json["editableProperties"] = QJsonObject::fromVariantMap(editableProperties);
     json["bindableProperties"] = QJsonObject::fromVariantMap(bindableProperties);
     json["actions"] = QJsonObject::fromVariantMap(actions);
+    json["propertySchema"] = QJsonArray::fromVariantList(propertySchema);
     return json;
 }
 
@@ -69,6 +70,7 @@ ComponentMetadata ComponentMetadata::fromJson(const QJsonObject &json)
     metadata.editableProperties = json.value("editableProperties").toObject().toVariantMap();
     metadata.bindableProperties = json.value("bindableProperties").toObject().toVariantMap();
     metadata.actions = json.value("actions").toObject().toVariantMap();
+    metadata.propertySchema = json.value("propertySchema").toArray().toVariantList();
     return metadata;
 }
 
@@ -97,6 +99,28 @@ ComponentMetadata ComponentMetadata::fromComponentJson(const QJsonObject &json)
     }
     metadata.designerEntryUri = designerEntry;
 
+    // #1177 组态编辑：保留 catalog 里的中文名称/默认值/单位，供检查器生成真实属性控件。
+    // 既有 editableProperties/bindableProperties/defaultProperties 契约不变（仍是 id→valueType / id→值）。
+    auto appendSchema = [&metadata](const QJsonArray &arr, const QString &kind) {
+        for (const auto &entry : arr) {
+            const QJsonObject o = entry.toObject();
+            const QString id = o.value(QStringLiteral("id")).toString();
+            if (id.isEmpty()) {
+                continue;
+            }
+            QVariantMap desc;
+            desc.insert(QStringLiteral("id"), id);
+            desc.insert(QStringLiteral("name"), o.value(QStringLiteral("name")).toString());
+            desc.insert(QStringLiteral("valueType"), o.value(QStringLiteral("valueType")).toString());
+            desc.insert(QStringLiteral("unit"), o.value(QStringLiteral("unit")).toString());
+            desc.insert(QStringLiteral("kind"), kind);
+            if (o.contains(QStringLiteral("defaultValue"))) {
+                desc.insert(QStringLiteral("defaultValue"), o.value(QStringLiteral("defaultValue")).toVariant());
+            }
+            metadata.propertySchema.append(desc);
+        }
+    };
+
     const QJsonArray editable = json.value(QStringLiteral("editableProperties")).toArray();
     for (const auto &e : editable) {
         const QJsonObject o = e.toObject();
@@ -109,6 +133,7 @@ ComponentMetadata ComponentMetadata::fromComponentJson(const QJsonObject &json)
             metadata.defaultProperties.insert(id, o.value(QStringLiteral("defaultValue")).toVariant());
         }
     }
+    appendSchema(editable, QStringLiteral("editable"));
 
     const QJsonArray bindable = json.value(QStringLiteral("bindableProperties")).toArray();
     for (const auto &b : bindable) {
@@ -119,6 +144,7 @@ ComponentMetadata ComponentMetadata::fromComponentJson(const QJsonObject &json)
         }
         metadata.bindableProperties.insert(id, o.value(QStringLiteral("valueType")).toString());
     }
+    appendSchema(bindable, QStringLiteral("bindable"));
 
     const QJsonArray actions = json.value(QStringLiteral("actions")).toArray();
     for (const auto &a : actions) {

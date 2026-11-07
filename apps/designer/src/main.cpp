@@ -20,6 +20,7 @@
 #include <memory>
 #include <QSurfaceFormat>
 #include <QColorSpace>
+#include <QQuickStyle>
 
 #include "core/services/itagservice.h"
 #include "core/services/TagServiceAdapter.h"
@@ -56,6 +57,10 @@ public:
 int main(int argc, char *argv[]) {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    // #1177 组态编辑：NativeStyle 会忽略应用自定义的 control background，导致检查器的
+    // TextField/SpinBox 边框不渲染、属性编辑器看起来像残缺方框、难以点击输入。
+    // 固定为 Basic 风格（纯 QML 实现），使 DesignSystem 令牌真实生效、输入控件可见可用。
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
     // #1177: 强制所有窗口使用有效 sRGB 色彩空间，确保颜色转换有合法目标。
     // 部分显示器（自定义/解析失败的 ICC 配置）会让 Qt 6.8 推导出无效屏幕色彩空间，
     // 在绘制时触发 QColorSpace 转换断言（qlist.h:651 !isEmpty）。显式 sRGB 保持

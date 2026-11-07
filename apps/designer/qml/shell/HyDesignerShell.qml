@@ -251,23 +251,69 @@ ApplicationWindow {
         const it = pageHost.item
         return (root.activePageId === "P11" && it && ("updateWidgetPos" in it)) ? it : null
     }
+    // #1177 组态编辑：检查器一律写 Controller 的当前编辑文档权威（按稳定 objectId），
+    // 画布由 editingDocumentChanged 信号刷新投影，不再把 QML 本地数组当工程事实源。
     function applyInspectorEdit(field, value) {
         const c = root.inspectorCanvas()
         if (!c) return
         const i = c.selectedWidgetIndex
         if (typeof i !== "number" || i < 0) return
-        if (field === "label") c.renameSelectedWidget(String(value))
-        else if (field === "x") c.updateWidgetPos(i, Number(value), c.selectedWidget.y)
-        else if (field === "y") c.updateWidgetPos(i, c.selectedWidget.x, Number(value))
-        else if (field === "w") c.resizeWidget(i, Number(value), c.selectedWidget.h)
-        else if (field === "h") c.resizeWidget(i, c.selectedWidget.w, Number(value))
-        else if (field === "color") c.setWidgetColor(i, value)
-        else {
-            const patch = {}
-            patch[field] = value
-            c.updateWidgetProperties(i, patch)
+        const w = c.selectedWidget
+        const ctrl = projectDocumentController
+        if (!w || !ctrl) return
+        const oid = String(w.id || "")
+        if (oid.length === 0) return
+        // 先把画布本地增删/拖拽结果同步进权威，避免属性编辑覆盖尚未提交的几何变更。
+        if (ctrl.hasEditingSession && typeof c.syncCanvasToController === "function")
+            c.syncCanvasToController()
+        if (!ctrl.hasEditingSession) {
+            // 新建工程/无会话兜底：保持既有画布本地编辑，不让检查器失效。
+            if (field === "label") c.renameSelectedWidget(String(value))
+            else if (field === "x") c.updateWidgetPos(i, Number(value), c.selectedWidget.y)
+            else if (field === "y") c.updateWidgetPos(i, c.selectedWidget.x, Number(value))
+            else if (field === "w") c.resizeWidget(i, Number(value), c.selectedWidget.h)
+            else if (field === "h") c.resizeWidget(i, c.selectedWidget.w, Number(value))
+            else if (field === "color") c.setWidgetColor(i, value)
+            else {
+                const localPatch = ({})
+                localPatch[field] = value
+                c.updateWidgetProperties(i, localPatch)
+            }
+            root.inspectorRevision += 1
+            return
         }
-        root.inspectorRevision += 1
+        const patch = ({})
+        const grid = (typeof c.canvasGridSize === "number" && c.canvasGridSize > 0) ? c.canvasGridSize : 1
+        if (field === "label") patch.label = String(value)
+        else if (field === "x") patch.x = Math.round(Number(value) / grid) * grid
+        else if (field === "y") patch.y = Math.round(Number(value) / grid) * grid
+        else if (field === "w") patch.width = Number(value)
+        else if (field === "h") patch.height = Number(value)
+        else if (field === "color") patch.color = String(value)
+        else {
+            // 组件自身属性（标题/单位/实时值/数据质量等）落在 canonical item.properties。
+            const props = ({})
+            const cur = w.componentProperties || ({})
+            for (const k in cur) props[k] = cur[k]
+            props[field] = value
+            patch.properties = props
+        }
+        if (ctrl.updateEditingItem(oid, patch)) {
+            root.projectDirty = true
+            root.inspectorRevision += 1
+        }
+    }
+    // 组件属性编辑 schema：来自 C++ catalog（中文名/类型/默认值/单位），驱动检查器动态生成控件。
+    function componentPropertySchema(type) {
+        if (!projectDocumentController || !type
+                || typeof projectDocumentController.componentSchemaFor !== "function") return []
+        const s = projectDocumentController.componentSchemaFor(String(type))
+        return root.asNativeArray((s && s.properties) ? s.properties : [])
+    }
+    function componentPropertyValue(w, id, defaultValue) {
+        if (w && w.componentProperties && w.componentProperties[id] !== undefined)
+            return w.componentProperties[id]
+        return (defaultValue !== undefined) ? defaultValue : ""
     }
     function inspectorWidget() {
         root.inspectorRevision
@@ -629,7 +675,13 @@ ApplicationWindow {
                 pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages
             }
         }
-        const ok = projectDocumentController.saveProject(savePath, document)
+        // #1177 组态编辑：C++ 权威可用时由权威统一落盘；旧宿主/测试替身回退既有契约。
+        const ctrl = projectDocumentController
+        const hasAuthority = (typeof ctrl.replaceEditingDocument === "function"
+                              && typeof ctrl.saveEditingProject === "function")
+        const ok = hasAuthority
+                ? (ctrl.replaceEditingDocument(document) && ctrl.saveEditingProject(savePath))
+                : ctrl.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
             if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
@@ -1960,6 +2012,62 @@ ApplicationWindow {
                                         value: inspectorContainer.w ? inspectorContainer.w.h : 100
                                         onValueModified: {
                                             if (inspectorContainer.w) root.applyInspectorEdit("h", value)
+                                        }
+                                    }
+                                }
+
+                                // #1177 组态编辑：按资产 catalog schema 动态生成组件自身属性编辑器
+                                // （标题/单位/实时值/数据质量…），写回 canonical item.properties，
+                                // 画布预览与保存重开都随之更新。非资产图元不显示。
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: inspectorContainer.isAsset && root.componentPropertySchema(
+                                        inspectorContainer.w ? inspectorContainer.w.type : "").length > 0
+                                    text: "组件属性（资产定义）"
+                                    color: HyTokens.textSecondary
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                Repeater {
+                                    objectName: "inspectorPropRepeater"
+                                    model: inspectorContainer.isAsset
+                                        ? root.componentPropertySchema(inspectorContainer.w ? inspectorContainer.w.type : "")
+                                        : []
+                                    delegate: Item {
+                                        // pragma ComponentBehavior: Bound 下 delegate 的 modelData
+                                        // 必须显式声明为 required，否则解析为空（字段全空）。
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 58
+                                        readonly property var desc: modelData || ({})
+                                        readonly property string propId: String(desc.id || "")
+                                        readonly property var currentValue: root.componentPropertyValue(
+                                            inspectorContainer.w, propId, desc.defaultValue)
+                                        Text {
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            text: String(desc.name || propId)
+                                                  + (desc.unit ? (" (" + desc.unit + ")") : "")
+                                                  + (desc.kind === "bindable" ? " · 可绑定" : "")
+                                            color: HyTokens.textSecondary
+                                            font.pixelSize: HyTokens.fontSizeCaption
+                                        }
+                                        TextField {
+                                            objectName: "inspProp_" + propId
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.topMargin: 20
+                                            height: HyTokens.controlHeight
+                                            text: (currentValue === undefined || currentValue === null)
+                                                  ? "" : String(currentValue)
+                                            onEditingFinished: {
+                                                const vt = String(desc.valueType || "string")
+                                                let v = text
+                                                if (vt === "double" || vt === "int" || vt === "number") v = Number(text)
+                                                else if (vt === "bool") v = (text === "true" || text === "1")
+                                                root.applyInspectorEdit(propId, v)
+                                            }
                                         }
                                     }
                                 }

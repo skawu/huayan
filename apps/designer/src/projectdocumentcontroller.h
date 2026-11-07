@@ -42,6 +42,10 @@ class ProjectDocumentController : public QObject {
     Q_PROPERTY(QString persistenceState READ persistenceState NOTIFY persistenceStateChanged)
     Q_PROPERTY(bool recoveryRequired READ recoveryRequired NOTIFY persistenceStateChanged)
     Q_PROPERTY(bool canRetrySafely READ canRetrySafely NOTIFY persistenceStateChanged)
+    // #1177 组态编辑：当前编辑工程文档是本会话唯一内存权威（project.pages[].items 形状）。
+    // QML 只做投影与用户意图转发，不得再长期持有并反向拼装整份工程文档。
+    Q_PROPERTY(QVariantMap editingDocument READ editingDocument NOTIFY editingDocumentChanged)
+    Q_PROPERTY(bool hasEditingSession READ hasEditingSession NOTIFY editingDocumentChanged)
 
 public:
     explicit ProjectDocumentController(QObject *parent = nullptr);
@@ -63,6 +67,26 @@ public:
     Q_INVOKABLE QString projectFilePath(const QString &projectId) const;
     Q_INVOKABLE QVariantList componentMetadataCatalog() const;
     Q_INVOKABLE QVariantMap componentMetadataFor(const QString &type) const;
+
+    // ── #1177 组态编辑：当前编辑工程文档的单一权威 ──
+    // beginEditing：loadProject 成功后把整份 UI 投影交给 C++ 持有，此后所有编辑与保存
+    // 都以本权威为准；QML 的 canvasWidgets / objectBindings / _loadedPages 只作投影缓存。
+    Q_INVOKABLE bool beginEditing(const QVariantMap &document);
+    /// 保存前整份替换权威（不触发 QML 投影重建，避免保存动作重置选中/打断交互）。
+    Q_INVOKABLE bool replaceEditingDocument(const QVariantMap &document);
+    Q_INVOKABLE void endEditing();
+    /// 按稳定 objectId 取当前对象的 canonical item（跨页查找，找不到返回空 map）。
+    Q_INVOKABLE QVariantMap editingItem(const QString &objectId) const;
+    /// 按 objectId 增量更新对象（patch 为 canonical item 字段，浅合并；properties 整体替换）。
+    /// 成功后发 editingDocumentChanged，QML 据此刷新投影（含组件预览）。
+    Q_INVOKABLE bool updateEditingItem(const QString &objectId, const QVariantMap &patch);
+    /// 把画布当前页序列化结果同步进权威（拖拽/落件等画布原生操作结束后调用）。
+    Q_INVOKABLE bool syncEditingPageItems(const QString &pageId, const QVariantList &items);
+    /// 从权威直接落盘，不再由 QML 拼装整份 document。
+    Q_INVOKABLE bool saveEditingProject(const QString &filePath);
+    /// 组件属性编辑 schema：{type,title,properties:[{id,name,valueType,defaultValue,unit,kind}]}，
+    /// 供右侧检查器按资产类型动态生成真实可编辑字段。
+    Q_INVOKABLE QVariantMap componentSchemaFor(const QString &type) const;
 
     // ── 新增：工程版本管理（委托给 IProjectService） ──
     Q_INVOKABLE QVariantMap createProject(const QString &name, const QString &description, const QString &createdBy);
@@ -131,6 +155,9 @@ public:
     /// Windows/macOS/Linux；避免在 QML 手动剥离 `file://` 前缀导致的相对路径/转义错误。
     Q_INVOKABLE QString urlToLocalFile(const QString &url) const;
 
+    QVariantMap editingDocument() const { return m_editingDocument; }
+    bool hasEditingSession() const { return !m_editingDocument.isEmpty(); }
+
     QString lastError() const;
     QString lastErrorDetail() const;
     QString persistenceState() const;
@@ -150,6 +177,8 @@ signals:
     void validationCompleted(const QString &projectId, const QVariantMap &result);
     /// #1177 模型创作：用户定义可复用类型集合变化（P07/P12 据此刷新）。
     void userComponentsChanged();
+    /// 当前编辑文档发生任何增量变化时发出；QML 投影据此刷新。
+    void editingDocumentChanged();
 
 private:
     void setLastError(const QString &message);
@@ -167,6 +196,9 @@ private:
     std::shared_ptr<huayan::application::engineering::IProjectService> m_projectService;
     std::shared_ptr<huayan::infrastructure::engineering::ProjectRepository> m_repository;
     std::shared_ptr<huayan::infrastructure::engineering::AssetRepository> m_assetRepository;
+
+    // #1177 组态编辑：当前编辑工程的唯一内存权威（project.pages[].items 形状）。
+    QVariantMap m_editingDocument;
 
     // #1177 模型创作：本工程正式拥有的本地可复用类型（content.definitions 内存权威）。
     QVariantList m_userComponentTypes;
