@@ -1,16 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/apps/common/qml/theme" as SharedTokens
+import Huayan.DesignSystem 1.0
 
 // 运行态指标卡（② 模型驱动看板；②-2 事件驱动绑定）。
 // ②-2：用 tagManager.tagValueChanged 信号订阅替代 500ms 轮询；初始值由
 // Component.onCompleted 拉取一次，保证首屏即有数据。
 // bindingModels：sourceRef -> targetProperty。优先使用宿主透传的元数据绑定，
 // 缺省回退到内嵌 demo 绑定（对接 MockTagService 的 pressure / motor_status）。
-// 颜色全部走共享令牌宿主，不再写死散值（qml-style-scatter 门禁）。
+// 颜色统一走已冻结的浅色 DesignSystem，避免出现「深色图元块 + 浅色工作台」割裂。
 Item {
     id: root
-    property var tokens: SharedTokens.HySharedDesignTokens
     property string assetId: ""
     property string title: "指标卡"
     property string unit: ""
@@ -66,10 +65,10 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 12
-        color: tokens.colorBgBase
+        color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.status === "alarm" ? tokens.stateDanger
-                     : (root.status === "warning" ? tokens.stateWarning : tokens.colorBorder)
+        border.color: root.status === "alarm" ? HyTokens.stateCritical
+                     : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.borderSubtle)
 
         Column {
             anchors.fill: parent
@@ -77,24 +76,22 @@ Item {
             spacing: 6
             Text {
                 text: root.title
-                color: tokens.pageTextPrimary
+                color: HyTokens.textPrimary
                 font.pixelSize: 13
                 font.bold: true
-                width: parent.width
-                elide: Text.ElideRight
             }
             Text {
                 text: (root.value !== undefined && root.value !== null ? root.value : "--")
                       + (root.unit ? " " + root.unit : "")
-                color: tokens.onAccentText
+                color: HyTokens.brandPrimary
                 font.pixelSize: 26
                 font.bold: true
             }
             Text {
                 text: root.status === "alarm" ? "告警"
                      : (root.status === "warning" ? "预警" : "正常")
-                color: root.status === "alarm" ? tokens.stateDanger
-                     : (root.status === "warning" ? tokens.stateWarning : tokens.stateSuccess)
+                color: root.status === "alarm" ? HyTokens.stateCritical
+                     : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
                 font.pixelSize: 11
             }
         }

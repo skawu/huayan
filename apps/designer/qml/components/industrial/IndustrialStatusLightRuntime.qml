@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 
 // 运行态状态指示灯（② 模型驱动看板 / 资产构件）。
 // 与 IndustrialStatusLightPreview 同视觉，但经 tagManager 绑定实时标签值驱动 on/status，
@@ -90,18 +91,19 @@ Item {
         }
     }
 
-    readonly property color dotColor: !root.on ? "#5b6472"
-        : (root.status === "alarm" ? "#e0533d"
-           : (root.status === "warning" ? "#e0a93d" : "#5fd39b"))
+    readonly property color dotColor: !root.on ? HyTokens.textDisabled
+        : (root.status === "alarm" ? HyTokens.stateCritical
+           : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood))
 
     Rectangle {
         anchors.fill: parent
         radius: 8
-        color: "#161c26"
+        color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.on ? (root.status === "alarm" ? "#e0533d"
-                                 : (root.status === "warning" ? "#e0a93d" : "#2c3a4f"))
-                              : "#3a3f4a"
+        border.color: root.on ? (root.status === "alarm" ? HyTokens.stateCritical
+                                 : (root.status === "warning" ? HyTokens.stateWarning
+                                    : HyTokens.borderSubtle))
+                              : HyTokens.borderStrong
 
         RowLayout {
             anchors.fill: parent
@@ -118,7 +120,7 @@ Item {
                 spacing: 1
                 Text {
                     text: (root.label && root.label.length > 0) ? root.label : root.title
-                    color: "#cdd6e4"
+                    color: HyTokens.textPrimary
                     font.pixelSize: 12
                     font.bold: true
                     elide: Text.ElideRight

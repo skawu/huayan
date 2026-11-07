@@ -1,8 +1,9 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
 import "qrc:/apps/common/qml/theme" as SharedTokens
 
-// 设计时预览构件：只展示**设计态示例**，实时值由运行态经 tagManager 绑定。
+// 设计态预览：只展示**设计态示例状态**，实时状态由运行态经 tagManager 绑定。
 Item {
     id: root
     property var tokens: SharedTokens.HySharedDesignTokens
@@ -18,37 +19,22 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 8
+        radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
         border.color: HyTokens.borderSubtle
 
-        Row {
+        Column {
             anchors.fill: parent
             anchors.margins: 12
-            spacing: 10
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 14
-                height: 14
-                radius: 7
-                color: root.dotColor
+            spacing: 3
+            Text {
+                text: "● " + ((root.label && root.label.length > 0) ? root.label : root.title)
+                color: root.dotColor; font.pixelSize: 13; font.bold: true
             }
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
-                Text {
-                    text: (root.label && root.label.length > 0) ? root.label : root.title
-                    color: HyTokens.textPrimary
-                    font.pixelSize: 12
-                    font.bold: true
-                }
-                Text {
-                    text: "设计态示例 · 未连接实时数据"
-                    color: HyTokens.textSecondary
-                    font.pixelSize: 10
-                }
+            Text {
+                text: "设计态示例 · 未连接实时数据"
+                color: HyTokens.textSecondary; font.pixelSize: 10
             }
         }
     }

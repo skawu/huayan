@@ -10,6 +10,7 @@ import "../../../common/qml/theme" as SharedTokens
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     id: root
+
     // #1177 可审核候选：画布与外壳统一使用已冻结的浅色 DesignSystem（HyTokens），
     // 不再用 HSDT 的近黑 pageSurface* 令牌造成「白壳 + 黑画布」割裂。
 
@@ -954,10 +955,16 @@ Rectangle {
             // 而在工程 canonical 文档中尺寸/属性分别命名为 width/height/properties，此处做边界映射。
             // 仅用于界面显示：样例资产常在 properties.title 里存名称、label 为空。
             // 不写回工程，避免把显示名污染进 canonical label 字段。
+            // 名称优先级：canonical label → properties.title → properties.label → 未命名。
+            // 样例里标签数值/状态灯把可读名放在 properties.label，早期实现漏掉这一级，
+            // 导致三个图元在检查器与画布都显示「未命名图元」。
+            const props = w.properties || {}
             const displayName = (w.label !== undefined && w.label !== null && String(w.label).length > 0)
                 ? String(w.label)
-                : ((w.properties && w.properties.title !== undefined && w.properties.title !== null
-                    && String(w.properties.title).length > 0) ? String(w.properties.title) : "未命名图元")
+                : ((props.title !== undefined && props.title !== null && String(props.title).length > 0)
+                    ? String(props.title)
+                    : ((props.label !== undefined && props.label !== null && String(props.label).length > 0)
+                        ? String(props.label) : "未命名图元"))
             return {
                 id: w.id, type: w.type, label: w.label, displayLabel: displayName,
                 x: w.x, y: w.y, w: w.width, h: w.height,
@@ -1459,6 +1466,7 @@ Rectangle {
                         id: widgetRepeater
                         model: root.canvasWidgets
                         delegate: Rectangle {
+                            id: widgetCard
                             required property var modelData
                             required property int index
                             x: modelData.x
@@ -1486,11 +1494,13 @@ Rectangle {
                             // #1177 阶段 B：资产组件按 catalog 指定的 designerEntryUri 真实渲染（设计态预览）。
                             DesignerComponents.DesignerComponentHost {
                                 anchors.fill: parent
-                                objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真实 Ready（非 fallback）
+                                objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真正 Ready（非 fallback）
                                 // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
                                 // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
                                 livePreview: !root.simulationPreviewEnabled
-                                visible: modelData.designerEntryUri.length > 0
+                                // 用 host 自身属性判断，避免在 delegate 子项里访问 modelData
+                                // 导致绑定失败、部分图元的 host 整体不可见。
+                                visible: designerEntry.length > 0
                                 componentMetadata: ({
                                     designerEntryUri: modelData.designerEntryUri,
                                     runtimeEntryUri: modelData.runtimeEntryUri,
@@ -1508,8 +1518,8 @@ Rectangle {
                                 selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
                             }
 
-                            // 设计态图元标签：由编辑器统一绘制，不依赖资产预览组件内部布局，
-                            // 保证每个图元都有可读名称与「示例」边界标注（浅色主题、深墨字）。
+                            // 图元名称标签：由编辑器统一绘制（不依赖资产预览内部布局），
+                            // 名称取已修复的 displayLabel，并明确「设计态示例」数据边界。
                             Rectangle {
                                 id: widgetNameTag
                                 anchors.left: parent.left
@@ -1522,19 +1532,20 @@ Rectangle {
                                 border.width: 1
                                 border.color: HyTokens.borderSubtle
                                 visible: (modelData.fromAssetCatalog || modelData.designerEntryUri.length > 0)
-                            }
-                            // 设计态标注：图元名称由右侧检查器在点选后显示（含可编辑字段），
-                            // 画布上只用常量明确「这是设计态示例」的数据边界。
-                            Text {
-                                anchors.right: widgetNameTag.right
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: widgetNameTag.verticalCenter
-                                z: widgetNameTag.z + 1
-                                text: "工业组件 · 设计态示例"
-                                color: HyTokens.textPrimary
-                                font.pixelSize: 10
-                                font.family: root.bodyFont
-                                visible: widgetNameTag.visible
+                                Text {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    horizontalAlignment: Text.AlignRight
+                                    elide: Text.ElideLeft
+                                    text: String(modelData.displayLabel && String(modelData.displayLabel).length > 0
+                                                 ? modelData.displayLabel : "未命名图元")
+                                    color: HyTokens.textPrimary
+                                    font.pixelSize: 10
+                                    font.family: root.bodyFont
+                                }
                             }
 
                             // 内部类型名 / 绑定条数属于模型细节，不再直接画在画布图元上；

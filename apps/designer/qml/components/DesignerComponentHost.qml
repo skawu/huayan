@@ -67,6 +67,22 @@ Item {
                 console.warn("DesignerComponentHost apply property failed", key, error)
             }
         }
+        // canonical 属性名与预览组件属性名的稳定映射：
+        // 工程的 properties.label 要落到预览的 title/label，水泵的
+        // dischargePressure/flowRate/isRunning 要落到 pressure/flow/running，
+        // 否则预览会保持默认标题与 "--" 空值，看起来像一张空白卡片。
+        const p = propertyMap
+        try {
+            if (p.label !== undefined && !("title" in p)) target.title = String(p.label)
+            if (p.dischargePressure !== undefined) target.pressure = p.dischargePressure
+            if (p.flowRate !== undefined) target.flow = p.flowRate
+            if (p.isRunning !== undefined) target.running = !!p.isRunning
+            if (p.hasAlarm !== undefined) target.fault = !!p.hasAlarm
+            if (p.state !== undefined) {
+                target.status = String(p.state)
+                target.on = true
+            }
+        } catch (e) { /* 预览组件未声明该属性时保持默认 */ }
     }
 
     function syncLoadedItem() {
