@@ -2045,20 +2045,27 @@ Rectangle {
                                 }
                             }
 
+                            // 右键专用命中层（位于左键拖拽层之上）：只接受右键，
+                            // 避免把右键纳入拖拽区导致「右键拖动误移图元」。
+                            MouseArea {
+                                anchors.fill: parent
+                                objectName: "widgetContextArea"
+                                acceptedButtons: Qt.RightButton
+                                z: 25
+                                onPressed: function (mouse) {
+                                    root.forceActiveFocus()
+                                    root.selectedWidgetIndex = index
+                                    root.applyWidgetSelection()
+                                    canvasContextMenu.popup()
+                                    mouse.accepted = true
+                                }
+                            }
+
                             MouseArea {
                                 anchors.fill: parent
                                 objectName: "widgetHitArea"
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 drag.target: parent
                                 onPressed: function (mouse) {
-                                    if (mouse.button === Qt.RightButton) {
-                                        root.forceActiveFocus()
-                                        root.selectedWidgetIndex = index
-                                        root.applyWidgetSelection()
-                                        canvasContextMenu.popup()
-                                        mouse.accepted = true
-                                        return
-                                    }
                                     root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
                                     if (root.multiSelect) {
                                         root.toggleWidgetSelected(modelData.id)
