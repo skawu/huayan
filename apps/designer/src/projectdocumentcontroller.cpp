@@ -1619,6 +1619,19 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
     // fail-closed，**绝不**回落 legacy 重解释（HR-02 冻结红线）。
     QFile source(filePath);
     if (!source.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        // #1177 决策①：新建工程尚未首次保存（文件不存在）时，若该路径正是当前编辑会话的
+        // 工程，则返回会话文档——使新建时播种的默认画面在画布可见，同时保持
+        //「新建只分配身份、首次保存才落盘」的既有契约（不在此创建文件）。
+        if (hasEditingSession()) {
+            const QString editingId = m_editingDocument.value(QStringLiteral("project"))
+                                          .toMap()
+                                          .value(QStringLiteral("projectId"))
+                                          .toString();
+            if (!editingId.isEmpty() && filePath.contains(editingId)) {
+                setLastError(QString());
+                return m_editingDocument;
+            }
+        }
         setLastError(QStringLiteral("cannot open project file"));
         setPersistenceState(PersistenceState::IoOrPrecommitFailure);
         return {};

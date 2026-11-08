@@ -104,38 +104,36 @@ int main(int argc, char* argv[])
           QStringLiteral("基线：新建工程落 P04（active=%1）")
               .arg(window->property("activePageId").toString()));
 
-    // 为新建工程补一个真实画面页（模拟"工程已建页面"的常态），否则画布投影
-    // 因工程无 pages 而被权威拒绝，导致首次拖入的图元随后被重投影清空。
-    const QVariantMap projectInfo = window->property("currentProject").toMap();
-    const QString projectId = projectInfo.value(QStringLiteral("projectId")).toString();
-    const QString projectPath = controller.projectFilePath(projectId);
-    if (!projectId.isEmpty()) {
-        QVariantMap page;
-        page.insert(QStringLiteral("id"), QStringLiteral("page-1"));
-        page.insert(QStringLiteral("title"), QStringLiteral("画面 1"));
-        page.insert(QStringLiteral("items"), QVariantList());
-        QVariantList pages;
-        pages.append(page);
-        QVariantMap proj;
-        proj.insert(QStringLiteral("projectId"), projectId);
-        proj.insert(QStringLiteral("name"), QStringLiteral("行为探针工程"));
-        proj.insert(QStringLiteral("status"), QStringLiteral("Draft"));
-        proj.insert(QStringLiteral("entryPageId"), QStringLiteral("page-1"));
-        proj.insert(QStringLiteral("pages"), pages);
-        QVariantMap doc;
-        doc.insert(QStringLiteral("project"), proj);
-        const bool began = controller.beginEditing(doc);
-        const bool savedDoc = controller.saveEditingProject(projectPath);
-        check(began && savedDoc,
-              QStringLiteral("基线：为新工程写入真实画面页（beginEditing=%1 save=%2）")
-                  .arg(began).arg(savedDoc));
-        const bool reopened = QMetaObject::invokeMethod(
-            window, "openProjectAt", Q_ARG(QVariant, QVariant(projectPath)));
-        spin(300);
-        check(reopened && window->property("activePageId").toString() == QStringLiteral("P11"),
-              QStringLiteral("基线：重新打开工程并进入画布（active=%1）")
-                  .arg(window->property("activePageId").toString()));
+    // 创建后、进画布前：权威会话应已含默认画面（首存前由 loadProject 的会话回退提供）。
+    {
+        const QString pid = window->property("currentProject").toMap()
+                                .value(QStringLiteral("projectId")).toString();
+        const QVariantMap reloaded = controller.loadProject(controller.projectFilePath(pid));
+        const int seededPages = reloaded.value(QStringLiteral("project")).toMap()
+                                    .value(QStringLiteral("pages")).toList().size();
+        check(seededPages == 1,
+              QStringLiteral("基线：新建工程权威可读到默认画面（pages=%1）").arg(seededPages));
     }
+
+    // 决策①基线：新建空白工程即应有一张可编辑的空白画面（稳定 id / 名称 / entryPageId），
+    // 使首次拖入的图元能被权威接受并持久化。此处走真实新建路径，不再手工补页面。
+    check(gotoPage(window, "P11"), QStringLiteral("新建后打开画布（P11）"));
+    spin(300);
+    QObject* freshCanvas = pageItem(window);
+    const QVariantList freshPages = freshCanvas
+        ? freshCanvas->property("pageModel").value<QVariantList>() : QVariantList();
+    const QString firstPageName = freshPages.isEmpty()
+        ? QString()
+        : freshPages.first().toMap().value(QStringLiteral("pageName")).toString();
+    const QString firstPageId = freshPages.isEmpty()
+        ? QString()
+        : freshPages.first().toMap().value(QStringLiteral("templateName")).toString();
+    check(freshPages.size() == 1 && firstPageName == QStringLiteral("画面 1")
+              && firstPageId == QStringLiteral("page-1"),
+          QStringLiteral("PROBE(P11) 新建工程自带空白画面：pages=%1 id=%2 name=%3")
+              .arg(freshPages.size()).arg(firstPageId).arg(firstPageName));
+
+
 
     // ── P12 组件库：读资产目录 + 真实双击插入（走 壳 insertSharedWidget → P11）──
     check(gotoPage(window, "P12"), QStringLiteral("P12 可进入"));
@@ -156,14 +154,7 @@ int main(int argc, char* argv[])
             Q_ARG(QString, QStringLiteral("行为探针")),
             Q_ARG(QVariant, QVariant(QVariantMap())));
     }
-    std::printf("DIAG emit: emitted=%d pending=%s active=%s sel=%s immediateWidgets=%d\n",
-                insertEmitted ? 1 : 0,
-                qPrintable(window->property("pendingCanvasWidgetLabel").toString()),
-                qPrintable(window->property("activePageId").toString()),
-                qPrintable(window->property("selectedObjectId").toString()),
-                pageItem(window)
-                    ? pageItem(window)->property("canvasWidgets").value<QVariantList>().size()
-                    : -1);
+
 
     // ── P11 画布：真实交互插入后应有图元，且序列化一致 ──
     int widgets = 0;
@@ -188,6 +179,14 @@ int main(int argc, char* argv[])
     check(built && builtItems.toList().size() == widgets,
           QStringLiteral("PROBE(P11) 序列化与画布一致：buildItemsFromCanvas=%1, canvasWidgets=%2")
               .arg(builtItems.toList().size()).arg(widgets));
+
+    // 首次落件回归（决策①的验收点）：等待权威重投影后图元仍在。
+    // 修复前此处会变成 0（插入后 reloadFromEditingDocument 以空页覆盖）。
+    spin(1200);
+    const int widgetsSettled = listLen(pageItem(window), "canvasWidgets");
+    check(widgetsSettled == widgets,
+          QStringLiteral("PROBE(P11) 首次落件不被权威重投影清空：settled=%1 expect=%2")
+              .arg(widgetsSettled).arg(widgets));
 
     // 选中身份由 insertSharedWidget 写入；读回用于 P15/P19。
     const QString selectedId = window->property("selectedObjectId").toString();

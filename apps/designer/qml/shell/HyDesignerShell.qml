@@ -847,6 +847,37 @@ ApplicationWindow {
         if (p && p.projectId) {
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
             root.currentProjectFilePath = projectDocumentController.projectFilePath(p.projectId)
+            // #1177 决策①：新建空白 Designer 工程时播种一张可编辑的空白画面
+            //（稳定 id / 默认名称"画面 1" / 空 items / 对应 entryPageId）。
+            // 边界：仅此"新建工程"路径——已有工程的合法零页面状态不受影响；
+            // syncEditingPageItems 仍拒绝未知页面 id（不在同步期暗中建页）。
+            // 通过公开的编辑会话 API 建立，使新建与保存/载入走同一条权威路径。
+            {
+                const pid = p.projectId
+                const firstPage = {
+                    id: "page-1",
+                    title: "画面 1",
+                    width: 1920,
+                    height: 1080,
+                    layoutPath: "",
+                    componentIds: [],
+                    items: []
+                }
+                const seedDoc = {
+                    project: {
+                        projectId: pid,
+                        name: p.name,
+                        status: p.status || "Draft",
+                        entryPageId: "page-1",
+                        designResolution: { width: 1920, height: 1080 },
+                        pages: [firstPage]
+                    }
+                }
+                // 只建立编辑会话（不写盘）：保持「新建不落盘、首次保存才落盘」契约；
+                // 画布经 loadProject 的「会话回退」读取该默认画面。
+                if (typeof projectDocumentController.beginEditing === "function")
+                    projectDocumentController.beginEditing(seedDoc)
+            }
             root.projectReady = true
             root.projectDirty = false   // 新建工程为干净状态
             root.refreshRecentProjects()
