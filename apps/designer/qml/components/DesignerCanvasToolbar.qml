@@ -80,10 +80,24 @@ Rectangle {
         anchors.rightMargin: tokens.spaceMd
         spacing: tokens.spaceSm
 
-        Label { text: root.currentPageTitle; color: root.inkColor; font.pixelSize: tokens.fontLg; font.bold: true; font.family: root.headingFontFamily }
-        Label { text: root.currentPageTemplateLabel; color: root.accentColor; font.pixelSize: tokens.fontXs; font.family: root.monoFontFamily }
-        // 只显示用户可读的选中对象名称；不再拼 "Editing" 或暴露 undefined / 内部类型名。
+        // 窄窗口隐藏上下文标签（页签条与检查器已提供同样信息），保证操作按钮不被挤出。
         Label {
+            visible: root.width >= 820
+            text: root.currentPageTitle
+            color: root.inkColor
+            font.pixelSize: tokens.fontLg
+            font.bold: true
+            font.family: root.headingFontFamily
+        }
+        Label {
+            visible: root.width >= 820
+            text: root.currentPageTemplateLabel
+            color: root.accentColor
+            font.pixelSize: tokens.fontXs
+            font.family: root.monoFontFamily
+        }
+        Label {
+            visible: root.width >= 820
             text: root.selectedItemNodeLabel.length > 0 ? ("正在编辑：" + root.selectedItemNodeLabel) : "画布工作区"
             color: root.mutedInkColor
             font.pixelSize: tokens.fontXs
@@ -115,10 +129,38 @@ Rectangle {
             enabled: root.selectionCount >= 1
             onClicked: alignMenu.popup()
         }
-        CanvasToolButton { text: "置顶"; implicitWidth: 52; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.bringToFrontRequested() }
-        CanvasToolButton { text: "置底"; implicitWidth: 52; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.sendToBackRequested() }
-        CanvasToolButton { text: "复制"; implicitWidth: 52; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.duplicateRequested() }
-        CanvasToolButton { text: "删除"; implicitWidth: 52; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.deleteRequested() }
+        // 低频结构操作收进「更多」：避免窄窗口把主工具栏挤到贴边或裁切。
+        CanvasToolButton {
+            text: "更多 ▾"
+            implicitWidth: 64
+            onClicked: moreMenu.popup()
+        }
+    }
+
+    Menu {
+        id: moreMenu
+        objectName: "canvasMoreMenu"
+        MenuItem {
+            text: "置顶"
+            enabled: root.selectedItemNodeLabel.length > 0
+            onTriggered: root.bringToFrontRequested()
+        }
+        MenuItem {
+            text: "置底"
+            enabled: root.selectedItemNodeLabel.length > 0
+            onTriggered: root.sendToBackRequested()
+        }
+        MenuSeparator { }
+        MenuItem {
+            text: "复制 / 再制"
+            enabled: root.selectedItemNodeLabel.length > 0
+            onTriggered: root.duplicateRequested()
+        }
+        MenuItem {
+            text: "删除"
+            enabled: root.selectedItemNodeLabel.length > 0
+            onTriggered: root.deleteRequested()
+        }
     }
 
     // 对齐/分布菜单：Popup 作为根节点子项（不放入 Layout，避免布局/父子关系问题）。

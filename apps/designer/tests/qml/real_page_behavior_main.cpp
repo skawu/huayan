@@ -266,6 +266,8 @@ int main(int argc, char* argv[])
         check(toolbar != nullptr && toolbar->property("selectionCount").toInt() >= 2,
               QStringLiteral("PROBE(P11) 工具栏选择数量联动：selectionCount=%1")
                   .arg(toolbar ? toolbar->property("selectionCount").toInt() : -1));
+        check(toolbar && toolbar->findChild<QObject*>(QStringLiteral("canvasMoreMenu")) != nullptr,
+              QStringLiteral("PROBE(P11) 工具栏溢出菜单存在（低频操作可发现）"));
         const bool aligned = QMetaObject::invokeMethod(
             pageItem(window), "alignSelected",
             Q_ARG(QVariant, QVariant(QStringLiteral("left"))));
