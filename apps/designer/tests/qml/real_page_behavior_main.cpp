@@ -249,6 +249,41 @@ int main(int argc, char* argv[])
         spin(120);
     }
 
+    // PROBE(P11) 批量排版：全选后左对齐使 x 一致，且可撤销；框选层已就位。
+    {
+        QObject* canvas = pageItem(window);
+        const bool addedSecond = canvas && QMetaObject::invokeMethod(
+            canvas, "addCanvasWidget",
+            Q_ARG(QVariant, QVariant(QStringLiteral("第二图元"))),
+            Q_ARG(QVariant, QVariant(300)), Q_ARG(QVariant, QVariant(300)),
+            Q_ARG(QVariant, QVariant(QString())),
+            Q_ARG(QVariant, QVariant(QVariantMap())));
+        spin(150);
+        QMetaObject::invokeMethod(pageItem(window), "selectAllWidgets");
+        spin(100);
+        const bool aligned = QMetaObject::invokeMethod(
+            pageItem(window), "alignSelected",
+            Q_ARG(QVariant, QVariant(QStringLiteral("left"))));
+        spin(150);
+        const QVariantList ws = pageItem(window)->property("canvasWidgets").toList();
+        bool sameX = ws.size() >= 2;
+        const int x0 = ws.isEmpty() ? -1 : ws.first().toMap().value(QStringLiteral("x")).toInt();
+        for (int i = 1; i < ws.size(); ++i) {
+            if (ws.at(i).toMap().value(QStringLiteral("x")).toInt() != x0)
+                sameX = false;
+        }
+        QMetaObject::invokeMethod(pageItem(window), "undo");
+        spin(150);
+        check(addedSecond && aligned && sameX,
+              QStringLiteral("PROBE(P11) 批量对齐：%1 个图元左对齐后 x 一致（x=%2）")
+                  .arg(ws.size()).arg(x0));
+        check(canvas && canvas->findChild<QObject*>(QStringLiteral("canvasMarquee")) != nullptr
+                  && canvas->findChild<QObject*>(QStringLiteral("canvasBlankArea")) != nullptr,
+              QStringLiteral("PROBE(P11) 框选层与空白命中区存在"));
+        QMetaObject::invokeMethod(window, "selectWidgetById", Q_ARG(QVariant, QVariant(widgetId)));
+        spin(120);
+    }
+
     // ── P09 实例配置：读画布实例快照（语义为"最近载入/保存"的快照）──
     // 先执行真实保存命令，使 P11 把当前画布发布为实例快照，再让 P09 读取。
     QMetaObject::invokeMethod(window, "saveActivePage");

@@ -386,6 +386,114 @@ Rectangle {
         return true
     }
 
+    // ── 批量排版：框选、对齐、分布（#1177「组态编辑要能批量排版」）────────────
+    property var marqueeRect: null   // 框选橡皮筋（画布坐标系），null 表示未在框选
+
+    // 选中与矩形相交的全部图元（框选）。
+    function selectWidgetsInRect(rect) {
+        if (!rect || rect.w <= 0 || rect.h <= 0) {
+            root.selectedWidgetIds = []
+            root.multiSelect = false
+            return
+        }
+        const ids = []
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            const w = root.canvasWidgets[i]
+            if (!w) continue
+            const x1 = w.x || 0, y1 = w.y || 0
+            const x2 = x1 + (w.w || 0), y2 = y1 + (w.h || 0)
+            if (x1 < rect.x + rect.w && x2 > rect.x && y1 < rect.y + rect.h && y2 > rect.y)
+                ids.push(w.id)
+        }
+        root.selectedWidgetIds = ids
+        root.multiSelect = ids.length > 1
+        root.selectedWidgetIndex = (ids.length === 1) ? root.canvasWidgets.findIndex(function (w) { return w && w.id === ids[0] }) : -1
+        root.applyWidgetSelection()
+    }
+
+    // 当前参与批量操作的图元索引：多选集合，或单选。
+    function _selectedIndexes() {
+        let ids = root.selectedWidgetIds.slice()
+        if (ids.length === 0 && root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
+            ids = [root.canvasWidgets[root.selectedWidgetIndex].id]
+        const idx = []
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            const w = root.canvasWidgets[i]
+            if (w && ids.indexOf(w.id) >= 0) idx.push(i)
+        }
+        return idx
+    }
+
+    // 对齐：多选时对齐到选区边界，单选时对齐到页面。
+    function alignSelected(mode) {
+        const idx = root._selectedIndexes()
+        if (idx.length === 0) return false
+        root._pushUndo()
+        const next = root.canvasWidgets.slice()
+        const multi = idx.length > 1
+        const pageW = root.currentPageWidth || 1920
+        const pageH = root.currentPageHeight || 1080
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+        for (let k = 0; k < idx.length; ++k) {
+            const w = next[idx[k]]
+            minX = Math.min(minX, w.x || 0)
+            maxX = Math.max(maxX, (w.x || 0) + (w.w || 0))
+            minY = Math.min(minY, w.y || 0)
+            maxY = Math.max(maxY, (w.y || 0) + (w.h || 0))
+        }
+        for (let k = 0; k < idx.length; ++k) {
+            const i = idx[k]
+            const w = next[i]
+            const cw = w.w || 0, ch = w.h || 0
+            let nx = w.x || 0, ny = w.y || 0
+            if (mode === "left") nx = multi ? minX : 0
+            else if (mode === "right") nx = multi ? (maxX - cw) : (pageW - cw)
+            else if (mode === "hcenter") nx = multi ? Math.round((minX + maxX) / 2 - cw / 2) : Math.round((pageW - cw) / 2)
+            else if (mode === "top") ny = multi ? minY : 0
+            else if (mode === "bottom") ny = multi ? (maxY - ch) : (pageH - ch)
+            else if (mode === "vcenter") ny = multi ? Math.round((minY + maxY) / 2 - ch / 2) : Math.round((pageH - ch) / 2)
+            const o = Object.assign({}, w)
+            o.x = Math.round(nx)
+            o.y = Math.round(ny)
+            next[i] = o
+        }
+        root.canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
+    }
+
+    // 分布：至少 3 个；首尾不动，中间等间距。
+    function distributeSelected(axis) {
+        const idx = root._selectedIndexes()
+        if (idx.length < 3) return false
+        root._pushUndo()
+        const next = root.canvasWidgets.slice()
+        const key = (axis === "h") ? "x" : "y"
+        const sizeKey = (axis === "h") ? "w" : "h"
+        const sorted = idx.slice().sort(function (a, b) {
+            return (next[a][key] || 0) - (next[b][key] || 0)
+        })
+        const first = next[sorted[0]]
+        const last = next[sorted[sorted.length - 1]]
+        const spanStart = (first[key] || 0) + (first[sizeKey] || 0)
+        const spanEnd = last[key] || 0
+        let innerSize = 0
+        for (let k = 1; k < sorted.length - 1; ++k)
+            innerSize += (next[sorted[k]][sizeKey] || 0)
+        const gap = (spanEnd - spanStart - innerSize) / (sorted.length - 1)
+        let cursor = spanStart + gap
+        for (let k = 1; k < sorted.length - 1; ++k) {
+            const i = sorted[k]
+            const o = Object.assign({}, next[i])
+            o[key] = Math.round(cursor)
+            next[i] = o
+            cursor += (next[i][sizeKey] || 0) + gap
+        }
+        root.canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
+    }
+
     // 画布键盘操作：仅当画布持有焦点时生效（检查器输入框获焦即自动让出）。
     Keys.onPressed: function (event) {
         const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
@@ -453,6 +561,47 @@ Rectangle {
             text: "删除（Delete）"
             enabled: root.selectedWidgetIndex >= 0 || root.selectedWidgetIds.length > 0
             onTriggered: root.removeSelectedWidgets()
+        }
+        MenuSeparator { }
+        MenuItem {
+            text: "左对齐"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("left")
+        }
+        MenuItem {
+            text: "水平居中"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("hcenter")
+        }
+        MenuItem {
+            text: "右对齐"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("right")
+        }
+        MenuItem {
+            text: "顶对齐"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("top")
+        }
+        MenuItem {
+            text: "垂直居中"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("vcenter")
+        }
+        MenuItem {
+            text: "底对齐"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("bottom")
+        }
+        MenuItem {
+            text: "水平等间距"
+            enabled: root._selectedIndexes().length >= 3
+            onTriggered: root.distributeSelected("h")
+        }
+        MenuItem {
+            text: "垂直等间距"
+            enabled: root._selectedIndexes().length >= 3
+            onTriggered: root.distributeSelected("v")
         }
         MenuSeparator { }
         MenuItem {
@@ -2067,6 +2216,14 @@ Rectangle {
                                 drag.target: parent
                                 onPressed: function (mouse) {
                                     root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
+                                    if (mouse.modifiers & Qt.ShiftModifier) {
+                                        // Shift+点选：直接加入/移出多选集合（无需先开多选模式）
+                                        root.multiSelect = true
+                                        root.selectedWidgetIndex = -1
+                                        root.toggleWidgetSelected(modelData.id)
+                                        root.applyWidgetSelection()
+                                        return
+                                    }
                                     if (root.multiSelect) {
                                         root.toggleWidgetSelected(modelData.id)
                                     } else {
@@ -2134,26 +2291,84 @@ Rectangle {
                 }
             }
 
+            // 框选橡皮筋（画布坐标系，随缩放；不拦截鼠标）。
+            Rectangle {
+                objectName: "canvasMarquee"
+                visible: root.marqueeRect !== null
+                x: root.marqueeRect ? root.marqueeRect.x : 0
+                y: root.marqueeRect ? root.marqueeRect.y : 0
+                width: root.marqueeRect ? root.marqueeRect.w : 0
+                height: root.marqueeRect ? root.marqueeRect.h : 0
+                color: Qt.rgba(tokens.pageAccentPrimary.r, tokens.pageAccentPrimary.g,
+                               tokens.pageAccentPrimary.b, 0.12)
+                border.width: 1
+                border.color: tokens.pageAccentPrimary
+                z: 4
+            }
+
+            // 空白区域交互：平移（平移工具或中键）或框选（左键拖拽）。
+            // 图元层 z:3 高于本层，图元点击优先；此处只接空白处事件。
             MouseArea {
                 anchors.fill: parent
-                visible: currentTool === "pan"
-                acceptedButtons: Qt.LeftButton
+                objectName: "canvasBlankArea"
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                 hoverEnabled: true
-                cursorShape: Qt.OpenHandCursor
+                cursorShape: root.currentTool === "pan" ? Qt.OpenHandCursor : Qt.CrossCursor
                 property real lastX: 0
                 property real lastY: 0
+                property bool panning: false
+                property bool banding: false
+                property real bandX: 0
+                property real bandY: 0
 
-                onPressed: {
+                onPressed: function (mouse) {
                     root.forceActiveFocus()   // 点击画布空白也把键盘焦点交还画布
+                    if (root.currentTool === "pan" || mouse.button === Qt.MiddleButton) {
+                        panning = true
+                        lastX = mouse.x
+                        lastY = mouse.y
+                        return
+                    }
+                    // 左键拖拽空白 = 框选
+                    banding = true
                     lastX = mouse.x
                     lastY = mouse.y
+                    const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                    bandX = p.x
+                    bandY = p.y
+                    root.marqueeRect = { x: p.x, y: p.y, w: 0, h: 0 }
                 }
 
-                onPositionChanged: {
-                    canvasPanX += mouse.x - lastX
-                    canvasPanY += mouse.y - lastY
-                    lastX = mouse.x
-                    lastY = mouse.y
+                onPositionChanged: function (mouse) {
+                    if (panning) {
+                        canvasPanX += mouse.x - lastX
+                        canvasPanY += mouse.y - lastY
+                        lastX = mouse.x
+                        lastY = mouse.y
+                        return
+                    }
+                    if (!banding) return
+                    const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                    root.marqueeRect = {
+                        x: Math.min(bandX, p.x),
+                        y: Math.min(bandY, p.y),
+                        w: Math.abs(p.x - bandX),
+                        h: Math.abs(p.y - bandY)
+                    }
+                }
+
+                onReleased: {
+                    if (banding)
+                        root.selectWidgetsInRect(root.marqueeRect)
+                    banding = false
+                    panning = false
+                    root.marqueeRect = null
+                }
+
+                onCanceled: {
+                    banding = false
+                    panning = false
+                    root.marqueeRect = null
                 }
             }
 
