@@ -10,6 +10,8 @@ import "../../../common/qml/theme" as SharedTokens
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     id: root
+    // 画布默认持有键盘焦点；检查器输入框获焦时自动让出（QML 焦点链）。
+    focus: true
 
     // #1177 可审核候选：画布与外壳统一使用已冻结的浅色 DesignSystem（HyTokens），
     // 不再用 HSDT 的近黑 pageSurface* 令牌造成「白壳 + 黑画布」割裂。
@@ -89,6 +91,13 @@ Rectangle {
     // 原型自给：壳内无宿主控制器时，画布控件（增删/选择/移动/层级/缩放）直接操作
     // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
     property var canvasWidgets: []
+    // 撤销/重做（快照栈）：覆盖画布本地变更（增删/移动/尺寸/属性/颜色/绑定/z 序/再制）。
+    // 载入与权威重投影不入栈（由 _resetUndo 清理），避免「撤销把载入也撤掉」。
+    property var _undoStack: []
+    property var _redoStack: []
+    property bool _undoSuppressed: false
+    readonly property bool canUndo: _undoStack.length > 0
+    readonly property bool canRedo: _redoStack.length > 0
     // 画布本地增删/拖拽/缩放的任何结果都立即同步给 Controller 权威，
     // 使"权威重投影"永远基于最新数据（避免旧权威覆盖刚落件的图元）。
     onCanvasWidgetsChanged: {
@@ -124,6 +133,8 @@ Rectangle {
     ]
 
     signal insertRequested()
+    // Ctrl+S：交给壳执行「保存当前页」命令（画布不直接落盘，保持命令归属清晰）。
+    signal saveRequested()
 
     // #1177 组态编辑：Controller 是当前编辑文档的唯一权威；canvasWidgets 只是其投影。
     // 检查器/Binding 的每次增量编辑都会触发本信号，画布据此重投影（组件预览立即反映）。
@@ -282,6 +293,7 @@ Rectangle {
     // 解冻后恢复继承（下次重载按当前目录重算）。冻结时以当前类型版本作钉定基准。
     function setWidgetPinned(widgetId, pinned) {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        root._pushUndo()
         const arr = canvasWidgets.slice()
         for (let i = 0; i < arr.length; ++i) {
             if (arr[i].id === widgetId) {
@@ -303,10 +315,117 @@ Rectangle {
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
 
+    // ── 撤销/重做（HY-UX-DES-002「编辑支持撤销重做」）────────────────────────
+    // 快照式实现：画布条目均为纯数据（字符串/数字/数组/对象），深拷贝可安全回放。
+    function _snapshotWidgets() {
+        try {
+            return JSON.parse(JSON.stringify(root.canvasWidgets))
+        } catch (e) {
+            return root.canvasWidgets.slice()
+        }
+    }
+    function _resetUndo() {
+        root._undoStack = []
+        root._redoStack = []
+    }
+    function _pushUndo() {
+        if (root._undoSuppressed) return
+        const stack = root._undoStack.slice()
+        stack.push(root._snapshotWidgets())
+        while (stack.length > 50) stack.shift()
+        root._undoStack = stack
+        root._redoStack = []          // 新编辑使重做历史失效
+    }
+    function _restoreSnapshot(snap) {
+        root._undoSuppressed = true
+        try {
+            root.canvasWidgets = snap
+            root.selectedWidgetIndex = -1
+            root.selectedWidgetIds = []
+            root.applyWidgetSelection()
+            if (root.shellRoot) root.shellRoot.projectDirty = true
+        } finally {
+            root._undoSuppressed = false
+        }
+    }
+    function undo() {
+        if (root._undoStack.length === 0) return false
+        const stack = root._undoStack.slice()
+        const prev = stack.pop()
+        const redoStack = root._redoStack.slice()
+        redoStack.push(root._snapshotWidgets())
+        root._undoStack = stack
+        root._redoStack = redoStack
+        root._restoreSnapshot(prev)
+        return true
+    }
+    function redo() {
+        if (root._redoStack.length === 0) return false
+        const redoStack = root._redoStack.slice()
+        const next = redoStack.pop()
+        const stack = root._undoStack.slice()
+        stack.push(root._snapshotWidgets())
+        root._redoStack = redoStack
+        root._undoStack = stack
+        root._restoreSnapshot(next)
+        return true
+    }
+    // 方向键微调：dx/dy 为画布坐标增量（按住 Shift 走 10px）。
+    function nudgeSelected(dx, dy) {
+        const i = root.selectedWidgetIndex
+        if (i < 0 || i >= root.canvasWidgets.length) return false
+        const w = root.canvasWidgets[i]
+        root.updateWidgetPos(i, (w.x || 0) + dx, (w.y || 0) + dy)
+        return true
+    }
+
+    // 画布键盘操作：仅当画布持有焦点时生效（检查器输入框获焦即自动让出）。
+    Keys.onPressed: function (event) {
+        const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        const shift = (event.modifiers & Qt.ShiftModifier) !== 0
+        if (ctrl && event.key === Qt.Key_Z) {
+            if (shift) root.redo(); else root.undo()
+            event.accepted = true
+        } else if (ctrl && event.key === Qt.Key_Y) {
+            root.redo()
+            event.accepted = true
+        } else if (ctrl && event.key === Qt.Key_S) {
+            root.saveRequested()
+            event.accepted = true
+        } else if (ctrl && event.key === Qt.Key_A) {
+            root.selectAllWidgets()
+            event.accepted = true
+        } else if (ctrl && event.key === Qt.Key_D) {
+            root.duplicateSelectedWidget()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
+            root.removeSelectedWidgets()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Escape) {
+            root.selectedWidgetIndex = -1
+            root.clearWidgetSelection()
+            root.applyWidgetSelection()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Left) {
+            root.nudgeSelected(shift ? -10 : -1, 0)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Right) {
+            root.nudgeSelected(shift ? 10 : 1, 0)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Up) {
+            root.nudgeSelected(0, shift ? -10 : -1)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Down) {
+            root.nudgeSelected(0, shift ? 10 : 1)
+            event.accepted = true
+        }
+    }
+
     // #1177 GUI 打磨：按类型删除该类型的全部画布实例（来自 P09「删除全部实例」批量操作）。
     // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 P11 受 _canvasLoadedProjectId 守卫不重载，删除保留。
     function removeCanvasWidgetsByType(typeId) {
         if (!typeId) return
+        root._pushUndo()
         const arr = canvasWidgets.filter(function (w) { return (w.componentType || w.assetId || "") !== typeId })
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
@@ -328,6 +447,7 @@ Rectangle {
     function clearWidgetSelection() { root.selectedWidgetIds = [] }
     function removeCanvasWidgetsByIds(ids) {
         if (!ids || !ids.length) return
+        root._pushUndo()
         const set = {}
         for (const id of ids) set[id] = true
         const arr = canvasWidgets.filter(function (w) { return !set[w.id] })
@@ -399,6 +519,7 @@ Rectangle {
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
     // 资产组件按 catalog 指定的 designerEntryUri 真实渲染；非资产组件维持既有 4 类型 mock 轮询。
     function addCanvasWidget(label, x, y, objectId, widgetInfo) {
+        root._pushUndo()
         const info = widgetInfo || {}
         const isAsset = !!info.fromAssetCatalog
         const size = info.defaultSize || {}
@@ -511,18 +632,25 @@ Rectangle {
     // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
     function addCanvasKit(kitInfo, baseX, baseY) {
         if (!kitInfo || !kitInfo.componentIds) return
-        const gap = 24
-        const cols = 2
-        let placed = 0
-        for (let i = 0; i < kitInfo.componentIds.length; ++i) {
-            const info = root.resolveKitComponentInfo(kitInfo.componentIds[i])
-            if (!info) continue
-            const col = placed % cols
-            const row = Math.floor(placed / cols)
-            const w = info.defaultSize.width
-            const h = info.defaultSize.height
-            root.addCanvasWidget(info.displayName, baseX + col * (w + gap), baseY + row * (h + gap), "", info)
-            placed++
+        // 整套展开算一步撤销：先压栈，再抑制内部 addCanvasWidget 的重复压栈。
+        root._pushUndo()
+        root._undoSuppressed = true
+        try {
+            const gap = 24
+            const cols = 2
+            let placed = 0
+            for (let i = 0; i < kitInfo.componentIds.length; ++i) {
+                const info = root.resolveKitComponentInfo(kitInfo.componentIds[i])
+                if (!info) continue
+                const col = placed % cols
+                const row = Math.floor(placed / cols)
+                const w = info.defaultSize.width
+                const h = info.defaultSize.height
+                root.addCanvasWidget(info.displayName, baseX + col * (w + gap), baseY + row * (h + gap), "", info)
+                placed++
+            }
+        } finally {
+            root._undoSuppressed = false
         }
     }
 
@@ -542,6 +670,7 @@ Rectangle {
     }
     function renameSelectedWidget(newLabel) {
         if (selectedWidgetIndex < 0 || !newLabel) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         next[selectedWidgetIndex] = Object.assign({}, next[selectedWidgetIndex], { label: newLabel })
         canvasWidgets = next
@@ -550,6 +679,7 @@ Rectangle {
     }
     function removeSelectedWidget() {
         if (selectedWidgetIndex < 0) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         next.splice(selectedWidgetIndex, 1)
         canvasWidgets = next
@@ -559,6 +689,7 @@ Rectangle {
     }
     function duplicateSelectedWidget() {
         if (selectedWidgetIndex < 0) return
+        root._pushUndo()
         const w = canvasWidgets[selectedWidgetIndex]
         const next = canvasWidgets.slice()
         const copy = Object.assign({}, w, { id: "w" + (next.length + 1), x: w.x + 24, y: w.y + 24 })
@@ -573,6 +704,10 @@ Rectangle {
         // #1177 GUI 打磨：落盘位置吸附到网格，与拖拽对齐辅助一致。
         const gx = Math.round(x / root.canvasGridSize) * root.canvasGridSize
         const gy = Math.round(y / root.canvasGridSize) * root.canvasGridSize
+        const cur = root.canvasWidgets[index]
+        // 位置未变化（点击/多选误触发）时不产生变更，也不压栈，避免污染撤销历史。
+        if (cur && cur.x === gx && cur.y === gy) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy })
         canvasWidgets = next
@@ -581,6 +716,7 @@ Rectangle {
     // #1177 P0-B Task1：缩放（尺寸变更）标记未保存。
     function resizeWidget(index, w, h) {
         if (index < 0 || index >= canvasWidgets.length) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { w: w, h: h })
         canvasWidgets = next
@@ -589,6 +725,7 @@ Rectangle {
     // #1177 P0-B Task1：属性修改标记未保存（P14/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
     function updateWidgetProperties(index, props) {
         if (index < 0 || index >= canvasWidgets.length) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         const merged = Object.assign({}, next[index].componentProperties || {}, props || {})
         next[index] = Object.assign({}, next[index], { componentProperties: merged })
@@ -598,6 +735,7 @@ Rectangle {
     // #1177 展示闭环：右侧检查器改颜色（非资产 mock 图元的填充色），立即重绘并标记未保存。
     function setWidgetColor(index, color) {
         if (index < 0 || index >= canvasWidgets.length) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { color: String(color) })
         canvasWidgets = next
@@ -624,6 +762,7 @@ Rectangle {
     // #1177 P0-B Task1：Binding 修改标记未保存。
     function updateWidgetBindings(index, bindings) {
         if (index < 0 || index >= canvasWidgets.length) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { bindingModels: bindings || [] })
         canvasWidgets = next
@@ -631,6 +770,7 @@ Rectangle {
     }
     function bringToFront() {
         if (selectedWidgetIndex < 0) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         const w = next.splice(selectedWidgetIndex, 1)[0]
         next.push(w)
@@ -641,6 +781,7 @@ Rectangle {
     }
     function sendToBack() {
         if (selectedWidgetIndex < 0) return
+        root._pushUndo()
         const next = canvasWidgets.slice()
         const w = next.splice(selectedWidgetIndex, 1)[0]
         next.unshift(w)
@@ -1000,6 +1141,8 @@ Rectangle {
     function applyPageIndex(index) {
         // 以「存在且 length>0」判定（Qt 嵌套 QVariantList 暴露为 QJSValue 类数组，Array.isArray 为 false）。
         if (!root._loadedPages || root._loadedPages.length === 0) return
+        // 切换画面属于上下文切换：清空撤销历史，避免把上一页的操作撤销到本页。
+        root._resetUndo()
         const i = (index >= 0 && index < root._loadedPages.length) ? index : 0
         // 先把当前页编辑写回缓存，避免切换丢失（#1177 U2 跨页共享编辑身份）。
         if (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length
@@ -1076,6 +1219,8 @@ Rectangle {
                      templateName: (pg && pg.id) ? pg.id : "" }
         })
         root._loadedPages = pages
+        // 载入（打开工程/重新载入）重置撤销历史：撤销不应跨越工程载入边界。
+        root._resetUndo()
         // #1177 ENG-P0/Fix-D：把真实工程页面缓存发布到壳，使跨页保存（画布被销毁时）仍能落盘。
         if (root.shellRoot) {
             root.shellRoot._loadedPages = pages.slice()
@@ -1780,6 +1925,7 @@ Rectangle {
                                 anchors.fill: parent
                                 drag.target: parent
                                 onPressed: {
+                                    root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
                                     if (root.multiSelect) {
                                         root.toggleWidgetSelected(modelData.id)
                                     } else {
@@ -1789,7 +1935,9 @@ Rectangle {
                                     }
                                 }
                                 onReleased: {
-                                    root.updateWidgetPos(index, parent.x, parent.y)
+                                    // 多选模式下的点选仅切换选择集，不得移动图元（原缺陷）。
+                                    if (!root.multiSelect)
+                                        root.updateWidgetPos(index, parent.x, parent.y)
                                     root.draggingWidgetIndex = -1
                                     root.alignGuides = []
                                 }
@@ -1855,6 +2003,7 @@ Rectangle {
                 property real lastY: 0
 
                 onPressed: {
+                    root.forceActiveFocus()   // 点击画布空白也把键盘焦点交还画布
                     lastX = mouse.x
                     lastY = mouse.y
                 }

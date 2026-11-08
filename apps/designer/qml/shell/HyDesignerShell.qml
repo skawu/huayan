@@ -1863,6 +1863,8 @@ ApplicationWindow {
                         root.selectedObjectBindableProperties = bindableProperties || []
                         root.selectedObjectLabel = label || ""
                     }
+                    // 画布 Ctrl+S：作为「保存当前页」命令的键位入口（与顶栏保存同一实现）。
+                    onSaveRequested: root.saveActivePage()
                 }
             }
 

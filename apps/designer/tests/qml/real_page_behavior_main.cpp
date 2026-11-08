@@ -193,6 +193,26 @@ int main(int argc, char* argv[])
     if (!selectedId.isEmpty())
         widgetId = selectedId;
 
+    // PROBE(P11) 撤销/重做（HY-UX-DES-002「编辑支持撤销重做」）：
+    // 新增可回退、可重做，且数量回到原值。放在读取选中身份之后，
+    // 避免撤销引起的选择清空影响后续 P15 探针。
+    {
+        QObject* canvas = pageItem(window);
+        const int beforeUndo = listLen(canvas, "canvasWidgets");
+        const bool undoOk = canvas && QMetaObject::invokeMethod(canvas, "undo");
+        spin(150);
+        const int afterUndo = listLen(pageItem(window), "canvasWidgets");
+        const bool redoOk = pageItem(window) && QMetaObject::invokeMethod(pageItem(window), "redo");
+        spin(150);
+        const int afterRedo = listLen(pageItem(window), "canvasWidgets");
+        check(undoOk && redoOk && afterUndo == beforeUndo - 1 && afterRedo == beforeUndo,
+              QStringLiteral("PROBE(P11) 撤销/重做：%1 → undo %2 → redo %3")
+                  .arg(beforeUndo).arg(afterUndo).arg(afterRedo));
+        // 恢复选中身份，供 P15 继续使用（撤销/重做会清空选择）。
+        QMetaObject::invokeMethod(window, "selectWidgetById", Q_ARG(QVariant, QVariant(widgetId)));
+        spin(120);
+    }
+
     // ── P09 实例配置：读画布实例快照（语义为"最近载入/保存"的快照）──
     // 先执行真实保存命令，使 P11 把当前画布发布为实例快照，再让 P09 读取。
     QMetaObject::invokeMethod(window, "saveActivePage");
