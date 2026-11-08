@@ -261,6 +261,11 @@ int main(int argc, char* argv[])
         spin(150);
         QMetaObject::invokeMethod(pageItem(window), "selectAllWidgets");
         spin(100);
+        // 工具栏「对齐」按钮的可用性来自 selectionCount 联动。
+        QObject* toolbar = canvas ? canvas->findChild<QObject*>(QStringLiteral("canvasToolbar")) : nullptr;
+        check(toolbar != nullptr && toolbar->property("selectionCount").toInt() >= 2,
+              QStringLiteral("PROBE(P11) 工具栏选择数量联动：selectionCount=%1")
+                  .arg(toolbar ? toolbar->property("selectionCount").toInt() : -1));
         const bool aligned = QMetaObject::invokeMethod(
             pageItem(window), "alignSelected",
             Q_ARG(QVariant, QVariant(QStringLiteral("left"))));

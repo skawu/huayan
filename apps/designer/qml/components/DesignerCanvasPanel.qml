@@ -118,6 +118,9 @@ Rectangle {
     property var shellRoot: null
     property var lastCanvasWidgets: []
     readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
+    // 参与批量操作的图元数量：多选集合优先，否则单选 1，无选择 0。
+    readonly property int selectionCount: (selectedWidgetIds.length > 0)
+        ? selectedWidgetIds.length : (selectedWidgetIndex >= 0 ? 1 : 0)
     // #1177 U2：跨页共享编辑对象身份。objectBindings（来自 Shell）以 objectId 为键存 Tag 绑定；
     // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 P14/15 绑定到同一身份。
     property var objectBindings: ({})
@@ -1683,6 +1686,9 @@ Rectangle {
             onToggleBottomPanelRequested: root.bottomPanelVisible = !root.bottomPanelVisible
             onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 10)
             onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 10)
+            selectionCount: root.selectionCount
+            onAlignRequested: function (mode) { root.alignSelected(mode) }
+            onDistributeRequested: function (axis) { root.distributeSelected(axis) }
             onBringToFrontRequested: root.bringToFront()
             onSendToBackRequested: root.sendToBack()
             onDuplicateRequested: root.duplicateSelectedWidget()
@@ -2181,6 +2187,15 @@ Rectangle {
                                             else if (nx === 0) { w = startW - dx; x = startX + dx }
                                             if (ny === 1) h = startH + dy
                                             else if (ny === 0) { h = startH - dy; y = startY + dy }
+                                            // Shift + 角手柄：等比缩放（以变化更大的轴为准）
+                                            if ((mouse.modifiers & Qt.ShiftModifier) && nx !== 0.5 && ny !== 0.5
+                                                    && startW > 0 && startH > 0) {
+                                                const ratio = startW / startH
+                                                if (Math.abs(w - startW) >= Math.abs(h - startH)) h = w / ratio
+                                                else w = h * ratio
+                                                if (nx === 0) x = startX + (startW - w)
+                                                if (ny === 0) y = startY + (startH - h)
+                                            }
                                             widgetCard.width = Math.max(24, w)
                                             widgetCard.height = Math.max(16, h)
                                             widgetCard.x = x

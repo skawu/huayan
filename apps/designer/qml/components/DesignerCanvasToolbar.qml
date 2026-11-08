@@ -16,6 +16,8 @@ Rectangle {
     property bool selectedLibraryActive: false
     property bool bottomPanelVisible: false
     property int canvasZoom: 100
+    // 当前参与批量操作的图元数量（0=无选择；≥1 可对齐；≥3 可分布）。
+    property int selectionCount: 0
     property var tokens: SharedTokens.HySharedDesignTokens
     property color panelColor: HyTokens.surfacePanel
     property color panelAltColor: HyTokens.surfacePanelAlt
@@ -38,6 +40,9 @@ Rectangle {
     signal sendToBackRequested()
     signal duplicateRequested()
     signal deleteRequested()
+    // 批量排版：对齐（left/hcenter/right/top/vcenter/bottom）与分布（h/v）。
+    signal alignRequested(string mode)
+    signal distributeRequested(string axis)
 
     Layout.fillWidth: true
     radius: tokens.radiusMd
@@ -88,13 +93,13 @@ Rectangle {
 
         CanvasToolButton { text: "插入"; enabled: root.selectedLibraryActive; onClicked: root.insertRequested() }
         CanvasToolButton { text: root.currentTool === "select" ? "选择" : "平移"; onClicked: root.toggleToolRequested() }
-        CanvasToolButton { text: "适应"; implicitWidth: 52; onClicked: root.fitCanvasRequested() }
-        CanvasToolButton { text: "复位"; implicitWidth: 58; onClicked: root.resetCanvasRequested() }
-        CanvasToolButton { text: root.bottomPanelVisible ? "隐藏面板" : "显示面板"; implicitWidth: 88; onClicked: root.toggleBottomPanelRequested() }
-        CanvasToolButton { text: "-"; implicitWidth: 36; onClicked: root.zoomOutRequested() }
+        CanvasToolButton { text: "适应"; implicitWidth: 48; onClicked: root.fitCanvasRequested() }
+        CanvasToolButton { text: "复位"; implicitWidth: 48; onClicked: root.resetCanvasRequested() }
+        CanvasToolButton { text: "面板"; implicitWidth: 48; checkable: true; checked: root.bottomPanelVisible; onClicked: root.toggleBottomPanelRequested() }
+        CanvasToolButton { text: "-"; implicitWidth: 34; onClicked: root.zoomOutRequested() }
 
         Rectangle {
-            implicitWidth: 72
+            implicitWidth: 64
             implicitHeight: 32
             radius: tokens.radiusSm
             color: root.panelAltColor
@@ -103,10 +108,31 @@ Rectangle {
             Text { anchors.centerIn: parent; text: root.canvasZoom + "%"; color: root.inkColor; font.pixelSize: tokens.fontSm; font.family: root.bodyFontFamily }
         }
 
-        CanvasToolButton { text: "+"; implicitWidth: 36; onClicked: root.zoomInRequested() }
-        CanvasToolButton { text: "置顶"; implicitWidth: 56; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.bringToFrontRequested() }
-        CanvasToolButton { text: "置底"; implicitWidth: 56; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.sendToBackRequested() }
-        CanvasToolButton { text: "复制"; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.duplicateRequested() }
-        CanvasToolButton { text: "删除"; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.deleteRequested() }
+        CanvasToolButton { text: "+"; implicitWidth: 34; onClicked: root.zoomInRequested() }
+        CanvasToolButton {
+            text: "对齐"
+            implicitWidth: 52
+            enabled: root.selectionCount >= 1
+            onClicked: alignMenu.popup()
+        }
+        CanvasToolButton { text: "置顶"; implicitWidth: 52; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.bringToFrontRequested() }
+        CanvasToolButton { text: "置底"; implicitWidth: 52; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.sendToBackRequested() }
+        CanvasToolButton { text: "复制"; implicitWidth: 52; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.duplicateRequested() }
+        CanvasToolButton { text: "删除"; implicitWidth: 52; enabled: root.selectedItemNodeLabel.length > 0; onClicked: root.deleteRequested() }
+    }
+
+    // 对齐/分布菜单：Popup 作为根节点子项（不放入 Layout，避免布局/父子关系问题）。
+    Menu {
+        id: alignMenu
+        objectName: "canvasAlignMenu"
+        MenuItem { text: "左对齐"; onTriggered: root.alignRequested("left") }
+        MenuItem { text: "水平居中"; onTriggered: root.alignRequested("hcenter") }
+        MenuItem { text: "右对齐"; onTriggered: root.alignRequested("right") }
+        MenuItem { text: "顶对齐"; onTriggered: root.alignRequested("top") }
+        MenuItem { text: "垂直居中"; onTriggered: root.alignRequested("vcenter") }
+        MenuItem { text: "底对齐"; onTriggered: root.alignRequested("bottom") }
+        MenuSeparator { }
+        MenuItem { text: "水平等间距"; enabled: root.selectionCount >= 3; onTriggered: root.distributeRequested("h") }
+        MenuItem { text: "垂直等间距"; enabled: root.selectionCount >= 3; onTriggered: root.distributeRequested("v") }
     }
 }
