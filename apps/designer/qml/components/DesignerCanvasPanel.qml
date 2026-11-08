@@ -349,6 +349,14 @@ Rectangle {
     // #1177 GUI 打磨：画布对齐辅助——拖拽实例时与「其它实例 / 页面中心」的边、中轴线对齐并显示对齐线，
     // 否则吸附到网格（canvasGridSize）。返回吸附后的坐标与对齐线集合（画布局部坐标，随缩放）。
     property int canvasGridSize: 8
+    // 网格步长随缩放自适应：保持屏幕间距在 ~16–40px，使各 zoom 下都呈现专业网格密度。
+    function effectiveGridStep() {
+        var scale = canvasZoom / 100.0
+        var step = 20
+        while (step * scale < 16 && step < 320) step *= 2
+        while (step * scale > 40 && step > 5) step /= 2
+        return step
+    }
     property int alignThreshold: 6
     property int draggingWidgetIndex: -1
     property var alignGuides: []
@@ -1517,18 +1525,29 @@ Rectangle {
                     border.color: canvasFrame
                 }
 
+                // 自适应网格：随缩放保持专业密度；每 5 格为主网格线（更强调）。
                 Repeater {
-                    model: 32
+                    model: Math.max(0, Math.floor(canvasDropZone.width / root.effectiveGridStep()) + 1)
                     Rectangle {
                         required property int index
-                        x: (index % 8) * ((canvasDropZone.width - 1) / 8)
-                        y: Math.floor(index / 8) * ((canvasDropZone.height - 1) / 4)
-                        width: (canvasDropZone.width - 1) / 8
-                        height: (canvasDropZone.height - 1) / 4
-                        color: "transparent"
-                        border.width: 1
-                        border.color: canvasGrid
-                        opacity: 0.45
+                        x: index * root.effectiveGridStep()
+                        y: 0
+                        width: 1
+                        height: canvasDropZone.height
+                        color: (index % 5 === 0) ? HyTokens.borderStrong : HyTokens.borderSubtle
+                        opacity: (index % 5 === 0) ? 0.5 : 0.25
+                    }
+                }
+                Repeater {
+                    model: Math.max(0, Math.floor(canvasDropZone.height / root.effectiveGridStep()) + 1)
+                    Rectangle {
+                        required property int index
+                        x: 0
+                        y: index * root.effectiveGridStep()
+                        width: canvasDropZone.width
+                        height: 1
+                        color: (index % 5 === 0) ? HyTokens.borderStrong : HyTokens.borderSubtle
+                        opacity: (index % 5 === 0) ? 0.5 : 0.25
                     }
                 }
 
