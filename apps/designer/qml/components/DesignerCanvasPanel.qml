@@ -1606,6 +1606,42 @@ Rectangle {
                                 selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
                             }
 
+                            // 实时几何 HUD：选中或拖拽中显示 x/y/w/h（绑定 widgetCard 视觉坐标，拖拽时实时更新）。
+                            // 专业编辑器标配（Figma/SCADA 通用），让「配属性/对齐」可见且可核对。
+                            Row {
+                                id: geomHud
+                                anchors.left: parent.left
+                                anchors.bottom: parent.top
+                                height: 18
+                                spacing: 6
+                                visible: (root.selectedWidgetIndex === index) || (root.draggingWidgetIndex === index)
+                                z: 20
+                                Text {
+                                    text: "X " + Math.round(widgetCard.x)
+                                    color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                }
+                                Text {
+                                    text: "Y " + Math.round(widgetCard.y)
+                                    color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                }
+                                Text {
+                                    text: "W " + Math.round(widgetCard.width)
+                                    color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                }
+                                Text {
+                                    text: "H " + Math.round(widgetCard.height)
+                                    color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: -3
+                                    color: tokens.pageAccentPrimary
+                                    radius: 3
+                                    opacity: 0.92
+                                    z: -1
+                                }
+                            }
+
                             // 图元名称标签：由编辑器统一绘制（不依赖资产预览内部布局），
                             // 名称取已修复的 displayLabel，并明确「设计态示例」数据边界。
                             Rectangle {
