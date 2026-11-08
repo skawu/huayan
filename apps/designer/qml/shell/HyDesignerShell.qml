@@ -761,19 +761,25 @@ ApplicationWindow {
     // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
     // #1177：待放置组件/套件在画布就绪后注入（且位于载入之后，避免被覆盖）。
     function applyPendingCanvasInserts(it) {
+        // #1177 缺陷修复：仅在真正注入成功时才清空待放置状态。
+        // 首次进入 P11 时 Loader 尚未完成换页，此处的 it 可能仍是上一页（无 addCanvasWidget）；
+        // 若此时无条件清空，用户双击插入的图元会被静默丢弃（真机可复现）。
+        // 保留 pending 后，pageHost.onLoaded 的 ensureCanvasLoaded 会再次调用本函数完成注入。
         if (root.pendingCanvasWidgetLabel !== "") {
-            if (it && typeof it.addCanvasWidget === "function")
+            if (it && typeof it.addCanvasWidget === "function") {
                 it.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150, root.pendingCanvasObjectId, root.pendingCanvasWidgetInfo)
-            root.pendingCanvasWidgetLabel = ""
-            root.pendingCanvasObjectId = ""
-            root.pendingCanvasWidgetInfo = {}
-            root.projectDirty = true   // #1177 P0-B Task1：注入组件即产生未保存修改
+                root.pendingCanvasWidgetLabel = ""
+                root.pendingCanvasObjectId = ""
+                root.pendingCanvasWidgetInfo = {}
+                root.projectDirty = true   // #1177 P0-B Task1：注入组件即产生未保存修改
+            }
         }
         if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
-            if (it && typeof it.addCanvasKit === "function")
+            if (it && typeof it.addCanvasKit === "function") {
                 it.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
-            root.pendingCanvasKitInfo = {}
-            root.projectDirty = true
+                root.pendingCanvasKitInfo = {}
+                root.projectDirty = true
+            }
         }
     }
     function ensureCanvasLoaded() {

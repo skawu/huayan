@@ -324,6 +324,48 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.ClosedLoop PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # #1177：真实页面行为探针——为注册表 maturity: real 的每页提供「运行时读写
+    # 工程事实」证据（一致性门禁要求 real 集合 == 探针集合，声明与证明必须同步）。
+    add_executable(HuayanDesignerRealPageBehavior
+        "${_ds_test_src}/real_page_behavior_main.cpp"
+        ../../resources.qrc
+        qml/shell/designer_shell.qrc
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerRealPageBehavior PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerRealPageBehavior PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerRealPageBehavior PRIVATE cxx_std_20)
+    add_test(NAME Designer.Shell.RealPageBehavior
+        COMMAND HuayanDesignerRealPageBehavior
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.RealPageBehavior PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # #1177 P0-B：真实工程路径验证——经真实 ProjectDocumentController 加载现存 canonical .hy，
     # 断言 P11 画布按真实画面身份显示/编辑/保存/恢复 6 个实际画面对象（几何/属性/Binding），
     # 并验证保存→重开往返保持。不依赖测试替身或硬编码演示数据。
