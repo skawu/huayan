@@ -1627,37 +1627,40 @@ Rectangle {
 
                             // 实时几何 HUD：选中或拖拽中显示 x/y/w/h（绑定 widgetCard 视觉坐标，拖拽时实时更新）。
                             // 专业编辑器标配（Figma/SCADA 通用），让「配属性/对齐」可见且可核对。
-                            Row {
+                            // 注意：背景必须是 Row 的父级 Rectangle，不能放进 Row（positioner 会把背景当子项排布，
+                            // 与 anchors.fill 冲突导致背景塌缩——真机截图已证实此坑）。
+                            Rectangle {
                                 id: geomHud
                                 anchors.left: parent.left
                                 anchors.bottom: parent.top
-                                height: 18
-                                spacing: 6
+                                anchors.bottomMargin: 2
+                                width: hudRow.implicitWidth + 12
+                                height: 20
+                                radius: 10
+                                color: tokens.pageAccentPrimary
+                                opacity: 0.95
                                 visible: (root.selectedWidgetIndex === index) || (root.draggingWidgetIndex === index)
                                 z: 20
-                                Text {
-                                    text: "X " + Math.round(widgetCard.x)
-                                    color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
-                                }
-                                Text {
-                                    text: "Y " + Math.round(widgetCard.y)
-                                    color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
-                                }
-                                Text {
-                                    text: "W " + Math.round(widgetCard.width)
-                                    color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
-                                }
-                                Text {
-                                    text: "H " + Math.round(widgetCard.height)
-                                    color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
-                                }
-                                Rectangle {
-                                    anchors.fill: parent
-                                    anchors.margins: -3
-                                    color: tokens.pageAccentPrimary
-                                    radius: 3
-                                    opacity: 0.92
-                                    z: -1
+                                Row {
+                                    id: hudRow
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    Text {
+                                        text: "X " + Math.round(widgetCard.x)
+                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                    }
+                                    Text {
+                                        text: "Y " + Math.round(widgetCard.y)
+                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                    }
+                                    Text {
+                                        text: "W " + Math.round(widgetCard.width)
+                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                    }
+                                    Text {
+                                        text: "H " + Math.round(widgetCard.height)
+                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                    }
                                 }
                             }
 
