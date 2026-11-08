@@ -844,7 +844,9 @@ ApplicationWindow {
             root.projectReady = true
             root.projectDirty = false   // 新建工程为干净状态
             root.refreshRecentProjects()
-            root.activatePage("P11")
+            // #1177 基线对齐（HY-UX-DES-002）：新建工程先进入 P04 项目驾驶舱。
+            // 「显式选择样例/模板后进入画布 P11」的路径保留在各入口 onBuild*Requested 中。
+            root.activatePage("P04")
         } else {
             root.showStatus("新建工程失败：未获得工程身份")
         }
@@ -1008,12 +1010,12 @@ ApplicationWindow {
             label: "项目",
             shortLabel: "项",
             pages: [
-                { id: "P01", title: "启动与项目选择", state: "empty" },
-                { id: "P02", title: "新建工程向导", state: "blocked" },
-                { id: "P03", title: "工程导入与迁移", state: "blocked" },
-                { id: "P04", title: "项目驾驶舱", state: "empty" },
-                { id: "P05", title: "工程结构与导航配置", state: "blocked" },
-                { id: "P06", title: "项目设置", state: "read-only" }
+                { id: "P01", title: "启动与项目选择", state: "empty", maturity: "real" },
+                { id: "P02", title: "新建工程向导", state: "blocked", maturity: "prototype" },
+                { id: "P03", title: "工程导入与迁移", state: "blocked", maturity: "prototype" },
+                { id: "P04", title: "项目驾驶舱", state: "empty", maturity: "prototype" },
+                { id: "P05", title: "工程结构与导航配置", state: "blocked", maturity: "prototype" },
+                { id: "P06", title: "项目设置", state: "read-only", maturity: "prototype" }
             ]
         },
         {
@@ -1021,9 +1023,9 @@ ApplicationWindow {
             label: "模型",
             shortLabel: "模",
             pages: [
-                { id: "P07", title: "模型定义编辑器", state: "active" },
-                { id: "P08", title: "模型浏览器", state: "active" },
-                { id: "P09", title: "模型实例与影响", state: "active" }
+                { id: "P07", title: "模型浏览器", state: "active", maturity: "real" },
+                { id: "P08", title: "模型定义编辑器", state: "active", maturity: "real" },
+                { id: "P09", title: "模型实例配置", state: "active", maturity: "real" }
             ]
         },
         {
@@ -1031,9 +1033,9 @@ ApplicationWindow {
             label: "画面",
             shortLabel: "画",
             pages: [
-                { id: "P10", title: "页面管理", state: "empty" },
-                { id: "P11", title: "画面画布编辑器", state: "active" },
-                { id: "P12", title: "组件与图元资产浏览", state: "active" }
+                { id: "P10", title: "页面管理", state: "empty", maturity: "prototype" },
+                { id: "P11", title: "画面画布编辑器", state: "active", maturity: "real" },
+                { id: "P12", title: "组件与图元资产浏览", state: "active", maturity: "real" }
             ]
         },
         {
@@ -1041,8 +1043,8 @@ ApplicationWindow {
             label: "数据",
             shortLabel: "数",
             pages: [
-                { id: "P13", title: "数据源管理", state: "blocked" },
-                { id: "P14", title: "Tag 与点位映射", state: "blocked" }
+                { id: "P13", title: "数据源管理", state: "blocked", maturity: "prototype" },
+                { id: "P14", title: "Tag 与点位映射", state: "blocked", maturity: "prototype" }
             ]
         },
         {
@@ -1050,8 +1052,8 @@ ApplicationWindow {
             label: "逻辑",
             shortLabel: "逻",
             pages: [
-                { id: "P15", title: "Binding 编辑器", state: "active" },
-                { id: "P16", title: "逻辑与动作编辑器", state: "active" }
+                { id: "P15", title: "Binding 编辑器", state: "active", maturity: "real" },
+                { id: "P16", title: "逻辑与动作编辑器", state: "blocked", maturity: "placeholder" }
             ]
         },
         {
@@ -1059,11 +1061,11 @@ ApplicationWindow {
             label: "运行配置",
             shortLabel: "运",
             pages: [
-                { id: "P17", title: "告警规则编辑器", state: "blocked" },
-                { id: "P18", title: "历史策略与趋势编辑器", state: "blocked" },
-                { id: "P19", title: "校验与问题中心", state: "empty" },
-                { id: "P20", title: "预览与仿真", state: "disabled" },
-                { id: "P21", title: "在线诊断", state: "read-only" }
+                { id: "P17", title: "告警规则编辑器", state: "blocked", maturity: "prototype" },
+                { id: "P18", title: "历史策略与趋势编辑器", state: "blocked", maturity: "prototype" },
+                { id: "P19", title: "校验与问题中心", state: "empty", maturity: "real" },
+                { id: "P20", title: "预览与仿真", state: "disabled", maturity: "prototype" },
+                { id: "P21", title: "在线诊断", state: "read-only", maturity: "prototype" }
             ]
         },
         {
@@ -1071,8 +1073,8 @@ ApplicationWindow {
             label: "发布",
             shortLabel: "发",
             pages: [
-                { id: "P22", title: "部署目标与发布配置", state: "blocked" },
-                { id: "P23", title: "构建、发布与证据", state: "disabled" }
+                { id: "P22", title: "部署目标与发布配置", state: "blocked", maturity: "prototype" },
+                { id: "P23", title: "构建、发布与证据", state: "disabled", maturity: "prototype" }
             ]
         }
     ]
@@ -1266,20 +1268,29 @@ ApplicationWindow {
             }
 
             Repeater {
-                model: ["新建", "打开", "保存", "校验", "预览", "发布"]
+                // #1177 基线对齐：顶栏按钮只允许三类语义，不得用跳转伪装未实现能力。
+                // command=执行真实命令；navigate=明确的页面导航；blocked=未实现，禁用并给出原因。
+                model: [
+                    { label: "新建", action: "new", kind: "navigate", target: "P02" },
+                    { label: "打开", action: "openFile", kind: "command" },
+                    { label: "保存", action: "save", kind: "command" },
+                    { label: "校验", action: "validate", kind: "command", target: "P19" },
+                    { label: "预览", action: "preview", kind: "navigate", target: "P20" },
+                    { label: "发布", action: "publish", kind: "blocked", reason: "发布链路未实现（P22/P23 为界面演示）" }
+                ]
 
                 delegate: HyToolButton {
-                    required property string modelData
-                    text: modelData
-                    enabled: true
+                    required property var modelData
+                    // 未实现能力在标签上直接明示并禁用，不靠 tooltip（HyToolButton 无 hovered）。
+                    text: modelData.kind === "blocked" ? (modelData.label + "（未实现）") : modelData.label
+                    enabled: modelData.kind !== "blocked"
                     onClicked: {
-                        switch (modelData) {
-                        case "新建": root.activatePage("P02"); break
-                        case "打开": root.activatePage("P01"); break
-                        case "保存": root.saveActivePage(); break
-                        case "校验": root.activatePage("P19"); root.runValidation(); break
-                        case "预览": root.activatePage("P20"); break
-                        case "发布": root.activatePage("P22"); break
+                        switch (modelData.action) {
+                        case "new": root.activatePage("P02"); break
+                        case "openFile": root.requestOpenProjectFile(); break
+                        case "save": root.saveActivePage(); break
+                        case "validate": root.activatePage("P19"); root.runValidation(); break
+                        case "preview": root.activatePage("P20"); break
                         }
                     }
                 }
@@ -1491,8 +1502,80 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
 
-            // #1177 工作台：去掉内页标签条（Pxx 暴露 + 与画布自带页面标题重复）。
-            // 页面切换改由左侧工程树（当前工作区页面）承担；画布自带标题栏显示当前页。
+            // #1177 基线对齐（HY-UX-DES-002）：恢复「活动栏 → 资源树 → 编辑器页签」第三层。
+            // 页签只显示已打开页面（去重由 activatePage 负责）；非 real 页在右侧给出成熟度徽标，
+            // 避免把交互原型或占位页当成已完成能力。
+            Rectangle {
+                objectName: "editorTabBar"
+                Layout.fillWidth: true
+                implicitHeight: 34
+                color: HyTokens.surfacePanel
+                border.width: 1
+                border.color: HyTokens.borderSubtle
+                clip: true
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 4
+
+                    Repeater {
+                        model: root.openTabs
+
+                        delegate: Rectangle {
+                            id: editorTab
+                            required property string modelData
+                            readonly property bool isActiveTab: root.activePageId === modelData
+                            readonly property var tabPage: root.pageById(modelData)
+
+                            Layout.preferredHeight: 26
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: tabText.implicitWidth + 26
+                            radius: 4
+                            color: isActiveTab ? HyTokens.surfacePanelRaised : "transparent"
+                            border.width: isActiveTab ? 1 : 0
+                            border.color: HyTokens.borderSubtle
+
+                            Text {
+                                id: tabText
+                                anchors.centerIn: parent
+                                text: editorTab.tabPage ? editorTab.tabPage.title : editorTab.modelData
+                                color: editorTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
+                                font.pixelSize: 12
+                                font.family: root.bodyFont
+                            }
+
+                            TapHandler {
+                                onTapped: root.activatePage(editorTab.modelData)
+                            }
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        readonly property string maturity: root.activePage ? (root.activePage.maturity || "") : ""
+                        visible: maturity !== "" && maturity !== "real"
+                        Layout.preferredHeight: 22
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: maturityText.implicitWidth + 16
+                        radius: 11
+                        color: HyTokens.surfacePanelAlt
+                        border.width: 1
+                        border.color: HyTokens.borderSubtle
+
+                        Text {
+                            id: maturityText
+                            anchors.centerIn: parent
+                            text: parent.maturity === "placeholder" ? "占位 · 未实现" : "交互原型 · 未接工程事实"
+                            font.pixelSize: 11
+                            font.family: root.bodyFont
+                            color: parent.maturity === "placeholder" ? HyTokens.textSecondary : HyTokens.stateWarning
+                        }
+                    }
+                }
+            }
 
             // #1177 第一阶段：页面路由器。已有可交互原型的页面渲染真实页面
             // （qml/components 下经原型评审验证过的资产），其余页面回退到
@@ -1510,16 +1593,18 @@ ApplicationWindow {
                     case "P05": return structureNavPageComponent
                     case "P04": return overviewPageComponent
                     case "P06": return projectSettingsPageComponent
-                    case "P07": return modelTypeDefPageComponent
-                    case "P08": return modelBrowserPageComponent
+                    case "P07": return modelBrowserPageComponent
+                    case "P08": return modelTypeDefPageComponent
                     case "P09": return modelInstancePageComponent
                     case "P11": return canvasEditorPageComponent
                     case "P10": return pageManagerPageComponent
                     case "P12": return componentLibraryPageComponent
                     case "P13": return dataSourcePageComponent
                     case "P14": return pointImportPageComponent
-                    case "P15":
-                    case "P16": return bindingsActionsPageComponent
+                    case "P15": return bindingsActionsPageComponent
+                    // P16 恢复独立页面身份：能力未实现，明确使用占位页（含 P16 专属说明），
+                    // 不得复用 P15 绑定页冒充已实现。
+                    case "P16": return placeholderPageComponent
                     case "P17": return alarmRulesPageComponent
                     case "P18": return historyTrendPageComponent
                     case "P19": return validationPageComponent
@@ -1604,7 +1689,10 @@ ApplicationWindow {
                     anchors.fill: parent
                     // 驾驶舱"回到欢迎页"→ 壳层路由 P01(工作区切换只改视图上下文)。
                     onBackToWelcomeRequested: root.activatePage("P01")
-                }
+                    // 新建工程落在驾驶舱后必须给出前进出口，避免用户被卡在总览页。
+                    onOpenCanvasRequested: root.activatePage("P11")
+                    onOpenLibraryRequested: root.activatePage("P12")
+                    }
             }
 
             Component {

@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -17,6 +18,16 @@
 
 #include "projectdocumentcontroller.h"
 #include <QTimer>
+
+namespace {
+// 等待 QML 异步载入（画布 ensureCanvasLoaded 经 Qt.callLater/onLoaded 完成）。
+void huayanSpinEvents(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+}  // namespace
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -94,7 +105,12 @@ int main(int argc, char* argv[])
         return 1;
     }
     record(QStringLiteral("create-project"), true,
-           QStringLiteral("已调用 createAndOpenNewProject，导航至 P11"));
+           QStringLiteral("已调用 createAndOpenNewProject，按基线导航至 P04（项目驾驶舱）"));
+
+    // HY-UX-DES-002：新建工程先进入 P04；本闭环验证需要画布，故显式进入 P11
+    // （等价于驾驶舱上的「进入画面编辑」），并等待画布异步载入完成。
+    invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+    huayanSpinEvents(300);
 
     // #1177 模型创作 UI（C 切片）真实运行证据：经控制器定义可复用类型 → 进入目录 → 实例化继承。
     // 不走 UI 页面，直接在真实 ProjectDocumentController 上证明「定义端」语义闭环。

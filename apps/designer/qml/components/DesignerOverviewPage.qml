@@ -20,6 +20,9 @@ Rectangle {
     readonly property color highlight: tokens.pageAccentPrimary
     readonly property color muted: tokens.pageTextSecondary
     signal backToWelcomeRequested()
+    // 驾驶舱前进出口：新建工程后用户需要明确的下一步（进入画面编辑 / 组件库）。
+    signal openCanvasRequested()
+    signal openLibraryRequested()
     property string designerState: "overview"
     color: Qt.darker(panel, 1.08)
 
@@ -76,6 +79,41 @@ Rectangle {
                         color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
                     }
                     onClicked: baDialog.open()
+                }
+
+                Button {
+                    text: "→ 进入画面编辑"
+                    implicitHeight: 28
+                    flat: true
+                    contentItem: Text {
+                        text: parent.text
+                        color: highlight
+                        font.pixelSize: 12
+                        font.family: "Segoe UI"
+                        font.bold: true
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
+                    }
+                    onClicked: openCanvasRequested()
+                }
+
+                Button {
+                    text: "组件库"
+                    implicitHeight: 28
+                    flat: true
+                    contentItem: Text {
+                        text: parent.text
+                        color: highlight
+                        font.pixelSize: 12
+                        font.family: "Segoe UI"
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
+                    }
+                    onClicked: openLibraryRequested()
                 }
 
                 Item { Layout.fillWidth: true }

@@ -42,8 +42,10 @@ const QVector<PageExpectation> kPages = {
     { "P04", "project",  "DesignerOverviewPage" },
     { "P05", "project",  "HyP05StructureNavPage" },
     { "P06", "project",  "DesignerProjectPanel" },
-    { "P07", "model",    "HyP07ModelTypeDefinitions" },
-    { "P08", "model",    "HyP08ReusableCatalog" },
+    // HY-UX-DES-002 v1.2（normative/effective）：P07=模型浏览器 / P08=模型定义编辑器。
+    // 文件名沿用历史命名（HyP07…/HyP08…），以页面内容为准，不得按文件名反向定义编号。
+    { "P07", "model",    "HyP08ReusableCatalog" },
+    { "P08", "model",    "HyP07ModelTypeDefinitions" },
     { "P09", "model",    "HyP09InstanceWhereUsed" },
     { "P10", "screen",   "HyP10PageManagerPage" },
     { "P11", "screen",   "DesignerCanvasPanel" },
@@ -51,7 +53,8 @@ const QVector<PageExpectation> kPages = {
     { "P13", "data",     "HyP13DataSourcePage" },
     { "P14", "data",     "DesignerPointImportPrototype" },
     { "P15", "logic",    "DesignerBindingsActionsPanel" },
-    { "P16", "logic",    "DesignerBindingsActionsPanel" },
+    // P16 必须是独立页面身份（当前为明确占位页），不得复用 P15 的 Binding 面板。
+    { "P16", "logic",    "HyWorkspacePage" },
     { "P17", "run",      "HyP17AlarmRulesPage" },
     { "P18", "run",      "HyP18HistoryTrendPage" },
     { "P19", "run",      "ValidationErrorPanel" },
@@ -329,6 +332,15 @@ int main(int argc, char* argv[])
               QStringLiteral("P0-A explicit create sets a NEW currentProject: old=%1 new=%2 projectReady=%3")
                   .arg(beforeId, newId).arg(window->property("projectReady").toBool()));
 
+        // HY-UX-DES-002：新建工程成功必须落在 P04 项目驾驶舱，不得直接进画布 P11。
+        check(window->property("activePageId").toString() == QStringLiteral("P04"),
+              QStringLiteral("P0-A create lands on P04 dashboard: activePageId=%1")
+                  .arg(window->property("activePageId").toString()));
+
+        // 投影归属核验需要画布上下文：显式进入 P11（等价于驾驶舱「进入画面编辑」）。
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
+        QTest::qWait(120);
+
         // 收集新工程画布真实 widget id，作为投影归属白名单。
         QStringList newWidgetIds;
         for (int i = 0; i < 20 && newWidgetIds.isEmpty(); ++i) {
@@ -344,7 +356,8 @@ int main(int argc, char* argv[])
         for (const QVariant& b : after.value(legacyKey).toList())
             if (b.toMap().value(QStringLiteral("sourceRef")).toString() == legacyTag) legacyBindingGone = false;
         const QString selAfter = window->property("selectedObjectId").toString();
-        bool allKeysBelongToNewProject = !newWidgetIds.isEmpty();
+        // 新工程可能没有任何图元：此时"投影只属于新工程"等价于"投影为空"（旧键必须已清除）。
+        bool allKeysBelongToNewProject = newWidgetIds.isEmpty() ? after.isEmpty() : true;
         for (auto it = after.constBegin(); it != after.constEnd(); ++it)
             if (!newWidgetIds.contains(it.key())) allKeysBelongToNewProject = false;
         check(legacyBindingGone && selAfter != legacyKey && allKeysBelongToNewProject,
@@ -353,12 +366,13 @@ int main(int argc, char* argv[])
                   .arg(newWidgetIds.size()).arg(after.size()));
     }
 
-    // P02 模板入口 → 画面编辑器 P11
+    // P02 向导创建（未命名工程）→ P04 项目驾驶舱（HY-UX-DES-002）。
+    // 显式选择起始模板（onBuild*StarterRequested）仍可直达画布 P11。
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P02")));
     QTest::qWait(60);
     emitSignal0(currentPageItem(window), "createTemplatePageRequested");
     QTest::qWait(60);
-    expectPage(QStringLiteral("P02"), "createTemplatePageRequested", currentPageItem(window), QStringLiteral("P11"));
+    expectPage(QStringLiteral("P02"), "createTemplatePageRequested", currentPageItem(window), QStringLiteral("P04"));
 
     // P12 组件库双击 → 画面编辑器 P11，并真实放置组件到画布本地模型
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P12")));
