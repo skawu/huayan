@@ -45,6 +45,7 @@ Rectangle {
     property string bottomPanelTitle: "输出"
     property string bottomPanelText: ""
     property int canvasZoom: 100
+    property int canvasRulerSize: 22
     property real canvasPanX: 0
     property real canvasPanY: 0
     property int currentPageWidth: 1920
@@ -1343,6 +1344,93 @@ Rectangle {
                 }
             }
 
+            // 画布标尺（rulers）：顶部水平 + 左侧垂直，随缩放/平移更新刻度
+            Item {
+                id: rulersLayer
+                anchors.fill: parent
+                z: 60
+                clip: false
+
+                function genTicks(viewportSpan, origin, pan, zoom, pageSpan) {
+                    var scale = zoom / 100.0
+                    var pageStart = origin + (viewportSpan - pageSpan * scale) / 2 + pan
+                    var step = 100
+                    var screenStep = step * scale
+                    while (screenStep < 50 && step < 12800) { step *= 2; screenStep = step * scale }
+                    while (screenStep > 160 && step > 12) { step = step / 2; screenStep = step * scale }
+                    var ticks = []
+                    var firstCx = Math.floor((0 - pageStart) / screenStep) * step
+                    for (var cx = firstCx; cx <= pageSpan + 1000; cx += step) {
+                        var s = pageStart + cx * scale
+                        if (s > viewportSpan + origin + screenStep) break
+                        if (s < origin - screenStep) continue
+                        ticks.push({ pos: s, label: String(cx), major: (Math.round(Math.abs(cx)) % (step * 5)) < 1 })
+                    }
+                    return ticks
+                }
+
+                property var hTicks: genTicks(canvasViewport.width - canvasRulerSize, canvasRulerSize, canvasPanX, canvasZoom, currentPageWidth)
+                property var vTicks: genTicks(canvasViewport.height - canvasRulerSize, canvasRulerSize, canvasPanY, canvasZoom, currentPageHeight)
+
+                Rectangle {
+                    x: 0; y: 0; width: canvasRulerSize; height: canvasRulerSize
+                    color: HyTokens.surfacePanelAlt
+                    border.width: 1; border.color: HyTokens.borderSubtle
+                }
+                Rectangle {
+                    x: canvasRulerSize; y: 0
+                    width: canvasViewport.width - canvasRulerSize; height: canvasRulerSize
+                    color: HyTokens.surfacePanelAlt
+                    border.width: 1; border.color: HyTokens.borderSubtle
+                    clip: true
+                    Repeater {
+                        model: rulersLayer.hTicks
+                        delegate: Item {
+                            x: modelData.pos; y: 0; width: 1; height: canvasRulerSize
+                            Rectangle {
+                                x: 0; y: canvasRulerSize - 5; width: 1; height: 5
+                                color: modelData.major ? HyTokens.borderStrong : HyTokens.borderSubtle
+                            }
+                            Text {
+                                visible: modelData.major
+                                x: 2; y: 2
+                                text: modelData.label
+                                font.pixelSize: 9
+                                color: HyTokens.textSecondary
+                                font.family: root.bodyFont
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    x: 0; y: canvasRulerSize
+                    width: canvasRulerSize; height: canvasViewport.height - canvasRulerSize
+                    color: HyTokens.surfacePanelAlt
+                    border.width: 1; border.color: HyTokens.borderSubtle
+                    clip: true
+                    Repeater {
+                        model: rulersLayer.vTicks
+                        delegate: Item {
+                            x: 0; y: modelData.pos; height: 1; width: canvasRulerSize
+                            Rectangle {
+                                y: 0; x: canvasRulerSize - 5; height: 1; width: 5
+                                color: modelData.major ? HyTokens.borderStrong : HyTokens.borderSubtle
+                            }
+                            Text {
+                                visible: modelData.major
+                                x: 2; y: 1
+                                text: modelData.label
+                                font.pixelSize: 9
+                                color: HyTokens.textSecondary
+                                font.family: root.bodyFont
+                                rotation: -90
+                                transformOrigin: Text.TopLeft
+                            }
+                        }
+                    }
+                }
+            }
+
             Item {
                 id: emptyStateOverlay
                 anchors.fill: parent
@@ -1418,8 +1506,8 @@ Rectangle {
                 height: currentPageHeight
                 scale: canvasZoom / 100.0
                 transformOrigin: Item.TopLeft
-                x: Math.round((canvasViewport.width - width * scale) / 2 + canvasPanX)
-                y: Math.round((canvasViewport.height - height * scale) / 2 + canvasPanY)
+                x: Math.round(canvasRulerSize + (canvasViewport.width - canvasRulerSize - width * scale) / 2 + canvasPanX)
+                y: Math.round(canvasRulerSize + (canvasViewport.height - canvasRulerSize - height * scale) / 2 + canvasPanY)
                 visible: root.hasProject
 
                 Rectangle {
