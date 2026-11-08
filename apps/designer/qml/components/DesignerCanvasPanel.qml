@@ -98,6 +98,13 @@ Rectangle {
     property bool _undoSuppressed: false
     readonly property bool canUndo: _undoStack.length > 0
     readonly property bool canRedo: _redoStack.length > 0
+    // 8 点缩放手柄：归一化锚点（0/0.5/1）与对应光标形状。
+    readonly property var _handleNX: [0, 0.5, 1, 1, 1, 0.5, 0, 0]
+    readonly property var _handleNY: [0, 0, 0, 0.5, 1, 1, 1, 0.5]
+    readonly property var _handleCursors: [
+        Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor, Qt.SizeHorCursor,
+        Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor, Qt.SizeHorCursor
+    ]
     // 画布本地增删/拖拽/缩放的任何结果都立即同步给 Controller 权威，
     // 使"权威重投影"永远基于最新数据（避免旧权威覆盖刚落件的图元）。
     onCanvasWidgetsChanged: {
@@ -421,6 +428,45 @@ Rectangle {
         }
     }
 
+    // 图元右键上下文菜单：结构性操作不必再回工具栏。
+    Menu {
+        id: canvasContextMenu
+        objectName: "canvasContextMenu"
+
+        MenuItem {
+            text: "置顶"
+            enabled: root.selectedWidgetIndex >= 0
+            onTriggered: root.bringToFront()
+        }
+        MenuItem {
+            text: "置底"
+            enabled: root.selectedWidgetIndex >= 0
+            onTriggered: root.sendToBack()
+        }
+        MenuSeparator { }
+        MenuItem {
+            text: "再制（Ctrl+D）"
+            enabled: root.selectedWidgetIndex >= 0
+            onTriggered: root.duplicateSelectedWidget()
+        }
+        MenuItem {
+            text: "删除（Delete）"
+            enabled: root.selectedWidgetIndex >= 0 || root.selectedWidgetIds.length > 0
+            onTriggered: root.removeSelectedWidgets()
+        }
+        MenuSeparator { }
+        MenuItem {
+            text: "撤销（Ctrl+Z）"
+            enabled: root.canUndo
+            onTriggered: root.undo()
+        }
+        MenuItem {
+            text: "重做（Ctrl+Y）"
+            enabled: root.canRedo
+            onTriggered: root.redo()
+        }
+    }
+
     // #1177 GUI 打磨：按类型删除该类型的全部画布实例（来自 P09「删除全部实例」批量操作）。
     // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 P11 受 _canvasLoadedProjectId 守卫不重载，删除保留。
     function removeCanvasWidgetsByType(typeId) {
@@ -713,6 +759,23 @@ Rectangle {
         canvasWidgets = next
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
     }
+    // 一次手势提交几何（位置+尺寸）：只压一次撤销栈，避免拖动手柄产生两条历史。
+    function applyWidgetGeometry(index, x, y, w, h) {
+        if (index < 0 || index >= canvasWidgets.length) return false
+        const gx = Math.round(x / root.canvasGridSize) * root.canvasGridSize
+        const gy = Math.round(y / root.canvasGridSize) * root.canvasGridSize
+        const gw = Math.max(24, Math.round(w))
+        const gh = Math.max(16, Math.round(h))
+        const cur = root.canvasWidgets[index]
+        if (cur && cur.x === gx && cur.y === gy && cur.w === gw && cur.h === gh) return false
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { x: gx, y: gy, w: gw, h: gh })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
+    }
+
     // #1177 P0-B Task1：缩放（尺寸变更）标记未保存。
     function resizeWidget(index, w, h) {
         if (index < 0 || index >= canvasWidgets.length) return
@@ -1719,6 +1782,8 @@ Rectangle {
                         model: root.canvasWidgets
                         delegate: Rectangle {
                             id: widgetCard
+                            // 捕获外层委托索引：嵌套 Repeater（手柄）会遮蔽 index。
+                            readonly property int cardIndex: index
                             required property var modelData
                             required property int index
                             x: modelData.x
@@ -1921,10 +1986,79 @@ Rectangle {
                                 visible: root.multiSelect && root.selectedWidgetIds.indexOf(modelData.id) >= 0
                             }
 
+                            // 8 点缩放手柄（选中且非多选时显示）：拖动仅作视觉预览，
+                            // 释放时经 applyWidgetGeometry 一次性提交（单条撤销记录）。
+                            Repeater {
+                                model: 8
+                                delegate: Rectangle {
+                                    objectName: "widgetResizeHandle"
+                                    required property int index
+                                    readonly property real nx: root._handleNX[index]
+                                    readonly property real ny: root._handleNY[index]
+                                    visible: root.selectedWidgetIndex === widgetCard.cardIndex && !root.multiSelect
+                                    width: 8; height: 8; radius: 2; z: 30
+                                    color: HyTokens.surfacePanel
+                                    border.width: 1
+                                    border.color: tokens.pageAccentPrimary
+                                    x: nx * (widgetCard.width - width)
+                                    y: ny * (widgetCard.height - height)
+
+                                    property real startMX: 0
+                                    property real startMY: 0
+                                    property real startW: 0
+                                    property real startH: 0
+                                    property real startX: 0
+                                    property real startY: 0
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: root._handleCursors[index]
+                                        onPressed: function (mouse) {
+                                            root.forceActiveFocus()
+                                            const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                                            startMX = p.x
+                                            startMY = p.y
+                                            startW = widgetCard.width
+                                            startH = widgetCard.height
+                                            startX = widgetCard.x
+                                            startY = widgetCard.y
+                                        }
+                                        onPositionChanged: function (mouse) {
+                                            const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                                            const dx = p.x - startMX
+                                            const dy = p.y - startMY
+                                            let x = startX, y = startY, w = startW, h = startH
+                                            if (nx === 1) w = startW + dx
+                                            else if (nx === 0) { w = startW - dx; x = startX + dx }
+                                            if (ny === 1) h = startH + dy
+                                            else if (ny === 0) { h = startH - dy; y = startY + dy }
+                                            widgetCard.width = Math.max(24, w)
+                                            widgetCard.height = Math.max(16, h)
+                                            widgetCard.x = x
+                                            widgetCard.y = y
+                                        }
+                                        onReleased: {
+                                            root.applyWidgetGeometry(widgetCard.cardIndex, widgetCard.x, widgetCard.y,
+                                                                     widgetCard.width, widgetCard.height)
+                                        }
+                                    }
+                                }
+                            }
+
                             MouseArea {
                                 anchors.fill: parent
+                                objectName: "widgetHitArea"
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 drag.target: parent
-                                onPressed: {
+                                onPressed: function (mouse) {
+                                    if (mouse.button === Qt.RightButton) {
+                                        root.forceActiveFocus()
+                                        root.selectedWidgetIndex = index
+                                        root.applyWidgetSelection()
+                                        canvasContextMenu.popup()
+                                        mouse.accepted = true
+                                        return
+                                    }
                                     root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
                                     if (root.multiSelect) {
                                         root.toggleWidgetSelected(modelData.id)

@@ -213,6 +213,42 @@ int main(int argc, char* argv[])
         spin(120);
     }
 
+    // PROBE(P11) 缩放手柄：单步提交几何（位置+尺寸）且可撤销；右键菜单已就位。
+    {
+        QObject* canvas = pageItem(window);
+        const QVariantList ws = canvas ? canvas->property("canvasWidgets").toList() : QVariantList();
+        bool geoOk = false;
+        if (!ws.isEmpty()) {
+            const QVariantMap w0 = ws.first().toMap();
+            const int oldW = w0.value(QStringLiteral("w")).toInt();
+            const int newW = oldW + 40;
+            const int newH = w0.value(QStringLiteral("h")).toInt() + 20;
+            const bool applied = QMetaObject::invokeMethod(
+                canvas, "applyWidgetGeometry",
+                Q_ARG(QVariant, QVariant(0)),
+                Q_ARG(QVariant, QVariant(w0.value(QStringLiteral("x")))),
+                Q_ARG(QVariant, QVariant(w0.value(QStringLiteral("y")))),
+                Q_ARG(QVariant, QVariant(newW)),
+                Q_ARG(QVariant, QVariant(newH)));
+            spin(150);
+            const int w1 = pageItem(window)->property("canvasWidgets").toList()
+                               .first().toMap().value(QStringLiteral("w")).toInt();
+            QMetaObject::invokeMethod(pageItem(window), "undo");
+            spin(150);
+            const int w2 = pageItem(window)->property("canvasWidgets").toList()
+                               .first().toMap().value(QStringLiteral("w")).toInt();
+            QMetaObject::invokeMethod(pageItem(window), "redo");
+            spin(150);
+            geoOk = applied && w1 == newW && w2 == oldW;
+        }
+        check(geoOk, QStringLiteral("PROBE(P11) 缩放手柄单步提交几何并可撤销"));
+        check(canvas && canvas->findChild<QObject*>(QStringLiteral("canvasContextMenu")) != nullptr,
+              QStringLiteral("PROBE(P11) 图元右键上下文菜单存在"));
+        // 撤销/重做清空选择，恢复身份供 P15 使用。
+        QMetaObject::invokeMethod(window, "selectWidgetById", Q_ARG(QVariant, QVariant(widgetId)));
+        spin(120);
+    }
+
     // ── P09 实例配置：读画布实例快照（语义为"最近载入/保存"的快照）──
     // 先执行真实保存命令，使 P11 把当前画布发布为实例快照，再让 P09 读取。
     QMetaObject::invokeMethod(window, "saveActivePage");
