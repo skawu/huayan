@@ -69,7 +69,9 @@ int main(int argc, char **argv) {
 
     engine.rootContext()->setContextProperty(QStringLiteral("runtimeDataBridge"), &bridge);
     engine.rootContext()->setContextProperty(QStringLiteral("tagManager"), &bridge);
-    engine.rootContext()->setContextProperty(QStringLiteral("bindingEngineRef"), &bindingEngine);
+    // 场景通过 readonly property bindingEngineRef 读取上下文属性 `bindingEngine`（HyRuntimeScene.qml:46），
+    // 故此处须以 `bindingEngine` 为名注入（非 bindingEngineRef）。
+    engine.rootContext()->setContextProperty(QStringLiteral("bindingEngine"), &bindingEngine);
     engine.rootContext()->setContextProperty(QStringLiteral("widgetFactory"), &dummyFactory);
     // actionExecutor / flowRuntime 不设置：场景以 typeof 守卫，空工程路径不触发。
 
@@ -139,6 +141,47 @@ int main(int argc, char **argv) {
         std::printf("FAIL: bindingEngine.registerBinding called %d times (expected 0 for transform binding)\n",
                     bindingEngine.registerBindingCallCount);
         pass = false;
+    }
+
+    // 断言 3（逆向路由）：非 transform 绑定须路由到 C++ BindingEngine，且初始值仍由场景写入。
+    bindingEngine.registerBindingCallCount = 0;
+    MockTarget target2;
+    target2.setObjectName(QStringLiteral("w2"));
+    QVariantMap bindingModel2;
+    bindingModel2.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+    bindingModel2.insert(QStringLiteral("sourceRef"), QStringLiteral("T2"));
+    bindingModel2.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+    QVariantMap opts2;
+    opts2.insert(QStringLiteral("valueType"), QStringLiteral("number"));
+    opts2.insert(QStringLiteral("fallback"), 0);
+    bindingModel2.insert(QStringLiteral("options"), opts2);
+    bindingModel2.insert(QStringLiteral("id"), QStringLiteral("b2"));
+    bindingModel2.insert(QStringLiteral("enabled"), true);
+    QVariantMap itemData2;
+    itemData2.insert(QStringLiteral("id"), QStringLiteral("w2"));
+    itemData2.insert(QStringLiteral("bindingModels"), QVariantList() << bindingModel2);
+    bool ok2 = QMetaObject::invokeMethod(
+        sceneRoot, "registerBindings",
+        Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(&target2))),
+        Q_ARG(QVariant, itemData2),
+        Q_ARG(QVariant, componentMeta));
+    if (!ok2) {
+        std::printf("FAIL: registerBindings(itemData2) invocation failed\n");
+        pass = false;
+    } else {
+        if (bindingEngine.registerBindingCallCount == 1) {
+            std::printf("PASS: non-transform binding routed to C++ BindingEngine (registerBinding called once)\n");
+        } else {
+            std::printf("FAIL: bindingEngine.registerBinding called %d times (expected 1 for non-transform)\n",
+                        bindingEngine.registerBindingCallCount);
+            pass = false;
+        }
+        if (qAbs(target2.value() - 2.0) < 1e-9) {
+            std::printf("PASS: non-transform binding initial value applied (tag T2 -> %f)\n", target2.value());
+        } else {
+            std::printf("FAIL: target2.value=%f, expected 2\n", target2.value());
+            pass = false;
+        }
     }
 
     delete sceneRoot;
