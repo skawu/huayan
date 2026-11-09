@@ -11,6 +11,11 @@
 #include <QCoreApplication>
 #include <QVariantMap>
 #include <QVariantList>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <cstdio>
 #include "projectdocumentcontroller.h"
 
@@ -30,8 +35,12 @@ int main(int argc, char** argv) {
     page.insert(QStringLiteral("items"), QVariantList() << QVariantMap{{QStringLiteral("id"), QStringLiteral("w1")}});
     QVariantMap project;
     project.insert(QStringLiteral("pages"), QVariantList() << page);
+    // canonical 契约要求 metadata.name 非空（saveProject 会据此校验，缺失即拒收）。
+    QVariantMap meta;
+    meta.insert(QStringLiteral("name"), QStringLiteral("roundtrip-probe"));
     QVariantMap doc;
     doc.insert(QStringLiteral("project"), project);
+    doc.insert(QStringLiteral("metadata"), meta);
     check(controller.beginEditing(doc), "beginEditing establishes editing session");
 
     // 分支一：UI 投影仅携带 tags（不含 pages），应只收敛 tags，不动 pages 结构。
@@ -66,6 +75,24 @@ int main(int argc, char** argv) {
                                       .value(QStringLiteral("tags")).toList();
     check(gotTags2.size() == 2,
           "tags preserved when UI omits tags key (authority not overwritten by stale projection)");
+
+    // 完整往返：saveEditingProject → saveProject 经 mergeDesignerOwnedDataFromUi 把 tags
+    // 合并进 canonical content.data → loadProject 重开读回，验证收敛到唯一持久化权威。
+    const QString tmp = QDir::tempPath() + QStringLiteral("/huayan_tags_roundtrip.hy");
+    QFile::remove(tmp);
+    check(controller.saveEditingProject(tmp),
+          "saveEditingProject persists editing document (with tags) to canonical file");
+    const QVariantMap reloaded = controller.loadProject(tmp);
+    // loadProject 返回的 canonicalContent.data 是 JSON 文本（非嵌套 map），需解析后断言。
+    const QString dataJson = reloaded.value(QStringLiteral("canonicalContent")).toMap()
+                                 .value(QStringLiteral("data")).toString();
+    const QJsonObject dataObj = QJsonDocument::fromJson(dataJson.toUtf8()).object();
+    const QJsonArray rtTags = dataObj.value(QStringLiteral("tags")).toArray();
+    check(rtTags.size() == 2
+          && rtTags.at(0).toObject().value(QStringLiteral("name")).toString() == QStringLiteral("pressure")
+          && rtTags.at(1).toObject().value(QStringLiteral("name")).toString() == QStringLiteral("motor_status"),
+          "tags converged into canonical content.data.tags after save+reload (single authority, no second fact source)");
+    QFile::remove(tmp);
 
     std::printf("\nTAGS-CONVERGENCE: %s\n", g_failures == 0 ? "ALL PASS" : "FAILURES PRESENT");
     return g_failures == 0 ? 0 : 1;
