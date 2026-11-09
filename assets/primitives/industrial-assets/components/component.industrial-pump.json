@@ -67,9 +67,9 @@
     }
   ],
   "bindingModels": [
-    { "sourceRef": "pressure", "targetProperty": "pressure" },
-    { "sourceRef": "flow_rate", "targetProperty": "flow" },
-    { "sourceRef": "motor_status", "targetProperty": "motorStatus" }
+    { "sourceRef": "pressure", "targetProperty": "dischargePressure" },
+    { "sourceRef": "flow_rate", "targetProperty": "flowRate" },
+    { "sourceRef": "motor_status", "targetProperty": "isRunning" }
   ],
   "actions": [
     {

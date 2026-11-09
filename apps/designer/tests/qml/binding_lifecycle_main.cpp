@@ -897,7 +897,7 @@ void writeAssetScenario(const QString& path)
     };
 
     // 实例 A：磁盘已有「实例覆盖」(value<-instance.tag, id=bm.inst.value) 与实例专有 quality。
-    // 类型默认来自 catalog：value<-pressure, motorStatus<-motor_status。
+    // 类型默认来自 catalog：value<-pressure, status<-motor_status。
     QJsonArray bmsA;
     bmsA << model(QStringLiteral("bm.inst.value"), QStringLiteral("instance.tag"),
                   QStringLiteral("value"), 7.5, QStringLiteral("double"));
@@ -961,7 +961,7 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
             continue;
         for (const QVariant& b : cm.value(QStringLiteral("bindingModels")).toList()) {
             const QVariantMap bm = b.toMap();
-            if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("motorStatus"))
+            if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("status"))
                 metricCardWithDefaults = true;
         }
     }
@@ -1004,7 +1004,7 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
         bool hasDefaultOnly = false, hasInstanceQuality = false, defaultHasId = false;
         for (const QVariant& v : bms) {
             const QVariantMap x = v.toMap();
-            if (x.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("motorStatus")
+            if (x.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("status")
                     && x.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("motor_status")) {
                 hasDefaultOnly = true;
                 defaultHasId = !x.value(QStringLiteral("id")).toString().isEmpty()
@@ -1013,7 +1013,7 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
             if (x.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("quality"))
                 hasInstanceQuality = true;
         }
-        check(hasDefaultOnly, "R2-ASSET(load): new type-default motorStatus propagated into instance");
+        check(hasDefaultOnly, "R2-ASSET(load): new type-default status propagated into instance");
         check(defaultHasId, "R2-ASSET(load): propagated type-default has formal id/sourceType (no id-less canonical model)");
         check(hasInstanceQuality, "R2-ASSET(load): instance-only quality binding NOT dropped");
         const QVariantList fbs = bindingsOf(canvas, frozenId);

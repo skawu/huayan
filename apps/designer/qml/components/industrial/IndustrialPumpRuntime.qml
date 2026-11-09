@@ -7,21 +7,25 @@ import Huayan.DesignSystem 1.0
 // Component.onCompleted 拉取一次。
 // bindingModels：sourceRef -> targetProperty。优先使用宿主透传的元数据绑定，
 // 缺省回退到内嵌 demo 绑定（对接 MockTagService 的 pressure / flow_rate / motor_status）。
+// 属性词汇必须与资产 bindableProperties 及运行时 HyPump.qml 完全一致
+//（dischargePressure / flowRate / isRunning / hasAlarm），否则在 Runtime 静默丢弃。
 // 颜色统一走已冻结的浅色 DesignSystem，避免出现「深色图元块 + 浅色工作台」割裂。
 Item {
     id: root
     property string assetId: ""
     property string title: "水泵"
-    property string motorStatus: "运行"
-    readonly property bool running: motorStatus === "运行"
-    readonly property bool fault: motorStatus === "故障"
-    property var pressure: 0
-    property var flow: 0
+    // 规范词汇（与资产 bindableProperties / 运行时 HyPump.qml 一致）。
+    property var dischargePressure: 0
+    property var flowRate: 0
+    property bool isRunning: false
+    property bool hasAlarm: false
+    readonly property bool running: isRunning === true || isRunning === "运行"
+    readonly property bool fault: hasAlarm === true || hasAlarm === "故障"
     // 内嵌 demo 回退绑定（原型期使用；宿主若透传 componentMetadata.bindingModels 则以其为准）。
     property var bindingModels: [
-        { sourceRef: "pressure", targetProperty: "pressure" },
-        { sourceRef: "flow_rate", targetProperty: "flow" },
-        { sourceRef: "motor_status", targetProperty: "motorStatus" }
+        { sourceRef: "pressure", targetProperty: "dischargePressure" },
+        { sourceRef: "flow_rate", targetProperty: "flowRate" },
+        { sourceRef: "motor_status", targetProperty: "isRunning" }
     ]
 
     function applyBinding(model) {
@@ -75,8 +79,8 @@ Item {
             spacing: 4
             Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true }
             Text { text: root.running ? "运行中" : "停止"; color: root.running ? HyTokens.stateGood : HyTokens.textSecondary; font.pixelSize: 12 }
-            Text { text: "压力 " + (root.pressure !== undefined && root.pressure !== null ? root.pressure : "--") + " MPa"; color: HyTokens.brandPrimary; font.pixelSize: 13 }
-            Text { text: "流量 " + (root.flow !== undefined && root.flow !== null ? root.flow : "--") + " m³/h"; color: HyTokens.brandPrimary; font.pixelSize: 13 }
+            Text { text: "压力 " + (root.dischargePressure !== undefined && root.dischargePressure !== null ? root.dischargePressure : "--") + " MPa"; color: HyTokens.brandPrimary; font.pixelSize: 13 }
+            Text { text: "流量 " + (root.flowRate !== undefined && root.flowRate !== null ? root.flowRate : "--") + " m³/h"; color: HyTokens.brandPrimary; font.pixelSize: 13 }
             Text { text: root.fault ? "故障" : "正常"; color: root.fault ? HyTokens.stateCritical : HyTokens.stateGood; font.pixelSize: 11 }
         }
     }
