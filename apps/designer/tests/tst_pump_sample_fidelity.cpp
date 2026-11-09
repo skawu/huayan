@@ -14,7 +14,9 @@
 // 只读断言，不改产品行为；经 Designer 测试树（build.cmd verify）执行。
 
 #include "projectdocumentcontroller.h"
+#include "core/metadata/componentmetadata.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -25,6 +27,7 @@
 #include <QVariantMap>
 
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <string>
 
@@ -88,6 +91,15 @@ int main()
 {
     std::cout << "== #1177 ENG-P0 Designer pump-sample load fidelity ==\n";
 
+    // 镜像真实 Designer 启动：构造 QCoreApplication 并把内置资产包载入
+    // ComponentMetadataRegistry（否则 componentMetadataFor 只返回 C++ 回退注册表，
+    // 其中泵的 bindableProperties 为空，会误判参考泵样例绑定为“非规范”）。
+    int argc = 1;
+    char arg0[] = "pump-sample-fidelity";
+    char* argv[] = { arg0, nullptr };
+    QCoreApplication app(argc, argv);
+    ComponentMetadataRegistry::loadBuiltinAssetCatalog();
+
     const auto path = exampleProject("pump-station-monitoring-canonical.hy");
     check(std::filesystem::exists(path),
           "pump sample exists at " + path.string());
@@ -149,6 +161,39 @@ int main()
     check(pressureDouble, "tag pressure is double");
     check(flowDouble, "tag flow_rate is double");
     check(motorInt, "tag motor_status is int (0=停止/1=运行/2=故障; numeric, MQTT-drivable)");
+
+    // ③b 参考泵样例「真实可用」硬保证：每个图元的正式 binding 的 targetProperty
+    // 必须属于该组件类型的规范可绑属性（bindableProperties），否则在运行时因控件
+    // 无此属性被 applyBindingValue 静默丢弃（找不到属性即 continue）。这与 #1177
+    // 已修的资产默认绑定契约同源——此处锁住「工程自带绑定」同样不指向预览侧/旧名。
+    std::function<void(const QJsonValue&)> walkItems = [&](const QJsonValue& v) {
+        if (v.isObject()) {
+            const QJsonObject o = v.toObject();
+            const QString t = o.value(QStringLiteral("type")).toString();
+            if (o.contains(QStringLiteral("bindingModels")) && o["bindingModels"].isArray()
+                && !t.isEmpty()) {
+                const QVariantMap meta = controller.componentMetadataFor(t);
+                const QVariantMap bps = meta.value(QStringLiteral("bindableProperties")).toMap();
+                const bool metaOk = !bps.isEmpty();
+                for (const QJsonValue& b : o["bindingModels"].toArray()) {
+                    const QJsonObject bo = b.toObject();
+                    const QString tp = bo.value(QStringLiteral("targetProperty")).toString();
+                    if (!tp.isEmpty()) {
+                        const bool ok = metaOk && bps.contains(tp);
+                        check(ok, std::string("参考泵样例绑定 targetProperty '") + tp.toStdString()
+                                      + "' on " + t.toStdString()
+                                      + "' 是规范可绑属性（运行时可消费，非静默丢弃）");
+                    }
+                }
+            }
+            for (auto it = o.constBegin(); it != o.constEnd(); ++it)
+                walkItems(it.value());
+        } else if (v.isArray()) {
+            for (const QJsonValue& e : v.toArray())
+                walkItems(e);
+        }
+    };
+    walkItems(QJsonDocument::fromJson(presentationJson.toUtf8()).object());
 
     // ④ ENG-P0「保存 → 完全退出 → 重开核对」：经 Designer 专属 ordinary-save 路径
     //    （toCanonicalModel + mergeUiEditsIntoCanonicalPresentation）落地后再读回，
