@@ -18,8 +18,8 @@
     {
       "path": "components/component.industrial-metric-card.json",
       "kind": "component",
-      "bytes": 1276,
-      "sha256": "e19f62cd96ce67f65f2ce93fb146f594391aa5c1ffb119a37dae9f8d45d5cc52"
+      "bytes": 1177,
+      "sha256": "12c3e4c0ab26ce13162c921f0ff3bd3c76986298b7118ab842391845e239871f"
     },
     {
       "path": "components/component.industrial-status-light.json",

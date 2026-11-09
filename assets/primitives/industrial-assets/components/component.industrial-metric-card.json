@@ -32,11 +32,6 @@
       "valueType": "double"
     },
     {
-      "id": "quality",
-      "name": "数据质量",
-      "valueType": "string"
-    },
-    {
       "id": "status",
       "name": "设备状态",
       "valueType": "string"
