@@ -53,7 +53,9 @@ Rectangle {
     property string actionTarget: ""
     property string actionProperty: ""
     property string actionValue: ""
-    property var projectTags: (typeof tagManager !== "undefined" && tagManager) ? tagManager.getAllTags() : ["temperature", "pressure", "flow_rate", "motor_status", "valve_position"]
+    // #1177：可绑定点位来自工程事实（canonical content.data.tags 的投影），由宿主壳注入。
+    // 不再从进程内 tagManager 或 demo 兜底数组取——那会与工程内实际点位不一致。
+    property var projectTags: []
     property color panelColor: tokens.colorBgPanel
     property color panelAltColor: tokens.colorBgPanelAlt
     property color borderColor: tokens.colorBorder
@@ -207,6 +209,17 @@ Rectangle {
                             border.width: tokens.borderThin
                             border.color: root.borderColor
                         }
+                    }
+
+                    // 无点位时明确指引，不用 demo 数据冒充可绑定项。
+                    Label {
+                        Layout.fillWidth: true
+                        visible: root.projectTags.length === 0
+                        text: "尚未定义点位：请先在「数据 → Tag 与点位映射」中新建点位。"
+                        color: root.mutedInkColor
+                        font.pixelSize: tokens.fontXs
+                        font.family: root.bodyFontFamily
+                        wrapMode: Text.Wrap
                     }
 
                     Label {
@@ -578,6 +591,7 @@ Rectangle {
                             border.color: root.borderColor
                         }
                     }
+
                 }
 
                 Button {

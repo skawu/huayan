@@ -1883,6 +1883,8 @@ ApplicationWindow {
                     // #1177 阶段 D：绑定编辑器经 hostShell 读写壳共享存储（objectBindings /
                     // selectedObjectId / selectedObjectBindableProperties / bindTagToSelectedObject）。
                     hostShell: root
+                    // #1177 建点位→绑点位：下拉消费同一份工程点位定义。
+                    projectTags: root.projectTagNames()
                 }
             }
 
@@ -2399,6 +2401,7 @@ ApplicationWindow {
                                 Layout.fillHeight: true
                                 visible: root.activeInspectorTab === "binding"
                                 hostShell: root
+                                projectTags: root.projectTagNames()
                             }
 
                             // 状态页：真实只读投影（当前对象已绑定项 + 来源/回退）。

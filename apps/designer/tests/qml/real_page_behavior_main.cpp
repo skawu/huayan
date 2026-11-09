@@ -476,6 +476,54 @@ int main(int argc, char* argv[])
         QFile::remove(exportPath);
     }
 
+    // ── PROBE(P15) 建点位→绑点位：下拉消费同一份工程事实，可真实提交绑定 ──
+    {
+        const QString boundTag = QStringLiteral("probe.pressure");
+        // 重新选中一个画布对象，供 commitBinding 写入共享 objectBindings。
+        check(gotoPage(window, "P11"), QStringLiteral("回到画布选取绑定对象"));
+        spin(250);
+        QString bindTargetId;
+        const QVariantList cw = pageItem(window)
+            ? pageItem(window)->property("canvasWidgets").toList() : QVariantList();
+        if (!cw.isEmpty())
+            bindTargetId = cw.first().toMap().value(QStringLiteral("id")).toString();
+        if (!bindTargetId.isEmpty())
+            QMetaObject::invokeMethod(window, "selectWidgetById",
+                                      Q_ARG(QVariant, QVariant(bindTargetId)));
+        spin(120);
+
+        check(gotoPage(window, "P15"), QStringLiteral("P15 可进入"));
+        spin(200);
+        QObject* p15b = pageItem(window);
+        bool tagInDropdown = false;
+        if (p15b) {
+            const QVariantList offered = p15b->property("projectTags").toList();
+            for (const QVariant& t : offered) {
+                if (t.toString() == boundTag)
+                    tagInDropdown = true;
+            }
+        }
+        check(tagInDropdown,
+              QStringLiteral("PROBE(P15) 新建点位出现在绑定下拉（工程事实同源）"));
+
+        if (p15b && !bindTargetId.isEmpty()) {
+            p15b->setProperty("bindingProperty", QStringLiteral("value"));
+            p15b->setProperty("bindingTag", boundTag);
+            QMetaObject::invokeMethod(p15b, "commitBinding");
+            spin(180);
+        }
+        bool bindingWritten = false;
+        const QVariantMap ob = window->property("objectBindings").toMap();
+        for (auto it = ob.constBegin(); it != ob.constEnd(); ++it) {
+            for (const QVariant& b : it.value().toList()) {
+                if (b.toMap().value(QStringLiteral("sourceRef")).toString() == boundTag)
+                    bindingWritten = true;
+            }
+        }
+        check(bindingWritten,
+              QStringLiteral("PROBE(P15) 绑定到新建点位写入共享绑定表"));
+    }
+
     if (g_failures > 0) {
         std::printf("REAL_PAGE_BEHAVIOR_FAIL (%d)\n", g_failures);
         return 2;
