@@ -377,6 +377,59 @@ int main(int argc, char* argv[])
           QStringLiteral("PROBE(P01) 读取工程事实：recentProjects=%1（controller.listProjects）")
               .arg(listLen(pageItem(window), "recentProjects")));
 
+    // ── PROBE(P14) 新建点位垂直切片：写入工程事实 → 校验可见 → 保存 → 重开仍在 ──
+    // P14 仍为 prototype（导入/删除/查询按钮未接线），此探针只证明「新建点位」这一条
+    // 已接上同一份 canonical 权威，不据此把整页升级为 real。
+    {
+        const QString tagName = QStringLiteral("probe.pressure");
+        QVariantMap def;
+        def.insert(QStringLiteral("name"), tagName);
+        def.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+        def.insert(QStringLiteral("unit"), QStringLiteral("MPa"));
+        def.insert(QStringLiteral("description"), QStringLiteral("探针点位"));
+        const bool added = QMetaObject::invokeMethod(
+            window, "addProjectTag", Q_ARG(QVariant, QVariant(def)));
+        spin(150);
+        const int tagCount = listLen(window, "projectTags");
+
+        // 校验可见：引用新点位不应产生「悬空绑定」错误。
+        QVariantMap binds = window->property("objectBindings").toMap();
+        QVariantMap goodBinding;
+        goodBinding.insert(QStringLiteral("sourceRef"), tagName);
+        goodBinding.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+        QVariantList goodList;
+        goodList.append(goodBinding);
+        binds.insert(QStringLiteral("probe-tag-object"), goodList);
+        window->setProperty("objectBindings", binds);
+        QMetaObject::invokeMethod(window, "runValidation");
+        spin(150);
+        bool tagVisibleToValidation = true;
+        const QVariantList errs = window->property("validationErrors").toList();
+        for (const QVariant& e : errs) {
+            const QVariantMap em = e.toMap();
+            if (em.value(QStringLiteral("sourceFb")).toString() == tagName
+                    || em.value(QStringLiteral("objectId")).toString() == QStringLiteral("probe-tag-object"))
+                tagVisibleToValidation = false;
+        }
+
+        // 保存（P01 活动页 → commitProject 路径）后重开，点位定义必须仍在。
+        const QString projectPath = window->property("currentProjectFilePath").toString();
+        const bool saved = QMetaObject::invokeMethod(window, "saveActivePage");
+        spin(300);
+        const bool reopened = QMetaObject::invokeMethod(
+            window, "openProjectAt", Q_ARG(QVariant, QVariant(projectPath)));
+        spin(400);
+        bool tagRestored = false;
+        const QVariantList tagsAfter = window->property("projectTags").toList();
+        for (const QVariant& t : tagsAfter) {
+            if (t.toMap().value(QStringLiteral("name")).toString() == tagName)
+                tagRestored = true;
+        }
+        check(added && tagCount == 1 && tagVisibleToValidation && saved && reopened && tagRestored,
+              QStringLiteral("PROBE(P14) 新建点位：added=%1 count=%2 校验可见=%3 saved=%4 reopened=%5 重开仍在=%6")
+                  .arg(added).arg(tagCount).arg(tagVisibleToValidation).arg(saved).arg(reopened).arg(tagRestored));
+    }
+
     if (g_failures > 0) {
         std::printf("REAL_PAGE_BEHAVIOR_FAIL (%d)\n", g_failures);
         return 2;

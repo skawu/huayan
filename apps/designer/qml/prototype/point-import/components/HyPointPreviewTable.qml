@@ -12,9 +12,32 @@ Rectangle {
     border.width: 1
     border.color: HyPrototypeTheme.borderLight
 
-    // 场景开关：#2991「无点位」场景——开启后隐藏数据行并显示空态，
-    // 不用空白表格冒充有数据。
+    // 场景开关：#2991「无点位」场景——开启后隐藏数据行并显示空态。
     property bool showEmpty: false
+    // #1177：真实工程点位定义（content.data.tags 投影），由宿主注入。
+    property var rows: []
+    readonly property var mappedRows: (function () {
+        const out = []
+        const src = root.rows
+        if (!src || typeof src.length !== "number") return out
+        for (let i = 0; i < src.length; ++i) {
+            const t = src[i] || {}
+            out.push({
+                device: "工程点位",
+                name: String(t.name || ""),
+                desc: String(t.description || ""),
+                ptype: String(t.dataType || "double"),
+                proto: "—",
+                addr: "—",
+                unit: String(t.unit || ""),
+                rw: "R",
+                alarm: "无",
+                act: true
+            })
+        }
+        return out
+    })()
+    readonly property bool noRows: root.showEmpty || root.mappedRows.length === 0
 
     ColumnLayout {
         anchors.fill: parent
@@ -60,54 +83,38 @@ Rectangle {
             Layout.fillHeight: true
             clip: true
             spacing: 1
-            visible: !root.showEmpty
+            visible: !root.noRows
 
-            model: ListModel {
-                ListElement { device: "Belt101"; name: "runState"; desc: "1#皮带运行状态"; ptype: "bool"; proto: "Modbus"; addr: "40001"; unit: "-"; rw: "R"; alarm: "无"; act: true }
-                ListElement { device: "Belt101"; name: "beltSpeed"; desc: "1#皮带带速"; ptype: "double"; proto: "Modbus"; addr: "40002"; unit: "m/s"; rw: "R"; alarm: "高高限"; act: false }
-                ListElement { device: "Belt101"; name: "motorCurrent"; desc: "1#皮带电流"; ptype: "double"; proto: "Modbus"; addr: "40003"; unit: "A"; rw: "R"; alarm: "高限"; act: false }
-                ListElement { device: "Belt102"; name: "faultState"; desc: "2#皮带故障"; ptype: "bool"; proto: "Modbus"; addr: "40011"; unit: "-"; rw: "R"; alarm: "触发"; act: false }
-                ListElement { device: "Pump201"; name: "pressure"; desc: "水泵压力"; ptype: "double"; proto: "MQTT"; addr: "pump/201/p"; unit: "MPa"; rw: "R"; alarm: "低限"; act: false }
-                ListElement { device: "Camera301"; name: "online"; desc: "摄像头在线"; ptype: "bool"; proto: "MQTT"; addr: "cam/301/on"; unit: "-"; rw: "R"; alarm: "离线"; act: false }
-            }
+            model: root.mappedRows
 
             delegate: HyPointPreviewRow {
                 required property int index
-                required property string device
-                required property string name
-                required property string desc
-                required property string ptype
-                required property string proto
-                required property string addr
-                required property string unit
-                required property string rw
-                required property string alarm
-                required property bool act
+                required property var modelData
 
                 rowIndex: index
-                device: device
-                name: name
-                desc: desc
-                type: ptype
-                proto: proto
-                addr: addr
-                unit: unit
-                rw: rw
-                alarm: alarm
-                active: act
+                device: modelData.device
+                name: modelData.name
+                desc: modelData.desc
+                type: modelData.ptype
+                proto: modelData.proto
+                addr: modelData.addr
+                unit: modelData.unit
+                rw: modelData.rw
+                alarm: modelData.alarm
+                active: modelData.act
             }
         }
 
-        // 空态（无点位场景）：明确指引，不用空白表格冒充有数据。
+        // 空态（无点位场景 / 尚未定义点位）：明确指引，不用空白表格或 mock 冒充有数据。
         ColumnLayout {
-            visible: root.showEmpty
+            visible: root.noRows
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 8
             Item { Layout.fillHeight: true }
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: "未识别到任何点位"
+                text: "尚未定义点位"
                 color: HyPrototypeTheme.textPrimary
                 font.family: HyPrototypeTheme.headingFont
                 font.pixelSize: 15
@@ -117,7 +124,7 @@ Rectangle {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.maximumWidth: 460
                 horizontalAlignment: Text.AlignHCenter
-                text: "请检查数据源连接与点表配置，或从文件导入点位定义。空点位集不会写入任何默认值——Target 侧保持未定义语义。"
+                text: "点击上方「新建点位」创建设计态点位定义，保存后写入工程文件。此处不连接设备、不产生实时值；空点位集不会写入任何默认值。"
                 color: HyPrototypeTheme.textSecondary
                 font.family: HyPrototypeTheme.bodyFont
                 font.pixelSize: 12

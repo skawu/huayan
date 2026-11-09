@@ -1947,6 +1947,15 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
         pages[target] = page;
         changed = true;
     }
+    // #1177 新建点位：tags 是 Designer-owned 工程事实（canonical content.data.tags）。
+    // 与 pages 同级，随保存补丁进入编辑文档；saveEditingProject → saveProject 会经
+    // mergeDesignerOwnedDataFromUi 将其合并进 content.data，不另建事实源。
+    // 仅在 UI 显式携带该键时写入，未携带则保持权威原值（与 pages 补丁语义一致）。
+    const QVariantMap uiProject = uiDocument.value(QStringLiteral("project")).toMap();
+    if (uiProject.contains(QStringLiteral("tags"))) {
+        project.insert(QStringLiteral("tags"), uiProject.value(QStringLiteral("tags")));
+        changed = true;
+    }
     if (changed) {
         project.insert(QStringLiteral("pages"), pages);
         doc.insert(QStringLiteral("project"), project);

@@ -20,6 +20,9 @@ Rectangle {
     signal pointsAvailabilityChanged(bool available)
     // #1177 阶段 D：宿主壳引用，供绑定写入走壳共享存储（与 P15 一致）。
     property var hostShell: null
+    // #1177 新建点位：工程 `content.data.tags` 的投影（由壳注入），本页只读 + 发意图。
+    property var projectTags: []
+    signal createPointRequested(var def)
 
     // #1177 阶段 D：跨页绑定健康度（悬空诊断）。从 objectBindings + tagManager 实时计算，
     // 与 shell.runValidation 的悬空判定逻辑一致，但在数据/Tag 页常驻呈现，使用户能在绑定的
@@ -73,6 +76,73 @@ Rectangle {
     onObjectBindingsChanged: root.computeHealth()
     Component.onCompleted: root.computeHealth()
 
+    // #1177 新建点位：本页只收集输入并发出意图，落盘由壳的「保存」命令经 C++ 权威完成。
+    // 明确标注这是「设计态点位定义」，不冒充已连接设备/实时值。
+    Dialog {
+        id: newPointDialog
+        title: "新建点位（设计态定义）"
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        width: 380
+        x: Math.max(0, (root.width - width) / 2)
+        y: Math.max(0, (root.height - height) / 2)
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 8
+            Label { text: "点位名称（唯一）"; font.pixelSize: 11 }
+            TextField {
+                id: tagNameField
+                Layout.fillWidth: true
+                placeholderText: "如 pump.pressure"
+            }
+            Label { text: "数据类型"; font.pixelSize: 11 }
+            ComboBox {
+                id: tagTypeCombo
+                Layout.fillWidth: true
+                model: ["double", "int", "bool", "string"]
+            }
+            Label { text: "单位"; font.pixelSize: 11 }
+            TextField {
+                id: tagUnitField
+                Layout.fillWidth: true
+                placeholderText: "如 MPa（可空）"
+            }
+            Label { text: "描述"; font.pixelSize: 11 }
+            TextField {
+                id: tagDescField
+                Layout.fillWidth: true
+                placeholderText: "可空"
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "点位定义写入工程文件；设备连接与实时值由运行态负责，此处不产生实时数据。"
+                color: HyPrototypeTheme.textSecondary
+                font.pixelSize: 10
+            }
+        }
+
+        onOpened: {
+            tagNameField.text = ""
+            tagUnitField.text = ""
+            tagDescField.text = ""
+            tagTypeCombo.currentIndex = 0
+            tagNameField.forceActiveFocus()
+        }
+        onAccepted: {
+            const name = tagNameField.text.trim()
+            if (name.length === 0) return
+            root.createPointRequested({
+                name: name,
+                dataType: tagTypeCombo.currentText,
+                unit: tagUnitField.text.trim(),
+                description: tagDescField.text.trim()
+            })
+        }
+    }
+
     // #2991 场景复核修正：本页原在壳内再渲染一套 240px 深色侧导航，与应用壳的
     // 三层导航重复（双重导航、焦点分裂）。壳已提供 IA 三层导航，页面内容区
     // 直接铺满编辑器区域。
@@ -84,6 +154,9 @@ Rectangle {
         // Header bar with operation buttons + filter
         PImp.HyImportHeaderBar {
             Layout.fillWidth: true
+            pointCount: (root.projectTags && typeof root.projectTags.length === "number")
+                ? root.projectTags.length : 0
+            onNewPointRequested: newPointDialog.open()
         }
 
         // 场景开关：#2991「无点位」场景演示
@@ -246,6 +319,8 @@ Rectangle {
             id: pointTable
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // #1177：点表展示工程真实点位定义，不再用硬编码 mock 冒充有数据。
+            rows: root.projectTags
         }
     }
 }

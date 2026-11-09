@@ -388,6 +388,42 @@ ApplicationWindow {
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
     property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
+    // #1177 新建点位：工程点位定义的 QML 投影，唯一权威是 canonical `content.data.tags`。
+    // 读取来自 loadProject 的 project.tags；新增只改本投影并置 dirty，由「保存」统一落盘。
+    property var projectTags: []
+    function projectTagNames() {
+        const out = []
+        for (let i = 0; i < root.projectTags.length; ++i) {
+            const t = root.projectTags[i]
+            if (t && t.name) out.push(String(t.name))
+        }
+        return out
+    }
+    // P14 只发意图（createPointRequested），此处执行工程事实变更。
+    function addProjectTag(def) {
+        if (!def || !def.name) return false
+        const name = String(def.name).trim()
+        if (name.length === 0) return false
+        const next = root.projectTags.slice()
+        for (let i = 0; i < next.length; ++i) {
+            if (String(next[i].name) === name) return false   // 名称唯一，拒绝重复
+        }
+        next.push({
+            name: name,
+            dataType: def.dataType || "double",
+            unit: def.unit || "",
+            description: def.description || "",
+            value: (def.value === undefined) ? 0 : def.value
+        })
+        root.projectTags = next
+        root.projectDirty = true
+        // 同步进程内服务仅用于校验/预览；绝不作为持久化权威（真正落盘走 content.data.tags）。
+        if (typeof tagManager !== "undefined" && tagManager
+                && typeof tagManager.registerTag === "function") {
+            try { tagManager.registerTag(name, def.dataType || "double") } catch (e) {}
+        }
+        return true
+    }
     property var validationErrors: []
     property var validationWarnings: []
     property var validationInfos: []
@@ -410,6 +446,7 @@ ApplicationWindow {
                 if (!ref) continue
                 const tagExists = (typeof tagManager !== "undefined" && tagManager && tagManager.hasTag(ref))
                                 || (root.tagCatalog.indexOf(ref) >= 0)
+                                || (root.projectTagNames().indexOf(ref) >= 0)
                 if (!tagExists) {
                     errs.push({
                         level: "error",
@@ -697,7 +734,9 @@ ApplicationWindow {
             project: {
                 projectId: cur.projectId,
                 name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
-                pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages
+                pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages,
+                // #1177 新建点位：随保存写入 canonical content.data.tags（Designer-owned 事实）。
+                tags: root.projectTags
             }
         }
         // #1177 组态编辑：跨页保存同样只提交受控补丁（按 pageId/objectId 合并），
@@ -984,6 +1023,15 @@ ApplicationWindow {
         root._loadedPages = []
         root._loadedPagesProjectId = ""
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
+        // #1177 新建点位：点位定义来自同一份 canonical 工程文档（content.data.tags 的投影），
+        // 不另建内存事实源；重开核对时由此恢复。
+        let tagList = []
+        const rawTags = doc.project.tags
+        // Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（Array.isArray 为 false），按 length 遍历。
+        if (rawTags && typeof rawTags.length === "number") {
+            for (let ti = 0; ti < rawTags.length; ++ti) tagList.push(rawTags[ti])
+        }
+        root.projectTags = tagList
         // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
         root.currentProjectFilePath = filePath
@@ -1878,6 +1926,9 @@ ApplicationWindow {
                     selectedObjectId: root.selectedObjectId
                     objectBindings: root.objectBindings
                     simulationPreviewEnabled: root.simulationPreviewEnabled
+                    // #1177 新建点位：点位定义是工程事实投影；页面只发意图，写入由壳执行。
+                    projectTags: root.projectTags
+                    onCreatePointRequested: function (def) { root.addProjectTag(def) }
                     onPointsAvailabilityChanged: root.setPointsAvailable
                 }
             }
