@@ -270,6 +270,27 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
         WIN32_EXECUTABLE FALSE
     )
     add_test(NAME runtime-binding-spec COMMAND HuayanRuntimeBindingSpecTest)
+
+    # #1177 / PR #3077：运行时场景端到端绑定验证（offscreen，从源树加载真实 HyRuntimeScene.qml）。
+    # 直接驱动场景 registerBindings → applyBindingValue，验证 transformExpression 经 new Function
+    # 求值后写入控件属性，且带 transform 的绑定跳过 C++ BindingEngine（场景侧 JS 求值，避免重复/竞态）。
+    qt_add_executable(HuayanRuntimeSceneBindingTest
+        tests/tst_runtime_scene_binding.cpp
+    )
+    target_link_libraries(HuayanRuntimeSceneBindingTest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+    )
+    target_compile_features(HuayanRuntimeSceneBindingTest PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanRuntimeSceneBindingTest PRIVATE
+        HUAYAN_RUNTIME_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/app"
+    )
+    set_target_properties(HuayanRuntimeSceneBindingTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-scene-binding COMMAND HuayanRuntimeSceneBindingTest)
 endif()
 
 install(
