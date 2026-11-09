@@ -87,6 +87,10 @@ int main(int argc, char** argv)
         checkWidget(engine,
                     "qrc:/apps/runtime/qml/dashboard/HyTrend.qml",
                     c.mode, c.quality, c.expect);
+        // 指标卡同为运行时控件，须同样诚实呈现样本质量（#1177 数据质量功能落点）。
+        checkWidget(engine,
+                    "qrc:/apps/runtime/qml/components/common/HyMetricCard.qml",
+                    c.mode, c.quality, c.expect);
     }
 
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
