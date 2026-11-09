@@ -14,9 +14,14 @@
 //   P12 组件库：allWidgets 来自控制器资产目录（非空），双击真实插入
 //   P15 绑定：提交绑定后壳 objectBindings[选中对象] 非空
 //   P19 校验：注入悬空绑定后 validationErrors 非空
+//   P14 新建点位：写入工程事实→校验可见→保存→重开仍在（原型页局部探针）
+//   P23 工程副本导出：真实文件 + 真实 SHA-256 + 未保存修改时拒绝（原型页局部探针）
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QObject>
@@ -428,6 +433,47 @@ int main(int argc, char* argv[])
         check(added && tagCount == 1 && tagVisibleToValidation && saved && reopened && tagRestored,
               QStringLiteral("PROBE(P14) 新建点位：added=%1 count=%2 校验可见=%3 saved=%4 reopened=%5 重开仍在=%6")
                   .arg(added).arg(tagCount).arg(tagVisibleToValidation).arg(saved).arg(reopened).arg(tagRestored));
+    }
+
+    // ── PROBE(P23) 工程副本导出：真实文件 + 真实 SHA-256 + dirty 负例 ──
+    // 明确不是 RuntimePackage；仅验证「导出真实 canonical 工程副本」这一条能力。
+    {
+        const QString exportPath = QDir::tempPath()
+            + QStringLiteral("/huayan-export-probe-") + QString::number(QDateTime::currentMSecsSinceEpoch())
+            + QStringLiteral(".hy");
+        QFile::remove(exportPath);
+        QVariant exported;
+        const bool invoked = QMetaObject::invokeMethod(
+            window, "exportEngineeringCopy", Q_RETURN_ARG(QVariant, exported),
+            Q_ARG(QVariant, QVariant(exportPath)));
+        const QVariantMap r = exported.toMap();
+        const QString sha = r.value(QStringLiteral("sha256")).toString();
+        const qint64 bytes = r.value(QStringLiteral("bytes")).toLongLong();
+        const bool shaOk = (sha.length() == 64);
+        QFile exportedFile(exportPath);
+        const bool fileOk = exportedFile.exists() && exportedFile.size() == bytes;
+        QByteArray content;
+        if (exportedFile.open(QIODevice::ReadOnly)) {
+            content = exportedFile.readAll();
+            exportedFile.close();
+        }
+        const bool canonicalOk = content.contains("\"schemaVersion\"");
+        check(invoked && r.value(QStringLiteral("ok")).toBool() && bytes > 0
+                  && shaOk && fileOk && canonicalOk,
+              QStringLiteral("PROBE(P23) 真实导出：ok=%1 bytes=%2 sha256=%3 文件一致=%4 canonical=%5")
+                  .arg(r.value(QStringLiteral("ok")).toBool()).arg(bytes)
+                  .arg(sha.left(12)).arg(fileOk).arg(canonicalOk));
+
+        // 负例：存在未保存修改时拒绝导出（避免导出陈旧内容）。
+        window->setProperty("projectDirty", true);
+        QVariant rejected;
+        QMetaObject::invokeMethod(window, "exportEngineeringCopy",
+                                  Q_RETURN_ARG(QVariant, rejected),
+                                  Q_ARG(QVariant, QVariant(exportPath + QStringLiteral(".2"))));
+        window->setProperty("projectDirty", false);
+        check(rejected.toMap().value(QStringLiteral("ok")).toBool() == false,
+              QStringLiteral("PROBE(P23) 未保存修改时拒绝导出"));
+        QFile::remove(exportPath);
     }
 
     if (g_failures > 0) {

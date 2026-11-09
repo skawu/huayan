@@ -62,6 +62,11 @@ public:
     // 成功不改变工程身份；既有目标保留 metadata.id，首次提交由 path-targeted seam 铸新身份。
     Q_INVOKABLE bool saveProject(const QString &filePath, const QVariantMap &document);
     Q_INVOKABLE bool exportProject(const QString &filePath, const QVariantMap &document);
+    /// #1177：导出「当前已保存 canonical 工程文档的副本」（数据原样保真）。
+    /// 不是 RuntimePackage：无 manifest/contentHash/签名/接纳，仅用于归档核对，
+    /// 可被 Runtime `--project` 的 dev/compat 入口按内容读取。返回真实大小与 SHA-256。
+    Q_INVOKABLE QVariantMap exportEngineeringCopy(const QString &sourcePath,
+                                                  const QString &targetPath);
     // loadProject：确定性分类输入；canonical-shaped 但损坏/缺 envelope/版本不支持的文档
     // fail-closed 返回空 map，绝不回退到 legacy 重解释。调用方须检查返回值与 persistenceState。
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);

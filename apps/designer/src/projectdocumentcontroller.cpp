@@ -31,9 +31,11 @@
 #include "AssetServiceImpl.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1610,6 +1612,68 @@ bool ProjectDocumentController::exportProject(const QString &filePath, const QVa
 
     setLastError(QString());
     return true;
+}
+
+QVariantMap ProjectDocumentController::exportEngineeringCopy(const QString &sourcePath,
+                                                             const QString &targetPath)
+{
+    // #1177：真实导出「已保存 canonical 工程文档的字节级副本」。
+    // 边界：不是 RuntimePackage（无 manifest / contentHash / 签名 / Admission），
+    // 也不复用 exportProject（后者经 toCanonicalModel 重建会丢 canonical slots）。
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("path"), targetPath);
+    result.insert(QStringLiteral("documentType"), QStringLiteral("huayan-engineering-copy"));
+
+    // fail-closed：源必须是唯一 canonical reader 认可的工程文档。
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(std::filesystem::path(toStd(sourcePath)));
+    if (!canonical.has_value()) {
+        const QString err = QStringLiteral("源工程不是有效 canonical 文档，拒绝导出");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+
+    QFile src(sourcePath);
+    if (!src.open(QIODevice::ReadOnly)) {
+        const QString err = QStringLiteral("无法读取源工程文件");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+    const QByteArray bytes = src.readAll();
+    src.close();
+    if (bytes.isEmpty()) {
+        const QString err = QStringLiteral("源工程文件为空，拒绝导出");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+
+    // 原子提交：QSaveFile 避免半文件；写完再计算真实摘要。
+    QSaveFile out(targetPath);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        const QString err = QStringLiteral("无法写入目标文件");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+    if (out.write(bytes) != bytes.size() || !out.commit()) {
+        const QString err = QStringLiteral("导出提交失败");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("bytes"), qlonglong(bytes.size()));
+    result.insert(QStringLiteral("sha256"),
+                  QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
+    result.insert(QStringLiteral("schemaVersion"), QString::fromStdString(canonical->schemaVersion));
+    result.insert(QStringLiteral("projectId"), QString::fromStdString(canonical->metadata.id.value));
+    setLastError(QString());
+    return result;
 }
 
 QVariantMap ProjectDocumentController::loadProject(const QString &filePath)

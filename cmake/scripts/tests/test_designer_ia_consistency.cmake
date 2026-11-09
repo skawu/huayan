@@ -332,7 +332,7 @@ endif()
 
 # 原型页允许有「局部行为探针」：证明该页某条链路已接上工程事实，
 # 但不因此把整页升级为 real（升级仍需显式改 _approved_real 清单）。
-set(_allowed_prototype_probes P14)
+set(_allowed_prototype_probes P14 P23)
 set(_probe_without_real "")
 foreach(_id IN LISTS _probe_ids)
     if(NOT _id IN_LIST _reg_real AND NOT _id IN_LIST _allowed_prototype_probes)

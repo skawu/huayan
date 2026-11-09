@@ -1045,6 +1045,25 @@ ApplicationWindow {
     function requestOpenProjectFile() {
         if (typeof openProjectFileDialog !== "undefined" && openProjectFileDialog) openProjectFileDialog.open()
     }
+    // #1177 工程副本导出：真实文件 + 真实 SHA-256，仅供归档/核对。
+    // 明确不是 RuntimePackage；正式发布链（Baseline→Snapshot→Package→接纳）尚未接线。
+    function exportEngineeringCopy(targetPath) {
+        if (!projectDocumentController || !targetPath)
+            return ({ ok: false, error: "缺少工程会话或目标路径" })
+        const cur = root.currentProject || {}
+        if (!root.projectReady || !cur.projectId)
+            return ({ ok: false, error: "工程会话尚未就绪" })
+        if (root.projectDirty)
+            return ({ ok: false, error: "存在未保存修改：请先保存工程，再导出副本" })
+        const source = root.currentProjectFilePath
+        if (!source || String(source).length === 0)
+            return ({ ok: false, error: "无法确定当前工程文件" })
+        if (String(source) === String(targetPath))
+            return ({ ok: false, error: "目标路径不能与源工程文件相同" })
+        if (typeof projectDocumentController.exportEngineeringCopy !== "function")
+            return ({ ok: false, error: "当前控制器不支持工程副本导出" })
+        return projectDocumentController.exportEngineeringCopy(source, targetPath)
+    }
     // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
     function refreshRecentProjects() {
         let list = []
@@ -1981,7 +2000,12 @@ ApplicationWindow {
 
             Component {
                 id: buildReleasePageComponent
-                Workspaces.HyP23BuildReleasePage { anchors.fill: parent }
+                Workspaces.HyP23BuildReleasePage {
+                    anchors.fill: parent
+                    projectFilePath: root.currentProjectFilePath
+                    projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""
+                    exportHandler: function (target) { return root.exportEngineeringCopy(target) }
+                }
             }
 
             Component {
