@@ -240,6 +240,10 @@ int main()
                 motorInt2 = true;
         }
         check(motorInt2, "after save->reopen: motor_status tag stays int");
+        // ③b 闭环回归：保存→重开后，绑定 targetProperty 仍须为规范可绑属性。
+        // 若 Designer 写路径用预览侧/旧词汇重写 targetProperty，落盘 .hy 会在
+        // Runtime 因控件无此属性被 applyBindingValue 静默丢弃。复用 walkItems。
+        walkItems(QJsonDocument::fromJson(rp.toUtf8()).object());
         QFile::remove(tmpTarget);
     }
 
