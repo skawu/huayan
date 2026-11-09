@@ -5,32 +5,34 @@ import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计时预览构件：渲染设计态水泵状态。这里只展示**设计态示例值**，
 // 实时值由运行态 IndustrialPumpRuntime.qml 经 tagManager 绑定，不冒充实时工况。
+// 属性名对齐规范词汇（bindableProperties + 运行时 HyPump.qml），与运行态共用一套，
+// 消除设计/运行词汇分叉；DesignerComponentHost.applyPropertyMap 现对泵为空操作。
 Item {
     id: root
     property var tokens: SharedTokens.HySharedDesignTokens
     property string assetId: ""
     property string title: "水泵"
-    property bool running: false
-    property bool fault: false
-    property var pressure: null
-    property var flow: null
+    property bool isRunning: false
+    property bool hasAlarm: false
+    property var dischargePressure: null
+    property var flowRate: null
 
     readonly property bool compact: root.height > 0 && root.height < 120
-    readonly property bool hasPressure: root.pressure !== undefined && root.pressure !== null
-                                           && String(root.pressure) !== ""
-    readonly property bool hasFlow: root.flow !== undefined && root.flow !== null
-                                       && String(root.flow) !== ""
-    readonly property string shownPressure: root.hasPressure ? String(root.pressure) : "1.28"
-    readonly property string shownFlow: root.hasFlow ? String(root.flow) : "86.5"
-    readonly property color statusColor: root.fault ? HyTokens.stateCritical
-        : (root.running ? HyTokens.stateGood : HyTokens.textDisabled)
+    readonly property bool hasPressure: root.dischargePressure !== undefined && root.dischargePressure !== null
+                                           && String(root.dischargePressure) !== ""
+    readonly property bool hasFlow: root.flowRate !== undefined && root.flowRate !== null
+                                       && String(root.flowRate) !== ""
+    readonly property string shownPressure: root.hasPressure ? String(root.dischargePressure) : "1.28"
+    readonly property string shownFlow: root.hasFlow ? String(root.flowRate) : "86.5"
+    readonly property color statusColor: root.hasAlarm ? HyTokens.stateCritical
+        : (root.isRunning ? HyTokens.stateGood : HyTokens.textDisabled)
 
     Rectangle {
         anchors.fill: parent
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.fault ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
 
         Column {
             anchors.fill: parent
@@ -68,8 +70,8 @@ Item {
                 font.pixelSize: root.compact ? 11 : 12
             }
             Text {
-                text: (root.running ? "运行" : "停止") + (root.fault ? " · 故障" : "")
-                color: root.fault ? HyTokens.stateCritical : HyTokens.textSecondary
+                text: (root.isRunning ? "运行" : "停止") + (root.hasAlarm ? " · 故障" : "")
+                color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
                 font.pixelSize: root.compact ? 10 : 11
             }
 
