@@ -23,6 +23,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
@@ -77,6 +78,17 @@ bool gotoPage(QObject* window, const QString& id)
 int listLen(QObject* obj, const char* prop)
 {
     return obj ? obj->property(prop).value<QVariantList>().size() : -1;
+}
+
+// 向窗口发送真实按键事件（经 QQuickWindow 转发给 activeFocusItem），
+// 用于验证快捷键路径，而不是绕过 UI 直接调用 undo()/removeSelectedWidgets()。
+void sendKey(QObject* window, int key, Qt::KeyboardModifiers mods)
+{
+    if (!window) return;
+    QKeyEvent press(QEvent::KeyPress, key, mods);
+    QKeyEvent release(QEvent::KeyRelease, key, mods);
+    QCoreApplication::sendEvent(window, &press);
+    QCoreApplication::sendEvent(window, &release);
 }
 
 }  // namespace
@@ -522,6 +534,33 @@ int main(int argc, char* argv[])
         }
         check(bindingWritten,
               QStringLiteral("PROBE(P15) 绑定到新建点位写入共享绑定表"));
+    }
+
+    // ── PROBE(P11) 键盘快捷键真实路径：Delete 删除 + Ctrl+Z 撤销 ──
+    // 之前只验证过直接调用 undo()；这里经 QQuickWindow 发送真实按键事件，
+    // 覆盖 Keys.onPressed 的焦点分发链。
+    {
+        check(gotoPage(window, "P11"), QStringLiteral("回到画布发送按键"));
+        QObject* canvas = pageItem(window);
+        if (canvas)
+            QMetaObject::invokeMethod(canvas, "forceActiveFocus");
+        spin(150);
+        const int beforeKeys = listLen(canvas, "canvasWidgets");
+        if (canvas)
+            QMetaObject::invokeMethod(canvas, "selectAllWidgets");
+        spin(100);
+
+        sendKey(window, Qt::Key_Delete, Qt::NoModifier);
+        spin(200);
+        const int afterDelete = listLen(pageItem(window), "canvasWidgets");
+
+        sendKey(window, Qt::Key_Z, Qt::ControlModifier);
+        spin(200);
+        const int afterUndo = listLen(pageItem(window), "canvasWidgets");
+
+        check(beforeKeys > 0 && afterDelete == 0 && afterUndo == beforeKeys,
+              QStringLiteral("PROBE(P11) 真实按键：Delete %1→%2，Ctrl+Z 恢复→%3")
+                  .arg(beforeKeys).arg(afterDelete).arg(afterUndo));
     }
 
     if (g_failures > 0) {

@@ -22,6 +22,8 @@ Rectangle {
     property var hostShell: null
     // #1177 新建点位：工程 `content.data.tags` 的投影（由壳注入），本页只读 + 发意图。
     property var projectTags: []
+    // 诊断面板默认折叠：让点表拿到足够高度显示真实数据 / 空态，不被底部遮挡。
+    property bool showBindingHealth: false
     signal createPointRequested(var def)
 
     // #1177 阶段 D：跨页绑定健康度（悬空诊断）。从 objectBindings + tagManager 实时计算，
@@ -181,6 +183,12 @@ Rectangle {
                 font.family: HyPrototypeTheme.bodyFont
                 font.pixelSize: 10
             }
+            CheckBox {
+                text: "绑定健康度"
+                font.pixelSize: 11
+                checked: root.showBindingHealth
+                onToggled: root.showBindingHealth = checked
+            }
         }
 
         // #1177 U2：选中对象 Tag 绑定卡——P11 选中的画布对象身份即此处绑定目标，
@@ -191,7 +199,7 @@ Rectangle {
             color: HyPrototypeTheme.bgLight
             border.width: 1
             border.color: HyPrototypeTheme.textSecondary
-            Layout.preferredHeight: 140
+            Layout.preferredHeight: 110
 
             ColumnLayout {
                 anchors.fill: parent
@@ -254,6 +262,7 @@ Rectangle {
         // 悬空判定，用户能在绑定的「另一端」看到健康度，完成绑定闭环的可诊断性。
         Rectangle {
             Layout.fillWidth: true
+            visible: root.showBindingHealth
             radius: 10
             color: HyPrototypeTheme.bgLight
             border.width: 1
@@ -320,6 +329,7 @@ Rectangle {
             id: pointTable
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 140
             // #1177：点表展示工程真实点位定义，不再用硬编码 mock 冒充有数据。
             rows: root.projectTags
         }

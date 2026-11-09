@@ -235,8 +235,11 @@ Rectangle {
                     }
 
                     // 无点位时明确指引，不用 demo 数据冒充可绑定项。
+                    // 必须跨两列：否则这个提示会占一个网格单元，把后续所有
+                    // 「标签 / 输入框」配对推歪（真机截图发现的错位）。
                     Label {
                         Layout.fillWidth: true
+                        Layout.columnSpan: 2
                         visible: root.projectTags.length === 0
                         text: "尚未定义点位：请先在「数据 → Tag 与点位映射」中新建点位。"
                         color: root.mutedInkColor
