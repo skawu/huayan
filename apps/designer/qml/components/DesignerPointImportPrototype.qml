@@ -218,7 +218,8 @@ Rectangle {
                         color: HyPrototypeTheme.textPrimary
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 12
-                        background: Rectangle { radius: 6; color: HyPrototypeTheme.bgDeep; border.width: 1; border.color: HyPrototypeTheme.textSecondary }
+                        // bgDeep 在 HyPrototypeTheme 中未定义（原为 undefined 背景）；改用浅色令牌。
+                        background: Rectangle { radius: 6; color: HyPrototypeTheme.bgLight; border.width: 1; border.color: HyPrototypeTheme.borderLight }
                     }
 
                     Button {

@@ -3,12 +3,35 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../../../common/qml/theme" as SharedTokens
+import Huayan.DesignSystem 1.0
 
 Rectangle {
     id: root
 
-    property var tokens: SharedTokens.HySharedDesignTokens
+    // #1177 配色收敛：本组件原先直接引用 Runtime 深色令牌层
+    // HySharedDesignTokens（#1A1A2E 深蓝），与已冻结的浅色 DesignSystem 割裂。
+    // Runtime 主令牌层不可改（D107-b=A 已接受其视觉变化，且被多处消费），
+    // 因此在组件内做一层浅色门面：保留既有键名，值全部来自唯一事实源 HyTokens。
+    property var tokens: ({
+        colorBgPanel: HyTokens.surfacePanel,
+        colorBgPanelAlt: HyTokens.surfacePanelAlt,
+        colorBorder: HyTokens.borderSubtle,
+        colorTextPrimary: HyTokens.textPrimary,
+        colorTextSecondary: HyTokens.textSecondary,
+        colorAccent: HyTokens.brandPrimary,
+        onAccentText: HyTokens.textOnAccent,
+        pageTextMuted: HyTokens.textSecondary,
+        spaceXs: HyTokens.spaceXs,
+        spaceSm: HyTokens.spaceSm,
+        spaceMd: HyTokens.spaceMd,
+        radiusSm: HyTokens.radiusSm,
+        radiusMd: HyTokens.radiusMd,
+        radiusLg: HyTokens.radiusLg,
+        fontXs: HyTokens.fontSizeCaption,
+        fontSm: HyTokens.fontSizeControl,
+        fontMd: HyTokens.fontSizeBody,
+        borderThin: HyTokens.borderWidthDefault
+    })
     property var selectedComponentMetadata: ({})
     // #1177 阶段 D：宿主壳引用（HyDesignerShell）。绑定编辑器经它读写共享存储
     // objectBindings / selectedObjectId / selectedObjectBindableProperties，
@@ -324,7 +347,8 @@ Rectangle {
                         Layout.fillWidth: true
                         text: root.bindingFallbackError
                         // 用设计系统危险色 token，而非硬编码 hex（QSS001 样式散布门禁要求）。
-                        color: tokens.pageDangerSoft
+                        // 这是文字色，必须用可读的危险色，不能用 soft 背景色。
+                        color: HyTokens.stateCritical
                         font.pixelSize: tokens.fontXs
                         font.family: root.bodyFontFamily
                         visible: root.bindingFallbackError.length > 0
