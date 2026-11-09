@@ -4,6 +4,7 @@ import QtQuick
 import "../components" as RuntimeComponents
 import "../../templates" as Templates
 import "RuntimeTemplateResolver.js" as RuntimeTemplateResolver
+import "BindingSpecBuilder.js" as BindingSpecBuilder
 
 import "../theme" as Theme
 Item {
@@ -278,92 +279,7 @@ Item {
         }
     }
 
-    function normalizeBinding(bindingValue) {
-        if (typeof bindingValue === "string") {
-            return {
-                kind: "tag",
-                tag: bindingValue
-            }
-        }
-
-        if (!bindingValue || typeof bindingValue !== "object") {
-            return null
-        }
-
-        if (bindingValue.tag) {
-            return {
-                kind: "tag",
-                tag: bindingValue.tag,
-                fallback: bindingValue.fallback,
-                valueType: bindingValue.valueType
-            }
-        }
-
-        return null
-    }
-
-    function bindingMapFromModels(itemData) {
-        const bindingModels = itemData && itemData.bindingModels ? itemData.bindingModels : []
-        if (!bindingModels || bindingModels.length === 0) {
-            return itemData && itemData.bindings ? itemData.bindings : null
-        }
-
-        const bindingMap = ({})
-        for (let i = 0; i < bindingModels.length; ++i) {
-            const bindingModel = bindingModels[i]
-            if (!bindingModel || !bindingModel.targetProperty || bindingModel.enabled === false) {
-                continue
-            }
-
-            bindingMap[bindingModel.targetProperty] = {
-                tag: bindingModel.sourceRef || "",
-                fallback: bindingModel.options ? bindingModel.options.fallback : undefined,
-                valueType: bindingModel.options ? bindingModel.options.valueType : undefined,
-                sourcePath: bindingModel.sourcePath || "value",
-                transformExpression: bindingModel.transformExpression || "",
-                fromStructuredModel: true,
-                modelId: bindingModel.id || ""
-            }
-        }
-        return bindingMap
-    }
-
-    function metadataBindingSpec(componentMeta, propertyName) {
-        const bindableMap = componentMeta && componentMeta.bindableProperties ? componentMeta.bindableProperties : null
-        if (!bindableMap || !bindableMap[propertyName]) {
-            return null
-        }
-
-        const metadataValueType = String(bindableMap[propertyName])
-        return {
-            kind: "tag",
-            valueType: metadataValueType === "tag" ? undefined : metadataValueType
-        }
-    }
-
-    function convertBindingValue(rawValue, valueType) {
-        if (valueType === "bool") {
-            return Boolean(rawValue)
-        }
-
-        if (valueType === "number") {
-            return Number(rawValue)
-        }
-
-        if (valueType === "string") {
-            return String(rawValue)
-        }
-
-        if (valueType === "array") {
-            return Array.isArray(rawValue) ? rawValue : []
-        }
-
-        if (valueType === "object") {
-            return (rawValue && typeof rawValue === "object" && !Array.isArray(rawValue)) ? rawValue : ({})
-        }
-
-        return rawValue
-    }
+    // 归一化/元数据/转换/装配逻辑已抽到 BindingSpecBuilder.js（单一事实源，可无头测试）。
 
     function resolveRuntimeBindingValue(bindingSpec) {
         if (!bindingSpec || !bindingSpec.tag || !tagServiceRef || !tagServiceRef.hasTag(bindingSpec.tag)) {
@@ -398,7 +314,7 @@ Item {
         }
 
         try {
-            target[propertyName] = convertBindingValue(value, bindingSpec ? bindingSpec.valueType : undefined)
+            target[propertyName] = BindingSpecBuilder.convertBindingValue(value, bindingSpec ? bindingSpec.valueType : undefined)
             if (bindingSpec && bindingSpec.fromStructuredModel) {
                 console.log("Structured binding executed", target.objectName, propertyName, String(target[propertyName]))
             }
@@ -408,7 +324,7 @@ Item {
     }
 
     function registerBindings(target, itemData, componentMeta) {
-        const bindingMap = bindingMapFromModels(itemData)
+        const bindingMap = BindingSpecBuilder.bindingMapFromModels(itemData)
         if (!target || !itemData || !bindingMap) {
             return
         }
@@ -418,26 +334,7 @@ Item {
                 continue
             }
 
-            const metadataSpec = metadataBindingSpec(componentMeta, propertyName)
-            if (componentMeta && componentMeta.bindableProperties && !metadataSpec) {
-                continue
-            }
-
-            const rawBindingSpec = normalizeBinding(bindingMap[propertyName])
-            if (!rawBindingSpec) {
-                continue
-            }
-
-            const bindingSpec = ({
-                kind: rawBindingSpec.kind,
-                tag: rawBindingSpec.tag,
-                fallback: rawBindingSpec.fallback,
-                valueType: rawBindingSpec.valueType !== undefined ? rawBindingSpec.valueType : (metadataSpec ? metadataSpec.valueType : undefined),
-                fromStructuredModel: !!bindingMap[propertyName].fromStructuredModel,
-                modelId: bindingMap[propertyName].modelId || "",
-                sourcePath: bindingMap[propertyName].sourcePath || "value",
-                transformExpression: rawBindingSpec.transformExpression || ""
-            })
+            const bindingSpec = BindingSpecBuilder.buildBindingSpec(bindingMap[propertyName], propertyName, componentMeta)
             if (!bindingSpec || bindingSpec.kind !== "tag" || !bindingSpec.tag) {
                 continue
             }

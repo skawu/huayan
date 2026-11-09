@@ -145,6 +145,7 @@
         <file alias="apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml">apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml</file>
         <file alias="apps/runtime/qml/trialbundle/reference-pump.json">apps/runtime/tests/fixtures/reference-pump.json</file>
         <file alias="apps/runtime/qml/app/RuntimeTemplateResolver.js">apps/runtime/qml/app/RuntimeTemplateResolver.js</file>
+        <file alias="apps/runtime/qml/app/BindingSpecBuilder.js">apps/runtime/qml/app/BindingSpecBuilder.js</file>
         <file alias="apps/runtime/qml/app/HyRuntimeWindow.qml">apps/runtime/qml/app/HyRuntimeWindow.qml</file>
         <file alias="apps/runtime/qml/app/HyRuntimeScene.qml">apps/runtime/qml/app/HyRuntimeScene.qml</file>
         <file alias="apps/runtime/qml/app/HyRuntimeOverviewPrototype.qml">apps/runtime/qml/app/HyRuntimeOverviewPrototype.qml</file>

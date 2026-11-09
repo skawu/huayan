@@ -250,6 +250,26 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     )
     add_test(NAME runtime-action-button
              COMMAND HuayanRuntimeActionButtonTest)
+
+    # #1177 / PR #3077：Runtime 绑定规约构造无头语义测试（QJSEngine，无需 GUI）。
+    # 验证结构化绑定 transformExpression 穿过 buildBindingSpec 保留、sourcePath 保留，
+    # 以及 convertBindingValue 宽松转换不静默产生 true/0/NaN。
+    qt_add_executable(HuayanRuntimeBindingSpecTest
+        tests/tst_runtime_binding_spec.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeBindingSpecTest PRIVATE
+        Qt6::Core
+        Qt6::Qml
+    )
+    target_compile_features(HuayanRuntimeBindingSpecTest PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanRuntimeBindingSpecTest PRIVATE
+        HUAYAN_BINDING_SPEC_JS_FALLBACK="${CMAKE_CURRENT_SOURCE_DIR}/qml/app/BindingSpecBuilder.js"
+    )
+    set_target_properties(HuayanRuntimeBindingSpecTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-binding-spec COMMAND HuayanRuntimeBindingSpecTest)
 endif()
 
 install(
