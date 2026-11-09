@@ -809,6 +809,39 @@ if(HUAYAN_BUILD_TESTS)
         COMMAND HuayanDesignerPumpSample)
     set_tests_properties(Designer.Persistence.PumpSample PROPERTIES TIMEOUT 60)
 
+    # #1177 P19：Designer 工程校验分级规则回归（纯 C++ 投影层，离线快跑）。
+    add_executable(HuayanDesignerValidation
+        tests/tst_designer_validation.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+    )
+    target_include_directories(HuayanDesignerValidation PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerValidation PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_features(HuayanDesignerValidation PRIVATE cxx_std_20)
+    add_test(NAME Designer.Persistence.Validation
+        COMMAND HuayanDesignerValidation)
+    set_tests_properties(Designer.Persistence.Validation PROPERTIES TIMEOUT 60)
+
     # 9) #1222 Round-5 生产级会话污染回归（Owner review 5193175002 P0-A/P0-B/P0-C）
     #    加载**真实** HyDesignerWindow.qml，走真实 JS/QML 会话路径，
     #    覆盖 open A -> New B、open A -> open B、ordinary vs migration 等价。

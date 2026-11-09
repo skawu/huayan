@@ -2323,6 +2323,20 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
             const QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
             if (bindings.isEmpty())
                 ++unboundItems;
+            // #1177 P19 真实分级：绑定引用的点位必须在工程点位定义中存在，
+            // 否则该图元在 Runtime 永远取不到值（静默失效 / 能力伪装）；
+            // 用户以为已绑定，实则无任何数据源。属阻断级缺陷，不得放行发布。
+            for (const QVariant &bv : bindings) {
+                const QVariantMap bm = bv.toMap();
+                const QString src = bm.value(QStringLiteral("sourceRef")).toString().trimmed();
+                if (!src.isEmpty() && !tagNames.contains(src)) {
+                    errors.append(issue(QStringLiteral("error"),
+                                        QStringLiteral("BINDING_SOURCE_NOT_FOUND"),
+                                        QStringLiteral("图元 %1 的绑定引用了不存在的点位：%2")
+                                            .arg(itemId, src),
+                                        pageId, itemId, src));
+                }
+            }
         }
     }
 
