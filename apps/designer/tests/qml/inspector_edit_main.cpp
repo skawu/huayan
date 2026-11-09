@@ -407,6 +407,7 @@ int main(int argc, char** argv)
         ProjectDocumentController controller;
         engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
         engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+        if (engine.rootObjects().isEmpty()) { check(false, QStringLiteral("reopen shell root did not load")); return 1; }
         root = engine.rootObjects().constFirst();
         const bool reopened = invoke1(root, "openProjectAt", QVariant(userCopy));
         check(reopened, QStringLiteral("reopen user copy"));
