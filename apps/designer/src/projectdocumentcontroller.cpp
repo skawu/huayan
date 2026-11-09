@@ -2216,6 +2216,150 @@ QVariantMap ProjectDocumentController::validateProject(const QString &projectId)
     }
 }
 
+QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMap &document)
+{
+    // #1177 真实校验：只读传入的工程投影（与 saveProject 同一形状），按可诊断的
+    // 规则产出阻断/警告/提示三级问题。不读 repository 缓存、不写任何状态、
+    // 不产生「工程非空即通过」这类假结论。
+    auto issue = [](const QString &level, const QString &code, const QString &message,
+                    const QString &pageId = QString(), const QString &objectId = QString(),
+                    const QString &sourceRef = QString()) {
+        QVariantMap m;
+        m.insert(QStringLiteral("level"), level);
+        m.insert(QStringLiteral("code"), code);
+        m.insert(QStringLiteral("message"), message);
+        m.insert(QStringLiteral("pageId"), pageId);
+        m.insert(QStringLiteral("objectId"), objectId);
+        m.insert(QStringLiteral("sourceRef"), sourceRef);
+        m.insert(QStringLiteral("targetPageId"), QStringLiteral("P19"));
+        return QVariant(m);
+    };
+
+    QVariantList errors;
+    QVariantList warnings;
+    QVariantList infos;
+
+    const QVariantMap project = document.value(QStringLiteral("project")).toMap();
+    const QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    const QVariantList tags = project.value(QStringLiteral("tags")).toList();
+
+    QStringList tagNames;
+    for (const QVariant &tv : tags) {
+        const QVariantMap tag = tv.toMap();
+        const QString name = tag.value(QStringLiteral("name")).toString();
+        if (name.isEmpty()) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_TAG_NAME"),
+                                QStringLiteral("存在没有名称的点位定义：请填写点位名称。")));
+            continue;
+        }
+        if (tagNames.contains(name)) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("DUPLICATE_TAG_NAME"),
+                                QStringLiteral("点位名称重复：") + name));
+        } else {
+            tagNames.append(name);
+        }
+        if (tag.value(QStringLiteral("unit")).toString().isEmpty()) {
+            warnings.append(issue(QStringLiteral("warning"), QStringLiteral("TAG_WITHOUT_UNIT"),
+                                  QStringLiteral("点位缺少单位：") + name));
+        }
+    }
+
+    QStringList pageIds;
+    int itemCount = 0;
+    int unboundItems = 0;
+    for (const QVariant &p : pages) {
+        const QVariantMap page = p.toMap();
+        const QString pageId = page.value(QStringLiteral("id")).toString();
+        if (pageId.isEmpty()) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_PAGE_ID"),
+                                QStringLiteral("存在没有 id 的画面页：无法建立稳定的页面身份。")));
+        } else if (pageIds.contains(pageId)) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("DUPLICATE_PAGE_ID"),
+                                QStringLiteral("画面页 id 重复：") + pageId, pageId));
+        } else {
+            pageIds.append(pageId);
+        }
+
+        const bool hasWidth = page.contains(QStringLiteral("width"));
+        const bool hasHeight = page.contains(QStringLiteral("height"));
+        const int pw = page.value(QStringLiteral("width")).toInt();
+        const int ph = page.value(QStringLiteral("height")).toInt();
+        if ((hasWidth && pw <= 0) || (hasHeight && ph <= 0)) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("INVALID_PAGE_SIZE"),
+                                QStringLiteral("画面页尺寸非法：") + pageId, pageId));
+        }
+
+        const QVariantList items = page.value(QStringLiteral("items")).toList();
+        if (items.isEmpty()) {
+            warnings.append(issue(QStringLiteral("warning"), QStringLiteral("EMPTY_PAGE"),
+                                  QStringLiteral("画面页为空：") + pageId, pageId));
+        }
+        QStringList itemIds;
+        for (const QVariant &iv : items) {
+            const QVariantMap item = iv.toMap();
+            const QString itemId = item.value(QStringLiteral("id")).toString();
+            ++itemCount;
+            if (itemId.isEmpty()) {
+                errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_ITEM_ID"),
+                                    QStringLiteral("画面页内存在没有 id 的图元：") + pageId, pageId));
+            } else if (itemIds.contains(itemId)) {
+                errors.append(issue(QStringLiteral("error"), QStringLiteral("DUPLICATE_ITEM_ID"),
+                                    QStringLiteral("图元 id 重复：") + itemId, pageId, itemId));
+            } else {
+                itemIds.append(itemId);
+            }
+
+            const int x = item.value(QStringLiteral("x")).toInt();
+            const int y = item.value(QStringLiteral("y")).toInt();
+            const int w = item.value(QStringLiteral("width")).toInt();
+            const int h = item.value(QStringLiteral("height")).toInt();
+            const bool out = (x < 0 || y < 0) || (pw > 0 && (x + w > pw))
+                             || (ph > 0 && (y + h > ph));
+            if (out) {
+                errors.append(issue(QStringLiteral("error"), QStringLiteral("ITEM_OUT_OF_BOUNDS"),
+                                    QStringLiteral("图元超出画面边界：") + itemId, pageId, itemId));
+            }
+
+            const QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
+            if (bindings.isEmpty())
+                ++unboundItems;
+        }
+    }
+
+    const QString entryPageId = project.value(QStringLiteral("entryPageId")).toString();
+    if (!entryPageId.isEmpty() && !pageIds.contains(entryPageId)) {
+        errors.append(issue(QStringLiteral("error"), QStringLiteral("ENTRY_PAGE_MISSING"),
+                            QStringLiteral("入口画面不存在：") + entryPageId));
+    }
+
+    if (unboundItems > 0) {
+        warnings.append(issue(QStringLiteral("warning"), QStringLiteral("UNBOUND_ITEMS"),
+                              QString::number(unboundItems)
+                                  + QStringLiteral(" 个图元尚未绑定点位（设计态可继续编辑）。")));
+    }
+    infos.append(issue(QStringLiteral("info"), QStringLiteral("SUMMARY"),
+                       QStringLiteral("已校验 ") + QString::number(pages.size())
+                           + QStringLiteral(" 个画面页、") + QString::number(itemCount)
+                           + QStringLiteral(" 个图元、") + QString::number(tags.size())
+                           + QStringLiteral(" 个点位定义；阻断 ") + QString::number(errors.size())
+                           + QStringLiteral(" 项、警告 ") + QString::number(warnings.size())
+                           + QStringLiteral(" 项。")));
+
+    QVariantMap counts;
+    counts.insert(QStringLiteral("pages"), int(pages.size()));
+    counts.insert(QStringLiteral("items"), itemCount);
+    counts.insert(QStringLiteral("tags"), int(tags.size()));
+
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), errors.isEmpty());
+    result.insert(QStringLiteral("errors"), errors);
+    result.insert(QStringLiteral("warnings"), warnings);
+    result.insert(QStringLiteral("infos"), infos);
+    result.insert(QStringLiteral("counts"), counts);
+    setLastError(QString());
+    return result;
+}
+
 QVariantMap ProjectDocumentController::generateSnapshot(const QString &projectId)
 {
     try {

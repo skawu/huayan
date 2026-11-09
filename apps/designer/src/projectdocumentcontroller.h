@@ -109,6 +109,12 @@ public:
     Q_INVOKABLE QVariantMap getProject(const QString &projectId);
     Q_INVOKABLE QVariantMap updateProjectModel(const QString &projectId, const QVariantMap &model, int baseRevision, const QString &changedBy, const QString &changeSummary);
     Q_INVOKABLE QVariantMap validateProject(const QString &projectId);
+    /// #1177：Designer 生产校验的真实规则（只读 UI 工程投影，不改模型、不缓存假结果）。
+    /// 返回 { ok, errors, warnings, infos, counts }；每条 issue 含
+    /// level/code/message/pageId/objectId/sourceRef，供 P19 问题中心分级呈现。
+    /// 与 validateProject(projectId) 的 offline baseline 分开：后者只判「工程非空」，
+    /// 是发布服务缓存契约，不得当作 Designer 的校验结论。
+    Q_INVOKABLE QVariantMap validateDesignerDocument(const QVariantMap &document);
     Q_INVOKABLE QVariantMap generateSnapshot(const QString &projectId);
     Q_INVOKABLE QVariantMap archiveProject(const QString &projectId);
 

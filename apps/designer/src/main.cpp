@@ -225,6 +225,12 @@ int main(int argc, char *argv[]) {
                       "in a screenshot. Hidden, no product behavior change."),
         QStringLiteral("id")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("run-validation"),
+        QStringLiteral("Run the production validation command after project load so the P19 "
+                       "problem center shows real graded results in an evidence screenshot. "
+                       "Hidden, no product behavior change.")
+    ));
     parser.process(app);
 
     // #1020：Designer 的 tag 后端收敛到 canonical 层——canonical store +
@@ -738,6 +744,14 @@ int main(int argc, char *argv[]) {
                 retry->start(500);
             });
         }
+    }
+
+    // 证据采集辅助：启动后执行真实「校验」命令，使 P19 呈现分级结果（阻断/警告/摘要）。
+    if (parser.isSet(QStringLiteral("run-validation")) && rootObject) {
+        QTimer::singleShot(2000, rootObject, [rootObject, &appendStartupLog]() {
+            const bool invoked = QMetaObject::invokeMethod(rootObject, "runValidation");
+            appendStartupLog(QStringLiteral("run-validation-requested ok=%1").arg(invoked));
+        });
     }
 
     QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [&appendStartupLog]() {

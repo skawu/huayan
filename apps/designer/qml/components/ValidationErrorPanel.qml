@@ -8,9 +8,26 @@ import QtQuick.Layouts
 ///
 /// 显示 Validator 运行后的所有验证结果，按严重程度分栏显示。
 /// 支持一键重新验证和清除结果。
-import "../../../common/qml/theme" as SharedTokens
+import Huayan.DesignSystem 1.0
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens
+    // #1177 配色收敛：原直接引用 Runtime 深色令牌层（#1A1A2E 深蓝），与已冻结的
+    // 浅色 DesignSystem 割裂。Runtime 主令牌层不可改，故在组件内做浅色门面：
+    // 保留既有键名，值全部来自唯一事实源 HyTokens。
+    property var tokens: ({
+        colorAccent: HyTokens.brandPrimary,
+        colorBgBase: HyTokens.surfaceCanvas,
+        colorBgPanelAlt: HyTokens.surfacePanelAlt,
+        pageAccentStrong: HyTokens.brandPrimaryHover,
+        pageDangerSoft: HyTokens.stateCritical,
+        pageSurfaceAlarmDeep: HyTokens.stateCritical,
+        pageSurfaceDeep: HyTokens.surfacePanel,
+        pageSurfacePanelRaised: HyTokens.borderSubtle,
+        pageSurfaceRaised: HyTokens.surfacePanelAlt,
+        pageSurfaceWarnDeep: HyTokens.stateWarning,
+        pageTextPrimary: HyTokens.textPrimary,
+        pageTextSecondary: HyTokens.textSecondary,
+        pageWarning: HyTokens.stateWarning
+    })
     id: root
 
     // ── Properties ──
@@ -127,7 +144,7 @@ Rectangle {
                 }
                 contentItem: Text {
                     text: parent.text + " (" + root.validationErrors.length + ")"
-                    color: parent.checked ? tokens.pageDangerSoft : root.mutedInkColor
+                    color: parent.checked ? HyTokens.textOnAccent : root.mutedInkColor
                     font: parent.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -145,7 +162,7 @@ Rectangle {
                 }
                 contentItem: Text {
                     text: parent.text + " (" + root.validationWarnings.length + ")"
-                    color: parent.checked ? tokens.pageWarning : root.mutedInkColor
+                    color: parent.checked ? HyTokens.textOnAccent : root.mutedInkColor
                     font: parent.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

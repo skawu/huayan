@@ -435,7 +435,49 @@ ApplicationWindow {
             ? ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
             : []
     }
-    // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定。
+    // #1177：构造「只读」的当前编辑工程投影供真实校验使用（与保存同源，但不落盘、
+    // 不改缓存、不触发 commitProject 的质量门与状态写回）。
+    function buildValidationDocument() {
+        const cur = root.currentProject || {}
+        const cached = root._loadedPages || []
+        let pages = cached.map(function (pg) {
+            return {
+                id: pg.id,
+                title: pg.title,
+                width: pg.width,
+                height: pg.height,
+                items: root.asNativeArray(pg.items)
+            }
+        })
+        let entryPageId = ""
+        if (projectDocumentController && typeof projectDocumentController.loadProject === "function") {
+            const src = projectDocumentController.loadProject(root.currentProjectFilePath)
+            if (src && src.project) {
+                if (typeof src.project.entryPageId === "string")
+                    entryPageId = src.project.entryPageId
+                // 未访问过画布时 _loadedPages 为空：回退到权威文档已保存的页面，
+                // 否则校验会显示「0 个画面页」这种假象。
+                if (pages.length === 0) {
+                    const sp = src.project.pages
+                    if (sp && typeof sp.length === "number") {
+                        for (let si = 0; si < sp.length; ++si) pages.push(sp[si])
+                    }
+                }
+            }
+        }
+        return {
+            project: {
+                projectId: cur.projectId || "",
+                name: cur.name || "",
+                entryPageId: entryPageId,
+                pages: pages,
+                tags: root.projectTags
+            }
+        }
+    }
+
+    // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定；
+    // 同时调用 C++ 真实分级校验（页面/图元结构、点位定义、入口页），合并呈现。
     function runValidation() {
         const errs = []
         const obs = root.objectBindings || {}
@@ -458,13 +500,28 @@ ApplicationWindow {
                 }
             }
         }
-        root.validationErrors = errs
-        root.validationWarnings = []
+        // #1177 真实校验：C++ validateDesignerDocument 只读工程投影，产出
+        // 阻断/警告/提示三级问题；旧的 validateProject(projectId) 是 offline
+        // baseline（工程非空即通过），不得用于 Designer 的生产校验。
+        let structErrors = [], structWarnings = [], structInfos = []
+        if (projectDocumentController
+                && typeof projectDocumentController.validateDesignerDocument === "function") {
+            const result = projectDocumentController.validateDesignerDocument(root.buildValidationDocument())
+            if (result) {
+                structErrors = root.asNativeArray(result.errors)
+                structWarnings = root.asNativeArray(result.warnings)
+                structInfos = root.asNativeArray(result.infos)
+            }
+        }
+        const allErrors = errs.concat(structErrors)
+        root.validationErrors = allErrors
+        root.validationWarnings = structWarnings
         root.validationRan = true
-        root.validationInfos = errs.length === 0
-            ? [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }]
+        root.validationInfos = allErrors.length === 0
+            ? (structInfos.length > 0 ? structInfos
+                : [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }])
             : []
-        return errs
+        return allErrors
     }
     // 从 P19 问题行跳回具体对象：选定身份并切到绑定管理页，便于修复。
     function jumpToIssue(issue) {
@@ -2104,19 +2161,28 @@ ApplicationWindow {
                         Text {
                             Layout.fillWidth: true
                             visible: root.validationRan && root.asNativeArray(root.validationErrors).length === 0
-                            text: "校验通过：未发现悬空绑定。"
+                            text: {
+                                const infos = root.asNativeArray(root.validationInfos)
+                                return infos.length > 0
+                                    ? ("校验通过：" + String(infos[0].message || "未发现阻断问题。"))
+                                    : "校验通过：未发现阻断问题。"
+                            }
                             color: HyTokens.stateGood
                             font.family: HyTokens.fontFamily
                             font.pixelSize: HyTokens.fontSizeBody
                             wrapMode: Text.WordWrap
                         }
                         Repeater {
-                            model: root.validationRan ? root.asNativeArray(root.validationErrors) : []
+                            // #1177：阻断与警告都呈现，颜色分级；摘要在 validationInfos。
+                            model: root.validationRan
+                                ? root.asNativeArray(root.validationErrors).concat(root.asNativeArray(root.validationWarnings))
+                                : []
                             delegate: Text {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 text: "• " + String((modelData && modelData.message) ? modelData.message : "")
-                                color: HyTokens.stateCritical
+                                color: (modelData && modelData.level === "warning")
+                                    ? HyTokens.stateWarning : HyTokens.stateCritical
                                 font.family: HyTokens.fontFamily
                                 font.pixelSize: HyTokens.fontSizeBody
                                 wrapMode: Text.WordWrap

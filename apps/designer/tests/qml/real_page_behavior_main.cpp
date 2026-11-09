@@ -31,6 +31,7 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVariant>
 #include <QVariantList>
@@ -561,6 +562,75 @@ int main(int argc, char* argv[])
         check(beforeKeys > 0 && afterDelete == 0 && afterUndo == beforeKeys,
               QStringLiteral("PROBE(P11) 真实按键：Delete %1→%2，Ctrl+Z 恢复→%3")
                   .arg(beforeKeys).arg(afterDelete).arg(afterUndo));
+    }
+
+    // ── PROBE(P19) 真实分级校验（不再只扫描悬空绑定）──
+    // 负例文档：重复 item id、图元越界、入口页不存在、点位缺单位。
+    {
+        QVariantMap item1;
+        item1.insert(QStringLiteral("id"), QStringLiteral("dup"));
+        item1.insert(QStringLiteral("x"), 10);
+        item1.insert(QStringLiteral("y"), 10);
+        item1.insert(QStringLiteral("width"), 100);
+        item1.insert(QStringLiteral("height"), 50);
+        QVariantMap item2;
+        item2.insert(QStringLiteral("id"), QStringLiteral("dup"));
+        item2.insert(QStringLiteral("x"), -5);
+        item2.insert(QStringLiteral("y"), 10);
+        item2.insert(QStringLiteral("width"), 100);
+        item2.insert(QStringLiteral("height"), 50);
+        QVariantList items;
+        items.append(item1);
+        items.append(item2);
+        QVariantMap page;
+        page.insert(QStringLiteral("id"), QStringLiteral("page-1"));
+        page.insert(QStringLiteral("width"), 1920);
+        page.insert(QStringLiteral("height"), 1080);
+        page.insert(QStringLiteral("items"), items);
+        QVariantList pages;
+        pages.append(page);
+        QVariantMap tag;
+        tag.insert(QStringLiteral("name"), QStringLiteral("probe.pressure"));
+        QVariantList tags;
+        tags.append(tag);
+        QVariantMap proj;
+        proj.insert(QStringLiteral("projectId"), QStringLiteral("probe"));
+        proj.insert(QStringLiteral("entryPageId"), QStringLiteral("missing-page"));
+        proj.insert(QStringLiteral("pages"), pages);
+        proj.insert(QStringLiteral("tags"), tags);
+        QVariantMap doc;
+        doc.insert(QStringLiteral("project"), proj);
+
+        const QVariantMap res = controller.validateDesignerDocument(doc);
+        const QVariantList errs = res.value(QStringLiteral("errors")).toList();
+        const QVariantList warns = res.value(QStringLiteral("warnings")).toList();
+        const QVariantList infos = res.value(QStringLiteral("infos")).toList();
+        const QVariantMap counts = res.value(QStringLiteral("counts")).toMap();
+        QStringList codes;
+        for (const QVariant& e : errs)
+            codes.append(e.toMap().value(QStringLiteral("code")).toString());
+        QStringList warnCodes;
+        for (const QVariant& w : warns)
+            warnCodes.append(w.toMap().value(QStringLiteral("code")).toString());
+
+        check(!res.value(QStringLiteral("ok")).toBool()
+                  && codes.contains(QStringLiteral("DUPLICATE_ITEM_ID"))
+                  && codes.contains(QStringLiteral("ITEM_OUT_OF_BOUNDS"))
+                  && codes.contains(QStringLiteral("ENTRY_PAGE_MISSING"))
+                  && warnCodes.contains(QStringLiteral("TAG_WITHOUT_UNIT"))
+                  && !infos.isEmpty()
+                  && counts.value(QStringLiteral("items")).toInt() == 2,
+              QStringLiteral("PROBE(P19) 真实校验：errors=%1 warnings=%2 infos=%3 items=%4")
+                  .arg(errs.size()).arg(warns.size()).arg(infos.size())
+                  .arg(counts.value(QStringLiteral("items")).toInt()));
+
+        // 壳「校验」命令必须把 C++ 分级结果带进问题中心（不是只显示悬空绑定）。
+        QMetaObject::invokeMethod(window, "runValidation");
+        spin(200);
+        const QVariantList shellWarnings = window->property("validationWarnings").toList();
+        check(!shellWarnings.isEmpty(),
+              QStringLiteral("PROBE(P19) 壳校验暴露警告分级：warnings=%1")
+                  .arg(shellWarnings.size()));
     }
 
     if (g_failures > 0) {
