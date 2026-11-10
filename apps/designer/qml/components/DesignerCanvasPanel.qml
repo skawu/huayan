@@ -631,6 +631,22 @@ Rectangle {
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
 
+    // #1177 缺陷修复：单调唯一 id 生成，绝不依赖数组长度。删除图元后长度变小，
+    // 若按长度生成 "wN" 会与现存 wN 碰撞，破坏 objectId 唯一性（选中与逐对象 Binding 存储依赖此契约）。
+    function nextUniqueWidgetId() {
+        let maxN = 0
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            const id = root.canvasWidgets[i] && root.canvasWidgets[i].id
+            if (typeof id === "string" && id.length > 1 && id.charAt(0) === "w") {
+                const tail = id.slice(1)
+                if (/^\d+$/.test(tail)) {
+                    const n = parseInt(tail, 10)
+                    if (n > maxN) maxN = n
+                }
+            }
+        }
+        return "w" + (maxN + 1)
+    }
     // #1177 GUI 打磨：画布多选 + 批量删除实例的选择集操作。
     function toggleWidgetSelected(id) {
         if (!id) return
@@ -770,7 +786,7 @@ Rectangle {
             _insertTypeCursor++
         }
         next.push({
-            id: (objectId && objectId.length > 0) ? objectId : ("w" + (next.length + 1)),
+            id: (objectId && objectId.length > 0) ? objectId : root.nextUniqueWidgetId(),
             type: type,
             label: lbl,
             x: Math.round(x),
@@ -890,7 +906,7 @@ Rectangle {
         root._pushUndo()
         const w = canvasWidgets[selectedWidgetIndex]
         const next = canvasWidgets.slice()
-        const copy = Object.assign({}, w, { id: "w" + (next.length + 1), x: w.x + 24, y: w.y + 24 })
+        const copy = Object.assign({}, w, { id: root.nextUniqueWidgetId(), x: w.x + 24, y: w.y + 24 })
         next.push(copy)
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
