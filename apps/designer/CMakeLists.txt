@@ -545,6 +545,50 @@ if(HUAYAN_BUILD_TESTS)
     set_tests_properties(Designer.Shell.DuplicateId PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # #1177 矩阵「画布放置（P12→P11）」行 headless 反例：资产库落位 → 保存 → 整进程退出 →
+    # 重开核对，验证放置图元与几何持久化（同时覆盖 nextUniqueWidgetId 修复的集成路径）。
+    add_executable(HuayanDesignerPlacementRoundtrip
+        tests/qml/placement_roundtrip_main.cpp
+        src/projectdocumentcontroller.cpp
+        src/projectdocumentcontroller.h
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+        ../../services/hy-service-engineering-project/src/LegacyProjectConverter.cpp
+        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
+        ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
+        ${CMAKE_SOURCE_DIR}/resources.qrc
+        ${CMAKE_CURRENT_SOURCE_DIR}/qml/shell/designer_shell.qrc
+    )
+    target_include_directories(HuayanDesignerPlacementRoundtrip PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/common
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+        ${CMAKE_BINARY_DIR}/src/common
+        ${CMAKE_BINARY_DIR}
+    )
+    target_link_libraries(HuayanDesignerPlacementRoundtrip PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+        Qt6::Test
+        HuayanShared
+        hy_application hy_domain hy_infrastructure hy_foundation
+    )
+    target_compile_definitions(HuayanDesignerPlacementRoundtrip PRIVATE
+        HUAYAN_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+    target_compile_features(HuayanDesignerPlacementRoundtrip PRIVATE cxx_std_20)
+    add_test(NAME Designer.Shell.PlacementRoundtrip
+        COMMAND HuayanDesignerPlacementRoundtrip
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.PlacementRoundtrip PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # #1177 P0-B 数据安全：真实工程「保存 → 全新实例重新打开」字段级保真验证（跨进程等价）。
     # 直接用真实 ProjectDocumentController（GUI 同一持久化 Authority），两个独立实例模拟退出后重启，
     # 证明 canonical 元数据（描述/创建/更新时间）不被清零、item/page 级未知字段不丢失、
