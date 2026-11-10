@@ -180,6 +180,40 @@ def main():
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
+    # P7 (复现缺陷1): 提及权限请求但本地仍有可自主执行工作 -> 必须继续，不因权限字样放行
+    d = make_repo()
+    try:
+        with open(os.path.join(d, "wip.txt"), "w", encoding="utf-8") as f:
+            f.write("work in progress")  # git_dirty=True：确有可自主完成的工作
+        tp = os.path.join(tempfile.mkdtemp(), "transcript.jsonl")
+        write_transcript(tp, [
+            ("assistant", "需要访问桌面权限才能继续 P0 调试，请授权"),
+            ("assistant", "不过先把这个未提交的修复收敛掉"),
+        ])
+        rc, out = run_hook(input_for(d, tp, False), d)
+        ok = check("P7 提及权限但仍有可自主工作 -> 阻止(exit 2) 不因权限字样放行",
+                   rc == 2 and out.get("continue") is False, "rc=%s out=%s" % (rc, out))
+        failures += 0 if ok else 1
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+    # P8 (复现缺陷2): transcript 提及 build.cmd/ctest 但无真实构建日志 -> 不得据此宣布完成
+    d = make_repo()
+    try:
+        tp = os.path.join(tempfile.mkdtemp(), "transcript.jsonl")
+        write_transcript(tp, [
+            ("assistant", "运行 build.cmd dev 完成"),
+            ("tool", "build.cmd dev --scope runtime"),
+            ("tool_result", "build 已执行"),
+            ("assistant", "全部通过，目标完成"),
+        ])
+        rc, out = run_hook(input_for(d, tp, False), d)
+        ok = check("P8 仅提及 build.cmd 无真实构建日志 -> 阻止(exit 2) 不据字样宣布完成",
+                   rc == 2 and out.get("continue") is False, "rc=%s out=%s" % (rc, out))
+        failures += 0 if ok else 1
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
     print("===== 真实输入测试汇总: %s =====" % ("ALL PASS" if failures == 0 else "%d FAIL" % failures))
     sys.exit(1 if failures else 0)
 

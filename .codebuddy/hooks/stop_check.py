@@ -23,8 +23,6 @@ import sys
 TRANSCRIPT_MAX_TAIL = 2 * 1024 * 1024
 TRANSCRIPT_MAX_SIZE = 200 * 1024 * 1024
 
-BUILD_TEST_CMD_RE = re.compile(
-    r"(build\.cmd|ctest|ninja|cmake\s+--build|cmake\s+--install|msbuild|devenv)", re.IGNORECASE)
 COMPLETION_RE = re.compile(
     r"(本轮.*完成|任务完成|目标完成|全部完成|已交付|已验证通过|\bdone\b|all pass|全部通过|验收通过)", re.IGNORECASE)
 PENDING_RE = re.compile(
@@ -101,8 +99,6 @@ def _extract_text(obj):
 
 
 def analyze_transcript(messages):
-    did_build_test = False
-    build_test_success = False
     completion_claim = False
     pending_marker = False
     permission_req = False
@@ -112,14 +108,6 @@ def analyze_transcript(messages):
         text = m.get("text", "")
         if not text:
             continue
-        if BUILD_TEST_CMD_RE.search(text):
-            did_build_test = True
-            low = text.lower()
-            if ("tests passed" in low or "built target" in low
-                    or "全部通过" in text or "all pass" in low):
-                build_test_success = True
-            if "failed" in low or "error c" in low:
-                build_test_success = False
         if COMPLETION_RE.search(text):
             completion_claim = True
         if PENDING_RE.search(text):
@@ -131,8 +119,6 @@ def analyze_transcript(messages):
         if m.get("role") == "user" and HUMAN_STOP_RE.search(text):
             human_stop = True
     return {
-        "did_build_test": did_build_test,
-        "build_test_success": build_test_success,
         "completion_claim": completion_claim,
         "pending_marker": pending_marker,
         "permission_unanswered": permission_req and not permission_grant,
@@ -192,7 +178,6 @@ def collect_facts(input_json, cwd):
     tx = analyze_transcript(messages)
     return {
         "transcript_present": bool(messages),
-        "did_build_test": tx["did_build_test"],
         "build_log_pass": build_log_pass(cwd),
         "git_dirty": git_dirty(cwd),
         "git_unpushed": git_unpushed(cwd),
@@ -204,27 +189,15 @@ def collect_facts(input_json, cwd):
 
 
 def decide(facts, stop_hook_active):
+    # 1) 已在续轮循环：放行（循环保护，绝不无限续轮）
     if stop_hook_active:
         return True, "stop_hook_active=true，放行以避免无限续轮（循环保护）"
+    # 2) 人工主动停止：尊重，但有界结束（不反复催促）
     if facts["human_stop"]:
         return True, "检测到人工停止指令，有界结束（尊重 Human 决策）"
-    if facts["permission_unanswered"]:
-        return True, ("真实权限/资源阻断（transcript 中存在未获授权的权限请求）；"
-                     "有界结束，已说明所需唯一授权，不再催促")
-    completion_claim = facts["completion_claim"]
-    if completion_claim:
-        gaps = []
-        if not facts["did_build_test"] and not facts["build_log_pass"]:
-            gaps.append("缺少构建/测试实证（未运行 build/ctest 或日志缺失）")
-        if facts["git_dirty"]:
-            gaps.append("存在未提交改动（git 工作区不干净）")
-        if facts["git_unpushed"]:
-            gaps.append("存在未推送提交（GitHub 未同步）")
-        if facts["pending_marker"]:
-            gaps.append("transcript 仍有未完成标记")
-        if not gaps:
-            return True, "真实完成证据齐全（构建/测试通过、已提交、已同步、无未完成标记）"
-        return False, "声明完成但真实证据不足：" + "；".join(gaps)
+
+    # 3) 仍有可自主执行工作（git 未提交/未推送、未完成标记、或声明完成但证据不足）
+    #    即便 transcript 提及“请授权/需要权限”等字样，也不因此放行；必须先收敛本地工作。
     signals = []
     if facts["git_dirty"]:
         signals.append("未提交改动")
@@ -232,8 +205,31 @@ def decide(facts, stop_hook_active):
         signals.append("未推送提交")
     if facts["pending_marker"]:
         signals.append("未完成标记")
-    if signals:
-        return False, "仍有可自主执行工作未收敛：" + "；".join(signals)
+
+    gaps = []
+    if facts["completion_claim"]:
+        # 构建/测试实证只认“真实构建日志”，不应由 transcript 提及 build.cmd/ctest 等字样替代。
+        if not facts["build_log_pass"]:
+            gaps.append("缺少构建/测试实证（需真实构建日志，仅提及 build.cmd/ctest 不算）")
+        if facts["git_dirty"]:
+            gaps.append("存在未提交改动")
+        if facts["git_unpushed"]:
+            gaps.append("存在未推送提交")
+        if facts["pending_marker"]:
+            gaps.append("transcript 仍有未完成标记")
+
+    if signals or gaps:
+        reasons = list(signals) + list(gaps)
+        return False, "仍有可自主执行工作未收敛：" + "；".join(reasons)
+
+    # 4) 无本地未收敛工作，但存在未获授权的真实权限/资源阻断 -> 有界结束（不再催促）
+    if facts["permission_unanswered"]:
+        return True, ("真实权限/资源阻断（transcript 中存在未获授权的权限请求）且本地已无其余可自主执行工作；"
+                     "有界结束，已说明所需唯一授权，不再催促")
+
+    # 5) 正常完成或无未完成信号 -> 放行（放行≠宣称已验证）
+    if facts["completion_claim"]:
+        return True, "真实完成证据齐全（构建/测试通过、已提交、已同步、无未完成标记）"
     return True, ""
 
 
