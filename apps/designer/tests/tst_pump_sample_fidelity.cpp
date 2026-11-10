@@ -240,11 +240,48 @@ int main()
                 motorInt2 = true;
         }
         check(motorInt2, "after save->reopen: motor_status tag stays int");
+        // pump 数据一致性：保存→重开 后 pressure 标签仍携带 quality（pressure.quality 绑定不悬空）。
+        bool pressureQ2 = false;
+        for (const QJsonValue& t : rTags) {
+            const QJsonObject to = t.toObject();
+            if (to.value(QStringLiteral("name")).toString() == QStringLiteral("pressure")
+                && to.contains(QStringLiteral("quality")))
+                pressureQ2 = true;
+        }
+        check(pressureQ2,
+              "after save->reopen: pressure tag keeps 'quality' (pressure.quality binding intact)");
         // ③b 闭环回归：保存→重开后，绑定 targetProperty 仍须为规范可绑属性。
         // 若 Designer 写路径用预览侧/旧词汇重写 targetProperty，落盘 .hy 会在
         // Runtime 因控件无此属性被 applyBindingValue 静默丢弃。复用 walkItems。
         walkItems(QJsonDocument::fromJson(rp.toUtf8()).object());
         QFile::remove(tmpTarget);
+    }
+
+    // ④c 数据一致性（设计态）：参考泵「自带绑定」不得悬空——每个 binding 的 sourceRef
+    // 必须解析到 data.tags 中真实存在的标签；被绑定 sourcePath(quality/value/...) 的标签
+    // 必须暴露该路径。此前 pressure 标签缺失 quality 字段，导致 bm.quality.value 绑定到
+    // pressure.quality 悬空、「压力数据质量」恒显 fallback；现锁住 pressure 必须携带 quality。
+    {
+        const QJsonObject pObj = QJsonDocument::fromJson(presentationJson.toUtf8()).object();
+        const QJsonArray dTags = dataObj.value(QStringLiteral("tags")).toArray();
+        QStringList tagNames;
+        bool pressureHasQuality = false;
+        for (const QJsonValue& t : dTags) {
+            const QJsonObject to = t.toObject();
+            const QString nm = to.value(QStringLiteral("name")).toString();
+            tagNames.append(nm);
+            if (nm == QStringLiteral("pressure") && to.contains(QStringLiteral("quality")))
+                pressureHasQuality = true;
+        }
+        std::vector<std::string> allRefs, dummy;
+        collectBindingFacts(pObj, allRefs, dummy);
+        for (const auto& r : allRefs) {
+            check(tagNames.contains(QString::fromStdString(r)),
+                  std::string("pump binding sourceRef '") + r
+                      + "' resolves to a real tag in data.tags");
+        }
+        check(pressureHasQuality,
+              "pump sample: pressure tag carries 'quality' (binding pressure.quality must resolve)");
     }
 
     std::cout << (g_failures == 0 ? "RESULT: PASSED\n" : "RESULT: FAILED\n");

@@ -315,6 +315,7 @@
           "dataType": "double",
           "value": 1.28,
           "unit": "MPa",
+          "quality": "good",
           "description": "出口压力"
         },
         {
