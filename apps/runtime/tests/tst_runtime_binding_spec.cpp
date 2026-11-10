@@ -153,6 +153,34 @@ int main(int argc, char** argv)
     QJSValue r6 = cbv.call(QJSValueList() << QJSValue("true") << QJSValue("bool"));
     check(r6.toBool() == true, "convertBindingValue('true','bool') == true");
 
+    // ── 4) buildBindingSpec 失效语义：缺失源 / 非可绑定属性 必须 fail-closed ──
+    // 4a) 无源 tag 的绑定条目 → null（缺失源不得静默生成绑定，落入错误执行分支）
+    QJSValue noTag = engine.newObject();
+    noTag.setProperty("sourcePath", "value");
+    noTag.setProperty("targetProperty", "value");
+    QJSValueList argsNoTag;
+    argsNoTag << noTag << QJSValue("value") << componentMeta;
+    QJSValue specNoTag = global.property("buildBindingSpec").call(argsNoTag);
+    check(specNoTag.isNull(),
+          "buildBindingSpec with no tag -> null (missing source fails closed)");
+
+    // 4b) 绑定到组件未暴露的属性 → null（非可绑定/phantom 属性不得生成绑定；
+    //     对齐条款③：组件仅接受其真实暴露的属性，禁止静默 phantom 绑定）
+    QJSValue phantom = engine.newObject();
+    phantom.setProperty("tag", "pressure");
+    phantom.setProperty("sourcePath", "value");
+    phantom.setProperty("targetProperty", "nonexistentProp");
+    QJSValueList argsPhantom;
+    argsPhantom << phantom << QJSValue("nonexistentProp") << componentMeta;
+    QJSValue specPhantom = global.property("buildBindingSpec").call(argsPhantom);
+    check(specPhantom.isNull(),
+          "buildBindingSpec to non-bindable property -> null (no phantom binding)");
+
+    // 4c) 空串作 bool 不得静默成 true/false：返回 undefined 交由质量门/fallback
+    QJSValue r7 = cbv.call(QJSValueList() << QJSValue("") << QJSValue("bool"));
+    check(r7.isUndefined(),
+          "convertBindingValue('','bool') returns undefined, not silent true/false");
+
     if (g_failures == 0) {
         std::printf("ALL BINDING-SPEC CHECKS PASSED\n");
         return 0;
