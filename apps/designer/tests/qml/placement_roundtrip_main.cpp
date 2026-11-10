@@ -4,6 +4,8 @@
 // 验证等级（如实标注，区别于真实人工 GUI）：
 //  * P12 入口逻辑与导航：直接调用 insertSharedWidget（生成稳定 obj-N objectId 并跳转 P11 注入），
 //    非真实鼠标双击/拖放 P12 组件卡片，也非真实保存按钮/文件对话框。覆盖的是「落位后画布持久化」逻辑路径。
+//  * Inspector 属性编辑持久化：直接调用 updateWidgetProperties（合并 componentProperties），非真实 Inspector 键盘输入；
+//    验证该编辑经 saveCanvasLayout → buildItemsFromCanvas → 重开 mapItems 还原，即「属性编辑→保存→重开核对」逻辑闭环。
 //  * 进程内引擎/控制器销毁重建 + 磁盘恢复（headless）：同一 main() 内两个 QQmlApplicationEngine/Controller 作用域，
 //    销毁引擎≠结束 Windows 进程，不覆盖进程级全局状态、进程重启/启动路径，也不等于真人退出重开 Installer 可执行文件。
 //  * 真正独立子进程保存→重开（--verify-reopen）：通过 QProcess 派生全新 OS 进程（独立 QGuiApplication + QML 引擎，
@@ -104,6 +106,13 @@ int verifyReopened(int argc, char** argv, const QString& userCopy)
     ccheck(w.value(QStringLiteral("id")).toString().startsWith(QStringLiteral("obj-")),
            QStringLiteral("subprocess placed widget keeps stable obj-N id: %1").arg(w.value(QStringLiteral("id")).toString()));
     ccheck(allIdsUnique(canvas), QStringLiteral("subprocess all objectIds unique"));
+    {
+        const QVariantMap comp = w.value(QStringLiteral("componentProperties")).toMap();
+        ccheck(qAbs(comp.value(QStringLiteral("ratedFlow")).toDouble() - 12.5) < 1e-6,
+               QStringLiteral("subprocess reopen preserves Inspector-edited componentProperty ratedFlow"));
+        ccheck(comp.value(QStringLiteral("qaNote")).toString() == QStringLiteral("QA-edit"),
+               QStringLiteral("subprocess reopen preserves Inspector-edited componentProperty qaNote"));
+    }
     std::printf(childFail == 0 ? "SUBPROCESS-REOPEN PASS\n" : "SUBPROCESS-REOPEN FAIL (%d)\n", childFail);
     return childFail == 0 ? 0 : 1;
 }
@@ -189,6 +198,28 @@ int main(int argc, char** argv)
 
         // 保存（受控补丁 + 权威落盘；直达 saveCanvasLayout，非真实保存按钮/文件对话框）。
         root->setProperty("currentProjectFilePath", QVariant(userCopy));
+        // Inspector 属性编辑持久化（直达 updateWidgetProperties，非真实 Inspector 键盘输入）。
+        const QVariantList ws0 = canvas->property("canvasWidgets").value<QVariantList>();
+        int placedIndex = -1;
+        for (int i = 0; i < ws0.size(); ++i)
+            if (ws0.at(i).toMap().value(QStringLiteral("id")).toString() == placedId) { placedIndex = i; break; }
+        check(placedIndex >= 0, QStringLiteral("placed widget index found for Inspector edit: %1").arg(placedId));
+        QVariantMap editProps;
+        editProps.insert(QStringLiteral("ratedFlow"), 12.5);
+        editProps.insert(QStringLiteral("qaNote"), QStringLiteral("QA-edit"));
+        const bool invoked = QMetaObject::invokeMethod(canvas, "updateWidgetProperties",
+                                 Q_ARG(QVariant, QVariant(placedIndex)), Q_ARG(QVariant, QVariant(editProps)));
+        check(invoked, QStringLiteral("Inspector updateWidgetProperties invoked"));
+        QTest::qWait(60);
+        {
+            const QVariantMap comp = canvas->property("canvasWidgets").value<QVariantList>()
+                                         .at(placedIndex).toMap().value(QStringLiteral("componentProperties")).toMap();
+            check(qAbs(comp.value(QStringLiteral("ratedFlow")).toDouble() - 12.5) < 1e-6,
+                  QStringLiteral("Inspector edit applied to in-memory componentProperty ratedFlow"));
+            check(comp.value(QStringLiteral("qaNote")).toString() == QStringLiteral("QA-edit"),
+                  QStringLiteral("Inspector edit applied to in-memory componentProperty qaNote"));
+        }
+
         QMetaObject::invokeMethod(canvas, "saveCanvasLayout");
         QTest::qWait(120);
     } // 销毁首个引擎/控制器（进程内重建前置，非结束 OS 进程）
@@ -216,6 +247,13 @@ int main(int argc, char** argv)
         check(wRe.value(QStringLiteral("y")).toInt() == 150,
               QStringLiteral("in-process rebuild preserves placement Y=150: %1").arg(wRe.value(QStringLiteral("y")).toInt()));
         check(allIdsUnique(canvas), QStringLiteral("in-process rebuild keeps all objectIds unique"));
+        {
+            const QVariantMap comp = wRe.value(QStringLiteral("componentProperties")).toMap();
+            check(qAbs(comp.value(QStringLiteral("ratedFlow")).toDouble() - 12.5) < 1e-6,
+                  QStringLiteral("in-process rebuild preserves Inspector-edited componentProperty ratedFlow"));
+            check(comp.value(QStringLiteral("qaNote")).toString() == QStringLiteral("QA-edit"),
+                  QStringLiteral("in-process rebuild preserves Inspector-edited componentProperty qaNote"));
+        }
     }
 
     // ── 真正独立子进程：全新 OS 进程保存→重开验证（跨进程保存契约）──
