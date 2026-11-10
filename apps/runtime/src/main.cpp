@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QQmlApplicationEngine>
+#include <QQmlError>
 #include <QQmlContext>
 #include <QIcon>
 #include <QQuickWindow>
@@ -38,6 +39,7 @@
 // #2836 D91-a=A（告警混合最小接线）：端口外观 + 端口适配器（包既有 AlarmService ⇒ 同源）
 #include "alarm/AlarmServiceFacade.h"
 #include "alarm/LegacyAlarmPortAdapter.h"
+#include "core/diagnostics/startup_diagnostics.h"
 // #983：Runtime 生产加载链只消费 canonical ProjectDocument（经唯一加载入口），
 // 不再持有 `ProjectFileReader`（历史 Qt/legacy reader）作为 Authority。
 #include "project/runtimecanonicalload.h"
@@ -120,6 +122,7 @@ int main(int argc, char *argv[])
     };
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("runtime startup"));
+    installStartupCrashDiagnostics(startupLogPath);
 
     // 应用身份：名称 / 版本 / 组织（#2291 身份收敛）
     app.setApplicationName("Huayan Runtime");
@@ -660,6 +663,11 @@ int main(int argc, char *argv[])
     }
 
     // Ensure the window is visible
+    if (engine.rootObjects().isEmpty()) {
+        appendStartupLog(QStringLiteral("unexpected empty rootObjects at show step"));
+        qCritical() << "Runtime root object unexpectedly empty at show step";
+        return -1;
+    }
     QObject *rootObject = engine.rootObjects().constFirst();
     const QString screenshotPath = parser.value(QStringLiteral("screenshot-path"));
     if (rootObject) {

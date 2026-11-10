@@ -11,6 +11,7 @@
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
 #include <QQmlApplicationEngine>
+#include <QQmlError>
 #include <QQmlContext>
 #include <QTimer>
 #include <QTextStream>
@@ -28,6 +29,7 @@
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
 #include "core/widgets/widgetmetaregistry.h"
+#include "core/diagnostics/startup_diagnostics.h"
 #include "projectdocumentcontroller.h"
 #include "editor/DeviceModelEditorController.h"
 #include "canvas/CanvasController.h"
@@ -85,6 +87,7 @@ int main(int argc, char *argv[]) {
     };
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("designer startup"));
+    installStartupCrashDiagnostics(startupLogPath);
 
     app.setApplicationName("Huayan Designer");
     app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
@@ -593,6 +596,11 @@ int main(int argc, char *argv[]) {
     }
 
     // Ensure the window is visible
+    if (engine.rootObjects().isEmpty()) {
+        appendStartupLog(QStringLiteral("unexpected empty rootObjects at show step"));
+        qCritical() << "Designer root object unexpectedly empty at show step";
+        return -1;
+    }
     QObject *rootObject = engine.rootObjects().constFirst();
     if (rootObject) {
         // Try to cast to QWindow and show it
