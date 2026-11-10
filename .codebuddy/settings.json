@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CODEBUDDY_PROJECT_DIR}/.codebuddy/hooks/stop_check.py\"",
+            "command": "python \"F:/workspace/scada/workbuddy/huayan/.codebuddy/hooks/stop_check.py\"",
             "timeout": 15
           }
         ]
