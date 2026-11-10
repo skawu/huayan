@@ -1,6 +1,15 @@
-// #1177 矩阵「画布放置（P12→P11）」行 headless 反例：从资产库（P12）落位工业组件 →
-// 保存 → 完全退出 → 重新打开并核对，验证放置图元与几何持久化（同时覆盖本次
-// nextUniqueWidgetId 修复的集成路径：放置走稳定 objectId，不与现存 wN 碰撞）。
+// #1177 矩阵「画布放置（P12→P11）」行 headless 反例：从资产库（P12）落位工业组件 → 保存 → 重新打开并核对，
+// 验证放置图元与几何（x=240/y=150）持久化。
+//
+// 验证等级（如实标注，区别于真实人工 GUI）：
+//  * P12 入口逻辑与导航：直接调用 insertSharedWidget（生成稳定 obj-N objectId 并跳转 P11 注入），
+//    非真实鼠标双击/拖放 P12 组件卡片，也非真实保存按钮/文件对话框。覆盖的是「落位后画布持久化」逻辑路径。
+//  * 进程内引擎/控制器销毁重建 + 磁盘恢复（headless）：同一 main() 内两个 QQmlApplicationEngine/Controller 作用域，
+//    销毁引擎≠结束 Windows 进程，不覆盖进程级全局状态、进程重启/启动路径，也不等于真人退出重开 Installer 可执行文件。
+//  * 真正独立子进程保存→重开（--verify-reopen）：通过 QProcess 派生全新 OS 进程（独立 QGuiApplication + QML 引擎，
+//    不共享任何内存/Qt 全局状态），从磁盘 .hy 重新打开并核对。此即「跨进程」保存契约验证，不等同于真实 GUI 人工走通。
+//  * 本测试不验证 nextUniqueWidgetId 的「再制→删除→再制」碰撞路径（该路径由 Designer.Shell.DuplicateId 专门覆盖）；
+//    此处只断言 P12 插入走稳定 obj-N objectId 且与现存 id 唯一。
 // 仅驱动真实画布（QML）逻辑，不依赖真实桌面；不调用内部函数，纯 UI 动作级。
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -16,6 +25,7 @@
 #include <QTest>
 #include <QStandardPaths>
 #include <QFile>
+#include <QProcess>
 #include <cstdio>
 
 #include "projectdocumentcontroller.h"
@@ -54,12 +64,60 @@ bool allIdsUnique(QObject* canvas)
     }
     return true;
 }
+
+// 子进程模式（--verify-reopen <path>）：全新 OS 进程，从磁盘 .hy 重新打开并核对放置图元。
+// 与父进程不共享内存/Qt 全局状态，是真正的跨进程保存→重开验证（不是进程内引擎重建）。
+int verifyReopened(int argc, char** argv, const QString& userCopy)
+{
+    int childFail = 0;
+    auto ccheck = [&childFail](bool ok, const QString& m) {
+        std::printf("%s: %s\n", ok ? "PASS" : "FAIL", m.toUtf8().constData());
+        if (!ok) ++childFail;
+    };
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    QGuiApplication app(argc, argv);
+    std::printf("SUBPROCESS-REOPEN start\n"); fflush(stdout);
+
+    QQmlApplicationEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    ProjectDocumentController controller;
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+    engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+    if (engine.rootObjects().isEmpty()) { ccheck(false, QStringLiteral("subprocess shell root did not load")); return 1; }
+    QObject* root = engine.rootObjects().constFirst();
+    QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy)));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QTest::qWait(700);
+    QObject* canvas = findCanvas(root);
+    ccheck(canvas != nullptr, QStringLiteral("subprocess P11 canvas instantiated (independent process)"));
+    ccheck(root->property("projectReady").toBool(), QStringLiteral("subprocess project loaded"));
+    const QVariantMap w = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
+    ccheck(!w.isEmpty(), QStringLiteral("subprocess reopen preserves placed widget '参考泵A' from disk .hy"));
+    ccheck(w.value(QStringLiteral("x")).toInt() == 240,
+           QStringLiteral("subprocess placement X=240 preserved: %1").arg(w.value(QStringLiteral("x")).toInt()));
+    ccheck(w.value(QStringLiteral("y")).toInt() == 150,
+           QStringLiteral("subprocess placement Y=150 preserved: %1").arg(w.value(QStringLiteral("y")).toInt()));
+    ccheck(w.value(QStringLiteral("id")).toString().startsWith(QStringLiteral("obj-")),
+           QStringLiteral("subprocess placed widget keeps stable obj-N id: %1").arg(w.value(QStringLiteral("id")).toString()));
+    ccheck(allIdsUnique(canvas), QStringLiteral("subprocess all objectIds unique"));
+    std::printf(childFail == 0 ? "SUBPROCESS-REOPEN PASS\n" : "SUBPROCESS-REOPEN FAIL (%d)\n", childFail);
+    return childFail == 0 ? 0 : 1;
+}
 }
 
 int main(int argc, char** argv)
 {
+    // 子进程模式：全新 OS 进程，从磁盘重新打开并核对。
+    if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
+        return verifyReopened(argc, argv, QString::fromLocal8Bit(argv[2]));
+    }
+
     setvbuf(stdout, nullptr, _IONBF, 0);
-    std::printf("PLACEMENT-ROUNDTRIP start\n"); fflush(stdout);
+    std::printf("PLACEMENT-ROUNDTRIP start (parent)\n"); fflush(stdout);
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
@@ -74,7 +132,7 @@ int main(int argc, char** argv)
     QFile::remove(userCopy);
     check(QFile::copy(src, userCopy), QStringLiteral("create user copy: %1").arg(userCopy));
 
-    // ── 首次会话：打开样例 → P12 落位 → 保存 ──
+    // ── 首次会话：打开样例 → P12 落位（insertSharedWidget 直达）→ 保存 ──
     QObject* root = nullptr;
     QObject* canvas = nullptr;
     int n0 = 0;
@@ -99,11 +157,11 @@ int main(int argc, char** argv)
         n0 = canvas->property("canvasWidgets").value<QVariantList>().size();
         check(n0 >= 2, QStringLiteral("sample has >=2 widgets before placement: %1").arg(n0));
 
-        // 离开 P11 使画布守卫清空，模拟从 P12 进入 P11 的真实导航。
+        // 离开 P11 使画布守卫清空，模拟从 P12 进入 P11 的真实导航（非真实双击组件卡片）。
         QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P02"))));
         QTest::qWait(120);
 
-        // P12 双击组件的真实入口：insertSharedWidget 生成稳定 objectId 并跳转 P11 注入。
+        // P12 入口逻辑：insertSharedWidget 生成稳定 obj-N objectId 并跳转 P11 注入（直达，非真实鼠标双击/拖放）。
         const bool placed = QMetaObject::invokeMethod(
             root, "insertSharedWidget",
             Q_ARG(QVariant, QVariant(QStringLiteral("Pump"))),
@@ -116,7 +174,7 @@ int main(int argc, char** argv)
         check(canvas != nullptr, QStringLiteral("P11 canvas re-instantiated after placement"));
         const int n1 = canvas->property("canvasWidgets").value<QVariantList>().size();
         check(n1 == n0 + 1, QStringLiteral("placement adds exactly one widget: %1 -> %2").arg(n0).arg(n1));
-        check(allIdsUnique(canvas), QStringLiteral("after placement all objectIds unique (nextUniqueWidgetId)"));
+        check(allIdsUnique(canvas), QStringLiteral("after placement all objectIds unique (P12 insert uses stable obj-N)"));
 
         const QVariantMap w = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
         check(!w.isEmpty(), QStringLiteral("placed widget present by label '参考泵A'"));
@@ -129,13 +187,13 @@ int main(int argc, char** argv)
         check(w.value(QStringLiteral("y")).toInt() == 150,
               QStringLiteral("placed widget preserves insert Y=150: %1").arg(w.value(QStringLiteral("y")).toInt()));
 
-        // 保存（受控补丁 + 权威落盘）。
+        // 保存（受控补丁 + 权威落盘；直达 saveCanvasLayout，非真实保存按钮/文件对话框）。
         root->setProperty("currentProjectFilePath", QVariant(userCopy));
         QMetaObject::invokeMethod(canvas, "saveCanvasLayout");
         QTest::qWait(120);
-    } // 完全销毁壳 + 引擎（模拟整进程退出）
+    } // 销毁首个引擎/控制器（进程内重建前置，非结束 OS 进程）
 
-    // ── 重开同一用户工程并核对 ──
+    // ── 进程内引擎/控制器销毁重建 + 磁盘恢复（headless，非整进程重启）──
     {
         QQmlApplicationEngine engine;
         engine.addImportPath(QStringLiteral("qrc:/"));
@@ -147,17 +205,28 @@ int main(int argc, char** argv)
         QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy)));
         QTest::qWait(700);
         canvas = findCanvas(root);
-        check(canvas != nullptr, QStringLiteral("P11 canvas instantiated (reopen)"));
+        check(canvas != nullptr, QStringLiteral("P11 canvas instantiated (in-process rebuild)"));
         const int n2 = canvas->property("canvasWidgets").value<QVariantList>().size();
-        check(n2 >= n0 + 1, QStringLiteral("reopen preserves placed widget count: >= %1 (got %2)").arg(n0 + 1).arg(n2));
+        check(n2 >= n0 + 1, QStringLiteral("in-process rebuild preserves placed widget count: >= %1 (got %2)").arg(n0 + 1).arg(n2));
 
         const QVariantMap wRe = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
-        check(!wRe.isEmpty(), QStringLiteral("reopen preserves placed widget '参考泵A' from disk .hy"));
+        check(!wRe.isEmpty(), QStringLiteral("in-process rebuild preserves placed widget '参考泵A' from disk .hy"));
         check(wRe.value(QStringLiteral("x")).toInt() == 240,
-              QStringLiteral("reopen preserves placement X=240: %1").arg(wRe.value(QStringLiteral("x")).toInt()));
+              QStringLiteral("in-process rebuild preserves placement X=240: %1").arg(wRe.value(QStringLiteral("x")).toInt()));
         check(wRe.value(QStringLiteral("y")).toInt() == 150,
-              QStringLiteral("reopen preserves placement Y=150: %1").arg(wRe.value(QStringLiteral("y")).toInt()));
-        check(allIdsUnique(canvas), QStringLiteral("reopen keeps all objectIds unique"));
+              QStringLiteral("in-process rebuild preserves placement Y=150: %1").arg(wRe.value(QStringLiteral("y")).toInt()));
+        check(allIdsUnique(canvas), QStringLiteral("in-process rebuild keeps all objectIds unique"));
+    }
+
+    // ── 真正独立子进程：全新 OS 进程保存→重开验证（跨进程保存契约）──
+    {
+        QProcess child;
+        child.setProgram(QCoreApplication::applicationFilePath());
+        child.setArguments({QStringLiteral("--verify-reopen"), userCopy});
+        child.start();
+        const bool finished = child.waitForFinished(60000);
+        const bool ok = finished && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0;
+        check(ok, QStringLiteral("truly independent subprocess: fresh OS process reopen verifies placed widget via real QML canvas reload"));
     }
 
     std::printf(g_failures == 0 ? "PLACEMENT-ROUNDTRIP PASS\n" : "PLACEMENT-ROUNDTRIP FAIL (%d)\n", g_failures);
