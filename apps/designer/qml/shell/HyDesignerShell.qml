@@ -1171,9 +1171,9 @@ ApplicationWindow {
     // 作为可交付演示的边界证据。真实接入与模拟预览的边界在此显式定义，发布时只替换 mock 数据源。
     readonly property var publishBoundary: ({
         real: [
-            "工程会话接入 (ProjectDocumentController：listProjects / getProject / createProject)",
-            "画布几何/属性真实落盘 (.hy：saveProject / loadProject，借道 presentation.pages[].items)",
-            "跨页共享编辑对象身份 (objectId：P12 插入 → P11 编辑 → P14/15 Tag 绑定同一身份)"
+            "工程列表 / 打开 / 新建（真实工程服务）",
+            "画面与属性真实保存到 .hy 工程文件（保存 / 打开）",
+            "跨页面共享同一图元身份（P12 插入 → P11 编辑 → P14/15 绑定）"
         ],
         mock: [
             "演示数据源 (simulateValue：纯函数确定性 mock，零依赖真实 Tag/RTDB)",

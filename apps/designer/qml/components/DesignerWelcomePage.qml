@@ -46,7 +46,7 @@ Rectangle {
     // 真实当前工程置顶展示，样例工程随后，明确区分"真实/示例"。
     readonly property var displayProjects: {
         const cur = root.currentProjectName
-            ? [{ name: root.currentProjectName, path: "当前 canonical 工程", tag: "当前·Prototype" }]
+            ? [{ name: root.currentProjectName, path: root.currentProjectFilePath, tag: "当前·Prototype" }]
             : []
         return cur.concat(root.recentProjects)
     }
