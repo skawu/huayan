@@ -13,39 +13,32 @@ Rectangle {
     id: root
     color: HyPrototypeTheme.bgLight
 
-    // ── 原型数据：参考泵工程的数据源定义（mock，非工程事实）────────────────
-    property var sources: [
-        {
-            id: "ds-pump-mqtt",
-            name: "泵房 MQTT Broker",
-            protocol: "MQTT",
-            host: "192.168.10.20",
-            port: 1883,
-            credential: "pump-ro / ••••••",
-            status: "connected",
-            description: "北翼中央泵房实时点位（pressure / motor_status / tank_level）"
-        },
-        {
-            id: "ds-pump-sim",
-            name: "泵组模拟驱动",
-            protocol: "SIM",
-            host: "local",
-            port: 0,
-            credential: "—",
-            status: "disconnected",
-            description: "无现场设备时的本地仿真源，仅用于原型预览"
-        },
-        {
-            id: "ds-chiller-modbus",
-            name: "冷站 Modbus 网关",
-            protocol: "Modbus TCP",
-            host: "192.168.10.41",
-            port: 502,
-            credential: "—",
-            status: "error",
-            description: "网关不可达（演示 error 状态与错误传播）"
+    // ── 真实工程数据源：由壳层注入 projectDataSources（来自唯一权威控制器），
+    //    不再使用固定演示源。本地 sources 为可读写投影（原型编辑不回写 canonical，
+    //    与 #1177 U4 模拟/真实边界一致）；无数据源时如实显示空状态。
+    property var projectDataSources: []
+    property var sources: []
+    readonly property var normalizedSources: (root.projectDataSources || []).map(function (d) {
+        const cfg = (d && d.config) || {}
+        const protoLabel = {
+            mock: "模拟", static: "静态", modbusTcp: "Modbus TCP",
+            modbusRtu: "Modbus RTU", mqtt: "MQTT", opcua: "OPC UA"
         }
-    ]
+        const type = d ? d.type : ""
+        return {
+            id: (d && d.id) || "",
+            name: (d && d.label) || (d && d.id) || "数据源",
+            protocol: protoLabel[type] || (type || "未知"),
+            host: cfg.host || cfg.endpoint || "—",
+            port: (typeof cfg.port === "number") ? cfg.port : 0,
+            credential: "—",
+            status: (d && d.enabled) ? "connected" : "disconnected",
+            description: (d && d.tagMappings && d.tagMappings.length)
+                ? ("绑定 " + d.tagMappings.length + " 个 tag 映射") : "无 tag 映射"
+        }
+    })
+    onProjectDataSourcesChanged: root.sources = root.normalizedSources
+    Component.onCompleted: root.sources = root.normalizedSources
     property string selectedId: sources.length > 0 ? sources[0].id : ""
     property bool readOnly: false
     // #1177 U4 边界：「连接测试（模拟）」只在全局「模拟预览」模式下可用；

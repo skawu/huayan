@@ -12,26 +12,34 @@ Rectangle {
     id: root
     color: HyPrototypeTheme.bgLight
 
-    // 结构树：北翼中央泵房监控工程（mock）
-    property var tree: [
-        { id: "n-root", label: "北翼中央泵房监控工程", kind: "project", depth: 0, children: [
-            { id: "n-ws-project", label: "项目工作区", kind: "workspace", depth: 1, children: [] },
-            { id: "n-ws-model", label: "模型工作区", kind: "workspace", depth: 1, children: [
-                { id: "n-m-pump", label: "PumpUnit（模型定义）", kind: "model", depth: 2, children: [] },
-                { id: "n-m-tank", label: "TankUnit（模型定义）", kind: "model", depth: 2, children: [] }
-            ]},
-            { id: "n-ws-screen", label: "画面工作区", kind: "workspace", depth: 1, children: [
-                { id: "n-p-overview", label: "总览画面", kind: "page", depth: 2, children: [] },
-                { id: "n-p-pumproom", label: "泵房监控画面", kind: "page", depth: 2, children: [] },
-                { id: "n-p-alarm", label: "告警画面", kind: "page", depth: 2, children: [] }
-            ]},
-            { id: "n-ws-data", label: "数据工作区", kind: "workspace", depth: 1, children: [] }
-        ]}
+    // 结构树：由真实工程注入（projectName / realPages），不缓存固定演示工程。
+    property string projectName: ""
+    property var realPages: []
+    readonly property var tree: [
+        {
+            id: "root",
+            label: root.projectName || "未打开工程",
+            kind: "project",
+            depth: 0,
+            children: [
+                {
+                    id: "ws-pages",
+                    label: "画面工作区",
+                    kind: "workspace",
+                    depth: 1,
+                    children: root.realPages.map(function (p) {
+                        return { id: p.id, label: p.label, kind: "page", depth: 2, children: [] }
+                    })
+                }
+            ]
+        }
     ]
-    property string selectedId: "n-p-pumproom"
-    property string startPageId: "n-p-overview"
+    property string selectedId: root.realPages.length > 0 ? root.realPages[0].id : ""
+    property string startPageId: root.realPages.length > 0 ? root.realPages[0].id : ""
     // 选中节点的导航目标（页面 id 列表，有序）
-    property var navTargets: ["n-p-overview", "n-p-alarm"]
+    property var navTargets: root.realPages.length > 0
+        ? root.realPages.filter(function (p, i) { return i > 0 }).map(function (p) { return p.id })
+        : []
 
     readonly property var kindMeta: ({
         "project": { label: "工程", color: HyPrototypeTheme.primaryBlue },

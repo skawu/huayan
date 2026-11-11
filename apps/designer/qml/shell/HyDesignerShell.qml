@@ -60,6 +60,9 @@ ApplicationWindow {
     // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 P01「继续开发」选择，
     // 替换此前硬编码 mock；QML 不得各自建长期工程副本，recent 列表由唯一控制器权威提供。
     property var realRecentProjects: []
+    // #1177 包 C：P05/P13 真实工程结构（画面与数据源），由控制器权威载入，不缓存假事实。
+    property var realProjectPages: []
+    property var realDataSources: []
     // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
     // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
     property string _canvasLoadedProjectId: ""
@@ -846,6 +849,7 @@ ApplicationWindow {
         if (it && typeof it.saveCanvasLayout === "function") {
             const ok = it.saveCanvasLayout()
             if (ok) root.projectDirty = false
+            root.refreshProjectStructure()   // #1177 包 C：保存后刷新真实画面/数据源
             return ok
         }
         // 活动页非画布（如 P15）：画布页已刷新，直接提交全部页面。
@@ -894,6 +898,7 @@ ApplicationWindow {
                 root.projectDirty = false   // #1177 P0-B Task1：成功打开后无未保存修改
                 root.lastOpenError = ""      // #1177 P0-B Task1：成功打开清除失败标记
                 root.refreshRecentProjects()
+                root.refreshProjectStructure()   // #1177 包 C：同步真实画面/数据源供 P05/P13
                 root._pendingProject = null
                 root._preOpen = null
             } else if (root._pendingProject) {
@@ -977,6 +982,7 @@ ApplicationWindow {
             root.projectReady = true
             root.projectDirty = false   // 新建工程为干净状态
             root.refreshRecentProjects()
+            root.refreshProjectStructure()   // #1177 包 C：新建工程同步（未保存时为真实空结构）
             // #1177 基线对齐（HY-UX-DES-002）：新建工程先进入 P04 项目驾驶舱。
             // 「显式选择样例/模板后进入画布 P11」的路径保留在各入口 onBuild*Requested 中。
             root.activatePage("P04")
@@ -1149,6 +1155,29 @@ ApplicationWindow {
         root.realRecentProjects = (list || []).map(function (p) {
             return { name: p.name || p.projectId, path: projectDocumentController.projectFilePath(p.projectId), tag: p.status || "工程" }
         })
+    }
+    // #1177 包 C：从唯一权威控制器载入当前工程的真实画面与数据源，供 P05/P13 绑定（不缓存假事实）。
+    function refreshProjectStructure() {
+        let pages = []
+        let ds = []
+        if (projectDocumentController && root.currentProjectFilePath) {
+            try {
+                const doc = projectDocumentController.loadProject(root.currentProjectFilePath)
+                if (doc && doc.project) {
+                    const ps = doc.project.pages
+                    if (ps && typeof ps.length === "number") {
+                        for (let i = 0; i < ps.length; ++i) {
+                            const pg = ps[i] || {}
+                            pages.push({ id: pg.id || ("page-" + i), label: pg.pageName || pg.name || pg.title || ("页面 " + (i + 1)) })
+                        }
+                    }
+                    const dsrc = doc.project.dataSources
+                    if (dsrc && typeof dsrc.length === "number") ds = dsrc
+                }
+            } catch (e) { /* 只读投影，失败不阻断其它页面 */ }
+        }
+        root.realProjectPages = pages
+        root.realDataSources = ds
     }
     // #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）。
     // 原型默认运行在隔离模拟预览下：画布值由纯函数 mock 驱动，零依赖真实 Tag/RTDB，
@@ -1869,11 +1898,20 @@ ApplicationWindow {
                 id: overviewPageComponent
                 DesignerComponents.DesignerOverviewPage {
                     anchors.fill: parent
+                    // 真实工程上下文（P04 驾驶舱不再使用固定 PLC/HMI 演示）
+                    projectName: root.currentProject ? (root.currentProject.name || "") : ""
+                    projectFilePath: root.currentProjectFilePath
+                    projectReady: root.projectReady
+                    projectDirty: root.projectDirty
+                    validationRan: root.validationRan
+                    validationErrors: root.validationErrors
+                    validationWarnings: root.validationWarnings
                     // 驾驶舱"回到欢迎页"→ 壳层路由 P01(工作区切换只改视图上下文)。
                     onBackToWelcomeRequested: root.activatePage("P01")
                     // 新建工程落在驾驶舱后必须给出前进出口，避免用户被卡在总览页。
                     onOpenCanvasRequested: root.activatePage("P11")
                     onOpenLibraryRequested: root.activatePage("P12")
+                    onRunValidationRequested: root.activatePage("P19")
                     }
             }
 
@@ -1936,6 +1974,8 @@ ApplicationWindow {
                 Workspaces.HyP13DataSourcePage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
+                    // #1177 包 C：绑定真实工程数据源（来自唯一权威控制器），不再使用固定演示源。
+                    projectDataSources: root.realDataSources
                 }
             }
 
@@ -1946,7 +1986,12 @@ ApplicationWindow {
 
             Component {
                 id: structureNavPageComponent
-                Workspaces.HyP05StructureNavPage { anchors.fill: parent }
+                Workspaces.HyP05StructureNavPage {
+                    anchors.fill: parent
+                    // #1177 包 C：绑定真实工程结构（名称与画面），不再使用固定演示工程树。
+                    projectName: root.currentProject ? (root.currentProject.name || "") : ""
+                    realPages: root.realProjectPages
+                }
             }
 
             Component {
