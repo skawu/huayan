@@ -1469,8 +1469,9 @@ ApplicationWindow {
                 Text {
                     id: modeLabel
                     anchors.centerIn: parent
-                    // 诚实说明数据来源；不写英文 PROTOTYPE MOCK，也不暗示已接入现场。
-                    text: root.simulationPreviewEnabled ? "演示数据 · 未连接实时数据源" : "真实模式 · 数据源未连接"
+                    // 诚实说明数据来源：模拟预览开启=演示数据；关闭≠已接入真实数据源，
+                    // 仅表示离线只读，绝不冒充“真实模式/REAL 现场接入”（#1177 U4 边界）。
+                    text: root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源"
                     color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 11

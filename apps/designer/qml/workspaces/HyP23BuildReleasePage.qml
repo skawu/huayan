@@ -184,7 +184,7 @@ Rectangle {
                                 const r = root.exportResult || {}
                                 if (!r.ok && !r.error) return "尚未发布。保存工程后填写目标路径，点击「发布运行包」。"
                                 if (!r.ok) return "失败：" + (r.error || "未知错误")
-                                return "成功：已生成 RuntimePackage（含 contentHash + manifestJson），可被独立 Runtime 接纳运行。"
+                                return "成功：已生成本地 RuntimePackage 文件（含 contentHash），等待目标 Runtime 接纳/激活后才会进入运行。"
                             }
                             color: (function () {
                                 const r = root.exportResult || {}

@@ -302,7 +302,7 @@ Rectangle {
                         Text {
                             anchors.fill: parent
                             anchors.margins: 8
-                            text: "当前为真实接入模式（REAL）：模拟预览不可用——它不连接现场设备 / RTDB。演示请保持「模拟预览」开启；发布时以真实 Tag/RTDB 适配器替换模拟数据源即完成真实接入。"
+                            text: "当前为离线只读模式：模拟预览不可用，且未接入现场设备 / RTDB。演示请保持「模拟预览」开启；发布时以真实 Tag/RTDB 适配器建立连接并完成真实接入，届时才会进入真实运行模式。"
                             color: HyPrototypeTheme.textPrimary
                             font.family: HyPrototypeTheme.bodyFont
                             font.pixelSize: 10

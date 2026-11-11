@@ -32,7 +32,9 @@ Rectangle {
             host: cfg.host || cfg.endpoint || "—",
             port: (typeof cfg.port === "number") ? cfg.port : 0,
             credential: "—",
-            status: (d && d.enabled) ? "connected" : "disconnected",
+            // #1177 U4 边界：enabled 仅表示数据源已启用，不等于已建立真实连接；
+            // 真实连接态须由 Adapter 验证后才可标“已连接”，原型不模拟连接测试。
+            status: (d && d.enabled) ? "enabled" : "disabled",
             description: (d && d.tagMappings && d.tagMappings.length)
                 ? ("绑定 " + d.tagMappings.length + " 个 tag 映射") : "无 tag 映射"
         }
@@ -49,6 +51,8 @@ Rectangle {
 
     readonly property var statusMeta: ({
         "connected": { label: "已连接", color: HyPrototypeTheme.success },
+        "enabled": { label: "已启用（未验证连接）", color: HyPrototypeTheme.textSecondary },
+        "disabled": { label: "未启用", color: HyPrototypeTheme.textSecondary },
         "disconnected": { label: "未连接", color: HyPrototypeTheme.textSecondary },
         "error": { label: "错误", color: HyPrototypeTheme.dangerRed }
     })
