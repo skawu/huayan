@@ -325,7 +325,8 @@ int main(int argc, char *argv[]) {
         // modelBundleJson 必须是**冻结的 canonical 工程文档原文**（与 Runtime --project 摄取的内容
         // 完全一致）。源 .hy 的原文即 Runtime canonical 加载器接受的 canonical 文档；不得用
         // loadProject() 的 legacy 包装，也不得用 canonicalContent.data 内层载荷（Runtime 判为
-        // not-a-canonical-project）。故直接读源文件原文。
+        // not-a-canonical-project）。故直接读源文件原文，并以 QJsonDocument 重新序列化为 Compact
+        // 形式（合法 JSON：换行转义，避免嵌入字符串内裸换行导致非法 JSON）。
         QFile src(sourcePath);
         if (!src.open(QIODevice::ReadOnly)) {
             qCritical() << "Cannot read project source:" << sourcePath;
@@ -333,8 +334,11 @@ int main(int argc, char *argv[]) {
         }
         const QString modelBundleJson = QString::fromUtf8(src.readAll());
         src.close();
+        const QJsonDocument compactDoc = QJsonDocument::fromJson(modelBundleJson.toUtf8());
+        const QString modelBundleCompact =
+            QString::fromUtf8(compactDoc.toJson(QJsonDocument::Compact));
         // 内容完整性：对冻结模型束求 SHA-256，作为制品内容寻址（Runtime 接纳时校验，篡改即拒绝）。
-        const QByteArray bundleBytes = modelBundleJson.toUtf8();
+        const QByteArray bundleBytes = modelBundleCompact.toUtf8();
         const QString contentHash = QString::fromLatin1(
             QCryptographicHash::hash(bundleBytes, QCryptographicHash::Sha256).toHex());
         QJsonObject manifest;
@@ -350,7 +354,7 @@ int main(int argc, char *argv[]) {
         pkg.insert(QStringLiteral("projectId"),
                    project.value(QStringLiteral("projectId")).toString());
         pkg.insert(QStringLiteral("contentHash"), contentHash);
-        pkg.insert(QStringLiteral("modelBundleJson"), modelBundleJson);
+        pkg.insert(QStringLiteral("modelBundleJson"), modelBundleCompact);
         pkg.insert(QStringLiteral("manifestJson"),
                    QString::fromUtf8(QJsonDocument(manifest).toJson(QJsonDocument::Compact)));
         QFile out(outPath);
@@ -361,7 +365,7 @@ int main(int argc, char *argv[]) {
         out.write(QJsonDocument(pkg).toJson(QJsonDocument::Compact));
         out.close();
         qInfo().noquote() << QStringLiteral("RuntimePackage exported to %1 (modelBundle=%2 bytes)")
-                                 .arg(outPath).arg(modelBundleJson.size());
+                                 .arg(outPath).arg(modelBundleCompact.size());
         appendStartupLog(QStringLiteral("export-runtime-package ok: ") + outPath);
         return 0;
     }
