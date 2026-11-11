@@ -92,6 +92,7 @@ ApplicationWindow {
         root.objectBindings = ({})
         root._loadedPages = []
         root._loadedPagesProjectId = ""
+        root.pendingValidationIssue = null
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
@@ -466,6 +467,14 @@ ApplicationWindow {
             })
         })
         const ambiguities = []
+        if (pages.length > 0
+                && (!cur.projectId || root._loadedPagesProjectId !== cur.projectId)) {
+            ambiguities.push({
+                level: "error", code: "VALIDATION_PROJECT_CACHE_MISMATCH",
+                message: "工程页面缓存与当前工程身份不一致，必须重新打开或恢复工程后再校验。",
+                targetPageId: "P19"
+            })
+        }
         const edits = root.objectBindings || ({})
         pages = pages.map(function (pg) {
             const items = root.asNativeArray(pg.items).map(function (it) {
@@ -550,7 +559,8 @@ ApplicationWindow {
             }
         }
         if (index < 0) return
-        canvas.applyPageIndex(index)
+        if (canvas.currentPageIndex !== index)
+            canvas.applyPageIndex(index)
         const items = root.asNativeArray(canvas.canvasWidgets)
         let selected = -1
         for (let j=0; j<items.length; ++j) {
