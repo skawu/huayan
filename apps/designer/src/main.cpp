@@ -16,6 +16,8 @@
 #include <QTimer>
 #include <QTextStream>
 #include <QVariantList>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QStandardPaths>
 #include <QtGui/QWindow>
 #include <memory>
@@ -200,6 +202,14 @@ int main(int argc, char *argv[]) {
         QStringLiteral("file")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("export-runtime-package"),
+        QStringLiteral("Export a RuntimePackage artifact (JSON carrying the frozen canonical "
+                      "project document as modelBundleJson) for the given open project, then exit. "
+                      "Completes the Designer publish half of ProjectDocument -> RuntimePackage; "
+                      "pair with `HuayanRuntime --package <file>`. Requires --open."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("open-page"),
         QStringLiteral("Open the given workspace page (e.g. P01..P23) on startup. "
                       "Evidence-capture aid: routes the shell to a specific page before a "
@@ -294,6 +304,56 @@ int main(int argc, char *argv[]) {
     ProjectDocumentController projectDocumentController(&app);
     DeviceModelEditorController deviceModelEditorController(&app);
     CanvasController fbCanvasController(&app);
+
+    // #1177 纵向贯通（Designer 发布半程）：从已打开工程导出一个 RuntimePackage 制品。
+    // modelBundleJson 承载冻结的 canonical 工程文档（与 .hy 同结构），供 Runtime --package 经同一
+    // canonical 摄取链消费。用 QJsonDocument 序列化（UTF-8，无 BOM，Qt 原生往返一致）。
+    if (parser.isSet(QStringLiteral("export-runtime-package"))) {
+        const QString outPath = parser.value(QStringLiteral("export-runtime-package"));
+        const QString sourcePath = parser.value(QStringLiteral("open"));
+        if (sourcePath.isEmpty()) {
+            qCritical() << "--export-runtime-package requires --open <project .hy>";
+            return 1;
+        }
+        const QVariantMap document = projectDocumentController.loadProject(sourcePath);
+        const QVariantMap project = document.value(QStringLiteral("project")).toMap();
+        if (!project.contains(QStringLiteral("schemaVersion"))) {
+            qCritical() << "Export failed to load project:" << projectDocumentController.lastError();
+            return 1;
+        }
+        // modelBundleJson 必须是**冻结的 canonical 工程文档原文**（与 Runtime --project 摄取的内容
+        // 完全一致）。源 .hy 的原文即 Runtime canonical 加载器接受的 canonical 文档；不得用
+        // loadProject() 的 legacy 包装，也不得用 canonicalContent.data 内层载荷（Runtime 判为
+        // not-a-canonical-project）。故直接读源文件原文。
+        QFile src(sourcePath);
+        if (!src.open(QIODevice::ReadOnly)) {
+            qCritical() << "Cannot read project source:" << sourcePath;
+            return 1;
+        }
+        const QString modelBundleJson = QString::fromUtf8(src.readAll());
+        src.close();
+        QJsonObject pkg;
+        pkg.insert(QStringLiteral("packageId"),
+                   QStringLiteral("pkg-") + project.value(QStringLiteral("projectId")).toString()
+                       + QStringLiteral("-1.0.0"));
+        pkg.insert(QStringLiteral("packageVersion"), QStringLiteral("1.0.0"));
+        pkg.insert(QStringLiteral("status"), QStringLiteral("built"));
+        pkg.insert(QStringLiteral("projectId"),
+                   project.value(QStringLiteral("projectId")).toString());
+        pkg.insert(QStringLiteral("modelBundleJson"), modelBundleJson);
+        pkg.insert(QStringLiteral("manifestJson"), QStringLiteral("{}"));
+        QFile out(outPath);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            qCritical() << "Cannot write runtime package:" << outPath;
+            return 1;
+        }
+        out.write(QJsonDocument(pkg).toJson(QJsonDocument::Compact));
+        out.close();
+        qInfo().noquote() << QStringLiteral("RuntimePackage exported to %1 (modelBundle=%2 bytes)")
+                                 .arg(outPath).arg(modelBundleJson.size());
+        appendStartupLog(QStringLiteral("export-runtime-package ok: ") + outPath);
+        return 0;
+    }
 
     if (parser.isSet(QStringLiteral("automation-save"))) {
         const QString savePath = parser.value(QStringLiteral("automation-save"));

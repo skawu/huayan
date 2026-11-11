@@ -139,6 +139,12 @@ int main(int argc, char *argv[])
         QStringLiteral("file")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("package"),
+        QStringLiteral("Load a packaged RuntimePackage artifact (JSON with modelBundleJson = frozen canonical project document). "
+                      "Consumed through the same canonical ingestion chain as --project (real tag/alarm/datasource ingestion, fail-closed)."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("tag-backend"),
         QStringLiteral("Tag backend to use: mock or static."),
         QStringLiteral("backend"),
@@ -217,10 +223,11 @@ int main(int argc, char *argv[])
     QString projectLoadState = QStringLiteral("no-project-requested");
     QString projectLoadMessage;
     QString projectLoadDetail;
-    if (parser.isSet(QStringLiteral("project"))) {
-        projectPath = parser.value(QStringLiteral("project"));
-        const auto load = huayan::runtime::loadRuntimeProjectFromCanonicalPath(
-            filesystemPathFromQString(projectPath));
+
+    // #1177 纵向贯通（正式 RuntimePackage 接纳）：封装 canonical 文档摄取，
+    // --project 与 --package 共用同一真实摄取链（标签/告警/数据源/MQTT），fail-closed。
+    const auto ingestCanonical = [&](const std::filesystem::path &path, const QString &label) -> bool {
+        const auto load = huayan::runtime::loadRuntimeProjectFromCanonicalPath(path);
         for (const std::string &line : huayan::runtime::runtimeProjectLoadLogLines(load)) {
             const QString text = QString::fromStdString(line);
             qInfo().noquote() << text;
@@ -231,27 +238,68 @@ int main(int argc, char *argv[])
         projectLoadMessage = QString::fromUtf8(
             huayan::runtime::runtimeProjectPrimaryMessage(load.state));
         projectLoadDetail = QString::fromStdString(load.detail);
+        if (!load.ok()) {
+            // fail-closed：不加载、不预览、不回落 legacy。
+            qWarning().noquote()
+                << QStringLiteral("Runtime project load failed (%1): state=%2 detail=%3")
+                       .arg(label, projectLoadState, projectLoadDetail);
+            return false;
+        }
+        projectLoaded = true;
+        canonicalProject = load.document;
+        projectDocument = huayan::runtime::runtimeProjectView(load.document);
+        projectPath = QString::fromStdString(path.string());
+        qInfo().noquote()
+            << QStringLiteral("Loaded canonical project document (%1) with %2 page(s)")
+                   .arg(label)
+                   .arg(huayan::infrastructure::engineering::extractPageCount(load.document));
+        return true;
+    };
 
-        if (load.ok()) {
-            projectLoaded = true;
-            canonicalProject = load.document;
-            projectDocument = huayan::runtime::runtimeProjectView(load.document);
-            qInfo().noquote()
-                << QStringLiteral("Loaded canonical project document from %1 with %2 page(s)")
-                       .arg(projectPath)
-                       .arg(huayan::infrastructure::engineering::extractPageCount(load.document));
-
+    if (parser.isSet(QStringLiteral("project"))) {
+        const QString p = parser.value(QStringLiteral("project"));
+        if (ingestCanonical(filesystemPathFromQString(p), QStringLiteral("project=") + p)) {
             // IEC61499：canonical 工程不携带 device model（#960 矩阵中非空 deviceModel
             // 无授权 canonical 落点），RuntimeSession 装配属后续任务，故此处只提供管理器。
             auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
             qInfo() << "IEC61499 Runtime Engine: canonical project carries no device model, "
                        "assembly is out of scope for this load chain";
             engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
-        } else {
-            // fail-closed：不加载、不预览、不回落 legacy。
-            qWarning().noquote()
-                << QStringLiteral("Runtime project load failed: state=%1 detail=%2")
-                       .arg(projectLoadState, projectLoadDetail);
+        }
+    } else if (parser.isSet(QStringLiteral("package"))) {
+        // #1177 纵向贯通：正式 RuntimePackage 接纳——读取包制品，抽取 modelBundleJson
+        // （冻结的 canonical 工程文档），经同一 canonical 摄取链消费（fail-closed）。
+        const QString pkgPath = parser.value(QStringLiteral("package"));
+        QFile pkgFile(pkgPath);
+        if (!pkgFile.open(QIODevice::ReadOnly)) {
+            qCritical().noquote() << QStringLiteral("Cannot open package file: ") << pkgPath;
+            return 1;
+        }
+        const QJsonDocument pkgDoc = QJsonDocument::fromJson(pkgFile.readAll());
+        if (pkgDoc.isNull() || !pkgDoc.isObject()) {
+            qCritical().noquote() << QStringLiteral("Invalid package JSON: ") << pkgPath;
+            return 1;
+        }
+        const QJsonObject pkg = pkgDoc.object();
+        const QString modelBundleJson = pkg.value(QStringLiteral("modelBundleJson")).toString();
+        if (modelBundleJson.isEmpty()) {
+            qCritical().noquote() << QStringLiteral("Package has no modelBundleJson: ") << pkgPath;
+            return 1;
+        }
+        QTemporaryFile tmpModel;
+        tmpModel.setAutoRemove(false);
+        if (!tmpModel.open()) {
+            qCritical() << "Cannot create temp file for package model bundle";
+            return 1;
+        }
+        tmpModel.write(modelBundleJson.toUtf8());
+        tmpModel.close();
+        const QString packageId = pkg.value(QStringLiteral("packageId")).toString();
+        if (ingestCanonical(filesystemPathFromQString(tmpModel.fileName()),
+                            QStringLiteral("package=") + packageId)) {
+            auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
+            engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
+            qInfo().noquote() << QStringLiteral("RuntimePackage accepted: packageId=") << packageId;
         }
     }
 
