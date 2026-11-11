@@ -18,6 +18,7 @@
 #include <QVariantList>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QCryptographicHash>
 #include <QStandardPaths>
 #include <QtGui/QWindow>
 #include <memory>
@@ -332,6 +333,14 @@ int main(int argc, char *argv[]) {
         }
         const QString modelBundleJson = QString::fromUtf8(src.readAll());
         src.close();
+        // 内容完整性：对冻结模型束求 SHA-256，作为制品内容寻址（Runtime 接纳时校验，篡改即拒绝）。
+        const QByteArray bundleBytes = modelBundleJson.toUtf8();
+        const QString contentHash = QString::fromLatin1(
+            QCryptographicHash::hash(bundleBytes, QCryptographicHash::Sha256).toHex());
+        QJsonObject manifest;
+        manifest.insert(QStringLiteral("schema"), QStringLiteral("huayan-runtime-package/1.0"));
+        manifest.insert(QStringLiteral("modelBundleSha256"), contentHash);
+        manifest.insert(QStringLiteral("modelBundleBytes"), bundleBytes.size());
         QJsonObject pkg;
         pkg.insert(QStringLiteral("packageId"),
                    QStringLiteral("pkg-") + project.value(QStringLiteral("projectId")).toString()
@@ -340,8 +349,10 @@ int main(int argc, char *argv[]) {
         pkg.insert(QStringLiteral("status"), QStringLiteral("built"));
         pkg.insert(QStringLiteral("projectId"),
                    project.value(QStringLiteral("projectId")).toString());
+        pkg.insert(QStringLiteral("contentHash"), contentHash);
         pkg.insert(QStringLiteral("modelBundleJson"), modelBundleJson);
-        pkg.insert(QStringLiteral("manifestJson"), QStringLiteral("{}"));
+        pkg.insert(QStringLiteral("manifestJson"),
+                   QString::fromUtf8(QJsonDocument(manifest).toJson(QJsonDocument::Compact)));
         QFile out(outPath);
         if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
             qCritical() << "Cannot write runtime package:" << outPath;

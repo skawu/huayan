@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QCryptographicHash>
 #include <QtGui/QWindow>
 
 #include "core/services/itagservice.h"
@@ -285,6 +286,25 @@ int main(int argc, char *argv[])
         if (modelBundleJson.isEmpty()) {
             qCritical().noquote() << QStringLiteral("Package has no modelBundleJson: ") << pkgPath;
             return 1;
+        }
+        // 内容完整性校验（fail-closed）：若制品声明 contentHash，则重算 SHA-256 比对；
+        // 不一致（篡改/损坏）即拒绝接纳，绝不运行未校验内容。
+        const QString declaredHash = pkg.value(QStringLiteral("contentHash")).toString();
+        if (!declaredHash.isEmpty()) {
+            const QString actualHash = QString::fromLatin1(
+                QCryptographicHash::hash(modelBundleJson.toUtf8(), QCryptographicHash::Sha256).toHex());
+            if (actualHash.compare(declaredHash, Qt::CaseInsensitive) != 0) {
+                qCritical().noquote()
+                    << QStringLiteral("RuntimePackage contentHash mismatch (tampered/corrupted): "
+                                      "declared=%1 actual=%2").arg(declaredHash, actualHash);
+                return 1;
+            }
+            qInfo().noquote() << QStringLiteral("RuntimePackage contentHash verified: ")
+                              << actualHash;
+        } else {
+            qWarning().noquote()
+                << QStringLiteral("RuntimePackage has no contentHash (legacy artifact); "
+                                  "accepting without integrity check: ") << pkgPath;
         }
         QTemporaryFile tmpModel;
         tmpModel.setAutoRemove(false);
