@@ -44,11 +44,7 @@
       "valueType": "bool"
     }
   ],
-  "bindingModels": [
-    { "sourceRef": "flow", "targetProperty": "flowRate" },
-    { "sourceRef": "pressure", "targetProperty": "pressure" },
-    { "sourceRef": "alarm", "targetProperty": "hasAlarm" }
-  ],
+  "bindingModels": [],
   "actions": [
     {
       "id": "start",

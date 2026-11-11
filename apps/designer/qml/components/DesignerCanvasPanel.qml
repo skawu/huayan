@@ -874,7 +874,34 @@ Rectangle {
             // 只给用户可读名称：不拼 undefined，不暴露内部 type/id。
             const displayLabel = (w.displayLabel && String(w.displayLabel).length > 0)
                 ? String(w.displayLabel) : "未命名图元"
-            root.selectedItem = { nodeLabel: displayLabel, nodeData: {} }
+            // #1177 D-2：把选中元件投影成“活的” selectedItem，使 Inspector 能读取真实
+            // editable/bindable 属性并把编辑写回 canvasWidgets[]（唯一可序列化模型）。
+            // nodeData 初始值取自元件实例的 componentProperties/bindings/bindingModels；
+            // Inspector 的 updateSelectedMetadataProperty/applyInspectorBinding 直接改写
+            // nodeData，再经 syncLayer() 落盘到 canvasWidgets，保证保存/重开/运行时一致。
+            const proxy = {
+                nodeId: w.id,
+                nodeKind: w.componentType || "widget",
+                nodeLabel: displayLabel,
+                editableProperties: w.editableProperties || {},
+                bindableProperties: w.bindableProperties || {},
+                actions: w.actions || [],
+                actionModels: w.actionModels || [],
+                nodeData: {
+                    properties: Object.assign({}, w.componentProperties || {}),
+                    bindings: Object.assign({}, w.bindings || {}),
+                    bindingModels: (w.bindingModels || []).slice(),
+                    actions: w.actions || [],
+                    actionModels: w.actionModels || []
+                },
+                syncLayer: function () {
+                    updateWidgetProperties(selectedWidgetIndex, proxy.nodeData.properties)
+                    updateWidgetBindings(selectedWidgetIndex, proxy.nodeData.bindingModels)
+                }
+            }
+            root.selectedItem = proxy
+            // 透传给外壳，供 Inspector 编辑（与已有 legacy 节点选中路径同构）。
+            root.selectCanvasItem(proxy, "selected widget " + displayLabel)
             // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 P15 绑定到同一 objectId。
             root.objectIdentitySelected(w.id, w.bindableProperties || [], w.label)
         } else {

@@ -36,20 +36,20 @@
     {
       "path": "components/component.industrial-tank.json",
       "kind": "component",
-      "bytes": 1646,
-      "sha256": "4eca4292fe4031f283f9eddbcee40f217b0395e82962a7c7e0ed6d3ce691808a"
+      "bytes": 1454,
+      "sha256": "62abf2504e218e11ef065fa9adce1d2c3352d0f6924fcbf71474fee198e205c0"
     },
     {
       "path": "components/component.industrial-valve.json",
       "kind": "component",
-      "bytes": 1449,
-      "sha256": "66887124d6067438453696955b238e9d48b434890e17aa579aa2b13f9579beaf"
+      "bytes": 1226,
+      "sha256": "094381487583a48a9cc58b2a0479a43be515efeb7a017679cf5eb334f79530b2"
     },
     {
       "path": "components/component.industrial-pipe.json",
       "kind": "component",
-      "bytes": 1538,
-      "sha256": "3b594cccb69d7ce578a680f6b3b79243616cce3051c8f7310beec597a1574025"
+      "bytes": 1350,
+      "sha256": "0c1340f5a8477e966ae895193020f9c10de7652d955a498672493f0afc915bd4"
     },
     {
       "path": "components/component.industrial-pump.json",

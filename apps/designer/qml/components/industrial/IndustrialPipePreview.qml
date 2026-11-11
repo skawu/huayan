@@ -24,6 +24,17 @@ Item {
         border.width: 1
         border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
 
+        // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
+        Row {
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: 8
+            spacing: 4
+            visible: !root.hasFlow
+            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.stateWarning; anchors.verticalCenter: parent.verticalCenter }
+            Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+        }
+
         Column {
             anchors.fill: parent
             anchors.margins: 12
@@ -56,12 +67,14 @@ Item {
                 }
             }
             Text {
-                text: "流量 " + (root.hasFlow ? root.flowRate : "48.2") + " m³/h"
-                color: HyTokens.textPrimary
+                text: "流量 " + (root.hasFlow ? root.flowRate : "示例 48.2") + " m³/h"
+                color: root.hasFlow ? HyTokens.textPrimary : HyTokens.textDisabled
                 font.pixelSize: 12
             }
             Text {
-                text: (root.pressure !== undefined && root.pressure !== null && String(root.pressure) !== "") ? ("压力 " + root.pressure + " MPa") : "设计态示例 · 未连接实时数据"
+                text: (root.pressure !== undefined && root.pressure !== null && String(root.pressure) !== "")
+                    ? ("压力 " + root.pressure + " MPa")
+                    : "未连接实时数据（设计态示例）"
                 color: HyTokens.textSecondary
                 font.pixelSize: 10
             }

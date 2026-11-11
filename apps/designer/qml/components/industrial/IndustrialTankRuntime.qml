@@ -4,8 +4,8 @@ import Huayan.DesignSystem 1.0
 
 // 运行态储罐（② 模型驱动看板；②-2 事件驱动绑定）。
 // ②-2：用 tagManager.tagValueChanged 信号订阅替代轮询；初始值由 Component.onCompleted 拉取一次。
-// bindingModels：sourceRef -> targetProperty。优先使用宿主透传的元数据绑定，
-// 缺省回退到内嵌 demo 绑定（对接 MockTagService 的 level / temperature / alarm）。
+// bindingModels：sourceRef -> targetProperty。缺省为空，真实绑定由宿主（Inspector）注入；
+// 未注入时组件保持默认态，不引用任何不存在的 Tag，避免悬空绑定。
 // 属性词汇必须与资产 bindableProperties 完全一致，否则在 Runtime 静默丢弃。
 Item {
     id: root

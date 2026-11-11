@@ -12,10 +12,9 @@ Item {
     property var medium: ""
     readonly property bool alarm: hasAlarm === true || hasAlarm === "故障"
     readonly property real openPct: (openPercent !== undefined && openPercent !== null) ? Math.max(0, Math.min(100, parseFloat(openPercent))) : 0
-    property var bindingModels: [
-        { sourceRef: "opening", targetProperty: "openPercent" },
-        { sourceRef: "alarm", targetProperty: "hasAlarm" }
-    ]
+    // 缺省为空：新放置的实例不预置任何绑定，避免引用不存在的 Tag 造成悬空绑定；
+    // 真实绑定由 Inspector 经宿主注入（bindingModels 属性）。
+    property var bindingModels: []
 
     function applyBinding(model) {
         if (!model)

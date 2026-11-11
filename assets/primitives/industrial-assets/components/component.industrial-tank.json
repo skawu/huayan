@@ -50,11 +50,7 @@
       "valueType": "bool"
     }
   ],
-  "bindingModels": [
-    { "sourceRef": "level", "targetProperty": "level" },
-    { "sourceRef": "temperature", "targetProperty": "temperature" },
-    { "sourceRef": "alarm", "targetProperty": "hasAlarm" }
-  ],
+  "bindingModels": [],
   "actions": [
     {
       "id": "start",

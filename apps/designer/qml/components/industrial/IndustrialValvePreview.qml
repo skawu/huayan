@@ -23,6 +23,17 @@ Item {
         border.width: 1
         border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
 
+        // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
+        Row {
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: 8
+            spacing: 4
+            visible: !root.hasOpen
+            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.stateWarning; anchors.verticalCenter: parent.verticalCenter }
+            Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+        }
+
         Column {
             anchors.fill: parent
             anchors.margins: 12
@@ -49,8 +60,8 @@ Item {
                 }
                 Text {
                     anchors.centerIn: parent
-                    text: (root.hasOpen ? root.openPercent : "50") + "%"
-                    color: HyTokens.textPrimary
+                    text: (root.hasOpen ? root.openPercent : "示例 50") + "%"
+                    color: root.hasOpen ? HyTokens.textPrimary : HyTokens.textDisabled
                     font.pixelSize: 13
                     font.bold: true
                 }
@@ -62,7 +73,7 @@ Item {
             }
             Text {
                 visible: !root.hasOpen
-                text: "设计态示例 · 未连接实时数据"
+                text: "未连接实时数据（设计态示例）"
                 color: HyTokens.textSecondary
                 font.pixelSize: 10
             }

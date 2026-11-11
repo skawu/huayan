@@ -13,11 +13,7 @@ Item {
     property var medium: ""
     readonly property bool alarm: hasAlarm === true || hasAlarm === "报警"
     readonly property bool flowing: (flowRate !== undefined && flowRate !== null) ? parseFloat(flowRate) > 0 : false
-    property var bindingModels: [
-        { sourceRef: "flow", targetProperty: "flowRate" },
-        { sourceRef: "pressure", targetProperty: "pressure" },
-        { sourceRef: "alarm", targetProperty: "hasAlarm" }
-    ]
+    property var bindingModels: []
 
     function applyBinding(model) {
         if (!model)

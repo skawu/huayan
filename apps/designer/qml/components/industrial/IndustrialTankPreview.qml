@@ -26,6 +26,17 @@ Item {
         border.width: 1
         border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
 
+        // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
+        Row {
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: 8
+            spacing: 4
+            visible: !root.hasLevel
+            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.stateWarning; anchors.verticalCenter: parent.verticalCenter }
+            Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+        }
+
         Column {
             anchors.fill: parent
             anchors.margins: 12
@@ -70,8 +81,8 @@ Item {
                 }
                 Text {
                     anchors.centerIn: parent
-                    text: (root.hasLevel ? root.level : "62") + " %"
-                    color: HyTokens.textPrimary
+                    text: (root.hasLevel ? root.level : "示例 62") + " %"
+                    color: root.hasLevel ? HyTokens.textPrimary : HyTokens.textDisabled
                     font.pixelSize: 14
                     font.bold: true
                 }
@@ -80,7 +91,7 @@ Item {
             Text {
                 text: (root.temperature !== undefined && root.temperature !== null && String(root.temperature) !== "")
                     ? ("温度 " + root.temperature + " ℃")
-                    : "设计态示例 · 未连接实时数据"
+                    : "未连接实时数据（设计态示例）"
                 color: HyTokens.textSecondary
                 font.pixelSize: 10
             }
