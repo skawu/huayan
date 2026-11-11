@@ -1959,6 +1959,15 @@ Rectangle {
                             readonly property int cardIndex: index
                             required property var modelData
                             required property int index
+                            // #1177 稳健化：无论 widget 经哪条路径填充画布（mapItems 解析 / shell 缓存直推），
+                            // 入口缺失时在此按 catalog 现场解析，确保资产预览一定渲染；资产身份以「是否已解析出入口」为准。
+                            readonly property string resolvedDesigner: (modelData.designerEntryUri && modelData.designerEntryUri.length > 0)
+                                ? modelData.designerEntryUri
+                                : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).designer : "")
+                            readonly property string resolvedRuntime: (modelData.runtimeEntryUri && modelData.runtimeEntryUri.length > 0)
+                                ? modelData.runtimeEntryUri
+                                : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).runtime : "")
+                            readonly property bool effectiveAsset: modelData.fromAssetCatalog || resolvedDesigner.length > 0
                             x: modelData.x
                             y: modelData.y
                             width: modelData.w
@@ -1977,8 +1986,8 @@ Rectangle {
                                 if (s.y !== y) y = s.y
                             }
                             radius: 8
-                            color: (modelData.fromAssetCatalog || (modelData.designerEntryUri && modelData.designerEntryUri.length > 0)) ? "transparent" : modelData.color
-                            border.width: modelData.fromAssetCatalog ? 0 : 2
+                            color: effectiveAsset ? "transparent" : modelData.color
+                            border.width: effectiveAsset ? 0 : 2
                             border.color: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id ? tokens.pageAccentPrimary : tokens.pageSurfacePanelRaised
 
                             // #1177 阶段 B：资产组件按 catalog 指定的 designerEntryUri 真实渲染（设计态预览）。
@@ -1992,8 +2001,8 @@ Rectangle {
                                 // 导致绑定失败、部分图元的 host 整体不可见。
                                 visible: designerEntry.length > 0
                                 componentMetadata: ({
-                                    designerEntryUri: modelData.designerEntryUri,
-                                    runtimeEntryUri: modelData.runtimeEntryUri,
+                                    designerEntryUri: resolvedDesigner,
+                                    runtimeEntryUri: resolvedRuntime,
                                     // #1177 阶段 D：合并资产默认 bindingModels 与用户在 P15 写入的
                                     // objectBindings（按 targetProperty 去重，用户绑定覆盖默认），
                                     // 使画布 live 组件按用户绑定显示真实标签值。
@@ -2060,7 +2069,7 @@ Rectangle {
                                 color: HyTokens.surfacePanel
                                 border.width: 1
                                 border.color: HyTokens.borderSubtle
-                                visible: (modelData.fromAssetCatalog || modelData.designerEntryUri.length > 0)
+                                visible: effectiveAsset
                                 Text {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
@@ -2104,7 +2113,7 @@ Rectangle {
                                 Button {
                                     text: (modelData.inherit !== false) ? "冻结" : "解冻"
                                     font.pixelSize: 9; font.family: root.bodyFont
-                                    visible: !!modelData.fromAssetCatalog
+                                    visible: !!effectiveAsset
                                     onClicked: root.setWidgetPinned(modelData.id, modelData.inherit === false ? false : true)
                                 }
                                 Button {
@@ -2118,7 +2127,7 @@ Rectangle {
                             // 非资产组件：原型 mock 形状（保持既有 4 类型轮询渲染）。
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                visible: !modelData.fromAssetCatalog
+                                visible: !effectiveAsset
                                 spacing: 2
                                 Text {
                                     text: modelData.label
