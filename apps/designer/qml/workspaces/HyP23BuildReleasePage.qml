@@ -27,7 +27,7 @@ Rectangle {
         if (!src || src.length === 0) return ""
         const s = String(src)
         const dot = s.lastIndexOf(".")
-        return (dot > 0 ? s.substring(0, dot) : s) + "-export.hy"
+        return (dot > 0 ? s.substring(0, dot) : s) + "-runtime-package.json"
     }
 
     function runExport(target) {
@@ -52,9 +52,9 @@ Rectangle {
 
     FileDialog {
         id: exportFileDialog
-        title: "导出工程文档副本"
+        title: "发布运行包（RuntimePackage）"
         fileMode: FileDialog.SaveFile
-        nameFilters: ["Huayan 工程 (*.hy)", "所有文件 (*)"]
+        nameFilters: ["RuntimePackage (*.json)", "所有文件 (*)"]
         onAccepted: {
             const raw = exportFileDialog.selectedFile.toString()
             const local = (typeof projectDocumentController !== "undefined"
@@ -79,7 +79,8 @@ Rectangle {
             font.family: HyPrototypeTheme.headingFont
         }
 
-        // 明确占位：正式发布链未接线，不得用演示数据冒充能力。
+        // 明确占位：签名 / 部署（Release Baseline → Snapshot → 接纳 / 激活）属生产写入，
+        // 按既有合同未在本动作内接线；下方「发布运行包」已真实生成 RuntimePackage（含 contentHash）。
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: boundaryText.implicitHeight + 24
@@ -92,16 +93,17 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 12
                 wrapMode: Text.WordWrap
-                text: "正式发布链路（Release Baseline → RuntimeSnapshot → RuntimePackage → 接纳 / 激活）尚未接线；本页不生成运行包、不签名、不触发部署。"
-                      + "\n下方仅提供「导出工程文档副本」这一项真实能力：字节级复制已保存的 canonical 工程，并给出真实大小与 SHA-256，供归档核对。"
-                      + "\n该副本可被 Runtime 的 --project 兼容入口按内容读取，但它不是 RuntimePackage，不含 manifest / contentHash / 接纳状态。"
+                text: "正式发布链路状态：本页「发布运行包」已真实生成 huayan-runtime-package/1.0（含 contentHash + manifestJson），"
+                      + "可由独立 Runtime 经 --package 接纳运行，与 CLI --export-runtime-package 产出逐字节一致。"
+                      + "\n未在本动作接线：签名 / 部署（Release Baseline → Snapshot → 接纳 / 激活）属生产写入，按既有合同需单独授权；"
+                      + "运行包本身不含签与激活态，符合当前发布验收边界。"
                 color: HyPrototypeTheme.textPrimary
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont
             }
         }
 
-        // ── 真实能力：工程文档副本导出 ──
+        // ── 真实能力：发布运行包（RuntimePackage） ──
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -116,7 +118,7 @@ Rectangle {
                 spacing: 10
 
                 Label {
-                    text: "导出工程文档副本（真实产物）"
+                    text: "发布运行包 RuntimePackage（真实产物）"
                     color: HyPrototypeTheme.textPrimary
                     font.pixelSize: 16
                     font.bold: true
@@ -149,7 +151,7 @@ Rectangle {
                         onClicked: exportFileDialog.open()
                     }
                     Button {
-                        text: root.exporting ? "导出中…" : "导出副本"
+                        text: root.exporting ? "发布中…" : "发布运行包"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
                     }
@@ -180,9 +182,9 @@ Rectangle {
                             wrapMode: Text.Wrap
                             text: {
                                 const r = root.exportResult || {}
-                                if (!r.ok && !r.error) return "尚未导出。填写目标路径后点击「导出副本」。"
+                                if (!r.ok && !r.error) return "尚未发布。保存工程后填写目标路径，点击「发布运行包」。"
                                 if (!r.ok) return "失败：" + (r.error || "未知错误")
-                                return "成功：已写出 canonical 工程文档副本（非运行包）。"
+                                return "成功：已生成 RuntimePackage（含 contentHash + manifestJson），可被独立 Runtime 接纳运行。"
                             }
                             color: (function () {
                                 const r = root.exportResult || {}
@@ -203,18 +205,18 @@ Rectangle {
                             Label { text: "路径"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
                             Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.exportResult.path || ""; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
                             Label { text: "大小"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
-                            Text { text: (root.exportResult.bytes || 0) + " bytes"; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
-                            Label { text: "SHA-256"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
+                            Text { text: (root.exportResult.size || 0) + " bytes"; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
+                            Label { text: "contentHash"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
                             Text {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WrapAnywhere
-                                text: root.exportResult.sha256 || ""
+                                text: root.exportResult.contentHash || ""
                                 font.pixelSize: 11
                                 font.family: "Consolas"
                                 color: HyPrototypeTheme.textPrimary
                             }
-                            Label { text: "Schema / 工程"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
-                            Text { text: (root.exportResult.schemaVersion || "") + " / " + (root.exportResult.projectId || ""); font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
+                            Label { text: "类型"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
+                            Text { text: root.exportResult.documentType || ""; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
                         }
                         Item { Layout.fillHeight: true }
                     }

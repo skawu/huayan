@@ -1103,7 +1103,7 @@ ApplicationWindow {
         if (typeof openProjectFileDialog !== "undefined" && openProjectFileDialog) openProjectFileDialog.open()
     }
     // #1177 工程副本导出：真实文件 + 真实 SHA-256，仅供归档/核对。
-    // 明确不是 RuntimePackage；正式发布链（Baseline→Snapshot→Package→接纳）尚未接线。
+    // 明确不是 RuntimePackage。
     function exportEngineeringCopy(targetPath) {
         if (!projectDocumentController || !targetPath)
             return ({ ok: false, error: "缺少工程会话或目标路径" })
@@ -1120,6 +1120,27 @@ ApplicationWindow {
         if (typeof projectDocumentController.exportEngineeringCopy !== "function")
             return ({ ok: false, error: "当前控制器不支持工程副本导出" })
         return projectDocumentController.exportEngineeringCopy(source, targetPath)
+    }
+    // #1177/#3077 正式发布链（P23 发布 UI）：把已保存 canonical 工程导出为真实 RuntimePackage
+    // （huayan-runtime-package/1.0，含 contentHash + manifestJson），供独立 Runtime 接纳运行。
+    // 与 CLI --export-runtime-package 共用同一 buildRuntimePackage，产出逐字节一致。
+    // 签名/部署（Release Baseline→Snapshot→接纳/激活）属生产写入，按既有合同未在本动作内接线。
+    function exportRuntimePackage(targetPath) {
+        if (!projectDocumentController || !targetPath)
+            return ({ ok: false, error: "缺少工程会话或目标路径" })
+        const cur = root.currentProject || {}
+        if (!root.projectReady || !cur.projectId)
+            return ({ ok: false, error: "工程会话尚未就绪" })
+        if (root.projectDirty)
+            return ({ ok: false, error: "存在未保存修改：请先保存工程，再发布运行包" })
+        const source = root.currentProjectFilePath
+        if (!source || String(source).length === 0)
+            return ({ ok: false, error: "无法确定当前工程文件" })
+        if (String(source) === String(targetPath))
+            return ({ ok: false, error: "目标路径不能与源工程文件相同" })
+        if (typeof projectDocumentController.exportRuntimePackage !== "function")
+            return ({ ok: false, error: "当前控制器不支持运行包导出" })
+        return projectDocumentController.exportRuntimePackage(source, targetPath)
     }
     // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
     function refreshRecentProjects() {
@@ -2063,7 +2084,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     projectFilePath: root.currentProjectFilePath
                     projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""
-                    exportHandler: function (target) { return root.exportEngineeringCopy(target) }
+                    exportHandler: function (target) { return root.exportRuntimePackage(target) }
                 }
             }
 

@@ -67,6 +67,12 @@ public:
     /// 可被 Runtime `--project` 的 dev/compat 入口按内容读取。返回真实大小与 SHA-256。
     Q_INVOKABLE QVariantMap exportEngineeringCopy(const QString &sourcePath,
                                                   const QString &targetPath);
+    /// #1177/#3077：把已保存 canonical 工程导出为正式 RuntimePackage
+    /// （huayan-runtime-package/1.0，含 contentHash + manifestJson），供 P23 发布 UI 调用。
+    /// 与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致的制品。
+    /// 返回 { ok, size, contentHash, error }；解析失败/写入失败一律 fail-closed。
+    Q_INVOKABLE QVariantMap exportRuntimePackage(const QString &sourcePath,
+                                                 const QString &outPath);
     // loadProject：确定性分类输入；canonical-shaped 但损坏/缺 envelope/版本不支持的文档
     // fail-closed 返回空 map，绝不回退到 legacy 重解释。调用方须检查返回值与 persistenceState。
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);

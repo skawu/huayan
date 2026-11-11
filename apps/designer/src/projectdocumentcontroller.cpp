@@ -4,6 +4,7 @@
 // persistenceState/lastError 承载，调用方不得自行判断提交是否落地。
 
 #include "projectdocumentcontroller.h"
+#include "runtimepackageexporter.h"
 #include "core/metadata/componentmetadata.h"
 
 // 标准 C++ 后台服务依赖
@@ -1672,6 +1673,41 @@ QVariantMap ProjectDocumentController::exportEngineeringCopy(const QString &sour
                   QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
     result.insert(QStringLiteral("schemaVersion"), QString::fromStdString(canonical->schemaVersion));
     result.insert(QStringLiteral("projectId"), QString::fromStdString(canonical->metadata.id.value));
+    setLastError(QString());
+    return result;
+}
+
+QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourcePath,
+                                                          const QString &outPath)
+{
+    // #1177/#3077：把已保存的 canonical 工程导出为正式 RuntimePackage
+    // （huayan-runtime-package/1.0，含 contentHash + manifestJson）。这是 P23 发布 UI 调用的
+    // 正式发布机制，与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致
+    // 的制品。fail-closed：源非合法 canonical / 写入失败一律不生成 status=built 残包。
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("path"), outPath);
+    result.insert(QStringLiteral("documentType"), QStringLiteral("huayan-runtime-package"));
+
+    QFile src(sourcePath);
+    if (!src.open(QIODevice::ReadOnly)) {
+        const QString err = QStringLiteral("无法读取源工程文件：") + sourcePath;
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+    const QByteArray raw = src.readAll();
+    src.close();
+
+    const auto pr = huayan::designer::buildRuntimePackage(raw, outPath);
+    if (!pr.ok) {
+        result.insert(QStringLiteral("error"), pr.error);
+        setLastError(pr.error);
+        return result;
+    }
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("size"), pr.size);
+    result.insert(QStringLiteral("contentHash"), pr.contentHash);
     setLastError(QString());
     return result;
 }

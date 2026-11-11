@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QCryptographicHash>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -306,6 +307,47 @@ int main(int argc, char* argv[])
             res.evidence[QStringLiteral("steps")] = steps;
             QFile f(outPath); if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
             app.exit(1); return;
+        }
+
+        // #1177/#3077 阶段 C-publish：P23 正式发布链——经真实 ProjectDocumentController 导出
+        // RuntimePackage（与 CLI --export-runtime-package 共用 buildRuntimePackage，逐字节一致），
+        // 并独立校验产物结构 + 内容寻址哈希自洽（Runtime --package 摄取的同款契约）。
+        {
+            const QString pkgPath = QDir::tempPath() + QStringLiteral("/closed_loop_publish_package.json");
+            const QVariantMap pub = controller.exportRuntimePackage(projectPath, pkgPath);
+            const bool pubOk = pub.value(QStringLiteral("ok")).toBool();
+            const QString contentHash = pub.value(QStringLiteral("contentHash")).toString();
+            record(QStringLiteral("p23-publish-package"), pubOk && !contentHash.isEmpty(),
+                   pubOk ? (QStringLiteral("P23 发布运行包成功：") + pkgPath
+                            + QStringLiteral(" contentHash=") + contentHash)
+                         : (QStringLiteral("发布失败：") + pub.value(QStringLiteral("error")).toString()));
+            if (pubOk) {
+                QFile pf(pkgPath);
+                bool structuralOk = false;
+                QString structDetail;
+                if (pf.open(QIODevice::ReadOnly)) {
+                    const QJsonDocument pd = QJsonDocument::fromJson(pf.readAll());
+                    pf.close();
+                    const QJsonObject p = pd.object();
+                    const bool hasSchema = p.value(QStringLiteral("schemaVersion")).toString()
+                        == QStringLiteral("huayan-runtime-package/1.0");
+                    const bool hasHash = p.contains(QStringLiteral("contentHash"))
+                        && !p.value(QStringLiteral("contentHash")).toString().isEmpty();
+                    const bool hasBundle = p.contains(QStringLiteral("modelBundleJson"))
+                        && p.value(QStringLiteral("modelBundleJson")).toString().size() > 0;
+                    const bool hasManifest = p.contains(QStringLiteral("manifestJson"));
+                    const QString recomputed = QString::fromLatin1(QCryptographicHash::hash(
+                        p.value(QStringLiteral("modelBundleJson")).toString().toUtf8(),
+                        QCryptographicHash::Sha256).toHex());
+                    const bool hashMatch = recomputed == contentHash;
+                    structuralOk = hasSchema && hasHash && hasBundle && hasManifest && hashMatch;
+                    structDetail = QStringLiteral("schema=%1 hash=%2 bundle=%3 manifest=%4 hashMatch=%5")
+                        .arg(hasSchema).arg(hasHash).arg(hasBundle).arg(hasManifest).arg(hashMatch);
+                } else {
+                    structDetail = QStringLiteral("无法读取产物文件");
+                }
+                record(QStringLiteral("p23-package-structure"), structuralOk, structDetail);
+            }
         }
 
         // 阶段 D：重新打开（经 loadProject + 进入 P11 触发 ensureCanvasLoaded 重载）。

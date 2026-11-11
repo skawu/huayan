@@ -34,6 +34,7 @@
 #include "core/widgets/widgetmetaregistry.h"
 #include "core/diagnostics/startup_diagnostics.h"
 #include "projectdocumentcontroller.h"
+#include "runtimepackageexporter.h"
 #include "editor/DeviceModelEditorController.h"
 #include "canvas/CanvasController.h"
 #include "online/MqttConnectionManager.h"
@@ -325,10 +326,9 @@ int main(int argc, char *argv[]) {
         // modelBundleJson 承载冻结的 canonical 工程文档原文（与 Runtime --project 摄取的内容
         // 完全一致）。源 .hy 即 Runtime canonical 加载器接受的 canonical 文档；不经由
         // loadProject() 的 legacy 包装，也不取 canonicalContent.data 内层载荷（Runtime 判为
-        // not-a-canonical-project）。这里把原文重新序列化为 Compact 形式以获得确定性字节
-        // （用于内容寻址哈希 contentHash）。注意：JSON 序列化本身会正确转义字符串内的换行，
-        // 外层包与内层 modelBundle 都是合法 JSON，"裸换行导致非法 JSON" 的声称不成立、不属于缺陷。
-        // 重新序列化前必须严格校验源为合法 JSON 对象，否则不得生成 status=built 的制品。
+        // not-a-canonical-project）。冻结原文经 buildRuntimePackage 严格解析校验后 Compact
+        // 重序列化（确定性字节，用于内容寻址哈希 contentHash）；JSON 序列化本身会正确转义
+        // 字符串内换行，外层包与内层 modelBundle 都是合法 JSON，"裸换行导致非法 JSON" 不成立。
         QFile src(sourcePath);
         if (!src.open(QIODevice::ReadOnly)) {
             qCritical() << "Cannot read project source:" << sourcePath;
@@ -336,55 +336,14 @@ int main(int argc, char *argv[]) {
         }
         const QByteArray rawSource = src.readAll();
         src.close();
-        QJsonParseError parseErr{};
-        const QJsonDocument compactDoc = QJsonDocument::fromJson(rawSource, &parseErr);
-        if (parseErr.error != QJsonParseError::NoError) {
-            qCritical().noquote() << QStringLiteral("Export failed: project source is not valid JSON (")
-                << parseErr.errorString() << QStringLiteral(" at offset ")
-                << parseErr.offset << QStringLiteral(")");
+        // 共用导出助手：CLI 与 P23 发布 UI 产出逐字节一致的 huayan-runtime-package/1.0 制品。
+        const auto pr = huayan::designer::buildRuntimePackage(rawSource, outPath);
+        if (!pr.ok) {
+            qCritical().noquote() << QStringLiteral("Export failed: ") << pr.error;
             return 1;
         }
-        if (!compactDoc.isObject()) {
-            qCritical() << "Export failed: project source is not a JSON object";
-            return 1;
-        }
-        const QString modelBundleCompact =
-            QString::fromUtf8(compactDoc.toJson(QJsonDocument::Compact));
-        // 内容完整性：对冻结模型束求 SHA-256，作为制品内容寻址（Runtime 接纳时校验，篡改即拒绝）。
-        const QByteArray bundleBytes = modelBundleCompact.toUtf8();
-        const QString contentHash = QString::fromLatin1(
-            QCryptographicHash::hash(bundleBytes, QCryptographicHash::Sha256).toHex());
-        QJsonObject manifest;
-        manifest.insert(QStringLiteral("schema"), QStringLiteral("huayan-runtime-package/1.0"));
-        manifest.insert(QStringLiteral("modelBundleSha256"), contentHash);
-        manifest.insert(QStringLiteral("modelBundleBytes"), bundleBytes.size());
-        QJsonObject pkg;
-        pkg.insert(QStringLiteral("packageId"),
-                   QStringLiteral("pkg-") + project.value(QStringLiteral("projectId")).toString()
-                       + QStringLiteral("-1.0.0"));
-        pkg.insert(QStringLiteral("packageVersion"), QStringLiteral("1.0.0"));
-        pkg.insert(QStringLiteral("status"), QStringLiteral("built"));
-        pkg.insert(QStringLiteral("projectId"),
-                   project.value(QStringLiteral("projectId")).toString());
-        pkg.insert(QStringLiteral("contentHash"), contentHash);
-        pkg.insert(QStringLiteral("modelBundleJson"), modelBundleCompact);
-        pkg.insert(QStringLiteral("manifestJson"),
-                   QString::fromUtf8(QJsonDocument(manifest).toJson(QJsonDocument::Compact)));
-        QFile out(outPath);
-        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            qCritical() << "Cannot write runtime package:" << outPath;
-            return 1;
-        }
-        const QByteArray pkgBytes = QJsonDocument(pkg).toJson(QJsonDocument::Compact);
-        const qint64 written = out.write(pkgBytes);
-        out.close();
-        if (written < 0 || written != pkgBytes.size()) {
-            qCritical().noquote() << QStringLiteral(
-                "Export failed: incomplete write to runtime package ") << outPath;
-            return 1;
-        }
-        qInfo().noquote() << QStringLiteral("RuntimePackage exported to %1 (modelBundle=%2 bytes)")
-                                 .arg(outPath).arg(modelBundleCompact.size());
+        qInfo().noquote() << QStringLiteral("RuntimePackage exported to %1 (bytes=%2, contentHash=%3)")
+                                 .arg(outPath).arg(pr.size).arg(pr.contentHash);
         appendStartupLog(QStringLiteral("export-runtime-package ok: ") + outPath);
         return 0;
     }
