@@ -157,6 +157,35 @@ int main(int argc, char* argv[])
         record(QStringLiteral("model-inherit-bindings"), eff.size() == 2,
                (eff.size() == 2) ? QStringLiteral("实例继承类型默认 2 条绑定（差异化·继承端）")
                                  : QStringLiteral("实例未继承类型默认绑定"));
+
+        // 差异化覆盖：override 命中的属性/绑定以实例值生效，未命中的仍继承类型默认。
+        // 这是「复用差异化」的第三块证据（继承✓ 升版✓ 差异化覆盖←本断言）。
+        QVariantMap propOv;
+        propOv[QStringLiteral("title")] = QStringLiteral("泵B");
+        QVariantList bindOv;
+        QVariantMap bo; bo[QStringLiteral("sourceRef")] = QStringLiteral("temp");
+        bo[QStringLiteral("targetProperty")] = QStringLiteral("pressure"); bindOv.append(bo);
+        const QVariantMap matOv = controller.materializeComponentInstance(
+            def.value(QStringLiteral("defaultProperties")).value<QVariantMap>(),
+            bindings, propOv, bindOv);
+        const QVariantMap effProps = matOv.value(QStringLiteral("editableProperties")).value<QVariantMap>();
+        const QVariantList effB = matOv.value(QStringLiteral("bindingModels")).value<QVariantList>();
+        const bool ovPropsOk = effProps.value(QStringLiteral("title")).toString() == QStringLiteral("泵B")
+            && effProps.value(QStringLiteral("unitName")).toString() == QStringLiteral("P-99");
+        QString ovPressureSrc, ovFlowSrc;
+        for (const QVariant& bv : effB) {
+            const QVariantMap bm = bv.toMap();
+            if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("pressure"))
+                ovPressureSrc = bm.value(QStringLiteral("sourceRef")).toString();
+            if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("flow"))
+                ovFlowSrc = bm.value(QStringLiteral("sourceRef")).toString();
+        }
+        const bool ovBindOk = ovPressureSrc == QStringLiteral("temp")
+            && ovFlowSrc == QStringLiteral("flow") && effB.size() == 2;
+        record(QStringLiteral("model-differentiate-override"), ovPropsOk && ovBindOk,
+               (ovPropsOk && ovBindOk)
+                   ? QStringLiteral("差异化覆盖生效：title=泵B(覆盖) unitName=P-99(继承)；pressure→temp(覆盖) flow→flow(继承)")
+                   : QStringLiteral("差异化覆盖未按语义生效"));
     }
 
     // #1177 模型创作 UI 打磨：导出 / 导入 / 拖拽排序 经真实控制器验证（不走 UI）。
