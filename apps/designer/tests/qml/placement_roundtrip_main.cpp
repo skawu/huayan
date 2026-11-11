@@ -4,8 +4,9 @@
 // 验证等级（如实标注，区别于真实人工 GUI）：
 //  * P12 入口逻辑与导航：直接调用 insertSharedWidget（生成稳定 obj-N objectId 并跳转 P11 注入），
 //    非真实鼠标双击/拖放 P12 组件卡片，也非真实保存按钮/文件对话框。覆盖的是「落位后画布持久化」逻辑路径。
-//  * Inspector 属性编辑持久化：直接调用 updateWidgetProperties（合并 componentProperties），非真实 Inspector 键盘输入；
-//    验证该编辑经 saveCanvasLayout → buildItemsFromCanvas → 重开 mapItems 还原，即「属性编辑→保存→重开核对」逻辑闭环。
+//  * Inspector 属性编辑持久化（METHOD-LEVEL / 接口级）：直接调用 updateWidgetProperties（合并 componentProperties），
+//    非真实 Inspector 键盘输入，其价值为「属性编辑→保存→重开核对」接口级持久化闭环，不等同于用户操作 Inspector TextField 输入提交。
+//    真实焦点/键入/鼠标链（SYNTHETIC-INPUT 等级）由 Designer.Shell.InspectorSyntheticInput 专门验证（forceActiveFocus + 合成事件）。
 //  * 进程内引擎/控制器销毁重建 + 磁盘恢复（headless）：同一 main() 内两个 QQmlApplicationEngine/Controller 作用域，
 //    销毁引擎≠结束 Windows 进程，不覆盖进程级全局状态、进程重启/启动路径，也不等于真人退出重开 Installer 可执行文件。
 //  * 真正独立子进程保存→重开（--verify-reopen）：通过 QProcess 派生全新 OS 进程（独立 QGuiApplication + QML 引擎，
