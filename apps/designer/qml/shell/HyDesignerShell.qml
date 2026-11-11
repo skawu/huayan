@@ -444,6 +444,7 @@ ApplicationWindow {
     // from different project pages or silently validate an older disk version.
     function buildValidationDocument() {
         const cur = root.currentProject || {}
+        const hadCachedPages = root.asNativeArray(root._loadedPages).length > 0
         let pages = root.asNativeArray(root._loadedPages).map(function (pg) {
             return {
                 id: pg.id, title: pg.title, width: pg.width, height: pg.height,
@@ -467,11 +468,18 @@ ApplicationWindow {
             })
         })
         const ambiguities = []
-        if (pages.length > 0
+        if (hadCachedPages
                 && (!cur.projectId || root._loadedPagesProjectId !== cur.projectId)) {
             ambiguities.push({
                 level: "error", code: "VALIDATION_PROJECT_CACHE_MISMATCH",
                 message: "工程页面缓存与当前工程身份不一致，必须重新打开或恢复工程后再校验。",
+                targetPageId: "P19"
+            })
+        }
+        if (!hadCachedPages && root.projectDirty) {
+            ambiguities.push({
+                level: "error", code: "VALIDATION_UNSAVED_PAGE_STATE",
+                message: "工程存在未保存修改，但当前没有可核对的画面编辑缓存，请先恢复编辑会话后重试。",
                 targetPageId: "P19"
             })
         }
