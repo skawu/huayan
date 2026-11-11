@@ -134,7 +134,34 @@ int main()
               "dangling binding: BINDING_SOURCE_NOT_FOUND raised");
     }
 
-    // 3) 既有分级规则不退化（与 real_page_behavior PROBE(P19) 负例一致）。
+    // 3) Runtime resolves the raw sourceRef; P19 must not silently trim a bad identity.
+    {
+        QVariantMap doc = makeDocument(false, false, false, false, false);
+        QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+        QVariantList pages = project.value(QStringLiteral("pages")).toList();
+        QVariantMap page = pages.at(0).toMap();
+        QVariantList items = page.value(QStringLiteral("items")).toList();
+        QVariantMap item = items.at(0).toMap();
+        QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
+        QVariantMap binding = bindings.at(0).toMap();
+        binding.insert(QStringLiteral("sourceRef"), QStringLiteral(" tank.pressure "));
+        bindings[0] = binding;
+        item.insert(QStringLiteral("bindingModels"), bindings);
+        items[0] = item;
+        page.insert(QStringLiteral("items"), items);
+        pages[0] = page;
+        project.insert(QStringLiteral("pages"), pages);
+        doc.insert(QStringLiteral("project"), project);
+
+        const QVariantMap res = controller.validateDesignerDocument(doc);
+        const QVariantList errors = res.value(QStringLiteral("errors")).toList();
+        check(!res.value(QStringLiteral("ok")).toBool(),
+              "padded sourceRef: raw identity must be rejected");
+        check(hasCode(errors, QStringLiteral("BINDING_SOURCE_NOT_FOUND")),
+              "padded sourceRef: BINDING_SOURCE_NOT_FOUND raised");
+    }
+
+    // 4) 既有分级规则不退化（与 real_page_behavior PROBE(P19) 负例一致）。
     {
         const QVariantMap doc = makeDocument(false, true, true, true, true);
         const QVariantMap res = controller.validateDesignerDocument(doc);
