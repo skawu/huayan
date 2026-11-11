@@ -322,19 +322,32 @@ int main(int argc, char *argv[]) {
             qCritical() << "Export failed to load project:" << projectDocumentController.lastError();
             return 1;
         }
-        // modelBundleJson 必须是**冻结的 canonical 工程文档原文**（与 Runtime --project 摄取的内容
-        // 完全一致）。源 .hy 的原文即 Runtime canonical 加载器接受的 canonical 文档；不得用
-        // loadProject() 的 legacy 包装，也不得用 canonicalContent.data 内层载荷（Runtime 判为
-        // not-a-canonical-project）。故直接读源文件原文，并以 QJsonDocument 重新序列化为 Compact
-        // 形式（合法 JSON：换行转义，避免嵌入字符串内裸换行导致非法 JSON）。
+        // modelBundleJson 承载冻结的 canonical 工程文档原文（与 Runtime --project 摄取的内容
+        // 完全一致）。源 .hy 即 Runtime canonical 加载器接受的 canonical 文档；不经由
+        // loadProject() 的 legacy 包装，也不取 canonicalContent.data 内层载荷（Runtime 判为
+        // not-a-canonical-project）。这里把原文重新序列化为 Compact 形式以获得确定性字节
+        // （用于内容寻址哈希 contentHash）。注意：JSON 序列化本身会正确转义字符串内的换行，
+        // 外层包与内层 modelBundle 都是合法 JSON，"裸换行导致非法 JSON" 的声称不成立、不属于缺陷。
+        // 重新序列化前必须严格校验源为合法 JSON 对象，否则不得生成 status=built 的制品。
         QFile src(sourcePath);
         if (!src.open(QIODevice::ReadOnly)) {
             qCritical() << "Cannot read project source:" << sourcePath;
             return 1;
         }
-        const QString modelBundleJson = QString::fromUtf8(src.readAll());
+        const QByteArray rawSource = src.readAll();
         src.close();
-        const QJsonDocument compactDoc = QJsonDocument::fromJson(modelBundleJson.toUtf8());
+        QJsonParseError parseErr{};
+        const QJsonDocument compactDoc = QJsonDocument::fromJson(rawSource, &parseErr);
+        if (parseErr.error != QJsonParseError::NoError) {
+            qCritical().noquote() << QStringLiteral("Export failed: project source is not valid JSON (")
+                << parseErr.errorString() << QStringLiteral(" at offset ")
+                << parseErr.offset << QStringLiteral(")");
+            return 1;
+        }
+        if (!compactDoc.isObject()) {
+            qCritical() << "Export failed: project source is not a JSON object";
+            return 1;
+        }
         const QString modelBundleCompact =
             QString::fromUtf8(compactDoc.toJson(QJsonDocument::Compact));
         // 内容完整性：对冻结模型束求 SHA-256，作为制品内容寻址（Runtime 接纳时校验，篡改即拒绝）。
@@ -362,8 +375,14 @@ int main(int argc, char *argv[]) {
             qCritical() << "Cannot write runtime package:" << outPath;
             return 1;
         }
-        out.write(QJsonDocument(pkg).toJson(QJsonDocument::Compact));
+        const QByteArray pkgBytes = QJsonDocument(pkg).toJson(QJsonDocument::Compact);
+        const qint64 written = out.write(pkgBytes);
         out.close();
+        if (written < 0 || written != pkgBytes.size()) {
+            qCritical().noquote() << QStringLiteral(
+                "Export failed: incomplete write to runtime package ") << outPath;
+            return 1;
+        }
         qInfo().noquote() << QStringLiteral("RuntimePackage exported to %1 (modelBundle=%2 bytes)")
                                  .arg(outPath).arg(modelBundleCompact.size());
         appendStartupLog(QStringLiteral("export-runtime-package ok: ") + outPath);
