@@ -1773,6 +1773,7 @@ Rectangle {
                     Repeater {
                         model: rulersLayer.hTicks
                         delegate: Item {
+                            required property var modelData
                             x: modelData.pos; y: 0; width: 1; height: canvasRulerSize
                             Rectangle {
                                 x: 0; y: canvasRulerSize - 5; width: 1; height: 5
@@ -1798,6 +1799,7 @@ Rectangle {
                     Repeater {
                         model: rulersLayer.vTicks
                         delegate: Item {
+                            required property var modelData
                             x: 0; y: modelData.pos; height: 1; width: canvasRulerSize
                             Rectangle {
                                 y: 0; x: canvasRulerSize - 5; height: 1; width: 5

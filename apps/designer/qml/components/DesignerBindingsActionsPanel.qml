@@ -647,6 +647,7 @@ Rectangle {
                     visible: root.actionEntries().length > 0
 
                     delegate: Rectangle {
+                        required property var modelData
                         width: actionList.width
                         implicitHeight: 32
                         radius: tokens.radiusSm
