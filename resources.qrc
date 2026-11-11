@@ -22,6 +22,12 @@
         <file alias="huayan/runtime/components/IndustrialLabeledValueRuntime.qml">apps/designer/qml/components/industrial/IndustrialLabeledValueRuntime.qml</file>
         <file alias="huayan/designer/components/IndustrialStatusLightPreview.qml">apps/designer/qml/components/industrial/IndustrialStatusLightPreview.qml</file>
         <file alias="huayan/designer/components/IndustrialLabeledValuePreview.qml">apps/designer/qml/components/industrial/IndustrialLabeledValuePreview.qml</file>
+        <file alias="huayan/designer/components/IndustrialTankPreview.qml">apps/designer/qml/components/industrial/IndustrialTankPreview.qml</file>
+        <file alias="huayan/runtime/components/IndustrialTankRuntime.qml">apps/designer/qml/components/industrial/IndustrialTankRuntime.qml</file>
+        <file alias="huayan/designer/components/IndustrialValvePreview.qml">apps/designer/qml/components/industrial/IndustrialValvePreview.qml</file>
+        <file alias="huayan/runtime/components/IndustrialValveRuntime.qml">apps/designer/qml/components/industrial/IndustrialValveRuntime.qml</file>
+        <file alias="huayan/designer/components/IndustrialPipePreview.qml">apps/designer/qml/components/industrial/IndustrialPipePreview.qml</file>
+        <file alias="huayan/runtime/components/IndustrialPipeRuntime.qml">apps/designer/qml/components/industrial/IndustrialPipeRuntime.qml</file>
         <file alias="apps/designer/qml/components/DesignerBindingsActionsPanel.qml">apps/designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file alias="apps/designer/qml/components/DesignerBottomPanel.qml">apps/designer/qml/components/DesignerBottomPanel.qml</file>
         <file alias="apps/designer/qml/components/DesignerCanvasToolbar.qml">apps/designer/qml/components/DesignerCanvasToolbar.qml</file>
@@ -346,6 +352,9 @@
         <file>assets/primitives/industrial-assets/catalog.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-pump.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-metric-card.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-tank.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-valve.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-pipe.json</file>
         <file>assets/primitives/industrial-assets/kits/kit.pump-station-monitoring.json</file>
         <file>assets/primitives/industrial-assets/templates/template.pump-station-overview.json</file>
 

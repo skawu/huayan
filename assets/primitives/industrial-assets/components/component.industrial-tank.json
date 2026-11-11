@@ -1,0 +1,70 @@
+{
+  "id": "component.industrial.tank",
+  "type": "IndustrialTank",
+  "name": "储罐",
+  "version": "0.1.0",
+  "category": "设备组件",
+  "description": "用于储液、缓冲、配料等场景的储罐运行组件。",
+  "designerEntryUri": "qrc:/huayan/designer/components/IndustrialTankPreview.qml",
+  "runtimeEntryUri": "qrc:/huayan/runtime/components/IndustrialTankRuntime.qml",
+  "defaultSize": {
+    "width": 180,
+    "height": 140
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "标题",
+      "valueType": "string",
+      "defaultValue": "1# 储罐"
+    },
+    {
+      "id": "medium",
+      "name": "介质",
+      "valueType": "string",
+      "defaultValue": "清水"
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "level",
+      "name": "液位",
+      "valueType": "double",
+      "unit": "%"
+    },
+    {
+      "id": "temperature",
+      "name": "温度",
+      "valueType": "double",
+      "unit": "℃"
+    },
+    {
+      "id": "capacity",
+      "name": "容积",
+      "valueType": "double",
+      "unit": "m³"
+    },
+    {
+      "id": "hasAlarm",
+      "name": "报警状态",
+      "valueType": "bool"
+    }
+  ],
+  "bindingModels": [
+    { "sourceRef": "level", "targetProperty": "level" },
+    { "sourceRef": "temperature", "targetProperty": "temperature" },
+    { "sourceRef": "alarm", "targetProperty": "hasAlarm" }
+  ],
+  "actions": [
+    {
+      "id": "start",
+      "name": "进料",
+      "permission": "operator"
+    },
+    {
+      "id": "stop",
+      "name": "出料",
+      "permission": "operator"
+    }
+  ]
+}

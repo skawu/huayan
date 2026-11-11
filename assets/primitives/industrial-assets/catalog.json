@@ -34,6 +34,24 @@
       "sha256": "68853f5f369dea7388ed53d80a046ae9e319a94221a909799d4a37cfbeb13d4f"
     },
     {
+      "path": "components/component.industrial-tank.json",
+      "kind": "component",
+      "bytes": 1646,
+      "sha256": "4eca4292fe4031f283f9eddbcee40f217b0395e82962a7c7e0ed6d3ce691808a"
+    },
+    {
+      "path": "components/component.industrial-valve.json",
+      "kind": "component",
+      "bytes": 1449,
+      "sha256": "66887124d6067438453696955b238e9d48b434890e17aa579aa2b13f9579beaf"
+    },
+    {
+      "path": "components/component.industrial-pipe.json",
+      "kind": "component",
+      "bytes": 1538,
+      "sha256": "3b594cccb69d7ce578a680f6b3b79243616cce3051c8f7310beec597a1574025"
+    },
+    {
       "path": "components/component.industrial-pump.json",
       "kind": "component",
       "bytes": 2106,
@@ -97,6 +115,9 @@
     "components/component.industrial-pump.json",
     "components/component.industrial-metric-card.json",
     "components/component.industrial-status-light.json",
-    "components/component.industrial-labeled-value.json"
+    "components/component.industrial-labeled-value.json",
+    "components/component.industrial-tank.json",
+    "components/component.industrial-valve.json",
+    "components/component.industrial-pipe.json"
   ]
 }
