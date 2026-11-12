@@ -96,8 +96,8 @@ int main()
 
 
     check(canRead(mutate([](auto& d) {
-        d["revision"]["committedBy"].SetString("");
-        d["revision"]["changeSummary"].SetString("");
+        d["revision"]["committedBy"].SetString(rapidjson::StringRef(""));
+        d["revision"]["changeSummary"].SetString(rapidjson::StringRef(""));
     })), "empty string values stay legal where schema only requires string type");
     check(canRead(mutate([](auto& d) {
         auto& a = d.GetAllocator();
@@ -122,19 +122,19 @@ int main()
         d["metadata"].RemoveMember("id");
     })), "missing metadata.id rejected");
     check(!canRead(mutate([](auto& d) {
-        d["metadata"]["id"].SetString("legacy-id");
+        d["metadata"]["id"].SetString(rapidjson::StringRef("legacy-id"));
     })), "non-UUID metadata.id rejected");
     check(!canRead(mutate([](auto& d) {
-        d["metadata"]["id"].SetString("3F2504E0-4F89-41D3-9A0C-0305E82C3301");
+        d["metadata"]["id"].SetString(rapidjson::StringRef("3F2504E0-4F89-41D3-9A0C-0305E82C3301"));
     })), "uppercase identity rejected");
     check(!canRead(mutate([](auto& d) {
-        d["metadata"]["id"].SetString("00000000-0000-0000-0000-000000000000");
+        d["metadata"]["id"].SetString(rapidjson::StringRef("00000000-0000-0000-0000-000000000000"));
     })), "nil identity rejected");
     check(!canRead(mutate([](auto& d) {
         d["metadata"].RemoveMember("name");
     })), "missing metadata.name rejected");
     check(!canRead(mutate([](auto& d) {
-        d["metadata"]["name"].SetString("");
+        d["metadata"]["name"].SetString(rapidjson::StringRef(""));
     })), "empty metadata.name rejected");
     check(!canRead(mutate([](auto& d) {
         d["metadata"]["name"].SetInt(25);
@@ -152,7 +152,7 @@ int main()
         d["revision"].RemoveMember("revisionId");
     })), "missing revisionId rejected");
     check(!canRead(mutate([](auto& d) {
-        d["revision"]["revisionId"].SetString("bad-revision");
+        d["revision"]["revisionId"].SetString(rapidjson::StringRef("bad-revision"));
     })), "bad revisionId UUID rejected");
     check(!canRead(mutate([](auto& d) {
         d["revision"].RemoveMember("sequence");
