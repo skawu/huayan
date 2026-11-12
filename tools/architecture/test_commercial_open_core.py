@@ -157,6 +157,28 @@ class CommercialOpenCoreTests(unittest.TestCase):
         }), encoding="utf-8")
         self.assertTrue(any("entitlementToken" in x for x in self.issues()))
 
+    def test_component_entitlement_requirements_are_not_a_payment_secret(self):
+        path = self.root / "schemas/runtime/runtime-package-manifest.schema.json"
+        path.write_text(json.dumps({
+            "properties": {
+                "marketplaceSource": {"type": "string"},
+                "entitlementRequirements": {"type": "array"},
+                "componentProductId": {"type": "string"},
+            }
+        }), encoding="utf-8")
+        self.assertEqual([], self.issues())
+
+    def test_market_payment_and_entitlement_token_are_rejected(self):
+        path = self.root / "schemas/runtime/runtime-package-manifest.schema.json"
+        path.write_text(json.dumps({
+            "properties": {
+                "marketplacePaymentToken": {"type": "string"},
+                "entitlementToken": {"type": "string"},
+            }
+        }), encoding="utf-8")
+        err = self.issues()
+        self.assertTrue(any("marketplacePaymentToken" in e and "entitlementToken" in e for e in err))
+
     def test_missing_runtime_contract_is_error(self):
         self.runtime_schema.unlink()
         self.assertTrue(any("契约缺失" in x for x in self.issues()))
