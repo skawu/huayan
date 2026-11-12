@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -73,17 +74,45 @@ struct S0AdmissionResult {
         r.violations.push_back("no alarm rules present");
     }
 
-    // 4) MQTT bindings cover every metric, subscribe, QoS 1
+    // 4) MQTT bindings must actually cover all four S0 monitored metrics.
+    // A missing/empty array, a binding for a different tag, or duplicate
+    // mappings cannot prove the reference pump is connected to live data.
     if (m.HasMember("mqttBindings") && m["mqttBindings"].IsArray()) {
+        std::set<std::string> validBoundTags;
+        std::set<std::string> seenTags;
         for (const auto& b : m["mqttBindings"].GetArray()) {
-            if (!b.IsObject()) continue;
+            if (!b.IsObject() || !b.HasMember("tagName") || !b["tagName"].IsString()) {
+                r.violations.push_back("mqtt binding missing tagName");
+                continue;
+            }
+            const std::string name(b["tagName"].GetString(),
+                                   b["tagName"].GetStringLength());
+            if (name.empty() || !seenTags.insert(name).second) {
+                r.violations.push_back("mqtt binding has empty/duplicate tagName");
+                continue;
+            }
+            bool valid = true;
             if (!b.HasMember("direction") || !b["direction"].IsString() ||
                 std::string(b["direction"].GetString(), b["direction"].GetStringLength()) !=
                     "subscribe") {
                 r.violations.push_back("mqtt binding not subscribe");
+                valid = false;
             }
             if (!b.HasMember("qos") || !b["qos"].IsInt() || b["qos"].GetInt() != 1) {
                 r.violations.push_back("mqtt binding qos != 1");
+                valid = false;
+            }
+            if (!b.HasMember("topic") || !b["topic"].IsString() ||
+                std::string(b["topic"].GetString(), b["topic"].GetStringLength()) !=
+                    "huayan/v1/tags/" + name) {
+                r.violations.push_back("mqtt binding topic missing/invalid for " + name);
+                valid = false;
+            }
+            if (valid) validBoundTags.insert(name);
+        }
+        for (const auto& req : kRequiredMetrics) {
+            if (!validBoundTags.contains(req[0])) {
+                r.violations.push_back(std::string("missing valid mqtt binding for ") + req[0]);
             }
         }
     } else {
