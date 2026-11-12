@@ -10,11 +10,13 @@
 
 namespace huayan {
 
-I18nManager::I18nManager()
-    : m_baseDir("apps/common/i18n")
+I18nManager::I18nManager(QObject *parent)
+    : QObject(parent)
+    , m_baseDir("apps/common/i18n")
     , m_currentLocale("zh-CN")
 {
-    // Discover available locale files on initialization
+    // Discover available locale files on initialization. The runtime install
+    // path is set via setBaseDir() from main.cpp before the first loadLanguage().
     QDir dir(m_baseDir);
     if (dir.exists()) {
         const auto files = dir.entryList({"*.json"}, QDir::Files, QDir::Name);
@@ -25,8 +27,6 @@ I18nManager::I18nManager()
             }
         }
     }
-    // Always load the default locale
-    loadLanguage(m_currentLocale);
 }
 
 I18nManager &I18nManager::instance() {
@@ -35,7 +35,7 @@ I18nManager &I18nManager::instance() {
 }
 
 bool I18nManager::loadLanguage(const QString &locale) {
-    // Try multiple candidate paths
+    // Try multiple candidate paths (relative base dir + alongside the binary).
     QStringList candidates = {
         QDir::cleanPath(m_baseDir + "/" + locale + ".json"),
         QDir::cleanPath(QCoreApplication::applicationDirPath() + "/" + m_baseDir + "/" + locale + ".json"),
@@ -50,7 +50,8 @@ bool I18nManager::loadLanguage(const QString &locale) {
     }
 
     if (filePath.isEmpty()) {
-        qWarning() << "I18nManager: language file not found for locale:" << locale << "searched in" << candidates;
+        qWarning() << "I18nManager: language file not found for locale:" << locale
+                   << "searched in" << candidates;
         return false;
     }
 
@@ -66,7 +67,8 @@ bool I18nManager::loadLanguage(const QString &locale) {
     QJsonParseError parseError;
     QJsonDocument doc = QJsonDocument::fromJson(data, &parseError);
     if (parseError.error != QJsonParseError::NoError) {
-        qWarning() << "I18nManager: JSON parse error in" << filePath << ":" << parseError.errorString();
+        qWarning() << "I18nManager: JSON parse error in" << filePath << ":"
+                   << parseError.errorString();
         return false;
     }
 
@@ -77,25 +79,32 @@ bool I18nManager::loadLanguage(const QString &locale) {
 
     QJsonObject obj = doc.object();
 
-    // Acquire write lock and update translations atomically
     QWriteLocker locker(&m_rwLock);
     m_translations.clear();
     for (auto it = obj.begin(); it != obj.end(); ++it) {
         m_translations.insert(it.key(), it.value().toString());
     }
     m_currentLocale = locale;
-
-    qInfo() << "I18nManager: loaded" << m_translations.size() << "translations for locale:" << locale;
+    ++m_version;
+    qInfo() << "I18nManager: loaded" << m_translations.size()
+            << "translations for locale:" << locale;
+    locker.unlock();
+    emit languageChanged();
     return true;
 }
 
-QString I18nManager::tr(const QString &key) const {
+QString I18nManager::translate(const QString &key) const {
     QReadLocker locker(&m_rwLock);
     auto it = m_translations.constFind(key);
     if (it != m_translations.constEnd()) {
         return it.value();
     }
     return key;
+}
+
+QStringList I18nManager::availableLocales() const {
+    QReadLocker locker(&m_rwLock);
+    return m_availableLocales;
 }
 
 QString I18nManager::currentLocale() const {
@@ -106,9 +115,8 @@ QString I18nManager::currentLocale() const {
 void I18nManager::setBaseDir(const QString &path) {
     QWriteLocker locker(&m_rwLock);
     m_baseDir = path;
-    // Re-discover available locales
-    QDir dir(m_baseDir);
     m_availableLocales.clear();
+    QDir dir(m_baseDir);
     if (dir.exists()) {
         const auto files = dir.entryList({"*.json"}, QDir::Files, QDir::Name);
         for (const auto &file : files) {
@@ -125,9 +133,14 @@ QString I18nManager::baseDir() const {
     return m_baseDir;
 }
 
-QStringList I18nManager::availableLocales() const {
+QString I18nManager::language() const {
     QReadLocker locker(&m_rwLock);
-    return m_availableLocales;
+    return m_currentLocale;
+}
+
+int I18nManager::translationVersion() const {
+    QReadLocker locker(&m_rwLock);
+    return m_version;
 }
 
 } // namespace huayan

@@ -57,6 +57,8 @@
 #include "dashboard/MqttDataBridge.h"
 // #1187: concrete MQTT session boundary (owns paho.mqtt.c; not visible to QML).
 #include "mqtt-bridge/hy_mqtt_runtime_adapter.h"
+// #4 国际化：I18nManager 接线为 QML 上下文属性 `i18n`。
+#include "I18nManager.h"
 
 #include <QMetaType>
 
@@ -203,6 +205,15 @@ int main(int argc, char *argv[])
     
     // ????QML??
     QQmlApplicationEngine engine;
+
+    // #4 国际化：将 I18nManager 接线为 QML 上下文属性 `i18n`。
+    // 翻译 JSON 由 HuayanI18n 的 install 规则落到 <prefix>/share/huayan/i18n。
+    // 任意绑定需用 i18n.translate(key) 且引用 i18n.translationVersion 以在切换语言时重译。
+    auto &i18n = huayan::I18nManager::instance();
+    i18n.setBaseDir(QDir(QCoreApplication::applicationDirPath())
+                        .filePath(QStringLiteral("../share/huayan/i18n")));
+    i18n.loadLanguage(QStringLiteral("zh-CN"));
+    engine.rootContext()->setContextProperty(QStringLiteral("i18n"), &i18n);
 
     // #2917 S0 Trial Bundle：注册监测引擎 QML 类型，供 Trial Bundle 页面消费。
     qmlRegisterType<huayan::runtime::s0::S0TrialBundleQmlBridge>(
