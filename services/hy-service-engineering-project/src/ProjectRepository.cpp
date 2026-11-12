@@ -1535,6 +1535,8 @@ bool rawTextCarriesLegacyShape(const std::string& json)
 
 // Only committed/path-based reads grant strict nested schema admission.
 // Designer precommit model projections are not yet assigned final revisions.
+static void requireUniqueCanonicalFields(const rapidjson::Value& object,
+                                         const char* envelope);
 static void requireCanonicalCoreFields(const rapidjson::Value& metadata,
                                        const rapidjson::Value& revision);
 
@@ -1609,8 +1611,14 @@ ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& ta
     // canonical-shaped 且版本为 1.0.0：唯一反序列化路径。任何失败确定性归为损坏。
     domain::engineering::ProjectDocument doc;
     try {
+        // Reject duplicate authority keys before the decoder may visit a
+        // different occurrence than the preflight validated. Never select an
+        // arbitrary first/last metadata/revision from an ambiguous file.
+        requireUniqueCanonicalFields(d, "root");
         if (d.HasMember("metadata") && d["metadata"].IsObject()
             && d.HasMember("revision") && d["revision"].IsObject()) {
+            requireUniqueCanonicalFields(d["metadata"], "metadata");
+            requireUniqueCanonicalFields(d["revision"], "revision");
             requireCanonicalCoreFields(d["metadata"], d["revision"]);
         }
         doc = deserializeProject(json);
@@ -1844,6 +1852,27 @@ bool isCanonicalRootKey(const std::string& k)
 }
 }  // namespace
 
+
+// These small, closed authority envelopes cannot contain duplicate keys.
+// RapidJSON FindMember()/operator[] may see a different occurrence than the
+// loop-based deserializer; an ambiguous identity/revision is invalid.
+static void requireUniqueCanonicalFields(const rapidjson::Value& object,
+                                         const char* envelope)
+{
+    if (!object.IsObject()) return; // existing required-type check diagnoses this
+    for (auto it = object.MemberBegin(); it != object.MemberEnd(); ++it) {
+        const std::string_view current(it->name.GetString(),
+                                       it->name.GetStringLength());
+        for (auto prev = object.MemberBegin(); prev != it; ++prev) {
+            if (current == std::string_view(prev->name.GetString(),
+                                            prev->name.GetStringLength())) {
+                throw std::runtime_error(std::string("duplicate canonical ")
+                                         + envelope + " field: "
+                                         + std::string(current));
+            }
+        }
+    }
+}
 
 // The canonical Reader is the only place that can grant writable-open.
 // Keep its nested envelope preflight aligned with project-document.schema.json
