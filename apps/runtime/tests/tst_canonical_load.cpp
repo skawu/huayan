@@ -266,7 +266,9 @@ void s0MqttBindingCase()
                         running->direction == "subscribe" && fault->direction == "subscribe" &&
                         pressure->direction == "subscribe" && flow->direction == "subscribe";
     check(allSubscribe, "s0-mqtt: all bindings subscribe to Local Runtime MQTT");
-    bool allQos1 = running->qos == 1 && fault->qos == 1 && pressure->qos == 1 && flow->qos == 1;
+    bool allQos1 = running && fault && pressure && flow &&
+                   running->qos == 1 && fault->qos == 1 &&
+                   pressure->qos == 1 && flow->qos == 1;
     check(allQos1, "s0-mqtt: all bindings use QoS 1");
 }
 
