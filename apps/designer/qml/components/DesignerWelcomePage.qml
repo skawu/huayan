@@ -5,25 +5,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 
-import "../../../common/qml/theme" as SharedTokens
-
-// P01 启动与项目选择（#1177/#2991：首次创建与继续开发明确区分）
-// IA 任务：选择新建、继续、导入或示例入口；不自动打开最近工程。
-// 双路径分区：A「开始新工程」（首次）与 B「继续开发」（返回用户），
-// 四个入口动作均以信号暴露，由应用壳接线到对应页面（无死链接）。
+// P01 启动与项目选择（#1177）。IA 任务：由用户明确选择新建 / 打开 / 继续 / 样例 / 运行，
+// 不自动打开最近工程。B 组整改：恢复 G2 浅色设计系统工作台入口，消除历史原型卡片的
+// 文字叠压、深色混搭和大面积无效空白；所有数据来自壳注入的真实工程会话。
+// 布局为单栏 + 2 列网格：1280×720（主区约 690px）与 1920×1080 均不挤压。
 Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
-    property color panelColor: tokens.colorBgBase
-    property color panelAltColor: tokens.shadowColorBase
-    property color accentColor: tokens.pageAccentPrimary
-    property color titleColor: tokens.pageSuccess
-    property color borderColor: tokens.pageSurfacePanelRaised
-    property color inkColor: tokens.pageTextPrimary
-    property color mutedInkColor: tokens.pageTextMuted
-    property string headingFontFamily: "Segoe UI"
-    property string bodyFontFamily: "Segoe UI"
+    property string currentProjectName: ""
+    property bool prototypeMode: false
+    property var publishBoundary: ({})
+    property var recentProjects: []
 
     signal newProjectRequested()
     signal openProjectRequested()
@@ -31,441 +23,321 @@ Rectangle {
     signal openRecentRequested(string filePath)
     signal runProjectRequested()
 
-    // #1177 U1：真实工程会话（来自 Shell 接入的 projectDocumentController）。
-    property string currentProjectName: ""
-    property bool prototypeMode: false
-    // #1177 U5：发布真实/模拟边界（来自 Shell 的 publishBoundary 清单），作为可交付演示的边界证据。
-    property var publishBoundary: ({})
+    color: HyTokens.surfaceCanvas
 
-    color: Qt.darker(panelColor, 1.08)
+    component EntryButton: Rectangle {
+        id: entry
+        required property string title
+        required property string summary
+        required property string glyph
+        property bool primary: false
+        signal entryClicked()
 
-    // #1177 闭环：最近工程由 Shell 经 projectDocumentController.listProjects 注入（真实 canonical 工程），
-    // 不再硬编码 mock；顶部"当前工程"为真实 canonical 工程，不自动打开——仅在有意图时进入。
-    property var recentProjects: []
-
-    // 真实当前工程置顶展示，样例工程随后，明确区分"真实/示例"。
-    readonly property var displayProjects: {
-        const cur = root.currentProjectName
-            ? [{ name: root.currentProjectName, path: root.currentProjectFilePath, tag: "当前·Prototype" }]
-            : []
-        return cur.concat(root.recentProjects)
-    }
-
-    ScrollView {
-        anchors.fill: parent
-        anchors.margins: 40
-        clip: true
-
-        ColumnLayout {
-            width: parent.width
-            spacing: 28
-
-            ColumnLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 8
-                Text {
-                    text: "Huayan Designer"
-                    color: titleColor
-                    font.pixelSize: 40
-                    font.bold: true
-                    font.family: headingFontFamily
-                    font.letterSpacing: 2
-                }
-                Text {
-                    // #2727：版本来自唯一构建期权威，禁止硬编码。
-                    text: "V" + huayanProductVersion
-                    color: mutedInkColor
-                    font.pixelSize: 15
-                    font.family: bodyFontFamily
-                }
-            }
-
-            // 当前 canonical 工程 + Prototype 标识（#1177 U1/#2908：状态明确标 Prototype/Mock）
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                visible: root.currentProjectName !== ""
-                spacing: 10
-                Rectangle {
-                    implicitWidth: 84
-                    implicitHeight: 22
-                    radius: 11
-                    color: accentColor
-                    Text {
-                        anchors.centerIn: parent
-                        text: "演示版"
-                        color: tokens.onAccentText
-                        font.family: bodyFontFamily
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                }
-                Text {
-                    text: "当前工程：" + root.currentProjectName
-                    color: inkColor
-                    font.pixelSize: 13
-                    font.family: bodyFontFamily
-                }
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.maximumWidth: 760
-                spacing: 20
-
-                // ── A. 开始新工程（首次创建路径）────────────────────────
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 240
-                    radius: 14
-                    color: Qt.lighter(panelAltColor, 1.04)
-                    border.color: borderColor
-                    border.width: 1
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 12
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            Rectangle {
-                                width: 8; height: 8; radius: 4
-                                color: titleColor
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: "开始新工程"
-                                color: inkColor
-                                font.pixelSize: 16
-                                font.bold: true
-                                font.family: headingFontFamily
-                            }
-                            Text {
-                                text: "首次使用"
-                                color: mutedInkColor
-                                font.family: bodyFontFamily
-                                font.pixelSize: 11
-                            }
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            text: "从空白、模板或批准输入创建新的用户工程身份。"
-                            color: mutedInkColor
-                            font.family: bodyFontFamily
-                            font.pixelSize: 12
-                            wrapMode: Text.WordWrap
-                        }
-                        Item { Layout.fillHeight: true }
-                        WelcomeAction {
-                            label: "新建工程"
-                            hint: "空白 / 模板 / 批准输入"
-                            primaryAction: true
-                            onClicked: root.newProjectRequested()
-                        }
-                        WelcomeAction {
-                            label: "打开样例"
-                            hint: "参考泵样例工程"
-                            onClicked: root.openSampleRequested()
-                        }
-                    }
-                }
-
-                // ── B. 继续开发（返回用户路径）──────────────────────────
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 240
-                    radius: 14
-                    color: Qt.lighter(panelAltColor, 1.04)
-                    border.color: borderColor
-                    border.width: 1
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 12
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            Rectangle {
-                                width: 8; height: 8; radius: 4
-                                color: accentColor
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: "继续开发"
-                                color: inkColor
-                                font.pixelSize: 16
-                                font.bold: true
-                                font.family: headingFontFamily
-                            }
-                            Text {
-                                text: "返回用户"
-                                color: mutedInkColor
-                                font.family: bodyFontFamily
-                                font.pixelSize: 11
-                            }
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            text: "恢复上次有效上下文；最近工程不自动打开。"
-                            color: mutedInkColor
-                            font.family: bodyFontFamily
-                            font.pixelSize: 12
-                            wrapMode: Text.WordWrap
-                        }
-
-                        ListView {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            spacing: 4
-                            model: root.displayProjects
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: ListView.view.width
-                                implicitHeight: 38
-                                radius: 8
-                                color: recHover.hovered ? Qt.lighter(panelAltColor, 1.15) : panelAltColor
-                                border.color: borderColor
-                                border.width: 1
-                                HoverHandler { id: recHover }
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 10
-                                    spacing: 8
-                                    Rectangle {
-                                        Layout.alignment: Qt.AlignVCenter
-                                        implicitWidth: tagText.implicitWidth + 12
-                                        implicitHeight: 18
-                                        radius: 9
-                                        color: accentColor
-                                        Text {
-                                            id: tagText
-                                            anchors.centerIn: parent
-                                            text: modelData.tag
-                                            color: tokens.onAccentText
-                                            font.family: bodyFontFamily
-                                            font.pixelSize: 10
-                                        }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 1
-                                        Text {
-                                            text: modelData.name
-                                            color: inkColor
-                                            font.family: bodyFontFamily
-                                            font.pixelSize: 12
-                                            elide: Text.ElideRight
-                                            Layout.fillWidth: true
-                                        }
-                                        Text {
-                                            text: modelData.path
-                                            color: mutedInkColor
-                                            font.family: bodyFontFamily
-                                            font.pixelSize: 10
-                                            elide: Text.ElideRight
-                                            Layout.fillWidth: true
-                                        }
-                                    }
-                                    Text {
-                                        text: "→"
-                                        color: accentColor
-                                        font.pixelSize: 14
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.openRecentRequested(modelData.path)
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 10
-                            WelcomeAction {
-                                Layout.fillWidth: true
-                                label: "打开工程"
-                                hint: "本地工程文件"
-                                compact: true
-                                onClicked: root.openProjectRequested()
-                            }
-                            WelcomeAction {
-                                Layout.fillWidth: true
-                                label: "导入工程"
-                                hint: "兼容性检查 / 迁移"
-                                compact: true
-                                onClicked: root.openProjectRequested()
-                            }
-                        }
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 16
-                WelcomeAction {
-                    label: "运行当前工程"
-                    hint: "预览 / 仿真（隔离投影）"
-                    compact: true
-                    onClicked: root.runProjectRequested()
-                }
-            }
-
-            // #1177 U5：发布真实/模拟边界（#2908 U 序列收尾）——可交付演示的边界证据，
-            // 明确哪些能力已接真实子系统、哪些是原型 mock，避免把模拟预览误当真实运行。
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.maximumWidth: 760
-                Layout.fillWidth: true
-                radius: 14
-                color: Qt.lighter(panelAltColor, 1.02)
-                border.color: borderColor
-                border.width: 1
-                Layout.preferredHeight: boundaryCol.implicitHeight + 32
-
-                ColumnLayout {
-                    id: boundaryCol
-                    anchors { fill: parent; margins: 16 }
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Rectangle { width: 8; height: 8; radius: 4; color: HyTokens.stateWarning }
-                        Text {
-                            text: "能力边界"
-                            color: inkColor
-                            font.pixelSize: 15
-                            font.bold: true
-                            font.family: headingFontFamily
-                        }
-                        Text {
-                            Layout.alignment: Qt.AlignRight
-                            text: root.prototypeMode ? "演示数据" : "未连接实时数据"
-                            color: HyTokens.stateWarning
-                            font.family: bodyFontFamily
-                            font.pixelSize: 11
-                        }
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        // 诚实边界：复用接口或关闭模拟都不等于现场接入，无需暴露内部函数名。
-                        text: "当前为设计态演示。工程编辑与保存可真实使用；画面数值为示例，未连接实时数据源，也不代表已发布或已接入现场设备。"
-                        color: mutedInkColor
-                        font.family: bodyFontFamily
-                        font.pixelSize: 11
-                        wrapMode: Text.WordWrap
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 16
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Text { text: "✓ 已可用"; color: HyTokens.stateGood; font.bold: true; font.family: bodyFontFamily; font.pixelSize: 12 }
-                            Repeater {
-                                model: root.publishBoundary.real || []
-                                delegate: Text {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    text: "• " + modelData
-                                    color: inkColor
-                                    font.family: bodyFontFamily
-                                    font.pixelSize: 11
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Text { text: "◐ 演示 / 未验证"; color: HyTokens.stateWarning; font.bold: true; font.family: bodyFontFamily; font.pixelSize: 12 }
-                            Repeater {
-                                model: root.publishBoundary.mock || []
-                                delegate: Text {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    text: "• " + modelData
-                                    color: inkColor
-                                    font.family: bodyFontFamily
-                                    font.pixelSize: 11
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Item { Layout.fillHeight: true }
-
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: "开源透明 · 本地优先 · 跨平台"
-                color: mutedInkColor
-                font.family: bodyFontFamily
-                font.pixelSize: 11
-            }
-        }
-    }
-
-    component WelcomeAction: Rectangle {
-        id: actionBtn
-        required property string label
-        property string hint: ""
-        property bool primaryAction: false
-        property bool compact: false
-        signal clicked()
-
-        implicitHeight: compact ? 40 : 52
-        radius: 10
-        color: actionHover.hovered
-            ? Qt.lighter(primaryAction ? accentColor : panelColor, primaryAction ? 1.12 : 1.1)
-            : (primaryAction ? accentColor : panelColor)
-        border.color: primaryAction ? accentColor : borderColor
+        Layout.fillWidth: true
+        implicitHeight: 64
+        radius: HyTokens.radiusMd
+        color: entry.primary ? HyTokens.brandPrimary
+               : entryHover.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
         border.width: 1
-        HoverHandler { id: actionHover }
+        border.color: entry.primary ? HyTokens.brandPrimary : HyTokens.borderSubtle
 
         RowLayout {
             anchors.fill: parent
-            anchors.margins: compact ? 10 : 14
-            spacing: 10
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 1
+            anchors.leftMargin: HyTokens.spaceMd
+            anchors.rightMargin: HyTokens.spaceMd
+            spacing: HyTokens.spaceSm
+
+            Rectangle {
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
+                radius: HyTokens.radiusSm
+                color: entry.primary ? HyTokens.brandPrimaryHover : HyTokens.brandSoft
                 Text {
-                    text: actionBtn.label
-                    color: primaryAction ? tokens.onAccentText : inkColor
-                    font.pixelSize: compact ? 12 : 14
-                    font.bold: true
-                    font.family: bodyFontFamily
-                }
-                Text {
-                    visible: actionBtn.hint !== ""
-                    text: actionBtn.hint
-                    color: primaryAction ? Qt.rgba(1, 1, 1, 0.75) : mutedInkColor
-                    font.family: bodyFontFamily
-                    font.pixelSize: 10
+                    anchors.centerIn: parent
+                    text: entry.glyph
+                    color: entry.primary ? HyTokens.textOnAccent : HyTokens.brandPrimary
+                    font.pixelSize: 14
+                    font.family: HyTokens.fontFamily
                 }
             }
-            Text {
-                text: "→"
-                color: primaryAction ? tokens.onAccentText : (actionHover.hovered ? accentColor : mutedInkColor)
-                font.pixelSize: 15
+
+            ColumnLayout {
+                spacing: 2
+                Layout.fillWidth: true
+                Text {
+                    text: entry.title
+                    color: entry.primary ? HyTokens.textOnAccent : HyTokens.textPrimary
+                    font.pixelSize: HyTokens.fontSizePanelTitle
+                    font.weight: HyTokens.fontWeightTitle
+                    font.family: HyTokens.fontFamily
+                    Layout.fillWidth: true
+                }
+                Text {
+                    text: entry.summary
+                    color: entry.primary ? HyTokens.brandSoft : HyTokens.textSecondary
+                    font.pixelSize: HyTokens.fontSizeCaption
+                    font.family: HyTokens.fontFamily
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
             }
         }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: actionBtn.clicked()
+
+        HoverHandler { id: entryHover }
+        TapHandler { onTapped: entry.entryClicked() }
+    }
+
+    component PanelTitle: Text {
+        required property string label
+        text: label
+        color: HyTokens.textPrimary
+        font.pixelSize: HyTokens.fontSizePanelTitle
+        font.weight: HyTokens.fontWeightTitle
+        font.family: HyTokens.fontFamily
+        Layout.fillWidth: true
+    }
+
+    Flickable {
+        id: welcomeFlick
+        anchors.fill: parent
+        contentWidth: welcomeFlick.width
+        contentHeight: mainColumn.implicitHeight + 48
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+
+        ColumnLayout {
+            id: mainColumn
+            // 显式绑定视口宽度：Flickable 的 contentItem 宽度由内容推导，
+            // 用 parent.width 会在 1920 下把内容压在左侧留下大片空白。
+            width: Math.max(320, welcomeFlick.width - 48)
+            x: 24
+            y: 24
+            spacing: HyTokens.spaceMd
+
+            // 品牌与说明
+            ColumnLayout {
+                spacing: HyTokens.spaceXs
+                Layout.fillWidth: true
+                Text {
+                    text: "Huayan Designer"
+                    color: HyTokens.brandPrimary
+                    font.pixelSize: 26
+                    font.weight: HyTokens.fontWeightTitle
+                    font.family: HyTokens.fontFamily
+                }
+                Text {
+                    text: "模型驱动工业应用工程 IDE"
+                    color: HyTokens.textSecondary
+                    font.pixelSize: HyTokens.fontSizeBody
+                    font.family: HyTokens.fontFamily
+                }
+                Text {
+                    text: "选择一种方式开始。工程由 ProjectDocument 权威管理，启动时不自动打开最近工程，也不自动创建演示工程。"
+                    color: HyTokens.textSecondary
+                    font.pixelSize: HyTokens.fontSizeControl
+                    font.family: HyTokens.fontFamily
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 34
+                radius: HyTokens.radiusSm
+                color: HyTokens.brandSoft
+                border.width: 1
+                border.color: HyTokens.borderSubtle
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: HyTokens.spaceMd
+                    anchors.right: parent.right
+                    anchors.rightMargin: HyTokens.spaceMd
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.currentProjectName.length > 0
+                          ? "当前工程：" + root.currentProjectName + " · 打开工程后默认进入画面编辑器（P11）"
+                          : "未打开工程 · 请从下列入口显式选择"
+                    color: HyTokens.textPrimary
+                    font.pixelSize: HyTokens.fontSizeCaption
+                    font.family: HyTokens.fontFamily
+                    elide: Text.ElideRight
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                rowSpacing: HyTokens.spaceSm
+                columnSpacing: HyTokens.spaceSm
+
+                EntryButton {
+                    title: "新建工程"
+                    summary: "从空白、模板或导入创建新的用户工程身份"
+                    glyph: "＋"
+                    primary: true
+                    onEntryClicked: root.newProjectRequested()
+                }
+                EntryButton {
+                    title: "打开工程"
+                    summary: "经标准文件对话框显式选择 .hy 工程文件"
+                    glyph: "▤"
+                    onEntryClicked: root.openProjectRequested()
+                }
+                EntryButton {
+                    title: "打开样例工程"
+                    summary: "复制随程序提供的只读样例为可编辑用户副本"
+                    glyph: "◇"
+                    onEntryClicked: root.openSampleRequested()
+                }
+                EntryButton {
+                    title: "运行当前工程"
+                    summary: "进入预览与仿真（P20），明确标注模拟/离线边界"
+                    glyph: "▶"
+                    onEntryClicked: root.runProjectRequested()
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                rowSpacing: HyTokens.spaceSm
+                columnSpacing: HyTokens.spaceSm
+
+                // 真实最近工程：来自工程控制器 listProjects，点击才打开。
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: 190
+                    radius: HyTokens.radiusMd
+                    color: HyTokens.surfacePanel
+                    border.width: 1
+                    border.color: HyTokens.borderSubtle
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: HyTokens.spaceMd
+                        spacing: HyTokens.spaceXs
+
+                        PanelTitle { label: "继续开发 · 最近工程" }
+                        Text {
+                            text: "列表来自工程控制器 listProjects 的真实工程文件；点击才打开。"
+                            color: HyTokens.textSecondary
+                            font.pixelSize: HyTokens.fontSizeCaption
+                            font.family: HyTokens.fontFamily
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+
+                        Repeater {
+                            model: root.recentProjects
+                            delegate: Rectangle {
+                                id: recentRow
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 42
+                                radius: HyTokens.radiusSm
+                                color: recentHover.hovered ? HyTokens.surfacePanelAlt : HyTokens.fillReadOnly
+                                border.width: 1
+                                border.color: HyTokens.borderSubtle
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: HyTokens.spaceSm
+                                    anchors.rightMargin: HyTokens.spaceSm
+                                    spacing: 1
+                                    Text {
+                                        text: modelData.name || modelData.path || "未命名工程"
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: HyTokens.fontSizeCaption
+                                        font.weight: HyTokens.fontWeightControl
+                                        font.family: HyTokens.fontFamily
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        text: modelData.path || ""
+                                        color: HyTokens.textSecondary
+                                        font.pixelSize: 10
+                                        font.family: HyTokens.fontFamily
+                                        elide: Text.ElideMiddle
+                                        Layout.fillWidth: true
+                                    }
+                                }
+                                HoverHandler { id: recentHover }
+                                TapHandler {
+                                    onTapped: root.openRecentRequested(modelData.path || "")
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: root.recentProjects.length === 0
+                            text: "暂无最近工程。使用「新建工程」或「打开工程」创建第一条记录。"
+                            color: HyTokens.textDisabled
+                            font.pixelSize: HyTokens.fontSizeCaption
+                            font.family: HyTokens.fontFamily
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+
+                // 能力边界：真实/模拟清单由壳注入，不写死演示结论。
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: 190
+                    radius: HyTokens.radiusMd
+                    color: HyTokens.surfacePanel
+                    border.width: 1
+                    border.color: HyTokens.borderSubtle
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: HyTokens.spaceMd
+                        spacing: HyTokens.spaceXs
+
+                        PanelTitle { label: "能力边界 · 真实 / 模拟" }
+                        Text {
+                            text: "✓ 已接真实工程"
+                            color: HyTokens.stateGood
+                            font.pixelSize: HyTokens.fontSizeControl
+                            font.family: HyTokens.fontFamily
+                            Layout.fillWidth: true
+                        }
+                        Repeater {
+                            model: (root.publishBoundary && root.publishBoundary.real) ? root.publishBoundary.real : []
+                            delegate: Text {
+                                required property var modelData
+                                text: "· " + modelData
+                                color: HyTokens.textSecondary
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.family: HyTokens.fontFamily
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                        Text {
+                            text: "◐ 演示 / 未验证"
+                            color: HyTokens.stateWarning
+                            font.pixelSize: HyTokens.fontSizeControl
+                            font.family: HyTokens.fontFamily
+                            Layout.fillWidth: true
+                        }
+                        Repeater {
+                            model: (root.publishBoundary && root.publishBoundary.mock) ? root.publishBoundary.mock : []
+                            delegate: Text {
+                                required property var modelData
+                                text: "· " + modelData
+                                color: HyTokens.textSecondary
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.family: HyTokens.fontFamily
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

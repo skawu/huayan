@@ -3,30 +3,36 @@ import QtQuick
 
 pragma Singleton
 QtObject {
-    // Panel & Surface Colors
-    readonly property color panel: "#101a26"
-    readonly property color panelAlt: "#162332"
-    readonly property color panelSoft: "#1b2c3d"
-    readonly property color border: "#23425f"
-    readonly property color ink: "#e6f0fb"
-    readonly property color muted: "#8da5bf"
-    readonly property color accent: "#2563eb"
-    readonly property color highlight: "#4eb2ff"
+    // #1177 B｜消除深浅主题混搭：Designer 原型页令牌统一对齐冻结浅色设计系统
+    // `Huayan.DesignSystem.HyTokens`（G2 基线）。历史深色令牌（#101a26 / #0b1320 …）
+    // 使原型页与浅色应用壳拼接成两套视觉；此处只改令牌取值，不改任何页面结构或
+    // 工程契约。属性名全部保留，41 个消费者无需改动即可获得一致的浅色层级。
+    // 注意：本单例仅服务于 apps/designer/qml 下的原型页，不涉及 Runtime 共享令牌层。
 
-    // Semantic Colors
-    readonly property color success: "#24d18b"
-    readonly property color danger: "#ef5350"
-    readonly property color warning: "#ff9f43"
-    readonly property color info: "#4eb2ff"
+    // Panel & Surface Colors（对齐 HyTokens.surfacePanel / fillReadOnly / surfacePanelAlt）
+    readonly property color panel: "#FFFFFF"
+    readonly property color panelAlt: "#F8FAFC"
+    readonly property color panelSoft: "#ECEFF3"
+    readonly property color border: "#E2E8F0"
+    readonly property color ink: "#1B2633"
+    readonly property color muted: "#647386"
+    readonly property color accent: "#2563EB"
+    readonly property color highlight: "#1E55C9"
 
-    // Background Variants
-    readonly property color bgDark: "#0b1320"
-    readonly property color bgDarker: "#07111b"
-    readonly property color bgNav: "#0d1722"
-    readonly property color bgTopbar: "#0b1219"
-    readonly property color rowActive: "#153a54"
-    readonly property color rowInactive: "#0f1b27"
-    readonly property color tableHeader: "#0d1a25"
+    // Semantic Colors（对齐 HyTokens.state*）
+    readonly property color success: "#1E9E68"
+    readonly property color danger: "#D94343"
+    readonly property color warning: "#D88700"
+    readonly property color info: "#0E7490"
+
+    // Background Variants（对齐 HyTokens.surfaceCanvas / surfacePanelAlt / selectionBackground）
+    readonly property color bgDark: "#F3F5F7"
+    readonly property color bgDarker: "#ECEFF3"
+    readonly property color bgNav: "#FFFFFF"
+    readonly property color bgTopbar: "#FFFFFF"
+    readonly property color rowActive: "#EAF2FF"
+    readonly property color rowInactive: "#FFFFFF"
+    readonly property color tableHeader: "#F8FAFC"
 
     // Typography
     readonly property string headingFont: "Segoe UI"
@@ -46,19 +52,17 @@ QtObject {
     readonly property int radiusLg: 10
     readonly property int radiusXl: 13
 
-    // --- Light Theme Properties (for Designer white/light pages) ---
+    // Light theme aliases（保留历史属性名，值与上方浅色令牌完全一致，避免两套色板）
     readonly property color bgLight: "#FFFFFF"
-    // 强调底上的文字色（与 common/runtime 两模块同名同值；裁定 D125b=A：原型侧也补，使
-    // 仅导入本模块的 designer 原型文件在令牌迁移时"宿主可达"，而不必改 import）。
-    readonly property color onAccentText: "#ffffff"
-    readonly property color panelLight: "#FAFAFA"
-    readonly property color textPrimary: "#262626"
-    readonly property color textSecondary: "#595959"
-    readonly property color borderLight: "#E8E8E8"
-    readonly property color tableHeaderBg: "#FAFAFA"
-    readonly property color tableRowHover: "#E6F7FF"
-    readonly property color primaryBlue: "#1890FF"
-    readonly property color primaryBlueDark: "#0078D4"
-    readonly property color dangerRed: "#D32F2F"
-    readonly property color sidebarDark: "#001529"
+    readonly property color onAccentText: "#FFFFFF"
+    readonly property color panelLight: "#F8FAFC"
+    readonly property color textPrimary: "#1B2633"
+    readonly property color textSecondary: "#647386"
+    readonly property color borderLight: "#E2E8F0"
+    readonly property color tableHeaderBg: "#F8FAFC"
+    readonly property color tableRowHover: "#EAF2FF"
+    readonly property color primaryBlue: "#2563EB"
+    readonly property color primaryBlueDark: "#1E55C9"
+    readonly property color dangerRed: "#D94343"
+    readonly property color sidebarDark: "#ECEFF3"
 }

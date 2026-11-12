@@ -614,12 +614,44 @@ int main(int argc, char *argv[]) {
     qInfo() << "Application directory:" << QDir::toNativeSeparators(appDir);
     appendStartupLog(QStringLiteral("engine load begin: %1").arg(url.toString()));
 
-    // #1177 工作台：随程序安装的参考泵工程，供 P01「样例」一键打开（不再跳空白模板页）。
-    const QString bundledSamplePath = QDir(appDir).filePath(
-        QStringLiteral("../examples/projects/pump-station-monitoring-canonical.hy"));
+    // #1177 B：随程序安装的只读参考工程。安装树为 bin/../examples，开发者构建树
+    // （build/<preset>/bin）需逐级上溯到仓库根；逐级定位避免 dev 构建下 P01「样例」
+    // 与 P02 模板入口静默失效。样例原件只读，SampleHelper 一律复制为用户可写副本。
+    const auto locateSample = [&appDir](const QString &fileName) -> QString {
+        const QDir dir(appDir);
+        const QString rel = QStringLiteral("examples/projects/") + fileName;
+        for (int up = 0; up <= 5; ++up) {
+            QString prefix;
+            for (int i = 0; i < up; ++i)
+                prefix += QStringLiteral("../");
+            const QString candidate = QDir::cleanPath(dir.filePath(prefix + rel));
+            if (QFile::exists(candidate))
+                return candidate;
+        }
+        return QString();
+    };
+    const QString bundledSamplePath =
+        locateSample(QStringLiteral("pump-station-monitoring-canonical.hy"));
+    const QString tankSamplePath =
+        locateSample(QStringLiteral("tank-level-monitoring-canonical.hy"));
     engine.rootContext()->setContextProperty(
         QStringLiteral("bundledSampleProjectPath"), bundledSamplePath);
-    qInfo() << "Bundled sample project:" << QDir::toNativeSeparators(bundledSamplePath);
+
+    // P02 新建工程向导的模板源：仅暴露真实存在、随程序提供的只读样例，不凭空造模板。
+    QStringList templatePaths;
+    QStringList templateLabels;
+    if (!bundledSamplePath.isEmpty()) {
+        templatePaths << bundledSamplePath;
+        templateLabels << QStringLiteral("泵站监控样例");
+    }
+    if (!tankSamplePath.isEmpty()) {
+        templatePaths << tankSamplePath;
+        templateLabels << QStringLiteral("储罐液位样例");
+    }
+    engine.rootContext()->setContextProperty(QStringLiteral("bundledTemplatePaths"), templatePaths);
+    engine.rootContext()->setContextProperty(QStringLiteral("bundledTemplateLabels"), templateLabels);
+    qInfo() << "Bundled sample project:" << QDir::toNativeSeparators(bundledSamplePath)
+            << "templates:" << templatePaths.size();
 
     // 样例安全副本助手：首次打开时把只读安装样例复制为用户副本，保存只写副本。
     SampleHelper sampleHelper;

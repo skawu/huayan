@@ -366,13 +366,13 @@ int main(int argc, char* argv[])
                   .arg(newWidgetIds.size()).arg(after.size()));
     }
 
-    // P02 向导创建（未命名工程）→ P04 项目驾驶舱（HY-UX-DES-002）。
-    // 显式选择起始模板（onBuild*StarterRequested）仍可直达画布 P11。
+    // P02 真实新建工程向导：空白工程入口 → requestNewProject → P04 项目驾驶舱。
+    // 旧实现是「创建页面」createTemplatePageRequested（业务任务错位），已由工程创建信号替换。
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P02")));
     QTest::qWait(60);
-    emitSignal0(currentPageItem(window), "createTemplatePageRequested");
+    emitSignal1s(currentPageItem(window), "createBlankProjectRequested", QStringLiteral("未命名工程"));
     QTest::qWait(60);
-    expectPage(QStringLiteral("P02"), "createTemplatePageRequested", currentPageItem(window), QStringLiteral("P04"));
+    expectPage(QStringLiteral("P02"), "createBlankProjectRequested", currentPageItem(window), QStringLiteral("P04"));
 
     // P12 组件库双击 → 画面编辑器 P11，并真实放置组件到画布本地模型
     invokeBool(window, "activatePage", QVariant(QStringLiteral("P12")));

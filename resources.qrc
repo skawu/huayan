@@ -47,6 +47,7 @@
         <file alias="apps/designer/qml/components/DesignerStatusBar.qml">apps/designer/qml/components/DesignerStatusBar.qml</file>
         <file alias="apps/designer/qml/components/DesignerStyledComponents.qml">apps/designer/qml/components/DesignerStyledComponents.qml</file>
         <file alias="apps/designer/qml/components/DesignerTemplateEntryPanel.qml">apps/designer/qml/components/DesignerTemplateEntryPanel.qml</file>
+        <file alias="apps/designer/qml/components/DesignerContextTree.qml">apps/designer/qml/components/DesignerContextTree.qml</file>
         <file alias="apps/designer/qml/components/DesignerWorkspacePane.qml">apps/designer/qml/components/DesignerWorkspacePane.qml</file>
         <file alias="apps/designer/qml/components/DesignerWelcomePage.qml">apps/designer/qml/components/DesignerWelcomePage.qml</file>
         <file alias="apps/designer/qml/components/DesignerDeviceModelPrototype.qml">apps/designer/qml/components/DesignerDeviceModelPrototype.qml</file>

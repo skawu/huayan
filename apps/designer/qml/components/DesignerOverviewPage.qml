@@ -5,11 +5,10 @@ import QtQuick.Layouts
 
 // P04 工程总览（真实工程驾驶舱）。恢复已批准 G2/G3：显示"当前真实工程"的身份 / 健康度 /
 // 校验问题 / 下一步，而非固定的 PLC/HMI 演示画布。数据由壳层按当前工程注入。
-import "../../../common/qml/theme" as SharedTokens
+import Huayan.DesignSystem 1.0
 
 Rectangle {
     id: root
-    property var tokens: SharedTokens.HySharedDesignTokens
     anchors.fill: parent
     clip: true
 
@@ -27,14 +26,15 @@ Rectangle {
 
     readonly property int errorCount: Array.isArray(root.validationErrors) ? root.validationErrors.length : 0
     readonly property int warningCount: Array.isArray(root.validationWarnings) ? root.validationWarnings.length : 0
-    readonly property color panel: tokens.colorBgBase
-    readonly property color border: tokens.pageSurfacePanelRaised
-    readonly property color accent: tokens.pageAccentPrimary
-    readonly property color muted: tokens.pageTextSecondary
-    readonly property color ink: "#1F2328"
-    readonly property color okColor: "#1E7B34"
-    readonly property color warnColor: "#B26A00"
-    readonly property color badColor: "#D93025"
+    // #1177 B｜统一浅色设计系统（冻结 HyTokens），消除驾驶舱深色与应用壳浅色混搭。
+    readonly property color panel: HyTokens.surfacePanel
+    readonly property color border: HyTokens.borderSubtle
+    readonly property color accent: HyTokens.brandPrimary
+    readonly property color muted: HyTokens.textSecondary
+    readonly property color ink: HyTokens.textPrimary
+    readonly property color okColor: HyTokens.stateGood
+    readonly property color warnColor: HyTokens.stateWarning
+    readonly property color badColor: HyTokens.stateCritical
     readonly property bool hasProject: projectName.length > 0
     readonly property string stateText: !hasProject ? "未打开工程"
         : (projectDirty ? "有未保存修改" : (projectReady ? "已就绪" : "已打开"))
@@ -79,7 +79,7 @@ Rectangle {
                     }
                     background: Rectangle {
                         radius: 4
-                        color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
+                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
                     }
                 }
                 Button {
@@ -93,7 +93,7 @@ Rectangle {
                     }
                     background: Rectangle {
                         radius: 4
-                        color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
+                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
                     }
                 }
                 Button {
@@ -107,7 +107,7 @@ Rectangle {
                     }
                     background: Rectangle {
                         radius: 4
-                        color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
+                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
                     }
                 }
                 Button {
@@ -121,7 +121,7 @@ Rectangle {
                     }
                     background: Rectangle {
                         radius: 4
-                        color: parent.hovered ? tokens.pageSurfacePanelRaised : "transparent"
+                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
                     }
                 }
             }
@@ -231,7 +231,117 @@ Rectangle {
                 }
             }
 
-            Item { Layout.fillHeight: true; Layout.minimumHeight: 0 }
+            // #1177 B：以真实工程上下文与快捷入口填满主区，消除历史大片无效空白。
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 156
+                radius: 8
+                color: root.panel
+                border.width: 1
+                border.color: root.border
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: HyTokens.spaceSm
+
+                    Text {
+                        text: "工程上下文"
+                        color: root.muted
+                        font.pixelSize: 11
+                        font.family: HyTokens.fontFamily
+                        Layout.fillWidth: true
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        rowSpacing: 6
+                        columnSpacing: 16
+
+                        Text { text: "工程文件"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                        Text {
+                            text: root.projectFilePath.length > 0 ? root.projectFilePath : "（未打开工程）"
+                            color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
+                            elide: Text.ElideMiddle; Layout.fillWidth: true
+                        }
+                        Text { text: "会话状态"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                        Text { text: root.stateText; color: root.stateColor; font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true }
+                        Text { text: "未保存修改"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                        Text {
+                            text: root.projectDirty ? "是 · 请先保存工程" : "否"
+                            color: root.projectDirty ? root.warnColor : root.ink
+                            font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true
+                        }
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    Text {
+                        text: "快捷入口"
+                        color: root.muted
+                        font.pixelSize: 11
+                        font.family: HyTokens.fontFamily
+                        Layout.fillWidth: true
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: HyTokens.spaceSm
+
+                        Repeater {
+                            model: [
+                                { label: "画面编辑器", hint: "P11", action: "canvas" },
+                                { label: "组件库", hint: "P12", action: "library" },
+                                { label: "运行校验", hint: "P19", action: "validate" },
+                                { label: "回到入口", hint: "P01", action: "welcome" }
+                            ]
+                            delegate: Rectangle {
+                                id: shortcut
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 46
+                                radius: HyTokens.radiusSm
+                                color: shortcutHover.hovered ? HyTokens.selectionBackground : HyTokens.fillReadOnly
+                                border.width: 1
+                                border.color: HyTokens.borderSubtle
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 2
+                                    Text {
+                                        text: modelData.label
+                                        color: root.ink
+                                        font.pixelSize: 11
+                                        font.family: HyTokens.fontFamily
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        text: modelData.hint
+                                        color: root.muted
+                                        font.pixelSize: 10
+                                        font.family: HyTokens.fontFamily
+                                        Layout.fillWidth: true
+                                    }
+                                }
+                                HoverHandler { id: shortcutHover }
+                                TapHandler {
+                                    onTapped: {
+                                        switch (modelData.action) {
+                                        case "canvas": root.openCanvasRequested(); break
+                                        case "library": root.openLibraryRequested(); break
+                                        case "validate": root.runValidationRequested(); break
+                                        default: root.backToWelcomeRequested(); break
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

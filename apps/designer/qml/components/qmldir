@@ -6,6 +6,7 @@ DesignerBindingActionPrototype 1.0 DesignerBindingActionPrototype.qml
 DesignerBindingsActionsPanel 1.0 DesignerBindingsActionsPanel.qml
 DesignerBottomPanel 1.0 DesignerBottomPanel.qml
 DesignerCanvasPanel 1.0 DesignerCanvasPanel.qml
+DesignerContextTree 1.0 DesignerContextTree.qml
 DesignerCanvasToolbar 1.0 DesignerCanvasToolbar.qml
 DesignerComponentHost 1.0 DesignerComponentHost.qml
 DesignerComponentPalette 1.0 DesignerComponentPalette.qml

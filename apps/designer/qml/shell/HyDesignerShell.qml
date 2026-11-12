@@ -388,6 +388,40 @@ ApplicationWindow {
         if (target.length > 0 && root.openProjectAt(target)) { root.activatePage("P11"); return }
         root.activatePage("P02")
     }
+    // #1177 B｜P02 新建工程向导的模板源：由 main.cpp 逐级定位的真实只读样例。
+    // 不凭空造模板；没有随程序安装的样例时列表为空，向导显示明确不可用状态。
+    readonly property var newProjectTemplates: (function () {
+        const paths = (typeof bundledTemplatePaths !== "undefined") ? bundledTemplatePaths : []
+        const labels = (typeof bundledTemplateLabels !== "undefined") ? bundledTemplateLabels : []
+        const out = []
+        for (let i = 0; i < paths.length; ++i) {
+            out.push({
+                key: "sample-" + i,
+                label: (i < labels.length) ? labels[i] : ("样例 " + (i + 1)),
+                description: "复制随程序提供的只读样例为可编辑用户工程副本；原件不会被改写。",
+                source: paths[i]
+            })
+        }
+        return out
+    })()
+    // 模板创建是真实工程动作：复制为用户副本 → 经同一 open/会话权威载入 → 进入画面编辑器。
+    // 任何一步失败都给明确错误，绝不静默跳回或伪装成功。
+    function createFromTemplate(key) {
+        let src = ""
+        const tpls = root.newProjectTemplates
+        for (let i = 0; i < tpls.length; ++i)
+            if (tpls[i].key === key) src = tpls[i].source
+        if (!src || String(src).length === 0) {
+            root.showStatus("模板不可用：未找到随程序提供的样例工程"); return false
+        }
+        const userCopy = (typeof sampleHelper !== "undefined")
+                         ? sampleHelper.ensureUserCopy(src) : ""
+        if (!userCopy || String(userCopy).length === 0) {
+            root.showStatus("模板创建失败：无法建立用户工程副本"); return false
+        }
+        return root.openProjectAt(String(userCopy))
+    }
+
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
     property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
@@ -1658,55 +1692,24 @@ ApplicationWindow {
             border.color: HyTokens.borderSubtle
             border.width: HyTokens.borderWidthDefault
 
-            ColumnLayout {
+            // #1177 B｜三层导航第二层：上下文资源树（随 currentProject 变化），
+            // 取代此前固定的 P01–P23 页面功能菜单；工作区页面导航仍完整保留在树下半部。
+            DesignerComponents.DesignerContextTree {
+                // 父级是 Rectangle（非 Layout 容器），必须 anchors 填充；
+                // Layout.fillWidth/fillHeight 在这里不会生效（曾导致资源树宽度塌缩为空白）。
                 anchors.fill: parent
-                spacing: 0
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    color: HyTokens.surfacePanel
-
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: HyTokens.spaceLg
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.activeWorkspace.label
-                        color: HyTokens.textPrimary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizePanelTitle
-                        font.weight: HyTokens.fontWeightTitle
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 1
-                    color: HyTokens.borderSubtle
-                }
-
-                ListView {
-                    id: pageList
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    model: root.activePages
-                    currentIndex: {
-                        for (let i = 0; i < root.activePages.length; ++i) {
-                            if (root.activePages[i].id === root.activePageId)
-                                return i
-                        }
-                        return -1
-                    }
-
-                    delegate: HyListItemDelegate {
-                        required property var modelData
-                        width: pageList.width
-                        text: modelData.title
-                        selected: modelData.id === root.activePageId
-                        onClicked: root.activatePage(modelData.id)
-                    }
-                }
+                projectName: root.currentProject ? (root.currentProject.name || "") : ""
+                projectReady: root.projectReady
+                projectPages: root.realProjectPages
+                projectTags: root.projectTags
+                dataSources: root.realDataSources
+                workspacePages: root.activePages
+                workspaceLabel: root.activeWorkspace ? root.activeWorkspace.label : ""
+                activePageId: root.activePageId
+                onPageActivated: function(pageId) { root.activatePage(pageId) }
+                onScreenResourceActivated: root.activatePage("P11")
+                onTagResourceActivated: root.activatePage("P14")
+                onOverviewActivated: root.activatePage("P04")
             }
         }
 
@@ -1908,6 +1911,9 @@ ApplicationWindow {
                     validationRan: root.validationRan
                     validationErrors: root.validationErrors
                     validationWarnings: root.validationWarnings
+                    // 真实工程投影：统计卡不再显示占位「—」。
+                    pageCount: root.realProjectPages.length
+                    elementCount: root.lastCanvasWidgets.length
                     // 驾驶舱"回到欢迎页"→ 壳层路由 P01(工作区切换只改视图上下文)。
                     onBackToWelcomeRequested: root.activatePage("P01")
                     // 新建工程落在驾驶舱后必须给出前进出口，避免用户被卡在总览页。
@@ -2016,17 +2022,17 @@ ApplicationWindow {
             }
 
             Component {
+                // P02 新建工程向导：全部出口接到真实工程命令（不创建「页面」）。
                 id: templateEntryPageComponent
                 DesignerComponents.DesignerTemplateEntryPanel {
                     anchors.fill: parent
-                    // 模板/起始页创建请求 → 画面编辑器（P11）；selectedTemplateKeyChangedByUser 为内部编辑器通知，无需宿主。
-                    onCreateTemplatePageRequested: root.requestNewProject("未命名工程")
-                    onBuildOverviewStarterRequested: root.activatePage("P11")
-                    onBuildVideoStarterRequested: root.activatePage("P11")
-                    onBuildOverviewAssemblyRequested: root.activatePage("P11")
-                    onBuildVideoAssemblyRequested: root.activatePage("P11")
-                    onBuildProcessStarterRequested: root.activatePage("P11")
-                    onBuildProcessAssemblyRequested: root.activatePage("P11")
+                    currentProjectName: root.currentProject ? (root.currentProject.name || "") : ""
+                    projectReady: root.projectReady
+                    templates: root.newProjectTemplates
+                    onCreateBlankProjectRequested: function(name) { root.requestNewProject(name) }
+                    onCreateFromTemplateRequested: function(key) { root.createFromTemplate(key) }
+                    onImportProjectRequested: root.requestOpenProjectFile()
+                    onOpenImportMigrationRequested: root.activatePage("P03")
                 }
             }
 
