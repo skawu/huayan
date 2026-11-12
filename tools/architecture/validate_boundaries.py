@@ -368,7 +368,8 @@ def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) ->
         return
     for relative in runtime_cmake_roots:
         if (not isinstance(relative, str) or ".." in Path(relative).parts
-                or not relative.startswith(("apps/runtime", "src/runtime"))):
+                or not relative.startswith(("apps/runtime", "src/runtime",
+                                                "services/hy-service-runtime-engine"))):
             errors.append(f"COM-01 非法运行核心 CMake 扫描路径：{relative!r}")
             continue
         folder = root / relative
@@ -378,9 +379,18 @@ def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) ->
             if is_generally_excluded(cmake, root, rules):
                 continue
             source = _active_cmake_lines(cmake.read_text(encoding="utf-8"))
-            for link in re.findall(r"target_link_libraries\s*\(([^)]*)\)", source, re.I | re.S):
-                if re.search(r"\b(?:Huayan)?(?:Marketplace|Checkout|Payment)(?:Client|Service|Sdk)?\b",
-                             link, re.I):
+            # Runtime services also use huayan_hy_service_executable(... LINK ...),
+            # not only target_link_libraries(...).
+            invocations = re.findall(
+                r"\b(?:target_link_libraries|huayan_hy_service_executable)\s*\(([^)]*)\)",
+                source, re.I | re.S,
+            )
+            for link in invocations:
+                if re.search(
+                    r"\b(?:Huayan)?(?:Marketplace|Checkout|Payment)(?:Client|Service|Sdk)?\b"
+                    r"|\b(?:hy|huayan)[-_](?:service[-_])?(?:marketplace|checkout|payment)(?:[-_a-z0-9]*)\b",
+                    link, re.I,
+                ):
                     errors.append(
                         f"COM-01 Runtime 核心存在直接商业服务链接：{cmake.relative_to(root)}"
                     )
