@@ -132,6 +132,18 @@ class CommercialOpenCoreTests(unittest.TestCase):
         ]
         self.assertTrue(any("审查范围不得移除" in x for x in self.issues()))
 
+    def test_future_runtime_package_manifest_is_also_checked(self):
+        # The formal runtime-package schema is currently in a Draft PR.
+        # When it lands, checkout/activation secrets must be rejected there too.
+        path = self.root / "schemas/runtime/runtime-package-manifest.schema.json"
+        path.write_text(json.dumps({
+            "properties": {
+                "packageId": {"type": "string"},
+                "entitlementToken": {"type": "string"},
+            }
+        }), encoding="utf-8")
+        self.assertTrue(any("entitlementToken" in x for x in self.issues()))
+
     def test_missing_runtime_contract_is_error(self):
         self.runtime_schema.unlink()
         self.assertTrue(any("契约缺失" in x for x in self.issues()))
