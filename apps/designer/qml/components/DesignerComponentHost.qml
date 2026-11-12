@@ -129,22 +129,34 @@ Item {
         onLoaded: host.syncLoadedItem()
     }
 
-    // 组件未加载时的诚实错误态：浅底深字，明确告知用户预览不可用，
-    // 而不是用浅色文字配浅色底做出一块「看起来空白」的假组件。
+    // 组件未加载时的诚实错误态：浅底深字，明确告知用户预览不可用与组件类型，
+    // 而不是用浅色文字配浅色底做出一块「看起来空白」的假组件（#1177 C6 白卡整改）。
     Rectangle {
         anchors.fill: parent
         visible: !host.ready
         radius: 10
-        color: HyTokens.surfacePanel
+        color: HyTokens.fillReadOnly
         border.width: 1
         border.color: HyTokens.borderStrong
 
-        Text {
+        Column {
             anchors.centerIn: parent
-            text: "预览未加载"
-            color: HyTokens.textSecondary
-            font.pixelSize: 12
-            font.bold: true
+            spacing: 4
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: String((host.componentMetadata && host.componentMetadata.type) || "工业组件")
+                color: HyTokens.textPrimary
+                font.pixelSize: 12
+                font.bold: true
+                font.family: HyTokens.fontFamily
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "预览未加载 · 检查资产入口"
+                color: HyTokens.stateWarning
+                font.pixelSize: 10
+                font.family: HyTokens.fontFamily
+            }
         }
     }
 

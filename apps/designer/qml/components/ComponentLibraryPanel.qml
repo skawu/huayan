@@ -11,9 +11,8 @@ import QtQuick.Layouts
 /// 2. widgetFactory.availableWidgets()：现有 WidgetMetaRegistry 组件目录。
 ///
 /// 这样可以在不破坏现有拖拽组件库的前提下，逐步迁移为资产驱动。
-import "../../../common/qml/theme" as SharedTokens
+import Huayan.DesignSystem 1.0
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens
     id: root
 
     property var assetComponents: []
@@ -23,15 +22,16 @@ Item {
     onAssetKitsChanged: root.reloadKits()
     property var allWidgets: root.effectiveWidgets()
 
-    property color panelColor: tokens.pageSurfaceDeep
-    property color panelAltColor: tokens.pageSurfaceDeep
-    property color panelSoftColor: tokens.pageSurfaceRaised
-    property color borderColor: tokens.pageSurfacePanelRaised
-    property color accentColor: tokens.pageAccentStrong
-    property color accentSoftColor: tokens.colorBgPanelAlt
-    property color inkColor: tokens.pageTextPrimary
-    property color mutedInkColor: tokens.pageTextSecondary
-    property color highlightColor: tokens.colorAccent
+    // #1177 B5/C6：统一浅色设计系统（冻结 HyTokens），消除组件库深色与浅色应用壳混搭。
+    property color panelColor: HyTokens.surfacePanel
+    property color panelAltColor: HyTokens.surfacePanel
+    property color panelSoftColor: HyTokens.surfacePanelAlt
+    property color borderColor: HyTokens.borderSubtle
+    property color accentColor: HyTokens.brandPrimary
+    property color accentSoftColor: HyTokens.selectionBackground
+    property color inkColor: HyTokens.textPrimary
+    property color mutedInkColor: HyTokens.textSecondary
+    property color highlightColor: HyTokens.brandPrimary
     property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"
@@ -103,14 +103,14 @@ Item {
     function categoryColor(cat) {
         switch (cat) {
         case "数据组件":
-        case "数据展示":   return tokens.pageAccentPrimary
-        case "状态反馈":   return tokens.pageWarningAmber
-        case "操作入口":   return tokens.pageAccentStrong
+        case "数据展示":   return HyTokens.brandPrimary
+        case "状态反馈":   return HyTokens.stateWarning
+        case "操作入口":   return HyTokens.brandPrimary
         case "设备组件":
-        case "工业设备":   return tokens.chartSeries7
-        case "告警组件":   return tokens.pageDangerSoft
-        case "趋势组件":   return tokens.pageAccentPrimary
-        case "视频组件":   return tokens.pageSuccess
+        case "工业设备":   return HyTokens.stateSimulated
+        case "告警组件":   return HyTokens.stateCritical
+        case "趋势组件":   return HyTokens.stateUncertain
+        case "视频组件":   return HyTokens.stateGood
         default:           return root.accentColor
         }
     }
@@ -310,7 +310,7 @@ Item {
             spacing: 6
             Text {
                 text: "资产套件 (Kit)"
-                color: "#cbd5e1"
+                color: HyTokens.borderSubtle
                 font.family: root.bodyFont
                 font.pixelSize: 11
                 font.bold: true
@@ -329,8 +329,8 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: 56
                     radius: 8
-                    color: "#0f2540"
-                    border.color: "#1e3a5f"
+                    color: HyTokens.fillReadOnly
+                    border.color: HyTokens.borderSubtle
                     border.width: 1
                     ColumnLayout {
                         anchors.fill: parent
@@ -340,21 +340,21 @@ Item {
                             spacing: 6
                             Text {
                                 text: modelData.displayName
-                                color: "#e2e8f0"
+                                color: HyTokens.textPrimary
                                 font.family: root.bodyFont
                                 font.pixelSize: 12
                                 font.bold: true
                             }
                             Rectangle {
                                 radius: 4
-                                color: "#22d3ee"
+                                color: HyTokens.brandPrimary
                                 implicitWidth: kitTag.width + 8
                                 implicitHeight: 14
                                 Text {
                                     id: kitTag
                                     anchors.centerIn: parent
                                     text: "套件"
-                                    color: "#06222b"
+                                    color: HyTokens.textOnAccent
                                     font.pixelSize: 8
                                     font.bold: true
                                     font.family: root.bodyFont
@@ -363,14 +363,14 @@ Item {
                             Text {
                                 visible: (modelData.scenario || "").length > 0
                                 text: modelData.scenario
-                                color: "#7dd3fc"
+                                color: HyTokens.textSecondary
                                 font.family: root.bodyFont
                                 font.pixelSize: 10
                             }
                             Item { Layout.fillWidth: true }
                             Text {
                                 text: modelData.componentIds.length + " 组件"
-                                color: "#94a3b8"
+                                color: HyTokens.textSecondary
                                 font.family: root.bodyFont
                                 font.pixelSize: 10
                             }
@@ -378,7 +378,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: modelData.description || ""
-                            color: "#94a3b8"
+                            color: HyTokens.textSecondary
                             font.family: root.bodyFont
                             font.pixelSize: 10
                             elide: Text.ElideRight
@@ -539,7 +539,7 @@ Item {
                         Text {
                             text: sizeSummary(modelData)
                             visible: text.length > 0
-                            color: Qt.rgba(0.5, 0.7, 0.9, 0.5)
+                            color: HyTokens.borderSubtle
                             font.pixelSize: 8
                             font.family: root.monoFont
                         }
@@ -549,7 +549,7 @@ Item {
                         implicitWidth: 20
                         implicitHeight: 20
                         radius: 4
-                        color: Qt.rgba(1, 1, 1, 0.03)
+                        color: HyTokens.surfacePanelAlt
 
                         Text {
                             anchors.centerIn: parent
@@ -616,7 +616,7 @@ Item {
                         Layout.alignment: Qt.AlignHCenter
                         visible: root.allWidgets.length === 0 && root.searchText.length === 0
                         text: "未接入 assetComponents 或 widgetFactory"
-                        color: Qt.rgba(1, 0.5, 0.3, 0.6)
+                        color: HyTokens.stateWarning
                         font.pixelSize: 9
                         font.family: root.bodyFont
                     }

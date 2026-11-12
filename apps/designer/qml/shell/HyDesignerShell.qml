@@ -1749,7 +1749,7 @@ ApplicationWindow {
                             Layout.alignment: Qt.AlignVCenter
                             implicitWidth: tabText.implicitWidth + 26
                             radius: 4
-                            color: isActiveTab ? HyTokens.surfacePanelRaised : "transparent"
+                            color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
                             border.width: isActiveTab ? 1 : 0
                             border.color: HyTokens.borderSubtle
 
@@ -1759,7 +1759,7 @@ ApplicationWindow {
                                 text: editorTab.tabPage ? editorTab.tabPage.title : editorTab.modelData
                                 color: editorTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
                                 font.pixelSize: 12
-                                font.family: root.bodyFont
+                                font.family: HyTokens.fontFamily
                             }
 
                             TapHandler {
@@ -1786,7 +1786,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             text: parent.maturity === "placeholder" ? "占位 · 未实现" : "交互原型 · 未接工程事实"
                             font.pixelSize: 11
-                            font.family: root.bodyFont
+                            font.family: HyTokens.fontFamily
                             color: parent.maturity === "placeholder" ? HyTokens.textSecondary : HyTokens.stateWarning
                         }
                     }
@@ -2508,7 +2508,7 @@ ApplicationWindow {
                                     Button {
                                         objectName: "inspColorBtn"
                                         implicitWidth: 120
-                                        implicitHeight: HyTokens.controlHeight
+                                        implicitHeight: HyTokens.controlHeightMd
                                         background: Rectangle {
                                             radius: HyTokens.radiusMd
                                             border.color: HyTokens.borderSubtle

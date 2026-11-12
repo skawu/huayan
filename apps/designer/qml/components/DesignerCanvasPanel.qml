@@ -1265,27 +1265,43 @@ Rectangle {
             empty.isAsset = true
             return empty
         }
-        if (typeof projectDocumentController === "undefined"
-                || !projectDocumentController || !projectDocumentController.assetCatalog)
-            return empty
-        const comps = (projectDocumentController.assetCatalog().components) || []
-        for (let i = 0; i < comps.length; ++i) {
-            const c = comps[i] || {}
-            const hit = (w.assetId && (c.id === w.assetId || c.type === w.assetId))
-                     || (w.type && c.type === w.type)
-            if (!hit) continue
-            return { designer: c.designerEntryUri || "", runtime: c.runtimeEntryUri || empty.runtime,
-                     isAsset: true, assetId: c.id || w.assetId || "", componentType: c.type || w.type || "" }
+        if (typeof projectDocumentController !== "undefined"
+                && projectDocumentController && projectDocumentController.assetCatalog) {
+            const comps = (projectDocumentController.assetCatalog().components) || []
+            for (let i = 0; i < comps.length; ++i) {
+                const c = comps[i] || {}
+                const hit = (w.assetId && (c.id === w.assetId || c.type === w.assetId))
+                         || (w.type && c.type === w.type)
+                if (!hit) continue
+                // #1177 C6：目录命中但入口为空时不得返回空 URI（会退化成白卡），
+                // 继续走随程序提供的 Preview QML 内置回退。
+                if (c.designerEntryUri && String(c.designerEntryUri).length > 0)
+                    return { designer: String(c.designerEntryUri),
+                             runtime: c.runtimeEntryUri || empty.runtime,
+                             isAsset: true, assetId: c.id || w.assetId || "",
+                             componentType: c.type || w.type || "" }
+                break
+            }
         }
-        // 安装版未随附离线资产包时，目录回退只有四类内置工业构件。按 type 映射到
-        // resources.qrc 中确实存在的工业预览/运行态 QML（只补渲染入口，不新增工程事实源）。
+        // #1177 C6：按 assetId / type 覆盖全部随程序提供的 7 类工业图元。
+        // 不依赖离线资产包在 dev 构建下能否定位；只补渲染入口，不新增工程事实源。
         const builtin = {
+            "component.industrial.pump": "IndustrialPump",
+            "component.industrial.metric-card": "IndustrialMetricCard",
+            "component.industrial.status-light": "IndustrialStatusLight",
+            "component.industrial.labeled-value": "IndustrialLabeledValue",
+            "component.industrial.tank": "IndustrialTank",
+            "component.industrial.valve": "IndustrialValve",
+            "component.industrial.pipe": "IndustrialPipe",
             IndustrialPump: "IndustrialPump",
             IndustrialMetricCard: "IndustrialMetricCard",
             IndustrialStatusLight: "IndustrialStatusLight",
-            IndustrialLabeledValue: "IndustrialLabeledValue"
+            IndustrialLabeledValue: "IndustrialLabeledValue",
+            IndustrialTank: "IndustrialTank",
+            IndustrialValve: "IndustrialValve",
+            IndustrialPipe: "IndustrialPipe"
         }
-        const kind = builtin[String(w.type || "")]
+        const kind = builtin[String(w.assetId || "")] || builtin[String(w.type || "")]
         if (!kind) return empty
         return { designer: "qrc:/huayan/designer/components/" + kind + "Preview.qml",
                  runtime: "qrc:/huayan/runtime/components/" + kind + "Runtime.qml",
@@ -2009,6 +2025,20 @@ Rectangle {
                                 ? modelData.runtimeEntryUri
                                 : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).runtime : "")
                             readonly property bool effectiveAsset: modelData.fromAssetCatalog || resolvedDesigner.length > 0
+                            // #1177 C6：正式工业图元类型中文名，供编辑器统一绘制的信息层使用。
+                            readonly property string typeLabel: {
+                                const t = String(modelData.componentType || modelData.type || "")
+                                switch (t) {
+                                case "IndustrialPump": return "工业泵"
+                                case "IndustrialMetricCard": return "指标卡"
+                                case "IndustrialStatusLight": return "状态指示灯"
+                                case "IndustrialLabeledValue": return "标签数值"
+                                case "IndustrialTank": return "储罐"
+                                case "IndustrialValve": return "阀门"
+                                case "IndustrialPipe": return "管道"
+                                default: return t.length > 0 ? t : "工业组件"
+                                }
+                            }
                             x: modelData.x
                             y: modelData.y
                             width: modelData.w
@@ -2033,14 +2063,16 @@ Rectangle {
 
                             // #1177 阶段 B：资产组件按 catalog 指定的 designerEntryUri 真实渲染（设计态预览）。
                             DesignerComponents.DesignerComponentHost {
+                                id: designerHost
                                 anchors.fill: parent
                                 objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真正 Ready（非 fallback）
                                 // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
                                 // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
                                 livePreview: !root.simulationPreviewEnabled
-                                // 用 host 自身属性判断，避免在 delegate 子项里访问 modelData
-                                // 导致绑定失败、部分图元的 host 整体不可见。
-                                visible: designerEntry.length > 0
+                                // #1177 C6：资产实例一律让 host 可见。此前用 host 自身
+                                // `designerEntry` 判断会把解析失败的图元整块隐藏成纯白卡；
+                                // 现在由 host 的「预览未加载」错误态明确告知，不再留白冒充组件。
+                                visible: effectiveAsset
                                 componentMetadata: ({
                                     designerEntryUri: resolvedDesigner,
                                     runtimeEntryUri: resolvedRuntime,
@@ -2097,33 +2129,90 @@ Rectangle {
                                 }
                             }
 
-                            // 图元名称标签：由编辑器统一绘制（不依赖资产预览内部布局），
-                            // 名称取已修复的 displayLabel，并明确「设计态示例」数据边界。
+                            // #1177 C6：资产入口缺失时的诚实状态层——由编辑器统一绘制，
+                            // 明确显示「预览未加载」与工业类型，杜绝纯白块冒充组件。
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.bottomMargin: 42
+                                visible: !effectiveAsset || resolvedDesigner.length === 0
+                                radius: 8
+                                color: HyTokens.fillReadOnly
+                                border.width: 1
+                                border.color: HyTokens.borderStrong
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: widgetCard.typeLabel
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                        font.family: root.bodyFont
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: "预览未加载 · 检查资产入口"
+                                        color: HyTokens.stateWarning
+                                        font.pixelSize: 10
+                                        font.family: root.bodyFont
+                                    }
+                                }
+                            }
+
+                            // #1177 C6：工业图元信息条——由编辑器统一绘制（不依赖资产预览内部
+                            // 布局）。双行展示正式工业类型 + 名称 + 设计态示例值，使每个图元
+                            // 在任何渲染状态下都可辨识，且明确标注设计态示例而非实时数据。
                             Rectangle {
                                 id: widgetNameTag
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
                                 anchors.margins: 1
-                                height: 26
+                                height: 40
                                 radius: 6
                                 color: HyTokens.surfacePanel
                                 border.width: 1
                                 border.color: HyTokens.borderSubtle
-                                visible: effectiveAsset
-                                Text {
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
+
+                                ColumnLayout {
+                                    anchors.fill: parent
                                     anchors.leftMargin: 8
                                     anchors.rightMargin: 8
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    horizontalAlignment: Text.AlignRight
-                                    elide: Text.ElideLeft
-                                    text: String(modelData.displayLabel && String(modelData.displayLabel).length > 0
-                                                 ? modelData.displayLabel : "未命名图元")
-                                    color: HyTokens.textPrimary
-                                    font.pixelSize: 10
-                                    font.family: root.bodyFont
+                                    anchors.topMargin: 3
+                                    anchors.bottomMargin: 3
+                                    spacing: 1
+
+                                    Text {
+                                        id: typeLine
+                                        text: "工业组件 · 设计态示例"
+                                        // 命令式兜底：部分 delegate 在绑定求值时尚未拿到
+                                        // modelData，静态初值 + onCompleted 赋值保证一定有文字。
+                                        Component.onCompleted: typeLine.text = widgetCard.typeLabel + " · 设计态示例"
+                                        color: HyTokens.brandPrimary
+                                        font.pixelSize: 10
+                                        font.family: HyTokens.fontFamily
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        id: nameLine
+                                        text: "未命名图元"
+                                        Component.onCompleted: {
+                                            const cp = modelData.componentProperties || {}
+                                            let s = String(modelData.displayLabel && String(modelData.displayLabel).length > 0
+                                                           ? modelData.displayLabel : "未命名图元")
+                                            if (cp.value !== undefined && cp.value !== null && String(cp.value).length > 0)
+                                                s += "  " + cp.value + (cp.unit ? " " + cp.unit : "")
+                                            nameLine.text = s
+                                        }
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        font.family: HyTokens.fontFamily
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
 
@@ -2148,20 +2237,59 @@ Rectangle {
                                 Text { anchors.centerIn: parent; text: "冻结"; color: tokens.pageAccentPrimary; font.pixelSize: 9; font.family: root.bodyFont }
                             }
                             RowLayout {
-                                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 4; bottomMargin: 2 }
+                                // 冻结/升级是「版本化继承」动作，不是图元状态标签；上移到信息条
+                                // 上方，避免遮挡名称与数值（C6 白卡整改）。
+                                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 4; bottomMargin: 46 }
                                 spacing: 4
                                 // #1177 版本化模板：资产实例可冻结/解冻——冻结后重载保留快照、免类型变更覆盖。
                                 Button {
+                                    id: pinButton
                                     text: (modelData.inherit !== false) ? "冻结" : "解冻"
-                                    font.pixelSize: 9; font.family: root.bodyFont
                                     visible: !!effectiveAsset
+                                    Layout.preferredHeight: 22
+                                    Layout.preferredWidth: 48
+                                    padding: 0
+                                    ToolTip.text: "钉定/解除当前类型版本：冻结后不随类型定义升级而重算继承"
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 500
                                     onClicked: root.setWidgetPinned(modelData.id, modelData.inherit === false ? false : true)
+                                    background: Rectangle {
+                                        radius: 4
+                                        color: pinButton.hovered ? HyTokens.selectionBackground : HyTokens.surfacePanelAlt
+                                        border.width: 1
+                                        border.color: HyTokens.borderSubtle
+                                    }
+                                    contentItem: Text {
+                                        text: pinButton.text
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: 9
+                                        font.family: root.bodyFont
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
                                 }
                                 Button {
+                                    id: upgradeButton
                                     text: "升级"
-                                    font.pixelSize: 9; font.family: root.bodyFont
                                     visible: root.isWidgetDrifted(modelData)
+                                    Layout.preferredHeight: 22
+                                    Layout.preferredWidth: 48
+                                    padding: 0
                                     onClicked: root.upgradeWidgetToCurrentType(modelData.id)
+                                    background: Rectangle {
+                                        radius: 4
+                                        color: upgradeButton.hovered ? HyTokens.selectionBackground : HyTokens.surfacePanelAlt
+                                        border.width: 1
+                                        border.color: HyTokens.borderSubtle
+                                    }
+                                    contentItem: Text {
+                                        text: upgradeButton.text
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: 9
+                                        font.family: root.bodyFont
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
                                 }
                             }
 
@@ -2171,8 +2299,8 @@ Rectangle {
                                 visible: !effectiveAsset
                                 spacing: 2
                                 Text {
-                                    text: modelData.label
-                                    color: tokens.pageSurfaceDeep
+                                    text: String(modelData.displayLabel || modelData.label || "未命名图元")
+                                    color: HyTokens.textPrimary
                                     font.pixelSize: 13
                                     font.bold: true
                                     font.family: root.bodyFont
