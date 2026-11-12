@@ -716,7 +716,7 @@ if(HUAYAN_BUILD_TESTS)
 
     # #1177 P0-B 任务一/二/三阻断项：工程切换与失败回滚 / 新建工程真实可编辑性 / 画布→canonical 完整保真。
     # 均使用真实 ProjectDocumentController + 真实 DesignerCanvasPanel 的 load/save 函数（非仅 C++ Controller）。
-    set(_tests ProjectSession:project_session_main NewProject:new_project_main CanvasFidelity:canvas_fidelity_main)
+    set(_tests ProjectSession:project_session_main NewProject:new_project_main CanvasFidelity:canvas_fidelity_main InspectorStaleSelection:inspector_stale_selection_main)
     foreach(_e ${_tests})
         string(REPLACE ":" ";" _pair "${_e}")
         list(GET _pair 0 _t)

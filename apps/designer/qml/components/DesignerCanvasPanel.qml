@@ -868,19 +868,27 @@ Rectangle {
         }
     }
 
+    // #1177 G1：按稳定 id 解析当前画布索引（不依赖选中位置），供 proxy.syncLayer 写回时定位权威对象。
+    function findWidgetIndexById(id) {
+        for (let i = 0; i < canvasWidgets.length; ++i) {
+            if (canvasWidgets[i].id === id) return i
+        }
+        return -1
+    }
+
+    // #1177 D-2/G1：把选中元件投影成“活的” selectedItem，供 Inspector 读取真实属性并把编辑写回。
+    // 关键不变量：写回必须以稳定 w.id 定位，绝不能以 proxy 创建时、或迟到提交时的
+    // selectedWidgetIndex 定位——否则“选中A→编辑A→切到B/重排/删除→A 的迟到提交”会把
+    // A 的编辑误写到 B。对象已删除/不存在时拒绝写入（过期代理 fail-closed）。
     function applyWidgetSelection() {
         if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
             const w = canvasWidgets[selectedWidgetIndex]
+            const stableId = w.id
             // 只给用户可读名称：不拼 undefined，不暴露内部 type/id。
             const displayLabel = (w.displayLabel && String(w.displayLabel).length > 0)
                 ? String(w.displayLabel) : "未命名图元"
-            // #1177 D-2：把选中元件投影成“活的” selectedItem，使 Inspector 能读取真实
-            // editable/bindable 属性并把编辑写回 canvasWidgets[]（唯一可序列化模型）。
-            // nodeData 初始值取自元件实例的 componentProperties/bindings/bindingModels；
-            // Inspector 的 updateSelectedMetadataProperty/applyInspectorBinding 直接改写
-            // nodeData，再经 syncLayer() 落盘到 canvasWidgets，保证保存/重开/运行时一致。
             const proxy = {
-                nodeId: w.id,
+                nodeId: stableId,
                 nodeKind: w.componentType || "widget",
                 nodeLabel: displayLabel,
                 editableProperties: w.editableProperties || {},
@@ -894,16 +902,22 @@ Rectangle {
                     actions: w.actions || [],
                     actionModels: w.actionModels || []
                 },
+                // 迟到提交用稳定 id 解析当前索引；对象已删除/不存在则拒绝写入（过期代理 fail-closed）。
                 syncLayer: function () {
-                    updateWidgetProperties(selectedWidgetIndex, proxy.nodeData.properties)
-                    updateWidgetBindings(selectedWidgetIndex, proxy.nodeData.bindingModels)
+                    const idx = findWidgetIndexById(stableId)
+                    if (idx < 0) {
+                        console.warn("applyWidgetSelection.syncLayer: stale proxy for '" + stableId + "' ignored (no current widget)")
+                        return
+                    }
+                    updateWidgetProperties(idx, proxy.nodeData.properties)
+                    updateWidgetBindings(idx, proxy.nodeData.bindingModels)
                 }
             }
             root.selectedItem = proxy
             // 透传给外壳，供 Inspector 编辑（与已有 legacy 节点选中路径同构）。
             root.selectCanvasItem(proxy, "selected widget " + displayLabel)
             // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 P15 绑定到同一 objectId。
-            root.objectIdentitySelected(w.id, w.bindableProperties || [], w.label)
+            root.objectIdentitySelected(stableId, w.bindableProperties || [], w.label)
         } else {
             root.selectedItem = null
             root.objectIdentitySelected("", [], "")
