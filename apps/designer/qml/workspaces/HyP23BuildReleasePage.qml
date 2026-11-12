@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 // P23 构建、发布与证据。
 // #1177：本页原为 452 行界面演示（Timer 假三阶段进度、首次必失败、占位 SHA-256、
 // 三个并不存在的运行包制品）。按 HY-UX-DES-002「未实现页面使用明确占位状态，
-// 不伪造业务数据或已交付能力」重写：正式发布链明确标注未接线，另提供一项
-// 真实可用的「工程文档副本导出」（真实文件、真实大小、真实 SHA-256）。
+// 不伪造业务数据或已交付能力」重写：正式发布链明确标注未接线，另提供
+// 试验性 JSON 运行包导出；该路径不等同正式 RuntimePackage 制品接纳/激活。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -27,7 +27,7 @@ Rectangle {
         if (!src || src.length === 0) return ""
         const s = String(src)
         const dot = s.lastIndexOf(".")
-        return (dot > 0 ? s.substring(0, dot) : s) + "-runtime-package.json"
+        return (dot > 0 ? s.substring(0, dot) : s) + "-trial-runtime-package.json"
     }
 
     function runExport(target) {
