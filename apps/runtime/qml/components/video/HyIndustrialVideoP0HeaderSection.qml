@@ -14,7 +14,7 @@ Item {
 
     anchors.fill: parent
 
-    CommonComponents.IndustrialPageHeader {
+    CommonComponents.HyPageHeader {
         anchors.fill: parent
         title: root.title
         subtitle: root.subtitle

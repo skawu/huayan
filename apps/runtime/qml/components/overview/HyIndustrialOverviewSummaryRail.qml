@@ -5,7 +5,7 @@ import "../common" as CommonComponents
 import "../../theme" as Theme
 import "../phase2" as Phase2
 
-CommonComponents.IndustrialPanelSurface {
+CommonComponents.HyPanelSurface {
     id: root
 
     property var theme
@@ -115,7 +115,7 @@ CommonComponents.IndustrialPanelSurface {
         mutedTextColor: root.tokens.colorTextSecondary
     }
 
-    CommonComponents.IndustrialAlarmTable {
+    CommonComponents.HyAlarmTable {
         width: parent.width
         height: 330
         title: "Priority Alarm / Event Queue"

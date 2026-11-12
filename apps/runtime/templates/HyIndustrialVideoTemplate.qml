@@ -38,7 +38,7 @@ Item {
 
     anchors.fill: parent
 
-    CommonComponents.IndustrialPageHeader {
+    CommonComponents.HyPageHeader {
         x: 32
         y: 24
         width: parent.width - 64
@@ -55,7 +55,7 @@ Item {
         statusLineColor: root.theme.themeSoftLine
     }
 
-    CommonComponents.IndustrialPanelSurface {
+    CommonComponents.HyPanelSurface {
         x: 36
         y: 134
         width: 1368
@@ -92,7 +92,7 @@ Item {
         }
     }
 
-    CommonComponents.IndustrialPanelSurface {
+    CommonComponents.HyPanelSurface {
         x: 1428
         y: 134
         width: 734
@@ -135,7 +135,7 @@ Item {
             }
         }
 
-        CommonComponents.IndustrialAlarmTable {
+        CommonComponents.HyAlarmTable {
             width: parent.width
             height: 212
             title: "Alarm / Event Table"
@@ -148,7 +148,7 @@ Item {
         }
     }
 
-    CommonComponents.IndustrialSummaryStrip {
+    CommonComponents.HySummaryStrip {
         x: 36
         y: 838
         width: 2126

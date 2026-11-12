@@ -17,7 +17,7 @@ Item {
 
     anchors.fill: parent
 
-    CommonComponents.IndustrialPanelSurface {
+    CommonComponents.HyPanelSurface {
         anchors.fill: parent
         title: "Joint Video Wall"
         subtitle: "line watch / crusher watch / split watch / dispatch coordination"
