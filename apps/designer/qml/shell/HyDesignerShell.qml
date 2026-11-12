@@ -1217,7 +1217,7 @@ ApplicationWindow {
     // 原型默认运行在隔离模拟预览下：画布值由纯函数 mock 驱动，零依赖真实 Tag/RTDB，
     // 故障可定位、可独立预览；角标明确标注当前为模拟还是真实接入，避免把原型误当真实运行。
     property bool simulationPreviewEnabled: true
-    readonly property string runMode: root.simulationPreviewEnabled ? "prototype-mock" : "real"
+    readonly property string runMode: root.simulationPreviewEnabled ? "prototype-mock" : "offline-readonly"
     // 隔离的模拟数据源：仅依据 objectId/type 生成确定性演示值，绝不触碰 canonical Tag 层。
     function simulateValue(objectId, type) {
         if (!objectId) return ""
@@ -1484,7 +1484,8 @@ ApplicationWindow {
             }
 
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
-            // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（P11）预览态。
+            // 角标本身即开关：在「模拟预览」与「离线只读」间切换。
+            // 不具备已验证的实时数据连接时，不得通过 UI 开关启用真实数据模式。
             Rectangle {
                 Layout.leftMargin: HyTokens.spaceMd
                 radius: 12
