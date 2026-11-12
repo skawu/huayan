@@ -2297,7 +2297,22 @@ void ProjectRepository::loadFromDisk()
             continue; // 同项目 validation/snapshot 亦不得成为孤立可见事实
         }
         auto doc = std::move(read.document);
-        m_projects[doc.metadata.id.value] = std::move(doc);
+        // Service-managed storage path is <root>/<projectId>/project.json.
+        // A misplaced valid document must not silently steal/overwrite the
+        // identity of another project when the directory scan order changes.
+        if (entry.path().filename().string() != doc.metadata.id.value) {
+            std::cerr << "[ProjectRepository] skip identity/path mismatch "
+                      << projJson.string() << ": metadata.id="
+                      << doc.metadata.id.value << '\n';
+            continue; // preserve bytes; no validation/snapshot orphan facts
+        }
+        if (m_projects.contains(doc.metadata.id.value)) {
+            std::cerr << "[ProjectRepository] skip duplicate project identity "
+                      << projJson.string() << ": metadata.id="
+                      << doc.metadata.id.value << '\n';
+            continue;
+        }
+        m_projects.emplace(doc.metadata.id.value, std::move(doc));
 
         // 加载 validation
         const auto valJson = entry.path() / "validation.json";
