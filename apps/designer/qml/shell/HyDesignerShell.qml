@@ -1926,18 +1926,20 @@ ApplicationWindow {
             // 为单一组件源，使 P07 定义的类型也进入 P12 库并可拖拽实例化（继承类型默认）。
 
             Component {
+                // P08 模型定义编辑器（历史文件名曾误作 P07ModelTypeDefinitions）。
                 id: modelTypeDefPageComponent
-                Workspaces.HyP07ModelTypeDefinitions { anchors.fill: parent; shellRoot: root }
+                Workspaces.P08ModelDefinitionEditorPage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
+                // P07 模型浏览器（历史文件名曾误作 P08ReusableCatalog）。
                 id: modelBrowserPageComponent
-                Workspaces.HyP08ReusableCatalog { anchors.fill: parent; shellRoot: root }
+                Workspaces.P07ModelBrowserPage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
                 id: modelInstancePageComponent
-                Workspaces.HyP09InstanceWhereUsed { anchors.fill: parent; shellRoot: root }
+                Workspaces.P09ModelInstancePage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
@@ -1973,7 +1975,7 @@ ApplicationWindow {
 
             Component {
                 id: dataSourcePageComponent
-                Workspaces.HyP13DataSourcePage {
+                Workspaces.P13DataSourceManagerPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     // #1177 包 C：绑定真实工程数据源（来自唯一权威控制器），不再使用固定演示源。
@@ -1983,12 +1985,12 @@ ApplicationWindow {
 
             Component {
                 id: importMigrationPageComponent
-                Workspaces.HyP03ImportMigrationPage { anchors.fill: parent }
+                Workspaces.P03ProjectImportPage { anchors.fill: parent }
             }
 
             Component {
                 id: structureNavPageComponent
-                Workspaces.HyP05StructureNavPage {
+                Workspaces.P05ProjectStructurePage {
                     anchors.fill: parent
                     // #1177 包 C：绑定真实工程结构（名称与画面），不再使用固定演示工程树。
                     projectName: root.currentProject ? (root.currentProject.name || "") : ""
@@ -1998,7 +2000,7 @@ ApplicationWindow {
 
             Component {
                 id: pageManagerPageComponent
-                Workspaces.HyP10PageManagerPage { anchors.fill: parent }
+                Workspaces.P10PageManagerPage { anchors.fill: parent }
             }
 
             Component {
@@ -2089,7 +2091,7 @@ ApplicationWindow {
 
             Component {
                 id: alarmRulesPageComponent
-                Workspaces.HyP17AlarmRulesPage {
+                Workspaces.P17AlarmRulesEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
@@ -2097,7 +2099,7 @@ ApplicationWindow {
 
             Component {
                 id: historyTrendPageComponent
-                Workspaces.HyP18HistoryTrendPage {
+                Workspaces.P18HistoryTrendEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
@@ -2105,7 +2107,7 @@ ApplicationWindow {
 
             Component {
                 id: previewSimulationPageComponent
-                Workspaces.HyP20PreviewSimulationPage {
+                Workspaces.P20PreviewSimulationPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     objectBindings: root.objectBindings
@@ -2117,17 +2119,17 @@ ApplicationWindow {
 
             Component {
                 id: onlineDiagnosticsPageComponent
-                Workspaces.HyP21OnlineDiagnosticsPage { anchors.fill: parent }
+                Workspaces.P21OnlineDiagnosticsPage { anchors.fill: parent }
             }
 
             Component {
                 id: deployTargetPageComponent
-                Workspaces.HyP22DeployTargetPage { anchors.fill: parent }
+                Workspaces.P22DeployTargetPage { anchors.fill: parent }
             }
 
             Component {
                 id: buildReleasePageComponent
-                Workspaces.HyP23BuildReleasePage {
+                Workspaces.P23BuildReleasePage {
                     anchors.fill: parent
                     projectFilePath: root.currentProjectFilePath
                     projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""

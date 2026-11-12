@@ -38,30 +38,30 @@ struct PageExpectation {
 const QVector<PageExpectation> kPages = {
     { "P01", "project",  "DesignerWelcomePage" },
     { "P02", "project",  "DesignerTemplateEntryPanel" },
-    { "P03", "project",  "HyP03ImportMigrationPage" },
+    { "P03", "project",  "P03ProjectImportPage" },
     { "P04", "project",  "DesignerOverviewPage" },
-    { "P05", "project",  "HyP05StructureNavPage" },
+    { "P05", "project",  "P05ProjectStructurePage" },
     { "P06", "project",  "DesignerProjectPanel" },
     // HY-UX-DES-002 v1.2（normative/effective）：P07=模型浏览器 / P08=模型定义编辑器。
-    // 文件名沿用历史命名（HyP07…/HyP08…），以页面内容为准，不得按文件名反向定义编号。
-    { "P07", "model",    "HyP08ReusableCatalog" },
-    { "P08", "model",    "HyP07ModelTypeDefinitions" },
-    { "P09", "model",    "HyP09InstanceWhereUsed" },
-    { "P10", "screen",   "HyP10PageManagerPage" },
+    // 语义化命名迁移后，文件名与页身份一致（历史错位 HyP07↔HyP08 已修正）。
+    { "P07", "model",    "P07ModelBrowserPage" },
+    { "P08", "model",    "P08ModelDefinitionEditorPage" },
+    { "P09", "model",    "P09ModelInstancePage" },
+    { "P10", "screen",   "P10PageManagerPage" },
     { "P11", "screen",   "DesignerCanvasPanel" },
     { "P12", "screen",   "ComponentLibraryPanel" },
-    { "P13", "data",     "HyP13DataSourcePage" },
+    { "P13", "data",     "P13DataSourceManagerPage" },
     { "P14", "data",     "DesignerPointImportPrototype" },
     { "P15", "logic",    "DesignerBindingsActionsPanel" },
     // P16 必须是独立页面身份（当前为明确占位页），不得复用 P15 的 Binding 面板。
     { "P16", "logic",    "HyWorkspacePage" },
-    { "P17", "run",      "HyP17AlarmRulesPage" },
-    { "P18", "run",      "HyP18HistoryTrendPage" },
+    { "P17", "run",      "P17AlarmRulesEditorPage" },
+    { "P18", "run",      "P18HistoryTrendEditorPage" },
     { "P19", "run",      "ValidationErrorPanel" },
-    { "P20", "run",      "HyP20PreviewSimulationPage" },
-    { "P21", "run",      "HyP21OnlineDiagnosticsPage" },
-    { "P22", "publish",  "HyP22DeployTargetPage" },
-    { "P23", "publish",  "HyP23BuildReleasePage" },
+    { "P20", "run",      "P20PreviewSimulationPage" },
+    { "P21", "run",      "P21OnlineDiagnosticsPage" },
+    { "P22", "publish",  "P22DeployTargetPage" },
+    { "P23", "publish",  "P23BuildReleasePage" },
 };
 
 const QStringList kWorkspaces = {

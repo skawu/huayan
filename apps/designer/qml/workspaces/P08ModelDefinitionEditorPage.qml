@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 
-// #1177 模型创作 UI（P07）：可复用类型/模板定义编辑器。
+// #1177 模型创作 UI（P08）：可复用类型/模板定义编辑器。
 // 职责：让用户在本工程「正式拥有的本地定义」(content.definitions) 中定义可复用类型——
 // 一次定义 editableProperties 默认 + bindingModels 默认；落位到画布(P11/P12)的实例继承这些默认，
 // 而非逐 item 重写（差异化闭环的"定义"端）。仅改工程本地定义，不改冻结的 assetCatalog() 输出。

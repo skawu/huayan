@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 
-// #1177 模型创作 UI（P08）：复用类型浏览器（只读）。
+// #1177 模型创作 UI（P07）：复用类型浏览器（只读）。
 // 展示「规范资产目录（内置）+ 本工程用户定义类型」合并后的全部可复用构件，
 // 让用户看到可拖入画布(P12/P11)的复用来源；内置与用户定义清晰区分。
 import QtQuick
@@ -35,7 +35,7 @@ Rectangle {
             out.push(Object.assign({}, builtin[i], { _source: "内置资产" }))
         for (let i = 0; i < user.length; ++i)
             out.push(Object.assign({}, user[i], { _source: "本工程定义" }))
-        // #1177 GUI 打磨：记录本工程自定义类型数，用于「暂无自定义类型」引导（与 P07 呼应）。
+        // #1177 GUI 打磨：记录本工程自定义类型数，用于「暂无自定义类型」引导（与 P08 定义端呼应）。
         root.userTypeCount = user.length
         return out
     }
@@ -82,14 +82,14 @@ Rectangle {
             }
         }
 
-        // #1177 GUI 打磨：本工程暂无自定义可复用类型时的引导（与 P07 定义端呼应）。
+        // #1177 GUI 打磨：本工程暂无自定义可复用类型时的引导（与 P08 定义端呼应）。
         Rectangle {
             Layout.fillWidth: true; Layout.preferredHeight: 40
             visible: root.userTypeCount === 0
             color: root.panelAltColor
             Text {
                 anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
-                text: "本工程暂无自定义可复用类型——在 P07 定义类型后，会出现在此库（与内置资产一起可被实例化到画布）。"
+                text: "本工程暂无自定义可复用类型——在 P08 定义类型后，会出现在此库（与内置资产一起可被实例化到画布）。"
                 color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
             }
         }
