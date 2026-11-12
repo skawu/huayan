@@ -6,7 +6,13 @@
 
 ## 1. 产品身份与技术架构
 
-Huayan（华颜）是**模型驱动工业应用平台**，不是以传统 SCADA/HMI 为产品上位定义。
+Huayan（华颜）是**面向工业现场与工程交付的开源模型驱动工业应用平台**，不是以传统 SCADA/HMI 为产品上位定义。
+
+**产品身份防漂移（所有任务、交接和对外输出强制执行）：**
+- 每次接手旧对话、整理项目状态、撰写 Issue/PR、官网文案、文档标题和产品介绍时，先核对 `docs/zh-CN/02-产品定义/Huayan产品定义.md` 与最新 Human 正式决定，不得从旧文件名、Git 工作区路径、CMake target、样例标题或历史 Issue 推断现行产品定位。
+- **禁止**将 Huayan 冠名或定义为「Huayan SCADA」「Huayan HMI」「SCADA 平台/系统」等上位产品身份；允许准确描述 Huayan 承载的 SCADA/HMI **应用场景**、行业技术及为兼容保留的机器标识，不得因术语出现而全局替换破坏兼容。
+- 若旧材料与正式产品定义冲突，必须在交接记录中明确标为 `HISTORICAL / NON-CANONICAL`，只恢复真实工作事实，不再使用旧冠名。产品定位变化属于 Human 决策，Agent 不得自作决定。
+- 发布文档/对外表述前执行 `python tools/docs/check_product_identity.py`；实际仓库不可读或检查未运行时明确 `NOT VERIFIED`，不得称已全量清零。
 
 - Designer 是工业应用工程 IDE；Runtime 是工业应用独立运行承载。Qt 6.8 LTS / Qt Quick / QML 承担 UI，标准 C++ 优先承担复用的领域、应用及运行核心。
 - 保持已批准的架构契约；不得因原型制作自创第二份工程、数据、状态或协议事实源。
