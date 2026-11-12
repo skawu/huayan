@@ -257,6 +257,29 @@ int main()
           "invalid repository file stored");
     check(writeFixture(misplacedDir / "project.json", kValid),
           "valid document with wrong directory identity stored");
+    // A valid project directory must not import another project's auxiliary
+    // validation or snapshot claims. The wrong-owner files remain untouched.
+    const std::string foreignValidation =
+        std::string("{\"projectId\":\"") + invalidId
+        + "\",\"revision\":0,\"blockers\":[],\"errors\":[],\"warnings\":[],"
+          "\"suggestions\":[],\"summary\":\"foreign\"}";
+    check(writeFixture(validDir / "validation.json", foreignValidation),
+          "foreign-owner validation fixture stored");
+    const auto snapshots = validDir / "snapshots";
+    std::filesystem::create_directories(snapshots);
+    const auto snapshotJson = [](const char* snapshotId, const char* projectId) {
+        return std::string("{\"snapshotId\":\"") + snapshotId
+            + "\",\"projectId\":\"" + projectId
+            + "\",\"revision\":0,\"model\":{},\"assetReferences\":[],\"createdAt\":0}";
+    };
+    check(writeFixture(snapshots / "snap-valid.json", snapshotJson("snap-valid", validId)),
+          "valid owned snapshot stored");
+    check(writeFixture(snapshots / "snap-foreign.json",
+                       snapshotJson("snap-foreign", invalidId)),
+          "foreign-owner snapshot fixture stored");
+    check(writeFixture(snapshots / "snap-wrong-filename.json",
+                       snapshotJson("snap-other-id", validId)),
+          "snapshot filename/identity mismatch fixture stored");
     {
         ProjectRepository repository(root);
         const auto catalog = repository.listProjects();
@@ -265,11 +288,24 @@ int main()
               "valid canonical remains available after restart");
         check(!repository.getProject(invalidId).has_value(),
               "invalid canonical cannot enter the service project index");
+        check(!repository.getValidationResult(invalidId).has_value()
+                  && !repository.getValidationResult(validId).has_value(),
+              "foreign validation cannot contaminate any project's index");
+        check(repository.getSnapshot("snap-valid").has_value(),
+              "valid historical snapshot remains available after restart");
+        check(!repository.getSnapshot("snap-foreign").has_value(),
+              "foreign snapshot cannot contaminate another project's index");
+        check(!repository.getSnapshot("snap-other-id").has_value(),
+              "snapshot file name must match its declared identity");
     }
     check(std::filesystem::exists(invalidDir / "project.json"),
           "rejected project file preserved for recovery");
     check(std::filesystem::exists(misplacedDir / "project.json"),
           "misplaced valid document preserved without changing ownership");
+    check(std::filesystem::exists(validDir / "validation.json")
+              && std::filesystem::exists(snapshots / "snap-foreign.json")
+              && std::filesystem::exists(snapshots / "snap-wrong-filename.json"),
+          "rejected auxiliary facts preserved for diagnosis");
     std::error_code removeError;
     std::filesystem::remove_all(root, removeError);
 
