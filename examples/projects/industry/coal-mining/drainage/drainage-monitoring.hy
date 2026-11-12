@@ -82,7 +82,7 @@
         "items": [
           {
             "id": "drain-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -422,7 +422,7 @@
         "items": [
           {
             "id": "pump-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -579,7 +579,7 @@
           },
           {
             "id": "pump-detail-trend-1",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 370,
             "width": 860,
@@ -593,7 +593,7 @@
           },
           {
             "id": "pump-detail-trend-2",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 940,
             "y": 370,
             "width": 860,

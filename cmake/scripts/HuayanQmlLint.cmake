@@ -9,7 +9,7 @@
 #     `lineColor`/`title` 等我们自己的属性）；把伪报固化进基线会掩盖真实回归。
 #     纯风格类 `unqualified`(2327) 亦不计入门禁（量大且属风格选择）。
 #     **`signal-handler-parameters` 亦已移除（2026-09-20 取证决定）**：该族 5 处**全部是伪报** ——
-#     宿主 `DesignerWorkspacePane.qml` 的 `designerContext` 是 `property var`（动态注入、无静态类型），
+#     宿主 `HyWorkspacePane.qml` 的 `designerContext` 是 `property var`（动态注入、无静态类型），
 #     qmllint 无从得知信号签名，于是把带参 handler（如 `function(name)`）判为"形参多于信号"；
 #     按它"修"会**删掉真实参数、破坏行为**。⇒ 规则集只保留**不依赖类型解析**的类别。
 #   * **类型信息工程（生成/维护 `.qmltypes`）是后续立项**——它能解锁 `missing-property`/
@@ -81,7 +81,7 @@ foreach(_f IN LISTS _ql_files)
         endif()
     endforeach()
     # 测试文件豁免（与散值门禁 D114-c=A 口径一致）：`tst_*` / `tests/` 下的是**测试夹具**，
-    # 其布局/颜色写法属harness 代码而非产品样式（例：`StateMatrixPage.qml` 单行紧凑夹具）。
+    # 其布局/颜色写法属harness 代码而非产品样式（例：`HyStateMatrixPage.qml` 单行紧凑夹具）。
     get_filename_component(_ql_base "${_rel}" NAME)
     if(_ql_base MATCHES "^tst_" OR _rel MATCHES "(^|/)tests/")
         set(_skip TRUE)

@@ -1,0 +1,192 @@
+// #1177 运行时场景端到端绑定验证（offscreen，从源树加载真实 HyRuntimeScene.qml）。
+//
+// 背景：#1177「Runtime 显示 live 值」要求绑定（含 transformExpression）经
+// HyRuntimeScene.registerBindings → applyBindingValue 把转换后的 tag 值写入控件属性。
+// 此前仅在 BindingSpecBuilder 单点验证了 transformExpression 保真（tst_runtime_binding_spec），
+// 真实场景侧的 new Function 求值 + 写入路径未端到端验证。本测试从源树加载真实场景
+// （相对导入解析磁盘，无需 qrc/install），注入 mock 上下文后直接调用场景函数，断言：
+//   1) transformExpression 被求值（raw 2 → 2*10 = 20）后写入控件 value 属性；
+//   2) 带 transform 的绑定不路由到 C++ BindingEngine（场景侧 JS 求值，避免重复/竞态）。
+//
+// 纯 offscreen（QGuiApplication + QT_QPA_PLATFORM=offscreen），不依赖桌面/渲染。
+#include <QGuiApplication>
+#include <QQmlEngine>
+#include <QQmlContext>
+#include <QQmlComponent>
+#include <QObject>
+#include <QVariantMap>
+#include <QVariantList>
+#include <QUrl>
+#include <QFileInfo>
+#include <cstdio>
+
+// 模拟 runtimeDataBridge / tagManager：提供 hasTag / readTagValue / getTagValue / getTagInfo。
+class MockTagBridge : public QObject {
+    Q_OBJECT
+public:
+    Q_INVOKABLE bool hasTag(const QString &name) const { Q_UNUSED(name); return true; }
+    Q_INVOKABLE QVariant getTagValue(const QString &name) const { Q_UNUSED(name); return QVariant::fromValue(2.0); }
+    Q_INVOKABLE QVariant readTagValue(const QString &name, const QString &path, const QVariant &fallback) const {
+        Q_UNUSED(name); Q_UNUSED(path); Q_UNUSED(fallback); return QVariant::fromValue(2.0);
+    }
+    Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const { Q_UNUSED(name); return QVariantMap(); }
+};
+
+// 模拟 bindingEngineRef：记录 C++ BindingEngine.registerBinding 被调用次数（用于验证路由）。
+class MockBindingEngine : public QObject {
+    Q_OBJECT
+public:
+    int registerBindingCallCount = 0;
+    Q_INVOKABLE void registerBinding(const QVariantMap &binding, QObject *target) {
+        Q_UNUSED(binding); Q_UNUSED(target); ++registerBindingCallCount;
+    }
+};
+
+// 绑定目标：持有可写 value 属性（场景将转换后的 tag 值写入此处）。
+class MockTarget : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(double value READ value WRITE setValue NOTIFY valueChanged)
+public:
+    double value() const { return m_value; }
+    void setValue(double v) { m_value = v; emit valueChanged(); }
+signals:
+    void valueChanged();
+private:
+    double m_value = 0.0;
+};
+
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    const QString qmlDir = QStringLiteral(HUAYAN_RUNTIME_QML_DIR);
+    engine.addImportPath(qmlDir);  // 使模块/目录导入可解析（场景用相对导入，主要由文件位置解析）
+
+    MockTagBridge bridge;
+    MockBindingEngine bindingEngine;
+    QObject dummyFactory;  // widgetFactory 占位（空工程 onCompleted 不会创建控件）
+
+    engine.rootContext()->setContextProperty(QStringLiteral("runtimeDataBridge"), &bridge);
+    engine.rootContext()->setContextProperty(QStringLiteral("tagManager"), &bridge);
+    // 场景通过 readonly property bindingEngineRef 读取上下文属性 `bindingEngine`（HyRuntimeScene.qml:46），
+    // 故此处须以 `bindingEngine` 为名注入（非 bindingEngineRef）。
+    engine.rootContext()->setContextProperty(QStringLiteral("bindingEngine"), &bindingEngine);
+    engine.rootContext()->setContextProperty(QStringLiteral("widgetFactory"), &dummyFactory);
+    // actionExecutor / flowRuntime 不设置：场景以 typeof 守卫，空工程路径不触发。
+
+    const QString scenePath = qmlDir + QStringLiteral("/HyRuntimeScene.qml");
+    if (!QFileInfo::exists(scenePath)) {
+        std::printf("FAIL: scene file not found at %s\n", qPrintable(scenePath));
+        return 1;
+    }
+
+    QQmlComponent component(&engine, QUrl::fromLocalFile(scenePath));
+    if (component.isError()) {
+        for (const auto &e : component.errors())
+            std::printf("LOAD ERROR: %s\n", qPrintable(e.toString()));
+        std::printf("FAIL: HyRuntimeScene failed to load\n");
+        return 1;
+    }
+    QObject *sceneRoot = component.create();
+    if (!sceneRoot) {
+        std::printf("FAIL: sceneRoot is null after create\n");
+        return 1;
+    }
+    std::printf("PASS: HyRuntimeScene loaded offscreen from source tree\n");
+
+    MockTarget target;
+    target.setObjectName(QStringLiteral("w1"));
+
+    // 结构化绑定模型：targetProperty=value, tag=T1, transformExpression="value * 10", number 类型。
+    QVariantMap bindingModel;
+    bindingModel.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+    bindingModel.insert(QStringLiteral("sourceRef"), QStringLiteral("T1"));
+    bindingModel.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+    bindingModel.insert(QStringLiteral("transformExpression"), QStringLiteral("value * 10"));
+    QVariantMap opts;
+    opts.insert(QStringLiteral("valueType"), QStringLiteral("number"));
+    opts.insert(QStringLiteral("fallback"), 0);
+    bindingModel.insert(QStringLiteral("options"), opts);
+    bindingModel.insert(QStringLiteral("id"), QStringLiteral("b1"));
+    bindingModel.insert(QStringLiteral("enabled"), true);
+    QVariantMap itemData;
+    itemData.insert(QStringLiteral("id"), QStringLiteral("w1"));
+    itemData.insert(QStringLiteral("bindingModels"), QVariantList() << bindingModel);
+    QVariantMap componentMeta;  // 空元数据
+
+    bool ok = QMetaObject::invokeMethod(
+        sceneRoot, "registerBindings",
+        Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(&target))),
+        Q_ARG(QVariant, itemData),
+        Q_ARG(QVariant, componentMeta));
+    if (!ok) {
+        std::printf("FAIL: registerBindings invocation failed\n");
+        delete sceneRoot;
+        return 1;
+    }
+
+    bool pass = true;
+    // 断言 1：transformExpression 被求值（raw 2 → 2*10 = 20）并写入控件属性。
+    if (qAbs(target.value() - 20.0) < 1e-9) {
+        std::printf("PASS: transformExpression applied end-to-end (raw 2 -> value %f)\n", target.value());
+    } else {
+        std::printf("FAIL: target.value=%f, expected 20\n", target.value());
+        pass = false;
+    }
+    // 断言 2：带 transform 的绑定不路由到 C++ BindingEngine（场景侧 JS 求值）。
+    if (bindingEngine.registerBindingCallCount == 0) {
+        std::printf("PASS: transform binding NOT routed to C++ BindingEngine (scene-side eval, no double-apply)\n");
+    } else {
+        std::printf("FAIL: bindingEngine.registerBinding called %d times (expected 0 for transform binding)\n",
+                    bindingEngine.registerBindingCallCount);
+        pass = false;
+    }
+
+    // 断言 3（逆向路由）：非 transform 绑定须路由到 C++ BindingEngine，且初始值仍由场景写入。
+    bindingEngine.registerBindingCallCount = 0;
+    MockTarget target2;
+    target2.setObjectName(QStringLiteral("w2"));
+    QVariantMap bindingModel2;
+    bindingModel2.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+    bindingModel2.insert(QStringLiteral("sourceRef"), QStringLiteral("T2"));
+    bindingModel2.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+    QVariantMap opts2;
+    opts2.insert(QStringLiteral("valueType"), QStringLiteral("number"));
+    opts2.insert(QStringLiteral("fallback"), 0);
+    bindingModel2.insert(QStringLiteral("options"), opts2);
+    bindingModel2.insert(QStringLiteral("id"), QStringLiteral("b2"));
+    bindingModel2.insert(QStringLiteral("enabled"), true);
+    QVariantMap itemData2;
+    itemData2.insert(QStringLiteral("id"), QStringLiteral("w2"));
+    itemData2.insert(QStringLiteral("bindingModels"), QVariantList() << bindingModel2);
+    bool ok2 = QMetaObject::invokeMethod(
+        sceneRoot, "registerBindings",
+        Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(&target2))),
+        Q_ARG(QVariant, itemData2),
+        Q_ARG(QVariant, componentMeta));
+    if (!ok2) {
+        std::printf("FAIL: registerBindings(itemData2) invocation failed\n");
+        pass = false;
+    } else {
+        if (bindingEngine.registerBindingCallCount == 1) {
+            std::printf("PASS: non-transform binding routed to C++ BindingEngine (registerBinding called once)\n");
+        } else {
+            std::printf("FAIL: bindingEngine.registerBinding called %d times (expected 1 for non-transform)\n",
+                        bindingEngine.registerBindingCallCount);
+            pass = false;
+        }
+        if (qAbs(target2.value() - 2.0) < 1e-9) {
+            std::printf("PASS: non-transform binding initial value applied (tag T2 -> %f)\n", target2.value());
+        } else {
+            std::printf("FAIL: target2.value=%f, expected 2\n", target2.value());
+            pass = false;
+        }
+    }
+
+    delete sceneRoot;
+    std::printf("\nSCENE-BINDING: %s\n", pass ? "ALL PASS" : "FAILURES PRESENT");
+    return pass ? 0 : 1;
+}
+
+#include "tst_runtime_scene_binding.moc"

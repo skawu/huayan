@@ -128,7 +128,7 @@
         "items": [
           {
             "id": "fb-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -546,7 +546,7 @@
         "items": [
           {
             "id": "quality-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -785,7 +785,7 @@
           },
           {
             "id": "quality-trend-temp",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 580,
             "width": 860,
@@ -799,7 +799,7 @@
           },
           {
             "id": "quality-trend-cip",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 940,
             "y": 580,
             "width": 860,

@@ -1,0 +1,60 @@
+{
+  "id": "component.industrial.pipe",
+  "type": "IndustrialPipe",
+  "name": "管道",
+  "version": "0.1.0",
+  "category": "设备组件",
+  "description": "用于介质输送的管道运行组件，呈现流向与流量。",
+  "designerEntryUri": "qrc:/huayan/designer/components/HyIndustrialPipePreview.qml",
+  "runtimeEntryUri": "qrc:/huayan/runtime/components/HyIndustrialPipeRuntime.qml",
+  "defaultSize": {
+    "width": 220,
+    "height": 96
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "标题",
+      "valueType": "string",
+      "defaultValue": "工艺管道"
+    },
+    {
+      "id": "medium",
+      "name": "介质",
+      "valueType": "string",
+      "defaultValue": "工艺水"
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "flowRate",
+      "name": "流量",
+      "valueType": "double",
+      "unit": "m³/h"
+    },
+    {
+      "id": "pressure",
+      "name": "压力",
+      "valueType": "double",
+      "unit": "MPa"
+    },
+    {
+      "id": "hasAlarm",
+      "name": "报警状态",
+      "valueType": "bool"
+    }
+  ],
+  "bindingModels": [],
+  "actions": [
+    {
+      "id": "start",
+      "name": "导通",
+      "permission": "operator"
+    },
+    {
+      "id": "stop",
+      "name": "截断",
+      "permission": "operator"
+    }
+  ]
+}

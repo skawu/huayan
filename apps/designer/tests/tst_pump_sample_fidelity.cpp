@@ -14,7 +14,9 @@
 // 只读断言，不改产品行为；经 Designer 测试树（build.cmd verify）执行。
 
 #include "projectdocumentcontroller.h"
+#include "core/metadata/componentmetadata.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -25,6 +27,7 @@
 #include <QVariantMap>
 
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <string>
 
@@ -88,6 +91,15 @@ int main()
 {
     std::cout << "== #1177 ENG-P0 Designer pump-sample load fidelity ==\n";
 
+    // 镜像真实 Designer 启动：构造 QCoreApplication 并把内置资产包载入
+    // ComponentMetadataRegistry（否则 componentMetadataFor 只返回 C++ 回退注册表，
+    // 其中泵的 bindableProperties 为空，会误判参考泵样例绑定为“非规范”）。
+    int argc = 1;
+    char arg0[] = "pump-sample-fidelity";
+    char* argv[] = { arg0, nullptr };
+    QCoreApplication app(argc, argv);
+    ComponentMetadataRegistry::loadBuiltinAssetCatalog();
+
     const auto path = exampleProject("pump-station-monitoring-canonical.hy");
     check(std::filesystem::exists(path),
           "pump sample exists at " + path.string());
@@ -150,6 +162,39 @@ int main()
     check(flowDouble, "tag flow_rate is double");
     check(motorInt, "tag motor_status is int (0=停止/1=运行/2=故障; numeric, MQTT-drivable)");
 
+    // ③b 参考泵样例「真实可用」硬保证：每个图元的正式 binding 的 targetProperty
+    // 必须属于该组件类型的规范可绑属性（bindableProperties），否则在运行时因控件
+    // 无此属性被 applyBindingValue 静默丢弃（找不到属性即 continue）。这与 #1177
+    // 已修的资产默认绑定契约同源——此处锁住「工程自带绑定」同样不指向预览侧/旧名。
+    std::function<void(const QJsonValue&)> walkItems = [&](const QJsonValue& v) {
+        if (v.isObject()) {
+            const QJsonObject o = v.toObject();
+            const QString t = o.value(QStringLiteral("type")).toString();
+            if (o.contains(QStringLiteral("bindingModels")) && o["bindingModels"].isArray()
+                && !t.isEmpty()) {
+                const QVariantMap meta = controller.componentMetadataFor(t);
+                const QVariantMap bps = meta.value(QStringLiteral("bindableProperties")).toMap();
+                const bool metaOk = !bps.isEmpty();
+                for (const QJsonValue& b : o["bindingModels"].toArray()) {
+                    const QJsonObject bo = b.toObject();
+                    const QString tp = bo.value(QStringLiteral("targetProperty")).toString();
+                    if (!tp.isEmpty()) {
+                        const bool ok = metaOk && bps.contains(tp);
+                        check(ok, std::string("参考泵样例绑定 targetProperty '") + tp.toStdString()
+                                      + "' on " + t.toStdString()
+                                      + "' 是规范可绑属性（运行时可消费，非静默丢弃）");
+                    }
+                }
+            }
+            for (auto it = o.constBegin(); it != o.constEnd(); ++it)
+                walkItems(it.value());
+        } else if (v.isArray()) {
+            for (const QJsonValue& e : v.toArray())
+                walkItems(e);
+        }
+    };
+    walkItems(QJsonDocument::fromJson(presentationJson.toUtf8()).object());
+
     // ④ ENG-P0「保存 → 完全退出 → 重开核对」：经 Designer 专属 ordinary-save 路径
     //    （toCanonicalModel + mergeUiEditsIntoCanonicalPresentation）落地后再读回，
     //    断言 item 级正式 bindingModels（含 transformExpression 与 sourceRef）与 tags
@@ -195,7 +240,48 @@ int main()
                 motorInt2 = true;
         }
         check(motorInt2, "after save->reopen: motor_status tag stays int");
+        // pump 数据一致性：保存→重开 后 pressure 标签仍携带 quality（pressure.quality 绑定不悬空）。
+        bool pressureQ2 = false;
+        for (const QJsonValue& t : rTags) {
+            const QJsonObject to = t.toObject();
+            if (to.value(QStringLiteral("name")).toString() == QStringLiteral("pressure")
+                && to.contains(QStringLiteral("quality")))
+                pressureQ2 = true;
+        }
+        check(pressureQ2,
+              "after save->reopen: pressure tag keeps 'quality' (pressure.quality binding intact)");
+        // ③b 闭环回归：保存→重开后，绑定 targetProperty 仍须为规范可绑属性。
+        // 若 Designer 写路径用预览侧/旧词汇重写 targetProperty，落盘 .hy 会在
+        // Runtime 因控件无此属性被 applyBindingValue 静默丢弃。复用 walkItems。
+        walkItems(QJsonDocument::fromJson(rp.toUtf8()).object());
         QFile::remove(tmpTarget);
+    }
+
+    // ④c 数据一致性（设计态）：参考泵「自带绑定」不得悬空——每个 binding 的 sourceRef
+    // 必须解析到 data.tags 中真实存在的标签；被绑定 sourcePath(quality/value/...) 的标签
+    // 必须暴露该路径。此前 pressure 标签缺失 quality 字段，导致 bm.quality.value 绑定到
+    // pressure.quality 悬空、「压力数据质量」恒显 fallback；现锁住 pressure 必须携带 quality。
+    {
+        const QJsonObject pObj = QJsonDocument::fromJson(presentationJson.toUtf8()).object();
+        const QJsonArray dTags = dataObj.value(QStringLiteral("tags")).toArray();
+        QStringList tagNames;
+        bool pressureHasQuality = false;
+        for (const QJsonValue& t : dTags) {
+            const QJsonObject to = t.toObject();
+            const QString nm = to.value(QStringLiteral("name")).toString();
+            tagNames.append(nm);
+            if (nm == QStringLiteral("pressure") && to.contains(QStringLiteral("quality")))
+                pressureHasQuality = true;
+        }
+        std::vector<std::string> allRefs, dummy;
+        collectBindingFacts(pObj, allRefs, dummy);
+        for (const auto& r : allRefs) {
+            check(tagNames.contains(QString::fromStdString(r)),
+                  std::string("pump binding sourceRef '") + r
+                      + "' resolves to a real tag in data.tags");
+        }
+        check(pressureHasQuality,
+              "pump sample: pressure tag carries 'quality' (binding pressure.quality must resolve)");
     }
 
     std::cout << (g_failures == 0 ? "RESULT: PASSED\n" : "RESULT: FAILED\n");

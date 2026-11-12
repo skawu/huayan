@@ -60,6 +60,9 @@ ApplicationWindow {
     // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 P01「继续开发」选择，
     // 替换此前硬编码 mock；QML 不得各自建长期工程副本，recent 列表由唯一控制器权威提供。
     property var realRecentProjects: []
+    // #1177 包 C：P05/P13 真实工程结构（画面与数据源），由控制器权威载入，不缓存假事实。
+    property var realProjectPages: []
+    property var realDataSources: []
     // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
     // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
     property string _canvasLoadedProjectId: ""
@@ -144,7 +147,7 @@ ApplicationWindow {
         root.activatePage("P11")
     }
     // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
-    // 形状与 IndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
+    // 形状与 HyIndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
     // 同一 targetProperty 的用户绑定覆盖既有（去重），使画布组件按用户绑定显示 live 值。
     // #1177 ENG-P0：绑定编辑（增/改/解）后，把合并结果即时写回画布 widget 的 bindingModels，
     // 使画布在内存中即时反映编辑（GUI 立即可见），并让画布载入态与编辑投影保持一致。
@@ -239,19 +242,279 @@ ApplicationWindow {
         root.projectDirty = true   // #1177 P0-B Task1：P15 解除绑定产生未保存修改
         root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
+    // #1177 展示闭环：右侧检查器编辑（文字/几何/颜色/属性）→ 写回画布当前选中实例，立即重绘并标记未保存。
+    property int inspectorRevision: 0
+    // 当前选中（P11 画布）的图元快照，供右栏真实检查器绑定显示；选中或编辑后刷新。
+    property var activeInspectorWidget: null
+    function refreshInspectorWidget() {
+        const c = root.inspectorCanvas()
+        root.activeInspectorWidget = c ? c.selectedWidget : null
+    }
+    function inspectorCanvas() {
+        const it = pageHost.item
+        return (root.activePageId === "P11" && it && ("updateWidgetPos" in it)) ? it : null
+    }
+    // #1177 组态编辑：检查器一律写 Controller 的当前编辑文档权威（按稳定 objectId），
+    // 画布由 editingDocumentChanged 信号刷新投影，不再把 QML 本地数组当工程事实源。
+    function applyInspectorEdit(field, value) {
+        const c = root.inspectorCanvas()
+        if (!c) return
+        const i = c.selectedWidgetIndex
+        if (typeof i !== "number" || i < 0) return
+        const w = c.selectedWidget
+        const ctrl = projectDocumentController
+        if (!w || !ctrl) return
+        const oid = String(w.id || "")
+        if (oid.length === 0) return
+        // 先把画布本地增删/拖拽结果同步进权威，避免属性编辑覆盖尚未提交的几何变更。
+        if (ctrl.hasEditingSession && typeof c.syncCanvasToController === "function")
+            c.syncCanvasToController()
+        if (!ctrl.hasEditingSession) {
+            // 新建工程/无会话兜底：保持既有画布本地编辑，不让检查器失效。
+            if (field === "label") c.renameSelectedWidget(String(value))
+            else if (field === "x") c.updateWidgetPos(i, Number(value), c.selectedWidget.y)
+            else if (field === "y") c.updateWidgetPos(i, c.selectedWidget.x, Number(value))
+            else if (field === "w") c.resizeWidget(i, Number(value), c.selectedWidget.h)
+            else if (field === "h") c.resizeWidget(i, c.selectedWidget.w, Number(value))
+            else if (field === "color") c.setWidgetColor(i, value)
+            else {
+                const localPatch = ({})
+                localPatch[field] = value
+                c.updateWidgetProperties(i, localPatch)
+            }
+            root.inspectorRevision += 1
+            return
+        }
+        const patch = ({})
+        const grid = (typeof c.canvasGridSize === "number" && c.canvasGridSize > 0) ? c.canvasGridSize : 1
+        if (field === "label") patch.label = String(value)
+        else if (field === "x") patch.x = Math.round(Number(value) / grid) * grid
+        else if (field === "y") patch.y = Math.round(Number(value) / grid) * grid
+        else if (field === "w") patch.width = Number(value)
+        else if (field === "h") patch.height = Number(value)
+        else if (field === "color") patch.color = String(value)
+        else {
+            // 组件自身属性（标题/单位/实时值/数据质量等）落在 canonical item.properties。
+            const props = ({})
+            const cur = w.componentProperties || ({})
+            for (const k in cur) props[k] = cur[k]
+            props[field] = value
+            patch.properties = props
+        }
+        if (ctrl.updateEditingItem(oid, patch)) {
+            root.projectDirty = true
+            root.inspectorRevision += 1
+        }
+    }
+    // 组件属性编辑 schema：来自 C++ catalog（中文名/类型/默认值/单位），驱动检查器动态生成控件。
+    function componentPropertySchema(type) {
+        if (!projectDocumentController || !type
+                || typeof projectDocumentController.componentSchemaFor !== "function") return []
+        const s = projectDocumentController.componentSchemaFor(String(type))
+        return root.asNativeArray((s && s.properties) ? s.properties : [])
+    }
+    function componentPropertyValue(w, id, defaultValue) {
+        if (w && w.componentProperties && w.componentProperties[id] !== undefined)
+            return w.componentProperties[id]
+        return (defaultValue !== undefined) ? defaultValue : ""
+    }
+    // #1177 契约 4：按 catalog schema 显式校验输入。返回 {ok, value, message}。
+    // 空串/NaN/非法布尔/整数位小数一律拒绝，绝不把 0/NaN/false 静默写进工程权威。
+    function validatePropertyInput(desc, text) {
+        const vt = String((desc && desc.valueType) ? desc.valueType : "string").toLowerCase()
+        const raw = String(text === undefined || text === null ? "" : text)
+        if (vt === "double" || vt === "int" || vt === "number" || vt === "float") {
+            const t = raw.trim()
+            if (t.length === 0) return { ok: false, value: 0, message: "数值不能为空" }
+            const n = Number(t)
+            if (!isFinite(n)) return { ok: false, value: 0, message: "不是有效数值" }
+            if (vt === "int" && !Number.isInteger(n))
+                return { ok: false, value: 0, message: "需要整数" }
+            return { ok: true, value: n, message: "" }
+        }
+        if (vt === "bool" || vt === "boolean") {
+            const t = raw.trim().toLowerCase()
+            if (t === "true" || t === "1") return { ok: true, value: true, message: "" }
+            if (t === "false" || t === "0") return { ok: true, value: false, message: "" }
+            return { ok: false, value: false, message: "仅接受 true/false/1/0" }
+        }
+        return { ok: true, value: raw, message: "" }
+    }
+    function inspectorWidget() {
+        root.inspectorRevision
+        const c = root.inspectorCanvas()
+        if (!c || !c.selectedWidget) return null
+        return c.selectedWidget
+    }
+    // 取证/测试辅助：按 id 在 P11 画布真实选中图元（等同鼠标点选，触发选中→检查器刷新）。
+    function selectWidgetById(id) {
+        const c = root.inspectorCanvas()
+        if (!c) return false
+        const ws = c.canvasWidgets
+        for (let i = 0; i < ws.length; ++i) {
+            if (ws[i] && ws[i].id === id) {
+                c.selectedWidgetIndex = i
+                c.applyWidgetSelection()
+                return true
+            }
+        }
+        return false
+    }
+    // 按 objectId 汇总当前用户 Binding，供检查器 Binding 页显示（不另立数据源）。
+    function inspectorBindings() {
+        root.inspectorRevision
+        const oid = root.selectedObjectId
+        const raw = (root.objectBindings && oid) ? root.objectBindings[oid] : undefined
+        if (raw === undefined) return []
+        const arr = root.asNativeArray(raw)
+        return arr.map(function (b) {
+            return { tp: (b && b.targetProperty) ? String(b.targetProperty) : "",
+                     ref: (b && b.sourceRef) ? String(b.sourceRef) : "" }
+        })
+    }
+    // P01「样例」安全打开随程序安装的参考泵工程：首次把只读安装样例复制为用户副本，
+    // 后续打开与保存只作用于副本，安装样例 SHA 不变（不要求 Human 手动复制模板）。
+    Connections {
+        target: root
+        function onSelectedObjectIdChanged() { root.refreshInspectorWidget() }
+        function onInspectorRevisionChanged() { root.refreshInspectorWidget() }
+    }
+    function openBundledSample() {
+        const p = (typeof bundledSampleProjectPath !== "undefined" && bundledSampleProjectPath)
+            ? String(bundledSampleProjectPath) : ""
+        if (p.length === 0) { root.activatePage("P02"); return }
+        const userCopy = (typeof sampleHelper !== "undefined") ? sampleHelper.ensureUserCopy(p) : ""
+        const target = (userCopy && userCopy.length > 0) ? userCopy : ""
+        if (target.length > 0 && root.openProjectAt(target)) { root.activatePage("P11"); return }
+        root.activatePage("P02")
+    }
+    // #1177 B｜P02 新建工程向导的模板源：由 main.cpp 逐级定位的真实只读样例。
+    // 不凭空造模板；没有随程序安装的样例时列表为空，向导显示明确不可用状态。
+    readonly property var newProjectTemplates: (function () {
+        const paths = (typeof bundledTemplatePaths !== "undefined") ? bundledTemplatePaths : []
+        const labels = (typeof bundledTemplateLabels !== "undefined") ? bundledTemplateLabels : []
+        const out = []
+        for (let i = 0; i < paths.length; ++i) {
+            out.push({
+                key: "sample-" + i,
+                label: (i < labels.length) ? labels[i] : ("样例 " + (i + 1)),
+                description: "复制随程序提供的只读样例为可编辑用户工程副本；原件不会被改写。",
+                source: paths[i]
+            })
+        }
+        return out
+    })()
+    // 模板创建是真实工程动作：复制为用户副本 → 经同一 open/会话权威载入 → 进入画面编辑器。
+    // 任何一步失败都给明确错误，绝不静默跳回或伪装成功。
+    function createFromTemplate(key) {
+        let src = ""
+        const tpls = root.newProjectTemplates
+        for (let i = 0; i < tpls.length; ++i)
+            if (tpls[i].key === key) src = tpls[i].source
+        if (!src || String(src).length === 0) {
+            root.showStatus("模板不可用：未找到随程序提供的样例工程"); return false
+        }
+        const userCopy = (typeof sampleHelper !== "undefined")
+                         ? sampleHelper.ensureUserCopy(src) : ""
+        if (!userCopy || String(userCopy).length === 0) {
+            root.showStatus("模板创建失败：无法建立用户工程副本"); return false
+        }
+        return root.openProjectAt(String(userCopy))
+    }
+
     // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
     // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
     property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
+    // #1177 新建点位：工程点位定义的 QML 投影，唯一权威是 canonical `content.data.tags`。
+    // 读取来自 loadProject 的 project.tags；新增只改本投影并置 dirty，由「保存」统一落盘。
+    property var projectTags: []
+    function projectTagNames() {
+        const out = []
+        for (let i = 0; i < root.projectTags.length; ++i) {
+            const t = root.projectTags[i]
+            if (t && t.name) out.push(String(t.name))
+        }
+        return out
+    }
+    // P14 只发意图（createPointRequested），此处执行工程事实变更。
+    function addProjectTag(def) {
+        if (!def || !def.name) return false
+        const name = String(def.name).trim()
+        if (name.length === 0) return false
+        const next = root.projectTags.slice()
+        for (let i = 0; i < next.length; ++i) {
+            if (String(next[i].name) === name) return false   // 名称唯一，拒绝重复
+        }
+        next.push({
+            name: name,
+            dataType: def.dataType || "double",
+            unit: def.unit || "",
+            description: def.description || "",
+            value: (def.value === undefined) ? 0 : def.value
+        })
+        root.projectTags = next
+        root.projectDirty = true
+        // 同步进程内服务仅用于校验/预览；绝不作为持久化权威（真正落盘走 content.data.tags）。
+        if (typeof tagManager !== "undefined" && tagManager
+                && typeof tagManager.registerTag === "function") {
+            try { tagManager.registerTag(name, def.dataType || "double") } catch (e) {}
+        }
+        return true
+    }
     property var validationErrors: []
     property var validationWarnings: []
     property var validationInfos: []
+    // 区分「尚未运行校验」与「校验通过」，避免默认显示假成功。
+    property bool validationRan: false
     // P14「无点位演示」开关调用：true=恢复点目录；false=清空（模拟数据源被移除）。
     function setPointsAvailable(available) {
         root.tagCatalog = available
             ? ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
             : []
     }
-    // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定。
+    // #1177：构造「只读」的当前编辑工程投影供真实校验使用（与保存同源，但不落盘、
+    // 不改缓存、不触发 commitProject 的质量门与状态写回）。
+    function buildValidationDocument() {
+        const cur = root.currentProject || {}
+        const cached = root._loadedPages || []
+        let pages = cached.map(function (pg) {
+            return {
+                id: pg.id,
+                title: pg.title,
+                width: pg.width,
+                height: pg.height,
+                items: root.asNativeArray(pg.items)
+            }
+        })
+        let entryPageId = ""
+        if (projectDocumentController && typeof projectDocumentController.loadProject === "function") {
+            const src = projectDocumentController.loadProject(root.currentProjectFilePath)
+            if (src && src.project) {
+                if (typeof src.project.entryPageId === "string")
+                    entryPageId = src.project.entryPageId
+                // 未访问过画布时 _loadedPages 为空：回退到权威文档已保存的页面，
+                // 否则校验会显示「0 个画面页」这种假象。
+                if (pages.length === 0) {
+                    const sp = src.project.pages
+                    if (sp && typeof sp.length === "number") {
+                        for (let si = 0; si < sp.length; ++si) pages.push(sp[si])
+                    }
+                }
+            }
+        }
+        return {
+            project: {
+                projectId: cur.projectId || "",
+                name: cur.name || "",
+                entryPageId: entryPageId,
+                pages: pages,
+                tags: root.projectTags
+            }
+        }
+    }
+
+    // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定；
+    // 同时调用 C++ 真实分级校验（页面/图元结构、点位定义、入口页），合并呈现。
     function runValidation() {
         const errs = []
         const obs = root.objectBindings || {}
@@ -262,6 +525,7 @@ ApplicationWindow {
                 if (!ref) continue
                 const tagExists = (typeof tagManager !== "undefined" && tagManager && tagManager.hasTag(ref))
                                 || (root.tagCatalog.indexOf(ref) >= 0)
+                                || (root.projectTagNames().indexOf(ref) >= 0)
                 if (!tagExists) {
                     errs.push({
                         level: "error",
@@ -273,12 +537,28 @@ ApplicationWindow {
                 }
             }
         }
-        root.validationErrors = errs
-        root.validationWarnings = []
-        root.validationInfos = errs.length === 0
-            ? [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }]
+        // #1177 真实校验：C++ validateDesignerDocument 只读工程投影，产出
+        // 阻断/警告/提示三级问题；旧的 validateProject(projectId) 是 offline
+        // baseline（工程非空即通过），不得用于 Designer 的生产校验。
+        let structErrors = [], structWarnings = [], structInfos = []
+        if (projectDocumentController
+                && typeof projectDocumentController.validateDesignerDocument === "function") {
+            const result = projectDocumentController.validateDesignerDocument(root.buildValidationDocument())
+            if (result) {
+                structErrors = root.asNativeArray(result.errors)
+                structWarnings = root.asNativeArray(result.warnings)
+                structInfos = root.asNativeArray(result.infos)
+            }
+        }
+        const allErrors = errs.concat(structErrors)
+        root.validationErrors = allErrors
+        root.validationWarnings = structWarnings
+        root.validationRan = true
+        root.validationInfos = allErrors.length === 0
+            ? (structInfos.length > 0 ? structInfos
+                : [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }])
             : []
-        return errs
+        return allErrors
     }
     // 从 P19 问题行跳回具体对象：选定身份并切到绑定管理页，便于修复。
     function jumpToIssue(issue) {
@@ -548,10 +828,23 @@ ApplicationWindow {
             project: {
                 projectId: cur.projectId,
                 name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
-                pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages
+                pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages,
+                // #1177 新建点位：随保存写入 canonical content.data.tags（Designer-owned 事实）。
+                tags: root.projectTags
             }
         }
-        const ok = projectDocumentController.saveProject(savePath, document)
+        // #1177 组态编辑：跨页保存同样只提交受控补丁（按 pageId/objectId 合并），
+        // 由 Controller 当前权威直接落盘；画布卸载时 stale 缓存不得整份覆盖权威。
+        const ctrl = projectDocumentController
+        // 无编辑会话（新建工程 / 旧宿主 / 测试替身）回退既有 saveProject 契约；
+        // 有会话时只提交受控补丁，由 Controller 当前权威落盘。
+        const hasAuthority = ctrl.hasEditingSession
+                && (typeof ctrl.applyUiProjectionPatch === "function")
+                && (typeof ctrl.saveEditingProject === "function")
+        const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
+        const ok = hasAuthority
+                ? (ctrl.applyUiProjectionPatch(document, rev) && ctrl.saveEditingProject(savePath))
+                : ctrl.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
             if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
@@ -590,6 +883,7 @@ ApplicationWindow {
         if (it && typeof it.saveCanvasLayout === "function") {
             const ok = it.saveCanvasLayout()
             if (ok) root.projectDirty = false
+            root.refreshProjectStructure()   // #1177 包 C：保存后刷新真实画面/数据源
             return ok
         }
         // 活动页非画布（如 P15）：画布页已刷新，直接提交全部页面。
@@ -601,19 +895,25 @@ ApplicationWindow {
     // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
     // #1177：待放置组件/套件在画布就绪后注入（且位于载入之后，避免被覆盖）。
     function applyPendingCanvasInserts(it) {
+        // #1177 缺陷修复：仅在真正注入成功时才清空待放置状态。
+        // 首次进入 P11 时 Loader 尚未完成换页，此处的 it 可能仍是上一页（无 addCanvasWidget）；
+        // 若此时无条件清空，用户双击插入的图元会被静默丢弃（真机可复现）。
+        // 保留 pending 后，pageHost.onLoaded 的 ensureCanvasLoaded 会再次调用本函数完成注入。
         if (root.pendingCanvasWidgetLabel !== "") {
-            if (it && typeof it.addCanvasWidget === "function")
+            if (it && typeof it.addCanvasWidget === "function") {
                 it.addCanvasWidget(root.pendingCanvasWidgetLabel, 240, 150, root.pendingCanvasObjectId, root.pendingCanvasWidgetInfo)
-            root.pendingCanvasWidgetLabel = ""
-            root.pendingCanvasObjectId = ""
-            root.pendingCanvasWidgetInfo = {}
-            root.projectDirty = true   // #1177 P0-B Task1：注入组件即产生未保存修改
+                root.pendingCanvasWidgetLabel = ""
+                root.pendingCanvasObjectId = ""
+                root.pendingCanvasWidgetInfo = {}
+                root.projectDirty = true   // #1177 P0-B Task1：注入组件即产生未保存修改
+            }
         }
         if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
-            if (it && typeof it.addCanvasKit === "function")
+            if (it && typeof it.addCanvasKit === "function") {
                 it.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
-            root.pendingCanvasKitInfo = {}
-            root.projectDirty = true
+                root.pendingCanvasKitInfo = {}
+                root.projectDirty = true
+            }
         }
     }
     function ensureCanvasLoaded() {
@@ -632,6 +932,7 @@ ApplicationWindow {
                 root.projectDirty = false   // #1177 P0-B Task1：成功打开后无未保存修改
                 root.lastOpenError = ""      // #1177 P0-B Task1：成功打开清除失败标记
                 root.refreshRecentProjects()
+                root.refreshProjectStructure()   // #1177 包 C：同步真实画面/数据源供 P05/P13
                 root._pendingProject = null
                 root._preOpen = null
             } else if (root._pendingProject) {
@@ -681,10 +982,44 @@ ApplicationWindow {
         if (p && p.projectId) {
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
             root.currentProjectFilePath = projectDocumentController.projectFilePath(p.projectId)
+            // #1177 决策①：新建空白 Designer 工程时播种一张可编辑的空白画面
+            //（稳定 id / 默认名称"画面 1" / 空 items / 对应 entryPageId）。
+            // 边界：仅此"新建工程"路径——已有工程的合法零页面状态不受影响；
+            // syncEditingPageItems 仍拒绝未知页面 id（不在同步期暗中建页）。
+            // 通过公开的编辑会话 API 建立，使新建与保存/载入走同一条权威路径。
+            {
+                const pid = p.projectId
+                const firstPage = {
+                    id: "page-1",
+                    title: "画面 1",
+                    width: 1920,
+                    height: 1080,
+                    layoutPath: "",
+                    componentIds: [],
+                    items: []
+                }
+                const seedDoc = {
+                    project: {
+                        projectId: pid,
+                        name: p.name,
+                        status: p.status || "Draft",
+                        entryPageId: "page-1",
+                        designResolution: { width: 1920, height: 1080 },
+                        pages: [firstPage]
+                    }
+                }
+                // 只建立编辑会话（不写盘）：保持「新建不落盘、首次保存才落盘」契约；
+                // 画布经 loadProject 的「会话回退」读取该默认画面。
+                if (typeof projectDocumentController.beginEditing === "function")
+                    projectDocumentController.beginEditing(seedDoc)
+            }
             root.projectReady = true
             root.projectDirty = false   // 新建工程为干净状态
             root.refreshRecentProjects()
-            root.activatePage("P11")
+            root.refreshProjectStructure()   // #1177 包 C：新建工程同步（未保存时为真实空结构）
+            // #1177 基线对齐（HY-UX-DES-002）：新建工程先进入 P04 项目驾驶舱。
+            // 「显式选择样例/模板后进入画布 P11」的路径保留在各入口 onBuild*Requested 中。
+            root.activatePage("P04")
         } else {
             root.showStatus("新建工程失败：未获得工程身份")
         }
@@ -785,6 +1120,15 @@ ApplicationWindow {
         root._loadedPages = []
         root._loadedPagesProjectId = ""
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
+        // #1177 新建点位：点位定义来自同一份 canonical 工程文档（content.data.tags 的投影），
+        // 不另建内存事实源；重开核对时由此恢复。
+        let tagList = []
+        const rawTags = doc.project.tags
+        // Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（Array.isArray 为 false），按 length 遍历。
+        if (rawTags && typeof rawTags.length === "number") {
+            for (let ti = 0; ti < rawTags.length; ++ti) tagList.push(rawTags[ti])
+        }
+        root.projectTags = tagList
         // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
         root.currentProjectFilePath = filePath
@@ -798,6 +1142,46 @@ ApplicationWindow {
     function requestOpenProjectFile() {
         if (typeof openProjectFileDialog !== "undefined" && openProjectFileDialog) openProjectFileDialog.open()
     }
+    // #1177 工程副本导出：真实文件 + 真实 SHA-256，仅供归档/核对。
+    // 明确不是 RuntimePackage。
+    function exportEngineeringCopy(targetPath) {
+        if (!projectDocumentController || !targetPath)
+            return ({ ok: false, error: "缺少工程会话或目标路径" })
+        const cur = root.currentProject || {}
+        if (!root.projectReady || !cur.projectId)
+            return ({ ok: false, error: "工程会话尚未就绪" })
+        if (root.projectDirty)
+            return ({ ok: false, error: "存在未保存修改：请先保存工程，再导出副本" })
+        const source = root.currentProjectFilePath
+        if (!source || String(source).length === 0)
+            return ({ ok: false, error: "无法确定当前工程文件" })
+        if (String(source) === String(targetPath))
+            return ({ ok: false, error: "目标路径不能与源工程文件相同" })
+        if (typeof projectDocumentController.exportEngineeringCopy !== "function")
+            return ({ ok: false, error: "当前控制器不支持工程副本导出" })
+        return projectDocumentController.exportEngineeringCopy(source, targetPath)
+    }
+    // #1177/#3077 正式发布链（P23 发布 UI）：把已保存 canonical 工程导出为真实 RuntimePackage
+    // （huayan-runtime-package/1.0，含 contentHash + manifestJson），供独立 Runtime 接纳运行。
+    // 与 CLI --export-runtime-package 共用同一 buildRuntimePackage，产出逐字节一致。
+    // 签名/部署（Release Baseline→Snapshot→接纳/激活）属生产写入，按既有合同未在本动作内接线。
+    function exportRuntimePackage(targetPath) {
+        if (!projectDocumentController || !targetPath)
+            return ({ ok: false, error: "缺少工程会话或目标路径" })
+        const cur = root.currentProject || {}
+        if (!root.projectReady || !cur.projectId)
+            return ({ ok: false, error: "工程会话尚未就绪" })
+        if (root.projectDirty)
+            return ({ ok: false, error: "存在未保存修改：请先保存工程，再发布运行包" })
+        const source = root.currentProjectFilePath
+        if (!source || String(source).length === 0)
+            return ({ ok: false, error: "无法确定当前工程文件" })
+        if (String(source) === String(targetPath))
+            return ({ ok: false, error: "目标路径不能与源工程文件相同" })
+        if (typeof projectDocumentController.exportRuntimePackage !== "function")
+            return ({ ok: false, error: "当前控制器不支持运行包导出" })
+        return projectDocumentController.exportRuntimePackage(source, targetPath)
+    }
     // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
     function refreshRecentProjects() {
         let list = []
@@ -805,6 +1189,29 @@ ApplicationWindow {
         root.realRecentProjects = (list || []).map(function (p) {
             return { name: p.name || p.projectId, path: projectDocumentController.projectFilePath(p.projectId), tag: p.status || "工程" }
         })
+    }
+    // #1177 包 C：从唯一权威控制器载入当前工程的真实画面与数据源，供 P05/P13 绑定（不缓存假事实）。
+    function refreshProjectStructure() {
+        let pages = []
+        let ds = []
+        if (projectDocumentController && root.currentProjectFilePath) {
+            try {
+                const doc = projectDocumentController.loadProject(root.currentProjectFilePath)
+                if (doc && doc.project) {
+                    const ps = doc.project.pages
+                    if (ps && typeof ps.length === "number") {
+                        for (let i = 0; i < ps.length; ++i) {
+                            const pg = ps[i] || {}
+                            pages.push({ id: pg.id || ("page-" + i), label: pg.pageName || pg.name || pg.title || ("页面 " + (i + 1)) })
+                        }
+                    }
+                    const dsrc = doc.project.dataSources
+                    if (dsrc && typeof dsrc.length === "number") ds = dsrc
+                }
+            } catch (e) { /* 只读投影，失败不阻断其它页面 */ }
+        }
+        root.realProjectPages = pages
+        root.realDataSources = ds
     }
     // #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）。
     // 原型默认运行在隔离模拟预览下：画布值由纯函数 mock 驱动，零依赖真实 Tag/RTDB，
@@ -827,9 +1234,9 @@ ApplicationWindow {
     // 作为可交付演示的边界证据。真实接入与模拟预览的边界在此显式定义，发布时只替换 mock 数据源。
     readonly property var publishBoundary: ({
         real: [
-            "工程会话接入 (ProjectDocumentController：listProjects / getProject / createProject)",
-            "画布几何/属性真实落盘 (.hy：saveProject / loadProject，借道 presentation.pages[].items)",
-            "跨页共享编辑对象身份 (objectId：P12 插入 → P11 编辑 → P14/15 Tag 绑定同一身份)"
+            "工程列表 / 打开 / 新建（真实工程服务）",
+            "画面与属性真实保存到 .hy 工程文件（保存 / 打开）",
+            "跨页面共享同一图元身份（P12 插入 → P11 编辑 → P14/15 绑定）"
         ],
         mock: [
             "演示数据源 (simulateValue：纯函数确定性 mock，零依赖真实 Tag/RTDB)",
@@ -840,7 +1247,8 @@ ApplicationWindow {
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "P01" })
     property var openTabs: ["P01"]
-    property bool problemsVisible: true
+    // #1177 G2：问题/输出面板默认收起（32px 工具条），有校验问题或用户展开时才展开，不再恒显示占屏。
+    property bool problemsVisible: false
 
     readonly property var workspaceCatalog: [
         {
@@ -848,12 +1256,12 @@ ApplicationWindow {
             label: "项目",
             shortLabel: "项",
             pages: [
-                { id: "P01", title: "启动与项目选择", state: "empty" },
-                { id: "P02", title: "新建工程向导", state: "blocked" },
-                { id: "P03", title: "工程导入与迁移", state: "blocked" },
-                { id: "P04", title: "项目驾驶舱", state: "empty" },
-                { id: "P05", title: "工程结构与导航配置", state: "blocked" },
-                { id: "P06", title: "项目设置", state: "read-only" }
+                { id: "P01", title: "启动与项目选择", state: "empty", maturity: "real" },
+                { id: "P02", title: "新建工程向导", state: "blocked", maturity: "prototype" },
+                { id: "P03", title: "工程导入与迁移", state: "blocked", maturity: "prototype" },
+                { id: "P04", title: "项目驾驶舱", state: "empty", maturity: "prototype" },
+                { id: "P05", title: "工程结构与导航配置", state: "blocked", maturity: "prototype" },
+                { id: "P06", title: "项目设置", state: "read-only", maturity: "prototype" }
             ]
         },
         {
@@ -861,9 +1269,9 @@ ApplicationWindow {
             label: "模型",
             shortLabel: "模",
             pages: [
-                { id: "P07", title: "模型定义编辑器", state: "active" },
-                { id: "P08", title: "模型浏览器", state: "active" },
-                { id: "P09", title: "模型实例与影响", state: "active" }
+                { id: "P07", title: "模型浏览器", state: "active", maturity: "real" },
+                { id: "P08", title: "模型定义编辑器", state: "active", maturity: "real" },
+                { id: "P09", title: "模型实例配置", state: "active", maturity: "real" }
             ]
         },
         {
@@ -871,9 +1279,9 @@ ApplicationWindow {
             label: "画面",
             shortLabel: "画",
             pages: [
-                { id: "P10", title: "页面管理", state: "empty" },
-                { id: "P11", title: "画面画布编辑器", state: "active" },
-                { id: "P12", title: "组件与图元资产浏览", state: "active" }
+                { id: "P10", title: "页面管理", state: "empty", maturity: "prototype" },
+                { id: "P11", title: "画面画布编辑器", state: "active", maturity: "real" },
+                { id: "P12", title: "组件与图元资产浏览", state: "active", maturity: "real" }
             ]
         },
         {
@@ -881,8 +1289,8 @@ ApplicationWindow {
             label: "数据",
             shortLabel: "数",
             pages: [
-                { id: "P13", title: "数据源管理", state: "blocked" },
-                { id: "P14", title: "Tag 与点位映射", state: "blocked" }
+                { id: "P13", title: "数据源管理", state: "blocked", maturity: "prototype" },
+                { id: "P14", title: "Tag 与点位映射", state: "blocked", maturity: "prototype" }
             ]
         },
         {
@@ -890,8 +1298,8 @@ ApplicationWindow {
             label: "逻辑",
             shortLabel: "逻",
             pages: [
-                { id: "P15", title: "Binding 编辑器", state: "active" },
-                { id: "P16", title: "逻辑与动作编辑器", state: "active" }
+                { id: "P15", title: "Binding 编辑器", state: "active", maturity: "real" },
+                { id: "P16", title: "逻辑与动作编辑器", state: "blocked", maturity: "placeholder" }
             ]
         },
         {
@@ -899,11 +1307,11 @@ ApplicationWindow {
             label: "运行配置",
             shortLabel: "运",
             pages: [
-                { id: "P17", title: "告警规则编辑器", state: "blocked" },
-                { id: "P18", title: "历史策略与趋势编辑器", state: "blocked" },
-                { id: "P19", title: "校验与问题中心", state: "empty" },
-                { id: "P20", title: "预览与仿真", state: "disabled" },
-                { id: "P21", title: "在线诊断", state: "read-only" }
+                { id: "P17", title: "告警规则编辑器", state: "blocked", maturity: "prototype" },
+                { id: "P18", title: "历史策略与趋势编辑器", state: "blocked", maturity: "prototype" },
+                { id: "P19", title: "校验与问题中心", state: "empty", maturity: "real" },
+                { id: "P20", title: "预览与仿真", state: "disabled", maturity: "prototype" },
+                { id: "P21", title: "在线诊断", state: "read-only", maturity: "prototype" }
             ]
         },
         {
@@ -911,8 +1319,8 @@ ApplicationWindow {
             label: "发布",
             shortLabel: "发",
             pages: [
-                { id: "P22", title: "部署目标与发布配置", state: "blocked" },
-                { id: "P23", title: "构建、发布与证据", state: "disabled" }
+                { id: "P22", title: "部署目标与发布配置", state: "blocked", maturity: "prototype" },
+                { id: "P23", title: "构建、发布与证据", state: "disabled", maturity: "prototype" }
             ]
         }
     ]
@@ -1082,8 +1490,9 @@ ApplicationWindow {
                 radius: 12
                 Layout.preferredHeight: 22
                 width: modeLabel.width + 18
-                color: root.simulationPreviewEnabled ? "#3a2a00" : "#06231a"
-                border.color: root.simulationPreviewEnabled ? "#ff9f43" : "#1ec98b"
+                // 统一浅色语义色：演示数据用警告浅底，未连接用中性浅底。
+                color: HyTokens.surfacePanelAlt
+                border.color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.borderStrong
                 border.width: 1
 
                 MouseArea {
@@ -1095,8 +1504,10 @@ ApplicationWindow {
                 Text {
                     id: modeLabel
                     anchors.centerIn: parent
-                    text: root.simulationPreviewEnabled ? "模拟预览 · PROTOTYPE MOCK" : "真实模式 · 数据源未连接"
-                    color: root.simulationPreviewEnabled ? "#ffd28a" : "#9af0cf"
+                    // 诚实说明数据来源：模拟预览开启=演示数据；关闭≠已接入真实数据源，
+                    // 仅表示离线只读，绝不冒充“真实模式/REAL 现场接入”（#1177 U4 边界）。
+                    text: root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源"
+                    color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 11
                     font.weight: Font.Bold
@@ -1104,20 +1515,29 @@ ApplicationWindow {
             }
 
             Repeater {
-                model: ["新建", "打开", "保存", "校验", "预览", "发布"]
+                // #1177 基线对齐：顶栏按钮只允许三类语义，不得用跳转伪装未实现能力。
+                // command=执行真实命令；navigate=明确的页面导航；blocked=未实现，禁用并给出原因。
+                model: [
+                    { label: "新建", action: "new", kind: "navigate", target: "P02" },
+                    { label: "打开", action: "openFile", kind: "command" },
+                    { label: "保存", action: "save", kind: "command" },
+                    { label: "校验", action: "validate", kind: "command", target: "P19" },
+                    { label: "预览", action: "preview", kind: "navigate", target: "P20" },
+                    { label: "发布", action: "publish", kind: "blocked", reason: "发布链路未实现（P22/P23 为界面演示）" }
+                ]
 
                 delegate: HyToolButton {
-                    required property string modelData
-                    text: modelData
-                    enabled: true
+                    required property var modelData
+                    // 未实现能力在标签上直接明示并禁用，不靠 tooltip（HyToolButton 无 hovered）。
+                    text: modelData.kind === "blocked" ? (modelData.label + "（未实现）") : modelData.label
+                    enabled: modelData.kind !== "blocked"
                     onClicked: {
-                        switch (modelData) {
-                        case "新建": root.activatePage("P02"); break
-                        case "打开": root.activatePage("P01"); break
-                        case "保存": root.saveActivePage(); break
-                        case "校验": root.activatePage("P19"); root.runValidation(); break
-                        case "预览": root.activatePage("P20"); break
-                        case "发布": root.activatePage("P22"); break
+                        switch (modelData.action) {
+                        case "new": root.activatePage("P02"); break
+                        case "openFile": root.requestOpenProjectFile(); break
+                        case "save": root.saveActivePage(); break
+                        case "validate": root.activatePage("P19"); root.runValidation(); break
+                        case "preview": root.activatePage("P20"); break
                         }
                     }
                 }
@@ -1146,7 +1566,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: root.activeWorkspace.label + " / " + root.activePageId
+                text: root.activeWorkspace.label
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -1272,55 +1692,24 @@ ApplicationWindow {
             border.color: HyTokens.borderSubtle
             border.width: HyTokens.borderWidthDefault
 
-            ColumnLayout {
+            // #1177 B｜三层导航第二层：上下文资源树（随 currentProject 变化），
+            // 取代此前固定的 P01–P23 页面功能菜单；工作区页面导航仍完整保留在树下半部。
+            DesignerComponents.HyContextTree {
+                // 父级是 Rectangle（非 Layout 容器），必须 anchors 填充；
+                // Layout.fillWidth/fillHeight 在这里不会生效（曾导致资源树宽度塌缩为空白）。
                 anchors.fill: parent
-                spacing: 0
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    color: HyTokens.surfacePanel
-
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: HyTokens.spaceLg
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.activeWorkspace.label
-                        color: HyTokens.textPrimary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizePanelTitle
-                        font.weight: HyTokens.fontWeightTitle
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 1
-                    color: HyTokens.borderSubtle
-                }
-
-                ListView {
-                    id: pageList
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    model: root.activePages
-                    currentIndex: {
-                        for (let i = 0; i < root.activePages.length; ++i) {
-                            if (root.activePages[i].id === root.activePageId)
-                                return i
-                        }
-                        return -1
-                    }
-
-                    delegate: HyListItemDelegate {
-                        required property var modelData
-                        width: pageList.width
-                        text: modelData.id + "  " + modelData.title
-                        selected: modelData.id === root.activePageId
-                        onClicked: root.activatePage(modelData.id)
-                    }
-                }
+                projectName: root.currentProject ? (root.currentProject.name || "") : ""
+                projectReady: root.projectReady
+                projectPages: root.realProjectPages
+                projectTags: root.projectTags
+                dataSources: root.realDataSources
+                workspacePages: root.activePages
+                workspaceLabel: root.activeWorkspace ? root.activeWorkspace.label : ""
+                activePageId: root.activePageId
+                onPageActivated: function(pageId) { root.activatePage(pageId) }
+                onScreenResourceActivated: root.activatePage("P11")
+                onTagResourceActivated: root.activatePage("P14")
+                onOverviewActivated: root.activatePage("P04")
             }
         }
 
@@ -1329,32 +1718,78 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
 
+            // #1177 基线对齐（HY-UX-DES-002）：恢复「活动栏 → 资源树 → 编辑器页签」第三层。
+            // 页签只显示已打开页面（去重由 activatePage 负责）；非 real 页在右侧给出成熟度徽标，
+            // 避免把交互原型或占位页当成已完成能力。
             Rectangle {
+                objectName: "editorTabBar"
                 Layout.fillWidth: true
-                Layout.preferredHeight: HyTokens.controlHeightLg
+                implicitHeight: 34
                 color: HyTokens.surfacePanel
+                border.width: 1
                 border.color: HyTokens.borderSubtle
-                border.width: HyTokens.borderWidthDefault
+                clip: true
 
                 RowLayout {
                     anchors.fill: parent
-                    spacing: 0
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 4
 
                     Repeater {
                         model: root.openTabs
 
-                        delegate: HyTabItem {
+                        delegate: Rectangle {
+                            id: editorTab
                             required property string modelData
-                            text: {
-                                const page = root.pageById(modelData)
-                                return page ? modelData + " " + page.title : modelData
+                            readonly property bool isActiveTab: root.activePageId === modelData
+                            readonly property var tabPage: root.pageById(modelData)
+
+                            Layout.preferredHeight: 26
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: tabText.implicitWidth + 26
+                            radius: 4
+                            color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
+                            border.width: isActiveTab ? 1 : 0
+                            border.color: HyTokens.borderSubtle
+
+                            Text {
+                                id: tabText
+                                anchors.centerIn: parent
+                                text: editorTab.tabPage ? editorTab.tabPage.title : editorTab.modelData
+                                color: editorTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
+                                font.pixelSize: 12
+                                font.family: HyTokens.fontFamily
                             }
-                            selected: modelData === root.activePageId
-                            onClicked: root.activatePage(modelData)
+
+                            TapHandler {
+                                onTapped: root.activatePage(editorTab.modelData)
+                            }
                         }
                     }
 
                     Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        readonly property string maturity: root.activePage ? (root.activePage.maturity || "") : ""
+                        visible: maturity !== "" && maturity !== "real"
+                        Layout.preferredHeight: 22
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: maturityText.implicitWidth + 16
+                        radius: 11
+                        color: HyTokens.surfacePanelAlt
+                        border.width: 1
+                        border.color: HyTokens.borderSubtle
+
+                        Text {
+                            id: maturityText
+                            anchors.centerIn: parent
+                            text: parent.maturity === "placeholder" ? "占位 · 未实现" : "交互原型 · 未接工程事实"
+                            font.pixelSize: 11
+                            font.family: HyTokens.fontFamily
+                            color: parent.maturity === "placeholder" ? HyTokens.textSecondary : HyTokens.stateWarning
+                        }
+                    }
                 }
             }
 
@@ -1374,16 +1809,18 @@ ApplicationWindow {
                     case "P05": return structureNavPageComponent
                     case "P04": return overviewPageComponent
                     case "P06": return projectSettingsPageComponent
-                    case "P07": return modelTypeDefPageComponent
-                    case "P08": return modelBrowserPageComponent
+                    case "P07": return modelBrowserPageComponent
+                    case "P08": return modelTypeDefPageComponent
                     case "P09": return modelInstancePageComponent
                     case "P11": return canvasEditorPageComponent
                     case "P10": return pageManagerPageComponent
                     case "P12": return componentLibraryPageComponent
                     case "P13": return dataSourcePageComponent
                     case "P14": return pointImportPageComponent
-                    case "P15":
-                    case "P16": return bindingsActionsPageComponent
+                    case "P15": return bindingsActionsPageComponent
+                    // P16 恢复独立页面身份：能力未实现，明确使用占位页（含 P16 专属说明），
+                    // 不得复用 P15 绑定页冒充已实现。
+                    case "P16": return placeholderPageComponent
                     case "P17": return alarmRulesPageComponent
                     case "P18": return historyTrendPageComponent
                     case "P19": return validationPageComponent
@@ -1444,7 +1881,7 @@ ApplicationWindow {
 
             Component {
                 id: welcomePageComponent
-                DesignerComponents.DesignerWelcomePage {
+                DesignerComponents.HyWelcomePage {
                     anchors.fill: parent
                     currentProjectName: root.currentProject.name || ""
                     recentProjects: root.realRecentProjects
@@ -1456,7 +1893,7 @@ ApplicationWindow {
                     // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
                     onNewProjectRequested: root.activatePage("P02")
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
-                    onOpenSampleRequested: root.activatePage("P02")
+                    onOpenSampleRequested: root.openBundledSample()
                     onOpenRecentRequested: root.openProjectAt(filePath)     // 载入用户选中的最近工程
                     onRunProjectRequested: root.activatePage("P20")
                 }
@@ -1464,39 +1901,56 @@ ApplicationWindow {
 
             Component {
                 id: overviewPageComponent
-                DesignerComponents.DesignerOverviewPage {
+                DesignerComponents.HyOverviewPage {
                     anchors.fill: parent
+                    // 真实工程上下文（P04 驾驶舱不再使用固定 PLC/HMI 演示）
+                    projectName: root.currentProject ? (root.currentProject.name || "") : ""
+                    projectFilePath: root.currentProjectFilePath
+                    projectReady: root.projectReady
+                    projectDirty: root.projectDirty
+                    validationRan: root.validationRan
+                    validationErrors: root.validationErrors
+                    validationWarnings: root.validationWarnings
+                    // 真实工程投影：统计卡不再显示占位「—」。
+                    pageCount: root.realProjectPages.length
+                    elementCount: root.lastCanvasWidgets.length
                     // 驾驶舱"回到欢迎页"→ 壳层路由 P01(工作区切换只改视图上下文)。
                     onBackToWelcomeRequested: root.activatePage("P01")
-                }
+                    // 新建工程落在驾驶舱后必须给出前进出口，避免用户被卡在总览页。
+                    onOpenCanvasRequested: root.activatePage("P11")
+                    onOpenLibraryRequested: root.activatePage("P12")
+                    onRunValidationRequested: root.activatePage("P19")
+                    }
             }
 
             Component {
                 id: deviceModelPageComponent
-                DesignerComponents.DesignerDeviceModelPrototype { anchors.fill: parent }
+                DesignerComponents.HyDeviceModelPrototype { anchors.fill: parent }
             }
 
             // #1177 模型创作 UI：合并「规范资产目录（B 接入）+ 本工程用户定义可复用类型」
             // 为单一组件源，使 P07 定义的类型也进入 P12 库并可拖拽实例化（继承类型默认）。
 
             Component {
+                // P08 模型定义编辑器（历史文件名曾误作 P07ModelTypeDefinitions）。
                 id: modelTypeDefPageComponent
-                Workspaces.HyP07ModelTypeDefinitions { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyP08ModelDefinitionEditorPage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
+                // P07 模型浏览器（历史文件名曾误作 P08ReusableCatalog）。
                 id: modelBrowserPageComponent
-                Workspaces.HyP08ReusableCatalog { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyP07ModelBrowserPage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
                 id: modelInstancePageComponent
-                Workspaces.HyP09InstanceWhereUsed { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyP09ModelInstancePage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
                 id: componentLibraryPageComponent
-                DesignerComponents.ComponentLibraryPanel {
+                DesignerComponents.HyComponentLibraryPanel {
                     anchors.fill: parent
                     // #1177 阶段 B + 模型创作：P12 库 = 规范资产目录 ∪ 本工程用户定义可复用类型。
                     // userCatalogVersion 变化（保存/删除类型）即重算合并数组，使 P07 新类型即时入册。
@@ -1527,20 +1981,27 @@ ApplicationWindow {
 
             Component {
                 id: dataSourcePageComponent
-                Workspaces.HyP13DataSourcePage {
+                Workspaces.HyP13DataSourceManagerPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
+                    // #1177 包 C：绑定真实工程数据源（来自唯一权威控制器），不再使用固定演示源。
+                    projectDataSources: root.realDataSources
                 }
             }
 
             Component {
                 id: importMigrationPageComponent
-                Workspaces.HyP03ImportMigrationPage { anchors.fill: parent }
+                Workspaces.HyP03ProjectImportPage { anchors.fill: parent }
             }
 
             Component {
                 id: structureNavPageComponent
-                Workspaces.HyP05StructureNavPage { anchors.fill: parent }
+                Workspaces.HyP05ProjectStructurePage {
+                    anchors.fill: parent
+                    // #1177 包 C：绑定真实工程结构（名称与画面），不再使用固定演示工程树。
+                    projectName: root.currentProject ? (root.currentProject.name || "") : ""
+                    realPages: root.realProjectPages
+                }
             }
 
             Component {
@@ -1550,37 +2011,39 @@ ApplicationWindow {
 
             Component {
                 id: bindingsActionsPageComponent
-                DesignerComponents.DesignerBindingsActionsPanel {
+                DesignerComponents.HyBindingsActionsPanel {
                     anchors.fill: parent
                     // #1177 阶段 D：绑定编辑器经 hostShell 读写壳共享存储（objectBindings /
                     // selectedObjectId / selectedObjectBindableProperties / bindTagToSelectedObject）。
                     hostShell: root
+                    // #1177 建点位→绑点位：下拉消费同一份工程点位定义。
+                    projectTags: root.projectTagNames()
                 }
             }
 
             Component {
+                // P02 新建工程向导：全部出口接到真实工程命令（不创建「页面」）。
                 id: templateEntryPageComponent
-                DesignerComponents.DesignerTemplateEntryPanel {
+                DesignerComponents.HyTemplateEntryPanel {
                     anchors.fill: parent
-                    // 模板/起始页创建请求 → 画面编辑器（P11）；selectedTemplateKeyChangedByUser 为内部编辑器通知，无需宿主。
-                    onCreateTemplatePageRequested: root.requestNewProject("未命名工程")
-                    onBuildOverviewStarterRequested: root.activatePage("P11")
-                    onBuildVideoStarterRequested: root.activatePage("P11")
-                    onBuildOverviewAssemblyRequested: root.activatePage("P11")
-                    onBuildVideoAssemblyRequested: root.activatePage("P11")
-                    onBuildProcessStarterRequested: root.activatePage("P11")
-                    onBuildProcessAssemblyRequested: root.activatePage("P11")
+                    currentProjectName: root.currentProject ? (root.currentProject.name || "") : ""
+                    projectReady: root.projectReady
+                    templates: root.newProjectTemplates
+                    onCreateBlankProjectRequested: function(name) { root.requestNewProject(name) }
+                    onCreateFromTemplateRequested: function(key) { root.createFromTemplate(key) }
+                    onImportProjectRequested: root.requestOpenProjectFile()
+                    onOpenImportMigrationRequested: root.activatePage("P03")
                 }
             }
 
             Component {
                 id: projectSettingsPageComponent
-                DesignerComponents.DesignerProjectPanel { anchors.fill: parent }
+                DesignerComponents.HyProjectPanel { anchors.fill: parent }
             }
 
             Component {
                 id: canvasEditorPageComponent
-                DesignerComponents.DesignerCanvasPanel {
+                DesignerComponents.HyCanvasPanel {
                     anchors.fill: parent
                     // #1177 版本化模板：把壳引用注入 P11，使其能把实例快照发布到壳（供 P09 跨页阅读）。
                     shellRoot: root
@@ -1602,12 +2065,14 @@ ApplicationWindow {
                         root.selectedObjectBindableProperties = bindableProperties || []
                         root.selectedObjectLabel = label || ""
                     }
+                    // 画布 Ctrl+S：作为「保存当前页」命令的键位入口（与顶栏保存同一实现）。
+                    onSaveRequested: root.saveActivePage()
                 }
             }
 
             Component {
                 id: pointImportPageComponent
-                DesignerComponents.DesignerPointImportPrototype {
+                DesignerComponents.HyPointImportPrototype {
                     anchors.fill: parent
                     // #1177 阶段 D：P14 经 hostShell 读写壳共享绑定存储（与 P15 一致），
                     // 并在数据/Tag 页常驻呈现跨页绑定健康度（悬空诊断）。
@@ -1615,13 +2080,16 @@ ApplicationWindow {
                     selectedObjectId: root.selectedObjectId
                     objectBindings: root.objectBindings
                     simulationPreviewEnabled: root.simulationPreviewEnabled
+                    // #1177 新建点位：点位定义是工程事实投影；页面只发意图，写入由壳执行。
+                    projectTags: root.projectTags
+                    onCreatePointRequested: function (def) { root.addProjectTag(def) }
                     onPointsAvailabilityChanged: root.setPointsAvailable
                 }
             }
 
             Component {
                 id: validationPageComponent
-                DesignerComponents.ValidationErrorPanel {
+                DesignerComponents.HyValidationErrorPanel {
                     anchors.fill: parent
                     controller: root
                 }
@@ -1629,7 +2097,7 @@ ApplicationWindow {
 
             Component {
                 id: alarmRulesPageComponent
-                Workspaces.HyP17AlarmRulesPage {
+                Workspaces.HyP17AlarmRulesEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
@@ -1637,7 +2105,7 @@ ApplicationWindow {
 
             Component {
                 id: historyTrendPageComponent
-                Workspaces.HyP18HistoryTrendPage {
+                Workspaces.HyP18HistoryTrendEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
@@ -1667,7 +2135,12 @@ ApplicationWindow {
 
             Component {
                 id: buildReleasePageComponent
-                Workspaces.HyP23BuildReleasePage { anchors.fill: parent }
+                Workspaces.HyP23BuildReleasePage {
+                    anchors.fill: parent
+                    projectFilePath: root.currentProjectFilePath
+                    projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""
+                    exportHandler: function (target) { return root.exportRuntimePackage(target) }
+                }
             }
 
             Component {
@@ -1719,8 +2192,10 @@ ApplicationWindow {
                             font.weight: HyTokens.fontWeightControl
                         }
 
+                        // 计数来自 runValidation 的真实结果，不再写死 0。
                         Text {
-                            text: "0"
+                            text: String(root.asNativeArray(root.validationErrors).length
+                                         + root.asNativeArray(root.validationWarnings).length)
                             color: HyTokens.textSecondary
                             font.family: HyTokens.fontCodeFamily
                             font.pixelSize: HyTokens.fontSizeCaption
@@ -1741,16 +2216,55 @@ ApplicationWindow {
                         visible: root.problemsVisible
                     }
 
-                    Text {
+                    // 显示 runValidation 的真实结果；未运行校验时给出诚实的空状态，
+                    // 不写「AT-02 / 后续任务接入」之类内部阶段说明。
+                    ColumnLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.margins: HyTokens.spaceMd
                         visible: root.problemsVisible
-                        text: "AT-02 仅建立问题面板容器；Schema、引用、资产和发布校验将在后续任务接入。"
-                        color: HyTokens.textSecondary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizeBody
-                        wrapMode: Text.WordWrap
+                        spacing: HyTokens.spaceSm
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: !root.validationRan
+                            text: "尚未运行校验。点击顶栏「校验」检查当前工程的绑定与点位引用。"
+                            color: HyTokens.textSecondary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeBody
+                            wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: root.validationRan && root.asNativeArray(root.validationErrors).length === 0
+                            text: {
+                                const infos = root.asNativeArray(root.validationInfos)
+                                return infos.length > 0
+                                    ? ("校验通过：" + String(infos[0].message || "未发现阻断问题。"))
+                                    : "校验通过：未发现阻断问题。"
+                            }
+                            color: HyTokens.stateGood
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeBody
+                            wrapMode: Text.WordWrap
+                        }
+                        Repeater {
+                            // #1177：阻断与警告都呈现，颜色分级；摘要在 validationInfos。
+                            model: root.validationRan
+                                ? root.asNativeArray(root.validationErrors).concat(root.asNativeArray(root.validationWarnings))
+                                : []
+                            delegate: Text {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: "• " + String((modelData && modelData.message) ? modelData.message : "")
+                                color: (modelData && modelData.level === "warning")
+                                    ? HyTokens.stateWarning : HyTokens.stateCritical
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizeBody
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        Item { Layout.fillHeight: true }
                     }
                 }
             }
@@ -1775,7 +2289,7 @@ ApplicationWindow {
                     Repeater {
                         model: [
                             { id: "properties", label: "属性" },
-                            { id: "binding", label: "Binding" },
+                            { id: "binding", label: "绑定" },
                             { id: "state", label: "状态" }
                         ]
 
@@ -1801,46 +2315,273 @@ ApplicationWindow {
                     Layout.margins: HyTokens.spaceLg
                     spacing: HyTokens.spaceMd
 
+                    // 非画布页：不展示假的组件属性（P11 才有可点选图元）。
                     Text {
                         Layout.fillWidth: true
-                        text: root.activeInspectorTab === "properties" ? "未选择对象" :
-                              root.activeInspectorTab === "binding" ? "Binding 尚未接入" :
-                              "状态投影尚未接入"
-                        color: HyTokens.textPrimary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizePanelTitle
-                        font.weight: HyTokens.fontWeightTitle
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: "检查器容器已建立。对象属性、Binding 与状态只读投影由后续纵向切片接入。"
+                        visible: root.activePageId !== "P11"
+                        text: "请在画面编辑器中点选一个图元，以查看和编辑其属性与绑定。"
                         color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: HyTokens.fontSizeBody
                         wrapMode: Text.WordWrap
                     }
 
-                    Rectangle {
+                    // ── 真实检查器（P11 选中图元） ──
+                    Item {
+                        id: inspectorContainer
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 96
-                        radius: HyTokens.radiusMd
-                        color: HyTokens.fillReadOnly
-                        border.color: HyTokens.borderSubtle
-                        border.width: HyTokens.borderWidthDefault
+                        Layout.fillHeight: true
+                        visible: root.activePageId === "P11"
+                        readonly property var w: root.activeInspectorWidget
+                        readonly property bool hasSel: w !== null
+                        readonly property bool isAsset: !!(w && (w.fromAssetCatalog
+                                || (w.designerEntryUri && w.designerEntryUri.length > 0)))
 
+                        // 未选中：真实空状态
                         Text {
-                            anchors.centerIn: parent
-                            width: parent.width - HyTokens.spaceLg * 2
-                            text: "read-only / empty"
-                            horizontalAlignment: Text.AlignHCenter
-                            color: HyTokens.textDisabled
-                            font.family: HyTokens.fontCodeFamily
-                            font.pixelSize: HyTokens.fontSizeCaption
+                            anchors.fill: parent
+                            visible: !inspectorContainer.hasSel
+                            text: "在画面中点选一个图元，即可编辑其标题、位置、尺寸、组件属性与绑定。"
+                            color: HyTokens.textSecondary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeBody
+                            wrapMode: Text.WordWrap
+                        }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: inspectorContainer.hasSel
+                            spacing: HyTokens.spaceMd
+
+                            // 只显示用户可读的图元名称，不暴露内部 type / objectId。
+                            Text {
+                                Layout.fillWidth: true
+                                text: (inspectorContainer.w && inspectorContainer.w.displayLabel
+                                       && String(inspectorContainer.w.displayLabel).length > 0)
+                                      ? String(inspectorContainer.w.displayLabel) : "未命名图元"
+                                color: HyTokens.textPrimary
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizeBody
+                                font.weight: Font.Medium
+                            }
+
+                            // 属性页
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.activeInspectorTab === "properties"
+                                spacing: HyTokens.spaceSm
+
+                                Text { text: "标题"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                TextField {
+                                    objectName: "inspLabel"
+                                    Layout.fillWidth: true
+                                    // 初值用只读显示名（label 为空时回退到资产 title），
+                                    // 编辑仍写回 canonical label，不改变数据语义。
+                                    text: (inspectorContainer.w && inspectorContainer.w.displayLabel)
+                                          ? String(inspectorContainer.w.displayLabel) : ""
+                                    onEditingFinished: {
+                                        if (inspectorContainer.w) root.applyInspectorEdit("label", text)
+                                    }
+                                }
+
+                                GridLayout {
+                                    columns: 2
+                                    rowSpacing: HyTokens.spaceSm
+                                    columnSpacing: HyTokens.spaceMd
+                                    Layout.fillWidth: true
+
+                                    Text { text: "X"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    SpinBox {
+                                        objectName: "inspX"
+                                        Layout.fillWidth: true
+                                        from: -10000; to: 10000
+                                        value: inspectorContainer.w ? inspectorContainer.w.x : 0
+                                        onValueModified: {
+                                            if (inspectorContainer.w) root.applyInspectorEdit("x", value)
+                                        }
+                                    }
+                                    Text { text: "Y"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    SpinBox {
+                                        objectName: "inspY"
+                                        Layout.fillWidth: true
+                                        from: -10000; to: 10000
+                                        value: inspectorContainer.w ? inspectorContainer.w.y : 0
+                                        onValueModified: {
+                                            if (inspectorContainer.w) root.applyInspectorEdit("y", value)
+                                        }
+                                    }
+                                    Text { text: "宽"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    SpinBox {
+                                        objectName: "inspW"
+                                        Layout.fillWidth: true
+                                        from: 8; to: 10000
+                                        value: inspectorContainer.w ? inspectorContainer.w.w : 100
+                                        onValueModified: {
+                                            if (inspectorContainer.w) root.applyInspectorEdit("w", value)
+                                        }
+                                    }
+                                    Text { text: "高"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    SpinBox {
+                                        objectName: "inspH"
+                                        Layout.fillWidth: true
+                                        from: 8; to: 10000
+                                        value: inspectorContainer.w ? inspectorContainer.w.h : 100
+                                        onValueModified: {
+                                            if (inspectorContainer.w) root.applyInspectorEdit("h", value)
+                                        }
+                                    }
+                                }
+
+                                // #1177 组态编辑：按资产 catalog schema 动态生成组件自身属性编辑器
+                                // （标题/单位/实时值/数据质量…），写回 canonical item.properties，
+                                // 画布预览与保存重开都随之更新。非资产图元不显示。
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: inspectorContainer.isAsset && root.componentPropertySchema(
+                                        inspectorContainer.w ? inspectorContainer.w.type : "").length > 0
+                                    text: "组件属性（资产定义）"
+                                    color: HyTokens.textSecondary
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                Repeater {
+                                    objectName: "inspectorPropRepeater"
+                                    model: inspectorContainer.isAsset
+                                        ? root.componentPropertySchema(inspectorContainer.w ? inspectorContainer.w.type : "")
+                                        : []
+                                    delegate: Item {
+                                        // pragma ComponentBehavior: Bound 下 delegate 的 modelData
+                                        // 必须显式声明为 required，否则解析为空（字段全空）。
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 58
+                                        readonly property var desc: modelData || ({})
+                                        readonly property string propId: String(desc.id || "")
+                                        readonly property var currentValue: root.componentPropertyValue(
+                                            inspectorContainer.w, propId, desc.defaultValue)
+                                        property string fieldError: ""
+                                        Text {
+                                            id: propFieldLabel
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            color: parent.fieldError.length ? HyTokens.stateCritical : HyTokens.textSecondary
+                                            text: parent.fieldError.length
+                                                  ? (String(desc.name || propId) + " · " + parent.fieldError)
+                                                  : (String(desc.name || propId)
+                                                     + (desc.unit ? (" (" + desc.unit + ")") : "")
+                                                     + (desc.kind === "bindable" ? " · 可绑定" : ""))
+                                            font.pixelSize: HyTokens.fontSizeCaption
+                                        }
+                                        TextField {
+                                            id: propField
+                                            objectName: "inspProp_" + propId
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.topMargin: 20
+                                            height: HyTokens.controlHeight
+                                            text: (currentValue === undefined || currentValue === null)
+                                                  ? "" : String(currentValue)
+                                            // 按 schema 显式校验：非法值不写工程权威，错误就地可见。
+                                            onEditingFinished: {
+                                                const r = root.validatePropertyInput(desc, text)
+                                                parent.fieldError = r.ok ? "" : r.message
+                                                if (!r.ok) {
+                                                    // 非法输入不写权威，并把输入框还原为当前有效值。
+                                                    text = (currentValue === undefined || currentValue === null)
+                                                           ? "" : String(currentValue)
+                                                    return
+                                                }
+                                                root.applyInspectorEdit(propId, r.value)
+                                            }
+                                            ToolTip.visible: parent.fieldError.length > 0
+                                            ToolTip.text: parent.fieldError
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    visible: !inspectorContainer.isAsset
+                                    spacing: HyTokens.spaceSm
+                                    Text { text: "填充色"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                    Button {
+                                        objectName: "inspColorBtn"
+                                        implicitWidth: 120
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        background: Rectangle {
+                                            radius: HyTokens.radiusMd
+                                            border.color: HyTokens.borderSubtle
+                                            border.width: HyTokens.borderWidthDefault
+                                            color: (inspectorContainer.w && inspectorContainer.w.color) ? inspectorContainer.w.color : "#000000"
+                                        }
+                                        contentItem: Text {
+                                            text: (inspectorContainer.w && inspectorContainer.w.color) ? inspectorContainer.w.color : "#000000"
+                                            color: HyTokens.textPrimary
+                                            font.family: HyTokens.fontFamily
+                                            font.pixelSize: HyTokens.fontSizeCaption
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        onClicked: colorDialog.open()
+                                    }
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: inspectorContainer.isAsset
+                                    text: "工业构件外观由组件自身决定，填充色不可在外部设置。"
+                                    color: HyTokens.textDisabled
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                            }
+
+                            // Binding 页：复用既有真实绑定编辑器（与单 Controller Binding 语义一致）。
+                            DesignerComponents.HyBindingsActionsPanel {
+                                objectName: "bindingActionsPanel"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                visible: root.activeInspectorTab === "binding"
+                                hostShell: root
+                                projectTags: root.projectTagNames()
+                            }
+
+                            // 状态页：真实只读投影（当前对象已绑定项 + 来源/回退）。
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.activeInspectorTab === "state"
+                                spacing: HyTokens.spaceSm
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "当前对象 Binding（只读）："
+                                    color: HyTokens.textSecondary
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                }
+                                Repeater {
+                                    model: root.inspectorBindings()
+                                    delegate: Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.tp.length ? (modelData.tp + " ← " + modelData.ref) : "（无）"
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontCodeFamily
+                                        font.pixelSize: HyTokens.fontSizeCaption
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    Item { Layout.fillHeight: true }
+                    Item { Layout.fillHeight: true; visible: root.activePageId !== "P11" }
+                }
+
+                ColorDialog {
+                    id: colorDialog
+                    objectName: "inspColorDialog"
+                    selectedColor: (function () {
+                        const w = root.activeInspectorWidget
+                        return (w && w.color) ? w.color : "#000000"
+                    })()
+                    onAccepted: root.applyInspectorEdit("color", colorDialog.color)
                 }
             }
         }

@@ -14,7 +14,7 @@ QtObject {
     //   取**消费面最大组现值**提升为 canonical（零变更优先）。
     //   受影响文件清单与回归口径：见 #930 / #1311 登记（D107 裁定）。
 
-    // Colors aligned with shared ThemeTokens (`.agents/skills/ui-ux-pro/` skill)
+    // Colors aligned with shared HyThemeTokens (`.agents/skills/ui-ux-pro/` skill)
     readonly property color colorBgBase: "#1A1A2E"
     readonly property color colorBgPanel: "#16213E"
     readonly property color colorBgPanelAlt: "#0F3460"
@@ -97,7 +97,7 @@ QtObject {
     // ── 产品页面色板（`page*`，D111-a=A）：由 Runtime/Designer 页面存量散值**反推**，
     //    取值 = 该族最高频值（零视觉变更优先）；与 canonical（`HyTokens`/`HyTheme`）
     //    是**并存的一套页面级色板**（canonical 管设计系统部件，`page*` 管页面壳/画布）。
-    //    ⚠️ 三个宿主（本文件 / `HySharedDesignTokens` / `ThemeTokens`）必须保持同值。
+    //    ⚠️ 三个宿主（本文件 / `HySharedDesignTokens` / `HyThemeTokens`）必须保持同值。
     readonly property color pageSurfaceDeep: "#08111A"
     readonly property color pageSurfaceRaised: "#1B2838"
     readonly property color pageAccentPrimary: "#4EB2FF"

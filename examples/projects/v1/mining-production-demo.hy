@@ -84,7 +84,7 @@
         "items": [
           {
             "id": "ov-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "煤矿生产总览",
@@ -198,7 +198,7 @@
         "items": [
           {
             "id": "belt-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "运输监控",
@@ -352,7 +352,7 @@
         "items": [
           {
             "id": "vent-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "通风监控",

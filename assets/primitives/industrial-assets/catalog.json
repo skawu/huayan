@@ -18,26 +18,44 @@
     {
       "path": "components/component.industrial-metric-card.json",
       "kind": "component",
-      "bytes": 1183,
-      "sha256": "1375be5e8b2448682b15f8aae232b76dcd538b77e61cb88a0260621f14a1a682"
+      "bytes": 1179,
+      "sha256": "5320e1314f5eee897a3d48d9e8c07eb20755aff220ee1e0c81a88158d387af8c"
     },
     {
       "path": "components/component.industrial-status-light.json",
       "kind": "component",
-      "bytes": 1195,
-      "sha256": "71e4c132897529f118171724c66c038d0172fb526066e52e6229919119483b97"
+      "bytes": 1197,
+      "sha256": "d80739c0712b13bd99e175c6a985a3c6f8bfff56e10663c421b7aafe4c6af5d6"
     },
     {
       "path": "components/component.industrial-labeled-value.json",
       "kind": "component",
-      "bytes": 1469,
-      "sha256": "68853f5f369dea7388ed53d80a046ae9e319a94221a909799d4a37cfbeb13d4f"
+      "bytes": 1471,
+      "sha256": "5afc414b111df844f8be1fc83fb07673b474214b6fb6e34edb29bd08611ce70e"
+    },
+    {
+      "path": "components/component.industrial-tank.json",
+      "kind": "component",
+      "bytes": 1458,
+      "sha256": "9380e8cff36e27a3177773c041bac957ea04c088377926921c31ec6345fa9eaa"
+    },
+    {
+      "path": "components/component.industrial-valve.json",
+      "kind": "component",
+      "bytes": 1230,
+      "sha256": "f5343461c0a716a0dabd195a54d609984b02561cda31b2581c5f4526b5f589f2"
+    },
+    {
+      "path": "components/component.industrial-pipe.json",
+      "kind": "component",
+      "bytes": 1354,
+      "sha256": "50c23ff7cbd524817e7e1c755d29b7c8ee21ffc1cbe8aaa9db9b164810786f39"
     },
     {
       "path": "components/component.industrial-pump.json",
       "kind": "component",
-      "bytes": 2095,
-      "sha256": "c4238d8343ccaef5b499832085b19f3f46f42aa6fa5830a19e02af7d885c469e"
+      "bytes": 2108,
+      "sha256": "b7cfac8037ef9b2b2291b0c9cb4d045dcd47cde82c726afc5c1d525a03e36bd2"
     },
     {
       "path": "kits/kit.pump-station-monitoring.json",
@@ -97,6 +115,9 @@
     "components/component.industrial-pump.json",
     "components/component.industrial-metric-card.json",
     "components/component.industrial-status-light.json",
-    "components/component.industrial-labeled-value.json"
+    "components/component.industrial-labeled-value.json",
+    "components/component.industrial-tank.json",
+    "components/component.industrial-valve.json",
+    "components/component.industrial-pipe.json"
   ]
 }

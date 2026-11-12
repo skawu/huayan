@@ -38,7 +38,7 @@
         "items": [
           {
             "id": "item-header-section",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "DM-01 离散制造产线监控系统",
@@ -261,7 +261,7 @@
           },
           {
             "id": "item-oee-trend",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 850, "y": 760, "width": 500, "height": 280,
             "properties": {
               "title": "OEE 趋势",
@@ -275,7 +275,7 @@
           },
           {
             "id": "item-defect-trend",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 1380, "y": 760, "width": 500, "height": 280,
             "properties": {
               "title": "缺陷率趋势",
@@ -299,7 +299,7 @@
         "items": [
           {
             "id": "item-quality-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "质量详情 · 缺陷率与过程能力监控",

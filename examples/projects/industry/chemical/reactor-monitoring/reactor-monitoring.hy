@@ -42,7 +42,7 @@
         "items": [
           {
             "id": "item-header-section",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "CH-01 反应釜监控系统",
@@ -261,7 +261,7 @@
           },
           {
             "id": "item-trend-temp",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 20, "y": 530, "width": 580, "height": 260,
             "properties": {
               "title": "反应温度趋势",
@@ -275,7 +275,7 @@
           },
           {
             "id": "item-trend-pressure",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 620, "y": 530, "width": 580, "height": 260,
             "properties": {
               "title": "釜内压力趋势",
@@ -324,7 +324,7 @@
         "items": [
           {
             "id": "item-detail-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "批次详情 · B2026-0501",

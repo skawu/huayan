@@ -242,9 +242,9 @@
 - DeviceModelEditorController：树选择事件路由（itemType 2→FBNetwork, 3→FB 类型信息）
 - `selectedFBTypeInfo`/`selectedFBNetworkData` Q_PROPERTY + update 方法
 - HyDesignerWindow 侧边栏：新增 deviceModel（"设备模型"）、fbEditor（"FB 编辑器"）Section
-- FBPropertyPanel TabBar：事件入/事件出/数据入/数据出四 Tab + StackLayout 绑定
-- DesignerWorkspacePane：树选择事件 → FBPropertyPanel + FBCanvasItem 联动
-- FBCanvasItem.loadFromData() QML 函数：动态加载 FB 网络视图
+- HyFBPropertyPanel TabBar：事件入/事件出/数据入/数据出四 Tab + StackLayout 绑定
+- HyWorkspacePane：树选择事件 → HyFBPropertyPanel + HyFBCanvasItem 联动
+- HyFBCanvasItem.loadFromData() QML 函数：动态加载 FB 网络视图
 - 新增设备按钮（硬编码 "NewDevice" 占位）
 
 ---

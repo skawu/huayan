@@ -230,7 +230,7 @@ function(huayan_register_source_gates)
     endif()
 
     # 设计令牌一致性门禁（裁定 D122-a=A）：三宿主同值（`page*`/`state*`/`chart*`）· 引用可解析
-    # （`ThemeTokens.x` 等 F7 同类缺陷）· 命名与族完整性。**只读、无批量改写能力**；
+    # （`HyThemeTokens.x` 等 F7 同类缺陷）· 命名与族完整性。**只读、无批量改写能力**；
     # 纯源码树静态检查（不需要 Qt 工具）⇒ 与 `huayan.boundary` 一样对各 Scope 无条件注册。
     add_test(NAME huayan.token-consistency
              COMMAND "${CMAKE_COMMAND}"

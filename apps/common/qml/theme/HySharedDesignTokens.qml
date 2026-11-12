@@ -21,7 +21,7 @@ QtObject {
     readonly property color colorBorder: "#2A3A55"
     readonly property color colorBorderSoft: "#1E2D45"
     readonly property color colorAccent: "#2196F3"
-    // 强调底上的文字色（同 `ThemeTokens.onAccentText`；裁定 D124a=①）。
+    // 强调底上的文字色（同 `HyThemeTokens.onAccentText`；裁定 D124a=①）。
     readonly property color onAccentText: "#ffffff"
     readonly property color colorSuccess: "#4CAF50"
     readonly property color colorWarning: "#FFA500"
@@ -98,7 +98,7 @@ QtObject {
     readonly property real statePulseSpeed: 1.2
     readonly property int stateTransitionMs: 200
 
-    // ── 产品页面色板（`page*`，D111-a=A）：与 `HyDesignTokens`/`ThemeTokens` **同值**（三宿主需保持一致）。
+    // ── 产品页面色板（`page*`，D111-a=A）：与 `HyDesignTokens`/`HyThemeTokens` **同值**（三宿主需保持一致）。
     readonly property color pageSurfaceDeep: "#08111A"
     readonly property color pageSurfaceRaised: "#1B2838"
     readonly property color pageAccentPrimary: "#4EB2FF"
@@ -134,7 +134,7 @@ QtObject {
     readonly property color chartSeries5: "#26C6DA"
     readonly property color chartSeries6: "#AB47BC"
 
-    // ── C 类扩展族（D115-b=A，2026-09-20）：与 `HyDesignTokens`/`ThemeTokens` **同值**
+    // ── C 类扩展族（D115-b=A，2026-09-20）：与 `HyDesignTokens`/`HyThemeTokens` **同值**
     readonly property color pageAccentLight: "#9FD3FF"
     readonly property color pageAccentCyan: "#2DC6FF"
     readonly property color pageTextNeutral: "#808080"

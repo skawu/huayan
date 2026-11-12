@@ -12,7 +12,7 @@ class FunctionBlock;
 
 /// @brief FB 画布控制器
 ///
-/// 桥接 IEC 61499 FBNetwork 模型与 QML FBCanvasItem 之间。
+/// 桥接 IEC 61499 FBNetwork 模型与 QML HyFBCanvasItem 之间。
 /// 管理功能块实例、连接关系和撤销/重做栈。
 ///
 /// 使用方式（QML）：

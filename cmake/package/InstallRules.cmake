@@ -39,7 +39,7 @@ set(_huayan_install_libraries
     hy_binding
     hy_gateway
     hy_gateway_core
-    modbus
+    # 注：bundled libmodbus 由 cmake/dependencies/LibModbus.cmake 自行安装，不在此列表。
     hy_messaging
     hy_project_model
     hy_tags
@@ -76,17 +76,10 @@ foreach(_t open62541 paho-mqtt3c)
     endif()
 endforeach()
 
-# ── Windows Qt Quick deploy libraries (official Qt, guarded by HUAYAN_HAS_QT) ──
-# The per-app windeployqt step (qt_generate_deploy_script, see QtDeploy.cmake)
-# already copies the Qt runtime. This explicit list covers the Quick style
-# plugins that the generic deploy sometimes misses on Windows. No-op on non-Qt
-# builds and on non-Windows hosts.
-if(HUAYAN_HAS_QT AND WIN32 AND HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES)
-    install(
-        FILES ${HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES}
-        DESTINATION ${CMAKE_INSTALL_BINDIR}
-    )
-endif()
+# Windows Qt Quick 风格插件部署已交由 Qt 官方部署 API 自动完成
+# （huayan_deploy_qt_app -> qt_deploy_runtime_dependencies / qt_deploy_qml_imports，
+# 底层 windeployqt 按实际依赖收集 QuickControls2* 风格插件 DLL）。
+# 原手工点名清单 HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES 已随部署现代化移除。
 
 # ── V1 example projects ────────────────────────────────────────────────────
 # Authored in the repo; guarded so a minimal checkout without examples still
@@ -95,6 +88,22 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/v1")
     install(
         DIRECTORY "${CMAKE_SOURCE_DIR}/examples/projects/v1"
         DESTINATION "examples/projects"
+    )
+endif()
+
+# ── Reference pump project (canonical, shipped as read-only template) ──────────
+# P01「样例」一键打开此工程；首次打开时由程序安全复制为用户副本，绝不写回安装文件。
+if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/pump-station-monitoring-canonical.hy")
+    install(
+        FILES "${CMAKE_SOURCE_DIR}/examples/projects/pump-station-monitoring-canonical.hy"
+        DESTINATION "examples/projects"
+    )
+endif()
+# 离线工业资产包（catalog + 构件定义 + 预览/运行态 QML 依赖）。
+if(EXISTS "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets")
+    install(
+        DIRECTORY "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets"
+        DESTINATION "assets/primitives"
     )
 endif()
 

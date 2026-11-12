@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Huayan Designer app icon — editable vector source (brand-derived, trademark-safe).
+  Motif: isometric blue cube + white "gateway" opening, derived from the approved Huayan brand
+  mark assets/branding/huayan-logo-single.png (do NOT replace the official logo with this file).
+  Brand blues: top #2E9BFF, left #1B4FD8, right #2E7BF0. Transparent background.
+  The shipped apps/designer/huayan-designer.ico is rasterized from this geometry at
+  16/20/24/32/48/64/128/256 px (true per-size frames, not a single downscaled bitmap).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <clipPath id="cubeSilhouette" clipPathUnits="userSpaceOnUse">
+      <polygon points="128,10.24 245.76,69.12 245.76,186.88 128,245.76 10.24,186.88 10.24,69.12"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#cubeSilhouette)">
+    <polygon points="128,10.24 245.76,69.12 128,128 10.24,69.12" fill="#2E9BFF"/>
+    <polygon points="10.24,69.12 128,128 128,245.76 10.24,186.88" fill="#1B4FD8"/>
+    <polygon points="128,128 245.76,69.12 245.76,186.88 128,245.76" fill="#2E7BF0"/>
+    <path fill="#FFFFFF" fill-rule="evenodd" d="
+      M76.8,256 L76.8,179.2 A51.2,51.2 0 0 1 179.2,179.2 L179.2,256 Z
+      M110.08,256 L110.08,179.2 A17.92,17.92 0 0 1 145.92,179.2 L145.92,256 Z"/>
+  </g>
+</svg>

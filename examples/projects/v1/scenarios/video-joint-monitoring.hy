@@ -50,7 +50,7 @@
         "items": [
           {
             "id": "video-joint-header",
-            "type": "IndustrialVideoP0HeaderSection",
+            "type": "HyIndustrialVideoP0HeaderSection",
             "x": 34, "y": 24, "width": 1852, "height": 88,
             "properties": { "title": "联合视频监控", "subtitle": "视频主墙 / 告警核验 / 值守联动" },
             "bindingModels": [
@@ -61,7 +61,7 @@
           },
           {
             "id": "video-joint-tile",
-            "type": "IndustrialVideoTile",
+            "type": "HyIndustrialVideoTile",
             "x": 64, "y": 144, "width": 428, "height": 272,
             "properties": { "title": "重点画面", "statusText": "在线", "footerText": "视频联动稳定", "state": "online", "visible": true },
             "bindingModels": [
@@ -72,7 +72,7 @@
           },
           {
             "id": "video-joint-rail",
-            "type": "IndustrialVideoP0OperationsRail",
+            "type": "HyIndustrialVideoP0OperationsRail",
             "x": 1544, "y": 136, "width": 312, "height": 694,
             "properties": { "monitorItems": [], "eventItems": [], "alarmRows": [] },
             "bindingModels": [
@@ -85,7 +85,7 @@
           },
           {
             "id": "video-joint-band",
-            "type": "IndustrialVideoP0JointBand",
+            "type": "HyIndustrialVideoP0JointBand",
             "x": 64, "y": 842, "width": 1792, "height": 206,
             "properties": { "items": [] },
             "bindingModels": [

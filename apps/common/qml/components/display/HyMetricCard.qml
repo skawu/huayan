@@ -12,17 +12,22 @@ Rectangle {
     property string trend: "stable"
     property string iconName: ""
     property bool emphasis: false
-    property color toneColor: ThemeTokens.colorAccent
-    property color panelColor: ThemeTokens.pageSurfaceRaised
-    property color lineColor: ThemeTokens.colorBorder
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.colorTextSecondary
+    // ── 运行样本质量/新鲜度（系统态，非用户可绑定；由场景 applyTagState 写入）──
+    // 与 HyGauge/HyTrend 同契约：tagQuality 0=Good 1=Bad 2=Uncertain；
+    // tagFreshness: never-observed|fresh|stale。质量须诚实呈现，不得冒充实时 Good。
+    property int tagQuality: 0
+    property string tagFreshness: "never-observed"
+    property color toneColor: HyThemeTokens.colorAccent
+    property color panelColor: HyThemeTokens.pageSurfaceRaised
+    property color lineColor: HyThemeTokens.colorBorder
+    property color textColor: HyThemeTokens.colorTextPrimary
+    property color mutedTextColor: HyThemeTokens.colorTextSecondary
     property color valueColor: textColor
 
     readonly property color statusColor: {
-        if (status === "alarm" || status === "danger")   return ThemeTokens.colorDanger
-        if (status === "warning") return ThemeTokens.colorWarning
-        if (status === "offline" || status === "disabled") return ThemeTokens.colorTextSecondary
+        if (status === "alarm" || status === "danger")   return HyThemeTokens.colorDanger
+        if (status === "warning") return HyThemeTokens.colorWarning
+        if (status === "offline" || status === "disabled") return HyThemeTokens.colorTextSecondary
         return toneColor
     }
 
@@ -33,10 +38,25 @@ Rectangle {
     }
 
     readonly property color trendColor: {
-        if (trend === "up")    return ThemeTokens.colorSuccess
-        if (trend === "down")  return ThemeTokens.colorDanger
+        if (trend === "up")    return HyThemeTokens.colorSuccess
+        if (trend === "down")  return HyThemeTokens.colorDanger
         return mutedTextColor
     }
+
+    // 样本质量诚实呈现（与 HyGauge 同契约）：新鲜度优先于质量。
+    readonly property string __qualityLabel:
+        tagFreshness === "never-observed" ? "无数据" :
+        tagFreshness === "stale" ? "陈旧" :
+        tagQuality === 0 ? "Good" :
+        tagQuality === 1 ? "BAD" :
+        tagQuality === 2 ? "Uncertain" : ""
+    readonly property color __qualityColor:
+        tagFreshness === "never-observed" ? HyThemeTokens.colorTextSecondary :
+        tagFreshness === "stale" ? HyThemeTokens.colorWarning :
+        tagQuality === 0 ? HyThemeTokens.colorSuccess :
+        tagQuality === 1 ? HyThemeTokens.colorDanger :
+        tagQuality === 2 ? HyThemeTokens.colorWarning :
+        HyThemeTokens.colorSuccess
 
     radius: 12
     color: panelColor
@@ -56,6 +76,29 @@ Rectangle {
             GradientStop { position: 0.0; color: root.statusColor }
             GradientStop { position: 0.6; color: root.toneColor }
             GradientStop { position: 1.0; color: Qt.rgba(0,0,0,0) }
+        }
+    }
+
+    // 质量戳（系统态，与 HyGauge 同契约）：诚实呈现 Good/Bad/Stale/无数据。
+    Rectangle {
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 8
+        width: qBadgeLabel.width + 14
+        height: 16
+        radius: 8
+        color: root.__qualityColor
+        opacity: 0.92
+        visible: root.__qualityLabel.length > 0
+
+        Text {
+            id: qBadgeLabel
+            anchors.centerIn: parent
+            text: root.__qualityLabel
+            font.pixelSize: 9
+            font.bold: true
+            font.family: "Noto Sans SC"
+            color: "white"
         }
     }
 

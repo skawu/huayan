@@ -1,0 +1,642 @@
+// 真实页面行为探针（#1177 / HY-UX-DES-002）
+//
+// 目的：为页面注册表中 maturity: real 的每一页提供"运行时读写工程事实"的证据，
+// 使成熟度声明由行为证明，而不是人工清单。本测试不校验渲染像素，只校验
+// 「该页确实消费/产出 ProjectDocumentController（或壳级工程事实）」。
+//
+// 每页探针（PROBE(Pxx) 标记由一致性门禁解析，禁止只改注册表不补探针）：
+//   P01 最近工程列表来自 controller.listProjects
+//   P07 模型浏览器：catalog 来自控制器资产目录（非空）
+//   P08 模型定义编辑器：saveUserComponentType 后 types +1（写→读闭环）
+//   P09 实例配置：读取画布实例快照（P11 写入后 instances>=1）
+//   P11 画布：经真实交互路径（P12 双击 → 壳插入）后 canvasWidgets>=1，
+//               buildItemsFromCanvas 与之一致
+//   P12 组件库：allWidgets 来自控制器资产目录（非空），双击真实插入
+//   P15 绑定：提交绑定后壳 objectBindings[选中对象] 非空
+//   P19 校验：注入悬空绑定后 validationErrors 非空
+//   P14 新建点位：写入工程事实→校验可见→保存→重开仍在（原型页局部探针）
+//   P23 工程副本导出：真实文件 + 真实 SHA-256 + 未保存修改时拒绝（原型页局部探针）
+
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QMetaObject>
+#include <QObject>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
+#include <QString>
+#include <QStringList>
+#include <QTimer>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
+#include <cstdio>
+
+#include "projectdocumentcontroller.h"
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool ok, const QString& what)
+{
+    std::printf("%s: %s\n", ok ? "PASS" : "FAIL", qPrintable(what));
+    if (!ok)
+        ++g_failures;
+}
+
+void spin(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+QObject* pageItem(QObject* window)
+{
+    QObject* host = window ? window->findChild<QObject*>(QStringLiteral("pageHost")) : nullptr;
+    return host ? host->property("item").value<QObject*>() : nullptr;
+}
+
+bool gotoPage(QObject* window, const QString& id)
+{
+    const bool invoked = QMetaObject::invokeMethod(
+        window, "activatePage", Q_ARG(QVariant, QVariant(id)));
+    for (int i = 0; i < 40; ++i) {
+        if (window->property("activePageId").toString() == id && pageItem(window) != nullptr)
+            return invoked;
+        spin(40);
+    }
+    return false;
+}
+
+int listLen(QObject* obj, const char* prop)
+{
+    return obj ? obj->property(prop).value<QVariantList>().size() : -1;
+}
+
+// 向窗口发送真实按键事件（经 QQuickWindow 转发给 activeFocusItem），
+// 用于验证快捷键路径，而不是绕过 UI 直接调用 undo()/removeSelectedWidgets()。
+void sendKey(QObject* window, int key, Qt::KeyboardModifiers mods)
+{
+    if (!window) return;
+    QKeyEvent press(QEvent::KeyPress, key, mods);
+    QKeyEvent release(QEvent::KeyRelease, key, mods);
+    QCoreApplication::sendEvent(window, &press);
+    QCoreApplication::sendEvent(window, &release);
+}
+
+}  // namespace
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    QGuiApplication app(argc, argv);
+
+    QQmlApplicationEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    // 真实工程控制器：本测试校验"页面消费/产出工程事实"，不能用替身。
+    ProjectDocumentController controller;
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+    engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+    if (engine.rootObjects().isEmpty()) {
+        std::printf("FAIL: shell did not load\n");
+        return 1;
+    }
+    QObject* window = engine.rootObjects().constFirst();
+    spin(250);
+
+    QMetaObject::invokeMethod(window, "createAndOpenNewProject",
+                              Q_ARG(QVariant, QVariant(QStringLiteral("行为探针工程"))));
+    spin(350);
+    check(window->property("activePageId").toString() == QStringLiteral("P04"),
+          QStringLiteral("基线：新建工程落 P04（active=%1）")
+              .arg(window->property("activePageId").toString()));
+
+    // 创建后、进画布前：权威会话应已含默认画面（首存前由 loadProject 的会话回退提供）。
+    {
+        const QString pid = window->property("currentProject").toMap()
+                                .value(QStringLiteral("projectId")).toString();
+        const QVariantMap reloaded = controller.loadProject(controller.projectFilePath(pid));
+        const int seededPages = reloaded.value(QStringLiteral("project")).toMap()
+                                    .value(QStringLiteral("pages")).toList().size();
+        check(seededPages == 1,
+              QStringLiteral("基线：新建工程权威可读到默认画面（pages=%1）").arg(seededPages));
+    }
+
+    // 决策①基线：新建空白工程即应有一张可编辑的空白画面（稳定 id / 名称 / entryPageId），
+    // 使首次拖入的图元能被权威接受并持久化。此处走真实新建路径，不再手工补页面。
+    check(gotoPage(window, "P11"), QStringLiteral("新建后打开画布（P11）"));
+    spin(300);
+    QObject* freshCanvas = pageItem(window);
+    const QVariantList freshPages = freshCanvas
+        ? freshCanvas->property("pageModel").value<QVariantList>() : QVariantList();
+    const QString firstPageName = freshPages.isEmpty()
+        ? QString()
+        : freshPages.first().toMap().value(QStringLiteral("pageName")).toString();
+    const QString firstPageId = freshPages.isEmpty()
+        ? QString()
+        : freshPages.first().toMap().value(QStringLiteral("templateName")).toString();
+    check(freshPages.size() == 1 && firstPageName == QStringLiteral("画面 1")
+              && firstPageId == QStringLiteral("page-1"),
+          QStringLiteral("PROBE(P11) 新建工程自带空白画面：pages=%1 id=%2 name=%3")
+              .arg(freshPages.size()).arg(firstPageId).arg(firstPageName));
+
+
+
+    // ── P12 组件库：读资产目录 + 真实双击插入（走 壳 insertSharedWidget → P11）──
+    check(gotoPage(window, "P12"), QStringLiteral("P12 可进入"));
+    spin(250);
+    QObject* p12 = pageItem(window);
+    const int allWidgets = listLen(p12, "allWidgets");
+    check(allWidgets > 0,
+          QStringLiteral("PROBE(P12) 读取工程事实：allWidgets=%1（控制器资产目录）").arg(allWidgets));
+
+    QString widgetId;
+    bool insertEmitted = false;
+    if (p12) {
+        // 与 shell_page_matrix 的既有真实路径一致：双击普通图元 → 壳 insertSharedWidget
+        // → 跳 P11 → pageHost.onLoaded 注入 addCanvasWidget（避免资产 materialize 分支干扰）。
+        insertEmitted = QMetaObject::invokeMethod(
+            p12, "doubleClicked",
+            Q_ARG(QString, QStringLiteral("Button")),
+            Q_ARG(QString, QStringLiteral("行为探针")),
+            Q_ARG(QVariant, QVariant(QVariantMap())));
+    }
+
+
+    // ── P11 画布：真实交互插入后应有图元，且序列化一致 ──
+    int widgets = 0;
+    for (int i = 0; i < 80; ++i) {
+        spin(50);
+        QObject* pg = pageItem(window);
+        if (pg && window->property("activePageId").toString() == QStringLiteral("P11")) {
+            widgets = pg->property("canvasWidgets").value<QVariantList>().size();
+            if (widgets > 0)
+                break;
+        }
+    }
+    QObject* p11 = pageItem(window);
+    check(insertEmitted && widgets >= 1,
+          QStringLiteral("PROBE(P11) 写入工程事实：emitted=%1 active=%2 pending=%3 canvasWidgets=%4")
+              .arg(insertEmitted).arg(window->property("activePageId").toString())
+              .arg(window->property("pendingCanvasWidgetLabel").toString()).arg(widgets));
+
+    QVariant builtItems;
+    const bool built = p11 && QMetaObject::invokeMethod(
+        p11, "buildItemsFromCanvas", Q_RETURN_ARG(QVariant, builtItems));
+    check(built && builtItems.toList().size() == widgets,
+          QStringLiteral("PROBE(P11) 序列化与画布一致：buildItemsFromCanvas=%1, canvasWidgets=%2")
+              .arg(builtItems.toList().size()).arg(widgets));
+
+    // 首次落件回归（决策①的验收点）：等待权威重投影后图元仍在。
+    // 修复前此处会变成 0（插入后 reloadFromEditingDocument 以空页覆盖）。
+    spin(1200);
+    const int widgetsSettled = listLen(pageItem(window), "canvasWidgets");
+    check(widgetsSettled == widgets,
+          QStringLiteral("PROBE(P11) 首次落件不被权威重投影清空：settled=%1 expect=%2")
+              .arg(widgetsSettled).arg(widgets));
+
+    // 选中身份由 insertSharedWidget 写入；读回用于 P15/P19。
+    const QString selectedId = window->property("selectedObjectId").toString();
+    if (!selectedId.isEmpty())
+        widgetId = selectedId;
+
+    // PROBE(P11) 撤销/重做（HY-UX-DES-002「编辑支持撤销重做」）：
+    // 新增可回退、可重做，且数量回到原值。放在读取选中身份之后，
+    // 避免撤销引起的选择清空影响后续 P15 探针。
+    {
+        QObject* canvas = pageItem(window);
+        const int beforeUndo = listLen(canvas, "canvasWidgets");
+        const bool undoOk = canvas && QMetaObject::invokeMethod(canvas, "undo");
+        spin(150);
+        const int afterUndo = listLen(pageItem(window), "canvasWidgets");
+        const bool redoOk = pageItem(window) && QMetaObject::invokeMethod(pageItem(window), "redo");
+        spin(150);
+        const int afterRedo = listLen(pageItem(window), "canvasWidgets");
+        check(undoOk && redoOk && afterUndo == beforeUndo - 1 && afterRedo == beforeUndo,
+              QStringLiteral("PROBE(P11) 撤销/重做：%1 → undo %2 → redo %3")
+                  .arg(beforeUndo).arg(afterUndo).arg(afterRedo));
+        // 恢复选中身份，供 P15 继续使用（撤销/重做会清空选择）。
+        QMetaObject::invokeMethod(window, "selectWidgetById", Q_ARG(QVariant, QVariant(widgetId)));
+        spin(120);
+    }
+
+    // PROBE(P11) 缩放手柄：单步提交几何（位置+尺寸）且可撤销；右键菜单已就位。
+    {
+        QObject* canvas = pageItem(window);
+        const QVariantList ws = canvas ? canvas->property("canvasWidgets").toList() : QVariantList();
+        bool geoOk = false;
+        if (!ws.isEmpty()) {
+            const QVariantMap w0 = ws.first().toMap();
+            const int oldW = w0.value(QStringLiteral("w")).toInt();
+            const int newW = oldW + 40;
+            const int newH = w0.value(QStringLiteral("h")).toInt() + 20;
+            const bool applied = QMetaObject::invokeMethod(
+                canvas, "applyWidgetGeometry",
+                Q_ARG(QVariant, QVariant(0)),
+                Q_ARG(QVariant, QVariant(w0.value(QStringLiteral("x")))),
+                Q_ARG(QVariant, QVariant(w0.value(QStringLiteral("y")))),
+                Q_ARG(QVariant, QVariant(newW)),
+                Q_ARG(QVariant, QVariant(newH)));
+            spin(150);
+            const int w1 = pageItem(window)->property("canvasWidgets").toList()
+                               .first().toMap().value(QStringLiteral("w")).toInt();
+            QMetaObject::invokeMethod(pageItem(window), "undo");
+            spin(150);
+            const int w2 = pageItem(window)->property("canvasWidgets").toList()
+                               .first().toMap().value(QStringLiteral("w")).toInt();
+            QMetaObject::invokeMethod(pageItem(window), "redo");
+            spin(150);
+            geoOk = applied && w1 == newW && w2 == oldW;
+        }
+        check(geoOk, QStringLiteral("PROBE(P11) 缩放手柄单步提交几何并可撤销"));
+        check(canvas && canvas->findChild<QObject*>(QStringLiteral("canvasContextMenu")) != nullptr,
+              QStringLiteral("PROBE(P11) 图元右键上下文菜单存在"));
+        // 撤销/重做清空选择，恢复身份供 P15 使用。
+        QMetaObject::invokeMethod(window, "selectWidgetById", Q_ARG(QVariant, QVariant(widgetId)));
+        spin(120);
+    }
+
+    // PROBE(P11) 批量排版：全选后左对齐使 x 一致，且可撤销；框选层已就位。
+    {
+        QObject* canvas = pageItem(window);
+        const bool addedSecond = canvas && QMetaObject::invokeMethod(
+            canvas, "addCanvasWidget",
+            Q_ARG(QVariant, QVariant(QStringLiteral("第二图元"))),
+            Q_ARG(QVariant, QVariant(300)), Q_ARG(QVariant, QVariant(300)),
+            Q_ARG(QVariant, QVariant(QString())),
+            Q_ARG(QVariant, QVariant(QVariantMap())));
+        spin(150);
+        QMetaObject::invokeMethod(pageItem(window), "selectAllWidgets");
+        spin(100);
+        // 工具栏「对齐」按钮的可用性来自 selectionCount 联动。
+        QObject* toolbar = canvas ? canvas->findChild<QObject*>(QStringLiteral("canvasToolbar")) : nullptr;
+        check(toolbar != nullptr && toolbar->property("selectionCount").toInt() >= 2,
+              QStringLiteral("PROBE(P11) 工具栏选择数量联动：selectionCount=%1")
+                  .arg(toolbar ? toolbar->property("selectionCount").toInt() : -1));
+        check(toolbar && toolbar->findChild<QObject*>(QStringLiteral("canvasMoreMenu")) != nullptr,
+              QStringLiteral("PROBE(P11) 工具栏溢出菜单存在（低频操作可发现）"));
+        const bool aligned = QMetaObject::invokeMethod(
+            pageItem(window), "alignSelected",
+            Q_ARG(QVariant, QVariant(QStringLiteral("left"))));
+        spin(150);
+        const QVariantList ws = pageItem(window)->property("canvasWidgets").toList();
+        bool sameX = ws.size() >= 2;
+        const int x0 = ws.isEmpty() ? -1 : ws.first().toMap().value(QStringLiteral("x")).toInt();
+        for (int i = 1; i < ws.size(); ++i) {
+            if (ws.at(i).toMap().value(QStringLiteral("x")).toInt() != x0)
+                sameX = false;
+        }
+        QMetaObject::invokeMethod(pageItem(window), "undo");
+        spin(150);
+        check(addedSecond && aligned && sameX,
+              QStringLiteral("PROBE(P11) 批量对齐：%1 个图元左对齐后 x 一致（x=%2）")
+                  .arg(ws.size()).arg(x0));
+        check(canvas && canvas->findChild<QObject*>(QStringLiteral("canvasMarquee")) != nullptr
+                  && canvas->findChild<QObject*>(QStringLiteral("canvasBlankArea")) != nullptr,
+              QStringLiteral("PROBE(P11) 框选层与空白命中区存在"));
+        QMetaObject::invokeMethod(window, "selectWidgetById", Q_ARG(QVariant, QVariant(widgetId)));
+        spin(120);
+    }
+
+    // ── P09 实例配置：读画布实例快照（语义为"最近载入/保存"的快照）──
+    // 先执行真实保存命令，使 P11 把当前画布发布为实例快照，再让 P09 读取。
+    QMetaObject::invokeMethod(window, "saveActivePage");
+    spin(350);
+    check(window->property("projectDirty").toBool() == false,
+          QStringLiteral("基线：P11 修改经真实保存命令落盘（projectDirty=false）"));
+    check(gotoPage(window, "P09"), QStringLiteral("P09 可进入"));
+    spin(250);
+    check(listLen(pageItem(window), "instances") >= 1,
+          QStringLiteral("PROBE(P09) 读取工程事实：instances=%1（来自画布实例快照）")
+              .arg(listLen(pageItem(window), "instances")));
+
+    // ── P07 模型浏览器：读资产目录 ──
+    check(gotoPage(window, "P07"), QStringLiteral("P07 可进入"));
+    spin(200);
+    check(listLen(pageItem(window), "catalog") > 0,
+          QStringLiteral("PROBE(P07) 读取工程事实：catalog=%1（控制器资产目录）")
+              .arg(listLen(pageItem(window), "catalog")));
+
+    // ── P08 模型定义编辑器：写用户类型 → 重建页面后 types +1 ──
+    check(gotoPage(window, "P08"), QStringLiteral("P08 可进入"));
+    spin(150);
+    const int typesBefore = listLen(pageItem(window), "types");
+    QVariantMap typeDef;
+    typeDef.insert(QStringLiteral("id"), QStringLiteral("user.probe.type"));
+    typeDef.insert(QStringLiteral("type"), QStringLiteral("ProbeType"));
+    typeDef.insert(QStringLiteral("name"), QStringLiteral("行为探针类型"));
+    typeDef.insert(QStringLiteral("category"), QStringLiteral("用户组件"));
+    typeDef.insert(QStringLiteral("defaultWidth"), 120);
+    typeDef.insert(QStringLiteral("defaultHeight"), 80);
+    QVariantMap typeDefaults;
+    typeDefaults.insert(QStringLiteral("title"), QStringLiteral("探针"));
+    typeDef.insert(QStringLiteral("defaultProperties"), typeDefaults);
+    const bool savedType = controller.saveUserComponentType(typeDef);
+    spin(200);
+    check(gotoPage(window, "P01"), QStringLiteral("P08→P01 中转（强制重建页面）"));
+    check(gotoPage(window, "P08"), QStringLiteral("P08 重新进入"));
+    spin(200);
+    const int typesAfter = listLen(pageItem(window), "types");
+    check(savedType && typesAfter == typesBefore + 1,
+          QStringLiteral("PROBE(P08) 读写工程事实：新增用户类型后 types %1→%2")
+              .arg(typesBefore).arg(typesAfter));
+
+    // ── P15 绑定：提交绑定写入 objectBindings ──
+    check(gotoPage(window, "P15"), QStringLiteral("P15 可进入"));
+    spin(250);
+    QObject* p15 = pageItem(window);
+    if (p15) {
+        p15->setProperty("bindingProperty", QStringLiteral("value"));
+        p15->setProperty("bindingTag", QStringLiteral("pump.current"));
+        p15->setProperty("bindingSourcePath", QStringLiteral("value"));
+        spin(60);
+    }
+    const bool committed = p15 && QMetaObject::invokeMethod(p15, "commitBinding");
+    spin(250);
+    const QVariantMap bindings = window->property("objectBindings").toMap();
+    check(committed && !widgetId.isEmpty() && !bindings.value(widgetId).toList().isEmpty(),
+          QStringLiteral("PROBE(P15) 写入工程事实：objectBindings[%1] 条目=%2")
+              .arg(widgetId).arg(bindings.value(widgetId).toList().size()));
+
+    // ── P19 校验：悬空绑定产生真实错误 ──
+    QVariantMap danglingBinding;
+    danglingBinding.insert(QStringLiteral("sourceRef"), QStringLiteral("no.such.tag"));
+    danglingBinding.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+    QVariantList danglingList;
+    danglingList.append(danglingBinding);
+    QVariantMap seededBindings = window->property("objectBindings").toMap();
+    seededBindings.insert(QStringLiteral("probe-dangling-object"), danglingList);
+    window->setProperty("objectBindings", seededBindings);
+    QMetaObject::invokeMethod(window, "runValidation");
+    spin(150);
+    check(gotoPage(window, "P19"), QStringLiteral("P19 可进入"));
+    spin(250);
+    check(listLen(pageItem(window), "validationErrors") >= 1,
+          QStringLiteral("PROBE(P19) 读取工程事实：validationErrors=%1（悬空绑定）")
+              .arg(listLen(pageItem(window), "validationErrors")));
+
+    // ── P01 启动页：最近工程来自控制器 ──
+    QMetaObject::invokeMethod(window, "refreshRecentProjects");
+    spin(150);
+    check(gotoPage(window, "P01"), QStringLiteral("P01 可进入"));
+    spin(200);
+    check(listLen(pageItem(window), "recentProjects") >= 1,
+          QStringLiteral("PROBE(P01) 读取工程事实：recentProjects=%1（controller.listProjects）")
+              .arg(listLen(pageItem(window), "recentProjects")));
+
+    // ── PROBE(P14) 新建点位垂直切片：写入工程事实 → 校验可见 → 保存 → 重开仍在 ──
+    // P14 仍为 prototype（导入/删除/查询按钮未接线），此探针只证明「新建点位」这一条
+    // 已接上同一份 canonical 权威，不据此把整页升级为 real。
+    {
+        const QString tagName = QStringLiteral("probe.pressure");
+        QVariantMap def;
+        def.insert(QStringLiteral("name"), tagName);
+        def.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+        def.insert(QStringLiteral("unit"), QStringLiteral("MPa"));
+        def.insert(QStringLiteral("description"), QStringLiteral("探针点位"));
+        const bool added = QMetaObject::invokeMethod(
+            window, "addProjectTag", Q_ARG(QVariant, QVariant(def)));
+        spin(150);
+        const int tagCount = listLen(window, "projectTags");
+
+        // 校验可见：引用新点位不应产生「悬空绑定」错误。
+        QVariantMap binds = window->property("objectBindings").toMap();
+        QVariantMap goodBinding;
+        goodBinding.insert(QStringLiteral("sourceRef"), tagName);
+        goodBinding.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+        QVariantList goodList;
+        goodList.append(goodBinding);
+        binds.insert(QStringLiteral("probe-tag-object"), goodList);
+        window->setProperty("objectBindings", binds);
+        QMetaObject::invokeMethod(window, "runValidation");
+        spin(150);
+        bool tagVisibleToValidation = true;
+        const QVariantList errs = window->property("validationErrors").toList();
+        for (const QVariant& e : errs) {
+            const QVariantMap em = e.toMap();
+            if (em.value(QStringLiteral("sourceFb")).toString() == tagName
+                    || em.value(QStringLiteral("objectId")).toString() == QStringLiteral("probe-tag-object"))
+                tagVisibleToValidation = false;
+        }
+
+        // 保存（P01 活动页 → commitProject 路径）后重开，点位定义必须仍在。
+        const QString projectPath = window->property("currentProjectFilePath").toString();
+        const bool saved = QMetaObject::invokeMethod(window, "saveActivePage");
+        spin(300);
+        const bool reopened = QMetaObject::invokeMethod(
+            window, "openProjectAt", Q_ARG(QVariant, QVariant(projectPath)));
+        spin(400);
+        bool tagRestored = false;
+        const QVariantList tagsAfter = window->property("projectTags").toList();
+        for (const QVariant& t : tagsAfter) {
+            if (t.toMap().value(QStringLiteral("name")).toString() == tagName)
+                tagRestored = true;
+        }
+        check(added && tagCount == 1 && tagVisibleToValidation && saved && reopened && tagRestored,
+              QStringLiteral("PROBE(P14) 新建点位：added=%1 count=%2 校验可见=%3 saved=%4 reopened=%5 重开仍在=%6")
+                  .arg(added).arg(tagCount).arg(tagVisibleToValidation).arg(saved).arg(reopened).arg(tagRestored));
+    }
+
+    // ── PROBE(P23) 工程副本导出：真实文件 + 真实 SHA-256 + dirty 负例 ──
+    // 明确不是 RuntimePackage；仅验证「导出真实 canonical 工程副本」这一条能力。
+    {
+        const QString exportPath = QDir::tempPath()
+            + QStringLiteral("/huayan-export-probe-") + QString::number(QDateTime::currentMSecsSinceEpoch())
+            + QStringLiteral(".hy");
+        QFile::remove(exportPath);
+        QVariant exported;
+        const bool invoked = QMetaObject::invokeMethod(
+            window, "exportEngineeringCopy", Q_RETURN_ARG(QVariant, exported),
+            Q_ARG(QVariant, QVariant(exportPath)));
+        const QVariantMap r = exported.toMap();
+        const QString sha = r.value(QStringLiteral("sha256")).toString();
+        const qint64 bytes = r.value(QStringLiteral("bytes")).toLongLong();
+        const bool shaOk = (sha.length() == 64);
+        QFile exportedFile(exportPath);
+        const bool fileOk = exportedFile.exists() && exportedFile.size() == bytes;
+        QByteArray content;
+        if (exportedFile.open(QIODevice::ReadOnly)) {
+            content = exportedFile.readAll();
+            exportedFile.close();
+        }
+        const bool canonicalOk = content.contains("\"schemaVersion\"");
+        check(invoked && r.value(QStringLiteral("ok")).toBool() && bytes > 0
+                  && shaOk && fileOk && canonicalOk,
+              QStringLiteral("PROBE(P23) 真实导出：ok=%1 bytes=%2 sha256=%3 文件一致=%4 canonical=%5")
+                  .arg(r.value(QStringLiteral("ok")).toBool()).arg(bytes)
+                  .arg(sha.left(12)).arg(fileOk).arg(canonicalOk));
+
+        // 负例：存在未保存修改时拒绝导出（避免导出陈旧内容）。
+        window->setProperty("projectDirty", true);
+        QVariant rejected;
+        QMetaObject::invokeMethod(window, "exportEngineeringCopy",
+                                  Q_RETURN_ARG(QVariant, rejected),
+                                  Q_ARG(QVariant, QVariant(exportPath + QStringLiteral(".2"))));
+        window->setProperty("projectDirty", false);
+        check(rejected.toMap().value(QStringLiteral("ok")).toBool() == false,
+              QStringLiteral("PROBE(P23) 未保存修改时拒绝导出"));
+        QFile::remove(exportPath);
+    }
+
+    // ── PROBE(P15) 建点位→绑点位：下拉消费同一份工程事实，可真实提交绑定 ──
+    {
+        const QString boundTag = QStringLiteral("probe.pressure");
+        // 重新选中一个画布对象，供 commitBinding 写入共享 objectBindings。
+        check(gotoPage(window, "P11"), QStringLiteral("回到画布选取绑定对象"));
+        spin(250);
+        QString bindTargetId;
+        const QVariantList cw = pageItem(window)
+            ? pageItem(window)->property("canvasWidgets").toList() : QVariantList();
+        if (!cw.isEmpty())
+            bindTargetId = cw.first().toMap().value(QStringLiteral("id")).toString();
+        if (!bindTargetId.isEmpty())
+            QMetaObject::invokeMethod(window, "selectWidgetById",
+                                      Q_ARG(QVariant, QVariant(bindTargetId)));
+        spin(120);
+
+        check(gotoPage(window, "P15"), QStringLiteral("P15 可进入"));
+        spin(200);
+        QObject* p15b = pageItem(window);
+        bool tagInDropdown = false;
+        if (p15b) {
+            const QVariantList offered = p15b->property("projectTags").toList();
+            for (const QVariant& t : offered) {
+                if (t.toString() == boundTag)
+                    tagInDropdown = true;
+            }
+        }
+        check(tagInDropdown,
+              QStringLiteral("PROBE(P15) 新建点位出现在绑定下拉（工程事实同源）"));
+
+        if (p15b && !bindTargetId.isEmpty()) {
+            p15b->setProperty("bindingProperty", QStringLiteral("value"));
+            p15b->setProperty("bindingTag", boundTag);
+            QMetaObject::invokeMethod(p15b, "commitBinding");
+            spin(180);
+        }
+        bool bindingWritten = false;
+        const QVariantMap ob = window->property("objectBindings").toMap();
+        for (auto it = ob.constBegin(); it != ob.constEnd(); ++it) {
+            for (const QVariant& b : it.value().toList()) {
+                if (b.toMap().value(QStringLiteral("sourceRef")).toString() == boundTag)
+                    bindingWritten = true;
+            }
+        }
+        check(bindingWritten,
+              QStringLiteral("PROBE(P15) 绑定到新建点位写入共享绑定表"));
+    }
+
+    // ── PROBE(P11) 键盘快捷键真实路径：Delete 删除 + Ctrl+Z 撤销 ──
+    // 之前只验证过直接调用 undo()；这里经 QQuickWindow 发送真实按键事件，
+    // 覆盖 Keys.onPressed 的焦点分发链。
+    {
+        check(gotoPage(window, "P11"), QStringLiteral("回到画布发送按键"));
+        QObject* canvas = pageItem(window);
+        if (canvas)
+            QMetaObject::invokeMethod(canvas, "forceActiveFocus");
+        spin(150);
+        const int beforeKeys = listLen(canvas, "canvasWidgets");
+        if (canvas)
+            QMetaObject::invokeMethod(canvas, "selectAllWidgets");
+        spin(100);
+
+        sendKey(window, Qt::Key_Delete, Qt::NoModifier);
+        spin(200);
+        const int afterDelete = listLen(pageItem(window), "canvasWidgets");
+
+        sendKey(window, Qt::Key_Z, Qt::ControlModifier);
+        spin(200);
+        const int afterUndo = listLen(pageItem(window), "canvasWidgets");
+
+        check(beforeKeys > 0 && afterDelete == 0 && afterUndo == beforeKeys,
+              QStringLiteral("PROBE(P11) 真实按键：Delete %1→%2，Ctrl+Z 恢复→%3")
+                  .arg(beforeKeys).arg(afterDelete).arg(afterUndo));
+    }
+
+    // ── PROBE(P19) 真实分级校验（不再只扫描悬空绑定）──
+    // 负例文档：重复 item id、图元越界、入口页不存在、点位缺单位。
+    {
+        QVariantMap item1;
+        item1.insert(QStringLiteral("id"), QStringLiteral("dup"));
+        item1.insert(QStringLiteral("x"), 10);
+        item1.insert(QStringLiteral("y"), 10);
+        item1.insert(QStringLiteral("width"), 100);
+        item1.insert(QStringLiteral("height"), 50);
+        QVariantMap item2;
+        item2.insert(QStringLiteral("id"), QStringLiteral("dup"));
+        item2.insert(QStringLiteral("x"), -5);
+        item2.insert(QStringLiteral("y"), 10);
+        item2.insert(QStringLiteral("width"), 100);
+        item2.insert(QStringLiteral("height"), 50);
+        QVariantList items;
+        items.append(item1);
+        items.append(item2);
+        QVariantMap page;
+        page.insert(QStringLiteral("id"), QStringLiteral("page-1"));
+        page.insert(QStringLiteral("width"), 1920);
+        page.insert(QStringLiteral("height"), 1080);
+        page.insert(QStringLiteral("items"), items);
+        QVariantList pages;
+        pages.append(page);
+        QVariantMap tag;
+        tag.insert(QStringLiteral("name"), QStringLiteral("probe.pressure"));
+        QVariantList tags;
+        tags.append(tag);
+        QVariantMap proj;
+        proj.insert(QStringLiteral("projectId"), QStringLiteral("probe"));
+        proj.insert(QStringLiteral("entryPageId"), QStringLiteral("missing-page"));
+        proj.insert(QStringLiteral("pages"), pages);
+        proj.insert(QStringLiteral("tags"), tags);
+        QVariantMap doc;
+        doc.insert(QStringLiteral("project"), proj);
+
+        const QVariantMap res = controller.validateDesignerDocument(doc);
+        const QVariantList errs = res.value(QStringLiteral("errors")).toList();
+        const QVariantList warns = res.value(QStringLiteral("warnings")).toList();
+        const QVariantList infos = res.value(QStringLiteral("infos")).toList();
+        const QVariantMap counts = res.value(QStringLiteral("counts")).toMap();
+        QStringList codes;
+        for (const QVariant& e : errs)
+            codes.append(e.toMap().value(QStringLiteral("code")).toString());
+        QStringList warnCodes;
+        for (const QVariant& w : warns)
+            warnCodes.append(w.toMap().value(QStringLiteral("code")).toString());
+
+        check(!res.value(QStringLiteral("ok")).toBool()
+                  && codes.contains(QStringLiteral("DUPLICATE_ITEM_ID"))
+                  && codes.contains(QStringLiteral("ITEM_OUT_OF_BOUNDS"))
+                  && codes.contains(QStringLiteral("ENTRY_PAGE_MISSING"))
+                  && warnCodes.contains(QStringLiteral("TAG_WITHOUT_UNIT"))
+                  && !infos.isEmpty()
+                  && counts.value(QStringLiteral("items")).toInt() == 2,
+              QStringLiteral("PROBE(P19) 真实校验：errors=%1 warnings=%2 infos=%3 items=%4")
+                  .arg(errs.size()).arg(warns.size()).arg(infos.size())
+                  .arg(counts.value(QStringLiteral("items")).toInt()));
+
+        // 壳「校验」命令必须把 C++ 分级结果带进问题中心（不是只显示悬空绑定）。
+        QMetaObject::invokeMethod(window, "runValidation");
+        spin(200);
+        const QVariantList shellWarnings = window->property("validationWarnings").toList();
+        check(!shellWarnings.isEmpty(),
+              QStringLiteral("PROBE(P19) 壳校验暴露警告分级：warnings=%1")
+                  .arg(shellWarnings.size()));
+    }
+
+    if (g_failures > 0) {
+        std::printf("REAL_PAGE_BEHAVIOR_FAIL (%d)\n", g_failures);
+        return 2;
+    }
+    std::printf("REAL_PAGE_BEHAVIOR_OK\n");
+    return 0;
+}

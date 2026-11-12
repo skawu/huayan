@@ -12,7 +12,9 @@ Rectangle {
     id: root
     color: HyPrototypeTheme.bgLight
 
-    property bool connected: true
+    // #1177 U4 边界：本页为只读诊断原型，示例数据不代表实时质量信号；
+    // 真实连接态须由 Runtime Backend 驱动，未连接时绝不显示绿/红等质量着色。
+    property bool connected: false
     property var tags: [
         { tag: "pressure", value: "1.72", quality: "good", freshness: "fresh", source: "mqtt", ts: "14:32:11.204" },
         { tag: "motor_status", value: "1", quality: "good", freshness: "fresh", source: "mqtt", ts: "14:32:11.204" },
@@ -196,7 +198,7 @@ Rectangle {
                                     spacing: 4
                                     Rectangle {
                                         width: 8; height: 8; radius: 4
-                                        color: root.qualityColor[modelData.quality] || HyPrototypeTheme.textSecondary
+                                        color: root.connected ? (root.qualityColor[modelData.quality] || HyPrototypeTheme.textSecondary) : HyPrototypeTheme.textSecondary
                                     }
                                     Text {
                                         text: modelData.quality

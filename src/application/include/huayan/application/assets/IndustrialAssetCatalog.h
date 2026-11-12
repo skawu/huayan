@@ -29,8 +29,8 @@ namespace huayan::application::assets {
     component.category = "设备组件";
     component.description = "用于泵站、排水、供液等场景的泵设备运行组件。";
     component.defaultSize = CanvasSize{180, 120};
-    component.designerEntryUri = "qrc:/huayan/designer/components/IndustrialPumpPreview.qml";
-    component.runtimeEntryUri = "qrc:/huayan/runtime/components/IndustrialPumpRuntime.qml";
+    component.designerEntryUri = "qrc:/huayan/designer/components/HyIndustrialPumpPreview.qml";
+    component.runtimeEntryUri = "qrc:/huayan/runtime/components/HyIndustrialPumpRuntime.qml";
     component.editableProperties = {
         PropertyDefinition{"title", "标题", AssetValueType::String, "1# 水泵", {}, {}},
         PropertyDefinition{"unitName", "设备编号", AssetValueType::String, "P-01", {}, {}},
@@ -61,8 +61,8 @@ namespace huayan::application::assets {
     component.category = "数据组件";
     component.description = "用于显示产量、压力、流量、温度等关键运行指标。";
     component.defaultSize = CanvasSize{240, 120};
-    component.designerEntryUri = "qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml";
-    component.runtimeEntryUri = "qrc:/huayan/runtime/components/IndustrialMetricCardRuntime.qml";
+    component.designerEntryUri = "qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml";
+    component.runtimeEntryUri = "qrc:/huayan/runtime/components/HyIndustrialMetricCardRuntime.qml";
     component.editableProperties = {
         PropertyDefinition{"title", "标题", AssetValueType::String, "实时压力", {}, {}},
         PropertyDefinition{"unit", "单位", AssetValueType::String, "MPa", {}, {}},

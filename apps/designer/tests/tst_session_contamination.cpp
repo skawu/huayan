@@ -2,7 +2,7 @@
 //
 // 这些不变量此前只被 Controller 级 e7/e8 覆盖，而真实缺陷发生在
 // **JS/QML 会话路径**上。本文件加载真实 `HyDesignerWindow.qml`（经
-// SessionContaminationDriver.qml），经真实 QML 函数驱动
+// HySessionContaminationDriver.qml），经真实 QML 函数驱动
 // open / New Project / build，因此能捕获 P0-A / P0-B / P0-C 三类状态污染。
 //
 // 断言（对应 review 第 37-40 行）：
@@ -116,10 +116,10 @@ int main(int argc, char** argv)
     QQmlComponent component(
         &engine,
         QUrl::fromLocalFile(QStringLiteral(DS_DESIGNER_TESTS_DIR
-                                          "/SessionContaminationDriver.qml")));
+                                          "/HySessionContaminationDriver.qml")));
     std::unique_ptr<QObject> driver(component.create());
     if (!driver) {
-        std::cout << "  [FAIL] unable to instantiate SessionContaminationDriver.qml\n";
+        std::cout << "  [FAIL] unable to instantiate HySessionContaminationDriver.qml\n";
         for (const auto& e : component.errors())
             std::cout << "    " << e.toString().toStdString() << "\n";
         std::cout << "FAILURES: 1\n";

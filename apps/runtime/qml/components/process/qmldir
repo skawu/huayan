@@ -1,5 +1,5 @@
 module Huayan.Runtime.Process
-IndustrialConveyorSegment 1.0 IndustrialConveyorSegment.qml
-IndustrialEquipmentBlock 1.0 IndustrialEquipmentBlock.qml
-IndustrialFlowConnector 1.0 IndustrialFlowConnector.qml
-IndustrialSiloUnit 1.0 IndustrialSiloUnit.qml
+HyIndustrialConveyorSegment 1.0 HyIndustrialConveyorSegment.qml
+HyIndustrialEquipmentBlock 1.0 HyIndustrialEquipmentBlock.qml
+HyIndustrialFlowConnector 1.0 HyIndustrialFlowConnector.qml
+HyIndustrialSiloUnit 1.0 HyIndustrialSiloUnit.qml

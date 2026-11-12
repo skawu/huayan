@@ -125,7 +125,7 @@ Item {
     }
 
     // ═══ Bottom: Output Panel ═══
-    DesignerComponents.DesignerBottomPanel {
+    DesignerComponents.HyBottomPanel {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

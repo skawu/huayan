@@ -1,0 +1,54 @@
+{
+  "id": "component.industrial.valve",
+  "type": "IndustrialValve",
+  "name": "阀门",
+  "version": "0.1.0",
+  "category": "设备组件",
+  "description": "用于管路通断与流量调节的阀门运行组件。",
+  "designerEntryUri": "qrc:/huayan/designer/components/HyIndustrialValvePreview.qml",
+  "runtimeEntryUri": "qrc:/huayan/runtime/components/HyIndustrialValveRuntime.qml",
+  "defaultSize": {
+    "width": 160,
+    "height": 120
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "标题",
+      "valueType": "string",
+      "defaultValue": "1# 阀门"
+    },
+    {
+      "id": "medium",
+      "name": "介质",
+      "valueType": "string",
+      "defaultValue": "工艺水"
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "openPercent",
+      "name": "开度",
+      "valueType": "double",
+      "unit": "%"
+    },
+    {
+      "id": "hasAlarm",
+      "name": "报警状态",
+      "valueType": "bool"
+    }
+  ],
+  "bindingModels": [],
+  "actions": [
+    {
+      "id": "open",
+      "name": "开启",
+      "permission": "operator"
+    },
+    {
+      "id": "close",
+      "name": "关闭",
+      "permission": "operator"
+    }
+  ]
+}

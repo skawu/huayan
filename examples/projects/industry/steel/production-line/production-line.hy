@@ -71,7 +71,7 @@
         "items": [
           {
             "id": "prod-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "FM-01 生产线监控", "subtitle": "炼铁→炼钢→精炼→真空→连铸 全流程", "sectionTag": "STEEL-PRODUCTION-01" },
             "bindingModels": [
@@ -204,7 +204,7 @@
         "items": [
           {
             "id": "qa-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "FM-01 质量详情", "subtitle": "铸坯质量 / 连铸参数 / 精炼成分", "sectionTag": "STEEL-PRODUCTION-QA" },
             "bindingModels": [], "actionModels": []

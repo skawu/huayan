@@ -7,6 +7,10 @@ import "../.."
 import "../../../../../common/qml/theme" as SharedTokens
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
+    // #1177 新建点位：本组件只发用户意图，工程事实写入由宿主壳执行。
+    signal newPointRequested()
+    // 真实点位定义数量（由宿主注入），不再显示硬编码示例计数。
+    property int pointCount: 0
     id: root
     Layout.fillWidth: true
     implicitHeight: 80
@@ -25,7 +29,7 @@ Rectangle {
             spacing: 8
 
             Label {
-                text: "点位导入（46）"
+                text: "点位定义（" + root.pointCount + "）"
                 color: HyPrototypeTheme.textPrimary
                 font.pixelSize: 18
                 font.bold: true
@@ -54,6 +58,7 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
+                    onClicked: root.newPointRequested()
                 }
             }
 

@@ -76,7 +76,7 @@
         "items": [
           {
             "id": "sub-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "PG-01 变电站监控", "subtitle": "110kV/35kV/10kV 主接线监控 | IEC 61850 / IEC 104", "sectionTag": "POWER-SUB-01" },
             "bindingModels": [
@@ -239,7 +239,7 @@
         "items": [
           {
             "id": "trafo-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "#1 主变压器详情", "subtitle": "OSFPS-Z-240000/220 | 油温 / 负荷 / 绕组温度 / 有载调压", "sectionTag": "POWER-TRAFO-01" },
             "bindingModels": [], "actionModels": []
@@ -349,7 +349,7 @@
         "items": [
           {
             "id": "feeder-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "10kV 馈线详情", "subtitle": "馈线负荷 / 电流 / 电压 / 电容器组运行状态", "sectionTag": "POWER-FEEDER-01" },
             "bindingModels": [], "actionModels": []

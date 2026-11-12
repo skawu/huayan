@@ -417,7 +417,7 @@ void testP04InheritancePriority(QObject* root)
 // #3073 R2 BLOCKER 1：经 P15 真实控件提交路径验证「未修改 / 主动清空 / 输入新值」
 // 与回退值正式数据类型（number / bool / string / 零值 / 非法输入）的落盘保真。
 // 不再直接调用 Shell 的 bindTagToSelectedObject；一律设置真实 TextField.text、
-// 点击真实 Button.clicked，走 DesignerBindingsActionsPanel.commitBinding()。
+// 点击真实 Button.clicked，走 HyBindingsActionsPanel.commitBinding()。
 // ============================================================================
 void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
 {
@@ -856,7 +856,7 @@ void writeAssetScenario(const QString& path)
     rev[QStringLiteral("changeSummary")] = QStringLiteral("asset inheritance scenario");
     doc[QStringLiteral("revision")] = rev;
 
-    const QString entry = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+    const QString entry = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
     auto model = [](const QString& id, const QString& src, const QString& tpName,
                     const QJsonValue& fallback, const QString& valueType) {
         QJsonObject m;
@@ -897,7 +897,7 @@ void writeAssetScenario(const QString& path)
     };
 
     // 实例 A：磁盘已有「实例覆盖」(value<-instance.tag, id=bm.inst.value) 与实例专有 quality。
-    // 类型默认来自 catalog：value<-pressure, motorStatus<-motor_status。
+    // 类型默认来自 catalog：value<-pressure, status<-motor_status。
     QJsonArray bmsA;
     bmsA << model(QStringLiteral("bm.inst.value"), QStringLiteral("instance.tag"),
                   QStringLiteral("value"), 7.5, QStringLiteral("double"));
@@ -961,7 +961,7 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
             continue;
         for (const QVariant& b : cm.value(QStringLiteral("bindingModels")).toList()) {
             const QVariantMap bm = b.toMap();
-            if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("motorStatus"))
+            if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("status"))
                 metricCardWithDefaults = true;
         }
     }
@@ -1004,7 +1004,7 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
         bool hasDefaultOnly = false, hasInstanceQuality = false, defaultHasId = false;
         for (const QVariant& v : bms) {
             const QVariantMap x = v.toMap();
-            if (x.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("motorStatus")
+            if (x.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("status")
                     && x.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("motor_status")) {
                 hasDefaultOnly = true;
                 defaultHasId = !x.value(QStringLiteral("id")).toString().isEmpty()
@@ -1013,7 +1013,7 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
             if (x.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("quality"))
                 hasInstanceQuality = true;
         }
-        check(hasDefaultOnly, "R2-ASSET(load): new type-default motorStatus propagated into instance");
+        check(hasDefaultOnly, "R2-ASSET(load): new type-default status propagated into instance");
         check(defaultHasId, "R2-ASSET(load): propagated type-default has formal id/sourceType (no id-less canonical model)");
         check(hasInstanceQuality, "R2-ASSET(load): instance-only quality binding NOT dropped");
         const QVariantList fbs = bindingsOf(canvas, frozenId);
@@ -1358,7 +1358,7 @@ void writePureInheritanceScenario(const QString& path)
     rev[QStringLiteral("changeSummary")] = QStringLiteral("pure inheritance scenario");
     doc[QStringLiteral("revision")] = rev;
 
-    const QString entry = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+    const QString entry = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
     QJsonObject it;
     it[QStringLiteral("id")] = QStringLiteral("asset-pure-1");
     it[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
@@ -1636,8 +1636,8 @@ static void writeTwoPageScenario(const QString& path)
         it[QStringLiteral("properties")] = props;
         it[QStringLiteral("fromAssetCatalog")] = false;   // 非继承：走丢弃分支而非回退分支
         it[QStringLiteral("sourceVersion")] = QStringLiteral("0.1.0");
-        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
-        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
+        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
         it[QStringLiteral("bindingModels")] = bms;
         it[QStringLiteral("bindings")] = bindings;
         it[QStringLiteral("x-review-opaque")] = QStringLiteral("keep-item");   // 未知项字段，必须保留
@@ -1781,8 +1781,8 @@ static void writeP11AddScenario(const QString& path)
         it[QStringLiteral("fromAssetCatalog")] = true;
         it[QStringLiteral("inherit")] = true;
         it[QStringLiteral("sourceVersion")] = QStringLiteral("0.1.0");
-        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
-        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
+        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
         it[QStringLiteral("bindingModels")] = bms;
         it[QStringLiteral("bindings")] = bindings;
         return it;
@@ -1941,8 +1941,8 @@ static void writeP15AddScenario(const QString& path)
         it[QStringLiteral("fromAssetCatalog")] = true;
         it[QStringLiteral("inherit")] = true;
         it[QStringLiteral("sourceVersion")] = QStringLiteral("0.1.0");
-        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
-        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml");
+        it[QStringLiteral("designerEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
+        it[QStringLiteral("runtimeEntryUri")] = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
         it[QStringLiteral("bindingModels")] = bms;
         it[QStringLiteral("bindings")] = bindings;
         return it;

@@ -20,11 +20,11 @@ Item {
 
         states: [
             State { name: "alarm"; when: currentState === 2 && !isAcknowledged
-                PropertyChanges { target: overlay; color: ThemeTokens.pageDanger; visible: true } },
+                PropertyChanges { target: overlay; color: HyThemeTokens.pageDanger; visible: true } },
             State { name: "offline"; when: currentState === 3
-                PropertyChanges { target: overlay; color: ThemeTokens.pageWarningAmber; visible: true } },
+                PropertyChanges { target: overlay; color: HyThemeTokens.pageWarningAmber; visible: true } },
             State { name: "expired"; when: currentState === 4
-                PropertyChanges { target: overlay; color: ThemeTokens.colorWarning; visible: true } },
+                PropertyChanges { target: overlay; color: HyThemeTokens.colorWarning; visible: true } },
             State { name: "normal"; when: currentState <= 1
                 PropertyChanges { target: overlay; color: "transparent"; visible: false } }
         ]

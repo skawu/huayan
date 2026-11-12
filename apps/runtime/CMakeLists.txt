@@ -72,7 +72,6 @@ qt_add_executable(HuayanRuntime
     # #983：canonical codec 的唯一所有者（canonical read seam）。与 Designer 相同
     # 的离线内嵌方式：直接编入二进制，不新增第二个 reader/serializer。
     ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
-    ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
 
     # Core: IEC 61499 device-model runtime manager (#2712).
     # The implementation existed in src/core/iec61499/ and is instantiated by
@@ -140,6 +139,7 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_tagstore
     hy_infrastructure
     hy_foundation
+    hy_infrastructure_storage
     # #1187 冻结边界（见本文件头部说明）：Runtime 只消费 Qt-free 的 IRuntimeMessagingPort，
     # **不**直接链接协议客户端目标；协议会话由 src/adapters 的适配器边界拥有并自行解析链接。
     # 注意：`tests/unit/test_mqtt_boundary.cpp` 的 contract_runtime_target_links_no_protocol_client
@@ -180,7 +180,7 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     add_test(NAME runtime-qml-shell-construction
              COMMAND HuayanRuntimeQmlShellSmoke)
 
-    # #1177 阶段② / AGENTS.md 硬规则：RuntimeStatusBar 数据来源诚实标记回归。
+    # #1177 阶段② / AGENTS.md 硬规则：HyRuntimeStatusBar 数据来源诚实标记回归。
     # 纯 QML 组件（无 paho / 完整 shell 依赖），确定性实例化并断言徽标文本。
     qt_add_executable(HuayanRuntimeStatusBarTest
         tests/tst_runtime_statusbar.cpp
@@ -250,6 +250,47 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     )
     add_test(NAME runtime-action-button
              COMMAND HuayanRuntimeActionButtonTest)
+
+    # #1177 / PR #3077：Runtime 绑定规约构造无头语义测试（QJSEngine，无需 GUI）。
+    # 验证结构化绑定 transformExpression 穿过 buildBindingSpec 保留、sourcePath 保留，
+    # 以及 convertBindingValue 宽松转换不静默产生 true/0/NaN。
+    qt_add_executable(HuayanRuntimeBindingSpecTest
+        tests/tst_runtime_binding_spec.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeBindingSpecTest PRIVATE
+        Qt6::Core
+        Qt6::Qml
+    )
+    target_compile_features(HuayanRuntimeBindingSpecTest PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanRuntimeBindingSpecTest PRIVATE
+        HUAYAN_BINDING_SPEC_JS_FALLBACK="${CMAKE_CURRENT_SOURCE_DIR}/qml/app/BindingSpecBuilder.js"
+    )
+    set_target_properties(HuayanRuntimeBindingSpecTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-binding-spec COMMAND HuayanRuntimeBindingSpecTest)
+
+    # #1177 / PR #3077：运行时场景端到端绑定验证（offscreen，从源树加载真实 HyRuntimeScene.qml）。
+    # 直接驱动场景 registerBindings → applyBindingValue，验证 transformExpression 经 new Function
+    # 求值后写入控件属性，且带 transform 的绑定跳过 C++ BindingEngine（场景侧 JS 求值，避免重复/竞态）。
+    qt_add_executable(HuayanRuntimeSceneBindingTest
+        tests/tst_runtime_scene_binding.cpp
+    )
+    target_link_libraries(HuayanRuntimeSceneBindingTest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+    )
+    target_compile_features(HuayanRuntimeSceneBindingTest PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanRuntimeSceneBindingTest PRIVATE
+        HUAYAN_RUNTIME_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/app"
+    )
+    set_target_properties(HuayanRuntimeSceneBindingTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-scene-binding COMMAND HuayanRuntimeSceneBindingTest)
 endif()
 
 install(
@@ -273,7 +314,6 @@ if(HUAYAN_BUILD_TESTS)
         src/project/runtimeprojectview.cpp
         src/project/runtimeprojectloader.cpp
         ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
-        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(HuayanRuntimeCanonicalLoad PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -290,6 +330,7 @@ if(HUAYAN_BUILD_TESTS)
         hy_domain
         hy_infrastructure
         hy_foundation
+        hy_infrastructure_storage
         # #2917 S0 Trial Bundle runtime link consumes the Qt-free
         # IRuntimeMessagingPort (protocol-free; #1187 — not the paho client).
         hy_messaging
@@ -309,7 +350,6 @@ if(HUAYAN_BUILD_TESTS)
         src/project/runtimecanonicalload.cpp
         src/project/runtimeprojectview.cpp
         ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
-        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(HuayanRuntimeCanonicalStartup PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -330,6 +370,7 @@ if(HUAYAN_BUILD_TESTS)
         hy_domain
         hy_infrastructure
         hy_foundation
+        hy_infrastructure_storage
     )
     target_compile_features(HuayanRuntimeCanonicalStartup PRIVATE cxx_std_20)
     target_compile_definitions(HuayanRuntimeCanonicalStartup PRIVATE

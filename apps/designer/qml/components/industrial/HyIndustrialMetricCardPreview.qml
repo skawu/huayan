@@ -1,0 +1,83 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Huayan.DesignSystem 1.0
+import "qrc:/apps/common/qml/theme" as SharedTokens
+
+// 设计时预览构件：渲染设计态标题 / 数值 / 单位 / 状态。
+// 实时值由运行态 HyIndustrialMetricCardRuntime.qml 经 tagManager 绑定；
+// 这里只展示**设计态示例值**，并在卡片上明确标注，不冒充实时工况数据。
+Item {
+    id: root
+    property var tokens: SharedTokens.HySharedDesignTokens
+    property string assetId: ""
+    property string title: "指标卡"
+    property string unit: ""
+    property var value: null
+    property string status: "normal"
+
+    readonly property bool compact: root.height > 0 && root.height < 120
+    readonly property bool hasValue: root.value !== undefined && root.value !== null
+                                         && String(root.value) !== ""
+    // 设计态未绑定实时点时，按单位给一个合理的示例读数，让组态者直观看到
+    // 图元形态；示例值始终配合「设计态示例」标注，不冒充实时数据。
+    readonly property string designSample: {
+        const u = String(root.unit || "")
+        if (u.indexOf("MPa") >= 0) return "1.28"
+        if ((u.indexOf("m") >= 0) && (u.indexOf("3/h") >= 0 || u.indexOf("³/h") >= 0)) return "86.5"
+        if (u.indexOf("℃") >= 0 || u.indexOf("°C") >= 0) return "62.5"
+        if (u.indexOf("%") >= 0) return "78.0"
+        return "0.00"
+    }
+    readonly property string shownValue: root.hasValue ? String(root.value) : root.designSample
+    readonly property color statusColor: root.status === "alarm" ? HyTokens.stateCritical
+        : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
+
+    Rectangle {
+        anchors.fill: parent
+        radius: 10
+        color: HyTokens.surfacePanel
+        border.width: 1
+        border.color: root.status === "alarm" ? HyTokens.stateCritical
+                     : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.borderSubtle)
+
+        Column {
+            anchors.fill: parent
+            anchors.margins: root.compact ? 8 : 12
+            spacing: root.compact ? 3 : 6
+
+            Row {
+                width: parent.width
+                spacing: 6
+                Rectangle {
+                    width: root.compact ? 6 : 8
+                    height: root.compact ? 6 : 8
+                    radius: width / 2
+                    color: root.statusColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    text: root.title
+                    color: HyTokens.textPrimary
+                    font.pixelSize: root.compact ? 11 : 13
+                    font.bold: true
+                    elide: Text.ElideRight
+                    width: parent.width - 14
+                }
+            }
+
+            Text {
+                text: root.shownValue + (root.unit ? " " + root.unit : "")
+                color: HyTokens.brandPrimary
+                font.pixelSize: root.compact ? 18 : 24
+                font.bold: true
+            }
+
+            Text {
+                visible: !root.compact
+                text: (root.hasValue ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
+                color: HyTokens.textSecondary
+                font.pixelSize: 10
+            }
+        }
+    }
+}

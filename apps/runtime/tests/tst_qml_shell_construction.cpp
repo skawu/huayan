@@ -89,11 +89,11 @@ int main(int argc, char** argv)
         "qrc:/apps/runtime/qml/components/common/HyStatusLight.qml",
         "qrc:/apps/runtime/qml/components/common/HyAlarmTable.qml",
         "qrc:/apps/runtime/qml/components/common/HyActionEntry.qml",
-        "qrc:/apps/runtime/qml/components/process/IndustrialConveyorSegment.qml",
-        "qrc:/apps/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
-        "qrc:/apps/runtime/qml/components/process/IndustrialFlowConnector.qml",
-        "qrc:/apps/runtime/qml/components/process/IndustrialSiloUnit.qml",
-        "qrc:/apps/runtime/qml/components/video/IndustrialVideoTile.qml",
+        "qrc:/apps/runtime/qml/components/process/HyIndustrialConveyorSegment.qml",
+        "qrc:/apps/runtime/qml/components/process/HyIndustrialEquipmentBlock.qml",
+        "qrc:/apps/runtime/qml/components/process/HyIndustrialFlowConnector.qml",
+        "qrc:/apps/runtime/qml/components/process/HyIndustrialSiloUnit.qml",
+        "qrc:/apps/runtime/qml/components/video/HyIndustrialVideoTile.qml",
     };
 
     for (const char* path : kFixedComponents) {

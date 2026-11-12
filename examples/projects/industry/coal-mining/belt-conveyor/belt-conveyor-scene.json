@@ -1,5 +1,5 @@
 ﻿{
-  "type": "SceneTemplate",
+  "type": "HySceneTemplate",
   "id": "belt-conveyor-scene",
   "name": "主运皮带监控场景",
   "version": "1.0",

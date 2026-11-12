@@ -26,8 +26,8 @@ function metricCardItem(id, title, unit, x, y, tagName, fallback) {
             status: "normal",
             assetId: "component.industrial.metric-card",
             fromAssetCatalog: true,
-            runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialMetricCardRuntime.qml",
-            designerEntryUri: "qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml"
+            runtimeEntryUri: "qrc:/huayan/runtime/components/HyIndustrialMetricCardRuntime.qml",
+            designerEntryUri: "qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml"
         },
         bindingModels: [
             {
@@ -62,8 +62,8 @@ function pumpItem(id, title, x, y) {
             flow: 86.5,
             assetId: "component.industrial.pump",
             fromAssetCatalog: true,
-            runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialPumpRuntime.qml",
-            designerEntryUri: "qrc:/huayan/designer/components/IndustrialPumpPreview.qml"
+            runtimeEntryUri: "qrc:/huayan/runtime/components/HyIndustrialPumpRuntime.qml",
+            designerEntryUri: "qrc:/huayan/designer/components/HyIndustrialPumpPreview.qml"
         },
         bindingModels: [
             {

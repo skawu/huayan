@@ -3,7 +3,9 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
+#include <QCryptographicHash>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -17,6 +19,16 @@
 
 #include "projectdocumentcontroller.h"
 #include <QTimer>
+
+namespace {
+// 等待 QML 异步载入（画布 ensureCanvasLoaded 经 Qt.callLater/onLoaded 完成）。
+void huayanSpinEvents(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+}  // namespace
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -94,7 +106,12 @@ int main(int argc, char* argv[])
         return 1;
     }
     record(QStringLiteral("create-project"), true,
-           QStringLiteral("已调用 createAndOpenNewProject，导航至 P11"));
+           QStringLiteral("已调用 createAndOpenNewProject，按基线导航至 P04（项目驾驶舱）"));
+
+    // HY-UX-DES-002：新建工程先进入 P04；本闭环验证需要画布，故显式进入 P11
+    // （等价于驾驶舱上的「进入画面编辑」），并等待画布异步载入完成。
+    invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+    huayanSpinEvents(300);
 
     // #1177 模型创作 UI（C 切片）真实运行证据：经控制器定义可复用类型 → 进入目录 → 实例化继承。
     // 不走 UI 页面，直接在真实 ProjectDocumentController 上证明「定义端」语义闭环。
@@ -141,6 +158,35 @@ int main(int argc, char* argv[])
         record(QStringLiteral("model-inherit-bindings"), eff.size() == 2,
                (eff.size() == 2) ? QStringLiteral("实例继承类型默认 2 条绑定（差异化·继承端）")
                                  : QStringLiteral("实例未继承类型默认绑定"));
+
+        // 差异化覆盖：override 命中的属性/绑定以实例值生效，未命中的仍继承类型默认。
+        // 这是「复用差异化」的第三块证据（继承✓ 升版✓ 差异化覆盖←本断言）。
+        QVariantMap propOv;
+        propOv[QStringLiteral("title")] = QStringLiteral("泵B");
+        QVariantList bindOv;
+        QVariantMap bo; bo[QStringLiteral("sourceRef")] = QStringLiteral("temp");
+        bo[QStringLiteral("targetProperty")] = QStringLiteral("pressure"); bindOv.append(bo);
+        const QVariantMap matOv = controller.materializeComponentInstance(
+            def.value(QStringLiteral("defaultProperties")).value<QVariantMap>(),
+            bindings, propOv, bindOv);
+        const QVariantMap effProps = matOv.value(QStringLiteral("editableProperties")).value<QVariantMap>();
+        const QVariantList effB = matOv.value(QStringLiteral("bindingModels")).value<QVariantList>();
+        const bool ovPropsOk = effProps.value(QStringLiteral("title")).toString() == QStringLiteral("泵B")
+            && effProps.value(QStringLiteral("unitName")).toString() == QStringLiteral("P-99");
+        QString ovPressureSrc, ovFlowSrc;
+        for (const QVariant& bv : effB) {
+            const QVariantMap bm = bv.toMap();
+            if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("pressure"))
+                ovPressureSrc = bm.value(QStringLiteral("sourceRef")).toString();
+            if (bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("flow"))
+                ovFlowSrc = bm.value(QStringLiteral("sourceRef")).toString();
+        }
+        const bool ovBindOk = ovPressureSrc == QStringLiteral("temp")
+            && ovFlowSrc == QStringLiteral("flow") && effB.size() == 2;
+        record(QStringLiteral("model-differentiate-override"), ovPropsOk && ovBindOk,
+               (ovPropsOk && ovBindOk)
+                   ? QStringLiteral("差异化覆盖生效：title=泵B(覆盖) unitName=P-99(继承)；pressure→temp(覆盖) flow→flow(继承)")
+                   : QStringLiteral("差异化覆盖未按语义生效"));
     }
 
     // #1177 模型创作 UI 打磨：导出 / 导入 / 拖拽排序 经真实控制器验证（不走 UI）。
@@ -261,6 +307,47 @@ int main(int argc, char* argv[])
             res.evidence[QStringLiteral("steps")] = steps;
             QFile f(outPath); if (f.open(QIODevice::WriteOnly)) f.write(QJsonDocument(res.evidence).toJson());
             app.exit(1); return;
+        }
+
+        // #1177/#3077 阶段 C-publish：P23 正式发布链——经真实 ProjectDocumentController 导出
+        // RuntimePackage（与 CLI --export-runtime-package 共用 buildRuntimePackage，逐字节一致），
+        // 并独立校验产物结构 + 内容寻址哈希自洽（Runtime --package 摄取的同款契约）。
+        {
+            const QString pkgPath = QDir::tempPath() + QStringLiteral("/closed_loop_publish_package.json");
+            const QVariantMap pub = controller.exportRuntimePackage(projectPath, pkgPath);
+            const bool pubOk = pub.value(QStringLiteral("ok")).toBool();
+            const QString contentHash = pub.value(QStringLiteral("contentHash")).toString();
+            record(QStringLiteral("p23-publish-package"), pubOk && !contentHash.isEmpty(),
+                   pubOk ? (QStringLiteral("P23 发布运行包成功：") + pkgPath
+                            + QStringLiteral(" contentHash=") + contentHash)
+                         : (QStringLiteral("发布失败：") + pub.value(QStringLiteral("error")).toString()));
+            if (pubOk) {
+                QFile pf(pkgPath);
+                bool structuralOk = false;
+                QString structDetail;
+                if (pf.open(QIODevice::ReadOnly)) {
+                    const QJsonDocument pd = QJsonDocument::fromJson(pf.readAll());
+                    pf.close();
+                    const QJsonObject p = pd.object();
+                    const bool hasSchema = p.value(QStringLiteral("schemaVersion")).toString()
+                        == QStringLiteral("huayan-runtime-package/1.0");
+                    const bool hasHash = p.contains(QStringLiteral("contentHash"))
+                        && !p.value(QStringLiteral("contentHash")).toString().isEmpty();
+                    const bool hasBundle = p.contains(QStringLiteral("modelBundleJson"))
+                        && p.value(QStringLiteral("modelBundleJson")).toString().size() > 0;
+                    const bool hasManifest = p.contains(QStringLiteral("manifestJson"));
+                    const QString recomputed = QString::fromLatin1(QCryptographicHash::hash(
+                        p.value(QStringLiteral("modelBundleJson")).toString().toUtf8(),
+                        QCryptographicHash::Sha256).toHex());
+                    const bool hashMatch = recomputed == contentHash;
+                    structuralOk = hasSchema && hasHash && hasBundle && hasManifest && hashMatch;
+                    structDetail = QStringLiteral("schema=%1 hash=%2 bundle=%3 manifest=%4 hashMatch=%5")
+                        .arg(hasSchema).arg(hasHash).arg(hasBundle).arg(hasManifest).arg(hashMatch);
+                } else {
+                    structDetail = QStringLiteral("无法读取产物文件");
+                }
+                record(QStringLiteral("p23-package-structure"), structuralOk, structDetail);
+            }
         }
 
         // 阶段 D：重新打开（经 loadProject + 进入 P11 触发 ensureCanvasLoaded 重载）。

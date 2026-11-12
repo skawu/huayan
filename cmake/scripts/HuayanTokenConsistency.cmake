@@ -3,7 +3,7 @@
 # 三项**只读**检查（不含任何批量改写能力——改写属另案，须显式裁定）：
 #   ① **三宿主同值**：`page*` / `state*` / `chart*` 族在三个令牌宿主中必须**齐全且同值**：
 #      `apps/runtime/qml/theme/HyDesignTokens.qml` · `apps/common/qml/theme/HySharedDesignTokens.qml`
-#      · `apps/common/qml/theme/ThemeTokens.qml`（三者互为重复源，历史上靠人工保持同步）。
+#      · `apps/common/qml/theme/HyThemeTokens.qml`（三者互为重复源，历史上靠人工保持同步）。
 #   ② **引用可解析**：QML 中的 `Alias.<name>` 令牌引用（`name` 为小写开头 ⇒ 属性/函数引用；
 #      大写开头是**类型**引用如 `SharedTokens.HySharedDesignTokens {}`，不计）必须能在
 #      **任一令牌宿主**（上述三者 + canonical `HyTokens`/`HyTheme`）中以属性或函数形式找到。
@@ -27,11 +27,11 @@ file(TO_CMAKE_PATH "${HUAYAN_ROOT}" _tc_root)
 set(_tc_hosts
     "apps/runtime/qml/theme/HyDesignTokens.qml"
     "apps/common/qml/theme/HySharedDesignTokens.qml"
-    "apps/common/qml/theme/ThemeTokens.qml")
+    "apps/common/qml/theme/HyThemeTokens.qml")
 set(_tc_all_hosts
     "apps/runtime/qml/theme/HyDesignTokens.qml"
     "apps/common/qml/theme/HySharedDesignTokens.qml"
-    "apps/common/qml/theme/ThemeTokens.qml"
+    "apps/common/qml/theme/HyThemeTokens.qml"
     "apps/common/qml/Huayan/DesignSystem/HyTokens.qml"
     "apps/common/qml/Huayan/DesignSystem/HyTheme.qml")
 set(_tc_families "page" "state" "chart")
@@ -166,12 +166,12 @@ foreach(_f IN LISTS _tc_qml)
     file(STRINGS "${_f}" _flines)
     foreach(_l IN LISTS _flines)
         # 只检查**令牌宿主类型名**后面的成员访问（小写开头）：
-        #   `ThemeTokens.x` / `HyDesignTokens.x` / `HySharedDesignTokens.x` / `HyTokens.x` / `HyTheme.x`
+        #   `HyThemeTokens.x` / `HyDesignTokens.x` / `HySharedDesignTokens.x` / `HyTokens.x` / `HyTheme.x`
         # 其它 `X.y`（`Math.max`/`root.tone`/`row.implicitWidth`）与类型名访问
         # （`SharedTokens.HySharedDesignTokens {}`，大写开头）都不是令牌成员引用。
         # 实测：别名式令牌成员引用（`Theme.xxx`/`SharedTokens.xxx`）为 0 处，故不引入按文件解析 import 的复杂度。
         string(REGEX MATCHALL
-               "(ThemeTokens|HyDesignTokens|HySharedDesignTokens|HyTokens|HyTheme)\\.[a-z][A-Za-z0-9_]*"
+               "(HyThemeTokens|HyDesignTokens|HySharedDesignTokens|HyTokens|HyTheme)\\.[a-z][A-Za-z0-9_]*"
                _toks "${_l}")
         foreach(_t IN LISTS _toks)
             string(REGEX REPLACE "^[A-Za-z_][A-Za-z0-9_]*\\.(.*)$" "\\1" _member "${_t}")

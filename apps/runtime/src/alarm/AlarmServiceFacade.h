@@ -53,7 +53,7 @@ public:
                        QObject* parent = nullptr)
         : IAlarmService(parent), m_port(port), m_legacy(legacy)
     {
-        // 既有通知面原样转发（含 `alarmTriggered` ⇒ `AlarmNotificationBar.qml` 的 `.connect` 语义不变）
+        // 既有通知面原样转发（含 `alarmTriggered` ⇒ `HyAlarmNotificationBar.qml` 的 `.connect` 语义不变）
         connect(&m_legacy, &AlarmService::alarmTriggered, this, &AlarmServiceFacade::alarmTriggered);
         connect(&m_legacy, &AlarmService::alarmAcknowledged, this,
                 &AlarmServiceFacade::alarmAcknowledged);

@@ -7,10 +7,10 @@ Rectangle {
 
     property string title: ""
     property string subtitle: ""
-    property color panelColor: ThemeTokens.colorBgBase
-    property color lineColor: ThemeTokens.pageSurfacePanelRaised
-    property color titleColor: ThemeTokens.pageTextPrimary
-    property color subtitleColor: ThemeTokens.pageTextMuted
+    property color panelColor: HyThemeTokens.colorBgBase
+    property color lineColor: HyThemeTokens.pageSurfacePanelRaised
+    property color titleColor: HyThemeTokens.pageTextPrimary
+    property color subtitleColor: HyThemeTokens.pageTextMuted
     property alias contentData: contentHost.data
 
     radius: 22

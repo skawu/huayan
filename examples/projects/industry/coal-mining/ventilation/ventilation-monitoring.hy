@@ -92,7 +92,7 @@
         "items": [
           {
             "id": "vent-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -389,7 +389,7 @@
         "items": [
           {
             "id": "fan-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -546,7 +546,7 @@
           },
           {
             "id": "fan-trend-1",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 370,
             "width": 860,
@@ -560,7 +560,7 @@
           },
           {
             "id": "fan-trend-2",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 940,
             "y": 370,
             "width": 860,

@@ -12,7 +12,7 @@
 function insertP0Preset(presetKind, ctx) {
     var presetConfig = ctx.presetConfigFor(presetKind)
     if (presetKind === "P0PresetMainline") {
-        ctx.addPresetComponent("P0 Mainline Conveyor", "IndustrialConveyorSegment", presetConfig.label, "#3dd3b8", {
+        ctx.addPresetComponent("P0 Mainline Conveyor", "HyIndustrialConveyorSegment", presetConfig.label, "#3dd3b8", {
             x: 248,
             y: 332,
             width: presetConfig.length,
@@ -30,7 +30,7 @@ function insertP0Preset(presetKind, ctx) {
         return true
     }
     if (presetKind === "P0PresetCrusher") {
-        ctx.addPresetComponent("P0 Crusher Station", "IndustrialEquipmentBlock", presetConfig.title, "#ff9966", { x: 520, y: 300, width: 186, height: 128, properties: { libraryCategory: "P0 Presets", assetHint: "crusher-realistic.svg" } })
+        ctx.addPresetComponent("P0 Crusher Station", "HyIndustrialEquipmentBlock", presetConfig.title, "#ff9966", { x: 520, y: 300, width: 186, height: 128, properties: { libraryCategory: "P0 Presets", assetHint: "crusher-realistic.svg" } })
         ctx.addPresetComponent("P0 Crusher Station", "TextLabel", presetConfig.title + " Note", "#70b8ff", { x: 534, y: 272, width: 168, height: 40, properties: { text: presetConfig.note } })
         ctx.addPresetComponent("P0 Crusher Station", "IndustrialStatusLight", "Crusher State", "#f7b34a", { x: 708, y: 316, width: 72, height: 72, properties: { libraryCategory: "P0 Presets" } })
         ctx.addPresetComponent("P0 Crusher Station", "TextLabel", "Crusher Link", "#70b8ff", { x: 542, y: 434, width: 190, height: 28, properties: { text: "Primary reduction / route continuity" } })
@@ -38,16 +38,16 @@ function insertP0Preset(presetKind, ctx) {
         return true
     }
     if (presetKind === "P0PresetFeederTransfer") {
-        ctx.addPresetComponent("P0 Feeder Transfer", "IndustrialEquipmentBlock", presetConfig.title, "#63bfff", { x: 900, y: 300, width: 166, height: 124, properties: { libraryCategory: "P0 Presets", assetHint: "feeder-realistic.svg" } })
-        ctx.addPresetComponent("P0 Feeder Transfer", "IndustrialFlowConnector", presetConfig.note, "#49b6ff", { x: 1074, y: 308, width: 138, height: 92, properties: { libraryCategory: "P0 Presets" } })
+        ctx.addPresetComponent("P0 Feeder Transfer", "HyIndustrialEquipmentBlock", presetConfig.title, "#63bfff", { x: 900, y: 300, width: 166, height: 124, properties: { libraryCategory: "P0 Presets", assetHint: "feeder-realistic.svg" } })
+        ctx.addPresetComponent("P0 Feeder Transfer", "HyIndustrialFlowConnector", presetConfig.note, "#49b6ff", { x: 1074, y: 308, width: 138, height: 92, properties: { libraryCategory: "P0 Presets" } })
         ctx.addPresetComponent("P0 Feeder Transfer", "TextLabel", "CH-01", "#70b8ff", { x: 1040, y: 274, width: 140, height: 30, properties: { text: presetConfig.note } })
         ctx.addPresetComponent("P0 Feeder Transfer", "IndustrialStatusLight", "Split State", "#f7b34a", { x: 1118, y: 226, width: 64, height: 64, properties: { libraryCategory: "P0 Presets" } })
         ctx.setStatus("Inserted P0 preset Feeder Transfer")
         return true
     }
     if (presetKind === "P0PresetDualSilo") {
-        ctx.addPresetComponent("P0 Dual Silo Routing", "IndustrialSiloUnit", presetConfig.leftLabel, "#5dc6ff", { x: 1218, y: 224, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
-        ctx.addPresetComponent("P0 Dual Silo Routing", "IndustrialSiloUnit", presetConfig.rightLabel, "#5dc6ff", { x: 1218, y: 456, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
+        ctx.addPresetComponent("P0 Dual Silo Routing", "HyIndustrialSiloUnit", presetConfig.leftLabel, "#5dc6ff", { x: 1218, y: 224, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
+        ctx.addPresetComponent("P0 Dual Silo Routing", "HyIndustrialSiloUnit", presetConfig.rightLabel, "#5dc6ff", { x: 1218, y: 456, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
         ctx.addPresetComponent("P0 Dual Silo Routing", "IndustrialStatusLight", presetConfig.routeAText, "#4ee4a2", { x: 1160, y: 250, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
         ctx.addPresetComponent("P0 Dual Silo Routing", "IndustrialStatusLight", presetConfig.routeBText, "#f7b34a", { x: 1160, y: 474, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
         ctx.addPresetComponent("P0 Dual Silo Routing", "TextLabel", "Storage Routing Note", "#70b8ff", { x: 1188, y: 188, width: 188, height: 36, properties: { text: presetConfig.routeAText + " / " + presetConfig.routeBText } })
@@ -68,7 +68,7 @@ function insertP0Preset(presetKind, ctx) {
 function insertOverviewP0Preset(presetKind, ctx) {
     var presetConfig = ctx.presetConfigFor(presetKind)
     if (presetKind === "P0OverviewPresetHeader") {
-        ctx.addPresetComponent("P0 Overview Header", "IndustrialOverviewHeaderSection", presetConfig.title, "#35b8ff", {
+        ctx.addPresetComponent("P0 Overview Header", "HyIndustrialOverviewHeaderSection", presetConfig.title, "#35b8ff", {
             x: 56,
             y: 36,
             width: 1140,
@@ -90,7 +90,7 @@ function insertOverviewP0Preset(presetKind, ctx) {
         return true
     }
     if (presetKind === "P0OverviewPresetKpiBand") {
-        ctx.addPresetComponent("P0 Overview KPI Band", "IndustrialOverviewKpiBand", presetConfig.title, "#2ec5ff", {
+        ctx.addPresetComponent("P0 Overview KPI Band", "HyIndustrialOverviewKpiBand", presetConfig.title, "#2ec5ff", {
             x: 64,
             y: 152,
             width: 928,
@@ -111,7 +111,7 @@ function insertOverviewP0Preset(presetKind, ctx) {
         return true
     }
     if (presetKind === "P0OverviewPresetAreaMatrix") {
-        ctx.addPresetComponent("P0 Overview Area Matrix", "IndustrialOverviewMainRegion", presetConfig.title, "#2f93ff", {
+        ctx.addPresetComponent("P0 Overview Area Matrix", "HyIndustrialOverviewMainRegion", presetConfig.title, "#2f93ff", {
             x: 64,
             y: 304,
             width: 1310,
@@ -132,7 +132,7 @@ function insertOverviewP0Preset(presetKind, ctx) {
         return true
     }
     if (presetKind === "P0OverviewPresetAlertRail") {
-        ctx.addPresetComponent("P0 Overview Alert Rail", "IndustrialOverviewSummaryRail", "Dispatch Rail", "#46d0c7", {
+        ctx.addPresetComponent("P0 Overview Alert Rail", "HyIndustrialOverviewSummaryRail", "Dispatch Rail", "#46d0c7", {
             x: 1408,
             y: 304,
             width: 326,
@@ -179,19 +179,19 @@ function insertVideoP0Preset(presetKind, ctx) {
         return true
     }
     if (presetKind === "P0VideoPresetWall") {
-        ctx.addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-01", "#5d9fff", { x: 92, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
-        ctx.addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-02", "#5d9fff", { x: 466, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
-        ctx.addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-03", "#5d9fff", { x: 840, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
-        ctx.addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-04", "#5d9fff", { x: 92, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
-        ctx.addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-05", "#5d9fff", { x: 466, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
-        ctx.addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-06", "#5d9fff", { x: 840, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+        ctx.addPresetComponent("P0 Video Wall", "HyIndustrialVideoTile", "Cam-01", "#5d9fff", { x: 92, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+        ctx.addPresetComponent("P0 Video Wall", "HyIndustrialVideoTile", "Cam-02", "#5d9fff", { x: 466, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+        ctx.addPresetComponent("P0 Video Wall", "HyIndustrialVideoTile", "Cam-03", "#5d9fff", { x: 840, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+        ctx.addPresetComponent("P0 Video Wall", "HyIndustrialVideoTile", "Cam-04", "#5d9fff", { x: 92, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+        ctx.addPresetComponent("P0 Video Wall", "HyIndustrialVideoTile", "Cam-05", "#5d9fff", { x: 466, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+        ctx.addPresetComponent("P0 Video Wall", "HyIndustrialVideoTile", "Cam-06", "#5d9fff", { x: 840, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
         ctx.addPresetComponent("P0 Video Wall", "TextLabel", "Video Wall Note", "#70b8ff", { x: 102, y: 646, width: 320, height: 34, properties: { text: presetConfig.note } })
         ctx.setStatus("Inserted P0 video preset Wall")
         return true
     }
     if (presetKind === "P0VideoPresetRail") {
-        ctx.addPresetComponent("P0 Video Rail", "IndustrialSideStatusPanel", presetConfig.title, "#42d0c4", { x: 1276, y: 192, width: 432, height: 236, properties: { templateVariant: "video-p0" } })
-        ctx.addPresetComponent("P0 Video Rail", "IndustrialEventList", "Event Queue", "#ffb347", { x: 1276, y: 446, width: 432, height: 160, properties: { templateVariant: "video-p0" } })
+        ctx.addPresetComponent("P0 Video Rail", "HyIndustrialSideStatusPanel", presetConfig.title, "#42d0c4", { x: 1276, y: 192, width: 432, height: 236, properties: { templateVariant: "video-p0" } })
+        ctx.addPresetComponent("P0 Video Rail", "HyIndustrialEventList", "Event Queue", "#ffb347", { x: 1276, y: 446, width: 432, height: 160, properties: { templateVariant: "video-p0" } })
         ctx.addPresetComponent("P0 Video Rail", "IndustrialAlarmTable", "Alarm Verification", "#ffb347", { x: 1276, y: 622, width: 432, height: 188, properties: { templateVariant: "video-p0" } })
         ctx.addPresetComponent("P0 Video Rail", "TextLabel", "Operations Rail Note", "#70b8ff", { x: 1286, y: 828, width: 332, height: 34, properties: { text: presetConfig.note } })
         ctx.setStatus("Inserted P0 video preset Rail")

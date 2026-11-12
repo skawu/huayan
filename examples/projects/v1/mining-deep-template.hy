@@ -110,7 +110,7 @@
         "items": [
           {
             "id": "gas-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 2200,
@@ -341,7 +341,7 @@
         "items": [
           {
             "id": "equip-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 2200,
@@ -640,7 +640,7 @@
         "items": [
           {
             "id": "trend-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 2200,
@@ -655,7 +655,7 @@
           },
           {
             "id": "trend-panel-1",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 130,
             "width": 1000,
@@ -668,7 +668,7 @@
           },
           {
             "id": "trend-panel-2",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 1080,
             "y": 130,
             "width": 1000,

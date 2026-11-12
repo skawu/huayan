@@ -7,12 +7,12 @@ Rectangle {
 
     property string title: "告警列表"
     property var rows: []
-    property color panelColor: ThemeTokens.colorBgSurface
-    property color lineColor: ThemeTokens.colorBorder
-    property color rowColor: ThemeTokens.colorAccentSoft
-    property color rowAltColor: ThemeTokens.colorBgSurface
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.statusText
+    property color panelColor: HyThemeTokens.colorBgSurface
+    property color lineColor: HyThemeTokens.colorBorder
+    property color rowColor: HyThemeTokens.colorAccentSoft
+    property color rowAltColor: HyThemeTokens.colorBgSurface
+    property color textColor: HyThemeTokens.colorTextPrimary
+    property color mutedTextColor: HyThemeTokens.statusText
     readonly property var normalizedRows: normalizeRows(rows)
 
     function normalizeRows(inputRows) {
@@ -27,18 +27,18 @@ Rectangle {
 
     function severityColor(sev) {
         // PCS7 专用面（HR-06 D107-a：语义色保留 PCS7 专用面 ⇒ 告警面视觉不变）
-        if (sev === "critical") return ThemeTokens.pcs7CriticalRed
-        if (sev === "warning") return ThemeTokens.pcs7WarningYellow
-        if (sev === "normal") return ThemeTokens.pcs7NormalGreen
-        return ThemeTokens.colorTextMuted
+        if (sev === "critical") return HyThemeTokens.pcs7CriticalRed
+        if (sev === "warning") return HyThemeTokens.pcs7WarningYellow
+        if (sev === "normal") return HyThemeTokens.pcs7NormalGreen
+        return HyThemeTokens.colorTextMuted
     }
 
     function severityBg(sev) {
         // PCS7 专用面；`pcs7*Soft` 为本次补齐（原引用 colorWarningSoft/colorSuccessSoft 从未定义）
-        if (sev === "critical") return ThemeTokens.pcs7CriticalRedSoft
-        if (sev === "warning") return ThemeTokens.pcs7WarningYellowSoft
-        if (sev === "normal") return ThemeTokens.pcs7NormalGreenSoft
-        return ThemeTokens.colorBgSurface
+        if (sev === "critical") return HyThemeTokens.pcs7CriticalRedSoft
+        if (sev === "warning") return HyThemeTokens.pcs7WarningYellowSoft
+        if (sev === "normal") return HyThemeTokens.pcs7NormalGreenSoft
+        return HyThemeTokens.colorBgSurface
     }
 
     radius: 12
@@ -58,7 +58,7 @@ Rectangle {
                 width: 4
                 height: 18
                 radius: 2
-                color: ThemeTokens.colorDanger
+                color: HyThemeTokens.colorDanger
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -76,7 +76,7 @@ Rectangle {
             width: parent.width
             height: 32
             radius: 6
-            color: ThemeTokens.colorBorderSoft
+            color: HyThemeTokens.colorBorderSoft
 
             Row {
                 anchors.fill: parent
@@ -152,7 +152,7 @@ Rectangle {
                         width: parent.width - 212
                         anchors.verticalCenter: parent.verticalCenter
                         text: alarmRow.modelData.message ? alarmRow.modelData.message : "No alarm message."
-                        color: ThemeTokens.colorTextPrimary
+                        color: HyThemeTokens.colorTextPrimary
                         font.pixelSize: 11
                         font.family: "Noto Sans SC"
                         elide: Text.ElideRight
@@ -162,7 +162,7 @@ Rectangle {
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    onEntered: parent.color = ThemeTokens.colorBorder
+                    onEntered: parent.color = HyThemeTokens.colorBorder
                     onExited: parent.color = index % 2 === 0 ? root.rowColor : root.rowAltColor
                 }
             }

@@ -4,6 +4,7 @@
 // persistenceState/lastError 承载，调用方不得自行判断提交是否落地。
 
 #include "projectdocumentcontroller.h"
+#include "runtimepackageexporter.h"
 #include "core/metadata/componentmetadata.h"
 
 // 标准 C++ 后台服务依赖
@@ -31,9 +32,11 @@
 #include "AssetServiceImpl.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1612,6 +1615,103 @@ bool ProjectDocumentController::exportProject(const QString &filePath, const QVa
     return true;
 }
 
+QVariantMap ProjectDocumentController::exportEngineeringCopy(const QString &sourcePath,
+                                                             const QString &targetPath)
+{
+    // #1177：真实导出「已保存 canonical 工程文档的字节级副本」。
+    // 边界：不是 RuntimePackage（无 manifest / contentHash / 签名 / Admission），
+    // 也不复用 exportProject（后者经 toCanonicalModel 重建会丢 canonical slots）。
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("path"), targetPath);
+    result.insert(QStringLiteral("documentType"), QStringLiteral("huayan-engineering-copy"));
+
+    // fail-closed：源必须是唯一 canonical reader 认可的工程文档。
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(std::filesystem::path(toStd(sourcePath)));
+    if (!canonical.has_value()) {
+        const QString err = QStringLiteral("源工程不是有效 canonical 文档，拒绝导出");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+
+    QFile src(sourcePath);
+    if (!src.open(QIODevice::ReadOnly)) {
+        const QString err = QStringLiteral("无法读取源工程文件");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+    const QByteArray bytes = src.readAll();
+    src.close();
+    if (bytes.isEmpty()) {
+        const QString err = QStringLiteral("源工程文件为空，拒绝导出");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+
+    // 原子提交：QSaveFile 避免半文件；写完再计算真实摘要。
+    QSaveFile out(targetPath);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        const QString err = QStringLiteral("无法写入目标文件");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+    if (out.write(bytes) != bytes.size() || !out.commit()) {
+        const QString err = QStringLiteral("导出提交失败");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("bytes"), qlonglong(bytes.size()));
+    result.insert(QStringLiteral("sha256"),
+                  QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
+    result.insert(QStringLiteral("schemaVersion"), QString::fromStdString(canonical->schemaVersion));
+    result.insert(QStringLiteral("projectId"), QString::fromStdString(canonical->metadata.id.value));
+    setLastError(QString());
+    return result;
+}
+
+QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourcePath,
+                                                          const QString &outPath)
+{
+    // #1177/#3077：把已保存的 canonical 工程导出为正式 RuntimePackage
+    // （huayan-runtime-package/1.0，含 contentHash + manifestJson）。这是 P23 发布 UI 调用的
+    // 正式发布机制，与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致
+    // 的制品。fail-closed：源非合法 canonical / 写入失败一律不生成 status=built 残包。
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("path"), outPath);
+    result.insert(QStringLiteral("documentType"), QStringLiteral("huayan-runtime-package"));
+
+    QFile src(sourcePath);
+    if (!src.open(QIODevice::ReadOnly)) {
+        const QString err = QStringLiteral("无法读取源工程文件：") + sourcePath;
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+    const QByteArray raw = src.readAll();
+    src.close();
+
+    const auto pr = huayan::designer::buildRuntimePackage(raw, outPath);
+    if (!pr.ok) {
+        result.insert(QStringLiteral("error"), pr.error);
+        setLastError(pr.error);
+        return result;
+    }
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("size"), pr.size);
+    result.insert(QStringLiteral("contentHash"), pr.contentHash);
+    setLastError(QString());
+    return result;
+}
+
 QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
 {
     // #1222 F2/F4：ordinary open 收敛到 canonical seam，且**确定性分类**——
@@ -1619,6 +1719,19 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
     // fail-closed，**绝不**回落 legacy 重解释（HR-02 冻结红线）。
     QFile source(filePath);
     if (!source.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        // #1177 决策①：新建工程尚未首次保存（文件不存在）时，若该路径正是当前编辑会话的
+        // 工程，则返回会话文档——使新建时播种的默认画面在画布可见，同时保持
+        //「新建只分配身份、首次保存才落盘」的既有契约（不在此创建文件）。
+        if (hasEditingSession()) {
+            const QString editingId = m_editingDocument.value(QStringLiteral("project"))
+                                          .toMap()
+                                          .value(QStringLiteral("projectId"))
+                                          .toString();
+            if (!editingId.isEmpty() && filePath.contains(editingId)) {
+                setLastError(QString());
+                return m_editingDocument;
+            }
+        }
         setLastError(QStringLiteral("cannot open project file"));
         setPersistenceState(PersistenceState::IoOrPrecommitFailure);
         return {};
@@ -1706,6 +1819,295 @@ QVariantMap ProjectDocumentController::componentMetadataFor(const QString &type)
     const ComponentMetadataRegistry &registry = ComponentMetadataRegistry::builtins();
     if (!registry.contains(type)) return {};
     return registry.metadataFor(type).toVariantMap();
+}
+
+// ───────────────────────────────────────────────────────────
+//  #1177 组态编辑：当前编辑工程文档的单一内存权威
+//  QML 只做投影；所有属性/绑定编辑与保存都经此处，避免各页自造长期工程副本。
+// ───────────────────────────────────────────────────────────
+namespace {
+// 按稳定 objectId 合并：以权威基线为底保留未知扩展字段，仅用 UI 投影提供的键覆盖。
+// dropMissing=true：投影未提到的对象视为用户删除（画布同步）；
+// dropMissing=false：保留基线中未提到的对象（保存补丁，防止陈旧缓存误删并发新增）。
+QVariantList mergeItemsById(const QVariantList &baseline, const QVariantList &incoming,
+                            bool dropMissing)
+{
+    QMap<QString, QVariantMap> baseById;
+    for (const QVariant &bv : baseline) {
+        const QVariantMap m = bv.toMap();
+        const QString id = m.value(QStringLiteral("id")).toString();
+        if (!id.isEmpty()) baseById.insert(id, m);
+    }
+    QVariantList out;
+    QList<QString> seen;
+    for (const QVariant &iv : incoming) {
+        const QVariantMap in = iv.toMap();
+        const QString id = in.value(QStringLiteral("id")).toString();
+        QVariantMap merged = baseById.value(id);
+        for (auto it = in.constBegin(); it != in.constEnd(); ++it) {
+            const QString k = it.key();
+            if (k == QStringLiteral("loadedBoundTps") ||
+                k == QStringLiteral("loadedBindingModels"))
+                continue;   // QML 内部辅助字段不进入工程权威
+            merged.insert(k, it.value());
+        }
+        if (!id.isEmpty()) seen.append(id);
+        out.append(merged);
+    }
+    if (!dropMissing) {
+        for (const QVariant &bv : baseline) {
+            const QString id = bv.toMap().value(QStringLiteral("id")).toString();
+            if (!seen.contains(id)) out.append(bv);
+        }
+    }
+    return out;
+}
+
+// 保存专用补丁：QML 只被允许提交它独有的编辑投影（objectBindings 合并结果）。
+// 几何/属性/颜色/类型/未知扩展一律以 Controller 权威为准，防止陈旧 QML 缓存
+// （尤其画布被 Loader 卸载后）在保存时把已改过的属性反向覆盖。
+QVariantList mergeBindingProjectionById(const QVariantList &baseline,
+                                        const QVariantList &incoming)
+{
+    QMap<QString, QVariantMap> projById;
+    for (const QVariant &iv : incoming) {
+        const QVariantMap m = iv.toMap();
+        const QString id = m.value(QStringLiteral("id")).toString();
+        if (!id.isEmpty()) projById.insert(id, m);
+    }
+    QVariantList out;
+    for (const QVariant &bv : baseline) {
+        QVariantMap item = bv.toMap();
+        const QString id = item.value(QStringLiteral("id")).toString();
+        if (projById.contains(id)) {
+            const QVariantMap p = projById.value(id);
+            if (p.contains(QStringLiteral("bindings")))
+                item.insert(QStringLiteral("bindings"), p.value(QStringLiteral("bindings")));
+            if (p.contains(QStringLiteral("bindingModels")))
+                item.insert(QStringLiteral("bindingModels"), p.value(QStringLiteral("bindingModels")));
+        }
+        out.append(item);
+    }
+    return out;
+}
+} // namespace
+
+bool ProjectDocumentController::beginEditing(const QVariantMap &document)
+{
+    if (document.isEmpty() || !document.contains(QStringLiteral("project"))) {
+        setLastError(QStringLiteral("编辑会话需要有效的工程文档"));
+        return false;
+    }
+    m_editingDocument = document;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
+bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &document)
+{
+    if (document.isEmpty() || !document.contains(QStringLiteral("project"))) return false;
+    m_editingDocument = document;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    return true;
+}
+
+void ProjectDocumentController::endEditing()
+{
+    if (m_editingDocument.isEmpty()) return;
+    m_editingDocument.clear();
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+}
+
+QVariantMap ProjectDocumentController::editingItem(const QString &objectId) const
+{
+    if (objectId.isEmpty() || !hasEditingSession()) return {};
+    const QVariantList pages = m_editingDocument.value(QStringLiteral("project")).toMap()
+                                   .value(QStringLiteral("pages")).toList();
+    for (const QVariant &pv : pages) {
+        const QVariantList items = pv.toMap().value(QStringLiteral("items")).toList();
+        for (const QVariant &iv : items) {
+            const QVariantMap item = iv.toMap();
+            if (item.value(QStringLiteral("id")).toString() == objectId) return item;
+        }
+    }
+    return {};
+}
+
+bool ProjectDocumentController::updateEditingItem(const QString &objectId, const QVariantMap &patch)
+{
+    if (objectId.isEmpty() || patch.isEmpty() || !hasEditingSession()) return false;
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    bool found = false;
+    for (int pi = 0; pi < pages.size() && !found; ++pi) {
+        QVariantMap page = pages.at(pi).toMap();
+        QVariantList items = page.value(QStringLiteral("items")).toList();
+        for (int ii = 0; ii < items.size(); ++ii) {
+            QVariantMap item = items.at(ii).toMap();
+            if (item.value(QStringLiteral("id")).toString() != objectId) continue;
+            for (auto it = patch.constBegin(); it != patch.constEnd(); ++it)
+                item.insert(it.key(), it.value());
+            items[ii] = item;
+            page.insert(QStringLiteral("items"), items);
+            pages[pi] = page;
+            found = true;
+            break;
+        }
+    }
+    if (!found) return false;
+    project.insert(QStringLiteral("pages"), pages);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
+bool ProjectDocumentController::syncEditingPageItems(const QString &pageId,
+                                                    const QVariantList &items,
+                                                    int expectedRevision)
+{
+    if (!hasEditingSession()) return false;
+    // 陈旧/并发投影一律拒绝，禁止用旧画布快照覆盖期间发生的属性或 Binding 编辑。
+    if (expectedRevision >= 0 && expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画布投影已过期，请刷新后重试（避免覆盖并发编辑）"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    int target = -1;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == pageId) {
+            target = i;
+            break;
+        }
+    }
+    if (target < 0 && pages.size() == 1) target = 0;
+    if (target < 0) return false;
+    QVariantMap page = pages.at(target).toMap();
+    const QVariantList baselineItems = page.value(QStringLiteral("items")).toList();
+    // fail-closed：权威页有对象但投影为空时，通常是画布尚未加载/被 Loader 卸载，
+    // 不能据此清空整页。用户主动删空由显式 objectId 删除路径处理。
+    if (items.isEmpty() && !baselineItems.isEmpty()) {
+        setLastError(QStringLiteral("投影为空但页面仍有对象，拒绝清空（画布可能未加载）"));
+        return false;
+    }
+    // 按稳定 ID 增量合并：保留权威中该对象的未知扩展字段，投影未提到的对象视为删除。
+    page.insert(QStringLiteral("items"),
+                mergeItemsById(baselineItems, items, true));
+    pages[target] = page;
+    project.insert(QStringLiteral("pages"), pages);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
+bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocument,
+                                                      int expectedRevision)
+{
+    if (!hasEditingSession()) return false;
+    if (expectedRevision >= 0 && expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("保存投影已过期，请刷新后重试（避免覆盖并发编辑）"));
+        return false;
+    }
+    const QVariantList uiPages = uiDocument.value(QStringLiteral("project")).toMap()
+                                     .value(QStringLiteral("pages")).toList();
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    bool changed = false;
+    for (const QVariant &upv : uiPages) {
+        const QVariantMap up = upv.toMap();
+        const QString pid = up.value(QStringLiteral("id")).toString();
+        int target = -1;
+        for (int i = 0; i < pages.size(); ++i) {
+            if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == pid) {
+                target = i;
+                break;
+            }
+        }
+        // QML 只提交补丁：不得凭投影新增/替换页面结构，也不得改动 root 级工程事实；
+        // 更不得让陈旧投影覆盖几何/属性/颜色/未知扩展（仅 Binding 投影可写）。
+        if (target < 0 || !up.contains(QStringLiteral("items"))) continue;
+        QVariantMap page = pages.at(target).toMap();
+        page.insert(QStringLiteral("items"),
+                    mergeBindingProjectionById(page.value(QStringLiteral("items")).toList(),
+                                              up.value(QStringLiteral("items")).toList()));
+        pages[target] = page;
+        changed = true;
+    }
+    // #1177 新建点位：tags 是 Designer-owned 工程事实（canonical content.data.tags）。
+    // 与 pages 同级，随保存补丁进入编辑文档；saveEditingProject → saveProject 会经
+    // mergeDesignerOwnedDataFromUi 将其合并进 content.data，不另建事实源。
+    // 仅在 UI 显式携带该键时写入，未携带则保持权威原值（与 pages 补丁语义一致）。
+    const QVariantMap uiProject = uiDocument.value(QStringLiteral("project")).toMap();
+    if (uiProject.contains(QStringLiteral("tags"))) {
+        project.insert(QStringLiteral("tags"), uiProject.value(QStringLiteral("tags")));
+        changed = true;
+    }
+    if (changed) {
+        project.insert(QStringLiteral("pages"), pages);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+    emit editingRevisionChanged();
+        // 保存专用补丁：不 emit editingDocumentChanged，避免保存动作触发画布重投影 /
+        // 反向同步循环。QML 缓存本就持有等价内容，落盘后自然一致。
+    }
+    return true;
+}
+
+bool ProjectDocumentController::saveEditingProject(const QString &filePath)
+{
+    if (!hasEditingSession() || filePath.isEmpty()) return false;
+    // 直接以本权威落盘，复用 saveProject 的 canonical 合并 / 原子提交 / 三态失败语义。
+    return saveProject(filePath, m_editingDocument);
+}
+
+QVariantMap ProjectDocumentController::componentSchemaFor(const QString &type) const
+{
+    // 正式 Designer 由 main() 加载 catalog；测试宿主等其它消费者可能未加载，
+    // 这里做一次幂等兜底，保证检查器在任何宿主下都拿到真实组件属性定义。
+    static bool catalogEnsured = false;
+    if (!catalogEnsured) {
+        ComponentMetadataRegistry::loadBuiltinAssetCatalog();
+        catalogEnsured = true;
+    }
+    const ComponentMetadataRegistry &registry = ComponentMetadataRegistry::builtins();
+    if (!registry.contains(type)) return {};
+    const ComponentMetadata meta = registry.metadataFor(type);
+    QVariantList props = meta.propertySchema;
+    if (props.isEmpty()) {
+        // 兼容未从 catalog 解析出描述的注册项：按既有 id→valueType 契约降级构造。
+        auto append = [&props](const QVariantMap &m, const QString &kind) {
+            for (auto it = m.constBegin(); it != m.constEnd(); ++it) {
+                QVariantMap d;
+                d.insert(QStringLiteral("id"), it.key());
+                d.insert(QStringLiteral("name"), it.key());
+                d.insert(QStringLiteral("valueType"), it.value().toString());
+                d.insert(QStringLiteral("kind"), kind);
+                props.append(d);
+            }
+        };
+        append(meta.editableProperties, QStringLiteral("editable"));
+        append(meta.bindableProperties, QStringLiteral("bindable"));
+    }
+    QVariantMap result;
+    result.insert(QStringLiteral("type"), meta.type);
+    result.insert(QStringLiteral("title"), meta.title);
+    result.insert(QStringLiteral("properties"), props);
+    return result;
 }
 
 // ───────────────────────────────────────────────────────────
@@ -1848,6 +2250,164 @@ QVariantMap ProjectDocumentController::validateProject(const QString &projectId)
         setLastError(QString::fromStdString(e.what()));
         return {};
     }
+}
+
+QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMap &document)
+{
+    // #1177 真实校验：只读传入的工程投影（与 saveProject 同一形状），按可诊断的
+    // 规则产出阻断/警告/提示三级问题。不读 repository 缓存、不写任何状态、
+    // 不产生「工程非空即通过」这类假结论。
+    auto issue = [](const QString &level, const QString &code, const QString &message,
+                    const QString &pageId = QString(), const QString &objectId = QString(),
+                    const QString &sourceRef = QString()) {
+        QVariantMap m;
+        m.insert(QStringLiteral("level"), level);
+        m.insert(QStringLiteral("code"), code);
+        m.insert(QStringLiteral("message"), message);
+        m.insert(QStringLiteral("pageId"), pageId);
+        m.insert(QStringLiteral("objectId"), objectId);
+        m.insert(QStringLiteral("sourceRef"), sourceRef);
+        m.insert(QStringLiteral("targetPageId"), QStringLiteral("P19"));
+        return QVariant(m);
+    };
+
+    QVariantList errors;
+    QVariantList warnings;
+    QVariantList infos;
+
+    const QVariantMap project = document.value(QStringLiteral("project")).toMap();
+    const QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    const QVariantList tags = project.value(QStringLiteral("tags")).toList();
+
+    QStringList tagNames;
+    for (const QVariant &tv : tags) {
+        const QVariantMap tag = tv.toMap();
+        const QString name = tag.value(QStringLiteral("name")).toString();
+        if (name.isEmpty()) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_TAG_NAME"),
+                                QStringLiteral("存在没有名称的点位定义：请填写点位名称。")));
+            continue;
+        }
+        if (tagNames.contains(name)) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("DUPLICATE_TAG_NAME"),
+                                QStringLiteral("点位名称重复：") + name));
+        } else {
+            tagNames.append(name);
+        }
+        if (tag.value(QStringLiteral("unit")).toString().isEmpty()) {
+            warnings.append(issue(QStringLiteral("warning"), QStringLiteral("TAG_WITHOUT_UNIT"),
+                                  QStringLiteral("点位缺少单位：") + name));
+        }
+    }
+
+    QStringList pageIds;
+    int itemCount = 0;
+    int unboundItems = 0;
+    for (const QVariant &p : pages) {
+        const QVariantMap page = p.toMap();
+        const QString pageId = page.value(QStringLiteral("id")).toString();
+        if (pageId.isEmpty()) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_PAGE_ID"),
+                                QStringLiteral("存在没有 id 的画面页：无法建立稳定的页面身份。")));
+        } else if (pageIds.contains(pageId)) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("DUPLICATE_PAGE_ID"),
+                                QStringLiteral("画面页 id 重复：") + pageId, pageId));
+        } else {
+            pageIds.append(pageId);
+        }
+
+        const bool hasWidth = page.contains(QStringLiteral("width"));
+        const bool hasHeight = page.contains(QStringLiteral("height"));
+        const int pw = page.value(QStringLiteral("width")).toInt();
+        const int ph = page.value(QStringLiteral("height")).toInt();
+        if ((hasWidth && pw <= 0) || (hasHeight && ph <= 0)) {
+            errors.append(issue(QStringLiteral("error"), QStringLiteral("INVALID_PAGE_SIZE"),
+                                QStringLiteral("画面页尺寸非法：") + pageId, pageId));
+        }
+
+        const QVariantList items = page.value(QStringLiteral("items")).toList();
+        if (items.isEmpty()) {
+            warnings.append(issue(QStringLiteral("warning"), QStringLiteral("EMPTY_PAGE"),
+                                  QStringLiteral("画面页为空：") + pageId, pageId));
+        }
+        QStringList itemIds;
+        for (const QVariant &iv : items) {
+            const QVariantMap item = iv.toMap();
+            const QString itemId = item.value(QStringLiteral("id")).toString();
+            ++itemCount;
+            if (itemId.isEmpty()) {
+                errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_ITEM_ID"),
+                                    QStringLiteral("画面页内存在没有 id 的图元：") + pageId, pageId));
+            } else if (itemIds.contains(itemId)) {
+                errors.append(issue(QStringLiteral("error"), QStringLiteral("DUPLICATE_ITEM_ID"),
+                                    QStringLiteral("图元 id 重复：") + itemId, pageId, itemId));
+            } else {
+                itemIds.append(itemId);
+            }
+
+            const int x = item.value(QStringLiteral("x")).toInt();
+            const int y = item.value(QStringLiteral("y")).toInt();
+            const int w = item.value(QStringLiteral("width")).toInt();
+            const int h = item.value(QStringLiteral("height")).toInt();
+            const bool out = (x < 0 || y < 0) || (pw > 0 && (x + w > pw))
+                             || (ph > 0 && (y + h > ph));
+            if (out) {
+                errors.append(issue(QStringLiteral("error"), QStringLiteral("ITEM_OUT_OF_BOUNDS"),
+                                    QStringLiteral("图元超出画面边界：") + itemId, pageId, itemId));
+            }
+
+            const QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
+            if (bindings.isEmpty())
+                ++unboundItems;
+            // #1177 P19 真实分级：绑定引用的点位必须在工程点位定义中存在，
+            // 否则该图元在 Runtime 永远取不到值（静默失效 / 能力伪装）；
+            // 用户以为已绑定，实则无任何数据源。属阻断级缺陷，不得放行发布。
+            for (const QVariant &bv : bindings) {
+                const QVariantMap bm = bv.toMap();
+                const QString src = bm.value(QStringLiteral("sourceRef")).toString().trimmed();
+                if (!src.isEmpty() && !tagNames.contains(src)) {
+                    errors.append(issue(QStringLiteral("error"),
+                                        QStringLiteral("BINDING_SOURCE_NOT_FOUND"),
+                                        QStringLiteral("图元 %1 的绑定引用了不存在的点位：%2")
+                                            .arg(itemId, src),
+                                        pageId, itemId, src));
+                }
+            }
+        }
+    }
+
+    const QString entryPageId = project.value(QStringLiteral("entryPageId")).toString();
+    if (!entryPageId.isEmpty() && !pageIds.contains(entryPageId)) {
+        errors.append(issue(QStringLiteral("error"), QStringLiteral("ENTRY_PAGE_MISSING"),
+                            QStringLiteral("入口画面不存在：") + entryPageId));
+    }
+
+    if (unboundItems > 0) {
+        warnings.append(issue(QStringLiteral("warning"), QStringLiteral("UNBOUND_ITEMS"),
+                              QString::number(unboundItems)
+                                  + QStringLiteral(" 个图元尚未绑定点位（设计态可继续编辑）。")));
+    }
+    infos.append(issue(QStringLiteral("info"), QStringLiteral("SUMMARY"),
+                       QStringLiteral("已校验 ") + QString::number(pages.size())
+                           + QStringLiteral(" 个画面页、") + QString::number(itemCount)
+                           + QStringLiteral(" 个图元、") + QString::number(tags.size())
+                           + QStringLiteral(" 个点位定义；阻断 ") + QString::number(errors.size())
+                           + QStringLiteral(" 项、警告 ") + QString::number(warnings.size())
+                           + QStringLiteral(" 项。")));
+
+    QVariantMap counts;
+    counts.insert(QStringLiteral("pages"), int(pages.size()));
+    counts.insert(QStringLiteral("items"), itemCount);
+    counts.insert(QStringLiteral("tags"), int(tags.size()));
+
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), errors.isEmpty());
+    result.insert(QStringLiteral("errors"), errors);
+    result.insert(QStringLiteral("warnings"), warnings);
+    result.insert(QStringLiteral("infos"), infos);
+    result.insert(QStringLiteral("counts"), counts);
+    setLastError(QString());
+    return result;
 }
 
 QVariantMap ProjectDocumentController::generateSnapshot(const QString &projectId)

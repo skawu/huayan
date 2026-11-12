@@ -1,0 +1,173 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Huayan.DesignSystem 1.0
+
+import "../../../common/qml/theme" as SharedTokens
+Item {
+    property var tokens: SharedTokens.HySharedDesignTokens
+    id: host
+
+    property var componentMetadata: ({})
+    property var componentProperties: ({})
+    property var theme: null
+    property bool selected: false
+    property color fallbackFill: tokens.colorAccent
+    property string componentKind: ""
+    // #1177 阶段 C：live 预览开关。由画布在「真实接入」(REAL) 模式下置 true，
+    // 此时加载 Designer 侧已做 live-tag 绑定的运行态变体（复用 tagManager + bindingModels），
+    // 使画布资产组件显示真实标签值，而非设计态静态预览。
+    property bool livePreview: false
+
+    readonly property string runtimeEntry: componentMetadata && componentMetadata.runtimeEntry
+                                         ? String(componentMetadata.runtimeEntry)
+                                         : ""
+    readonly property string designerEntry: (componentMetadata && componentMetadata.designerEntryUri)
+                                          ? String(componentMetadata.designerEntryUri)
+                                          : (componentMetadata && componentMetadata.runtimeEntry
+                                             ? String(componentMetadata.runtimeEntry)
+                                             : "")
+    // Designer 侧已做 live-tag 绑定的运行态变体（按资产 componentType 映射）。
+    // 这些变体经 tagManager 订阅真实/模拟标签值（pressure/flow_rate/motor_status 等），
+    // 与设计态 Preview 变体区分开，避免把原型误当真实运行。
+    readonly property string liveSource: {
+        const kind = (componentMetadata && componentMetadata.type)
+                     ? String(componentMetadata.type) : ""
+        if (kind === "IndustrialPump")
+            return "apps/designer/qml/components/industrial/HyIndustrialPumpRuntime.qml"
+        if (kind === "IndustrialMetricCard")
+            return "apps/designer/qml/components/industrial/HyIndustrialMetricCardRuntime.qml"
+        if (kind === "IndustrialStatusLight")
+            return "apps/designer/qml/components/industrial/HyIndustrialStatusLightRuntime.qml"
+        if (kind === "IndustrialLabeledValue")
+            return "apps/designer/qml/components/industrial/HyIndustrialLabeledValueRuntime.qml"
+        return ""
+    }
+    // 修复双重 qrc:/ 前缀：designerEntryUri 已含 qrc:/ 前缀，叠加会导致
+    // `qrc:/qrc:/huayan/...` 加载失败。兼容两种写法（带/不带前缀）。
+    // live 模式下优先用 liveSource（按 type 映射的 Designer 运行态变体）。
+    readonly property string effectiveSource: (host.livePreview && host.liveSource.length > 0)
+                                            ? ("qrc:/" + host.liveSource)
+                                            : (designerEntry.length > 0
+                                               ? (designerEntry.startsWith("qrc:/")
+                                                  ? designerEntry
+                                                  : ("qrc:/" + designerEntry))
+                                               : "")
+    readonly property bool ready: componentLoader.status === Loader.Ready && componentLoader.item !== null
+
+    function applyPropertyMap(target, propertyMap) {
+        if (!target || !propertyMap) {
+            return
+        }
+
+        for (let key in propertyMap) {
+            try {
+                target[key] = propertyMap[key]
+            } catch (error) {
+                console.warn("HyComponentHost apply property failed", key, error)
+            }
+        }
+        // 通用属性透传：propertyMap 已是规范词汇（bindableProperties），
+        // 预览组件现已对齐规范名（dischargePressure/flowRate/...），
+        // 首循环 target[key]=propertyMap[key] 即直接落到对应属性。
+        // 仅保留跨组件共享的映射：label->title，state->status/on。
+        const p = propertyMap
+        try {
+            if (p.label !== undefined && !("title" in p)) target.title = String(p.label)
+            if (p.state !== undefined) {
+                target.status = String(p.state)
+                target.on = true
+            }
+        } catch (e) { /* 预览组件未声明该属性时保持默认 */ }
+    }
+
+    function syncLoadedItem() {
+        if (!componentLoader.item) {
+            return
+        }
+        if ("x" in componentLoader.item) {
+            componentLoader.item.x = 0
+        }
+        if ("y" in componentLoader.item) {
+            componentLoader.item.y = 0
+        }
+        if ("width" in componentLoader.item) {
+            componentLoader.item.width = host.width
+        }
+        if ("height" in componentLoader.item) {
+            componentLoader.item.height = host.height
+        }
+        if ("theme" in componentLoader.item && host.theme) {
+            componentLoader.item.theme = host.theme
+        }
+        applyPropertyMap(componentLoader.item, host.componentProperties)
+        // 将构件级绑定（bindingModels：sourceRef -> targetProperty）透传给运行态构件，
+        // 使其能经 tagManager 做模型驱动绑定（② 模型驱动看板）。
+        if (componentLoader.item && ("bindingModels" in componentLoader.item)
+            && host.componentMetadata && host.componentMetadata.bindingModels
+            && host.componentMetadata.bindingModels.length > 0) {
+            try {
+                componentLoader.item.bindingModels = host.componentMetadata.bindingModels
+            } catch (e) {
+                console.warn("HyComponentHost bind pass failed", e)
+            }
+        }
+    }
+
+    onComponentPropertiesChanged: syncLoadedItem()
+    onThemeChanged: syncLoadedItem()
+    onWidthChanged: syncLoadedItem()
+    onHeightChanged: syncLoadedItem()
+
+    Loader {
+        id: componentLoader
+        anchors.fill: parent
+        active: host.effectiveSource.length > 0
+        source: host.effectiveSource
+        asynchronous: false
+
+        onLoaded: host.syncLoadedItem()
+    }
+
+    // 组件未加载时的诚实错误态：浅底深字，明确告知用户预览不可用与组件类型，
+    // 而不是用浅色文字配浅色底做出一块「看起来空白」的假组件（#1177 C6 白卡整改）。
+    Rectangle {
+        anchors.fill: parent
+        visible: !host.ready
+        radius: 10
+        color: HyTokens.fillReadOnly
+        border.width: 1
+        border.color: HyTokens.borderStrong
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 4
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: String((host.componentMetadata && host.componentMetadata.type) || "工业组件")
+                color: HyTokens.textPrimary
+                font.pixelSize: 12
+                font.bold: true
+                font.family: HyTokens.fontFamily
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "预览未加载 · 检查资产入口"
+                color: HyTokens.stateWarning
+                font.pixelSize: 10
+                font.family: HyTokens.fontFamily
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: host.selected
+        color: "transparent"
+        border.width: 2
+        border.color: tokens.pageAccentPrimary
+        radius: 14
+    }
+    // 设计态不显示 LIVE/MOCK 角标：顶栏已统一标明数据来源，图元上的调试角标
+    // 既干扰阅读，又会在「数据源未连接」时自相矛盾。
+}

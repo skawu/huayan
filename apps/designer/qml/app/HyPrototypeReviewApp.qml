@@ -108,14 +108,14 @@ ApplicationWindow {
             currentIndex: reviewTabs.currentIndex
 
             HyDesignerOverviewPage {}
-            DesignerComponents.DesignerDeviceModelPrototype {}
-            DesignerComponents.DesignerPointImportPrototype {}
+            DesignerComponents.HyDeviceModelPrototype {}
+            DesignerComponents.HyPointImportPrototype {}
             Item {}
             RuntimeApp.HyRuntimeOverviewPrototype {}
         }
     }
 
-    DesignerComponents.DesignerBindingActionPrototype {
+    DesignerComponents.HyBindingActionPrototype {
         id: bindingActionDialog
     }
 }

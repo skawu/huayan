@@ -185,7 +185,7 @@ Item {
         Component {
             id: welcomePage
 
-            RuntimeComponents.RuntimeWelcomePage {
+            RuntimeComponents.HyRuntimeWelcomePage {
                 anchors.fill: parent
                 onOpenProjectRequested: {
                     var filePath = automationArgumentValue("--project")
@@ -256,7 +256,7 @@ Item {
                     }
                 }
 
-                RuntimeComponents.RuntimeStatusBar {
+                RuntimeComponents.HyRuntimeStatusBar {
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -268,7 +268,7 @@ Item {
                     currentPage: runtimeScene.currentPageTitle
                 }
 
-                RuntimeComponents.TagMetadataDisplay {
+                RuntimeComponents.HyTagMetadataDisplay {
                     id: tagMetaDisplay
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
@@ -369,7 +369,7 @@ Item {
         Component {
             id: errorPage
 
-            RuntimeComponents.RuntimeErrorPage {
+            RuntimeComponents.HyRuntimeErrorPage {
                 anchors.fill: parent
                 errorTitle: runtimeWindow.errorTitle
                 errorPath: runtimeWindow.errorPath
@@ -399,6 +399,14 @@ Item {
         var projectArg = automationArgumentValue("--project")
         if (projectArg.length > 0) {
             tryLoadProject(projectArg)
+            return
+        }
+        // #1177 纵向贯通（RuntimePackage 接纳）：C++ 侧经 --package 已把包内 canonical 文档
+        // 加载并注入 runtimeProjectDocument，此时没有 --project CLI 参数。窗口应直接进入 running
+        // 渲染已加载工程（projectDocument 由 App 绑定），而不是停留在 welcome。
+        var loadedState = (typeof runtimeProjectLoadState !== "undefined") ? runtimeProjectLoadState : ""
+        if (loadedState === "canonical-project-loaded") {
+            runtimeState = "running"
         }
     }
 

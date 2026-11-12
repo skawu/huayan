@@ -1,6 +1,6 @@
 module Huayan.Shared.Components.Process
-IndustrialConveyorSegment 1.0 IndustrialConveyorSegment.qml
-IndustrialFlowConnector 1.0 IndustrialFlowConnector.qml
+HyIndustrialConveyorSegment 1.0 HyIndustrialConveyorSegment.qml
+HyIndustrialFlowConnector 1.0 HyIndustrialFlowConnector.qml
 
 HyBelt 1.0 HyBelt.qml
 HyPIDCanvas 1.0 HyPIDCanvas.qml

@@ -1,0 +1,99 @@
+#pragma once
+
+// RuntimePackage 导出助手（头文件内联，命令行与 ProjectDocumentController 共用，保证
+// CLI --export-runtime-package 与 P23 发布 UI 产出的制品逐字节一致）。
+//
+// 输入：canonical 工程文档原始字节（与 Runtime --project 摄取的内容完全一致）。
+// 处理：严格 JSON 解析校验 -> Compact 重序列化（确定性字节，用于内容寻址哈希）-> SHA-256。
+// 产物：huayan-runtime-package/1.0 包（packageId / projectId / contentHash / manifestJson /
+//       modelBundleJson）。任何校验失败一律 fail-closed，绝不产出残包。
+//
+// 说明：JSON 序列化本身会正确转义字符串内换行，外层包与内层 modelBundle 都是合法 JSON；
+// 所谓"裸换行导致非法 JSON"并不成立，不属于缺陷。
+
+#include <QByteArray>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QCryptographicHash>
+#include <QString>
+
+namespace huayan::designer {
+
+struct RuntimePackageBuildResult {
+    bool ok = false;
+    QString error;
+    QString contentHash;   // SHA-256(modelBundleCompact)
+    qint64 size = 0;       // 落盘字节数
+};
+
+inline RuntimePackageBuildResult buildRuntimePackage(
+    const QByteArray& canonicalSourceJson, const QString& outPath)
+{
+    RuntimePackageBuildResult r;
+
+    // 1) 严格解析校验：源非合法 JSON 对象时 fail-closed。
+    QJsonParseError parseErr{};
+    const QJsonDocument doc = QJsonDocument::fromJson(canonicalSourceJson, &parseErr);
+    if (parseErr.error != QJsonParseError::NoError) {
+        r.error = QStringLiteral("invalid canonical JSON (")
+            + parseErr.errorString() + QStringLiteral(" at offset ")
+            + QString::number(parseErr.offset) + QStringLiteral(")");
+        return r;
+    }
+    if (!doc.isObject()) {
+        r.error = QStringLiteral("canonical JSON is not an object");
+        return r;
+    }
+
+    // 2) Compact 重序列化以获得确定性字节（用于内容寻址哈希 contentHash）。
+    const QByteArray compact = doc.toJson(QJsonDocument::Compact);
+    const QString contentHash = QString::fromLatin1(
+        QCryptographicHash::hash(compact, QCryptographicHash::Sha256).toHex());
+
+    // 3) 工程身份取自 canonical 文档 metadata.id（与 Runtime 接纳时读取的一致）。
+    const QString projectId = doc.object()
+        .value(QStringLiteral("metadata")).toObject()
+        .value(QStringLiteral("id")).toString();
+
+    // 4) 组装 huayan-runtime-package/1.0 包。
+    QJsonObject manifest;
+    manifest.insert(QStringLiteral("schema"), QStringLiteral("huayan-runtime-package/1.0"));
+    manifest.insert(QStringLiteral("modelBundleSha256"), contentHash);
+    manifest.insert(QStringLiteral("modelBundleBytes"), compact.size());
+
+    QJsonObject pkg;
+    pkg.insert(QStringLiteral("schemaVersion"), QStringLiteral("huayan-runtime-package/1.0"));
+    pkg.insert(QStringLiteral("packageId"),
+               QStringLiteral("pkg-") + projectId + QStringLiteral("-1.0.0"));
+    pkg.insert(QStringLiteral("packageVersion"), QStringLiteral("1.0.0"));
+    pkg.insert(QStringLiteral("status"), QStringLiteral("built"));
+    pkg.insert(QStringLiteral("projectId"), projectId);
+    pkg.insert(QStringLiteral("createdBy"), QStringLiteral("HuayanDesigner"));
+    pkg.insert(QStringLiteral("contentHash"), contentHash);
+    pkg.insert(QStringLiteral("modelBundleJson"), QString::fromUtf8(compact));
+    pkg.insert(QStringLiteral("manifestJson"),
+               QString::fromUtf8(QJsonDocument(manifest).toJson(QJsonDocument::Compact)));
+
+    // 5) 写入 + 完整性校验：写盘失败或字节数对不上即 fail-closed。
+    QFile out(outPath);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        r.error = QStringLiteral("cannot open output: ") + outPath;
+        return r;
+    }
+    const QByteArray pkgBytes = QJsonDocument(pkg).toJson(QJsonDocument::Compact);
+    const qint64 written = out.write(pkgBytes);
+    out.close();
+    if (written < 0 || written != pkgBytes.size()) {
+        r.error = QStringLiteral("incomplete write to: ") + outPath;
+        return r;
+    }
+
+    r.ok = true;
+    r.contentHash = contentHash;
+    r.size = written;
+    return r;
+}
+
+}  // namespace huayan::designer

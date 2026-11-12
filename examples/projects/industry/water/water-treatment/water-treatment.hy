@@ -37,7 +37,7 @@
         "items": [
           {
             "id": "item-header-section",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "WT-01 水处理监控系统",
@@ -261,7 +261,7 @@
         "items": [
           {
             "id": "item-quality-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "水质详情 · 工艺指标监控",

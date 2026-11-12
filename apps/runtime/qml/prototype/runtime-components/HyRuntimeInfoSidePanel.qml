@@ -132,7 +132,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                AlarmListPanel {
+                HyAlarmListPanel {
                     anchors.fill: parent
                     title: "当前报警"
                     alarmService: null  // 占位，等待 P2 接入真实告警服务
@@ -165,7 +165,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                IndustrialTrendPanel {
+                HyIndustrialTrendPanel {
                     anchors.fill: parent
                     title: "实时趋势"
                     summaryValue: "2.35"

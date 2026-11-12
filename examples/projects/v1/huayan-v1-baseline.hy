@@ -89,7 +89,7 @@
         "items": [
           {
             "id": "ov-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1280, "height": 72,
             "properties": {
               "title": "选矿厂生产总览",
@@ -233,7 +233,7 @@
         "items": [
           {
             "id": "eq-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1280, "height": 72,
             "properties": {"title":"关键设备监控","subtitle":"破碎机 · 球磨机 · 皮带机 · 渣浆泵 | 4台在线"},
             "bindingModels": [],
@@ -302,7 +302,7 @@
         "items": [
           {
             "id": "ql-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1280, "height": 72,
             "properties": {"title":"质量与安全监控","subtitle":"产品质量 · 环境监测 · 安全合规"},
             "bindingModels": [],

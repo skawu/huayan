@@ -56,7 +56,7 @@
         "items": [
           {
             "id": "line-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48,
             "y": 36,
             "width": 1824,
