@@ -6,8 +6,12 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -33,6 +37,7 @@ constexpr const char* kValid = R"JSON({
 
 int failures = 0;
 int cases = 0;
+std::filesystem::path testFile;
 
 std::string mutate(const Mutator& edit)
 {
@@ -49,12 +54,13 @@ std::string mutate(const Mutator& edit)
 
 bool canRead(const std::string& json)
 {
-    try {
-        const auto project = ProjectRepository::deserializeProject(json);
-        return project.schemaVersion == "1.0.0";
-    } catch (const std::exception&) {
-        return false;
+    {
+        std::ofstream out(testFile, std::ios::binary | std::ios::trunc);
+        if (!out || !out.write(json.data(), static_cast<std::streamsize>(json.size())))
+            return false;
     }
+    const auto result = ProjectRepository::readDocumentFromPathDiagnosed(testFile);
+    return result.ok() && result.document.schemaVersion == "1.0.0";
 }
 
 void check(bool success, const char* label)
@@ -71,7 +77,23 @@ void check(bool success, const char* label)
 
 int main()
 {
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    testFile = std::filesystem::temp_directory_path() /
+               ("huayan-canonical-nested-" + std::to_string(stamp) + ".json");
     check(canRead(kValid), "minimal canonical with empty content is allowed");
+
+    // Designer's first-save precommit projection still decodes a model before
+    // the single atomic committer issues the final revision identity.
+    bool precommitDecode = false;
+    try {
+        ProjectRepository::deserializeProject(mutate([](auto& d) {
+            d["metadata"].RemoveMember("id");
+            d["revision"].RemoveMember("revisionId");
+        }));
+        precommitDecode = true;
+    } catch (const std::exception&) {}
+    check(precommitDecode, "precommit model projection remains available");
+
 
     check(canRead(mutate([](auto& d) {
         d["revision"]["committedBy"].SetString("");
@@ -85,13 +107,14 @@ int main()
     check(canRead(mutate([](auto& d) {
         d["revision"]["sequence"].SetInt64(2147483648LL);
     })), "signed 64-bit revision sequence supported");
-    try {
-        const auto doc = ProjectRepository::deserializeProject(mutate([](auto& d) {
-            d["revision"]["sequence"].SetInt64(2147483648LL);
-        }));
-        check(doc.revision.sequence == 2147483648LL,
+    const auto largeRevision = mutate([](auto& d) {
+        d["revision"]["sequence"].SetInt64(2147483648LL);
+    });
+    if (canRead(largeRevision)) {
+        const auto decoded = ProjectRepository::readDocumentFromPathDiagnosed(testFile);
+        check(decoded.ok() && decoded.document.revision.sequence == 2147483648LL,
               "large valid revision sequence not silently reset to zero");
-    } catch (const std::exception&) {
+    } else {
         check(false, "large revision sequence must be readable");
     }
 
@@ -163,6 +186,8 @@ int main()
     check(!canRead(mutate([](auto& d) {
         d.RemoveMember("content");
     })), "missing content envelope rejected");
+    std::error_code cleanupError;
+    std::filesystem::remove(testFile, cleanupError);
     std::cout << "CANONICAL_NESTED_FIELDS: " << cases - failures
               << "/" << cases << " passed\n";
     return failures ? 1 : 0;
