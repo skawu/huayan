@@ -72,15 +72,15 @@ int main() {
     })), "missing tagName must not admit");
 
     check(!accepted(mutate([](auto& d) {
-        d["mqttBindings"][0]["tagName"].SetString("");
+        d["mqttBindings"][0]["tagName"].SetString(rapidjson::StringRef(""));
     })), "empty tagName must not admit");
 
     check(!accepted(mutate([](auto& d) {
-        d["mqttBindings"][1]["tagName"].SetString("pump.running");
+        d["mqttBindings"][1]["tagName"].SetString(rapidjson::StringRef("pump.running"));
     })), "duplicate MQTT tagName must not admit");
 
     check(!accepted(mutate([](auto& d) {
-        d["mqttBindings"][2]["topic"].SetString("huayan/v1/tags/other");
+        d["mqttBindings"][2]["topic"].SetString(rapidjson::StringRef("huayan/v1/tags/other"));
     })), "wrong MQTT topic must not admit");
 
     check(!accepted(mutate([](auto& d) {
@@ -92,7 +92,7 @@ int main() {
     })), "invalid QoS must not admit");
 
     check(!accepted(mutate([](auto& d) {
-        d["mqttBindings"][3]["direction"].SetString("publish");
+        d["mqttBindings"][3]["direction"].SetString(rapidjson::StringRef("publish"));
     })), "publish-only binding must not admit");
 
     check(!accepted(mutate([](auto& d) {
@@ -104,7 +104,7 @@ int main() {
     })), "missing bindings field must not admit");
 
     check(!accepted(mutate([](auto& d) {
-        d["schema"].SetString("huayan.runtime-package-manifest/1");
+        d["schema"].SetString(rapidjson::StringRef("huayan.runtime-package-manifest/1"));
     })), "formal manifest and S0 trial contract are not interchangeable");
 
     std::cout << "S0_BINDING_ADMISSION: " << checks - failures << "/"
