@@ -47,8 +47,6 @@ get_filename_component(CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}" ABSOLUTE C
 # ── 构建目标选项 ──────────────────────────────────────────
 option(HUAYAN_BUILD_PLATFORM_CORE "Build standard C++ platform core targets" ON)
 option(HUAYAN_BUILD_CORE "Build Qt-based UI targets (runtime, designer, etc.)" ON)
-option(HUAYAN_BUILD_REALTIME "Build real-time data service (standalone C++20)" ON)
-option(HUAYAN_BUILD_PROJECT_MGMT "Build project management service (standalone C++20)" OFF)
 option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (standard C++20)" ON)
 option(HUAYAN_BUILD_SERVICE_SKELETONS "Build standard hy-* service entrypoints" ON)
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
@@ -65,6 +63,9 @@ option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
 # HUAYAN_BUILD_* options. No new boolean switches are introduced here.
 include(cmake/HuayanOptions.cmake)
 huayan_apply_scope()
+
+# 微服务 CMake 样板收敛（可执行 + install + 测试统一函数，见 cmake/HuayanService.cmake）。
+include(cmake/HuayanService.cmake)
 
 # ── 产品边界（#1200 P1-6）：Scope 唯一事实源决定加入哪些 Qt 界面产品 ──
 # 由 HUAYAN_SCOPE_PRODUCTS_<scope>（cmake/scope-targets.cmake）推导 designer /
@@ -258,18 +259,10 @@ set(CMAKE_AUTOMOC OFF)
 set(CMAKE_AUTOUIC OFF)
 set(CMAKE_AUTORCC OFF)
 
-if(HUAYAN_BUILD_REALTIME)
-    if(HUAYAN_BUILD_MQTT)
-        add_subdirectory(services/realtime)
-    else()
-        message(STATUS "Skipping realtime service because HUAYAN_BUILD_MQTT=OFF and the target requires Paho MQTT")
-    endif()
-endif()
-
-# Project management service: standalone C++20, no Qt dependency.
-if(HUAYAN_BUILD_PROJECT_MGMT)
-    add_subdirectory(services/project-mgmt)
-endif()
+# 注：services/realtime 与 services/project-mgmt 目录已不存在（历史服务，未随代码库保留），
+# 其对应的 HUAYAN_BUILD_REALTIME / HUAYAN_BUILD_PROJECT_MGMT 选项一并退役，避免遗留的
+# 孤儿 add_subdirectory 在 legacy 模式（原 HUAYAN_BUILD_REALTIME 默认 ON）下配置期崩溃。
+# 现有微服务统一由 HUAYAN_BUILD_SERVICE_SKELETONS 驱动（见 services/CMakeLists.txt）。
 
 # Protocol gateways: standard C++20, no Qt dependency.
 if(HUAYAN_BUILD_GATEWAYS)

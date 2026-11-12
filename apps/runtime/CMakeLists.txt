@@ -72,7 +72,6 @@ qt_add_executable(HuayanRuntime
     # #983：canonical codec 的唯一所有者（canonical read seam）。与 Designer 相同
     # 的离线内嵌方式：直接编入二进制，不新增第二个 reader/serializer。
     ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
-    ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
 
     # Core: IEC 61499 device-model runtime manager (#2712).
     # The implementation existed in src/core/iec61499/ and is instantiated by
@@ -140,6 +139,7 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_tagstore
     hy_infrastructure
     hy_foundation
+    hy_infrastructure_storage
     # #1187 冻结边界（见本文件头部说明）：Runtime 只消费 Qt-free 的 IRuntimeMessagingPort，
     # **不**直接链接协议客户端目标；协议会话由 src/adapters 的适配器边界拥有并自行解析链接。
     # 注意：`tests/unit/test_mqtt_boundary.cpp` 的 contract_runtime_target_links_no_protocol_client
@@ -314,7 +314,6 @@ if(HUAYAN_BUILD_TESTS)
         src/project/runtimeprojectview.cpp
         src/project/runtimeprojectloader.cpp
         ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
-        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(HuayanRuntimeCanonicalLoad PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -331,6 +330,7 @@ if(HUAYAN_BUILD_TESTS)
         hy_domain
         hy_infrastructure
         hy_foundation
+        hy_infrastructure_storage
         # #2917 S0 Trial Bundle runtime link consumes the Qt-free
         # IRuntimeMessagingPort (protocol-free; #1187 — not the paho client).
         hy_messaging
@@ -350,7 +350,6 @@ if(HUAYAN_BUILD_TESTS)
         src/project/runtimecanonicalload.cpp
         src/project/runtimeprojectview.cpp
         ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
-        ../../src/infrastructure/src/storage/PhysicalFileCommit.cpp
     )
     target_include_directories(HuayanRuntimeCanonicalStartup PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -371,6 +370,7 @@ if(HUAYAN_BUILD_TESTS)
         hy_domain
         hy_infrastructure
         hy_foundation
+        hy_infrastructure_storage
     )
     target_compile_features(HuayanRuntimeCanonicalStartup PRIVATE cxx_std_20)
     target_compile_definitions(HuayanRuntimeCanonicalStartup PRIVATE

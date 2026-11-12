@@ -43,6 +43,8 @@ target_link_libraries(HuayanDesigner PRIVATE
     huayan_iec61499_model
     # #1020：Designer tag 后端经 canonical store + TagServiceAdapter(src/common)
     hy_tagstore
+    # 物理原子提交原语已收进 hy_infrastructure_storage 真实库（见 src/infrastructure/CMakeLists.txt）。
+    hy_infrastructure_storage
 )
 
 install(TARGETS HuayanDesigner

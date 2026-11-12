@@ -54,8 +54,12 @@ set(HUAYAN_SCOPE_QT_USAGE_full-platform "mixed")
 # 从而保证「Scope 声明什么，构建图就必须产出什么」。
 set(HUAYAN_PRODUCT_TARGETS_designer "HuayanDesigner")
 set(HUAYAN_PRODUCT_TARGETS_runtime "HuayanRuntime")
+# 注：仅纳入「始终随 HUAYAN_BUILD_SERVICE_SKELETONS 构建」的 10 个服务。
+# 3 个协议适配器（modbus/mqtt/opcua）受各自协议开关门控，不在 backend-local 等
+# Scope 默认构建图中，故不列入；若某 Scope 显式开启协议开关，它们会额外产出但
+# 不在此事实源内（属可控例外，不改变门禁正确性）。
 set(HUAYAN_PRODUCT_TARGETS_backend
-    "hy-service-engineering-project;hy-service-runtime-engine;hy-service-storage-history")
+    "hy-service-engineering-project;hy-service-engineering-asset;hy-service-engineering-package;hy-service-engineering-deployment;hy-service-engineering-release;hy-service-governance-version;hy-service-runtime-engine;hy-service-runtime-binding;hy-service-runtime-monitor;hy-service-storage-history")
 set(HUAYAN_PRODUCT_TARGETS_gateway "hy_gateway;hy_gateway_core")
 
 # ── 产品 → 已安装可执行文件（install-smoke 的依据）─────────────────────────
@@ -64,7 +68,7 @@ set(HUAYAN_PRODUCT_TARGETS_gateway "hy_gateway;hy_gateway_core")
 set(HUAYAN_PRODUCT_EXECUTABLES_designer "HuayanDesigner")
 set(HUAYAN_PRODUCT_EXECUTABLES_runtime "HuayanRuntime")
 set(HUAYAN_PRODUCT_EXECUTABLES_backend
-    "hy-service-engineering-project;hy-service-runtime-engine;hy-service-storage-history")
+    "hy-service-engineering-project;hy-service-engineering-asset;hy-service-engineering-package;hy-service-engineering-deployment;hy-service-engineering-release;hy-service-governance-version;hy-service-runtime-engine;hy-service-runtime-binding;hy-service-runtime-monitor;hy-service-storage-history")
 set(HUAYAN_PRODUCT_EXECUTABLES_gateway "")
 
 # ── 产品 → 已安装库文件（install-smoke 的依据）─────────────────────────────

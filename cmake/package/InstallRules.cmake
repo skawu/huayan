@@ -39,7 +39,7 @@ set(_huayan_install_libraries
     hy_binding
     hy_gateway
     hy_gateway_core
-    modbus
+    # 注：bundled libmodbus 由 cmake/dependencies/LibModbus.cmake 自行安装，不在此列表。
     hy_messaging
     hy_project_model
     hy_tags

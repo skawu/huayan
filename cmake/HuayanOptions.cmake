@@ -60,7 +60,7 @@ function(huayan_apply_scope)
     # Reset product/feature flags so the scope is the single source of truth.
     # Protocol features (MODBUS/MQTT) are also reset; scopes re-enable what the
     # products they contain actually require.
-    foreach(_opt PLATFORM_CORE CORE REALTIME PROJECT_MGMT GATEWAYS
+    foreach(_opt PLATFORM_CORE CORE GATEWAYS
             SERVICE_SKELETONS TESTS MODBUS MQTT OPCUA)
         # 清除普通变量遮蔽（option() 可能已创建普通变量），确保 CACHE 变量生效
         unset(HUAYAN_BUILD_${_opt})

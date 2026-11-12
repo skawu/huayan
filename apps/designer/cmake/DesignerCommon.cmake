@@ -24,7 +24,7 @@ set(HUAYAN_DESIGNER_CONTROLLER_SOURCES
     "${HUAYAN_DESIGNER_SRC_DIR}/projectdocumentcontroller.h"
     "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/ProjectRepository.cpp"
     "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/LegacyProjectConverter.cpp"
-    "${HUAYAN_REPO_ROOT}/src/infrastructure/src/storage/PhysicalFileCommit.cpp"
+
     "${HUAYAN_SERVICES_ASSET_SRC_DIR}/AssetRepository.cpp"
 )
 
@@ -40,7 +40,7 @@ set(HUAYAN_DESIGNER_SERVICE_SOURCES
     "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/ProjectServiceImpl.h"
     "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/ProjectRepository.cpp"
     "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/LegacyProjectConverter.cpp"
-    "${HUAYAN_REPO_ROOT}/src/infrastructure/src/storage/PhysicalFileCommit.cpp"
+
     "${HUAYAN_SERVICES_ASSET_SRC_DIR}/AssetServiceImpl.cpp"
     "${HUAYAN_SERVICES_ASSET_SRC_DIR}/AssetServiceImpl.h"
     "${HUAYAN_SERVICES_ASSET_SRC_DIR}/AssetRepository.cpp"
@@ -72,6 +72,7 @@ set(HUAYAN_DESIGNER_QT_COMPONENTS
 set(HUAYAN_DESIGNER_DOMAIN_LIBS
     HuayanShared
     hy_application hy_domain hy_infrastructure hy_foundation
+    hy_infrastructure_storage
 )
 
 # ── 测试封装 ──────────────────────────────────────────────────────────────
