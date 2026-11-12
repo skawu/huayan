@@ -292,7 +292,7 @@ def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) ->
     """
     policy = rules.get("commercial_open_core")
     if policy is None:
-        if (root / "LICENSE").is_file():
+        if (root / "LICENSE").is_file() or (root / "AGENTS.md").is_file():
             errors.append("COM-01 开源核心规则缺失，不能静默关闭防回归检查")
         return
     if not isinstance(policy, dict):
@@ -384,10 +384,23 @@ def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) ->
             # Runtime services also use huayan_hy_service_executable(... LINK ...),
             # not only target_link_libraries(...).
             invocations = re.findall(
-                r"\b(?:target_link_libraries|huayan_hy_service_executable)\s*\(([^)]*)\)",
+                r"\b(target_link_libraries|huayan_hy_service_executable)\s*\(([^)]*)\)",
                 source, re.I | re.S,
             )
-            for link in invocations:
+            for command, args in invocations:
+                if command.lower() == "huayan_hy_service_executable":
+                    # Only LINK is a dependency. A marketplace-like source
+                    # filename or test description must not trip a link check.
+                    link_arg = re.search(
+                        r"\bLINK\b\s*(.*?)(?=\b(?:SOURCES|CONFIG|INCLUDES|DEFINITIONS|"
+                        r"RESOURCES|DEPENDS|INSTALL|OUTPUT_NAME)\b|$)",
+                        args, re.I | re.S,
+                    )
+                    if link_arg is None:
+                        continue
+                    link = link_arg.group(1)
+                else:
+                    link = args
                 if re.search(
                     r"\b(?:Huayan)?(?:Marketplace|Checkout|Payment)(?:Client|Service|Sdk)?\b"
                     r"|\b(?:hy|huayan)[-_](?:service[-_])?(?:marketplace|checkout|payment)(?:[-_a-z0-9]*)\b",
