@@ -2256,20 +2256,17 @@ void ProjectRepository::loadFromDisk()
         const auto projJson = entry.path() / "project.json";
         if (!std::filesystem::exists(projJson)) continue;
 
-        auto content = readFile(projJson);
-        if (content.empty()) continue;
-
-        try {
-            auto doc = deserializeProject(content);
-            if (!doc.metadata.id.value.empty()) {
-                m_projects[doc.metadata.id.value] = std::move(doc);
-            }
-        } catch (const std::exception& e) {
-            // fail-closed：legacy/corrupt 单工程不静默吞掉，记录并跳过该目录，
-            // 不污染已加载的 canonical 工程集合。
+        // 启动恢复与 Designer/Runtime 普通打开必须由同一个 canonical Reader
+        // 判定，不得直接调用宽松的 precommit deserializer 放行损坏工程。
+        const auto read = readDocumentFromPathDiagnosed(projJson);
+        if (!read.ok()) {
+            // 保留原始文件供诊断/迁移，绝不因扫描失败覆盖或删除用户数据。
             std::cerr << "[ProjectRepository] skip unloadable project "
-                      << projJson.string() << ": " << e.what() << '\n';
+                      << projJson.string() << ": " << read.detail << '\n';
+            continue; // 同项目 validation/snapshot 亦不得成为孤立可见事实
         }
+        auto doc = std::move(read.document);
+        m_projects[doc.metadata.id.value] = std::move(doc);
 
         // 加载 validation
         const auto valJson = entry.path() / "validation.json";
