@@ -118,6 +118,23 @@ class CommercialOpenCoreTests(unittest.TestCase):
         )
         self.assertTrue(any("商业服务链接" in x for x in self.issues()))
 
+    def test_runtime_macro_marketplace_source_filename_is_not_a_link(self):
+        path = self.root / "services/hy-service-runtime-engine/CMakeLists.txt"
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            "huayan_hy_service_executable(hy-service-runtime-engine\n"
+            "    SOURCES src/HuayanMarketplaceClient.cpp\n"
+            "    LINK hy_foundation CONFIG config/default.json)\n",
+            encoding="utf-8",
+        )
+        self.assertEqual([], self.issues())
+
+    def test_missing_policy_and_license_still_detected_from_owner_entrypoint(self):
+        del self.rules["commercial_open_core"]
+        (self.root / "LICENSE").unlink()
+        (self.root / "AGENTS.md").write_text("Huayan COM-01=A", encoding="utf-8")
+        self.assertTrue(any("开源核心规则缺失" in x for x in self.issues()))
+
     def test_non_core_marketplace_code_does_not_disable_free_runtime(self):
         market = self.root / "services/hy-marketplace/CMakeLists.txt"
         market.parent.mkdir(parents=True)
