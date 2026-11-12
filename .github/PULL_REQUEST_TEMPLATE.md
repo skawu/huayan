@@ -46,7 +46,7 @@ Refs #<number>
 
 ### 产品身份一致性（所有文案与交接摘要）
 
-- [ ] Huayan 继续定义为「面向工业现场与工程交付的开源模型驱动工业应用平台」，未误用「Huayan SCADA/HMI」等旧称作为上位产品定位。
+- [ ] Huayan 继续定义为「面向工业现场与工程交付的开源模型驱动工业应用平台」，未使用带 SCADA/HMI 的旧产品冠名作为上位产品定位。
 - [ ] SCADA/HMI 仅用于真实行业场景、传统系统对照或保留兼容的机器标识；对外内容、项目交接不以旧文件名或构建 target 推断产品定位。
 - **检查结果**：`python tools/docs/check_product_identity.py`（未运行须注明 NOT VERIFIED）
 
