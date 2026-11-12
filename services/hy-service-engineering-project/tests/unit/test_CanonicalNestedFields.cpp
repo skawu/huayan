@@ -133,6 +133,15 @@ int main()
     check(!canRead(mutate([](auto& d) {
         d["metadata"].RemoveMember("name");
     })), "missing metadata.name rejected");
+    check(ProjectRepository::readDocumentFromPathDiagnosed(testFile).status
+              == ProjectRepository::ProjectDocumentReadStatus::InvalidOrCorrupt,
+          "missing canonical name classified as invalid-or-corrupt, not legacy");
+    check(!canRead(mutate([](auto& d) {
+        d["schemaVersion"].SetString(rapidjson::StringRef("9.0.0"));
+    })), "future canonical version rejected");
+    check(ProjectRepository::readDocumentFromPathDiagnosed(testFile).status
+              == ProjectRepository::ProjectDocumentReadStatus::UnsupportedVersion,
+          "future canonical version preserves unsupported-version classification");
     check(!canRead(mutate([](auto& d) {
         d["metadata"]["name"].SetString(rapidjson::StringRef(""));
     })), "empty metadata.name rejected");
