@@ -20,7 +20,6 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QCryptographicHash>
-#include <QDir>
 #include <QString>
 
 namespace huayan::designer {
@@ -34,19 +33,25 @@ struct RuntimePackageBuildResult {
 
 inline RuntimePackageBuildResult buildRuntimePackage(
     const QByteArray& canonicalSourceJson, const QString& outPath,
-    const QString& sourcePath = QString())
+    const QString& sourcePath)
 {
     RuntimePackageBuildResult r;
 
-    // 防止通过 P23/CLI 将试验包写回源 .hy（绝对路径、相对路径、符号链接别名均覆盖）。
-    if (!sourcePath.isEmpty() && !outPath.isEmpty()) {
-        const QString sourceCanonical = QFileInfo(sourcePath).canonicalFilePath();
-        const QString targetCanonical = QFileInfo(outPath).canonicalFilePath();
-        if (!sourceCanonical.isEmpty() && !targetCanonical.isEmpty()
-                && sourceCanonical == targetCanonical) {
-            r.error = QStringLiteral("refusing to overwrite source project with trial package");
-            return r;
-        }
+    // 试验包只能由已落盘工程导出；不允许任何调用方绕过源文件防覆盖检查。
+    const QString sourceCanonical = QFileInfo(sourcePath).canonicalFilePath();
+    if (sourceCanonical.isEmpty()) {
+        r.error = QStringLiteral("trial export requires an existing source project");
+        return r;
+    }
+    // 任何 .hy 目标都属于工程文档命名空间；绝不允许用试验 JSON 包覆盖。
+    if (QFileInfo(outPath).suffix().compare(QStringLiteral("hy"), Qt::CaseInsensitive) == 0) {
+        r.error = QStringLiteral("refusing to write trial package to a .hy project path");
+        return r;
+    }
+    const QString targetCanonical = QFileInfo(outPath).canonicalFilePath();
+    if (!targetCanonical.isEmpty() && sourceCanonical == targetCanonical) {
+        r.error = QStringLiteral("refusing to overwrite source project with trial package");
+        return r;
     }
 
     // 1) 严格解析校验：源非合法 JSON 对象时 fail-closed。
