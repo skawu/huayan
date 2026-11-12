@@ -54,6 +54,8 @@ CPackSourceConfig.cmake
 !cmake/package/*.cmake
 !cmake/scripts/*.cmake
 !cmake/scripts/tests/*.cmake
+# Designer 产品目标拆分的本地 CMake 模块（#1177 CMake 分目录），按上面约定显式放行
+!apps/designer/cmake/*.cmake
 
 
 # QML 插件产物

@@ -1,0 +1,129 @@
+# HuayanDesigner 构建公共定义（路径事实源 + 依赖清单 + 测试封装）
+#
+# 目的：让 apps/designer 下的每个 CMakeLists.txt 只描述"本目录构建什么"，
+# 不再重复罗列跨目录 include 路径与链接库。
+# 本文件只定义变量与函数，不产生任何 target 副作用。
+
+include_guard(GLOBAL)
+
+# ── 目录事实源 ────────────────────────────────────────────────────────────
+get_filename_component(HUAYAN_DESIGNER_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(HUAYAN_REPO_ROOT "${CMAKE_SOURCE_DIR}")
+
+set(HUAYAN_DESIGNER_SRC_DIR   "${HUAYAN_DESIGNER_DIR}/src")
+set(HUAYAN_DESIGNER_QML_DIR   "${HUAYAN_DESIGNER_DIR}/qml")
+set(HUAYAN_DESIGNER_TESTS_DIR "${HUAYAN_DESIGNER_DIR}/tests")
+set(HUAYAN_DESIGNER_TESTS_QML_DIR "${HUAYAN_DESIGNER_TESTS_DIR}/qml")
+
+set(HUAYAN_SERVICES_PROJECT_SRC_DIR "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-project/src")
+set(HUAYAN_SERVICES_ASSET_SRC_DIR   "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-asset/src")
+
+# ── Designer 依赖的 canonical 工程/资产实现（产品与测试共用） ──────────────
+set(HUAYAN_DESIGNER_CONTROLLER_SOURCES
+    "${HUAYAN_DESIGNER_SRC_DIR}/projectdocumentcontroller.cpp"
+    "${HUAYAN_DESIGNER_SRC_DIR}/projectdocumentcontroller.h"
+    "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/ProjectRepository.cpp"
+    "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/LegacyProjectConverter.cpp"
+    "${HUAYAN_REPO_ROOT}/src/infrastructure/src/storage/PhysicalFileCommit.cpp"
+    "${HUAYAN_SERVICES_ASSET_SRC_DIR}/AssetRepository.cpp"
+)
+
+# 产品与测试都要嵌入的 QML 资源
+set(HUAYAN_DESIGNER_QRC_RESOURCES
+    "${HUAYAN_REPO_ROOT}/resources.qrc"
+    "${HUAYAN_DESIGNER_QML_DIR}/shell/designer_shell.qrc"
+)
+
+# 产品目标需要额外编入的工程/资产服务实现（离线模式直接编译进二进制）
+set(HUAYAN_DESIGNER_SERVICE_SOURCES
+    "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/ProjectServiceImpl.cpp"
+    "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/ProjectServiceImpl.h"
+    "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/ProjectRepository.cpp"
+    "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/LegacyProjectConverter.cpp"
+    "${HUAYAN_REPO_ROOT}/src/infrastructure/src/storage/PhysicalFileCommit.cpp"
+    "${HUAYAN_SERVICES_ASSET_SRC_DIR}/AssetServiceImpl.cpp"
+    "${HUAYAN_SERVICES_ASSET_SRC_DIR}/AssetServiceImpl.h"
+    "${HUAYAN_SERVICES_ASSET_SRC_DIR}/AssetRepository.cpp"
+)
+
+set(HUAYAN_DESIGNER_INCLUDE_DIRS
+    "${HUAYAN_DESIGNER_SRC_DIR}"
+    "${HUAYAN_SERVICES_PROJECT_SRC_DIR}"
+    "${HUAYAN_SERVICES_ASSET_SRC_DIR}"
+    "${HUAYAN_REPO_ROOT}/src/application/include"
+    "${HUAYAN_REPO_ROOT}/src/common"
+    "${HUAYAN_REPO_ROOT}/src/domain/include"
+    "${HUAYAN_REPO_ROOT}/src/foundation/include"
+    "${HUAYAN_REPO_ROOT}/src/infrastructure/include"
+    # LegacyProjectConverter（#960）经 RapidJSON DOM 解析 legacy 输入
+    "${HUAYAN_REPO_ROOT}/depends/rapidjson/include"
+    "${CMAKE_BINARY_DIR}/src/common"
+    "${CMAKE_BINARY_DIR}"
+)
+
+set(HUAYAN_DESIGNER_QT_COMPONENTS
+    Qt6::Core
+    Qt6::Quick
+    Qt6::Qml
+    Qt6::QuickControls2
+    Qt6::QuickLayouts
+)
+
+set(HUAYAN_DESIGNER_DOMAIN_LIBS
+    HuayanShared
+    hy_application hy_domain hy_infrastructure hy_foundation
+)
+
+# ── 测试封装 ──────────────────────────────────────────────────────────────
+
+# huayan_designer_test_common(<target>)
+# 统一补齐 Designer 测试目标的 include / 链接 / C++20 / 源根定义。
+function(huayan_designer_test_common target)
+    target_include_directories(${target} PRIVATE ${HUAYAN_DESIGNER_INCLUDE_DIRS})
+    target_link_libraries(${target} PRIVATE
+        ${HUAYAN_DESIGNER_QT_COMPONENTS} ${HUAYAN_DESIGNER_DOMAIN_LIBS})
+    target_compile_features(${target} PRIVATE cxx_std_20)
+    target_compile_definitions(${target} PRIVATE
+        HUAYAN_SOURCE_ROOT="${HUAYAN_REPO_ROOT}")
+endfunction()
+
+# huayan_designer_add_qml_test(<Suffix> <main.cpp> [EXTRA_SOURCES...])
+#
+# 命名规则：target = HuayanDesigner<Suffix>，CTest = Designer.Shell.<Suffix>，
+# 以 offscreen 平台运行（不抢真实桌面）。自动带上 canonical controller 源码
+# 与产品 QML 资源，因此测试驱动的是真实持久化 Authority 与真实 QML。
+function(huayan_designer_add_qml_test _suffix _main_src)
+    set(_target "HuayanDesigner${_suffix}")
+    add_executable(${_target}
+        "${HUAYAN_DESIGNER_TESTS_QML_DIR}/${_main_src}"
+        ${ARGN}
+        ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+        ${HUAYAN_DESIGNER_QRC_RESOURCES}
+    )
+    huayan_designer_test_common(${_target})
+    target_link_libraries(${_target} PRIVATE Qt6::Test)
+    add_test(NAME Designer.Shell.${_suffix}
+        COMMAND ${_target}
+        WORKING_DIRECTORY "${HUAYAN_DESIGNER_TESTS_QML_DIR}")
+    set_tests_properties(Designer.Shell.${_suffix} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endfunction()
+
+# huayan_designer_add_unit_test(<Suffix> <main.cpp> [TIMEOUT <sec>])
+#
+# 纯 C++ 单元/契约测试：不加载 QML，不需要 offscreen 平台。
+# target = HuayanDesigner<Suffix>，CTest = Designer.Persistence.<Suffix>。
+function(huayan_designer_add_unit_test _suffix _main_src)
+    cmake_parse_arguments(_arg "" "TIMEOUT" "" ${ARGN})
+    set(_target "HuayanDesigner${_suffix}")
+    add_executable(${_target}
+        "${HUAYAN_DESIGNER_TESTS_DIR}/${_main_src}"
+        ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+    )
+    huayan_designer_test_common(${_target})
+    add_test(NAME Designer.Persistence.${_suffix} COMMAND ${_target})
+    if(_arg_TIMEOUT)
+        set_tests_properties(Designer.Persistence.${_suffix} PROPERTIES
+            TIMEOUT ${_arg_TIMEOUT})
+    endif()
+endfunction()
