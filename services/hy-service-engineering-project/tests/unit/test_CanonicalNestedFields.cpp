@@ -171,6 +171,25 @@ int main()
         d["metadata"].AddMember("version", rapidjson::Value("3.0.0", a), a);
     })), "legacy metadata.version rejected");
 
+    // Duplicate names are legal JSON syntax but not safe canonical authority:
+    // FindMember may validate the first value while a loop visits a later one.
+    check(!canRead(mutate([](auto& d) {
+        auto& a = d.GetAllocator();
+        d.AddMember("metadata", rapidjson::Value(rapidjson::kObjectType), a);
+    })), "duplicate root metadata cannot override a validated envelope");
+    check(!canRead(mutate([](auto& d) {
+        auto& a = d.GetAllocator();
+        d["metadata"].AddMember("id", rapidjson::Value("not-a-uuid", a), a);
+    })), "duplicate metadata identity rejected");
+    check(!canRead(mutate([](auto& d) {
+        auto& a = d.GetAllocator();
+        d["revision"].AddMember("sequence", rapidjson::Value(-1), a);
+    })), "duplicate revision sequence rejected");
+    check(!canRead(mutate([](auto& d) {
+        auto& a = d.GetAllocator();
+        d.AddMember("schemaVersion", rapidjson::Value("9.0.0", a), a);
+    })), "duplicate root schemaVersion rejected");
+
     check(!canRead(mutate([](auto& d) {
         d["revision"].RemoveMember("revisionId");
     })), "missing revisionId rejected");
