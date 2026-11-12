@@ -1,5 +1,6 @@
-::#!/bin/sh
-echo \" <<'__HUAYAN_POLYGLOT__' >/dev/null ">NUL "
+: <<'__HUAYAN_POLYGLOT__'
+rem 双语入口：首行在 sh 下是吃掉的 heredoc（跳过下方 Batch 段），在 cmd 下是标签/注释，
+rem 故刻意不放 #!/bin/sh（否则 cmd 每调必报 "'#!' is not recognized"）。POSIX 用 sh ./build.cmd 调用。
 @echo off
 rem #2700 Windows UTF-8 console contract: switch to 65001 before any Chinese output, restore caller codepage before exit.
 set "HY_ORIG_CP=65001"
