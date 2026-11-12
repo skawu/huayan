@@ -334,7 +334,15 @@ def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) ->
         r"runtimeseat(?:count|quota)|order(?:id|payment|receipt))",
         re.IGNORECASE,
     )
-    for relative in contracts:
+    # Draft RuntimePackage manifests/snapshots may enter the canonical codebase
+    # later; inspect them automatically once present without blocking today.
+    optional_runtime_contracts = (
+        "schemas/runtime/runtime-package-manifest.schema.json",
+        "schemas/runtime/runtime-snapshot.schema.json",
+    )
+    additional_contracts = [rel for rel in optional_runtime_contracts
+                            if (root / rel).is_file()]
+    for relative in [*contracts, *additional_contracts]:
         path = root / relative
         if not path.is_file():
             errors.append(f"COM-01 核心机器契约缺失：{relative}")
