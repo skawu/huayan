@@ -1689,6 +1689,17 @@ QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourc
     result.insert(QStringLiteral("path"), outPath);
     result.insert(QStringLiteral("documentType"), QStringLiteral("huayan-runtime-package"));
 
+    // 试验导出也必须使用 canonical 工程权威 reader 判定合法性。
+    // 原导出助手只做 JSON 语法/基础身份检查，不能代替 ProjectDocument 正式契约。
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(std::filesystem::path(toStd(sourcePath)));
+    if (!canonical.has_value()) {
+        const QString err = QStringLiteral("PROJECT_CANONICAL_INVALID: 拒绝从无效或不支持的工程文件导出试验包");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+
     QFile src(sourcePath);
     if (!src.open(QIODevice::ReadOnly)) {
         const QString err = QStringLiteral("无法读取源工程文件：") + sourcePath;
