@@ -1,7 +1,7 @@
 #include <QObject>
 #include <QTest>
 
-#include "messaging/bus/HyEmbeddedBus.h"
+#include "messaging/bus/hy_embedded_bus.h"
 
 #include <string>
 #include <vector>

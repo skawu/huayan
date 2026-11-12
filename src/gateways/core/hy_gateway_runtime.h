@@ -1,8 +1,8 @@
 #pragma once
 
-#include "HyGatewayAdapter.h"
-#include "HyGatewayRegistry.h"
-#include "../bus/HyGatewayBusBridge.h"
+#include "hy_gateway_adapter.h"
+#include "hy_gateway_registry.h"
+#include "../bus/hy_gateway_bus_bridge.h"
 
 #include <memory>
 

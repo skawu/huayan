@@ -289,7 +289,7 @@ RoleEquivalentImplementations  = 20
   ├─ TagRegistry    (src/runtime/include/huayan/runtime/tag/TagRegistry.h)
   ├─ FBTypeRegistry (src/iec61499/FBTypeRegistry.h)
   ├─ SIFBRegistry   (src/iec61499/SIFBRegistry.h)
-  └─ HyGatewayRegistry (src/gateways/core/HyGatewayRegistry.h)
+  └─ HyGatewayRegistry (src/gateways/core/hy_gateway_registry.h)
 
 EvidenceUniverse              = 90
   duplicate symbol / path     = 0
@@ -337,8 +337,8 @@ EvidenceUniverse              = 90
 | S20 | IHistoryService | src/common/core/services/ihistoryservice.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Service | port | 历史契约接口承载于共享库 | 无 | 接口 | CONFORMING | TRANSITIONAL_VIOLATION | M-HISTORY | high | G8 |
 | S21 | ITagService | src/common/core/services/itagservice.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Service | port | 标签契约接口承载于共享库 | 无 | 接口 | CONFORMING | TRANSITIONAL_VIOLATION | M-RUNTIME-EXEC | high | G8 |
 | S22 | IAuthService | src/contracts/services/iauthservice.h | contracts 契约库 | M-CORE-DOMAIN (候选) | Service | port | 认证服务契约接口 | 无 | 接口 | CONFORMING | REVIEW_REQUIRED | M-CORE-DOMAIN | medium | G9 |
-| S23 | HyBindingService | src/binding/HyBindingService.h | hy_binding | M-RUNTIME-EXEC (TCU-BINDING) | Service | impl | 绑定管理/求值服务实现 | 绑定内存状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-RUNTIME-EXEC | high | — |
-| S24 | HyTagService | src/tags/HyTagService.h | hy_tags | M-RUNTIME-EXEC (TCU-TAGS) | Service | impl | 标签服务实现 | tag 注册表状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-RUNTIME-EXEC | high | — |
+| S23 | HyBindingService | src/binding/hy_binding_service.h | hy_binding | M-RUNTIME-EXEC (TCU-BINDING) | Service | impl | 绑定管理/求值服务实现 | 绑定内存状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-RUNTIME-EXEC | high | — |
+| S24 | HyTagService | src/tags/hy_tag_service.h | hy_tags | M-RUNTIME-EXEC (TCU-TAGS) | Service | impl | 标签服务实现 | tag 注册表状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-RUNTIME-EXEC | high | — |
 | S25 | AlarmService | src/common/core/services/impl/alarmservice.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Service | impl | 告警服务实现（rule CRUD/评估） | 告警集合 | 进程内 | CONFORMING | TRANSITIONAL_VIOLATION | M-RUNTIME-EXEC | high | G8 |
 | S26 | HistoryService | src/common/core/services/impl/historyservice.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Service | impl | 历史服务实现 | 历史记录 | 进程内 | CONFORMING | TRANSITIONAL_VIOLATION | M-HISTORY | high | G8 |
 | S27 | MemoryTrendService | src/common/core/services/impl/memorytrendservice.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Service | memory | 内存趋势服务 | 内存趋势缓冲 | 进程内 | CONFORMING | TRANSITIONAL_VIOLATION | M-RUNTIME-EXEC | high | G8 |
@@ -367,7 +367,7 @@ EvidenceUniverse              = 90
 | M05 | SeqManager | src/gateways/mqtt-bus/sparkplug_contract.h | hy_gateway | M-ADAPTER | Manager | none | Sparkplug 消息序号管理 | 序号状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
 | M06 | FBTypeRegistry | src/iec61499/FBTypeRegistry.h | huayan_iec61499_model | M-MODEL | Manager | static | FB 类型注册/工厂；显式单例 `instance()` | 类型注册表 | 进程级单例 | CONFORMING | WBS02_CONFORMING | M-MODEL | high | — |
 | M07 | SIFBRegistry | src/iec61499/SIFBRegistry.h | huayan_iec61499_model | M-MODEL | Manager | static | SIFB 注册/工厂；显式单例 | 注册表 | 进程级单例 | CONFORMING | WBS02_CONFORMING | M-MODEL | high | — |
-| M08 | HyGatewayRegistry | src/gateways/core/HyGatewayRegistry.h | hy_gateway_core (INTERFACE) | M-ADAPTER | Manager | none | 网关适配器集合注册 | 适配器集合 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
+| M08 | HyGatewayRegistry | src/gateways/core/hy_gateway_registry.h | hy_gateway_core (INTERFACE) | M-ADAPTER | Manager | none | 网关适配器集合注册 | 适配器集合 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
 
 ### 7.3 Repository（17 项）
 
@@ -398,9 +398,9 @@ EvidenceUniverse              = 90
 | A01 | IProtocolAdapter | src/common/core/services/iprotocoladapter.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Adapter | port | 协议适配端口 | 无 | 接口 | CONFORMING | TRANSITIONAL_VIOLATION | M-ADAPTER | high | G8 |
 | A02 | ModbusAdapter | src/common/core/services/impl/modbusadapter.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Adapter | impl | Modbus 协议适配实现 | 连接状态 | 进程内 | CONFORMING | TRANSITIONAL_VIOLATION | M-ADAPTER | high | G8 |
 | A03 | MockProtocolAdapter | src/common/core/services/impl/mockprotocoladapter.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Adapter | mock | 测试协议适配桩 | 无 | 测试 | CONFORMING | TRANSITIONAL_VIOLATION | M-ADAPTER | medium | G8 |
-| A04 | HyMqttAdapter | src/gateways/adapters/mqtt/HyMqttAdapter.h | hy_gateway | M-ADAPTER | Adapter | impl | MQTT 网关适配 | 连接状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
-| A05 | HyGatewayAdapter | src/gateways/core/HyGatewayAdapter.h | hy_gateway_core (INTERFACE) | M-ADAPTER | Adapter | impl | 网关适配器基类 | 会话状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
-| A06 | HyMockSparkplugAdapter | src/adapters/mock-sparkplug/HyMockSparkplugAdapter.h | hy_adapters | M-ADAPTER | Adapter | mock | 模拟 Sparkplug 适配 | 无 | 仿真 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
+| A04 | HyMqttAdapter | src/gateways/adapters/mqtt/hy_mqtt_adapter.h | hy_gateway | M-ADAPTER | Adapter | impl | MQTT 网关适配 | 连接状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
+| A05 | HyGatewayAdapter | src/gateways/core/hy_gateway_adapter.h | hy_gateway_core (INTERFACE) | M-ADAPTER | Adapter | impl | 网关适配器基类 | 会话状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
+| A06 | HyMockSparkplugAdapter | src/adapters/mock-sparkplug/hy_mock_sparkplug_adapter.h | hy_adapters | M-ADAPTER | Adapter | mock | 模拟 Sparkplug 适配 | 无 | 仿真 | CONFORMING | WBS02_CONFORMING | M-ADAPTER | high | — |
 | A07 | ProjectDocumentModelAdapter | src/iec61499/adapter/ProjectDocumentModelAdapter.h | huayan_iec61499_model | M-MODEL | Adapter | impl | DeviceModel ↔ ProjectDocument 投影适配 | 投影状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-MODEL | high | — |
 | A08 | ModbusClient | src/common/core/services/impl/modbusclient.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Adapter | protocol-internal | libmodbus 封装：TCP connect/read/write，无 Qt 依赖 | 连接状态 | 进程内 | CONFORMING | TRANSITIONAL_VIOLATION | M-ADAPTER | high | G8 |
 | A09 | RustFSClient | src/storage/rustfs/rustfs_client.h | hy_storage_core / huayan_rustfs_interface | M-PLATFORM-INFRA | Adapter | port | 对象存储抽象端口（纯虚接口） | 无 | 接口 | CONFORMING | WBS02_CONFORMING | M-PLATFORM-INFRA | high | — |
@@ -417,7 +417,7 @@ EvidenceUniverse              = 90
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | E01 | ECCEngine | src/iec61499/ECCEngine.h | huayan_iec61499_model | M-MODEL | Engine | impl | IEC61499 ECC 状态机求值 / cycle execution | 状态机状态 | 进程内 | CONFORMING | REVIEW_REQUIRED | M-RUNTIME-EXEC | medium | G9 |
 | E02 | BindingEngine | src/common/core/services/impl/bindingengine.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Engine | impl | 绑定表达式求值引擎 | 求值上下文 | 进程内 | CONFORMING | TRANSITIONAL_VIOLATION | M-RUNTIME-EXEC | high | G8 |
-| E03 | HyProjectModelEngine | src/model/project-model/HyProjectModelEngine.h | TCU-PROJECT-MODEL (apps/src) | M-ENG-RELEASE | Engine | impl | 工程模型引擎 | 模型状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ENG-RELEASE | high | — |
+| E03 | HyProjectModelEngine | src/model/project-model/hy_project_model_engine.h | TCU-PROJECT-MODEL (apps/src) | M-ENG-RELEASE | Engine | impl | 工程模型引擎 | 模型状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ENG-RELEASE | high | — |
 | E04 | IBindingEngine | src/contracts/services/ibindingengine.h | contracts 契约库 | M-CORE-DOMAIN (候选) | Engine | port | 绑定引擎契约 | 无 | 接口 | CONFORMING | REVIEW_REQUIRED | M-RUNTIME-EXEC | medium | G9 |
 
 ### 7.6 Controller（3 项）

@@ -174,7 +174,7 @@ Legacy `schemas/project.schema.json` 仅兼容输入：`pages/theme/designResolu
 | G4 | pages/actions/rules/alarms/trends/adapterMappings 以功能数组混装，无法表达唯一域所有权 | 按 M3~M6 映射至 presentation/behavior/monitoring/data |
 | G5 | 当前对象 `parentId` 把结构压成父子树，不能覆盖正式 Part/Relation 语义 | 对象 Part/Relation 拓扑归 `content.objects`（WBS-02 不定义 item schema） |
 | G6 | root `assetReferences/deploymentProfileRef` 与 WBS-01 target `references/content` 职责尚未 machine landing | 由 M7/M8 映射，后续 WBS-03/05 machine landing |
-| G7 | `src/domain/.../ProjectDocument.h` 与 `src/model/project-model/HyProjectDocument.h` 存在不同 Existing shape | 均不得反向定义 target；代码向 WBS-02 目标收敛 |
+| G7 | `src/domain/.../ProjectDocument.h` 与 `src/model/project-model/hy_project_document.h` 存在不同 Existing shape | 均不得反向定义 target；代码向 WBS-02 目标收敛 |
 | G8 | legacy project schema 的 root pages/tags/theme/alarmRules/trendConfig/dataSources 是 compatibility shape | 非 target；仅兼容输入，不反向成为 Authority |
 | G9 | 当前没有机械检查能证明“每个工程实体只有一个 owning domain” | 唯一归属不变量（第 5 节）由下位校验/工具落实，本 WBS 只冻结规则 |
 
@@ -230,7 +230,7 @@ Legacy `schemas/project.schema.json` 仅兼容输入：`pages/theme/designResolu
   - `TD-03 WBS-02 Design Candidate`（#1342 comment `5302010335`）
 - Parent：`#1342`（TD-03 WBS-02 候选）/ `#1314`（TD-03 总体）
 - 关联既有：`docs/zh-CN/13-过程产物/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
-- 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/domain/include/huayan/domain/engineering/ProjectDocument.h`、`src/domain/include/huayan/domain/engineering/ProjectModel.h`、`src/model/project-model/HyProjectDocument.h`
+- 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/domain/include/huayan/domain/engineering/ProjectDocument.h`、`src/domain/include/huayan/domain/engineering/ProjectModel.h`、`src/model/project-model/hy_project_document.h`
 
 ## 修订记录
 

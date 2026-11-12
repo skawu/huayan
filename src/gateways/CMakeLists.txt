@@ -10,10 +10,10 @@ target_link_libraries(hy_gateway_core INTERFACE hy_application hy_protocols)
 target_compile_features(hy_gateway_core INTERFACE cxx_std_20)
 
 add_library(hy_gateway ${HUAYAN_LIB_TYPE}
-    core/HyGatewayRegistry.cpp
-    core/HyGatewayRuntime.cpp
-    bus/HyGatewayBusBridge.cpp
-    adapters/mqtt/HyMqttAdapter.cpp
+    core/hy_gateway_registry.cpp
+    core/hy_gateway_runtime.cpp
+    bus/hy_gateway_bus_bridge.cpp
+    adapters/mqtt/hy_mqtt_adapter.cpp
 )
 
 target_include_directories(hy_gateway

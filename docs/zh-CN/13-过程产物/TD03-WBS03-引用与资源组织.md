@@ -202,7 +202,7 @@ EngineeringResourceDescriptor
 
 ## 9. Current → Target 机器事实映射（严格回到 #1343/#2177 evidence）
 
-当前 `schemas/project-document.schema.json` / `ProjectModel.h` / `HyProjectDocument.h` 仍是 Existing：
+当前 `schemas/project-document.schema.json` / `ProjectModel.h` / `hy_project_document.h` 仍是 Existing：
 
 | # | Current（既有机器事实） | Target（WBS-03 目标） |
 |---|---|---|
@@ -289,7 +289,7 @@ Legacy `schemas/project.schema.json` 仅兼容输入，其 `dataSources/assets` 
 - Parent WBS：`#1343`（TD-03 WBS-03 候选）/ `#1314`（TD-03 总体）
 - Cross-TD interface note：`#1347`（TD-04 WBS-01，仅接口分工，非 Authority）
 - 关联既有：`docs/zh-CN/13-过程产物/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
-- 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/domain/include/huayan/domain/engineering/ProjectDocument.h`、`src/domain/include/huayan/domain/engineering/ProjectModel.h`、`src/model/project-model/HyProjectDocument.h`
+- 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/domain/include/huayan/domain/engineering/ProjectDocument.h`、`src/domain/include/huayan/domain/engineering/ProjectModel.h`、`src/model/project-model/hy_project_document.h`
 
 ## 修订记录
 

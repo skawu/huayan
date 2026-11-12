@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../model/HyProtocolMessage.h"
-#include "../../messaging/bus/HyEmbeddedBus.h"
+#include "../model/hy_protocol_message.h"
+#include "../../messaging/bus/hy_embedded_bus.h"
 
 namespace huayan::Gateway {
 

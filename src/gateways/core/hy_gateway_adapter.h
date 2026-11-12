@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../model/HyProtocolMessage.h"
+#include "../model/hy_protocol_message.h"
 
 #include <string>
 

@@ -1,5 +1,5 @@
-#include "HyMockSparkplugAdapter.h"
-#include "../../messaging/bus/HyEmbeddedBus.h"
+#include "hy_mock_sparkplug_adapter.h"
+#include "../../messaging/bus/hy_embedded_bus.h"
 
 #include <chrono>
 

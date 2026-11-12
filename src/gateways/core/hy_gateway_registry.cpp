@@ -1,4 +1,4 @@
-#include "HyGatewayRegistry.h"
+#include "hy_gateway_registry.h"
 
 namespace huayan::Gateway {
 

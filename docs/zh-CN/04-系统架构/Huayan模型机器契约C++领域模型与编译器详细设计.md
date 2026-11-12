@@ -1255,7 +1255,7 @@ Adapter 不能创建模型内核新语义。
 - 通过 `LegacyEngineeringModelAdapter` 转换到目标 ProjectDocument；
 - 完成兼容迁移后废弃聚合头。
 
-### 12.2 HyProjectDocument.h
+### 12.2 hy_project_document.h
 
 目标处置：
 

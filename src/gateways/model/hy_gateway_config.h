@@ -1,6 +1,6 @@
 #pragma once
 
-#include "HyDeviceEndpoint.h"
+#include "hy_device_endpoint.h"
 
 #include <string>
 #include <vector>

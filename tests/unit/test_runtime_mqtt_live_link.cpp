@@ -19,7 +19,7 @@
 #include "core/services/runtimedatabridge.h"
 #include "dashboard/MqttDataBridge.h"
 #include "huayan/runtime/messaging/IRuntimeMessagingPort.h"
-#include "mqtt-bridge/HyMqttRuntimeAdapter.h"
+#include "mqtt-bridge/hy_mqtt_runtime_adapter.h"
 
 /// @brief TD-08 / #2715（D10=a）：**真实 broker 链路**回归（非必测标签 `mqtt-live`）。
 ///

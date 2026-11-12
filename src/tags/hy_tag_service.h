@@ -1,8 +1,8 @@
 #pragma once
 
-#include "HyTagValue.h"
-#include "../messaging/bus/HyBusMessage.h"
-#include "../messaging/bus/HyEmbeddedBus.h"
+#include "hy_tag_value.h"
+#include "../messaging/bus/hy_bus_message.h"
+#include "../messaging/bus/hy_embedded_bus.h"
 
 #include <string>
 #include <unordered_map>

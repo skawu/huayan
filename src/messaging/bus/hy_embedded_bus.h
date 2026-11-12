@@ -1,6 +1,6 @@
 #pragma once
 
-#include "HyBusMessage.h"
+#include "hy_bus_message.h"
 
 #include <string>
 #include <unordered_map>

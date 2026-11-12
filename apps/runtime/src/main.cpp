@@ -56,7 +56,7 @@
 #include "core/iec61499/IEC61499RuntimeManager.h"
 #include "dashboard/MqttDataBridge.h"
 // #1187: concrete MQTT session boundary (owns paho.mqtt.c; not visible to QML).
-#include "mqtt-bridge/HyMqttRuntimeAdapter.h"
+#include "mqtt-bridge/hy_mqtt_runtime_adapter.h"
 
 #include <QMetaType>
 

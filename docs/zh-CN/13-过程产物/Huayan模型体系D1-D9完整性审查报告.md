@@ -255,7 +255,7 @@ ModelDefinition 和 CapabilityDefinition 定义语义；Component 消费接口�
 
 1. ProjectDocument Schema 核心数组仍弱类型；
 2. `EngineeringModels.h` 存在字符串袋；
-3. `HyProjectDocument.h` 与工程领域模型重复；
+3. `hy_project_document.h` 与工程领域模型重复；
 4. Qt `ProjectValidator` 侵入核心校验边界；
 5. `HyRuntimeModelSnapshot` 只覆盖页面、组件和绑定；
 6. `HyProjectModelEngine` 职责集中；
