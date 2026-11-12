@@ -205,9 +205,9 @@ int main(int argc, char *argv[]) {
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("export-runtime-package"),
-        QStringLiteral("Export a RuntimePackage artifact (JSON carrying the frozen canonical "
+        QStringLiteral("Export a TRIAL JSON package (not a formal RuntimePackage release; carries canonical "
                       "project document as modelBundleJson) for the given open project, then exit. "
-                      "Completes the Designer publish half of ProjectDocument -> RuntimePackage; "
+                      "Does not complete Release Baseline / RuntimeSnapshot / admission / activation; "
                       "pair with `HuayanRuntime --package <file>`. Requires --open."),
         QStringLiteral("file")
     ));
@@ -307,7 +307,7 @@ int main(int argc, char *argv[]) {
     DeviceModelEditorController deviceModelEditorController(&app);
     CanvasController fbCanvasController(&app);
 
-    // #1177 纵向贯通（Designer 发布半程）：从已打开工程导出一个 RuntimePackage 制品。
+    // #1177：从已打开工程导出试验 JSON 包，用于简化 Runtime --package 验证。
     // modelBundleJson 承载冻结的 canonical 工程文档（与 .hy 同结构），供 Runtime --package 经同一
     // canonical 摄取链消费。用 QJsonDocument 序列化（UTF-8，无 BOM，Qt 原生往返一致）。
     if (parser.isSet(QStringLiteral("export-runtime-package"))) {
@@ -336,13 +336,13 @@ int main(int argc, char *argv[]) {
         }
         const QByteArray rawSource = src.readAll();
         src.close();
-        // 共用导出助手：CLI 与 P23 发布 UI 产出逐字节一致的 huayan-runtime-package/1.0 制品。
+        // 共用试验导出助手：CLI 与 P23 UI 产出逐字节一致，不代表正式生产发布。
         const auto pr = huayan::designer::buildRuntimePackage(rawSource, outPath, sourcePath);
         if (!pr.ok) {
             qCritical().noquote() << QStringLiteral("Export failed: ") << pr.error;
             return 1;
         }
-        qInfo().noquote() << QStringLiteral("RuntimePackage exported to %1 (bytes=%2, contentHash=%3)")
+        qInfo().noquote() << QStringLiteral("Trial package exported to %1 (bytes=%2, contentHash=%3)")
                                  .arg(outPath).arg(pr.size).arg(pr.contentHash);
         appendStartupLog(QStringLiteral("export-runtime-package ok: ") + outPath);
         return 0;
