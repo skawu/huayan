@@ -39,7 +39,9 @@ QString fidelityFixture(const QString& id)
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
         "  \"metadata\": { \"id\": \"%1\", \"name\": \"P0B-Fidelity\" },\n"
-        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
+        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null,\n"
+        "    \"committedAt\": \"2026-11-12T00:00:00Z\", \"committedBy\": \"designer-test\",\n"
+        "    \"changeSummary\": \"canvas fidelity fixture\" },\n"
         "  \"content\": {\n"
         "    \"presentation\": {\n"
         "      \"entryPageId\": \"page-1\",\n"
@@ -119,7 +121,15 @@ int main(int argc, char* argv[])
     // ── 编辑一个对象几何（画布内部模型用 w/h 键：w 240 → 320），保留其余对象 ──
     {
         QObject* p11 = eng::canvasItem(window);
+        if (!p11) {
+            eng::check(false, "canvas panel absent after project load");
+            return 1;
+        }
         QVariantList ws = p11->property("canvasWidgets").value<QVariantList>();
+        if (ws.isEmpty()) {
+            eng::check(false, "canvasWidgets empty: project did not produce editable items");
+            return 1; // preserve the real failure, never hang on ws.at(0)
+        }
         QVariantMap w0 = ws.at(0).toMap();
         w0[QStringLiteral("w")] = 320.0;
         ws[0] = w0;
