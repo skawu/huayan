@@ -370,7 +370,7 @@ CIE 88:2004 亮度曲线查表 → 入口段亮度 Lth = k × L20(S)
 ### 系统架构
 
 ```
-                   Control Center SCADA (Huayan Runtime)
+                   Industrial Application Center (Huayan Runtime)
                             │
                      Industrial Ethernet Ring
                   (千兆/万兆光纤冗余环网，自愈 < 50 ms)
