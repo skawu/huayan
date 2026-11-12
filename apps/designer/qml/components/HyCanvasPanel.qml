@@ -2139,7 +2139,7 @@ Rectangle {
                             // 明确显示「预览未加载」与工业类型，杜绝纯白块冒充组件。
                             Rectangle {
                                 anchors.fill: parent
-                                anchors.bottomMargin: 42
+                                anchors.bottomMargin: effectiveAsset ? 0 : 42
                                 visible: !effectiveAsset || resolvedDesigner.length === 0
                                 radius: 8
                                 color: HyTokens.fillReadOnly
@@ -2166,11 +2166,13 @@ Rectangle {
                                 }
                             }
 
-                            // #1177 C6：工业图元信息条——由编辑器统一绘制（不依赖资产预览内部
-                            // 布局）。双行展示正式工业类型 + 名称 + 设计态示例值，使每个图元
-                            // 在任何渲染状态下都可辨识，且明确标注设计态示例而非实时数据。
+                            // #1177 P11：内置资产已有自己的名称/状态/设计示例渲染，不能再由画布
+                            // 覆盖固定 40px 的白色信息条（状态灯默认高 32px，标签数值高 56px）。
+                            // 保留旧非资产图元的信息条；资产加载失败由诚实失败态完整覆盖。
                             Rectangle {
                                 id: widgetNameTag
+                                objectName: "canvasInfoStrip"
+                                visible: !effectiveAsset
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
