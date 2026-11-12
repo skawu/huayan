@@ -72,7 +72,8 @@ Huayan 统一构建入口
 
 命令：
   doctor    环境与工具链体检（Qt SDK / Qt Kit / 编译器 / CMake / Ninja / 依赖锁）
-  dev       configure + build + 单元测试
+  dev       configure + build + install + install-smoke（不含测试；测试见 build.cmd test）
+  test      configure + build + 单元测试（默认 unit；可用 --label 指定 unit/contract/integration/boundary）
   verify    dev + 边界/契约/集成测试 + install + install-smoke
   release   verify + package + 干净目录 smoke + manifest/SBOM/license/SHA-256
   clean     清理构建与安装目录
@@ -142,7 +143,7 @@ case "$HY_ACTION" in
     -h|--help|help) usage; exit 0 ;;
 esac
 _valid=0
-for _c in doctor dev verify release clean; do
+for _c in doctor dev test verify release clean; do
     [ "$HY_ACTION" = "$_c" ] && _valid=1
 done
 if [ "$_valid" -eq 0 ]; then
@@ -160,6 +161,7 @@ HY_QT_PREFIX=
 HY_JOBS=
 HY_VERBOSE=OFF
 HY_DIAGNOSE=
+HY_TEST_LABEL=
 
 need_value() {
     # $@ 为剩余参数；若不足 2 个说明该选项缺少取值。
@@ -178,6 +180,7 @@ while [ $# -gt 0 ]; do
         --jobs)       need_value "$@"; HY_JOBS=$2; shift 2 ;;
         --verbose)    HY_VERBOSE=ON; shift ;;
         --diagnose)   HY_DIAGNOSE=ON; shift ;;
+        --label)      need_value "$@"; HY_TEST_LABEL=$2; shift 2 ;;
         *) echo "[FAIL] 未知选项: $1" >&2; echo "" >&2; usage >&2; die 2 ;;
     esac
 done
@@ -315,6 +318,7 @@ set -- "-DHUAYAN_ACTION=$HY_ACTION" "-DHUAYAN_ROOT=$HY_ROOT" "-DHUAYAN_VERBOSE=$
 [ -n "$HY_NINJA" ]          && set -- "$@" "-DHUAYAN_NINJA_PATH_HINT=$HY_NINJA"
 [ -n "$HY_NINJA_SOURCE" ]   && set -- "$@" "-DHUAYAN_NINJA_SOURCE=$HY_NINJA_SOURCE"
 [ -n "$HY_DIAGNOSE" ]       && set -- "$@" "-DHUAYAN_DIAGNOSE=$HY_DIAGNOSE"
+[ -n "$HY_TEST_LABEL" ]     && set -- "$@" "-DHUAYAN_TEST_LABEL=$HY_TEST_LABEL"
 
 [ "$HY_VERBOSE" = "ON" ] && echo "[CMD] $HY_CMAKE $* -P $HY_SCRIPT"
 exec "$HY_CMAKE" "$@" -P "$HY_SCRIPT"
