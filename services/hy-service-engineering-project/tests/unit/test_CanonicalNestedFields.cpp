@@ -186,6 +186,37 @@ int main()
     check(!canRead(mutate([](auto& d) {
         d.RemoveMember("content");
     })), "missing content envelope rejected");
+    // Startup repository scan must obey the same strict file-admission rule;
+    // it must not use the more permissive precommit model decoder.
+    const auto root = std::filesystem::path(testFile.string() + "-repo");
+    const auto validDir = root / "valid";
+    const auto invalidDir = root / "invalid";
+    std::filesystem::create_directories(validDir);
+    std::filesystem::create_directories(invalidDir);
+    const auto writeFixture = [](const std::filesystem::path& target,
+                                 const std::string& value) {
+        std::ofstream out(target, std::ios::binary | std::ios::trunc);
+        out.write(value.data(), static_cast<std::streamsize>(value.size()));
+        return static_cast<bool>(out);
+    };
+    const auto invalidStored = mutate([](auto& d) {
+        d["metadata"].RemoveMember("name");
+    });
+    check(writeFixture(validDir / "project.json", kValid), "valid repository file stored");
+    check(writeFixture(invalidDir / "project.json", invalidStored),
+          "invalid repository file stored");
+    {
+        ProjectRepository repository(root);
+        const auto catalog = repository.listProjects();
+        check(catalog.size() == 1, "startup shows only valid canonical project");
+        check(repository.getProject("3f2504e0-4f89-41d3-9a0c-0305e82c3301").has_value(),
+              "valid canonical remains available after restart");
+    }
+    check(std::filesystem::exists(invalidDir / "project.json"),
+          "rejected project file preserved for recovery");
+    std::error_code removeError;
+    std::filesystem::remove_all(root, removeError);
+
     std::error_code cleanupError;
     std::filesystem::remove(testFile, cleanupError);
     std::cout << "CANONICAL_NESTED_FIELDS: " << cases - failures
