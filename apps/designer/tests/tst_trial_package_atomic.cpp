@@ -39,8 +39,18 @@ QByteArray projectJson(const QString& id)
 {
     const QJsonObject obj{
         {QStringLiteral("schemaVersion"), QStringLiteral("1.0.0")},
-        {QStringLiteral("metadata"), QJsonObject{{QStringLiteral("id"), id}}},
-        {QStringLiteral("revision"), QJsonObject{{QStringLiteral("sequence"), 0}}},
+        {QStringLiteral("metadata"), QJsonObject{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("name"), QStringLiteral("Atomic Trial Test")}
+        }},
+        {QStringLiteral("revision"), QJsonObject{
+            {QStringLiteral("revisionId"), QStringLiteral("87654321-4321-4234-8234-123456789abc")},
+            {QStringLiteral("sequence"), 0},
+            {QStringLiteral("parentRevision"), QJsonValue(QJsonValue::Null)},
+            {QStringLiteral("committedAt"), QStringLiteral("2026-11-12T00:00:00Z")},
+            {QStringLiteral("committedBy"), QStringLiteral("unit-test")},
+            {QStringLiteral("changeSummary"), QStringLiteral("fixture")}
+        }},
         {QStringLiteral("content"), QJsonObject{}}
     };
     return QJsonDocument(obj).toJson(QJsonDocument::Compact);
