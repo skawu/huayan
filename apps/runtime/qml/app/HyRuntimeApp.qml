@@ -31,6 +31,20 @@ ApplicationWindow {
     color: tokens.pageSurfaceDeep
     flags: Qt.Window
 
+    // #4 国际化：语言切换器（调用 i18n.loadLanguage 触发 languageChanged → 绑定重译）。
+    ComboBox {
+        id: languageSwitcher
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 8
+        z: 1000
+        model: i18n.availableLocales
+        currentIndex: model.indexOf(i18n.language)
+        onActivated: i18n.loadLanguage(model[index])
+        ToolTip.text: { i18n.translationVersion; return i18n.translate("label.language"); }
+        ToolTip.visible: hovered
+    }
+
     enum State {
         Welcome,
         Loading,

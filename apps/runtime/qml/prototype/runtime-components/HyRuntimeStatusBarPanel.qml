@@ -10,10 +10,10 @@ Rectangle {
     property var tokens: Theme.HyDesignTokens
     id: root
 
-    property string systemTitle: "Huayan Runtime"
+    property string systemTitle: { i18n.translationVersion; return i18n.translate("app.name"); }
     property int alarmCount: 5
     property string currentTime: "2026/06/24 10:24:36"
-    property string connectionText: "通信正常"
+    property string connectionText: { i18n.translationVersion; return i18n.translate("status.connected"); }
     property color statusDotColor: tokens.colorSuccess
 
     Layout.fillWidth: true
