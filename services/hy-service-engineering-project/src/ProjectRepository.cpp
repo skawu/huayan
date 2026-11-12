@@ -2315,29 +2315,52 @@ void ProjectRepository::loadFromDisk()
         const std::string canonicalId = doc.metadata.id.value;
         m_projects.emplace(canonicalId, std::move(doc));
 
-        // 加载 validation
+        // Auxiliary facts belong exclusively to the already-admitted
+        // canonical project. Never trust a validation/snapshot file's claimed
+        // projectId to inject facts into another project's in-memory index.
         const auto valJson = entry.path() / "validation.json";
         if (std::filesystem::exists(valJson)) {
-            auto valContent = readFile(valJson);
-            if (!valContent.empty()) {
-                auto val = deserializeValidation(valContent);
-                if (!val.projectId.empty()) {
-                    m_validations[val.projectId] = std::move(val);
+            try {
+                const auto valContent = readFile(valJson);
+                if (!valContent.empty()) {
+                    auto val = deserializeValidation(valContent);
+                    if (val.projectId == canonicalId) {
+                        m_validations.emplace(canonicalId, std::move(val));
+                    } else {
+                        std::cerr << "[ProjectRepository] skip validation owner mismatch "
+                                  << valJson.string() << '\n';
+                    }
                 }
+            } catch (const std::exception& e) {
+                std::cerr << "[ProjectRepository] skip invalid validation "
+                          << valJson.string() << ": " << e.what() << '\n';
             }
         }
 
-        // 加载 snapshots
+        // Historical snapshots may refer to earlier revisions, but never to
+        // another project, nor to an ID different from their persisted name.
         const auto snapDir = entry.path() / "snapshots";
         if (std::filesystem::exists(snapDir) && std::filesystem::is_directory(snapDir)) {
             for (const auto& snapEntry : std::filesystem::directory_iterator(snapDir)) {
                 if (!snapEntry.is_regular_file()) continue;
                 if (snapEntry.path().extension() != ".json") continue;
-                auto snapContent = readFile(snapEntry.path());
-                if (snapContent.empty()) continue;
-                auto snap = deserializeSnapshot(snapContent);
-                if (!snap.snapshotId.empty()) {
-                    m_snapshots[snap.snapshotId] = std::move(snap);
+                try {
+                    const auto snapContent = readFile(snapEntry.path());
+                    if (snapContent.empty()) continue;
+                    auto snap = deserializeSnapshot(snapContent);
+                    if (snap.projectId != canonicalId
+                        || snap.snapshotId.empty()
+                        || snapEntry.path().stem().string() != snap.snapshotId
+                        || m_snapshots.contains(snap.snapshotId)) {
+                        std::cerr << "[ProjectRepository] skip snapshot ownership/identity mismatch "
+                                  << snapEntry.path().string() << '\n';
+                        continue;
+                    }
+                    const auto snapshotId = snap.snapshotId;
+                    m_snapshots.emplace(snapshotId, std::move(snap));
+                } catch (const std::exception& e) {
+                    std::cerr << "[ProjectRepository] skip invalid snapshot "
+                              << snapEntry.path().string() << ": " << e.what() << '\n';
                 }
             }
         }
