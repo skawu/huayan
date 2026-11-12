@@ -28,9 +28,10 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <utility>
 
 #ifndef HUAYAN_REPO_ROOT
-#error "HUAYAN_REPO_ROOT must be defined to the repository root (see apps/designer/CMakeLists.txt)"
+#error "HUAYAN_REPO_ROOT must be defined to the repository root (see apps/designer/tests/CMakeLists.txt)"
 #endif
 
 namespace {
@@ -87,39 +88,53 @@ int main()
 
     // ── 第 1 部分：单一生产 QML Authority（机械可复现） ────────────────────────
     // #2293 把 Designer 入口由 `src/designer_entry.cpp` 改名为 `src/main.cpp`。
-    // 为避免"改名即弄坏契约"，入口源文件按**构建真值**解析：从
-    // `apps/designer/CMakeLists.txt` 的 `qt_add_executable(HuayanDesigner …)` 源列表里
-    // 取首个 `.cpp` ⇒ 断言永远针对**构建实际编译的那个入口文件**（而非硬编码路径）。
-    const std::string designerCMake = readAll(repoFile("apps/designer/CMakeLists.txt"));
-    std::string entryPath;
+    // 为避免"改名即弄坏契约"，入口源文件按**构建真值**解析：在 Designer 产品目标
+    // 声明所在的 CMakeLists 里取 `qt_add_executable(HuayanDesigner …)` 源列表的首个
+    // `.cpp` ⇒ 断言永远针对**构建实际编译的那个入口文件**（而非硬编码路径）。
+    //
+    // 解析位置按当前 CMake 分层顺序探测：产品目标已下沉到 apps/designer/src/，
+    // 顶层 CMakeLists 只做编排；两处都查，源路径相对"声明它的那个目录"解析。
+    std::string entryFullPath;
     {
         const std::string marker = "qt_add_executable(HuayanDesigner";
-        const std::size_t targetPos = designerCMake.find(marker);
-        if (targetPos != std::string::npos) {
+        const std::pair<const char *, const char *> candidates[] = {
+            {"apps/designer/CMakeLists.txt", "apps/designer/"},
+            {"apps/designer/src/CMakeLists.txt", "apps/designer/src/"},
+        };
+        for (const auto &candidate : candidates) {
+            const std::string designerCMake = readAll(repoFile(candidate.first));
+            const std::size_t targetPos = designerCMake.find(marker);
+            if (targetPos == std::string::npos) {
+                continue;
+            }
             const std::size_t listEnd = designerCMake.find(')', targetPos);
             const std::string sourceList = designerCMake.substr(
                 targetPos, listEnd == std::string::npos ? std::string::npos
                                                         : listEnd - targetPos);
             const std::size_t cppPos = sourceList.find(".cpp");
-            if (cppPos != std::string::npos) {
-                const std::size_t lineStart = sourceList.rfind('\n', cppPos);
-                const std::size_t begin = (lineStart == std::string::npos) ? 0 : lineStart + 1;
-                entryPath = sourceList.substr(begin, cppPos + 4 - begin);
-                while (!entryPath.empty()
-                       && (entryPath.front() == ' ' || entryPath.front() == '\r')) {
-                    entryPath.erase(entryPath.begin());
-                }
-                while (!entryPath.empty()
-                       && (entryPath.back() == ' ' || entryPath.back() == '\r')) {
-                    entryPath.pop_back();
-                }
+            if (cppPos == std::string::npos) {
+                continue;
+            }
+            const std::size_t lineStart = sourceList.rfind('\n', cppPos);
+            const std::size_t begin = (lineStart == std::string::npos) ? 0 : lineStart + 1;
+            std::string entryPath = sourceList.substr(begin, cppPos + 4 - begin);
+            while (!entryPath.empty()
+                   && (entryPath.front() == ' ' || entryPath.front() == '\r')) {
+                entryPath.erase(entryPath.begin());
+            }
+            while (!entryPath.empty()
+                   && (entryPath.back() == ' ' || entryPath.back() == '\r')) {
+                entryPath.pop_back();
+            }
+            if (!entryPath.empty()) {
+                entryFullPath = std::string(candidate.second) + entryPath;
+                break;
             }
         }
     }
-    check(!entryPath.empty(), "the Designer entry source is declared by the build");
-    const std::string entryFullPath = "apps/designer/" + entryPath;
+    check(!entryFullPath.empty(), "the Designer entry source is declared by the build");
     const std::string entry =
-        entryPath.empty() ? std::string() : readAll(repoFile(entryFullPath.c_str()));
+        entryFullPath.empty() ? std::string() : readAll(repoFile(entryFullPath.c_str()));
     check(contains(entry, "qrc:/apps/designer/qml/app/HyDesignerApp.qml"),
           "production entry loads HyDesignerApp.qml");
     check(contains(entry, "PRODUCTION QML AUTHORITY"),

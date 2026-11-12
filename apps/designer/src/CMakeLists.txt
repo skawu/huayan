@@ -1,0 +1,84 @@
+# HuayanDesigner 产品可执行目标
+#
+# 只描述本目录（含直接复用 services/ 实现）的构建内容；跨目录路径与依赖清单
+# 由 cmake/DesignerCommon.cmake 统一提供。
+
+# ── HuayanDesigner（工程 IDE 主程序） ──
+qt_add_executable(HuayanDesigner
+    main.cpp
+    projectdocumentcontroller.cpp
+    projectdocumentcontroller.h
+    editor/DeviceModelEditorController.cpp
+    editor/DeviceModelEditorController.h
+    canvas/CanvasController.cpp
+    canvas/CanvasController.h
+    online/MqttConnectionManager.cpp
+    online/MqttConnectionManager.h
+    online/OnlineConfigManager.cpp
+    online/OnlineConfigManager.h
+    ${HUAYAN_DESIGNER_SERVICE_SOURCES}
+    ${HUAYAN_DESIGNER_QRC_RESOURCES}
+    "${HUAYAN_DESIGNER_DIR}/app_icon.rc"
+)
+
+target_include_directories(HuayanDesigner PRIVATE
+    ${HUAYAN_DESIGNER_INCLUDE_DIRS})
+
+set_target_properties(HuayanDesigner PROPERTIES
+    WIN32_EXECUTABLE TRUE
+)
+
+target_compile_definitions(HuayanDesigner PRIVATE
+    HUAYAN_PRODUCT_VERSION=\"${HUAYAN_PRODUCT_VERSION}\")
+
+target_link_libraries(HuayanDesigner PRIVATE
+    Qt6::Core
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::QuickTemplates2
+    Qt6::QuickLayouts
+    Qt6::QuickDialogs2
+    Qt6::Network
+    HuayanShared
+    huayan_iec61499_model
+    # #1020：Designer tag 后端经 canonical store + TagServiceAdapter(src/common)
+    hy_tagstore
+)
+
+install(TARGETS HuayanDesigner
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    BUNDLE DESTINATION .
+)
+
+# ── HuayanPrototypeReview（原型评审专用入口） ──
+# 仍需产品 QML 依赖（HyPrototypeReviewApp.qml 导入 ../components 与 runtime/qml/app），
+# 因此同时链接产品 resources.qrc 与原型专用 qml/prototype_review.qrc。
+if(HUAYAN_PROTOTYPE_REVIEW)
+    qt_add_executable(HuayanPrototypeReview
+        prototype_review_main.cpp
+        "${HUAYAN_REPO_ROOT}/resources.qrc"
+        "${HUAYAN_DESIGNER_QML_DIR}/prototype_review.qrc"
+        "${HUAYAN_DESIGNER_DIR}/app_icon.rc"
+    )
+    target_include_directories(HuayanPrototypeReview PRIVATE
+        ${HUAYAN_DESIGNER_SRC_DIR}
+    )
+    target_link_libraries(HuayanPrototypeReview PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+    )
+    # #2825 ②：版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION），与 HuayanDesigner/HuayanRuntime
+    # 一致，不得在该入口内硬编码版本字面量。
+    target_compile_definitions(HuayanPrototypeReview PRIVATE
+        HUAYAN_PRODUCT_VERSION=\"${HUAYAN_PRODUCT_VERSION}\")
+    set_target_properties(HuayanPrototypeReview PROPERTIES
+        WIN32_EXECUTABLE TRUE
+    )
+    install(TARGETS HuayanPrototypeReview
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        BUNDLE DESTINATION .
+    )
+endif()
