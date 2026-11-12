@@ -1,6 +1,8 @@
-: <<'__HUAYAN_POLYGLOT__'
-rem 双语入口：首行在 sh 下是吃掉的 heredoc（跳过下方 Batch 段），在 cmd 下是标签/注释，
-rem 故刻意不放 #!/bin/sh（否则 cmd 每调必报 "'#!' is not recognized"）。POSIX 用 sh ./build.cmd 调用。
+#!/bin/sh
+echo \" <<'__HUAYAN_POLYGLOT__' >/dev/null ">NUL "
+@rem 双语入口（对齐 Eclipse 4diac compile.cmd）：首行 #!/bin/sh 供 POSIX 原生执行；
+@rem 第 2 行 echo + 引号内 <<'__HUAYAN_POLYGLOT__' 在 sh 下是吃掉的 heredoc（跳过分批段），
+@rem 在 cmd 下仅向 NUL 回显、无副作用；Windows 首行会打印一次无害的 "'#!' is not recognized"。
 @echo off
 rem #2700 Windows UTF-8 console contract: switch to 65001 before any Chinese output, restore caller codepage before exit.
 set "HY_ORIG_CP=65001"
