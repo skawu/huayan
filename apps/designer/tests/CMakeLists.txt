@@ -206,3 +206,6 @@ target_compile_features(HuayanDesignerTrialPackageAtomic PRIVATE cxx_std_20)
 add_test(NAME Designer.Publish.TrialPackageAtomic
     COMMAND HuayanDesignerTrialPackageAtomic)
 set_tests_properties(Designer.Publish.TrialPackageAtomic PROPERTIES TIMEOUT 30)
+
+# P23 入口不允许 JSON 形似 canonical 却不合规的工程绕过正式 Reader。
+huayan_designer_add_unit_test(TrialExportCanonical tst_trial_export_canonical.cpp TIMEOUT 30)
