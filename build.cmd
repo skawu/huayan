@@ -1,4 +1,4 @@
-#!/bin/sh
+::#!/bin/sh
 echo \" <<'__HUAYAN_POLYGLOT__' >/dev/null ">NUL "
 @echo off
 rem #2700 Windows UTF-8 console contract: switch to 65001 before any Chinese output, restore caller codepage before exit.

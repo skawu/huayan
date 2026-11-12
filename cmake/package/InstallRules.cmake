@@ -76,17 +76,10 @@ foreach(_t open62541 paho-mqtt3c)
     endif()
 endforeach()
 
-# ── Windows Qt Quick deploy libraries (official Qt, guarded by HUAYAN_HAS_QT) ──
-# The per-app windeployqt step (qt_generate_deploy_script, see QtDeploy.cmake)
-# already copies the Qt runtime. This explicit list covers the Quick style
-# plugins that the generic deploy sometimes misses on Windows. No-op on non-Qt
-# builds and on non-Windows hosts.
-if(HUAYAN_HAS_QT AND WIN32 AND HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES)
-    install(
-        FILES ${HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES}
-        DESTINATION ${CMAKE_INSTALL_BINDIR}
-    )
-endif()
+# Windows Qt Quick 风格插件部署已交由 Qt 官方部署 API 自动完成
+# （huayan_deploy_qt_app -> qt_deploy_runtime_dependencies / qt_deploy_qml_imports，
+# 底层 windeployqt 按实际依赖收集 QuickControls2* 风格插件 DLL）。
+# 原手工点名清单 HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES 已随部署现代化移除。
 
 # ── V1 example projects ────────────────────────────────────────────────────
 # Authored in the repo; guarded so a minimal checkout without examples still

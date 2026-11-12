@@ -153,48 +153,12 @@ if(HUAYAN_BUILD_CORE)
     )
     set(HUAYAN_HAS_QT ON)
 
-    set(HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES "")
-    if(WIN32)
-        find_package(Qt6 6.8 REQUIRED COMPONENTS
-            QuickDialogs2QuickImpl
-            QuickDialogs2Utils
-            QuickControls2Basic
-            QuickControls2BasicStyleImpl
-            QuickControls2FluentWinUI3StyleImpl
-            QuickControls2Fusion
-            QuickControls2FusionStyleImpl
-            QuickControls2Imagine
-            QuickControls2ImagineStyleImpl
-            QuickControls2Impl
-            QuickControls2Material
-            QuickControls2MaterialStyleImpl
-            QuickControls2Universal
-            QuickControls2UniversalStyleImpl
-            QuickControls2WindowsStyleImpl
-        )
-
-        list(APPEND HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES
-            $<TARGET_FILE:Qt6::QuickDialogs2QuickImpl>
-            $<TARGET_FILE:Qt6::QuickDialogs2Utils>
-            $<TARGET_FILE:Qt6::QuickControls2>
-            $<TARGET_FILE:Qt6::QuickControls2Basic>
-            $<TARGET_FILE:Qt6::QuickControls2BasicStyleImpl>
-            $<TARGET_FILE:Qt6::QuickControls2FluentWinUI3StyleImpl>
-            $<TARGET_FILE:Qt6::QuickControls2Fusion>
-            $<TARGET_FILE:Qt6::QuickControls2FusionStyleImpl>
-            $<TARGET_FILE:Qt6::QuickControls2Imagine>
-            $<TARGET_FILE:Qt6::QuickControls2ImagineStyleImpl>
-            $<TARGET_FILE:Qt6::QuickControls2Impl>
-            $<TARGET_FILE:Qt6::QuickControls2Material>
-            $<TARGET_FILE:Qt6::QuickControls2MaterialStyleImpl>
-            $<TARGET_FILE:Qt6::QuickControls2Universal>
-            $<TARGET_FILE:Qt6::QuickControls2UniversalStyleImpl>
-            $<TARGET_FILE:Qt6::QuickControls2WindowsStyleImpl>
-            $<TARGET_FILE:Qt6::QuickTemplates2>
-            $<TARGET_FILE:Qt6::QuickLayouts>
-            $<TARGET_FILE:Qt6::QuickDialogs2>
-        )
-    endif()
+    # Qt Quick Controls 2 风格插件（FluentWinUI3 / Fusion / Material / Universal /
+    # Imagine 等及其 *Impl/*Utils 内部库）不再手工点名部署。huayan_deploy_qt_app()
+    # 已通过 Qt 官方部署 API（qt_generate_deploy_script ->
+    # qt_deploy_runtime_dependencies + qt_deploy_qml_imports，底层 windeployqt）
+    # 按实际依赖自动收集这些插件 DLL，见 cmake/package/QtDeploy.cmake。
+    # 手写清单随 Qt 版本/风格模块增减漂移，故移除（部署现代化，对应 #1194）。
 
     set(CMAKE_AUTOMOC ON)
     set(CMAKE_AUTORCC ON)
