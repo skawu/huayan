@@ -7,6 +7,7 @@
 #include <rapidjson/writer.h>
 
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -231,31 +232,44 @@ int main()
     // Startup repository scan must obey the same strict file-admission rule;
     // it must not use the more permissive precommit model decoder.
     const auto root = std::filesystem::path(testFile.string() + "-repo");
-    const auto validDir = root / "valid";
-    const auto invalidDir = root / "invalid";
+    const auto validId = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    const auto invalidId = "5f2504e0-4f89-41d3-9a0c-0305e82c3303";
+    const auto validDir = root / validId;
+    const auto invalidDir = root / invalidId;
+    const auto misplacedDir = root / "misplaced-project";
     std::filesystem::create_directories(validDir);
     std::filesystem::create_directories(invalidDir);
+    std::filesystem::create_directories(misplacedDir);
     const auto writeFixture = [](const std::filesystem::path& target,
                                  const std::string& value) {
         std::ofstream out(target, std::ios::binary | std::ios::trunc);
         out.write(value.data(), static_cast<std::streamsize>(value.size()));
         return static_cast<bool>(out);
     };
-    const auto invalidStored = mutate([](auto& d) {
+    const auto invalidStored = mutate([invalidId](auto& d) {
+        d["metadata"]["id"].SetString(
+            invalidId, static_cast<rapidjson::SizeType>(std::strlen(invalidId)),
+            d.GetAllocator());
         d["metadata"].RemoveMember("name");
     });
     check(writeFixture(validDir / "project.json", kValid), "valid repository file stored");
     check(writeFixture(invalidDir / "project.json", invalidStored),
           "invalid repository file stored");
+    check(writeFixture(misplacedDir / "project.json", kValid),
+          "valid document with wrong directory identity stored");
     {
         ProjectRepository repository(root);
         const auto catalog = repository.listProjects();
-        check(catalog.size() == 1, "startup shows only valid canonical project");
-        check(repository.getProject("3f2504e0-4f89-41d3-9a0c-0305e82c3301").has_value(),
+        check(catalog.size() == 1, "startup shows only one valid canonical project");
+        check(repository.getProject(validId).has_value(),
               "valid canonical remains available after restart");
+        check(!repository.getProject(invalidId).has_value(),
+              "invalid canonical cannot enter the service project index");
     }
     check(std::filesystem::exists(invalidDir / "project.json"),
           "rejected project file preserved for recovery");
+    check(std::filesystem::exists(misplacedDir / "project.json"),
+          "misplaced valid document preserved without changing ownership");
     std::error_code removeError;
     std::filesystem::remove_all(root, removeError);
 
