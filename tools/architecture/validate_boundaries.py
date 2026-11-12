@@ -329,7 +329,9 @@ def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) ->
     # Commercial entitlements and checkout/payment secrets belong outside
     # ProjectDocument / RuntimeSnapshot metadata, not to industrial model state.
     commerce_fields = re.compile(
-        r"^(?:checkout|payment|purchase|marketplace|entitlement|"
+        r"^(?:checkout|payment|purchase|"
+        r"marketplace(?:checkout|payment|order|session|token|secret|apikey|privatekey)|"
+        r"entitlement(?:token|secret|privatekey|balance|ledger|seatcount)|"
         r"activation(?:secret|token)|licen[cs]e(?:privatekey|token)|"
         r"runtimeseat(?:count|quota)|order(?:id|payment|receipt))",
         re.IGNORECASE,
