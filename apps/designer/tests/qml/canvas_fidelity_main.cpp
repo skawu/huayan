@@ -1,6 +1,6 @@
 // canvas_fidelity_main.cpp — #1177 P0-B 任务三：画布→canonical 完整数据保真
 //
-// 必须经由 DesignerCanvasPanel 的真实 loadCanvasLayout/saveCanvasLayout（而非仅 C++ Controller）。
+// 必须经由 HyCanvasPanel 的真实 loadCanvasLayout/saveCanvasLayout（而非仅 C++ Controller）。
 // 验证：projectId 正式 UUID 身份、对象 ID/未编辑对象不丢、width/height/properties/bindingModels
 // 往返正确、未修改的 item/page 扩展字段保留、revision sequence 符合契约、写入失败不显示成功。
 // 夹具含多页面与未知字段（合法测试工程）。
@@ -106,7 +106,7 @@ int main(int argc, char* argv[])
         const QVariantMap p = window->property("currentProject").toMap();
         const QString curId = p.value(QStringLiteral("projectId")).toString();
         const int n = eng::canvasWidgets(window).size();
-        // pageModel 是画布（DesignerCanvasPanel）的属性，不是 Shell/Window 的属性。
+        // pageModel 是画布（HyCanvasPanel）的属性，不是 Shell/Window 的属性。
         QObject* p11 = eng::canvasItem(window);
         const QVariantList pm = p11 ? p11->property("pageModel").toList() : QVariantList();
         // projectId 必须为正式 UUID 身份，且与夹具一致；当前页对象数 = 3。

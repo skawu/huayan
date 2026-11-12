@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "category": "设备组件",
   "description": "用于储液、缓冲、配料等场景的储罐运行组件。",
-  "designerEntryUri": "qrc:/huayan/designer/components/IndustrialTankPreview.qml",
-  "runtimeEntryUri": "qrc:/huayan/runtime/components/IndustrialTankRuntime.qml",
+  "designerEntryUri": "qrc:/huayan/designer/components/HyIndustrialTankPreview.qml",
+  "runtimeEntryUri": "qrc:/huayan/runtime/components/HyIndustrialTankRuntime.qml",
   "defaultSize": {
     "width": 180,
     "height": 140

@@ -123,7 +123,7 @@
         "items": [
           {
             "id": "cement-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -557,7 +557,7 @@
           },
           {
             "id": "cement-trend",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 740,
             "width": 860,
@@ -571,7 +571,7 @@
           },
           {
             "id": "cement-trend-emission",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 940,
             "y": 740,
             "width": 860,
@@ -625,7 +625,7 @@
         "items": [
           {
             "id": "env-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -838,7 +838,7 @@
           },
           {
             "id": "env-trend-nox",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 550,
             "width": 860,
@@ -852,7 +852,7 @@
           },
           {
             "id": "env-trend-kiln",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 940,
             "y": 550,
             "width": 860,

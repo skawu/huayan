@@ -9,17 +9,17 @@ Item {
     property string state: "normal"
     property bool showLabel: false
     property url iconSource: "qrc:/assets/primitives/status/status-normal.svg"
-    property color textColor: ThemeTokens.colorTextPrimary
+    property color textColor: HyThemeTokens.colorTextPrimary
     property int dotSize: 12
 
     width: showLabel ? 110 : dotSize
     height: dotSize + 8
 
     readonly property color stateColor: {
-        if (state === "alarm" || state === "danger") return ThemeTokens.colorDanger
-        if (state === "warning" || state === "stopped") return ThemeTokens.colorWarning
-        if (state === "offline" || state === "disabled") return ThemeTokens.statusText
-        return ThemeTokens.colorSuccess
+        if (state === "alarm" || state === "danger") return HyThemeTokens.colorDanger
+        if (state === "warning" || state === "stopped") return HyThemeTokens.colorWarning
+        if (state === "offline" || state === "disabled") return HyThemeTokens.statusText
+        return HyThemeTokens.colorSuccess
     }
 
     Row {

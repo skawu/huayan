@@ -23,7 +23,7 @@
 |---|---|---|---|
 | A | `cc749658` | ① 从 `assets/branding/huayan-logo-single.png` 重新生成多尺寸 ICO（16/32/48/64/96/128/256），`app_icon.rc` 与 `resources.qrc :/huayan-designer.ico` 共用同一文件；删除未获准的新造立方体 SVG（产品代码零引用）。② `qml/workspaces` 13 个 `HyPxx` 有界 `git mv` 为语义名，修正 P07/P08 历史错位，同步 `designer_shell.qrc` / Shell / PageMatrix | ICO blob `8373cbb4…`（未获准）→ **`4f2c9e91…`**（原版几何，预览见 `huayan_original_logo_ico_preview.png`）；P07 显示浏览器、P08 显示定义编辑器（`f_P07_1920.png` / `f_P08_1920.png`）；PageMatrix PASS；Designer.Shell 15/15 PASS |
 | B | `3f0d7672` | ① 全局第二层改为真实工程上下文资源树（画面/点位/数据源随 `currentProject` 变化，含空态），保留工作区页面导航。② P02 重做为真正的新建工程向导（空白/模板/导入三类真实命令）；`main.cpp` 逐级上溯定位样例，dev/安装树均可用。③ `HyPrototypeTheme` 41 个原型页 + P01/P04 统一 `HyTokens` 浅色；P01 重做双栏入口消除文字叠压/大空白；P04 补真实统计与上下文卡 | `f_P01_1920.png`、`f_P02_1920.png`、`f_P04_1920.png`；62/62 单测；P02 空白工程信号→P04 由 PageMatrix 断言 |
-| C | `70e470fa` | ① `resolveAssetEntry` 覆盖 7 类工业图元、目录命中但入口空时不再返回空 URI；`DesignerComponentHost` 未加载时显示带类型的诚实错误态；画布绘制编辑器自有的双行图元信息条 + 状态层；冻结/升级按钮语义化并上移。② P12 组件库从深色共享令牌迁到 `HyTokens` 浅色。③ 清除 4 处 QML undefined 警告 | `f_P11_1920.png`、`f_P12_1920.png`；启动日志 qml warning = 0；62/62 单测 |
+| C | `70e470fa` | ① `resolveAssetEntry` 覆盖 7 类工业图元、目录命中但入口空时不再返回空 URI；`HyComponentHost` 未加载时显示带类型的诚实错误态；画布绘制编辑器自有的双行图元信息条 + 状态层；冻结/升级按钮语义化并上移。② P12 组件库从深色共享令牌迁到 `HyTokens` 浅色。③ 清除 4 处 QML undefined 警告 | `f_P11_1920.png`、`f_P12_1920.png`；启动日志 qml warning = 0；62/62 单测 |
 | D | 本文档 | 综合验收、证据归集、矩阵、失败反例、未解决问题 | 见下 |
 
 ## UX-01～UX-14 逐项判定（对照获批 G2/G3 与真实截图）
@@ -60,7 +60,7 @@
    ```
    泵包 exit 0（`runtime_pump.png`）、储罐包 exit 0（`runtime_tank.png`）、篡改 `contentHash` 包 exit 1（`runtime_tampered_rejected` — 无截图，即不渲染）。
 5. **品牌一致性**：`apps/designer/huayan-designer.ico` blob `4f2c9e91…`，由 `assets/branding/huayan-logo-single.png`（blob `c92958ab…`）生成；EXE/任务栏走 `app_icon.rc`，窗口图标走 `resources.qrc`，应用内 logo 走 `designer_shell.qrc` 同一原图；16/32/48/64/96/128/256 多尺寸齐备。
-6. **语义命名**：`apps/designer/qml/workspaces` 现为 `P03ProjectImportPage.qml` … `P23BuildReleasePage.qml`；P07=`P07ModelBrowserPage`、P08=`P08ModelDefinitionEditorPage`（错位已修）。
+6. **语义命名**：`apps/designer/qml/workspaces` 现为 `HyP03ProjectImportPage.qml` … `HyP23BuildReleasePage.qml`；P07=`HyP07ModelBrowserPage`、P08=`HyP08ModelDefinitionEditorPage`（错位已修）。
 
 ## 失败反例与诚实边界
 
@@ -74,7 +74,7 @@
 
 ## 未解决问题（不冒充已完成）
 
-1. **P11 部分图元主体仍是白色块**：本轮增强了资产入口解析、诚实状态层与图元信息条，但 `DesignerComponentHost` 已加载的预览组件内容对部分实例仍不可见；根因未收敛，需继续用 Qt 源码级/运行时诊断定位（见 `known_gap_P11_white_cards.png`）。
+1. **P11 部分图元主体仍是白色块**：本轮增强了资产入口解析、诚实状态层与图元信息条，但 `HyComponentHost` 已加载的预览组件内容对部分实例仍不可见；根因未收敛，需继续用 Qt 源码级/运行时诊断定位（见 `known_gap_P11_white_cards.png`）。
 2. **真人输入链未验收**：所有 GUI 截图均为取证模式（自动退出），无真人拖放/键盘焦点/独立试用；D1 仍 NOT VERIFIED。
 3. **Runtime 正式合同未闭合**：GUI 发布按钮 → 包 → Runtime 的真人点击链、RuntimeSnapshot/激活/签名/部署、外部 MQTT 现场接入均未验证。
 4. **DPI/长驻/性能**：125%/150% DPI、长时间使用、性能数据 NOT VERIFIED；旧 `QList !isEmpty()` P0 根因 UNKNOWN。

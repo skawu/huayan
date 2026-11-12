@@ -8,13 +8,13 @@ Rectangle {
     property string title: ""
     property string subtitle: ""
     property var statusItems: []
-    property color panelColor: ThemeTokens.colorBgSurface
-    property color lineColor: ThemeTokens.colorBorder
-    property color accentColor: ThemeTokens.colorAccent
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.statusText
-    property color statusPanelColor: ThemeTokens.colorAccentSoft
-    property color statusLineColor: ThemeTokens.colorBorder
+    property color panelColor: HyThemeTokens.colorBgSurface
+    property color lineColor: HyThemeTokens.colorBorder
+    property color accentColor: HyThemeTokens.colorAccent
+    property color textColor: HyThemeTokens.colorTextPrimary
+    property color mutedTextColor: HyThemeTokens.statusText
+    property color statusPanelColor: HyThemeTokens.colorAccentSoft
+    property color statusLineColor: HyThemeTokens.colorBorder
 
     radius: 12
     color: panelColor
@@ -33,7 +33,7 @@ Rectangle {
         gradient: Gradient {
             orientation: Gradient.Vertical
             GradientStop { position: 0.0; color: root.accentColor }
-            GradientStop { position: 0.5; color: ThemeTokens.colorAccent }
+            GradientStop { position: 0.5; color: HyThemeTokens.colorAccent }
             GradientStop { position: 1.0; color: Qt.rgba(0.13, 0.83, 0.93, 0.3) }
         }
     }

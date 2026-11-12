@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "category": "设备组件",
   "description": "用于介质输送的管道运行组件，呈现流向与流量。",
-  "designerEntryUri": "qrc:/huayan/designer/components/IndustrialPipePreview.qml",
-  "runtimeEntryUri": "qrc:/huayan/runtime/components/IndustrialPipeRuntime.qml",
+  "designerEntryUri": "qrc:/huayan/designer/components/HyIndustrialPipePreview.qml",
+  "runtimeEntryUri": "qrc:/huayan/runtime/components/HyIndustrialPipeRuntime.qml",
   "defaultSize": {
     "width": 220,
     "height": 96

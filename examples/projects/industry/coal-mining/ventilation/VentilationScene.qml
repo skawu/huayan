@@ -44,7 +44,7 @@ Item {
     /* ----- Appearance ----- */
 
     // SceneGraph components
-    SceneTemplate {
+    HySceneTemplate {
         id: sceneLoader
         onSceneLoaded: function(sceneId) {
             console.log("Scene loaded:", sceneId)
@@ -55,9 +55,9 @@ Item {
             statusText.text = "场景错误: " + msg
         }
     }
-    SceneInstance { id: sceneInstance; onInstanceReady: { console.log("Instance ready") } }
-    SceneDataBinder { id: dataBinder }
-    SceneRenderer { id: sceneRenderer; onRenderComplete: { console.log("Render complete"); statusText.text = "通风监控场景渲染完成" } }
+    HySceneInstance { id: sceneInstance; onInstanceReady: { console.log("Instance ready") } }
+    HySceneDataBinder { id: dataBinder }
+    HySceneRenderer { id: sceneRenderer; onRenderComplete: { console.log("Render complete"); statusText.text = "通风监控场景渲染完成" } }
 
     /* ----- Page navigation ----- */
 

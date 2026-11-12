@@ -12,14 +12,14 @@ Rectangle {
     property string actionId: ""
     property string actionName: ""
     property bool disabled: false
-    property color accentColor: ThemeTokens.pageAccentCyan
-    property color panelColor: ThemeTokens.colorBgSurface
-    property color lineColor: ThemeTokens.pageSurfacePanelRaised
-    property color textColor: ThemeTokens.pageTextPrimary
-    property color mutedTextColor: ThemeTokens.pageTextMuted
-    property color disabledColor: ThemeTokens.colorBorder
-    property color hoverColor: ThemeTokens.colorBorderSoft
-    property color pressedColor: ThemeTokens.pageSurfacePanelRaised
+    property color accentColor: HyThemeTokens.pageAccentCyan
+    property color panelColor: HyThemeTokens.colorBgSurface
+    property color lineColor: HyThemeTokens.pageSurfacePanelRaised
+    property color textColor: HyThemeTokens.pageTextPrimary
+    property color mutedTextColor: HyThemeTokens.pageTextMuted
+    property color disabledColor: HyThemeTokens.colorBorder
+    property color hoverColor: HyThemeTokens.colorBorderSoft
+    property color pressedColor: HyThemeTokens.pageSurfacePanelRaised
 
     signal actionTriggered()
 

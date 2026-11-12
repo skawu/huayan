@@ -1,6 +1,6 @@
 module Huayan.Runtime.Video
-IndustrialVideoTile 1.0 IndustrialVideoTile.qml
-IndustrialVideoP0HeaderSection 1.0 IndustrialVideoP0HeaderSection.qml
-IndustrialVideoP0WallSection 1.0 IndustrialVideoP0WallSection.qml
-IndustrialVideoP0OperationsRail 1.0 IndustrialVideoP0OperationsRail.qml
-IndustrialVideoP0JointBand 1.0 IndustrialVideoP0JointBand.qml
+HyIndustrialVideoTile 1.0 HyIndustrialVideoTile.qml
+HyIndustrialVideoP0HeaderSection 1.0 HyIndustrialVideoP0HeaderSection.qml
+HyIndustrialVideoP0WallSection 1.0 HyIndustrialVideoP0WallSection.qml
+HyIndustrialVideoP0OperationsRail 1.0 HyIndustrialVideoP0OperationsRail.qml
+HyIndustrialVideoP0JointBand 1.0 HyIndustrialVideoP0JointBand.qml

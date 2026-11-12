@@ -2,19 +2,19 @@
     <qresource prefix="/">
         <file alias="apps/designer/qml/shell/HyDesignerShell.qml">HyDesignerShell.qml</file>
         <file alias="apps/designer/qml/workspaces/HyWorkspacePage.qml">../workspaces/HyWorkspacePage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P03ProjectImportPage.qml">../workspaces/P03ProjectImportPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P05ProjectStructurePage.qml">../workspaces/P05ProjectStructurePage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P07ModelBrowserPage.qml">../workspaces/P07ModelBrowserPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P08ModelDefinitionEditorPage.qml">../workspaces/P08ModelDefinitionEditorPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P09ModelInstancePage.qml">../workspaces/P09ModelInstancePage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P10PageManagerPage.qml">../workspaces/P10PageManagerPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P13DataSourceManagerPage.qml">../workspaces/P13DataSourceManagerPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P17AlarmRulesEditorPage.qml">../workspaces/P17AlarmRulesEditorPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P18HistoryTrendEditorPage.qml">../workspaces/P18HistoryTrendEditorPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P20PreviewSimulationPage.qml">../workspaces/P20PreviewSimulationPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P21OnlineDiagnosticsPage.qml">../workspaces/P21OnlineDiagnosticsPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P22DeployTargetPage.qml">../workspaces/P22DeployTargetPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/P23BuildReleasePage.qml">../workspaces/P23BuildReleasePage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP03ProjectImportPage.qml">../workspaces/HyP03ProjectImportPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP05ProjectStructurePage.qml">../workspaces/HyP05ProjectStructurePage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP07ModelBrowserPage.qml">../workspaces/HyP07ModelBrowserPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP08ModelDefinitionEditorPage.qml">../workspaces/HyP08ModelDefinitionEditorPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP09ModelInstancePage.qml">../workspaces/HyP09ModelInstancePage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP10PageManagerPage.qml">../workspaces/HyP10PageManagerPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP13DataSourceManagerPage.qml">../workspaces/HyP13DataSourceManagerPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP17AlarmRulesEditorPage.qml">../workspaces/HyP17AlarmRulesEditorPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP18HistoryTrendEditorPage.qml">../workspaces/HyP18HistoryTrendEditorPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP20PreviewSimulationPage.qml">../workspaces/HyP20PreviewSimulationPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP21OnlineDiagnosticsPage.qml">../workspaces/HyP21OnlineDiagnosticsPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP22DeployTargetPage.qml">../workspaces/HyP22DeployTargetPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyP23BuildReleasePage.qml">../workspaces/HyP23BuildReleasePage.qml</file>
         <file alias="apps/designer/qml/shell/logo.png">../../../../assets/branding/huayan-logo-single.png</file>
     </qresource>
 </RCC>

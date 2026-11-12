@@ -4,10 +4,10 @@ Rectangle {
     id: pipeFlow
     width: 200
     height: 30
-    color: ThemeTokens.colorBgBase
-    border.color: ThemeTokens.colorBorder
-    border.width: ThemeTokens.borderThin
-    radius: ThemeTokens.radiusSm
+    color: HyThemeTokens.colorBgBase
+    border.color: HyThemeTokens.colorBorder
+    border.width: HyThemeTokens.borderThin
+    radius: HyThemeTokens.radiusSm
 
     // Pipe flow visualization
     Canvas {
@@ -18,7 +18,7 @@ Rectangle {
             ctx.beginPath();
             ctx.moveTo(0, 15);
             ctx.quadraticCurveTo(100, 0, 200, 15);
-            ctx.strokeStyle = ThemeTokens.pipeFlow;
+            ctx.strokeStyle = HyThemeTokens.pipeFlow;
             ctx.lineWidth = 4;
             ctx.stroke();
         }
@@ -38,7 +38,7 @@ Rectangle {
     // Flow direction indicator
     Text {
         text: "→"
-        color: ThemeTokens.pipeFlow
+        color: HyThemeTokens.pipeFlow
         font.pixelSize: 18
         anchors.centerIn: parent
     }
@@ -46,7 +46,7 @@ Rectangle {
     // Flow rate indicator
     Text {
         text: flowRate.toFixed(2) + " m³/s"
-        color: ThemeTokens.statusText
+        color: HyThemeTokens.statusText
         font.pixelSize: 12
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 5

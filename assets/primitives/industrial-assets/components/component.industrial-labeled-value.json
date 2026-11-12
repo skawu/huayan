@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "category": "数据组件",
   "description": "以「标签 + 数值 + 状态点」形式展示单指标，可绑定压力/流量/温度等实时标签。",
-  "designerEntryUri": "qrc:/huayan/designer/components/IndustrialLabeledValuePreview.qml",
+  "designerEntryUri": "qrc:/huayan/designer/components/HyIndustrialLabeledValuePreview.qml",
   "runtimeEntryUri": "qrc:/apps/runtime/qml/components/common/HyLabeledValue.qml",
   "defaultSize": {
     "width": 220,

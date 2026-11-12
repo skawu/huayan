@@ -113,7 +113,7 @@
         "items": [
           {
             "id": "nf-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -534,7 +534,7 @@
         "items": [
           {
             "id": "prod-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -772,7 +772,7 @@
           },
           {
             "id": "prod-trend-voltage",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 550,
             "width": 860,
@@ -786,7 +786,7 @@
           },
           {
             "id": "prod-trend-efficiency",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 940,
             "y": 550,
             "width": 860,

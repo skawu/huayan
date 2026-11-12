@@ -37,19 +37,19 @@ function assetRelativePath(fileName) {
 function kindDefaultIconFile(kind) {
     switch (kind) {
     case "Conveyor":
-    case "IndustrialConveyorSegment":
+    case "HyIndustrialConveyorSegment":
         return "dev_conveyor.svg"
     case "Silo":
-    case "IndustrialSiloUnit":
+    case "HyIndustrialSiloUnit":
     case "Tank":
         return "dev_silo.svg"
     case "EquipmentBlock":
-    case "IndustrialEquipmentBlock":
+    case "HyIndustrialEquipmentBlock":
         return "dev_crusher.svg"
     case "Feeder":
         return "dev_conveyor.svg"
     case "FlowConnector":
-    case "IndustrialFlowConnector":
+    case "HyIndustrialFlowConnector":
         return "proc_flow_arrow.svg"
     case "StatusLight":
     case "IndustrialStatusLight":
@@ -69,28 +69,28 @@ function kindDefaultIconFile(kind) {
     case "IndustrialMetricCard":
         return "dev_gauge.svg"
     case "TrendPanel":
-    case "IndustrialTrendPanel":
+    case "HyIndustrialTrendPanel":
     case "TrendChart":
         return "proc_flow_arrow.svg"
     case "EventTable":
     case "IndustrialAlarmTable":
-    case "IndustrialEventList":
+    case "HyIndustrialEventList":
         return "ic_alarm.svg"
     case "IndustrialActionEntry":
         return "proc_flow_arrow.svg"
     case "IndustrialLabeledValue":
         return "dev_gauge.svg"
     case "VideoTile":
-    case "IndustrialVideoTile":
+    case "HyIndustrialVideoTile":
         return "ph_video.svg"
     case "PageHeader":
     case "IndustrialPageHeader":
     case "SummaryStrip":
     case "IndustrialSummaryStrip":
     case "SideStatusPanel":
-    case "IndustrialSideStatusPanel":
+    case "HyIndustrialSideStatusPanel":
     case "RegionPanel":
-    case "IndustrialRegionPanel":
+    case "HyIndustrialRegionPanel":
         return "proc_divider.svg"
     default:
         return ""
@@ -106,7 +106,7 @@ function kindDefaultSize(kind) {
     case "IndustrialSummaryStrip":
         return { width: 420, height: 86 }
     case "RegionPanel":
-    case "IndustrialRegionPanel":
+    case "HyIndustrialRegionPanel":
         return { width: 340, height: 180 }
     case "MetricCard":
     case "IndustrialMetricCard":
@@ -115,32 +115,32 @@ function kindDefaultSize(kind) {
         return { width: 220, height: 116 }
     case "EventTable":
     case "IndustrialAlarmTable":
-    case "IndustrialEventList":
+    case "HyIndustrialEventList":
         return { width: 420, height: 160 }
     case "TrendPanel":
-    case "IndustrialTrendPanel":
+    case "HyIndustrialTrendPanel":
         return { width: 300, height: 170 }
     case "IndustrialActionEntry":
         return { width: 220, height: 100 }
     case "IndustrialLabeledValue":
         return { width: 280, height: 66 }
     case "SideStatusPanel":
-    case "IndustrialSideStatusPanel":
+    case "HyIndustrialSideStatusPanel":
         return { width: 280, height: 240 }
     case "VideoTile":
-    case "IndustrialVideoTile":
+    case "HyIndustrialVideoTile":
         return { width: 280, height: 180 }
     case "Conveyor":
-    case "IndustrialConveyorSegment":
+    case "HyIndustrialConveyorSegment":
         return { width: 220, height: 72 }
     case "Silo":
-    case "IndustrialSiloUnit":
+    case "HyIndustrialSiloUnit":
         return { width: 160, height: 210 }
     case "EquipmentBlock":
-    case "IndustrialEquipmentBlock":
+    case "HyIndustrialEquipmentBlock":
         return { width: 180, height: 116 }
     case "FlowConnector":
-    case "IndustrialFlowConnector":
+    case "HyIndustrialFlowConnector":
         return { width: 170, height: 56 }
     case "StatusLight":
     case "IndustrialStatusLight":
@@ -222,10 +222,10 @@ function isVideoP0AssetCategory(categoryName) {
 }
 
 function isMetadataDrivenKind(kind) {
-    return kind === "IndustrialConveyorSegment"
-            || kind === "IndustrialEquipmentBlock"
-            || kind === "IndustrialSiloUnit"
-            || kind === "IndustrialVideoTile"
+    return kind === "HyIndustrialConveyorSegment"
+            || kind === "HyIndustrialEquipmentBlock"
+            || kind === "HyIndustrialSiloUnit"
+            || kind === "HyIndustrialVideoTile"
             || kind === "IndustrialMetricCard"
             || kind === "IndustrialAlarmTable"
             || kind === "IndustrialActionEntry"
@@ -635,28 +635,28 @@ function templateStarterItems(templateKey, createNode) {
 
     if (templateKey === "overview-p0") {
         return [
-            createNode("IndustrialOverviewHeaderSection", "P0 Overview Header", fill, 48, 32, 1180, 96, { templateRole: "header", templateVariant: "overview-p0" }),
-            createNode("IndustrialOverviewKpiBand", "Overview KPI Band", "#2ec5ff", 64, 150, 1040, 136, { templateRole: "metric", templateVariant: "overview-p0" }),
-            createNode("IndustrialOverviewMainRegion", "P0 Overview Main Region", "#2f93ff", 64, 306, 1398, 560, { templateRole: "layout", templateVariant: "overview-p0" }),
-            createNode("IndustrialOverviewSummaryRail", "Overview Summary Rail", "#46d0c7", 1492, 306, 286, 560, { templateRole: "monitoring", templateVariant: "overview-p0" }),
-            createNode("IndustrialOverviewBottomSummary", "Overview Bottom Summary", "#27c89f", 64, 888, 1714, 130, { templateRole: "summary", templateVariant: "overview-p0" })
+            createNode("HyIndustrialOverviewHeaderSection", "P0 Overview Header", fill, 48, 32, 1180, 96, { templateRole: "header", templateVariant: "overview-p0" }),
+            createNode("HyIndustrialOverviewKpiBand", "Overview KPI Band", "#2ec5ff", 64, 150, 1040, 136, { templateRole: "metric", templateVariant: "overview-p0" }),
+            createNode("HyIndustrialOverviewMainRegion", "P0 Overview Main Region", "#2f93ff", 64, 306, 1398, 560, { templateRole: "layout", templateVariant: "overview-p0" }),
+            createNode("HyIndustrialOverviewSummaryRail", "Overview Summary Rail", "#46d0c7", 1492, 306, 286, 560, { templateRole: "monitoring", templateVariant: "overview-p0" }),
+            createNode("HyIndustrialOverviewBottomSummary", "Overview Bottom Summary", "#27c89f", 64, 888, 1714, 130, { templateRole: "summary", templateVariant: "overview-p0" })
         ]
     }
 
     if (templateKey === "process-p0") {
         return [
             createNode("IndustrialPageHeader", "P0 Process Header", fill, 56, 40, 760, 96, { templateRole: "header", templateVariant: "process-p0" }),
-            createNode("IndustrialRegionPanel", "P0 Mainline Region", "#279cff", 72, 178, 1280, 530, { templateRole: "layout", templateVariant: "process-p0" }),
-            createNode("IndustrialSiloUnit", "Raw Coal Bin", "#59bfff", 104, 286, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
-            createNode("IndustrialConveyorSegment", "CV-01", "#3dd3b8", 292, 344, 230, 74, { templateRole: "process", assetHint: "belt-conveyor-realistic.svg", templateVariant: "process-p0" }),
-            createNode("IndustrialEquipmentBlock", "Crusher", "#ff9d6b", 540, 312, 180, 124, { templateRole: "process", assetHint: "crusher-realistic.svg", templateVariant: "process-p0" }),
-            createNode("IndustrialConveyorSegment", "CV-02", "#3dd3b8", 736, 344, 234, 74, { templateRole: "process", assetHint: "belt-conveyor-realistic.svg", templateVariant: "process-p0" }),
-            createNode("IndustrialEquipmentBlock", "Feeder Gate", "#59c9ff", 984, 308, 160, 124, { templateRole: "process", assetHint: "feeder-realistic.svg", templateVariant: "process-p0" }),
-            createNode("IndustrialSiloUnit", "Silo A", "#59bfff", 1180, 250, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
-            createNode("IndustrialSiloUnit", "Silo B", "#59bfff", 1180, 478, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
+            createNode("HyIndustrialRegionPanel", "P0 Mainline Region", "#279cff", 72, 178, 1280, 530, { templateRole: "layout", templateVariant: "process-p0" }),
+            createNode("HyIndustrialSiloUnit", "Raw Coal Bin", "#59bfff", 104, 286, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
+            createNode("HyIndustrialConveyorSegment", "CV-01", "#3dd3b8", 292, 344, 230, 74, { templateRole: "process", assetHint: "belt-conveyor-realistic.svg", templateVariant: "process-p0" }),
+            createNode("HyIndustrialEquipmentBlock", "Crusher", "#ff9d6b", 540, 312, 180, 124, { templateRole: "process", assetHint: "crusher-realistic.svg", templateVariant: "process-p0" }),
+            createNode("HyIndustrialConveyorSegment", "CV-02", "#3dd3b8", 736, 344, 234, 74, { templateRole: "process", assetHint: "belt-conveyor-realistic.svg", templateVariant: "process-p0" }),
+            createNode("HyIndustrialEquipmentBlock", "Feeder Gate", "#59c9ff", 984, 308, 160, 124, { templateRole: "process", assetHint: "feeder-realistic.svg", templateVariant: "process-p0" }),
+            createNode("HyIndustrialSiloUnit", "Silo A", "#59bfff", 1180, 250, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
+            createNode("HyIndustrialSiloUnit", "Silo B", "#59bfff", 1180, 478, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
             createNode("IndustrialStatusLight", "Route A", "#4fe4a3", 1054, 250, 82, 82, { templateRole: "process", templateVariant: "process-p0" }),
             createNode("IndustrialStatusLight", "Route B", "#f7b34a", 1054, 470, 82, 82, { templateRole: "process", templateVariant: "process-p0" }),
-            createNode("IndustrialSideStatusPanel", "Dispatch And Route Health", "#46d0c7", 1466, 180, 316, 328, { templateRole: "monitoring", templateVariant: "process-p0" }),
+            createNode("HyIndustrialSideStatusPanel", "Dispatch And Route Health", "#46d0c7", 1466, 180, 316, 328, { templateRole: "monitoring", templateVariant: "process-p0" }),
             createNode("IndustrialSummaryStrip", "P0 Route Notes", "#27c89f", 96, 904, 760, 92, { templateRole: "summary", templateVariant: "process-p0" })
         ]
     }
@@ -664,12 +664,12 @@ function templateStarterItems(templateKey, createNode) {
     if (templateKey === "process") {
         return [
             createNode("IndustrialPageHeader", "Process Header", fill, 56, 48, 600, 96, { templateRole: "header" }),
-            createNode("IndustrialConveyorSegment", "Conveyor A", "#3dd3b8", 92, 230, 260, 72, { templateRole: "process" }),
-            createNode("IndustrialFlowConnector", "Flow Segment", "#4bb7ff", 360, 236, 180, 56, { templateRole: "process" }),
-            createNode("IndustrialEquipmentBlock", "Crusher Unit", "#ff9d6b", 560, 214, 180, 116, { templateRole: "process" }),
-            createNode("IndustrialSiloUnit", "Silo 01", "#59bfff", 812, 172, 176, 212, { templateRole: "process" }),
+            createNode("HyIndustrialConveyorSegment", "Conveyor A", "#3dd3b8", 92, 230, 260, 72, { templateRole: "process" }),
+            createNode("HyIndustrialFlowConnector", "Flow Segment", "#4bb7ff", 360, 236, 180, 56, { templateRole: "process" }),
+            createNode("HyIndustrialEquipmentBlock", "Crusher Unit", "#ff9d6b", 560, 214, 180, 116, { templateRole: "process" }),
+            createNode("HyIndustrialSiloUnit", "Silo 01", "#59bfff", 812, 172, 176, 212, { templateRole: "process" }),
             createNode("IndustrialStatusLight", "Feed State", "#4fe4a3", 1028, 206, 82, 82, { templateRole: "process" }),
-            createNode("IndustrialSideStatusPanel", "Process Side Status", "#46d0c7", 1468, 172, 316, 328, { templateRole: "monitoring" }),
+            createNode("HyIndustrialSideStatusPanel", "Process Side Status", "#46d0c7", 1468, 172, 316, 328, { templateRole: "monitoring" }),
             createNode("IndustrialSummaryStrip", "Operator Notes", "#27c89f", 104, 900, 540, 90, { templateRole: "summary" })
         ]
     }
@@ -679,9 +679,9 @@ function templateStarterItems(templateKey, createNode) {
             createNode("IndustrialPageHeader", "Detail Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
             createNode("IndustrialMetricCard", "Output KPI", "#3dc7ff", 92, 206, 220, 116, { templateRole: "metric" }),
             createNode("IndustrialMetricCard", "Energy KPI", "#ffb462", 336, 206, 220, 116, { templateRole: "metric" }),
-            createNode("IndustrialTrendPanel", "Subsystem Trend", "#58ccff", 92, 372, 480, 198, { templateRole: "trend" }),
+            createNode("HyIndustrialTrendPanel", "Subsystem Trend", "#58ccff", 92, 372, 480, 198, { templateRole: "trend" }),
             createNode("IndustrialAlarmTable", "Event Table", "#ffb347", 612, 372, 520, 198, { templateRole: "events" }),
-            createNode("IndustrialSideStatusPanel", "System Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
+            createNode("HyIndustrialSideStatusPanel", "System Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
             createNode("IndustrialSummaryStrip", "Detail Notes", "#2cc8a0", 96, 912, 640, 90, { templateRole: "summary" })
         ]
     }
@@ -689,15 +689,15 @@ function templateStarterItems(templateKey, createNode) {
     if (templateKey === "video-p0") {
         return [
             createNode("IndustrialPageHeader", "P0 Video Header", fill, 56, 40, 960, 96, { templateRole: "header", templateVariant: "video-p0" }),
-            createNode("IndustrialVideoTile", "Cam-01", "#5d9fff", 84, 178, 420, 228, { templateRole: "video", templateVariant: "video-p0" }),
-            createNode("IndustrialVideoTile", "Cam-02", "#ffb347", 84, 426, 420, 236, { templateRole: "video", templateVariant: "video-p0" }),
-            createNode("IndustrialVideoTile", "Cam-03", "#5d9fff", 526, 178, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
-            createNode("IndustrialVideoTile", "Cam-04", "#5d9fff", 856, 178, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
-            createNode("IndustrialVideoTile", "Cam-05", "#5d9fff", 526, 402, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
-            createNode("IndustrialVideoTile", "Cam-06", "#5d9fff", 856, 402, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
+            createNode("HyIndustrialVideoTile", "Cam-01", "#5d9fff", 84, 178, 420, 228, { templateRole: "video", templateVariant: "video-p0" }),
+            createNode("HyIndustrialVideoTile", "Cam-02", "#ffb347", 84, 426, 420, 236, { templateRole: "video", templateVariant: "video-p0" }),
+            createNode("HyIndustrialVideoTile", "Cam-03", "#5d9fff", 526, 178, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
+            createNode("HyIndustrialVideoTile", "Cam-04", "#5d9fff", 856, 178, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
+            createNode("HyIndustrialVideoTile", "Cam-05", "#5d9fff", 526, 402, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
+            createNode("HyIndustrialVideoTile", "Cam-06", "#5d9fff", 856, 402, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
             createNode("IndustrialAlarmTable", "Operations Rail", "#ffb347", 1260, 178, 452, 242, { templateRole: "events", templateVariant: "video-p0" }),
-            createNode("IndustrialEventList", "Event Queue", "#ffb347", 1260, 438, 452, 164, { templateRole: "events", templateVariant: "video-p0" }),
-            createNode("IndustrialSideStatusPanel", "Monitor Status", "#42d0c4", 1260, 620, 452, 180, { templateRole: "summary", templateVariant: "video-p0" }),
+            createNode("HyIndustrialEventList", "Event Queue", "#ffb347", 1260, 438, 452, 164, { templateRole: "events", templateVariant: "video-p0" }),
+            createNode("HyIndustrialSideStatusPanel", "Monitor Status", "#42d0c4", 1260, 620, 452, 180, { templateRole: "summary", templateVariant: "video-p0" }),
             createNode("IndustrialSummaryStrip", "Joint Monitor Band", "#2cc8a0", 84, 906, 1628, 96, { templateRole: "summary", templateVariant: "video-p0" })
         ]
     }
@@ -705,13 +705,13 @@ function templateStarterItems(templateKey, createNode) {
     if (templateKey === "video") {
         return [
             createNode("IndustrialPageHeader", "Video Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
-            createNode("IndustrialVideoTile", "Camera 01", "#5d9fff", 88, 198, 300, 190, { templateRole: "video" }),
-            createNode("IndustrialVideoTile", "Camera 02", "#5d9fff", 412, 198, 300, 190, { templateRole: "video" }),
-            createNode("IndustrialVideoTile", "Camera 03", "#5d9fff", 88, 410, 300, 190, { templateRole: "video" }),
-            createNode("IndustrialVideoTile", "Camera 04", "#5d9fff", 412, 410, 300, 190, { templateRole: "video" }),
+            createNode("HyIndustrialVideoTile", "Camera 01", "#5d9fff", 88, 198, 300, 190, { templateRole: "video" }),
+            createNode("HyIndustrialVideoTile", "Camera 02", "#5d9fff", 412, 198, 300, 190, { templateRole: "video" }),
+            createNode("HyIndustrialVideoTile", "Camera 03", "#5d9fff", 88, 410, 300, 190, { templateRole: "video" }),
+            createNode("HyIndustrialVideoTile", "Camera 04", "#5d9fff", 412, 410, 300, 190, { templateRole: "video" }),
             createNode("IndustrialAlarmTable", "Alarm Table", "#ffb347", 760, 198, 540, 240, { templateRole: "events" }),
-            createNode("IndustrialTrendPanel", "Trend Panel", "#58ccff", 760, 470, 300, 160, { templateRole: "trend" }),
-            createNode("IndustrialSideStatusPanel", "Side Status", "#42d0c4", 1460, 172, 320, 328, { templateRole: "summary" }),
+            createNode("HyIndustrialTrendPanel", "Trend Panel", "#58ccff", 760, 470, 300, 160, { templateRole: "trend" }),
+            createNode("HyIndustrialSideStatusPanel", "Side Status", "#42d0c4", 1460, 172, 320, 328, { templateRole: "summary" }),
             createNode("IndustrialSummaryStrip", "Video Notes", "#2cc8a0", 96, 918, 720, 88, { templateRole: "summary" })
         ]
     }
@@ -721,8 +721,8 @@ function templateStarterItems(templateKey, createNode) {
         createNode("IndustrialMetricCard", "Throughput KPI", "#2ec5ff", 92, 200, 220, 116, { templateRole: "metric" }),
         createNode("IndustrialMetricCard", "Energy KPI", "#ffb462", 336, 200, 220, 116, { templateRole: "metric" }),
         createNode("IndustrialStatusCard", "Line Status", "#38d39f", 612, 200, 220, 116, { templateRole: "status" }),
-        createNode("IndustrialRegionPanel", "Main Region", "#2f93ff", 92, 372, 640, 220, { templateRole: "layout" }),
-        createNode("IndustrialSideStatusPanel", "Side Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
+        createNode("HyIndustrialRegionPanel", "Main Region", "#2f93ff", 92, 372, 640, 220, { templateRole: "layout" }),
+        createNode("HyIndustrialSideStatusPanel", "Side Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
         createNode("IndustrialSummaryStrip", "Bottom Summary", "#2563eb", 96, 914, 720, 88, { templateRole: "summary" })
     ]
 }

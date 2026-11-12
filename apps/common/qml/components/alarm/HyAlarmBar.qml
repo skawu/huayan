@@ -26,16 +26,16 @@ Item {
         delegate: Rectangle {
             width: listView.width
             height: 32
-            radius: ThemeTokens.radiusSm
+            radius: HyThemeTokens.radiusSm
             color: {
-                if (!modelData.isAcknowledged && modelData.level === "紧急") return ThemeTokens.stateBgAlarm
-                if (modelData.level === "紧急") return ThemeTokens.stateBgWarn
-                return ThemeTokens.colorBgSurface
+                if (!modelData.isAcknowledged && modelData.level === "紧急") return HyThemeTokens.stateBgAlarm
+                if (modelData.level === "紧急") return HyThemeTokens.stateBgWarn
+                return HyThemeTokens.colorBgSurface
             }
             border.width: 1
             border.color: {
-                if (!modelData.isAcknowledged && modelData.level === "紧急") return ThemeTokens.pageDanger
-                return ThemeTokens.colorBorder
+                if (!modelData.isAcknowledged && modelData.level === "紧急") return HyThemeTokens.pageDanger
+                return HyThemeTokens.colorBorder
             }
 
             Row {
@@ -49,34 +49,34 @@ Item {
                     radius: 4
                     anchors.verticalCenter: parent.verticalCenter
                     color: {
-                        if (modelData.level === "紧急") return ThemeTokens.pageDanger
-                        if (modelData.level === "重要") return ThemeTokens.colorWarning
-                        return ThemeTokens.pageWarningAmber
+                        if (modelData.level === "紧急") return HyThemeTokens.pageDanger
+                        if (modelData.level === "重要") return HyThemeTokens.colorWarning
+                        return HyThemeTokens.pageWarningAmber
                     }
                     SequentialAnimation on color {
                         running: !modelData.isAcknowledged && modelData.level === "紧急" && root.isFlashing
                         loops: Animation.Infinite
-                        ColorAnimation { to: ThemeTokens.onAccentText; duration: 250 }
-                        ColorAnimation { to: ThemeTokens.pageDanger; duration: 250 }
+                        ColorAnimation { to: HyThemeTokens.onAccentText; duration: 250 }
+                        ColorAnimation { to: HyThemeTokens.pageDanger; duration: 250 }
                     }
                 }
 
                 Text {
                     text: modelData.timestamp || ""
-                    font.pixelSize: ThemeTokens.fontXs
-                    color: ThemeTokens.colorTextSecondary
+                    font.pixelSize: HyThemeTokens.fontXs
+                    color: HyThemeTokens.colorTextSecondary
                     width: 140
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
                 Text {
                     text: "[" + (modelData.level || "") + "]"
-                    font.pixelSize: ThemeTokens.fontXs
+                    font.pixelSize: HyThemeTokens.fontXs
                     font.bold: true
                     color: {
-                        if (modelData.level === "紧急") return ThemeTokens.pageDanger
-                        if (modelData.level === "重要") return ThemeTokens.colorWarning
-                        return ThemeTokens.pageWarningAmber
+                        if (modelData.level === "紧急") return HyThemeTokens.pageDanger
+                        if (modelData.level === "重要") return HyThemeTokens.colorWarning
+                        return HyThemeTokens.pageWarningAmber
                     }
                     width: 50
                     anchors.verticalCenter: parent.verticalCenter
@@ -84,8 +84,8 @@ Item {
 
                 Text {
                     text: modelData.message || ""
-                    font.pixelSize: ThemeTokens.fontSm
-                    color: ThemeTokens.colorTextPrimary
+                    font.pixelSize: HyThemeTokens.fontSm
+                    color: HyThemeTokens.colorTextPrimary
                     elide: Text.ElideRight
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 240
@@ -107,7 +107,7 @@ Item {
                 width: 50
                 height: 20
                 radius: 3
-                color: modelData.isAcknowledged ? ThemeTokens.colorTextPrimary : ThemeTokens.colorSuccess
+                color: modelData.isAcknowledged ? HyThemeTokens.colorTextPrimary : HyThemeTokens.colorSuccess
                 visible: !modelData.isAcknowledged
                 Text {
                     anchors.centerIn: parent
@@ -126,8 +126,8 @@ Item {
     Text {
         anchors.centerIn: parent
         text: "暂无告警"
-        font.pixelSize: ThemeTokens.fontSm
-        color: ThemeTokens.colorTextMuted
+        font.pixelSize: HyThemeTokens.fontSm
+        color: HyThemeTokens.colorTextMuted
         visible: root.alarms.length === 0
     }
 }

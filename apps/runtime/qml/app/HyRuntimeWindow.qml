@@ -185,7 +185,7 @@ Item {
         Component {
             id: welcomePage
 
-            RuntimeComponents.RuntimeWelcomePage {
+            RuntimeComponents.HyRuntimeWelcomePage {
                 anchors.fill: parent
                 onOpenProjectRequested: {
                     var filePath = automationArgumentValue("--project")
@@ -256,7 +256,7 @@ Item {
                     }
                 }
 
-                RuntimeComponents.RuntimeStatusBar {
+                RuntimeComponents.HyRuntimeStatusBar {
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -268,7 +268,7 @@ Item {
                     currentPage: runtimeScene.currentPageTitle
                 }
 
-                RuntimeComponents.TagMetadataDisplay {
+                RuntimeComponents.HyTagMetadataDisplay {
                     id: tagMetaDisplay
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
@@ -369,7 +369,7 @@ Item {
         Component {
             id: errorPage
 
-            RuntimeComponents.RuntimeErrorPage {
+            RuntimeComponents.HyRuntimeErrorPage {
                 anchors.fill: parent
                 errorTitle: runtimeWindow.errorTitle
                 errorPath: runtimeWindow.errorPath

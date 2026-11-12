@@ -97,7 +97,7 @@
         "items": [
           {
             "id": "safety-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -489,7 +489,7 @@
         "items": [
           {
             "id": "gd-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -644,7 +644,7 @@
           },
           {
             "id": "gd-trend-gas",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 360,
             "width": 860,
@@ -658,7 +658,7 @@
           },
           {
             "id": "gd-trend-co-dust",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 940,
             "y": 360,
             "width": 860,
@@ -699,7 +699,7 @@
         "items": [
           {
             "id": "env-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0,
             "y": 0,
             "width": 1920,
@@ -827,7 +827,7 @@
           },
           {
             "id": "env-trend-temp",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 40,
             "y": 360,
             "width": 860,
@@ -841,7 +841,7 @@
           },
           {
             "id": "env-trend-water-rock",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 940,
             "y": 360,
             "width": 860,

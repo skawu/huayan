@@ -299,7 +299,7 @@ ApplicationWindow {
 
     onPagesChanged: syncProjectDocumentFromPages(pages)
 
-    DesignerComponents.DesignerStandardDialogs {
+    DesignerComponents.HyStandardDialogs {
         id: standardDialogs
     }
 
@@ -322,7 +322,7 @@ ApplicationWindow {
 
     Component {
         id: canvasNodeComponent
-        DesignerComponents.DesignerCanvasNode { }
+        DesignerComponents.HyCanvasNode { }
     }
 
     function slugify(text) { return Logic.slugify(text) }
@@ -540,7 +540,7 @@ ApplicationWindow {
     }
 
 
-    /// @brief Create a new project from NewProjectDialog data.
+    /// @brief Create a new project from HyNewProjectDialog data.
     function createNewProject(name, author, description, version, templateKey) { return Logic.createNewProject(name, author, description, version, templateKey) }
 
 
@@ -798,9 +798,9 @@ ApplicationWindow {
     function metadataDisplayLabel(fieldName) { return Logic.metadataDisplayLabel(fieldName) }
 
 
-    header: DesignerComponents.DesignerAppHeader { }
+    header: DesignerComponents.HyAppHeader { }
 
-    footer: DesignerComponents.DesignerAppStatusBar { }
+    footer: DesignerComponents.HyAppStatusBar { }
 
     StackView {
         id: mainStack
@@ -838,22 +838,22 @@ ApplicationWindow {
 
         Component {
             id: welcomePage
-            DesignerComponents.DesignerWelcomePageHost { }
+            DesignerComponents.HyWelcomePageHost { }
         }
 
         Component {
             id: overviewPage
-            DesignerComponents.DesignerOverviewPage { }
+            DesignerComponents.HyOverviewPage { }
         }
 
         Component {
             id: editorPage
-            DesignerComponents.DesignerEditorPageHost { }
+            DesignerComponents.HyEditorPageHost { }
         }
 
         Component {
             id: onlineEditorPage
-            DesignerComponents.DesignerOnlineEditorPageHost { }
+            DesignerComponents.HyOnlineEditorPageHost { }
         }
     }
 
@@ -861,11 +861,11 @@ ApplicationWindow {
     /// 替代 canvasNodeComponent：对有 runtimeEntry 的控件加载真实工业 UI 组件
     Component {
         id: realWidgetComponent
-        DesignerComponents.DesignerRealWidgetHost { }
+        DesignerComponents.HyRealWidgetHost { }
     }
 
     /// ── Deploy dialog ──
-    OnlineComponents.DeployDialog {
+    OnlineComponents.HyDeployDialog {
         id: deployDialog
         panelColor: designerWindow.panel
         borderColor: designerWindow.border
@@ -879,7 +879,7 @@ ApplicationWindow {
     }
 
     /// ── Offline/Online status bar ──
-    DesignerComponents.DesignerModeStatusBar { }
+    DesignerComponents.HyModeStatusBar { }
 
     Shortcut {
         sequence: "Ctrl+Z"
@@ -915,7 +915,7 @@ ApplicationWindow {
         }
     }
 
-    DesignerDialogs.NewProjectDialog {
+    DesignerDialogs.HyNewProjectDialog {
         id: newProjectDialog
         panelColor: panelAlt
         borderColor: border

@@ -8,7 +8,7 @@
 //  * 初版用硬编码伪 Tag `S1.Sim.压力读数` 冒充成功绑定（canonical 工程仅 pressure/flow_rate/motor_status），
 //    且仅 substring 匹配，属假阳性。本版移除伪 Tag，改从实时 projectTags 选取真实存在的 Tag（pressure），
 //    并对 sourceRef 做精确相等 + ∈ canonical projectTags 断言；另设负例证明伪 Tag 会被判定为非可解析绑定（旧测试为红）。
-//  * 经核查：DesignerBindingsActionsPanel.bindingTagCombo.model = projectTags（唯一事实源），真实用户经 ComboBox
+//  * 经核查：HyBindingsActionsPanel.bindingTagCombo.model = projectTags（唯一事实源），真实用户经 ComboBox
 //    只能选 canonical Tag，产品在该可达用户路径已是 fail-closed；初版伪 Tag 属测试绕过 UI，非产品缺陷，按纪律只修正测试。
 //
 // 合成输入机制（对齐源码，非 QTest::keyClicks）：

@@ -95,7 +95,7 @@
         "items": [
           {
             "id": "ov-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 72,
             "properties": {
               "title": "水厂生产总览",
@@ -278,7 +278,7 @@
         "items": [
           {
             "id": "pr-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 72,
             "properties": {"title":"工艺参数监控","subtitle":"水质参数 · 加药系统 · 过滤工艺 | 实时监测"},
             "bindingModels": [

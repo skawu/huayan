@@ -1,0 +1,2913 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
+import "../components" as DesignerComponents
+import "../../../common/qml/theme" as SharedTokens
+
+Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
+    id: root
+    // 画布默认持有键盘焦点；检查器输入框获焦时自动让出（QML 焦点链）。
+    focus: true
+
+    // #1177 可审核候选：画布与外壳统一使用已冻结的浅色 DesignSystem（HyTokens），
+    // 不再用 HSDT 的近黑 pageSurface* 令牌造成「白壳 + 黑画布」割裂。
+
+    // #1177 U3：真实落盘到 .hy。画布几何/属性经 projectDocumentController.saveProject/
+    // loadProject 写入/读回 canonical 工程文件（presentation.pages[].items），
+    // 实现"保存 → 完整关闭 → 重新打开 → 几何/属性仍在"。路径由控制器按 projectId 解析。
+    property string projectId: ""
+    property string projectName: ""
+    readonly property string canvasProjectPath: (projectId && projectId.length > 0 && projectDocumentController)
+        ? projectDocumentController.projectFilePath(projectId)
+        : ""
+
+    // #1177 P0-B：当前工程被打开/加载时对应的真实源文件路径（外部打开时为被打开路径，
+    // 保存到 AppData 后由 Shell 切换为 projectFilePath）。loadCanvasLayout 优先从此路径读取，
+    // 避免「从 examples/ 打开 canonical 却回退到 AppData 稳定路径导致画布加载失败」。
+    property string projectSourcePath: ""
+
+    readonly property alias canvasViewportItem: canvasViewport
+    readonly property alias canvasDropZoneItem: canvasDropZone
+    readonly property alias canvasItemsLayerItem: canvasItemsLayer
+
+    property bool hasProject: true
+    property string currentPageTitle: ""
+    property string currentPageTemplateLabel: ""
+    property int currentPageIndex: 0
+    property var selectedItem: null
+    property string selectedItemNodeLabel: selectedItem && selectedItem.nodeLabel ? selectedItem.nodeLabel : ""
+    property string currentTool: "select"
+    property bool selectedLibraryActive: false
+    property bool bottomPanelVisible: true
+    property string activeBottomPanel: "output"
+    property string bottomPanelTitle: "输出"
+    property string bottomPanelText: ""
+    property int canvasZoom: 100
+    property int canvasRulerSize: 22
+    property real canvasPanX: 0
+    property real canvasPanY: 0
+    property int currentPageWidth: 1920
+    property int currentPageHeight: 1080
+    // 浅色冻结主题：底/面板/边框取 HyTokens，文字用深墨色，对比度可读。
+    property color currentPageBackgroundColor: HyTokens.surfaceCanvas
+    property color canvasTone: HyTokens.surfaceCanvas
+    property color canvasGrid: HyTokens.borderSubtle
+    property color canvasFrame: HyTokens.borderStrong
+    property color panel: HyTokens.surfacePanel
+    property color panelColor: panel
+    property color panelAlt: HyTokens.surfacePanelAlt
+    property color panelAltColor: panelAlt
+    property color panelSoftColor: panelAlt
+    property color border: HyTokens.borderSubtle
+    property color borderColor: border
+    property color ink: HyTokens.textPrimary
+    property color inkColor: ink
+    property color mutedInk: HyTokens.textSecondary
+    property color mutedInkColor: mutedInk
+    property color accent: HyTokens.brandPrimary
+    property color accentColor: accent
+    property color highlightColor: accent
+    property string headingFont: "Segoe UI"
+    property string headingFontFamily: headingFont
+    property string bodyFont: "Segoe UI"
+    property string bodyFontFamily: bodyFont
+    property string monoFont: "Cascadia Mono"
+    property string monoFontFamily: monoFont
+    // #1177 闭环：画面页签(屏幕)默认空；载入工程后由 loadCanvasLayout 从 .hy 的
+    // presentation.pages 真实填充，绝不使用硬编码演示页。
+    property var pageModel: []
+    // #1177 P0-B/#3：最近一次 load 得到的真实工程页面数组（按工程真实 page.id 索引），
+    // 供切换页面、保存时按真实 id 定位，避免把编辑器页 P11 与用户工程画面 id 混淆。
+    property var _loadedPages: []
+    property var layerModel: []
+    property int layerCount: Array.isArray(layerModel) ? layerModel.length : ((layerModel && layerModel.count !== undefined) ? layerModel.count : 0)
+    property var canvasItemsLayer: null
+    property string selectedObjectSummary: ""
+
+    // 原型自给：壳内无宿主控制器时，画布控件（增删/选择/移动/层级/缩放）直接操作
+    // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
+    property var canvasWidgets: []
+    // 撤销/重做（快照栈）：覆盖画布本地变更（增删/移动/尺寸/属性/颜色/绑定/z 序/再制）。
+    // 载入与权威重投影不入栈（由 _resetUndo 清理），避免「撤销把载入也撤掉」。
+    property var _undoStack: []
+    property var _redoStack: []
+    property bool _undoSuppressed: false
+    readonly property bool canUndo: _undoStack.length > 0
+    readonly property bool canRedo: _redoStack.length > 0
+    // 8 点缩放手柄：归一化锚点（0/0.5/1）与对应光标形状。
+    readonly property var _handleNX: [0, 0.5, 1, 1, 1, 0.5, 0, 0]
+    readonly property var _handleNY: [0, 0, 0, 0.5, 1, 1, 1, 0.5]
+    readonly property var _handleCursors: [
+        Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor, Qt.SizeHorCursor,
+        Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor, Qt.SizeHorCursor
+    ]
+    // 画布本地增删/拖拽/缩放的任何结果都立即同步给 Controller 权威，
+    // 使"权威重投影"永远基于最新数据（避免旧权威覆盖刚落件的图元）。
+    onCanvasWidgetsChanged: {
+        if (!root._syncingFromController) root.syncCanvasToController()
+    }
+    property int selectedWidgetIndex: -1
+    // #1177 GUI 打磨：画布多选 + 批量删除实例（选择集 + 多选模式开关）。
+    property bool multiSelect: false
+    property var selectedWidgetIds: []
+    // #1177 版本化模板：壳引用，用于把实例快照发布到壳（供 P09 跨页阅读）与接收升级指令。
+    property var shellRoot: null
+    property var lastCanvasWidgets: []
+    readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
+    // 参与批量操作的图元数量：多选集合优先，否则单选 1，无选择 0。
+    readonly property int selectionCount: (selectedWidgetIds.length > 0)
+        ? selectedWidgetIds.length : (selectedWidgetIndex >= 0 ? 1 : 0)
+    // #1177 U2：跨页共享编辑对象身份。objectBindings（来自 Shell）以 objectId 为键存 Tag 绑定；
+    // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 P14/15 绑定到同一身份。
+    property var objectBindings: ({})
+    property string selectedObjectId: ""
+    // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮。
+    property string highlightedComponentType: ""
+    property string highlightedWidgetId: ""
+    // #1177 U4：隔离模拟预览开关与 mock 数据源（来自 Shell）。开启时画布值由纯函数 mock 驱动，
+    // 不依赖真实 Tag/RTDB，清晰标注为 Prototype/Mock 边界。
+    property bool simulationPreviewEnabled: false
+    property var simulateValue: null
+    property int _insertTypeCursor: 0
+    // #1177 组态编辑：画布把本地增删/拖拽结果提交给 Controller 时抑制自身重建，避免打断交互。
+    property bool _syncingFromController: false
+    readonly property var _widgetTypes: [
+        { type: "Button", label: "按钮", color: tokens.pageAccentPrimary },
+        { type: "Text", label: "文本", color: tokens.pageSurfaceRaised },
+        { type: "Indicator", label: "指示灯", color: tokens.pageSuccess },
+        { type: "Gauge", label: "仪表", color: tokens.pageSurfacePanelRaised }
+    ]
+
+    signal insertRequested()
+    // Ctrl+S：交给壳执行「保存当前页」命令（画布不直接落盘，保持命令归属清晰）。
+    signal saveRequested()
+
+    // #1177 组态编辑：Controller 是当前编辑文档的唯一权威；canvasWidgets 只是其投影。
+    // 检查器/Binding 的每次增量编辑都会触发本信号，画布据此重投影（组件预览立即反映）。
+    Connections {
+        target: projectDocumentController
+        // 仅在真实 C++ 权威（暴露编辑会话）下启用；测试替身/旧宿主不订阅不存在的信号。
+        enabled: (projectDocumentController && projectDocumentController.hasEditingSession !== undefined)
+        function onEditingDocumentChanged() {
+            if (!root._syncingFromController) root.reloadFromEditingDocument()
+        }
+    }
+    // 画布本地增删/拖拽结果在检查器编辑前提交给 Controller，避免属性编辑覆盖未提交的几何变更。
+    // 提交期间抑制投影重建（syncEditingPageItems 会发信号），不打断当前交互。
+    function syncCanvasToController() {
+        if (!projectDocumentController || !projectDocumentController.hasEditingSession
+                || typeof projectDocumentController.syncEditingPageItems !== "function") return false
+        const curIdx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
+            ? root.currentPageIndex : 0
+        const pg = root._loadedPages[curIdx] || ({})
+        const pageId = pg.id || (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || ""
+        // 携带投影所基于的修订号：期间若 Controller 已被属性/Binding 编辑推进，
+        // 该陈旧投影会被拒绝，避免整页数据反向覆盖并发增量。
+        const rev = (typeof projectDocumentController.editingRevision === "number")
+            ? projectDocumentController.editingRevision : -1
+        root._syncingFromController = true
+        let ok = false
+        try {
+            ok = projectDocumentController.syncEditingPageItems(
+                String(pageId), buildItemsFromCanvas(), rev)
+        } finally {
+            root._syncingFromController = false
+        }
+        return ok
+    }
+    function reloadFromEditingDocument() {
+        if (!projectDocumentController || !projectDocumentController.hasEditingSession) return
+        const doc = projectDocumentController.editingDocument
+        const pagesRes = readList((doc && doc.project) ? doc.project.pages : [], "pages")
+        if (!pagesRes.valid || pagesRes.value.length === 0) return
+        const pages = pagesRes.value
+        const idx = (root.currentPageIndex >= 0 && root.currentPageIndex < pages.length) ? root.currentPageIndex : 0
+        const itemsRes = readList((pages[idx] || {}).items, "items")
+        if (!itemsRes.valid) return
+        const prevId = (root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
+            ? String(root.canvasWidgets[root.selectedWidgetIndex].id || "") : ""
+        root._syncingFromController = true
+        try {
+            root.canvasWidgets = mapItems(itemsRes.value)
+        } finally {
+            root._syncingFromController = false
+        }
+        let restored = -1
+        if (prevId.length > 0) {
+            for (let i = 0; i < root.canvasWidgets.length; ++i) {
+                if (String(root.canvasWidgets[i].id || "") === prevId) { restored = i; break }
+            }
+        }
+        root.selectedWidgetIndex = restored
+        applyWidgetSelection()
+    }
+    signal toggleToolRequested()
+    signal fitCanvasRequested()
+    signal resetCanvasRequested()
+    signal toggleBottomPanelRequested()
+    signal zoomOutRequested()
+    signal zoomInRequested()
+    signal bringToFrontRequested()
+    signal sendToBackRequested()
+    signal duplicateRequested()
+    signal deleteRequested()
+    signal switchPage(int index)
+    signal selectCanvasItem(var item, string message)
+    signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
+    // #1177 U2：选中对象身份变化时上报（P14/15 据此绑定到同一 objectId）。
+    signal objectIdentitySelected(string objectId, var bindableProperties, string label)
+
+    onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
+        const label = widgetInfo && widgetInfo.label ? widgetInfo.label            : (widgetInfo && widgetInfo.displayName ? widgetInfo.displayName : "组件")
+        root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
+    }
+
+    // #1177 模型创作 UI 打磨：判断某画布实例是否命中 P08（按类型）/ P09（按 id）的跳转高亮。
+    // #1177 GUI 打磨：额外命中壳级 selectedComponentType（P07/P08 选中类型、P09 点击实例），实现类型→实例实时联动。
+    function isWidgetHighlighted(w) {
+        if (!w) return false
+        if (root.highlightedWidgetId && w.id === root.highlightedWidgetId) return true
+        if (root.highlightedComponentType && (w.componentType || "") === root.highlightedComponentType) return true
+        if (root.shellRoot && root.shellRoot.selectedComponentType && (w.componentType || w.assetId || "") === root.shellRoot.selectedComponentType) return true
+        return false
+    }
+
+    // #1177 版本化模板：实例来源类型版本是否落后于类型当前版本（内置资产目录 + 本工程用户类型均纳入）。
+    function isWidgetDrifted(w) {
+        if (!w) return false
+        const key = w.assetId || w.componentType || ""
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return false
+        const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+        const builtinComps = builtinCat.components || []
+        for (let i = 0; i < builtinComps.length; ++i) {
+            if ((builtinComps[i].id || "") === key) {
+                const cur = builtinComps[i].version || ""
+                return (w.sourceVersion || "") !== cur   // 无版本信息的类型不纳入 drift
+            }
+        }
+        const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+        const userComps = userCat.components || []
+        for (let i = 0; i < userComps.length; ++i) {
+            if ((userComps[i].id || "") === key) {
+                const cur = userComps[i].version || ""
+                return (w.sourceVersion || "") !== cur
+            }
+        }
+        return false
+    }
+
+    // #1177 版本化模板：把某实例的继承重置为当前类型默认（升级到最新版本）并记 sourceVersion。
+    // 支持资产（内置目录）与本工程用户类型；widgetId="__ALL__" 时批量升级所有漂移实例。
+    function upgradeWidgetToCurrentType(widgetId) {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        const arr = canvasWidgets.slice()
+        if (widgetId === "__ALL__") {
+            for (let i = 0; i < arr.length; ++i)
+                if (root.isWidgetDrifted(arr[i])) arr[i] = root.upgradedWidget(arr[i])
+        } else {
+            for (let i = 0; i < arr.length; ++i)
+                if (arr[i].id === widgetId) { arr[i] = root.upgradedWidget(arr[i]); break }
+        }
+        canvasWidgets = arr
+        root.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+    }
+    function upgradedWidget(w) {
+        const key = w.assetId || w.componentType || ""
+        const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+        const builtinComps = builtinCat.components || []
+        const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+        const userComps = userCat.components || []
+        const comps = builtinComps.concat(userComps)
+        let typeDef = null
+        for (let j = 0; j < comps.length; ++j) {
+            if ((comps[j].id || "") === key) { typeDef = comps[j]; break }
+        }
+        if (!typeDef) return w
+        const eff = projectDocumentController.materializeComponentInstance(
+            typeDef.defaultProperties || {}, typeDef.bindingModels || [], {}, [])
+        const newBindings = (eff && eff.bindingModels && eff.bindingModels.length) ? eff.bindingModels
+            : (typeDef.bindingModels || [])
+        return Object.assign({}, w, {
+            bindingModels: newBindings,
+            sourceVersion: typeDef.version || "1.0.0",
+            inherit: true
+        })
+    }
+
+    // #1177 版本化模板：冻结/解冻某实例（仅资产实例有意义）。冻结后重载保留快照、免类型变更覆盖；
+    // 解冻后恢复继承（下次重载按当前目录重算）。冻结时以当前类型版本作钉定基准。
+    function setWidgetPinned(widgetId, pinned) {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        root._pushUndo()
+        const arr = canvasWidgets.slice()
+        for (let i = 0; i < arr.length; ++i) {
+            if (arr[i].id === widgetId) {
+                const key = arr[i].assetId || arr[i].componentType || ""
+                let ver = arr[i].sourceVersion || ""
+                if (pinned) {
+                    const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+                    const builtinComps = builtinCat.components || []
+                    const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+                    const comps = builtinComps.concat(userCat.components || [])
+                    for (let j = 0; j < comps.length; ++j) if ((comps[j].id || "") === key) { ver = comps[j].version || ver; break }
+                }
+                arr[i] = Object.assign({}, arr[i], { inherit: !pinned, sourceVersion: ver })
+                break
+            }
+        }
+        canvasWidgets = arr
+        root.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+    }
+
+    // ── 撤销/重做（HY-UX-DES-002「编辑支持撤销重做」）────────────────────────
+    // 快照式实现：画布条目均为纯数据（字符串/数字/数组/对象），深拷贝可安全回放。
+    function _snapshotWidgets() {
+        try {
+            return JSON.parse(JSON.stringify(root.canvasWidgets))
+        } catch (e) {
+            return root.canvasWidgets.slice()
+        }
+    }
+    function _resetUndo() {
+        root._undoStack = []
+        root._redoStack = []
+    }
+    function _pushUndo() {
+        if (root._undoSuppressed) return
+        const stack = root._undoStack.slice()
+        stack.push(root._snapshotWidgets())
+        while (stack.length > 50) stack.shift()
+        root._undoStack = stack
+        root._redoStack = []          // 新编辑使重做历史失效
+    }
+    function _restoreSnapshot(snap) {
+        root._undoSuppressed = true
+        try {
+            root.canvasWidgets = snap
+            root.selectedWidgetIndex = -1
+            root.selectedWidgetIds = []
+            root.applyWidgetSelection()
+            if (root.shellRoot) root.shellRoot.projectDirty = true
+        } finally {
+            root._undoSuppressed = false
+        }
+    }
+    function undo() {
+        if (root._undoStack.length === 0) return false
+        const stack = root._undoStack.slice()
+        const prev = stack.pop()
+        const redoStack = root._redoStack.slice()
+        redoStack.push(root._snapshotWidgets())
+        root._undoStack = stack
+        root._redoStack = redoStack
+        root._restoreSnapshot(prev)
+        return true
+    }
+    function redo() {
+        if (root._redoStack.length === 0) return false
+        const redoStack = root._redoStack.slice()
+        const next = redoStack.pop()
+        const stack = root._undoStack.slice()
+        stack.push(root._snapshotWidgets())
+        root._redoStack = redoStack
+        root._undoStack = stack
+        root._restoreSnapshot(next)
+        return true
+    }
+    // 方向键微调：dx/dy 为画布坐标增量（按住 Shift 走 10px）。
+    function nudgeSelected(dx, dy) {
+        const i = root.selectedWidgetIndex
+        if (i < 0 || i >= root.canvasWidgets.length) return false
+        const w = root.canvasWidgets[i]
+        root.updateWidgetPos(i, (w.x || 0) + dx, (w.y || 0) + dy)
+        return true
+    }
+
+    // ── 批量排版：框选、对齐、分布（#1177「组态编辑要能批量排版」）────────────
+    property var marqueeRect: null   // 框选橡皮筋（画布坐标系），null 表示未在框选
+
+    // 选中与矩形相交的全部图元（框选）。
+    function selectWidgetsInRect(rect) {
+        if (!rect || rect.w <= 0 || rect.h <= 0) {
+            root.selectedWidgetIds = []
+            root.multiSelect = false
+            return
+        }
+        const ids = []
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            const w = root.canvasWidgets[i]
+            if (!w) continue
+            const x1 = w.x || 0, y1 = w.y || 0
+            const x2 = x1 + (w.w || 0), y2 = y1 + (w.h || 0)
+            if (x1 < rect.x + rect.w && x2 > rect.x && y1 < rect.y + rect.h && y2 > rect.y)
+                ids.push(w.id)
+        }
+        root.selectedWidgetIds = ids
+        root.multiSelect = ids.length > 1
+        root.selectedWidgetIndex = (ids.length === 1) ? root.canvasWidgets.findIndex(function (w) { return w && w.id === ids[0] }) : -1
+        root.applyWidgetSelection()
+    }
+
+    // 当前参与批量操作的图元索引：多选集合，或单选。
+    function _selectedIndexes() {
+        let ids = root.selectedWidgetIds.slice()
+        if (ids.length === 0 && root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
+            ids = [root.canvasWidgets[root.selectedWidgetIndex].id]
+        const idx = []
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            const w = root.canvasWidgets[i]
+            if (w && ids.indexOf(w.id) >= 0) idx.push(i)
+        }
+        return idx
+    }
+
+    // 对齐：多选时对齐到选区边界，单选时对齐到页面。
+    function alignSelected(mode) {
+        const idx = root._selectedIndexes()
+        if (idx.length === 0) return false
+        root._pushUndo()
+        const next = root.canvasWidgets.slice()
+        const multi = idx.length > 1
+        const pageW = root.currentPageWidth || 1920
+        const pageH = root.currentPageHeight || 1080
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+        for (let k = 0; k < idx.length; ++k) {
+            const w = next[idx[k]]
+            minX = Math.min(minX, w.x || 0)
+            maxX = Math.max(maxX, (w.x || 0) + (w.w || 0))
+            minY = Math.min(minY, w.y || 0)
+            maxY = Math.max(maxY, (w.y || 0) + (w.h || 0))
+        }
+        for (let k = 0; k < idx.length; ++k) {
+            const i = idx[k]
+            const w = next[i]
+            const cw = w.w || 0, ch = w.h || 0
+            let nx = w.x || 0, ny = w.y || 0
+            if (mode === "left") nx = multi ? minX : 0
+            else if (mode === "right") nx = multi ? (maxX - cw) : (pageW - cw)
+            else if (mode === "hcenter") nx = multi ? Math.round((minX + maxX) / 2 - cw / 2) : Math.round((pageW - cw) / 2)
+            else if (mode === "top") ny = multi ? minY : 0
+            else if (mode === "bottom") ny = multi ? (maxY - ch) : (pageH - ch)
+            else if (mode === "vcenter") ny = multi ? Math.round((minY + maxY) / 2 - ch / 2) : Math.round((pageH - ch) / 2)
+            const o = Object.assign({}, w)
+            o.x = Math.round(nx)
+            o.y = Math.round(ny)
+            next[i] = o
+        }
+        root.canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
+    }
+
+    // 分布：至少 3 个；首尾不动，中间等间距。
+    function distributeSelected(axis) {
+        const idx = root._selectedIndexes()
+        if (idx.length < 3) return false
+        root._pushUndo()
+        const next = root.canvasWidgets.slice()
+        const key = (axis === "h") ? "x" : "y"
+        const sizeKey = (axis === "h") ? "w" : "h"
+        const sorted = idx.slice().sort(function (a, b) {
+            return (next[a][key] || 0) - (next[b][key] || 0)
+        })
+        const first = next[sorted[0]]
+        const last = next[sorted[sorted.length - 1]]
+        const spanStart = (first[key] || 0) + (first[sizeKey] || 0)
+        const spanEnd = last[key] || 0
+        let innerSize = 0
+        for (let k = 1; k < sorted.length - 1; ++k)
+            innerSize += (next[sorted[k]][sizeKey] || 0)
+        const gap = (spanEnd - spanStart - innerSize) / (sorted.length - 1)
+        let cursor = spanStart + gap
+        for (let k = 1; k < sorted.length - 1; ++k) {
+            const i = sorted[k]
+            const o = Object.assign({}, next[i])
+            o[key] = Math.round(cursor)
+            next[i] = o
+            cursor += (next[i][sizeKey] || 0) + gap
+        }
+        root.canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
+    }
+
+    // 画布键盘操作：仅当画布持有焦点时生效（检查器输入框获焦即自动让出）。
+    Keys.onPressed: function (event) {
+        const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        const shift = (event.modifiers & Qt.ShiftModifier) !== 0
+        if (ctrl && event.key === Qt.Key_Z) {
+            if (shift) root.redo(); else root.undo()
+            event.accepted = true
+        } else if (ctrl && event.key === Qt.Key_Y) {
+            root.redo()
+            event.accepted = true
+        } else if (ctrl && event.key === Qt.Key_S) {
+            root.saveRequested()
+            event.accepted = true
+        } else if (ctrl && event.key === Qt.Key_A) {
+            root.selectAllWidgets()
+            event.accepted = true
+        } else if (ctrl && event.key === Qt.Key_D) {
+            root.duplicateSelectedWidget()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
+            root.removeSelectedWidgets()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Escape) {
+            root.selectedWidgetIndex = -1
+            root.clearWidgetSelection()
+            root.applyWidgetSelection()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Left) {
+            root.nudgeSelected(shift ? -10 : -1, 0)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Right) {
+            root.nudgeSelected(shift ? 10 : 1, 0)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Up) {
+            root.nudgeSelected(0, shift ? -10 : -1)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Down) {
+            root.nudgeSelected(0, shift ? 10 : 1)
+            event.accepted = true
+        }
+    }
+
+    // 图元右键上下文菜单：结构性操作不必再回工具栏。
+    Menu {
+        id: canvasContextMenu
+        objectName: "canvasContextMenu"
+
+        MenuItem {
+            text: "置顶"
+            enabled: root.selectedWidgetIndex >= 0
+            onTriggered: root.bringToFront()
+        }
+        MenuItem {
+            text: "置底"
+            enabled: root.selectedWidgetIndex >= 0
+            onTriggered: root.sendToBack()
+        }
+        MenuSeparator { }
+        MenuItem {
+            text: "再制（Ctrl+D）"
+            enabled: root.selectedWidgetIndex >= 0
+            onTriggered: root.duplicateSelectedWidget()
+        }
+        MenuItem {
+            text: "删除（Delete）"
+            enabled: root.selectedWidgetIndex >= 0 || root.selectedWidgetIds.length > 0
+            onTriggered: root.removeSelectedWidgets()
+        }
+        MenuSeparator { }
+        MenuItem {
+            text: "左对齐"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("left")
+        }
+        MenuItem {
+            text: "水平居中"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("hcenter")
+        }
+        MenuItem {
+            text: "右对齐"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("right")
+        }
+        MenuItem {
+            text: "顶对齐"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("top")
+        }
+        MenuItem {
+            text: "垂直居中"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("vcenter")
+        }
+        MenuItem {
+            text: "底对齐"
+            enabled: root._selectedIndexes().length >= 1
+            onTriggered: root.alignSelected("bottom")
+        }
+        MenuItem {
+            text: "水平等间距"
+            enabled: root._selectedIndexes().length >= 3
+            onTriggered: root.distributeSelected("h")
+        }
+        MenuItem {
+            text: "垂直等间距"
+            enabled: root._selectedIndexes().length >= 3
+            onTriggered: root.distributeSelected("v")
+        }
+        MenuSeparator { }
+        MenuItem {
+            text: "撤销（Ctrl+Z）"
+            enabled: root.canUndo
+            onTriggered: root.undo()
+        }
+        MenuItem {
+            text: "重做（Ctrl+Y）"
+            enabled: root.canRedo
+            onTriggered: root.redo()
+        }
+    }
+
+    // #1177 GUI 打磨：按类型删除该类型的全部画布实例（来自 P09「删除全部实例」批量操作）。
+    // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 P11 受 _canvasLoadedProjectId 守卫不重载，删除保留。
+    function removeCanvasWidgetsByType(typeId) {
+        if (!typeId) return
+        root._pushUndo()
+        const arr = canvasWidgets.filter(function (w) { return (w.componentType || w.assetId || "") !== typeId })
+        canvasWidgets = arr
+        root.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+    }
+
+    // #1177 缺陷修复：单调唯一 id 生成，绝不依赖数组长度。删除图元后长度变小，
+    // 若按长度生成 "wN" 会与现存 wN 碰撞，破坏 objectId 唯一性（选中与逐对象 Binding 存储依赖此契约）。
+    function nextUniqueWidgetId() {
+        let maxN = 0
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            const id = root.canvasWidgets[i] && root.canvasWidgets[i].id
+            if (typeof id === "string" && id.length > 1 && id.charAt(0) === "w") {
+                const tail = id.slice(1)
+                if (/^\d+$/.test(tail)) {
+                    const n = parseInt(tail, 10)
+                    if (n > maxN) maxN = n
+                }
+            }
+        }
+        return "w" + (maxN + 1)
+    }
+    // #1177 GUI 打磨：画布多选 + 批量删除实例的选择集操作。
+    function toggleWidgetSelected(id) {
+        if (!id) return
+        const arr = root.selectedWidgetIds.slice()
+        const i = arr.indexOf(id)
+        if (i >= 0) arr.splice(i, 1); else arr.push(id)
+        root.selectedWidgetIds = arr
+    }
+    function selectAllWidgets() {
+        root.selectedWidgetIds = root.canvasWidgets.map(function (w) { return w.id })
+    }
+    function clearWidgetSelection() { root.selectedWidgetIds = [] }
+    function removeCanvasWidgetsByIds(ids) {
+        if (!ids || !ids.length) return
+        root._pushUndo()
+        const set = {}
+        for (const id of ids) set[id] = true
+        const arr = canvasWidgets.filter(function (w) { return !set[w.id] })
+        canvasWidgets = arr
+        root.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+    }
+    function removeSelectedWidgets() {
+        const ids = root.selectedWidgetIds.slice()
+        if (root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
+            ids.push(root.canvasWidgets[root.selectedWidgetIndex].id)
+        root.removeCanvasWidgetsByIds(ids)
+        root.selectedWidgetIds = []
+        root.selectedWidgetIndex = -1
+        root.applyWidgetSelection()
+    }
+
+    // #1177 GUI 打磨：画布对齐辅助——拖拽实例时与「其它实例 / 页面中心」的边、中轴线对齐并显示对齐线，
+    // 否则吸附到网格（canvasGridSize）。返回吸附后的坐标与对齐线集合（画布局部坐标，随缩放）。
+    property int canvasGridSize: 8
+    // 网格步长随缩放自适应：保持屏幕间距在 ~16–40px，使各 zoom 下都呈现专业网格密度。
+    function effectiveGridStep() {
+        var scale = canvasZoom / 100.0
+        var step = 20
+        while (step * scale < 16 && step < 320) step *= 2
+        while (step * scale > 40 && step > 5) step /= 2
+        return step
+    }
+    property int alignThreshold: 6
+    property int draggingWidgetIndex: -1
+    property var alignGuides: []
+    function computeAlignSnap(idx, x, y, w, h) {
+        const pw = root.currentPageWidth || 0, ph = root.currentPageHeight || 0
+        const vTargets = [pw / 2], hTargets = [ph / 2]
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            if (i === idx) continue
+            const o = root.canvasWidgets[i]
+            const ow = o.w || 0, oh = o.h || 0
+            vTargets.push(o.x, o.x + ow / 2, o.x + ow)
+            hTargets.push(o.y, o.y + oh / 2, o.y + oh)
+        }
+        const dv = [x, x + w / 2, x + w], dh = [y, y + h / 2, y + h]
+        let bestV = null, bestVd = root.alignThreshold
+        for (const a of dv) for (const t of vTargets) { const d = Math.abs(a - t); if (d <= bestVd) { bestVd = d; bestV = t } }
+        let bestH = null, bestHd = root.alignThreshold
+        for (const a of dh) for (const t of hTargets) { const d = Math.abs(a - t); if (d <= bestHd) { bestHd = d; bestH = t } }
+        let gx = x, gy = y
+        const guides = []
+        if (bestV !== null) {
+            let anchor = dv[0]
+            for (const a of dv) if (Math.abs(a - bestV) < Math.abs(anchor - bestV)) anchor = a
+            gx = x + (bestV - anchor)
+            guides.push({ orient: "v", pos: bestV })
+        } else {
+            gx = Math.round(gx / root.canvasGridSize) * root.canvasGridSize
+        }
+        if (bestH !== null) {
+            let anchor = dh[0]
+            for (const a of dh) if (Math.abs(a - bestH) < Math.abs(anchor - bestH)) anchor = a
+            gy = y + (bestH - anchor)
+            guides.push({ orient: "h", pos: bestH })
+        } else {
+            gy = Math.round(gy / root.canvasGridSize) * root.canvasGridSize
+        }
+        return { x: gx, y: gy, guides: guides }
+    }
+
+    // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
+    // 资产组件按 catalog 指定的 designerEntryUri 真实渲染；非资产组件维持既有 4 类型 mock 轮询。
+    function addCanvasWidget(label, x, y, objectId, widgetInfo) {
+        root._pushUndo()
+        const info = widgetInfo || {}
+        const isAsset = !!info.fromAssetCatalog
+        const size = info.defaultSize || {}
+        const srcProps = info.defaultProperties || {}
+        const mergedProps = Object.assign({}, srcProps)
+        // #1177 模型驱动复用：资产组件落位即消费 materializeComponentInstance，继承类型默认
+        // bindingModels（有效 = 类型默认 ∪ 实例覆盖；此处实例覆盖为空 → 纯继承），而非逐 item 重写。
+        let effectiveBindings = info.bindingModels || []
+        if (isAsset && effectiveBindings.length && typeof projectDocumentController !== "undefined"
+            && projectDocumentController && projectDocumentController.materializeComponentInstance) {
+            const eff = projectDocumentController.materializeComponentInstance(
+                info.defaultProperties || {}, info.bindingModels, {}, [])
+            if (eff.bindingModels && eff.bindingModels.length) effectiveBindings = eff.bindingModels
+        }
+        const _uri = info.designerEntryUri || ""
+        if (mergedProps.title === undefined) mergedProps.title = (info.displayName || info.type || "资产组件")
+        // 按 catalog 预览类型补齐设计态默认量（快照不携带 defaultProperties）。
+        if (_uri.indexOf("HyIndustrialPumpPreview") >= 0) {
+            if (mergedProps.running === undefined) mergedProps.running = true
+            if (mergedProps.fault === undefined) mergedProps.fault = false
+            if (mergedProps.pressure === undefined) mergedProps.pressure = 0.42
+            if (mergedProps.flow === undefined) mergedProps.flow = 125
+        } else if (_uri.indexOf("HyIndustrialMetricCardPreview") >= 0) {
+            if (mergedProps.unit === undefined) mergedProps.unit = "MPa"
+            if (mergedProps.value === undefined) mergedProps.value = 0.42
+            if (mergedProps.status === undefined) mergedProps.status = "normal"
+        } else if (_uri.indexOf("HyIndustrialStatusLightPreview") >= 0) {
+            if (mergedProps.label === undefined) mergedProps.label = (info.displayName || "状态灯")
+            if (mergedProps.on === undefined) mergedProps.on = true
+            if (mergedProps.status === undefined) mergedProps.status = "normal"
+        } else if (_uri.indexOf("HyIndustrialLabeledValuePreview") >= 0) {
+            if (mergedProps.label === undefined) mergedProps.label = (info.displayName || "指标")
+            if (mergedProps.value === undefined) mergedProps.value = "--"
+            if (mergedProps.unit === undefined) mergedProps.unit = ""
+            if (mergedProps.status === undefined) mergedProps.status = "normal"
+        } else {
+            if (mergedProps.body === undefined) mergedProps.body = (info.description || info.type || "")
+        }
+        const next = canvasWidgets.slice()
+        let type, lbl, col
+        if (isAsset) {
+            type = info.type || "Asset"
+            lbl = label ? label : (info.displayName || info.type || "资产组件")
+            col = tokens.pageSurfaceRaised
+        } else {
+            const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
+            type = t.type
+            lbl = label ? label : t.label
+            col = t.color
+            _insertTypeCursor++
+        }
+        next.push({
+            id: (objectId && objectId.length > 0) ? objectId : root.nextUniqueWidgetId(),
+            type: type,
+            label: lbl,
+            x: Math.round(x),
+            y: Math.round(y),
+            w: Math.round(size.width || (isAsset ? 200 : 120)),
+            h: Math.round(size.height || (isAsset ? 110 : 56)),
+            color: col,
+            fromAssetCatalog: isAsset,
+            designerEntryUri: info.designerEntryUri || "",
+            runtimeEntryUri: info.runtimeEntryUri || "",
+            // #1177 模型创作 UI 打磨：所有落位实例记录其类型标识（componentType=info.type）与来源 id
+            // （assetId=info.id，资产/用户类型统一），使「类型→实例」跳转可按类型高亮、且重载画布时
+            // 能按 id 在合并目录（内置∪本工程）中重新解析并重算继承（用户类型亦参与传播）。
+            assetId: info.id || info.assetId || "",
+            componentType: info.type || "",
+            // #1177 版本化模板：记录实例化时的来源类型版本（sourceVersion）+ 是否随类型自动继承（inherit）。
+            // 默认 inherit=true（重载时按当前目录重算继承）；P11 可冻结为 false 以钉定某版本快照。
+            sourceVersion: info.version || "",
+            inherit: true,
+            componentProperties: mergedProps,
+            bindingModels: effectiveBindings,
+            bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
+        })
+        canvasWidgets = next
+        selectedWidgetIndex = next.length - 1
+        applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：画布变更标记未保存
+    }
+
+    // #1177 阶段 B（套件）：从规范资产目录按 componentIds 解析组件，供 addCanvasKit 展开。
+    function resolveKitComponentInfo(componentId) {
+        const cat = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
+            ? (projectDocumentController.assetCatalog() || {}) : {}
+        const comps = cat.components || []
+        for (let i = 0; i < comps.length; ++i) {
+            if ((comps[i].id || "") === componentId) {
+                const c = comps[i]
+                return {
+                    id: c.id, assetId: c.id,
+                    type: c.type || c.id,
+                    displayName: c.name || c.id,
+                    category: c.category || "工业资产",
+                    description: c.description || "",
+                    runtimeEntryUri: c.runtimeEntryUri || "",
+                    designerEntryUri: c.designerEntryUri || "",
+                    defaultSize: { width: c.defaultWidth || 200, height: c.defaultHeight || 110 },
+                    defaultProperties: {},
+                    // #1177 模型驱动复用：套件展开的资产组件同样继承类型默认 bindingModels。
+                    bindingModels: c.bindingModels || [],
+                    fromAssetCatalog: true
+                }
+            }
+        }
+        return null
+    }
+
+    // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
+    function addCanvasKit(kitInfo, baseX, baseY) {
+        if (!kitInfo || !kitInfo.componentIds) return
+        // 整套展开算一步撤销：先压栈，再抑制内部 addCanvasWidget 的重复压栈。
+        root._pushUndo()
+        root._undoSuppressed = true
+        try {
+            const gap = 24
+            const cols = 2
+            let placed = 0
+            for (let i = 0; i < kitInfo.componentIds.length; ++i) {
+                const info = root.resolveKitComponentInfo(kitInfo.componentIds[i])
+                if (!info) continue
+                const col = placed % cols
+                const row = Math.floor(placed / cols)
+                const w = info.defaultSize.width
+                const h = info.defaultSize.height
+                root.addCanvasWidget(info.displayName, baseX + col * (w + gap), baseY + row * (h + gap), "", info)
+                placed++
+            }
+        } finally {
+            root._undoSuppressed = false
+        }
+    }
+
+    // #1177 G1：按稳定 id 解析当前画布索引（不依赖选中位置），供 proxy.syncLayer 写回时定位权威对象。
+    function findWidgetIndexById(id) {
+        for (let i = 0; i < canvasWidgets.length; ++i) {
+            if (canvasWidgets[i].id === id) return i
+        }
+        return -1
+    }
+
+    // #1177 D-2/G1：把选中元件投影成“活的” selectedItem，供 Inspector 读取真实属性并把编辑写回。
+    // 关键不变量：写回必须以稳定 w.id 定位，绝不能以 proxy 创建时、或迟到提交时的
+    // selectedWidgetIndex 定位——否则“选中A→编辑A→切到B/重排/删除→A 的迟到提交”会把
+    // A 的编辑误写到 B。对象已删除/不存在时拒绝写入（过期代理 fail-closed）。
+    function applyWidgetSelection() {
+        if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
+            const w = canvasWidgets[selectedWidgetIndex]
+            const stableId = w.id
+            // 只给用户可读名称：不拼 undefined，不暴露内部 type/id。
+            const displayLabel = (w.displayLabel && String(w.displayLabel).length > 0)
+                ? String(w.displayLabel) : "未命名图元"
+            const proxy = {
+                nodeId: stableId,
+                nodeKind: w.componentType || "widget",
+                nodeLabel: displayLabel,
+                editableProperties: w.editableProperties || {},
+                bindableProperties: w.bindableProperties || {},
+                actions: w.actions || [],
+                actionModels: w.actionModels || [],
+                nodeData: {
+                    properties: Object.assign({}, w.componentProperties || {}),
+                    bindings: Object.assign({}, w.bindings || {}),
+                    bindingModels: (w.bindingModels || []).slice(),
+                    actions: w.actions || [],
+                    actionModels: w.actionModels || []
+                },
+                // 迟到提交用稳定 id 解析当前索引；对象已删除/不存在则拒绝写入（过期代理 fail-closed）。
+                syncLayer: function () {
+                    const idx = findWidgetIndexById(stableId)
+                    if (idx < 0) {
+                        console.warn("applyWidgetSelection.syncLayer: stale proxy for '" + stableId + "' ignored (no current widget)")
+                        return
+                    }
+                    updateWidgetProperties(idx, proxy.nodeData.properties)
+                    updateWidgetBindings(idx, proxy.nodeData.bindingModels)
+                }
+            }
+            root.selectedItem = proxy
+            // 透传给外壳，供 Inspector 编辑（与已有 legacy 节点选中路径同构）。
+            root.selectCanvasItem(proxy, "selected widget " + displayLabel)
+            // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 P15 绑定到同一 objectId。
+            root.objectIdentitySelected(stableId, w.bindableProperties || [], w.label)
+        } else {
+            root.selectedItem = null
+            root.objectIdentitySelected("", [], "")
+        }
+    }
+    function renameSelectedWidget(newLabel) {
+        if (selectedWidgetIndex < 0 || !newLabel) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        next[selectedWidgetIndex] = Object.assign({}, next[selectedWidgetIndex], { label: newLabel })
+        canvasWidgets = next
+        applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+    }
+    function removeSelectedWidget() {
+        if (selectedWidgetIndex < 0) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        next.splice(selectedWidgetIndex, 1)
+        canvasWidgets = next
+        selectedWidgetIndex = -1
+        applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+    }
+    function duplicateSelectedWidget() {
+        if (selectedWidgetIndex < 0) return
+        root._pushUndo()
+        const w = canvasWidgets[selectedWidgetIndex]
+        const next = canvasWidgets.slice()
+        const copy = Object.assign({}, w, { id: root.nextUniqueWidgetId(), x: w.x + 24, y: w.y + 24 })
+        next.push(copy)
+        canvasWidgets = next
+        selectedWidgetIndex = next.length - 1
+        applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+    }
+    function updateWidgetPos(index, x, y) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        // #1177 GUI 打磨：落盘位置吸附到网格，与拖拽对齐辅助一致。
+        const gx = Math.round(x / root.canvasGridSize) * root.canvasGridSize
+        const gy = Math.round(y / root.canvasGridSize) * root.canvasGridSize
+        const cur = root.canvasWidgets[index]
+        // 位置未变化（点击/多选误触发）时不产生变更，也不压栈，避免污染撤销历史。
+        if (cur && cur.x === gx && cur.y === gy) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { x: gx, y: gy })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
+    }
+    // 一次手势提交几何（位置+尺寸）：只压一次撤销栈，避免拖动手柄产生两条历史。
+    function applyWidgetGeometry(index, x, y, w, h) {
+        if (index < 0 || index >= canvasWidgets.length) return false
+        const gx = Math.round(x / root.canvasGridSize) * root.canvasGridSize
+        const gy = Math.round(y / root.canvasGridSize) * root.canvasGridSize
+        const gw = Math.max(24, Math.round(w))
+        const gh = Math.max(16, Math.round(h))
+        const cur = root.canvasWidgets[index]
+        if (cur && cur.x === gx && cur.y === gy && cur.w === gw && cur.h === gh) return false
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { x: gx, y: gy, w: gw, h: gh })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
+    }
+
+    // #1177 P0-B Task1：缩放（尺寸变更）标记未保存。
+    function resizeWidget(index, w, h) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { w: w, h: h })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
+    // #1177 P0-B Task1：属性修改标记未保存（P14/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
+    function updateWidgetProperties(index, props) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        const merged = Object.assign({}, next[index].componentProperties || {}, props || {})
+        next[index] = Object.assign({}, next[index], { componentProperties: merged })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
+    // #1177 展示闭环：右侧检查器改颜色（非资产 mock 图元的填充色），立即重绘并标记未保存。
+    function setWidgetColor(index, color) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { color: String(color) })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
+    // #1177 工作台：统计画布上已真正加载（Loader.Ready）的工业构件数，用于无头回归断言
+    // 「真实组件渲染而非 fallback 占位矩形」；不参与产品逻辑。
+    function industrialHostStats() {
+        let total = 0, ready = 0
+        for (let i = 0; i < widgetRepeater.count; ++i) {
+            const item = widgetRepeater.itemAt(i)
+            if (!item) continue
+            const ds = item.data
+            if (!ds) continue
+            for (let k = 0; k < ds.length; ++k) {
+                const h = ds[k]
+                if (!h || h.objectName !== "industrialComponentHost") continue
+                ++total
+                if (h.ready) ++ready
+            }
+        }
+        return { total: total, ready: ready }
+    }
+    // #1177 P0-B Task1：Binding 修改标记未保存。
+    function updateWidgetBindings(index, bindings) {
+        if (index < 0 || index >= canvasWidgets.length) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        next[index] = Object.assign({}, next[index], { bindingModels: bindings || [] })
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+    }
+    function bringToFront() {
+        if (selectedWidgetIndex < 0) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        const w = next.splice(selectedWidgetIndex, 1)[0]
+        next.push(w)
+        canvasWidgets = next
+        selectedWidgetIndex = next.length - 1
+        applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+    }
+    function sendToBack() {
+        if (selectedWidgetIndex < 0) return
+        root._pushUndo()
+        const next = canvasWidgets.slice()
+        const w = next.splice(selectedWidgetIndex, 1)[0]
+        next.unshift(w)
+        canvasWidgets = next
+        selectedWidgetIndex = 0
+        applyWidgetSelection()
+        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+    }
+    function fitCanvas() {
+        const vw = canvasViewport.width || 1
+        const vh = canvasViewport.height || 1
+        const zx = (vw - 40) / currentPageWidth
+        const zy = (vh - 40) / currentPageHeight
+        canvasZoom = Math.max(25, Math.min(300, Math.round(Math.min(zx, zy) * 100)))
+        canvasPanX = 0
+        canvasPanY = 0
+    }
+    function resetCanvas() {
+        canvasZoom = 100
+        canvasPanX = 0
+        canvasPanY = 0
+    }
+    // #1177 U3：保存/载入结果反馈（成功/IO 失败/无权限），避免静默保存。
+    property bool statusVisible: false
+    property bool statusIsError: false
+    property string statusText: ""
+    function showStatus(msg) {
+        root.statusIsError = msg.indexOf("失败") >= 0
+        root.statusText = msg
+        root.statusVisible = true
+        statusTimer.restart()
+    }
+    // #1177 ENG-P0：绑定合并逻辑统一在 HyDesignerShell.mergeBindingsForSave（根级），
+    // 供画布保存（buildItemsFromCanvas）与主工具栏保存（saveActivePage 跨页合并）共用，
+    // 支持新增/修改/解除三态并保留 id/transform/options/未知扩展/类型默认优先级。
+    // #1177 P0-B/#3：把当前画布 widgets 序列化为工程页面 items（与 load 映射对应）。
+    // 不发明 page.id：保存时由调用方按当前编辑的真实工程页面 id 包裹。
+    function buildItemsFromCanvas() {
+        // 画布内部模型使用 w/h/componentProperties；写入 canonical 工程文档时映射回
+        // width/height/properties（与 load 边界对称）。
+        // #1177 ENG-P0：用户绑定编辑投影位于 Shell（root.shellRoot.objectBindings），由 Shell 的
+        // mergeBindingsForSave 统一合并；画布自身的 objectBindings 仅承载载入态，不能替代。
+        const shell = root.shellRoot
+        const obSrc = (shell && shell.objectBindings) ? shell.objectBindings : root.objectBindings
+        const mergeFn = (shell && typeof shell.mergeBindingsForSave === "function")
+            ? shell.mergeBindingsForSave : null
+        return canvasWidgets.map(function (w) {
+            const merged = mergeFn ? mergeFn(w, obSrc) : (w.bindingModels || [])
+            const item = {
+                id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
+                width: w.w, height: w.h,
+                color: w.color,
+                fromAssetCatalog: !!w.fromAssetCatalog,
+                designerEntryUri: w.designerEntryUri || "",
+                runtimeEntryUri: w.runtimeEntryUri || "",
+                assetId: w.assetId || "",
+                componentType: w.componentType || "",
+                properties: w.componentProperties || {},
+                bindingModels: merged,
+                loadedBoundTps: w.loadedBoundTps
+            }
+            // #1177 ENG-P0/Fix-B：始终把 P15 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
+            // （含空数组）。若仅在非空时写，解绑(空投影)时 canonical 陈旧 bindings 会被 C++ 折回 bindingModels，
+            // 导致解绑复活。与 C++ foldItemSimpleBindingsIntoBindingModels 对称。
+            const rawOb = (obSrc && obSrc[w.id]) ? obSrc[w.id] : []
+            const ob = Array.isArray(rawOb) ? rawOb : [rawOb]
+            item.bindings = ob
+            // #1177 P0-B Task3：回放 item 级未知扩展字段（首次保存无基线时保真）。
+            const unkn = w.unknown || {}
+            for (const k in unkn) item[k] = unkn[k]
+            return item
+        })
+    }
+    function saveCanvasLayout() {
+        // #1177 #6：保存到「被打开/编辑的真实文件」优先（projectSourcePath），
+        // 避免「从 A 打开、向 AppData 的 B 保存」造成的工程身份错乱。
+        const savePath = (root.projectSourcePath && root.projectSourcePath.length > 0)
+            ? root.projectSourcePath
+            : root.canvasProjectPath
+        if (!projectDocumentController || !savePath) {
+            root.showStatus("保存失败：无工程会话或路径")
+            return
+        }
+        const items = buildItemsFromCanvas()
+        const curIdx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
+            ? root.currentPageIndex : 0
+        // #1177 P0-B Task3：保存**全部**真实工程页面——当前页用画布编辑结果，其它页原样保留
+        // （含其 items 与未知字段），避免多页面工程保存/切换时丢失其它页面。
+        const allPages = []
+        for (let pi = 0; pi < root._loadedPages.length; ++pi) {
+            const pg = root._loadedPages[pi] || {}
+            if (pi === curIdx) {
+                const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || projectId
+                const pageTitle = pg.title || (root.pageModel[pi] ? root.pageModel[pi].pageName : "") || "画面编辑器"
+                allPages.push({ id: pageId, title: pageTitle, items: items })
+            } else {
+                allPages.push(pg)   // 其它页面原样保留（含未知字段与 items）
+            }
+        }
+        // 新建工程尚无任何页面：保存时建立默认首页面，使添加的组件可落盘恢复。
+        if (allPages.length === 0) {
+            allPages.push({ id: "page-1", title: (projectName && projectName.length > 0) ? projectName : "画面编辑器", items: items })
+        }
+        const document = {
+            project: {
+                projectId: projectId,
+                name: (projectName && projectName.length > 0) ? projectName : "Designer工程",
+                pages: allPages
+            }
+        }
+        // #1177 组态编辑：C++ 权威可用时，QML 只把独有编辑投影（尤其 objectBindings
+        // 合并结果）作为受控补丁按 pageId/objectId 合并进权威，再由权威直接落盘；
+        // 绝不用 QML 旧快照整份替换权威。旧宿主/测试替身回退既有契约。
+        const ctrl = projectDocumentController
+        // 新建工程等尚无编辑会话的路径没有 C++ 权威可合并，回退既有 saveProject 契约；
+        // 有会话时一律走「受控补丁 + 权威落盘」，不允许 QML 旧快照整份替换。
+        const hasAuthority = ctrl.hasEditingSession
+                && (typeof ctrl.applyUiProjectionPatch === "function")
+                && (typeof ctrl.saveEditingProject === "function")
+        const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
+        const ok = hasAuthority
+                ? (ctrl.applyUiProjectionPatch(document, rev) && ctrl.saveEditingProject(savePath))
+                : ctrl.saveProject(savePath, document)
+        if (ok) {
+            // #1177 P0-B Task1：画布保存成功即清除工程未保存标记（无论是否经 Shell 转发）。
+            if (root.shellRoot) root.shellRoot.projectDirty = false
+            // 同步缓存，使页面切换/重开从缓存读回一致内容（仅更新当前页）。
+            const pageId = (root._loadedPages[curIdx] && root._loadedPages[curIdx].id)
+                ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || projectId
+            const pageTitle = (root._loadedPages[curIdx] && root._loadedPages[curIdx].title)
+                ? root._loadedPages[curIdx].title : (root.pageModel[curIdx] ? root.pageModel[curIdx].pageName : "") || "画面编辑器"
+            root._loadedPages[curIdx] = Object.assign({}, (root._loadedPages[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
+            // #1177 ENG-P0/Fix-D：同步已合并的当前页到壳缓存，供跨页保存复用。
+            if (root.shellRoot) {
+                const sp = (root.shellRoot._loadedPages || []).slice()
+                sp[curIdx] = Object.assign({}, (sp[curIdx] || {}), { id: pageId, title: pageTitle, items: items })
+                root.shellRoot._loadedPages = sp
+                root.shellRoot._loadedPagesProjectId = projectId
+            }
+            root.lastCanvasWidgets = canvasWidgets
+            if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
+            root.showStatus("已保存：" + savePath)
+        }
+        else {
+            const le = projectDocumentController.lastError
+            const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
+            root.showStatus("保存失败：" + (detail ? detail : "IO/权限错误"))
+        }
+        return ok   // #1177 P0-B Task1：返回保存结果，供 Shell 清除 projectDirty
+    }
+    // #1177 P0-B/#3：把工程的 widget 数组映射为画布可编辑对象（与 save 映射对应）。
+    // 注意：C++ 经 QVariantMap/QVariantList 投影到 QML 的嵌套集合可能是原生 JS Array，
+    // 也可能是 QJSValue 类数组（有 length、可索引，但 Array.isArray 为 false）。本助手统一
+    // 把它们转为原生数组，并区分「缺失 / 合法空 / 合法非空 / 类型错误」四种情况，避免：
+    //  - 把有效 QJSValue 类数组误判为非数组（旧 Array.isArray 缺陷）；
+    //  - 把错误字段类型静默当成空集合。
+    // 返回 { present: 字段是否出现, valid: 是否为合法数组（含空）, value: 归一化后的原生数组 }。
+    function readList(x, fieldName) {
+        if (x === undefined || x === null) return { present: false, valid: true, value: [] }   // 缺失字段
+        if (typeof x === "object" && typeof x.length === "number") {
+            const out = []
+            for (let i = 0; i < x.length; ++i) out.push(x[i])
+            return { present: true, valid: true, value: out }                                   // 合法（空或非空）
+        }
+        console.warn("readList: 字段 " + (fieldName || "?") + " 不是数组（类型错误），已忽略")
+        return { present: true, valid: false, value: [] }                                        // 错误字段类型
+    }
+    // #3073 R2 BLOCKER 3：P11 预览实际使用的合并（用户绑定优先于类型默认/实例基线）。
+    // delegate 与 C++ 测试共用这一份逻辑，避免「测试另算一套」的假证据。
+    function previewBindingModels(widget) {
+        const base = (widget.bindingModels || []).map(function (b) {
+            return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
+                     sourcePath: b.sourcePath, options: b.options, id: b.id }
+        })
+        // P15 用户编辑投影的权威在 Shell；画布属性只是其绑定投影。
+        const bindingsStore = (root.shellRoot && root.shellRoot.objectBindings)
+            ? root.shellRoot.objectBindings : root.objectBindings
+        const ob = (bindingsStore && bindingsStore[widget.id]) ? bindingsStore[widget.id] : []
+        const user = ob.map(function (b) {
+            return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
+                     sourcePath: b.sourcePath, fallbackValue: b.fallbackValue }
+        })
+        const seen = {}
+        const out = []
+        for (const m of user.concat(base)) {
+            if (!m.targetProperty || seen[m.targetProperty]) continue
+            seen[m.targetProperty] = true
+            out.push(m)
+        }
+        return out
+    }
+    // 供 C++ 无头测试读取「真实画布 widget 的预览合并结果」（JSON 字符串）。
+    function previewBindingModelsForJson(oid) {
+        const ws = root.canvasWidgets
+        for (let i = 0; i < ws.length; ++i) {
+            if (ws[i] && ws[i].id === oid) return JSON.stringify(root.previewBindingModels(ws[i]))
+        }
+        return "[]"
+    }
+
+    // #1177 工作台：按资产目录把 item 的 assetId/type 解析为真实 designerEntryUri/runtimeEntryUri。
+    // 参考泵 .hy 仅携带 assetId/type、不含 designerEntryUri，必须在此解析，否则 HyComponentHost
+    // 收到空 URI 退化为占位矩形。目录未随附时回退到 resources.qrc 中真实存在的工业预览/运行态 QML。
+    function resolveAssetEntry(w) {
+        const empty = { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
+                        isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
+                        componentType: w.componentType || "" }
+        if (empty.designer.length > 0) {
+            empty.isAsset = true
+            return empty
+        }
+        if (typeof projectDocumentController !== "undefined"
+                && projectDocumentController && projectDocumentController.assetCatalog) {
+            const comps = (projectDocumentController.assetCatalog().components) || []
+            for (let i = 0; i < comps.length; ++i) {
+                const c = comps[i] || {}
+                const hit = (w.assetId && (c.id === w.assetId || c.type === w.assetId))
+                         || (w.type && c.type === w.type)
+                if (!hit) continue
+                // #1177 C6：目录命中但入口为空时不得返回空 URI（会退化成白卡），
+                // 继续走随程序提供的 Preview QML 内置回退。
+                if (c.designerEntryUri && String(c.designerEntryUri).length > 0)
+                    return { designer: String(c.designerEntryUri),
+                             runtime: c.runtimeEntryUri || empty.runtime,
+                             isAsset: true, assetId: c.id || w.assetId || "",
+                             componentType: c.type || w.type || "" }
+                break
+            }
+        }
+        // #1177 C6：按 assetId / type 覆盖全部随程序提供的 7 类工业图元。
+        // 不依赖离线资产包在 dev 构建下能否定位；只补渲染入口，不新增工程事实源。
+        const builtin = {
+            "component.industrial.pump": "IndustrialPump",
+            "component.industrial.metric-card": "IndustrialMetricCard",
+            "component.industrial.status-light": "IndustrialStatusLight",
+            "component.industrial.labeled-value": "IndustrialLabeledValue",
+            "component.industrial.tank": "IndustrialTank",
+            "component.industrial.valve": "IndustrialValve",
+            "component.industrial.pipe": "IndustrialPipe",
+            IndustrialPump: "IndustrialPump",
+            IndustrialMetricCard: "IndustrialMetricCard",
+            IndustrialStatusLight: "IndustrialStatusLight",
+            IndustrialLabeledValue: "IndustrialLabeledValue",
+            IndustrialTank: "IndustrialTank",
+            IndustrialValve: "IndustrialValve",
+            IndustrialPipe: "IndustrialPipe"
+        }
+        const kind = builtin[String(w.assetId || "")] || builtin[String(w.type || "")]
+        if (!kind) return empty
+        return { designer: "qrc:/huayan/designer/components/" + kind + "Preview.qml",
+                 runtime: "qrc:/huayan/runtime/components/" + kind + "Runtime.qml",
+                 isAsset: true, assetId: w.assetId || "", componentType: kind }
+    }
+    function mapItems(arr) {
+        const res = readList(arr, "items")
+        if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
+        return res.value.map(function (w) {
+            const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
+            // 资产入口解析：仅用于解析真实 designerEntryUri/runtimeEntryUri（渲染所需）；
+            // fromAssetCatalog / assetId / componentType 仍取原 item 字段，避免把非资产实例误判为资产
+            // 实例而触发绑定重继承（会丢失 options.fallback 等用户编辑）。
+            const asset = (typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(w)
+                                                                      : { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
+                                                                          isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
+                                                                          componentType: w.componentType || "" }
+            // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
+            const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
+                "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
+                "assetId","componentType","sourceVersion","inherit","bindings"]
+            const unkn = {}
+            for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
+            // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引），
+            // 并记录载入时即属用户绑定的 targetProperty 集合，供保存时识别「解除」操作。
+            const loadedBindings = readList(w.bindings, "bindings")
+            // #1177 ENG-P0：loadedBoundTps 标识「载入时即属用户编辑投影(objectBindings)的绑定 tp」，
+            // 供保存识别「解除」——仅统计 w.bindings（P15 编辑投影恢复项），不统计 w.bindingModels
+            // （非资产 widget 的 bindingModels 含历史正式绑定，误计入会导致未编辑的既有绑定被当作可解除项删除）。
+            const loadedTps = loadedBindings.valid
+                ? loadedBindings.value.filter(function (x) { return x && x.targetProperty }).map(function (x) { return x.targetProperty })
+                : []
+            // #1177 P0-4/ClosedLoop：载入态恢复时仅在尚无内存编辑投影（undefined）时才用载入绑定初始化；
+            // 避免画布异步（重新）载完之后把用户已做的绑定编辑（objectBindings）覆盖掉。新建/打开工程时
+            // shell._doOpen 已先把 objectBindings 清空为 {}，故真正的工程载入不会因此漏载。
+            if (root.objectBindings && root.objectBindings[w.id] === undefined)
+                root.objectBindings[w.id] = loadedBindings.valid ? loadedBindings.value : []
+            // #1177 模型驱动复用：资产实例在重载时默认按当前 catalog 类型默认重新继承 bindingModels，
+            // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
+            const bm = readList(w.bindingModels, "bindingModels")
+            let effBindings = bm.valid ? bm.value : []
+            const canReinherit = (!w.fromAssetCatalog) ? false : (w.inherit !== false)
+            let currentVersion = w.sourceVersion || ""
+            if (canReinherit && w.assetId && typeof projectDocumentController !== "undefined"
+                && projectDocumentController && projectDocumentController.materializeComponentInstance) {
+                const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+                const builtinComps = builtinCat.components || []
+                const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+                const userComps = userCat.components || []
+                const comps = builtinComps.concat(userComps)
+                for (let i = 0; i < comps.length; ++i) {
+                    if ((comps[i].id || "") === w.assetId) {
+                        const eff = projectDocumentController.materializeComponentInstance(
+                            comps[i].defaultProperties || {}, comps[i].bindingModels || [], {}, [])
+                        const defaults = readList(eff.bindingModels, "catalogBindingModels").value
+                        // #3073 R2 BLOCKER 3：类型默认不得整体替换磁盘实例 bindingModels。
+                        // materializeComponentInstance 只返回 {sourceRef,targetProperty}，直接替换会
+                        // 丢掉实例的 sourceRef 覆盖、稳定 id、options.fallback/valueType 与未知扩展。
+                        // 磁盘实例数组原样保序保留（不按 tp 去重、不丢重复/无 tp 项）；
+                        // 类型默认只补「实例完全缺失的 tp」，并补齐正式模型必需的 id/sourceType/
+                        // sourcePath/enabled，避免写出没有 id 的 canonical bindingModel。
+                        const seenTp = {}
+                        const merged = []
+                        for (let k = 0; k < effBindings.length; ++k) {
+                            const m = effBindings[k]
+                            if (m && m.targetProperty) seenTp[m.targetProperty] = true
+                            merged.push(m)
+                        }
+                        for (let k = 0; k < defaults.length; ++k) {
+                            const d = defaults[k]
+                            if (!d || !d.targetProperty || seenTp[d.targetProperty]) continue
+                            seenTp[d.targetProperty] = true
+                            merged.push({
+                                id: w.id + "-default-binding-" + d.targetProperty,
+                                sourceType: "tag",
+                                sourceRef: d.sourceRef,
+                                sourcePath: "value",
+                                targetProperty: d.targetProperty,
+                                enabled: true
+                            })
+                        }
+                        effBindings = merged
+                        currentVersion = comps[i].version || currentVersion
+                        break
+                    }
+                }
+            }
+            // 画布内部模型固定使用 w/h/componentProperties（渲染与本地编辑一致），
+            // 而在工程 canonical 文档中尺寸/属性分别命名为 width/height/properties，此处做边界映射。
+            // 仅用于界面显示：样例资产常在 properties.title 里存名称、label 为空。
+            // 不写回工程，避免把显示名污染进 canonical label 字段。
+            // 名称优先级：canonical label → properties.title → properties.label → 未命名。
+            // 样例里标签数值/状态灯把可读名放在 properties.label，早期实现漏掉这一级，
+            // 导致三个图元在检查器与画布都显示「未命名图元」。
+            const props = w.properties || {}
+            const displayName = (w.label !== undefined && w.label !== null && String(w.label).length > 0)
+                ? String(w.label)
+                : ((props.title !== undefined && props.title !== null && String(props.title).length > 0)
+                    ? String(props.title)
+                    : ((props.label !== undefined && props.label !== null && String(props.label).length > 0)
+                        ? String(props.label) : "未命名图元"))
+            return {
+                id: w.id, type: w.type, label: w.label, displayLabel: displayName,
+                x: w.x, y: w.y, w: w.width, h: w.height,
+                color: (typeof w.color === "string" && w.color.length > 0) ? w.color
+                                                                  : (t ? t.color : tokens.pageSurfaceRaised),
+                fromAssetCatalog: !!w.fromAssetCatalog,
+                designerEntryUri: asset.designer,
+                runtimeEntryUri: asset.runtime,
+                assetId: w.assetId || "",
+                componentType: w.componentType || "",
+                sourceVersion: currentVersion,
+                inherit: (w.inherit !== undefined ? w.inherit : true),
+                componentProperties: w.properties || {},
+                bindableProperties: w.bindableProperties || [],
+                bindingModels: effBindings,
+                // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
+                loadedBindingModels: effBindings.slice(),
+                loadedBoundTps: loadedTps,
+                unknown: unkn
+            }
+        })
+    }
+    // #1177 P0-B/#3：在工程真实页面之间切换（按真实 page.id 索引），并保留当前页未保存编辑。
+    function applyPageIndex(index) {
+        // 以「存在且 length>0」判定（Qt 嵌套 QVariantList 暴露为 QJSValue 类数组，Array.isArray 为 false）。
+        if (!root._loadedPages || root._loadedPages.length === 0) return
+        // 切换画面属于上下文切换：清空撤销历史，避免把上一页的操作撤销到本页。
+        root._resetUndo()
+        const i = (index >= 0 && index < root._loadedPages.length) ? index : 0
+        // 先把当前页编辑写回缓存，避免切换丢失（#1177 U2 跨页共享编辑身份）。
+        if (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length
+                && Array.isArray(canvasWidgets)) {
+            const cur = root._loadedPages[root.currentPageIndex] || {}
+            root._loadedPages[root.currentPageIndex] = Object.assign({}, cur, { items: buildItemsFromCanvas() })
+            // #1177 ENG-P0/Fix-D：切页写回时也同步到壳缓存。
+            if (root.shellRoot) {
+                const sp = (root.shellRoot._loadedPages || []).slice()
+                sp[root.currentPageIndex] = root._loadedPages[root.currentPageIndex]
+                root.shellRoot._loadedPages = sp
+                root.shellRoot._loadedPagesProjectId = projectId
+            }
+        }
+        root.currentPageIndex = i
+        const page = root._loadedPages[i] || {}
+        const items = page.items
+        // 以 length 判定（同 loadCanvasLayout：QJSValue 类数组 Array.isArray 为 false）。
+        if (!items || items.length === 0) {
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root.showStatus("画布为空：" + (page.title || page.id || "页面"))
+            return
+        }
+        canvasWidgets = mapItems(items)
+        selectedWidgetIndex = -1
+        applyWidgetSelection()
+        root.lastCanvasWidgets = canvasWidgets
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
+        root.showStatus("已切换至：" + (page.title || page.id || "页面"))
+    }
+    function loadCanvasLayout() {
+        if (!projectDocumentController) {
+            root.showStatus("载入失败：无工程会话")
+            return false
+        }
+        const src = (root.projectSourcePath && root.projectSourcePath.length > 0)
+            ? root.projectSourcePath
+            : root.canvasProjectPath
+        if (!src) {
+            root.showStatus("载入失败：无工程路径")
+            return false
+        }
+        const doc = projectDocumentController.loadProject(src)
+        if (!doc || !doc.project) {
+            // #1177 P0-B Task2：文件缺失/损坏时清空画布与页面（如新建工程尚无 .hy），避免残留上一工程内容。
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root._loadedPages = []
+            root.pageModel = []
+            const le = projectDocumentController.lastError
+            const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
+            root.showStatus("载入失败：" + (detail ? detail : "无内容"))
+            return false
+        }
+        const pagesRes = readList((doc.project && doc.project.pages) ? doc.project.pages : doc.pages, "pages")
+        if (!pagesRes.valid) {
+            root.showStatus("载入失败：工程 pages 字段类型错误（非数组）")
+            return false
+        }
+        const pages = pagesRes.value
+        // #1177 组态编辑：把载入的真实工程文档交给 C++ 作为本会话唯一权威。
+        // 载入期抑制投影重建，仍由下方既有 load 逻辑设置页面/选中态。
+        if (typeof projectDocumentController.beginEditing === "function") {
+            root._syncingFromController = true
+            try { projectDocumentController.beginEditing(doc) } finally { root._syncingFromController = false }
+        }
+        // #1177 闭环/#3：画面页签真正来自工程 presentation.pages（真实页面 id，如 page-pump-station），
+        // 绝不用编辑器页编号 P11 充当工程画面 id。
+        root.pageModel = pages.map(function (pg) {
+            return { pageName: (pg && (pg.title || pg.id)) ? (pg.title || pg.id) : "未命名页",
+                     templateName: (pg && pg.id) ? pg.id : "" }
+        })
+        root._loadedPages = pages
+        // 载入（打开工程/重新载入）重置撤销历史：撤销不应跨越工程载入边界。
+        root._resetUndo()
+        // #1177 ENG-P0/Fix-D：把真实工程页面缓存发布到壳，使跨页保存（画布被销毁时）仍能落盘。
+        if (root.shellRoot) {
+            root.shellRoot._loadedPages = pages.slice()
+            root.shellRoot._loadedPagesProjectId = projectId
+        }
+        // #1177 #3：默认进入工程 entryPageId 对应画面；缺失时取第一页。
+        const entryId = (doc.project && doc.project.entryPageId) ? doc.project.entryPageId : ""
+        let entryIdx = 0
+        if (entryId) {
+            for (let i = 0; i < pages.length; i++) {
+                if (pages[i] && pages[i].id === entryId) { entryIdx = i; break }
+            }
+        }
+        if (pages.length === 0) {
+            // #1177 #4：工程没有画面（presentation 无 pages）——真实状态，非失败。
+            root.currentPageIndex = 0
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root.showStatus("工程没有画面（presentation 无 pages）")
+            return true
+        }
+        root.currentPageIndex = entryIdx
+        const target = pages[entryIdx] || {}
+        // #1177：Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（有长度、可索引、可 map，
+        // 但 Array.isArray 为 false）。统一经 readList 归一化为原生数组后再判定，避免把真实
+        // 工程画面误判为空画布，也能对错误字段类型给出明确错误（不静默转空画布）。
+        const itemsRes = readList(target.items, "items")
+        if (!itemsRes.valid) {
+            root.showStatus("载入失败：页面 " + (target.title || target.id || "?") + " 的 items 字段类型错误（非数组）")
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            return false   // #1177 P0-B #3：类型错误必须失败关闭，不得标记成功
+        }
+        if (itemsRes.value.length === 0) {
+            // #1177 #4：画面存在但为空——真实空画布，非加载失败。
+            canvasWidgets = []
+            selectedWidgetIndex = -1
+            applyWidgetSelection()
+            root.lastCanvasWidgets = []
+            if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []
+            root.showStatus("画布为空：" + (target.title || target.id || "页面"))
+            return true
+        }
+        canvasWidgets = mapItems(itemsRes.value)
+        selectedWidgetIndex = -1
+        applyWidgetSelection()
+        // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
+        root.lastCanvasWidgets = canvasWidgets
+        if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
+        // #1177 版本化模板：若 P09 触发了「升级某实例到类型当前定义」，在载入后应用。
+        if (root.shellRoot && root.shellRoot.pendingUpgradeWidgetId) {
+            const pid = root.shellRoot.pendingUpgradeWidgetId
+            root.shellRoot.pendingUpgradeWidgetId = ""
+            root.upgradeWidgetToCurrentType(pid)
+        }
+        // #1177 GUI 打磨：若 P09 触发了「删除某类型的全部实例」，在载入后应用（内存删除，待保存落盘）。
+        if (root.shellRoot && root.shellRoot.pendingDeleteType) {
+            const dt = root.shellRoot.pendingDeleteType
+            root.shellRoot.pendingDeleteType = ""
+            root.removeCanvasWidgetsByType(dt)
+        }
+        root.showStatus("已打开 " + (root.projectName || root.projectId))
+        return true
+    }
+
+    Layout.fillWidth: true
+    Layout.fillHeight: true
+    color: canvasTone
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 12
+        spacing: 10
+
+        Rectangle {
+            Layout.fillWidth: true
+            radius: 10
+            color: panel
+            border.width: 1
+            border.color: border
+            implicitHeight: 44
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 6
+                spacing: 6
+
+                Repeater {
+                    model: pageModel
+
+                    delegate: Rectangle {
+                        required property int index
+                        required property string pageName
+                        required property string templateName
+                        implicitWidth: Math.max(100, pageTabLabel.implicitWidth + 30)
+                        implicitHeight: 30
+                        radius: 8
+                        color: index === currentPageIndex ? panelAlt : "transparent"
+                        border.width: 1
+                        border.color: index === currentPageIndex ? accent : "transparent"
+
+                        Text {
+                            id: pageTabLabel
+                            anchors.centerIn: parent
+                            text: pageName
+                            color: index === currentPageIndex ? ink : mutedInk
+                            font.pixelSize: 12
+                            font.bold: index === currentPageIndex
+                            font.family: bodyFont
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.applyPageIndex(index)
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    implicitWidth: 158
+                    implicitHeight: 30
+                    radius: 8
+                    color: pageModel && pageModel.length === 0 ? panelAlt : "transparent"
+                    border.width: 1
+                    border.color: pageModel && pageModel.length === 0 ? accent : border
+                    visible: !pageModel || pageModel.length === 0
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "总览画面"
+                        color: ink
+                        font.pixelSize: 12
+                        font.bold: true
+                        font.family: bodyFont
+                    }
+                }
+
+                Rectangle {
+                    implicitWidth: 116
+                    implicitHeight: 30
+                    radius: 8
+                    color: "transparent"
+                    border.width: 1
+                    border.color: border
+                    Text { anchors.centerIn: parent; text: "点表编辑器"; color: mutedInk; font.pixelSize: 12; font.family: bodyFont }
+                }
+
+                Rectangle {
+                    implicitWidth: 134
+                    implicitHeight: 30
+                    radius: 8
+                    color: "transparent"
+                    border.width: 1
+                    border.color: border
+                    Text { anchors.centerIn: parent; text: "设备模型编辑器"; color: mutedInk; font.pixelSize: 12; font.family: bodyFont }
+                }
+
+                Item { Layout.fillWidth: true }
+                CanvasButton {
+                    text: "新增页面"
+                    onClicked: {
+                        if (!Array.isArray(pageModel)) return
+                        const next = pageModel.slice()
+                        next.push({ pageName: "新页面" + (next.length + 1), templateName: "空白" })
+                        pageModel = next
+                        currentPageIndex = next.length - 1
+                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
+                    }
+                }
+                CanvasButton {
+                    text: "删除页面"
+                    enabled: Array.isArray(pageModel) && pageModel.length > 1
+                    onClicked: {
+                        if (!Array.isArray(pageModel) || pageModel.length <= 1) return
+                        const next = pageModel.slice()
+                        next.splice(currentPageIndex, 1)
+                        pageModel = next
+                        currentPageIndex = Math.min(currentPageIndex, next.length - 1)
+                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
+                    }
+                }
+            }
+        }
+
+        // #1177 GUI 打磨：画布多选 + 批量删除实例工具条（选择集 + 多选模式开关）。
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            CanvasButton {
+                text: root.multiSelect ? "退出多选" : "多选"
+                onClicked: {
+                    root.multiSelect = !root.multiSelect
+                    if (!root.multiSelect) root.selectedWidgetIds = []
+                }
+            }
+            CanvasButton {
+                text: "全选"
+                enabled: root.multiSelect && root.canvasWidgets.length > 0
+                onClicked: root.selectAllWidgets()
+            }
+            CanvasButton {
+                text: "清空选择"
+                enabled: root.multiSelect && root.selectedWidgetIds.length > 0
+                onClicked: root.clearWidgetSelection()
+            }
+            CanvasButton {
+                text: "删除选中 (" + root.selectedWidgetIds.length + ")"
+                enabled: (root.multiSelect && root.selectedWidgetIds.length > 0) || (!root.multiSelect && root.selectedWidgetIndex >= 0)
+                onClicked: root.removeSelectedWidgets()
+            }
+            Item { Layout.fillWidth: true }
+            Text {
+                text: root.multiSelect ? "多选模式：点击实例切换选中" : "单选模式：点击实例编辑其属性"
+                color: root.mutedInk
+                font.pixelSize: 10
+                font.family: root.bodyFont
+            }
+        }
+
+        DesignerComponents.HyCanvasToolbar {
+            objectName: "canvasToolbar"
+            Layout.fillWidth: true
+            currentPageTitle: root.currentPageTitle
+            currentPageTemplateLabel: root.currentPageTemplateLabel
+            selectedItemNodeLabel: root.selectedItemNodeLabel
+            currentTool: root.currentTool
+            selectedLibraryActive: true
+            bottomPanelVisible: root.bottomPanelVisible
+            canvasZoom: root.canvasZoom
+            panelColor: root.panel
+            panelAltColor: root.panelAlt
+            borderColor: root.border
+            inkColor: root.ink
+            mutedInkColor: root.mutedInk
+            accentColor: root.accent
+            headingFontFamily: root.headingFont
+            bodyFontFamily: root.bodyFont
+            monoFontFamily: root.monoFont
+            onInsertRequested: libraryOverlay.visible = true
+            onToggleToolRequested: root.currentTool = (root.currentTool === "select" ? "pan" : "select")
+            onFitCanvasRequested: root.fitCanvas()
+            onResetCanvasRequested: root.resetCanvas()
+            onToggleBottomPanelRequested: root.bottomPanelVisible = !root.bottomPanelVisible
+            onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 10)
+            onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 10)
+            selectionCount: root.selectionCount
+            onAlignRequested: function (mode) { root.alignSelected(mode) }
+            onDistributeRequested: function (axis) { root.distributeSelected(axis) }
+            onBringToFrontRequested: root.bringToFront()
+            onSendToBackRequested: root.sendToBack()
+            onDuplicateRequested: root.duplicateSelectedWidget()
+            onDeleteRequested: root.removeSelectedWidget()
+        }
+
+
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            id: canvasViewport
+            radius: 14
+            color: canvasTone
+            border.width: 1
+            border.color: canvasFrame
+            clip: true
+
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.lighter(canvasTone, 1.05) }
+                    GradientStop { position: 1.0; color: Qt.darker(canvasTone, 1.06) }
+                }
+            }
+
+            // 画布标尺（rulers）：顶部水平 + 左侧垂直，随缩放/平移更新刻度
+            Item {
+                id: rulersLayer
+                anchors.fill: parent
+                z: 60
+                clip: false
+
+                function genTicks(viewportSpan, origin, pan, zoom, pageSpan) {
+                    var scale = zoom / 100.0
+                    var pageStart = origin + (viewportSpan - pageSpan * scale) / 2 + pan
+                    var step = 100
+                    var screenStep = step * scale
+                    while (screenStep < 50 && step < 12800) { step *= 2; screenStep = step * scale }
+                    while (screenStep > 160 && step > 12) { step = step / 2; screenStep = step * scale }
+                    var ticks = []
+                    var firstCx = Math.floor((0 - pageStart) / screenStep) * step
+                    for (var cx = firstCx; cx <= pageSpan + 1000; cx += step) {
+                        var s = pageStart + cx * scale
+                        if (s > viewportSpan + origin + screenStep) break
+                        if (s < origin - screenStep) continue
+                        ticks.push({ pos: s, label: String(cx), major: (Math.round(Math.abs(cx)) % (step * 5)) < 1 })
+                    }
+                    return ticks
+                }
+
+                property var hTicks: genTicks(canvasViewport.width - canvasRulerSize, canvasRulerSize, canvasPanX, canvasZoom, currentPageWidth)
+                property var vTicks: genTicks(canvasViewport.height - canvasRulerSize, canvasRulerSize, canvasPanY, canvasZoom, currentPageHeight)
+
+                Rectangle {
+                    x: 0; y: 0; width: canvasRulerSize; height: canvasRulerSize
+                    color: HyTokens.surfacePanelAlt
+                    border.width: 1; border.color: HyTokens.borderSubtle
+                }
+                Rectangle {
+                    x: canvasRulerSize; y: 0
+                    width: canvasViewport.width - canvasRulerSize; height: canvasRulerSize
+                    color: HyTokens.surfacePanelAlt
+                    border.width: 1; border.color: HyTokens.borderSubtle
+                    clip: true
+                    Repeater {
+                        model: rulersLayer.hTicks
+                        delegate: Item {
+                            required property var modelData
+                            x: modelData.pos; y: 0; width: 1; height: canvasRulerSize
+                            Rectangle {
+                                x: 0; y: canvasRulerSize - 5; width: 1; height: 5
+                                color: modelData.major ? HyTokens.borderStrong : HyTokens.borderSubtle
+                            }
+                            Text {
+                                visible: modelData.major
+                                x: 2; y: 2
+                                text: modelData.label
+                                font.pixelSize: 9
+                                color: HyTokens.textSecondary
+                                font.family: root.bodyFont
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    x: 0; y: canvasRulerSize
+                    width: canvasRulerSize; height: canvasViewport.height - canvasRulerSize
+                    color: HyTokens.surfacePanelAlt
+                    border.width: 1; border.color: HyTokens.borderSubtle
+                    clip: true
+                    Repeater {
+                        model: rulersLayer.vTicks
+                        delegate: Item {
+                            required property var modelData
+                            x: 0; y: modelData.pos; height: 1; width: canvasRulerSize
+                            Rectangle {
+                                y: 0; x: canvasRulerSize - 5; height: 1; width: 5
+                                color: modelData.major ? HyTokens.borderStrong : HyTokens.borderSubtle
+                            }
+                            Text {
+                                visible: modelData.major
+                                x: 2; y: 1
+                                text: modelData.label
+                                font.pixelSize: 9
+                                color: HyTokens.textSecondary
+                                font.family: root.bodyFont
+                                rotation: -90
+                                transformOrigin: Text.TopLeft
+                            }
+                        }
+                    }
+                }
+            }
+
+            Item {
+                id: emptyStateOverlay
+                anchors.fill: parent
+                visible: !root.hasProject
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 16
+
+                    Rectangle {
+                        implicitWidth: 64
+                        implicitHeight: 64
+                        radius: 16
+                        color: accent
+                        opacity: 0.15
+                        Text { anchors.centerIn: parent; text: "▣"; color: accent; font.pixelSize: 28; font.bold: true }
+                    }
+
+                    Text {
+                        text: "No Project"
+                        color: ink
+                        font.pixelSize: 18
+                        font.bold: true
+                        font.family: headingFont
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    Text {
+                        text: "Open or create a project to start designing."
+                        color: mutedInk
+                        font.pixelSize: 12
+                        font.family: bodyFont
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+                }
+            }
+
+            // #1177 GUI 打磨：画布无实例时的空态引导（与 No Project 空态互补）。
+            Item {
+                anchors.fill: parent
+                visible: root.hasProject && (!root.canvasWidgets || root.canvasWidgets.length === 0)
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 12
+
+                    Rectangle {
+                        implicitWidth: 56; implicitHeight: 56; radius: 14
+                        color: accent; opacity: 0.12
+                        Text { anchors.centerIn: parent; text: "＋"; color: accent; font.pixelSize: 26; font.bold: true }
+                    }
+                    Text {
+                        text: "画布暂无实例"
+                        color: ink
+                        font.pixelSize: 16; font.bold: true; font.family: root.headingFont
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+                    Text {
+                        text: "从模型库拖入可复用类型，或在组件库实例化后将落位于此；实例的继承 / 冻结 / 升级在此管理。"
+                        color: root.mutedInk
+                        font.pixelSize: 12; font.family: root.bodyFont
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.maximumWidth: 460
+                        wrapMode: Text.WordWrap
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                }
+            }
+
+            Item {
+                id: canvasDropZone
+                width: currentPageWidth
+                height: currentPageHeight
+                scale: canvasZoom / 100.0
+                transformOrigin: Item.TopLeft
+                x: Math.round(canvasRulerSize + (canvasViewport.width - canvasRulerSize - width * scale) / 2 + canvasPanX)
+                y: Math.round(canvasRulerSize + (canvasViewport.height - canvasRulerSize - height * scale) / 2 + canvasPanY)
+                visible: root.hasProject
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: currentPageBackgroundColor
+                    border.width: 1
+                    border.color: canvasFrame
+                }
+
+                // 自适应网格：随缩放保持专业密度；每 5 格为主网格线（更强调）。
+                Repeater {
+                    model: Math.max(0, Math.floor(canvasDropZone.width / root.effectiveGridStep()) + 1)
+                    Rectangle {
+                        required property int index
+                        x: index * root.effectiveGridStep()
+                        y: 0
+                        width: 1
+                        height: canvasDropZone.height
+                        color: (index % 5 === 0) ? HyTokens.borderStrong : HyTokens.borderSubtle
+                        opacity: (index % 5 === 0) ? 0.5 : 0.25
+                    }
+                }
+                Repeater {
+                    model: Math.max(0, Math.floor(canvasDropZone.height / root.effectiveGridStep()) + 1)
+                    Rectangle {
+                        required property int index
+                        x: 0
+                        y: index * root.effectiveGridStep()
+                        width: canvasDropZone.width
+                        height: 1
+                        color: (index % 5 === 0) ? HyTokens.borderStrong : HyTokens.borderSubtle
+                        opacity: (index % 5 === 0) ? 0.5 : 0.25
+                    }
+                }
+
+                // #1177 P0-B：固定「煤矿皮带运输系统」演示场景不得作为正式工程画布默认内容
+                // （禁止伪装为用户工程）。该场景保留为明确标记的参考资产（DesignerOverviewReplica 组件），
+                // 仅可在独立的「参考资产」视图中显式呈现，不在此作为 canvas 内容渲染。
+
+                Item {
+                    id: canvasItemsLayer
+                    anchors.fill: parent
+                    z: 3
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: root.currentTool === "select"
+                        onClicked: {
+                            root.selectedWidgetIndex = -1
+                            root.applyWidgetSelection()
+                        }
+                    }
+
+                    Repeater {
+                        id: widgetRepeater
+                        model: root.canvasWidgets
+                        delegate: Rectangle {
+                            id: widgetCard
+                            // 捕获外层委托索引：嵌套 Repeater（手柄）会遮蔽 index。
+                            readonly property int cardIndex: index
+                            required property var modelData
+                            required property int index
+                            // #1177 稳健化：无论 widget 经哪条路径填充画布（mapItems 解析 / shell 缓存直推），
+                            // 入口缺失时在此按 catalog 现场解析，确保资产预览一定渲染；资产身份以「是否已解析出入口」为准。
+                            readonly property string resolvedDesigner: (modelData.designerEntryUri && modelData.designerEntryUri.length > 0)
+                                ? modelData.designerEntryUri
+                                : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).designer : "")
+                            readonly property string resolvedRuntime: (modelData.runtimeEntryUri && modelData.runtimeEntryUri.length > 0)
+                                ? modelData.runtimeEntryUri
+                                : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).runtime : "")
+                            readonly property bool effectiveAsset: modelData.fromAssetCatalog || resolvedDesigner.length > 0
+                            // #1177 C6：正式工业图元类型中文名，供编辑器统一绘制的信息层使用。
+                            readonly property string typeLabel: {
+                                const t = String(modelData.componentType || modelData.type || "")
+                                switch (t) {
+                                case "IndustrialPump": return "工业泵"
+                                case "IndustrialMetricCard": return "指标卡"
+                                case "IndustrialStatusLight": return "状态指示灯"
+                                case "IndustrialLabeledValue": return "标签数值"
+                                case "IndustrialTank": return "储罐"
+                                case "IndustrialValve": return "阀门"
+                                case "IndustrialPipe": return "管道"
+                                default: return t.length > 0 ? t : "工业组件"
+                                }
+                            }
+                            x: modelData.x
+                            y: modelData.y
+                            width: modelData.w
+                            height: modelData.h
+                            // #1177 GUI 打磨：拖拽时实时对齐吸附 + 显示对齐线（仅被拖拽实例计算）。
+                            onXChanged: {
+                                if (root.draggingWidgetIndex !== index) return
+                                const s = root.computeAlignSnap(index, x, y, width, height)
+                                root.alignGuides = s.guides
+                                if (s.x !== x) x = s.x
+                            }
+                            onYChanged: {
+                                if (root.draggingWidgetIndex !== index) return
+                                const s = root.computeAlignSnap(index, x, y, width, height)
+                                root.alignGuides = s.guides
+                                if (s.y !== y) y = s.y
+                            }
+                            radius: 8
+                            color: effectiveAsset ? "transparent" : modelData.color
+                            border.width: effectiveAsset ? 0 : 2
+                            border.color: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id ? tokens.pageAccentPrimary : tokens.pageSurfacePanelRaised
+
+                            // #1177 阶段 B：资产组件按 catalog 指定的 designerEntryUri 真实渲染（设计态预览）。
+                            DesignerComponents.HyComponentHost {
+                                id: designerHost
+                                anchors.fill: parent
+                                objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真正 Ready（非 fallback）
+                                // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
+                                // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
+                                livePreview: !root.simulationPreviewEnabled
+                                // #1177 C6：资产实例一律让 host 可见。此前用 host 自身
+                                // `designerEntry` 判断会把解析失败的图元整块隐藏成纯白卡；
+                                // 现在由 host 的「预览未加载」错误态明确告知，不再留白冒充组件。
+                                visible: effectiveAsset
+                                componentMetadata: ({
+                                    designerEntryUri: resolvedDesigner,
+                                    runtimeEntryUri: resolvedRuntime,
+                                    // #1177 阶段 D：合并资产默认 bindingModels 与用户在 P15 写入的
+                                    // objectBindings（按 targetProperty 去重，用户绑定覆盖默认），
+                                    // 使画布 live 组件按用户绑定显示真实标签值。
+                                    bindingModels: root.previewBindingModels(modelData),
+                                    id: modelData.assetId,
+                                    name: modelData.label,
+                                    type: modelData.componentType
+                                })
+                                // 直接传工程里的 componentProperties（含 title/label），
+                                // 不再用空值覆盖，否则预览组件标题会被抹成空白。
+                                componentProperties: modelData.componentProperties || {}
+                                selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
+                            }
+
+                            // 实时几何 HUD：选中或拖拽中显示 x/y/w/h（绑定 widgetCard 视觉坐标，拖拽时实时更新）。
+                            // 专业编辑器标配（Figma/SCADA 通用），让「配属性/对齐」可见且可核对。
+                            // 注意：背景必须是 Row 的父级 Rectangle，不能放进 Row（positioner 会把背景当子项排布，
+                            // 与 anchors.fill 冲突导致背景塌缩——真机截图已证实此坑）。
+                            Rectangle {
+                                id: geomHud
+                                anchors.left: parent.left
+                                anchors.bottom: parent.top
+                                anchors.bottomMargin: 2
+                                width: hudRow.implicitWidth + 12
+                                height: 20
+                                radius: 10
+                                color: tokens.pageAccentPrimary
+                                opacity: 0.95
+                                visible: (root.selectedWidgetIndex === index) || (root.draggingWidgetIndex === index)
+                                z: 20
+                                Row {
+                                    id: hudRow
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    Text {
+                                        text: "X " + Math.round(widgetCard.x)
+                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                    }
+                                    Text {
+                                        text: "Y " + Math.round(widgetCard.y)
+                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                    }
+                                    Text {
+                                        text: "W " + Math.round(widgetCard.width)
+                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                    }
+                                    Text {
+                                        text: "H " + Math.round(widgetCard.height)
+                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                    }
+                                }
+                            }
+
+                            // #1177 C6：资产入口缺失时的诚实状态层——由编辑器统一绘制，
+                            // 明确显示「预览未加载」与工业类型，杜绝纯白块冒充组件。
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.bottomMargin: 42
+                                visible: !effectiveAsset || resolvedDesigner.length === 0
+                                radius: 8
+                                color: HyTokens.fillReadOnly
+                                border.width: 1
+                                border.color: HyTokens.borderStrong
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: widgetCard.typeLabel
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                        font.family: root.bodyFont
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: "预览未加载 · 检查资产入口"
+                                        color: HyTokens.stateWarning
+                                        font.pixelSize: 10
+                                        font.family: root.bodyFont
+                                    }
+                                }
+                            }
+
+                            // #1177 C6：工业图元信息条——由编辑器统一绘制（不依赖资产预览内部
+                            // 布局）。双行展示正式工业类型 + 名称 + 设计态示例值，使每个图元
+                            // 在任何渲染状态下都可辨识，且明确标注设计态示例而非实时数据。
+                            Rectangle {
+                                id: widgetNameTag
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: 1
+                                height: 40
+                                radius: 6
+                                color: HyTokens.surfacePanel
+                                border.width: 1
+                                border.color: HyTokens.borderSubtle
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    anchors.topMargin: 3
+                                    anchors.bottomMargin: 3
+                                    spacing: 1
+
+                                    Text {
+                                        id: typeLine
+                                        text: "工业组件 · 设计态示例"
+                                        // 命令式兜底：部分 delegate 在绑定求值时尚未拿到
+                                        // modelData，静态初值 + onCompleted 赋值保证一定有文字。
+                                        Component.onCompleted: typeLine.text = widgetCard.typeLabel + " · 设计态示例"
+                                        color: HyTokens.brandPrimary
+                                        font.pixelSize: 10
+                                        font.family: HyTokens.fontFamily
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        id: nameLine
+                                        text: "未命名图元"
+                                        Component.onCompleted: {
+                                            const cp = modelData.componentProperties || {}
+                                            let s = String(modelData.displayLabel && String(modelData.displayLabel).length > 0
+                                                           ? modelData.displayLabel : "未命名图元")
+                                            if (cp.value !== undefined && cp.value !== null && String(cp.value).length > 0)
+                                                s += "  " + cp.value + (cp.unit ? " " + cp.unit : "")
+                                            nameLine.text = s
+                                        }
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        font.family: HyTokens.fontFamily
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+                            }
+
+                            // 内部类型名 / 绑定条数属于模型细节，不再直接画在画布图元上；
+                            // 用户需要时可在检查器的「绑定」页查看。
+
+                            // #1177 版本化模板：实例来源类型升级后，钉定快照的实例标记「待升级」并可在此升级。
+                            Text {
+                                anchors { right: parent.right; top: parent.top; rightMargin: 4; topMargin: 2 }
+                                visible: root.isWidgetDrifted(modelData)
+                                text: "类型已升级 · 待升级"
+                                color: tokens.pageWarningAmber
+                                font.pixelSize: 9
+                                font.family: root.bodyFont
+                            }
+                            // #1177 GUI 打磨：冻结态在画布与 P09 一致——资产实例被「冻结」（inherit===false）时显示「冻结」徽标。
+                            Rectangle {
+                                anchors { left: parent.left; top: parent.top; leftMargin: 4; topMargin: 2 }
+                                visible: (modelData.inherit === false)
+                                width: 34; height: 16; radius: 8
+                                color: "transparent"; border.width: 1; border.color: tokens.pageAccentPrimary
+                                Text { anchors.centerIn: parent; text: "冻结"; color: tokens.pageAccentPrimary; font.pixelSize: 9; font.family: root.bodyFont }
+                            }
+                            RowLayout {
+                                // 冻结/升级是「版本化继承」动作，不是图元状态标签；上移到信息条
+                                // 上方，避免遮挡名称与数值（C6 白卡整改）。
+                                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 4; bottomMargin: 46 }
+                                spacing: 4
+                                // #1177 版本化模板：资产实例可冻结/解冻——冻结后重载保留快照、免类型变更覆盖。
+                                Button {
+                                    id: pinButton
+                                    text: (modelData.inherit !== false) ? "冻结" : "解冻"
+                                    visible: !!effectiveAsset
+                                    Layout.preferredHeight: 22
+                                    Layout.preferredWidth: 48
+                                    padding: 0
+                                    ToolTip.text: "钉定/解除当前类型版本：冻结后不随类型定义升级而重算继承"
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 500
+                                    onClicked: root.setWidgetPinned(modelData.id, modelData.inherit === false ? false : true)
+                                    background: Rectangle {
+                                        radius: 4
+                                        color: pinButton.hovered ? HyTokens.selectionBackground : HyTokens.surfacePanelAlt
+                                        border.width: 1
+                                        border.color: HyTokens.borderSubtle
+                                    }
+                                    contentItem: Text {
+                                        text: pinButton.text
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: 9
+                                        font.family: root.bodyFont
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+                                Button {
+                                    id: upgradeButton
+                                    text: "升级"
+                                    visible: root.isWidgetDrifted(modelData)
+                                    Layout.preferredHeight: 22
+                                    Layout.preferredWidth: 48
+                                    padding: 0
+                                    onClicked: root.upgradeWidgetToCurrentType(modelData.id)
+                                    background: Rectangle {
+                                        radius: 4
+                                        color: upgradeButton.hovered ? HyTokens.selectionBackground : HyTokens.surfacePanelAlt
+                                        border.width: 1
+                                        border.color: HyTokens.borderSubtle
+                                    }
+                                    contentItem: Text {
+                                        text: upgradeButton.text
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: 9
+                                        font.family: root.bodyFont
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+                            }
+
+                            // 非资产组件：原型 mock 形状（保持既有 4 类型轮询渲染）。
+                            ColumnLayout {
+                                anchors.centerIn: parent
+                                visible: !effectiveAsset
+                                spacing: 2
+                                Text {
+                                    text: String(modelData.displayLabel || modelData.label || "未命名图元")
+                                    color: HyTokens.textPrimary
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    font.family: root.bodyFont
+                                }
+                                // 设计态示例值：明确标注为示例，不冒充实时工况数据。
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: (root.simulationPreviewEnabled && root.simulateValue)
+                                        ? ("示例值 " + root.simulateValue(modelData.id, modelData.type)) : ""
+                                    color: root.mutedInk
+                                    font.pixelSize: 11
+                                    font.family: root.bodyFont
+                                    visible: text !== ""
+                                }
+                            }
+                            // 图元上的 MOCK 调试角标已移除：数据来源由顶栏统一说明。
+
+                            // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮环。
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 8
+                                color: "transparent"
+                                border.width: 3
+                                border.color: tokens.pageWarningAmber
+                                visible: root.isWidgetHighlighted(modelData)
+                            }
+                            // #1177 GUI 打磨：多选模式下被选中的实例高亮（accent 描边），供批量删除辨识。
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 8
+                                color: "transparent"
+                                border.width: 2
+                                border.color: tokens.pageAccentPrimary
+                                visible: root.multiSelect && root.selectedWidgetIds.indexOf(modelData.id) >= 0
+                            }
+
+                            // 8 点缩放手柄（选中且非多选时显示）：拖动仅作视觉预览，
+                            // 释放时经 applyWidgetGeometry 一次性提交（单条撤销记录）。
+                            Repeater {
+                                model: 8
+                                delegate: Rectangle {
+                                    objectName: "widgetResizeHandle"
+                                    required property int index
+                                    readonly property real nx: root._handleNX[index]
+                                    readonly property real ny: root._handleNY[index]
+                                    visible: root.selectedWidgetIndex === widgetCard.cardIndex && !root.multiSelect
+                                    width: 8; height: 8; radius: 2; z: 30
+                                    color: HyTokens.surfacePanel
+                                    border.width: 1
+                                    border.color: tokens.pageAccentPrimary
+                                    x: nx * (widgetCard.width - width)
+                                    y: ny * (widgetCard.height - height)
+
+                                    property real startMX: 0
+                                    property real startMY: 0
+                                    property real startW: 0
+                                    property real startH: 0
+                                    property real startX: 0
+                                    property real startY: 0
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: root._handleCursors[index]
+                                        onPressed: function (mouse) {
+                                            root.forceActiveFocus()
+                                            const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                                            startMX = p.x
+                                            startMY = p.y
+                                            startW = widgetCard.width
+                                            startH = widgetCard.height
+                                            startX = widgetCard.x
+                                            startY = widgetCard.y
+                                        }
+                                        onPositionChanged: function (mouse) {
+                                            const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                                            const dx = p.x - startMX
+                                            const dy = p.y - startMY
+                                            let x = startX, y = startY, w = startW, h = startH
+                                            if (nx === 1) w = startW + dx
+                                            else if (nx === 0) { w = startW - dx; x = startX + dx }
+                                            if (ny === 1) h = startH + dy
+                                            else if (ny === 0) { h = startH - dy; y = startY + dy }
+                                            // Shift + 角手柄：等比缩放（以变化更大的轴为准）
+                                            if ((mouse.modifiers & Qt.ShiftModifier) && nx !== 0.5 && ny !== 0.5
+                                                    && startW > 0 && startH > 0) {
+                                                const ratio = startW / startH
+                                                if (Math.abs(w - startW) >= Math.abs(h - startH)) h = w / ratio
+                                                else w = h * ratio
+                                                if (nx === 0) x = startX + (startW - w)
+                                                if (ny === 0) y = startY + (startH - h)
+                                            }
+                                            widgetCard.width = Math.max(24, w)
+                                            widgetCard.height = Math.max(16, h)
+                                            widgetCard.x = x
+                                            widgetCard.y = y
+                                        }
+                                        onReleased: {
+                                            root.applyWidgetGeometry(widgetCard.cardIndex, widgetCard.x, widgetCard.y,
+                                                                     widgetCard.width, widgetCard.height)
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 右键专用命中层（位于左键拖拽层之上）：只接受右键，
+                            // 避免把右键纳入拖拽区导致「右键拖动误移图元」。
+                            MouseArea {
+                                anchors.fill: parent
+                                objectName: "widgetContextArea"
+                                acceptedButtons: Qt.RightButton
+                                z: 25
+                                onPressed: function (mouse) {
+                                    root.forceActiveFocus()
+                                    root.selectedWidgetIndex = index
+                                    root.applyWidgetSelection()
+                                    canvasContextMenu.popup()
+                                    mouse.accepted = true
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                objectName: "widgetHitArea"
+                                drag.target: parent
+                                onPressed: function (mouse) {
+                                    root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
+                                    if (mouse.modifiers & Qt.ShiftModifier) {
+                                        // Shift+点选：直接加入/移出多选集合（无需先开多选模式）
+                                        root.multiSelect = true
+                                        root.selectedWidgetIndex = -1
+                                        root.toggleWidgetSelected(modelData.id)
+                                        root.applyWidgetSelection()
+                                        return
+                                    }
+                                    if (root.multiSelect) {
+                                        root.toggleWidgetSelected(modelData.id)
+                                    } else {
+                                        root.selectedWidgetIndex = index
+                                        root.applyWidgetSelection()
+                                        root.draggingWidgetIndex = index
+                                    }
+                                }
+                                onReleased: {
+                                    // 多选模式下的点选仅切换选择集，不得移动图元（原缺陷）。
+                                    if (!root.multiSelect)
+                                        root.updateWidgetPos(index, parent.x, parent.y)
+                                    root.draggingWidgetIndex = -1
+                                    root.alignGuides = []
+                                }
+                            }
+                        }
+                    }
+                }
+
+                DropArea {
+                    id: widgetDropArea
+                    anchors.fill: parent
+                    z: 2
+                    keys: ["application/x-widget-component"]
+
+                    onEntered: function(dragEvent) {
+                        dragEvent.accepted = true
+                    }
+
+                    onDropped: function(dropEvent) {
+                        if (dropEvent.keys.indexOf("application/x-widget-component") >= 0) {
+                            var raw = dropEvent.getDataAsString("application/x-widget-component")
+                            if (raw && raw.length > 0) {
+                                var widgetInfo = JSON.parse(raw)
+                                var dropX = Math.max(0, Math.round(dropEvent.x))
+                                var dropY = Math.max(0, Math.round(dropEvent.y))
+                                root.widgetComponentDropped(widgetInfo, dropX, dropY)
+                            }
+                            dropEvent.accept()
+                        }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    z: 0
+                    enabled: currentTool === "select"
+                    onPressed: {}
+                }
+
+                // #1177 GUI 打磨：拖拽对齐辅助——与其它实例 / 页面中心对齐时显示对齐线（画布局部坐标，随缩放）。
+                Repeater {
+                    model: root.alignGuides
+                    z: 10
+                    delegate: Rectangle {
+                        required property var modelData
+                        color: tokens.pageAccentPrimary
+                        x: modelData.orient === "v" ? modelData.pos - 0.5 : 0
+                        y: modelData.orient === "h" ? modelData.pos - 0.5 : 0
+                        width: modelData.orient === "v" ? 1 : canvasDropZone.width
+                        height: modelData.orient === "h" ? 1 : canvasDropZone.height
+                    }
+                }
+            }
+
+            // 框选橡皮筋（画布坐标系，随缩放；不拦截鼠标）。
+            Rectangle {
+                objectName: "canvasMarquee"
+                visible: root.marqueeRect !== null
+                x: root.marqueeRect ? root.marqueeRect.x : 0
+                y: root.marqueeRect ? root.marqueeRect.y : 0
+                width: root.marqueeRect ? root.marqueeRect.w : 0
+                height: root.marqueeRect ? root.marqueeRect.h : 0
+                color: Qt.rgba(tokens.pageAccentPrimary.r, tokens.pageAccentPrimary.g,
+                               tokens.pageAccentPrimary.b, 0.12)
+                border.width: 1
+                border.color: tokens.pageAccentPrimary
+                z: 4
+            }
+
+            // 空白区域交互：平移（平移工具或中键）或框选（左键拖拽）。
+            // 图元层 z:3 高于本层，图元点击优先；此处只接空白处事件。
+            MouseArea {
+                anchors.fill: parent
+                objectName: "canvasBlankArea"
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                hoverEnabled: true
+                cursorShape: root.currentTool === "pan" ? Qt.OpenHandCursor : Qt.CrossCursor
+                property real lastX: 0
+                property real lastY: 0
+                property bool panning: false
+                property bool banding: false
+                property real bandX: 0
+                property real bandY: 0
+
+                onPressed: function (mouse) {
+                    root.forceActiveFocus()   // 点击画布空白也把键盘焦点交还画布
+                    if (root.currentTool === "pan" || mouse.button === Qt.MiddleButton) {
+                        panning = true
+                        lastX = mouse.x
+                        lastY = mouse.y
+                        return
+                    }
+                    // 左键拖拽空白 = 框选
+                    banding = true
+                    lastX = mouse.x
+                    lastY = mouse.y
+                    const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                    bandX = p.x
+                    bandY = p.y
+                    root.marqueeRect = { x: p.x, y: p.y, w: 0, h: 0 }
+                }
+
+                onPositionChanged: function (mouse) {
+                    if (panning) {
+                        canvasPanX += mouse.x - lastX
+                        canvasPanY += mouse.y - lastY
+                        lastX = mouse.x
+                        lastY = mouse.y
+                        return
+                    }
+                    if (!banding) return
+                    const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                    root.marqueeRect = {
+                        x: Math.min(bandX, p.x),
+                        y: Math.min(bandY, p.y),
+                        w: Math.abs(p.x - bandX),
+                        h: Math.abs(p.y - bandY)
+                    }
+                }
+
+                onReleased: {
+                    if (banding)
+                        root.selectWidgetsInRect(root.marqueeRect)
+                    banding = false
+                    panning = false
+                    root.marqueeRect = null
+                }
+
+                onCanceled: {
+                    banding = false
+                    panning = false
+                    root.marqueeRect = null
+                }
+            }
+
+            WheelHandler {
+                target: null
+                onWheel: function(event) {
+                    if (event.angleDelta.y > 0) {
+                        canvasZoom = Math.min(300, canvasZoom + 10)
+                    } else if (event.angleDelta.y < 0) {
+                        canvasZoom = Math.max(25, canvasZoom - 10)
+                    }
+                }
+            }
+
+            // 保存 / 打开统一由顶栏提供，画布内不再暴露重复的调试按钮。
+            // 状态提示改为低调的浅色胶囊，不使用刺眼的绿色横幅。
+            Rectangle {
+                id: statusToast
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.topMargin: 12
+                z: 20
+                visible: root.statusVisible
+                radius: 6
+                height: 28
+                width: statusToastLabel.width + 24
+                color: HyTokens.surfacePanel
+                border.width: 1
+                border.color: root.statusIsError ? HyTokens.stateCritical : HyTokens.borderStrong
+                Text {
+                    id: statusToastLabel
+                    anchors.centerIn: parent
+                    text: root.statusText
+                    color: root.statusIsError ? HyTokens.stateCritical : HyTokens.textSecondary
+                    font.pixelSize: 11
+                    font.family: root.bodyFont
+                }
+            }
+
+            Timer {
+                id: statusTimer
+                interval: 2600
+                onTriggered: root.statusVisible = false
+            }
+
+            // 画布内浮动属性卡已移除：属性编辑统一由右侧检查器承担，
+            // 避免同一功能出现两套 UI、重复的内部类型名与深色浮块。
+            Item { id: propertiesCard; visible: false }
+        }
+
+        DesignerComponents.HyBottomPanel {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 156
+            bottomPanelVisible: root.bottomPanelVisible
+            activeBottomPanel: "logs"
+            bottomPanelTitle: "日志"
+            bottomPanelText: ""   // 无真实日志时由底面板显示诚实的空状态
+            panelColor: root.panel
+            panelSoftColor: panelAlt
+            borderColor: root.border
+            inkColor: root.ink
+            mutedInkColor: root.mutedInk
+            highlightColor: accent
+            bodyFontFamily: root.bodyFont
+            onHideRequested: root.toggleBottomPanelRequested()
+        }
+    }
+
+    component CanvasButton: Button {
+        id: canvasButton
+        implicitHeight: 34
+        implicitWidth: 92
+        padding: 0
+        contentItem: Text {
+            text: canvasButton.text
+            color: canvasButton.enabled ? tokens.colorTextPrimary : tokens.pageTextDim
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 12
+            font.family: bodyFont
+            font.bold: true
+        }
+        background: Rectangle {
+            radius: 10
+            color: canvasButton.hovered ? Qt.lighter(panelAlt, 1.05) : panel
+            border.width: 1
+            border.color: canvasButton.enabled ? border : tokens.pageSurfaceRaised
+        }
+    }
+
+    component DesignerOverviewReplica: Item {
+        id: scene
+        property color inkColor: tokens.pageTextPrimary
+        property color mutedInkColor: tokens.pageTextSecondary
+        property color panelColor: tokens.pageSurfaceDeep
+        property color panelAltColor: tokens.pageSurfaceRaised
+        property color panelSoftColor: tokens.pageSurfaceRaised
+        property color borderColor: tokens.pageSurfacePanelRaised
+        property color accentColor: tokens.pageAccentStrong
+        property color highlightColor: tokens.pageAccentPrimary
+        property string headingFontFamily: "Segoe UI"
+        property string bodyFontFamily: "Segoe UI"
+        property string monoFontFamily: "Cascadia Mono"
+
+        Text {
+            x: 690; y: 28
+            // #1177 G2：画布标题绑定当前真实工程名，移除固定 PLC/HMI 演示标题。
+            text: (root.projectName && root.projectName.length > 0) ? (root.projectName + " 总览") : "工程总览"
+            color: scene.inkColor
+            font.pixelSize: 34
+            font.bold: true
+            font.family: scene.headingFontFamily
+        }
+
+        Text { x: 52; y: 32; text: "HUAYAN TECHNOLOGY"; color: scene.highlightColor; font.pixelSize: 18; font.bold: true; font.family: scene.headingFontFamily }
+        Text { x: 52; y: 58; text: "模型驱动工业应用平台 / Designer Preview"; color: scene.mutedInkColor; font.pixelSize: 14; font.family: scene.bodyFontFamily }
+        Text { x: 1540; y: 34; text: "2026/06/24 10:24:36"; color: scene.inkColor; font.pixelSize: 18; font.family: scene.monoFontFamily }
+        Text { x: 1540; y: 60; text: "当前用户：engineer"; color: scene.mutedInkColor; font.pixelSize: 14; font.family: scene.bodyFontFamily }
+
+        StatusPanel { x: 56; y: 110; width: 300; height: 178; title: "系统状态" }
+        ProductionPanel { x: 56; y: 306; width: 300; height: 190 }
+
+        ConveyorBlock { x: 470; y: 165; width: 620; height: 92; title: "1#皮带机"; statusText: "运行"; statusColor: tokens.pageSuccess; speed: "2.35 m/s"; current: "56.3 A"; selected: true }
+        ConveyorBlock { x: 600; y: 380; width: 640; height: 92; title: "2#皮带机"; statusText: "运行"; statusColor: tokens.pageSuccess; speed: "2.30 m/s"; current: "54.1 A" }
+        ConveyorBlock { x: 470; y: 615; width: 650; height: 92; title: "3#皮带机"; statusText: "停止"; statusColor: tokens.colorDanger; speed: "0.00 m/s"; current: "0.0 A" }
+
+        TransferNode { x: 1125; y: 155; title: "转载点1"; statusText: "运行"; statusColor: tokens.pageSuccess }
+        TransferNode { x: 1280; y: 370; title: "转载点2"; statusText: "故障"; statusColor: tokens.pageWarning }
+        TransferNode { x: 1150; y: 605; title: "转载点3"; statusText: "运行"; statusColor: tokens.pageSuccess }
+
+        PumpRoom { x: 140; y: 770; width: 500; height: 190 }
+        SiloPanel { x: 1340; y: 560; width: 300; height: 260 }
+
+        CameraTag { x: 1030; y: 102; text: "摄像头1" }
+        CameraTag { x: 1260; y: 320; text: "摄像头2" }
+        CameraTag { x: 1030; y: 560; text: "摄像头3" }
+
+        GlobalControls { x: 730; y: 860; width: 540; height: 90 }
+    }
+
+    component StatusPanel: Rectangle {
+        id: panelRoot
+        property string title: "系统状态"
+        radius: 10
+        color: tokens.pageSurfaceRaised
+        border.width: 1
+        border.color: tokens.pageSurfacePanel
+        Text { x: 16; y: 12; text: panelRoot.title; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
+        StatusRow { x: 16; y: 50; label: "系统运行"; value: "正常"; dotColor: tokens.pageSuccess }
+        StatusRow { x: 16; y: 82; label: "总启/总停"; value: "已启用"; dotColor: tokens.pageSuccess }
+        StatusRow { x: 16; y: 114; label: "故障"; value: "2"; dotColor: tokens.colorDanger }
+        StatusRow { x: 16; y: 146; label: "报警"; value: "5"; dotColor: tokens.pageWarning }
+    }
+
+    component ProductionPanel: Rectangle {
+        radius: 10
+        color: tokens.pageSurfaceRaised
+        border.width: 1
+        border.color: tokens.pageSurfacePanel
+        Text { x: 16; y: 12; text: "生产统计"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
+        MetricLine { x: 16; y: 54; label: "瞬时流量"; value: "1250.6 t/h" }
+        MetricLine { x: 16; y: 86; label: "累计产量"; value: "12580.3 t" }
+        MetricLine { x: 16; y: 118; label: "运行时间"; value: "236.5 h" }
+        MetricLine { x: 16; y: 150; label: "平均带速"; value: "2.35 m/s" }
+    }
+
+    component ConveyorBlock: Item {
+        id: conv
+        property string title: "皮带机"
+        property string statusText: "运行"
+        property color statusColor: tokens.pageSuccess
+        property string speed: "0.00 m/s"
+        property string current: "0.0 A"
+        property bool selected: false
+
+        Rectangle { x: 0; y: 34; width: parent.width; height: 28; radius: 14; color: tokens.colorBorder; border.width: 2; border.color: tokens.pageTextMuted }
+        Rectangle { x: 22; y: 42; width: parent.width - 44; height: 12; radius: 6; color: tokens.pageSurfaceDeep }
+        Repeater { model: 9; Rectangle { required property int index; x: 48 + index * ((conv.width - 96) / 8); y: 25; width: 16; height: 46; radius: 8; color: tokens.pageTextDim; border.width: 1; border.color: tokens.pageTextSecondary } }
+        Rectangle { x: 0; y: 18; width: 98; height: 58; radius: 8; color: tokens.colorBorderSoft; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: "M"; color: tokens.pageWarning; font.pixelSize: 24; font.bold: true } }
+        Rectangle { x: 110; y: -10; width: 118; height: 28; radius: 6; color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageAccentPrimary; Text { anchors.centerIn: parent; text: conv.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont } }
+        Rectangle { x: 238; y: -10; width: 72; height: 28; radius: 14; color: conv.statusColor; opacity: 0.9; Text { anchors.centerIn: parent; text: conv.statusText; color: tokens.pageSurfaceDeep; font.pixelSize: 13; font.bold: true } }
+        Text { x: 322; y: -6; text: "带速 " + conv.speed; color: tokens.pageAccentLight; font.pixelSize: 14; font.family: root.monoFont }
+        Text { x: 452; y: -6; text: "电流 " + conv.current; color: tokens.pageAccentLight; font.pixelSize: 14; font.family: root.monoFont }
+        Rectangle { visible: conv.selected; x: -10; y: -18; width: conv.width + 20; height: conv.height + 30; color: "transparent"; border.width: 2; border.color: tokens.pageAccentPrimary }
+        Repeater { visible: conv.selected; model: 8; Rectangle { required property int index; width: 10; height: 10; color: tokens.pageAccentPrimary; border.width: 1; border.color: tokens.pageTextPrimary; x: index % 3 === 0 ? -15 : (index % 3 === 1 ? conv.width / 2 - 5 : conv.width + 5); y: index < 3 ? -23 : (index < 6 ? conv.height / 2 - 5 : conv.height + 8) } }
+    }
+
+    component TransferNode: Rectangle {
+        id: tn
+        property string title: "转载点"
+        property string statusText: "运行"
+        property color statusColor: tokens.pageSuccess
+        width: 160; height: 110; radius: 12
+        color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageSurfacePanel
+        Rectangle { x: 18; y: 38; width: 124; height: 26; radius: 4; color: tokens.colorBorder }
+        Rectangle { x: 52; y: 66; width: 56; height: 28; radius: 4; color: tokens.pageSurfacePanel }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 10; text: tn.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true; font.family: root.bodyFont }
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 82; width: 72; height: 22; radius: 11; color: tn.statusColor; Text { anchors.centerIn: parent; text: tn.statusText; color: tokens.pageSurfaceDeep; font.pixelSize: 12; font.bold: true } }
+    }
+
+    component PumpRoom: Rectangle {
+        radius: 12
+        color: tokens.pageSurfaceRaised
+        border.width: 1
+        border.color: tokens.pageSurfacePanel
+        Text { x: 18; y: 14; text: "水泵房"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
+        PumpUnit { x: 28; y: 62; title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: tokens.pageSuccess }
+        PumpUnit { x: 260; y: 62; title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: tokens.colorDanger }
+    }
+
+    component PumpUnit: Rectangle {
+        id: pump
+        property string title: "水泵"
+        property string status: "运行"
+        property string pressure: "0.00 MPa"
+        property string current: "0.0 A"
+        property color statusColor: tokens.pageSuccess
+        width: 200; height: 98; radius: 10
+        color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageSurfacePanel
+        Rectangle { x: 16; y: 26; width: 48; height: 48; radius: 24; color: tokens.pageSurfacePanel; border.width: 2; border.color: tokens.pageSuccessSoft; Text { anchors.centerIn: parent; text: "P"; color: tokens.pageTextPrimary; font.pixelSize: 22; font.bold: true } }
+        Text { x: 78; y: 16; text: pump.title; color: tokens.pageTextPrimary; font.pixelSize: 14; font.bold: true }
+        Text { x: 78; y: 40; text: pump.pressure; color: tokens.pageAccentLight; font.pixelSize: 12; font.family: root.monoFont }
+        Text { x: 78; y: 61; text: pump.current; color: tokens.pageAccentLight; font.pixelSize: 12; font.family: root.monoFont }
+        Rectangle { x: 138; y: 16; width: 48; height: 22; radius: 11; color: pump.statusColor; Text { anchors.centerIn: parent; text: pump.status; color: tokens.pageSurfaceDeep; font.pixelSize: 11; font.bold: true } }
+    }
+
+    component SiloPanel: Rectangle {
+        radius: 12
+        color: tokens.pageSurfaceRaised
+        border.width: 1
+        border.color: tokens.pageSurfacePanel
+        Text { x: 18; y: 14; text: "煤仓料位"; color: tokens.pageTextPrimary; font.pixelSize: 18; font.bold: true; font.family: root.headingFont }
+        Rectangle { x: 86; y: 58; width: 128; height: 150; radius: 10; color: tokens.colorBorder; border.width: 2; border.color: tokens.pageTextSecondary }
+        Rectangle { x: 92; y: 124; width: 116; height: 78; radius: 8; color: tokens.colorBorder }
+        Text { x: 92; y: 220; text: "料位 3.25 m"; color: tokens.pageAccentLight; font.pixelSize: 18; font.bold: true; font.family: root.monoFont }
+    }
+
+    component CameraTag: Rectangle {
+        id: cam
+        property string text: "摄像头"
+        width: 110; height: 34; radius: 17
+        color: tokens.pageSurfaceRaised; border.width: 1; border.color: tokens.pageAccentPrimary
+        Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: "◉"; color: tokens.pageAccentPrimary; font.pixelSize: 13 }
+        Text { x: 34; anchors.verticalCenter: parent.verticalCenter; text: cam.text; color: tokens.pageTextPrimary; font.pixelSize: 12; font.family: root.bodyFont }
+    }
+
+    component GlobalControls: Rectangle {
+        radius: 14
+        color: tokens.pageSurfaceRaised
+        border.width: 1
+        border.color: tokens.pageSurfacePanel
+        Text { x: 18; y: 12; text: "系统控制"; color: tokens.pageTextPrimary; font.pixelSize: 16; font.bold: true }
+        ControlButton { x: 24; y: 44; label: "启动系统"; fillColor: tokens.pageSuccess }
+        ControlButton { x: 152; y: 44; label: "停止系统"; fillColor: tokens.colorDanger }
+        ControlButton { x: 280; y: 44; label: "故障复位"; fillColor: tokens.pageAccentPrimary }
+        ControlButton { x: 408; y: 44; label: "消音"; fillColor: tokens.pageTextDim }
+    }
+
+    component ControlButton: Rectangle {
+        id: cb
+        property string label: "按钮"
+        property color fillColor: tokens.pageAccentPrimary
+        width: 104; height: 34; radius: 6
+        color: cb.fillColor
+        Text { anchors.centerIn: parent; text: cb.label; color: tokens.pageSurfaceDeep; font.pixelSize: 13; font.bold: true; font.family: root.bodyFont }
+    }
+
+    component StatusRow: Item {
+        id: rowRoot
+        property string label: ""
+        property string value: ""
+        property color dotColor: tokens.pageSuccess
+        width: 260; height: 24
+        Rectangle { x: 0; y: 7; width: 10; height: 10; radius: 5; color: rowRoot.dotColor }
+        Text { x: 20; y: 2; text: rowRoot.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
+        Text { x: 168; y: 2; text: rowRoot.value; color: tokens.pageTextPrimary; font.pixelSize: 13; font.bold: true; font.family: root.bodyFont }
+    }
+
+    component MetricLine: Item {
+        id: metric
+        property string label: ""
+        property string value: ""
+        width: 260; height: 24
+        Text { x: 0; y: 2; text: metric.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
+        Text { x: 120; y: 2; text: metric.value; color: tokens.pageAccentLight; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
+    }
+
+    // #1177 资产复用垂直打通：画布「Insert」打开构件库选择器（复用 HyComponentLibraryPanel，
+    // 数据源回退到 widgetFactory.availableWidgets() 真实构件目录），双击构件即按真实 widgetInfo
+    // 插入画布——把 P12 构件库与 P11 画布在产品中连成「浏览→挑选→落位」的闭环
+    // （此前 P12 与 P11 互斥页面，跨页拖拽不可行，构件库被孤立；此选择器是落点）。
+    // 注：用普通 Item 模态遮罩 + 居中面板，而非 Popup——qmllint 对 Popup 显式 x/y/width/height
+    // 会判 Quick.layout-positioning，且 Popup.CloseOnOutsideClick 等枚举值会误报 missing-property；
+    // 该覆盖层置于 root 直接子项（与 ColumnLayout 同级），避免被误判为布局托管。
+    Item {
+        id: libraryOverlay
+        objectName: "libraryOverlay"
+        anchors.fill: parent
+        visible: false
+        Rectangle {
+            anchors.fill: parent
+            color: "#80000000"
+            MouseArea { anchors.fill: parent; onClicked: libraryOverlay.visible = false }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+            Item { Layout.fillWidth: true; Layout.fillHeight: true }
+            Rectangle {
+                id: libraryPanel
+                Layout.preferredWidth: Math.max(360, Math.min(760, libraryOverlay.width - 80))
+                Layout.preferredHeight: Math.max(320, Math.min(540, libraryOverlay.height - 80))
+                radius: 12
+                color: root.panel
+                border.width: 1
+                border.color: root.border
+                DesignerComponents.HyComponentLibraryPanel {
+                    objectName: "libraryPanelContent"
+                    anchors.fill: parent
+                    onDoubleClicked: function(widgetType, displayName, widgetInfo) {
+                        const cx = Math.round(canvasDropZone.width / 2 - 80)
+                        const cy = Math.round(canvasDropZone.height / 2 - 50)
+                        root.addCanvasWidget(displayName, cx, cy, "", widgetInfo)
+                        libraryOverlay.visible = false
+                    }
+                }
+            }
+            Item { Layout.fillWidth: true; Layout.fillHeight: true }
+        }
+    }
+}

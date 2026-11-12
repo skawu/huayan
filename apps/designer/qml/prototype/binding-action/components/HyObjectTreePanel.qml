@@ -96,7 +96,7 @@ Rectangle {
             Text {
                 anchors.fill: parent
                 anchors.margins: HyPrototypeTheme.marginPage
-                text: "对象摘要\n类型：IndustrialConveyorSegment\n模型：皮带机模型\n实例：Belt101\n绑定：5 条\n动作：3 条"
+                text: "对象摘要\n类型：HyIndustrialConveyorSegment\n模型：皮带机模型\n实例：Belt101\n绑定：5 条\n动作：3 条"
                 color: HyPrototypeTheme.muted
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont

@@ -46,7 +46,7 @@
         "items": [
           {
             "id": "silo-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "料仓储存与出料", "subtitle": "料位 / 温度 / 出料告警", "sectionTag": "SCENARIO-03" },
             "bindingModels": [

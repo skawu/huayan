@@ -77,7 +77,7 @@
         "items": [
           {
             "id": "rolling-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "SM-01 轧线监控", "subtitle": "加热炉→粗轧R1/R2→精轧F1-F7→层冷→卷曲", "sectionTag": "STEEL-ROLLING-01" },
             "bindingModels": [
@@ -220,7 +220,7 @@
         "items": [
           {
             "id": "qa-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "SM-01 质量详情", "subtitle": "厚度 / 温度 / 宽度 / 板形 质量参数监控", "sectionTag": "STEEL-ROLLING-QA" },
             "bindingModels": [], "actionModels": []

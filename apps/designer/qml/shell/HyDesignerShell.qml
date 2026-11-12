@@ -147,7 +147,7 @@ ApplicationWindow {
         root.activatePage("P11")
     }
     // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
-    // 形状与 IndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
+    // 形状与 HyIndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
     // 同一 targetProperty 的用户绑定覆盖既有（去重），使画布组件按用户绑定显示 live 值。
     // #1177 ENG-P0：绑定编辑（增/改/解）后，把合并结果即时写回画布 widget 的 bindingModels，
     // 使画布在内存中即时反映编辑（GUI 立即可见），并让画布载入态与编辑投影保持一致。
@@ -1694,7 +1694,7 @@ ApplicationWindow {
 
             // #1177 B｜三层导航第二层：上下文资源树（随 currentProject 变化），
             // 取代此前固定的 P01–P23 页面功能菜单；工作区页面导航仍完整保留在树下半部。
-            DesignerComponents.DesignerContextTree {
+            DesignerComponents.HyContextTree {
                 // 父级是 Rectangle（非 Layout 容器），必须 anchors 填充；
                 // Layout.fillWidth/fillHeight 在这里不会生效（曾导致资源树宽度塌缩为空白）。
                 anchors.fill: parent
@@ -1881,7 +1881,7 @@ ApplicationWindow {
 
             Component {
                 id: welcomePageComponent
-                DesignerComponents.DesignerWelcomePage {
+                DesignerComponents.HyWelcomePage {
                     anchors.fill: parent
                     currentProjectName: root.currentProject.name || ""
                     recentProjects: root.realRecentProjects
@@ -1901,7 +1901,7 @@ ApplicationWindow {
 
             Component {
                 id: overviewPageComponent
-                DesignerComponents.DesignerOverviewPage {
+                DesignerComponents.HyOverviewPage {
                     anchors.fill: parent
                     // 真实工程上下文（P04 驾驶舱不再使用固定 PLC/HMI 演示）
                     projectName: root.currentProject ? (root.currentProject.name || "") : ""
@@ -1925,7 +1925,7 @@ ApplicationWindow {
 
             Component {
                 id: deviceModelPageComponent
-                DesignerComponents.DesignerDeviceModelPrototype { anchors.fill: parent }
+                DesignerComponents.HyDeviceModelPrototype { anchors.fill: parent }
             }
 
             // #1177 模型创作 UI：合并「规范资产目录（B 接入）+ 本工程用户定义可复用类型」
@@ -1934,23 +1934,23 @@ ApplicationWindow {
             Component {
                 // P08 模型定义编辑器（历史文件名曾误作 P07ModelTypeDefinitions）。
                 id: modelTypeDefPageComponent
-                Workspaces.P08ModelDefinitionEditorPage { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyP08ModelDefinitionEditorPage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
                 // P07 模型浏览器（历史文件名曾误作 P08ReusableCatalog）。
                 id: modelBrowserPageComponent
-                Workspaces.P07ModelBrowserPage { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyP07ModelBrowserPage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
                 id: modelInstancePageComponent
-                Workspaces.P09ModelInstancePage { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyP09ModelInstancePage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
                 id: componentLibraryPageComponent
-                DesignerComponents.ComponentLibraryPanel {
+                DesignerComponents.HyComponentLibraryPanel {
                     anchors.fill: parent
                     // #1177 阶段 B + 模型创作：P12 库 = 规范资产目录 ∪ 本工程用户定义可复用类型。
                     // userCatalogVersion 变化（保存/删除类型）即重算合并数组，使 P07 新类型即时入册。
@@ -1981,7 +1981,7 @@ ApplicationWindow {
 
             Component {
                 id: dataSourcePageComponent
-                Workspaces.P13DataSourceManagerPage {
+                Workspaces.HyP13DataSourceManagerPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     // #1177 包 C：绑定真实工程数据源（来自唯一权威控制器），不再使用固定演示源。
@@ -1991,12 +1991,12 @@ ApplicationWindow {
 
             Component {
                 id: importMigrationPageComponent
-                Workspaces.P03ProjectImportPage { anchors.fill: parent }
+                Workspaces.HyP03ProjectImportPage { anchors.fill: parent }
             }
 
             Component {
                 id: structureNavPageComponent
-                Workspaces.P05ProjectStructurePage {
+                Workspaces.HyP05ProjectStructurePage {
                     anchors.fill: parent
                     // #1177 包 C：绑定真实工程结构（名称与画面），不再使用固定演示工程树。
                     projectName: root.currentProject ? (root.currentProject.name || "") : ""
@@ -2006,12 +2006,12 @@ ApplicationWindow {
 
             Component {
                 id: pageManagerPageComponent
-                Workspaces.P10PageManagerPage { anchors.fill: parent }
+                Workspaces.HyP10PageManagerPage { anchors.fill: parent }
             }
 
             Component {
                 id: bindingsActionsPageComponent
-                DesignerComponents.DesignerBindingsActionsPanel {
+                DesignerComponents.HyBindingsActionsPanel {
                     anchors.fill: parent
                     // #1177 阶段 D：绑定编辑器经 hostShell 读写壳共享存储（objectBindings /
                     // selectedObjectId / selectedObjectBindableProperties / bindTagToSelectedObject）。
@@ -2024,7 +2024,7 @@ ApplicationWindow {
             Component {
                 // P02 新建工程向导：全部出口接到真实工程命令（不创建「页面」）。
                 id: templateEntryPageComponent
-                DesignerComponents.DesignerTemplateEntryPanel {
+                DesignerComponents.HyTemplateEntryPanel {
                     anchors.fill: parent
                     currentProjectName: root.currentProject ? (root.currentProject.name || "") : ""
                     projectReady: root.projectReady
@@ -2038,12 +2038,12 @@ ApplicationWindow {
 
             Component {
                 id: projectSettingsPageComponent
-                DesignerComponents.DesignerProjectPanel { anchors.fill: parent }
+                DesignerComponents.HyProjectPanel { anchors.fill: parent }
             }
 
             Component {
                 id: canvasEditorPageComponent
-                DesignerComponents.DesignerCanvasPanel {
+                DesignerComponents.HyCanvasPanel {
                     anchors.fill: parent
                     // #1177 版本化模板：把壳引用注入 P11，使其能把实例快照发布到壳（供 P09 跨页阅读）。
                     shellRoot: root
@@ -2072,7 +2072,7 @@ ApplicationWindow {
 
             Component {
                 id: pointImportPageComponent
-                DesignerComponents.DesignerPointImportPrototype {
+                DesignerComponents.HyPointImportPrototype {
                     anchors.fill: parent
                     // #1177 阶段 D：P14 经 hostShell 读写壳共享绑定存储（与 P15 一致），
                     // 并在数据/Tag 页常驻呈现跨页绑定健康度（悬空诊断）。
@@ -2089,7 +2089,7 @@ ApplicationWindow {
 
             Component {
                 id: validationPageComponent
-                DesignerComponents.ValidationErrorPanel {
+                DesignerComponents.HyValidationErrorPanel {
                     anchors.fill: parent
                     controller: root
                 }
@@ -2097,7 +2097,7 @@ ApplicationWindow {
 
             Component {
                 id: alarmRulesPageComponent
-                Workspaces.P17AlarmRulesEditorPage {
+                Workspaces.HyP17AlarmRulesEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
@@ -2105,7 +2105,7 @@ ApplicationWindow {
 
             Component {
                 id: historyTrendPageComponent
-                Workspaces.P18HistoryTrendEditorPage {
+                Workspaces.HyP18HistoryTrendEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
@@ -2113,7 +2113,7 @@ ApplicationWindow {
 
             Component {
                 id: previewSimulationPageComponent
-                Workspaces.P20PreviewSimulationPage {
+                Workspaces.HyP20PreviewSimulationPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     objectBindings: root.objectBindings
@@ -2125,17 +2125,17 @@ ApplicationWindow {
 
             Component {
                 id: onlineDiagnosticsPageComponent
-                Workspaces.P21OnlineDiagnosticsPage { anchors.fill: parent }
+                Workspaces.HyP21OnlineDiagnosticsPage { anchors.fill: parent }
             }
 
             Component {
                 id: deployTargetPageComponent
-                Workspaces.P22DeployTargetPage { anchors.fill: parent }
+                Workspaces.HyP22DeployTargetPage { anchors.fill: parent }
             }
 
             Component {
                 id: buildReleasePageComponent
-                Workspaces.P23BuildReleasePage {
+                Workspaces.HyP23BuildReleasePage {
                     anchors.fill: parent
                     projectFilePath: root.currentProjectFilePath
                     projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""
@@ -2537,7 +2537,7 @@ ApplicationWindow {
                             }
 
                             // Binding 页：复用既有真实绑定编辑器（与单 Controller Binding 语义一致）。
-                            DesignerComponents.DesignerBindingsActionsPanel {
+                            DesignerComponents.HyBindingsActionsPanel {
                                 objectName: "bindingActionsPanel"
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true

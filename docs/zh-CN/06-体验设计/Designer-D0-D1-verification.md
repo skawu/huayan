@@ -21,8 +21,8 @@
 ## 产品级缺口盘点（代码层，可见交互 NOT VERIFIED）
 | 切片/页面 | 状态 | 说明 |
 |----------|------|------|
-| P01/P02/P04 首屏/工程/模板 | 已实现（组件存在），**可见交互 NOT VERIFIED** | `DesignerWelcomePage`/`NewProjectDialog`/`DesignerHeaderToolBar` 已实现；视觉/截断/焦点待 Human 真实 GUI 评审 |
-| P11 画布 | 已实现（组件存在），**可见交互 NOT VERIFIED** | `DesignerCanvasPanel` 工业资产/选择/属性检查器已实现 |
+| P01/P02/P04 首屏/工程/模板 | 已实现（组件存在），**可见交互 NOT VERIFIED** | `HyWelcomePage`/`HyNewProjectDialog`/`HyHeaderToolBar` 已实现；视觉/截断/焦点待 Human 真实 GUI 评审 |
+| P11 画布 | 已实现（组件存在），**可见交互 NOT VERIFIED** | `HyCanvasPanel` 工业资产/选择/属性检查器已实现 |
 | P14 点位映射 | 已实现（prototype），**可见交互 NOT VERIFIED** | `point-import` prototype |
 | P15 正式 Binding | 已实现 + 保存重开正确性已修复（#3073 已 merged） | 无头测试覆盖；可见交互 NOT VERIFIED |
 | **P19 校验与问题中心** | **部分实现** | `runValidation()` 当前遍历 `objectBindings` 编辑投影，按 `tagManager.hasTag` 或固定 `tagCatalog` 检查 sourceRef，输出 `objectId` 和 `targetPageId:"P15"`，`jumpToIssue()` 可跳转到 P15。**这尚未证明能扫描未访问页面的全部正式 Binding，也未证明真实 GUI 的定位操作**；完整 Schema/引用/资产/发布校验仍未接入 |

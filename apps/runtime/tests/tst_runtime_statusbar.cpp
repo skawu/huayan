@@ -1,8 +1,8 @@
-// #1177 阶段② / AGENTS.md 硬规则回归：RuntimeStatusBar 必须把数据来源
+// #1177 阶段② / AGENTS.md 硬规则回归：HyRuntimeStatusBar 必须把数据来源
 // （设计态/模拟/在线只读）与连接态**分开显示**，且模拟数据须**醒目标记**，
 // 绝不冒充真实运行。
 //
-// 直接实例化 RuntimeStatusBar.qml 组件，断言 dataSourceBadge 文本随
+// 直接实例化 HyRuntimeStatusBar.qml 组件，断言 dataSourceBadge 文本随
 // dataSourceMode 正确切换为 "SIMULATED" / "ONLINE-READONLY" / "DESIGN"。
 // 纯 QML 组件、不依赖 paho / 完整 shell，可确定性运行（对照
 // tst_qml_shell_construction 对完整 shell 实例化的诚实边界）。
@@ -35,10 +35,10 @@ void check(bool cond, const std::string& what)
 
 int main(int argc, char** argv)
 {
-    // QGuiApplication（非 QCoreApplication）：RuntimeStatusBar 是 QQuickItem 派生树，
+    // QGuiApplication（非 QCoreApplication）：HyRuntimeStatusBar 是 QQuickItem 派生树，
     // QQmlComponent::create() 实例化这些项需要 GUI 应用（场景图/渲染循环）。
     QGuiApplication app(argc, argv);
-    std::cout << "== #1177 RuntimeStatusBar data-source honest marking ==\n";
+    std::cout << "== #1177 HyRuntimeStatusBar data-source honest marking ==\n";
     std::cout.flush();
 
     QQmlEngine engine;
@@ -46,7 +46,7 @@ int main(int argc, char** argv)
     engine.addImportPath(QStringLiteral(":/"));
 
     QQmlComponent comp(&engine, QUrl(QStringLiteral(
-        "qrc:/apps/runtime/qml/components/RuntimeStatusBar.qml")));
+        "qrc:/apps/runtime/qml/components/HyRuntimeStatusBar.qml")));
     if (!comp.isReady()) {
         std::cout << "  [INFO] component not ready: "
                   << comp.errors().size() << " error(s)\n";
@@ -60,7 +60,7 @@ int main(int argc, char** argv)
 
     QObject* bar = comp.create();
     if (!bar) {
-        std::cout << "  [FAIL] RuntimeStatusBar could not be instantiated\n";
+        std::cout << "  [FAIL] HyRuntimeStatusBar could not be instantiated\n";
         std::cout.flush();
         return 1;
     }

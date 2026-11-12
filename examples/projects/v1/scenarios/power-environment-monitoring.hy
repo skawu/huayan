@@ -49,7 +49,7 @@
         "items": [
           {
             "id": "power-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 48, "y": 36, "width": 1824, "height": 96,
             "properties": { "title": "配电与环境监控", "subtitle": "电压 / 能耗 / 温湿度 / 告警联动", "sectionTag": "SCENARIO-05" },
             "bindingModels": [

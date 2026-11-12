@@ -209,7 +209,7 @@ Rectangle {
         // ═══════════════════════════════════════════════════════════
 
         // Silo 1 (existing)
-        IndustrialSiloUnit {
+        HyIndustrialSiloUnit {
             x: 1000; y: 520
             title: "煤仓"
             valueText: "3.25 m"
@@ -218,7 +218,7 @@ Rectangle {
         }
 
         // Silo 2 — buffer silo
-        IndustrialSiloUnit {
+        HyIndustrialSiloUnit {
             x: 1200; y: 240
             title: "缓冲仓"
             valueText: "1.85 m"

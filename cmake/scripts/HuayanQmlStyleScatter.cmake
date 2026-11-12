@@ -40,7 +40,7 @@ set(_QSS_TOKEN_FILES
     HyTokens.qml
     HyTheme.qml
     HySharedDesignTokens.qml
-    ThemeTokens.qml
+    HyThemeTokens.qml
     HyDesignTokens.qml
     HyPrototypeTheme.qml)
 
@@ -195,7 +195,7 @@ files=${_qss_file_count} exempt_whitelist=${_qss_whitelist_count} violations=${_
 if(_qss_nv GREATER 0)
     message(FATAL_ERROR
         "散值门禁失败：${_qss_nv} 处（QSS001）。产品 UI 不得新增硬编码色值；\
-请改用 token 宿主（`HyTokens`/`HyTheme`/`HySharedDesignTokens`/`ThemeTokens`/`HyDesignTokens`）。\
+请改用 token 宿主（`HyTokens`/`HyTheme`/`HySharedDesignTokens`/`HyThemeTokens`/`HyDesignTokens`）。\
 若确需调整基线，用 Python 版 `--print-baseline` 经人工审阅后落盘。")
 endif()
 message(NOTICE "  [OK] QML 散值门禁通过（只挡新增；基线只读）")

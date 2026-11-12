@@ -60,7 +60,7 @@ endif()
 # ── 规则常量与豁免口径（与散值门禁保持一致）─────────────────────────────────────
 set(_tm_token_files
     HyTokens.qml HyTheme.qml HySharedDesignTokens.qml
-    ThemeTokens.qml HyDesignTokens.qml HyPrototypeTheme.qml)
+    HyThemeTokens.qml HyDesignTokens.qml HyPrototypeTheme.qml)
 set(_tm_whitelist_prefixes
     "apps/common/qml/components/equipment/"
     "apps/common/qml/components/process/"
@@ -242,7 +242,7 @@ function(_tm_reachable _file_rel _name _out)
 endfunction()
 
 # 前缀可用性：`<前缀>.<令牌名>` 能否解析——① 别名（`import … as <前缀>`）；② **宿主类型名**
-# （未用别名的目录导入，如 `import "../../theme"` ⇒ `ThemeTokens.onAccentText`，仓库既有写法）。
+# （未用别名的目录导入，如 `import "../../theme"` ⇒ `HyThemeTokens.onAccentText`，仓库既有写法）。
 function(_tm_type_available _file_rel _type _out)
     set(_found FALSE)
     _tm_import_dirs("${_file_rel}" _dirs UNALIASED)
@@ -486,7 +486,7 @@ if(_TM_MODE STREQUAL "apply")
             # **用纯 `string(FIND)` 文本判定**：本版 CMake regex 的否定类（`[^\"]`）与 `$`
             # 皆不可靠（实测该正则恒不匹配 ⇒ apply 空转不改）。
             # 引用前缀必须在该文件**可解析**：① `import … as <前缀>`；② 未用别名的目录导入
-            # ⇒ 用该模块内的**宿主类型名**限定（`ThemeTokens.onAccentText`，仓库既有写法）。
+            # ⇒ 用该模块内的**宿主类型名**限定（`HyThemeTokens.onAccentText`，仓库既有写法）。
             string(FIND "${_new}" "as ${_alias}" _has_alias)
             set(_prefix_ok FALSE)
             if(NOT _has_alias EQUAL -1)

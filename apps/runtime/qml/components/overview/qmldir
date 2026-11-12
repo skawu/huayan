@@ -1,6 +1,6 @@
 module Huayan.Runtime.Overview
-IndustrialOverviewHeaderSection 1.0 IndustrialOverviewHeaderSection.qml
-IndustrialOverviewKpiBand 1.0 IndustrialOverviewKpiBand.qml
-IndustrialOverviewMainRegion 1.0 IndustrialOverviewMainRegion.qml
-IndustrialOverviewBottomSummary 1.0 IndustrialOverviewBottomSummary.qml
-IndustrialOverviewSummaryRail 1.0 IndustrialOverviewSummaryRail.qml
+HyIndustrialOverviewHeaderSection 1.0 HyIndustrialOverviewHeaderSection.qml
+HyIndustrialOverviewKpiBand 1.0 HyIndustrialOverviewKpiBand.qml
+HyIndustrialOverviewMainRegion 1.0 HyIndustrialOverviewMainRegion.qml
+HyIndustrialOverviewBottomSummary 1.0 HyIndustrialOverviewBottomSummary.qml
+HyIndustrialOverviewSummaryRail 1.0 HyIndustrialOverviewSummaryRail.qml

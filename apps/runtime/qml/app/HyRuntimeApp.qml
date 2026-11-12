@@ -500,7 +500,7 @@ ApplicationWindow {
         id: s0TrialBundleLoader
         anchors.fill: parent
         visible: false
-        source: "qrc:/apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml"
+        source: "qrc:/apps/runtime/qml/trialbundle/HyTrialBundleMonitorPage.qml"
     }
 
     // #2908 步骤②：模拟数据醒目标记——原型阶段无真实 MQTT/设备，所有数据为模拟，不得冒充真实运行。

@@ -24,9 +24,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 70
-        color: currentState === 2 ? ThemeTokens.stateBgAlarm : currentState === 3 ? ThemeTokens.stateBgWarn : ThemeTokens.stateBgIdle
+        color: currentState === 2 ? HyThemeTokens.stateBgAlarm : currentState === 3 ? HyThemeTokens.stateBgWarn : HyThemeTokens.stateBgIdle
         border.width: 2
-        border.color: currentState === 0 ? ThemeTokens.colorSuccess : currentState === 2 ? ThemeTokens.pageDanger : currentState === 3 ? ThemeTokens.pageWarningAmber : ThemeTokens.colorTextSecondary
+        border.color: currentState === 0 ? HyThemeTokens.colorSuccess : currentState === 2 ? HyThemeTokens.pageDanger : currentState === 3 ? HyThemeTokens.pageWarningAmber : HyThemeTokens.colorTextSecondary
 
         Canvas {
             anchors.fill: parent
@@ -40,7 +40,7 @@ Item {
                 // arc background
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25)
-                ctx.strokeStyle = ThemeTokens.colorTextPrimary
+                ctx.strokeStyle = HyThemeTokens.colorTextPrimary
                 ctx.lineWidth = 12
                 ctx.stroke()
 
@@ -48,7 +48,7 @@ Item {
                 var alarmStart = Math.PI * 0.75 + (root.alarmHigh - root.rangeMin) / (root.rangeMax - root.rangeMin) * Math.PI * 1.5
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, alarmStart, Math.PI * 2.25)
-                ctx.strokeStyle = ThemeTokens.stateBorderAlarm
+                ctx.strokeStyle = HyThemeTokens.stateBorderAlarm
                 ctx.lineWidth = 12
                 ctx.stroke()
 
@@ -56,7 +56,7 @@ Item {
                 var warnStart = Math.PI * 0.75 + (root.warnHigh - root.rangeMin) / (root.rangeMax - root.rangeMin) * Math.PI * 1.5
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, warnStart, alarmStart)
-                ctx.strokeStyle = ThemeTokens.stateBorderWarn
+                ctx.strokeStyle = HyThemeTokens.stateBorderWarn
                 ctx.lineWidth = 12
                 ctx.stroke()
 
@@ -64,7 +64,7 @@ Item {
                 var valAngle = Math.PI * 0.75 + ((root.value - root.rangeMin) / (root.rangeMax - root.rangeMin)) * Math.PI * 1.5
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, Math.PI * 0.75, Math.min(valAngle, Math.PI * 2.25))
-                ctx.strokeStyle = root.value > root.alarmHigh ? ThemeTokens.pageDanger : root.value > root.warnHigh ? ThemeTokens.colorWarning : ThemeTokens.colorSuccess
+                ctx.strokeStyle = root.value > root.alarmHigh ? HyThemeTokens.pageDanger : root.value > root.warnHigh ? HyThemeTokens.colorWarning : HyThemeTokens.colorSuccess
                 ctx.lineWidth = 12
                 ctx.lineCap = "round"
                 ctx.stroke()
@@ -75,7 +75,7 @@ Item {
                     ctx.beginPath()
                     ctx.moveTo(cx + Math.cos(tickAngle) * (r - 6), cy + Math.sin(tickAngle) * (r - 6))
                     ctx.lineTo(cx + Math.cos(tickAngle) * (r + 2), cy + Math.sin(tickAngle) * (r + 2))
-                    ctx.strokeStyle = ThemeTokens.colorTextMuted
+                    ctx.strokeStyle = HyThemeTokens.colorTextMuted
                     ctx.lineWidth = 1
                     ctx.stroke()
                 }
@@ -89,7 +89,7 @@ Item {
             width: 4
             height: 50
             radius: 2
-            color: currentState === 1 ? ThemeTokens.colorTextSecondary : currentState === 2 ? ThemeTokens.pageDanger : ThemeTokens.colorBorderSoft
+            color: currentState === 1 ? HyThemeTokens.colorTextSecondary : currentState === 2 ? HyThemeTokens.pageDanger : HyThemeTokens.colorBorderSoft
             transformOrigin: Item.Bottom
             rotation: 135 + ((root.value - root.rangeMin) / (root.rangeMax - root.rangeMin)) * 270
 
@@ -114,7 +114,7 @@ Item {
             text: root.value.toFixed(root.decimals)
             font.pixelSize: 18
             font.bold: true
-            color: currentState === 2 ? ThemeTokens.pageDanger : currentState === 4 ? ThemeTokens.colorWarning : "#333"
+            color: currentState === 2 ? HyThemeTokens.pageDanger : currentState === 4 ? HyThemeTokens.colorWarning : "#333"
         }
         Text {
             anchors.top: parent.verticalCenter
@@ -122,7 +122,7 @@ Item {
             anchors.topMargin: 2
             text: root.unit
             font.pixelSize: 10
-            color: ThemeTokens.colorTextSecondary
+            color: HyThemeTokens.colorTextSecondary
         }
         Text {
             anchors.bottom: parent.bottom
@@ -130,7 +130,7 @@ Item {
             anchors.bottomMargin: 4
             text: root.label
             font.pixelSize: 10
-            color: ThemeTokens.colorTextSecondary
+            color: HyThemeTokens.colorTextSecondary
         }
     }
 }

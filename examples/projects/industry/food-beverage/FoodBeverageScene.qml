@@ -40,7 +40,7 @@ Item {
 
     /* ----- Data loading ----- */
     // SceneGraph components
-    SceneTemplate {
+    HySceneTemplate {
         id: sceneLoader
         onSceneLoaded: function(sceneId) {
             console.log("Scene loaded:", sceneId)
@@ -52,16 +52,16 @@ Item {
         }
     }
 
-    SceneInstance {
+    HySceneInstance {
         id: sceneInstance
         onInstanceReady: { console.log("Instance ready") }
     }
 
-    SceneDataBinder {
+    HySceneDataBinder {
         id: dataBinder
     }
 
-    SceneRenderer {
+    HySceneRenderer {
         id: sceneRenderer
         onRenderComplete: {
             console.log("Render complete")

@@ -66,12 +66,12 @@ Item {
 
     /*! Distinct curve colours visible against the dark card surface. */
     readonly property var __curveColors: [
-        ThemeTokens.colorAccent,  // blue
-        ThemeTokens.colorSuccess,  // green
-        ThemeTokens.colorWarning,  // orange
-        ThemeTokens.chartSeries4,  // pink
-        ThemeTokens.chartSeries3,  // purple
-        ThemeTokens.chartSeries2   // cyan
+        HyThemeTokens.colorAccent,  // blue
+        HyThemeTokens.colorSuccess,  // green
+        HyThemeTokens.colorWarning,  // orange
+        HyThemeTokens.chartSeries4,  // pink
+        HyThemeTokens.chartSeries3,  // purple
+        HyThemeTokens.chartSeries2   // cyan
     ]
 
     /*! Time range presets displayed as selector buttons. */
@@ -301,10 +301,10 @@ Item {
     // ── Card background ──
     Rectangle {
         anchors.fill: parent
-        color: ThemeTokens.colorBgSurface
-        radius: ThemeTokens.radiusMd
+        color: HyThemeTokens.colorBgSurface
+        radius: HyThemeTokens.radiusMd
         border.width: 1
-        border.color: ThemeTokens.colorBorder
+        border.color: HyThemeTokens.colorBorder
     }
 
     // ── Top bar: title + time range selector ──
@@ -313,7 +313,7 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: ThemeTokens.spaceSm
+        anchors.margins: HyThemeTokens.spaceSm
         height: 28
 
         Text {
@@ -321,11 +321,11 @@ Item {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             text: root.title
-            font.pixelSize: ThemeTokens.fontLabel
-            font.family: ThemeTokens.fontBody
-            color: ThemeTokens.colorTextSecondary
+            font.pixelSize: HyThemeTokens.fontLabel
+            font.family: HyThemeTokens.fontBody
+            color: HyThemeTokens.colorTextSecondary
             elide: Text.ElideRight
-            width: Math.max(40, parent.width - timeBtnRow.width - ThemeTokens.spaceLg)
+            width: Math.max(40, parent.width - timeBtnRow.width - HyThemeTokens.spaceLg)
             visible: root.title !== ""
         }
 
@@ -344,23 +344,23 @@ Item {
 
                     width: 32
                     height: 22
-                    radius: ThemeTokens.radiusSm
+                    radius: HyThemeTokens.radiusSm
                     color: root.__selectedRangeIndex === index
-                           ? ThemeTokens.colorAccent
+                           ? HyThemeTokens.colorAccent
                            : "transparent"
                     border.width: 1
                     border.color: root.__selectedRangeIndex === index
-                                  ? ThemeTokens.colorAccent
-                                  : ThemeTokens.colorBorder
+                                  ? HyThemeTokens.colorAccent
+                                  : HyThemeTokens.colorBorder
 
                     Text {
                         anchors.centerIn: parent
                         text: modelData.label
-                        font.pixelSize: ThemeTokens.fontAux
-                        font.family: ThemeTokens.fontBody
+                        font.pixelSize: HyThemeTokens.fontAux
+                        font.family: HyThemeTokens.fontBody
                         color: root.__selectedRangeIndex === index
-                               ? ThemeTokens.onAccentText
-                               : ThemeTokens.colorTextSecondary
+                               ? HyThemeTokens.onAccentText
+                               : HyThemeTokens.colorTextSecondary
                     }
 
                     MouseArea {
@@ -373,7 +373,7 @@ Item {
                         }
                         onEntered: {
                             if (root.__selectedRangeIndex !== index)
-                                parent.color = ThemeTokens.colorBgOverlay
+                                parent.color = HyThemeTokens.colorBgOverlay
                         }
                         onExited: {
                             if (root.__selectedRangeIndex !== index)
@@ -401,8 +401,8 @@ Item {
 
             var effectiveCurves = root.__getEffectiveCurves()
             if (effectiveCurves.length === 0) {
-                ctx.fillStyle = ThemeTokens.colorTextMuted
-                ctx.font = ThemeTokens.fontBody + "px " + ThemeTokens.fontBody
+                ctx.fillStyle = HyThemeTokens.colorTextMuted
+                ctx.font = HyThemeTokens.fontBody + "px " + HyThemeTokens.fontBody
                 ctx.textAlign = "center"
                 ctx.fillText("No data", canvas.width / 2, canvas.height / 2)
                 return
@@ -428,7 +428,7 @@ Item {
             // ════════════════════════════════════════════════════════
             // 1. Horizontal grid lines
             // ════════════════════════════════════════════════════════
-            ctx.strokeStyle = ThemeTokens.colorBorder
+            ctx.strokeStyle = HyThemeTokens.colorBorder
             ctx.lineWidth = 0.5
             var yGridStart = Math.ceil(yRange.min / yStep) * yStep
             var yGridCount = 0
@@ -456,8 +456,8 @@ Item {
             // ════════════════════════════════════════════════════════
             // 3. Y-axis labels
             // ════════════════════════════════════════════════════════
-            ctx.fillStyle = ThemeTokens.colorTextMuted
-            ctx.font = ThemeTokens.fontAux + "px " + ThemeTokens.fontMono
+            ctx.fillStyle = HyThemeTokens.colorTextMuted
+            ctx.font = HyThemeTokens.fontAux + "px " + HyThemeTokens.fontMono
             ctx.textAlign = "right"
             ctx.textBaseline = "middle"
             for (var yv2 = yGridStart; yv2 <= yRange.max + yStep * 0.01; yv2 += yStep) {
@@ -468,8 +468,8 @@ Item {
             // ════════════════════════════════════════════════════════
             // 4. X-axis time labels
             // ════════════════════════════════════════════════════════
-            ctx.fillStyle = ThemeTokens.colorTextMuted
-            ctx.font = ThemeTokens.fontAux + "px " + ThemeTokens.fontMono
+            ctx.fillStyle = HyThemeTokens.colorTextMuted
+            ctx.font = HyThemeTokens.fontAux + "px " + HyThemeTokens.fontMono
             ctx.textAlign = "center"
             ctx.textBaseline = "top"
             for (var xi = 0; xi <= vGridCount; xi++) {
@@ -488,7 +488,7 @@ Item {
                     var th = root.thresholdLines[ti]
                     var thy = root.__valueToY(th.value, yRange, ph)
                     if (thy < pt || thy > pt + ph) continue
-                    ctx.strokeStyle = th.color || ThemeTokens.pageDanger
+                    ctx.strokeStyle = th.color || HyThemeTokens.pageDanger
                     ctx.beginPath()
                     ctx.moveTo(pl, thy)
                     ctx.lineTo(pl + pw, thy)
@@ -496,8 +496,8 @@ Item {
 
                     // Threshold label
                     ctx.setLineDash([])
-                    ctx.fillStyle = th.color || ThemeTokens.pageDanger
-                    ctx.font = ThemeTokens.fontAux + "px " + ThemeTokens.fontMono
+                    ctx.fillStyle = th.color || HyThemeTokens.pageDanger
+                    ctx.font = HyThemeTokens.fontAux + "px " + HyThemeTokens.fontMono
                     ctx.textAlign = "left"
                     ctx.textBaseline = "bottom"
                     ctx.fillText(th.label || "", pl + 4, thy - 2)
@@ -553,7 +553,7 @@ Item {
                 if (zw > 5) {
                     ctx.fillStyle = "rgba(33, 150, 243, 0.12)"
                     ctx.fillRect(zx1, pt, zw, ph)
-                    ctx.strokeStyle = ThemeTokens.colorAccent
+                    ctx.strokeStyle = HyThemeTokens.colorAccent
                     ctx.lineWidth = 1
                     ctx.setLineDash([3, 3])
                     ctx.strokeRect(zx1, pt, zw, ph)
@@ -631,11 +631,11 @@ Item {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottomMargin: ThemeTokens.spaceXs
-        anchors.leftMargin: ThemeTokens.spaceSm
-        anchors.rightMargin: ThemeTokens.spaceSm
+        anchors.bottomMargin: HyThemeTokens.spaceXs
+        anchors.leftMargin: HyThemeTokens.spaceSm
+        anchors.rightMargin: HyThemeTokens.spaceSm
         height: 22
-        spacing: ThemeTokens.spaceMd
+        spacing: HyThemeTokens.spaceMd
         clip: true
 
         Repeater {
@@ -647,12 +647,12 @@ Item {
                 required property var modelData
                 required property int index
 
-                width: legendLabel.implicitWidth + legendDot.width + ThemeTokens.spaceXs + 6
+                width: legendLabel.implicitWidth + legendDot.width + HyThemeTokens.spaceXs + 6
                 height: 20
                 radius: 3
                 color: (index < root.__curveVisible.length && root.__curveVisible[index])
                        ? "transparent"
-                       : ThemeTokens.colorBorderSoft
+                       : HyThemeTokens.colorBorderSoft
                 visible: modelData.name && modelData.name !== ""
 
                 // Click to toggle visibility
@@ -688,11 +688,11 @@ Item {
                                 name += " " + root.__formatValue(d[d.length - 1].value)
                             return name
                         }
-                        font.pixelSize: ThemeTokens.fontAux
-                        font.family: ThemeTokens.fontMono
+                        font.pixelSize: HyThemeTokens.fontAux
+                        font.family: HyThemeTokens.fontMono
                         color: legendItem.__isVisible
-                               ? ThemeTokens.colorTextPrimary
-                               : ThemeTokens.colorTextMuted
+                               ? HyThemeTokens.colorTextPrimary
+                               : HyThemeTokens.colorTextMuted
                         elide: Text.ElideRight
                         maximumLineCount: 1
                     }
@@ -716,13 +716,13 @@ Item {
     Text {
         anchors.bottom: legendBar.top
         anchors.right: parent.right
-        anchors.margins: ThemeTokens.spaceXs
+        anchors.margins: HyThemeTokens.spaceXs
         text: currentState === 3 ? "离线"
             : currentState === 4 ? "数据过期"
             : ""
-        font.pixelSize: ThemeTokens.fontAux
-        font.family: ThemeTokens.fontBody
-        color: ThemeTokens.colorTextMuted
+        font.pixelSize: HyThemeTokens.fontAux
+        font.family: HyThemeTokens.fontBody
+        color: HyThemeTokens.colorTextMuted
         visible: currentState >= 3
     }
 }

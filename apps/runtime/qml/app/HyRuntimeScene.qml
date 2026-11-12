@@ -743,32 +743,32 @@ Item {
 
     Component {
         id: videoP0TemplateComponent
-        Templates.IndustrialVideoP0Template {}
+        Templates.HyIndustrialVideoP0Template {}
     }
 
     Component {
         id: overviewP0TemplateComponent
-        Templates.IndustrialOverviewP0Template {}
+        Templates.HyIndustrialOverviewP0Template {}
     }
 
     Component {
         id: overviewTemplateComponent
-        Templates.IndustrialOverviewTemplate {}
+        Templates.HyIndustrialOverviewTemplate {}
     }
 
     Component {
         id: processTemplateComponent
-        Templates.IndustrialProcessTemplate {}
+        Templates.HyIndustrialProcessTemplate {}
     }
 
     Component {
         id: detailTemplateComponent
-        Templates.IndustrialDetailTemplate {}
+        Templates.HyIndustrialDetailTemplate {}
     }
 
     Component {
         id: videoTemplateComponent
-        Templates.IndustrialVideoTemplate {}
+        Templates.HyIndustrialVideoTemplate {}
     }
 
     // ── Sidebar + Scene layout ──
@@ -785,7 +785,7 @@ Item {
             }
         }
 
-        RuntimeComponents.RuntimeSceneViewport {
+        RuntimeComponents.HyRuntimeSceneViewport {
             id: sceneViewport
             width: parent.width - sidebar.width
             height: parent.height

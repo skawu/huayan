@@ -1,4 +1,4 @@
-// AT-01 1920x1080 状态矩阵证据渲染：以 offscreen + 软件渲染加载 StateMatrixPage，
+// AT-01 1920x1080 状态矩阵证据渲染：以 offscreen + 软件渲染加载 HyStateMatrixPage，
 // 驱动真实事件（真实点击聚焦 / 悬停 / 鼠标按下 / 键盘 Space 按住）后分阶段抓取整窗 PNG。
 // 因活动焦点与鼠标抓取互斥，分三个阶段分别产出证据：
 //   阶段1 textfield：真实鼠标点击聚焦 HyTextField（focusTf）；
@@ -80,10 +80,10 @@ int main(int argc, char **argv)
     engine.addImportPath("qrc:/");
     engine.addImportPath(QStringLiteral(DS_DESIGN_SYSTEM_SRC));
 
-    const QString page = QStringLiteral(DS_TEST_QML_DIR) + "/StateMatrixPage.qml";
+    const QString page = QStringLiteral(DS_TEST_QML_DIR) + "/HyStateMatrixPage.qml";
     engine.load(QUrl::fromLocalFile(page));
     if (engine.rootObjects().isEmpty()) {
-        qCritical() << "StateMatrixPage 加载失败";
+        qCritical() << "HyStateMatrixPage 加载失败";
         return 1;
     }
     QQuickWindow *win = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());

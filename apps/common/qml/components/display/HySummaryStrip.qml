@@ -7,12 +7,12 @@ Rectangle {
 
     property var items: []
     property real blockSpacing: 16
-    property color panelColor: ThemeTokens.colorBgSurface
-    property color lineColor: ThemeTokens.colorBorder
-    property color blockColor: ThemeTokens.colorAccentSoft
-    property color blockLineColor: ThemeTokens.colorBorder
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.statusText
+    property color panelColor: HyThemeTokens.colorBgSurface
+    property color lineColor: HyThemeTokens.colorBorder
+    property color blockColor: HyThemeTokens.colorAccentSoft
+    property color blockLineColor: HyThemeTokens.colorBorder
+    property color textColor: HyThemeTokens.colorTextPrimary
+    property color mutedTextColor: HyThemeTokens.statusText
     readonly property var normalizedItems: normalizeItems(items)
 
     function normalizeItems(inputItems) {
@@ -41,7 +41,7 @@ Rectangle {
             delegate: Rectangle {
                 id: summaryBlock
                 required property var modelData
-                property color itemTone: modelData.tone ? modelData.tone : ThemeTokens.colorAccent
+                property color itemTone: modelData.tone ? modelData.tone : HyThemeTokens.colorAccent
 
                 width: (parent.width - root.blockSpacing * (root.normalizedItems.length - 1))
                        / Math.max(root.normalizedItems.length, 1)

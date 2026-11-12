@@ -11,18 +11,18 @@ Rectangle {
     property string subtitle: ""
     property string severity: "normal"
     property string iconName: ""
-    property color toneColor: ThemeTokens.colorSuccess
-    property color panelColor: ThemeTokens.colorAccentSoft
-    property color lineColor: ThemeTokens.colorBorder
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.statusText
+    property color toneColor: HyThemeTokens.colorSuccess
+    property color panelColor: HyThemeTokens.colorAccentSoft
+    property color lineColor: HyThemeTokens.colorBorder
+    property color textColor: HyThemeTokens.colorTextPrimary
+    property color mutedTextColor: HyThemeTokens.statusText
 
     readonly property string statusText: status.length > 0 ? status : value
 
     readonly property color severityColor: {
-        if (severity === "alarm" || severity === "danger")   return ThemeTokens.colorDanger
-        if (severity === "warning" || severity === "stopped") return ThemeTokens.colorWarning
-        if (severity === "disabled" || severity === "offline") return ThemeTokens.statusText
+        if (severity === "alarm" || severity === "danger")   return HyThemeTokens.colorDanger
+        if (severity === "warning" || severity === "stopped") return HyThemeTokens.colorWarning
+        if (severity === "disabled" || severity === "offline") return HyThemeTokens.statusText
         return toneColor
     }
 

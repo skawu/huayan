@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "category": "设备组件",
   "description": "用于管路通断与流量调节的阀门运行组件。",
-  "designerEntryUri": "qrc:/huayan/designer/components/IndustrialValvePreview.qml",
-  "runtimeEntryUri": "qrc:/huayan/runtime/components/IndustrialValveRuntime.qml",
+  "designerEntryUri": "qrc:/huayan/designer/components/HyIndustrialValvePreview.qml",
+  "runtimeEntryUri": "qrc:/huayan/runtime/components/HyIndustrialValveRuntime.qml",
   "defaultSize": {
     "width": 160,
     "height": 120

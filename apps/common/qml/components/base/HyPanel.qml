@@ -9,18 +9,18 @@ Rectangle {
     property bool elevated: false
     property int elevation: elevated ? 2 : 0
 
-    color: ThemeTokens.colorBgPanel
-    radius: ThemeTokens.radiusMd
+    color: HyThemeTokens.colorBgPanel
+    radius: HyThemeTokens.radiusMd
     border.width: 1
-    border.color: ThemeTokens.colorBorder
+    border.color: HyThemeTokens.colorBorder
 
     layer.enabled: elevation > 0
     layer.effect: DropShadow {
-        color: ThemeTokens.shadowColor
-        radius: elevation === 1 ? ThemeTokens.shadowBlurLow : elevation === 2 ? ThemeTokens.shadowBlurMid : ThemeTokens.shadowBlurHigh
+        color: HyThemeTokens.shadowColor
+        radius: elevation === 1 ? HyThemeTokens.shadowBlurLow : elevation === 2 ? HyThemeTokens.shadowBlurMid : HyThemeTokens.shadowBlurHigh
         samples: 16
         blurRadius: elevation === 1 ? 4 : elevation === 2 ? 8 : 12
-        opacity: elevation === 1 ? ThemeTokens.shadowOpacityLow : elevation === 2 ? ThemeTokens.shadowOpacityMid : ThemeTokens.shadowOpacityHigh
+        opacity: elevation === 1 ? HyThemeTokens.shadowOpacityLow : elevation === 2 ? HyThemeTokens.shadowOpacityMid : HyThemeTokens.shadowOpacityHigh
         y: elevation * 2
     }
 }

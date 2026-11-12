@@ -146,7 +146,7 @@ public:
     /// 暴露可复用资产目录（模板/套件/组件）给 Designer，作为“资产/构件拖拽复用”
     /// 能力（对标 LongWallMind6.0 无代码组态）的设计期入口。快照来自 canonical
     /// 工业资产 bootstrap（IndustrialAssetCatalog，最终由 ADR-HY-012 的 AssetPackage
-    /// 加载链路替代）；控件现由 DesignerWorkspacePane → ComponentLibraryPanel 消费。
+    /// 加载链路替代）；控件现由 HyWorkspacePane → HyComponentLibraryPanel 消费。
     Q_INVOKABLE QVariantMap assetCatalog();
 
     /// #1177 模型驱动复用：把"类型默认 → 实例继承 + 差异化覆盖"合并语义暴露给 QML。

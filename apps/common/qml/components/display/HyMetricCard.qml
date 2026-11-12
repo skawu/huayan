@@ -17,17 +17,17 @@ Rectangle {
     // tagFreshness: never-observed|fresh|stale。质量须诚实呈现，不得冒充实时 Good。
     property int tagQuality: 0
     property string tagFreshness: "never-observed"
-    property color toneColor: ThemeTokens.colorAccent
-    property color panelColor: ThemeTokens.pageSurfaceRaised
-    property color lineColor: ThemeTokens.colorBorder
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.colorTextSecondary
+    property color toneColor: HyThemeTokens.colorAccent
+    property color panelColor: HyThemeTokens.pageSurfaceRaised
+    property color lineColor: HyThemeTokens.colorBorder
+    property color textColor: HyThemeTokens.colorTextPrimary
+    property color mutedTextColor: HyThemeTokens.colorTextSecondary
     property color valueColor: textColor
 
     readonly property color statusColor: {
-        if (status === "alarm" || status === "danger")   return ThemeTokens.colorDanger
-        if (status === "warning") return ThemeTokens.colorWarning
-        if (status === "offline" || status === "disabled") return ThemeTokens.colorTextSecondary
+        if (status === "alarm" || status === "danger")   return HyThemeTokens.colorDanger
+        if (status === "warning") return HyThemeTokens.colorWarning
+        if (status === "offline" || status === "disabled") return HyThemeTokens.colorTextSecondary
         return toneColor
     }
 
@@ -38,8 +38,8 @@ Rectangle {
     }
 
     readonly property color trendColor: {
-        if (trend === "up")    return ThemeTokens.colorSuccess
-        if (trend === "down")  return ThemeTokens.colorDanger
+        if (trend === "up")    return HyThemeTokens.colorSuccess
+        if (trend === "down")  return HyThemeTokens.colorDanger
         return mutedTextColor
     }
 
@@ -51,12 +51,12 @@ Rectangle {
         tagQuality === 1 ? "BAD" :
         tagQuality === 2 ? "Uncertain" : ""
     readonly property color __qualityColor:
-        tagFreshness === "never-observed" ? ThemeTokens.colorTextSecondary :
-        tagFreshness === "stale" ? ThemeTokens.colorWarning :
-        tagQuality === 0 ? ThemeTokens.colorSuccess :
-        tagQuality === 1 ? ThemeTokens.colorDanger :
-        tagQuality === 2 ? ThemeTokens.colorWarning :
-        ThemeTokens.colorSuccess
+        tagFreshness === "never-observed" ? HyThemeTokens.colorTextSecondary :
+        tagFreshness === "stale" ? HyThemeTokens.colorWarning :
+        tagQuality === 0 ? HyThemeTokens.colorSuccess :
+        tagQuality === 1 ? HyThemeTokens.colorDanger :
+        tagQuality === 2 ? HyThemeTokens.colorWarning :
+        HyThemeTokens.colorSuccess
 
     radius: 12
     color: panelColor

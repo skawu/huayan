@@ -38,7 +38,7 @@
         "items": [
           {
             "id": "item-header-section",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "OG-01 油气管道监控系统",
@@ -272,7 +272,7 @@
           },
           {
             "id": "item-trend-pressure",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 20, "y": 800, "width": 580, "height": 250,
             "properties": {
               "title": "入口压力趋势",
@@ -286,7 +286,7 @@
           },
           {
             "id": "item-trend-flow",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 620, "y": 800, "width": 580, "height": 250,
             "properties": {
               "title": "流量趋势",
@@ -300,7 +300,7 @@
           },
           {
             "id": "item-trend-vibration",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 1220, "y": 800, "width": 580, "height": 250,
             "properties": {
               "title": "泵振动趋势",
@@ -324,7 +324,7 @@
         "items": [
           {
             "id": "item-pump-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "泵站详情 · P-01 首站",

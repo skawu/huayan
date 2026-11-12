@@ -30,7 +30,7 @@ file(MAKE_DIRECTORY "${_fx}/apps/common/qml/theme")
 file(MAKE_DIRECTORY "${_fx}/apps/demo")
 
 # ── 夹具：令牌宿主（多候选 + 唯一候选）────────────────────────────────────────
-file(WRITE "${_fx}/apps/common/qml/theme/ThemeTokens.qml"
+file(WRITE "${_fx}/apps/common/qml/theme/HyThemeTokens.qml"
 "pragma Singleton
 import QtQuick
 QtObject {

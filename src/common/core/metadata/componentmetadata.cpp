@@ -270,11 +270,11 @@ QVariantList ComponentMetadataRegistry::allMetadata() const
 void ComponentMetadataRegistry::registerBuiltins()
 {
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialConveyorSegment"),
+        QStringLiteral("HyIndustrialConveyorSegment"),
         QStringLiteral("工业输送段"),
         QStringLiteral("Main Conveyor"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/qml/components/process/IndustrialConveyorSegment.qml"),
+        QStringLiteral("runtime/qml/components/process/HyIndustrialConveyorSegment.qml"),
         QVariantMap{
             {QStringLiteral("label"), QStringLiteral("CV-01")},
             {QStringLiteral("active"), true}
@@ -294,11 +294,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialEquipmentBlock"),
+        QStringLiteral("HyIndustrialEquipmentBlock"),
         QStringLiteral("工业设备块"),
         QStringLiteral("Crusher Unit"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/qml/components/process/IndustrialEquipmentBlock.qml"),
+        QStringLiteral("runtime/qml/components/process/HyIndustrialEquipmentBlock.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("CR-01")},
             {QStringLiteral("statusText"), QStringLiteral("Running")}
@@ -317,11 +317,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialSiloUnit"),
+        QStringLiteral("HyIndustrialSiloUnit"),
         QStringLiteral("工业筒仓单元"),
         QStringLiteral("Storage Bin"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/qml/components/process/IndustrialSiloUnit.qml"),
+        QStringLiteral("runtime/qml/components/process/HyIndustrialSiloUnit.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Silo A")},
             {QStringLiteral("levelText"), QStringLiteral("68%")}
@@ -340,11 +340,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialVideoTile"),
+        QStringLiteral("HyIndustrialVideoTile"),
         QStringLiteral("工业视频卡片"),
         QStringLiteral("视频/监控"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/qml/components/video/IndustrialVideoTile.qml"),
+        QStringLiteral("runtime/qml/components/video/HyIndustrialVideoTile.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Feed 01")},
             {QStringLiteral("state"), QStringLiteral("online")},
@@ -444,11 +444,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialFlowConnector"),
+        QStringLiteral("HyIndustrialFlowConnector"),
         QStringLiteral("工业流程连接段"),
         QStringLiteral("Transfer Chute"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/qml/components/process/IndustrialFlowConnector.qml"),
+        QStringLiteral("runtime/qml/components/process/HyIndustrialFlowConnector.qml"),
         QVariantMap{
             {QStringLiteral("label"), QStringLiteral("CH-01")},
             {QStringLiteral("active"), true}
@@ -596,11 +596,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialOverviewSummaryRail"),
+        QStringLiteral("HyIndustrialOverviewSummaryRail"),
         QStringLiteral("总览状态侧栏"),
         QStringLiteral("Status / Alarm Rails"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml"),
+        QStringLiteral("runtime/qml/components/overview/HyIndustrialOverviewSummaryRail.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("State / Alarm Rail")},
             {QStringLiteral("sideStatusItems"), QVariantList{}},
@@ -624,11 +624,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialOverviewBottomSummary"),
+        QStringLiteral("HyIndustrialOverviewBottomSummary"),
         QStringLiteral("总览底部信息带"),
         QStringLiteral("Summary Strip"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewBottomSummary.qml"),
+        QStringLiteral("runtime/qml/components/overview/HyIndustrialOverviewBottomSummary.qml"),
         QVariantMap{
             {QStringLiteral("summaryItems"), QVariantList{}}
         },
@@ -671,11 +671,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialOverviewHeaderSection"),
+        QStringLiteral("HyIndustrialOverviewHeaderSection"),
         QStringLiteral("总览页头部区"),
         QStringLiteral("Overview Header"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml"),
+        QStringLiteral("runtime/qml/components/overview/HyIndustrialOverviewHeaderSection.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("P0 Central Control Overview")},
             {QStringLiteral("subtitle"), QStringLiteral("Dispatch / storage / field health / alarms")},
@@ -696,11 +696,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialOverviewKpiBand"),
+        QStringLiteral("HyIndustrialOverviewKpiBand"),
         QStringLiteral("总览 KPI 带"),
         QStringLiteral("KPI / Summary"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewKpiBand.qml"),
+        QStringLiteral("runtime/qml/components/overview/HyIndustrialOverviewKpiBand.qml"),
         QVariantMap{
             {QStringLiteral("cardWidth"), 244},
             {QStringLiteral("cardHeight"), 116},
@@ -720,11 +720,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialOverviewMainRegion"),
+        QStringLiteral("HyIndustrialOverviewMainRegion"),
         QStringLiteral("总览主监控区"),
         QStringLiteral("Monitoring Blocks"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewMainRegion.qml"),
+        QStringLiteral("runtime/qml/components/overview/HyIndustrialOverviewMainRegion.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Main Monitoring Region")},
             {QStringLiteral("subtitle"), QStringLiteral("Whole-plant posture / dispatch center / storage and utility command focus")}
@@ -742,11 +742,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialVideoP0HeaderSection"),
+        QStringLiteral("HyIndustrialVideoP0HeaderSection"),
         QStringLiteral("视频联合监控头部区"),
         QStringLiteral("Video Header"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml"),
+        QStringLiteral("runtime/qml/components/video/HyIndustrialVideoP0HeaderSection.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("JOINT VIDEO COMMAND")},
             {QStringLiteral("subtitle"), QStringLiteral("video wall / alarm verification / operator response / field dispatch coordination")}
@@ -764,11 +764,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialVideoP0JointBand"),
+        QStringLiteral("HyIndustrialVideoP0JointBand"),
         QStringLiteral("视频联合监控信息带"),
         QStringLiteral("Joint Monitor Strip"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0JointBand.qml"),
+        QStringLiteral("runtime/qml/components/video/HyIndustrialVideoP0JointBand.qml"),
         QVariantMap{
             {QStringLiteral("items"), QVariantList{}}
         },
@@ -784,11 +784,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialVideoP0WallSection"),
+        QStringLiteral("HyIndustrialVideoP0WallSection"),
         QStringLiteral("视频联合监控主墙区"),
         QStringLiteral("Video Wall"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0WallSection.qml"),
+        QStringLiteral("runtime/qml/components/video/HyIndustrialVideoP0WallSection.qml"),
         QVariantMap{
             {QStringLiteral("tiles"), QVariantList{}}
         },
@@ -804,11 +804,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialVideoP0OperationsRail"),
+        QStringLiteral("HyIndustrialVideoP0OperationsRail"),
         QStringLiteral("视频联合监控运营侧栏"),
         QStringLiteral("Status / Alarm Rails"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml"),
+        QStringLiteral("runtime/qml/components/video/HyIndustrialVideoP0OperationsRail.qml"),
         QVariantMap{
             {QStringLiteral("monitorItems"), QVariantList{}},
             {QStringLiteral("eventItems"), QVariantList{}},
@@ -830,11 +830,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialTrendPanel"),
+        QStringLiteral("HyIndustrialTrendPanel"),
         QStringLiteral("工业趋势面板"),
         QStringLiteral("Monitoring Blocks"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/common/IndustrialTrendPanel.qml"),
+        QStringLiteral("runtime/qml/components/common/HyIndustrialTrendPanel.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Throughput Trend")},
             {QStringLiteral("summaryValue"), QStringLiteral("820")},
@@ -855,11 +855,11 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
-        QStringLiteral("IndustrialSideStatusPanel"),
+        QStringLiteral("HyIndustrialSideStatusPanel"),
         QStringLiteral("工业侧边状态面板"),
         QStringLiteral("Status / Alarm Rails"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/qml/components/common/IndustrialSideStatusPanel.qml"),
+        QStringLiteral("runtime/qml/components/common/HyIndustrialSideStatusPanel.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Monitor Status")},
             {QStringLiteral("items"), QVariantList{}}

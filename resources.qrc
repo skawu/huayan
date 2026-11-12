@@ -13,71 +13,71 @@
         <file alias="apps/designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
         <file alias="apps/designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>
         <!-- ② 模型驱动看板：builtin 资产构件（指标卡 / 水泵）的设计时预览与运行态，
-             经 tagManager 做标签实时绑定（DesignerComponentHost 透传 bindingModels）。 -->
-        <file alias="huayan/designer/components/IndustrialMetricCardPreview.qml">apps/designer/qml/components/industrial/IndustrialMetricCardPreview.qml</file>
-        <file alias="huayan/runtime/components/IndustrialMetricCardRuntime.qml">apps/designer/qml/components/industrial/IndustrialMetricCardRuntime.qml</file>
-        <file alias="huayan/designer/components/IndustrialPumpPreview.qml">apps/designer/qml/components/industrial/IndustrialPumpPreview.qml</file>
-        <file alias="huayan/runtime/components/IndustrialPumpRuntime.qml">apps/designer/qml/components/industrial/IndustrialPumpRuntime.qml</file>
-        <file alias="huayan/runtime/components/IndustrialStatusLightRuntime.qml">apps/designer/qml/components/industrial/IndustrialStatusLightRuntime.qml</file>
-        <file alias="huayan/runtime/components/IndustrialLabeledValueRuntime.qml">apps/designer/qml/components/industrial/IndustrialLabeledValueRuntime.qml</file>
-        <file alias="huayan/designer/components/IndustrialStatusLightPreview.qml">apps/designer/qml/components/industrial/IndustrialStatusLightPreview.qml</file>
-        <file alias="huayan/designer/components/IndustrialLabeledValuePreview.qml">apps/designer/qml/components/industrial/IndustrialLabeledValuePreview.qml</file>
-        <file alias="huayan/designer/components/IndustrialTankPreview.qml">apps/designer/qml/components/industrial/IndustrialTankPreview.qml</file>
-        <file alias="huayan/runtime/components/IndustrialTankRuntime.qml">apps/designer/qml/components/industrial/IndustrialTankRuntime.qml</file>
-        <file alias="huayan/designer/components/IndustrialValvePreview.qml">apps/designer/qml/components/industrial/IndustrialValvePreview.qml</file>
-        <file alias="huayan/runtime/components/IndustrialValveRuntime.qml">apps/designer/qml/components/industrial/IndustrialValveRuntime.qml</file>
-        <file alias="huayan/designer/components/IndustrialPipePreview.qml">apps/designer/qml/components/industrial/IndustrialPipePreview.qml</file>
-        <file alias="huayan/runtime/components/IndustrialPipeRuntime.qml">apps/designer/qml/components/industrial/IndustrialPipeRuntime.qml</file>
-        <file alias="apps/designer/qml/components/DesignerBindingsActionsPanel.qml">apps/designer/qml/components/DesignerBindingsActionsPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerBottomPanel.qml">apps/designer/qml/components/DesignerBottomPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerCanvasToolbar.qml">apps/designer/qml/components/DesignerCanvasToolbar.qml</file>
-        <file alias="apps/designer/qml/components/DesignerHeaderToolBar.qml">apps/designer/qml/components/DesignerHeaderToolBar.qml</file>
-        <file alias="apps/designer/qml/components/DesignerInfoCard.qml">apps/designer/qml/components/DesignerInfoCard.qml</file>
-        <file alias="apps/designer/qml/components/DesignerPresetStatusCards.qml">apps/designer/qml/components/DesignerPresetStatusCards.qml</file>
-        <file alias="apps/designer/qml/components/DesignerInspectorPanel.qml">apps/designer/qml/components/DesignerInspectorPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerCanvasPanel.qml">apps/designer/qml/components/DesignerCanvasPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerComponentPalette.qml">apps/designer/qml/components/DesignerComponentPalette.qml</file>
-        <file alias="apps/designer/qml/components/ComponentLibraryPanel.qml">apps/designer/qml/components/ComponentLibraryPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerLeftPanel.qml">apps/designer/qml/components/DesignerLeftPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerLibraryPanel.qml">apps/designer/qml/components/DesignerLibraryPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerProjectPanel.qml">apps/designer/qml/components/DesignerProjectPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerPropertiesPanel.qml">apps/designer/qml/components/DesignerPropertiesPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerSideNavPanel.qml">apps/designer/qml/components/DesignerSideNavPanel.qml</file>
-        <file alias="apps/designer/qml/components/StyledComboBox.qml">apps/designer/qml/components/StyledComboBox.qml</file>
-        <file alias="apps/designer/qml/components/DesignerStatusBar.qml">apps/designer/qml/components/DesignerStatusBar.qml</file>
-        <file alias="apps/designer/qml/components/DesignerStyledComponents.qml">apps/designer/qml/components/DesignerStyledComponents.qml</file>
-        <file alias="apps/designer/qml/components/DesignerTemplateEntryPanel.qml">apps/designer/qml/components/DesignerTemplateEntryPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerContextTree.qml">apps/designer/qml/components/DesignerContextTree.qml</file>
-        <file alias="apps/designer/qml/components/DesignerWorkspacePane.qml">apps/designer/qml/components/DesignerWorkspacePane.qml</file>
-        <file alias="apps/designer/qml/components/DesignerWelcomePage.qml">apps/designer/qml/components/DesignerWelcomePage.qml</file>
-        <file alias="apps/designer/qml/components/DesignerDeviceModelPrototype.qml">apps/designer/qml/components/DesignerDeviceModelPrototype.qml</file>
-        <file alias="apps/designer/qml/components/DesignerPointImportPrototype.qml">apps/designer/qml/components/DesignerPointImportPrototype.qml</file>
-        <file alias="apps/designer/qml/components/DesignerBindingActionPrototype.qml">apps/designer/qml/components/DesignerBindingActionPrototype.qml</file>
-        <file alias="apps/designer/qml/components/DesignerOverviewScene.qml">apps/designer/qml/components/DesignerOverviewScene.qml</file>
-        <file alias="apps/designer/qml/components/OverviewStatusPanel.qml">apps/designer/qml/components/OverviewStatusPanel.qml</file>
-        <file alias="apps/designer/qml/components/OverviewProductionPanel.qml">apps/designer/qml/components/OverviewProductionPanel.qml</file>
-        <file alias="apps/designer/qml/components/OverviewConveyorBlock.qml">apps/designer/qml/components/OverviewConveyorBlock.qml</file>
-        <file alias="apps/designer/qml/components/OverviewTransferNode.qml">apps/designer/qml/components/OverviewTransferNode.qml</file>
-        <file alias="apps/designer/qml/components/OverviewPumpRoom.qml">apps/designer/qml/components/OverviewPumpRoom.qml</file>
-        <file alias="apps/designer/qml/components/OverviewSiloPanel.qml">apps/designer/qml/components/OverviewSiloPanel.qml</file>
-        <file alias="apps/designer/qml/components/OverviewCameraTag.qml">apps/designer/qml/components/OverviewCameraTag.qml</file>
-        <file alias="apps/designer/qml/components/OverviewGlobalControls.qml">apps/designer/qml/components/OverviewGlobalControls.qml</file>
-        <file alias="apps/designer/qml/components/DesignerComponentHost.qml">apps/designer/qml/components/DesignerComponentHost.qml</file>
-        <file alias="apps/designer/qml/components/DeviceTreePanel.qml">apps/designer/qml/components/DeviceTreePanel.qml</file>
-        <file alias="apps/designer/qml/components/FBComponentLibPanel.qml">apps/designer/qml/components/FBComponentLibPanel.qml</file>
-        <file alias="apps/designer/qml/components/FBPropertyPanel.qml">apps/designer/qml/components/FBPropertyPanel.qml</file>
-        <file alias="apps/designer/qml/components/MultiPageTabBar.qml">apps/designer/qml/components/MultiPageTabBar.qml</file>
-        <file alias="apps/designer/qml/components/ValidationErrorPanel.qml">apps/designer/qml/components/ValidationErrorPanel.qml</file>
-        <file alias="apps/designer/qml/components/DesignerAppHeader.qml">apps/designer/qml/components/DesignerAppHeader.qml</file>
-        <file alias="apps/designer/qml/components/DesignerAppStatusBar.qml">apps/designer/qml/components/DesignerAppStatusBar.qml</file>
-        <file alias="apps/designer/qml/components/DesignerCanvasNode.qml">apps/designer/qml/components/DesignerCanvasNode.qml</file>
-        <file alias="apps/designer/qml/components/DesignerEditorPageHost.qml">apps/designer/qml/components/DesignerEditorPageHost.qml</file>
-        <file alias="apps/designer/qml/components/DesignerModeStatusBar.qml">apps/designer/qml/components/DesignerModeStatusBar.qml</file>
-        <file alias="apps/designer/qml/components/DesignerOnlineEditorPageHost.qml">apps/designer/qml/components/DesignerOnlineEditorPageHost.qml</file>
-        <file alias="apps/designer/qml/components/DesignerOverviewPage.qml">apps/designer/qml/components/DesignerOverviewPage.qml</file>
-        <file alias="apps/designer/qml/components/DesignerRealWidgetHost.qml">apps/designer/qml/components/DesignerRealWidgetHost.qml</file>
-        <file alias="apps/designer/qml/components/DesignerStandardDialogs.qml">apps/designer/qml/components/DesignerStandardDialogs.qml</file>
-        <file alias="apps/designer/qml/components/DesignerWelcomePageHost.qml">apps/designer/qml/components/DesignerWelcomePageHost.qml</file>
+             经 tagManager 做标签实时绑定（HyComponentHost 透传 bindingModels）。 -->
+        <file alias="huayan/designer/components/HyIndustrialMetricCardPreview.qml">apps/designer/qml/components/industrial/HyIndustrialMetricCardPreview.qml</file>
+        <file alias="huayan/runtime/components/HyIndustrialMetricCardRuntime.qml">apps/designer/qml/components/industrial/HyIndustrialMetricCardRuntime.qml</file>
+        <file alias="huayan/designer/components/HyIndustrialPumpPreview.qml">apps/designer/qml/components/industrial/HyIndustrialPumpPreview.qml</file>
+        <file alias="huayan/runtime/components/HyIndustrialPumpRuntime.qml">apps/designer/qml/components/industrial/HyIndustrialPumpRuntime.qml</file>
+        <file alias="huayan/runtime/components/HyIndustrialStatusLightRuntime.qml">apps/designer/qml/components/industrial/HyIndustrialStatusLightRuntime.qml</file>
+        <file alias="huayan/runtime/components/HyIndustrialLabeledValueRuntime.qml">apps/designer/qml/components/industrial/HyIndustrialLabeledValueRuntime.qml</file>
+        <file alias="huayan/designer/components/HyIndustrialStatusLightPreview.qml">apps/designer/qml/components/industrial/HyIndustrialStatusLightPreview.qml</file>
+        <file alias="huayan/designer/components/HyIndustrialLabeledValuePreview.qml">apps/designer/qml/components/industrial/HyIndustrialLabeledValuePreview.qml</file>
+        <file alias="huayan/designer/components/HyIndustrialTankPreview.qml">apps/designer/qml/components/industrial/HyIndustrialTankPreview.qml</file>
+        <file alias="huayan/runtime/components/HyIndustrialTankRuntime.qml">apps/designer/qml/components/industrial/HyIndustrialTankRuntime.qml</file>
+        <file alias="huayan/designer/components/HyIndustrialValvePreview.qml">apps/designer/qml/components/industrial/HyIndustrialValvePreview.qml</file>
+        <file alias="huayan/runtime/components/HyIndustrialValveRuntime.qml">apps/designer/qml/components/industrial/HyIndustrialValveRuntime.qml</file>
+        <file alias="huayan/designer/components/HyIndustrialPipePreview.qml">apps/designer/qml/components/industrial/HyIndustrialPipePreview.qml</file>
+        <file alias="huayan/runtime/components/HyIndustrialPipeRuntime.qml">apps/designer/qml/components/industrial/HyIndustrialPipeRuntime.qml</file>
+        <file alias="apps/designer/qml/components/HyBindingsActionsPanel.qml">apps/designer/qml/components/HyBindingsActionsPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyBottomPanel.qml">apps/designer/qml/components/HyBottomPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyCanvasToolbar.qml">apps/designer/qml/components/HyCanvasToolbar.qml</file>
+        <file alias="apps/designer/qml/components/HyHeaderToolBar.qml">apps/designer/qml/components/HyHeaderToolBar.qml</file>
+        <file alias="apps/designer/qml/components/HyInfoCard.qml">apps/designer/qml/components/HyInfoCard.qml</file>
+        <file alias="apps/designer/qml/components/HyPresetStatusCards.qml">apps/designer/qml/components/HyPresetStatusCards.qml</file>
+        <file alias="apps/designer/qml/components/HyInspectorPanel.qml">apps/designer/qml/components/HyInspectorPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyCanvasPanel.qml">apps/designer/qml/components/HyCanvasPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyComponentPalette.qml">apps/designer/qml/components/HyComponentPalette.qml</file>
+        <file alias="apps/designer/qml/components/HyComponentLibraryPanel.qml">apps/designer/qml/components/HyComponentLibraryPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyLeftPanel.qml">apps/designer/qml/components/HyLeftPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyLibraryPanel.qml">apps/designer/qml/components/HyLibraryPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyProjectPanel.qml">apps/designer/qml/components/HyProjectPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyPropertiesPanel.qml">apps/designer/qml/components/HyPropertiesPanel.qml</file>
+        <file alias="apps/designer/qml/components/HySideNavPanel.qml">apps/designer/qml/components/HySideNavPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyStyledComboBox.qml">apps/designer/qml/components/HyStyledComboBox.qml</file>
+        <file alias="apps/designer/qml/components/HyStatusBar.qml">apps/designer/qml/components/HyStatusBar.qml</file>
+        <file alias="apps/designer/qml/components/HyStyledComponents.qml">apps/designer/qml/components/HyStyledComponents.qml</file>
+        <file alias="apps/designer/qml/components/HyTemplateEntryPanel.qml">apps/designer/qml/components/HyTemplateEntryPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyContextTree.qml">apps/designer/qml/components/HyContextTree.qml</file>
+        <file alias="apps/designer/qml/components/HyWorkspacePane.qml">apps/designer/qml/components/HyWorkspacePane.qml</file>
+        <file alias="apps/designer/qml/components/HyWelcomePage.qml">apps/designer/qml/components/HyWelcomePage.qml</file>
+        <file alias="apps/designer/qml/components/HyDeviceModelPrototype.qml">apps/designer/qml/components/HyDeviceModelPrototype.qml</file>
+        <file alias="apps/designer/qml/components/HyPointImportPrototype.qml">apps/designer/qml/components/HyPointImportPrototype.qml</file>
+        <file alias="apps/designer/qml/components/HyBindingActionPrototype.qml">apps/designer/qml/components/HyBindingActionPrototype.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewScene.qml">apps/designer/qml/components/HyOverviewScene.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewStatusPanel.qml">apps/designer/qml/components/HyOverviewStatusPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewProductionPanel.qml">apps/designer/qml/components/HyOverviewProductionPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewConveyorBlock.qml">apps/designer/qml/components/HyOverviewConveyorBlock.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewTransferNode.qml">apps/designer/qml/components/HyOverviewTransferNode.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewPumpRoom.qml">apps/designer/qml/components/HyOverviewPumpRoom.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewSiloPanel.qml">apps/designer/qml/components/HyOverviewSiloPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewCameraTag.qml">apps/designer/qml/components/HyOverviewCameraTag.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewGlobalControls.qml">apps/designer/qml/components/HyOverviewGlobalControls.qml</file>
+        <file alias="apps/designer/qml/components/HyComponentHost.qml">apps/designer/qml/components/HyComponentHost.qml</file>
+        <file alias="apps/designer/qml/components/HyDeviceTreePanel.qml">apps/designer/qml/components/HyDeviceTreePanel.qml</file>
+        <file alias="apps/designer/qml/components/HyFBComponentLibPanel.qml">apps/designer/qml/components/HyFBComponentLibPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyFBPropertyPanel.qml">apps/designer/qml/components/HyFBPropertyPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyMultiPageTabBar.qml">apps/designer/qml/components/HyMultiPageTabBar.qml</file>
+        <file alias="apps/designer/qml/components/HyValidationErrorPanel.qml">apps/designer/qml/components/HyValidationErrorPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyAppHeader.qml">apps/designer/qml/components/HyAppHeader.qml</file>
+        <file alias="apps/designer/qml/components/HyAppStatusBar.qml">apps/designer/qml/components/HyAppStatusBar.qml</file>
+        <file alias="apps/designer/qml/components/HyCanvasNode.qml">apps/designer/qml/components/HyCanvasNode.qml</file>
+        <file alias="apps/designer/qml/components/HyEditorPageHost.qml">apps/designer/qml/components/HyEditorPageHost.qml</file>
+        <file alias="apps/designer/qml/components/HyModeStatusBar.qml">apps/designer/qml/components/HyModeStatusBar.qml</file>
+        <file alias="apps/designer/qml/components/HyOnlineEditorPageHost.qml">apps/designer/qml/components/HyOnlineEditorPageHost.qml</file>
+        <file alias="apps/designer/qml/components/HyOverviewPage.qml">apps/designer/qml/components/HyOverviewPage.qml</file>
+        <file alias="apps/designer/qml/components/HyRealWidgetHost.qml">apps/designer/qml/components/HyRealWidgetHost.qml</file>
+        <file alias="apps/designer/qml/components/HyStandardDialogs.qml">apps/designer/qml/components/HyStandardDialogs.qml</file>
+        <file alias="apps/designer/qml/components/HyWelcomePageHost.qml">apps/designer/qml/components/HyWelcomePageHost.qml</file>
         <file alias="apps/designer/qml/components/qmldir">apps/designer/qml/components/qmldir</file>
         <!-- prototype theme (componentized refactoring) -->
         <file alias="apps/designer/qml/prototype/HyPrototypeTheme.qml">apps/designer/qml/prototype/HyPrototypeTheme.qml</file>
@@ -129,27 +129,27 @@
         <file alias="apps/designer/qml/app/HyDeviceLibraryPage.qml">apps/designer/qml/app/HyDeviceLibraryPage.qml</file>
         <!-- online mode panels (V0.4.3.0) -->
         <!-- ai service config panel (V0.7.0.0) -->
-        <file alias="apps/designer/qml/ai/AiConfigPanel.qml">apps/designer/qml/ai/AiConfigPanel.qml</file>
+        <file alias="apps/designer/qml/ai/HyAiConfigPanel.qml">apps/designer/qml/ai/HyAiConfigPanel.qml</file>
         <!-- mes integration config panel (V0.7.2.0) -->
-        <file alias="apps/designer/qml/integration/MesConfigPanel.qml">apps/designer/qml/integration/MesConfigPanel.qml</file>
-        <file alias="apps/designer/qml/online/MqttConnectionPanel.qml">apps/designer/qml/online/MqttConnectionPanel.qml</file>
-        <file alias="apps/designer/qml/online/OnlineStatusPanel.qml">apps/designer/qml/online/OnlineStatusPanel.qml</file>
-        <file alias="apps/designer/qml/online/DataSourceConfigPanel.qml">apps/designer/qml/online/DataSourceConfigPanel.qml</file>
-        <file alias="apps/designer/qml/online/DeployDialog.qml">apps/designer/qml/online/DeployDialog.qml</file>
-        <file alias="apps/designer/qml/online/OnlineWorkspacePane.qml">apps/designer/qml/online/OnlineWorkspacePane.qml</file>
-        <file alias="apps/designer/qml/dialogs/NewProjectDialog.qml">apps/designer/qml/dialogs/NewProjectDialog.qml</file>
-        <file alias="apps/designer/qml/dialogs/CreateDeviceDialog.qml">apps/designer/qml/dialogs/CreateDeviceDialog.qml</file>
-        <file alias="apps/designer/qml/components/MultiPageTabBar.qml">apps/designer/qml/components/MultiPageTabBar.qml</file>
-        <file alias="apps/designer/qml/components/DeviceTreePanel.qml">apps/designer/qml/components/DeviceTreePanel.qml</file>
-        <file alias="apps/designer/qml/components/FBPropertyPanel.qml">apps/designer/qml/components/FBPropertyPanel.qml</file>
-        <file alias="apps/designer/qml/components/FBComponentLibPanel.qml">apps/designer/qml/components/FBComponentLibPanel.qml</file>
-        <file alias="apps/designer/qml/components/ValidationErrorPanel.qml">apps/designer/qml/components/ValidationErrorPanel.qml</file>
-        <file alias="apps/designer/qml/canvas/FBCanvasItem.qml">apps/designer/qml/canvas/FBCanvasItem.qml</file>
-        <file alias="apps/designer/qml/canvas/FBBlockItem.qml">apps/designer/qml/canvas/FBBlockItem.qml</file>
-        <file alias="apps/designer/qml/canvas/ConnectionLine.qml">apps/designer/qml/canvas/ConnectionLine.qml</file>
+        <file alias="apps/designer/qml/integration/HyMesConfigPanel.qml">apps/designer/qml/integration/HyMesConfigPanel.qml</file>
+        <file alias="apps/designer/qml/online/HyMqttConnectionPanel.qml">apps/designer/qml/online/HyMqttConnectionPanel.qml</file>
+        <file alias="apps/designer/qml/online/HyOnlineStatusPanel.qml">apps/designer/qml/online/HyOnlineStatusPanel.qml</file>
+        <file alias="apps/designer/qml/online/HyDataSourceConfigPanel.qml">apps/designer/qml/online/HyDataSourceConfigPanel.qml</file>
+        <file alias="apps/designer/qml/online/HyDeployDialog.qml">apps/designer/qml/online/HyDeployDialog.qml</file>
+        <file alias="apps/designer/qml/online/HyOnlineWorkspacePane.qml">apps/designer/qml/online/HyOnlineWorkspacePane.qml</file>
+        <file alias="apps/designer/qml/dialogs/HyNewProjectDialog.qml">apps/designer/qml/dialogs/HyNewProjectDialog.qml</file>
+        <file alias="apps/designer/qml/dialogs/HyCreateDeviceDialog.qml">apps/designer/qml/dialogs/HyCreateDeviceDialog.qml</file>
+        <file alias="apps/designer/qml/components/HyMultiPageTabBar.qml">apps/designer/qml/components/HyMultiPageTabBar.qml</file>
+        <file alias="apps/designer/qml/components/HyDeviceTreePanel.qml">apps/designer/qml/components/HyDeviceTreePanel.qml</file>
+        <file alias="apps/designer/qml/components/HyFBPropertyPanel.qml">apps/designer/qml/components/HyFBPropertyPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyFBComponentLibPanel.qml">apps/designer/qml/components/HyFBComponentLibPanel.qml</file>
+        <file alias="apps/designer/qml/components/HyValidationErrorPanel.qml">apps/designer/qml/components/HyValidationErrorPanel.qml</file>
+        <file alias="apps/designer/qml/canvas/HyFBCanvasItem.qml">apps/designer/qml/canvas/HyFBCanvasItem.qml</file>
+        <file alias="apps/designer/qml/canvas/HyFBBlockItem.qml">apps/designer/qml/canvas/HyFBBlockItem.qml</file>
+        <file alias="apps/designer/qml/canvas/HyConnectionLine.qml">apps/designer/qml/canvas/HyConnectionLine.qml</file>
         <file alias="apps/runtime/qml/app/HyErrorPage.qml">apps/runtime/qml/app/HyErrorPage.qml</file>
         <file alias="apps/runtime/qml/app/HyRuntimeApp.qml">apps/runtime/qml/app/HyRuntimeApp.qml</file>
-        <file alias="apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml">apps/runtime/qml/trialbundle/TrialBundleMonitorPage.qml</file>
+        <file alias="apps/runtime/qml/trialbundle/HyTrialBundleMonitorPage.qml">apps/runtime/qml/trialbundle/HyTrialBundleMonitorPage.qml</file>
         <file alias="apps/runtime/qml/trialbundle/reference-pump.json">apps/runtime/tests/fixtures/reference-pump.json</file>
         <file alias="apps/runtime/qml/app/RuntimeTemplateResolver.js">apps/runtime/qml/app/RuntimeTemplateResolver.js</file>
         <file alias="apps/runtime/qml/app/BindingSpecBuilder.js">apps/runtime/qml/app/BindingSpecBuilder.js</file>
@@ -162,7 +162,7 @@
         <file alias="apps/runtime/qml/dashboard/HyTrend.qml">apps/runtime/qml/dashboard/HyTrend.qml</file>
         <file alias="apps/runtime/qml/dashboard/HyTrendPanel.qml">apps/runtime/qml/dashboard/HyTrendPanel.qml</file>
         <file alias="apps/runtime/qml/dashboard/HyButton.qml">apps/runtime/qml/dashboard/HyButton.qml</file>
-        <file alias="apps/runtime/qml/dashboard/DiagnosticPanel.qml">apps/runtime/qml/dashboard/DiagnosticPanel.qml</file>
+        <file alias="apps/runtime/qml/dashboard/HyDiagnosticPanel.qml">apps/runtime/qml/dashboard/HyDiagnosticPanel.qml</file>
         <!-- TD-14 WBS-08（裁定 D3=a，5728052388）：DashboardPage.qml（从未被实例化、数据绑定悬空）
              已退役 —— 文件已删除，产品资源不再包含该页。 -->
         <file alias="apps/runtime/qml/components/base/HyPanelContainer.qml">apps/runtime/qml/components/base/HyPanelContainer.qml</file>
@@ -172,42 +172,42 @@
         <file alias="apps/runtime/qml/components/base/HyMetricCardBase.qml">apps/runtime/qml/components/base/HyMetricCardBase.qml</file>
         <file alias="apps/runtime/qml/components/base/qmldir">apps/runtime/qml/components/base/qmldir</file>
         <file alias="apps/runtime/qml/components/common/HyAlarmTable.qml">apps/runtime/qml/components/common/HyAlarmTable.qml</file>
-        <file alias="apps/runtime/qml/components/common/IndustrialEventList.qml">apps/runtime/qml/components/common/IndustrialEventList.qml</file>
+        <file alias="apps/runtime/qml/components/common/HyIndustrialEventList.qml">apps/runtime/qml/components/common/HyIndustrialEventList.qml</file>
         <file alias="apps/runtime/qml/components/common/HyMetricCard.qml">apps/runtime/qml/components/common/HyMetricCard.qml</file>
         <file alias="apps/runtime/qml/components/common/HyPageHeader.qml">apps/runtime/qml/components/common/HyPageHeader.qml</file>
         <file alias="apps/runtime/qml/components/common/HyPanelSurface.qml">apps/runtime/qml/components/common/HyPanelSurface.qml</file>
-        <file alias="apps/runtime/qml/components/common/IndustrialRegionPanel.qml">apps/runtime/qml/components/common/IndustrialRegionPanel.qml</file>
-        <file alias="apps/runtime/qml/components/common/IndustrialSideStatusPanel.qml">apps/runtime/qml/components/common/IndustrialSideStatusPanel.qml</file>
+        <file alias="apps/runtime/qml/components/common/HyIndustrialRegionPanel.qml">apps/runtime/qml/components/common/HyIndustrialRegionPanel.qml</file>
+        <file alias="apps/runtime/qml/components/common/HyIndustrialSideStatusPanel.qml">apps/runtime/qml/components/common/HyIndustrialSideStatusPanel.qml</file>
         <file alias="apps/runtime/qml/components/common/HyStatusCard.qml">apps/runtime/qml/components/common/HyStatusCard.qml</file>
         <file alias="apps/runtime/qml/components/common/HyStatusLight.qml">apps/runtime/qml/components/common/HyStatusLight.qml</file>
         <file alias="apps/runtime/qml/components/common/HySummaryStrip.qml">apps/runtime/qml/components/common/HySummaryStrip.qml</file>
         <file alias="apps/runtime/qml/components/common/HyActionEntry.qml">apps/runtime/qml/components/common/HyActionEntry.qml</file>
         <file alias="apps/runtime/qml/components/common/HyLabeledValue.qml">apps/runtime/qml/components/common/HyLabeledValue.qml</file>
-        <file alias="apps/runtime/qml/components/common/IndustrialTrendPanel.qml">apps/runtime/qml/components/common/IndustrialTrendPanel.qml</file>
+        <file alias="apps/runtime/qml/components/common/HyIndustrialTrendPanel.qml">apps/runtime/qml/components/common/HyIndustrialTrendPanel.qml</file>
         <file alias="apps/runtime/qml/components/common/qmldir">apps/runtime/qml/components/common/qmldir</file>
         <!-- alarm components (V0.5.2.0) -->
-        <file alias="apps/runtime/qml/alarm/AlarmListPanel.qml">apps/runtime/qml/alarm/AlarmListPanel.qml</file>
-        <file alias="apps/runtime/qml/alarm/AlarmConfigDialog.qml">apps/runtime/qml/alarm/AlarmConfigDialog.qml</file>
-        <file alias="apps/runtime/qml/alarm/AlarmNotificationBar.qml">apps/runtime/qml/alarm/AlarmNotificationBar.qml</file>
+        <file alias="apps/runtime/qml/alarm/HyAlarmListPanel.qml">apps/runtime/qml/alarm/HyAlarmListPanel.qml</file>
+        <file alias="apps/runtime/qml/alarm/HyAlarmConfigDialog.qml">apps/runtime/qml/alarm/HyAlarmConfigDialog.qml</file>
+        <file alias="apps/runtime/qml/alarm/HyAlarmNotificationBar.qml">apps/runtime/qml/alarm/HyAlarmNotificationBar.qml</file>
         <file alias="apps/runtime/qml/alarm/qmldir">apps/runtime/qml/alarm/qmldir</file>
         <file alias="apps/runtime/qml/components/HySidebar.qml">apps/runtime/qml/components/HySidebar.qml</file>
-        <file alias="apps/runtime/qml/components/RuntimeSceneViewport.qml">apps/runtime/qml/components/RuntimeSceneViewport.qml</file>
-        <file alias="apps/runtime/qml/components/RuntimeValidationStage.qml">apps/runtime/qml/components/RuntimeValidationStage.qml</file>
-        <file alias="apps/runtime/qml/components/RuntimeWelcomePage.qml">apps/runtime/qml/components/RuntimeWelcomePage.qml</file>
-        <file alias="apps/runtime/qml/components/RuntimeErrorPage.qml">apps/runtime/qml/components/RuntimeErrorPage.qml</file>
-        <file alias="apps/runtime/qml/components/TagMetadataDisplay.qml">apps/runtime/qml/components/TagMetadataDisplay.qml</file>
-        <file alias="apps/runtime/qml/components/RuntimeStatusBar.qml">apps/runtime/qml/components/RuntimeStatusBar.qml</file>
-        <file alias="apps/runtime/qml/components/RuntimeComponentHost.qml">apps/runtime/qml/components/RuntimeComponentHost.qml</file>
-        <file alias="apps/runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml">apps/runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml</file>
-        <file alias="apps/runtime/qml/components/overview/IndustrialOverviewKpiBand.qml">apps/runtime/qml/components/overview/IndustrialOverviewKpiBand.qml</file>
-        <file alias="apps/runtime/qml/components/overview/IndustrialOverviewMainRegion.qml">apps/runtime/qml/components/overview/IndustrialOverviewMainRegion.qml</file>
-        <file alias="apps/runtime/qml/components/overview/IndustrialOverviewBottomSummary.qml">apps/runtime/qml/components/overview/IndustrialOverviewBottomSummary.qml</file>
-        <file alias="apps/runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml">apps/runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml</file>
+        <file alias="apps/runtime/qml/components/HyRuntimeSceneViewport.qml">apps/runtime/qml/components/HyRuntimeSceneViewport.qml</file>
+        <file alias="apps/runtime/qml/components/HyRuntimeValidationStage.qml">apps/runtime/qml/components/HyRuntimeValidationStage.qml</file>
+        <file alias="apps/runtime/qml/components/HyRuntimeWelcomePage.qml">apps/runtime/qml/components/HyRuntimeWelcomePage.qml</file>
+        <file alias="apps/runtime/qml/components/HyRuntimeErrorPage.qml">apps/runtime/qml/components/HyRuntimeErrorPage.qml</file>
+        <file alias="apps/runtime/qml/components/HyTagMetadataDisplay.qml">apps/runtime/qml/components/HyTagMetadataDisplay.qml</file>
+        <file alias="apps/runtime/qml/components/HyRuntimeStatusBar.qml">apps/runtime/qml/components/HyRuntimeStatusBar.qml</file>
+        <file alias="apps/runtime/qml/components/HyRuntimeComponentHost.qml">apps/runtime/qml/components/HyRuntimeComponentHost.qml</file>
+        <file alias="apps/runtime/qml/components/overview/HyIndustrialOverviewHeaderSection.qml">apps/runtime/qml/components/overview/HyIndustrialOverviewHeaderSection.qml</file>
+        <file alias="apps/runtime/qml/components/overview/HyIndustrialOverviewKpiBand.qml">apps/runtime/qml/components/overview/HyIndustrialOverviewKpiBand.qml</file>
+        <file alias="apps/runtime/qml/components/overview/HyIndustrialOverviewMainRegion.qml">apps/runtime/qml/components/overview/HyIndustrialOverviewMainRegion.qml</file>
+        <file alias="apps/runtime/qml/components/overview/HyIndustrialOverviewBottomSummary.qml">apps/runtime/qml/components/overview/HyIndustrialOverviewBottomSummary.qml</file>
+        <file alias="apps/runtime/qml/components/overview/HyIndustrialOverviewSummaryRail.qml">apps/runtime/qml/components/overview/HyIndustrialOverviewSummaryRail.qml</file>
         <file alias="apps/runtime/qml/components/overview/qmldir">apps/runtime/qml/components/overview/qmldir</file>
-        <file alias="apps/runtime/qml/components/process/IndustrialConveyorSegment.qml">apps/runtime/qml/components/process/IndustrialConveyorSegment.qml</file>
-        <file alias="apps/runtime/qml/components/process/IndustrialEquipmentBlock.qml">apps/runtime/qml/components/process/IndustrialEquipmentBlock.qml</file>
-        <file alias="apps/runtime/qml/components/process/IndustrialFlowConnector.qml">apps/runtime/qml/components/process/IndustrialFlowConnector.qml</file>
-        <file alias="apps/runtime/qml/components/process/IndustrialSiloUnit.qml">apps/runtime/qml/components/process/IndustrialSiloUnit.qml</file>
+        <file alias="apps/runtime/qml/components/process/HyIndustrialConveyorSegment.qml">apps/runtime/qml/components/process/HyIndustrialConveyorSegment.qml</file>
+        <file alias="apps/runtime/qml/components/process/HyIndustrialEquipmentBlock.qml">apps/runtime/qml/components/process/HyIndustrialEquipmentBlock.qml</file>
+        <file alias="apps/runtime/qml/components/process/HyIndustrialFlowConnector.qml">apps/runtime/qml/components/process/HyIndustrialFlowConnector.qml</file>
+        <file alias="apps/runtime/qml/components/process/HyIndustrialSiloUnit.qml">apps/runtime/qml/components/process/HyIndustrialSiloUnit.qml</file>
         <file alias="apps/runtime/qml/components/process/qmldir">apps/runtime/qml/components/process/qmldir</file>
         <file alias="apps/runtime/qml/components/phase2/HySectionHeader.qml">apps/runtime/qml/components/phase2/HySectionHeader.qml</file>
         <file alias="apps/runtime/qml/components/phase2/HySummaryRailItem.qml">apps/runtime/qml/components/phase2/HySummaryRailItem.qml</file>
@@ -216,24 +216,24 @@
         <file alias="apps/runtime/qml/components/phase2/HyToolbarStrip.qml">apps/runtime/qml/components/phase2/HyToolbarStrip.qml</file>
         <file alias="apps/runtime/qml/components/phase2/HyDataField.qml">apps/runtime/qml/components/phase2/HyDataField.qml</file>
         <file alias="apps/runtime/qml/components/phase2/qmldir">apps/runtime/qml/components/phase2/qmldir</file>
-        <file alias="apps/runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml">apps/runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml</file>
-        <file alias="apps/runtime/qml/components/video/IndustrialVideoP0WallSection.qml">apps/runtime/qml/components/video/IndustrialVideoP0WallSection.qml</file>
-        <file alias="apps/runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml">apps/runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml</file>
-        <file alias="apps/runtime/qml/components/video/IndustrialVideoTile.qml">apps/runtime/qml/components/video/IndustrialVideoTile.qml</file>
+        <file alias="apps/runtime/qml/components/video/HyIndustrialVideoP0HeaderSection.qml">apps/runtime/qml/components/video/HyIndustrialVideoP0HeaderSection.qml</file>
+        <file alias="apps/runtime/qml/components/video/HyIndustrialVideoP0WallSection.qml">apps/runtime/qml/components/video/HyIndustrialVideoP0WallSection.qml</file>
+        <file alias="apps/runtime/qml/components/video/HyIndustrialVideoP0OperationsRail.qml">apps/runtime/qml/components/video/HyIndustrialVideoP0OperationsRail.qml</file>
+        <file alias="apps/runtime/qml/components/video/HyIndustrialVideoTile.qml">apps/runtime/qml/components/video/HyIndustrialVideoTile.qml</file>
         <file alias="apps/runtime/qml/components/video/qmldir">apps/runtime/qml/components/video/qmldir</file>
-        <file alias="apps/runtime/qml/components/video/IndustrialVideoP0JointBand.qml">apps/runtime/qml/components/video/IndustrialVideoP0JointBand.qml</file>
-        <file alias="apps/runtime/templates/IndustrialOverviewTemplate.qml">apps/runtime/templates/IndustrialOverviewTemplate.qml</file>
-        <file alias="apps/runtime/templates/IndustrialOverviewP0Template.qml">apps/runtime/templates/IndustrialOverviewP0Template.qml</file>
-        <file alias="apps/runtime/templates/IndustrialProcessTemplate.qml">apps/runtime/templates/IndustrialProcessTemplate.qml</file>
-        <file alias="apps/runtime/templates/IndustrialProcessReplicaRegion.qml">apps/runtime/templates/IndustrialProcessReplicaRegion.qml</file>
-        <file alias="apps/runtime/templates/IndustrialProcessChuteDecor.qml">apps/runtime/templates/IndustrialProcessChuteDecor.qml</file>
-        <file alias="apps/runtime/templates/IndustrialProcessStorageCluster.qml">apps/runtime/templates/IndustrialProcessStorageCluster.qml</file>
-        <file alias="apps/runtime/templates/IndustrialDetailTemplate.qml">apps/runtime/templates/IndustrialDetailTemplate.qml</file>
-        <file alias="apps/runtime/templates/IndustrialVideoTemplate.qml">apps/runtime/templates/IndustrialVideoTemplate.qml</file>
-        <file alias="apps/runtime/templates/IndustrialVideoP0Template.qml">apps/runtime/templates/IndustrialVideoP0Template.qml</file>
+        <file alias="apps/runtime/qml/components/video/HyIndustrialVideoP0JointBand.qml">apps/runtime/qml/components/video/HyIndustrialVideoP0JointBand.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialOverviewTemplate.qml">apps/runtime/templates/HyIndustrialOverviewTemplate.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialOverviewP0Template.qml">apps/runtime/templates/HyIndustrialOverviewP0Template.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialProcessTemplate.qml">apps/runtime/templates/HyIndustrialProcessTemplate.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialProcessReplicaRegion.qml">apps/runtime/templates/HyIndustrialProcessReplicaRegion.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialProcessChuteDecor.qml">apps/runtime/templates/HyIndustrialProcessChuteDecor.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialProcessStorageCluster.qml">apps/runtime/templates/HyIndustrialProcessStorageCluster.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialDetailTemplate.qml">apps/runtime/templates/HyIndustrialDetailTemplate.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialVideoTemplate.qml">apps/runtime/templates/HyIndustrialVideoTemplate.qml</file>
+        <file alias="apps/runtime/templates/HyIndustrialVideoP0Template.qml">apps/runtime/templates/HyIndustrialVideoP0Template.qml</file>
 
         <file alias="apps/common/qml/theme/HySharedDesignTokens.qml">apps/common/qml/theme/HySharedDesignTokens.qml</file>
-        <file alias="apps/common/qml/theme/ThemeTokens.qml">apps/common/qml/theme/ThemeTokens.qml</file>
+        <file alias="apps/common/qml/theme/HyThemeTokens.qml">apps/common/qml/theme/HyThemeTokens.qml</file>
         <file alias="apps/common/qml/theme/qmldir">apps/common/qml/theme/qmldir</file>
     <!-- #1177 展示闭环：Windows 原生应用图标（多尺寸 ICO），供 setWindowIcon 与 EXE/任务栏。 -->
     <file alias="huayan-designer.ico">apps/designer/huayan-designer.ico</file>
@@ -264,18 +264,18 @@
         <file>apps/common/qml/components/display/HyPageHeader.qml</file>
         <file>apps/common/qml/components/display/HySummaryStrip.qml</file>
         <file>apps/common/qml/components/display/qmldir</file>
-        <file>apps/common/qml/components/equipment/IndustrialEquipmentBlock.qml</file>
-        <file>apps/common/qml/components/equipment/IndustrialSiloUnit.qml</file>
+        <file>apps/common/qml/components/equipment/HyIndustrialEquipmentBlock.qml</file>
+        <file>apps/common/qml/components/equipment/HyIndustrialSiloUnit.qml</file>
         <file>apps/common/qml/components/equipment/qmldir</file>
         <file>apps/common/qml/components/input/HyActionEntry.qml</file>
         <file>apps/common/qml/components/input/qmldir</file>
-        <file>apps/common/qml/components/process/IndustrialConveyorSegment.qml</file>
-        <file>apps/common/qml/components/process/IndustrialFlowConnector.qml</file>
+        <file>apps/common/qml/components/process/HyIndustrialConveyorSegment.qml</file>
+        <file>apps/common/qml/components/process/HyIndustrialFlowConnector.qml</file>
         <file>apps/common/qml/components/process/qmldir</file>
         <file>apps/common/qml/components/status/HyStatusCard.qml</file>
         <file>apps/common/qml/components/status/HyStatusLight.qml</file>
         <file>apps/common/qml/components/status/qmldir</file>
-        <file>apps/common/qml/components/video/IndustrialVideoTile.qml</file>
+        <file>apps/common/qml/components/video/HyIndustrialVideoTile.qml</file>
         <file>apps/common/qml/components/video/qmldir</file>
         <file>apps/common/qml/components/state/HyStateAnimations.qml</file>
         <file>apps/common/qml/components/state/HyStateLayer.qml</file>
@@ -296,10 +296,10 @@
         <file>apps/common/qml/components/process/HyPipeAnimation.qml</file>
         <file>apps/common/qml/components/process/HyPipeFlow.qml</file>
         <file>apps/common/qml/components/video/HyCamera.qml</file>
-        <file>apps/common/qml/scenegraph/SceneTemplate.qml</file>
-        <file>apps/common/qml/scenegraph/SceneInstance.qml</file>
-        <file>apps/common/qml/scenegraph/SceneDataBinder.qml</file>
-        <file>apps/common/qml/scenegraph/SceneRenderer.qml</file>
+        <file>apps/common/qml/scenegraph/HySceneTemplate.qml</file>
+        <file>apps/common/qml/scenegraph/HySceneInstance.qml</file>
+        <file>apps/common/qml/scenegraph/HySceneDataBinder.qml</file>
+        <file>apps/common/qml/scenegraph/HySceneRenderer.qml</file>
         <file>examples/projects/industry/coal-mining/belt-conveyor/BeltConveyorScene.qml</file>
         <file>examples/projects/industry/coal-mining/ventilation-gas/VentilationScene.qml</file>
         <file>examples/projects/industry/coal-mining/pump-station/DrainageScene.qml</file>

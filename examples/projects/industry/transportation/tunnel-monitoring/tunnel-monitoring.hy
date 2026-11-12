@@ -39,7 +39,7 @@
         "items": [
           {
             "id": "item-header-section",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "TT-01 隧道监控系统",
@@ -290,7 +290,7 @@
           },
           {
             "id": "item-co-trend",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 850, "y": 760, "width": 500, "height": 280,
             "properties": {
               "title": "CO 浓度趋势",
@@ -304,7 +304,7 @@
           },
           {
             "id": "item-vi-trend",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 1380, "y": 760, "width": 500, "height": 280,
             "properties": {
               "title": "VI 能见度趋势",
@@ -328,7 +328,7 @@
         "items": [
           {
             "id": "item-vent-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "通风系统详情 · 射流风机与风量监控",
@@ -454,7 +454,7 @@
           },
           {
             "id": "item-vent-trend-co",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 960, "y": 400, "width": 460, "height": 320,
             "properties": {
               "title": "CO 趋势",
@@ -468,7 +468,7 @@
           },
           {
             "id": "item-vent-trend-vi",
-            "type": "IndustrialTrendPanel",
+            "type": "HyIndustrialTrendPanel",
             "x": 1440, "y": 400, "width": 460, "height": 320,
             "properties": {
               "title": "VI 趋势",
@@ -503,7 +503,7 @@
         "items": [
           {
             "id": "item-fire-header",
-            "type": "IndustrialOverviewHeaderSection",
+            "type": "HyIndustrialOverviewHeaderSection",
             "x": 0, "y": 0, "width": 1920, "height": 80,
             "properties": {
               "title": "消防系统详情 · 火灾探测与联动控制",
