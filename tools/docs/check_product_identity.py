@@ -13,17 +13,20 @@ from pathlib import Path
 SUFFIXES = {'.md', '.mdx', '.txt', '.rst', '.yaml', '.yml', '.qml', '.cpp', '.h', '.hpp', '.py', '.js', '.ts', '.tsx'}
 SKIP_DIRS = {
     '.git', 'archive', 'archives', 'node_modules', 'dependence',
-    'third_party', 'vendor', 'build', '13-过程产物', 'documentation-restructuring',
+    'third_party', 'vendor', 'build', '13-过程产物',
+    '13-process-artifacts', '13-prozessartefakte', '13-артефакты-процесса',
+    'documentation-restructuring',
 }
 CHECK_ROOTS = (
     'AGENTS.md', 'README.md', 'README_EN.md', 'docs', '.agents',
-    '.github/ISSUE_TEMPLATE', 'apps', 'assets', 'deploy/charts',
+    '.github/ISSUE_TEMPLATE', '.github/PULL_REQUEST_TEMPLATE.md',
+    'apps', 'assets', 'deploy/charts',
     'examples/projects/industry',
 )
 PATTERNS = (
     ('旧产品冠名', re.compile(r'\b(?:Open)?Huayan[ \t\-]+(?:SCADA|HMI)\b', re.IGNORECASE)),
-    ('错误的中文产品分类', re.compile(r'(?:Huayan|华颜)\s*(?:是|定位为|属于)\s*(?:(?:一个|一款|传统)\s*)?(?:SCADA|HMI)(?:平台|系统|软件|产品)?', re.IGNORECASE)),
-    ('错误的英文产品分类', re.compile(r'\bHuayan\s+(?:is|as)\s+(?:an?\s+)?(?:SCADA|HMI)\b', re.IGNORECASE)),
+    ('错误的中文产品分类', re.compile(r'(?:Huayan(?:（华颜）)?|OpenHuayan|华颜)(?:项目|软件|产品)?\s*(?:是|定位为|属于)\s*(?:(?:一个|一款|传统)\s*)?(?:SCADA|HMI)(?:平台|系统|软件|产品)?', re.IGNORECASE)),
+    ('错误的英文产品分类', re.compile(r'\b(?:Open)?Huayan\s+(?:is|as)\s+(?:an?\s+)?(?:SCADA|HMI)\b', re.IGNORECASE)),
 )
 
 
