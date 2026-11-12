@@ -82,6 +82,20 @@ int main()
                ("huayan-canonical-nested-" + std::to_string(stamp) + ".json");
     check(canRead(kValid), "minimal canonical with empty content is allowed");
 
+#ifdef FIXTURE_DIR
+    // Use the established #2199 fixtures, including the persistence-valid
+    // draft with unresolved release references. Persistence must not reject it
+    // merely because Effective/Release later needs dependency resolution.
+    const auto fixtureRoot = std::filesystem::path(FIXTURE_DIR) / "valid";
+    for (const char* filename : {
+             "minimal.json", "all-domains.json", "opaque-extension.json",
+             "references-resources.json", "draft-unresolved.json"}) {
+        const auto diagnosed = ProjectRepository::readDocumentFromPathDiagnosed(
+            fixtureRoot / filename);
+        check(diagnosed.ok(), "existing canonical 1.0.0 fixture accepted");
+    }
+#endif
+
     // Designer's first-save precommit projection still decodes a model before
     // the single atomic committer issues the final revision identity.
     bool precommitDecode = false;
