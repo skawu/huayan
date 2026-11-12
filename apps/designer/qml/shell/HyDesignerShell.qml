@@ -1213,7 +1213,8 @@ ApplicationWindow {
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "P01" })
     property var openTabs: ["P01"]
-    property bool problemsVisible: true
+    // #1177 G2：问题/输出面板默认收起（32px 工具条），有校验问题或用户展开时才展开，不再恒显示占屏。
+    property bool problemsVisible: false
 
     readonly property var workspaceCatalog: [
         {

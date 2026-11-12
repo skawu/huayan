@@ -2558,7 +2558,8 @@ Rectangle {
 
         Text {
             x: 690; y: 28
-            text: "煤矿皮带运输系统总览"
+            // #1177 G2：画布标题绑定当前真实工程名，移除固定 PLC/HMI 演示标题。
+            text: (root.projectName && root.projectName.length > 0) ? (root.projectName + " 总览") : "工程总览"
             color: scene.inkColor
             font.pixelSize: 34
             font.bold: true
