@@ -47,6 +47,8 @@ if(HUAYAN_BUILD_TESTS)
         SOURCES src/ProjectRepository.cpp
         LINK hy_application hy_domain hy_infrastructure hy_foundation
              hy_infrastructure_storage
+        DEFINITIONS
+            FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/project-document/candidate-1.0.0"
         TIMEOUT 60)
     huayan_hy_service_schema_test(test_engineering_project_schema_wiring)
     huayan_hy_service_test(test_engineering_project_document_schema
