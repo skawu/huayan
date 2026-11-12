@@ -139,12 +139,17 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? tokens.pageSurfaceAlarmDeep : "transparent"
+                    // #1177 G4/P19：0 错误时用中性浅面，仅 ≥1 错误才红色，避免「错误(0)」红条误导。
+                    color: parent.checked
+                        ? (root.validationErrors.length > 0 ? tokens.pageSurfaceAlarmDeep : tokens.pageSurfaceRaised)
+                        : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
                     text: parent.text + " (" + root.validationErrors.length + ")"
-                    color: parent.checked ? HyTokens.textOnAccent : root.mutedInkColor
+                    color: parent.checked
+                        ? (root.validationErrors.length > 0 ? HyTokens.textOnAccent : root.mutedInkColor)
+                        : root.mutedInkColor
                     font: parent.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -157,12 +162,17 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? tokens.pageSurfaceWarnDeep : "transparent"
+                    // #1177 G4/P19：0 警告时中性，仅 ≥1 警告才琥珀色。
+                    color: parent.checked
+                        ? (root.validationWarnings.length > 0 ? tokens.pageSurfaceWarnDeep : tokens.pageSurfaceRaised)
+                        : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
                     text: parent.text + " (" + root.validationWarnings.length + ")"
-                    color: parent.checked ? HyTokens.textOnAccent : root.mutedInkColor
+                    color: parent.checked
+                        ? (root.validationWarnings.length > 0 ? HyTokens.textOnAccent : root.mutedInkColor)
+                        : root.mutedInkColor
                     font: parent.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
