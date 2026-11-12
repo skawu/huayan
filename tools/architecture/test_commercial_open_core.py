@@ -122,6 +122,16 @@ class CommercialOpenCoreTests(unittest.TestCase):
         )
         self.assertEqual([], self.issues())
 
+    def test_deleting_commercial_guard_fails_closed_for_real_repository(self):
+        del self.rules["commercial_open_core"]
+        self.assertTrue(any("开源核心规则缺失" in x for x in self.issues()))
+
+    def test_cannot_drop_canonical_project_document_from_scope(self):
+        self.rules["commercial_open_core"]["core_machine_contracts"] = [
+            "schemas/runtime/runtime-session.schema.json"
+        ]
+        self.assertTrue(any("审查范围不得移除" in x for x in self.issues()))
+
     def test_missing_runtime_contract_is_error(self):
         self.runtime_schema.unlink()
         self.assertTrue(any("契约缺失" in x for x in self.issues()))
