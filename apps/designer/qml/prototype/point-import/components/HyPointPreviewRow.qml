@@ -20,7 +20,10 @@ Rectangle {
     property string alarm: ""
     property bool active: false
 
-    Layout.fillWidth: true
+    // #1177 G4/P14：作为 ListView delegate，必须显式绑定视图宽度。`Layout.fillWidth`
+    // 仅在 Layout 容器内生效，在 ListView 中会被忽略，导致 delegate 宽度塌缩、
+    // 行内 RowLayout 被挤压到同一点造成文字叠压。与设备模型表 delegate 保持一致。
+    width: ListView.view ? ListView.view.width : implicitWidth
     implicitHeight: 34
     color: active ? HyPrototypeTheme.tableRowHover : mouseArea.containsMouse ? HyPrototypeTheme.tableRowHover : "transparent"
     border.width: 1
