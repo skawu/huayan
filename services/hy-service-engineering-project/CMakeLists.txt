@@ -41,6 +41,13 @@ if(HUAYAN_BUILD_TESTS)
         LINK hy_application hy_domain hy_infrastructure hy_foundation
              hy_infrastructure_storage
         TIMEOUT 60)
+    # #2199/#1177: canonical Reader enforces nested metadata/revision contracts.
+    huayan_hy_service_test(test_engineering_project_nested_fields
+        tests/unit/test_CanonicalNestedFields.cpp
+        SOURCES src/ProjectRepository.cpp
+        LINK hy_application hy_domain hy_infrastructure hy_foundation
+             hy_infrastructure_storage
+        TIMEOUT 60)
     huayan_hy_service_schema_test(test_engineering_project_schema_wiring)
     huayan_hy_service_test(test_engineering_project_document_schema
         tests/unit/test_project_document_schema.cpp
