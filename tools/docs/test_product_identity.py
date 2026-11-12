@@ -13,6 +13,9 @@ class ProductIdentityTests(unittest.TestCase):
             'Huayan 是 SCADA 平台',
             '华颜定位为传统SCADA系统',
             'Huayan is a SCADA platform',
+            'OpenHuayan is an HMI tool',
+            'Huayan（华颜）定位为传统SCADA系统',
+            'Huayan项目是SCADA软件',
         ):
             with self.subTest(text=text):
                 self.assertTrue(detect_identity_errors(text))
