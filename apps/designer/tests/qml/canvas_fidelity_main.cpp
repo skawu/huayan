@@ -135,6 +135,20 @@ int main(int argc, char* argv[])
 
         const auto hosts = p11->findChildren<QObject*>(QStringLiteral("industrialComponentHost"));
         eng::check(!hosts.isEmpty(), "industrial component hosts exist for live-source verification");
+        // 信息条是旧非资产图元的识别辅助。正式工业资产自己绘制标签与状态，
+        // 不得用 40px 白条覆盖实际组件（如 32px 的状态指示灯）。
+        const auto infoStrips = p11->findChildren<QObject*>(QStringLiteral("canvasInfoStrip"));
+        eng::check(!infoStrips.isEmpty(), "P11 exposes info strips for occlusion regression");
+        int assetStrips = 0;
+        for (const auto* strip : infoStrips) {
+            const QObject* card = strip->parent();
+            if (card && card->property("effectiveAsset").toBool()) {
+                ++assetStrips;
+                eng::check(!strip->property("visible").toBool(),
+                           "asset preview cannot be obscured by fixed-size editor info strip");
+            }
+        }
+        eng::check(assetStrips > 0, "asset strip regression exercised on industrial components");
         for (const auto* host : hosts)
             eng::check(!host->property("livePreview").toBool(),
                        "offline-readonly must not consume live-tag variant");
