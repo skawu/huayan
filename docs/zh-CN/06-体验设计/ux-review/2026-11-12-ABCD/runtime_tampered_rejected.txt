@@ -1,0 +1,35 @@
+# 失败反例：RuntimePackage contentHash 篡改被 fail-closed 拒绝
+
+采集基线 exact HEAD: 70e470fa5d8d8502dcb992fb8dbb74ddc7d2e163
+平台: Windows / Qt 6.8.3 msvc2022_64 / Debug
+
+## 复现
+
+1. 导出真实运行包：
+   HuayanDesigner.exe --open examples/projects/pump-station-monitoring-canonical.hy \
+     --export-runtime-package tmp/c_pump_pkg.json
+   -> exit 0
+
+2. 构造负例：把该 JSON 的 contentHash 字段改为等长的 "0"，其余字节不变，
+   写入 tmp/c_pump_tampered.json。
+
+3. 用正式 Runtime 接纳：
+   HuayanRuntime.exe --package tmp/c_pump_tampered.json \
+     --screenshot-path tmp/c_rt_tamper.png --screenshot-delay-ms 1200
+   -> exit 1
+
+## 观察结果
+
+- exit code = 1（非 0），进程拒绝该包。
+- 指定的截图文件未生成：Runtime 未进入渲染/接纳路径，因此没有产生任何
+  「运行成功」的画面证据。这正是本反例的证据形式，不是取证遗漏。
+- 对应源码分支：apps/runtime/src/main.cpp 的
+  「RuntimePackage contentHash mismatch (tampered/corrupted)」→ return 1。
+
+## 对照组（同一次运行）
+
+- 原始泵包   --package tmp/c_pump_pkg.json -> exit 0，截图 runtime_pump.png
+- 非泵储罐包 --package tmp/c_tank_pkg.json -> exit 0，截图 runtime_tank.png
+
+结论：当前本地 RuntimePackage 接纳具备内容完整性校验（fail-closed），
+但这不等于正式 RuntimeSnapshot/激活/签名/部署合同已完成。
