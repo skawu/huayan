@@ -1647,8 +1647,8 @@ static huayan::domain::engineering::RevisionEnvelope deserializeRevisionEnvelope
             return std::string(v[k].GetString(), v[k].GetStringLength());
         return std::string{};
     };
-    auto getInt = [&](const char* k, int32_t def) -> int32_t {
-        if (v.HasMember(k) && v[k].IsInt()) return v[k].GetInt();
+    auto getInt = [&](const char* k, std::int64_t def) -> std::int64_t {
+        if (v.HasMember(k) && v[k].IsInt64()) return v[k].GetInt64();
         return def;
     };
     r.revisionId.value = getStr("revisionId");
@@ -1833,12 +1833,114 @@ bool isCanonicalRootKey(const std::string& k)
 }
 }  // namespace
 
+
+// The canonical Reader is the only place that can grant writable-open.
+// Keep its nested envelope preflight aligned with project-document.schema.json
+// instead of letting missing fields silently become domain default values.
+void requireCanonicalCoreFields(const rapidjson::Value& metadata,
+                                const rapidjson::Value& revision)
+{
+    using ::huayan::domain::engineering::isCanonicalId;
+    auto require = [](const rapidjson::Value& obj, const char* field,
+                      const char* domain) -> const rapidjson::Value& {
+        const auto it = obj.FindMember(field);
+        if (it == obj.MemberEnd()) {
+            throw std::runtime_error(std::string("canonical ") + domain
+                                     + " missing required field: " + field);
+        }
+        return it->value;
+    };
+    auto requireId = [&](const rapidjson::Value& obj, const char* field,
+                         const char* domain) {
+        const auto& value = require(obj, field, domain);
+        if (!value.IsString()
+            || !isCanonicalId(std::string_view(value.GetString(),
+                                               value.GetStringLength()))) {
+            throw std::runtime_error(std::string("canonical ") + domain
+                                     + "." + field + " must be lowercase UUIDv4");
+        }
+    };
+    auto requireString = [&](const rapidjson::Value& obj, const char* field,
+                             const char* domain, bool nonempty) {
+        const auto& value = require(obj, field, domain);
+        if (!value.IsString() || (nonempty && value.GetStringLength() == 0)) {
+            throw std::runtime_error(std::string("canonical ") + domain
+                                     + "." + field + " must be a valid string");
+        }
+    };
+
+    requireId(metadata, "id", "metadata");
+    requireString(metadata, "name", "metadata", true);
+    static const char* kMetadataKeys[] = {
+        "id", "name", "description", "industry", "scenario"};
+    for (auto it = metadata.MemberBegin(); it != metadata.MemberEnd(); ++it) {
+        bool known = false;
+        for (const char* allowed : kMetadataKeys) {
+            if (std::string_view(it->name.GetString(),
+                                 it->name.GetStringLength()) == allowed) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            throw std::runtime_error(
+                std::string("canonical metadata unknown field: ") + it->name.GetString());
+        }
+        const std::string_view name(it->name.GetString(), it->name.GetStringLength());
+        if ((name == "description" || name == "industry" || name == "scenario")
+            && !it->value.IsString()) {
+            throw std::runtime_error(
+                std::string("canonical metadata field must be string: ") + it->name.GetString());
+        }
+    }
+
+    requireId(revision, "revisionId", "revision");
+    const auto& sequence = require(revision, "sequence", "revision");
+    if (!sequence.IsInt64() || sequence.GetInt64() < 0) {
+        throw std::runtime_error("canonical revision.sequence must be nonnegative integer");
+    }
+    requireString(revision, "committedAt", "revision", false);
+    requireString(revision, "committedBy", "revision", false);
+    requireString(revision, "changeSummary", "revision", false);
+    static const char* kRevisionKeys[] = {
+        "revisionId", "sequence", "parentRevision", "sourceRevision",
+        "committedAt", "committedBy", "changeSummary"};
+    for (auto it = revision.MemberBegin(); it != revision.MemberEnd(); ++it) {
+        bool known = false;
+        for (const char* allowed : kRevisionKeys) {
+            if (std::string_view(it->name.GetString(),
+                                 it->name.GetStringLength()) == allowed) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            throw std::runtime_error(
+                std::string("canonical revision unknown field: ") + it->name.GetString());
+        }
+        const std::string_view name(it->name.GetString(), it->name.GetStringLength());
+        if ((name == "parentRevision" || name == "sourceRevision")
+            && !it->value.IsString() && !it->value.IsNull()) {
+            throw std::runtime_error(
+                std::string("canonical revision reference must be string or null: ")
+                + it->name.GetString());
+        }
+    }
+}
+
 domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const std::string& json)
 {
     domain::engineering::ProjectDocument doc;
     rapidjson::Document d;
     if (d.Parse(json.c_str()).HasParseError() || !d.IsObject())
         throw std::runtime_error("canonical ProjectDocument must be a JSON object");
+
+    // Validate nested REQUIRED/type/closed fields before compatibility defaults
+    // in deserializeMetadataRj / deserializeRevisionEnvelopeRj can lose evidence.
+    if (d.HasMember("metadata") && d["metadata"].IsObject()
+        && d.HasMember("revision") && d["revision"].IsObject()) {
+        requireCanonicalCoreFields(d["metadata"], d["revision"]);
+    }
 
     std::string seenSchemaVersion;
     bool hasSchemaVersion = false;
