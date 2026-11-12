@@ -44,16 +44,24 @@ int main(int argc, char** argv)
     check(writeFile(target, previous), "existing output fixture");
 
     // Before this fix, a parseable JSON object with metadata.id passed the
-    // trial header-only exporter, even if the canonical revision was invalid.
+    // trial header-only exporter, even if a required canonical envelope had the wrong type.
     const QByteArray badCanonical = QByteArrayLiteral(
         "{\"schemaVersion\":\"1.0.0\","
         "\"metadata\":{\"id\":\"12345678-1234-4234-8234-123456789abc\"},"
-        "\"revision\":{},\"content\":{}}");
+        "\"revision\":null,\"content\":{}}");
     check(writeFile(project, badCanonical), "noncanonical fixture");
     const QVariantMap r = controller.exportRuntimePackage(project, target);
-    check(!r.value(QStringLiteral("ok")).toBool(), "invalid canonical project rejected");
+    check(!r.value(QStringLiteral("ok")).toBool(), "canonical revision envelope with wrong type rejected");
     check(readFile(target) == previous, "existing trial package preserved");
     check(readFile(project) == badCanonical, "invalid source preserved");
+
+    const QByteArray futureVersion = QByteArrayLiteral(
+        "{\"schemaVersion\":\"9.9.9\",\"metadata\":{},\"revision\":{},\"content\":{}}");
+    check(writeFile(project, futureVersion), "unsupported canonical version fixture");
+    const QVariantMap rVersion = controller.exportRuntimePackage(project, target);
+    check(!rVersion.value(QStringLiteral("ok")).toBool(),
+          "unsupported canonical version cannot be trial-exported");
+    check(readFile(target) == previous, "existing trial preserved after future-version refusal");
 
     const QByteArray truncated = QByteArrayLiteral("{truncated");
     check(writeFile(project, truncated), "truncated JSON fixture");
