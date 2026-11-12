@@ -1303,8 +1303,10 @@ Rectangle {
         }
         const kind = builtin[String(w.assetId || "")] || builtin[String(w.type || "")]
         if (!kind) return empty
-        return { designer: "qrc:/huayan/designer/components/" + kind + "Preview.qml",
-                 runtime: "qrc:/huayan/runtime/components/" + kind + "Runtime.qml",
+        // 本仓 QML 类型统一带 Hy 前缀（见命名规约），'kind' 仍是资产语义名，
+        // 只在此处拼接资源 URL，避免把前缀泄漏进 componentType 的匹配语义。
+        return { designer: "qrc:/huayan/designer/components/Hy" + kind + "Preview.qml",
+                 runtime: "qrc:/huayan/runtime/components/Hy" + kind + "Runtime.qml",
                  isAsset: true, assetId: w.assetId || "", componentType: kind }
     }
     function mapItems(arr) {
