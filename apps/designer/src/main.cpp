@@ -337,7 +337,7 @@ int main(int argc, char *argv[]) {
         const QByteArray rawSource = src.readAll();
         src.close();
         // 共用导出助手：CLI 与 P23 发布 UI 产出逐字节一致的 huayan-runtime-package/1.0 制品。
-        const auto pr = huayan::designer::buildRuntimePackage(rawSource, outPath);
+        const auto pr = huayan::designer::buildRuntimePackage(rawSource, outPath, sourcePath);
         if (!pr.ok) {
             qCritical().noquote() << QStringLiteral("Export failed: ") << pr.error;
             return 1;
