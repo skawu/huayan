@@ -39,7 +39,7 @@ Item {
 
     anchors.fill: parent
 
-    CommonComponents.IndustrialPageHeader {
+    CommonComponents.HyPageHeader {
         x: 32
         y: 24
         width: parent.width - 64
@@ -59,7 +59,7 @@ Item {
     Repeater {
         model: root.metricCards
 
-        delegate: CommonComponents.IndustrialMetricCard {
+        delegate: CommonComponents.HyMetricCard {
             required property var modelData
             x: modelData.x
             y: modelData.y
@@ -181,7 +181,7 @@ Item {
         }
     }
 
-    CommonComponents.IndustrialPanelSurface {
+    CommonComponents.HyPanelSurface {
         x: 1454
         y: 134
         width: 708
@@ -194,7 +194,7 @@ Item {
         Repeater {
             model: root.summaryCards
 
-            delegate: CommonComponents.IndustrialStatusCard {
+            delegate: CommonComponents.HyStatusCard {
                 required property var modelData
                 width: parent.width
                 height: 92
@@ -220,7 +220,7 @@ Item {
         }
     }
 
-    CommonComponents.IndustrialSummaryStrip {
+    CommonComponents.HySummaryStrip {
         x: 36
         y: 838
         width: 2126

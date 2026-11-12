@@ -15,7 +15,7 @@ Item {
 
     anchors.fill: parent
 
-    CommonComponents.IndustrialPanelSurface {
+    CommonComponents.HyPanelSurface {
         anchors.fill: parent
         title: "Operations Rail"
         subtitle: "state priority / alarm verification / event response"
@@ -69,7 +69,7 @@ Item {
             }
         }
 
-        CommonComponents.IndustrialAlarmTable {
+        CommonComponents.HyAlarmTable {
             width: parent.width
             height: 250
             title: "Priority Alarm Verification"

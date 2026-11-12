@@ -290,7 +290,7 @@ CommonComponents.HyIndustrialRegionPanel {
         mutedTextColor: root.theme.themeMuted
     }
 
-    CommonComponents.IndustrialStatusCard {
+    CommonComponents.HyStatusCard {
         x: 1248
         y: 144
         width: 142
@@ -304,7 +304,7 @@ CommonComponents.HyIndustrialRegionPanel {
         mutedTextColor: root.theme.themeMuted
     }
 
-    CommonComponents.IndustrialStatusCard {
+    CommonComponents.HyStatusCard {
         x: 1398
         y: 144
         width: 140

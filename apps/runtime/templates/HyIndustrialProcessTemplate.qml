@@ -45,7 +45,7 @@ Item {
         height: 522
         theme: root.theme
     }
-    CommonComponents.IndustrialPanelSurface {
+    CommonComponents.HyPanelSurface {
         x: 1538
         y: 134
         width: 624
@@ -58,7 +58,7 @@ Item {
         Repeater {
             model: root.summaryCards
 
-            delegate: CommonComponents.IndustrialStatusCard {
+            delegate: CommonComponents.HyStatusCard {
                 required property var modelData
                 width: parent.width
                 height: 92
@@ -84,7 +84,7 @@ Item {
         }
     }
 
-    CommonComponents.IndustrialSummaryStrip {
+    CommonComponents.HySummaryStrip {
         x: 36
         y: 838
         width: 2126

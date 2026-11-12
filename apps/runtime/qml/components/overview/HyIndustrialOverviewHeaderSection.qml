@@ -40,7 +40,7 @@ Item {
         opacity: 0.78
     }
 
-    CommonComponents.IndustrialPageHeader {
+    CommonComponents.HyPageHeader {
         anchors.fill: parent
         title: root.title
         subtitle: root.subtitle

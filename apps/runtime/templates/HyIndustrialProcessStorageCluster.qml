@@ -204,12 +204,12 @@ Item {
                 mutedTextColor: theme.themeMuted
             }
 
-            CommonComponents.IndustrialStatusLight { x: 242; y: 118; label: "CV-01"; state: "normal"; showLabel: true; textColor: theme.themeText }
-            CommonComponents.IndustrialStatusLight { x: 612; y: 118; label: "CV-02"; state: "normal"; showLabel: true; textColor: theme.themeText }
-            CommonComponents.IndustrialStatusLight { x: 930; y: 116; label: "Crusher"; state: "normal"; showLabel: true; textColor: theme.themeText }
-            CommonComponents.IndustrialStatusLight { x: 930; y: 246; label: "Feeder"; state: "stopped"; showLabel: true; textColor: theme.themeText }
-            CommonComponents.IndustrialStatusLight { x: 1160; y: 132; label: "Route A"; state: "normal"; showLabel: true; textColor: theme.themeText }
-            CommonComponents.IndustrialStatusLight { x: 1160; y: 282; label: "Route B"; state: "stopped"; showLabel: true; textColor: theme.themeText }
+            CommonComponents.HyStatusLight { x: 242; y: 118; label: "CV-01"; state: "normal"; showLabel: true; textColor: theme.themeText }
+            CommonComponents.HyStatusLight { x: 612; y: 118; label: "CV-02"; state: "normal"; showLabel: true; textColor: theme.themeText }
+            CommonComponents.HyStatusLight { x: 930; y: 116; label: "Crusher"; state: "normal"; showLabel: true; textColor: theme.themeText }
+            CommonComponents.HyStatusLight { x: 930; y: 246; label: "Feeder"; state: "stopped"; showLabel: true; textColor: theme.themeText }
+            CommonComponents.HyStatusLight { x: 1160; y: 132; label: "Route A"; state: "normal"; showLabel: true; textColor: theme.themeText }
+            CommonComponents.HyStatusLight { x: 1160; y: 282; label: "Route B"; state: "stopped"; showLabel: true; textColor: theme.themeText }
 
             Rectangle {
                 x: 154
