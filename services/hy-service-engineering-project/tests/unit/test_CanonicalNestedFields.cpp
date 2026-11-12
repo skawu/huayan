@@ -1,0 +1,169 @@
+// Canonical ProjectDocument metadata/revision contract — #1177 / #2199.
+// Exercise the real ProjectRepository reader, not a copied validation helper.
+#include <huayan/infrastructure/engineering/ProjectRepository.h>
+
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
+
+#include <functional>
+#include <iostream>
+#include <string>
+
+namespace {
+using huayan::infrastructure::engineering::ProjectRepository;
+using Mutator = std::function<void(rapidjson::Document&)>;
+
+constexpr const char* kValid = R"JSON({
+  "schemaVersion":"1.0.0",
+  "metadata":{
+    "id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    "name":"Industrial Application"
+  },
+  "revision":{
+    "revisionId":"4f2504e0-4f89-41d3-9a0c-0305e82c3302",
+    "sequence":0,
+    "parentRevision":null,
+    "committedAt":"2026-11-12T00:00:00Z",
+    "committedBy":"tester",
+    "changeSummary":"initial"
+  },
+  "content":{}
+})JSON";
+
+int failures = 0;
+int cases = 0;
+
+std::string mutate(const Mutator& edit)
+{
+    rapidjson::Document d;
+    d.Parse(kValid);
+    if (d.HasParseError() || !d.IsObject())
+        throw std::runtime_error("invalid canonical test fixture");
+    edit(d);
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    d.Accept(writer);
+    return std::string(buffer.GetString(), buffer.GetSize());
+}
+
+bool canRead(const std::string& json)
+{
+    try {
+        const auto project = ProjectRepository::deserializeProject(json);
+        return project.schemaVersion == "1.0.0";
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+void check(bool success, const char* label)
+{
+    ++cases;
+    if (!success) {
+        ++failures;
+        std::cerr << "[FAIL] " << label << '\n';
+    } else {
+        std::cout << "[PASS] " << label << '\n';
+    }
+}
+} // namespace
+
+int main()
+{
+    check(canRead(kValid), "minimal canonical with empty content is allowed");
+
+    check(canRead(mutate([](auto& d) {
+        d["revision"]["committedBy"].SetString("");
+        d["revision"]["changeSummary"].SetString("");
+    })), "empty string values stay legal where schema only requires string type");
+    check(canRead(mutate([](auto& d) {
+        auto& a = d.GetAllocator();
+        d["metadata"].AddMember("description", rapidjson::Value("Optional text", a), a);
+        d["revision"].AddMember("sourceRevision", rapidjson::Value(rapidjson::kNullType), a);
+    })), "optional metadata string and nullable sourceRevision accepted");
+    check(canRead(mutate([](auto& d) {
+        d["revision"]["sequence"].SetInt64(2147483648LL);
+    })), "signed 64-bit revision sequence supported");
+    try {
+        const auto doc = ProjectRepository::deserializeProject(mutate([](auto& d) {
+            d["revision"]["sequence"].SetInt64(2147483648LL);
+        }));
+        check(doc.revision.sequence == 2147483648LL,
+              "large valid revision sequence not silently reset to zero");
+    } catch (const std::exception&) {
+        check(false, "large revision sequence must be readable");
+    }
+
+    check(!canRead(mutate([](auto& d) {
+        d["metadata"].RemoveMember("id");
+    })), "missing metadata.id rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["metadata"]["id"].SetString("legacy-id");
+    })), "non-UUID metadata.id rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["metadata"]["id"].SetString("3F2504E0-4F89-41D3-9A0C-0305E82C3301");
+    })), "uppercase identity rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["metadata"]["id"].SetString("00000000-0000-0000-0000-000000000000");
+    })), "nil identity rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["metadata"].RemoveMember("name");
+    })), "missing metadata.name rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["metadata"]["name"].SetString("");
+    })), "empty metadata.name rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["metadata"]["name"].SetInt(25);
+    })), "numeric metadata.name rejected");
+    check(!canRead(mutate([](auto& d) {
+        auto& a = d.GetAllocator();
+        d["metadata"].AddMember("description", rapidjson::Value(3), a);
+    })), "optional metadata.description wrong type rejected");
+    check(!canRead(mutate([](auto& d) {
+        auto& a = d.GetAllocator();
+        d["metadata"].AddMember("version", rapidjson::Value("3.0.0", a), a);
+    })), "legacy metadata.version rejected");
+
+    check(!canRead(mutate([](auto& d) {
+        d["revision"].RemoveMember("revisionId");
+    })), "missing revisionId rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["revision"]["revisionId"].SetString("bad-revision");
+    })), "bad revisionId UUID rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["revision"].RemoveMember("sequence");
+    })), "missing revision sequence rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["revision"]["sequence"].SetInt(-1);
+    })), "negative revision sequence rejected");
+    check(!canRead(mutate([](auto& d) {
+        d["revision"]["sequence"].SetDouble(2.5);
+    })), "fractional sequence rejected");
+
+    for (const char* key : {"committedAt", "committedBy", "changeSummary"}) {
+        check(!canRead(mutate([key](auto& d) {
+            d["revision"].RemoveMember(key);
+        })), "missing required revision string rejected");
+        check(!canRead(mutate([key](auto& d) {
+            d["revision"][key].SetInt(100);
+        })), "wrong-type required revision string rejected");
+    }
+    check(!canRead(mutate([](auto& d) {
+        d["revision"]["parentRevision"].SetInt(1);
+    })), "invalid optional parentRevision type rejected");
+    check(!canRead(mutate([](auto& d) {
+        auto& a = d.GetAllocator();
+        d["revision"].AddMember("arbitraryField", rapidjson::Value(7), a);
+    })), "unknown revision field rejected");
+
+    check(!canRead(mutate([](auto& d) {
+        d["revision"].SetNull();
+    })), "null revision envelope rejected");
+    check(!canRead(mutate([](auto& d) {
+        d.RemoveMember("content");
+    })), "missing content envelope rejected");
+    std::cout << "CANONICAL_NESTED_FIELDS: " << cases - failures
+              << "/" << cases << " passed\n";
+    return failures ? 1 : 0;
+}
