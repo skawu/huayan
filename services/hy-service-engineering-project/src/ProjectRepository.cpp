@@ -2312,7 +2312,8 @@ void ProjectRepository::loadFromDisk()
                       << doc.metadata.id.value << '\n';
             continue;
         }
-        m_projects.emplace(doc.metadata.id.value, std::move(doc));
+        const std::string canonicalId = doc.metadata.id.value;
+        m_projects.emplace(canonicalId, std::move(doc));
 
         // 加载 validation
         const auto valJson = entry.path() / "validation.json";
