@@ -292,6 +292,8 @@ def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) ->
     """
     policy = rules.get("commercial_open_core")
     if policy is None:
+        if (root / "LICENSE").is_file():
+            errors.append("COM-01 开源核心规则缺失，不能静默关闭防回归检查")
         return
     if not isinstance(policy, dict):
         errors.append("COM-01 开源核心规则须为对象")
@@ -315,6 +317,13 @@ def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) ->
         for p in contracts
     ):
         errors.append("COM-01 必须显式列出受检核心机器契约")
+        return
+    required_contracts = {
+        "schemas/project-document.schema.json",
+        "schemas/runtime/runtime-session.schema.json",
+    }
+    if not required_contracts.issubset(contracts):
+        errors.append("COM-01 核心 Schema 审查范围不得移除已登记的 ProjectDocument/RuntimeSession")
         return
 
     # Commercial entitlements and checkout/payment secrets belong outside
