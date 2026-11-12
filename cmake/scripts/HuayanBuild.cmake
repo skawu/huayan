@@ -5,7 +5,7 @@
 # 只使用 CMake / CTest / CPack 原生能力，不调用 Python、PowerShell 或包管理器。
 #
 # 输入变量：
-#   HUAYAN_ACTION     doctor | dev | verify | release | clean
+#   HUAYAN_ACTION     doctor | dev | test | verify | release | clean
 #   HUAYAN_ROOT       仓库根目录
 #   HUAYAN_SCOPE      构建范围（默认 desktop-core，release 默认 full-platform）
 #   HUAYAN_CONFIG     Debug | Release（默认按 action 推断）
@@ -15,6 +15,7 @@
 #   HUAYAN_JOBS       并行任务数
 #   HUAYAN_VERBOSE    ON | OFF
 #   HUAYAN_DIAGNOSE  ON | OFF（#2267 B3：一等诊断模式 = 单线程 + 强制 verbose）
+#   HUAYAN_TEST_LABEL unit | contract | integration | boundary（仅 test 动作使用，默认 unit）
 
 cmake_minimum_required(VERSION 3.22)
 
@@ -36,6 +37,10 @@ endif()
 
 if(NOT DEFINED HUAYAN_VERBOSE)
     set(HUAYAN_VERBOSE OFF)
+endif()
+
+if(NOT DEFINED HUAYAN_TEST_LABEL OR HUAYAN_TEST_LABEL STREQUAL "")
+    set(HUAYAN_TEST_LABEL "unit")
 endif()
 
 # #2267 B3：诊断模式统一收敛为"单线程 + 强制详细命令"——单线程消除并发输出交错
@@ -602,16 +607,16 @@ elseif(HUAYAN_ACTION STREQUAL "clean")
     message(NOTICE "[ OK ] 清理完成。")
 
 elseif(HUAYAN_ACTION STREQUAL "dev")
-    # 对齐旧 pipelines/dev.json
+    # 对齐旧 pipelines/dev.json；#2750/#2751 后：dev 为快速内环，只构建 + 安装 + 冒烟，
+    # 不再默认跑测试。测试执行已剥离到独立 `test` 动作，避免每次 dev 都拖慢快速内环。
     huayan_stage_environment()
     huayan_stage_configure()
     huayan_stage_test_inventory()
     huayan_stage_build()
-    huayan_stage_tests("unit")
     huayan_stage_install()
     huayan_stage_install_smoke()
     huayan_stage_report()
-    message(NOTICE "[ OK ] dev 流水线完成。")
+    message(NOTICE "[ OK ] dev 流水线完成（不含测试；测试请运行 build.cmd test）。")
 
 elseif(HUAYAN_ACTION STREQUAL "verify")
     # 对齐旧 pipelines/verify.json + pipelines/ci.json。
@@ -658,6 +663,18 @@ elseif(HUAYAN_ACTION STREQUAL "release")
     huayan_stage_checksum()
     huayan_stage_report()
     message(NOTICE "[ OK ] release 流水线完成。制品目录： ${HUAYAN_ARTIFACT_DIR}")
+
+elseif(HUAYAN_ACTION STREQUAL "test")
+    # 从 dev 剥离出的独立测试动作：configure + build + 单元测试（默认 unit，
+    # 可用 --label 指定 unit/contract/integration/boundary）。dev 只负责快速构建，
+    # 测试执行集中在此，使快速内环不再每次都跑全套测试。
+    huayan_stage_environment()
+    huayan_stage_configure()
+    huayan_stage_test_inventory()
+    huayan_stage_build()
+    huayan_stage_tests("${HUAYAN_TEST_LABEL}")
+    huayan_stage_report()
+    message(NOTICE "[ OK ] test 流水线完成（label=${HUAYAN_TEST_LABEL}）。")
 
 else()
     message(FATAL_ERROR "[FAIL] 未知动作: ${HUAYAN_ACTION}")
