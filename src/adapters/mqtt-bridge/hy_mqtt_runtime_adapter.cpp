@@ -3,7 +3,7 @@
 /// #1187: owns the broker session; projects tag/source updates to the Runtime
 /// port and accepts publish commands.  No Qt, no paho.mqtt.cpp.
 
-#include "HyMqttRuntimeAdapter.h"
+#include "hy_mqtt_runtime_adapter.h"
 
 #ifndef HUAYAN_MQTT_ADAPTER
 #  define HUAYAN_MQTT_ADAPTER 0

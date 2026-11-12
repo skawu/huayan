@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../../core/HyGatewayAdapter.h"
-#include "../../../platform/common/HyValue.h"
+#include "../../core/hy_gateway_adapter.h"
+#include "../../../platform/common/hy_value.h"
 
 #include <string>
 

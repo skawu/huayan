@@ -1,4 +1,4 @@
-#include "HyGatewayBusBridge.h"
+#include "hy_gateway_bus_bridge.h"
 
 namespace huayan::Gateway {
 

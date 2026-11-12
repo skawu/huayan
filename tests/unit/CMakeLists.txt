@@ -79,8 +79,8 @@ if(HUAYAN_BUILD_MQTT)
         ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
         ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.cpp
         ${CMAKE_SOURCE_DIR}/apps/runtime/src/control/ActionExecutor.h
-        ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp
-        ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h
+        ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp
+        ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.h
     )
     target_link_libraries(test_mqtt_boundary
         PRIVATE
@@ -173,8 +173,8 @@ add_executable(test_runtime_mqtt_live_link
     test_runtime_mqtt_live_link.cpp
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
     ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
-    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp
-    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.h
 )
 target_link_libraries(test_runtime_mqtt_live_link
     PRIVATE

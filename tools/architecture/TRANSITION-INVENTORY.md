@@ -27,7 +27,7 @@
 
 ## 3. 收敛阶段判定
 
-- **已无 Qt 依赖（Qt 命中 0）但功能仍驻留（活跃库）**：`src/platform/common`、`src/messaging`、`src/tags`、`src/binding`、`src/model/project-model`。⚠️ **修正**：`0 Qt 命中 ≠ 可安全删除`。这 5 个目录各自仍定义一个 CMake 库 target（`hy_common`/`hy_messaging`/`hy_tags`/`hy_binding`/`hy_project_model`），且被 `HuayanRuntime` 与测试真实链接消费；`hy_project_model` 还被 `src/binding/HyBindingService.h` 直接 `#include` 并调用 `HyProjectModelEngine::buildRuntimeSnapshot`。退役它们 = **真实迁移**（把功能迁到 canonical 层 + 重指消费者 include/链接 + 删旧 target），正是各自 OPEN issue（#1033/#1034/#1020/#1021，及 project-model 未满足的退出条件）的工作，不是「关闭 issue + 删目录」式清理。
+- **已无 Qt 依赖（Qt 命中 0）但功能仍驻留（活跃库）**：`src/platform/common`、`src/messaging`、`src/tags`、`src/binding`、`src/model/project-model`。⚠️ **修正**：`0 Qt 命中 ≠ 可安全删除`。这 5 个目录各自仍定义一个 CMake 库 target（`hy_common`/`hy_messaging`/`hy_tags`/`hy_binding`/`hy_project_model`），且被 `HuayanRuntime` 与测试真实链接消费；`hy_project_model` 还被 `src/binding/hy_binding_service.h` 直接 `#include` 并调用 `HyProjectModelEngine::buildRuntimeSnapshot`。退役它们 = **真实迁移**（把功能迁到 canonical 层 + 重指消费者 include/链接 + 删旧 target），正是各自 OPEN issue（#1033/#1034/#1020/#1021，及 project-model 未满足的退出条件）的工作，不是「关闭 issue + 删目录」式清理。
 - **仍含显著 Qt 耦合（真实迁移工作）**：`src/common`(1556)、`src/iec61499`(901)、`src/uibridge`(128,*预期保留 Qt*)、`src/storage/rustfs`(42)、`src/contracts`(27)。对应 #975、#976/#977/#978、#959、#1021/#1036。
 - **阻塞 / 低频**：`src/iec61499` 收敛卡在 #977（Owner 已定性低频，不主动驱动）；ADR-HY-010 已裁定 IEC61499 退出核心主线，故其高 Qt 命中不直接阻塞产品主线。
 

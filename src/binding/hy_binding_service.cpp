@@ -1,4 +1,4 @@
-#include "HyBindingService.h"
+#include "hy_binding_service.h"
 
 namespace huayan::Binding {
 

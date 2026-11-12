@@ -1,5 +1,5 @@
 add_library(hy_tags ${HUAYAN_LIB_TYPE}
-    HyTagService.cpp
+    hy_tag_service.cpp
 )
 
 target_include_directories(hy_tags PUBLIC

@@ -1,5 +1,5 @@
 add_library(hy_binding ${HUAYAN_LIB_TYPE}
-    HyBindingService.cpp
+    hy_binding_service.cpp
 )
 
 target_include_directories(hy_binding PUBLIC

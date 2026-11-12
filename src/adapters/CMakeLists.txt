@@ -1,6 +1,6 @@
 add_library(hy_adapters ${HUAYAN_LIB_TYPE}
-    mock-sparkplug/HyMockSparkplugAdapter.cpp
-    mqtt-bridge/HyMqttRuntimeAdapter.cpp
+    mock-sparkplug/hy_mock_sparkplug_adapter.cpp
+    mqtt-bridge/hy_mqtt_runtime_adapter.cpp
 )
 
 target_include_directories(hy_adapters PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

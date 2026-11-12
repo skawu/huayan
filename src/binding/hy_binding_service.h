@@ -1,8 +1,8 @@
 #pragma once
 
-#include "HyBindingUpdate.h"
-#include "../project-model/HyRuntimeModelSnapshot.h"
-#include "../tags/HyTagService.h"
+#include "hy_binding_update.h"
+#include "../project-model/hy_runtime_model_snapshot.h"
+#include "../tags/hy_tag_service.h"
 
 #include <vector>
 

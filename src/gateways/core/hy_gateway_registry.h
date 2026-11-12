@@ -1,6 +1,6 @@
 #pragma once
 
-#include "HyGatewayAdapter.h"
+#include "hy_gateway_adapter.h"
 
 #include <memory>
 #include <vector>

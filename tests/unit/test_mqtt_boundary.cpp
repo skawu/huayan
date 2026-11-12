@@ -24,7 +24,7 @@
 #include "control/ActionExecutor.h"
 #include "dashboard/MqttDataBridge.h"
 #include "huayan/runtime/messaging/IRuntimeMessagingPort.h"
-#include "mqtt-bridge/HyMqttRuntimeAdapter.h"
+#include "mqtt-bridge/hy_mqtt_runtime_adapter.h"
 
 namespace msg = huayan::runtime::messaging;
 
@@ -373,7 +373,7 @@ private slots:
         QVERIFY2(cmake.contains(QStringLiteral("huayan_resolve_paho_mqtt")),
                  "the adapter boundary owns the protocol client resolution");
         const QString impl = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY2(impl.contains(QStringLiteral("MQTTAsync_")),
                  "the adapter boundary owns the protocol session");
     }
@@ -620,7 +620,7 @@ private slots:
         // Structural proof: the subscription call sites live behind the
         // connect-success callback, not in connect() before confirmation.
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY2(src.contains(QStringLiteral("onConnectSuccess")),
                  "connect-success callback must exist");
         QVERIFY2(src.contains(QStringLiteral("onConnectFailure")),
@@ -707,7 +707,7 @@ private slots:
     void shutdown_source_has_generation_invalidation_and_drain()
     {
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         // Generation invalidation must precede handle destruction.
         const int dIdx = src.indexOf(QStringLiteral("::disconnect()"));
         QVERIFY(dIdx > 0);
@@ -828,7 +828,7 @@ private slots:
     void action_result_wire_body_carries_the_correlation_identity()
     {
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         // The identity must be minted before the body is encoded and must appear
         // inside the encoded body (blocker 6).
         QVERIFY2(src.contains(QStringLiteral("encodeActionBody(command, ticket.correlationId)")),
@@ -868,7 +868,7 @@ private slots:
     void accepted_wire_semantics_are_normalised_in_the_adapter()
     {
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         // `_sys` status vocabulary + type inference.
         QVERIFY2(src.contains(QStringLiteral("connectionStateFromToken")),
                  "the accepted _sys health vocabulary must be honoured");
@@ -975,7 +975,7 @@ private slots:
         QCOMPARE(delivered, 1);
 
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY2(!src.contains(QStringLiteral(
                      "static_cast<std::int64_t>(generation.load())")),
                  "a missing generation must never be promoted to the live session");
@@ -1251,7 +1251,7 @@ private slots:
         // The wire JSON contract lives INSIDE the adapter boundary; the Runtime
         // only ever sees a structured TagUpdate (R2-5).
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY2(src.contains(QStringLiteral("parseWireTag(payload)")),
                  "tag payload parsing must live in the adapter");
         QVERIFY2(src.contains(QStringLiteral("\"value\""))
@@ -1267,7 +1267,7 @@ private slots:
     void wire_adapter_preserves_quality_and_timestamp_fields()
     {
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         // quality comes from the payload, not a constant.
         QVERIFY2(src.contains(QStringLiteral("update.quality = wire->quality")),
                  "quality must be taken from the wire payload");
@@ -1281,7 +1281,7 @@ private slots:
         // Structural proof against the frozen R2-5 defect: the adapter must not
         // use a bare strtod + hardcoded Good quality on a JSON payload.
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY2(src.contains(QStringLiteral("parseWireTag")),
                  "the wire tag parser must exist");
         QVERIFY2(src.contains(QStringLiteral("TagQuality::Bad")),
@@ -1297,7 +1297,7 @@ private slots:
     void wire_source_health_is_honoured_not_flattened()
     {
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY2(src.contains(QStringLiteral("parseWireSource")),
                  "the source health parser must exist");
         QVERIFY2(src.contains(QStringLiteral("ConnectionState::Unknown")),
@@ -1351,11 +1351,11 @@ private slots:
     void correlation_adapter_issues_tickets_with_identity()
     {
         const QString hdr = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.h"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.h"));
         QVERIFY2(hdr.contains(QStringLiteral("submitActionTicket")),
                  "the ticket API must exist on the port");
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY2(src.contains(QStringLiteral("nextCorrelationId")),
                  "the adapter must mint a correlation identity per submission");
         // #2751-b（D38）：成员前缀统一为 m_（本用例钉住的成员名同步更新）
@@ -1366,7 +1366,7 @@ private slots:
     void async_connect_options_wire_the_callbacks()
     {
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY2(src.contains(QStringLiteral("opts.onSuccess = &onConnectSuccess")),
                  "connect options must wire the success callback");
         QVERIFY2(src.contains(QStringLiteral("opts.onFailure = &onConnectFailure")),
@@ -1474,7 +1474,7 @@ private slots:
     void mqtt_disabled_build_guards_the_protocol_include()
     {
         const QString src = readSource(QStringLiteral(
-            "src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY(!src.isEmpty());
         const int includeIdx = src.indexOf(QStringLiteral("<MQTTAsync.h>"));
         QVERIFY(includeIdx > 0);
@@ -1482,7 +1482,7 @@ private slots:
         QVERIFY2(before.contains(QStringLiteral("#if HUAYAN_MQTT_ADAPTER")),
                  "MQTTAsync.h must be guarded so an MQTT-disabled build compiles");
         QVERIFY2(before.contains(
-                     QStringLiteral("#include \"HyMqttRuntimeAdapter.h\"")),
+                     QStringLiteral("#include \"hy_mqtt_runtime_adapter.h\"")),
                  "the guard must follow the adapter's own header include");
         // The whole protocol implementation must sit inside the guard, and a
         // fail-closed MQTT-disabled branch must exist (otherwise the TU cannot
@@ -1581,7 +1581,7 @@ private slots:
         QVERIFY(port.contains(QLatin1String("pulseDurationMs")));
 
         const QString adapter = readSource(
-            QStringLiteral("src/adapters/mqtt-bridge/HyMqttRuntimeAdapter.cpp"));
+            QStringLiteral("src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
         QVERIFY(!adapter.isEmpty());
         QVERIFY2(adapter.contains(QLatin1String("encodeActionBody")),
                  "the adapter boundary must own the outgoing body encoding");

@@ -1,5 +1,5 @@
 add_library(hy_messaging ${HUAYAN_LIB_TYPE}
-    bus/HyEmbeddedBus.cpp
+    bus/hy_embedded_bus.cpp
 )
 
 target_include_directories(hy_messaging

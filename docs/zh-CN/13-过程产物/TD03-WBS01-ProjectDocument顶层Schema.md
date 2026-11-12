@@ -84,7 +84,7 @@ generated_from: null
 **Existing Implementation / Machine Evidence**（不具有反向 Authority）
 - `schemas/project-document.schema.json`：draft-04，current `required=[metadata, model]`，无 required `schemaVersion`，root 未定义 `additionalProperties`；`model` 多个泛 array。
 - `schemas/project.schema.json`：legacy-runtime-project-v0 compatibility；虽含 `schemaVersion`，不得成为新目标根契约。
-- `src/model/project-model/HyProjectDocument.h`：flat `projectId/name/schemaVersion/pages/tags/bindings`，与 canonical schema 当前形状不一致，属 Existing transition evidence。
+- `src/model/project-model/hy_project_document.h`：flat `projectId/name/schemaVersion/pages/tags/bindings`，与 canonical schema 当前形状不一致，属 Existing transition evidence。
 
 结论：现有 JSON Schema 与 C++ 形状均不得反向冻结 WBS-01；本 WBS 根据 Authority 定义目标顶层契约，后续机器落地必须向其收敛。
 
@@ -214,7 +214,7 @@ WBS-01 只冻结职责：
 | G3 | `metadata` 混入 `version/status/time/actor` 多义字段 | canonical ownership 分离；迁移交 WBS-04/05 |
 | G4 | `model` 内多个 untyped array | WBS-02 收紧，不在 WBS-01 越界定义 item |
 | G5 | `assetReferences/deploymentProfileRef/revisions/revisionNumber` 根级散列 | 映射到 `references/revision/content` envelopes |
-| G6 | `HyProjectDocument.h` flat `projectId/pages/tags/bindings` 与 canonical schema 不一致 | Existing transition debt；代码不得反向定义目标 schema |
+| G6 | `hy_project_document.h` flat `projectId/pages/tags/bindings` 与 canonical schema 不一致 | Existing transition debt；代码不得反向定义目标 schema |
 | G7 | current canonical schema = draft-04 | 允许继续作为当前 validator 基线；schema draft 升级由验证闭环后独立实施 |
 | G8 | unknown-field preservation 未定义 | closed core + namespaced extensions + future-core fail-closed |
 | G9 | legacy schema `schemaVersion` 自由字符串 | compatibility only；不参与 canonical version authority |
@@ -268,7 +268,7 @@ WBS-01 只冻结职责：
   - `TD-03 WBS-01 Design Candidate`（#1341 comment `5301833680`）
 - Parent：`#1341`（TD-03 总体）
 - 关联既有：`docs/zh-CN/13-过程产物/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
-- 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/model/project-model/HyProjectDocument.h`
+- 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/model/project-model/hy_project_document.h`
 
 ## 修订记录
 

@@ -4,16 +4,16 @@
 // 旧实现使用 C `assert()` 且恒 `return 0`：在 `NDEBUG`（Release）下断言被编译掉，
 // 测试退化为**无条件 PASS**（假绿），无法作为 V0.0 质量门禁证据。
 // 现改为本仓既有的显式判失败模式：逐条 check() + 失败计数 + 非零退出码。
-#include "../../src/model/project-model/HyProjectModelEngine.h"
-#include "../../src/model/project-model/HyProjectDocument.h"
-#include "../../src/model/project-model/HyRuntimeModelSnapshot.h"
-#include "../../src/messaging/bus/HyEmbeddedBus.h"
-#include "../../src/gateways/core/HyGatewayRuntime.h"
-#include "../../src/gateways/adapters/mqtt/HyMqttAdapter.h"
-#include "../../src/tags/HyTagService.h"
-#include "../../src/binding/HyBindingService.h"
-#include "../../src/binding/HyBindingUpdate.h"
-#include "../../src/platform/common/HyValue.h"
+#include "../../src/model/project-model/hy_project_model_engine.h"
+#include "../../src/model/project-model/hy_project_document.h"
+#include "../../src/model/project-model/hy_runtime_model_snapshot.h"
+#include "../../src/messaging/bus/hy_embedded_bus.h"
+#include "../../src/gateways/core/hy_gateway_runtime.h"
+#include "../../src/gateways/adapters/mqtt/hy_mqtt_adapter.h"
+#include "../../src/tags/hy_tag_service.h"
+#include "../../src/binding/hy_binding_service.h"
+#include "../../src/binding/hy_binding_update.h"
+#include "../../src/platform/common/hy_value.h"
 
 #include <cmath>
 #include <cstdio>
