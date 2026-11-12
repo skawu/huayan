@@ -85,6 +85,22 @@ int main(int argc, char** argv)
     check(!overwrite.ok, "cannot overwrite source .hy with trial package");
     check(readBytes(source) == input, "source .hy unchanged after rejected overwrite");
 
+    // An export name ending in .hy must never become a trial JSON output, even
+    // when it is another existing project rather than the currently open source.
+    const QString otherProject = tmp.filePath(QStringLiteral("other-project.HY"));
+    check(writeBytes(otherProject, QByteArrayLiteral("OTHER_PROJECT_SENTINEL")),
+          "second project fixture stored");
+    const auto badExtension = huayan::designer::buildRuntimePackage(
+        input, otherProject, source);
+    check(!badExtension.ok, "trial export refuses any .hy extension");
+    check(readBytes(otherProject) == QByteArrayLiteral("OTHER_PROJECT_SENTINEL"),
+          "unrelated .hy project preserved");
+
+    const auto missingSource = huayan::designer::buildRuntimePackage(
+        input, dest, tmp.filePath(QStringLiteral("missing.hy")));
+    check(!missingSource.ok, "trial exporter requires existing source project path");
+    check(readBytes(dest) == saved, "existing trial preserved when source missing");
+
     // An invalid source must not truncate an existing valid trial package.
     const auto invalid = huayan::designer::buildRuntimePackage(
         QByteArrayLiteral("{truncated"), dest, source);
