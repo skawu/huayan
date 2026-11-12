@@ -300,7 +300,8 @@
     ],
     "runtime_cmake_roots": [
       "apps/runtime",
-      "src/runtime"
+      "src/runtime",
+      "services/hy-service-runtime-engine"
     ]
   },
   "reverse_dependency_rules": [
