@@ -20,7 +20,9 @@ class CommercialOpenCoreTests(unittest.TestCase):
                     "schemas/project-document.schema.json",
                     "schemas/runtime/runtime-session.schema.json",
                 ],
-                "runtime_cmake_roots": ["apps/runtime", "src/runtime"],
+                "runtime_cmake_roots": [
+                    "apps/runtime", "src/runtime", "services/hy-service-runtime-engine"
+                ],
             },
         }
         (self.root / "LICENSE").write_text(
@@ -101,6 +103,17 @@ class CommercialOpenCoreTests(unittest.TestCase):
     def test_runtime_cannot_directly_link_checkout_service(self):
         self.runtime_cmake.write_text(
             "target_link_libraries(HuayanRuntime PRIVATE Qt6::Core HuayanCheckoutClient)\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(any("商业服务链接" in x for x in self.issues()))
+
+    def test_runtime_engine_service_macro_cannot_link_market(self):
+        path = self.root / "services/hy-service-runtime-engine/CMakeLists.txt"
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            "huayan_hy_service_executable(hy-service-runtime-engine\n"
+            "    SOURCES src/main.cpp\n"
+            "    LINK hy_foundation hy-service-marketplace)\n",
             encoding="utf-8",
         )
         self.assertTrue(any("商业服务链接" in x for x in self.issues()))
