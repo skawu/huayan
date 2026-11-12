@@ -1531,6 +1531,11 @@ bool rawTextCarriesLegacyShape(const std::string& json)
 
 }  // namespace
 
+// Only committed/path-based reads grant strict nested schema admission.
+// Designer precommit model projections are not yet assigned final revisions.
+static void requireCanonicalCoreFields(const rapidjson::Value& metadata,
+                                       const rapidjson::Value& revision);
+
 ProjectRepository::ProjectDocumentReadResult
 ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& target)
 {
@@ -1602,6 +1607,10 @@ ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& ta
     // canonical-shaped 且版本为 1.0.0：唯一反序列化路径。任何失败确定性归为损坏。
     domain::engineering::ProjectDocument doc;
     try {
+        if (d.HasMember("metadata") && d["metadata"].IsObject()
+            && d.HasMember("revision") && d["revision"].IsObject()) {
+            requireCanonicalCoreFields(d["metadata"], d["revision"]);
+        }
         doc = deserializeProject(json);
     } catch (const std::exception& exc) {
         result.status = ProjectDocumentReadStatus::InvalidOrCorrupt;
@@ -1837,7 +1846,7 @@ bool isCanonicalRootKey(const std::string& k)
 // The canonical Reader is the only place that can grant writable-open.
 // Keep its nested envelope preflight aligned with project-document.schema.json
 // instead of letting missing fields silently become domain default values.
-void requireCanonicalCoreFields(const rapidjson::Value& metadata,
+static void requireCanonicalCoreFields(const rapidjson::Value& metadata,
                                 const rapidjson::Value& revision)
 {
     using ::huayan::domain::engineering::isCanonicalId;
@@ -1934,13 +1943,6 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
     rapidjson::Document d;
     if (d.Parse(json.c_str()).HasParseError() || !d.IsObject())
         throw std::runtime_error("canonical ProjectDocument must be a JSON object");
-
-    // Validate nested REQUIRED/type/closed fields before compatibility defaults
-    // in deserializeMetadataRj / deserializeRevisionEnvelopeRj can lose evidence.
-    if (d.HasMember("metadata") && d["metadata"].IsObject()
-        && d.HasMember("revision") && d["revision"].IsObject()) {
-        requireCanonicalCoreFields(d["metadata"], d["revision"]);
-    }
 
     std::string seenSchemaVersion;
     bool hasSchemaVersion = false;
