@@ -34,6 +34,9 @@ ApplicationWindow {
     readonly property int contextTreeWidth: 248
     readonly property int inspectorWidth: 320
     readonly property int problemsHeight: 156
+    // Welcome is an entry task, not a partially empty engineering editor.
+    // Keep the seven workspaces accessible once the user starts a project.
+    readonly property bool welcomeFocus: activePageId === "P01" && !projectReady
 
     property string activeWorkspaceId: "project"
     // #1177 #1：启动进入 P01（启动与项目选择），不自动进入项目驾驶舱（P04）；
@@ -1619,6 +1622,7 @@ ApplicationWindow {
         spacing: 0
 
         Rectangle {
+            visible: !root.welcomeFocus
             Layout.preferredWidth: root.activityBarWidth
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
@@ -1725,6 +1729,7 @@ ApplicationWindow {
         }
 
         Rectangle {
+            visible: !root.welcomeFocus
             Layout.preferredWidth: root.contextTreeWidth
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
@@ -2311,7 +2316,11 @@ ApplicationWindow {
         }
 
         Rectangle {
-            Layout.preferredWidth: root.inspectorWidth
+            // Inspector is an object editor, not a permanent empty sidebar.
+            // Show only when the editable canvas is active; other workspaces
+            // regain the full width without changing project data or routing.
+            visible: root.activePageId === "P11"
+            Layout.preferredWidth: visible ? root.inspectorWidth : 0
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderSubtle
