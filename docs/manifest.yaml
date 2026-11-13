@@ -136,6 +136,11 @@ topics:
     source_path: docs/zh-CN/01-工程管理/风险管理规范.md
     lifecycle_code: effective
     canonical: true
+  - topic: product-definition-index
+    doc_id: HY-DOC-CAT-02
+    source_path: docs/zh-CN/02-产品定义/README.md
+    lifecycle_code: in-review
+    canonical: true
   - topic: product-definition
     doc_id: HY-PROD-DEF-001
     source_path: docs/zh-CN/02-产品定义/Huayan产品定义.md
