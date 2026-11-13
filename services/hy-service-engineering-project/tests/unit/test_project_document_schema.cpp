@@ -445,6 +445,24 @@ int main()
                                         std::istreambuf_iterator<char>());
             CONTRACT(remaining == invalid, "rejected existing project retains original bytes");
 
+            // An existing legacy-shaped file is not a nonexistent path either.
+            // Migration is an explicit operation, never ordinary Save overwrite.
+            const auto legacy = tmpRoot / "existing-legacy.hy";
+            const std::string legacyBytes = R"({"projectId":"legacy-test","model":{}})";
+            {
+                std::ofstream file(legacy, std::ios::binary | std::ios::trunc);
+                file.write(legacyBytes.data(),
+                           static_cast<std::streamsize>(legacyBytes.size()));
+            }
+            const auto legacyRefused = ProjectRepository::commitDocumentToPath(validDoc, legacy);
+            CONTRACT(legacyRefused == huayan::application::engineering::ProjectWriteOutcome::PreCommitFailure,
+                     "ordinary save refuses to overwrite an existing legacy-shaped project");
+            std::ifstream legacyAfter(legacy, std::ios::binary);
+            const std::string legacyRemaining((std::istreambuf_iterator<char>(legacyAfter)),
+                                              std::istreambuf_iterator<char>());
+            CONTRACT(legacyRemaining == legacyBytes,
+                     "legacy-shaped project retains original bytes after refusal");
+
             const auto fresh = tmpRoot / "fresh-valid.hy";
             const auto committed = ProjectRepository::commitDocumentToPath(validDoc, fresh);
             CONTRACT(committed == huayan::application::engineering::ProjectWriteOutcome::Committed,
