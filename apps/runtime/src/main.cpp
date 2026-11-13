@@ -385,25 +385,29 @@ int main(int argc, char *argv[])
         // F2: render the admitted package's OWN pages through the SAME canonical ingest
         // chain (no fabricated UI / preview substitution). resources/project.json is an
         // integrity-covered package resource read back inside admit().
-        if (!admittedPackage.projectSourceJson.isEmpty()) {
-            QTemporaryFile pkgSource;
-            pkgSource.setAutoRemove(false);
-            if (pkgSource.open()) {
-                pkgSource.write(admittedPackage.projectSourceJson.toUtf8());
-                pkgSource.close();
-                const std::filesystem::path pkgSourcePath =
-                    filesystemPathFromQString(pkgSource.fileName());
-                if (!ingestCanonical(pkgSourcePath,
-                                     QStringLiteral("package-dir=") + admittedPackage.packageId)) {
-                    qCritical() << "Admitted package canonical project failed to ingest";
-                }
-                pkgSource.remove();
-            } else {
-                qCritical() << "Cannot materialize admitted package canonical source";
-            }
-        } else {
-            qWarning() << "Admitted package carries no canonical project source; UI cannot render";
+        if (admittedPackage.projectSourceJson.isEmpty()) {
+            qCritical() << "Admitted package carries no canonical project source; refusing to run";
+            return 1;
         }
+        QTemporaryFile pkgSource;
+        pkgSource.setAutoRemove(true);
+        if (!pkgSource.open()) {
+            qCritical() << "Cannot materialize admitted package canonical source";
+            return 1;
+        }
+        const QByteArray canonicalBytes = admittedPackage.projectSourceJson.toUtf8();
+        if (pkgSource.write(canonicalBytes) != canonicalBytes.size() || !pkgSource.flush()) {
+            qCritical() << "Failed to write admitted package canonical source";
+            return 1;
+        }
+        const std::filesystem::path pkgSourcePath =
+            filesystemPathFromQString(pkgSource.fileName());
+        if (!ingestCanonical(pkgSourcePath,
+                             QStringLiteral("package-dir=") + admittedPackage.packageId)) {
+            qCritical() << "Admitted package canonical project failed to ingest; refusing to run";
+            return 1;
+        }
+        pkgSource.close();
     }
 
     QString tagServiceError;
