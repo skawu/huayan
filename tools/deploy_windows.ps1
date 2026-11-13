@@ -70,7 +70,8 @@ foreach ($build in @($runtimeBuild, $designerBuild)) {
 $required = @(
     "bin/HuayanDesigner.exe",
     "bin/HuayanRuntime.exe",
-    "examples/projects/pump-station-monitoring-canonical.hy"
+    "examples/projects/pump-station-monitoring-canonical.hy",
+    "examples/projects/tank-level-monitoring-canonical.hy"
 )
 foreach ($relative in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $outFull $relative) -PathType Leaf)) {
