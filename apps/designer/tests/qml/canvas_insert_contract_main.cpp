@@ -130,6 +130,26 @@ int main(int argc, char** argv) {
             const bool vertical = c.value(QStringLiteral("y")).toInt()
                 >= a.value(QStringLiteral("y")).toInt() + firstRowHeight + 24;
             check(horizontal && vertical, "kit grid avoids overlapping different-size assets");
+            // Real catalog metadata must survive the kit expansion, not turn
+            // into placeholder geometry or a different component identity.
+            bool identityOk = true;
+            bool entryPointsOk = true;
+            for (int i = 0; i < 3; ++i) {
+                const QVariantMap expected = assets.at(i).toMap();
+                const QVariantMap actual = placed.at(original + i).toMap();
+                identityOk = identityOk
+                    && actual.value(QStringLiteral("assetId")).toString()
+                        == expected.value(QStringLiteral("id")).toString()
+                    && actual.value(QStringLiteral("componentType")).toString()
+                        == expected.value(QStringLiteral("type")).toString();
+                entryPointsOk = entryPointsOk
+                    && actual.value(QStringLiteral("designerEntryUri")).toString()
+                        == expected.value(QStringLiteral("designerEntryUri")).toString()
+                    && actual.value(QStringLiteral("runtimeEntryUri")).toString()
+                        == expected.value(QStringLiteral("runtimeEntryUri")).toString();
+            }
+            check(identityOk, "kit retains every canonical component identity");
+            check(entryPointsOk, "kit retains designer/runtime asset entry points");
         }
         undo(canvas);
         check(widgets(canvas).size() == original,
