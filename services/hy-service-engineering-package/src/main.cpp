@@ -1,6 +1,4 @@
 #include "PackageServiceImpl.h"
-#include "FormalRuntimePackageProducer.h"
-#include "ReleaseAuthority.h"
 
 #include <huayan/infrastructure/engineering/PackageRepository.h>
 #include <huayan/foundation/config/ServiceConfig.h>
@@ -9,13 +7,9 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
-#include <ctime>
 #include <filesystem>
-#include <fstream>
-#include <iomanip>
 #include <iostream>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <thread>
 
@@ -24,17 +18,6 @@ namespace {
 std::atomic_bool g_running{true};
 
 void handleSignal(int) { g_running = false; }
-
-// RFC 3339 / ISO-8601 UTC timestamp for an explicit approval decision.
-std::string utcTimestamp()
-{
-    const auto now = std::time(nullptr);
-    std::tm tm{};
-    gmtime_s(&tm, &now);
-    std::ostringstream out;
-    out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
-    return out.str();
-}
 
 struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-package"};
