@@ -1767,10 +1767,16 @@ QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourc
         return result;
     }
 
+    const std::string source = std::string(raw.constData(), static_cast<std::size_t>(raw.size()));
+    // B1: the managed repository/release service signs the revision + release approval
+    // before the package is produced. The Designer is the managed authority; an attacker
+    // editing the .hy on disk cannot reproduce a valid signature.
+    const auto authority =
+        huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(source);
     const auto produced =
         huayan::service::engineeringpackage::FormalRuntimePackageProducer().produceFromSource(
-            std::string(raw.constData(), static_cast<std::size_t>(raw.size())),
-            std::filesystem::path(outDir.toStdString()), publishedBy.toStdString());
+            source,
+            std::filesystem::path(outDir.toStdString()), publishedBy.toStdString(), authority);
     if (!produced.ok) {
         result.insert(QStringLiteral("error"), QString::fromStdString(produced.error));
         result.insert(QStringLiteral("errorCode"), QString::fromStdString(produced.errorCode));

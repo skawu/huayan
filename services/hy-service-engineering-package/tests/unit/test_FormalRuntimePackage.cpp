@@ -1,4 +1,5 @@
 #include "FormalRuntimePackageProducer.h"
+#include "ReleaseAuthority.h"
 #include "ReleaseBaselineFreeze.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
@@ -133,6 +134,14 @@ bool hasCode(const std::vector<rt::RuntimePackageDiagnostic>& diags, const std::
                        [&](const rt::RuntimePackageDiagnostic& d) { return d.code == code; });
 }
 
+/// Build a trusted authority bundle for a canonical source, simulating the managed
+/// repository/release service signing path (B1). The signing key lives only in the
+/// binary's trust anchor, so a .hy edited on disk cannot reproduce a valid signature.
+eng::ReleaseAuthorityBundle signBundle(const std::string& source)
+{
+    return eng::ReleaseAuthority::signReleaseAuthority(source);
+}
+
 }  // namespace
 
 int main()
@@ -168,7 +177,7 @@ int main()
 
     // ===== E1: draft example is a Candidate, NOT a released baseline =====
     {
-        auto r = producer.produce(pumpExample, base / "draft", "p0e-test");
+        auto r = producer.produce(pumpExample, base / "draft", "p0e-test", eng::ReleaseAuthorityBundle{});
         check(!r.ok && r.errorCode == "PACKAGE_CANDIDATE_NOT_RELEASED",
               "draft example rejected as candidate (not a baseline)");
         check(!std::filesystem::exists(base / "draft"), "no package dir for a draft candidate");
@@ -177,7 +186,8 @@ int main()
     // ===== E1: committed pump/tank accepted by NATIVE admit() =====
     {
         committedCopy(pumpExample, base / "pump-committed.hy");
-        auto r = producer.produce(base / "pump-committed.hy", base / "pump", "p0e-test");
+        auto r = producer.produce(base / "pump-committed.hy", base / "pump", "p0e-test",
+                                  signBundle(readAll(base / "pump-committed.hy")));
         check(r.ok, "produce(pump committed) ok [" + r.errorCode + "]");
         if (r.ok) {
             check(r.releaseBaselineId.rfind("bl-", 0) == 0 && r.releaseBaselineId.size() == 67,
@@ -193,7 +203,8 @@ int main()
         }
 
         committedCopy(tankExample, base / "tank-committed.hy");
-        auto rt2 = producer.produce(base / "tank-committed.hy", base / "tank", "p0e-test");
+        auto rt2 = producer.produce(base / "tank-committed.hy", base / "tank", "p0e-test",
+                                    signBundle(readAll(base / "tank-committed.hy")));
         check(rt2.ok, "produce(tank committed) ok [" + rt2.errorCode + "]");
         if (rt2.ok) {
             const auto res = rt::RuntimePackageAdmission().admit(std::filesystem::path(rt2.packageDir));
@@ -213,7 +224,7 @@ int main()
 #else
         unsetenv("HUAYAN_SCHEMA_DIR");
 #endif
-        const auto normal = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test");
+        const auto normal = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test", signBundle(committed));
         check(normal.ok && normal.record.schemaStatus == "Valid",
               "normal user (no env var) freezes via bundled canonical schema ["
                   + normal.errorCode + "]");
@@ -222,7 +233,7 @@ int main()
 #else
         setenv("HUAYAN_SCHEMA_DIR", (base / "missing-schema-directory").string().c_str(), 1);
 #endif
-        const auto missing = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test");
+        const auto missing = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test", signBundle(committed));
         check(!missing.ok && missing.errorCode == "RELEASE_BASELINE_SCHEMA_UNAVAILABLE",
               "schema file genuinely unreadable => release freeze fail-closed");
 #ifdef _WIN32
@@ -233,22 +244,61 @@ int main()
 #endif
     }
 
-    // G1.2: a hand-set "unverified" authority marker must NOT be a release approver,
-    // and a future-dated committedAt (offline/forged revision) must be rejected.
+    // G1.2 / B1: the trusted authority closes the review #3097/5887252885 forgery.
+    // A frozen baseline is ONLY valid when the revision is signed by the managed
+    // release authority and a signed, approved ReleaseApproval matches the source.
     {
-        auto committed = parse(readAll(base / "pump-committed.hy"));
-        auto& rev = committed["revision"];
-        rev["committedBy"].SetString("designer-local-unverified", committed.GetAllocator());
-        const auto unverified = eng::ReleaseBaselineFreeze::freeze(serialize(committed), "x");
-        check(!unverified.ok && unverified.errorCode == "RELEASE_BASELINE_UNAUTHORIZED",
-              "unverified committedBy rejected as release authority");
+        const std::string original = readAll(base / "pump-committed.hy");
+        const auto originalBundle = signBundle(original);  // the managed authority signed the real source
 
-        auto forged = parse(readAll(base / "pump-committed.hy"));
-        auto& rev2 = forged["revision"];
-        rev2["committedAt"].SetString("2999-01-01T00:00:00Z", forged.GetAllocator());
-        const auto future = eng::ReleaseBaselineFreeze::freeze(serialize(forged), "x");
+        // Forgery 1: impersonate a different committer (not the "unverified" marker). The
+        // source facts no longer match the signed bundle -> reject (signature reused invalid).
+        auto committed = parse(original);
+        committed["revision"]["committedBy"].SetString("mallory", committed.GetAllocator());
+        const auto unverified = eng::ReleaseBaselineFreeze::freeze(serialize(committed), "x", originalBundle);
+        check(!unverified.ok
+                  && (unverified.errorCode == "RELEASE_BASELINE_REVISION_MISMATCH"
+                      || unverified.errorCode == "RELEASE_BASELINE_UNAUTHORIZED"),
+              "B1: edited committedBy (stale bundle) rejected");
+
+        // Forgery 2: future-dated committedAt -> rejected by the independent future-date guard.
+        auto forged = parse(original);
+        forged["revision"]["committedAt"].SetString("2999-01-01T00:00:00Z", forged.GetAllocator());
+        const auto future = eng::ReleaseBaselineFreeze::freeze(serialize(forged), "x", originalBundle);
         check(!future.ok && future.errorCode == "RELEASE_BASELINE_UNAUTHORIZED",
-              "future-dated committedAt (forged/offline revision) rejected");
+              "B1: future-dated committedAt (stale bundle) rejected");
+
+        // Forgery 3: a signed revision but NO valid approval in the bundle -> reject.
+        auto noApprovalBundle = originalBundle;
+        noApprovalBundle.approval = eng::ReleaseApprovalFacts{};
+        noApprovalBundle.approvalSignature.clear();
+        const auto missing = eng::ReleaseBaselineFreeze::freeze(original, "x", noApprovalBundle);
+        check(!missing.ok && missing.errorCode == "RELEASE_BASELINE_APPROVAL_INVALID",
+              "B1: revision signed but ReleaseApproval missing/invalid is rejected");
+
+        // Forgery 4: tamper content (changes sourceDigest) but keep the original bundle
+        // -> source digest mismatch -> reject.
+        auto tampered = parse(original);
+        tamperContent(tampered);
+        const auto badApproval = eng::ReleaseBaselineFreeze::freeze(serialize(tampered), "x", originalBundle);
+        check(!badApproval.ok && badApproval.errorCode == "RELEASE_BASELINE_REVISION_MISMATCH",
+              "B1: tampered content (stale bundle digest) rejected");
+
+        // Forgery 5: a bogus revision signature (attacker does not hold the key) -> reject.
+        auto bogusBundle = originalBundle;
+        bogusBundle.revisionSignature =
+            "0000000000000000000000000000000000000000000000000000000000000000";
+        const auto forgedSig = eng::ReleaseBaselineFreeze::freeze(original, "x", bogusBundle);
+        check(!forgedSig.ok && forgedSig.errorCode == "RELEASE_BASELINE_REVISION_UNSIGNED",
+              "B1: forged revision signature (unknown key) rejected");
+
+        // Positive: a properly managed+signed revision+approval freezes and re-verifies.
+        const auto good = eng::ReleaseBaselineFreeze::freeze(original, "x", originalBundle);
+        check(good.ok && good.record.approval.decision == "approved",
+              "B1: managed signed revision + approved release freezes");
+        std::string vd;
+        check(eng::ReleaseBaselineFreeze::verify(good.record, original, vd),
+              "B1: frozen baseline re-verifies against its signed source");
     }
 
     // ===== E1: same revision, changed content => DIFFERENT baseline (the counterexample) =====
@@ -261,8 +311,8 @@ int main()
         tamperContent(docB);
         auto sourceB = serialize(docB);
 
-        const auto freezeA = eng::ReleaseBaselineFreeze::freeze(sourceA, "p0e-test");
-        const auto freezeB = eng::ReleaseBaselineFreeze::freeze(sourceB, "p0e-test");
+        const auto freezeA = eng::ReleaseBaselineFreeze::freeze(sourceA, "p0e-test", signBundle(sourceA));
+        const auto freezeB = eng::ReleaseBaselineFreeze::freeze(sourceB, "p0e-test", signBundle(sourceB));
         check(freezeA.ok && freezeB.ok, "both revisions freeze");
         check(freezeA.record.revisionId == freezeB.record.revisionId
                   && freezeA.record.sequence == freezeB.record.sequence,
@@ -280,8 +330,10 @@ int main()
         // Produce both to distinct dirs and confirm the package baseline differs too.
         writeAll(base / "same-rev-a.hy", sourceA);
         writeAll(base / "same-rev-b.hy", sourceB);
-        auto pa = producer.produce(base / "same-rev-a.hy", base / "pkg-same-a", "p0e-test");
-        auto pb = producer.produce(base / "same-rev-b.hy", base / "pkg-same-b", "p0e-test");
+        auto pa = producer.produce(base / "same-rev-a.hy", base / "pkg-same-a", "p0e-test",
+                                   signBundle(sourceA));
+        auto pb = producer.produce(base / "same-rev-b.hy", base / "pkg-same-b", "p0e-test",
+                                   signBundle(sourceB));
         check(pa.ok && pb.ok && pa.releaseBaselineId != pb.releaseBaselineId,
               "packages bind different baselines for identical revision + changed content");
     }
@@ -291,7 +343,8 @@ int main()
         auto doc = parse(readAll(base / "pump-committed.hy"));
         doc["revision"].RemoveMember("committedBy");
         writeAll(base / "unauth.hy", serialize(doc));
-        auto r = producer.produce(base / "unauth.hy", base / "unauth", "p0e-test");
+        auto r = producer.produce(base / "unauth.hy", base / "unauth", "p0e-test",
+                                  eng::ReleaseAuthorityBundle{});
         check(!r.ok && r.errorCode == "RELEASE_BASELINE_UNAUTHORIZED",
               "missing committedBy => RELEASE_BASELINE_UNAUTHORIZED");
     }
@@ -302,7 +355,8 @@ int main()
         auto& items = doc["content"]["presentation"]["pages"][0]["items"];
         items[0]["bindingModels"][0]["sourceRef"].SetString("ghost_tag", doc.GetAllocator());
         writeAll(base / "unresolved.hy", serialize(doc));
-        auto r = producer.produce(base / "unresolved.hy", base / "unresolved", "p0e-test");
+        auto r = producer.produce(base / "unresolved.hy", base / "unresolved", "p0e-test",
+                                 signBundle(readAll(base / "unresolved.hy")));
         check(!r.ok && r.errorCode == "PACKAGE_BINDING_TAG_UNRESOLVED",
               "binding to undeclared tag => PACKAGE_BINDING_TAG_UNRESOLVED");
     }
@@ -312,7 +366,8 @@ int main()
         auto doc = parse(readAll(base / "pump-committed.hy"));
         doc["content"]["data"]["tags"][0].RemoveMember("dataType");
         writeAll(base / "typeless.hy", serialize(doc));
-        auto r = producer.produce(base / "typeless.hy", base / "typeless", "p0e-test");
+        auto r = producer.produce(base / "typeless.hy", base / "typeless", "p0e-test",
+                                 signBundle(readAll(base / "typeless.hy")));
         check(!r.ok && r.errorCode == "PACKAGE_TAG_TYPE_MISSING",
               "tag without dataType => PACKAGE_TAG_TYPE_MISSING");
     }
@@ -322,7 +377,8 @@ int main()
         const auto out = base / "collision";
         std::filesystem::create_directories(out, ec);
         writeAll(out / "keep.txt", "sentinel");
-        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test");
+        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test",
+                                  signBundle(readAll(base / "pump-committed.hy")));
         check(!r.ok && r.errorCode == "PACKAGE_OUTPUT_EXISTS",
               "existing output path is not overwritten (PACKAGE_OUTPUT_EXISTS)");
         check(readAll(out / "keep.txt") == "sentinel", "existing output content preserved");
@@ -337,7 +393,8 @@ int main()
         const auto out = base / "tamper";
         // 'tamper' dir must be fresh; produce first.
         std::filesystem::remove_all(out, ec);
-        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test");
+        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test",
+                                  signBundle(readAll(base / "pump-committed.hy")));
         check(r.ok, "produce for tamper case");
         auto snapPath = out / "runtime-snapshot.json";
         std::string s = readAll(snapPath);
@@ -349,7 +406,8 @@ int main()
     {
         const auto out = base / "missing";
         std::filesystem::remove_all(out, ec);
-        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test");
+        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test",
+                                  signBundle(readAll(base / "pump-committed.hy")));
         check(r.ok, "produce for missing case");
         std::filesystem::remove(out / "runtime-snapshot.json", ec);
         auto res = rt::RuntimePackageAdmission().admit(out);

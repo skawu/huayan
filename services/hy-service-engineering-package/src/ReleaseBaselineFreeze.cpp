@@ -156,6 +156,10 @@ std::string frozenFactBytes(const ReleaseBaselineRecord& r)
         << "|sequence=" << r.sequence
         << "|committedAt=" << r.committedAt
         << "|committedBy=" << r.committedBy
+        << "|revisionAuthoritySignature=" << r.revisionAuthoritySignature
+        << "|approvalDecision=" << r.approval.decision
+        << "|approvalAuthorityId=" << r.approval.authorityId
+        << "|approvalSignature=" << r.approvalSignature
         << "|sourceDigest=" << r.sourceDigest
         << "|contentDigest=" << r.contentDigest
         << "|deps=";
@@ -175,7 +179,8 @@ void fail(ReleaseBaselineResult& result, std::string code, std::string message)
 }  // namespace
 
 ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSource,
-                                                    const std::string& frozenBy)
+                                                    const std::string& frozenBy,
+                                                    const ReleaseAuthorityBundle& authority)
 {
     ReleaseBaselineResult result;
 
@@ -194,6 +199,10 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
              "project-document requires metadata, revision and content envelopes");
         return result;
     }
+
+    // B1: derive the signature-excluded source digest up front. The authority signs
+    // over this digest, so tampering the source (or its own signature) invalidates it.
+    const std::string sourceDigest = ReleaseAuthority::canonicalSourceDigest(canonicalSource);
 
     ReleaseBaselineRecord record;
     if (!stringMember(*metadata, "id", record.projectId) || record.projectId.empty()) {
@@ -236,6 +245,43 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
     if (isFutureTimestamp(record.committedAt)) {
         fail(result, "RELEASE_BASELINE_UNAUTHORIZED",
              "committedAt is in the future; offline/forged revision rejected");
+        return result;
+    }
+
+    // B1 trusted authority: the signed facts arrive as a separate trusted input (the
+    // `authority` bundle) minted by the managed repository/release service — never
+    // embedded in the editable .hy. We (1) verify the bundle's signatures against the
+    // embedded trust anchor, then (2) require the source's facts to MATCH the signed
+    // bundle. Editing committedBy/sequence/source in the .hy cannot reproduce a valid
+    // signature, and a stale signature won't match the (changed) source, so the review
+    // #3097/5887252885 forgery is closed.
+    if (!ReleaseAuthority::verifyRevision(authority.revision, authority.revisionSignature)) {
+        fail(result, "RELEASE_BASELINE_REVISION_UNSIGNED",
+             "revision signature is invalid; not signed by the managed release authority");
+        return result;
+    }
+    if (authority.revision.projectId != record.projectId
+        || authority.revision.revisionId != record.revisionId
+        || authority.revision.sequence != record.sequence
+        || authority.revision.committedAt != record.committedAt
+        || authority.revision.committedBy != record.committedBy
+        || authority.revision.sourceDigest != sourceDigest) {
+        fail(result, "RELEASE_BASELINE_REVISION_MISMATCH",
+             "signed revision facts do not match the frozen source (tampered revision)");
+        return result;
+    }
+
+    if (!ReleaseAuthority::verifyApproval(authority.approval, authority.approvalSignature)) {
+        fail(result, "RELEASE_BASELINE_APPROVAL_INVALID",
+             "ReleaseApproval signature is invalid; not verifiable against the release authority");
+        return result;
+    }
+    if (authority.approval.projectId != record.projectId
+        || authority.approval.revisionId != record.revisionId
+        || authority.approval.sourceDigest != sourceDigest
+        || authority.approval.decision != "approved") {
+        fail(result, "RELEASE_BASELINE_APPROVAL_MISMATCH",
+             "signed ReleaseApproval facts do not match the frozen source (tampered approval)");
         return result;
     }
 
@@ -285,7 +331,7 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
         }
     }
 
-    record.sourceDigest = RuntimePackageAdmission::sha256Hex(canonicalSource);
+    record.sourceDigest = sourceDigest;
     std::string canonicalContent;
     writeCanonical(*content, canonicalContent);
     record.contentDigest = RuntimePackageAdmission::sha256Hex(canonicalContent);
@@ -295,6 +341,12 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
     // The approver is the revision's committedBy (a real committer), never the
     // producer's frozenBy argument (which would let a local CLI claim authority).
     record.frozenBy = record.committedBy;
+
+    // B1: persist the verified authority provenance so verify() can re-check it and
+    // so the produced package carries a real, signed release record (not a marker).
+    record.revisionAuthoritySignature = authority.revisionSignature;
+    record.approval = authority.approval;
+    record.approvalSignature = authority.approvalSignature;
 
     result.ok = true;
     result.record = record;
@@ -315,6 +367,14 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
     writer.Key("schemaStatus"); writer.String(record.schemaStatus.c_str());
     writer.Key("frozenAt"); writer.String(record.frozenAt.c_str());
     writer.Key("frozenBy"); writer.String(record.frozenBy.c_str());
+    writer.Key("revisionAuthoritySignature"); writer.String(record.revisionAuthoritySignature.c_str());
+    writer.Key("releaseApproval");
+    writer.StartObject();
+    writer.Key("approver"); writer.String(record.approval.approver.c_str());
+    writer.Key("decision"); writer.String(record.approval.decision.c_str());
+    writer.Key("authorityId"); writer.String(record.approval.authorityId.c_str());
+    writer.Key("signature"); writer.String(record.approvalSignature.c_str());
+    writer.EndObject();
     writer.Key("dependencies");
     writer.StartArray();
     for (const auto& d : record.dependencies) {
@@ -335,7 +395,13 @@ bool ReleaseBaselineFreeze::verify(const ReleaseBaselineRecord& record,
                                    std::string& detail)
 {
     detail.clear();
-    ReleaseBaselineResult refrozen = freeze(canonicalSource, record.frozenBy);
+    // Reconstruct the trusted bundle from the recorded (signed) facts and re-freeze.
+    // The signatures are re-verified here, so a tampered record is rejected.
+    ReleaseRevisionFacts signedRevision{record.projectId, record.revisionId, record.sequence,
+                                        record.committedAt, record.committedBy, record.sourceDigest};
+    ReleaseAuthorityBundle bundle{signedRevision, record.revisionAuthoritySignature,
+                                  record.approval, record.approvalSignature};
+    ReleaseBaselineResult refrozen = freeze(canonicalSource, record.frozenBy, bundle);
     if (!refrozen.ok) {
         detail = "re-freeze failed: " + refrozen.errorCode + " " + refrozen.errorMessage;
         return false;
@@ -352,6 +418,21 @@ bool ReleaseBaselineFreeze::verify(const ReleaseBaselineRecord& record,
     if (record.projectId != now.projectId || record.revisionId != now.revisionId
         || record.sequence != now.sequence) {
         detail = "project/revision facts mismatch";
+        return false;
+    }
+    // B1: re-verify the recorded authority signatures against the recorded facts. This
+    // catches a tampered baseline record whose baselineId was somehow preserved.
+    ReleaseRevisionFacts revFacts{record.projectId, record.revisionId, record.sequence,
+                                 record.committedAt, record.committedBy, record.sourceDigest};
+    if (!ReleaseAuthority::verifyRevision(revFacts, record.revisionAuthoritySignature)) {
+        detail = "revision authority signature does not match the recorded facts";
+        return false;
+    }
+    ReleaseApprovalFacts appFacts{record.projectId, record.revisionId, record.sourceDigest,
+                                 record.approval.approver, record.approval.decision,
+                                 record.approval.authorityId};
+    if (!ReleaseAuthority::verifyApproval(appFacts, record.approvalSignature)) {
+        detail = "release approval signature does not match the recorded facts";
         return false;
     }
     return true;

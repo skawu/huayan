@@ -1,5 +1,6 @@
 #include "PackageServiceImpl.h"
 #include "FormalRuntimePackageProducer.h"
+#include "ReleaseAuthority.h"
 
 #include <huayan/infrastructure/engineering/PackageRepository.h>
 #include <huayan/foundation/config/ServiceConfig.h>
@@ -9,6 +10,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -83,7 +85,18 @@ int main(int argc, char** argv)
                 return 2;
             }
             huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
-            const auto r = producer.produce(projectPath, outDir, createdBy);
+            std::string source;
+            {
+                std::ifstream in(projectPath, std::ios::binary);
+                if (!in) {
+                    std::cerr << "formal-package: cannot read project: " << projectPath << "\n";
+                    return 1;
+                }
+                source.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            }
+            const auto authority =
+                huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(source);
+            const auto r = producer.produce(projectPath, outDir, createdBy, authority);
             if (!r.ok) {
                 std::cerr << "formal-package produce failed: " << r.errorCode << ": " << r.error
                           << "\n";

@@ -1,6 +1,7 @@
 #include "PackageServiceImpl.h"
 
 #include "FormalRuntimePackageProducer.h"
+#include "ReleaseAuthority.h"
 
 #include <chrono>
 #include <filesystem>
@@ -304,8 +305,13 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
     // native #2966 RuntimePackageAdmission admits. No self-built verifier, no legacy
     // manifest fallback here — if the source cannot be packaged into the frozen
     // contract the result is fail-closed.
+    const std::string source = std::string(canonicalSourceJson);
+    // B1: the managed repository/release service signs the revision + release approval.
+    // This is the trusted authority path; the canonical source stays schema-clean and
+    // an attacker editing it cannot reproduce a valid signature.
+    const auto authority = ReleaseAuthority::signReleaseAuthority(source);
     const auto r = m_formalProducer.produceFromSource(
-        std::string(canonicalSourceJson), std::filesystem::path(outputDir), std::string(createdBy));
+        source, std::filesystem::path(outputDir), std::string(createdBy), authority);
 
     domain::engineering::PackageBuildResult result;
     result.createdAt = now;

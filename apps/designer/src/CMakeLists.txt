@@ -13,6 +13,7 @@ qt_add_executable(HuayanDesigner
     ../../../src/runtime/runtime_native/RuntimePackageIntegrity.cpp
     ../../../services/hy-service-engineering-package/src/FormalRuntimePackageProducer.cpp
     ../../../services/hy-service-engineering-package/src/ReleaseBaselineFreeze.cpp
+    ../../../services/hy-service-engineering-package/src/ReleaseAuthority.cpp
     editor/DeviceModelEditorController.cpp
     editor/DeviceModelEditorController.h
     canvas/CanvasController.cpp

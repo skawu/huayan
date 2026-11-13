@@ -228,6 +228,7 @@ if(HUAYAN_BUILD_MQTT)
         ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.h
         ${_hy_pkg_src}/ReleaseBaselineFreeze.cpp
         ${_hy_pkg_src}/FormalRuntimePackageProducer.cpp
+        ${_hy_pkg_src}/ReleaseAuthority.cpp
     )
     target_link_libraries(test_runtime_package_vertical
         PRIVATE

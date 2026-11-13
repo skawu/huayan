@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ReleaseAuthority.h"
+
 #include <filesystem>
 #include <string>
 
@@ -43,9 +45,15 @@ public:
     // projectPath: a canonical Designer .hy
     // outputDir:   target directory for manifest.json + runtime-snapshot.json
     // createdBy:   provenance label (recorded in the snapshot runtimeMarker)
+    // projectPath: a canonical Designer .hy
+    // outputDir:   target directory for manifest.json + runtime-snapshot.json
+    // createdBy:   provenance label (recorded in the snapshot runtimeMarker)
+    // authority:  trusted, signed release authority facts (B1). The Producer does NOT
+    //             mint these; they are supplied by the managed repository/release service.
     FormalPackageResult produce(const std::filesystem::path& projectPath,
                                 const std::filesystem::path& outputDir,
-                                const std::string& createdBy);
+                                const std::string& createdBy,
+                                const ReleaseAuthorityBundle& authority);
 
     // Production entry point: same contract, but the canonical project source is
     // supplied in memory (e.g. the bytes the release command already holds) instead
@@ -53,7 +61,8 @@ public:
     // the production service, not only under HUAYAN_BUILD_TESTS.
     FormalPackageResult produceFromSource(const std::string& canonicalSourceJson,
                                           const std::filesystem::path& outputDir,
-                                          const std::string& createdBy);
+                                          const std::string& createdBy,
+                                          const ReleaseAuthorityBundle& authority);
 };
 
 }  // namespace huayan::service::engineeringpackage

@@ -51,6 +51,7 @@
 #include "FormalRuntimePackageProducer.h"
 #include "project/AdmittedPackageRuntime.h"
 #include "runtime_native/RuntimePackageAdmission.h"
+#include "ReleaseAuthority.h"
 
 namespace {
 
@@ -400,7 +401,10 @@ private:
         const std::filesystem::path outDir =
             base / ("pkg-out-" + std::to_string(m_produceCounter++));
         huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
-        const auto result = producer.produce(srcPath, outDir, "p6-vertical");
+        // B1: the managed repository/release service signs the revision + release approval.
+        const auto authority =
+            huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(source);
+        const auto result = producer.produce(srcPath, outDir, "p6-vertical", authority);
         if (!result.ok) {
             qWarning() << "produce failed:" << QString::fromStdString(result.error);
             return QString();

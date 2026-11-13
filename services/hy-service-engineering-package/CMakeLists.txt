@@ -4,6 +4,7 @@ huayan_hy_service_executable(hy-service-engineering-package
         src/PackageServiceImpl.cpp
         src/PackageRepository.cpp
         src/ReleaseBaselineFreeze.cpp
+        src/ReleaseAuthority.cpp
         src/FormalRuntimePackageProducer.cpp
     LINK
         hy_application hy_domain hy_infrastructure hy_foundation
@@ -21,6 +22,7 @@ if(HUAYAN_BUILD_TESTS)
             src/PackageServiceImpl.cpp
             src/PackageRepository.cpp
             src/ReleaseBaselineFreeze.cpp
+            src/ReleaseAuthority.cpp
             src/FormalRuntimePackageProducer.cpp
         LINK
             hy_application hy_domain hy_infrastructure hy_foundation
@@ -41,6 +43,7 @@ if(HUAYAN_BUILD_TESTS)
         tests/unit/test_FormalRuntimePackage.cpp
         SOURCES
             src/ReleaseBaselineFreeze.cpp
+            src/ReleaseAuthority.cpp
             src/FormalRuntimePackageProducer.cpp
         LINK
             hy_application hy_domain hy_infrastructure hy_foundation

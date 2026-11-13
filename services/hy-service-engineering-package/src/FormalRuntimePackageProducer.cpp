@@ -111,18 +111,20 @@ FormalPackageResult failure(const std::string& code, const std::string& message)
 FormalPackageResult FormalRuntimePackageProducer::produce(
     const std::filesystem::path& projectPath,
     const std::filesystem::path& outputDir,
-    const std::string& createdBy)
+    const std::string& createdBy,
+    const ReleaseAuthorityBundle& authority)
 {
     const std::string source = readFile(projectPath);
     if (source.empty())
         return failure("PACKAGE_PROJECT_UNREADABLE", "cannot read project: " + projectPath.string());
-    return produceFromSource(source, outputDir, createdBy);
+    return produceFromSource(source, outputDir, createdBy, authority);
 }
 
 FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
     const std::string& source,
     const std::filesystem::path& outputDir,
-    const std::string& createdBy)
+    const std::string& createdBy,
+    const ReleaseAuthorityBundle& authority)
 {
     using namespace huayan::infrastructure::runtime;
 
@@ -142,7 +144,7 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
         return failure("PACKAGE_PROJECT_SHAPE_INVALID", "metadata.id must be a non-empty string");
 
     // ---- E1: real, content-complete ReleaseBaseline freeze (fail-closed) ----
-    const ReleaseBaselineResult frozen = ReleaseBaselineFreeze::freeze(source, createdBy);
+    const ReleaseBaselineResult frozen = ReleaseBaselineFreeze::freeze(source, createdBy, authority);
     if (!frozen.ok) {
         FormalPackageResult r = failure(frozen.errorCode, frozen.errorMessage);
         if (frozen.candidate) {
