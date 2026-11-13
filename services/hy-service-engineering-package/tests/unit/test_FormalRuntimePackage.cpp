@@ -145,6 +145,23 @@ int main()
     std::filesystem::remove_all(base, ec);
     std::filesystem::create_directories(base, ec);
 
+    // Standard FIPS 180-4 SHA-256 known-answer tests. Self-consistent producer/admission
+    // round trips cannot detect a shared implementation bug in the SHA-256 constants.
+    // Verify both in-memory and file hashing before generating any RuntimePackage.
+    {
+        check(rt::RuntimePackageAdmission::sha256Hex("") ==
+                  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "SHA-256 known-answer: empty string");
+        check(rt::RuntimePackageAdmission::sha256Hex("abc") ==
+                  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+              "SHA-256 known-answer: abc");
+        const auto shaFile = base / "sha256-abc.bin";
+        writeAll(shaFile, "abc");
+        check(rt::RuntimePackageAdmission::sha256FileHex(shaFile) ==
+                  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+              "SHA-256 file known-answer: abc");
+    }
+
     eng::FormalRuntimePackageProducer producer;
     const auto pumpExample = examplesDir() / "pump-station-monitoring-canonical.hy";
     const auto tankExample = examplesDir() / "tank-level-monitoring-canonical.hy";
