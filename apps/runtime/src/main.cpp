@@ -578,6 +578,21 @@ int main(int argc, char *argv[])
             const std::string expectedProfile = parser.value(QStringLiteral("runtime-profile")).toStdString();
             huayan::infrastructure::runtime::RuntimeEnvironmentSelection selection;
             if (allowTest) {
+                // Test activation is never a normal Runtime GUI or production release
+                // capability. It is used exclusively by the isolated package-selftest
+                // harness in a non-Release build; this check precedes activation and
+                // the MQTT connection. Do not treat it as a site approval mechanism.
+#if defined(NDEBUG)
+                qCritical() << "Runtime activation: TEST_ACTIVE is disabled in Release builds";
+                appendStartupLog(QStringLiteral("runtime activation: TestModeUnavailable"));
+                return 1;
+#else
+                if (!parser.isSet(QStringLiteral("package-selftest"))) {
+                    qCritical() << "Runtime activation: TEST_ACTIVE requires package-selftest";
+                    appendStartupLog(QStringLiteral("runtime activation: TestModeRequiresSelftest"));
+                    return 1;
+                }
+#endif
                 // DEV ONLY: built-in TEST binding set. Never a site authorization.
                 selection.bindingSetId = "test";
                 selection.revision = 1;
