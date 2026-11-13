@@ -220,6 +220,76 @@ int main()
               "B2: A/B endpoints point at different hosts (single-broker Runtime must reject)");
     }
 
+    // Formal producer emits mqtt / huayan.mqtt/1 (NOT mqttEndpoint/host/port).
+    // These assertions call the EXACT predicate used by HuayanRuntime.main.
+    {
+        const char* formalSiteA = R"json({
+          "contract":"huayan.environment-binding-set/1",
+          "bindingSetId":"formal-site-a","revision":1,
+          "runtimeProfileId":"water-plant","updatedAt":"2026-11-13T00:00:00Z",
+          "bindings":[
+            {"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+             "nonSecretValues":{"endpoint":"tcp://broker.site-a.example:1883"}}
+          ]
+        })json";
+        const auto path = writeTemp("formal-site-a.json", formalSiteA);
+        const std::vector<RuntimeEnvironmentRequirement> reqs{
+            {"huayan.mqtt", "mqtt", "huayan.mqtt/1"}};
+        EnvironmentBindingResolver resolver;
+        const auto result = resolver.resolveFile(reqs, path, "water-plant");
+        check(result.resolved && result.bindingSet.has_value(),
+              "B2 formal: producer mqtt/huayan.mqtt/1 resolves");
+        if (result.resolved && result.bindingSet) {
+            check(EnvironmentBindingResolver::authorizesSingleMqttBroker(
+                      *result.bindingSet, "tcp://broker.site-a.example:1883"),
+                  "B2 formal: exact bound broker is authorized");
+            check(!EnvironmentBindingResolver::authorizesSingleMqttBroker(
+                      *result.bindingSet, "tcp://broker.site-b.example:1883"),
+                  "B2 formal: arbitrary --broker B cannot bypass site-A binding");
+            check(!EnvironmentBindingResolver::authorizesSingleMqttBroker(
+                      *result.bindingSet, ""),
+                  "B2 formal: absent broker cannot activate MQTT");
+        }
+
+        const char* formalTwoSites = R"json({
+          "contract":"huayan.environment-binding-set/1",
+          "bindingSetId":"formal-two-sites","revision":1,
+          "runtimeProfileId":"water-plant","updatedAt":"2026-11-13T00:00:00Z",
+          "bindings":[
+            {"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+             "nonSecretValues":{"endpoint":"tcp://broker.site-a.example:1883"}},
+            {"requirementKey":"huayan.mqtt.aux","kind":"mqtt","enabled":true,
+             "nonSecretValues":{"endpoint":"tcp://broker.site-b.example:1883"}}
+          ]
+        })json";
+        const auto twoPath = writeTemp("formal-two-sites.json", formalTwoSites);
+        const std::vector<RuntimeEnvironmentRequirement> twoReqs{
+            {"huayan.mqtt", "mqtt", "huayan.mqtt/1"},
+            {"huayan.mqtt.aux", "mqtt", "huayan.mqtt/1"}};
+        const auto two = resolver.resolveFile(twoReqs, twoPath, "water-plant");
+        check(two.resolved && two.bindingSet && two.bindingSet->bindings.size() == 2,
+              "B2 formal: both distinct MQTT requirements resolve");
+        if (two.resolved && two.bindingSet) {
+            check(!EnvironmentBindingResolver::authorizesSingleMqttBroker(
+                      *two.bindingSet, "tcp://broker.site-a.example:1883"),
+                  "B2 formal: A/B conflict rejected when connecting A");
+            check(!EnvironmentBindingResolver::authorizesSingleMqttBroker(
+                      *two.bindingSet, "tcp://broker.site-b.example:1883"),
+                  "B2 formal: A/B conflict rejected when connecting B");
+        }
+
+        const char* missingEndpoint = R"json({
+          "contract":"huayan.environment-binding-set/1",
+          "bindingSetId":"broken","revision":1,
+          "runtimeProfileId":"water-plant","updatedAt":"2026-11-13T00:00:00Z",
+          "bindings":[{"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+                       "nonSecretValues":{"host":"broker.site-a.example","port":"1883"}}]
+        })json";
+        const auto missingPath = writeTemp("formal-missing-endpoint.json", missingEndpoint);
+        const auto missing = resolver.resolveFile(reqs, missingPath, "water-plant");
+        check(!missing.resolved, "B2 formal: host/port-only incompatible contract is rejected");
+    }
+
     // --- RuntimeActivationStore: activate -> recover round-trip with digest/binding ---
     {
         const fs::path storeRoot = fs::temp_directory_path() / "huayan-b2-store";
