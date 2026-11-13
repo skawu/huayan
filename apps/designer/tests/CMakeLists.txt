@@ -122,6 +122,10 @@ huayan_designer_add_qml_test(DuplicateId duplicate_id_main.cpp)
 # ── 2j) #1177：画布放置（P12→P11）保存 → 整进程退出 → 重开核对 ──
 huayan_designer_add_qml_test(PlacementRoundtrip placement_roundtrip_main.cpp)
 
+# #1177 UX-P0: chosen widget identity, failed drop, canonical kit geometry/undo.
+# QML METHOD-LEVEL regression; does not certify actual Windows GUI UX.
+huayan_designer_add_qml_test(CanvasInsertContract canvas_insert_contract_main.cpp)
+
 # ── 2k) #1177：Inspector / P15 Binding 真实合成输入事件验证（SYNTHETIC-INPUT 等级） ──
 huayan_designer_add_qml_test(InspectorSyntheticInput inspector_synthetic_input_main.cpp)
 
