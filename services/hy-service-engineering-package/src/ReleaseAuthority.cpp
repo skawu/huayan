@@ -160,8 +160,12 @@ namespace {
 // B1 (P0-G): an approval is valid only when it is explicit and attributable.
 bool isValidApproval(const ReleaseApprovalRecord& a)
 {
-    return !a.approver.empty() && a.decision == "approved" && !a.decidedAt.empty()
-        && !a.authorityId.empty();
+    // These are minimum structural checks only, NOT an authorization policy.
+    // The caller must still obtain an approval from a separately trusted issuer;
+    // a string typed into Designer or CLI is not a verified principal.
+    return !a.approver.empty() && a.decision == "approved"
+        && !a.policyId.empty() && !a.decidedAt.empty()
+        && a.authorityId == ReleaseAuthority::authorityId();
 }
 }  // namespace
 
