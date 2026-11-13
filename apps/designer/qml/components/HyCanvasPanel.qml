@@ -1152,9 +1152,15 @@ Rectangle {
     property bool statusVisible: false
     property bool statusIsError: false
     property string statusText: ""
-    function showStatus(msg) {
-        root.statusIsError = msg.indexOf("失败") >= 0
-        root.statusText = msg
+    function showStatus(msg, error) {
+        // Rejected edits must be visibly distinct from successful actions.
+        // Do not report an invalid component, missing project or asset as a
+        // neutral completion merely because its message lacks the word 失败.
+        const text = String(msg || "")
+        root.statusIsError = (error === undefined)
+            ? /失败|无法|拒绝|请先|错误|不存在|无效/.test(text)
+            : !!error
+        root.statusText = text
         root.statusVisible = true
         statusTimer.restart()
     }
