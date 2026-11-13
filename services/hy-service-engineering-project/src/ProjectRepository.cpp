@@ -1840,6 +1840,25 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
     if (d.Parse(json.c_str()).HasParseError() || !d.IsObject())
         throw std::runtime_error("canonical ProjectDocument must be a JSON object");
 
+    // Canonical 1.0.0: enforce the REQUIRED nested envelope members at the
+    // single ProjectRepository reader boundary. The schema is authoritative;
+    // this guard prevents missing members from becoming empty/default values
+    // through deserializeMetadataRj / deserializeRevisionEnvelopeRj.
+    auto requireString = [](const rapidjson::Value& object, const char* key,
+                            bool nonEmpty = false) {
+        const auto it = object.FindMember(key);
+        if (it == object.MemberEnd() || !it->value.IsString()
+            || (nonEmpty && it->value.GetStringLength() == 0)) {
+            throw std::runtime_error(std::string("canonical required string missing/invalid: ") + key);
+        }
+    };
+    auto requireNonNegativeSequence = [](const rapidjson::Value& object) {
+        const auto it = object.FindMember("sequence");
+        if (it == object.MemberEnd() || !it->value.IsInt() || it->value.GetInt() < 0) {
+            throw std::runtime_error("canonical required sequence missing/invalid");
+        }
+    };
+
     std::string seenSchemaVersion;
     bool hasSchemaVersion = false;
     bool hasMetadata = false;
@@ -1870,12 +1889,19 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
         // fail-closed（#2199 Round 4/5 Finding 1）：metadata REQUIRED 且必须是 object。
         if (!v.IsObject())
             throw std::runtime_error("canonical ProjectDocument metadata must be an object");
+        requireString(v, "id", true);
+        requireString(v, "name", true);
         hasMetadata = true;
         doc.metadata = deserializeMetadataRj(toJson(v));
     } else if (key == "revision") {
         // fail-closed（#2199 Round 4/5 Finding 1）：revision REQUIRED 且必须是 object。
         if (!v.IsObject())
             throw std::runtime_error("canonical ProjectDocument revision must be an object");
+        requireString(v, "revisionId", true);
+        requireNonNegativeSequence(v);
+        requireString(v, "committedAt");
+        requireString(v, "committedBy");
+        requireString(v, "changeSummary");
         hasRevision = true;
         doc.revision = deserializeRevisionEnvelopeRj(v);
     } else if (key == "content") {
