@@ -81,6 +81,22 @@ int main(int argc, char *argv[]) {
     }
     QGuiApplication app(argc, argv);
 
+    // Portable Windows deployment must validate against schemas shipped NEXT TO
+    // HuayanDesigner.exe, not only the absolute build-machine CMAKE_SOURCE_DIR.
+    // Respect an explicit operator-selected schema root, otherwise prefer the
+    // bundled immutable reference schema; the release gate still fails closed
+    // when the schema is missing or invalid.
+    if (qEnvironmentVariableIsEmpty("HUAYAN_SCHEMA_DIR")) {
+        const QString shippedSchemaDir =
+            QDir(QCoreApplication::applicationDirPath()).filePath(
+                QStringLiteral("schemas"));
+        if (QFileInfo::exists(
+                QDir(shippedSchemaDir).filePath(
+                    QStringLiteral("project-document.schema.json")))) {
+            qputenv("HUAYAN_SCHEMA_DIR", QDir::toNativeSeparators(shippedSchemaDir).toUtf8());
+        }
+    }
+
     const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-designer-startup.log"));
     auto appendStartupLog = [&startupLogPath](const QString &message) {
         QFile file(startupLogPath);
