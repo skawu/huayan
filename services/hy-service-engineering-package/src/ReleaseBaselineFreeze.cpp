@@ -195,15 +195,20 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
         return result;
     }
 
-    // Typed project-document schema validation (no RapidJSON assert; degrades to a
-    // top-level required check when the schema uses unsupported $defs/$ref).
+    // A formal release cannot treat missing/failed schema validation as success.
+    // SchemaRegistry returns Skipped when HUAYAN_SCHEMA_DIR is absent and
+    // SchemaLoadError when the file cannot be loaded. Those statuses may be
+    // tolerated by non-release services, but they MUST fail closed here.
     std::string schemaDetail;
     const auto schemaStatus = huayan::foundation::schema::validateDocument(
         "project-document.schema.json", canonicalSource, schemaDetail);
-    if (schemaStatus == huayan::foundation::schema::SchemaCheckStatus::Invalid
-        || schemaStatus == huayan::foundation::schema::SchemaCheckStatus::DocParseError) {
-        fail(result, "RELEASE_BASELINE_SCHEMA_INVALID",
-             std::string("canonical project failed schema validation: ")
+    if (schemaStatus != huayan::foundation::schema::SchemaCheckStatus::Valid) {
+        const bool unavailable =
+            schemaStatus == huayan::foundation::schema::SchemaCheckStatus::Skipped
+            || schemaStatus == huayan::foundation::schema::SchemaCheckStatus::SchemaLoadError;
+        fail(result, unavailable ? "RELEASE_BASELINE_SCHEMA_UNAVAILABLE"
+                                 : "RELEASE_BASELINE_SCHEMA_INVALID",
+             std::string("canonical project schema validation is required: ")
                  + huayan::foundation::schema::schemaCheckStatusName(schemaStatus) + " "
                  + schemaDetail);
         return result;
