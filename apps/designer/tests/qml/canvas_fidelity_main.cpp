@@ -47,7 +47,7 @@ QString fidelityFixture(const QString& id)
         "        { \"id\": \"page-1\", \"title\": \"主画面\", \"items\": [\n"
         "          { \"id\": \"m-0\", \"type\": \"IndustrialMetricCard\", \"x\": 96, \"y\": 90,\n"
         "            \"width\": 240, \"height\": 120, \"properties\": { \"title\": \"压力\" },\n"
-        "            \"sourceVersion\": \"2.4.1\", \"inherit\": false,\n"
+        "            \"sourceVersion\": \"2.4.1\", \"inherit\": true,\n"
         "            \"bindingModels\": [ { \"id\": \"bm.m-0\", \"sourceType\": \"tag\", \"sourceRef\": \"pressure\", \"targetProperty\": \"value\" } ] },\n"
         "          { \"id\": \"m-1\", \"type\": \"IndustrialMetricCard\", \"x\": 360, \"y\": 90,\n"
         "            \"width\": 240, \"height\": 120, \"properties\": { \"title\": \"流量\" },\n"
@@ -123,6 +123,10 @@ int main(int argc, char* argv[])
         QVariantList ws = p11->property("canvasWidgets").value<QVariantList>();
         QVariantMap w0 = ws.at(0).toMap();
         w0[QStringLiteral("w")] = 320.0;
+        // Change both fields from the original disk baseline before saving.
+        // Otherwise a no-op baseline copy could falsely pass this regression.
+        w0[QStringLiteral("sourceVersion")] = QStringLiteral("2.5.0");
+        w0[QStringLiteral("inherit")] = false;
         ws[0] = w0;
         p11->setProperty("canvasWidgets", ws);
         QTest::qWait(50);
@@ -154,7 +158,7 @@ int main(int argc, char* argv[])
                     geomOk = (m.value(QStringLiteral("width")).toDouble() == 320.0);
                     bindingsOk = !m.value(QStringLiteral("bindingModels")).toList().isEmpty();
                     versionPinOk = m.value(QStringLiteral("sourceVersion")).toString()
-                        == QStringLiteral("2.4.1")
+                        == QStringLiteral("2.5.0")
                         && m.contains(QStringLiteral("inherit"))
                         && !m.value(QStringLiteral("inherit")).toBool();
                 }
@@ -201,7 +205,7 @@ int main(int argc, char* argv[])
                 w0 = m.value(QStringLiteral("w")).toDouble();
                 bm0 = !m.value(QStringLiteral("bindingModels")).toList().isEmpty();
                 pinRestored = m.value(QStringLiteral("sourceVersion")).toString()
-                    == QStringLiteral("2.4.1")
+                    == QStringLiteral("2.5.0")
                     && m.contains(QStringLiteral("inherit"))
                     && !m.value(QStringLiteral("inherit")).toBool();
             }
