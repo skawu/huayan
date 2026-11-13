@@ -137,7 +137,11 @@ ApplicationWindow {
         root.selectedObjectId = oid
         root.pendingCanvasObjectId = oid
         root.pendingCanvasWidgetLabel = label || type
-        root.pendingCanvasWidgetInfo = widgetInfo || {}
+        // Some valid P12 callers provide the selected type separately from
+        // their optional asset metadata. Preserve that explicit user choice
+        // across the Loader boundary; never let P11 rotate a random type.
+        root.pendingCanvasWidgetInfo = Object.assign(
+            { type: String(type || "") }, widgetInfo || {})
         root.activatePage("P11")
         return oid
     }
