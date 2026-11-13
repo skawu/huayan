@@ -5,6 +5,7 @@
 #include <rapidjson/document.h>
 
 #include <algorithm>
+#include <charconv>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -13,6 +14,38 @@
 
 namespace huayan::infrastructure::runtime {
 namespace {
+
+// Formal MQTT environment contract: an explicit, unambiguous endpoint.
+// The native runtime currently implements tcp:// and mqtt:// host:port.
+// Localhost is allowed ONLY when explicitly selected in an authorized
+// site-local binding set; it must never be silently substituted.
+bool isExplicitMqttBroker(std::string_view endpoint)
+{
+    constexpr std::string_view tcp = "tcp://";
+    constexpr std::string_view mqtt = "mqtt://";
+    std::string_view hostPort;
+    if (endpoint.substr(0, tcp.size()) == tcp) hostPort = endpoint.substr(tcp.size());
+    else if (endpoint.substr(0, mqtt.size()) == mqtt) hostPort = endpoint.substr(mqtt.size());
+    else return false;
+    if (hostPort.empty() || hostPort.find_first_of("/?#@") != std::string_view::npos) {
+        return false;
+    }
+    const auto colon = hostPort.rfind(':');
+    if (colon == std::string_view::npos || colon == 0 || colon + 1 == hostPort.size()) {
+        return false;
+    }
+    // The current bridge does not implement IPv6 host authority parsing.
+    const auto host = hostPort.substr(0, colon);
+    if (host.find(':') != std::string_view::npos || host.find_first_of(" \t") != std::string_view::npos) {
+        return false;
+    }
+    const auto portText = hostPort.substr(colon + 1);
+    unsigned int port = 0;
+    const auto parsed = std::from_chars(
+        portText.data(), portText.data() + portText.size(), port);
+    return parsed.ec == std::errc{} && parsed.ptr == portText.data() + portText.size()
+        && port >= 1 && port <= 65535;
+}
 
 std::optional<std::string> stringMember(const rapidjson::Value& value, const char* name)
 {
@@ -218,10 +251,7 @@ EnvironmentBindingResolutionResult EnvironmentBindingResolver::resolveFile(
         if (requirement.kind == "mqtt" && requirement.contract == "huayan.mqtt/1") {
             const auto endpoint = it->nonSecretValues.find("endpoint");
             const bool explicitBroker = endpoint != it->nonSecretValues.end()
-                && (endpoint->second.rfind("tcp://", 0) == 0
-                    || endpoint->second.rfind("mqtt://", 0) == 0)
-                && endpoint->second.find(':', endpoint->second.find("://") + 3)
-                       != std::string::npos;
+                && isExplicitMqttBroker(endpoint->second);
             if (!explicitBroker || it->secretRef.has_value()) {
                 result.diagnostics.push_back({
                     "ENVIRONMENT_MQTT_BINDING_INVALID",
