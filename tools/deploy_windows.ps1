@@ -1,61 +1,99 @@
-# G3: Windows installable bundle for the #1177 Runtime/Designer vertical.
-# Reuses the standard Qt deployment tool (windeployqt) — no third packaging fork.
-# Copies the two product executables, their native deps (paho), the shipped canonical
-# schemas, and the two reference projects into a portable install tree.
+# Portable dual-app staging for #1177 / #3097.
+# CMake install rules are the packaging authority; this script does not copy a
+# hand-picked subset of product DLLs or implement a second dependency manifest.
+# This produces a candidate tree, NOT a verified installer or an acceptance PASS.
+[CmdletBinding()]
 param(
-    [string]$RuntimeExe = "build/win-msvc-debug-runtime-minimal/bin/HuayanRuntime.exe",
-    [string]$DesignerExe = "build/win-msvc-debug-designer/bin/HuayanDesigner.exe",
+    [string]$RuntimeBuildDir = "build/win-msvc-debug-runtime-minimal",
+    [string]$DesignerBuildDir = "build/win-msvc-debug-designer",
     [string]$OutDir = "install/Huayan-Gateway",
-    [string]$QtBin = "C:\Qt\6.8.3\msvc2022_64\bin",
-    [string]$Schemas = "schemas",
-    [string]$Projects = "examples/projects"
+    [string]$Configuration = ""
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
-$repo = $PSScriptRoot + "\.."
-$runtimeExe = Resolve-Path (Join-Path $repo $RuntimeExe)
-$designerExe = Resolve-Path (Join-Path $repo $DesignerExe)
-$outFull = Join-Path $repo $OutDir
-if (-not (Test-Path $outFull)) { New-Item -ItemType Directory -Path $outFull | Out-Null }
+$repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
-function Copy-Tree($rel) {
-    $src = Join-Path $repo $rel
-    if (-not (Test-Path $src)) { throw "required deployment source missing: $src" }
-    $dst = Join-Path $outFull $rel
-    New-Item -ItemType Directory -Force -Path $dst | Out-Null
-    Copy-Item -Recurse -Force "$src\*" $dst
+function Resolve-BuildDir([string]$relative) {
+    $path = Join-Path $repo $relative
+    if (-not (Test-Path -LiteralPath (Join-Path $path "CMakeCache.txt"))) {
+        throw "CMake build directory missing configuration: $path"
+    }
+    return (Resolve-Path -LiteralPath $path).Path
 }
 
-Write-Host "==> Deploying Huayan Gateway to $outFull"
-Copy-Item -Force $runtimeExe $outFull
-Copy-Item -Force $designerExe $outFull
-
-# Native deps not resolved by windeployqt (paho MQTT).
-$runtimeBin = Split-Path $runtimeExe
-foreach ($dll in @("paho-mqtt3a.dll","paho-mqtt3c.dll","paho-mqtt3as.dll","paho-mqtt3cs.dll")) {
-    $p = Join-Path $runtimeBin $dll
-    if (Test-Path $p) { Copy-Item -Force $p $outFull }
+function Get-CacheValue([string]$buildDir, [string]$key) {
+    $cache = Join-Path $buildDir "CMakeCache.txt"
+    $line = Get-Content -LiteralPath $cache | Where-Object { $_ -match ("^" + [regex]::Escape($key) + ":[^=]*=") } | Select-Object -First 1
+    if (-not $line) { return "" }
+    return ($line -split "=", 2)[1]
 }
 
-# Shipped canonical schemas + reference projects (so a normal user publishes without env).
-Copy-Tree $Schemas
-Copy-Tree $Projects
+$runtimeBuild = Resolve-BuildDir $RuntimeBuildDir
+$designerBuild = Resolve-BuildDir $DesignerBuildDir
+$outFull = [System.IO.Path]::GetFullPath((Join-Path $repo $OutDir))
+if ((Test-Path -LiteralPath $outFull) -and
+    @(Get-ChildItem -LiteralPath $outFull -Force -ErrorAction Stop).Count -ne 0) {
+    throw "Refusing to mix stale build artifacts: output must be empty: $outFull"
+}
+if (-not (Test-Path -LiteralPath $outFull)) {
+    New-Item -ItemType Directory -Path $outFull -Force | Out-Null
+}
 
-# Qt runtime + QML deps for both products.
-$deployTool = Join-Path $QtBin "windeployqt.exe"
-if (-not (Test-Path $deployTool)) { throw "missing windeployqt: $deployTool" }
-& $deployTool --dir "$outFull" "$runtimeExe" "$designerExe" | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "windeployqt failed (exit=$LASTEXITCODE); bundle is invalid" }
-foreach ($rel in @("HuayanRuntime.exe", "HuayanDesigner.exe", "schemas/project-document.schema.json")) {
-    if (-not (Test-Path (Join-Path $outFull $rel))) {
-        throw "incomplete bundle: missing $rel"
+$runtimeKit = Get-CacheValue $runtimeBuild "Qt6_DIR"
+$designerKit = Get-CacheValue $designerBuild "Qt6_DIR"
+if (-not $runtimeKit -or -not $designerKit -or $runtimeKit -ne $designerKit) {
+    throw "Both executables must be built with the same known Qt6_DIR kit"
+}
+$runtimeType = Get-CacheValue $runtimeBuild "CMAKE_BUILD_TYPE"
+$designerType = Get-CacheValue $designerBuild "CMAKE_BUILD_TYPE"
+if ($runtimeType -and $designerType -and $runtimeType -ne $designerType) {
+    throw "Mixed CMake build configurations: Runtime=$runtimeType Designer=$designerType"
+}
+if (-not $Configuration -and $runtimeType) { $Configuration = $runtimeType }
+if (-not $Configuration -and $designerType) { $Configuration = $designerType }
+if (-not $Configuration) {
+    throw "Specify -Configuration for multi-config CMake builds"
+}
+
+$cmake = (Get-Command cmake -ErrorAction Stop).Source
+foreach ($build in @($runtimeBuild, $designerBuild)) {
+    Write-Host "==> CMake install: $build ($Configuration)"
+    & $cmake --install $build --prefix $outFull --config $Configuration
+    if ($LASTEXITCODE -ne 0) {
+        throw "CMake install failed (exit=$LASTEXITCODE): $build"
     }
 }
-$projectDir = Join-Path $outFull $Projects
-if (-not (Get-ChildItem -LiteralPath $projectDir -Filter "*.hy" -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
-    throw "incomplete bundle: no canonical .hy projects in $projectDir"
+
+# The canonical install rules own the product DLLs, Qt plugins, QML and assets.
+# Do not search or copy DLLs from the developer PATH as a fallback.
+$required = @(
+    "bin/HuayanDesigner.exe",
+    "bin/HuayanRuntime.exe",
+    "examples/projects/pump-station-monitoring-canonical.hy"
+)
+foreach ($relative in $required) {
+    if (-not (Test-Path -LiteralPath (Join-Path $outFull $relative) -PathType Leaf)) {
+        throw "Dual-app staging incomplete; required installed artifact missing: $relative"
+    }
+}
+$schemaFiles = @(Get-ChildItem -LiteralPath $outFull -Filter "*.schema.json" -File -Recurse)
+if ($schemaFiles.Count -eq 0) {
+    throw "Dual-app staging incomplete: canonical schema files are absent"
 }
 
-Write-Host "==> Installed tree:"
-Get-ChildItem $outFull -Recurse -File | Select-Object -First 40 | ForEach-Object { "   $($_.FullName.Replace($outFull,'<install>'))" }
-Write-Host "==> Portable directory prepared: $outFull (not yet a verified D1 installer)"
+# Deterministic evidence manifest after install; does not imply the apps run.
+$manifestPath = Join-Path $outFull "PORTABLE_FILE_MANIFEST.sha256.txt"
+$files = @(Get-ChildItem -LiteralPath $outFull -File -Recurse |
+    Where-Object { $_.FullName -ne $manifestPath } |
+    Sort-Object FullName)
+$manifest = foreach ($f in $files) {
+    $relative = $f.FullName.Substring($outFull.Length).TrimStart([char[]]"\/").Replace("\", "/")
+    $sha = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$sha  $relative"
+}
+[System.IO.File]::WriteAllLines($manifestPath, [string[]]$manifest,
+    [System.Text.UTF8Encoding]::new($false))
+Write-Host "==> Staged $($files.Count) files at $outFull"
+Write-Host "==> SHA256 manifest: $manifestPath"
+Write-Host "==> CANDIDATE ONLY: clean-machine Windows startup, P23, Runtime and user trial NOT VERIFIED"
