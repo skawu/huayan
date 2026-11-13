@@ -100,6 +100,8 @@ int verifyReopened(int argc, char** argv, const QString& userCopy)
     ccheck(root->property("projectReady").toBool(), QStringLiteral("subprocess project loaded"));
     const QVariantMap w = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
     ccheck(!w.isEmpty(), QStringLiteral("subprocess reopen preserves placed widget '参考泵A' from disk .hy"));
+    ccheck(w.value(QStringLiteral("type")).toString() == QStringLiteral("Pump"),
+           QStringLiteral("subprocess reopened widget retains P12 chosen Pump type"));
     ccheck(w.value(QStringLiteral("x")).toInt() == 240,
            QStringLiteral("subprocess placement X=240 preserved: %1").arg(w.value(QStringLiteral("x")).toInt()));
     ccheck(w.value(QStringLiteral("y")).toInt() == 150,
@@ -188,6 +190,8 @@ int main(int argc, char** argv)
 
         const QVariantMap w = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
         check(!w.isEmpty(), QStringLiteral("placed widget present by label '参考泵A'"));
+        check(w.value(QStringLiteral("type")).toString() == QStringLiteral("Pump"),
+              QStringLiteral("P12 selected Pump type reaches actual P11 component"));
         const QString placedId = w.value(QStringLiteral("id")).toString();
         check(!placedId.isEmpty(), QStringLiteral("placed widget has non-empty objectId: %1").arg(placedId));
         check(placedId.startsWith(QStringLiteral("obj-")),
@@ -243,6 +247,8 @@ int main(int argc, char** argv)
 
         const QVariantMap wRe = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
         check(!wRe.isEmpty(), QStringLiteral("in-process rebuild preserves placed widget '参考泵A' from disk .hy"));
+        check(wRe.value(QStringLiteral("type")).toString() == QStringLiteral("Pump"),
+              QStringLiteral("in-process reopen preserves original P12 Pump choice"));
         check(wRe.value(QStringLiteral("x")).toInt() == 240,
               QStringLiteral("in-process rebuild preserves placement X=240: %1").arg(wRe.value(QStringLiteral("x")).toInt()));
         check(wRe.value(QStringLiteral("y")).toInt() == 150,
