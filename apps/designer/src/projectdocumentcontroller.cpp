@@ -1727,6 +1727,20 @@ QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourc
     result.insert(QStringLiteral("ok"), false);
     result.insert(QStringLiteral("packageDir"), outDir);
 
+    // P0-B1: a local provenance label (including publishedBy) is NOT evidence
+    // of a trusted ReleaseApproval. Until the managed approval authority is
+    // wired into this entry point, deny formal signing instead of minting
+    // decision=approved from caller-controlled text. Read-only engineering
+    // export remains available through the separate compatibility operation.
+    Q_UNUSED(sourcePath);
+    Q_UNUSED(publishedBy);
+    const QString approvalError = QStringLiteral(
+        "正式发布等待经核验的批准记录；本地操作者名称不能作为发布授权");
+    result.insert(QStringLiteral("errorCode"), QStringLiteral("RELEASE_APPROVAL_REQUIRED"));
+    result.insert(QStringLiteral("error"), approvalError);
+    setLastError(approvalError);
+    return result;
+
     QFile src(sourcePath);
     if (!src.open(QIODevice::ReadOnly)) {
         const QString err = QStringLiteral("无法读取源工程文件：") + sourcePath;
