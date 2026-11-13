@@ -141,6 +141,29 @@ bool EnvironmentBindingResolver::acceptsMqttEndpoint(std::string_view endpoint)
     return true;
 }
 
+bool EnvironmentBindingResolver::authorizesSingleMqttBroker(
+    const ResolvedEnvironmentBindingSet& resolved, std::string_view broker) noexcept
+{
+    if (broker.empty()) return false;
+    bool matched = false;
+    for (const auto& item : resolved.bindings) {
+        // Match the formal RuntimePackage requirement contract, NOT a
+        // test-only mqttEndpoint/host/port representation.
+        if (item.requirement.kind != "mqtt") continue;
+        if (item.requirement.contract != "huayan.mqtt/1"
+            || item.binding.kind != "mqtt" || !item.binding.enabled) {
+            return false;
+        }
+        const auto endpoint = item.binding.nonSecretValues.find("endpoint");
+        if (endpoint == item.binding.nonSecretValues.end()
+            || endpoint->second != broker) {
+            return false;
+        }
+        matched = true;
+    }
+    return matched;
+}
+
 EnvironmentBindingResolutionResult EnvironmentBindingResolver::resolveFile(
     const std::vector<RuntimeEnvironmentRequirement>& requirements,
     const std::filesystem::path& bindingSetPath,
@@ -187,6 +210,25 @@ EnvironmentBindingResolutionResult EnvironmentBindingResolver::resolveFile(
                                               + "' is not satisfied by the binding set",
                                           requirement.requirementKey});
             continue;
+        }
+        // Real formal packages require mqtt / huayan.mqtt/1 with one
+        // explicit MQTT endpoint. A host/port-only test fixture is not the
+        // accepted Runtime binding contract. No secret provider is currently
+        // installed in this native boundary, so secretRef must fail closed.
+        if (requirement.kind == "mqtt" && requirement.contract == "huayan.mqtt/1") {
+            const auto endpoint = it->nonSecretValues.find("endpoint");
+            const bool explicitBroker = endpoint != it->nonSecretValues.end()
+                && (endpoint->second.rfind("tcp://", 0) == 0
+                    || endpoint->second.rfind("mqtt://", 0) == 0)
+                && endpoint->second.find(':', endpoint->second.find("://") + 3)
+                       != std::string::npos;
+            if (!explicitBroker || it->secretRef.has_value()) {
+                result.diagnostics.push_back({
+                    "ENVIRONMENT_MQTT_BINDING_INVALID",
+                    "mqtt/huayan.mqtt/1 requires an explicit endpoint and no unresolved secretRef",
+                    requirement.requirementKey});
+                continue;
+            }
         }
         if (requirement.contract == "secret" && !it->secretRef) {
             result.diagnostics.push_back({"ENVIRONMENT_SECRET_UNRESOLVED",
