@@ -81,6 +81,17 @@ endforeach()
 # 底层 windeployqt 按实际依赖收集 QuickControls2* 风格插件 DLL）。
 # 原手工点名清单 HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES 已随部署现代化移除。
 
+# Canonical schemas used by the Designer editor and independent Runtime package
+# validation must ship with the installed products. This is packaging only:
+# original schema files and their normative contracts remain unchanged.
+if(EXISTS "${CMAKE_SOURCE_DIR}/schemas")
+    install(
+        DIRECTORY "${CMAKE_SOURCE_DIR}/schemas/"
+        DESTINATION "schemas"
+        FILES_MATCHING PATTERN "*.json"
+    )
+endif()
+
 # ── V1 example projects ────────────────────────────────────────────────────
 # Authored in the repo; guarded so a minimal checkout without examples still
 # installs cleanly.
