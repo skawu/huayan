@@ -451,6 +451,18 @@ int main(int argc, char *argv[])
         }
     }
 
+    // An admitted formal package must NEVER fall through to the demo/mock backend
+    // when its typed catalog cannot be installed. Fail closed instead of silently
+    // showing unrelated simulated data as if it belonged to the admitted package.
+    if (packageAdmitted && !tagService) {
+        appendStartupLog(QStringLiteral("package-dir typed tag initialization failed: %1")
+                             .arg(tagServiceError));
+        qCritical().noquote()
+            << QStringLiteral("Admitted package typed tag initialization failed: %1")
+                   .arg(tagServiceError);
+        return 1;
+    }
+
     if (!tagService) {
         const QString backend = parser.value(QStringLiteral("tag-backend"));
         if (backend == QStringLiteral("mock")) {
