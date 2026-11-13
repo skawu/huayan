@@ -1653,25 +1653,9 @@ Rectangle {
                     }
                 }
 
-                Rectangle {
-                    implicitWidth: 116
-                    implicitHeight: 30
-                    radius: 8
-                    color: "transparent"
-                    border.width: 1
-                    border.color: border
-                    Text { anchors.centerIn: parent; text: "点表编辑器"; color: mutedInk; font.pixelSize: 12; font.family: bodyFont }
-                }
-
-                Rectangle {
-                    implicitWidth: 134
-                    implicitHeight: 30
-                    radius: 8
-                    color: "transparent"
-                    border.width: 1
-                    border.color: border
-                    Text { anchors.centerIn: parent; text: "设备模型编辑器"; color: mutedInk; font.pixelSize: 12; font.family: bodyFont }
-                }
+                // Only real canonical screen tabs belong here. Data and model
+                // editors are reached through their actual workspace navigation;
+                // do not display decorative, non-functional editor tabs.
 
                 Item { Layout.fillWidth: true }
                 CanvasButton {
