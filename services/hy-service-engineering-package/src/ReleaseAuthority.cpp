@@ -1,11 +1,13 @@
 #include "ReleaseAuthority.h"
 
+#include "runtime_native/ReleaseAuthorityCrypto.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -14,82 +16,11 @@ namespace huayan::service::engineeringpackage {
 
 namespace {
 
-// Embedded trust anchor. In a deployed product this would be a per-install key in a
-// protected store; here it is the offline authority identity for the managed
-// engineering repository. It is deliberately absent from any editable .hy file, so
-// an attacker editing the file cannot forge a valid signature.
-const char kAuthorityKey[] =
-    "huayan-release-authority-v1:managed-engineering-repository:"
-    "trust-anchor-not-in-project-file";
-
-constexpr std::size_t kHmacBlock = 64;
-
-// RuntimePackageAdmission exposes a *hex* SHA-256 interface. HMAC (RFC 2104)
-// requires the 32 raw digest bytes for both long-key reduction and the outer
-// hash; hashing the 64 ASCII hex characters produces a nonstandard MAC.
-std::string sha256Bytes(std::string_view data)
-{
-    const std::string hex =
-        huayan::infrastructure::runtime::RuntimePackageAdmission::sha256Hex(data);
-    if (hex.size() != 64) return {};
-    auto nibble = [](char c) -> int {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        return -1;
-    };
-    std::string bytes;
-    bytes.reserve(32);
-    for (std::size_t i = 0; i < hex.size(); i += 2) {
-        const int hi = nibble(hex[i]);
-        const int lo = nibble(hex[i + 1]);
-        if (hi < 0 || lo < 0) return {};
-        bytes.push_back(static_cast<char>((hi << 4) | lo));
-    }
-    return bytes;
-}
-
-std::string hmacSha256Hex(std::string_view key, std::string_view message)
-{
-    std::string k(key);
-    if (k.size() > kHmacBlock) k = sha256Bytes(k);
-    if (k.size() < kHmacBlock) k.resize(kHmacBlock, '\0');
-
-    std::string ipad(kHmacBlock, '\0');
-    std::string opad(kHmacBlock, '\0');
-    for (std::size_t i = 0; i < kHmacBlock; ++i) {
-        const unsigned char kv = static_cast<unsigned char>(k[i]);
-        ipad[i] = static_cast<char>(kv ^ 0x36);
-        opad[i] = static_cast<char>(kv ^ 0x5c);
-    }
-    const std::string inner = sha256Bytes(ipad + std::string(message));
-    return huayan::infrastructure::runtime::RuntimePackageAdmission::sha256Hex(opad + inner);
-}
-
-std::string revisionFactString(const ReleaseRevisionFacts& f)
-{
-    std::ostringstream out;
-    out << "huayan.release-authority/1|revision"
-        << "|projectId=" << f.projectId
-        << "|revisionId=" << f.revisionId
-        << "|sequence=" << f.sequence
-        << "|committedAt=" << f.committedAt
-        << "|committedBy=" << f.committedBy
-        << "|sourceDigest=" << f.sourceDigest;
-    return out.str();
-}
-
-std::string approvalFactString(const ReleaseApprovalFacts& a)
-{
-    std::ostringstream out;
-    out << "huayan.release-authority/1|approval"
-        << "|projectId=" << a.projectId
-        << "|revisionId=" << a.revisionId
-        << "|sourceDigest=" << a.sourceDigest
-        << "|approver=" << a.approver
-        << "|decision=" << a.decision
-        << "|authorityId=" << a.authorityId;
-    return out.str();
-}
+// PRIVATE signing key, held ONLY by the controlled release signer. Never embedded in
+// Runtime/Designer/Producer binaries. Until loadSigningKey() is called with a valid
+// PEM, every sign*() fails closed (returns empty) — verification is always available
+// via the embedded PUBLIC key, signing is never.
+std::optional<std::string> gSigningKeyPem;
 
 const rapidjson::Value* member(const rapidjson::Value& object, const char* key)
 {
@@ -104,6 +35,22 @@ const std::string& ReleaseAuthority::authorityId()
 {
     static const std::string id = "huayan-engineering-release-authority";
     return id;
+}
+
+bool ReleaseAuthority::loadSigningKey(std::string_view privateKeyPem)
+{
+    // Validate the key by attempting to parse it; reject garbage fail-closed.
+    BIO* bio = BIO_new_mem_buf(privateKeyPem.data(), static_cast<int>(privateKeyPem.size()));
+    if (!bio) return false;
+    EVP_PKEY* pkey = PEM_read_bio_PrivateKey(bio, nullptr, nullptr, nullptr);
+    BIO_free_all(bio);
+    if (!pkey) {
+        gSigningKeyPem.reset();
+        return false;
+    }
+    EVP_PKEY_free(pkey);
+    gSigningKeyPem = std::string(privateKeyPem);
+    return true;
 }
 
 std::string ReleaseAuthority::canonicalSourceDigest(std::string_view canonicalSource)
@@ -128,32 +75,38 @@ std::string ReleaseAuthority::canonicalSourceDigest(std::string_view canonicalSo
 
 std::string ReleaseAuthority::signRevision(const ReleaseRevisionFacts& f)
 {
-    return hmacSha256Hex(kAuthorityKey, revisionFactString(f));
+    if (!gSigningKeyPem) return {};  // fail closed: no controlled signer key loaded
+    return huayan::infrastructure::runtime::ecdsaSignSha256(
+        *gSigningKeyPem,
+        huayan::infrastructure::runtime::releaseRevisionFactString(
+            f.projectId, f.revisionId, f.sequence, f.committedAt, f.committedBy, f.sourceDigest));
 }
 
 bool ReleaseAuthority::verifyRevision(const ReleaseRevisionFacts& f, std::string_view signature)
 {
-    return signatureEqual(hmacSha256Hex(kAuthorityKey, revisionFactString(f)), signature);
+    return huayan::infrastructure::runtime::ecdsaVerifySha256(
+        huayan::infrastructure::runtime::kReleaseAuthorityPublicKeyPem(),
+        huayan::infrastructure::runtime::releaseRevisionFactString(
+            f.projectId, f.revisionId, f.sequence, f.committedAt, f.committedBy, f.sourceDigest),
+        signature);
 }
 
 std::string ReleaseAuthority::signApproval(const ReleaseApprovalFacts& a)
 {
-    return hmacSha256Hex(kAuthorityKey, approvalFactString(a));
+    if (!gSigningKeyPem) return {};  // fail closed
+    return huayan::infrastructure::runtime::ecdsaSignSha256(
+        *gSigningKeyPem,
+        huayan::infrastructure::runtime::releaseApprovalFactString(
+            a.projectId, a.revisionId, a.sourceDigest, a.approver, a.decision, a.authorityId));
 }
 
 bool ReleaseAuthority::verifyApproval(const ReleaseApprovalFacts& a, std::string_view signature)
 {
-    return signatureEqual(hmacSha256Hex(kAuthorityKey, approvalFactString(a)), signature);
-}
-
-bool ReleaseAuthority::signatureEqual(std::string_view a, std::string_view b)
-{
-    if (a.size() != b.size()) return false;
-    unsigned char diff = 0;
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        diff |= static_cast<unsigned char>(a[i]) ^ static_cast<unsigned char>(b[i]);
-    }
-    return diff == 0;
+    return huayan::infrastructure::runtime::ecdsaVerifySha256(
+        huayan::infrastructure::runtime::kReleaseAuthorityPublicKeyPem(),
+        huayan::infrastructure::runtime::releaseApprovalFactString(
+            a.projectId, a.revisionId, a.sourceDigest, a.approver, a.decision, a.authorityId),
+        signature);
 }
 
 namespace {
@@ -175,7 +128,7 @@ ReleaseAuthorityBundle ReleaseAuthority::signReleaseAuthority(
     ReleaseAuthorityBundle bundle;
     // Fail closed when no explicit, attributable approval is supplied. Signing is
     // never auto-approved: an attacker editing the .hy cannot mint a release without
-    // both the trust anchor and a legitimate approval record.
+    // both the trust anchor (controlled signer private key) and a legitimate approval.
     if (!isValidApproval(approval)) {
         return bundle;
     }
@@ -210,6 +163,7 @@ ReleaseAuthorityBundle ReleaseAuthority::signReleaseAuthority(
     bundle.revision.committedBy = byVal->GetString();
     bundle.revision.sourceDigest = sourceDigest;
     bundle.revisionSignature = signRevision(bundle.revision);
+    if (bundle.revisionSignature.empty()) return bundle;  // no signing key loaded
 
     // The approval facts are bound to this exact revision and its source digest, and
     // carry the explicit approver identity / decision / policy / timestamp — never
@@ -221,6 +175,7 @@ ReleaseAuthorityBundle ReleaseAuthority::signReleaseAuthority(
     bundle.approval.decision = approval.decision;
     bundle.approval.authorityId = approval.authorityId;
     bundle.approvalSignature = signApproval(bundle.approval);
+    if (bundle.approvalSignature.empty()) return bundle;
 
     return bundle;
 }

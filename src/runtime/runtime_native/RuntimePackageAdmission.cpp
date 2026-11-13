@@ -26,6 +26,8 @@
 
 #include <rapidjson/document.h>
 
+#include "ReleaseAuthorityCrypto.h"
+
 namespace huayan::infrastructure::runtime {
 namespace {
 
@@ -348,6 +350,75 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
     facts.dependencies=requiredDependencies; facts.adapters=requiredAdapters; facts.environmentRequirements=environmentRequirements;
     const auto actualPackageDigest=packageDigestHex(facts);
     if (actualPackageDigest!=*packageDigest) { reject(r,"PACKAGE_INTEGRITY_MISMATCH","package digest mismatch","manifest.json"); return r; }
+
+    // B1 (P0-G): a self-consistent integrity digest only proves the package is internally
+    // consistent; it does NOT prove a trusted release authority signed it. A forger can
+    // mint a self-consistent package with any releaseBaselineId and still be admitted. So
+    // we now verify the embedded signed ReleaseBaseline against the release authority's
+    // PUBLIC key (the private key is held only by the controlled signer, never in this
+    // binary), and bind the signed facts to this manifest. Missing/forged/unbound
+    // baselines are rejected — closing the trust gap between integrity and authorization.
+    {
+        const std::filesystem::path baselinePath = packageRoot / "resources" / "release-baseline.json";
+        if (!safeContainedRegularFile(packageRoot, "resources/release-baseline.json")) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_MISSING",
+                   "release-baseline.json is missing or unsafe", "resources/release-baseline.json");
+            return r;
+        }
+        std::string baselineJson;
+        try { baselineJson = readBounded(baselinePath, kMaxManifestBytes); }
+        catch (const std::exception& ex) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_MISSING", ex.what(), "resources/release-baseline.json");
+            return r;
+        }
+        rapidjson::Document base;
+        base.Parse(baselineJson.data(), baselineJson.size());
+        const auto bid = memberString(base, "baselineId");
+        const auto bpid = memberString(base, "projectId");
+        const auto brid = memberString(base, "revisionId");
+        const auto bseq = memberUint64(base, "sequence");
+        const auto bat = memberString(base, "committedAt");
+        const auto bby = memberString(base, "committedBy");
+        const auto bsrc = memberString(base, "sourceDigest");
+        const auto bRevSig = memberString(base, "revisionAuthoritySignature");
+        const auto* approval = memberObject(base, "releaseApproval");
+        if (!bid || !bpid || !brid || !bseq || !bat || !bby || !bsrc || !bRevSig || !approval) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
+                   "release-baseline record is missing required signed facts", "resources/release-baseline.json");
+            return r;
+        }
+        const auto approver = memberString(*approval, "approver");
+        const auto decision = memberString(*approval, "decision");
+        const auto authorityId = memberString(*approval, "authorityId");
+        const auto appSig = memberString(*approval, "signature");
+        if (!approver || !decision || !authorityId || !appSig) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
+                   "release-baseline approval is missing required signed facts", "resources/release-baseline.json");
+            return r;
+        }
+        const std::string revFact =
+            releaseRevisionFactString(*bpid, *brid, *bseq, *bat, *bby, *bsrc);
+        if (!ecdsaVerifySha256(kReleaseAuthorityPublicKeyPem(), revFact, *bRevSig)) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
+                   "revision signature is not valid under the release authority", "resources/release-baseline.json");
+            return r;
+        }
+        const std::string appFact =
+            releaseApprovalFactString(*bpid, *brid, *bsrc, *approver, *decision, *authorityId);
+        if (!ecdsaVerifySha256(kReleaseAuthorityPublicKeyPem(), appFact, *appSig)) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
+                   "release-approval signature is not valid under the release authority", "resources/release-baseline.json");
+            return r;
+        }
+        // Bind the signed facts to THIS manifest: the baseline must describe the same
+        // project/revision the manifest claims, so a valid signature for a different
+        // package cannot be transplanted here.
+        if (*bpid != *projectId || *bid != *releaseBaselineId || *bseq != *projectRevision) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
+                   "signed baseline facts do not match the manifest identity", "resources/release-baseline.json");
+            return r;
+        }
+    }
 
     if (*runtimeProduct!=m_target.product||*runtimeContract!=m_target.runtimeContract) { reject(r,"RUNTIME_CONTRACT_UNSUPPORTED","package targets an unsupported Runtime product/contract","manifest.json"); return r; }
     for (const auto& required : requiredDependencies) {

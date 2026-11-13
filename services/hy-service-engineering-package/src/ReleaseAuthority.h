@@ -69,6 +69,13 @@ public:
     /// Stable authority identity embedded in every signed approval.
     static const std::string& authorityId();
 
+    /// Load the PRIVATE signing key (PEM EC) used to mint release bundles. This is a
+    /// CONTROLLED capability: only the release signer (a separate, sealed process)
+    /// calls this with a key from a secret store. Runtime/Designer/Producer never load
+    /// a signing key and therefore can only VERIFY, never forge. Returns false on a
+    /// malformed key. When no signing key is loaded, all sign*() calls fail closed.
+    static bool loadSigningKey(std::string_view privateKeyPem);
+
     /// Deterministically derive the digest a revision/approval is signed over:
     /// the canonical source with its own authoritySignature and releaseApproval
     /// fields removed (signatures cannot sign themselves).

@@ -33,5 +33,13 @@ target_include_directories(hy_runtime_package_native
 # RuntimeActivation uses huayan::infrastructure::storage::PhysicalFileCommit for the
 # durable activation-state.json commit. PUBLIC so direct consumers of this lib (tests,
 # runtime exe) also get the symbol.
-target_link_libraries(hy_runtime_package_native PUBLIC hy_infrastructure)
+# B1 (P0-G): release-authority verification uses asymmetric (ECDSA P-256) crypto so the
+# verifier (Runtime/Designer/Producer) can NEVER forge — it embeds only the PUBLIC key.
+# The PRIVATE signing key is held only by the controlled signer (out-of-process).
+if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
+    # Local DevTools OpenSSL for this Draft; CI should provide OpenSSL or set OPENSSL_ROOT_DIR.
+    set(OPENSSL_ROOT_DIR "C:/Qt/Tools/OpenSSLv3/Win_x64" CACHE PATH "OpenSSL root (local DevTools)" FORCE)
+endif()
+find_package(OpenSSL REQUIRED)
+target_link_libraries(hy_runtime_package_native PUBLIC hy_infrastructure OpenSSL::Crypto)
 target_compile_features(hy_runtime_package_native PUBLIC cxx_std_20)

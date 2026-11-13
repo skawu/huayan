@@ -340,6 +340,18 @@ TagConnectivity mapConnectionState(int state)
 
 }  // namespace
 
+// DEV/TEST ONLY: ephemeral release signing key for this test's sign/verify round-trip.
+// Never embedded in shipping Runtime/Designer/Producer binaries (those embed only the
+// PUBLIC verification key). The real controlled signer loads its PRIVATE key from a
+// secret store at sign time.
+static const char* kTestReleaseSigningKeyPem = R"KEY(
+-----BEGIN EC PRIVATE KEY-----
+MHcCAQEEIOquYhAzGHxKKrbHO7ecpij7qBuOpCnbJWDmy0UzmOaNoAoGCCqGSM49
+AwEHoUQDQgAEgDM4a5eflLGql83eTeQgOtT73+vnxUBwLlYbulsYhi5RPMJ6dmPx
+OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
+-----END EC PRIVATE KEY-----
+)KEY";
+
 class TestRuntimePackageVertical : public QObject
 {
     Q_OBJECT
@@ -422,6 +434,125 @@ private:
     }
 
     QString producePumpPackage() { return writeAndProduce(committedPumpSource()); }
+
+    // B1 (P0-G): recompute the package integrity digest over the CURRENT files so a
+    // tampered-but-self-consistent package can be used to exercise the release-authority
+    // gate (which integrity alone cannot catch). Mirrors the attacker capability:
+    // recompute SHA-256 over every entry + re-sign the manifest digest.
+    // Recompute the package manifest so it stays SELF-CONSISTENT with whatever files
+    // currently exist on disk. The B1 trust check (not integrity) is then what rejects a
+    // tampered/forged/missing release baseline. Missing entries (e.g. a removed baseline)
+    // are dropped from the resources array so the integrity layer does not fire first.
+    void recomputeIntegrity(const QString& packageDir)
+    {
+        const QString manifestPath = QDir(packageDir).filePath(QStringLiteral("manifest.json"));
+        QFile f(manifestPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        f.close();
+        QJsonObject root = doc.object();
+        using huayan::infrastructure::runtime::RuntimePackageAdmission;
+        using huayan::infrastructure::runtime::RuntimePackageIntegrityEntry;
+        using huayan::infrastructure::runtime::RuntimePackageDependencyFact;
+        using huayan::infrastructure::runtime::RuntimePackageAdapterFact;
+        using huayan::infrastructure::runtime::RuntimeEnvironmentRequirement;
+        using huayan::infrastructure::runtime::RuntimePackageIntegrityFacts;
+        RuntimePackageIntegrityFacts facts;
+        facts.packageId = root["package"].toObject()["id"].toString().toStdString();
+        facts.packageVersion = root["package"].toObject()["version"].toString().toStdString();
+        facts.projectId = root["source"].toObject()["projectId"].toString().toStdString();
+        facts.projectRevision = static_cast<std::uint64_t>(root["source"].toObject()["projectRevision"].toDouble());
+        facts.releaseBaselineId = root["source"].toObject()["releaseBaselineId"].toString().toStdString();
+        facts.snapshotId = root["snapshot"].toObject()["snapshotId"].toString().toStdString();
+        facts.runtimeProduct = root["runtime"].toObject()["product"].toString().toStdString();
+        facts.runtimeContract = root["runtime"].toObject()["contract"].toString().toStdString();
+        // The snapshot entry is part of the canonical integrity digest (it is the first
+        // RtpEntry in the admission facts). Include it so the recomputed package digest
+        // matches what the admission recomputes from the manifest.
+        {
+            const QJsonObject snap = root["snapshot"].toObject();
+            RuntimePackageIntegrityEntry snapEntry;
+            snapEntry.path = snap["path"].toString().toStdString();
+            snapEntry.sha256 = snap["sha256"].toString().toStdString();
+            snapEntry.size = static_cast<std::uint64_t>(snap["size"].toDouble());
+            facts.entries.push_back(snapEntry);
+        }
+        QJsonArray resArray;
+        for (const QJsonValue& e : root["resources"].toArray()) {
+            QJsonObject o = e.toObject();
+            const std::filesystem::path p = std::filesystem::path(packageDir.toStdString())
+                / o["path"].toString().toStdString();
+            std::error_code ec;
+            if (!std::filesystem::exists(p, ec)) continue;  // entry removed -> drop from manifest
+            RuntimePackageIntegrityEntry ie;
+            ie.path = o["path"].toString().toStdString();
+            ie.sha256 = RuntimePackageAdmission::sha256FileHex(p);
+            ie.size = static_cast<std::uint64_t>(std::filesystem::file_size(p, ec));
+            facts.entries.push_back(ie);
+            QJsonObject ne = o;
+            ne["size"] = static_cast<qint64>(ie.size);
+            ne["sha256"] = QString::fromStdString(ie.sha256);
+            resArray.push_back(ne);
+        }
+        for (const QJsonValue& d : root["dependencies"].toArray()) {
+            QJsonObject o = d.toObject();
+            RuntimePackageDependencyFact dep;
+            dep.id = o["id"].toString().toStdString();
+            dep.version = o["version"].toString().toStdString();
+            dep.sha256 = o["sha256"].toString().toStdString();
+            facts.dependencies.push_back(dep);
+        }
+        for (const QJsonValue& a : root["adapters"].toArray()) {
+            QJsonObject o = a.toObject();
+            RuntimePackageAdapterFact ad;
+            ad.capability = o["capability"].toString().toStdString();
+            ad.version = o["version"].toString().toStdString();
+            facts.adapters.push_back(ad);
+        }
+        for (const QJsonValue& e : root["environmentRequirements"].toArray()) {
+            QJsonObject o = e.toObject();
+            RuntimeEnvironmentRequirement req;
+            req.requirementKey = o["requirementKey"].toString().toStdString();
+            req.kind = o["kind"].toString().toStdString();
+            req.contract = o["contract"].toString().toStdString();
+            facts.environmentRequirements.push_back(req);
+        }
+        const std::string digest = RuntimePackageAdmission::packageDigestHex(facts);
+        QJsonObject integ = root["integrity"].toObject();
+        integ["packageDigest"] = QString::fromStdString(digest);  // keep algorithm + contract
+        root["integrity"] = integ;
+        root["resources"] = resArray;
+        f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        f.write(QJsonDocument(root).toJson());
+    }
+
+    // Break the release-authority signature but keep the package self-consistent, so the
+    // admission's trust verification (not integrity) is what rejects it.
+    void forgeBaselineSignature(const QString& packageDir)
+    {
+        const QString path = QDir(packageDir).filePath(QStringLiteral("resources/release-baseline.json"));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        f.close();
+        QJsonObject root = doc.object();
+        QString sig = root["revisionAuthoritySignature"].toString();
+        QVERIFY2(!sig.isEmpty(), "baseline must carry a revision signature");
+        const QChar last = sig.at(sig.size() - 1);
+        sig.replace(sig.size() - 1, 1, last == QChar('0') ? QChar('1') : QChar('0'));
+        root["revisionAuthoritySignature"] = sig;
+        doc.setObject(root);
+        f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        f.write(doc.toJson());
+        f.close();  // flush before the integrity recompute reads the file back
+        recomputeIntegrity(packageDir);
+    }
+
+    void removeReleaseBaseline(const QString& packageDir)
+    {
+        QVERIFY(QFile::remove(QDir(packageDir).filePath(QStringLiteral("resources/release-baseline.json"))));
+        recomputeIntegrity(packageDir);
+    }
 
     struct Rig {
         MiniMqttBroker* broker = nullptr;
@@ -564,6 +695,8 @@ private slots:
     void initTestCase()
     {
         QVERIFY2(m_tmp.isValid(), "test needs a temporary workspace");
+        huayan::service::engineeringpackage::ReleaseAuthority::loadSigningKey(
+            kTestReleaseSigningKeyPem);
     }
 
     /// Native admission accepts the ONE producer's output and exposes the package
@@ -651,6 +784,47 @@ private slots:
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
             std::filesystem::path(packageDir.toStdString()));
         QVERIFY2(!info.ok, "tampered resources/project.json must be rejected");
+    }
+
+    /// B1 (P0-G): the admitted package's release baseline is cryptographically verified
+    /// against the embedded PUBLIC authority key; a valid signature yields admission.
+    void releaseAuthoritySignatureVerifiedOnAdmit()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(info.ok, qPrintable(info.error));
+        QVERIFY2(info.releaseBaselineId.startsWith(QStringLiteral("bl-")),
+                 "admitted package carries a verified release baseline id");
+    }
+
+    /// B1 (P0-G): a package whose release-baseline signature was forged (but whose integrity
+    /// digest was recomputed to stay self-consistent) is REJECTED at the trust boundary —
+    /// proving the authority check, not just integrity, gates admission.
+    void forgedReleaseAuthoritySignatureRejected()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+        forgeBaselineSignature(packageDir);
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(!info.ok, "forged release-authority signature must be rejected");
+        QVERIFY2(info.error.contains(QStringLiteral("release authority")),
+                 qPrintable("expected authority rejection, got: " + info.error));
+    }
+
+    /// B1 (P0-G): a self-consistent package with no signed release baseline is REJECTED.
+    void missingReleaseBaselineRejected()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+        removeReleaseBaseline(packageDir);
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(!info.ok, "missing release-baseline must be rejected");
+        QVERIFY2(info.error.contains(QStringLiteral("release-baseline")),
+                 qPrintable("expected missing-baseline rejection, got: " + info.error));
     }
 
     /// E3.9: the REAL Runtime executable (not just the QtTest rig) admits two

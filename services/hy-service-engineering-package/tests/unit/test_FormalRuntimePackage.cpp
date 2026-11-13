@@ -134,10 +134,24 @@ bool hasCode(const std::vector<rt::RuntimePackageDiagnostic>& diags, const std::
                        [&](const rt::RuntimePackageDiagnostic& d) { return d.code == code; });
 }
 
+// DEV/TEST ONLY: ephemeral release signing key for this test's sign/verify round-trip.
+// It is NEVER embedded in Runtime/Designer/Producer binaries; those embed only the
+// PUBLIC verification key. The real controlled signer loads its PRIVATE key from a
+// secret store at sign time. This placeholder pair exists so the unit test can exercise
+// the full sign -> package -> verify path without committing a production secret.
+static const char* kTestReleaseSigningKeyPem = R"KEY(
+-----BEGIN EC PRIVATE KEY-----
+MHcCAQEEIOquYhAzGHxKKrbHO7ecpij7qBuOpCnbJWDmy0UzmOaNoAoGCCqGSM49
+AwEHoUQDQgAEgDM4a5eflLGql83eTeQgOtT73+vnxUBwLlYbulsYhi5RPMJ6dmPx
+OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
+-----END EC PRIVATE KEY-----
+)KEY";
+
 /// Build a trusted authority bundle for a canonical source, simulating the managed
 /// repository/release service signing path (B1). The signing key lives only in the
-/// binary's trust anchor, and signing requires an EXPLICIT, attributable approval
-/// record — so a .hy edited on disk cannot reproduce a valid signature or self-approve.
+/// controlled signer (here, a test-loaded DEV key); signing requires an EXPLICIT,
+/// attributable approval record — so a .hy edited on disk cannot reproduce a valid
+/// signature or self-approve.
 eng::ReleaseAuthorityBundle signBundle(const std::string& source)
 {
     eng::ReleaseApprovalRecord approval;
@@ -156,10 +170,14 @@ int main()
     std::cout << std::unitbuf;
     configureSchemaDir();
 
-    // Independent RFC 2104 HMAC-SHA256 known-answer vector (computed with
-    // Python stdlib hmac/hashlib, not by this product's signer or verifier).
-    // The embedded key is currently a DEMO trust anchor, NOT production release
-    // approval; this test establishes only MAC algorithm interoperability.
+    // Load the DEV/TEST release signing key so the controlled-signer path can be exercised.
+    // Shipping binaries never load a signing key and therefore can only verify, not forge.
+    eng::ReleaseAuthority::loadSigningKey(kTestReleaseSigningKeyPem);
+
+    // Asymmetric ECDSA P-256 / SHA-256 release-authority signer (replaces the prior
+    // HMAC trust anchor): signing requires the controlled-signer PRIVATE key and produces
+    // a signature that verifies ONLY against the embedded PUBLIC key. A verifier that
+    // lacks the private key (Runtime/Designer/Producer) can verify but never forge.
     {
         eng::ReleaseRevisionFacts facts;
         facts.projectId = "project-test";
@@ -168,9 +186,14 @@ int main()
         facts.committedAt = "2026-11-13T00:00:00Z";
         facts.committedBy = "reviewer";
         facts.sourceDigest = std::string(64, 'a');
-        check(eng::ReleaseAuthority::signRevision(facts)
-                  == "ba5e9da3699e313df5f2109ea6841e351f6b449842b016b5fca6231581c7771e",
-              "release authority signer uses standard HMAC-SHA256 (not hex-of-inner)");
+        const auto sig = eng::ReleaseAuthority::signRevision(facts);
+        check(!sig.empty(), "release authority signer mints an ECDSA P-256 signature");
+        check(eng::ReleaseAuthority::verifyRevision(facts, sig),
+              "signed revision verifies against the release authority public key");
+        eng::ReleaseRevisionFacts tampered = facts;
+        tampered.committedBy = "attacker";
+        check(!eng::ReleaseAuthority::verifyRevision(tampered, sig),
+              "tampered revision facts fail release-authority verification");
     }
 
     const auto base = tmpDir() / "formal-pkg-p0e";

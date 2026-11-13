@@ -15,6 +15,16 @@ huayan_hy_service_executable(hy-service-engineering-package
 target_compile_definitions(hy-service-engineering-package PRIVATE
     HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
 
+# B1 (P0-G): copy OpenSSL DLL next to the service exe so release signing can load it.
+# The PRIVATE signing key is provided at sign time only, never shipped.
+if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+    add_custom_command(TARGET hy-service-engineering-package POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                "$<TARGET_FILE_DIR:hy-service-engineering-package>/libcrypto-3-x64.dll"
+        COMMENT "Copying OpenSSL libcrypto DLL next to hy-service-engineering-package")
+endif()
+
 if(HUAYAN_BUILD_TESTS)
     huayan_hy_service_test(test_engineering_package_service
         tests/unit/test_PackageService.cpp
@@ -53,6 +63,15 @@ if(HUAYAN_BUILD_TESTS)
             HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
             HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas"
             HUAYAN_TMP_DIR="${CMAKE_SOURCE_DIR}/tmp")
+
+    # B1 (P0-G): copy OpenSSL DLL next to the test exe for release-authority EC verify.
+    if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+        add_custom_command(TARGET test_formal_runtime_package POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                    "$<TARGET_FILE_DIR:test_formal_runtime_package>/libcrypto-3-x64.dll"
+            COMMENT "Copying OpenSSL libcrypto DLL next to test_formal_runtime_package")
+    endif()
 
     # B2: controlled environment binding + fail-closed activation/recovery (native, Qt-free).
     huayan_hy_service_test(test_runtime_activation_native

@@ -273,6 +273,15 @@ if(HUAYAN_BUILD_MQTT)
     add_test(NAME test_runtime_package_vertical COMMAND test_runtime_package_vertical)
     set_tests_properties(test_runtime_package_vertical PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # B1 (P0-G): copy OpenSSL DLL next to the test exe for release-authority EC verify.
+    if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+        add_custom_command(TARGET test_runtime_package_vertical POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                    "$<TARGET_FILE_DIR:test_runtime_package_vertical>/libcrypto-3-x64.dll"
+            COMMENT "Copying OpenSSL libcrypto DLL next to test_runtime_package_vertical")
+    endif()
 else()
     message(NOTICE
         "  [SKIP] test_runtime_package_vertical：Scope '${HUAYAN_SCOPE}' 未启用 MQTT。")
