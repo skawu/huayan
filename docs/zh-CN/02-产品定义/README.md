@@ -6,10 +6,10 @@ document_type: category-index
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: in-review
+lifecycle: 评审中
 implementation_scope: current-and-target
-document_revision: "1.4"
+document_revision: "1.5"
 product_baseline: all
 owner: product-owner
 reviewers:
@@ -17,10 +17,10 @@ reviewers:
   - architecture-owner
   - ux-owner
 approver: project-owner
-approved_on: 2026-08-28
-effective_on: 2026-08-28
-last_reviewed: 2026-09-04
-review_due: 2027-01-29
+approved_on: null
+effective_on: null
+last_reviewed: null
+review_due: null
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
@@ -40,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-02 | 1.4 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-02 | 1.5 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | 2026-08-28 | 2026-09-04 |
+| 产品负责人 | 项目负责人 | — | — |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -62,7 +62,7 @@ generated_from: null
 ## 已生效产品事实
 
 - [Huayan 产品定义](Huayan产品定义.md)：平台定位、核心问题、价值、组成和产品原则。
-- [产品边界与非目标](产品边界与非目标.md)：平台责任、外部系统边界、SCADA/HMI 边界和需求准入。
+- [产品边界与非目标](产品边界与非目标.md)：平台责任、外部专业系统职责、工业应用适用范围和需求准入。
 - [角色与利益相关方](角色与利益相关方.md)：核心用户、扩展角色、利益相关方和任务链。
 - [产品能力地图](产品能力地图.md)：稳定能力域、成熟度口径、当前基线和目标关系。
 
@@ -100,7 +100,7 @@ generated_from: null
 
 ## 约束与限制
 
-- Huayan 必须定义为模型驱动工业应用平台，不得降格为普通 SCADA/HMI。
+- Huayan 的正式产品定位及 Designer/Runtime 的设计、发布、运行职责，以《Huayan 产品定义》为唯一产品级表述源。
 - 当前能力、目标能力和版本承诺必须分开；路线图、目录和构建目标不证明已经交付。
 - 本目录不得复制 ProjectDocument 字段、具体工程实例、服务细目或动态任务清单。
 
@@ -116,6 +116,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.5 | — | 依据 #1470、#3094 已批准定位统一产品入口正向表达（评审候选） | 产品负责人 | 待正式评审 |
 | 1.4 | 2026-09-04 | 增加行业映射、行业 Asset 产品基线、Adapter/Plugin 约束与煤/水/港三份 Solution Product DDG 入口（HY-PROD-INDMAP-001、HY-PROD-ASSET-002、HY-PROD-ADAPTER-001、HY-PROD-SOL-COAL-001、HY-PROD-SOL-WATER-001、HY-PROD-SOL-PORT-001） | 产品负责人 | 项目负责人 |
 | 1.3 | 2026-08-31 | 增加 V1.1 产品详细设计基线与 V1.1 行业资产与可复制交付基线入口（HY-PROD-DESIGN-001、HY-PROD-ASSET-001） | 产品负责人 | 项目负责人 |
 | 1.2 | 2026-08-28 | 增加行业覆盖与场景产品化入口，说明行业覆盖轴与场景抽象轴的正交关系 | 产品负责人 | 项目负责人 |

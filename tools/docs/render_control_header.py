@@ -44,7 +44,7 @@ def render(meta: dict[str, str], locale_rules: dict) -> str:
         roles.get(meta.get("owner", ""), meta.get("owner", empty)),
         roles.get(meta.get("approver", ""), meta.get("approver", empty)),
         empty if meta.get("effective_on") in {None, "", "null"} else meta["effective_on"],
-        meta.get("last_reviewed", empty),
+        empty if meta.get("last_reviewed") in {None, "", "null"} else meta["last_reviewed"],
     ]
     return "\n".join(
         [

@@ -59,7 +59,7 @@ topics:
   - topic: document-system-restructuring-plan
     doc_id: HY-DOC-GOV-001
     source_path: docs/zh-CN/13-过程产物/文档体系重构实施方案.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: documentation-governance
     doc_id: HY-DOC-GOV-STD-001
@@ -136,25 +136,30 @@ topics:
     source_path: docs/zh-CN/01-工程管理/风险管理规范.md
     lifecycle_code: effective
     canonical: true
+  - topic: product-definition-index
+    doc_id: HY-DOC-CAT-02
+    source_path: docs/zh-CN/02-产品定义/README.md
+    lifecycle_code: in-review
+    canonical: true
   - topic: product-definition
     doc_id: HY-PROD-DEF-001
     source_path: docs/zh-CN/02-产品定义/Huayan产品定义.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: product-boundary
     doc_id: HY-PROD-BOUND-001
     source_path: docs/zh-CN/02-产品定义/产品边界与非目标.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: product-roles
     doc_id: HY-PROD-ROLE-001
     source_path: docs/zh-CN/02-产品定义/角色与利益相关方.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: product-capability-map
     doc_id: HY-PROD-CAP-001
     source_path: docs/zh-CN/02-产品定义/产品能力地图.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: product-scenario-architecture
     doc_id: HY-PROD-SCENE-001
@@ -254,7 +259,7 @@ topics:
   - topic: requirements-stakeholder
     doc_id: HY-REQ-STK-001
     source_path: docs/zh-CN/03-需求规格/利益相关方需求.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: requirements-system
     doc_id: HY-REQ-SYS-001
@@ -430,7 +435,7 @@ topics:
   - topic: architecture-model-system
     doc_id: HY-ARCH-MODEL-DESIGN-001
     source_path: docs/zh-CN/04-系统架构/Huayan模型体系设计.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
     trace_links:
       - "#1203"
@@ -440,7 +445,7 @@ topics:
   - topic: architecture-model-system-map
     doc_id: HY-ARCH-MAP-001
     source_path: docs/zh-CN/13-过程产物/Huayan模型体系设计思维导图.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: architecture-model-driven-core
     doc_id: HY-ARCH-CORE-001
@@ -620,7 +625,7 @@ topics:
   - topic: experience-design-principles
     doc_id: HY-UX-PRIN-001
     source_path: docs/zh-CN/06-体验设计/体验设计原则.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: experience-design-system
     doc_id: HY-UX-DS-001

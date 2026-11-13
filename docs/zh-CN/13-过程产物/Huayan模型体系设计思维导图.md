@@ -6,18 +6,18 @@ document_type: architecture-overview-map
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: in-review
+lifecycle: 评审中
 implementation_scope: current-and-target
-document_revision: "0.13"
+document_revision: "0.14"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-08-03
-effective_on: 2026-08-03
-last_reviewed: 2026-08-03
-review_due: 2027-02-03
+approved_on: null
+effective_on: null
+last_reviewed: null
+review_due: null
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
@@ -32,20 +32,20 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-001 | 0.13 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MAP-001 | 0.14 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
+| 架构负责人 | 项目负责人 | — | — |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.13 已生效基线的总体结构、详细设计、事实边界和核心不变量摘要。
+以可复制、可导入思维导图工具的 Markdown 层级结构，提供与《Huayan 模型体系设计》0.14 评审候选对应的总体结构、详细设计、事实边界和核心不变量摘要；除产品定位的已批准表述外，继承原0.13有效模型语义。
 
 本文只提供结构化摘要，不形成独立模型语义。发生歧义时，以《Huayan 模型体系设计》正文为准。
 
-0.13 已完成一致性复审。思维导图与统一正文同步生效，不再因非阻塞易读性或实现建议继续修改。
+0.14为产品定位正向表达的受控修订候选，尚未正式签发；原0.13继续作为已生效模型设计基线。思维导图与模型体系正文须在正式评审批准及生效条件满足后同步替换。
 
 ## Huayan 模型体系设计
 
@@ -67,7 +67,7 @@ generated_from: null
 - 模型驱动工业应用平台
 - 本地优先
 - 工业对象作为应用主体
-- SCADA/HMI 是可承载形态，不是上位定义
+- 工业应用模型适用于监测、业务执行、可视交互及现场交付等场景；Designer设计工程、Runtime接纳并运行已发布工业应用
 - 完整工程闭环
   - 场景与需求
   - 工业对象建模
@@ -618,6 +618,7 @@ generated_from: null
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
+| 0.14 | — | 同步模型思维导图的正向工业应用定位（#1470，评审候选） | 架构负责人 | 待正式评审 |
 |---|---|---|---|---|
 | 0.13 | 2026-08-03 | 与统一正文 0.13 同步，反映目标读者、生命周期、绑定状态、交互调用链、知识事实层次、连接分类和本体映射的一致性收口 | 架构负责人 | 项目负责人 |
 | 0.12 | 2026-08-03 | 完成内部全量复审与外部系统性复审，冻结为项目负责人终稿审核候选 | 架构负责人 | 待项目负责人审核 |

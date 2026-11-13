@@ -21,7 +21,11 @@ Structured engineering models as the single core of truth across design, runtime
 
 ## What Huayan is
 
-Huayan is a **model-driven industrial application platform**. Modeling, runtime execution, service integration, and engineering delivery revolve around engineering models, forming a chain that can be validated, reproduced, and reused.
+Huayan is an open-source, model-driven industrial application platform for industrial sites and engineering delivery.
+
+Huayan uses configuration-based design: Designer creates and maintains industrial application projects, organizing industrial objects and application models, screens, data connections and bindings, business rules, validation, and release preparation. Runtime controls admission and loading of formally released runtime packages, runs the published applications, and provides monitoring, authorized interaction, alarms, trends, and diagnostics.
+
+Designer and Runtime share consistent model, project revision, formal release, and runtime semantics, forming the complete lifecycle from engineering design to industrial operation.
 
 | Dimension | How Huayan does it |
 |---|---|
