@@ -1182,6 +1182,30 @@ ApplicationWindow {
             return ({ ok: false, error: "当前控制器不支持运行包导出" })
         return projectDocumentController.exportRuntimePackage(source, targetPath)
     }
+    // P23 formal DIRECTORY package: real Shell -> Controller bridge.
+    // The local actor label is provenance only, NOT a release authorization.
+    // ReleaseBaseline/Approval must be checked by the release authority before
+    // a package can claim production activation rights.
+    function publishFormalPackage(targetDir) {
+        if (!projectDocumentController || !targetDir)
+            return ({ ok: false, error: "缺少工程会话或正式发布目录" })
+        const cur = root.currentProject || {}
+        if (!root.projectReady || !cur.projectId)
+            return ({ ok: false, error: "工程会话尚未就绪" })
+        if (root.projectDirty)
+            return ({ ok: false, error: "存在未保存修改：请先保存工程，再执行正式发布" })
+        const source = root.currentProjectFilePath
+        if (!source || String(source).length === 0)
+            return ({ ok: false, error: "无法确定当前已保存的工程文件" })
+        if (String(source) === String(targetDir))
+            return ({ ok: false, error: "发布目录不能与源工程文件相同" })
+        if (typeof projectDocumentController.publishFormalPackage !== "function")
+            return ({ ok: false, error: "正式运行包发布控制器不可用" })
+        // An explicit *unverified* local provenance label; never use a fabricated
+        // user identity as evidence of release approval.
+        return projectDocumentController.publishFormalPackage(
+                    source, targetDir, "designer-local-unverified")
+    }
     // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
     function refreshRecentProjects() {
         let list = []
