@@ -61,5 +61,19 @@ qt_deploy_qml_imports(
 "
         )
         install(SCRIPT "${${_huayan_deploy_script_var}}")
+
+        # The Runtime must be runnable headless (-platform offscreen) for CI,
+        # selftest (test_runtime_package_vertical) and edge scenarios, not only on a
+        # visible desktop. windeployqt only bundles the default qwindows plugin, so
+        # copy the offscreen platform plugin explicitly from the Qt installation.
+        get_filename_component(_huayan_qt_plugins_dir "${Qt6_DIR}/../../../plugins" ABSOLUTE)
+        if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+            set(_huayan_offscreen_plugin "${_huayan_qt_plugins_dir}/platforms/qoffscreend.dll")
+        else()
+            set(_huayan_offscreen_plugin "${_huayan_qt_plugins_dir}/platforms/qoffscreen.dll")
+        endif()
+        if(EXISTS "${_huayan_offscreen_plugin}")
+            install(FILES "${_huayan_offscreen_plugin}" DESTINATION bin/platforms)
+        endif()
     endfunction()
 endif()
