@@ -24,6 +24,25 @@ Rectangle {
     property bool screensExpanded: true
     property bool tagsExpanded: true
     property bool sourcesExpanded: true
+    property string searchQuery: ""
+
+    // Search the existing read-only project projections; never cache or
+    // fabricate a second project/resource model for navigation.
+    function matches(text) {
+        return searchQuery.trim().length === 0
+                || String(text || "").toLocaleLowerCase().indexOf(
+                    searchQuery.trim().toLocaleLowerCase()) !== -1
+    }
+    function filtered(items, labelKey, fallbackKey) {
+        const result = []
+        const data = items || []
+        for (let i = 0; i < data.length; ++i) {
+            const item = data[i]
+            if (matches(item[labelKey]) || (fallbackKey && matches(item[fallbackKey])))
+                result.push(item)
+        }
+        return result
+    }
 
     signal pageActivated(string pageId)
     signal screenResourceActivated(string pageId)
@@ -113,6 +132,32 @@ Rectangle {
             y: 8
             spacing: 1
 
+            // Professional project navigator: one predictable search field
+            // for resources and current-workspace commands.
+            TextField {
+                id: resourceSearch
+                Layout.fillWidth: true
+                Layout.preferredHeight: 34
+                placeholderText: "搜索工程资源与工具"
+                text: root.searchQuery
+                onTextEdited: root.searchQuery = text
+                selectByMouse: true
+                font.family: HyTokens.fontFamily
+                font.pixelSize: HyTokens.fontSizeControl
+                color: HyTokens.textPrimary
+                background: Rectangle {
+                    radius: HyTokens.radiusSm
+                    color: HyTokens.surfacePanelAlt
+                    border.width: resourceSearch.activeFocus ? 2 : 1
+                    border.color: resourceSearch.activeFocus
+                                  ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                }
+                Keys.onEscapePressed: {
+                    root.searchQuery = ""
+                    resourceSearch.focus = false
+                }
+            }
+
             // 工程上下文：随 currentProject 变化，不再显示固定演示工程。
             Rectangle {
                 Layout.fillWidth: true
@@ -139,7 +184,7 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     Text {
-                        text: root.projectReady ? "当前工程 · 资源树随工程变化" : "在 P01 选择、新建或导入工程"
+                        text: root.projectReady ? "画面、点位和数据源" : "新建或打开工程以开始"
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily
@@ -151,11 +196,11 @@ Rectangle {
                 TapHandler { onTapped: root.overviewActivated() }
             }
 
-            SectionLabel { label: "工程资源" }
+            SectionLabel { label: "工程资源"; visible: root.searchQuery.length === 0 }
 
             TreeRow {
                 label: root.projectReady && root.projectName.length > 0 ? root.projectName : "（无工程）"
-                meta: "工程"
+                visible: root.searchQuery.trim().length === 0
                 expandable: true
                 expanded: true
                 onRowClicked: root.overviewActivated()
@@ -163,6 +208,7 @@ Rectangle {
 
             TreeRow {
                 label: "画面"
+                visible: root.searchQuery.trim().length === 0
                 meta: root.projectPages.length + " 页"
                 indent: 14
                 expandable: true
@@ -170,17 +216,18 @@ Rectangle {
                 onRowClicked: root.screensExpanded = !root.screensExpanded
             }
             Repeater {
-                model: root.screensExpanded ? root.projectPages : []
+                model: root.screensExpanded || root.searchQuery.trim().length > 0
+                       ? root.filtered(root.projectPages, "label", "id") : []
                 delegate: TreeRow {
                     required property var modelData
                     label: modelData.label || modelData.id || "画面"
-                    meta: "画面"
+                    meta: ""
                     indent: 30
                     onRowClicked: root.screenResourceActivated(modelData.id || modelData.label || "")
                 }
             }
             Text {
-                visible: root.screensExpanded && root.projectPages.length === 0
+                visible: root.searchQuery.trim().length === 0 && root.screensExpanded && root.projectPages.length === 0
                 text: "　暂无画面页"
                 color: HyTokens.textDisabled
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -190,6 +237,7 @@ Rectangle {
 
             TreeRow {
                 label: "点位 / Tag"
+                visible: root.searchQuery.trim().length === 0
                 meta: root.projectTags.length + " 点"
                 indent: 14
                 expandable: true
@@ -197,7 +245,8 @@ Rectangle {
                 onRowClicked: root.tagsExpanded = !root.tagsExpanded
             }
             Repeater {
-                model: root.tagsExpanded ? root.projectTags : []
+                model: root.tagsExpanded || root.searchQuery.trim().length > 0
+                       ? root.filtered(root.projectTags, "name", "unit") : []
                 delegate: TreeRow {
                     required property var modelData
                     label: modelData.name || "点位"
@@ -207,7 +256,7 @@ Rectangle {
                 }
             }
             Text {
-                visible: root.tagsExpanded && root.projectTags.length === 0
+                visible: root.searchQuery.trim().length === 0 && root.tagsExpanded && root.projectTags.length === 0
                 text: "　暂无点位定义"
                 color: HyTokens.textDisabled
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -217,6 +266,7 @@ Rectangle {
 
             TreeRow {
                 label: "数据源"
+                visible: root.searchQuery.trim().length === 0
                 meta: root.dataSources.length + " 源"
                 indent: 14
                 expandable: true
@@ -224,7 +274,8 @@ Rectangle {
                 onRowClicked: root.sourcesExpanded = !root.sourcesExpanded
             }
             Repeater {
-                model: root.sourcesExpanded ? root.dataSources : []
+                model: root.sourcesExpanded || root.searchQuery.trim().length > 0
+                       ? root.filtered(root.dataSources, "name", "id") : []
                 delegate: TreeRow {
                     required property var modelData
                     label: modelData.name || modelData.id || "数据源"
@@ -233,7 +284,7 @@ Rectangle {
                 }
             }
             Text {
-                visible: root.sourcesExpanded && root.dataSources.length === 0
+                visible: root.searchQuery.trim().length === 0 && root.sourcesExpanded && root.dataSources.length === 0
                 text: "　暂无数据源"
                 color: HyTokens.textDisabled
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -245,17 +296,21 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 Layout.topMargin: 8
+                visible: root.searchQuery.trim().length === 0
                 color: HyTokens.borderSubtle
             }
 
-            SectionLabel { label: "工作区页面 · " + root.workspaceLabel }
+            SectionLabel {
+                label: root.workspaceLabel + "工具"
+                visible: root.searchQuery.trim().length === 0
+            }
 
             Repeater {
-                model: root.workspacePages
+                model: root.filtered(root.workspacePages, "title", "")
                 delegate: TreeRow {
                     required property var modelData
                     label: modelData.title
-                    meta: modelData.id
+                    meta: ""
                     selected: modelData.id === root.activePageId
                     onRowClicked: root.pageActivated(modelData.id)
                 }
