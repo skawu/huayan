@@ -598,31 +598,13 @@ int main(int argc, char *argv[])
                     appendStartupLog(QStringLiteral("runtime activation: EnvironmentBindingUnresolved"));
                     return 1;
                 }
-                // An arbitrary --broker must NOT bypass an otherwise-valid
-                // EnvironmentBindingSet. The actual MQTT destination must be
-                // exactly the endpoint authorized for every MQTT requirement.
-                // The current bridge supports a single broker; multiple distinct
-                // required endpoints are unsupported and therefore fail closed.
-                bool matchedMqttBinding = false;
-                const std::string selectedBroker = broker.toStdString();
-                for (const auto &resolved : resolution.bindingSet->bindings) {
-                    if (resolved.requirement.kind != "mqtt") {
-                        continue;
-                    }
-                    const auto endpoint = resolved.binding.nonSecretValues.find("endpoint");
-                    if (endpoint == resolved.binding.nonSecretValues.end()
-                        || endpoint->second != selectedBroker) {
-                        qCritical().noquote()
-                            << QStringLiteral("Runtime activation: --broker endpoint does not match "
-                                              "the authorized EnvironmentBindingSet");
-                        appendStartupLog(QStringLiteral("runtime activation: BrokerBindingMismatch"));
-                        return 1;
-                    }
-                    matchedMqttBinding = true;
-                }
-                if (!matchedMqttBinding) {
-                    qCritical() << "Runtime activation: no authorized MQTT endpoint in binding set";
-                    appendStartupLog(QStringLiteral("runtime activation: BrokerBindingMissing"));
+                // Use the EXACT predicate exercised by the Qt-free native
+                // B2 tests. Do not duplicate or reinterpret the binding format:
+                // formal packages declare mqtt / huayan.mqtt/1 + endpoint.
+                if (!huayan::infrastructure::runtime::EnvironmentBindingResolver::
+                        authorizesSingleMqttBroker(*resolution.bindingSet, broker.toStdString())) {
+                    qCritical() << "Runtime activation: broker is not the single authorized MQTT endpoint";
+                    appendStartupLog(QStringLiteral("runtime activation: BrokerBindingMismatch"));
                     return 1;
                 }
                 selection.bindingSetId = resolution.bindingSet->bindingSetId;
