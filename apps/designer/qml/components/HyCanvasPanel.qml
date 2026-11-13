@@ -2469,12 +2469,22 @@ Rectangle {
                         if (dropEvent.keys.indexOf("application/x-widget-component") >= 0) {
                             var raw = dropEvent.getDataAsString("application/x-widget-component")
                             if (raw && raw.length > 0) {
-                                var widgetInfo = JSON.parse(raw)
-                                var dropX = Math.max(0, Math.round(dropEvent.x))
-                                var dropY = Math.max(0, Math.round(dropEvent.y))
-                                root.widgetComponentDropped(widgetInfo, dropX, dropY)
+                                try {
+                                    const widgetInfo = JSON.parse(raw)
+                                    if (!widgetInfo || typeof widgetInfo !== "object"
+                                            || (!widgetInfo.fromAssetKit && !widgetInfo.type)) {
+                                        root.showStatus("无法插入：组件数据无效")
+                                        return
+                                    }
+                                    const dropX = Math.max(0, Math.round(dropEvent.x))
+                                    const dropY = Math.max(0, Math.round(dropEvent.y))
+                                    root.widgetComponentDropped(widgetInfo, dropX, dropY)
+                                    dropEvent.accept()
+                                } catch (error) {
+                                    root.showStatus("无法插入：组件数据解析失败")
+                                    console.warn("Canvas component drag payload rejected:", error)
+                                }
                             }
-                            dropEvent.accept()
                         }
                     }
                 }
