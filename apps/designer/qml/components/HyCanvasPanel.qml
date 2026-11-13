@@ -1525,6 +1525,81 @@ Rectangle {
         })
     }
     // #1177 P0-B/#3：在工程真实页面之间切换（按真实 page.id 索引），并保留当前页未保存编辑。
+    // Keep tabs strictly as a projection of the single authoritative page
+    // collection. Never mutate only pageModel: it is not saved to .hy.
+    function adoptEditingPages(index) {
+        const document = projectDocumentController.editingDocument || {}
+        const result = root.readList((document.project || {}).pages, "pages")
+        if (!result.valid) {
+            root.showStatus("画面列表更新失败：工程页面无效")
+            return false
+        }
+        const pages = result.value
+        root._syncingFromController = true
+        try {
+            root._loadedPages = pages
+            root.pageModel = pages.map(function (pg) {
+                return { pageName: pg.title || pg.id || "未命名页",
+                         templateName: pg.id || "" }
+            })
+            root.currentPageIndex = Math.max(0, Math.min(index, pages.length - 1))
+            const page = pages[root.currentPageIndex] || {}
+            const list = root.readList(page.items, "items")
+            root.canvasWidgets = list.valid ? root.mapItems(list.value) : []
+            root.selectedWidgetIndex = -1
+            root.selectedWidgetIds = []
+            root.applyWidgetSelection()
+            root._resetUndo()
+            root.lastCanvasWidgets = root.canvasWidgets
+            if (root.shellRoot) {
+                root.shellRoot._loadedPages = pages.slice()
+                root.shellRoot._loadedPagesProjectId = root.projectId
+                root.shellRoot.lastCanvasWidgets = root.canvasWidgets
+                root.shellRoot.projectDirty = true
+            }
+        } finally {
+            root._syncingFromController = false
+        }
+        return true
+    }
+    function createCanvasPage() {
+        const ctrl = projectDocumentController
+        if (!root.hasProject || !ctrl || !ctrl.hasEditingSession
+                || typeof ctrl.addEditingPage !== "function") {
+            root.showStatus("无法新增画面：工程编辑会话不可用")
+            return false
+        }
+        const pages = root._loadedPages || []
+        const title = "新页面" + (pages.length + 1)
+        const created = ctrl.addEditingPage(title, ctrl.editingRevision)
+        if (!created || !created.id) {
+            root.showStatus("新增画面失败：" + (ctrl.lastError || "工程拒绝修改"))
+            return false
+        }
+        if (!root.adoptEditingPages(pages.length)) return false
+        root.showStatus("已新增画面：" + title)
+        return true
+    }
+    function deleteCanvasPage() {
+        const ctrl = projectDocumentController
+        const pages = root._loadedPages || []
+        const index = root.currentPageIndex
+        if (!root.hasProject || !ctrl || !ctrl.hasEditingSession
+                || typeof ctrl.removeEditingPage !== "function"
+                || pages.length <= 1 || index < 0 || index >= pages.length) {
+            root.showStatus("无法删除画面：必须保留至少一个工程画面")
+            return false
+        }
+        const page = pages[index]
+        if (!ctrl.removeEditingPage(page.id, ctrl.editingRevision)) {
+            root.showStatus("删除画面失败：" + (ctrl.lastError || "工程拒绝修改"))
+            return false
+        }
+        if (!root.adoptEditingPages(Math.min(index, pages.length - 2))) return false
+        root.showStatus("已删除画面：" + (page.title || page.id))
+        return true
+    }
+
     function applyPageIndex(index) {
         // 以「存在且 length>0」判定（Qt 嵌套 QVariantList 暴露为 QJSValue 类数组，Array.isArray 为 false）。
         if (!root._loadedPages || root._loadedPages.length === 0) return
@@ -1759,26 +1834,13 @@ Rectangle {
                 Item { Layout.fillWidth: true }
                 CanvasButton {
                     text: "新增页面"
-                    onClicked: {
-                        if (!Array.isArray(pageModel)) return
-                        const next = pageModel.slice()
-                        next.push({ pageName: "新页面" + (next.length + 1), templateName: "空白" })
-                        pageModel = next
-                        currentPageIndex = next.length - 1
-                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
-                    }
+                    enabled: root.hasProject
+                    onClicked: root.createCanvasPage()
                 }
                 CanvasButton {
                     text: "删除页面"
-                    enabled: Array.isArray(pageModel) && pageModel.length > 1
-                    onClicked: {
-                        if (!Array.isArray(pageModel) || pageModel.length <= 1) return
-                        const next = pageModel.slice()
-                        next.splice(currentPageIndex, 1)
-                        pageModel = next
-                        currentPageIndex = Math.min(currentPageIndex, next.length - 1)
-                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
-                    }
+                    enabled: root.hasProject && root._loadedPages.length > 1
+                    onClicked: deletePageConfirm.open()
                 }
             }
         }
@@ -2960,6 +3022,21 @@ Rectangle {
         width: 260; height: 24
         Text { x: 0; y: 2; text: metric.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
         Text { x: 120; y: 2; text: metric.value; color: tokens.pageAccentLight; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
+    }
+
+    Dialog {
+        id: deletePageConfirm
+        title: "删除工程画面"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.Yes | Dialog.No
+        contentItem: Label {
+            text: "确定删除当前画面及其全部对象？此操作可在保存前取消；保存后生效。"
+            wrapMode: Text.WordWrap
+            color: HyTokens.textPrimary
+            font.family: HyTokens.fontFamily
+        }
+        onAccepted: root.deleteCanvasPage()
     }
 
     // #1177 资产复用垂直打通：画布「Insert」打开构件库选择器（复用 HyComponentLibraryPanel，
