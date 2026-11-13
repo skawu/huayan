@@ -1189,6 +1189,11 @@ Rectangle {
                 runtimeEntryUri: w.runtimeEntryUri || "",
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
+                // Round-trip the component version pinning contract. mapItems()
+                // reads these fields and insert/pin operations update them;
+                // omitting them here silently resets inherit=false on reopen.
+                sourceVersion: w.sourceVersion || "",
+                inherit: w.inherit !== false,
                 properties: w.componentProperties || {},
                 bindingModels: merged,
                 loadedBoundTps: w.loadedBoundTps
