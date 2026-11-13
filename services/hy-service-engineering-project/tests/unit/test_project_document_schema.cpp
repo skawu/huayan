@@ -431,8 +431,7 @@ int main()
         {
             std::filesystem::create_directories(tmpRoot);
             const auto existing = tmpRoot / "existing-invalid.hy";
-            const std::string invalid =
-                "{\\\"schemaVersion\\\":\\\"1.0.0\\\",\\\"metadata\\\":{},\\\"revision\\\":{},\\\"content\\\":{}}";
+            const std::string invalid = R"({"schemaVersion":"1.0.0","metadata":{},"revision":{},"content":{}})";
             {
                 std::ofstream file(existing, std::ios::binary | std::ios::trunc);
                 file.write(invalid.data(), static_cast<std::streamsize>(invalid.size()));
