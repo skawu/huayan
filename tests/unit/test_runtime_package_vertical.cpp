@@ -504,8 +504,14 @@ private:
             QString::fromLatin1(HUAYAN_RUNTIME_EXE),
             {QStringLiteral("-platform"), QStringLiteral("offscreen"),
              QStringLiteral("--package-dir"), packageDir,
+             // Each invocation gets its own durable activation store so the two
+             // packages (pump / tank) do not collide on a shared recovery state.
+             QStringLiteral("--runtime-store"), packageDir + QStringLiteral("-store"),
              QStringLiteral("--broker"),
              QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()),
+             // Headless selftest is a DEV scenario: authorize the TEST profile
+             // explicitly (B2 controlled activation; never a site authorization).
+             QStringLiteral("--allow-test-active"),
              QStringLiteral("--package-selftest"),
              QStringLiteral("--expect-tag"), tag,
              QStringLiteral("--expect-value"), QString::number(value),
