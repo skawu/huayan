@@ -25,6 +25,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QJsonArray>
+#include "runtime_native/RuntimeActivation.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStringList>
@@ -648,6 +649,52 @@ private slots:
 #else
         QSKIP("HUAYAN_RUNTIME_EXE not defined in this scope");
 #endif
+    }
+
+    /// G2: the reused Draft RuntimeActivationStore durably persists the active
+    /// packageId+digest+profile and recovers it across restarts (digest-addressed),
+    /// and degrades to RecoveryRequired on a malformed state file.
+    void activationStorePersistsAndRecovers()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            std::filesystem::path(m_tmp.path().toStdString()) / "act-store";
+        std::filesystem::create_directories(root);
+
+        rt::RuntimeActivationStore first(root);
+        std::string diag;
+        QVERIFY2(first.recover(&diag), qPrintable(QString::fromStdString(diag)));
+        QVERIFY2(!first.state().active.has_value(),
+                 qPrintable(QStringLiteral("fresh store has no active package")));
+
+        rt::RuntimeCandidate c;
+        c.packageId = "pkg-abc";
+        c.packageDigest = std::string(64, 'a');
+        c.runtimeMarker = "huayan.runtime-package/1";
+        rt::RuntimeEnvironmentSelection sel;
+        sel.bindingSetId = "test";
+        sel.revision = 1;
+        sel.runtimeProfileId = "test";
+        sel.nonSecretDigest = c.packageDigest;
+        c.environment = sel;
+        const auto committed = first.activate(c, "test");
+        QVERIFY2(committed.status == rt::ActivationCommitStatus::Committed,
+                 qPrintable(QString::fromStdString(committed.diagnostic)));
+
+        // Restart: a new store reads the persisted active selection (digest-addressed).
+        rt::RuntimeActivationStore second(root);
+        QVERIFY2(second.recover(&diag), qPrintable(QString::fromStdString(diag)));
+        QVERIFY(second.state().active.has_value());
+        QCOMPARE(QString::fromStdString(second.state().active->packageId),
+                 QStringLiteral("pkg-abc"));
+        QCOMPARE(QString::fromStdString(second.state().active->packageDigest), QString(64, 'a'));
+
+        // Malformed state file => RecoveryRequired (fail-closed).
+        std::ofstream bad(root / "activation-state.json", std::ios::trunc);
+        bad << "{ not valid json";
+        rt::RuntimeActivationStore third(root);
+        QVERIFY2(!third.recover(&diag), qPrintable(QStringLiteral("malformed state must require recovery")));
+        QVERIFY(third.recoveryRequired());
     }
 
     /// No bypass: raw .hy, an S0 package, and a default (non-selected) mock are all

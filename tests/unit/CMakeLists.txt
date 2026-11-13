@@ -257,6 +257,7 @@ if(HUAYAN_BUILD_MQTT)
         HUAYAN_MQTT_ADAPTER=1
         HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
         HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
+        HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas"
     )
     # E3.9: real Runtime executable process-level evidence (headless selftest). Only
     # when the Runtime product is in this scope; otherwise the slot QSKIPs.

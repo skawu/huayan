@@ -17,10 +17,20 @@ target_compile_features(hy_runtime_core INTERFACE cxx_std_20)
 add_library(hy_runtime_package_native STATIC
     runtime_native/RuntimePackageAdmission.cpp
     runtime_native/RuntimePackageIntegrity.cpp
+    # G2: reused Draft (#2966) lifecycle store + candidate builder, compiled into the
+    # SAME single boundary (no third fork). Resolver/Store full wiring is incremental.
+    runtime_native/RuntimeActivation.cpp
+    # Local atomic-commit primitive used by the reused store (no extra infra link).
+    runtime_native/RuntimeActivationPhysicalCommit.cpp
 )
 target_include_directories(hy_runtime_package_native
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src/infrastructure/include
         ${CMAKE_SOURCE_DIR}/depends/rapidjson/include
 )
+# RuntimeActivation uses huayan::infrastructure::storage::PhysicalFileCommit for the
+# durable activation-state.json commit. PUBLIC so direct consumers of this lib (tests,
+# runtime exe) also get the symbol.
+target_link_libraries(hy_runtime_package_native PUBLIC hy_infrastructure)
 target_compile_features(hy_runtime_package_native PUBLIC cxx_std_20)

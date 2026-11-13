@@ -47,6 +47,9 @@
 #include "project/runtimeprojectview.h"
 #include "project/runtimeprojectloader.h"
 #include "project/AdmittedPackageRuntime.h"
+// G2: reused Draft (#2966) durable activation store + candidate builder, compiled into
+// the single native boundary. Persists active packageId/digest/profile across restarts.
+#include "runtime_native/RuntimeActivation.h"
 // #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
 #include "project/S0TrialBundleQmlBridge.h"
 #include <QTemporaryFile>
@@ -156,6 +159,13 @@ int main(int argc, char *argv[])
                       "through the native #2966 admission. Raw .hy / S0 / legacy inputs are rejected (fail-closed). "
                       "Tag types come from resources/tag-catalog.json."),
         QStringLiteral("dir")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("runtime-store"),
+        QStringLiteral("Durable runtime activation store root (activation-state.json). "
+                      "Defaults to <package-dir>/../runtime-state."),
+        QStringLiteral("dir"),
+        QStringLiteral("")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("tag-backend"),
@@ -381,6 +391,49 @@ int main(int argc, char *argv[])
                    .arg(admittedPackage.packageId, admittedPackage.releaseBaselineId)
                    .arg(admittedPackage.tagDefinitions.size());
         appendStartupLog(QStringLiteral("package-dir admitted: %1").arg(admittedPackage.packageId));
+
+        // G2: durable activation + recovery (reused Draft lifecycle store). A package is a
+        // CandidateReadyInactive until an authorized environment (committed profile/bindingSet)
+        // is present; today only an explicit approved --broker (TEST profile) authorizes it.
+        const std::filesystem::path storeRoot =
+            !parser.value(QStringLiteral("runtime-store")).isEmpty()
+                ? std::filesystem::path(parser.value(QStringLiteral("runtime-store")).toStdString())
+                : (std::filesystem::path(packageDir.toStdString()).parent_path() / "runtime-state");
+        huayan::infrastructure::runtime::RuntimeActivationStore activationStore(storeRoot);
+        std::string recoverDiag;
+        if (!activationStore.recover(&recoverDiag)) {
+            qCritical().noquote() << QStringLiteral("Runtime activation state requires recovery: ")
+                                  << QString::fromStdString(recoverDiag);
+            appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired"));
+        } else {
+            huayan::infrastructure::runtime::RuntimeCandidate candidate;
+            candidate.packageId = admittedPackage.packageId.toStdString();
+            candidate.packageDigest = admittedPackage.packageDigest.toStdString();
+            candidate.runtimeMarker = "huayan.runtime-package/1";
+            const QString broker = parser.value(QStringLiteral("broker"));
+            if (!broker.isEmpty()) {
+                // Explicit --broker is the only authorized path today (TEST profile). The
+                // package bytes remain immutable; only the selection record is persisted.
+                huayan::infrastructure::runtime::RuntimeEnvironmentSelection sel;
+                sel.bindingSetId = "test";
+                sel.revision = 1;
+                sel.runtimeProfileId = "test";
+                sel.nonSecretDigest = admittedPackage.packageDigest.toStdString();
+                candidate.environment = sel;
+                const auto commit = activationStore.activate(candidate, "test");
+                if (commit.status
+                    == huayan::infrastructure::runtime::ActivationCommitStatus::Committed) {
+                    appendStartupLog(QStringLiteral("runtime package ACTIVATED: %1 (profile=test)")
+                                         .arg(admittedPackage.packageId));
+                } else {
+                    appendStartupLog(QStringLiteral("runtime package activation deferred: ")
+                                         + QString::fromStdString(commit.diagnostic));
+                }
+            } else {
+                appendStartupLog(QStringLiteral(
+                    "runtime package CandidateReadyInactive (no authorized --broker environment)"));
+            }
+        }
 
         // F2: render the admitted package's OWN pages through the SAME canonical ingest
         // chain (no fabricated UI / preview substitution). resources/project.json is an
