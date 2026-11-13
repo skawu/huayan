@@ -127,13 +127,13 @@ Rectangle {
                     font.family: HyTokens.fontFamily
                 }
                 Text {
-                    text: "模型驱动工业应用工程 IDE"
+                    text: "构建、配置与运行工业应用"
                     color: HyTokens.textSecondary
                     font.pixelSize: HyTokens.fontSizeBody
                     font.family: HyTokens.fontFamily
                 }
                 Text {
-                    text: "选择一种方式开始。工程由 ProjectDocument 权威管理，启动时不自动打开最近工程，也不自动创建演示工程。"
+                    text: "创建新工程、打开已有工程，或从工业示例开始。"
                     color: HyTokens.textSecondary
                     font.pixelSize: HyTokens.fontSizeControl
                     font.family: HyTokens.fontFamily
@@ -156,8 +156,8 @@ Rectangle {
                     anchors.rightMargin: HyTokens.spaceMd
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.currentProjectName.length > 0
-                          ? "当前工程：" + root.currentProjectName + " · 打开工程后默认进入画面编辑器（P11）"
-                          : "未打开工程 · 请从下列入口显式选择"
+                          ? "当前工程：" + root.currentProjectName
+                          : "尚未打开工程"
                     color: HyTokens.textPrimary
                     font.pixelSize: HyTokens.fontSizeCaption
                     font.family: HyTokens.fontFamily
@@ -173,26 +173,26 @@ Rectangle {
 
                 EntryButton {
                     title: "新建工程"
-                    summary: "从空白、模板或导入创建新的用户工程身份"
+                    summary: "从空白工程或模板开始设计"
                     glyph: "＋"
                     primary: true
                     onEntryClicked: root.newProjectRequested()
                 }
                 EntryButton {
                     title: "打开工程"
-                    summary: "经标准文件对话框显式选择 .hy 工程文件"
+                    summary: "选择已有 Huayan 工程文件"
                     glyph: "▤"
                     onEntryClicked: root.openProjectRequested()
                 }
                 EntryButton {
                     title: "打开样例工程"
-                    summary: "复制随程序提供的只读样例为可编辑用户副本"
+                    summary: "从工业示例创建自己的工程"
                     glyph: "◇"
                     onEntryClicked: root.openSampleRequested()
                 }
                 EntryButton {
                     title: "运行当前工程"
-                    summary: "进入预览与仿真（P20），明确标注模拟/离线边界"
+                    summary: "打开离线模拟预览，不连接现场设备"
                     glyph: "▶"
                     onEntryClicked: root.runProjectRequested()
                 }
@@ -218,9 +218,9 @@ Rectangle {
                         anchors.margins: HyTokens.spaceMd
                         spacing: HyTokens.spaceXs
 
-                        PanelTitle { label: "继续开发 · 最近工程" }
+                        PanelTitle { label: "最近工程" }
                         Text {
-                            text: "列表来自工程控制器 listProjects 的真实工程文件；点击才打开。"
+                            text: "选择最近编辑的工程，继续上次工作。"
                             color: HyTokens.textSecondary
                             font.pixelSize: HyTokens.fontSizeCaption
                             font.family: HyTokens.fontFamily
@@ -272,7 +272,7 @@ Rectangle {
 
                         Text {
                             visible: root.recentProjects.length === 0
-                            text: "暂无最近工程。使用「新建工程」或「打开工程」创建第一条记录。"
+                            text: "尚无最近工程。创建或打开工程后，会显示在这里。"
                             color: HyTokens.textDisabled
                             font.pixelSize: HyTokens.fontSizeCaption
                             font.family: HyTokens.fontFamily
@@ -296,9 +296,9 @@ Rectangle {
                         anchors.margins: HyTokens.spaceMd
                         spacing: HyTokens.spaceXs
 
-                        PanelTitle { label: "能力边界 · 真实 / 模拟" }
+                        PanelTitle { label: "工作模式与功能状态" }
                         Text {
-                            text: "✓ 已接真实工程"
+                            text: "工程功能"
                             color: HyTokens.stateGood
                             font.pixelSize: HyTokens.fontSizeControl
                             font.family: HyTokens.fontFamily
@@ -317,7 +317,7 @@ Rectangle {
                             }
                         }
                         Text {
-                            text: "◐ 演示 / 未验证"
+                            text: "模拟与待验证功能"
                             color: HyTokens.stateWarning
                             font.pixelSize: HyTokens.fontSizeControl
                             font.family: HyTokens.fontFamily
