@@ -48,6 +48,13 @@ public:
         std::string_view idempotencyKey,
         std::string_view createdBy) = 0;
 
+    // P0-D (B.5): produce a formal RuntimePackage from the canonical project source
+    // in memory, persisting a RuntimePackage record with the native #2966 packageDigest.
+    [[nodiscard]] virtual domain::engineering::PackageBuildResult buildFormalRuntimePackage(
+        std::string_view canonicalSourceJson,
+        std::string_view outputDir,
+        std::string_view createdBy) = 0;
+
     [[nodiscard]] virtual std::optional<domain::engineering::RuntimePackage> getRuntimePackage(
         std::string_view packageId) const = 0;
 

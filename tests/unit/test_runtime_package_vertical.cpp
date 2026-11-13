@@ -1,0 +1,617 @@
+///
+/// P0-D (D.9) — accepted Package -> independent Runtime -> local test MQTT broker.
+///
+/// This test proves the *real* vertical, not a mock / not a second validator:
+///   .hy (canonical Designer project)
+///     -> FormalRuntimePackageProducer           (the ONE conforming producer)
+///     -> native #2966 RuntimePackageAdmission    (the ONE independent admission)
+///     -> AdmittedPackageRuntime                  (Runtime-side consumer, derives tag set)
+///     -> real HyMqttRuntimeAdapter (paho, MQTT 3.1.1 wire)
+///     -> local in-process test broker
+///     -> MqttDataBridge -> RuntimeDataBridge::applySample -> ITagService (single authority)
+///
+/// Verified here: positive data + quality + freshness; Bad quality not promoted;
+/// disconnect -> Stale (value retained); reconnect + new sample -> Fresh; restart
+/// recovery; and no bypass via raw .hy / S0 / legacy / mock.
+///
+/// The broker is an in-process MQTT 3.1.1 server (CONNECT/CONNACK, SUBSCRIBE/SUBACK,
+/// PUBLISH, PINGREQ/PINGRESP, DISCONNECT) so the run is deterministic and needs no
+/// external mosquitto. The adapter side is the REAL paho client over TCP.
+
+#include <QByteArray>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStringList>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+
+#include "core/services/TagServiceAdapter.h"
+#include "core/services/runtimedatabridge.h"
+#include "dashboard/MqttDataBridge.h"
+#include "huayan/runtime/messaging/IRuntimeMessagingPort.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
+#include "mqtt-bridge/hy_mqtt_runtime_adapter.h"
+
+#include "FormalRuntimePackageProducer.h"
+#include "project/AdmittedPackageRuntime.h"
+#include "runtime_native/RuntimePackageAdmission.h"
+
+namespace {
+
+// ───────────────────────── minimal MQTT 3.1.1 broker ─────────────────────────
+
+QByteArray encodeRemainingLength(int length)
+{
+    QByteArray out;
+    do {
+        quint8 byte = static_cast<quint8>(length % 128);
+        length /= 128;
+        if (length > 0) {
+            byte |= 0x80;
+        }
+        out.append(static_cast<char>(byte));
+    } while (length > 0);
+    return out;
+}
+
+bool topicMatches(const QString& filter, const QString& topic)
+{
+    const QStringList f = filter.split(QLatin1Char('/'));
+    const QStringList t = topic.split(QLatin1Char('/'));
+    for (int i = 0; i < f.size(); ++i) {
+        if (f.at(i) == QStringLiteral("#")) {
+            return true;
+        }
+        if (i >= t.size()) {
+            return false;
+        }
+        if (f.at(i) == QStringLiteral("+")) {
+            continue;
+        }
+        if (f.at(i) != t.at(i)) {
+            return false;
+        }
+    }
+    return f.size() == t.size();
+}
+
+QByteArray encodePublish(const QString& topic, const QByteArray& payload)
+{
+    const QByteArray t = topic.toUtf8();
+    QByteArray body;
+    body.append(static_cast<char>((t.size() >> 8) & 0xFF));
+    body.append(static_cast<char>(t.size() & 0xFF));
+    body.append(t);
+    body.append(payload);
+
+    QByteArray packet;
+    packet.append(static_cast<char>(0x30));  // PUBLISH, QoS0, no retain
+    packet.append(encodeRemainingLength(body.size()));
+    packet.append(body);
+    return packet;
+}
+
+/// In-process MQTT 3.1.1 broker: enough for the paho async client the Runtime
+/// adapter uses (QoS0/1 subscribe + QoS1 publish from the adapter).
+class MiniMqttBroker
+{
+public:
+    explicit MiniMqttBroker(QObject* context) : m_context(context)
+    {
+        QObject::connect(&m_server, &QTcpServer::newConnection, m_context,
+                         [this] { onNewConnection(); });
+    }
+
+    ~MiniMqttBroker() { stop(); }
+
+    bool start()
+    {
+        return m_server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    quint16 port() const { return m_server.serverPort(); }
+
+    void stop()
+    {
+        m_server.close();
+        const auto snapshot = m_clients;
+        for (Client* client : snapshot) {
+            client->socket->abort();
+        }
+        m_clients.clear();
+    }
+
+    /// Drop every live client connection (simulates broker-side/network loss).
+    void dropClients()
+    {
+        const auto snapshot = m_clients;
+        for (Client* client : snapshot) {
+            client->socket->abort();
+        }
+    }
+
+    /// Route a message to subscribed clients as a real MQTT PUBLISH frame.
+    void publish(const QString& topic, const QByteArray& payload)
+    {
+        route(topic, payload);
+    }
+
+private:
+    struct Client {
+        QTcpSocket* socket = nullptr;
+        QByteArray buffer;
+        QStringList filters;
+        bool subscribed = false;
+    };
+
+    void onNewConnection()
+    {
+        while (QTcpSocket* socket = m_server.nextPendingConnection()) {
+            auto* client = new Client;
+            client->socket = socket;
+            m_clients.append(client);
+            QObject::connect(socket, &QTcpSocket::readyRead, m_context, [this, client] {
+                client->buffer += client->socket->readAll();
+                drain(client);
+            });
+            QObject::connect(socket, &QTcpSocket::disconnected, m_context,
+                             [this, client] { removeClient(client); });
+        }
+    }
+
+    void removeClient(Client* client)
+    {
+        m_clients.removeAll(client);
+        client->socket->deleteLater();
+        delete client;
+    }
+
+    void drain(Client* client)
+    {
+        for (;;) {
+            if (client->buffer.size() < 2) {
+                return;
+            }
+            int remaining = 0;
+            int multiplier = 1;
+            int pos = 1;
+            bool complete = false;
+            for (; pos < client->buffer.size() && pos <= 4; ++pos) {
+                const quint8 byte = static_cast<quint8>(client->buffer.at(pos));
+                remaining += (byte & 0x7F) * multiplier;
+                multiplier *= 128;
+                if ((byte & 0x80) == 0) {
+                    ++pos;
+                    complete = true;
+                    break;
+                }
+            }
+            if (!complete) {
+                return;
+            }
+            if (client->buffer.size() < pos + remaining) {
+                return;
+            }
+            const quint8 header = static_cast<quint8>(client->buffer.at(0));
+            const QByteArray body = client->buffer.mid(pos, remaining);
+            client->buffer.remove(0, pos + remaining);
+            handle(client, header >> 4, header & 0x0F, body);
+        }
+    }
+
+    void handle(Client* client, int type, int flags, const QByteArray& body)
+    {
+        switch (type) {
+        case 1:  // CONNECT -> CONNACK (session present 0, accepted)
+            client->socket->write(QByteArray::fromHex("20020000"));
+            break;
+        case 8: {  // SUBSCRIBE -> SUBACK
+            if (body.size() < 2) {
+                break;
+            }
+            const quint16 packetId = (static_cast<quint8>(body.at(0)) << 8)
+                                     | static_cast<quint8>(body.at(1));
+            int index = 2;
+            QByteArray grants;
+            while (index + 2 <= body.size()) {
+                const int topicLength = (static_cast<quint8>(body.at(index)) << 8)
+                                        | static_cast<quint8>(body.at(index + 1));
+                index += 2;
+                if (index + topicLength + 1 > body.size()) {
+                    break;
+                }
+                const QString filter = QString::fromUtf8(body.mid(index, topicLength));
+                index += topicLength;
+                const quint8 requestedQos = static_cast<quint8>(body.at(index));
+                index += 1;
+                if (!client->filters.contains(filter)) {
+                    client->filters.append(filter);
+                }
+                client->subscribed = true;
+                grants.append(static_cast<char>(requestedQos > 0 ? 0x01 : 0x00));
+            }
+            QByteArray packet;
+            packet.append(static_cast<char>(0x90));
+            packet.append(encodeRemainingLength(2 + grants.size()));
+            packet.append(static_cast<char>((packetId >> 8) & 0xFF));
+            packet.append(static_cast<char>(packetId & 0xFF));
+            packet.append(grants);
+            client->socket->write(packet);
+            break;
+        }
+        case 12:  // PINGREQ -> PINGRESP
+            client->socket->write(QByteArray::fromHex("D000"));
+            break;
+        case 14:  // DISCONNECT
+            client->socket->disconnectFromHost();
+            break;
+        case 3: {  // PUBLISH (from the adapter is not expected; handled for completeness)
+            if (body.size() < 2) {
+                break;
+            }
+            const int qos = (flags >> 1) & 0x3;
+            const int topicLength = (static_cast<quint8>(body.at(0)) << 8)
+                                    | static_cast<quint8>(body.at(1));
+            int offset = 2 + topicLength;
+            quint16 packetId = 0;
+            if (qos > 0) {
+                if (offset + 2 > body.size()) {
+                    break;
+                }
+                packetId = (static_cast<quint8>(body.at(offset)) << 8)
+                           | static_cast<quint8>(body.at(offset + 1));
+                offset += 2;
+            }
+            if (offset > body.size()) {
+                break;
+            }
+            const QString topic = QString::fromUtf8(body.mid(2, topicLength));
+            route(topic, body.mid(offset));
+            if (qos == 1) {
+                QByteArray ack;
+                ack.append(static_cast<char>(0x40));
+                ack.append(static_cast<char>(0x02));
+                ack.append(static_cast<char>((packetId >> 8) & 0xFF));
+                ack.append(static_cast<char>(packetId & 0xFF));
+                client->socket->write(ack);
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+
+    void route(const QString& topic, const QByteArray& payload)
+    {
+        const QByteArray frame = encodePublish(topic, payload);
+        for (Client* client : m_clients) {
+            if (!client->subscribed) {
+                continue;
+            }
+            for (const QString& filter : client->filters) {
+                if (topicMatches(filter, topic)) {
+                    client->socket->write(frame);
+                    break;
+                }
+            }
+        }
+    }
+
+    QObject* m_context = nullptr;
+    QTcpServer m_server;
+    QList<Client*> m_clients;
+};
+
+TagConnectivity mapConnectionState(int state)
+{
+    using huayan::runtime::messaging::ConnectionState;
+    switch (static_cast<ConnectionState>(state)) {
+    case ConnectionState::Disconnected:
+        return TagConnectivity::Disconnected;
+    case ConnectionState::Connecting:
+        return TagConnectivity::Connecting;
+    case ConnectionState::Connected:
+        return TagConnectivity::Connected;
+    case ConnectionState::Error:
+        return TagConnectivity::Error;
+    case ConnectionState::Unknown:
+    default:
+        return TagConnectivity::Unknown;
+    }
+}
+
+}  // namespace
+
+class TestRuntimePackageVertical : public QObject
+{
+    Q_OBJECT
+
+private:
+    QTemporaryDir m_tmp;
+
+    static bool waitFor(const std::function<bool()>& predicate, int timeoutMs = 15000)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < timeoutMs) {
+            if (predicate()) {
+                return true;
+            }
+            QTest::qWait(25);
+        }
+        return predicate();
+    }
+
+    QString producePumpPackage()
+    {
+        const std::filesystem::path source =
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy";
+        const std::filesystem::path out =
+            std::filesystem::path(m_tmp.path().toStdString()) / "pkg-pump";
+        huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
+        const auto result = producer.produce(source, out, "p6-vertical");
+        if (!result.ok) {
+            qWarning() << "produce failed:" << QString::fromStdString(result.error);
+            return QString();
+        }
+        return QString::fromStdString(result.packageDir);
+    }
+
+    struct Rig {
+        MiniMqttBroker* broker = nullptr;
+        huayan::tagstore::InMemoryTagStore* store = nullptr;
+        TagServiceAdapter* tags = nullptr;
+        RuntimeDataBridge* authority = nullptr;
+        std::shared_ptr<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter> adapter;
+        huayan::dashboard::MqttDataBridge* bridge = nullptr;
+    };
+
+    Rig* makeRig(const huayan::runtime::package::AdmittedPackageInfo& info, quint16 port)
+    {
+        auto* rig = new Rig;
+        rig->broker = new MiniMqttBroker(this);
+        Q_ASSERT(rig->broker->start());
+        rig->store = new huayan::tagstore::InMemoryTagStore();
+        rig->tags = new TagServiceAdapter(*rig->store, *rig->store, nullptr);
+        for (const QString& tagPath : info.tagPaths) {
+            rig->tags->registerTag(tagPath, QStringLiteral("double"));
+        }
+        rig->authority = new RuntimeDataBridge(rig->tags, nullptr);
+        rig->adapter = std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+        rig->bridge = new huayan::dashboard::MqttDataBridge(rig->adapter, nullptr);
+
+        RuntimeDataBridge* authority = rig->authority;
+        QObject::connect(rig->bridge, &huayan::dashboard::MqttDataBridge::tagUpdated, this,
+                         [authority](const QString& tagPath, double value, int quality,
+                                     qint64 timestamp) {
+                             authority->applySample(tagPath, QVariant(value), quality, timestamp,
+                                                    QStringLiteral("mqtt"));
+                         });
+        QObject::connect(rig->bridge,
+                         &huayan::dashboard::MqttDataBridge::runtimeConnectionStateChanged, this,
+                         [authority](int state) {
+                             authority->applySourceConnectivity(mapConnectionState(state));
+                         });
+
+        rig->bridge->setBrokerUrl(QStringLiteral("tcp://127.0.0.1:%1").arg(port));
+        return rig;
+    }
+
+    static void destroyRig(Rig* rig)
+    {
+        delete rig->bridge;
+        delete rig->authority;
+        delete rig->tags;
+        delete rig->store;
+        delete rig->broker;
+        delete rig;
+    }
+
+    static QString stateString(RuntimeDataBridge* authority, const QString& tagPath,
+                               const char* key)
+    {
+        return authority->getTagInfo(tagPath).value(QString::fromLatin1(key)).toString();
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY2(m_tmp.isValid(), "test needs a temporary workspace");
+    }
+
+    /// Native admission accepts the ONE producer's output and exposes the package
+    /// tag set + digest. This is the Runtime-side, independent admission.
+    void nativeAdmissionAcceptsProducedPackage()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(info.ok, qPrintable(info.error));
+        QCOMPARE(info.packageDigest.size(), 64);
+        QVERIFY2(info.tagPaths.contains(QStringLiteral("pressure")), "pressure binding admitted");
+        QVERIFY2(info.tagPaths.contains(QStringLiteral("flow_rate")), "flow_rate binding admitted");
+        QVERIFY2(info.tagPaths.contains(QStringLiteral("motor_status")),
+                 "motor_status binding admitted");
+        qInfo() << "ADMITTED pkg=" << info.packageId << "digest=" << info.packageDigest.left(12)
+                << "tags=" << info.tagPaths << "endpoints=" << info.connectionEndpoints;
+    }
+
+    /// No bypass: raw .hy, an S0 package, and a default (non-selected) mock are all
+    /// rejected/absent as a path into the Runtime.
+    void rejectsRawHyS0AndMockBypass()
+    {
+        // (1) raw .hy directory (no manifest.json / runtime-snapshot.json)
+        const std::filesystem::path rawDir =
+            std::filesystem::path(m_tmp.path().toStdString()) / "raw-hy";
+        std::filesystem::create_directories(rawDir);
+        std::filesystem::copy_file(
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy",
+            rawDir / "project.hy", std::filesystem::copy_options::overwrite_existing);
+        const auto rawInfo = huayan::runtime::package::AdmittedPackageRuntime::admit(rawDir);
+        QVERIFY2(!rawInfo.ok, "raw .hy must not be admitted as a formal package");
+
+        // (2) S0 package shape (wrong manifest contract)
+        const std::filesystem::path s0Dir =
+            std::filesystem::path(m_tmp.path().toStdString()) / "s0-pkg";
+        std::filesystem::create_directories(s0Dir);
+        {
+            QFile manifest(QString::fromStdString((s0Dir / "manifest.json").string()));
+            QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            manifest.write(R"({"schema":"s0-runtime-package/1.0","contract":"s0-runtime-package/1.0"})");
+        }
+        const auto s0Info = huayan::runtime::package::AdmittedPackageRuntime::admit(s0Dir);
+        QVERIFY2(!s0Info.ok, "S0 package must be rejected by the formal admission");
+
+        // (3) mock is never implicitly selected
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        QVERIFY2(!adapter.isMockSelected(), "real adapter must not report mock selected");
+    }
+
+    /// Positive data + quality + freshness over the real MQTT wire; Bad quality is
+    /// not promoted to Good.
+    void admittedPackageDrivesRealMqttDataQualityAndFreshness()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY(!packageDir.isEmpty());
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(info.ok, qPrintable(info.error));
+
+        Rig* rig = makeRig(info, 0);
+        // The rig started its own broker; rebind the URL to that broker's port.
+        rig->bridge->setBrokerUrl(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(rig->broker->port()));
+
+        const QString tag = QStringLiteral("pressure");
+        rig->bridge->connectToBroker();
+        QVERIFY2(waitFor([rig] { return rig->bridge->isConnected(); }),
+                 "real broker session must be established");
+        QCOMPARE(rig->authority->sourceConnectivity(),
+                 static_cast<int>(TagConnectivity::Connected));
+
+        // Good sample (wire q<64 => Good).
+        rig->broker->publish(QStringLiteral("huayan/v1/tags/pressure"),
+                             R"({"v":12.5,"q":0,"ts":1700000100000})");
+        QVERIFY2(waitFor([rig, tag] {
+                     return rig->authority->getTagValue(tag).toDouble() == 12.5;
+                 }),
+                 "good sample must reach the authoritative tag state");
+        QCOMPARE(stateString(rig->authority, tag, "sampleQuality"), QStringLiteral("good"));
+        QCOMPARE(stateString(rig->authority, tag, "freshness"), QStringLiteral("fresh"));
+        QCOMPARE(rig->authority->getTagInfo(tag).value(QStringLiteral("source")).toString(),
+                 QStringLiteral("mqtt"));
+        QCOMPARE(rig->authority->getTagInfo(tag)
+                     .value(QStringLiteral("sourceTimestamp"))
+                     .toDateTime()
+                     .toMSecsSinceEpoch(),
+                 1700000100000LL);
+
+        // Bad sample (legacy wire q>=192 => Bad); value kept, not promoted to Good.
+        rig->broker->publish(QStringLiteral("huayan/v1/tags/pressure"),
+                             R"({"v":7.5,"q":192,"ts":1700000101000})");
+        QVERIFY2(waitFor([rig, tag] {
+                     return rig->authority->getTagValue(tag).toDouble() == 7.5;
+                 }),
+                 "bad-quality sample must still reach state (value retained)");
+        QCOMPARE(stateString(rig->authority, tag, "sampleQuality"), QStringLiteral("bad"));
+        QVERIFY2(stateString(rig->authority, tag, "sampleQuality") != QStringLiteral("good"),
+                 "wire Bad must never be promoted to Good");
+
+        destroyRig(rig);
+    }
+
+    /// Disconnect => Stale (value/SampleQuality retained); reconnect + new sample =>
+    /// Fresh; a fresh process (restart) re-admits and recovers.
+    void disconnectMarksStaleAndReconnectRestoresFresh()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY(!packageDir.isEmpty());
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(info.ok, qPrintable(info.error));
+
+        Rig* rig = makeRig(info, 0);
+        rig->bridge->setBrokerUrl(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(rig->broker->port()));
+
+        const QString tag = QStringLiteral("flow_rate");
+        rig->bridge->connectToBroker();
+        QVERIFY2(waitFor([rig] { return rig->bridge->isConnected(); }), "must connect");
+
+        rig->broker->publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                             R"({"v":3.25,"q":0,"ts":1700000200000})");
+        QVERIFY2(waitFor([rig, tag] {
+                     return rig->authority->getTagValue(tag).toDouble() == 3.25;
+                 }),
+                 "sample must arrive");
+        QCOMPARE(stateString(rig->authority, tag, "freshness"), QStringLiteral("fresh"));
+
+        // Abrupt transport loss.
+        rig->broker->dropClients();
+        QVERIFY2(waitFor([rig] {
+                     return rig->authority->sourceConnectivity()
+                            == static_cast<int>(TagConnectivity::Disconnected);
+                 }),
+                 "transport loss must project Disconnected");
+        QVERIFY2(waitFor([rig, tag] {
+                     return stateString(rig->authority, tag, "freshness") == QStringLiteral("stale");
+                 }),
+                 "disconnect must mark observed samples Stale");
+        QCOMPARE(rig->authority->getTagValue(tag).toDouble(), 3.25);
+        QCOMPARE(stateString(rig->authority, tag, "sampleQuality"), QStringLiteral("good"));
+
+        // Reconnect (adapter automaticReconnect is off; caller re-initiates).
+        rig->bridge->connectToBroker();
+        QVERIFY2(waitFor([rig] { return rig->bridge->isConnected(); }), "must reconnect");
+        QCOMPARE(rig->authority->sourceConnectivity(),
+                 static_cast<int>(TagConnectivity::Connected));
+        // Reconnection alone does not restore Fresh.
+        QCOMPARE(stateString(rig->authority, tag, "freshness"), QStringLiteral("stale"));
+
+        // Only a new accepted sample restores Fresh.
+        rig->broker->publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                             R"({"v":4.5,"q":0,"ts":1700000201000})");
+        QVERIFY2(waitFor([rig, tag] {
+                     return rig->authority->getTagValue(tag).toDouble() == 4.5
+                            && stateString(rig->authority, tag, "freshness")
+                                   == QStringLiteral("fresh");
+                 }),
+                 "a new accepted sample must restore Fresh");
+        destroyRig(rig);
+
+        // Restart recovery: a brand-new process state re-admits the same package and
+        // can re-establish the vertical (proves recovery is not held in the old rig).
+        const auto reAdmitted = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(reAdmitted.ok, "package must remain admissible after restart");
+        Rig* restarted = makeRig(reAdmitted, 0);
+        restarted->bridge->setBrokerUrl(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(restarted->broker->port()));
+        restarted->bridge->connectToBroker();
+        QVERIFY2(waitFor([restarted] { return restarted->bridge->isConnected(); }),
+                 "restarted runtime must reconnect");
+        restarted->broker->publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                                   R"({"v":9.75,"q":0,"ts":1700000300000})");
+        QVERIFY2(waitFor([restarted, tag] {
+                     return restarted->authority->getTagValue(tag).toDouble() == 9.75;
+                 }),
+                 "restarted runtime must accept a new sample");
+        destroyRig(restarted);
+    }
+};
+
+QTEST_MAIN(TestRuntimePackageVertical)
+#include "test_runtime_package_vertical.moc"

@@ -3,8 +3,10 @@
 #include <huayan/infrastructure/engineering/PackageRepository.h>
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -576,6 +578,50 @@ int main()
         svc.buildRuntimePackage("snap-001", "idem-list2", "tester");
         auto pkgs = svc.listRuntimePackages();
         check(pkgs.size() >= 2, "至少有 2 个包");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 16: buildFormalRuntimePackage (production conforming path) ──
+    // 证明生产服务（非 HUAYAN_BUILD_TESTS 专用 Producer）用的就是 #2966 契约：
+    // 产出 native packageDigest、落盘 manifest/runtime-snapshot、并对草稿 fail-closed。
+    {
+        std::cout << "\n[Test 16] buildFormalRuntimePackage (native #2966 contract)\n";
+        const auto root = makeTempRoot("t16");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+
+        const std::filesystem::path fixture =
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy";
+        std::ifstream in(fixture, std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        const std::string source = ss.str();
+        check(!source.empty(), "可读取 canonical .hy 夹具");
+
+        const auto outDir = root / "formal";
+        auto result = svc.buildFormalRuntimePackage(source, outDir.string(), "tester");
+        check(result.status == "built", "正式包构建成功");
+        check(!result.packageId.empty(), "native packageId 非空");
+        check(result.packageDigest.size() == 64, "packageDigest 为 64 字符 SHA-256");
+
+        auto pkg = svc.getRuntimePackage(result.packageId);
+        check(pkg.has_value(), "正式包已持久化");
+        check(pkg->packageDigest == result.packageDigest, "持久化 digest 一致");
+        check(std::filesystem::exists(outDir / "manifest.json"), "manifest.json 已落盘");
+        check(std::filesystem::exists(outDir / "runtime-snapshot.json"), "runtime-snapshot.json 已落盘");
+
+        // 草稿修订（sequence==0）必须 fail-closed，且不产出 digest。
+        const std::string draft =
+            R"({"metadata":{"id":"x"},"revision":{"revisionId":"r","sequence":0},"content":{}})";
+        auto draftResult =
+            svc.buildFormalRuntimePackage(draft, (root / "draft").string(), "tester");
+        check(draftResult.status == "failed", "草稿修订 fail-closed");
+        check(draftResult.packageDigest.empty(), "失败不产出 digest");
+
         std::filesystem::remove_all(root);
     }
 

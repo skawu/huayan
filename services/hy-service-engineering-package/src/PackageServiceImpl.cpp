@@ -1,7 +1,10 @@
 #include "PackageServiceImpl.h"
 
+#include "FormalRuntimePackageProducer.h"
+
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -40,6 +43,15 @@ std::string jsonEscape(const std::string& s)
         }
     }
     return out;
+}
+
+std::string readTextFile(const std::filesystem::path& p)
+{
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return {};
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
 }
 
 }  // namespace
@@ -275,6 +287,60 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildRuntimePackage(
         result.errorMessage = record.errorMessage;
         return result;
     }
+}
+
+domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePackage(
+    std::string_view canonicalSourceJson,
+    std::string_view outputDir,
+    std::string_view createdBy)
+{
+    requireNotEmpty(canonicalSourceJson, "PACKAGE_PARAM_ERROR: canonicalSourceJson is empty");
+    requireNotEmpty(outputDir, "PACKAGE_PARAM_ERROR: outputDir is empty");
+    requireNotEmpty(createdBy, "PACKAGE_PARAM_ERROR: createdBy is empty");
+
+    const auto now = nowEpochSec();
+
+    // P0-D (B.5): the production path uses the SAME conforming Producer that the
+    // native #2966 RuntimePackageAdmission admits. No self-built verifier, no legacy
+    // manifest fallback here — if the source cannot be packaged into the frozen
+    // contract the result is fail-closed.
+    const auto r = m_formalProducer.produceFromSource(
+        std::string(canonicalSourceJson), std::filesystem::path(outputDir), std::string(createdBy));
+
+    domain::engineering::PackageBuildResult result;
+    result.createdAt = now;
+    result.updatedAt = now;
+
+    if (!r.ok) {
+        result.status = "failed";
+        result.errorCode = "PACKAGE_FORMAL_BUILD_FAILED";
+        result.errorMessage = r.error;
+        return result;
+    }
+
+    // Persist a RuntimePackage record so the release flow (get/validate/export) can
+    // find it by the native packageId and carry the verifiable packageDigest forward.
+    domain::engineering::RuntimePackage pkg;
+    pkg.packageId = r.packageId;
+    pkg.packageVersion = "1.0.0";
+    pkg.status = "built";
+    pkg.projectId = r.projectId;
+    pkg.packageDigest = r.packageDigest;
+    pkg.contentHash = r.packageDigest;  // native integrity digest is the package content hash
+    pkg.manifestJson = readTextFile(std::filesystem::path(r.manifestPath));
+    pkg.createdBy = std::string(createdBy);
+    pkg.createdAt = now;
+    pkg.updatedAt = now;
+    pkg = m_repository->createPackage(pkg);
+
+    result.packageId = pkg.packageId;
+    result.packageVersion = pkg.packageVersion;
+    result.status = "built";
+    result.contentHash = pkg.contentHash;
+    result.packageDigest = pkg.packageDigest;
+    result.createdAt = now;
+    result.updatedAt = now;
+    return result;
 }
 
 std::optional<domain::engineering::RuntimePackage> PackageServiceImpl::getRuntimePackage(

@@ -42,6 +42,7 @@ struct RuntimePackage {
     std::vector<ResourceManifestEntry> resources;
     std::string modelBundleJson;          /// 冻结的模型 JSON
     std::string manifestJson;             /// 运行时 Manifest JSON
+    std::string packageDigest;            /// native #2966 packageDigest (SHA-256 of integrity facts)
     std::string createdBy;
     std::int64_t createdAt{0};
     std::int64_t updatedAt{0};
@@ -89,6 +90,7 @@ struct PackageBuildResult {
     std::string errorCode;
     std::string errorMessage;
     std::string contentHash;
+    std::string packageDigest;   /// native #2966 packageDigest (mirrors RuntimePackage.packageDigest)
     std::int64_t createdAt{0};
     std::int64_t updatedAt{0};
 };
