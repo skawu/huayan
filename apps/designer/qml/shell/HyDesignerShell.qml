@@ -912,11 +912,16 @@ ApplicationWindow {
                 root.projectDirty = true   // #1177 P0-B Task1：注入组件即产生未保存修改
             }
         }
-        if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds && root.pendingCanvasKitInfo.componentIds.length > 0) {
+        if (root.pendingCanvasKitInfo && root.pendingCanvasKitInfo.componentIds
+                && root.pendingCanvasKitInfo.componentIds.length > 0) {
             if (it && typeof it.addCanvasKit === "function") {
-                it.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)
-                root.pendingCanvasKitInfo = {}
-                root.projectDirty = true
+                // Keep the pending user intent on failure. The canvas kit
+                // insertion preflights every asset and returns false when
+                // nothing was created; a failed placement is not a dirty edit.
+                if (it.addCanvasKit(root.pendingCanvasKitInfo, 120, 90)) {
+                    root.pendingCanvasKitInfo = {}
+                    root.projectDirty = true
+                }
             }
         }
     }
