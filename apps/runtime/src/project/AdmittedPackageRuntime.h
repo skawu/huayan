@@ -8,16 +8,24 @@
 ///   * typed tags from the package resource `resources/tag-catalog.json`
 ///     (the honest type source derived from canonical `content.data.tags`);
 ///   * declared tag bindings (`bindings[].sourceRef`);
-///   * declared `dataConnections[].endpoint` as *candidates only*.
+///   * declared `dataConnections[].endpoint` as *candidates only*;
+///   * immutable `environmentRequirements` used for B2 controlled binding.
 ///
 /// It never loads a raw `.hy` and never accepts an S0/legacy package: those are
 /// rejected by `admit()` itself, so the Runtime cannot bypass admission.
+
+#include "runtime_native/RuntimePackageAdmission.h"
 
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 #include <filesystem>
+#include <vector>
+
+namespace huayan::infrastructure::runtime {
+struct RuntimeEnvironmentRequirement;
+}
 
 namespace huayan::runtime::package {
 
@@ -38,6 +46,10 @@ struct AdmittedPackageInfo {
     QStringList tagPaths;              ///< tag bindings declared by the admitted package
     QList<AdmittedTag> tagDefinitions; ///< typed tags from resources/tag-catalog.json
     QStringList connectionEndpoints;   ///< dataConnections[].endpoint (candidates only)
+    // Immutable environment requirements (from the native admission facts). A package
+    // that declares none is environment-agnostic; a package that declares some must be
+    // resolved against an authorized EnvironmentBindingSet before it may go ACTIVE (B2).
+    std::vector<huayan::infrastructure::runtime::RuntimeEnvironmentRequirement> environmentRequirements;
     // Canonical project source carried inside the package (resources/project.json),
     // read back during admit() — the ONLY honest source of presentation pages for the
     // Runtime UI. Empty for older packages (which then cannot render, fail-closed).

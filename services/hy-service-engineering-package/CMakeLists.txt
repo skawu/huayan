@@ -53,4 +53,12 @@ if(HUAYAN_BUILD_TESTS)
             HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
             HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas"
             HUAYAN_TMP_DIR="${CMAKE_SOURCE_DIR}/tmp")
+
+    # B2: controlled environment binding + fail-closed activation/recovery (native, Qt-free).
+    huayan_hy_service_test(test_runtime_activation_native
+        tests/unit/test_RuntimeActivationNative.cpp
+        LINK
+            hy_runtime_package_native
+        EXTRA_INCLUDES
+            ${CMAKE_SOURCE_DIR}/src/runtime)
 endif()

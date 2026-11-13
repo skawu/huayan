@@ -63,6 +63,9 @@
 #include "dashboard/MqttDataBridge.h"
 // #1187: concrete MQTT session boundary (owns paho.mqtt.c; not visible to QML).
 #include "mqtt-bridge/hy_mqtt_runtime_adapter.h"
+// #2966 / B2: resolve an authorized EnvironmentBindingSet before activating a broker
+// connection (replaces the built-in TEST-only selection with real, signed authorization).
+#include "runtime_native/EnvironmentBindingResolver.h"
 // #4 国际化：I18nManager 接线为 QML 上下文属性 `i18n`。
 #include "I18nManager.h"
 
@@ -218,9 +221,28 @@ int main(int argc, char *argv[])
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("broker"),
         QStringLiteral("MQTT broker URI to auto-connect on startup (e.g. tcp://localhost:1883). "
-                      "Enables the real-data vertical without a manual connect click."),
+                      "Enables the real-data vertical without a manual connect click. "
+                      "Requires an authorized environment binding set (--binding-set); absent "
+                      "bindings fail-closed instead of starting an unauthorized connection."),
         QStringLiteral("uri")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("binding-set"),
+        QStringLiteral("Path to an authorized EnvironmentBindingSet JSON. When --broker is set, the "
+                      "admitted package's environment requirements are resolved against this set via "
+                      "the #2966 EnvironmentBindingResolver; resolution failure fails closed."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("runtime-profile"),
+        QStringLiteral("Expected runtime profile id that the --binding-set must declare."),
+        QStringLiteral("id")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("allow-test-active"),
+        QStringLiteral("DEV ONLY: authorize --broker activation with the built-in TEST binding set "
+                      "(bindingSetId=test). Never use for a site-authorized connection; clearly "
+                      "marked and rejected unless explicitly opted in.")));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("package-selftest"),
         QStringLiteral("Headless process-level self-check: admit --package-dir, connect --broker, "
@@ -530,41 +552,88 @@ int main(int argc, char *argv[])
                 ? std::filesystem::path(parser.value(QStringLiteral("runtime-store")).toStdString())
                 : (std::filesystem::path(admittedPackageDir.toStdString()).parent_path() / "runtime-state");
         huayan::infrastructure::runtime::RuntimeActivationStore activationStore(storeRoot);
-        std::string recoverDiag;
-        if (!activationStore.recover(&recoverDiag)) {
-            qCritical().noquote() << QStringLiteral("Runtime activation state requires recovery: ")
-                                  << QString::fromStdString(recoverDiag);
+        const bool recoveredOk = activationStore.recover();
+        if (!recoveredOk && activationStore.recoveryRequired()) {
+            qCritical().noquote() << QStringLiteral("Runtime activation state requires recovery: corrupt durable state");
             appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired"));
             return 1;  // A corrupt durable state must not start the MQTT network.
-        } else {
-            huayan::infrastructure::runtime::RuntimeCandidate candidate;
-            candidate.packageId = admittedPackage.packageId.toStdString();
-            candidate.packageDigest = admittedPackage.packageDigest.toStdString();
-            candidate.runtimeMarker = "huayan.runtime-package/1";
-            const QString broker = parser.value(QStringLiteral("broker"));
-            if (!broker.isEmpty()) {
-                // Explicit --broker selects a development-only TEST profile, not a verified site permission. The
-                // package bytes remain immutable; only the selection record is persisted.
-                huayan::infrastructure::runtime::RuntimeEnvironmentSelection sel;
-                sel.bindingSetId = "test";
-                sel.revision = 1;
-                sel.runtimeProfileId = "test";
-                sel.nonSecretDigest = admittedPackage.packageDigest.toStdString();
-                candidate.environment = sel;
-                const auto commit = activationStore.activate(candidate, "test");
-                if (commit.status
-                    == huayan::infrastructure::runtime::ActivationCommitStatus::Committed) {
-                    appendStartupLog(QStringLiteral("runtime package TEST_ACTIVE: %1 (profile=test; not site-authorized)")
-                                         .arg(admittedPackage.packageId));
-                } else {
-                    appendStartupLog(QStringLiteral("runtime package activation deferred: ")
-                                         + QString::fromStdString(commit.diagnostic));
-                    return 1;  // Do not connect to a broker when activation did not commit.
+        }
+        // B2 recovery validation: a persisted ACTIVE package whose digest no longer matches the
+        // admitted package, or a binding set whose revision/configuration changed, must fail-closed
+        // on restart instead of silently reconnecting to a broker with stale authorization.
+        if (recoveredOk && activationStore.state().active
+            && activationStore.state().active->packageDigest != admittedPackage.packageDigest.toStdString()) {
+            qCritical().noquote() << QStringLiteral("Runtime activation recovery: persisted package digest mismatch");
+            appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired (digest mismatch)"));
+            return 1;
+        }
+        huayan::infrastructure::runtime::RuntimeCandidate candidate;
+        candidate.packageId = admittedPackage.packageId.toStdString();
+        candidate.packageDigest = admittedPackage.packageDigest.toStdString();
+        candidate.runtimeMarker = "huayan.runtime-package/1";
+        const QString broker = parser.value(QStringLiteral("broker"));
+        if (!broker.isEmpty()) {
+            const std::string bindingSetPath = parser.value(QStringLiteral("binding-set")).toStdString();
+            const bool allowTest = parser.isSet(QStringLiteral("allow-test-active"));
+            const std::string expectedProfile = parser.value(QStringLiteral("runtime-profile")).toStdString();
+            huayan::infrastructure::runtime::RuntimeEnvironmentSelection selection;
+            if (allowTest) {
+                // DEV ONLY: built-in TEST binding set. Never a site authorization.
+                selection.bindingSetId = "test";
+                selection.revision = 1;
+                selection.runtimeProfileId = "test";
+                selection.nonSecretDigest = admittedPackage.packageDigest.toStdString();
+                appendStartupLog(QStringLiteral("runtime package TEST_ACTIVE (dev; not site-authorized)"));
+            } else if (!bindingSetPath.empty()) {
+                // Resolve the authorized EnvironmentBindingSet against the admitted package's
+                // environment requirements; resolution failure fails closed (no broker).
+                huayan::infrastructure::runtime::EnvironmentBindingResolver resolver;
+                const auto resolution = resolver.resolveFile(
+                    admittedPackage.environmentRequirements, std::filesystem::path(bindingSetPath), expectedProfile);
+                if (!resolution.resolved) {
+                    for (const auto &d : resolution.diagnostics) {
+                        qCritical().noquote() << QStringLiteral("BINDING RESOLUTION: ")
+                                             << QString::fromStdString(d.message);
+                    }
+                    appendStartupLog(QStringLiteral("runtime activation: EnvironmentBindingUnresolved"));
+                    return 1;
                 }
+                selection.bindingSetId = resolution.bindingSet->bindingSetId;
+                selection.revision = resolution.bindingSet->revision;
+                selection.runtimeProfileId = resolution.bindingSet->runtimeProfileId;
+                selection.nonSecretDigest = resolution.bindingSet->nonSecretDigest;
             } else {
-                appendStartupLog(QStringLiteral(
-                    "runtime package CandidateReadyInactive (no TEST broker; inactive)"));
+                // --broker without an authorized binding set is an unauthorized connection.
+                qCritical().noquote() << QStringLiteral(
+                    "Runtime activation: --broker requires --binding-set or --allow-test-active; "
+                    "refusing unauthorized connection");
+                appendStartupLog(QStringLiteral("runtime activation: UnauthorizedBrokerRejected"));
+                return 1;
             }
+            // Fail-closed if the persisted binding set no longer matches the authorized one.
+            if (recoveredOk && activationStore.state().environment
+                && *(activationStore.state().environment) != selection) {
+                qCritical().noquote() << QStringLiteral(
+                    "Runtime activation recovery: binding set revision/configuration changed");
+                appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired (binding drift)"));
+                return 1;
+            }
+            candidate.environment = selection;
+            const auto commit = activationStore.activate(candidate, selection.runtimeProfileId);
+            if (commit.status == huayan::infrastructure::runtime::ActivationCommitStatus::Committed) {
+                appendStartupLog(QStringLiteral("runtime package ACTIVE: %1 (bindingSetId=%2 rev=%3 profile=%4)")
+                                     .arg(admittedPackage.packageId)
+                                     .arg(QString::fromStdString(selection.bindingSetId))
+                                     .arg(selection.revision)
+                                     .arg(QString::fromStdString(selection.runtimeProfileId)));
+            } else {
+                appendStartupLog(QStringLiteral("runtime package activation deferred: ")
+                                 + QString::fromStdString(commit.diagnostic));
+                return 1;  // Do not connect to a broker when activation did not commit.
+            }
+        } else {
+                appendStartupLog(QStringLiteral(
+                    "runtime package CandidateReadyInactive (no broker; inactive)"));
         }
     }
 

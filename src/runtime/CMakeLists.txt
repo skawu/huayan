@@ -20,6 +20,7 @@ add_library(hy_runtime_package_native STATIC
     # G2: reused Draft (#2966) lifecycle store + candidate builder, compiled into the
     # SAME single boundary (no third fork). Resolver/Store full wiring is incremental.
     runtime_native/RuntimeActivation.cpp
+    runtime_native/EnvironmentBindingResolver.cpp
     # Local atomic-commit primitive used by the reused store (no extra infra link).
     runtime_native/RuntimeActivationPhysicalCommit.cpp
 )

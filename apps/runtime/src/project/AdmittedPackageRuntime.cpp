@@ -45,6 +45,7 @@ AdmittedPackageInfo AdmittedPackageRuntime::admit(const std::filesystem::path& p
 
     info.ok = true;
     info.packageId = QString::fromStdString(result.package->packageId);
+    info.environmentRequirements = result.package->environmentRequirements;
 
     // TOCTOU hardening: verify read-back resource bytes against the manifest digests
     // (the same values native admission checked). A file swapped after verification is
