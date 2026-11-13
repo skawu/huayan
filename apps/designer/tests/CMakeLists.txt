@@ -146,6 +146,7 @@ endforeach()
 add_executable(HuayanDesignerSessionContamination
     "${HUAYAN_DESIGNER_TESTS_DIR}/tst_session_contamination.cpp"
     ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+    ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
 )
 huayan_designer_test_common(HuayanDesignerSessionContamination)
 target_compile_definitions(HuayanDesignerSessionContamination PRIVATE
@@ -162,6 +163,7 @@ set_tests_properties(Designer.Persistence.SessionContamination PROPERTIES
 add_executable(HuayanDesignerShellAuthoritySession
     "${HUAYAN_DESIGNER_TESTS_DIR}/tst_shell_authority_session.cpp"
     ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+    ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
 )
 huayan_designer_test_common(HuayanDesignerShellAuthoritySession)
 target_compile_definitions(HuayanDesignerShellAuthoritySession PRIVATE

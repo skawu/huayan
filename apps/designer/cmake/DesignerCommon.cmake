@@ -57,6 +57,8 @@ set(HUAYAN_DESIGNER_INCLUDE_DIRS
     "${HUAYAN_REPO_ROOT}/src/infrastructure/include"
     # LegacyProjectConverter（#960）经 RapidJSON DOM 解析 legacy 输入
     "${HUAYAN_REPO_ROOT}/depends/rapidjson/include"
+    # B1 (P0-G): publishFormalPackage 直接编入 engineering-package 产物源，测试目标需同路径
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src"
     "${CMAKE_BINARY_DIR}/src/common"
     "${CMAKE_BINARY_DIR}"
 )
@@ -75,6 +77,14 @@ set(HUAYAN_DESIGNER_DOMAIN_LIBS
     hy_infrastructure_storage
 )
 
+# B1 (P0-G): publishFormalPackage 直接编入 engineering-package 产物源，测试目标需编入
+# 同一组源（服务以可执行文件形态发布，无独立链接库）。
+set(HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src/ReleaseAuthority.cpp"
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src/FormalRuntimePackageProducer.cpp"
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src/ReleaseBaselineFreeze.cpp"
+)
+
 # ── 测试封装 ──────────────────────────────────────────────────────────────
 
 # huayan_designer_test_common(<target>)
@@ -82,7 +92,8 @@ set(HUAYAN_DESIGNER_DOMAIN_LIBS
 function(huayan_designer_test_common target)
     target_include_directories(${target} PRIVATE ${HUAYAN_DESIGNER_INCLUDE_DIRS})
     target_link_libraries(${target} PRIVATE
-        ${HUAYAN_DESIGNER_QT_COMPONENTS} ${HUAYAN_DESIGNER_DOMAIN_LIBS})
+        ${HUAYAN_DESIGNER_QT_COMPONENTS} ${HUAYAN_DESIGNER_DOMAIN_LIBS}
+        hy_runtime_package_native)
     target_compile_features(${target} PRIVATE cxx_std_20)
     target_compile_definitions(${target} PRIVATE
         HUAYAN_SOURCE_ROOT="${HUAYAN_REPO_ROOT}")
@@ -99,6 +110,7 @@ function(huayan_designer_add_qml_test _suffix _main_src)
         "${HUAYAN_DESIGNER_TESTS_QML_DIR}/${_main_src}"
         ${ARGN}
         ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+        ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
         ${HUAYAN_DESIGNER_QRC_RESOURCES}
     )
     huayan_designer_test_common(${_target})
@@ -120,6 +132,7 @@ function(huayan_designer_add_unit_test _suffix _main_src)
     add_executable(${_target}
         "${HUAYAN_DESIGNER_TESTS_DIR}/${_main_src}"
         ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+        ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
     )
     huayan_designer_test_common(${_target})
     add_test(NAME Designer.Persistence.${_suffix} COMMAND ${_target})

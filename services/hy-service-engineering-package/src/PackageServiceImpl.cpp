@@ -350,7 +350,9 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
     pkg.formalPackageDir = r.packageDir;
     pkg.contentHash = r.packageDigest;  // native integrity digest is the package content hash
     pkg.manifestJson = readTextFile(std::filesystem::path(r.manifestPath));
-    pkg.createdBy = std::string(createdBy);
+    // B1 (P0-G): the release author is the explicit, attributable approver — never an
+    // auto-filled operator. The approval record carries the authority, not a free param.
+    pkg.createdBy = std::string(approval.approver);
     pkg.createdAt = now;
     pkg.updatedAt = now;
     pkg = m_repository->createPackage(pkg);
