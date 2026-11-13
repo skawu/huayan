@@ -24,16 +24,35 @@ const char kAuthorityKey[] =
 
 constexpr std::size_t kHmacBlock = 64;
 
+// RuntimePackageAdmission exposes a *hex* SHA-256 interface. HMAC (RFC 2104)
+// requires the 32 raw digest bytes for both long-key reduction and the outer
+// hash; hashing the 64 ASCII hex characters produces a nonstandard MAC.
+std::string sha256Bytes(std::string_view data)
+{
+    const std::string hex =
+        huayan::infrastructure::runtime::RuntimePackageAdmission::sha256Hex(data);
+    if (hex.size() != 64) return {};
+    auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        return -1;
+    };
+    std::string bytes;
+    bytes.reserve(32);
+    for (std::size_t i = 0; i < hex.size(); i += 2) {
+        const int hi = nibble(hex[i]);
+        const int lo = nibble(hex[i + 1]);
+        if (hi < 0 || lo < 0) return {};
+        bytes.push_back(static_cast<char>((hi << 4) | lo));
+    }
+    return bytes;
+}
+
 std::string hmacSha256Hex(std::string_view key, std::string_view message)
 {
-    // Normalize the key to a single HMAC block.
     std::string k(key);
-    if (k.size() > kHmacBlock) {
-        k = huayan::infrastructure::runtime::RuntimePackageAdmission::sha256Hex(k);
-    }
-    if (k.size() < kHmacBlock) {
-        k.resize(kHmacBlock, '\0');
-    }
+    if (k.size() > kHmacBlock) k = sha256Bytes(k);
+    if (k.size() < kHmacBlock) k.resize(kHmacBlock, '\0');
 
     std::string ipad(kHmacBlock, '\0');
     std::string opad(kHmacBlock, '\0');
@@ -42,8 +61,7 @@ std::string hmacSha256Hex(std::string_view key, std::string_view message)
         ipad[i] = static_cast<char>(kv ^ 0x36);
         opad[i] = static_cast<char>(kv ^ 0x5c);
     }
-    const std::string inner =
-        huayan::infrastructure::runtime::RuntimePackageAdmission::sha256Hex(ipad + std::string(message));
+    const std::string inner = sha256Bytes(ipad + std::string(message));
     return huayan::infrastructure::runtime::RuntimePackageAdmission::sha256Hex(opad + inner);
 }
 
