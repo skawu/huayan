@@ -272,6 +272,7 @@ int main(int argc, char *argv[])
     QString projectLoadDetail;
     // P0-E3: state for the formal directory-package entry (--package-dir).
     bool packageAdmitted = false;
+    QString admittedPackageDir;
     huayan::runtime::package::AdmittedPackageInfo admittedPackage;
 
     // #1177 纵向贯通（正式 RuntimePackage 接纳）：封装 canonical 文档摄取，
@@ -374,6 +375,7 @@ int main(int argc, char *argv[])
         // P0-E3: formal directory-package entry. Uses the native #2966 admission +
         // typed tag catalog; raw .hy / S0 / legacy inputs are rejected here.
         const QString packageDir = parser.value(QStringLiteral("package-dir"));
+        admittedPackageDir = packageDir;
         admittedPackage = huayan::runtime::package::AdmittedPackageRuntime::admit(
             std::filesystem::path(packageDir.toStdString()));
         if (!admittedPackage.ok) {
@@ -391,49 +393,6 @@ int main(int argc, char *argv[])
                    .arg(admittedPackage.packageId, admittedPackage.releaseBaselineId)
                    .arg(admittedPackage.tagDefinitions.size());
         appendStartupLog(QStringLiteral("package-dir admitted: %1").arg(admittedPackage.packageId));
-
-        // G2: durable activation + recovery (reused Draft lifecycle store). A package is a
-        // CandidateReadyInactive until an authorized environment (committed profile/bindingSet)
-        // is present; today only an explicit approved --broker (TEST profile) authorizes it.
-        const std::filesystem::path storeRoot =
-            !parser.value(QStringLiteral("runtime-store")).isEmpty()
-                ? std::filesystem::path(parser.value(QStringLiteral("runtime-store")).toStdString())
-                : (std::filesystem::path(packageDir.toStdString()).parent_path() / "runtime-state");
-        huayan::infrastructure::runtime::RuntimeActivationStore activationStore(storeRoot);
-        std::string recoverDiag;
-        if (!activationStore.recover(&recoverDiag)) {
-            qCritical().noquote() << QStringLiteral("Runtime activation state requires recovery: ")
-                                  << QString::fromStdString(recoverDiag);
-            appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired"));
-        } else {
-            huayan::infrastructure::runtime::RuntimeCandidate candidate;
-            candidate.packageId = admittedPackage.packageId.toStdString();
-            candidate.packageDigest = admittedPackage.packageDigest.toStdString();
-            candidate.runtimeMarker = "huayan.runtime-package/1";
-            const QString broker = parser.value(QStringLiteral("broker"));
-            if (!broker.isEmpty()) {
-                // Explicit --broker is the only authorized path today (TEST profile). The
-                // package bytes remain immutable; only the selection record is persisted.
-                huayan::infrastructure::runtime::RuntimeEnvironmentSelection sel;
-                sel.bindingSetId = "test";
-                sel.revision = 1;
-                sel.runtimeProfileId = "test";
-                sel.nonSecretDigest = admittedPackage.packageDigest.toStdString();
-                candidate.environment = sel;
-                const auto commit = activationStore.activate(candidate, "test");
-                if (commit.status
-                    == huayan::infrastructure::runtime::ActivationCommitStatus::Committed) {
-                    appendStartupLog(QStringLiteral("runtime package ACTIVATED: %1 (profile=test)")
-                                         .arg(admittedPackage.packageId));
-                } else {
-                    appendStartupLog(QStringLiteral("runtime package activation deferred: ")
-                                         + QString::fromStdString(commit.diagnostic));
-                }
-            } else {
-                appendStartupLog(QStringLiteral(
-                    "runtime package CandidateReadyInactive (no authorized --broker environment)"));
-            }
-        }
 
         // F2: render the admitted package's OWN pages through the SAME canonical ingest
         // chain (no fabricated UI / preview substitution). resources/project.json is an
@@ -559,6 +518,56 @@ int main(int argc, char *argv[])
                    .arg(tagServiceError);
         return 1;
     }
+
+    // Activation runs only AFTER canonical ingest and typed-tag registry succeed.
+    // Never publish a durable ACTIVE marker for an unusable runtime project.
+    if (packageAdmitted) {
+        // G2: durable activation + recovery (reused Draft lifecycle store). A package is a
+        // CandidateReadyInactive until an authorized environment (committed profile/bindingSet)
+        // is present; today only an explicit --broker allows the isolated TEST profile; this is NOT site authorization.
+        const std::filesystem::path storeRoot =
+            !parser.value(QStringLiteral("runtime-store")).isEmpty()
+                ? std::filesystem::path(parser.value(QStringLiteral("runtime-store")).toStdString())
+                : (std::filesystem::path(admittedPackageDir.toStdString()).parent_path() / "runtime-state");
+        huayan::infrastructure::runtime::RuntimeActivationStore activationStore(storeRoot);
+        std::string recoverDiag;
+        if (!activationStore.recover(&recoverDiag)) {
+            qCritical().noquote() << QStringLiteral("Runtime activation state requires recovery: ")
+                                  << QString::fromStdString(recoverDiag);
+            appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired"));
+            return 1;  // A corrupt durable state must not start the MQTT network.
+        } else {
+            huayan::infrastructure::runtime::RuntimeCandidate candidate;
+            candidate.packageId = admittedPackage.packageId.toStdString();
+            candidate.packageDigest = admittedPackage.packageDigest.toStdString();
+            candidate.runtimeMarker = "huayan.runtime-package/1";
+            const QString broker = parser.value(QStringLiteral("broker"));
+            if (!broker.isEmpty()) {
+                // Explicit --broker selects a development-only TEST profile, not a verified site permission. The
+                // package bytes remain immutable; only the selection record is persisted.
+                huayan::infrastructure::runtime::RuntimeEnvironmentSelection sel;
+                sel.bindingSetId = "test";
+                sel.revision = 1;
+                sel.runtimeProfileId = "test";
+                sel.nonSecretDigest = admittedPackage.packageDigest.toStdString();
+                candidate.environment = sel;
+                const auto commit = activationStore.activate(candidate, "test");
+                if (commit.status
+                    == huayan::infrastructure::runtime::ActivationCommitStatus::Committed) {
+                    appendStartupLog(QStringLiteral("runtime package TEST_ACTIVE: %1 (profile=test; not site-authorized)")
+                                         .arg(admittedPackage.packageId));
+                } else {
+                    appendStartupLog(QStringLiteral("runtime package activation deferred: ")
+                                         + QString::fromStdString(commit.diagnostic));
+                    return 1;  // Do not connect to a broker when activation did not commit.
+                }
+            } else {
+                appendStartupLog(QStringLiteral(
+                    "runtime package CandidateReadyInactive (no authorized --broker environment)"));
+            }
+        }
+    
+        }
 
     if (!tagService) {
         const QString backend = parser.value(QStringLiteral("tag-backend"));
