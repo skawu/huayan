@@ -369,10 +369,22 @@ int main()
                     return;
                 }
                 mutate(malformed);
+                const std::string invalidJson = canonicalJson(malformed);
                 bool rejected = false;
-                try { (void) ProjectRepository::deserializeProject(canonicalJson(malformed)); }
+                try { (void) ProjectRepository::deserializeProject(invalidJson); }
                 catch (const std::exception&) { rejected = true; }
                 CONTRACT(rejected, name);
+
+                // Exercise the actual file-path seam consumed by Designer P23:
+                // a malformed canonical .hy must never become an accepted doc.
+                std::filesystem::create_directories(tmpRoot);
+                const auto invalidPath = tmpRoot / "nested-required-invalid.hy";
+                {
+                    std::ofstream file(invalidPath, std::ios::binary | std::ios::trunc);
+                    file.write(invalidJson.data(), static_cast<std::streamsize>(invalidJson.size()));
+                }
+                CONTRACT(!ProjectRepository::readDocumentFromPath(invalidPath).has_value(), name);
+                std::filesystem::remove(invalidPath);
             };
             bool acceptsValid = true;
             try { (void) ProjectRepository::deserializeProject(out); }
