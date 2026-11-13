@@ -288,6 +288,29 @@ int main()
         const auto missingPath = writeTemp("formal-missing-endpoint.json", missingEndpoint);
         const auto missing = resolver.resolveFile(reqs, missingPath, "water-plant");
         check(!missing.resolved, "B2 formal: host/port-only incompatible contract is rejected");
+
+        const char* invalidPort = R"json({
+          "contract":"huayan.environment-binding-set/1",
+          "bindingSetId":"broken-port","revision":1,
+          "runtimeProfileId":"water-plant","updatedAt":"2026-11-13T00:00:00Z",
+          "bindings":[{"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+                       "nonSecretValues":{"endpoint":"tcp://broker.example:99999"}}]
+        })json";
+        const auto portPath = writeTemp("formal-invalid-port.json", invalidPort);
+        check(!resolver.resolveFile(reqs, portPath, "water-plant").resolved,
+              "B2 formal: out-of-range MQTT port rejected");
+
+        const char* unresolvedSecret = R"json({
+          "contract":"huayan.environment-binding-set/1",
+          "bindingSetId":"broken-secret","revision":1,
+          "runtimeProfileId":"water-plant","updatedAt":"2026-11-13T00:00:00Z",
+          "bindings":[{"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+                       "nonSecretValues":{"endpoint":"tcp://broker.example:1883"},
+                       "secretRef":"vault://mqtt/prod"}]
+        })json";
+        const auto secretPath = writeTemp("formal-unresolved-secret.json", unresolvedSecret);
+        check(!resolver.resolveFile(reqs, secretPath, "water-plant").resolved,
+              "B2 formal: secretRef without provider rejected");
     }
 
     // --- RuntimeActivationStore: activate -> recover round-trip with digest/binding ---
