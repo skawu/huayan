@@ -6,20 +6,20 @@ document_type: product-definition
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: in-review
+lifecycle: 评审中
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: product-owner
 reviewers:
   - architecture-owner
   - engineering-management-owner
 approver: project-owner
-approved_on: 2026-08-03
-effective_on: 2026-08-03
-last_reviewed: 2026-08-03
-review_due: 2027-01-29
+approved_on: null
+effective_on: null
+last_reviewed: null
+review_due: null
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
@@ -40,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-PROD-DEF-001 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-PROD-DEF-001 | 1.2 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
+| 产品负责人 | 项目负责人 | — | — |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -61,19 +61,21 @@ generated_from: null
 
 ## 产品定位
 
-Huayan 是面向工业现场与工程交付的开源、轻量、本地优先的**模型驱动工业应用平台**。
+Huayan 是面向工业现场与工程交付的开源模型驱动工业应用平台。
 
-Huayan 以结构化工程模型为核心，把工业应用的建模、界面与资产编排、数据与事件组织、运行执行、服务集成、验证和交付连接为一条可追踪的工程链。SCADA/HMI 是平台可以承载的运行展示、监控交互和工程交付形态之一，不是 Huayan 的上位定义，也不构成平台的全部边界。
+Huayan 采用组态方式，通过 Designer 创建、维护工业应用工程，组织工业对象与应用模型、工业画面、数据连接和绑定、业务规则、工程校验及发布准备；Runtime 对正式发布的运行包实施受控接纳、装载和运行，提供运行监测、业务执行、受控交互、告警、趋势及诊断。Designer 与 Runtime 共享统一的模型、工程修订、发布和运行语义，形成从设计到实际运行的完整工程链。
 
 ## 核心问题
 
 Huayan 解决的核心问题是：如何让工业应用从场景与需求出发，经由统一工程模型进入设计、运行和验证，并最终沉淀为可复用、可诊断、可交付的工程资产。
 
-产品主链为：
+工业应用通常交付链为：
 
 ```text
-工业场景与需求 → 工程模型 → 设计与配置 → Runtime 执行与验证 → 发布交付 → 资产复用
+工业场景与需求 → 工程建模与设计配置 → 工程校验与模拟 → 正式发布及目标运行端接纳 → Runtime 实际运行与现场验证 → 维护反馈与资产复用
 ```
+
+发布前允许在受控边界内开展合法联机调试；模拟结果、正式发布结果和现场实际运行结果必须分别确认。
 
 任何进入产品主线的能力都应能够落到上述链路中的明确位置，并具有模型承载、运行语义、验证方式或交付价值；不能形成闭环的孤立功能不作为平台核心能力。
 
@@ -117,7 +119,7 @@ Huayan 解决的核心问题是：如何让工业应用从场景与需求出发�
 
 - 本文不构成具体版本的功能承诺、性能承诺、生产适用声明或行业合规声明。
 - 本文不定义 ProjectDocument 字段、服务部署清单、构建参数或测试数量。
-- 本文不得被改写为“SCADA/HMI 产品定义”，也不得用单一行业、单一界面或单一部署模式替代平台定位。
+- 本文不得被缩减为单一行业、单一界面、单一部署模式或单一资源规模的产品定义。
 - 产品定位变化必须由项目负责人裁决，并同步评估需求、架构、README、能力地图和对外表达。
 
 ## 相关文档与追踪
@@ -133,5 +135,6 @@ Huayan 解决的核心问题是：如何让工业应用从场景与需求出发�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | — | 根据 #1470 与 #3094 已批准内容统一正向产品定位、介绍与发布运行主链（评审候选） | 产品负责人 | 待正式评审 |
 | 1.1 | 2026-08-03 | 统一产品定义中的 RuntimePackage 生产装载语义 | 产品负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 合并旧产品定义、目标规格和重基线材料，建立唯一产品定位与价值链 | 产品负责人 | 项目负责人 |
