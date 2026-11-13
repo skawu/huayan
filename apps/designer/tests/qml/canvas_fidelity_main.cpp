@@ -47,6 +47,7 @@ QString fidelityFixture(const QString& id)
         "        { \"id\": \"page-1\", \"title\": \"主画面\", \"items\": [\n"
         "          { \"id\": \"m-0\", \"type\": \"IndustrialMetricCard\", \"x\": 96, \"y\": 90,\n"
         "            \"width\": 240, \"height\": 120, \"properties\": { \"title\": \"压力\" },\n"
+        "            \"sourceVersion\": \"2.4.1\", \"inherit\": false,\n"
         "            \"bindingModels\": [ { \"id\": \"bm.m-0\", \"sourceType\": \"tag\", \"sourceRef\": \"pressure\", \"targetProperty\": \"value\" } ] },\n"
         "          { \"id\": \"m-1\", \"type\": \"IndustrialMetricCard\", \"x\": 360, \"y\": 90,\n"
         "            \"width\": 240, \"height\": 120, \"properties\": { \"title\": \"流量\" },\n"
@@ -55,7 +56,7 @@ QString fidelityFixture(const QString& id)
         "            \"width\": 240, \"height\": 120, \"properties\": { \"title\": \"液位\" },\n"
         "            \"bindingModels\": [ { \"id\": \"bm.m-2\", \"sourceType\": \"tag\", \"sourceRef\": \"level\", \"targetProperty\": \"value\" } ],\n"
         "            \"z_custom_ext\": \"keep-me\" }\n"
-        "        ] },\n"
+        "        ], \"x_page_ext\": 17 },\n"
         "        { \"id\": \"page-2\", \"title\": \"趋势\", \"x_page_ext\": 42, \"items\": [\n"
         "          { \"id\": \"t-0\", \"type\": \"TrendChart\", \"x\": 96, \"y\": 90,\n"
         "            \"width\": 480, \"height\": 240, \"properties\": { \"title\": \"趋势图\" }, \"bindingModels\": [] }\n"
@@ -145,12 +146,17 @@ int main(int argc, char* argv[])
         int totalItems = 0; for (const QVariant& pg : pages) totalItems += pg.toMap().value(QStringLiteral("items")).toList().size();
         // 编辑几何与 bindingModels 保留；未编辑对象不丢；item 级未知字段保留。
         bool geomOk = false, bindingsOk = false, unknownItemOk = false, uneditedOk = true;
+        bool versionPinOk = false;
         for (const QVariant& pg : pages) {
             for (const QVariant& it : pg.toMap().value(QStringLiteral("items")).toList()) {
                 const QVariantMap m = it.toMap();
                 if (m.value(QStringLiteral("id")).toString() == QStringLiteral("m-0")) {
                     geomOk = (m.value(QStringLiteral("width")).toDouble() == 320.0);
                     bindingsOk = !m.value(QStringLiteral("bindingModels")).toList().isEmpty();
+                    versionPinOk = m.value(QStringLiteral("sourceVersion")).toString()
+                        == QStringLiteral("2.4.1")
+                        && m.contains(QStringLiteral("inherit"))
+                        && !m.value(QStringLiteral("inherit")).toBool();
                 }
                 if (m.value(QStringLiteral("id")).toString() == QStringLiteral("m-2"))
                     unknownItemOk = m.value(QStringLiteral("z_custom_ext")).toString() == QStringLiteral("keep-me");
@@ -160,19 +166,26 @@ int main(int argc, char* argv[])
             }
         }
         // page 级未知字段保留。
-        bool unknownPageOk = false;
-        for (const QVariant& pg : pages)
-            if (pg.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("page-2")
-                    && pg.toMap().value(QStringLiteral("x_page_ext")).toDouble() == 42.0)
+        bool unknownPageOk = false, unknownEditedPageOk = false;
+        for (const QVariant& pg : pages) {
+            const QVariantMap page = pg.toMap();
+            if (page.value(QStringLiteral("id")).toString() == QStringLiteral("page-2")
+                    && page.value(QStringLiteral("x_page_ext")).toDouble() == 42.0)
                 unknownPageOk = true;
+            if (page.value(QStringLiteral("id")).toString() == QStringLiteral("page-1")
+                    && page.value(QStringLiteral("x_page_ext")).toDouble() == 17.0)
+                unknownEditedPageOk = true;
+        }
         // revision sequence 推进（0 → 1）。
         const int seq = rev.value(QStringLiteral("sequence")).toInt();
         // 合法扩展保真：item/page 级未知字段（z_custom_ext / x_page_ext）保留；metadata 等核心字段
         // 不允许未知字段（遵循现有 ProjectDocument Schema）。
         (void)meta;
-        eng::check(twoPages && totalItems == 4 && geomOk && bindingsOk && unknownItemOk && uneditedOk && unknownPageOk && seq == 1,
-            QStringLiteral("file fidelity: twoPages=%1 items=%2 geom=%3 binds=%4 unknownItem=%5 unedited=%6 unknownPage=%7 sequence=%8")
-                .arg(twoPages).arg(totalItems).arg(geomOk).arg(bindingsOk).arg(unknownItemOk).arg(uneditedOk).arg(unknownPageOk).arg(seq).toLocal8Bit().constData());
+        eng::check(twoPages && totalItems == 4 && geomOk && bindingsOk && unknownItemOk && uneditedOk
+                && unknownPageOk && unknownEditedPageOk && versionPinOk && seq == 1,
+            QStringLiteral("file fidelity: twoPages=%1 items=%2 geom=%3 binds=%4 unknownItem=%5 unedited=%6 unknownPage=%7 editedPage=%8 versionPin=%9 sequence=%10")
+                .arg(twoPages).arg(totalItems).arg(geomOk).arg(bindingsOk).arg(unknownItemOk)
+                .arg(uneditedOk).arg(unknownPageOk).arg(unknownEditedPageOk).arg(versionPinOk).arg(seq).toLocal8Bit().constData());
     }
 
     // ── 重开（模拟退出后新进程打开）验证可恢复 ──
