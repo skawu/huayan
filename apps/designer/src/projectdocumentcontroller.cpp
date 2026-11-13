@@ -2065,8 +2065,12 @@ QVariantMap ProjectDocumentController::addEditingPage(const QString &title, int 
     const QVariantMap page{{QStringLiteral("id"), pageId},
                            {QStringLiteral("title"), label},
                            {QStringLiteral("items"), QVariantList{}}};
+    const bool wasEmpty = pages.isEmpty();
     pages.append(page);
     project.insert(QStringLiteral("pages"), pages);
+    // A newly created first screen must be the document's entry page.
+    if (wasEmpty)
+        project.insert(QStringLiteral("entryPageId"), pageId);
     doc.insert(QStringLiteral("project"), project);
     m_editingDocument = doc;
     ++m_editingRevision;
