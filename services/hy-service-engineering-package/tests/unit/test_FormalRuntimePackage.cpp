@@ -149,6 +149,23 @@ int main()
     std::cout << std::unitbuf;
     configureSchemaDir();
 
+    // Independent RFC 2104 HMAC-SHA256 known-answer vector (computed with
+    // Python stdlib hmac/hashlib, not by this product's signer or verifier).
+    // The embedded key is currently a DEMO trust anchor, NOT production release
+    // approval; this test establishes only MAC algorithm interoperability.
+    {
+        eng::ReleaseRevisionFacts facts;
+        facts.projectId = "project-test";
+        facts.revisionId = "revision-test";
+        facts.sequence = 42;
+        facts.committedAt = "2026-11-13T00:00:00Z";
+        facts.committedBy = "reviewer";
+        facts.sourceDigest = std::string(64, 'a');
+        check(eng::ReleaseAuthority::signRevision(facts)
+                  == "ba5e9da3699e313df5f2109ea6841e351f6b449842b016b5fca6231581c7771e",
+              "release authority signer uses standard HMAC-SHA256 (not hex-of-inner)");
+    }
+
     const auto base = tmpDir() / "formal-pkg-p0e";
     std::error_code ec;
     std::filesystem::remove_all(base, ec);
