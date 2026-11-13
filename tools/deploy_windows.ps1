@@ -77,9 +77,11 @@ foreach ($relative in $required) {
         throw "Dual-app staging incomplete; required installed artifact missing: $relative"
     }
 }
-$schemaFiles = @(Get-ChildItem -LiteralPath $outFull -Filter "*.schema.json" -File -Recurse)
-if ($schemaFiles.Count -eq 0) {
-    throw "Dual-app staging incomplete: canonical schema files are absent"
+# The Designer resolves <install>/schemas from <install>/bin. Checking only
+# that *some* schema exists could incorrectly pass without the canonical one.
+$canonicalSchema = Join-Path $outFull "schemas/project-document.schema.json"
+if (-not (Test-Path -LiteralPath $canonicalSchema -PathType Leaf)) {
+    throw "Dual-app staging incomplete: canonical project-document schema is missing: $canonicalSchema"
 }
 
 # Deterministic evidence manifest after install; does not imply the apps run.
