@@ -381,6 +381,29 @@ int main(int argc, char *argv[])
                    .arg(admittedPackage.packageId, admittedPackage.releaseBaselineId)
                    .arg(admittedPackage.tagDefinitions.size());
         appendStartupLog(QStringLiteral("package-dir admitted: %1").arg(admittedPackage.packageId));
+
+        // F2: render the admitted package's OWN pages through the SAME canonical ingest
+        // chain (no fabricated UI / preview substitution). resources/project.json is an
+        // integrity-covered package resource read back inside admit().
+        if (!admittedPackage.projectSourceJson.isEmpty()) {
+            QTemporaryFile pkgSource;
+            pkgSource.setAutoRemove(false);
+            if (pkgSource.open()) {
+                pkgSource.write(admittedPackage.projectSourceJson.toUtf8());
+                pkgSource.close();
+                const std::filesystem::path pkgSourcePath =
+                    filesystemPathFromQString(pkgSource.fileName());
+                if (!ingestCanonical(pkgSourcePath,
+                                     QStringLiteral("package-dir=") + admittedPackage.packageId)) {
+                    qCritical() << "Admitted package canonical project failed to ingest";
+                }
+                pkgSource.remove();
+            } else {
+                qCritical() << "Cannot materialize admitted package canonical source";
+            }
+        } else {
+            qWarning() << "Admitted package carries no canonical project source; UI cannot render";
+        }
     }
 
     QString tagServiceError;
@@ -749,10 +772,14 @@ int main(int argc, char *argv[])
         });
         poll.start();
         loop.exec();
-        if (!passed) {
-            qInfo().noquote() << QStringLiteral("SELFTEST FAIL");
+        const QVariantList pages = projectDocument.value(QStringLiteral("pages")).toList();
+        if (!passed || pages.isEmpty()) {
+            qInfo().noquote() << QStringLiteral("SELFTEST FAIL passed=%1 pages=%2")
+                                     .arg(passed)
+                                     .arg(pages.size());
             return 1;
         }
+        qInfo().noquote() << QStringLiteral("SELFTEST VISUAL pages=%1").arg(pages.size());
         return 0;
     }
 

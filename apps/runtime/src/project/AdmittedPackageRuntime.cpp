@@ -95,6 +95,14 @@ AdmittedPackageInfo AdmittedPackageRuntime::admit(const std::filesystem::path& p
         }
     }
 
+    // Canonical project source (presentation pages) from the admitted package
+    // resource. Read inside admit() so consumers never re-read a mutable file.
+    const QByteArray projectBytes =
+        readFileBytes(std::filesystem::path(packageRoot) / "resources" / "project.json");
+    if (!projectBytes.isEmpty()) {
+        info.projectSourceJson = QString::fromUtf8(projectBytes);
+    }
+
     return info;
 }
 

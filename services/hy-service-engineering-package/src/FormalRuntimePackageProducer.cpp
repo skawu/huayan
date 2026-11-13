@@ -316,6 +316,10 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
 
     const std::string baselineJson = frozen.recordJson;
     const std::string baselineSha = RuntimePackageAdmission::sha256Hex(baselineJson);
+    // The canonical project source is the ONLY honest source of presentation pages for
+    // the Runtime UI. Carry it as an integrity-covered resource so --package-dir can
+    // render the same pages/items the Designer saved (no fabricated UI, no re-read race).
+    const std::string projectSourceSha = RuntimePackageAdmission::sha256Hex(source);
 
     // ---- integrity facts using the NATIVE formula (single digest authority) ----
     RuntimePackageIntegrityFacts facts;
@@ -333,6 +337,8 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
         "resources/tag-catalog.json", static_cast<std::uint64_t>(tagCatalogJson.size()), tagCatalogSha});
     facts.entries.push_back(RuntimePackageIntegrityEntry{
         "resources/release-baseline.json", static_cast<std::uint64_t>(baselineJson.size()), baselineSha});
+    facts.entries.push_back(RuntimePackageIntegrityEntry{
+        "resources/project.json", static_cast<std::uint64_t>(source.size()), projectSourceSha});
     for (const auto& d : baseline.dependencies)
         facts.dependencies.push_back({d.id, d.version, d.sha256});
     for (const auto& e : envVec) facts.environmentRequirements.push_back({e[0], e[1], e[2]});
@@ -387,6 +393,7 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
     };
     addResource("resources/tag-catalog.json", tagCatalogJson);
     addResource("resources/release-baseline.json", baselineJson);
+    addResource("resources/project.json", source);
     man.AddMember("resources", resources, ma);
 
     man.AddMember("adapters", rapidjson::Value(rapidjson::kArrayType), ma);
@@ -417,6 +424,7 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
         writeFile(staging / "runtime-snapshot.json", snapshotJson)
         && writeFile(staging / "resources" / "tag-catalog.json", tagCatalogJson)
         && writeFile(staging / "resources" / "release-baseline.json", baselineJson)
+        && writeFile(staging / "resources" / "project.json", source)
         && writeFile(staging / "manifest.json", manifestJson);
     if (!written) {
         std::filesystem::remove_all(staging, ec);

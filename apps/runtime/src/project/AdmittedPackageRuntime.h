@@ -38,6 +38,10 @@ struct AdmittedPackageInfo {
     QStringList tagPaths;              ///< tag bindings declared by the admitted package
     QList<AdmittedTag> tagDefinitions; ///< typed tags from resources/tag-catalog.json
     QStringList connectionEndpoints;   ///< dataConnections[].endpoint (candidates only)
+    // Canonical project source carried inside the package (resources/project.json),
+    // read back during admit() — the ONLY honest source of presentation pages for the
+    // Runtime UI. Empty for older packages (which then cannot render, fail-closed).
+    QString projectSourceJson;
 };
 
 class AdmittedPackageRuntime {
