@@ -5,7 +5,10 @@
 
 #include "projectdocumentcontroller.h"
 #include "runtimepackageexporter.h"
+#include "FormalRuntimePackageProducer.h"
 #include "core/metadata/componentmetadata.h"
+
+#include <filesystem>
 
 // 标准 C++ 后台服务依赖
 #include <huayan/application/engineering/IProjectRepository.h>
@@ -1708,6 +1711,79 @@ QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourc
     result.insert(QStringLiteral("ok"), true);
     result.insert(QStringLiteral("size"), pr.size);
     result.insert(QStringLiteral("contentHash"), pr.contentHash);
+    setLastError(QString());
+    return result;
+}
+
+QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourcePath,
+                                                           const QString &outDir,
+                                                           const QString &publishedBy)
+{
+    // P0-F1: formal release from the Designer's saved canonical project. Uses the SAME
+    // single FormalRuntimePackageProducer the service/CLI use (no second producer),
+    // gated by the real P19 blockers and the saved revision facts. Only a committed,
+    // blocker-free canonical project can become a formal RuntimePackage directory.
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("packageDir"), outDir);
+
+    QFile src(sourcePath);
+    if (!src.open(QIODevice::ReadOnly)) {
+        const QString err = QStringLiteral("无法读取源工程文件：") + sourcePath;
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+    const QByteArray raw = src.readAll();
+    src.close();
+    const QJsonDocument doc = QJsonDocument::fromJson(raw);
+    if (!doc.isObject()) {
+        const QString err = QStringLiteral("源工程不是合法 canonical JSON");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
+
+    // P19 gate: real blockers reject the formal release (no "any JSON -> release").
+    QVariantMap uiDoc = editingDocument();
+    QVariantMap project = uiDoc.value(QStringLiteral("project")).toMap();
+    if (project.value(QStringLiteral("pages")).toList().isEmpty()) {
+        const QVariantMap canonical = doc.toVariant().toMap();
+        const QVariantMap content = canonical.value(QStringLiteral("content")).toMap();
+        project.insert(QStringLiteral("pages"),
+                       content.value(QStringLiteral("presentation")).toMap()
+                           .value(QStringLiteral("pages")));
+        project.insert(QStringLiteral("tags"),
+                       content.value(QStringLiteral("data")).toMap().value(QStringLiteral("tags")));
+    }
+    uiDoc.insert(QStringLiteral("project"), project);
+    const QVariantMap validation = validateDesignerDocument(uiDoc);
+    const QVariantList blockers = validation.value(QStringLiteral("errors")).toList();
+    if (!blockers.isEmpty()) {
+        result.insert(QStringLiteral("error"),
+                      QStringLiteral("P19 校验未通过：%1 个阻断问题").arg(blockers.size()));
+        result.insert(QStringLiteral("blockers"), blockers);
+        setLastError(result.value(QStringLiteral("error")).toString());
+        return result;
+    }
+
+    const auto produced =
+        huayan::service::engineeringpackage::FormalRuntimePackageProducer().produceFromSource(
+            std::string(raw.constData(), static_cast<std::size_t>(raw.size())),
+            std::filesystem::path(outDir.toStdString()), publishedBy.toStdString());
+    if (!produced.ok) {
+        result.insert(QStringLiteral("error"), QString::fromStdString(produced.error));
+        result.insert(QStringLiteral("errorCode"), QString::fromStdString(produced.errorCode));
+        setLastError(result.value(QStringLiteral("error")).toString());
+        return result;
+    }
+
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("packageDir"), QString::fromStdString(produced.packageDir));
+    result.insert(QStringLiteral("packageId"), QString::fromStdString(produced.packageId));
+    result.insert(QStringLiteral("packageDigest"), QString::fromStdString(produced.packageDigest));
+    result.insert(QStringLiteral("releaseBaselineId"),
+                  QString::fromStdString(produced.releaseBaselineId));
     setLastError(QString());
     return result;
 }

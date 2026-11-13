@@ -73,6 +73,12 @@ public:
     /// 返回 { ok, size, contentHash, error }；解析失败/写入失败一律 fail-closed。
     Q_INVOKABLE QVariantMap exportRuntimePackage(const QString &sourcePath,
                                                  const QString &outPath);
+    /// P0-F1: 正式发布（目录包）。以真实 P19 blocker 阻断，调用唯一 FormalRuntimePackageProducer
+    /// 生成正式 ReleaseBaseline + manifest + runtime-snapshot 目录包。返回
+    /// { ok, packageDir, packageId, packageDigest, releaseBaselineId, error, errorCode, blockers }。
+    Q_INVOKABLE QVariantMap publishFormalPackage(const QString &sourcePath,
+                                                 const QString &outDir,
+                                                 const QString &publishedBy);
     // loadProject：确定性分类输入；canonical-shaped 但损坏/缺 envelope/版本不支持的文档
     // fail-closed 返回空 map，绝不回退到 legacy 重解释。调用方须检查返回值与 persistenceState。
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);

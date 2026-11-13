@@ -19,6 +19,7 @@ Rectangle {
     property string projectFilePath: ""
     property string projectName: ""
     property var exportHandler: null
+    property var publishFormalHandler: null
     property var exportResult: ({})
     property bool exporting: false
 
@@ -45,6 +46,26 @@ Rectangle {
             root.exportResult = root.exportHandler(t) || ({ ok: false, error: "导出未返回结果" })
         } catch (e) {
             root.exportResult = ({ ok: false, error: "导出异常：" + e })
+        } finally {
+            root.exporting = false
+        }
+    }
+
+    function runPublishFormal(targetDir) {
+        const t = String(targetDir || "").trim()
+        if (t.length === 0) {
+            root.exportResult = ({ ok: false, error: "请先填写正式发布目录" })
+            return
+        }
+        if (!root.publishFormalHandler) {
+            root.exportResult = ({ ok: false, error: "正式发布命令未接线" })
+            return
+        }
+        root.exporting = true
+        try {
+            root.exportResult = root.publishFormalHandler(t) || ({ ok: false, error: "正式发布未返回结果" })
+        } catch (e) {
+            root.exportResult = ({ ok: false, error: "正式发布异常：" + e })
         } finally {
             root.exporting = false
         }
@@ -154,6 +175,11 @@ Rectangle {
                         text: root.exporting ? "发布中…" : "发布运行包"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
+                    }
+                    Button {
+                        text: root.exporting ? "发布中…" : "正式发布（目录包）"
+                        enabled: !root.exporting && root.projectFilePath.length > 0
+                        onClicked: root.runPublishFormal(targetField.text + "-formal")
                     }
                 }
 

@@ -8,6 +8,11 @@ qt_add_executable(HuayanDesigner
     main.cpp
     projectdocumentcontroller.cpp
     projectdocumentcontroller.h
+    # P0-F1：正式发布复用唯一原生权威 + 正式 Producer（与 service/CLI 同源，不分叉）。
+    ../../../src/runtime/runtime_native/RuntimePackageAdmission.cpp
+    ../../../src/runtime/runtime_native/RuntimePackageIntegrity.cpp
+    ../../../services/hy-service-engineering-package/src/FormalRuntimePackageProducer.cpp
+    ../../../services/hy-service-engineering-package/src/ReleaseBaselineFreeze.cpp
     editor/DeviceModelEditorController.cpp
     editor/DeviceModelEditorController.h
     canvas/CanvasController.cpp
@@ -22,7 +27,9 @@ qt_add_executable(HuayanDesigner
 )
 
 target_include_directories(HuayanDesigner PRIVATE
-    ${HUAYAN_DESIGNER_INCLUDE_DIRS})
+    ${HUAYAN_DESIGNER_INCLUDE_DIRS}
+    ${CMAKE_SOURCE_DIR}/src/runtime
+    ${CMAKE_SOURCE_DIR}/services/hy-service-engineering-package/src)
 
 set_target_properties(HuayanDesigner PROPERTIES
     WIN32_EXECUTABLE TRUE

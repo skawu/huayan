@@ -2140,6 +2140,7 @@ ApplicationWindow {
                     projectFilePath: root.currentProjectFilePath
                     projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""
                     exportHandler: function (target) { return root.exportRuntimePackage(target) }
+                    publishFormalHandler: function (dir) { return root.publishFormalPackage(dir) }
                 }
             }
 
