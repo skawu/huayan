@@ -136,10 +136,17 @@ bool hasCode(const std::vector<rt::RuntimePackageDiagnostic>& diags, const std::
 
 /// Build a trusted authority bundle for a canonical source, simulating the managed
 /// repository/release service signing path (B1). The signing key lives only in the
-/// binary's trust anchor, so a .hy edited on disk cannot reproduce a valid signature.
+/// binary's trust anchor, and signing requires an EXPLICIT, attributable approval
+/// record — so a .hy edited on disk cannot reproduce a valid signature or self-approve.
 eng::ReleaseAuthorityBundle signBundle(const std::string& source)
 {
-    return eng::ReleaseAuthority::signReleaseAuthority(source);
+    eng::ReleaseApprovalRecord approval;
+    approval.approver = "release-manager";
+    approval.decision = "approved";
+    approval.policyId = "manual-release";
+    approval.decidedAt = "2026-11-13T00:00:00Z";
+    approval.authorityId = eng::ReleaseAuthority::authorityId();
+    return eng::ReleaseAuthority::signReleaseAuthority(source, approval);
 }
 
 }  // namespace
@@ -316,6 +323,51 @@ int main()
         std::string vd;
         check(eng::ReleaseBaselineFreeze::verify(good.record, original, vd),
               "B1: frozen baseline re-verifies against its signed source");
+    }
+
+    // ===== B1 (P0-G): trusted authority requires an EXPLICIT, attributable approval =====
+    {
+        const auto src = readAll(committedCopy(pumpExample, base / "auth.hy"));
+
+        // (a) signing WITHOUT a valid approval record fails closed (no auto-approval).
+        eng::ReleaseApprovalRecord empty;
+        const auto unsignedBundle = eng::ReleaseAuthority::signReleaseAuthority(src, empty);
+        check(unsignedBundle.revisionSignature.empty()
+                  && unsignedBundle.approvalSignature.empty(),
+              "B1: signing without an explicit approval record fails closed");
+        check(!eng::ReleaseAuthority::verify(unsignedBundle),
+              "B1: unsigned bundle does not verify");
+
+        // (b) a real revision + an authorized, attributable approval signs and verifies.
+        eng::ReleaseApprovalRecord approval;
+        approval.approver = "release-manager";
+        approval.decision = "approved";
+        approval.policyId = "manual-release";
+        approval.decidedAt = "2026-11-13T00:00:00Z";
+        approval.authorityId = eng::ReleaseAuthority::authorityId();
+        const auto bundle = eng::ReleaseAuthority::signReleaseAuthority(src, approval);
+        check(!bundle.revisionSignature.empty() && !bundle.approvalSignature.empty(),
+              "B1: authorized approval yields a signed bundle");
+        check(eng::ReleaseAuthority::verify(bundle),
+              "B1: signed bundle verifies independently");
+
+        // (c) forging the approver identity without re-signing is rejected.
+        auto forged = bundle;
+        forged.approval.approver = "mallory";
+        check(!eng::ReleaseAuthority::verify(forged),
+              "B1: forged approver (stale signature) rejected");
+
+        // (d) changing the approved content (source digest) is rejected.
+        auto changed = bundle;
+        changed.revision.sourceDigest = "tampered-digest";
+        check(!eng::ReleaseAuthority::verify(changed),
+              "B1: changed content (stale digest) rejected");
+
+        // (e) publishing a .hy through the service without a valid approval is rejected.
+        huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
+        const auto bad = producer.produce(base / "auth.hy", base / "auth-bad", "tester",
+                                          unsignedBundle);
+        check(!bad.ok, "B1: publish without authorized approval is rejected by the Producer");
     }
 
     // ===== E1: same revision, changed content => DIFFERENT baseline (the counterexample) =====

@@ -156,9 +156,26 @@ bool ReleaseAuthority::signatureEqual(std::string_view a, std::string_view b)
     return diff == 0;
 }
 
-ReleaseAuthorityBundle ReleaseAuthority::signReleaseAuthority(std::string_view canonicalSource)
+namespace {
+// B1 (P0-G): an approval is valid only when it is explicit and attributable.
+bool isValidApproval(const ReleaseApprovalRecord& a)
+{
+    return !a.approver.empty() && a.decision == "approved" && !a.decidedAt.empty()
+        && !a.authorityId.empty();
+}
+}  // namespace
+
+ReleaseAuthorityBundle ReleaseAuthority::signReleaseAuthority(
+    std::string_view canonicalSource, const ReleaseApprovalRecord& approval)
 {
     ReleaseAuthorityBundle bundle;
+    // Fail closed when no explicit, attributable approval is supplied. Signing is
+    // never auto-approved: an attacker editing the .hy cannot mint a release without
+    // both the trust anchor and a legitimate approval record.
+    if (!isValidApproval(approval)) {
+        return bundle;
+    }
+
     const std::string sourceDigest = canonicalSourceDigest(canonicalSource);
 
     rapidjson::Document doc;
@@ -190,15 +207,28 @@ ReleaseAuthorityBundle ReleaseAuthority::signReleaseAuthority(std::string_view c
     bundle.revision.sourceDigest = sourceDigest;
     bundle.revisionSignature = signRevision(bundle.revision);
 
+    // The approval facts are bound to this exact revision and its source digest, and
+    // carry the explicit approver identity / decision / policy / timestamp — never
+    // auto-filled.
     bundle.approval.projectId = bundle.revision.projectId;
     bundle.approval.revisionId = bundle.revision.revisionId;
     bundle.approval.sourceDigest = sourceDigest;
-    bundle.approval.approver = "release-manager";
-    bundle.approval.decision = "approved";
-    bundle.approval.authorityId = authorityId();
+    bundle.approval.approver = approval.approver;
+    bundle.approval.decision = approval.decision;
+    bundle.approval.authorityId = approval.authorityId;
     bundle.approvalSignature = signApproval(bundle.approval);
 
     return bundle;
+}
+
+bool ReleaseAuthority::verify(const ReleaseAuthorityBundle& bundle)
+{
+    if (!verifyRevision(bundle.revision, bundle.revisionSignature)) return false;
+    if (!verifyApproval(bundle.approval, bundle.approvalSignature)) return false;
+    // The approval must bind the same project/revision/source as the revision facts.
+    return bundle.approval.projectId == bundle.revision.projectId
+        && bundle.approval.revisionId == bundle.revision.revisionId
+        && bundle.approval.sourceDigest == bundle.revision.sourceDigest;
 }
 
 }  // namespace huayan::service::engineeringpackage

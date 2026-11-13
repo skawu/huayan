@@ -401,9 +401,18 @@ private:
         const std::filesystem::path outDir =
             base / ("pkg-out-" + std::to_string(m_produceCounter++));
         huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
-        // B1: the managed repository/release service signs the revision + release approval.
+        // B1: the managed repository/release service signs the revision + release approval,
+        // authorized by an EXPLICIT, attributable approval record (never auto-approved).
+        huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
+        approval.approver = "release-manager";
+        approval.decision = "approved";
+        approval.policyId = "manual-release";
+        approval.decidedAt = "2026-11-13T00:00:00Z";
+        approval.authorityId =
+            huayan::service::engineeringpackage::ReleaseAuthority::authorityId();
         const auto authority =
-            huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(source);
+            huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(
+                source, approval);
         const auto result = producer.produce(srcPath, outDir, "p6-vertical", authority);
         if (!result.ok) {
             qWarning() << "produce failed:" << QString::fromStdString(result.error);

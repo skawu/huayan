@@ -1,4 +1,5 @@
 #include "PackageServiceImpl.h"
+#include "ReleaseAuthority.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <huayan/infrastructure/engineering/PackageRepository.h>
@@ -616,7 +617,13 @@ int main()
         check(source.find("\"sequence\": 1") != std::string::npos, "已构造已提交修订输入");
 
         const auto outDir = root / "formal";
-        auto result = svc.buildFormalRuntimePackage(source, outDir.string(), "tester");
+        huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
+        approval.approver = "tester";
+        approval.decision = "approved";
+        approval.policyId = "manual-release";
+        approval.decidedAt = "2026-11-13T00:00:00Z";
+        approval.authorityId = huayan::service::engineeringpackage::ReleaseAuthority::authorityId();
+        auto result = svc.buildFormalRuntimePackage(source, outDir.string(), approval);
         check(result.status == "built", "正式包构建成功");
         check(!result.packageId.empty(), "native packageId 非空");
         check(result.packageDigest.size() == 64, "packageDigest 为 64 字符 SHA-256");
@@ -653,7 +660,7 @@ int main()
         const std::string draft =
             R"({"metadata":{"id":"x"},"revision":{"revisionId":"r","sequence":0},"content":{}})";
         auto draftResult =
-            svc.buildFormalRuntimePackage(draft, (root / "draft").string(), "tester");
+            svc.buildFormalRuntimePackage(draft, (root / "draft").string(), approval);
         check(draftResult.status == "failed", "草稿修订 fail-closed");
         check(draftResult.packageDigest.empty(), "失败不产出 digest");
 
@@ -688,11 +695,11 @@ int main()
         // Direct spawn (no cmd.exe) avoids the Windows system() quote-stripping pitfall.
         rc = static_cast<int>(_spawnl(_P_WAIT, HUAYAN_PACKAGE_EXE_PATH, HUAYAN_PACKAGE_EXE_PATH,
                                       "--produce-formal", inputArg.c_str(), "--out",
-                                      outArg.c_str(), "--created-by", "tester", nullptr));
+                                      outArg.c_str(), "--approver", "tester", nullptr));
 #else
         const std::string cmd = std::string("\"") + HUAYAN_PACKAGE_EXE_PATH
             + "\" --produce-formal \"" + inputArg + "\" --out \"" + outArg
-            + "\" --created-by tester";
+            + "\" --approver tester";
         rc = std::system(cmd.c_str());
 #endif
         check(rc == 0, "服务进程 --produce-formal exit 0 (rc=" + std::to_string(rc) + ")");

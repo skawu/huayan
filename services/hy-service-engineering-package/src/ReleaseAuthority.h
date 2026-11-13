@@ -29,6 +29,24 @@ struct ReleaseApprovalFacts {
     std::string authorityId;   ///< which authority issued the approval
 };
 
+/// An explicit, attributable release approval issued by a trusted authority/operator.
+///
+/// B1 (P0-G): signing is NEVER auto-approved. A revision may only be released when
+/// an authority with the signing key attests an explicit approval carrying a real
+/// approver identity, a positive decision, the authorizing policy, and a decision
+/// timestamp. Editing any .hy cannot manufacture one (the attacker lacks both the
+/// signing key and a legitimate approval record). The key is held by the managed
+/// authority/signer; Producer/Designer/Runtime only carry verification capability
+/// (offline-authority threat model; migrating to an asymmetric public-key verifier
+/// is the stronger option and recommended for a future step).
+struct ReleaseApprovalRecord {
+    std::string approver;     ///< identity of the approving operator/authority
+    std::string decision;     ///< must equal "approved"
+    std::string policyId;     ///< release policy that authorized this approval
+    std::string decidedAt;    ///< ISO-8601 timestamp of the approval decision
+    std::string authorityId;  ///< which authority issued the approval
+};
+
 /// Trusted, signed release authority facts. Produced by the managed repository /
 /// release service (which holds the embedded trust anchor) — never by editing the .hy.
 struct ReleaseAuthorityBundle {
@@ -65,13 +83,23 @@ public:
     /// Constant-time hex equality (length + byte compare).
     [[nodiscard]] static bool signatureEqual(std::string_view a, std::string_view b);
 
-    /// Build a trusted authority bundle by signing the revision + release approval
-    /// facts of a canonical project source. This is the managed repository/release
-    /// service path: only code that holds the embedded trust anchor may mint a valid
-    /// bundle, so an attacker editing the .hy file cannot reproduce one. The canonical
-    /// document stays schema-clean (the signature lives in the release artifact, not
-    /// in the ProjectDocument per ADR-HY-015).
-    [[nodiscard]] static ReleaseAuthorityBundle signReleaseAuthority(std::string_view canonicalSource);
+    /// Build a trusted authority bundle by signing the revision + an EXPLICIT release
+    /// approval. B1 (P0-G): the approval is never auto-manufactured — it must carry a
+    /// real approver identity, a positive decision ("approved"), the authorizing
+    /// policy, and a decision timestamp. When `approval` is not a valid approval
+    /// (empty approver / decision != "approved" / empty decidedAt), the function fails
+    /// closed and returns an empty bundle (freeze() will reject it). Only code that
+    /// holds the trust anchor may mint a valid bundle, so an attacker editing the .hy
+    /// file cannot reproduce one. The canonical document stays schema-clean (the
+    /// signature lives in the release artifact, not in the ProjectDocument per
+    /// ADR-HY-015).
+    [[nodiscard]] static ReleaseAuthorityBundle signReleaseAuthority(
+        std::string_view canonicalSource, const ReleaseApprovalRecord& approval);
+
+    /// Verify a whole bundle: both the revision and the approval signatures must be
+    /// valid AND the approval must bind the same projectId/revisionId/sourceDigest as
+    /// the revision facts. Returns false on any inconsistency.
+    [[nodiscard]] static bool verify(const ReleaseAuthorityBundle& bundle);
 };
 
 }  // namespace huayan::service::engineeringpackage

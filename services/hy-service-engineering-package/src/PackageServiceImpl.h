@@ -34,10 +34,12 @@ public:
     // command already holds it) and persists a RuntimePackage record whose
     // packageDigest is the native #2966 digest accepted by the independent Runtime.
     // This is wired into the production service, not only under HUAYAN_BUILD_TESTS.
+    // B1 (P0-G): the release is authorized only by an explicit, attributable
+    // approval record — never auto-approved.
     domain::engineering::PackageBuildResult buildFormalRuntimePackage(
         std::string_view canonicalSourceJson,
         std::string_view outputDir,
-        std::string_view createdBy) override;
+        const ReleaseApprovalRecord& approval) override;
 
     std::optional<domain::engineering::RuntimePackage> getRuntimePackage(
         std::string_view packageId) const override;

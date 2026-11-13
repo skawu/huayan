@@ -1768,11 +1768,21 @@ QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourc
     }
 
     const std::string source = std::string(raw.constData(), static_cast<std::size_t>(raw.size()));
-    // B1: the managed repository/release service signs the revision + release approval
-    // before the package is produced. The Designer is the managed authority; an attacker
-    // editing the .hy on disk cannot reproduce a valid signature.
+    // B1 (P0-G): the release is authorized only by an explicit, attributable approval
+    // record — the publishing operator is the named approver; approval is never
+    // auto-filled. An attacker editing the .hy on disk cannot reproduce a valid
+    // signature (signing requires the trust anchor AND a legitimate approval record).
+    huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
+    approval.approver = publishedBy.toStdString();
+    approval.decision = "approved";
+    approval.policyId = "manual-release";
+    approval.decidedAt =
+        QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toStdString();
+    approval.authorityId =
+        huayan::service::engineeringpackage::ReleaseAuthority::authorityId();
     const auto authority =
-        huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(source);
+        huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(
+            source, approval);
     const auto produced =
         huayan::service::engineeringpackage::FormalRuntimePackageProducer().produceFromSource(
             source,

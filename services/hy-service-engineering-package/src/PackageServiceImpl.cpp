@@ -293,11 +293,17 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildRuntimePackage(
 domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePackage(
     std::string_view canonicalSourceJson,
     std::string_view outputDir,
-    std::string_view createdBy)
+    const ReleaseApprovalRecord& approval)
 {
     requireNotEmpty(canonicalSourceJson, "PACKAGE_PARAM_ERROR: canonicalSourceJson is empty");
     requireNotEmpty(outputDir, "PACKAGE_PARAM_ERROR: outputDir is empty");
-    requireNotEmpty(createdBy, "PACKAGE_PARAM_ERROR: createdBy is empty");
+    if (approval.approver.empty() || approval.decision != "approved") {
+        domain::engineering::PackageBuildResult result;
+        result.status = "failed";
+        result.errorCode = "PACKAGE_RELEASE_UNAUTHORIZED";
+        result.errorMessage = "release requires an explicit, approved ReleaseApprovalRecord";
+        return result;
+    }
 
     const auto now = nowEpochSec();
 
@@ -306,12 +312,13 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
     // manifest fallback here — if the source cannot be packaged into the frozen
     // contract the result is fail-closed.
     const std::string source = std::string(canonicalSourceJson);
-    // B1: the managed repository/release service signs the revision + release approval.
-    // This is the trusted authority path; the canonical source stays schema-clean and
-    // an attacker editing it cannot reproduce a valid signature.
-    const auto authority = ReleaseAuthority::signReleaseAuthority(source);
+    // B1: the managed repository/release service signs the revision + an EXPLICIT
+    // release approval. This is the trusted authority path; the canonical source
+    // stays schema-clean and an attacker editing it cannot reproduce a valid signature
+    // (signing requires the trust anchor AND a legitimate approval record).
+    const auto authority = ReleaseAuthority::signReleaseAuthority(source, approval);
     const auto r = m_formalProducer.produceFromSource(
-        source, std::filesystem::path(outputDir), std::string(createdBy), authority);
+        source, std::filesystem::path(outputDir), approval.approver, authority);
 
     domain::engineering::PackageBuildResult result;
     result.createdAt = now;

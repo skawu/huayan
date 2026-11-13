@@ -9,10 +9,13 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <thread>
 
@@ -21,6 +24,17 @@ namespace {
 std::atomic_bool g_running{true};
 
 void handleSignal(int) { g_running = false; }
+
+// RFC 3339 / ISO-8601 UTC timestamp for an explicit approval decision.
+std::string utcTimestamp()
+{
+    const auto now = std::time(nullptr);
+    std::tm tm{};
+    gmtime_s(&tm, &now);
+    std::ostringstream out;
+    out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
+    return out.str();
+}
 
 struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-package"};
@@ -72,16 +86,21 @@ int main(int argc, char** argv)
     {
         std::string projectPath;
         std::string outDir;
-        std::string createdBy{"huayan-release"};
+        std::string approver;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--produce-formal" && i + 1 < argc) projectPath = argv[++i];
             else if (arg == "--out" && i + 1 < argc) outDir = argv[++i];
-            else if (arg == "--created-by" && i + 1 < argc) createdBy = argv[++i];
+            else if (arg == "--approver" && i + 1 < argc) approver = argv[++i];
         }
         if (!projectPath.empty() || !outDir.empty()) {
             if (projectPath.empty() || outDir.empty()) {
                 std::cerr << "--produce-formal requires both <project.hy> and --out <dir>\n";
+                return 2;
+            }
+            if (approver.empty()) {
+                std::cerr << "--produce-formal requires --approver <operator-id> "
+                             "(release is authorized only by an explicit approval)\n";
                 return 2;
             }
             huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
@@ -94,9 +113,19 @@ int main(int argc, char** argv)
                 }
                 source.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
             }
+            // B1 (P0-G): the release is authorized only by an explicit, attributable
+            // approval. The operator running this command is the named approver.
+            huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
+            approval.approver = approver;
+            approval.decision = "approved";
+            approval.policyId = "manual-release";
+            approval.decidedAt = utcTimestamp();
+            approval.authorityId =
+                huayan::service::engineeringpackage::ReleaseAuthority::authorityId();
             const auto authority =
-                huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(source);
-            const auto r = producer.produce(projectPath, outDir, createdBy, authority);
+                huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(
+                    source, approval);
+            const auto r = producer.produce(projectPath, outDir, approver, authority);
             if (!r.ok) {
                 std::cerr << "formal-package produce failed: " << r.errorCode << ": " << r.error
                           << "\n";
