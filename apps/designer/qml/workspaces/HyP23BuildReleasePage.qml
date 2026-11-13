@@ -114,10 +114,9 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 12
                 wrapMode: Text.WordWrap
-                text: "正式发布链路状态：本页「发布运行包」已真实生成 huayan-runtime-package/1.0（含 contentHash + manifestJson），"
-                      + "可由独立 Runtime 经 --package 接纳运行，与 CLI --export-runtime-package 产出逐字节一致。"
-                      + "\n未在本动作接线：签名 / 部署（Release Baseline → Snapshot → 接纳 / 激活）属生产写入，按既有合同需单独授权；"
-                      + "运行包本身不含签与激活态，符合当前发布验收边界。"
+                text: "「发布运行包」保留旧版 JSON 兼容出口；「正式发布（目录包）」使用独立 Runtime 接纳的目录格式。"
+                      + "\n目录包生成不等于已获授权的 Release Baseline、环境激活或现场发布；"
+                      + "未完成的批准、环境绑定和运行验收必须保持未确认状态。"
                 color: HyPrototypeTheme.textPrimary
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont
@@ -208,9 +207,10 @@ Rectangle {
                             wrapMode: Text.Wrap
                             text: {
                                 const r = root.exportResult || {}
-                                if (!r.ok && !r.error) return "尚未发布。保存工程后填写目标路径，点击「发布运行包」。"
+                                if (!r.ok && !r.error) return "尚未生成产物。请先保存合法工程并选择输出路径。"
                                 if (!r.ok) return "失败：" + (r.error || "未知错误")
-                                return "成功：已生成本地 RuntimePackage 文件（含 contentHash），等待目标 Runtime 接纳/激活后才会进入运行。"
+                                if (r.packageDir) return "正式目录包已生成；尚未取得现场激活授权。"
+                                return "兼容 JSON 文件已导出；它不能替代正式目录包接纳与激活。"
                             }
                             color: (function () {
                                 const r = root.exportResult || {}
@@ -229,20 +229,20 @@ Rectangle {
                             Layout.fillWidth: true
 
                             Label { text: "路径"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
-                            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.exportResult.path || ""; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
-                            Label { text: "大小"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
-                            Text { text: (root.exportResult.size || 0) + " bytes"; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
-                            Label { text: "contentHash"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
+                            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.exportResult.packageDir || root.exportResult.path || ""; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
+                            Label { text: root.exportResult.packageDir ? "Package ID" : "大小"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
+                            Text { text: root.exportResult.packageDir ? (root.exportResult.packageId || "") : ((root.exportResult.size || 0) + " bytes"); font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
+                            Label { text: root.exportResult.packageDir ? "Package Digest" : "contentHash"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
                             Text {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WrapAnywhere
-                                text: root.exportResult.contentHash || ""
+                                text: root.exportResult.packageDigest || root.exportResult.contentHash || ""
                                 font.pixelSize: 11
                                 font.family: "Consolas"
                                 color: HyPrototypeTheme.textPrimary
                             }
                             Label { text: "类型"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
-                            Text { text: root.exportResult.documentType || ""; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
+                            Text { text: root.exportResult.packageDir ? "正式目录包（未激活）" : (root.exportResult.documentType || ""); font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
                         }
                         Item { Layout.fillHeight: true }
                     }
