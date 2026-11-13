@@ -796,6 +796,10 @@ int main(int argc, char *argv[]) {
                             }
                         });
                     });
+                } else {
+                    qCritical() << "Screenshot requested but Designer root is not a QQuickWindow";
+                    appendStartupLog(QStringLiteral("screenshot failed: no QQuickWindow root"));
+                    return 3;
                 }
             }
         } else {
