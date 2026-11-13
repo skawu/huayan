@@ -902,19 +902,37 @@ Rectangle {
             }
             components.push(info)
         }
+        // Variable-size industrial devices must not overlap: calculate
+        // column and row extents from the complete resolved kit, not each
+        // component's own width/height (which gave inconsistent offsets).
+        const gap = 24
+        const cols = 2
+        const columnWidths = [0, 0]
+        const rowHeights = []
+        for (let i = 0; i < components.length; ++i) {
+            const col = i % cols
+            const row = Math.floor(i / cols)
+            const size = components[i].defaultSize || {}
+            const width = Math.max(8, Number(size.width) || 160)
+            const height = Math.max(8, Number(size.height) || 100)
+            columnWidths[col] = Math.max(columnWidths[col], width)
+            rowHeights[row] = Math.max(rowHeights[row] || 0, height)
+        }
+        const columnX = [baseX, baseX + columnWidths[0] + gap]
+        const rowY = []
+        let nextY = baseY
+        for (let row = 0; row < rowHeights.length; ++row) {
+            rowY[row] = nextY
+            nextY += rowHeights[row] + gap
+        }
         root._pushUndo()
         const previousSuppression = root._undoSuppressed
         root._undoSuppressed = true
         try {
-            const gap = 24
-            const cols = 2
             for (let i = 0; i < components.length; ++i) {
                 const info = components[i]
-                const col = i % cols
-                const row = Math.floor(i / cols)
-                const w = info.defaultSize.width
-                const h = info.defaultSize.height
-                root.addCanvasWidget(info.displayName, baseX + col * (w + gap), baseY + row * (h + gap), "", info)
+                root.addCanvasWidget(info.displayName,
+                    columnX[i % cols], rowY[Math.floor(i / cols)], "", info)
             }
         } finally {
             root._undoSuppressed = previousSuppression
