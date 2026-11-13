@@ -791,11 +791,30 @@ Rectangle {
             lbl = label ? label : (info.displayName || info.type || "资产组件")
             col = tokens.pageSurfaceRaised
         } else {
-            const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
-            type = t.type
-            lbl = label ? label : t.label
-            col = t.color
-            _insertTypeCursor++
+            // An explicit library choice is authoritative. The old fallback
+            // rotated Button/Text/Indicator/Gauge regardless of which widget
+            // the user clicked, producing a different object than requested.
+            const requestedType = String(info.type || "")
+            let matched = null
+            for (let i = 0; i < _widgetTypes.length; ++i) {
+                if (_widgetTypes[i].type === requestedType) {
+                    matched = _widgetTypes[i]
+                    break
+                }
+            }
+            if (requestedType.length > 0) {
+                type = requestedType
+                lbl = label || info.displayName || (matched ? matched.label : requestedType)
+                col = matched ? matched.color : tokens.pageSurfaceRaised
+            } else {
+                // Only the legacy explicit "insert generic" path (which
+                // supplies no type) retains the historical cycling behavior.
+                const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
+                type = t.type
+                lbl = label || t.label
+                col = t.color
+                _insertTypeCursor++
+            }
         }
         next.push({
             id: (objectId && objectId.length > 0) ? objectId : root.nextUniqueWidgetId(),
