@@ -97,6 +97,8 @@ int main(int argc, char** argv) {
     check(!insert(canvas, malformed, 10, 20, invoked) && invoked,
           "missing type fails closed");
     check(widgets(canvas).size() == original, "invalid insert leaves widgets unchanged");
+    check(canvas->property("statusIsError").toBool(),
+          "invalid insert is visibly reported as an error");
 
     const QVariantMap nonexistentKit{
         {QStringLiteral("fromAssetKit"), true},
@@ -104,6 +106,8 @@ int main(int argc, char** argv) {
     check(!insert(canvas, nonexistentKit, 10, 20, invoked) && invoked,
           "kit with absent canonical asset rejected");
     check(widgets(canvas).size() == original, "absent asset does not create partial kit");
+    check(canvas->property("statusIsError").toBool(),
+          "missing industrial asset is visibly reported as an error");
 
     // Use the controller's actual installed asset catalog, not invented IDs.
     const QVariantList assets = controller.assetCatalog()
@@ -161,6 +165,8 @@ int main(int argc, char** argv) {
           "closed project refuses insertion");
     check(widgets(canvas).size() == original,
           "closed-project rejection leaves canvas unchanged");
+    check(canvas->property("statusIsError").toBool(),
+          "closed-project rejection is visibly reported as an error");
 
     std::printf(failures == 0 ? "CANVAS-INSERT-CONTRACT PASS\n"
                               : "CANVAS-INSERT-CONTRACT FAIL (%d)\n", failures);
