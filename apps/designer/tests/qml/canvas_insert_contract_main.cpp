@@ -86,9 +86,35 @@ int main(int argc, char** argv) {
     check(insert(canvas, chosen, 64, 96, invoked) && invoked, "explicit Text insert accepted");
     const QVariantList afterText = widgets(canvas);
     check(afterText.size() == original + 1, "one chosen widget inserted");
-    if (afterText.size() == original + 1)
+    if (afterText.size() == original + 1) {
         check(afterText.last().toMap().value(QStringLiteral("type")).toString()
             == QStringLiteral("Text"), "inserted type equals requested Text");
+
+        // Version-pinning is user-visible engineering state. Exercise the
+        // actual P11 serialization boundary, not a test-only JSON mapper.
+        QVariantList pinned = afterText;
+        QVariantMap last = pinned.last().toMap();
+        last.insert(QStringLiteral("sourceVersion"), QStringLiteral("2.4.1"));
+        last.insert(QStringLiteral("inherit"), false);
+        pinned[pinned.size() - 1] = last;
+        canvas->setProperty("canvasWidgets", pinned);
+        QVariant savedProjection;
+        const bool serialized = QMetaObject::invokeMethod(canvas, "buildItemsFromCanvas",
+            Q_RETURN_ARG(QVariant, savedProjection));
+        check(serialized, "P11 canonical item projection method available");
+        const QVariantList savedItems = savedProjection.toList();
+        check(savedItems.size() == original + 1,
+              "canonical projection keeps inserted widget count");
+        if (savedItems.size() == original + 1) {
+            const QVariantMap saved = savedItems.last().toMap();
+            check(saved.value(QStringLiteral("sourceVersion")).toString()
+                    == QStringLiteral("2.4.1"),
+                  "canonical projection preserves component sourceVersion");
+            check(saved.contains(QStringLiteral("inherit"))
+                    && !saved.value(QStringLiteral("inherit")).toBool(),
+                  "canonical projection preserves inherit=false version pin");
+        }
+    }
     undo(canvas);
     check(widgets(canvas).size() == original, "one undo restores original canvas");
 
