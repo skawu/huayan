@@ -886,18 +886,27 @@ Rectangle {
 
     // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
     function addCanvasKit(kitInfo, baseX, baseY) {
-        if (!kitInfo || !Array.isArray(kitInfo.componentIds)
-                || kitInfo.componentIds.length === 0) {
-            root.showStatus("无法插入套件：缺少组件清单")
+        // The authoritative catalog originates in C++ QVariantList. QML can
+        // expose it as an array-like object for which Array.isArray is false.
+        // Use the same readList boundary as canonical project pages/items.
+        const ids = root.readList(kitInfo ? kitInfo.componentIds : undefined,
+                                  "kit.componentIds")
+        if (!ids.valid || ids.value.length === 0) {
+            root.showStatus("无法插入套件：缺少有效组件清单")
             return false
         }
         // A kit must insert fully or not at all. Resolve every canonical
         // asset BEFORE changing canvas state or pushing an undo snapshot.
         const components = []
-        for (let i = 0; i < kitInfo.componentIds.length; ++i) {
-            const info = root.resolveKitComponentInfo(kitInfo.componentIds[i])
+        for (let i = 0; i < ids.value.length; ++i) {
+            const componentId = ids.value[i]
+            if (typeof componentId !== "string" || componentId.length === 0) {
+                root.showStatus("无法插入套件：组件标识无效")
+                return false
+            }
+            const info = root.resolveKitComponentInfo(componentId)
             if (!info) {
-                root.showStatus("无法插入套件：组件资产不存在（" + kitInfo.componentIds[i] + "）")
+                root.showStatus("无法插入套件：组件资产不存在（" + componentId + "）")
                 return false
             }
             components.push(info)
