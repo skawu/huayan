@@ -384,6 +384,9 @@ int main()
                     file.write(invalidJson.data(), static_cast<std::streamsize>(invalidJson.size()));
                 }
                 CONTRACT(!ProjectRepository::readDocumentFromPath(invalidPath).has_value(), name);
+                const auto diagnosed = ProjectRepository::readDocumentFromPathDiagnosed(invalidPath);
+                CONTRACT(diagnosed.status == ProjectRepository::ProjectDocumentReadStatus::InvalidOrCorrupt,
+                         name);
                 std::filesystem::remove(invalidPath);
             };
             bool acceptsValid = true;
