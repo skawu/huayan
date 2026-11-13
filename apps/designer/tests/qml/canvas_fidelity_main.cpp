@@ -226,6 +226,87 @@ int main(int argc, char* argv[])
             QStringLiteral("write-failure not success: saveOk=%1 sequenceUnchanged=%2").arg(!saveOk.toBool()).arg(seqBefore == 1).toLocal8Bit().constData());
     }
 
+    // #1177 UX-P0: actual page lifecycle against the ONE editing authority.
+    // Former P11 buttons modified only pageModel; such fake tabs were lost
+    // by every save because canonical _loadedPages never changed.
+    {
+        QObject* p11 = eng::canvasItem(window);
+        if (!p11) {
+            eng::check(false, "P11 available for page lifecycle");
+        } else {
+            p11->setProperty("projectSourcePath", path);
+            QVariant created;
+            const bool invoked = QMetaObject::invokeMethod(
+                p11, "createCanvasPage", Q_RETURN_ARG(QVariant, created));
+            const QVariantList tabs = p11->property("pageModel").toList();
+            const QVariantList authorityPages = controller.editingDocument()
+                .value(QStringLiteral("project")).toMap()
+                .value(QStringLiteral("pages")).toList();
+            eng::check(invoked && created.toBool() && tabs.size() == 3
+                    && authorityPages.size() == 3,
+                "new P11 page exists in tabs AND authoritative editing document");
+            if (created.toBool()) {
+                QVariant inserted;
+                const QVariantMap component{
+                    {QStringLiteral("type"), QStringLiteral("Text")},
+                    {QStringLiteral("displayName"), QStringLiteral("新页面说明")}};
+                const bool dispatched = QMetaObject::invokeMethod(p11, "insertCanvasComponent",
+                    Q_RETURN_ARG(QVariant, inserted),
+                    Q_ARG(QVariant, QVariant(component)),
+                    Q_ARG(QVariant, QVariant(40)),
+                    Q_ARG(QVariant, QVariant(60)));
+                eng::check(dispatched && inserted.toBool()
+                        && p11->property("canvasWidgets").toList().size() == 1,
+                    "new canonical page accepts a real canvas component");
+                eng::invokeVoid0(window, "saveActivePage");
+                QTest::qWait(150);
+                QVariantList saved = eng::readRaw(path)
+                    .value(QStringLiteral("content")).toMap()
+                    .value(QStringLiteral("presentation")).toMap()
+                    .value(QStringLiteral("pages")).toList();
+                bool savedPage = false;
+                if (saved.size() == 3) {
+                    const QVariantMap last = saved.last().toMap();
+                    const QVariantList items = last.value(QStringLiteral("items")).toList();
+                    savedPage = !last.value(QStringLiteral("id")).toString().isEmpty()
+                        && items.size() == 1
+                        && items.first().toMap().value(QStringLiteral("type")).toString()
+                            == QStringLiteral("Text");
+                }
+                eng::check(savedPage, "new page and its widget persist in canonical .hy");
+
+                eng::invokeBool(window, "openProjectAt", QVariant(path));
+                QTest::qWait(250);
+                p11 = eng::canvasItem(window);
+                QVariant selected;
+                if (p11) QMetaObject::invokeMethod(p11, "applyPageIndex",
+                    Q_ARG(QVariant, QVariant(2)));
+                const QVariantList restored = p11
+                    ? p11->property("canvasWidgets").toList() : QVariantList{};
+                eng::check(restored.size() == 1
+                        && restored.first().toMap().value(QStringLiteral("type")).toString()
+                            == QStringLiteral("Text"),
+                    "P11 reload and tab switch restore added page's actual widget");
+
+                QVariant removed;
+                const bool deleted = p11 && QMetaObject::invokeMethod(
+                    p11, "deleteCanvasPage", Q_RETURN_ARG(QVariant, removed));
+                eng::check(deleted && removed.toBool()
+                        && controller.editingDocument().value(QStringLiteral("project"))
+                            .toMap().value(QStringLiteral("pages")).toList().size() == 2,
+                    "delete changes canonical page list, not only visible tabs");
+                eng::invokeVoid0(window, "saveActivePage");
+                QTest::qWait(150);
+                saved = eng::readRaw(path)
+                    .value(QStringLiteral("content")).toMap()
+                    .value(QStringLiteral("presentation")).toMap()
+                    .value(QStringLiteral("pages")).toList();
+                eng::check(saved.size() == 2,
+                    "removed page remains removed after canonical save");
+            }
+        }
+    }
+
     std::printf(eng::g_failures == 0
         ? "CANVAS-FIDELITY PASS (load/save via panel, multi-page+unknown fields, UUID, revision, no false-success)\n"
         : "CANVAS-FIDELITY FAIL (%d failures)\n", eng::g_failures);
