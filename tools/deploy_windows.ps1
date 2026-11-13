@@ -20,7 +20,7 @@ if (-not (Test-Path $outFull)) { New-Item -ItemType Directory -Path $outFull | O
 
 function Copy-Tree($rel) {
     $src = Join-Path $repo $rel
-    if (-not (Test-Path $src)) { Write-Warning "missing $src"; return }
+    if (-not (Test-Path $src)) { throw "required deployment source missing: $src" }
     $dst = Join-Path $outFull $rel
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
     Copy-Item -Recurse -Force "$src\*" $dst
@@ -42,8 +42,20 @@ Copy-Tree $Schemas
 Copy-Tree $Projects
 
 # Qt runtime + QML deps for both products.
-& "$QtBin\windeployqt.exe" --dir "$outFull" "$runtimeExe" "$designerExe" | Out-Null
+$deployTool = Join-Path $QtBin "windeployqt.exe"
+if (-not (Test-Path $deployTool)) { throw "missing windeployqt: $deployTool" }
+& $deployTool --dir "$outFull" "$runtimeExe" "$designerExe" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "windeployqt failed (exit=$LASTEXITCODE); bundle is invalid" }
+foreach ($rel in @("HuayanRuntime.exe", "HuayanDesigner.exe", "schemas/project-document.schema.json")) {
+    if (-not (Test-Path (Join-Path $outFull $rel))) {
+        throw "incomplete bundle: missing $rel"
+    }
+}
+$projectDir = Join-Path $outFull $Projects
+if (-not (Get-ChildItem -LiteralPath $projectDir -Filter "*.hy" -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+    throw "incomplete bundle: no canonical .hy projects in $projectDir"
+}
 
 Write-Host "==> Installed tree:"
 Get-ChildItem $outFull -Recurse -File | Select-Object -First 40 | ForEach-Object { "   $($_.FullName.Replace($outFull,'<install>'))" }
-Write-Host "==> Done. Binaries, Qt deps, schemas and projects are in $outFull"
+Write-Host "==> Portable directory prepared: $outFull (not yet a verified D1 installer)"
