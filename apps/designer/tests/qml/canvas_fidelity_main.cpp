@@ -315,6 +315,38 @@ int main(int argc, char* argv[])
         }
     }
 
+    // Page deletion must update the entry reference and cannot delete the
+    // final remaining screen. These are controller-owned structural facts,
+    // never inferred from the visible tab count.
+    {
+        const QVariantMap before = controller.editingDocument()
+            .value(QStringLiteral("project")).toMap();
+        const QVariantList pages = before.value(QStringLiteral("pages")).toList();
+        eng::check(pages.size() == 2, "page deletion guard fixture has two canonical pages");
+        if (pages.size() == 2) {
+            const QString firstId = pages.first().toMap().value(QStringLiteral("id")).toString();
+            const QString secondId = pages.last().toMap().value(QStringLiteral("id")).toString();
+            const int revision = controller.editingRevision();
+            eng::check(!controller.removeEditingPage(firstId, revision - 1),
+                "stale page deletion rejected before authority mutation");
+            eng::check(controller.editingRevision() == revision,
+                "rejected stale deletion leaves revision unchanged");
+            eng::check(controller.removeEditingPage(firstId, revision),
+                "current entry page removed by canonical authority");
+            const QVariantMap after = controller.editingDocument()
+                .value(QStringLiteral("project")).toMap();
+            eng::check(after.value(QStringLiteral("pages")).toList().size() == 1
+                    && after.value(QStringLiteral("entryPageId")).toString() == secondId,
+                "entryPageId reassigns to surviving canonical page");
+            const int finalRevision = controller.editingRevision();
+            eng::check(!controller.removeEditingPage(secondId, finalRevision)
+                    && controller.editingRevision() == finalRevision
+                    && controller.editingDocument().value(QStringLiteral("project"))
+                        .toMap().value(QStringLiteral("pages")).toList().size() == 1,
+                "last remaining engineering page cannot be deleted");
+        }
+    }
+
     std::printf(eng::g_failures == 0
         ? "CANVAS-FIDELITY PASS (load/save via panel, multi-page+unknown fields, UUID, revision, no false-success)\n"
         : "CANVAS-FIDELITY FAIL (%d failures)\n", eng::g_failures);
