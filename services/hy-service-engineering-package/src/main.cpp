@@ -103,6 +103,15 @@ int main(int argc, char** argv)
                              "(release is authorized only by an explicit approval)\n";
                 return 2;
             }
+            // P0-B1: --approver is a caller-controlled label, not a verified
+            // approval record. The normal CLI must not sign a production
+            // ReleaseBaseline until a separate trusted issuer supplies an
+            // independently verified decision for the exact project revision.
+            std::cerr << "formal-package rejected: RELEASE_APPROVAL_REQUIRED: "
+                         "a verified managed release approval is required; "
+                         "--approver alone cannot authorize production signing\n";
+            return 3;
+
             huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
             std::string source;
             {
