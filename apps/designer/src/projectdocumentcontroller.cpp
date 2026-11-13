@@ -1719,102 +1719,19 @@ QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourc
                                                            const QString &outDir,
                                                            const QString &publishedBy)
 {
-    // P0-F1: formal release from the Designer's saved canonical project. Uses the SAME
-    // single FormalRuntimePackageProducer the service/CLI use (no second producer),
-    // gated by the real P19 blockers and the saved revision facts. Only a committed,
-    // blocker-free canonical project can become a formal RuntimePackage directory.
+    // P0-B1: the current UI has only an unverified local actor label, not an
+    // independent ReleaseApproval. Deny signing until a trusted approval source
+    // is integrated; never convert publishedBy into decision=approved.
+    Q_UNUSED(sourcePath);
+    Q_UNUSED(publishedBy);
     QVariantMap result;
     result.insert(QStringLiteral("ok"), false);
     result.insert(QStringLiteral("packageDir"), outDir);
-
-    // P0-B1: a local provenance label (including publishedBy) is NOT evidence
-    // of a trusted ReleaseApproval. Until the managed approval authority is
-    // wired into this entry point, deny formal signing instead of minting
-    // decision=approved from caller-controlled text. Read-only engineering
-    // export remains available through the separate compatibility operation.
-    Q_UNUSED(sourcePath);
-    Q_UNUSED(publishedBy);
-    const QString approvalError = QStringLiteral(
-        "正式发布等待经核验的批准记录；本地操作者名称不能作为发布授权");
     result.insert(QStringLiteral("errorCode"), QStringLiteral("RELEASE_APPROVAL_REQUIRED"));
-    result.insert(QStringLiteral("error"), approvalError);
-    setLastError(approvalError);
-    return result;
-
-    QFile src(sourcePath);
-    if (!src.open(QIODevice::ReadOnly)) {
-        const QString err = QStringLiteral("无法读取源工程文件：") + sourcePath;
-        result.insert(QStringLiteral("error"), err);
-        setLastError(err);
-        return result;
-    }
-    const QByteArray raw = src.readAll();
-    src.close();
-    const QJsonDocument doc = QJsonDocument::fromJson(raw);
-    if (!doc.isObject()) {
-        const QString err = QStringLiteral("源工程不是合法 canonical JSON");
-        result.insert(QStringLiteral("error"), err);
-        setLastError(err);
-        return result;
-    }
-
-    // P19 gate: real blockers reject the formal release (no "any JSON -> release").
-    QVariantMap uiDoc = editingDocument();
-    QVariantMap project = uiDoc.value(QStringLiteral("project")).toMap();
-    if (project.value(QStringLiteral("pages")).toList().isEmpty()) {
-        const QVariantMap canonical = doc.toVariant().toMap();
-        const QVariantMap content = canonical.value(QStringLiteral("content")).toMap();
-        project.insert(QStringLiteral("pages"),
-                       content.value(QStringLiteral("presentation")).toMap()
-                           .value(QStringLiteral("pages")));
-        project.insert(QStringLiteral("tags"),
-                       content.value(QStringLiteral("data")).toMap().value(QStringLiteral("tags")));
-    }
-    uiDoc.insert(QStringLiteral("project"), project);
-    const QVariantMap validation = validateDesignerDocument(uiDoc);
-    const QVariantList blockers = validation.value(QStringLiteral("errors")).toList();
-    if (!blockers.isEmpty()) {
-        result.insert(QStringLiteral("error"),
-                      QStringLiteral("P19 校验未通过：%1 个阻断问题").arg(blockers.size()));
-        result.insert(QStringLiteral("blockers"), blockers);
-        setLastError(result.value(QStringLiteral("error")).toString());
-        return result;
-    }
-
-    const std::string source = std::string(raw.constData(), static_cast<std::size_t>(raw.size()));
-    // B1 (P0-G): the release is authorized only by an explicit, attributable approval
-    // record — the publishing operator is the named approver; approval is never
-    // auto-filled. An attacker editing the .hy on disk cannot reproduce a valid
-    // signature (signing requires the trust anchor AND a legitimate approval record).
-    huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
-    approval.approver = publishedBy.toStdString();
-    approval.decision = "approved";
-    approval.policyId = "manual-release";
-    approval.decidedAt =
-        QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toStdString();
-    approval.authorityId =
-        huayan::service::engineeringpackage::ReleaseAuthority::authorityId();
-    const auto authority =
-        huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(
-            source, approval);
-    const auto produced =
-        huayan::service::engineeringpackage::FormalRuntimePackageProducer().produceFromSource(
-            source,
-            std::filesystem::path(outDir.toStdString()), publishedBy.toStdString(), authority);
-    if (!produced.ok) {
-        result.insert(QStringLiteral("error"), QString::fromStdString(produced.error));
-        result.insert(QStringLiteral("errorCode"), QString::fromStdString(produced.errorCode));
-        setLastError(result.value(QStringLiteral("error")).toString());
-        return result;
-    }
-
-    result.insert(QStringLiteral("ok"), true);
-    result.insert(QStringLiteral("packageDir"), QString::fromStdString(produced.packageDir));
-    result.insert(QStringLiteral("packageId"), QString::fromStdString(produced.packageId));
-    result.insert(QStringLiteral("packageDigest"), QString::fromStdString(produced.packageDigest));
-    result.insert(QStringLiteral("releaseBaselineId"),
-                  QString::fromStdString(produced.releaseBaselineId));
-    setLastError(QString());
+    const QString error = QStringLiteral(
+        "正式发布等待经核验的批准记录；本地操作者名称不能作为发布授权");
+    result.insert(QStringLiteral("error"), error);
+    setLastError(error);
     return result;
 }
 
