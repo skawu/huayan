@@ -112,39 +112,7 @@ int main(int argc, char** argv)
                          "--approver alone cannot authorize production signing\n";
             return 3;
 
-            huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
-            std::string source;
-            {
-                std::ifstream in(projectPath, std::ios::binary);
-                if (!in) {
-                    std::cerr << "formal-package: cannot read project: " << projectPath << "\n";
-                    return 1;
-                }
-                source.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-            }
-            // B1 (P0-G): the release is authorized only by an explicit, attributable
-            // approval. The operator running this command is the named approver.
-            huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
-            approval.approver = approver;
-            approval.decision = "approved";
-            approval.policyId = "manual-release";
-            approval.decidedAt = utcTimestamp();
-            approval.authorityId =
-                huayan::service::engineeringpackage::ReleaseAuthority::authorityId();
-            const auto authority =
-                huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(
-                    source, approval);
-            const auto r = producer.produce(projectPath, outDir, approver, authority);
-            if (!r.ok) {
-                std::cerr << "formal-package produce failed: " << r.errorCode << ": " << r.error
-                          << "\n";
-                return 1;
-            }
-            std::cout << "formal-package produced packageId=" << r.packageId
-                      << " releaseBaselineId=" << r.releaseBaselineId
-                      << " projectRevision=" << r.projectRevision
-                      << " packageDigest=" << r.packageDigest << " dir=" << r.packageDir << "\n";
-            return 0;
+
         }
     }
 
