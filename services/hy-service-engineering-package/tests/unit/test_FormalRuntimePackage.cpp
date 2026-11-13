@@ -273,7 +273,25 @@ int main()
     // release authority and a signed, approved ReleaseApproval matches the source.
     {
         const std::string original = readAll(base / "pump-committed.hy");
-        const auto originalBundle = signBundle(original);  // the managed authority signed the real source
+        const auto originalBundle = signBundle(original);  // test signer (not real operator approval)
+
+        // Missing release policy or unknown issuer is not even a structurally
+        // admissible approval. This does not prove real operator authorization.
+        eng::ReleaseApprovalRecord incompletePolicy;
+        incompletePolicy.approver = "release-manager";
+        incompletePolicy.decision = "approved";
+        incompletePolicy.decidedAt = "2026-11-13T00:00:00Z";
+        incompletePolicy.authorityId = eng::ReleaseAuthority::authorityId();
+        const auto noPolicy = eng::ReleaseAuthority::signReleaseAuthority(
+            original, incompletePolicy);
+        check(noPolicy.revisionSignature.empty() && noPolicy.approvalSignature.empty(),
+              "B1: approval without policyId cannot be signed");
+        incompletePolicy.policyId = "manual-release";
+        incompletePolicy.authorityId = "unrecognized-release-issuer";
+        const auto badIssuer = eng::ReleaseAuthority::signReleaseAuthority(
+            original, incompletePolicy);
+        check(badIssuer.revisionSignature.empty() && badIssuer.approvalSignature.empty(),
+              "B1: unrecognized authorityId cannot be signed");
 
         // Forgery 1: impersonate a different committer (not the "unverified" marker). The
         // source facts no longer match the signed bundle -> reject (signature reused invalid).
