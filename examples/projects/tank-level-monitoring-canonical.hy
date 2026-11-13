@@ -9,7 +9,7 @@
   },
   "revision": {
     "revisionId": "d4e5f6a7-1234-4b56-9c7d-2e3f4a5b6c7d",
-    "sequence": 1,
+    "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-10-20T00:00:00Z",
     "committedBy": "huayan-example",

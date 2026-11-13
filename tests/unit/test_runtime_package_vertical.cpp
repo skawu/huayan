@@ -32,8 +32,11 @@
 #include <QTest>
 
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
+#include <sstream>
+#include <string>
 
 #include "core/services/TagServiceAdapter.h"
 #include "core/services/runtimedatabridge.h"
@@ -353,14 +356,34 @@ private:
         return predicate();
     }
 
+    int m_produceCounter = 0;
+
+    // The example fixture is an honest DRAFT (sequence 0); a committed revision is
+    // constructed explicitly as test input (never by editing the example in place).
     QString producePumpPackage()
     {
-        const std::filesystem::path source =
+        const std::filesystem::path fixture =
             std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy";
+        std::ifstream in(fixture, std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        std::string source = ss.str();
+        const std::string needle = "\"sequence\": 0";
+        const auto pos = source.find(needle);
+        if (pos != std::string::npos)
+            source.replace(pos, needle.size(), "\"sequence\": 1");
+
+        const std::filesystem::path base = std::filesystem::path(m_tmp.path().toStdString());
+        const std::filesystem::path srcPath =
+            base / ("pump-committed-" + std::to_string(m_produceCounter) + ".hy");
+        {
+            std::ofstream out(srcPath, std::ios::binary | std::ios::trunc);
+            out << source;
+        }
         const std::filesystem::path out =
-            std::filesystem::path(m_tmp.path().toStdString()) / "pkg-pump";
+            base / ("pkg-pump-" + std::to_string(m_produceCounter++));
         huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
-        const auto result = producer.produce(source, out, "p6-vertical");
+        const auto result = producer.produce(srcPath, out, "p6-vertical");
         if (!result.ok) {
             qWarning() << "produce failed:" << QString::fromStdString(result.error);
             return QString();

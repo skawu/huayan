@@ -1,7 +1,13 @@
 #include "FormalRuntimePackageProducer.h"
+#include "ReleaseBaselineFreeze.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
+
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -13,7 +19,20 @@ namespace rt = huayan::infrastructure::runtime;
 
 namespace {
 
-std::filesystem::path examplesDir() {
+int failed = 0;
+
+void check(bool condition, const std::string& message)
+{
+    if (!condition) {
+        std::cerr << "FAIL " << message << "\n";
+        ++failed;
+    } else {
+        std::cout << "PASS " << message << "\n";
+    }
+}
+
+std::filesystem::path examplesDir()
+{
 #ifdef HUAYAN_EXAMPLES_DIR
     return HUAYAN_EXAMPLES_DIR;
 #else
@@ -21,7 +40,8 @@ std::filesystem::path examplesDir() {
 #endif
 }
 
-std::filesystem::path tmpDir() {
+std::filesystem::path tmpDir()
+{
 #ifdef HUAYAN_TMP_DIR
     return HUAYAN_TMP_DIR;
 #else
@@ -29,169 +49,273 @@ std::filesystem::path tmpDir() {
 #endif
 }
 
-bool hasCode(const std::vector<rt::RuntimePackageDiagnostic>& diags, const std::string& code) {
-    return std::any_of(diags.begin(), diags.end(),
-                       [&](const rt::RuntimePackageDiagnostic& d) { return d.code == code; });
+void configureSchemaDir()
+{
+#ifdef HUAYAN_SCHEMAS_DIR
+#if defined(_WIN32)
+    _putenv_s("HUAYAN_SCHEMA_DIR", HUAYAN_SCHEMAS_DIR);
+#else
+    setenv("HUAYAN_SCHEMA_DIR", HUAYAN_SCHEMAS_DIR, 1);
+#endif
+#endif
 }
 
-std::string readAll(const std::filesystem::path& p) {
+std::string readAll(const std::filesystem::path& p)
+{
     std::ifstream in(p, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
-void writeAll(const std::filesystem::path& p, const std::string& s) {
+void writeAll(const std::filesystem::path& p, const std::string& s)
+{
     std::ofstream out(p, std::ios::binary | std::ios::trunc);
     out << s;
 }
 
+rapidjson::Document parse(const std::string& s)
+{
+    rapidjson::Document doc;
+    doc.Parse(s.c_str());
+    return doc;
+}
+
+std::string serialize(rapidjson::Document& doc)
+{
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    doc.Accept(writer);
+    return std::string(buffer.GetString(), buffer.GetSize());
+}
+
+/// Build an explicitly COMMITTED revision from a draft example (test input model).
+/// This is NOT a fixture bump: the example stays draft and is separately rejected.
+std::string committedCopy(const std::filesystem::path& example, const std::filesystem::path& out,
+                          int sequence = 1)
+{
+    auto doc = parse(readAll(example));
+    if (doc.HasParseError() || !doc.HasMember("revision") || !doc["revision"].IsObject()) {
+        return {};
+    }
+    auto& rev = doc["revision"];
+    if (!rev.HasMember("sequence")) rev.AddMember("sequence", rapidjson::Value(), doc.GetAllocator());
+    rev["sequence"].SetUint64(static_cast<unsigned>(sequence));
+    std::string text = serialize(doc);
+    writeAll(out, text);
+    return text;
+}
+
+/// Mutate the engineering `content` subtree while leaving the revision envelope
+/// byte-identical (the exact pseudo-baseline counterexample: same revision, changed
+/// content must NOT keep the same baseline id).
+void tamperContent(rapidjson::Document& doc)
+{
+    auto& content = doc["content"];
+    if (content.HasMember("data") && content["data"].IsObject()) {
+        auto& tags = content["data"]["tags"];
+        if (tags.IsArray() && !tags.Empty() && tags[0].IsObject() && tags[0].HasMember("value")) {
+            tags[0]["value"].SetDouble(999.5);
+            return;
+        }
+    }
+    auto& pages = content["presentation"]["pages"];
+    if (pages.IsArray() && !pages.Empty() && pages[0].HasMember("items")) {
+        auto& items = pages[0]["items"];
+        if (items.IsArray() && !items.Empty() && items[0].IsObject() && items[0].HasMember("x")) {
+            items[0]["x"].SetDouble(12345.0);
+            return;
+        }
+    }
+}
+
+bool hasCode(const std::vector<rt::RuntimePackageDiagnostic>& diags, const std::string& code)
+{
+    return std::any_of(diags.begin(), diags.end(),
+                       [&](const rt::RuntimePackageDiagnostic& d) { return d.code == code; });
+}
+
 }  // namespace
 
-int main() {
+int main()
+{
     std::cout << std::unitbuf;
-    int failed = 0;
+    configureSchemaDir();
 
-    const auto base = tmpDir() / "formal-pkg-p0d";
+    const auto base = tmpDir() / "formal-pkg-p0e";
     std::error_code ec;
     std::filesystem::remove_all(base, ec);
     std::filesystem::create_directories(base, ec);
 
     eng::FormalRuntimePackageProducer producer;
+    const auto pumpExample = examplesDir() / "pump-station-monitoring-canonical.hy";
+    const auto tankExample = examplesDir() / "tank-level-monitoring-canonical.hy";
 
-    // -------------------------------------------------------------------------
-    // A.2 / C: native admit() ACCEPTS the produced package (pump)
-    // -------------------------------------------------------------------------
+    // ===== E1: draft example is a Candidate, NOT a released baseline =====
     {
-        auto out = base / "pump";
-        auto r = producer.produce(examplesDir() / "pump-station-monitoring-canonical.hy", out, "p0d-test");
-        if (!r.ok) {
-            std::cerr << "FAIL produce(pump): " << r.error << "\n";
-            ++failed;
-        } else {
-            auto res = rt::RuntimePackageAdmission().admit(out);
-            if (!res.admitted) {
-                std::cerr << "FAIL admit(pump): ";
-                for (auto& d : res.diagnostics) std::cerr << "[" << d.code << "] " << d.message << " ";
-                std::cerr << "\n";
-                ++failed;
-            } else {
-                std::cout << "PASS admit(pump) pkg=" << res.package->packageId
-                          << " digest=" << res.package->packageDigest.substr(0, 12) << "\n";
-            }
+        auto r = producer.produce(pumpExample, base / "draft", "p0e-test");
+        check(!r.ok && r.errorCode == "PACKAGE_CANDIDATE_NOT_RELEASED",
+              "draft example rejected as candidate (not a baseline)");
+        check(!std::filesystem::exists(base / "draft"), "no package dir for a draft candidate");
+    }
+
+    // ===== E1: committed pump/tank accepted by NATIVE admit() =====
+    {
+        committedCopy(pumpExample, base / "pump-committed.hy");
+        auto r = producer.produce(base / "pump-committed.hy", base / "pump", "p0e-test");
+        check(r.ok, "produce(pump committed) ok [" + r.errorCode + "]");
+        if (r.ok) {
+            check(r.releaseBaselineId.rfind("bl-", 0) == 0 && r.releaseBaselineId.size() == 67,
+                  "releaseBaselineId is bl-<64hex>");
+            const auto res = rt::RuntimePackageAdmission().admit(std::filesystem::path(r.packageDir));
+            check(res.admitted, "native admit(pump) accepts");
+            check(std::filesystem::exists(std::filesystem::path(r.tagCatalogPath)),
+                  "resources/tag-catalog.json exists");
+            const std::string catalog = readAll(r.tagCatalogPath);
+            check(catalog.find("motor_status") != std::string::npos
+                      && catalog.find("\"int\"") != std::string::npos,
+                  "tag catalog carries real dataType (motor_status=int)");
+        }
+
+        committedCopy(tankExample, base / "tank-committed.hy");
+        auto rt2 = producer.produce(base / "tank-committed.hy", base / "tank", "p0e-test");
+        check(rt2.ok, "produce(tank committed) ok [" + rt2.errorCode + "]");
+        if (rt2.ok) {
+            const auto res = rt::RuntimePackageAdmission().admit(std::filesystem::path(rt2.packageDir));
+            check(res.admitted, "native admit(tank) accepts");
         }
     }
 
-    // -------------------------------------------------------------------------
-    // C: native admit() ACCEPTS the produced package (tank, non-pump generality)
-    // -------------------------------------------------------------------------
+    // ===== E1: same revision, changed content => DIFFERENT baseline (the counterexample) =====
     {
-        auto out = base / "tank";
-        auto r = producer.produce(examplesDir() / "tank-level-monitoring-canonical.hy", out, "p0d-test");
-        if (!r.ok) {
-            std::cerr << "FAIL produce(tank): " << r.error << "\n";
-            ++failed;
-        } else {
-            auto res = rt::RuntimePackageAdmission().admit(out);
-            if (!res.admitted) {
-                std::cerr << "FAIL admit(tank): ";
-                for (auto& d : res.diagnostics) std::cerr << "[" << d.code << "] " << d.message << " ";
-                std::cerr << "\n";
-                ++failed;
-            } else {
-                std::cout << "PASS admit(tank) pkg=" << res.package->packageId << "\n";
-            }
-        }
+        const auto committedPath = base / "same-rev.hy";
+        committedCopy(pumpExample, committedPath);
+        auto sourceA = readAll(committedPath);
+
+        auto docB = parse(sourceA);
+        tamperContent(docB);
+        auto sourceB = serialize(docB);
+
+        const auto freezeA = eng::ReleaseBaselineFreeze::freeze(sourceA, "p0e-test");
+        const auto freezeB = eng::ReleaseBaselineFreeze::freeze(sourceB, "p0e-test");
+        check(freezeA.ok && freezeB.ok, "both revisions freeze");
+        check(freezeA.record.revisionId == freezeB.record.revisionId
+                  && freezeA.record.sequence == freezeB.record.sequence,
+              "counterexample keeps the SAME revision facts");
+        check(freezeA.record.baselineId != freezeB.record.baselineId,
+              "changed content yields a DIFFERENT baselineId");
+
+        std::string detail;
+        check(eng::ReleaseBaselineFreeze::verify(freezeA.record, sourceA, detail),
+              "baseline re-verifies against its own source");
+        detail.clear();
+        check(!eng::ReleaseBaselineFreeze::verify(freezeA.record, sourceB, detail),
+              "baseline REJECTS a tampered source (" + detail + ")");
+
+        // Produce both to distinct dirs and confirm the package baseline differs too.
+        writeAll(base / "same-rev-a.hy", sourceA);
+        writeAll(base / "same-rev-b.hy", sourceB);
+        auto pa = producer.produce(base / "same-rev-a.hy", base / "pkg-same-a", "p0e-test");
+        auto pb = producer.produce(base / "same-rev-b.hy", base / "pkg-same-b", "p0e-test");
+        check(pa.ok && pb.ok && pa.releaseBaselineId != pb.releaseBaselineId,
+              "packages bind different baselines for identical revision + changed content");
     }
 
-    // -------------------------------------------------------------------------
-    // C: tamper snapshot content -> PACKAGE_INTEGRITY_MISMATCH (fail-closed)
-    // -------------------------------------------------------------------------
+    // ===== E1: unauthorized (missing committedBy) fails closed =====
     {
-        auto out = base / "tamper";
-        producer.produce(examplesDir() / "pump-station-monitoring-canonical.hy", out, "p0d-test");
+        auto doc = parse(readAll(base / "pump-committed.hy"));
+        doc["revision"].RemoveMember("committedBy");
+        writeAll(base / "unauth.hy", serialize(doc));
+        auto r = producer.produce(base / "unauth.hy", base / "unauth", "p0e-test");
+        check(!r.ok && r.errorCode == "RELEASE_BASELINE_UNAUTHORIZED",
+              "missing committedBy => RELEASE_BASELINE_UNAUTHORIZED");
+    }
+
+    // ===== E1: binding references an undeclared tag => fail closed =====
+    {
+        auto doc = parse(readAll(base / "pump-committed.hy"));
+        auto& items = doc["content"]["presentation"]["pages"][0]["items"];
+        items[0]["bindingModels"][0]["sourceRef"].SetString("ghost_tag", doc.GetAllocator());
+        writeAll(base / "unresolved.hy", serialize(doc));
+        auto r = producer.produce(base / "unresolved.hy", base / "unresolved", "p0e-test");
+        check(!r.ok && r.errorCode == "PACKAGE_BINDING_TAG_UNRESOLVED",
+              "binding to undeclared tag => PACKAGE_BINDING_TAG_UNRESOLVED");
+    }
+
+    // ===== E1: tag without dataType => fail closed (no typeless package) =====
+    {
+        auto doc = parse(readAll(base / "pump-committed.hy"));
+        doc["content"]["data"]["tags"][0].RemoveMember("dataType");
+        writeAll(base / "typeless.hy", serialize(doc));
+        auto r = producer.produce(base / "typeless.hy", base / "typeless", "p0e-test");
+        check(!r.ok && r.errorCode == "PACKAGE_TAG_TYPE_MISSING",
+              "tag without dataType => PACKAGE_TAG_TYPE_MISSING");
+    }
+
+    // ===== E1: output collision must not overwrite, and no staging leftovers =====
+    {
+        const auto out = base / "collision";
+        std::filesystem::create_directories(out, ec);
+        writeAll(out / "keep.txt", "sentinel");
+        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test");
+        check(!r.ok && r.errorCode == "PACKAGE_OUTPUT_EXISTS",
+              "existing output path is not overwritten (PACKAGE_OUTPUT_EXISTS)");
+        check(readAll(out / "keep.txt") == "sentinel", "existing output content preserved");
+        int staging = 0;
+        for (const auto& e : std::filesystem::directory_iterator(base, ec))
+            if (e.path().filename().string().find(".staging-") != std::string::npos) ++staging;
+        check(staging == 0, "no staging directory left behind after a failed commit");
+    }
+
+    // ===== native admission negatives (unchanged invariants) =====
+    {
+        const auto out = base / "tamper";
+        // 'tamper' dir must be fresh; produce first.
+        std::filesystem::remove_all(out, ec);
+        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test");
+        check(r.ok, "produce for tamper case");
         auto snapPath = out / "runtime-snapshot.json";
         std::string s = readAll(snapPath);
-        if (!s.empty()) {
-            s[1] = (s[1] == 'x') ? 'y' : 'x';
-            writeAll(snapPath, s);
-        }
+        if (!s.empty()) { s[1] = (s[1] == 'x') ? 'y' : 'x'; writeAll(snapPath, s); }
         auto res = rt::RuntimePackageAdmission().admit(out);
-        if (res.admitted || !hasCode(res.diagnostics, "PACKAGE_INTEGRITY_MISMATCH")) {
-            std::cerr << "FAIL negative(tamper): ";
-            for (auto& d : res.diagnostics) std::cerr << "[" << d.code << "] " << d.message << " ";
-            std::cerr << "\n";
-            ++failed;
-        } else {
-            std::cout << "PASS negative(tamper) -> PACKAGE_INTEGRITY_MISMATCH\n";
-        }
+        check(!res.admitted && hasCode(res.diagnostics, "PACKAGE_INTEGRITY_MISMATCH"),
+              "tampered snapshot => PACKAGE_INTEGRITY_MISMATCH");
     }
-
-    // -------------------------------------------------------------------------
-    // C: missing snapshot file -> RUNTIME_SNAPSHOT_INVALID (fail-closed)
-    // -------------------------------------------------------------------------
     {
-        auto out = base / "missing";
-        producer.produce(examplesDir() / "pump-station-monitoring-canonical.hy", out, "p0d-test");
+        const auto out = base / "missing";
+        std::filesystem::remove_all(out, ec);
+        auto r = producer.produce(base / "pump-committed.hy", out, "p0e-test");
+        check(r.ok, "produce for missing case");
         std::filesystem::remove(out / "runtime-snapshot.json", ec);
         auto res = rt::RuntimePackageAdmission().admit(out);
-        if (res.admitted || !hasCode(res.diagnostics, "RUNTIME_SNAPSHOT_INVALID")) {
-            std::cerr << "FAIL negative(missing): ";
-            for (auto& d : res.diagnostics) std::cerr << "[" << d.code << "] " << d.message << " ";
-            std::cerr << "\n";
-            ++failed;
-        } else {
-            std::cout << "PASS negative(missing) -> RUNTIME_SNAPSHOT_INVALID\n";
-        }
+        check(!res.admitted && hasCode(res.diagnostics, "RUNTIME_SNAPSHOT_INVALID"),
+              "missing snapshot => RUNTIME_SNAPSHOT_INVALID");
     }
-
-    // -------------------------------------------------------------------------
-    // C: malformed manifest JSON -> PACKAGE_MANIFEST_INVALID (fail-closed)
-    // -------------------------------------------------------------------------
     {
-        auto out = base / "broken";
+        const auto out = base / "broken";
         std::filesystem::create_directories(out, ec);
         writeAll(out / "manifest.json", "{ this is not valid json ");
         writeAll(out / "runtime-snapshot.json", "{}");
         auto res = rt::RuntimePackageAdmission().admit(out);
-        if (res.admitted || !hasCode(res.diagnostics, "PACKAGE_MANIFEST_INVALID")) {
-            std::cerr << "FAIL negative(broken): ";
-            for (auto& d : res.diagnostics) std::cerr << "[" << d.code << "] " << d.message << " ";
-            std::cerr << "\n";
-            ++failed;
-        } else {
-            std::cout << "PASS negative(broken) -> PACKAGE_MANIFEST_INVALID\n";
-        }
+        check(!res.admitted && hasCode(res.diagnostics, "PACKAGE_MANIFEST_INVALID"),
+              "malformed manifest => PACKAGE_MANIFEST_INVALID");
     }
-
-    // -------------------------------------------------------------------------
-    // C / A.2: the PRE-FIX (legacy) product is deterministically REJECTED by the
-    // native admission (wrong contract + missing required members), proving the
-    // old self-built Producer + self-built verifier was not an independent check.
-    // -------------------------------------------------------------------------
     {
-        auto out = base / "legacy";
+        const auto out = base / "legacy";
         std::filesystem::create_directories(out, ec);
-        std::string legacy =
-            R"({"contract":"runtime-package-manifest/1","package":{"id":"x","version":"1.0.0"},)"
-            R"("source":{"projectId":"p","projectRevision":"1","releaseBaselineId":"b"},)"
-            R"("runtime":{"product":"huayan-runtime","contract":"runtime-package-manifest/1"},)"
-            R"("snapshot":{"snapshotId":"s","path":"runtime-snapshot.json","size":0,)"
-            R"("sha256":"0000000000000000000000000000000000000000000000000000000000000000"},)"
-            R"("integrity":{"algorithm":"SHA-256","contract":"runtime-package-integrity/1",)"
-            R"("packageDigest":"0000000000000000000000000000000000000000000000000000000000000000"},)"
-            R"("environmentRequirements":[]})";
-        writeAll(out / "manifest.json", legacy);
+        writeAll(out / "manifest.json",
+                 R"({"contract":"runtime-package-manifest/1","package":{"id":"x","version":"1.0.0"},)"
+                 R"("source":{"projectId":"p","projectRevision":"1","releaseBaselineId":"b"},)"
+                 R"("runtime":{"product":"huayan-runtime","contract":"runtime-package-manifest/1"},)"
+                 R"("snapshot":{"snapshotId":"s","path":"runtime-snapshot.json","size":0,)"
+                 R"("sha256":"0000000000000000000000000000000000000000000000000000000000000000"},)"
+                 R"("integrity":{"algorithm":"SHA-256","contract":"huayan.runtime-package-integrity/1",)"
+                 R"("packageDigest":"0000000000000000000000000000000000000000000000000000000000000000"},)"
+                 R"("environmentRequirements":[]})");
         writeAll(out / "runtime-snapshot.json", "{}");
         auto res = rt::RuntimePackageAdmission().admit(out);
-        if (res.admitted) {
-            std::cerr << "FAIL negative(legacy): legacy product was incorrectly accepted\n";
-            ++failed;
-        } else {
-            std::cout << "PASS negative(legacy) rejected: ";
-            for (auto& d : res.diagnostics) std::cout << d.code << " ";
-            std::cout << "\n";
-        }
+        check(!res.admitted, "legacy product is rejected by native admission");
     }
 
-    std::cout << (failed == 0 ? "FORMAL-RUNTIME-PACKAGE PASS\n" : "FORMAL-RUNTIME-PACKAGE FAIL\n");
+    std::cout << (failed == 0 ? "FORMAL-RUNTIME-PACKAGE PASS\n"
+                              : "FORMAL-RUNTIME-PACKAGE FAIL\n");
     return failed == 0 ? 0 : 1;
 }

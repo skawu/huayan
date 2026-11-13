@@ -11,10 +11,16 @@ struct FormalPackageResult {
     std::string packageDir;
     std::string manifestPath;
     std::string snapshotPath;
+    std::string tagCatalogPath;
     std::string error;
+    std::string errorCode;
     std::string packageId;
     std::string projectId;
     std::string packageDigest;
+    std::string releaseBaselineId;   ///< frozen content-complete ReleaseBaseline id (bl-<64hex>)
+    std::string releaseBaselineRecordJson;
+    std::string snapshotId;
+    std::uint64_t projectRevision{0};
 };
 
 // Formal runtime-package Producer.

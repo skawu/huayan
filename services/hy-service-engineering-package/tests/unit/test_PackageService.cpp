@@ -599,8 +599,15 @@ int main()
         std::ifstream in(fixture, std::ios::binary);
         std::ostringstream ss;
         ss << in.rdbuf();
-        const std::string source = ss.str();
+        std::string source = ss.str();
         check(!source.empty(), "可读取 canonical .hy 夹具");
+        // 夹具本身是 draft(sequence==0)；测试显式构造“已提交修订”作为输入，
+        // 而不是把示例 .hy 改成 1 冒充冻结证明（示例 draft 在 Test 17 单独拒绝）。
+        const std::string needle = "\"sequence\": 0";
+        const auto seqPos = source.find(needle);
+        if (seqPos != std::string::npos)
+            source.replace(seqPos, needle.size(), "\"sequence\": 1");
+        check(source.find("\"sequence\": 1") != std::string::npos, "已构造已提交修订输入");
 
         const auto outDir = root / "formal";
         auto result = svc.buildFormalRuntimePackage(source, outDir.string(), "tester");

@@ -1,0 +1,309 @@
+#include "ReleaseBaselineFreeze.h"
+
+#include "runtime_native/RuntimePackageAdmission.h"
+
+#include <huayan/foundation/schema/SchemaRegistry.h>
+
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
+
+#include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
+#include <vector>
+
+namespace huayan::service::engineeringpackage {
+
+namespace {
+
+using huayan::infrastructure::runtime::RuntimePackageAdmission;
+
+std::string nowIso8601Utc()
+{
+    const auto now = std::chrono::system_clock::now();
+    const std::time_t t = std::chrono::system_clock::to_time_t(now);
+    std::tm tm{};
+#if defined(_WIN32)
+    gmtime_s(&tm, &t);
+#else
+    gmtime_r(&t, &tm);
+#endif
+    std::ostringstream out;
+    out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
+    return out.str();
+}
+
+const rapidjson::Value* member(const rapidjson::Value& object, const char* key)
+{
+    if (!object.IsObject()) {
+        return nullptr;
+    }
+    const auto it = object.FindMember(key);
+    return it == object.MemberEnd() ? nullptr : &it->value;
+}
+
+bool stringMember(const rapidjson::Value& object, const char* key, std::string& out)
+{
+    const rapidjson::Value* value = member(object, key);
+    if (value == nullptr || !value->IsString()) {
+        return false;
+    }
+    out.assign(value->GetString(), value->GetStringLength());
+    return true;
+}
+
+void appendJsonEscaped(std::string& out, const std::string& s)
+{
+    for (const char c : s) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default: out += c; break;
+        }
+    }
+}
+
+// Deterministic (key-sorted) serialization of a JSON value. Used ONLY to derive
+// contentDigest; it is not a package integrity digest and never replaces the
+// native canonicalIntegrityBytes.
+void writeCanonical(const rapidjson::Value& value, std::string& out)
+{
+    if (value.IsObject()) {
+        std::vector<std::pair<std::string, const rapidjson::Value*>> members;
+        members.reserve(value.MemberCount());
+        for (auto it = value.MemberBegin(); it != value.MemberEnd(); ++it) {
+            members.emplace_back(std::string(it->name.GetString(), it->name.GetStringLength()),
+                                 &it->value);
+        }
+        std::sort(members.begin(), members.end(),
+                  [](const auto& a, const auto& b) { return a.first < b.first; });
+        out += '{';
+        bool first = true;
+        for (const auto& entry : members) {
+            if (!first) {
+                out += ',';
+            }
+            first = false;
+            out += '"';
+            appendJsonEscaped(out, entry.first);
+            out += "\":";
+            writeCanonical(*entry.second, out);
+        }
+        out += '}';
+    } else if (value.IsArray()) {
+        out += '[';
+        bool first = true;
+        for (const auto& element : value.GetArray()) {
+            if (!first) {
+                out += ',';
+            }
+            first = false;
+            writeCanonical(element, out);
+        }
+        out += ']';
+    } else {
+        rapidjson::StringBuffer buffer;
+        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+        value.Accept(writer);
+        out.append(buffer.GetString(), buffer.GetSize());
+    }
+}
+
+std::string frozenFactBytes(const ReleaseBaselineRecord& r)
+{
+    std::ostringstream out;
+    out << "huayan.release-baseline/1"
+        << "|projectId=" << r.projectId
+        << "|revisionId=" << r.revisionId
+        << "|sequence=" << r.sequence
+        << "|committedAt=" << r.committedAt
+        << "|committedBy=" << r.committedBy
+        << "|sourceDigest=" << r.sourceDigest
+        << "|contentDigest=" << r.contentDigest
+        << "|deps=";
+    for (const auto& d : r.dependencies) {
+        out << d.id << ':' << d.version << ':' << d.sha256 << ';';
+    }
+    return out.str();
+}
+
+void fail(ReleaseBaselineResult& result, std::string code, std::string message)
+{
+    result.ok = false;
+    result.errorCode = std::move(code);
+    result.errorMessage = std::move(message);
+}
+
+}  // namespace
+
+ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSource,
+                                                    const std::string& frozenBy)
+{
+    ReleaseBaselineResult result;
+
+    rapidjson::Document doc;
+    doc.Parse(canonicalSource.data(), canonicalSource.size());
+    if (doc.HasParseError() || !doc.IsObject()) {
+        fail(result, "RELEASE_BASELINE_INVALID_JSON", "project is not a valid JSON object");
+        return result;
+    }
+
+    const rapidjson::Value* metadata = member(doc, "metadata");
+    const rapidjson::Value* revision = member(doc, "revision");
+    const rapidjson::Value* content = member(doc, "content");
+    if (metadata == nullptr || revision == nullptr || content == nullptr) {
+        fail(result, "RELEASE_BASELINE_SHAPE_INVALID",
+             "project-document requires metadata, revision and content envelopes");
+        return result;
+    }
+
+    ReleaseBaselineRecord record;
+    if (!stringMember(*metadata, "id", record.projectId) || record.projectId.empty()) {
+        fail(result, "RELEASE_BASELINE_SHAPE_INVALID", "metadata.id must be a non-empty string");
+        return result;
+    }
+    if (!stringMember(*revision, "revisionId", record.revisionId) || record.revisionId.empty()) {
+        fail(result, "RELEASE_BASELINE_UNAUTHORIZED",
+             "revision.revisionId is missing; an unidentified revision cannot be frozen");
+        return result;
+    }
+    const rapidjson::Value* sequence = member(*revision, "sequence");
+    if (sequence == nullptr || !sequence->IsUint64()) {
+        fail(result, "RELEASE_BASELINE_SHAPE_INVALID",
+             "revision.sequence must be a non-negative integer");
+        return result;
+    }
+    record.sequence = sequence->GetUint64();
+    if (record.sequence == 0) {
+        // Draft: this is a Candidate, not a released Baseline. Do NOT fabricate one.
+        result.candidate = true;
+        fail(result, "RELEASE_BASELINE_CANDIDATE_DRAFT",
+             "revision.sequence==0 is a draft candidate, not a released baseline");
+        return result;
+    }
+    if (!stringMember(*revision, "committedAt", record.committedAt) || record.committedAt.empty()
+        || !stringMember(*revision, "committedBy", record.committedBy)
+        || record.committedBy.empty()) {
+        fail(result, "RELEASE_BASELINE_UNAUTHORIZED",
+             "committed revision must carry committedAt and committedBy");
+        return result;
+    }
+
+    // Typed project-document schema validation (no RapidJSON assert; degrades to a
+    // top-level required check when the schema uses unsupported $defs/$ref).
+    std::string schemaDetail;
+    const auto schemaStatus = huayan::foundation::schema::validateDocument(
+        "project-document.schema.json", canonicalSource, schemaDetail);
+    if (schemaStatus == huayan::foundation::schema::SchemaCheckStatus::Invalid
+        || schemaStatus == huayan::foundation::schema::SchemaCheckStatus::DocParseError) {
+        fail(result, "RELEASE_BASELINE_SCHEMA_INVALID",
+             std::string("canonical project failed schema validation: ")
+                 + huayan::foundation::schema::schemaCheckStatusName(schemaStatus) + " "
+                 + schemaDetail);
+        return result;
+    }
+    record.schemaStatus = huayan::foundation::schema::schemaCheckStatusName(schemaStatus);
+
+    // External references are the only EXTERNAL versioned dependency owner. Without
+    // their resolved content we must fail closed rather than emit an empty
+    // "real model" that silently drops declared dependencies.
+    const rapidjson::Value* references = member(doc, "references");
+    if (references != nullptr && references->IsArray() && !references->Empty()) {
+        for (const auto& ref : references->GetArray()) {
+            std::string id;
+            std::string version;
+            if (!ref.IsObject() || !stringMember(ref, "id", id) || id.empty()
+                || !stringMember(ref, "version", version) || version.empty()) {
+                fail(result, "RELEASE_BASELINE_REFERENCE_UNRESOLVED",
+                     "reference must declare a non-empty id and exact version");
+                return result;
+            }
+            const rapidjson::Value* integrity = member(ref, "integrity");
+            std::string digest;
+            if (integrity == nullptr || !integrity->IsObject()
+                || !stringMember(*integrity, "value", digest) || digest.size() != 64) {
+                fail(result, "RELEASE_BASELINE_REFERENCE_UNRESOLVED",
+                     "reference '" + id + "' has no resolved 64-hex integrity digest");
+                return result;
+            }
+            record.dependencies.push_back({id, version, digest});
+        }
+    }
+
+    record.sourceDigest = RuntimePackageAdmission::sha256Hex(canonicalSource);
+    std::string canonicalContent;
+    writeCanonical(*content, canonicalContent);
+    record.contentDigest = RuntimePackageAdmission::sha256Hex(canonicalContent);
+
+    record.baselineId = "bl-" + RuntimePackageAdmission::sha256Hex(frozenFactBytes(record));
+    record.frozenAt = nowIso8601Utc();
+    record.frozenBy = frozenBy;
+
+    result.ok = true;
+    result.record = record;
+
+    // Stable, reviewable record JSON (also used as the in-package resource).
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    writer.StartObject();
+    writer.Key("contract"); writer.String(record.contract.c_str());
+    writer.Key("baselineId"); writer.String(record.baselineId.c_str());
+    writer.Key("projectId"); writer.String(record.projectId.c_str());
+    writer.Key("revisionId"); writer.String(record.revisionId.c_str());
+    writer.Key("sequence"); writer.Uint64(record.sequence);
+    writer.Key("committedAt"); writer.String(record.committedAt.c_str());
+    writer.Key("committedBy"); writer.String(record.committedBy.c_str());
+    writer.Key("sourceDigest"); writer.String(record.sourceDigest.c_str());
+    writer.Key("contentDigest"); writer.String(record.contentDigest.c_str());
+    writer.Key("schemaStatus"); writer.String(record.schemaStatus.c_str());
+    writer.Key("frozenAt"); writer.String(record.frozenAt.c_str());
+    writer.Key("frozenBy"); writer.String(record.frozenBy.c_str());
+    writer.Key("dependencies");
+    writer.StartArray();
+    for (const auto& d : record.dependencies) {
+        writer.StartObject();
+        writer.Key("id"); writer.String(d.id.c_str());
+        writer.Key("version"); writer.String(d.version.c_str());
+        writer.Key("sha256"); writer.String(d.sha256.c_str());
+        writer.EndObject();
+    }
+    writer.EndArray();
+    writer.EndObject();
+    result.recordJson.assign(buffer.GetString(), buffer.GetSize());
+    return result;
+}
+
+bool ReleaseBaselineFreeze::verify(const ReleaseBaselineRecord& record,
+                                   std::string_view canonicalSource,
+                                   std::string& detail)
+{
+    detail.clear();
+    ReleaseBaselineResult refrozen = freeze(canonicalSource, record.frozenBy);
+    if (!refrozen.ok) {
+        detail = "re-freeze failed: " + refrozen.errorCode + " " + refrozen.errorMessage;
+        return false;
+    }
+    const auto& now = refrozen.record;
+    if (record.baselineId != now.baselineId) {
+        detail = "baselineId mismatch: recorded=" + record.baselineId + " recomputed=" + now.baselineId;
+        return false;
+    }
+    if (record.sourceDigest != now.sourceDigest || record.contentDigest != now.contentDigest) {
+        detail = "content digest mismatch against the frozen source";
+        return false;
+    }
+    if (record.projectId != now.projectId || record.revisionId != now.revisionId
+        || record.sequence != now.sequence) {
+        detail = "project/revision facts mismatch";
+        return false;
+    }
+    return true;
+}
+
+}  // namespace huayan::service::engineeringpackage

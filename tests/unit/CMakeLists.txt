@@ -226,6 +226,7 @@ if(HUAYAN_BUILD_MQTT)
         ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
         ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp
         ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.h
+        ${_hy_pkg_src}/ReleaseBaselineFreeze.cpp
         ${_hy_pkg_src}/FormalRuntimePackageProducer.cpp
         ${_hy_pkg_src}/runtime_native/RuntimePackageAdmission.cpp
         ${_hy_pkg_src}/runtime_native/RuntimePackageIntegrity.cpp
@@ -239,6 +240,7 @@ if(HUAYAN_BUILD_MQTT)
         Qt6::Network
         hy_messaging
         hy_tagstore
+        hy_foundation
     )
     target_include_directories(test_runtime_package_vertical
         PRIVATE
@@ -255,6 +257,7 @@ if(HUAYAN_BUILD_MQTT)
         PRIVATE
         HUAYAN_MQTT_ADAPTER=1
         HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
+        HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
     )
     set_target_properties(test_runtime_package_vertical PROPERTIES AUTOMOC ON)
     add_test(NAME test_runtime_package_vertical COMMAND test_runtime_package_vertical)
