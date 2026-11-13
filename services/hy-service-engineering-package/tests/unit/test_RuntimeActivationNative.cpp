@@ -71,6 +71,48 @@ const char* kWrongProfileSet = R"json({
   ]
 })json";
 
+// Site B uses a DISTINCT requirement key; site A's binding set must NOT satisfy it.
+const char* kSiteBBindingSet = R"json({
+  "bindingSetId": "prod-env-2",
+  "revision": 3,
+  "runtimeProfileId": "water-plant",
+  "updatedAt": "2026-11-13T00:00:00Z",
+  "bindings": [
+    {
+      "requirementKey": "huayan.env.broker.endpoint.siteB",
+      "kind": "mqttEndpoint",
+      "enabled": true,
+      "nonSecretValues": { "host": "broker.site-b.local", "port": "8883" },
+      "secretRef": "vault://mqtt/site-b"
+    }
+  ]
+})json";
+
+// A single binding set that resolves TWO mqtt requirements pointing at DIFFERENT
+// endpoints — a single-broker Runtime must reject this (A/B endpoint conflict).
+const char* kTwoEndpointBindingSet = R"json({
+  "bindingSetId": "prod-env-multi",
+  "revision": 1,
+  "runtimeProfileId": "water-plant",
+  "updatedAt": "2026-11-13T00:00:00Z",
+  "bindings": [
+    {
+      "requirementKey": "huayan.env.broker.endpoint.A",
+      "kind": "mqttEndpoint",
+      "enabled": true,
+      "nonSecretValues": { "host": "broker.a.local", "port": "8883" },
+      "secretRef": "vault://mqtt/a"
+    },
+    {
+      "requirementKey": "huayan.env.broker.endpoint.B",
+      "kind": "mqttEndpoint",
+      "enabled": true,
+      "nonSecretValues": { "host": "broker.b.local", "port": "8883" },
+      "secretRef": "vault://mqtt/b"
+    }
+  ]
+})json";
+
 using huayan::infrastructure::runtime::EnvironmentBindingResolver;
 using huayan::infrastructure::runtime::RuntimeActivationStore;
 using huayan::infrastructure::runtime::RuntimeCandidate;
@@ -131,6 +173,51 @@ int main()
               "B2: localhost mqtt rejected");
         check(!resolver.acceptsMqttEndpoint("tcp://localhost:1883"),
               "B2: non-mqtt scheme rejected");
+    }
+
+    // --- B2: two-site binding isolation (distinct requirement keys per site) ---
+    {
+        const fs::path siteASet = writeTemp("siteA-binding.json", kProfileBindingSet);
+        const fs::path siteBSet = writeTemp("siteB-binding.json", kSiteBBindingSet);
+
+        std::vector<RuntimeEnvironmentRequirement> siteAReq;
+        siteAReq.push_back({"huayan.env.broker.endpoint", "mqttEndpoint", "secret"});
+        std::vector<RuntimeEnvironmentRequirement> siteBReq;
+        siteBReq.push_back({"huayan.env.broker.endpoint.siteB", "mqttEndpoint", "secret"});
+
+        EnvironmentBindingResolver a;
+        const auto ra = a.resolveFile(siteAReq, siteASet, "water-plant");
+        check(ra.resolved, "B2: site A binding set satisfies site A requirement");
+
+        // Site B's package (distinct requirement key) is NOT satisfied by site A's set.
+        const auto rb = a.resolveFile(siteBReq, siteASet, "water-plant");
+        check(!rb.resolved, "B2: site A binding set cannot authorize site B's package (isolation)");
+
+        EnvironmentBindingResolver b;
+        const auto rb2 = b.resolveFile(siteBReq, siteBSet, "water-plant");
+        check(rb2.resolved, "B2: site B binding set satisfies site B requirement");
+        const auto ra2 = b.resolveFile(siteAReq, siteBSet, "water-plant");
+        check(!ra2.resolved, "B2: site B binding set cannot authorize site A's package (isolation)");
+    }
+
+    // --- B2: A/B endpoint conflict — two mqtt requirements to different endpoints ---
+    {
+        const fs::path setPath = writeTemp("two-endpoint.json", kTwoEndpointBindingSet);
+        std::vector<RuntimeEnvironmentRequirement> reqs;
+        reqs.push_back({"huayan.env.broker.endpoint.A", "mqttEndpoint", "secret"});
+        reqs.push_back({"huayan.env.broker.endpoint.B", "mqttEndpoint", "secret"});
+        EnvironmentBindingResolver resolver;
+        const auto result = resolver.resolveFile(reqs, setPath, "water-plant");
+        check(result.resolved, "B2: both A and B endpoints resolve from the binding set");
+        check(result.bindingSet->bindings.size() == 2, "B2: two distinct endpoint bindings resolved");
+        const std::map<std::string, std::string> first(
+            result.bindingSet->bindings[0].binding.nonSecretValues.begin(),
+            result.bindingSet->bindings[0].binding.nonSecretValues.end());
+        const std::map<std::string, std::string> second(
+            result.bindingSet->bindings[1].binding.nonSecretValues.begin(),
+            result.bindingSet->bindings[1].binding.nonSecretValues.end());
+        check(first.at("host") != second.at("host"),
+              "B2: A/B endpoints point at different hosts (single-broker Runtime must reject)");
     }
 
     // --- RuntimeActivationStore: activate -> recover round-trip with digest/binding ---
