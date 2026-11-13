@@ -201,6 +201,36 @@ int main()
         }
     }
 
+    // Formal release is stricter than general service startup: a missing or unreadable
+    // canonical schema must NEVER result in a seemingly valid ReleaseBaseline.
+    {
+        const char* currentSchemaDir = std::getenv("HUAYAN_SCHEMA_DIR");
+        const std::string savedSchemaDir = currentSchemaDir ? currentSchemaDir : "";
+        const std::string committed = readAll(base / "pump-committed.hy");
+#ifdef _WIN32
+        _putenv_s("HUAYAN_SCHEMA_DIR", "");
+#else
+        unsetenv("HUAYAN_SCHEMA_DIR");
+#endif
+        const auto skipped = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test");
+        check(!skipped.ok && skipped.errorCode == "RELEASE_BASELINE_SCHEMA_UNAVAILABLE",
+              "schema env absent => release freeze fail-closed");
+#ifdef _WIN32
+        _putenv_s("HUAYAN_SCHEMA_DIR", (base / "missing-schema-directory").string().c_str());
+#else
+        setenv("HUAYAN_SCHEMA_DIR", (base / "missing-schema-directory").string().c_str(), 1);
+#endif
+        const auto missing = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test");
+        check(!missing.ok && missing.errorCode == "RELEASE_BASELINE_SCHEMA_UNAVAILABLE",
+              "schema file unreadable => release freeze fail-closed");
+#ifdef _WIN32
+        _putenv_s("HUAYAN_SCHEMA_DIR", savedSchemaDir.c_str());
+#else
+        if (savedSchemaDir.empty()) unsetenv("HUAYAN_SCHEMA_DIR");
+        else setenv("HUAYAN_SCHEMA_DIR", savedSchemaDir.c_str(), 1);
+#endif
+    }
+
     // ===== E1: same revision, changed content => DIFFERENT baseline (the counterexample) =====
     {
         const auto committedPath = base / "same-rev.hy";
