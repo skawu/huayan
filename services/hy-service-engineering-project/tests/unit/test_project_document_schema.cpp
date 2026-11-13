@@ -7,6 +7,8 @@
 #include <huayan/domain/engineering/ProjectDocument.h>
 
 #include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
 #include <cstdlib>
 #include <chrono>
@@ -346,6 +348,69 @@ int main()
             try { ProjectRepository::deserializeProject(doc); }
             catch (...) { threw = true; }
             CONTRACT(threw, "present null content slot rejected on read (no silent accept, F2)");
+        }
+
+        // #3094 F-02: nested REQUIRED envelopes must not be silently
+        // defaulted by the canonical reader (metadata/revision are objects).
+        // All cases start from the canonical writer's valid output and change
+        // exactly one field; no fake legacy/project fixture is introduced.
+        {
+            const auto canonicalJson = [](const rapidjson::Document& value) {
+                rapidjson::StringBuffer b;
+                rapidjson::Writer<rapidjson::StringBuffer> writer(b);
+                value.Accept(writer);
+                return std::string(b.GetString(), b.GetSize());
+            };
+            auto expectRefused = [&](const char* name, auto mutate) {
+                rapidjson::Document malformed;
+                malformed.Parse(out.c_str());
+                if (malformed.HasParseError() || !malformed.IsObject()) {
+                    CONTRACT(false, "canonical baseline for nested-required regressions");
+                    return;
+                }
+                mutate(malformed);
+                bool rejected = false;
+                try { (void) ProjectRepository::deserializeProject(canonicalJson(malformed)); }
+                catch (const std::exception&) { rejected = true; }
+                CONTRACT(rejected, name);
+            };
+            bool acceptsValid = true;
+            try { (void) ProjectRepository::deserializeProject(out); }
+            catch (const std::exception&) { acceptsValid = false; }
+            CONTRACT(acceptsValid, "valid canonical baseline remains readable");
+            expectRefused("metadata.id required", [](rapidjson::Document& d) {
+                d["metadata"].RemoveMember("id");
+            });
+            expectRefused("metadata.name required", [](rapidjson::Document& d) {
+                d["metadata"].RemoveMember("name");
+            });
+            expectRefused("metadata.name nonempty", [](rapidjson::Document& d) {
+                d["metadata"]["name"].SetString("");
+            });
+            expectRefused("metadata.id string type", [](rapidjson::Document& d) {
+                d["metadata"]["id"].SetInt(5);
+            });
+            expectRefused("revision.revisionId required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("revisionId");
+            });
+            expectRefused("revision.sequence required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("sequence");
+            });
+            expectRefused("revision.sequence nonnegative", [](rapidjson::Document& d) {
+                d["revision"]["sequence"].SetInt(-1);
+            });
+            expectRefused("revision.sequence integer type", [](rapidjson::Document& d) {
+                d["revision"]["sequence"].SetString("0");
+            });
+            expectRefused("revision.committedAt required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("committedAt");
+            });
+            expectRefused("revision.committedBy required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("committedBy");
+            });
+            expectRefused("revision.changeSummary required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("changeSummary");
+            });
         }
 
         // R6: extensions opaque-preserve（object/number/boolean/null 不丢失类型）
