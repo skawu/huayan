@@ -400,6 +400,7 @@ int main(int argc, char *argv[])
             qCritical() << "Failed to write admitted package canonical source";
             return 1;
         }
+        pkgSource.close();
         const std::filesystem::path pkgSourcePath =
             filesystemPathFromQString(pkgSource.fileName());
         if (!ingestCanonical(pkgSourcePath,
@@ -407,7 +408,6 @@ int main(int argc, char *argv[])
             qCritical() << "Admitted package canonical project failed to ingest; refusing to run";
             return 1;
         }
-        pkgSource.close();
     }
 
     QString tagServiceError;
