@@ -3031,7 +3031,7 @@ Rectangle {
         anchors.centerIn: parent
         standardButtons: Dialog.Yes | Dialog.No
         contentItem: Label {
-            text: "确定删除当前画面及其全部对象？此操作可在保存前取消；保存后生效。"
+            text: "确定删除当前画面及其全部对象？删除后将立即更新当前工程；保存前不会写入磁盘，且不能通过画布撤销恢复该页面。"
             wrapMode: Text.WordWrap
             color: HyTokens.textPrimary
             font.family: HyTokens.fontFamily
