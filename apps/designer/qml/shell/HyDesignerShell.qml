@@ -38,6 +38,7 @@ ApplicationWindow {
     // Keep the seven workspaces accessible once the user starts a project.
     readonly property bool welcomeFocus: activePageId === "P01" && !projectReady
 
+    property bool inspectorExpanded: true
     property string activeWorkspaceId: "project"
     // #1177 #1：启动进入 P01（启动与项目选择），不自动进入项目驾驶舱（P04）；
     // 无显式启动参数且不打开工程时，用户停留在 P01 选择界面。
@@ -1814,6 +1815,12 @@ ApplicationWindow {
 
                     Item { Layout.fillWidth: true }
 
+                    HyToolButton {
+                        visible: root.activePageId === "P11"
+                        text: root.inspectorExpanded ? "隐藏属性" : "显示属性"
+                        onClicked: root.inspectorExpanded = !root.inspectorExpanded
+                    }
+
                     Rectangle {
                         readonly property string maturity: root.activePage ? (root.activePage.maturity || "") : ""
                         visible: maturity !== "" && maturity !== "real"
@@ -2319,7 +2326,7 @@ ApplicationWindow {
             // Inspector is an object editor, not a permanent empty sidebar.
             // Show only when the editable canvas is active; other workspaces
             // regain the full width without changing project data or routing.
-            visible: root.activePageId === "P11"
+            visible: root.activePageId === "P11" && root.inspectorExpanded
             Layout.preferredWidth: visible ? root.inspectorWidth : 0
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
