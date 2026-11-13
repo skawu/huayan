@@ -235,6 +235,14 @@ int main(int argc, char* argv[])
             eng::check(false, "P11 available for page lifecycle");
         } else {
             p11->setProperty("projectSourcePath", path);
+            const int baselineRevision = controller.editingRevision();
+            const QVariantMap stalePage = controller.addEditingPage(
+                QStringLiteral("不应出现"), baselineRevision - 1);
+            eng::check(stalePage.isEmpty()
+                    && controller.editingRevision() == baselineRevision
+                    && controller.editingDocument().value(QStringLiteral("project"))
+                       .toMap().value(QStringLiteral("pages")).toList().size() == 2,
+                "stale revision cannot create a phantom canonical page");
             QVariant created;
             const bool invoked = QMetaObject::invokeMethod(
                 p11, "createCanvasPage", Q_RETURN_ARG(QVariant, created));
