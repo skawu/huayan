@@ -30,7 +30,7 @@ ApplicationWindow {
 
     readonly property int workspaceCount: 7
     readonly property int pageCount: 23
-    readonly property int activityBarWidth: 72
+    readonly property int activityBarWidth: 76
     readonly property int contextTreeWidth: 248
     readonly property int inspectorWidth: 320
     readonly property int problemsHeight: 156
@@ -1606,7 +1606,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: "1920 × 1080"
+                text: root.width + " × " + root.height
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontCodeFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -1637,13 +1637,13 @@ ApplicationWindow {
                     delegate: Item {
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 56
+                        Layout.preferredHeight: 64
 
                         Rectangle {
                             id: activityButton
                             anchors.centerIn: parent
-                            width: 56
-                            height: 48
+                            width: 64
+                            height: 58
                             radius: HyTokens.radiusMd
                             color: root.activeWorkspaceId === parent.modelData.id
                                    ? HyTokens.selectionBackground
@@ -1657,7 +1657,9 @@ ApplicationWindow {
 
                             // 工作区矢量图标
                             Shape {
-                                anchors.centerIn: parent
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.top: parent.top
+                                anchors.topMargin: 7
                                 width: 24
                                 height: 24
                                 layer.enabled: true
@@ -1690,6 +1692,19 @@ ApplicationWindow {
                                         }
                                     }
                                 }
+                            }
+
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 5
+                                text: activityButton.parent.modelData.label
+                                color: root.activeWorkspaceId === activityButton.parent.modelData.id
+                                       ? HyTokens.brandPrimary : HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.weight: root.activeWorkspaceId === activityButton.parent.modelData.id
+                                             ? Font.DemiBold : Font.Normal
                             }
 
                             TapHandler {
