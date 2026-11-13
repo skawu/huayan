@@ -857,27 +857,40 @@ Rectangle {
 
     // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
     function addCanvasKit(kitInfo, baseX, baseY) {
-        if (!kitInfo || !kitInfo.componentIds) return
-        // 整套展开算一步撤销：先压栈，再抑制内部 addCanvasWidget 的重复压栈。
+        if (!kitInfo || !Array.isArray(kitInfo.componentIds)
+                || kitInfo.componentIds.length === 0) {
+            root.showStatus("无法插入套件：缺少组件清单")
+            return false
+        }
+        // A kit must insert fully or not at all. Resolve every canonical
+        // asset BEFORE changing canvas state or pushing an undo snapshot.
+        const components = []
+        for (let i = 0; i < kitInfo.componentIds.length; ++i) {
+            const info = root.resolveKitComponentInfo(kitInfo.componentIds[i])
+            if (!info) {
+                root.showStatus("无法插入套件：组件资产不存在（" + kitInfo.componentIds[i] + "）")
+                return false
+            }
+            components.push(info)
+        }
         root._pushUndo()
+        const previousSuppression = root._undoSuppressed
         root._undoSuppressed = true
         try {
             const gap = 24
             const cols = 2
-            let placed = 0
-            for (let i = 0; i < kitInfo.componentIds.length; ++i) {
-                const info = root.resolveKitComponentInfo(kitInfo.componentIds[i])
-                if (!info) continue
-                const col = placed % cols
-                const row = Math.floor(placed / cols)
+            for (let i = 0; i < components.length; ++i) {
+                const info = components[i]
+                const col = i % cols
+                const row = Math.floor(i / cols)
                 const w = info.defaultSize.width
                 const h = info.defaultSize.height
                 root.addCanvasWidget(info.displayName, baseX + col * (w + gap), baseY + row * (h + gap), "", info)
-                placed++
             }
         } finally {
-            root._undoSuppressed = false
+            root._undoSuppressed = previousSuppression
         }
+        return true
     }
 
     // #1177 G1：按稳定 id 解析当前画布索引（不依赖选中位置），供 proxy.syncLayer 写回时定位权威对象。
