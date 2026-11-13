@@ -8,6 +8,7 @@
 #include <charconv>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -100,6 +101,11 @@ bool parseBindingSet(const std::string& bytes, EnvironmentBindingSet& out, std::
         diag = "binding set file is not valid JSON";
         return false;
     }
+    const auto contract = stringMember(doc, "contract");
+    if (!contract || *contract != "huayan.environment-binding-set/1") {
+        diag = "unsupported or missing EnvironmentBindingSet contract";
+        return false;
+    }
     const auto id = stringMember(doc, "bindingSetId");
     const auto rev = uintMember(doc, "revision");
     const auto profile = stringMember(doc, "runtimeProfileId");
@@ -116,10 +122,15 @@ bool parseBindingSet(const std::string& bytes, EnvironmentBindingSet& out, std::
         diag = "binding set has no bindings array";
         return false;
     }
+    std::set<std::string> bindingKeys;
     for (const auto& b : it->value.GetArray()) {
         const auto binding = parseBinding(b);
         if (!binding) {
             diag = "binding set contains an invalid binding entry";
+            return false;
+        }
+        if (!bindingKeys.insert(binding->requirementKey).second) {
+            diag = "binding set contains duplicate requirementKey";
             return false;
         }
         out.bindings.push_back(*binding);
