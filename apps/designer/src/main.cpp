@@ -743,33 +743,58 @@ int main(int argc, char *argv[]) {
                     int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
                     if (delayMs < 100) delayMs = 100;
                     qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
-                    QTimer::singleShot(delayMs, [qw, screenshotPath, &app]() {
-                        // 离屏渲染抓取：grabWindow() 直接渲染窗口内容到 QImage，
-                        // 不依赖物理显示器，能在无头/服务会话中产出真实 QML 像素
-                        // （真实运行的 Qt/QML 渲染结果，非伪造）。失败再回退 contentItem 抓图。
-                        QImage img = qw->grabWindow();
-                        if (img.isNull()) {
-                            qWarning() << "grabWindow() returned null, falling back to contentItem grab";
-                            auto grabResult = qw->contentItem()->grabToImage();
-                            if (grabResult) {
-                                QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
-                                    [grabResult, screenshotPath, &app]() {
-                                        grabResult->image().save(screenshotPath);
-                                        qInfo() << "Screenshot saved to" << screenshotPath;
-                                        app.quit();
-                                    });
+                    QTimer::singleShot(delayMs, qw, [qw, screenshotPath, &app]() {
+                        // Actual Qt pixels are evidence only if the image was
+                        // captured AND successfully written. Never exit 0 on a
+                        // null grab, an unwritable path, or a stalled fallback.
+                        const QImage image = qw->grabWindow();
+                        if (!image.isNull()) {
+                            if (image.save(screenshotPath)) {
+                                qInfo() << "Screenshot saved to" << screenshotPath
+                                        << "size" << image.size();
+                                app.exit(0);
                             } else {
-                                qWarning() << "Failed to grab window content";
-                                app.quit();
+                                qCritical() << "Screenshot write failed:" << screenshotPath;
+                                app.exit(3);
                             }
                             return;
                         }
-                        if (img.save(screenshotPath)) {
-                            qInfo() << "Screenshot saved to" << screenshotPath << "size" << img.size();
-                        } else {
-                            qWarning() << "Failed to save screenshot to" << screenshotPath;
+                        qWarning() << "grabWindow() returned null; trying contentItem grab";
+                        QQuickItem *item = qw->contentItem();
+                        if (!item) {
+                            qCritical() << "Screenshot failed: no contentItem";
+                            app.exit(3);
+                            return;
                         }
-                        app.quit();
+                        auto grabResult = item->grabToImage();
+                        if (!grabResult) {
+                            qCritical() << "Screenshot failed: grabToImage unavailable";
+                            app.exit(3);
+                            return;
+                        }
+                        // A failed/never-emitted ready signal must not make
+                        // screenshot automation hang indefinitely.
+                        auto completed = std::make_shared<bool>(false);
+                        QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                            &app, [grabResult, screenshotPath, &app, completed]() {
+                                *completed = true;
+                                const QImage captured = grabResult->image();
+                                if (captured.isNull() || !captured.save(screenshotPath)) {
+                                    qCritical() << "Screenshot fallback capture/write failed:"
+                                                << screenshotPath;
+                                    app.exit(3);
+                                    return;
+                                }
+                                qInfo() << "Screenshot fallback saved to" << screenshotPath
+                                        << "size" << captured.size();
+                                app.exit(0);
+                            });
+                        QTimer::singleShot(5000, &app, [&app, completed]() {
+                            if (!*completed) {
+                                qCritical() << "Screenshot fallback timed out";
+                                app.exit(3);
+                            }
+                        });
                     });
                 }
             }
