@@ -13,6 +13,7 @@
 #include <ctime>
 #include <iomanip>
 #include <sstream>
+#include <string>
 #include <vector>
 
 namespace huayan::service::engineeringpackage {
@@ -67,6 +68,37 @@ void appendJsonEscaped(std::string& out, const std::string& s)
         default: out += c; break;
         }
     }
+}
+
+// A formal release approver must be a recognized authority, not a hand-set local
+// "unverified" marker. The producer's frozenBy argument is NOT the authority; the
+// authority is the committedBy recorded by the real revision (see freeze()).
+bool isUnverifiedAuthority(const std::string& by)
+{
+    std::string low;
+    low.reserve(by.size());
+    for (char c : by) {
+        low.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    return low.find("unverified") != std::string::npos;
+}
+
+// Reject forged/offline revisions whose committedAt is in the future (beyond a
+// small clock-skew slack). Strict ISO-8601 UTC ("...Z") only.
+bool isFutureTimestamp(const std::string& iso)
+{
+    if (iso.size() < 20 || iso.back() != 'Z') {
+        return false;
+    }
+    std::tm tm{};
+    std::istringstream in(iso.substr(0, 19));
+    in >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%S");
+    if (in.fail()) {
+        return false;
+    }
+    const std::time_t t = std::mktime(&tm);
+    const std::time_t now = std::time(nullptr);
+    return std::difftime(t, now) > 86400.0;
 }
 
 // Deterministic (key-sorted) serialization of a JSON value. Used ONLY to derive
@@ -194,6 +226,18 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
              "committed revision must carry committedAt and committedBy");
         return result;
     }
+    // A hand-set "unverified" marker is not a release authorization. The producer's
+    // frozenBy argument is ignored; the authority is the revision's committedBy.
+    if (isUnverifiedAuthority(record.committedBy)) {
+        fail(result, "RELEASE_BASELINE_UNAUTHORIZED",
+             "committedBy is not a recognized release authority (unverified marker rejected)");
+        return result;
+    }
+    if (isFutureTimestamp(record.committedAt)) {
+        fail(result, "RELEASE_BASELINE_UNAUTHORIZED",
+             "committedAt is in the future; offline/forged revision rejected");
+        return result;
+    }
 
     // A formal release cannot treat missing/failed schema validation as success.
     // SchemaRegistry returns Skipped when HUAYAN_SCHEMA_DIR is absent and
@@ -248,7 +292,9 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
 
     record.baselineId = "bl-" + RuntimePackageAdmission::sha256Hex(frozenFactBytes(record));
     record.frozenAt = nowIso8601Utc();
-    record.frozenBy = frozenBy;
+    // The approver is the revision's committedBy (a real committer), never the
+    // producer's frozenBy argument (which would let a local CLI claim authority).
+    record.frozenBy = record.committedBy;
 
     result.ok = true;
     result.record = record;

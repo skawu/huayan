@@ -30,6 +30,10 @@ target_include_directories(HuayanDesigner PRIVATE
     ${HUAYAN_DESIGNER_INCLUDE_DIRS}
     ${CMAKE_SOURCE_DIR}/src/runtime
     ${CMAKE_SOURCE_DIR}/services/hy-service-engineering-package/src)
+# G1.1: ship a bundled canonical schema so a normal user can publish without manually
+# setting HUAYAN_SCHEMA_DIR (the producer's freeze reads it via SchemaRegistry default).
+target_compile_definitions(HuayanDesigner PRIVATE
+    HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
 
 set_target_properties(HuayanDesigner PROPERTIES
     WIN32_EXECUTABLE TRUE

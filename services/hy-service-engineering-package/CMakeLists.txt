@@ -10,6 +10,9 @@ huayan_hy_service_executable(hy-service-engineering-package
         hy_runtime_package_native
         Threads::Threads
     CONFIG config/default.json)
+# G1.1: bundled canonical schema so normal users publish without manual env var.
+target_compile_definitions(hy-service-engineering-package PRIVATE
+    HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
 
 if(HUAYAN_BUILD_TESTS)
     huayan_hy_service_test(test_engineering_package_service
@@ -24,7 +27,8 @@ if(HUAYAN_BUILD_TESTS)
             hy_runtime_package_native
         DEFINITIONS
             HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
-            HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas")
+            HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
+            HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
     # E2: real service-process evidence — the test spawns the production executable.
     target_compile_definitions(test_engineering_package_service PRIVATE
         HUAYAN_PACKAGE_EXE_PATH="$<TARGET_FILE:hy-service-engineering-package>")
@@ -44,5 +48,6 @@ if(HUAYAN_BUILD_TESTS)
         DEFINITIONS
             HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
             HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
+            HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas"
             HUAYAN_TMP_DIR="${CMAKE_SOURCE_DIR}/tmp")
 endif()

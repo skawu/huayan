@@ -47,11 +47,20 @@ inline const char* schemaCheckStatusName(SchemaCheckStatus s)
     return "Unknown";
 }
 
-// 从环境变量 HUAYAN_SCHEMA_DIR 解析 schema 根目录；未设置返回空路径。
+// 从环境变量 HUAYAN_SCHEMA_DIR 解析 schema 根目录；未设置时回退到随安装/构建分发的
+// 内置 schema 目录（HUAYAN_DEFAULT_SCHEMA_DIR），使普通用户无需手动环境变量即可获得
+// 真实、已签发的 canonical schema 校验。仅当二者皆缺失时返回空路径（调用方 fail-closed）。
 inline std::filesystem::path schemaDirFromEnv()
 {
     const char* v = std::getenv("HUAYAN_SCHEMA_DIR");
-    return v ? std::filesystem::path(v) : std::filesystem::path();
+    if (v != nullptr && v[0] != '\0') {
+        return std::filesystem::path(v);
+    }
+#ifdef HUAYAN_DEFAULT_SCHEMA_DIR
+    return std::filesystem::path(HUAYAN_DEFAULT_SCHEMA_DIR);
+#else
+    return std::filesystem::path();
+#endif
 }
 
 // 递归探测 schema 是否使用了 rapidjson(draft-04) 不支持的特性：

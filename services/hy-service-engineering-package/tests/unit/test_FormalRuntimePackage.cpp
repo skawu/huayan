@@ -201,8 +201,9 @@ int main()
         }
     }
 
-    // Formal release is stricter than general service startup: a missing or unreadable
-    // canonical schema must NEVER result in a seemingly valid ReleaseBaseline.
+    // G1.1: a NORMAL user with no manual env var still gets real, shipped canonical
+    // schema validation (bundled HUAYAN_DEFAULT_SCHEMA_DIR) and can freeze a compliant
+    // committed project. This is genuine schema validation, not a disabled gate.
     {
         const char* currentSchemaDir = std::getenv("HUAYAN_SCHEMA_DIR");
         const std::string savedSchemaDir = currentSchemaDir ? currentSchemaDir : "";
@@ -212,9 +213,10 @@ int main()
 #else
         unsetenv("HUAYAN_SCHEMA_DIR");
 #endif
-        const auto skipped = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test");
-        check(!skipped.ok && skipped.errorCode == "RELEASE_BASELINE_SCHEMA_UNAVAILABLE",
-              "schema env absent => release freeze fail-closed");
+        const auto normal = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test");
+        check(normal.ok && normal.record.schemaStatus == "Valid",
+              "normal user (no env var) freezes via bundled canonical schema ["
+                  + normal.errorCode + "]");
 #ifdef _WIN32
         _putenv_s("HUAYAN_SCHEMA_DIR", (base / "missing-schema-directory").string().c_str());
 #else
@@ -222,13 +224,31 @@ int main()
 #endif
         const auto missing = eng::ReleaseBaselineFreeze::freeze(committed, "schema-test");
         check(!missing.ok && missing.errorCode == "RELEASE_BASELINE_SCHEMA_UNAVAILABLE",
-              "schema file unreadable => release freeze fail-closed");
+              "schema file genuinely unreadable => release freeze fail-closed");
 #ifdef _WIN32
         _putenv_s("HUAYAN_SCHEMA_DIR", savedSchemaDir.c_str());
 #else
         if (savedSchemaDir.empty()) unsetenv("HUAYAN_SCHEMA_DIR");
         else setenv("HUAYAN_SCHEMA_DIR", savedSchemaDir.c_str(), 1);
 #endif
+    }
+
+    // G1.2: a hand-set "unverified" authority marker must NOT be a release approver,
+    // and a future-dated committedAt (offline/forged revision) must be rejected.
+    {
+        auto committed = parse(readAll(base / "pump-committed.hy"));
+        auto& rev = committed["revision"];
+        rev["committedBy"].SetString("designer-local-unverified", committed.GetAllocator());
+        const auto unverified = eng::ReleaseBaselineFreeze::freeze(serialize(committed), "x");
+        check(!unverified.ok && unverified.errorCode == "RELEASE_BASELINE_UNAUTHORIZED",
+              "unverified committedBy rejected as release authority");
+
+        auto forged = parse(readAll(base / "pump-committed.hy"));
+        auto& rev2 = forged["revision"];
+        rev2["committedAt"].SetString("2999-01-01T00:00:00Z", forged.GetAllocator());
+        const auto future = eng::ReleaseBaselineFreeze::freeze(serialize(forged), "x");
+        check(!future.ok && future.errorCode == "RELEASE_BASELINE_UNAUTHORIZED",
+              "future-dated committedAt (forged/offline revision) rejected");
     }
 
     // ===== E1: same revision, changed content => DIFFERENT baseline (the counterexample) =====
