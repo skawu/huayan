@@ -48,6 +48,8 @@
 #include <QVariant>
 #include <QString>
 #include <QUrl>
+#include <QUuid>
+#include <algorithm>
 #include <map>
 
 #include <chrono>
@@ -2028,6 +2030,85 @@ bool ProjectDocumentController::syncEditingPageItems(const QString &pageId,
                 mergeItemsById(baselineItems, items, true));
     pages[target] = page;
     project.insert(QStringLiteral("pages"), pages);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
+QVariantMap ProjectDocumentController::addEditingPage(const QString &title, int expectedRevision)
+{
+    if (!hasEditingSession()) {
+        setLastError(QStringLiteral("请先打开工程，才能新增画面"));
+        return {};
+    }
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return {};
+    }
+    const QString label = title.trimmed();
+    if (label.isEmpty()) {
+        setLastError(QStringLiteral("画面名称不能为空"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    QString pageId;
+    do {
+        pageId = QStringLiteral("page-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    } while (std::any_of(pages.cbegin(), pages.cend(), [&pageId](const QVariant &item) {
+        return item.toMap().value(QStringLiteral("id")).toString() == pageId;
+    }));
+    const QVariantMap page{{QStringLiteral("id"), pageId},
+                           {QStringLiteral("title"), label},
+                           {QStringLiteral("items"), QVariantList{}}};
+    pages.append(page);
+    project.insert(QStringLiteral("pages"), pages);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return page;
+}
+
+bool ProjectDocumentController::removeEditingPage(const QString &pageId, int expectedRevision)
+{
+    if (!hasEditingSession() || pageId.isEmpty()) {
+        setLastError(QStringLiteral("未选择有效工程画面"));
+        return false;
+    }
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    if (pages.size() <= 1) {
+        setLastError(QStringLiteral("必须保留至少一个画面"));
+        return false;
+    }
+    int index = -1;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == pageId) {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0) {
+        setLastError(QStringLiteral("待删除画面不存在"));
+        return false;
+    }
+    pages.removeAt(index);
+    project.insert(QStringLiteral("pages"), pages);
+    // Do not leave a dangling presentation entry-page reference.
+    if (project.value(QStringLiteral("entryPageId")).toString() == pageId)
+        project.insert(QStringLiteral("entryPageId"),
+                       pages.first().toMap().value(QStringLiteral("id")));
     doc.insert(QStringLiteral("project"), project);
     m_editingDocument = doc;
     ++m_editingRevision;
