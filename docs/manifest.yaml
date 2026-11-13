@@ -59,7 +59,7 @@ topics:
   - topic: document-system-restructuring-plan
     doc_id: HY-DOC-GOV-001
     source_path: docs/zh-CN/13-过程产物/文档体系重构实施方案.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: documentation-governance
     doc_id: HY-DOC-GOV-STD-001
@@ -440,7 +440,7 @@ topics:
   - topic: architecture-model-system-map
     doc_id: HY-ARCH-MAP-001
     source_path: docs/zh-CN/13-过程产物/Huayan模型体系设计思维导图.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
   - topic: architecture-model-driven-core
     doc_id: HY-ARCH-CORE-001
