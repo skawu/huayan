@@ -3,6 +3,7 @@
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <QByteArray>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -10,6 +11,19 @@
 namespace huayan::runtime::package {
 
 using huayan::infrastructure::runtime::RuntimePackageAdmission;
+
+namespace {
+
+QByteArray readFileBytes(const std::filesystem::path& path)
+{
+    QFile file(QString::fromStdString(path.string()));
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    return file.readAll();
+}
+
+}  // namespace
 
 AdmittedPackageInfo AdmittedPackageRuntime::admit(const std::filesystem::path& packageRoot)
 {
@@ -31,18 +45,17 @@ AdmittedPackageInfo AdmittedPackageRuntime::admit(const std::filesystem::path& p
     info.packageId = QString::fromStdString(result.package->packageId);
     info.packageDigest = QString::fromStdString(result.package->packageDigest);
 
-    const QJsonDocument doc =
+    const QJsonDocument snapshot =
         QJsonDocument::fromJson(QByteArray::fromStdString(result.package->runtimeSnapshotJson));
-    if (!doc.isObject()) {
+    if (!snapshot.isObject()) {
         info.ok = false;
         info.error = QStringLiteral("admitted runtime-snapshot is not a JSON object");
         return info;
     }
-    const QJsonObject root = doc.object();
-    info.projectId = root.value(QStringLiteral("source"))
-                         .toObject()
-                         .value(QStringLiteral("projectId"))
-                         .toString();
+    const QJsonObject root = snapshot.object();
+    const QJsonObject source = root.value(QStringLiteral("source")).toObject();
+    info.projectId = source.value(QStringLiteral("projectId")).toString();
+    info.releaseBaselineId = source.value(QStringLiteral("releaseBaselineId")).toString();
 
     for (const auto& binding : root.value(QStringLiteral("bindings")).toArray()) {
         const QJsonObject object = binding.toObject();
@@ -63,23 +76,34 @@ AdmittedPackageInfo AdmittedPackageRuntime::admit(const std::filesystem::path& p
         }
     }
 
+    // Typed tag catalog (real dataTypes) from the admitted package resource.
+    const QByteArray catalogBytes =
+        readFileBytes(std::filesystem::path(packageRoot) / "resources" / "tag-catalog.json");
+    if (!catalogBytes.isEmpty()) {
+        const QJsonDocument catalog = QJsonDocument::fromJson(catalogBytes);
+        const QJsonArray tags = catalog.object().value(QStringLiteral("tags")).toArray();
+        for (const auto& tagValue : tags) {
+            const QJsonObject tag = tagValue.toObject();
+            AdmittedTag admitted;
+            admitted.name = tag.value(QStringLiteral("name")).toString();
+            admitted.dataType = tag.value(QStringLiteral("dataType")).toString();
+            admitted.unit = tag.value(QStringLiteral("unit")).toString();
+            admitted.description = tag.value(QStringLiteral("description")).toString();
+            if (!admitted.name.isEmpty()) {
+                info.tagDefinitions.append(admitted);
+            }
+        }
+    }
+
     return info;
 }
 
-QString AdmittedPackageRuntime::resolveBrokerUrl(const QString& explicitUrl,
-                                                 const AdmittedPackageInfo& info)
+QString AdmittedPackageRuntime::resolveBrokerUrl(const QString& approvedBrokerUrl)
 {
-    if (!explicitUrl.isEmpty()) {
-        return explicitUrl;
-    }
-    for (const QString& endpoint : info.connectionEndpoints) {
-        if (endpoint.startsWith(QStringLiteral("tcp://"))
-            || endpoint.startsWith(QStringLiteral("mqtt://"))
-            || endpoint.startsWith(QStringLiteral("ssl://"))) {
-            return endpoint;
-        }
-    }
-    return QString();
+    // #2966 environment isolation: the package's dataConnections endpoint is a
+    // CANDIDATE, not an authorization. Only an approved site broker (runtime
+    // config / explicit --broker) may be used for a real connection.
+    return approvedBrokerUrl;
 }
 
 }  // namespace huayan::runtime::package

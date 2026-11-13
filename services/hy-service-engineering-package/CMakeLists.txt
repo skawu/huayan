@@ -5,9 +5,10 @@ huayan_hy_service_executable(hy-service-engineering-package
         src/PackageRepository.cpp
         src/ReleaseBaselineFreeze.cpp
         src/FormalRuntimePackageProducer.cpp
-        src/runtime_native/RuntimePackageAdmission.cpp
-        src/runtime_native/RuntimePackageIntegrity.cpp
-    LINK hy_application hy_domain hy_infrastructure hy_foundation Threads::Threads
+    LINK
+        hy_application hy_domain hy_infrastructure hy_foundation
+        hy_runtime_package_native
+        Threads::Threads
     CONFIG config/default.json)
 
 if(HUAYAN_BUILD_TESTS)
@@ -18,9 +19,9 @@ if(HUAYAN_BUILD_TESTS)
             src/PackageRepository.cpp
             src/ReleaseBaselineFreeze.cpp
             src/FormalRuntimePackageProducer.cpp
-            src/runtime_native/RuntimePackageAdmission.cpp
-            src/runtime_native/RuntimePackageIntegrity.cpp
-        LINK hy_application hy_domain hy_infrastructure hy_foundation
+        LINK
+            hy_application hy_domain hy_infrastructure hy_foundation
+            hy_runtime_package_native
         DEFINITIONS
             HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
             HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas")
@@ -30,17 +31,16 @@ if(HUAYAN_BUILD_TESTS)
     add_dependencies(test_engineering_package_service hy-service-engineering-package)
     huayan_hy_service_test(test_engineering_package_domain
         tests/unit/test_PackageDomain.cpp)
-    # P0-D: formal RuntimePackage Producer verified by the NATIVE #2966 RuntimePackageAdmission
-    # (single authority). The native RuntimePackageAdmission.cpp/.h are vendored verbatim
-    # from #2966 so the package digest + admit() boundary are reused, not reimplemented.
+    # P0-D/E1: formal RuntimePackage Producer verified by the NATIVE #2966
+    # RuntimePackageAdmission (single authority, single library).
     huayan_hy_service_test(test_formal_runtime_package
         tests/unit/test_FormalRuntimePackage.cpp
         SOURCES
             src/ReleaseBaselineFreeze.cpp
             src/FormalRuntimePackageProducer.cpp
-            src/runtime_native/RuntimePackageAdmission.cpp
-            src/runtime_native/RuntimePackageIntegrity.cpp
-        LINK hy_application hy_domain hy_infrastructure hy_foundation
+        LINK
+            hy_application hy_domain hy_infrastructure hy_foundation
+            hy_runtime_package_native
         DEFINITIONS
             HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
             HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"

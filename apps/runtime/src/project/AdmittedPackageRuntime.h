@@ -1,19 +1,19 @@
 #pragma once
 ///
-/// Huayan — Runtime-side consumer of an admitted formal RuntimePackage (P0-D).
+/// Huayan — Runtime-side consumer of an admitted formal RuntimePackage (P0-D/E3).
 ///
-/// This is the "accepted Package -> independent Runtime" seam. It deliberately
-/// delegates positive/negative acceptance to the ONE native #2966
+/// Delegates positive/negative acceptance to the ONE native #2966
 /// `RuntimePackageAdmission::admit(packageRoot)` authority (no second validator),
-/// then projects the admitted `runtime-snapshot/1` into the Runtime's tag/broker
-/// needs:
-///   * tag bindings (`bindings[].sourceRef` with `sourceType == "tag"`) become the
-///     authoritative tag set the Runtime must register before samples are accepted;
-///   * declared `dataConnections[].endpoint` are broker/transport candidates.
+/// then projects the admitted package into the Runtime's needs:
+///   * typed tags from the package resource `resources/tag-catalog.json`
+///     (the honest type source derived from canonical `content.data.tags`);
+///   * declared tag bindings (`bindings[].sourceRef`);
+///   * declared `dataConnections[].endpoint` as *candidates only*.
 ///
 /// It never loads a raw `.hy` and never accepts an S0/legacy package: those are
 /// rejected by `admit()` itself, so the Runtime cannot bypass admission.
 
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -21,26 +21,37 @@
 
 namespace huayan::runtime::package {
 
+struct AdmittedTag {
+    QString name;
+    QString dataType;   ///< canonical dataType (double/int/bool/string/...), never defaulted
+    QString unit;
+    QString description;
+};
+
 struct AdmittedPackageInfo {
     bool ok = false;
     QString error;
     QString packageId;
     QString projectId;
     QString packageDigest;
-    QStringList tagPaths;             ///< tag bindings declared by the admitted package
-    QStringList connectionEndpoints;  ///< dataConnections[].endpoint (transport candidates)
+    QString releaseBaselineId;
+    QStringList tagPaths;              ///< tag bindings declared by the admitted package
+    QList<AdmittedTag> tagDefinitions; ///< typed tags from resources/tag-catalog.json
+    QStringList connectionEndpoints;   ///< dataConnections[].endpoint (candidates only)
 };
 
 class AdmittedPackageRuntime {
 public:
-    /// Admit `packageRoot` through the native #2966 authority and project its snapshot.
+    /// Admit `packageRoot` through the native #2966 authority and project its
+    /// snapshot + typed tag catalog.
     [[nodiscard]] static AdmittedPackageInfo admit(const std::filesystem::path& packageRoot);
 
-    /// Resolve the broker endpoint for a real session. An explicit operator/test
-    /// configuration always wins; otherwise the first usable `dataConnections`
-    /// endpoint is used; otherwise empty (caller must fail closed, never mock).
-    [[nodiscard]] static QString resolveBrokerUrl(const QString& explicitUrl,
-                                                  const AdmittedPackageInfo& info);
+    /// Resolve the broker for a real session under #2966 environment isolation:
+    /// ONLY an approved site broker (runtime config / explicit `--broker`) may be
+    /// used. A package `dataConnections` endpoint is a CANDIDATE and is NEVER
+    /// auto-returned here. Empty result => CandidateReadyInactive: the caller must
+    /// not connect (no hidden site connection from package content).
+    [[nodiscard]] static QString resolveBrokerUrl(const QString& approvedBrokerUrl);
 };
 
 }  // namespace huayan::runtime::package

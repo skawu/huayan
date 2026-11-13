@@ -1,3 +1,14 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Provenance (P0-E4): vendored from PR #2966 HEAD 93d1e38a
+//   services/hy-service-runtime-engine/src/RuntimePackageAdmission.cpp
+// Sole delta vs upstream is compile-only (no schema/digest/trust change):
+//   * split 5 comma-declared `auto` statements that mixed optional<string> and
+//     optional<uint64_t> (MSVC C3538) into separate declarations;
+//   * internal helpers renamed Entry -> RtpEntry / Sha256 -> RtpSha256 to satisfy
+//     the repo class-name-uniqueness gate.
+// This is the SINGLE home of the native admission authority (compiled once via the
+// `hy_runtime_package_native` library), not re-vendored/recompiled per target.
+// ─────────────────────────────────────────────────────────────────────────────
 #include "RuntimePackageAdmission.h"
 
 #include <algorithm>

@@ -65,6 +65,10 @@ qt_add_executable(HuayanRuntime
     src/project/runtimeprojectloader.h
     src/project/runtimeprojectloader.cpp
 
+    # P0-E3：正式目录包（--package-dir）的 Runtime 侧接纳消费者（经原生 #2966 admit）。
+    src/project/AdmittedPackageRuntime.h
+    src/project/AdmittedPackageRuntime.cpp
+
     # #2917 S0 Trial Bundle：监测引擎 + QML 桥接（header-only 引擎 + 桥接 cpp）
     src/project/S0TrialBundleQmlBridge.h
     src/project/S0TrialBundleQmlBridge.cpp
@@ -141,6 +145,8 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_infrastructure
     hy_foundation
     hy_infrastructure_storage
+    # P0-E4：单一复用的原生包权威库（Admission + Integrity），不重复编译。
+    hy_runtime_package_native
     # #1187 冻结边界（见本文件头部说明）：Runtime 只消费 Qt-free 的 IRuntimeMessagingPort，
     # **不**直接链接协议客户端目标；协议会话由 src/adapters 的适配器边界拥有并自行解析链接。
     # 注意：`tests/unit/test_mqtt_boundary.cpp` 的 contract_runtime_target_links_no_protocol_client

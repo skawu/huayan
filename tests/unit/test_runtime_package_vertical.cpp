@@ -22,6 +22,8 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QHostAddress>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -360,10 +362,10 @@ private:
 
     // The example fixture is an honest DRAFT (sequence 0); a committed revision is
     // constructed explicitly as test input (never by editing the example in place).
-    QString producePumpPackage()
+    std::string committedSource(const char* fileName)
     {
         const std::filesystem::path fixture =
-            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy";
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / fileName;
         std::ifstream in(fixture, std::ios::binary);
         std::ostringstream ss;
         ss << in.rdbuf();
@@ -372,24 +374,40 @@ private:
         const auto pos = source.find(needle);
         if (pos != std::string::npos)
             source.replace(pos, needle.size(), "\"sequence\": 1");
+        return source;
+    }
 
+    std::string committedPumpSource()
+    {
+        return committedSource("pump-station-monitoring-canonical.hy");
+    }
+
+    std::string committedTankSource()
+    {
+        return committedSource("tank-level-monitoring-canonical.hy");
+    }
+
+    QString writeAndProduce(const std::string& source)
+    {
         const std::filesystem::path base = std::filesystem::path(m_tmp.path().toStdString());
         const std::filesystem::path srcPath =
-            base / ("pump-committed-" + std::to_string(m_produceCounter) + ".hy");
+            base / ("pkg-src-" + std::to_string(m_produceCounter) + ".hy");
         {
             std::ofstream out(srcPath, std::ios::binary | std::ios::trunc);
             out << source;
         }
-        const std::filesystem::path out =
-            base / ("pkg-pump-" + std::to_string(m_produceCounter++));
+        const std::filesystem::path outDir =
+            base / ("pkg-out-" + std::to_string(m_produceCounter++));
         huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
-        const auto result = producer.produce(srcPath, out, "p6-vertical");
+        const auto result = producer.produce(srcPath, outDir, "p6-vertical");
         if (!result.ok) {
             qWarning() << "produce failed:" << QString::fromStdString(result.error);
             return QString();
         }
         return QString::fromStdString(result.packageDir);
     }
+
+    QString producePumpPackage() { return writeAndProduce(committedPumpSource()); }
 
     struct Rig {
         MiniMqttBroker* broker = nullptr;
@@ -407,8 +425,9 @@ private:
         Q_ASSERT(rig->broker->start());
         rig->store = new huayan::tagstore::InMemoryTagStore();
         rig->tags = new TagServiceAdapter(*rig->store, *rig->store, nullptr);
-        for (const QString& tagPath : info.tagPaths) {
-            rig->tags->registerTag(tagPath, QStringLiteral("double"));
+        // Register the admitted package's REAL typed tags (no blanket "double").
+        for (const auto& tag : info.tagDefinitions) {
+            rig->tags->registerTag(tag.name, tag.dataType);
         }
         rig->authority = new RuntimeDataBridge(rig->tags, nullptr);
         rig->adapter = std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
@@ -447,6 +466,80 @@ private:
         return authority->getTagInfo(tagPath).value(QString::fromLatin1(key)).toString();
     }
 
+    // P0-E3.9: spawn the REAL Runtime executable headless (offscreen, no window) with
+    // --package-selftest, feed it a real MQTT sample via the in-process broker, and
+    // require exit 0 (the exe emits 0 only after the sample reaches the authority
+    // with Fresh freshness).
+    bool runRuntimeExeOne(const std::string& source, const QString& tag, double value,
+                          QString& error)
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        const QString packageDir = writeAndProduce(source);
+        if (packageDir.isEmpty()) {
+            error = QStringLiteral("package produce failed");
+            return false;
+        }
+        MiniMqttBroker broker(this);
+        if (!broker.start()) {
+            error = QStringLiteral("in-process broker failed to start");
+            return false;
+        }
+
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        const QString path = QString::fromLatin1(HUAYAN_RUNTIME_BIN_DIR) + QLatin1Char(';')
+            + QString::fromLatin1(HUAYAN_QT_BIN_DIR) + QLatin1Char(';')
+            + env.value(QStringLiteral("PATH"));
+        env.insert(QStringLiteral("PATH"), path);
+
+        QProcess process;
+        process.setProcessEnvironment(env);
+        process.setProcessChannelMode(QProcess::SeparateChannels);
+        process.start(
+            QString::fromLatin1(HUAYAN_RUNTIME_EXE),
+            {QStringLiteral("-platform"), QStringLiteral("offscreen"),
+             QStringLiteral("--package-dir"), packageDir,
+             QStringLiteral("--broker"),
+             QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()),
+             QStringLiteral("--package-selftest"),
+             QStringLiteral("--expect-tag"), tag,
+             QStringLiteral("--expect-value"), QString::number(value),
+             QStringLiteral("--selftest-timeout-ms"), QStringLiteral("20000")});
+        if (!process.waitForStarted(10000)) {
+            error = QStringLiteral("runtime exe did not start: ") + process.errorString();
+            return false;
+        }
+
+        const QByteArray payload =
+            QStringLiteral("{\"v\":%1,\"q\":0,\"ts\":1700000500000}").arg(value).toUtf8();
+        const QByteArray topicBytes = (QStringLiteral("huayan/v1/tags/") + tag).toUtf8();
+        QElapsedTimer timer;
+        timer.start();
+        while (process.state() != QProcess::NotRunning && timer.elapsed() < 25000) {
+            broker.publish(QString::fromUtf8(topicBytes), payload);
+            QTest::qWait(200);
+        }
+        process.waitForFinished(5000);
+
+        const QByteArray output =
+            process.readAllStandardOutput() + process.readAllStandardError();
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+            error = QStringLiteral("runtime exe exit=%1 status=%2 output=%3")
+                        .arg(process.exitCode())
+                        .arg(static_cast<int>(process.exitStatus()))
+                        .arg(QString::fromUtf8(output));
+            return false;
+        }
+        return true;
+#else
+        Q_UNUSED(source);
+        Q_UNUSED(tag);
+        Q_UNUSED(value);
+        error = QStringLiteral("HUAYAN_RUNTIME_EXE not defined");
+        return false;
+#endif
+    }
+
 private slots:
     void initTestCase()
     {
@@ -468,8 +561,75 @@ private slots:
         QVERIFY2(info.tagPaths.contains(QStringLiteral("flow_rate")), "flow_rate binding admitted");
         QVERIFY2(info.tagPaths.contains(QStringLiteral("motor_status")),
                  "motor_status binding admitted");
+        QVERIFY2(!info.releaseBaselineId.isEmpty()
+                     && info.releaseBaselineId.startsWith(QStringLiteral("bl-")),
+                 "admitted snapshot carries a frozen ReleaseBaseline id");
+
+        // E3.7: typed tags come from the package catalog (no blanket "double").
+        bool pressureDouble = false;
+        bool flowDouble = false;
+        bool motorInt = false;
+        for (const auto& tag : info.tagDefinitions) {
+            if (tag.name == QStringLiteral("pressure") && tag.dataType == QStringLiteral("double"))
+                pressureDouble = true;
+            if (tag.name == QStringLiteral("flow_rate") && tag.dataType == QStringLiteral("double"))
+                flowDouble = true;
+            if (tag.name == QStringLiteral("motor_status") && tag.dataType == QStringLiteral("int"))
+                motorInt = true;
+        }
+        QVERIFY2(pressureDouble, "pressure typed double");
+        QVERIFY2(flowDouble, "flow_rate typed double");
+        QVERIFY2(motorInt, "motor_status typed int (not defaulted)");
         qInfo() << "ADMITTED pkg=" << info.packageId << "digest=" << info.packageDigest.left(12)
-                << "tags=" << info.tagPaths << "endpoints=" << info.connectionEndpoints;
+                << "baseline=" << info.releaseBaselineId.left(12) << "typedTags="
+                << info.tagDefinitions.size() << "endpoints=" << info.connectionEndpoints;
+    }
+
+    /// E3.8 environment isolation: a package-declared dataConnection endpoint is a
+    /// CANDIDATE only; it must never be auto-used as the site broker. Only an
+    /// approved broker (runtime config / explicit --broker) is returned.
+    void packageEndpointIsNotAutoUsedAsSiteBroker()
+    {
+        std::string source = committedPumpSource();
+        const std::string emptySources = "\"dataSources\": []";
+        const auto pos = source.find(emptySources);
+        QVERIFY2(pos != std::string::npos, "fixture must declare an empty dataSources array");
+        source.replace(pos, emptySources.size(),
+                       "\"dataSources\": [{\"id\":\"ds1\",\"type\":\"mqtt\","
+                       "\"endpoint\":\"tcp://evil.example:1883\"}]");
+
+        const QString packageDir = writeAndProduce(source);
+        QVERIFY2(!packageDir.isEmpty(), "producer must build a package with a dataConnection");
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(info.ok, qPrintable(info.error));
+        QVERIFY2(info.connectionEndpoints.contains(QStringLiteral("tcp://evil.example:1883")),
+                 "package endpoint is projected as a candidate");
+
+        // Candidate only: no approved broker => no site connection.
+        QVERIFY2(huayan::runtime::package::AdmittedPackageRuntime::resolveBrokerUrl(QString())
+                     .isEmpty(),
+                 "package endpoint must NOT be auto-used as the site broker");
+        QCOMPARE(huayan::runtime::package::AdmittedPackageRuntime::resolveBrokerUrl(
+                     QStringLiteral("tcp://127.0.0.1:1883")),
+                 QStringLiteral("tcp://127.0.0.1:1883"));
+    }
+
+    /// E3.9: the REAL Runtime executable (not just the QtTest rig) admits two
+    /// different packages, connects to a controlled broker over real paho MQTT, and
+    /// the sample reaches the runtime authority (exit 0). Headless/offscreen; the
+    /// headed GUI experience stays NOT VERIFIED.
+    void realRuntimeExeConsumesPackageOverBroker()
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        QString error;
+        QVERIFY2(runRuntimeExeOne(committedPumpSource(), QStringLiteral("pressure"), 42.5, error),
+                 qPrintable(error));
+        QVERIFY2(runRuntimeExeOne(committedTankSource(), QStringLiteral("tank_level"), 7.25, error),
+                 qPrintable(error));
+#else
+        QSKIP("HUAYAN_RUNTIME_EXE not defined in this scope");
+#endif
     }
 
     /// No bypass: raw .hy, an S0 package, and a default (non-selected) mock are all

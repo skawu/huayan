@@ -46,9 +46,12 @@
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectview.h"
 #include "project/runtimeprojectloader.h"
+#include "project/AdmittedPackageRuntime.h"
 // #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
 #include "project/S0TrialBundleQmlBridge.h"
 #include <QTemporaryFile>
+#include <QEventLoop>
+#include <cmath>
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
@@ -148,6 +151,13 @@ int main(int argc, char *argv[])
         QStringLiteral("file")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("package-dir"),
+        QStringLiteral("Admit a formal RuntimePackage DIRECTORY (manifest.json + runtime-snapshot.json + resources) "
+                      "through the native #2966 admission. Raw .hy / S0 / legacy inputs are rejected (fail-closed). "
+                      "Tag types come from resources/tag-catalog.json."),
+        QStringLiteral("dir")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("tag-backend"),
         QStringLiteral("Tag backend to use: mock or static."),
         QStringLiteral("backend"),
@@ -201,6 +211,21 @@ int main(int argc, char *argv[])
                       "Enables the real-data vertical without a manual connect click."),
         QStringLiteral("uri")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("package-selftest"),
+        QStringLiteral("Headless process-level self-check: admit --package-dir, connect --broker, "
+                      "wait for --expect-tag/--expect-value, print SELFTEST PASS|FAIL, exit 0|1. "
+                      "No window is created.")));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("expect-tag"),
+        QStringLiteral("Tag path expected by --package-selftest."), QStringLiteral("tag")));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("expect-value"),
+        QStringLiteral("Value expected by --package-selftest."), QStringLiteral("value")));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("selftest-timeout-ms"),
+        QStringLiteral("--package-selftest timeout in milliseconds."), QStringLiteral("ms"),
+        QStringLiteral("15000")));
     parser.process(app);
     
     // ????QML??
@@ -235,6 +260,9 @@ int main(int argc, char *argv[])
     QString projectLoadState = QStringLiteral("no-project-requested");
     QString projectLoadMessage;
     QString projectLoadDetail;
+    // P0-E3: state for the formal directory-package entry (--package-dir).
+    bool packageAdmitted = false;
+    huayan::runtime::package::AdmittedPackageInfo admittedPackage;
 
     // #1177 纵向贯通（正式 RuntimePackage 接纳）：封装 canonical 文档摄取，
     // --project 与 --package 共用同一真实摄取链（标签/告警/数据源/MQTT），fail-closed。
@@ -332,6 +360,27 @@ int main(int argc, char *argv[])
             engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
             qInfo().noquote() << QStringLiteral("RuntimePackage accepted: packageId=") << packageId;
         }
+    } else if (parser.isSet(QStringLiteral("package-dir"))) {
+        // P0-E3: formal directory-package entry. Uses the native #2966 admission +
+        // typed tag catalog; raw .hy / S0 / legacy inputs are rejected here.
+        const QString packageDir = parser.value(QStringLiteral("package-dir"));
+        admittedPackage = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        if (!admittedPackage.ok) {
+            qCritical().noquote()
+                << QStringLiteral("Runtime package-dir admission rejected: ") << admittedPackage.error;
+            appendStartupLog(
+                QStringLiteral("package-dir admission rejected: %1").arg(admittedPackage.error));
+            return 1;
+        }
+        packageAdmitted = true;
+        projectLoadState = QStringLiteral("package-dir-admitted");
+        projectLoadMessage = QStringLiteral("formal runtime package admitted");
+        qInfo().noquote()
+            << QStringLiteral("Admitted formal package: packageId=%1 baseline=%2 typedTags=%3")
+                   .arg(admittedPackage.packageId, admittedPackage.releaseBaselineId)
+                   .arg(admittedPackage.tagDefinitions.size());
+        appendStartupLog(QStringLiteral("package-dir admitted: %1").arg(admittedPackage.packageId));
     }
 
     QString tagServiceError;
@@ -373,6 +422,32 @@ int main(int argc, char *argv[])
             } else {
                 delete adapter;
             }
+        }
+    }
+
+    // P0-E3: register the admitted package's TYPED tag catalog (real dataTypes from
+    // resources/tag-catalog.json) — never a blanket "double" default.
+    if (!tagService && packageAdmitted) {
+        if (admittedPackage.tagDefinitions.isEmpty()) {
+            qCritical() << "Admitted package carries no typed tag catalog; refusing to guess types.";
+            return 1;
+        }
+        auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
+        QVariantList packageTags;
+        for (const auto &tag : admittedPackage.tagDefinitions) {
+            QVariantMap m;
+            m.insert(QStringLiteral("name"), tag.name);
+            m.insert(QStringLiteral("dataType"), tag.dataType);
+            m.insert(QStringLiteral("description"), tag.description);
+            m.insert(QStringLiteral("isValid"), true);
+            packageTags.append(m);
+        }
+        if (adapter->loadFromVariantList(packageTags, &tagServiceError)) {
+            tagService = adapter;
+            qInfo() << "Using admitted package typed tag catalog with" << packageTags.size()
+                    << "tag(s)";
+        } else {
+            delete adapter;
         }
     }
 
@@ -591,6 +666,16 @@ int main(int argc, char *argv[])
         qInfo() << "Runtime will auto-connect to broker" << brokerUri << "on startup";
     }
 
+    // P0-E3 (#2966 environment isolation): a package is NOT an authorization to
+    // connect to a site. Package dataConnections endpoints are candidates only.
+    if (packageAdmitted && brokerUri.isEmpty()) {
+        qWarning().noquote()
+            << "Package admitted but no approved --broker provided; environment is "
+               "CandidateReadyInactive (no site connection; package endpoints are not auto-used).";
+        appendStartupLog(
+            QStringLiteral("environment: CandidateReadyInactive (no approved broker)"));
+    }
+
     // #1438 finding 3：将 MQTT 会话/连接态投影进同一 Runtime authority。
     // Disconnect/Error ⇒ 已观测样本变 Stale（保留 value 与 SampleQuality）；
     // 仅重连（Connecting/Connected）永不恢复 Fresh；只有新 accepted sample（applySample）
@@ -611,6 +696,53 @@ int main(int argc, char *argv[])
             }
             runtimeDataBridge->applySourceConnectivity(connectivity);
         });
+
+    // P0-E3 process-level evidence: headless admitted-package + real MQTT session.
+    // No QML window is created (returns before engine.load), so it never steals the
+    // operator desktop; used by the vertical process test.
+    if (parser.isSet(QStringLiteral("package-selftest"))) {
+        const QString expectTag = parser.value(QStringLiteral("expect-tag"));
+        const QString expectValueText = parser.value(QStringLiteral("expect-value"));
+        const int timeoutMs = parser.value(QStringLiteral("selftest-timeout-ms")).toInt();
+        if (!packageAdmitted || brokerUri.isEmpty() || expectTag.isEmpty()
+            || expectValueText.isEmpty()) {
+            qCritical() << "package-selftest requires --package-dir, --broker, --expect-tag, --expect-value";
+            return 2;
+        }
+        const double expectValue = expectValueText.toDouble();
+        bool passed = false;
+        QEventLoop loop;
+        QTimer poll;
+        poll.setInterval(50);
+        QObject::connect(&poll, &QTimer::timeout, &loop, [&]() {
+            const QVariantMap info = runtimeDataBridge->getTagInfo(expectTag);
+            const double value = runtimeDataBridge->getTagValue(expectTag).toDouble();
+            if (std::abs(value - expectValue) < 1e-6
+                && info.value(QStringLiteral("freshness")).toString() == QStringLiteral("fresh")) {
+                passed = true;
+                qInfo().noquote()
+                    << QStringLiteral("SELFTEST PASS tag=%1 value=%2 sampleQuality=%3 "
+                                      "freshness=fresh connectivity=%4")
+                           .arg(expectTag)
+                           .arg(value)
+                           .arg(info.value(QStringLiteral("sampleQuality")).toString(),
+                                info.value(QStringLiteral("connectivity")).toString());
+                loop.quit();
+            }
+        });
+        QTimer::singleShot(timeoutMs, &loop, [&]() {
+            qCritical().noquote()
+                << QStringLiteral("SELFTEST FAIL timeout waiting for tag=%1").arg(expectTag);
+            loop.quit();
+        });
+        poll.start();
+        loop.exec();
+        if (!passed) {
+            qInfo().noquote() << QStringLiteral("SELFTEST FAIL");
+            return 1;
+        }
+        return 0;
+    }
 
     // ── #2917 S0 Trial Bundle：将监测引擎接入运行时受控投影 ──
     // 消费 MqttDataBridge 的公开 Qt 信号（多消费者投影），不占用端口唯一 sink，

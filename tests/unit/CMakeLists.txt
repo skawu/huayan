@@ -228,8 +228,6 @@ if(HUAYAN_BUILD_MQTT)
         ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.h
         ${_hy_pkg_src}/ReleaseBaselineFreeze.cpp
         ${_hy_pkg_src}/FormalRuntimePackageProducer.cpp
-        ${_hy_pkg_src}/runtime_native/RuntimePackageAdmission.cpp
-        ${_hy_pkg_src}/runtime_native/RuntimePackageIntegrity.cpp
     )
     target_link_libraries(test_runtime_package_vertical
         PRIVATE
@@ -241,6 +239,7 @@ if(HUAYAN_BUILD_MQTT)
         hy_messaging
         hy_tagstore
         hy_foundation
+        hy_runtime_package_native
     )
     target_include_directories(test_runtime_package_vertical
         PRIVATE
@@ -259,6 +258,15 @@ if(HUAYAN_BUILD_MQTT)
         HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
         HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
     )
+    # E3.9: real Runtime executable process-level evidence (headless selftest). Only
+    # when the Runtime product is in this scope; otherwise the slot QSKIPs.
+    if(TARGET HuayanRuntime)
+        target_compile_definitions(test_runtime_package_vertical PRIVATE
+            HUAYAN_RUNTIME_EXE="$<TARGET_FILE:HuayanRuntime>"
+            HUAYAN_RUNTIME_BIN_DIR="$<TARGET_FILE_DIR:HuayanRuntime>"
+            HUAYAN_QT_BIN_DIR="$<TARGET_FILE_DIR:Qt6::Core>")
+        add_dependencies(test_runtime_package_vertical HuayanRuntime)
+    endif()
     set_target_properties(test_runtime_package_vertical PROPERTIES AUTOMOC ON)
     add_test(NAME test_runtime_package_vertical COMMAND test_runtime_package_vertical)
     set_tests_properties(test_runtime_package_vertical PROPERTIES
