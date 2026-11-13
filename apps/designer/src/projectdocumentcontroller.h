@@ -105,6 +105,11 @@ public:
     /// expectedRevision 与当前修订不符时拒绝（陈旧投影 / 并发编辑冲突，fail-closed）。
     Q_INVOKABLE bool syncEditingPageItems(const QString &pageId, const QVariantList &items,
                                           int expectedRevision);
+    /// Canonical page lifecycle. Page identity and page list mutations are
+    /// owned by the editing authority, not by temporary QML tab projections.
+    /// A failed/stale operation leaves the editing document unchanged.
+    Q_INVOKABLE QVariantMap addEditingPage(const QString &title, int expectedRevision);
+    Q_INVOKABLE bool removeEditingPage(const QString &pageId, int expectedRevision);
     /// 保存前把 QML 独有的编辑投影（尤其 objectBindings 合并出的 bindings/bindingModels）
     /// 作为受控补丁按 pageId/objectId 合并进权威；权威中 QML 未提供的页面、根字段、
     /// 对象未知扩展一律保留。expectedRevision 不符则拒绝，保存方须 fail-closed。
