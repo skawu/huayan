@@ -615,6 +615,24 @@ private slots:
                  QStringLiteral("tcp://127.0.0.1:1883"));
     }
 
+    /// G0.2: a package resource swapped/tampered after production must be rejected —
+    /// neither native integrity nor the TOCTOU digest re-check may trust new bytes.
+    void tamperedPackageResourceIsRejected()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+        const std::filesystem::path projectJson =
+            std::filesystem::path(packageDir.toStdString()) / "resources" / "project.json";
+        {
+            QFile tamper(QString::fromStdString(projectJson.string()));
+            QVERIFY(tamper.open(QIODevice::Append));
+            tamper.write(" ");
+        }
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            std::filesystem::path(packageDir.toStdString()));
+        QVERIFY2(!info.ok, "tampered resources/project.json must be rejected");
+    }
+
     /// E3.9: the REAL Runtime executable (not just the QtTest rig) admits two
     /// different packages, connects to a controlled broker over real paho MQTT, and
     /// the sample reaches the runtime authority (exit 0). Headless/offscreen; the

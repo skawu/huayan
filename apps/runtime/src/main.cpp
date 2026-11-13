@@ -416,7 +416,10 @@ int main(int argc, char *argv[])
     // Canonical tag authority (G3 anti-corruption adapter wraps it as ITagService).
     huayan::runtime::session::RuntimeSession session;
 
-    if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend"))) {
+    // G0.3: a formal package's typed tag authority MUST be the Admission-verified,
+    // binding-aligned catalog — never the canonical content.data.tags branch (which
+    // could otherwise register first and bypass the typed-catalog validation).
+    if (projectLoaded && !packageAdmitted && !parser.isSet(QStringLiteral("tag-backend"))) {
         const auto canonicalTags = huayan::infrastructure::engineering::extractTags(canonicalProject);
         if (!canonicalTags.empty()) {
             auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
@@ -458,6 +461,20 @@ int main(int argc, char *argv[])
         if (admittedPackage.tagDefinitions.isEmpty()) {
             qCritical() << "Admitted package carries no typed tag catalog; refusing to guess types.";
             return 1;
+        }
+        // Every binding tag must have a typed catalog definition (no silent gaps).
+        for (const QString &bindingTag : admittedPackage.tagPaths) {
+            bool covered = false;
+            for (const auto &tag : admittedPackage.tagDefinitions) {
+                if (tag.name == bindingTag && !tag.dataType.isEmpty()) {
+                    covered = true;
+                    break;
+                }
+            }
+            if (!covered) {
+                qCritical() << "Admitted binding tag has no typed catalog definition:" << bindingTag;
+                return 1;
+            }
         }
         auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
         QVariantList packageTags;

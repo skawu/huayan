@@ -3,7 +3,9 @@
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <QByteArray>
+#include <QCryptographicHash>
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -43,6 +45,29 @@ AdmittedPackageInfo AdmittedPackageRuntime::admit(const std::filesystem::path& p
 
     info.ok = true;
     info.packageId = QString::fromStdString(result.package->packageId);
+
+    // TOCTOU hardening: verify read-back resource bytes against the manifest digests
+    // (the same values native admission checked). A file swapped after verification is
+    // rejected instead of silently trusted.
+    QHash<QString, QString> resourceSha;
+    const QJsonDocument manifestDoc =
+        QJsonDocument::fromJson(QByteArray::fromStdString(result.package->manifestJson));
+    for (const auto& resourceValue :
+         manifestDoc.object().value(QStringLiteral("resources")).toArray()) {
+        const QJsonObject resource = resourceValue.toObject();
+        resourceSha.insert(resource.value(QStringLiteral("path")).toString(),
+                           resource.value(QStringLiteral("sha256")).toString());
+    }
+    const auto verifyBytes = [&resourceSha](const QString& relativePath,
+                                            const QByteArray& bytes) -> bool {
+        const QString expected = resourceSha.value(relativePath);
+        if (expected.isEmpty() || bytes.isEmpty()) {
+            return false;
+        }
+        const QString actual = QString::fromLatin1(
+            QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+        return actual.compare(expected, Qt::CaseInsensitive) == 0;
+    };
     info.packageDigest = QString::fromStdString(result.package->packageDigest);
 
     const QJsonDocument snapshot =
@@ -80,6 +105,11 @@ AdmittedPackageInfo AdmittedPackageRuntime::admit(const std::filesystem::path& p
     const QByteArray catalogBytes =
         readFileBytes(std::filesystem::path(packageRoot) / "resources" / "tag-catalog.json");
     if (!catalogBytes.isEmpty()) {
+        if (!verifyBytes(QStringLiteral("resources/tag-catalog.json"), catalogBytes)) {
+            info.ok = false;
+            info.error = QStringLiteral("tag-catalog.json bytes do not match the manifest digest");
+            return info;
+        }
         const QJsonDocument catalog = QJsonDocument::fromJson(catalogBytes);
         const QJsonArray tags = catalog.object().value(QStringLiteral("tags")).toArray();
         for (const auto& tagValue : tags) {
@@ -100,6 +130,11 @@ AdmittedPackageInfo AdmittedPackageRuntime::admit(const std::filesystem::path& p
     const QByteArray projectBytes =
         readFileBytes(std::filesystem::path(packageRoot) / "resources" / "project.json");
     if (!projectBytes.isEmpty()) {
+        if (!verifyBytes(QStringLiteral("resources/project.json"), projectBytes)) {
+            info.ok = false;
+            info.error = QStringLiteral("project.json bytes do not match the manifest digest");
+            return info;
+        }
         info.projectSourceJson = QString::fromUtf8(projectBytes);
     }
 
