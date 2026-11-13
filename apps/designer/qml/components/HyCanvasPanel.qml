@@ -1231,7 +1231,12 @@ Rectangle {
             if (pi === curIdx) {
                 const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || projectId
                 const pageTitle = pg.title || (root.pageModel[pi] ? root.pageModel[pi].pageName : "") || "画面编辑器"
-                allPages.push({ id: pageId, title: pageTitle, items: items })
+                // Preserve permitted opaque page-level extension fields on
+                // the EDITED page as well. Rebuilding only id/title/items
+                // previously lost its metadata after an ordinary canvas save.
+                allPages.push(Object.assign({}, pg, {
+                    id: pageId, title: pageTitle, items: items
+                }))
             } else {
                 allPages.push(pg)   // 其它页面原样保留（含未知字段与 items）
             }
