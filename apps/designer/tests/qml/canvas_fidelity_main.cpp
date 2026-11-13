@@ -194,16 +194,21 @@ int main(int argc, char* argv[])
     {
         const int n = eng::canvasWidgets(window).size();
         const QVariantList ws = eng::canvasWidgets(window);
-        double w0 = -1; bool bm0 = false;
+        double w0 = -1; bool bm0 = false, pinRestored = false;
         for (const QVariant& w : ws) {
             const QVariantMap m = w.toMap();
             if (m.value(QStringLiteral("id")).toString() == QStringLiteral("m-0")) {
                 w0 = m.value(QStringLiteral("w")).toDouble();
                 bm0 = !m.value(QStringLiteral("bindingModels")).toList().isEmpty();
+                pinRestored = m.value(QStringLiteral("sourceVersion")).toString()
+                    == QStringLiteral("2.4.1")
+                    && m.contains(QStringLiteral("inherit"))
+                    && !m.value(QStringLiteral("inherit")).toBool();
             }
         }
-        eng::check(n == 3 && w0 == 320.0 && bm0,
-            QStringLiteral("reopen recoverable: widgets=%1 w0=%2 bindings=%3").arg(n).arg(w0).arg(bm0).toLocal8Bit().constData());
+        eng::check(n == 3 && w0 == 320.0 && bm0 && pinRestored,
+            QStringLiteral("reopen recoverable: widgets=%1 w0=%2 bindings=%3 versionPin=%4")
+                .arg(n).arg(w0).arg(bm0).arg(pinRestored).toLocal8Bit().constData());
     }
 
     // ── 写入失败不得显示成功 ──
