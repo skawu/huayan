@@ -523,8 +523,8 @@ int main(int argc, char *argv[])
     // Never publish a durable ACTIVE marker for an unusable runtime project.
     if (packageAdmitted) {
         // G2: durable activation + recovery (reused Draft lifecycle store). A package is a
-        // CandidateReadyInactive until an authorized environment (committed profile/bindingSet)
-        // is present; today only an explicit --broker allows the isolated TEST profile; this is NOT site authorization.
+        // CandidateReadyInactive until a resolved EnvironmentBindingSet authorizes production.
+        // Today --broker selects only a TEST profile; it is NOT site authorization.
         const std::filesystem::path storeRoot =
             !parser.value(QStringLiteral("runtime-store")).isEmpty()
                 ? std::filesystem::path(parser.value(QStringLiteral("runtime-store")).toStdString())
@@ -563,11 +563,10 @@ int main(int argc, char *argv[])
                 }
             } else {
                 appendStartupLog(QStringLiteral(
-                    "runtime package CandidateReadyInactive (no authorized --broker environment)"));
+                    "runtime package CandidateReadyInactive (no TEST broker; inactive)"));
             }
         }
-    
-        }
+    }
 
     if (!tagService) {
         const QString backend = parser.value(QStringLiteral("tag-backend"));
