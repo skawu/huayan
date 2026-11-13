@@ -425,6 +425,36 @@ int main()
             });
         }
 
+        // #3094 F-02: tightening the reader must not permit the ordinary-save
+        // path to overwrite an existing file that is now rejected as invalid.
+        // A genuinely new target must still save successfully.
+        {
+            std::filesystem::create_directories(tmpRoot);
+            const auto existing = tmpRoot / "existing-invalid.hy";
+            const std::string invalid =
+                "{\\\"schemaVersion\\\":\\\"1.0.0\\\",\\\"metadata\\\":{},\\\"revision\\\":{},\\\"content\\\":{}}";
+            {
+                std::ofstream file(existing, std::ios::binary | std::ios::trunc);
+                file.write(invalid.data(), static_cast<std::streamsize>(invalid.size()));
+            }
+            const auto validDoc = ProjectRepository::deserializeProject(out);
+            const auto refused = ProjectRepository::commitDocumentToPath(validDoc, existing);
+            CONTRACT(refused == huayan::application::engineering::ProjectWriteOutcome::PreCommitFailure,
+                     "existing invalid canonical target cannot be overwritten as first save");
+            std::ifstream after(existing, std::ios::binary);
+            const std::string remaining((std::istreambuf_iterator<char>(after)),
+                                        std::istreambuf_iterator<char>());
+            CONTRACT(remaining == invalid, "rejected existing project retains original bytes");
+
+            const auto fresh = tmpRoot / "fresh-valid.hy";
+            const auto committed = ProjectRepository::commitDocumentToPath(validDoc, fresh);
+            CONTRACT(committed == huayan::application::engineering::ProjectWriteOutcome::Committed,
+                     "genuinely new canonical target remains writable");
+            CONTRACT(ProjectRepository::readDocumentFromPath(fresh).has_value(),
+                     "fresh canonical target is readable after commit");
+            std::filesystem::remove_all(tmpRoot);
+        }
+
         // R6: extensions opaque-preserve（object/number/boolean/null 不丢失类型）
         {
             ProjectDocument edoc;
