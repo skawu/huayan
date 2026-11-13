@@ -87,13 +87,21 @@ int main(int argc, char *argv[]) {
     // bundled immutable reference schema; the release gate still fails closed
     // when the schema is missing or invalid.
     if (qEnvironmentVariableIsEmpty("HUAYAN_SCHEMA_DIR")) {
-        const QString shippedSchemaDir =
-            QDir(QCoreApplication::applicationDirPath()).filePath(
-                QStringLiteral("schemas"));
-        if (QFileInfo::exists(
-                QDir(shippedSchemaDir).filePath(
+        // CMake install places executables in <prefix>/bin and canonical
+        // schemas in <prefix>/schemas. Also accept bin/schemas for standalone
+        // developer bundles; never guess that an absent schema is valid.
+        const QDir executableDir(QCoreApplication::applicationDirPath());
+        const QStringList candidates = {
+            executableDir.filePath(QStringLiteral("../schemas")),
+            executableDir.filePath(QStringLiteral("schemas"))
+        };
+        for (const QString &candidate : candidates) {
+            const QString schemaDir = QDir::cleanPath(candidate);
+            if (QFileInfo::exists(QDir(schemaDir).filePath(
                     QStringLiteral("project-document.schema.json")))) {
-            qputenv("HUAYAN_SCHEMA_DIR", QDir::toNativeSeparators(shippedSchemaDir).toUtf8());
+                qputenv("HUAYAN_SCHEMA_DIR", QDir::toNativeSeparators(schemaDir).toUtf8());
+                break;
+            }
         }
     }
 
