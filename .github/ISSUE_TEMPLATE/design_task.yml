@@ -59,7 +59,7 @@ body:
     attributes:
       label: Visual requirements
       description: Describe industrial visual direction and constraints.
-      placeholder: Modern industrial SCADA/HMI, product-grade, high-fidelity, avoid old dashboard style.
+      placeholder: Huayan 模型驱动工业应用平台的专业工业应用体验；清晰、可靠、可操作，不以 SCADA/HMI 定义整个产品。
     validations:
       required: true
 
@@ -78,11 +78,12 @@ body:
       label: context_refs
       description: Required context files. AI must read these before execution.
       value: |
-        - docs/ai-governance/PROJECT_CONTEXT.md
-        - docs/ai-governance/AI_WORKFLOW.md
-        - docs/ai-governance/DECISION_LOG.md
-        - docs/ai-governance/ACCEPTANCE_STANDARD.md
-        - docs/ai-governance/REVIEW_CHECKLIST.md
+        - AGENTS.md
+        - docs/zh-CN/02-产品定义/Huayan产品定义.md
+        - docs/zh-CN/02-产品定义/产品边界与非目标.md
+        - docs/zh-CN/02-产品定义/产品能力地图.md
+        - docs/zh-CN/06-体验设计/Designer交互设计入口.md
+        - 当前关联 Issue / PR 及正式 Human 决定
     validations:
       required: true
 

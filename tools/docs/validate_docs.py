@@ -11,6 +11,8 @@ import sys
 import textwrap
 from pathlib import Path
 
+from check_product_identity import check_product_identity
+
 
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 KEY_VALUE_RE = re.compile(r"^([a-z][a-z0-9_]*):\s*(.*)$")
@@ -449,13 +451,14 @@ def main() -> int:
     validate_manifest(root, errors)
     validate_project_document_redline(root, rules, errors)
     validate_adr_registry_gate(root, errors)
+    check_product_identity(root, errors)
 
     if errors:
         print("文档门禁失败：")
         for error in errors:
             print(f"- {error}")
         return 1
-    print("文档门禁通过：目录、状态本地化、统一文档外壳、治理不变量与 ProjectDocument 无实例红线均符合 V7.1。")
+    print("文档门禁通过：目录、状态本地化、统一文档外壳、治理不变量、产品身份与 ProjectDocument 无实例红线均符合 V7.1。")
     return 0
 
 

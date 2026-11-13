@@ -19,8 +19,8 @@ maintainers:
     email: maintainers@huayan.io
 
 keywords:
-  - scada
-  - hmi
+  - model-driven
+  - industrial-applications
   - industrial-automation
   - mqtt
   - iot
