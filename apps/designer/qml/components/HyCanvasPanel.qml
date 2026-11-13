@@ -1645,8 +1645,10 @@ Rectangle {
 
                     Text {
                         anchors.centerIn: parent
-                        text: "总览画面"
-                        color: ink
+                        // No canonical page exists yet: do not invent a
+                        // selected "overview" page in the editor tab strip.
+                        text: "暂无画面"
+                        color: mutedInk
                         font.pixelSize: 12
                         font.bold: true
                         font.family: bodyFont
