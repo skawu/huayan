@@ -38,6 +38,7 @@ fs::path writeTemp(const std::string& name, const std::string& content)
 }
 
 const char* kProfileBindingSet = R"json({
+  "contract":"huayan.environment-binding-set/1",
   "bindingSetId": "prod-env-1",
   "revision": 7,
   "runtimeProfileId": "water-plant",
@@ -54,6 +55,7 @@ const char* kProfileBindingSet = R"json({
 })json";
 
 const char* kMissingBindingSet = R"json({
+  "contract":"huayan.environment-binding-set/1",
   "bindingSetId": "prod-env-1",
   "revision": 7,
   "runtimeProfileId": "water-plant",
@@ -62,6 +64,7 @@ const char* kMissingBindingSet = R"json({
 })json";
 
 const char* kWrongProfileSet = R"json({
+  "contract":"huayan.environment-binding-set/1",
   "bindingSetId": "prod-env-1",
   "revision": 7,
   "runtimeProfileId": "other-profile",
@@ -73,6 +76,7 @@ const char* kWrongProfileSet = R"json({
 
 // Site B uses a DISTINCT requirement key; site A's binding set must NOT satisfy it.
 const char* kSiteBBindingSet = R"json({
+  "contract":"huayan.environment-binding-set/1",
   "bindingSetId": "prod-env-2",
   "revision": 3,
   "runtimeProfileId": "water-plant",
@@ -91,6 +95,7 @@ const char* kSiteBBindingSet = R"json({
 // A single binding set that resolves TWO mqtt requirements pointing at DIFFERENT
 // endpoints — a single-broker Runtime must reject this (A/B endpoint conflict).
 const char* kTwoEndpointBindingSet = R"json({
+  "contract":"huayan.environment-binding-set/1",
   "bindingSetId": "prod-env-multi",
   "revision": 1,
   "runtimeProfileId": "water-plant",
@@ -311,6 +316,38 @@ int main()
         const auto secretPath = writeTemp("formal-unresolved-secret.json", unresolvedSecret);
         check(!resolver.resolveFile(reqs, secretPath, "water-plant").resolved,
               "B2 formal: secretRef without provider rejected");
+    }
+
+    // Binding-set contract and identity cannot be silently interpreted.
+    {
+        const char* wrongContract = R"json({
+          "contract":"huayan.environment-binding-set/unknown",
+          "bindingSetId":"invalid-contract","revision":1,
+          "runtimeProfileId":"water-plant","updatedAt":"2026-11-13T00:00:00Z",
+          "bindings":[{"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+                       "nonSecretValues":{"endpoint":"tcp://broker.example:1883"}}]
+        })json";
+        const auto path = writeTemp("formal-wrong-contract.json", wrongContract);
+        const std::vector<RuntimeEnvironmentRequirement> reqs{
+            {"huayan.mqtt", "mqtt", "huayan.mqtt/1"}};
+        EnvironmentBindingResolver resolver;
+        check(!resolver.resolveFile(reqs, path, "water-plant").resolved,
+              "B2 formal: wrong machine contract refused");
+
+        const char* duplicatedKey = R"json({
+          "contract":"huayan.environment-binding-set/1",
+          "bindingSetId":"duplicate","revision":1,
+          "runtimeProfileId":"water-plant","updatedAt":"2026-11-13T00:00:00Z",
+          "bindings":[
+            {"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+             "nonSecretValues":{"endpoint":"tcp://broker.example:1883"}},
+            {"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+             "nonSecretValues":{"endpoint":"tcp://other.example:1883"}}
+          ]
+        })json";
+        const auto duplicatePath = writeTemp("formal-duplicate-key.json", duplicatedKey);
+        check(!resolver.resolveFile(reqs, duplicatePath, "water-plant").resolved,
+              "B2 formal: ambiguous duplicate requirement key refused");
     }
 
     // --- RuntimeActivationStore: activate -> recover round-trip with digest/binding ---
