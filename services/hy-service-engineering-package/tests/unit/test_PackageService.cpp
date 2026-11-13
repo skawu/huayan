@@ -1,10 +1,16 @@
 #include "PackageServiceImpl.h"
+#include "runtime_native/RuntimePackageAdmission.h"
 
 #include <huayan/infrastructure/engineering/PackageRepository.h>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#if defined(_WIN32)
+#include <process.h>
+#endif
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -15,7 +21,7 @@ namespace {
 int testCount = 0;
 int passCount = 0;
 
-void check(bool condition, const char* name)
+void check(bool condition, const std::string& name)
 {
     ++testCount;
     if (condition) {
@@ -620,6 +626,28 @@ int main()
         check(pkg->packageDigest == result.packageDigest, "持久化 digest 一致");
         check(std::filesystem::exists(outDir / "manifest.json"), "manifest.json 已落盘");
         check(std::filesystem::exists(outDir / "runtime-snapshot.json"), "runtime-snapshot.json 已落盘");
+        check(std::filesystem::exists(outDir / "resources" / "tag-catalog.json"),
+              "resources/tag-catalog.json 已落盘");
+
+        // E2: snapshotId/revision/baseline must be persisted or runValidation() fails.
+        check(!pkg->snapshotId.empty(), "snapshotId 已持久化（validate 前提）");
+        check(pkg->projectRevision == 1, "projectRevision 已持久化");
+        check(pkg->releaseBaselineId.rfind("bl-", 0) == 0 && pkg->releaseBaselineId.size() == 67,
+              "releaseBaselineId 已持久化 (bl-<64hex>)");
+        auto validation = svc.validateRuntimePackage(result.packageId);
+        check(validation.passed, "buildFormal -> validate 通过");
+
+        // E2: export the EXACT directory package and re-admit it independently.
+        {
+            const auto savedCwd = std::filesystem::current_path();
+            std::filesystem::current_path(root);
+            auto exported = svc.exportRuntimePackage(result.packageId, "exported-pkg", "tester");
+            std::filesystem::current_path(savedCwd);
+            check(exported.success, "buildFormal -> export 成功");
+            const auto reAdmit = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(
+                root / "exported-pkg");
+            check(reAdmit.admitted, "导出的目录包可被原生 admit 再次接纳");
+        }
 
         // 草稿修订（sequence==0）必须 fail-closed，且不产出 digest。
         const std::string draft =
@@ -629,6 +657,51 @@ int main()
         check(draftResult.status == "failed", "草稿修订 fail-closed");
         check(draftResult.packageDigest.empty(), "失败不产出 digest");
 
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 17: 真实服务进程 --produce-formal 发布目录包（非内存单测） ──
+    {
+        std::cout << "\n[Test 17] service process --produce-formal\n";
+        const auto root = makeTempRoot("t17");
+        const std::filesystem::path fixture =
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy";
+        std::ifstream in(fixture, std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        std::string source = ss.str();
+        const std::string needle = "\"sequence\": 0";
+        const auto seqPos = source.find(needle);
+        if (seqPos != std::string::npos)
+            source.replace(seqPos, needle.size(), "\"sequence\": 1");
+        const auto inputPath = root / "input.hy";
+        {
+            std::ofstream out(inputPath, std::ios::binary | std::ios::trunc);
+            out << source;
+        }
+        const auto outDir = root / "cli-pkg";
+#ifdef HUAYAN_PACKAGE_EXE_PATH
+        const std::string inputArg = inputPath.string();
+        const std::string outArg = outDir.string();
+        int rc = -1;
+#if defined(_WIN32)
+        // Direct spawn (no cmd.exe) avoids the Windows system() quote-stripping pitfall.
+        rc = static_cast<int>(_spawnl(_P_WAIT, HUAYAN_PACKAGE_EXE_PATH, HUAYAN_PACKAGE_EXE_PATH,
+                                      "--produce-formal", inputArg.c_str(), "--out",
+                                      outArg.c_str(), "--created-by", "tester", nullptr));
+#else
+        const std::string cmd = std::string("\"") + HUAYAN_PACKAGE_EXE_PATH
+            + "\" --produce-formal \"" + inputArg + "\" --out \"" + outArg
+            + "\" --created-by tester";
+        rc = std::system(cmd.c_str());
+#endif
+        check(rc == 0, "服务进程 --produce-formal exit 0 (rc=" + std::to_string(rc) + ")");
+        const auto admitRes =
+            huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
+        check(admitRes.admitted, "服务进程产出的目录包可被原生 admit 接纳");
+#else
+        check(false, "HUAYAN_PACKAGE_EXE_PATH 未定义（无法做进程级验证）");
+#endif
         std::filesystem::remove_all(root);
     }
 

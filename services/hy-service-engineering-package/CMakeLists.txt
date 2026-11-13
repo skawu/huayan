@@ -24,6 +24,10 @@ if(HUAYAN_BUILD_TESTS)
         DEFINITIONS
             HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
             HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas")
+    # E2: real service-process evidence — the test spawns the production executable.
+    target_compile_definitions(test_engineering_package_service PRIVATE
+        HUAYAN_PACKAGE_EXE_PATH="$<TARGET_FILE:hy-service-engineering-package>")
+    add_dependencies(test_engineering_package_service hy-service-engineering-package)
     huayan_hy_service_test(test_engineering_package_domain
         tests/unit/test_PackageDomain.cpp)
     # P0-D: formal RuntimePackage Producer verified by the NATIVE #2966 RuntimePackageAdmission

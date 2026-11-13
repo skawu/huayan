@@ -1,4 +1,5 @@
 #include "PackageServiceImpl.h"
+#include "FormalRuntimePackageProducer.h"
 
 #include <huayan/infrastructure/engineering/PackageRepository.h>
 #include <huayan/foundation/config/ServiceConfig.h>
@@ -62,6 +63,40 @@ void printConfig(const ServiceConfig& config)
 
 int main(int argc, char** argv)
 {
+    // P0-E2: production formal-package publish command (trunk app command).
+    //   hy-service-engineering-package --produce-formal <project.hy> --out <dir> [--created-by <id>]
+    // Emits the exact #2966 directory package (manifest + snapshot + resources) that an
+    // independent Runtime admits. Fail-closed with a non-zero exit on any rejection.
+    {
+        std::string projectPath;
+        std::string outDir;
+        std::string createdBy{"huayan-release"};
+        for (int i = 1; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--produce-formal" && i + 1 < argc) projectPath = argv[++i];
+            else if (arg == "--out" && i + 1 < argc) outDir = argv[++i];
+            else if (arg == "--created-by" && i + 1 < argc) createdBy = argv[++i];
+        }
+        if (!projectPath.empty() || !outDir.empty()) {
+            if (projectPath.empty() || outDir.empty()) {
+                std::cerr << "--produce-formal requires both <project.hy> and --out <dir>\n";
+                return 2;
+            }
+            huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
+            const auto r = producer.produce(projectPath, outDir, createdBy);
+            if (!r.ok) {
+                std::cerr << "formal-package produce failed: " << r.errorCode << ": " << r.error
+                          << "\n";
+                return 1;
+            }
+            std::cout << "formal-package produced packageId=" << r.packageId
+                      << " releaseBaselineId=" << r.releaseBaselineId
+                      << " projectRevision=" << r.projectRevision
+                      << " packageDigest=" << r.packageDigest << " dir=" << r.packageDir << "\n";
+            return 0;
+        }
+    }
+
     using huayan::foundation::config::parseServiceCli;
     const auto cli = parseServiceCli(argc, argv);
 

@@ -313,19 +313,28 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
 
     if (!r.ok) {
         result.status = "failed";
-        result.errorCode = "PACKAGE_FORMAL_BUILD_FAILED";
+        // Propagate the Producer's specific code (candidate/unauthorized/binding/type/...)
+        // instead of masking every failure as a generic build error.
+        result.errorCode = r.errorCode.empty() ? "PACKAGE_FORMAL_BUILD_FAILED" : r.errorCode;
         result.errorMessage = r.error;
         return result;
     }
 
     // Persist a RuntimePackage record so the release flow (get/validate/export) can
     // find it by the native packageId and carry the verifiable packageDigest forward.
+    // E2: snapshotId / projectRevision / releaseBaselineId / formalPackageDir are
+    // REQUIRED for runValidation() to pass and for export of the exact directory
+    // package — without them the record can be "built" yet fail validation.
     domain::engineering::RuntimePackage pkg;
     pkg.packageId = r.packageId;
     pkg.packageVersion = "1.0.0";
     pkg.status = "built";
     pkg.projectId = r.projectId;
+    pkg.projectRevision = static_cast<std::int64_t>(r.projectRevision);
+    pkg.snapshotId = r.snapshotId;
     pkg.packageDigest = r.packageDigest;
+    pkg.releaseBaselineId = r.releaseBaselineId;
+    pkg.formalPackageDir = r.packageDir;
     pkg.contentHash = r.packageDigest;  // native integrity digest is the package content hash
     pkg.manifestJson = readTextFile(std::filesystem::path(r.manifestPath));
     pkg.createdBy = std::string(createdBy);
@@ -446,7 +455,32 @@ domain::engineering::PackageExportResult PackageServiceImpl::exportRuntimePackag
         throw std::runtime_error("PACKAGE_EXPORT_FAILED: path traversal detected");
     }
 
-    bool ok = m_repository->exportPackageTo(*pkg, normalized);
+    bool ok = false;
+    if (!pkg->formalPackageDir.empty()) {
+        // E2: export the EXACT formal directory package (manifest + runtime-snapshot +
+        // resources) so an independent Runtime can re-admit it. Atomic: staging -> rename.
+        std::error_code ec;
+        if (std::filesystem::exists(normalized, ec)) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: export path exists");
+        }
+        auto staging = normalized;
+        staging += ".staging";
+        std::filesystem::remove_all(staging, ec);
+        std::filesystem::copy(std::filesystem::path(pkg->formalPackageDir), staging,
+                              std::filesystem::copy_options::recursive, ec);
+        if (ec) {
+            std::filesystem::remove_all(staging, ec);
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot copy formal package");
+        }
+        std::filesystem::rename(staging, normalized, ec);
+        if (ec) {
+            std::filesystem::remove_all(staging, ec);
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot publish exported package");
+        }
+        ok = true;
+    } else {
+        ok = m_repository->exportPackageTo(*pkg, normalized);
+    }
 
     if (ok) {
         pkg->status = "exported";
