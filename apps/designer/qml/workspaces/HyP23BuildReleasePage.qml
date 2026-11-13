@@ -73,7 +73,7 @@ Rectangle {
 
     FileDialog {
         id: exportFileDialog
-        title: "发布运行包（RuntimePackage）"
+        title: "选择兼容 JSON 导出文件路径"
         fileMode: FileDialog.SaveFile
         nameFilters: ["RuntimePackage (*.json)", "所有文件 (*)"]
         onAccepted: {
@@ -159,7 +159,7 @@ Rectangle {
                     TextField {
                         id: targetField
                         Layout.fillWidth: true
-                        placeholderText: "目标 .hy 路径"
+                        placeholderText: "输出 JSON 文件路径（正式目录将追加 -formal）"
                         font.pixelSize: 12
                     }
                     Button {
@@ -171,12 +171,12 @@ Rectangle {
                         onClicked: exportFileDialog.open()
                     }
                     Button {
-                        text: root.exporting ? "发布中…" : "发布运行包"
+                        text: root.exporting ? "处理中…" : "兼容 JSON 导出"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
                     }
                     Button {
-                        text: root.exporting ? "发布中…" : "正式发布（目录包）"
+                        text: root.exporting ? "处理中…" : "生成正式目录包（待激活）"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runPublishFormal(targetField.text + "-formal")
                     }
