@@ -345,7 +345,16 @@ int main()
 
     // ===== B1 (P0-G): trusted authority requires an EXPLICIT, attributable approval =====
     {
-        const auto src = readAll(committedCopy(pumpExample, base / "auth.hy"));
+        // committedCopy returns canonical JSON CONTENT, not a filesystem path.
+        // Wrapping it in readAll() attempts to open the entire JSON as a path
+        // (and aborts on Windows once the path exceeds the platform limit).
+        const auto src = committedCopy(pumpExample, base / "auth.hy");
+        check(!src.empty() && std::filesystem::exists(base / "auth.hy"),
+              "B1: committed approval fixture exists and contains canonical JSON");
+        if (src.empty()) {
+            std::cerr << "FAIL B1: cannot construct committed approval fixture\n";
+            return 1;
+        }
 
         // (a) signing WITHOUT a valid approval record fails closed (no auto-approval).
         eng::ReleaseApprovalRecord empty;
