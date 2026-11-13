@@ -221,21 +221,31 @@ Rectangle {
     // #1177 U2：选中对象身份变化时上报（P14/15 据此绑定到同一 objectId）。
     signal objectIdentitySelected(string objectId, var bindableProperties, string label)
 
-    onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
+    // One result-bearing insertion boundary for drag/drop and picker.
+    // The public signal is kept for existing integrations, but its void
+    // return must never be used to mark a failed drop as successful.
+    function insertCanvasComponent(widgetInfo, dropX, dropY) {
         if (!root.hasProject) {
             root.showStatus("请先打开或新建工程，再插入组件")
-            return
+            return false
         }
-        if (!widgetInfo) return
-        if (widgetInfo.fromAssetKit) {
-            // A kit is a grouping of canonical asset components, not one
-            // synthetic widget. Expand it through the same undoable path as
-            // every other kit entry.
-            root.addCanvasKit(widgetInfo, dropX, dropY)
-            return
+        if (!widgetInfo || typeof widgetInfo !== "object") {
+            root.showStatus("无法插入：组件信息无效")
+            return false
+        }
+        if (widgetInfo.fromAssetKit)
+            return root.addCanvasKit(widgetInfo, dropX, dropY)
+        if (!widgetInfo.type || typeof widgetInfo.type !== "string") {
+            root.showStatus("无法插入：组件类型缺失")
+            return false
         }
         const label = widgetInfo.label || widgetInfo.displayName || "组件"
         root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
+        return true
+    }
+
+    onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
+        root.insertCanvasComponent(widgetInfo, dropX, dropY)
     }
 
     // #1177 模型创作 UI 打磨：判断某画布实例是否命中 P08（按类型）/ P09（按 id）的跳转高亮。
@@ -2510,8 +2520,8 @@ Rectangle {
                                     }
                                     const dropX = Math.max(0, Math.round(dropEvent.x))
                                     const dropY = Math.max(0, Math.round(dropEvent.y))
-                                    root.widgetComponentDropped(widgetInfo, dropX, dropY)
-                                    dropEvent.accept()
+                                    if (root.insertCanvasComponent(widgetInfo, dropX, dropY))
+                                        dropEvent.accept()
                                 } catch (error) {
                                     root.showStatus("无法插入：组件数据解析失败")
                                     console.warn("Canvas component drag payload rejected:", error)
@@ -2948,8 +2958,8 @@ Rectangle {
                         }
                         const cx = Math.max(0, Math.round(canvasDropZone.width / 2 - 80))
                         const cy = Math.max(0, Math.round(canvasDropZone.height / 2 - 50))
-                        root.widgetComponentDropped(widgetInfo, cx, cy)
-                        libraryOverlay.visible = false
+                        if (root.insertCanvasComponent(widgetInfo, cx, cy))
+                            libraryOverlay.visible = false
                     }
                     onKitDoubleClicked: function(kitInfo) {
                         if (!root.hasProject) {
