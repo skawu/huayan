@@ -2939,8 +2939,10 @@ Rectangle {
                         }
                         const cx = Math.max(0, Math.round(canvasDropZone.width / 2 - 160))
                         const cy = Math.max(0, Math.round(canvasDropZone.height / 2 - 100))
-                        root.widgetComponentDropped(kitInfo, cx, cy)
-                        libraryOverlay.visible = false
+                        // Keep the library visible on missing/invalid kit
+                        // dependencies so the user can choose another asset.
+                        if (root.addCanvasKit(kitInfo, cx, cy))
+                            libraryOverlay.visible = false
                     }
                 }
             }
