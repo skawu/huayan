@@ -222,7 +222,19 @@ Rectangle {
     signal objectIdentitySelected(string objectId, var bindableProperties, string label)
 
     onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
-        const label = widgetInfo && widgetInfo.label ? widgetInfo.label            : (widgetInfo && widgetInfo.displayName ? widgetInfo.displayName : "组件")
+        if (!root.hasProject) {
+            root.showStatus("请先打开或新建工程，再插入组件")
+            return
+        }
+        if (!widgetInfo) return
+        if (widgetInfo.fromAssetKit) {
+            // A kit is a grouping of canonical asset components, not one
+            // synthetic widget. Expand it through the same undoable path as
+            // every other kit entry.
+            root.addCanvasKit(widgetInfo, dropX, dropY)
+            return
+        }
+        const label = widgetInfo.label || widgetInfo.displayName || "组件"
         root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
     }
 
@@ -2888,9 +2900,23 @@ Rectangle {
                     objectName: "libraryPanelContent"
                     anchors.fill: parent
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
-                        const cx = Math.round(canvasDropZone.width / 2 - 80)
-                        const cy = Math.round(canvasDropZone.height / 2 - 50)
-                        root.addCanvasWidget(displayName, cx, cy, "", widgetInfo)
+                        if (!root.hasProject) {
+                            root.showStatus("请先打开或新建工程，再插入组件")
+                            return
+                        }
+                        const cx = Math.max(0, Math.round(canvasDropZone.width / 2 - 80))
+                        const cy = Math.max(0, Math.round(canvasDropZone.height / 2 - 50))
+                        root.widgetComponentDropped(widgetInfo, cx, cy)
+                        libraryOverlay.visible = false
+                    }
+                    onKitDoubleClicked: function(kitInfo) {
+                        if (!root.hasProject) {
+                            root.showStatus("请先打开或新建工程，再插入套件")
+                            return
+                        }
+                        const cx = Math.max(0, Math.round(canvasDropZone.width / 2 - 160))
+                        const cy = Math.max(0, Math.round(canvasDropZone.height / 2 - 100))
+                        root.widgetComponentDropped(kitInfo, cx, cy)
                         libraryOverlay.visible = false
                     }
                 }
