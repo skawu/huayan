@@ -134,6 +134,20 @@ int main(int argc, char** argv) {
     check(widgets(canvas).size() == original, "absent asset does not create partial kit");
     check(canvas->property("statusIsError").toBool(),
           "missing industrial asset is visibly reported as an error");
+    check(canvas->property("statusText").toString().contains(
+              QStringLiteral("组件资产不存在")),
+          "missing asset rejection is not a false missing-list rejection");
+
+    const QVariantMap malformedKit{
+        {QStringLiteral("fromAssetKit"), true},
+        {QStringLiteral("componentIds"), QVariantList{QVariant(17)}}};
+    check(!insert(canvas, malformedKit, 10, 20, invoked) && invoked,
+          "kit rejects non-string component IDs");
+    check(widgets(canvas).size() == original,
+          "malformed kit cannot create an object");
+    check(canvas->property("statusText").toString().contains(
+              QStringLiteral("组件标识无效")),
+          "malformed component ID has precise rejection reason");
 
     // Use the controller's actual installed asset catalog, not invented IDs.
     const QVariantList assets = controller.assetCatalog()
