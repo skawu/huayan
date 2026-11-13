@@ -1379,6 +1379,19 @@ ProjectRepository::commitDocumentToPathImpl(
     domain::engineering::ProjectDocument candidate = doc;
 
     const auto previous = readDocumentFromPath(target);
+    // #3094 F-02: a present but invalid/unreadable target is NOT a new project.
+    // Reader tightening must never turn an old project into a "first save" that
+    // silently overwrites its original bytes. Keep legacy/malformed targets
+    // untouched and require an explicit migration/recovery operation instead.
+    std::error_code targetStatusError;
+    const auto targetStatus = std::filesystem::symlink_status(target, targetStatusError);
+    if (targetStatusError && targetStatusError != std::errc::no_such_file_or_directory) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
+    const bool targetPresent = targetStatus.type() != std::filesystem::file_type::not_found;
+    if (targetPresent && !previous.has_value()) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
     if (previous.has_value()) {
         // 已存在 canonical 目标 ⇒ 视为既有工程。
         //
