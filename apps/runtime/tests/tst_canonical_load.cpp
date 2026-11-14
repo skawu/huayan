@@ -29,6 +29,7 @@
 #include <vector>
 
 #include <QCoreApplication>
+#include <QUrl>
 #include <QVariantMap>
 #include <QVariantList>
 #include <QJsonDocument>
@@ -769,6 +770,31 @@ void runtimeProjectLoaderCase()
     check(propDoc.value(QStringLiteral("projectId")).toString()
               == doc.value(QStringLiteral("projectId")).toString(),
           "loader: projectDocument() property mirrors returned view");
+
+    // A real Qt Quick FileDialog returns a URL, not a native filesystem path.
+    // Test percent-encoded spaces/% at the same production QML loader boundary.
+    const auto tempDir = std::filesystem::temp_directory_path() / "huayan url path with spaces";
+    std::error_code ec;
+    std::filesystem::create_directories(tempDir, ec);
+    check(!ec, "loader: create URL-path fixture directory");
+    const auto target = tempDir / "valid sample % fixture.hy";
+    std::filesystem::copy_file(fixture("canonical-valid.json"), target,
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "loader: copy a canonical fixture into URL-path test location");
+    if (!ec) {
+        const QString fileUrl = QUrl::fromLocalFile(QString::fromStdString(target.string()))
+                                    .toString(QUrl::FullyEncoded);
+        const QVariantMap viaDialogUrl = loader.loadFromPath(fileUrl);
+        check(loader.ok() && !viaDialogUrl.isEmpty(),
+              "loader: FileDialog file URL with encoded spaces/% is accepted");
+        check(viaDialogUrl.value(QStringLiteral("projectId")).toString()
+                  == doc.value(QStringLiteral("projectId")).toString(),
+              "loader: URL and native path resolve identical canonical authority");
+    }
+    loader.loadFromPath(QStringLiteral("https://untrusted.invalid/project.hy"));
+    check(!loader.ok() && loader.projectDocument().isEmpty(),
+          "loader: non-local URI is rejected without fallback");
+    std::filesystem::remove_all(tempDir, ec);
 }
 
 /// #1177 端到端闭环：Designer 导出的 canonical 样例（examples/projects/
