@@ -298,6 +298,8 @@ Item {
                     border.width: 1; border.color: tokens.pageSurfaceRaised
                     visible: runtimeState === "running"
                     readonly property bool __linked: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.connected : false
+                    readonly property bool __packageRestricted: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.packageBrokerGuardEnabled : false
+                    readonly property bool __brokerAuthorized: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.approvedBrokerConfigured : false
 
                     Text {
                         anchors.top: parent.top; anchors.left: parent.left
@@ -309,14 +311,19 @@ Item {
                         id: stateText
                         anchors.left: parent.left; anchors.leftMargin: 10
                         y: 48
-                        text: brokerLinkPanel.__linked ? "已连接 · 在线只读" : "离线（fail-closed）"
+                        text: brokerLinkPanel.__linked ? "已连接 · 在线只读"
+                              : (brokerLinkPanel.__packageRestricted && !brokerLinkPanel.__brokerAuthorized)
+                                ? "正式包待环境绑定 · 禁止连接" : "离线（fail-closed）"
                         color: brokerLinkPanel.__linked ? tokens.colorSuccess : tokens.pageDanger
                         font.pixelSize: 11; font.family: "Consolas"
                     }
                     Button {
                         anchors.right: parent.right; anchors.rightMargin: 10
                         y: 40
-                        text: brokerLinkPanel.__linked ? "断开" : "连接 Broker"
+                        text: brokerLinkPanel.__linked ? "断开"
+                              : (brokerLinkPanel.__packageRestricted && !brokerLinkPanel.__brokerAuthorized)
+                                ? "待授权" : "连接 Broker"
+                        enabled: brokerLinkPanel.__brokerAuthorized
                         font.pixelSize: 10
                         onClicked: {
                             if (!brokerLinkPanel.__linked) mqttDataBridge.connectToBroker()
@@ -326,7 +333,7 @@ Item {
                     Text {
                         anchors.left: parent.left; anchors.leftMargin: 10
                         y: 64
-                        text: "Broker URL（参考泵 MQTT 代理）"
+                        text: brokerLinkPanel.__packageRestricted ? "Broker URL（受控环境绑定）" : "Broker URL（开发/参考工程）"
                         color: tokens.pageTextMuted; font.pixelSize: 9
                     }
                     TextField {
@@ -337,7 +344,8 @@ Item {
                         height: 26
                         font.pixelSize: 10; font.family: "Consolas"
                         selectByMouse: true
-                        placeholderText: "tcp://localhost:1883"
+                        readOnly: brokerLinkPanel.__packageRestricted
+                        placeholderText: brokerLinkPanel.__packageRestricted ? "待环境绑定，禁止手工指定" : "tcp://localhost:1883"
                         text: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.brokerUrl : ""
                         onAccepted: {
                             if (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
