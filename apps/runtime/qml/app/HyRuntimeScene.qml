@@ -636,7 +636,10 @@ Item {
                 return
             }
             actionSpec.pageId = pageId
-            selectPage(actionSpec.pageId)
+            if (!selectPage(actionSpec.pageId)) {
+                console.warn("[ActionDispatcher] switchPage rejected unknown page", actionSpec.pageId)
+                return
+            }
             if (actionSpec.__fromStructuredModel) {
                 console.log("Structured action executed", actionSpec.type, actionSpec.pageId)
             }
