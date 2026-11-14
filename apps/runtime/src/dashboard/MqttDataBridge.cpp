@@ -111,6 +111,10 @@ void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
     // real-data path into the canonical Runtime authority.
     const QString tagPath = QString::fromStdString(update.tagPath);
     emit tagUpdated(tagPath, update.value, update.quality, update.timestamp);
+    if (qEnvironmentVariable("HUAYAN_MQTT_TRACE_SUBSCRIPTIONS") == QStringLiteral("1"))
+        qInfo() << "[mqtt-bridge] phase=TAG_PROJECTED"
+                << "quality=" << update.quality
+                << "sampleTimestamp=" << update.timestamp;
 }
 
 void MqttDataBridge::onPortSourceUpdate(const msg::SourceUpdate &update)
@@ -136,6 +140,10 @@ void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"), s);
     emit runtimeConnectionStateChanged(static_cast<int>(state));
     emit connectionChanged();
+    if (qEnvironmentVariable("HUAYAN_MQTT_TRACE_SUBSCRIPTIONS") == QStringLiteral("1"))
+        qInfo() << "[mqtt-bridge] phase=STATE_PROJECTED"
+                << "state=" << static_cast<int>(state)
+                << "connected=" << m_connected;
 }
 
 void MqttDataBridge::enforcePackageBrokerAuthorization(const QString &authorizedBrokerUri)
