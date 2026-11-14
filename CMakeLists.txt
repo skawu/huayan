@@ -361,4 +361,9 @@ endif()
 # CPack 配置唯一事实源：cmake/package/Packaging.cmake（其末尾 include(CPack)）。
 # 不得在此处内联重复 CPACK_* 变量，否则与 Packaging.cmake 漂移；迁移自 #1117 的
 # CPack 收敛修复，并使 CPACK_PACKAGE_CHECKSUM SHA256 等设置真正生效。
+# Private-key install guard must be LAST: the final tree includes children
+# from the Runtime/Designer subdirectories plus the unified package rules.
+# A guard registered when the trust module was loaded ran too early.
+huayan_register_release_install_guard()
+
 include(cmake/package/Packaging.cmake)
