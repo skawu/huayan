@@ -1317,7 +1317,7 @@ int main(int argc, char *argv[])
                 // Connected only after all four SUBACKs, and we then require
                 // an observed, fresh sample whose provenance is "mqtt".
                 const auto captureWhenReady =
-                    [proveLiveGui, screenshotLiveTag, screenshotLiveValue,
+                    [rootObject, proveLiveGui, screenshotLiveTag, screenshotLiveValue,
                      screenshotLiveTimeoutMs, mqttDataBridge, runtimeDataBridge,
                      captureFunc, &app]() {
                     if (!proveLiveGui) {
@@ -1327,7 +1327,7 @@ int main(int argc, char *argv[])
                     auto *poll = new QTimer(&app);
                     poll->setInterval(100);
                     QObject::connect(poll, &QTimer::timeout, &app,
-                        [poll, mqttDataBridge, runtimeDataBridge, screenshotLiveTag,
+                        [poll, rootObject, mqttDataBridge, runtimeDataBridge, screenshotLiveTag,
                          screenshotLiveValue, captureFunc, &app]() {
                             if (!mqttDataBridge->isConnected())
                                 return;
@@ -1346,10 +1346,26 @@ int main(int argc, char *argv[])
                             if (!isLive || !numeric || !std::isfinite(actual)
                                 || std::abs(actual - screenshotLiveValue) > 1e-6)
                                 return;
+                            // A sample in the canonical store proves transport,
+                            // not the user-visible Qt Quick view. The current
+                            // page must have an instantiated binding updated
+                            // for the identical observed sample sequence.
+                            QObject *scene = rootObject->findChild<QObject*>(
+                                QStringLiteral("runtimeScene"));
+                            QVariant rendered;
+                            const bool invoked = scene && QMetaObject::invokeMethod(
+                                scene, "renderedLiveTagMatches",
+                                Q_RETURN_ARG(QVariant, rendered),
+                                Q_ARG(QVariant, QVariant(screenshotLiveTag)),
+                                Q_ARG(QVariant, QVariant(screenshotLiveValue)),
+                                Q_ARG(QVariant, info.value(QStringLiteral("sequence"))));
+                            if (!invoked || !rendered.toBool())
+                                return;
                             poll->stop();
                             qInfo().noquote()
                                 << QStringLiteral("LIVE_GUI_PROOF_READY tag=%1 value=%2 "
-                                                  "source=mqtt freshness=fresh connected=true")
+                                                  "source=mqtt freshness=fresh "
+                                                  "connected=true renderedBinding=true")
                                        .arg(screenshotLiveTag).arg(actual);
                             // Give Qt Quick bindings one render-frame opportunity
                             // after authoritative acceptance; no fabricated data.
@@ -1363,7 +1379,8 @@ int main(int argc, char *argv[])
                             if (!poll->isActive())
                                 return;
                             poll->stop();
-                            qCritical() << "LIVE_GUI_PROOF_TIMEOUT: no verified fresh MQTT sample"
+                            qCritical() << "LIVE_GUI_PROOF_TIMEOUT: no verified fresh MQTT "
+                                           "sample on a rendered binding"
                                         << "tag" << screenshotLiveTag
                                         << "subscribedConnection" << mqttDataBridge->isConnected();
                             app.exit(3);
