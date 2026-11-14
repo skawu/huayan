@@ -743,7 +743,49 @@ int main(int argc, char *argv[]) {
                     int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
                     if (delayMs < 100) delayMs = 100;
                     qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
-                    QTimer::singleShot(delayMs, qw, [qw, screenshotPath, &app]() {
+                    // A valid PNG on the WRONG page is not real product
+                    // evidence. Assert the live QML state before the grab:
+                    // page identity, authoritative project readiness, selected
+                    // Inspector widget, and requested P19 validation.
+                    const QString expectedPage = parser.value(QStringLiteral("open-page"));
+                    const QString expectedWidget = parser.value(QStringLiteral("select-widget"));
+                    const bool requireProject = parser.isSet(QStringLiteral("open"))
+                                             || parser.isSet(QStringLiteral("open-sample"));
+                    const bool requireValidation = parser.isSet(QStringLiteral("run-validation"));
+                    QTimer::singleShot(delayMs, qw,
+                        [qw, rootObject, screenshotPath, expectedPage, expectedWidget,
+                         requireProject, requireValidation, &app]() {
+                        const QString actualPage =
+                            rootObject->property("activePageId").toString();
+                        if (!expectedPage.isEmpty() && actualPage != expectedPage) {
+                            qCritical() << "Screenshot failed: wrong Designer page"
+                                        << "expected" << expectedPage << "actual" << actualPage;
+                            app.exit(3);
+                            return;
+                        }
+                        if (requireProject) {
+                            const QVariantMap project =
+                                rootObject->property("currentProject").toMap();
+                            if (!rootObject->property("projectReady").toBool()
+                                || project.value(QStringLiteral("projectId")).toString().isEmpty()) {
+                                qCritical() << "Screenshot failed: Designer project not ready";
+                                app.exit(3);
+                                return;
+                            }
+                        }
+                        if (!expectedWidget.isEmpty()
+                            && rootObject->property("selectedObjectId").toString() != expectedWidget) {
+                            qCritical() << "Screenshot failed: Inspector selection missing"
+                                        << expectedWidget;
+                            app.exit(3);
+                            return;
+                        }
+                        if (requireValidation
+                            && !rootObject->property("validationRan").toBool()) {
+                            qCritical() << "Screenshot failed: requested P19 validation not completed";
+                            app.exit(3);
+                            return;
+                        }
                         // Actual Qt pixels are evidence only if the image was
                         // captured AND successfully written. Never exit 0 on a
                         // null grab, an unwritable path, or a stalled fallback.
