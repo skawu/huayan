@@ -249,6 +249,15 @@ int main(int argc, char** argv)
         check(!wRe.isEmpty(), QStringLiteral("in-process rebuild preserves placed widget '参考泵A' from disk .hy"));
         check(wRe.value(QStringLiteral("type")).toString() == QStringLiteral("Pump"),
               QStringLiteral("in-process reopen preserves original P12 Pump choice"));
+        // This new application shell starts with _sharedObjectSeq=0, while
+        // the saved engineering document already contains obj-1. The next
+        // identity must skip the existing canonical object, not reuse it.
+        QVariant nextReserved;
+        const bool reserved = QMetaObject::invokeMethod(root, "nextSharedObjectId",
+            Q_RETURN_ARG(QVariant, nextReserved));
+        check(reserved && !nextReserved.toString().isEmpty()
+                  && nextReserved.toString() != wRe.value(QStringLiteral("id")).toString(),
+              QStringLiteral("fresh shell does not reuse persisted P12 objectId"));
         check(wRe.value(QStringLiteral("x")).toInt() == 240,
               QStringLiteral("in-process rebuild preserves placement X=240: %1").arg(wRe.value(QStringLiteral("x")).toInt()));
         check(wRe.value(QStringLiteral("y")).toInt() == 150,
