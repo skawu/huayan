@@ -1394,7 +1394,7 @@ ApplicationWindow {
             shortLabel: "发",
             pages: [
                 { id: "P22", title: "部署目标与发布配置", state: "blocked", maturity: "prototype" },
-                { id: "P23", title: "构建、发布与证据", state: "disabled", maturity: "prototype" }
+                { id: "P23", title: "构建、发布与证据", state: "active", maturity: "real" }
             ]
         }
     ]
@@ -1597,7 +1597,7 @@ ApplicationWindow {
                     { label: "保存", action: "save", kind: "command" },
                     { label: "校验", action: "validate", kind: "command", target: "P19" },
                     { label: "预览", action: "preview", kind: "navigate", target: "P20" },
-                    { label: "发布", action: "publish", kind: "blocked", reason: "发布链路未实现（P22/P23 为界面演示）" }
+                    { label: "发布", action: "publish", kind: "navigate", target: "P23" }
                 ]
 
                 delegate: HyToolButton {
@@ -1612,6 +1612,7 @@ ApplicationWindow {
                         case "save": root.saveActivePage(); break
                         case "validate": root.activatePage("P19"); root.runValidation(); break
                         case "preview": root.activatePage("P20"); break
+                        case "publish": root.activatePage("P23"); break
                         }
                     }
                 }
