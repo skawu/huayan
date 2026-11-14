@@ -1195,6 +1195,15 @@ int main(int argc, char *argv[])
     }
     const QString screenshotLiveTag = parser.value(QStringLiteral("screenshot-live-tag")).trimmed();
     const bool proveLiveGui = parser.isSet(QStringLiteral("screenshot-live-tag"));
+    // Partial live-proof arguments must fail, never silently downgrade into
+    // the ordinary offline screenshot path with a successful PNG.
+    const bool anyLiveProofOption =
+        proveLiveGui || parser.isSet(QStringLiteral("screenshot-live-value"))
+        || parser.isSet(QStringLiteral("screenshot-live-timeout-ms"));
+    if (anyLiveProofOption && !proveLiveGui) {
+        qCritical() << "LIVE_GUI_PROOF_DENIED: live evidence options require a tag";
+        return 3;
+    }
     double screenshotLiveValue = 0.0;
     int screenshotLiveTimeoutMs = 15000;
     if (proveLiveGui) {
