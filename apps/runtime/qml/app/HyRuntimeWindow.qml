@@ -186,7 +186,8 @@ Item {
             id: welcomePage
 
             RuntimeComponents.HyRuntimeWelcomePage {
-                anchors.fill: parent
+                // StackView owns this page's size and transition positioning.
+                // Anchoring the root conflicts with StackView positioning.
                 onOpenProjectRequested: {
                     var filePath = automationArgumentValue("--project")
                     if (filePath.length > 0) {
@@ -217,7 +218,8 @@ Item {
             id: runningPage
 
             Item {
-                anchors.fill: parent
+                // StackView sizes the page; its child scene fills this Item.
+                // Do not anchor the StackView-managed page root.
 
                 HyRuntimeScene {
                     id: runtimeScene
@@ -370,7 +372,7 @@ Item {
             id: errorPage
 
             RuntimeComponents.HyRuntimeErrorPage {
-                anchors.fill: parent
+                // Root sizing is managed by StackView, not by anchors.
                 errorTitle: runtimeWindow.errorTitle
                 errorPath: runtimeWindow.errorPath
                 errorReason: runtimeWindow.errorReason
