@@ -266,6 +266,15 @@ int main(int argc, char* argv[])
                 eng::check(dispatched && inserted.toBool()
                         && p11->property("canvasWidgets").toList().size() == 1,
                     "new canonical page accepts a real canvas component");
+                // Clicking an already selected tab must be a no-op, especially
+                // for Undo/Redo. Previously applyPageIndex unconditionally
+                // reset history, losing the user's last editing action.
+                const bool undoBefore = p11->property("canUndo").toBool();
+                const bool samePageInvoked = QMetaObject::invokeMethod(
+                    p11, "applyPageIndex", Q_ARG(QVariant, QVariant(2)));
+                eng::check(samePageInvoked && undoBefore
+                        && p11->property("canUndo").toBool(),
+                    "reselecting the active page preserves Undo history");
                 eng::invokeVoid0(window, "saveActivePage");
                 QTest::qWait(150);
                 QVariantList saved = eng::readRaw(path)
