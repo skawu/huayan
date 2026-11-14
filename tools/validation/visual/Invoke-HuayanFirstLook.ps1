@@ -74,6 +74,19 @@ $cases += [pscustomobject]@{
     id = "runtime-preview"; title = "Runtime · 运行画面"
     exe = $runtime; extra = $runtimeArguments; mode = $runtimeMode; baseline = "ux_runtime.png"
 }
+# The gallery ZIP is a review artifact. Raw local paths and process logs
+# stay on the agent's machine, not in shareable evidence.json/index.html.
+function Get-SafeCaptureError([string]$errorText) {
+    $msg = [string]$errorText
+    foreach ($sensitive in @($repoRoot, $install, $project, $evidence)) {
+        if (-not [string]::IsNullOrWhiteSpace($sensitive)) {
+            $msg = $msg.Replace($sensitive, "<local-path>")
+        }
+    }
+    $msg = [regex]::Replace($msg, '(?i)[A-Z]:[\\/](?:[^\s\"<>]+[\\/])*[^\s\"<>]*', '<local-path>')
+    return $msg
+}
+
 $results = New-Object System.Collections.ArrayList
 $previousQpa = [Environment]::GetEnvironmentVariable("QT_QPA_PLATFORM", "Process")
 try {
@@ -138,7 +151,7 @@ try {
             $entry.status = "QT_OFFSCREEN_CAPTURED_NOT_UX_ACCEPTED"
         } catch {
             $entry.status = "FAILED"
-            $entry.error = $_.Exception.Message
+            $entry.error = Get-SafeCaptureError $_.Exception.Message
             Write-Warning "$($case.id): $($entry.error)"
         } finally {
             if ($null -ne $process) {
