@@ -13,6 +13,7 @@ Rectangle {
     id: root
 
     property string currentProjectName: ""
+    property bool projectReady: false
     property bool prototypeMode: false
     property var publishBoundary: ({})
     property var recentProjects: []
@@ -214,11 +215,11 @@ Rectangle {
                 }
                 EntryButton {
                     title: "预览当前工程"
-                    summary: root.currentProjectName.trim().length > 0
+                    summary: root.projectReady && root.currentProjectName.trim().length > 0
                              ? "隔离模拟预览，不连接现场设备"
                              : "请先创建或打开工程"
                     glyph: "▶"
-                    available: root.currentProjectName.trim().length > 0
+                    available: root.projectReady && root.currentProjectName.trim().length > 0
                     onEntryClicked: root.runProjectRequested()
                 }
             }
@@ -271,7 +272,9 @@ Rectangle {
                                     anchors.rightMargin: HyTokens.spaceSm
                                     spacing: 1
                                     Text {
-                                        text: modelData.name || modelData.path || "未命名工程"
+                                        text: modelData.name || (modelData.path
+                                              ? String(modelData.path).replace(/\\/g, "/").split("/").pop()
+                                              : "未命名工程")
                                         color: HyTokens.textPrimary
                                         font.pixelSize: HyTokens.fontSizeCaption
                                         font.weight: HyTokens.fontWeightControl
