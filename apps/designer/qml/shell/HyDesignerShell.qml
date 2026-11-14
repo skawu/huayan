@@ -64,6 +64,11 @@ ApplicationWindow {
     // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 P01「继续开发」选择，
     // 替换此前硬编码 mock；QML 不得各自建长期工程副本，recent 列表由唯一控制器权威提供。
     property var realRecentProjects: []
+    // Product screenshot evidence runs under the actual Qt GUI, but must not
+    // export another user's recent-project names from this Windows profile.
+    // This flag only hides recents in capture mode; persisted history and
+    // ordinary P01 behavior remain completely unchanged.
+    property bool captureReviewMode: false
     // #1177 包 C：P05/P13 真实工程结构（画面与数据源），由控制器权威载入，不缓存假事实。
     property var realProjectPages: []
     property var realDataSources: []
@@ -1977,7 +1982,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     currentProjectName: root.currentProject.name || ""
                     projectReady: root.projectReady
-                    recentProjects: root.realRecentProjects
+                    recentProjects: root.captureReviewMode ? [] : root.realRecentProjects
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
                     // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
