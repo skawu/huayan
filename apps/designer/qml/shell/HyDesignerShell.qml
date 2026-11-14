@@ -1300,18 +1300,18 @@ ApplicationWindow {
         return "模拟 " + n
     }
     // #1177 U5：发布真实/模拟边界（#2908 U 序列收尾）——明确哪些能力已接真实子系统、哪些是原型 mock，
-    // 作为可交付演示的边界证据。真实接入与模拟预览的边界在此显式定义，发布时只替换 mock 数据源。
+    // 作为可交付演示的边界证据。现场连接必须经过正式发布和环境授权，不能由模拟预览升级代替。
     readonly property var publishBoundary: ({
         real: [
-            "工程列表 / 打开 / 新建（真实工程服务）",
-            "画面与属性真实保存到 .hy 工程文件（保存 / 打开）",
-            "跨页面共享同一图元身份（P12 插入 → P11 编辑 → P14/15 绑定）"
+            "创建、打开及保存本地工程",
+            "画面与组件属性可保存至工程文件，重开后继续编辑",
+            "可在工程中配置画面组件和点位绑定"
         ],
         mock: [
-            "演示数据源 (simulateValue：纯函数确定性 mock，零依赖真实 Tag/RTDB)",
-            "隔离模拟预览值与 MOCK 角标 (P11 画布)"
+            "画面预览中的数值属于模拟数据，不代表现场采集",
+            "现场连接、数据质量及正式运行需要独立授权与验证"
         ],
-        note: "真实接入与模拟预览的发布边界：工程/画布/身份走真实子系统；演示数据由隔离 mock 驱动。发布时以真实 Tag/RTDB 适配器替换 simulateValue 即完成真实数据接入，架构边界保持不变。"
+        note: "设计器中的编辑和模拟预览不等于正式发布。现场运行须经过工程发布、运行包核验与环境授权。"
     })
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "P01" })
@@ -1976,6 +1976,7 @@ ApplicationWindow {
                 DesignerComponents.HyWelcomePage {
                     anchors.fill: parent
                     currentProjectName: root.currentProject.name || ""
+                    projectReady: root.projectReady
                     recentProjects: root.realRecentProjects
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
@@ -1987,7 +1988,17 @@ ApplicationWindow {
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.openBundledSample()
                     onOpenRecentRequested: root.openProjectAt(filePath)     // 载入用户选中的最近工程
-                    onRunProjectRequested: root.activatePage("P20")
+                    // P01 preview is an engineering action, not a shortcut to
+                    // an unrelated mock page when no canonical project exists.
+                    onRunProjectRequested: {
+                        if (root.projectReady && root.currentProject
+                                && root.currentProject.projectId) {
+                            root.activatePage("P20")
+                        } else {
+                            root.lastOpenError = "请先创建或打开有效工程，再进入模拟预览。"
+                            root.showStatus(root.lastOpenError)
+                        }
+                    }
                 }
             }
 
