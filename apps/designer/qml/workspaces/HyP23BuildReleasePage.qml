@@ -190,6 +190,8 @@ Rectangle {
                     TextField {
                         id: targetField
                         Layout.fillWidth: true
+                        Accessible.name: "运行包输出路径"
+                        Accessible.description: "填写正式目录包的输出位置；发布操作会追加 -formal"
                         placeholderText: "输出 JSON 文件路径（正式目录将追加 -formal）"
                         font.pixelSize: 12
                     }
@@ -208,6 +210,8 @@ Rectangle {
                     }
                     Button {
                         text: root.exporting ? "处理中…" : "正式发布（验签目录包）"
+                        Accessible.name: "正式发布运行包"
+                        Accessible.description: "验签并发布当前工程；要求先指定已签名发布 bundle"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runPublishFormal(targetField.text + "-formal")
                     }
@@ -219,11 +223,14 @@ Rectangle {
                     TextField {
                         id: bundleField
                         Layout.fillWidth: true
+                        Accessible.name: "已签名发布凭证文件"
+                        Accessible.description: "选择由受控签名器产出并绑定当前工程修订的 JSON bundle"
                         placeholderText: "受控签名器产出的已签名 release bundle（必填，*.json）"
                         font.pixelSize: 12
                     }
                     Button {
                         text: "选择 bundle…"
+                        Accessible.name: "选择已签名发布凭证"
                         onClicked: bundleFileDialog.open()
                     }
                 }
