@@ -56,6 +56,10 @@ ApplicationWindow {
 
     property int appState: 0
     property string errorMessage: ""
+    // True only for an explicitly isolated development build (C++ authority).
+    // No user or formally admitted package should see development trial UI.
+    readonly property bool trialUiAllowed: (typeof runtimeTrialUiEnabled !== "undefined")
+                                           ? runtimeTrialUiEnabled : false
 
     readonly property var assetPreviewProjectDocument: ({
         project: {
@@ -519,7 +523,10 @@ ApplicationWindow {
     Loader {
         id: s0TrialBundleLoader
         anchors.fill: parent
+        // Do not instantiate the experimental monitor merely because this
+        // QML component exists in a product package.
         visible: false
+        active: root.trialUiAllowed && visible
         source: "qrc:/apps/runtime/qml/trialbundle/HyTrialBundleMonitorPage.qml"
     }
 
@@ -558,7 +565,12 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.margins: 12
         z: 100
+        visible: root.trialUiAllowed
+        enabled: root.trialUiAllowed
         text: "S0 Trial Bundle"
-        onClicked: s0TrialBundleLoader.visible = !s0TrialBundleLoader.visible
+        onClicked: {
+            if (root.trialUiAllowed)
+                s0TrialBundleLoader.visible = !s0TrialBundleLoader.visible
+        }
     }
 }
