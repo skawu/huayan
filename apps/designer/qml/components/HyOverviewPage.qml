@@ -15,6 +15,13 @@ Rectangle {
     // 真实工程上下文（由 HyDesignerShell 注入）
     property string projectName: ""
     property string projectFilePath: ""
+    // Show just the filename in the default workbench: absolute user / customer
+    // directories should not be projected on a shared-screen review capture.
+    // File operations still use the unchanged full projectFilePath authority.
+    readonly property string projectFileName: {
+        const normalized = String(root.projectFilePath || "").replace(/\\/g, "/")
+        return normalized.split("/").pop() || "未保存"
+    }
     property bool projectReady: false
     property bool projectDirty: false
     property bool validationRan: false
@@ -155,7 +162,7 @@ Rectangle {
                     Text { text: root.hasProject ? root.projectName : "（未打开工程）"; color: root.ink; font.pixelSize: 18; font.bold: true }
                     Text {
                         Layout.fillWidth: true
-                        text: root.hasProject ? ("路径：" + root.projectFilePath) : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
+                        text: root.hasProject ? ("工程文件：" + root.projectFileName) : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
                         color: root.muted; font.pixelSize: 11; elide: Text.ElideMiddle
                     }
                     RowLayout {
@@ -262,7 +269,7 @@ Rectangle {
 
                         Text { text: "工程文件"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         Text {
-                            text: root.projectFilePath.length > 0 ? root.projectFilePath : "（未打开工程）"
+                            text: root.projectFilePath.length > 0 ? root.projectFileName : "（未打开工程）"
                             color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
                             elide: Text.ElideMiddle; Layout.fillWidth: true
                         }
