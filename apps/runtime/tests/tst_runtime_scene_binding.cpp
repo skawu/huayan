@@ -289,8 +289,10 @@ int main(int argc, char **argv) {
 
     // The backend can observe MQTT without the UI binding ever receiving
     // a signal. Do not accept that as a successful on-screen live sample.
-    bridge.stageBackendSampleWithoutUiNotification(1.22);
-    if (visualProof(QStringLiteral("T3"), 1.22, 1)) {
+    // Use the SAME value as the visible static fallback. Matching pixels or
+    // a matching numeric property alone must still not pass the generation gate.
+    bridge.stageBackendSampleWithoutUiNotification(2.0);
+    if (visualProof(QStringLiteral("T3"), 2.0, 1)) {
         std::printf("FAIL: backend-only MQTT fact passed visual proof\n");
         pass = false;
     } else {
