@@ -798,7 +798,9 @@ int main()
         const std::string inputArg = inputPath.string();
         const int rc1 = spawnPackageExe({"--issue-approval", "--project", inputArg,
                                          "--key", approverKey.string(), "--approver",
-                                         "release-manager", "--out", ticketPath.string()});
+                                         "release-manager", "--policy-id", "manual-release",
+                                         "--decided-at", "2026-11-14T00:00:00Z",
+                                         "--out", ticketPath.string()});
         check(rc1 == 0, "step1 --issue-approval exit 0 (rc=" + std::to_string(rc1) + ")");
         check(std::filesystem::exists(ticketPath), "审批票已落盘");
 
@@ -816,11 +818,42 @@ int main()
             huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
         check(admitRes.admitted, "正向流程产出的目录包可被原生 admit 独立接纳");
 
+        // A trusted approver's signature must bind the policy and decision
+        // timestamp too. Previously both could be rewritten in the unsigned
+        // ticket metadata while retaining a valid approver signature.
+        {
+            std::ifstream ticketFile(ticketPath, std::ios::binary);
+            const std::string ticketText(
+                (std::istreambuf_iterator<char>(ticketFile)),
+                std::istreambuf_iterator<char>());
+            for (const auto &change : std::vector<std::pair<std::string, std::string>>{
+                     {"manual-release", "replaced-policy"},
+                     {"2026-11-14T00:00:00Z", "2035-01-01T00:00:00Z"}}) {
+                auto mutated = ticketText;
+                const auto pos = mutated.find(change.first);
+                check(pos != std::string::npos, "B1: original signed ticket contains field to tamper");
+                if (pos != std::string::npos) {
+                    mutated.replace(pos, change.first.size(), change.second);
+                    const auto alteredTicket = root / ("tampered-" + change.second + ".json");
+                    writeAll(alteredTicket, mutated);
+                    const auto rejectedBundle = root / ("tampered-" + change.second + ".bundle");
+                    const int rcTampered = spawnPackageExe({
+                        "--sign-release", "--project", inputArg,
+                        "--approval", alteredTicket.string(),
+                        "--key", releaseKey.string(), "--out", rejectedBundle.string()});
+                    check(rcTampered == 3 && !std::filesystem::exists(rejectedBundle),
+                          "B1: approval policy/time alteration after signing must be rejected");
+                }
+            }
+        }
+
         // 负向: 用错的私钥(release key)冒充审批人签票 -> 受控签名器必须拒绝。
         const auto forgedTicket = root / "forged-ticket.json";
         const int rcF1 = spawnPackageExe({"--issue-approval", "--project", inputArg,
                                           "--key", releaseKey.string(), "--approver",
-                                          "mallory", "--out", forgedTicket.string()});
+                                          "mallory", "--policy-id", "manual-release",
+                                          "--decided-at", "2026-11-14T00:00:00Z",
+                                          "--out", forgedTicket.string()});
         check(rcF1 == 0, "伪造票签发命令本身可产出文件 (rc=" + std::to_string(rcF1) + ")");
         const int rcF2 = spawnPackageExe({"--sign-release", "--project", inputArg,
                                           "--approval", forgedTicket.string(), "--key",
