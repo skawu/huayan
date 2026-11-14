@@ -4,6 +4,10 @@ cmake_minimum_required(VERSION 3.22)
 if(NOT HUAYAN_ROOT)
     message(FATAL_ERROR "Set -DHUAYAN_ROOT=<repository root>")
 endif()
+# Windows callers pass a native path (F:\workspace\...). It is written into the
+# generated fixture CMakeLists, where "\w" / "\t" are invalid CMake escapes, so
+# normalise to forward slashes before interpolation.
+file(TO_CMAKE_PATH "${HUAYAN_ROOT}" HUAYAN_ROOT)
 
 set(_tmp "$ENV{TEMP}")
 if(NOT _tmp)
@@ -12,6 +16,8 @@ endif()
 if(NOT _tmp)
     set(_tmp "/tmp")
 endif()
+# Same escape hazard for the temp root: C:\Users\... would be parsed as "\U".
+file(TO_CMAKE_PATH "${_tmp}" _tmp)
 set(_tmp "${_tmp}/huayan_release_secret_gate_test")
 set(_src "${_tmp}/source")
 set(_build "${_tmp}/build")
