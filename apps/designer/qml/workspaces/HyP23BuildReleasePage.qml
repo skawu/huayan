@@ -36,6 +36,18 @@ Rectangle {
         return (dot > 0 ? s.substring(0, dot) : s) + "-runtime-package.json"
     }
 
+    // The compatibility JSON output is a FILE, while formal publication writes
+    // a signed, admitted DIRECTORY package. Never append a directory suffix to
+    // a .json filename: those are distinct outputs for distinct user intents.
+    function defaultFormalDir() {
+        const src = String(root.projectFilePath || "")
+        if (src.length === 0) return ""
+        const leafSeparator = Math.max(src.lastIndexOf("/"), src.lastIndexOf("\\"))
+        const dot = src.lastIndexOf(".")
+        const stem = dot > leafSeparator ? src.substring(0, dot) : src
+        return stem + "-runtime-package"
+    }
+
     function runExport(target) {
         const t = String(target || "").trim()
         if (t.length === 0) {
@@ -101,6 +113,20 @@ Rectangle {
 
     // 受控签名器（--sign-release）产出的已签名 release bundle。Designer 只验签，
     // 不接触任何签名私钥；没有 bundle 时正式发布必须保持拒绝。
+    FolderDialog {
+        id: formalOutputDirDialog
+        title: "选择正式运行包输出目录"
+        onAccepted: {
+            const raw = formalOutputDirDialog.selectedFolder.toString()
+            const local = (typeof projectDocumentController !== "undefined"
+                           && projectDocumentController
+                           && typeof projectDocumentController.urlToLocalFile === "function")
+                ? projectDocumentController.urlToLocalFile(raw) : raw
+            formalDirField.text = local
+            root.exportResult = ({})
+        }
+    }
+
     FileDialog {
         id: bundleFileDialog
         title: "选择已签名 release bundle（*.json）"
@@ -123,7 +149,7 @@ Rectangle {
         spacing: 12
 
         Label {
-            text: "构建、发布与证据"
+            text: "运行包导出与发布"
             color: HyPrototypeTheme.textPrimary
             font.pixelSize: 20
             font.bold: true
@@ -144,10 +170,9 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 12
                 wrapMode: Text.WordWrap
-                text: "「兼容 JSON 导出」是旧版归档出口；「正式发布（目录包）」使用独立 Runtime 接纳的 #2966 目录格式。"
-                      + "\n正式发布必须选择由受控签名器（--sign-release）产出的已签名 bundle；Designer 只用公钥验签，"
-                      + "不持有签名私钥，手工操作者名称不能作为发布授权。"
-                      + "\n目录包生成不等于现场激活；未完成的批准、环境绑定和运行验收仍保持未确认状态。"
+                text: "兼容 JSON：用于旧版数据交换，不等同于正式运行包。"
+                      + "\n正式发布：先保存工程、选择已签名发布凭证，再指定目录生成经验证的运行包。"
+                      + "\n运行包生成后仍需独立的环境授权与运行验收，不会自动连接现场设备。"
                 color: HyPrototypeTheme.textPrimary
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont
@@ -169,7 +194,7 @@ Rectangle {
                 spacing: 10
 
                 Label {
-                    text: "发布运行包 RuntimePackage（真实产物）"
+                    text: "运行包输出"
                     color: HyPrototypeTheme.textPrimary
                     font.pixelSize: 16
                     font.bold: true
@@ -190,9 +215,9 @@ Rectangle {
                     TextField {
                         id: targetField
                         Layout.fillWidth: true
-                        Accessible.name: "运行包输出路径"
-                        Accessible.description: "填写正式目录包的输出位置；发布操作会追加 -formal"
-                        placeholderText: "输出 JSON 文件路径（正式目录将追加 -formal）"
+                        Accessible.name: "兼容 JSON 导出路径"
+                        Accessible.description: "只用于兼容 JSON 文件导出，不作为正式运行包目录"
+                        placeholderText: "兼容 JSON 文件路径（非正式发布）"
                         font.pixelSize: 12
                     }
                     Button {
@@ -207,13 +232,6 @@ Rectangle {
                         text: root.exporting ? "处理中…" : "兼容 JSON 导出"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
-                    }
-                    Button {
-                        text: root.exporting ? "处理中…" : "正式发布（验签目录包）"
-                        Accessible.name: "正式发布运行包"
-                        Accessible.description: "验签并发布当前工程；要求先指定已签名发布 bundle"
-                        enabled: !root.exporting && root.projectFilePath.length > 0
-                        onClicked: root.runPublishFormal(targetField.text + "-formal")
                     }
                 }
 
@@ -232,6 +250,34 @@ Rectangle {
                         text: "选择 bundle…"
                         Accessible.name: "选择已签名发布凭证"
                         onClicked: bundleFileDialog.open()
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    TextField {
+                        id: formalDirField
+                        Layout.fillWidth: true
+                        Accessible.name: "正式运行包输出目录"
+                        Accessible.description: "正式运行包是验签后的目录，不是兼容 JSON 文件"
+                        placeholderText: "正式运行包目录（独立于兼容 JSON 文件）"
+                        font.pixelSize: 12
+                    }
+                    Button {
+                        text: "默认目录"
+                        onClicked: { formalDirField.text = root.defaultFormalDir(); root.exportResult = ({}) }
+                    }
+                    Button {
+                        text: "选择目录…"
+                        onClicked: formalOutputDirDialog.open()
+                    }
+                    Button {
+                        text: root.exporting ? "处理中…" : "正式发布（验签目录包）"
+                        Accessible.name: "正式发布运行包"
+                        Accessible.description: "核验已签名凭证并生成独立目录包；不自动激活现场"
+                        enabled: !root.exporting && root.projectFilePath.length > 0
+                        onClicked: root.runPublishFormal(formalDirField.text)
                     }
                 }
 
@@ -304,5 +350,8 @@ Rectangle {
         }
     }
 
-    Component.onCompleted: targetField.text = root.defaultTarget()
+    Component.onCompleted: {
+        targetField.text = root.defaultTarget()
+        formalDirField.text = root.defaultFormalDir()
+    }
 }
