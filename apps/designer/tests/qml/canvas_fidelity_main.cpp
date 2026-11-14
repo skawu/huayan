@@ -318,8 +318,22 @@ int main(int argc, char* argv[])
                     .value(QStringLiteral("content")).toMap()
                     .value(QStringLiteral("presentation")).toMap()
                     .value(QStringLiteral("pages")).toList();
-                eng::check(saved.size() == 2,
-                    "removed page remains removed after canonical save");
+                bool removedIdAbsent = saved.size() == 2;
+                bool originalPagesIntact = saved.size() == 2;
+                for (const QVariant &pv : saved) {
+                    const QVariantMap page = pv.toMap();
+                    const QString id = page.value(QStringLiteral("id")).toString();
+                    if (id != QStringLiteral("page-1") && id != QStringLiteral("page-2"))
+                        removedIdAbsent = false;
+                    if (id == QStringLiteral("page-1") &&
+                            page.value(QStringLiteral("x_page_ext")).toInt() != 17)
+                        originalPagesIntact = false;
+                    if (id == QStringLiteral("page-2") &&
+                            page.value(QStringLiteral("x_page_ext")).toInt() != 42)
+                        originalPagesIntact = false;
+                }
+                eng::check(removedIdAbsent && originalPagesIntact,
+                    "explicitly removed page stays deleted, untouched canonical pages remain intact");
             }
         }
     }
