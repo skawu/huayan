@@ -11,6 +11,8 @@
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
+#include <QImage>
+#include <memory>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -1149,64 +1151,82 @@ int main(int argc, char *argv[])
 
             if (!screenshotPath.isEmpty()) {
                 QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
-                if (qw) {
-                    int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
-                    if (delayMs < 100) delayMs = 100;
-                    const bool showDiag = parser.isSet(QStringLiteral("screenshot-show-diag"));
-                    if (showDiag) {
-                        // Find the runtime window child that has diagnosticsVisible property
-                        QObject *runtimeWin = nullptr;
-                        const auto children = rootObject->children();
-                        for (QObject *child : children) {
-                            if (child->property("diagnosticsVisible").isValid()) {
-                                runtimeWin = child;
-                                break;
-                            }
-                        }
-                        if (runtimeWin) {
-                            runtimeWin->setProperty("diagnosticsVisible", true);
-                            qInfo() << "Diagnostics panel toggled on via property set";
-                        } else {
-                            qWarning() << "Could not find runtimeWindow for diagnostics toggle";
+                if (!qw || !qw->contentItem()) {
+                    qCritical() << "Screenshot failed: Runtime root has no QQuickWindow/contentItem";
+                    return 3;
+                }
+                int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
+                if (delayMs < 100) delayMs = 100;
+                const bool showDiag = parser.isSet(QStringLiteral("screenshot-show-diag"));
+                if (showDiag) {
+                    QObject *runtimeWin = nullptr;
+                    for (QObject *child : rootObject->children()) {
+                        if (child->property("diagnosticsVisible").isValid()) {
+                            runtimeWin = child;
+                            break;
                         }
                     }
-                    const QString screenshotPage = parser.value(QStringLiteral("screenshot-page"));
-                    if (!screenshotPage.isEmpty()) {
-                        qInfo() << "Page navigation requested:" << screenshotPage;
+                    if (!runtimeWin || !runtimeWin->setProperty("diagnosticsVisible", true)) {
+                        qCritical() << "Screenshot failed: diagnostics panel unavailable";
+                        return 3;
                     }
-                    auto captureFunc = [qw, screenshotPath, &app]() {
-                        auto grabResult = qw->contentItem()->grabToImage();
-                        if (grabResult) {
-                            QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
-                                [grabResult, screenshotPath, &app]() {
-                                    grabResult->image().save(screenshotPath);
-                                    qInfo() << "Screenshot saved to" << screenshotPath;
-                                    app.quit();
-                                });
-                        } else {
-                            qWarning() << "Failed to grab window content";
-                            app.quit();
+                }
+                const QString screenshotPage = parser.value(QStringLiteral("screenshot-page"));
+                const auto captureFunc = [qw, screenshotPath, &app]() {
+                    QQuickItem *item = qw->contentItem();
+                    if (!item) {
+                        qCritical() << "Screenshot failed: no contentItem";
+                        app.exit(3);
+                        return;
+                    }
+                    auto grabResult = item->grabToImage();
+                    if (!grabResult) {
+                        qCritical() << "Screenshot failed: grabToImage unavailable";
+                        app.exit(3);
+                        return;
+                    }
+                    auto finished = std::make_shared<bool>(false);
+                    QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                                     &app, [grabResult, screenshotPath, &app, finished]() {
+                        if (*finished) return;
+                        *finished = true;
+                        const QImage image = grabResult->image();
+                        if (image.isNull() || !image.save(screenshotPath, "PNG")) {
+                            qCritical() << "Screenshot failed: empty image or PNG write error"
+                                        << screenshotPath;
+                            app.exit(3);
+                            return;
                         }
-                    };
-                    qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
-                    if (!screenshotPage.isEmpty()) {
-                        QTimer::singleShot(delayMs, [qw, screenshotPath, screenshotPage, rootObject, captureFunc]() {
-                            QObject *scene = rootObject->findChild<QObject*>(QStringLiteral("runtimeScene"));
-                            if (scene) {
-                                QMetaObject::invokeMethod(scene, "selectPage",
-                                    Q_ARG(QVariant, QVariant(screenshotPage)));
-                                qInfo() << "Page navigated, capturing after 500ms settle";
-                                QTimer::singleShot(500, captureFunc);
-                            } else {
-                                qWarning() << "Could not find runtimeScene for page navigation";
-                                captureFunc();
+                        qInfo() << "Screenshot saved to" << screenshotPath
+                                << "size" << image.size();
+                        app.exit(0);
+                    });
+                    QTimer::singleShot(5000, &app, [&app, finished]() {
+                        if (!*finished) {
+                            *finished = true;
+                            qCritical() << "Screenshot failed: grabToImage timeout";
+                            app.exit(3);
+                        }
+                    });
+                };
+                qInfo() << "Screenshot requested after" << delayMs << "ms";
+                if (!screenshotPage.isEmpty()) {
+                    QTimer::singleShot(delayMs, &app,
+                        [rootObject, screenshotPage, captureFunc, &app]() {
+                            QObject *scene = rootObject->findChild<QObject*>(
+                                QStringLiteral("runtimeScene"));
+                            if (!scene || !QMetaObject::invokeMethod(
+                                    scene, "selectPage",
+                                    Q_ARG(QVariant, QVariant(screenshotPage)))) {
+                                qCritical() << "Screenshot failed: cannot navigate Runtime page"
+                                            << screenshotPage;
+                                app.exit(3);
+                                return;
                             }
+                            QTimer::singleShot(500, &app, captureFunc);
                         });
-                    } else {
-                        QTimer::singleShot(delayMs, captureFunc);
-                    }
                 } else {
-                    qWarning() << "Root object is not a QQuickWindow, cannot take screenshot";
+                    QTimer::singleShot(delayMs, &app, captureFunc);
                 }
             }
 
