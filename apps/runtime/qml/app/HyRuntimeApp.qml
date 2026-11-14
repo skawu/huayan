@@ -448,6 +448,10 @@ ApplicationWindow {
         anchors.fill: parent
         visible: root.appState === 2
         projectDocument: root.projectDocument
+        // A built-in demonstration project has example/fallback values.
+        // A loaded canonical .hy or admitted formal package does not become
+        // "simulated" merely because its authorized broker is offline.
+        assetPreviewMode: root.projectDocument === root.assetPreviewProjectDocument
     }
 
     Rectangle {
@@ -519,23 +523,31 @@ ApplicationWindow {
         source: "qrc:/apps/runtime/qml/trialbundle/HyTrialBundleMonitorPage.qml"
     }
 
-    // #2908 步骤②：模拟数据醒目标记——原型阶段无真实 MQTT/设备，所有数据为模拟，不得冒充真实运行。
+    // #1177 运行端数据来源：只展示实际状态，不将离线错写为模拟，
+    // 也不将单纯的 Broker 连接误写成所有 Tag 都健康。
     Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.margins: 12
         z: 100
+        visible: root.appState === 2
         radius: 4
-        color: "#78350f"
-        border.color: "#f59e0b"
+        readonly property string mode: runtimeWindow.dataSourceMode
+        readonly property bool simulated: mode === "simulated"
+        readonly property bool connected: mode === "online-readonly"
+        color: simulated ? "#78350f" : connected ? "#064e3b" : "#334155"
+        border.color: simulated ? "#f59e0b" : connected ? "#34d399" : "#94a3b8"
         border.width: 1
         implicitWidth: simBadgeTxt.implicitWidth + 12
         implicitHeight: 20
         Text {
             id: simBadgeTxt
             anchors.centerIn: parent
-            text: "模拟数据 SIMULATED · 原型 PROTOTYPE"
-            color: "#fde68a"
+            text: parent.simulated ? "模拟数据 SIMULATED · 示例预览"
+                  : parent.connected ? "已连接 ONLINE · 点位质量独立判定"
+                  : "离线 OFFLINE · 未连接实时数据"
+            color: parent.simulated ? "#fde68a"
+                   : parent.connected ? "#a7f3d0" : "#e2e8f0"
             font.pixelSize: 11
             font.bold: true
         }
