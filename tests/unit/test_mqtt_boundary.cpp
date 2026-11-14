@@ -313,6 +313,59 @@ private slots:
         QVERIFY(bridge.isConnected());
     }
 
+    void unit_formal_package_without_binding_cannot_connect_via_gui()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.enforcePackageBrokerAuthorization(QString());
+
+        QVERIFY(bridge.packageBrokerGuardEnabled());
+        QVERIFY(!bridge.approvedBrokerConfigured());
+        QCOMPARE(bridge.brokerUrl(), QString());
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        // A QML TextField writes the same Q_PROPERTY setter; it cannot turn
+        // CandidateReadyInactive into an authorized live site session.
+        bridge.setBrokerUrl(QStringLiteral("tcp://unapproved:1883"));
+        QCOMPARE(bridge.brokerUrl(), QString());
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        bridge.setMockMode(true);
+        QVERIFY(!bridge.mockMode());
+    }
+
+    void unit_formal_package_pins_authorized_endpoint_across_reconnect()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.enforcePackageBrokerAuthorization(QStringLiteral("tcp://site-a:1883"));
+
+        QVERIFY(bridge.packageBrokerGuardEnabled());
+        QVERIFY(bridge.approvedBrokerConfigured());
+        QCOMPARE(bridge.brokerUrl(), QStringLiteral("tcp://site-a:1883"));
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        QCOMPARE(port->connectCalls.back(), std::string("tcp://site-a:1883"));
+        QVERIFY(bridge.isConnected());
+
+        // Editing a live broker URL must not disconnect/reconnect to site B.
+        bridge.setBrokerUrl(QStringLiteral("tcp://site-b:1883"));
+        QCOMPARE(bridge.brokerUrl(), QStringLiteral("tcp://site-a:1883"));
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        QVERIFY(bridge.isConnected());
+
+        bridge.disconnectFromBroker();
+        bridge.setBrokerUrl(QStringLiteral("tcp://site-b:1883"));
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(2));
+        QCOMPARE(port->connectCalls.back(), std::string("tcp://site-a:1883"));
+
+        bridge.setMockMode(true);
+        QVERIFY(!bridge.mockMode());
+    }
+
     void unit_publish_refused_without_session()
     {
         auto port = std::make_shared<FakeMessagingPort>();
