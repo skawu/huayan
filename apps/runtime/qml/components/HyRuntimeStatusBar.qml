@@ -50,9 +50,9 @@ Rectangle {
             }
 
             Text {
-                text: root.dataSourceMode === "simulated" ? "模拟预览"
-                    : root.status === "error" ? "异常"
+                text: root.status === "error" ? "异常"
                     : root.status === "warning" ? "警告"
+                    : root.dataSourceMode === "simulated" ? "模拟预览"
                     : root.dataConnected ? "在线" : "离线"
                 color: root.status === "error" ? root.errorColor
                     : root.status === "warning" ? root.warningColor
