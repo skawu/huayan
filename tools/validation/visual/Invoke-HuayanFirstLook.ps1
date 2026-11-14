@@ -203,5 +203,17 @@ article p,small{color:#526274;line-height:1.6}.missing{padding:46px 14px;color:#
 Write-Host "FIRST_LOOK_INDEX=$(Join-Path $out 'index.html')"
 Write-Host "FIRST_LOOK_EVIDENCE=$evidencePath"
 Write-Host "QT_OFFSCREEN_CAPTURED=$($passed.Count) FAILED=$($failed.Count)"
-if ($failed.Count -ne 0 -or $passed.Count -ne $cases.Count) { exit 3 }
+if ($failed.Count -ne 0 -or $passed.Count -ne $cases.Count) {
+    Write-Warning "Partial gallery only. Do not distribute as a completed first look."
+    exit 3
+}
+# Keep debug stdout/stderr on the local test machine. The share ZIP contains
+# only the six product-only PNGs, local gallery and sanitized proof metadata;
+# do not leak desktop screenshots, console paths or developer log contents.
+$shareZip = Join-Path $evidence ($runStamp + "-first-look.zip")
+$shareFiles = @((Join-Path $out "index.html"), $evidencePath) +
+    @($results | ForEach-Object { Join-Path $out $_.file })
+Compress-Archive -LiteralPath $shareFiles -DestinationPath $shareZip -CompressionLevel Optimal
+Write-Host "FIRST_LOOK_SHARE_ZIP=$shareZip"
+Write-Host "FIRST_LOOK_SHARE_SHA256=$((Get-FileHash -LiteralPath $shareZip -Algorithm SHA256).Hash.ToLowerInvariant())"
 exit 0
