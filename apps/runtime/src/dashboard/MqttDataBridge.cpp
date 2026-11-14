@@ -138,8 +138,36 @@ void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
     emit connectionChanged();
 }
 
+void MqttDataBridge::enforcePackageBrokerAuthorization(const QString &authorizedBrokerUri)
+{
+    // Never inherit a session established before the admission/activation gate.
+    // Called from the C++ composition root before the QML engine loads.
+    if (m_port && m_port->isConnected())
+        disconnectFromBroker();
+    m_packageBrokerGuard = true;
+    m_authorizedBrokerUri = authorizedBrokerUri.toStdString();
+    if (m_brokerUri != m_authorizedBrokerUri) {
+        m_brokerUri = m_authorizedBrokerUri;
+        emit brokerUrlChanged();
+    }
+    emit brokerAuthorizationChanged();
+}
+
 void MqttDataBridge::connectToBroker()
 {
+    // A QML click, property write, or mock-mode transition must never bypass
+    // the EnvironmentBindingSet check that main.cpp applies to --broker.
+    if (m_packageBrokerGuard
+        && (m_authorizedBrokerUri.empty() || m_brokerUri != m_authorizedBrokerUri)) {
+        qWarning() << "MqttDataBridge: formal package broker authorization missing/mismatched;"
+                      " refusing connection";
+        updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
+                               QStringLiteral("mqtt"), SourceStatus::Error);
+        emit runtimeConnectionStateChanged(
+            static_cast<int>(msg::ConnectionState::Error));
+        emit connectionChanged();
+        return;
+    }
     if (m_mockMode) {
         qInfo() << "MqttDataBridge: in mock mode, not connecting to broker";
         return;
@@ -413,6 +441,10 @@ void MqttDataBridge::onMockTimerTick()
 
 void MqttDataBridge::setMockMode(bool enabled)
 {
+    if (m_packageBrokerGuard && enabled) {
+        qWarning() << "MqttDataBridge: mock mode forbidden for admitted formal package";
+        return;
+    }
     if (m_mockMode == enabled) return;
     m_mockMode = enabled;
 
@@ -433,6 +465,10 @@ void MqttDataBridge::setMockMode(bool enabled)
 
 void MqttDataBridge::setBrokerUrl(const QString &url)
 {
+    if (m_packageBrokerGuard && url.toStdString() != m_authorizedBrokerUri) {
+        qWarning() << "MqttDataBridge: GUI attempted to override authorized package broker";
+        return;
+    }
     if (m_brokerUri == url.toStdString()) return;
     m_brokerUri = url.toStdString();
 
