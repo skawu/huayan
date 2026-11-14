@@ -22,6 +22,7 @@ Rectangle {
     // 由壳注入：工程信息与真实导出命令（页面只发意图，落盘由 C++ 权威完成）。
     property string projectFilePath: ""
     property string projectName: ""
+    property bool projectDirty: false
     property var exportHandler: null
     property var publishFormalHandler: null
     property var publishSignedHandler: null
@@ -46,6 +47,26 @@ Rectangle {
         const dot = src.lastIndexOf(".")
         const stem = dot > leafSeparator ? src.substring(0, dot) : src
         return stem + "-runtime-package"
+    }
+
+    function resetTargetsForProject() {
+        // The two output destinations and release credential belong to the
+        // currently opened project. A project switch must never silently
+        // retain the previous project's signed bundle or output paths.
+        targetField.text = root.defaultTarget()
+        formalDirField.text = root.defaultFormalDir()
+        bundleField.text = ""
+        root.exportResult = ({})
+    }
+
+    onProjectFilePathChanged: Qt.callLater(root.resetTargetsForProject)
+    onProjectDirtyChanged: {
+        if (root.projectDirty) {
+            // A signed release bundle is tied to saved project facts/revision.
+            // Re-select a valid bundle once the modified project is saved.
+            bundleField.text = ""
+            root.exportResult = ({})
+        }
     }
 
     function runExport(target) {
@@ -208,6 +229,14 @@ Rectangle {
                     font.family: HyPrototypeTheme.bodyFont
                     wrapMode: Text.Wrap
                 }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.projectDirty
+                    text: "当前工程有未保存修改；请先保存，再选择与当前修订匹配的签名发布凭证。"
+                    color: HyPrototypeTheme.dangerRed
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                }
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -350,8 +379,5 @@ Rectangle {
         }
     }
 
-    Component.onCompleted: {
-        targetField.text = root.defaultTarget()
-        formalDirField.text = root.defaultFormalDir()
-    }
+    Component.onCompleted: root.resetTargetsForProject()
 }
