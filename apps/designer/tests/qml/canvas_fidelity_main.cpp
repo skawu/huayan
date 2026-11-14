@@ -334,6 +334,18 @@ int main(int argc, char* argv[])
                 }
                 eng::check(removedIdAbsent && originalPagesIntact,
                     "explicitly removed page stays deleted, untouched canonical pages remain intact");
+                eng::invokeBool(window, "openProjectAt", QVariant(path));
+                QTest::qWait(250);
+                QObject* reopenedCanvas = eng::canvasItem(window);
+                const QVariantList reloadedPages = reopenedCanvas
+                    ? reopenedCanvas->property("pageModel").toList() : QVariantList{};
+                const QStringList expectedIds{QStringLiteral("page-1"),
+                                              QStringLiteral("page-2")};
+                QStringList actualIds;
+                for (const QVariant &tab : reloadedPages)
+                    actualIds.append(tab.toMap().value(QStringLiteral("templateName")).toString());
+                eng::check(actualIds == expectedIds,
+                    "freshly reloaded P11 tabs match the two surviving canonical page IDs");
             }
         }
     }
