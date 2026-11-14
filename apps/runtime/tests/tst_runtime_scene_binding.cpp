@@ -14,6 +14,7 @@
 #include <QQmlContext>
 #include <QQmlComponent>
 #include <QObject>
+#include <QQuickItem>
 #include <QVariantMap>
 #include <QVariantList>
 #include <QUrl>
@@ -25,11 +26,35 @@ class MockTagBridge : public QObject {
     Q_OBJECT
 public:
     Q_INVOKABLE bool hasTag(const QString &name) const { Q_UNUSED(name); return true; }
-    Q_INVOKABLE QVariant getTagValue(const QString &name) const { Q_UNUSED(name); return QVariant::fromValue(2.0); }
-    Q_INVOKABLE QVariant readTagValue(const QString &name, const QString &path, const QVariant &fallback) const {
-        Q_UNUSED(name); Q_UNUSED(path); Q_UNUSED(fallback); return QVariant::fromValue(2.0);
+    Q_INVOKABLE QVariant getTagValue(const QString &name) const {
+        return QVariant::fromValue(name == QStringLiteral("T3") ? m_value : 2.0);
     }
-    Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const { Q_UNUSED(name); return QVariantMap(); }
+    Q_INVOKABLE QVariant readTagValue(const QString &name, const QString &path, const QVariant &fallback) const {
+        Q_UNUSED(path); Q_UNUSED(fallback); return getTagValue(name);
+    }
+    Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const {
+        if (!m_live || name != QStringLiteral("T3"))
+            return {};
+        return {
+            {QStringLiteral("observation"), QStringLiteral("observed")},
+            {QStringLiteral("freshness"), QStringLiteral("fresh")},
+            {QStringLiteral("source"), QStringLiteral("mqtt")},
+            {QStringLiteral("sequence"), QVariant::fromValue<qulonglong>(m_sequence)},
+            {QStringLiteral("value"), m_value}
+        };
+    }
+    void publishObservedSample(const QString &tag, double value) {
+        m_value = value;
+        m_live = true;
+        ++m_sequence;
+        emit tagValueChanged(tag, QVariant(value));
+    }
+signals:
+    void tagValueChanged(const QString &name, const QVariant &value);
+private:
+    bool m_live = false;
+    qulonglong m_sequence = 0;
+    double m_value = 2.0;
 };
 
 // 模拟 bindingEngineRef：记录 C++ BindingEngine.registerBinding 被调用次数（用于验证路由）。
@@ -47,6 +72,21 @@ class MockTarget : public QObject {
     Q_OBJECT
     Q_PROPERTY(double value READ value WRITE setValue NOTIFY valueChanged)
 public:
+    double value() const { return m_value; }
+    void setValue(double v) { m_value = v; emit valueChanged(); }
+signals:
+    void valueChanged();
+private:
+    double m_value = 0.0;
+};
+
+// Actual instantiated Qt Quick item: an ordinary QObject with a value field
+// cannot establish the visual-binding proof.
+class MockQuickTarget : public QQuickItem {
+    Q_OBJECT
+    Q_PROPERTY(double value READ value WRITE setValue NOTIFY valueChanged)
+public:
+    explicit MockQuickTarget(QQuickItem *parent = nullptr) : QQuickItem(parent) {}
     double value() const { return m_value; }
     void setValue(double v) { m_value = v; emit valueChanged(); }
 signals:
@@ -182,6 +222,88 @@ int main(int argc, char **argv) {
             std::printf("FAIL: target2.value=%f, expected 2\n", target2.value());
             pass = false;
         }
+    }
+
+    // ── GUI live-value proof: one real QQuickItem and actual scene binding ──
+    // The canonical example embeds 1.28, so visual proof must distinguish a
+    // static fallback from a newly observed MQTT sample (here 1.37).
+    auto *visualItem = new MockQuickTarget(qobject_cast<QQuickItem *>(sceneRoot));
+    visualItem->setObjectName(QStringLiteral("metric-pressure"));
+    visualItem->setWidth(120);
+    visualItem->setHeight(48);
+    QVariantMap liveBinding;
+    liveBinding.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+    liveBinding.insert(QStringLiteral("sourceRef"), QStringLiteral("T3"));
+    liveBinding.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+    liveBinding.insert(QStringLiteral("id"), QStringLiteral("live-pressure-binding"));
+    liveBinding.insert(QStringLiteral("enabled"), true);
+    QVariantMap liveOptions;
+    liveOptions.insert(QStringLiteral("valueType"), QStringLiteral("number"));
+    liveOptions.insert(QStringLiteral("fallback"), 2.0);
+    liveBinding.insert(QStringLiteral("options"), liveOptions);
+    QVariantMap liveItem;
+    liveItem.insert(QStringLiteral("id"), QStringLiteral("metric-pressure"));
+    liveItem.insert(QStringLiteral("bindingModels"), QVariantList{liveBinding});
+    const bool bound = QMetaObject::invokeMethod(
+        sceneRoot, "registerBindings",
+        Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(visualItem))),
+        Q_ARG(QVariant, QVariant(liveItem)),
+        Q_ARG(QVariant, QVariant(componentMeta)));
+    QVariantList visualItems;
+    visualItems.append(QVariant::fromValue(static_cast<QObject *>(visualItem)));
+    sceneRoot->setProperty("runtimeWidgets", visualItems);
+    sceneRoot->setProperty("currentPage",
+        QVariantMap{{QStringLiteral("id"), QStringLiteral("live-proof-page")}});
+    if (!bound || qAbs(visualItem->value() - 2.0) > 1e-9) {
+        std::printf("FAIL: actual QQuickItem binding fixture invalid\n");
+        pass = false;
+    }
+
+    const auto visualProof = [&](const QString &tag, double value, qulonglong sequence) {
+        QVariant outcome;
+        const bool invoked = QMetaObject::invokeMethod(
+            sceneRoot, "renderedLiveTagMatches",
+            Q_RETURN_ARG(QVariant, outcome),
+            Q_ARG(QVariant, QVariant(tag)),
+            Q_ARG(QVariant, QVariant(value)),
+            Q_ARG(QVariant, QVariant::fromValue<qulonglong>(sequence)));
+        if (!invoked) {
+            std::printf("FAIL: renderedLiveTagMatches QML method unavailable\n");
+            pass = false;
+        }
+        return invoked && outcome.toBool();
+    };
+    if (visualProof(QStringLiteral("T3"), 2.0, 1)) {
+        std::printf("FAIL: static default value incorrectly established live GUI proof\n");
+        pass = false;
+    } else {
+        std::printf("PASS: static default does not establish live GUI proof\n");
+    }
+
+    bridge.publishObservedSample(QStringLiteral("T3"), 1.37);
+    QCoreApplication::processEvents();
+    if (qAbs(visualItem->value() - 1.37) > 1e-9
+        || !visualProof(QStringLiteral("T3"), 1.37, 1)) {
+        std::printf("FAIL: real sample not applied to visible QQuickItem with matching sequence\n");
+        pass = false;
+    } else {
+        std::printf("PASS: current MQTT generation projected to visible QQuickItem\n");
+    }
+
+    if (visualProof(QStringLiteral("T3"), 2.0, 1)
+        || visualProof(QStringLiteral("T3"), 1.37, 2)
+        || visualProof(QStringLiteral("WRONG"), 1.37, 1)) {
+        std::printf("FAIL: wrong value/sequence/tag passed live visual proof\n");
+        pass = false;
+    } else {
+        std::printf("PASS: wrong value, sequence and tag each rejected\n");
+    }
+    visualItem->setVisible(false);
+    if (visualProof(QStringLiteral("T3"), 1.37, 1)) {
+        std::printf("FAIL: invisible QQuickItem passed live visual proof\n");
+        pass = false;
+    } else {
+        std::printf("PASS: hidden widget rejected\n");
     }
 
     delete sceneRoot;
