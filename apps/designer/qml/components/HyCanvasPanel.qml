@@ -1603,9 +1603,12 @@ Rectangle {
     function applyPageIndex(index) {
         // 以「存在且 length>0」判定（Qt 嵌套 QVariantList 暴露为 QJSValue 类数组，Array.isArray 为 false）。
         if (!root._loadedPages || root._loadedPages.length === 0) return
-        // 切换画面属于上下文切换：清空撤销历史，避免把上一页的操作撤销到本页。
-        root._resetUndo()
         const i = (index >= 0 && index < root._loadedPages.length) ? index : 0
+        // Clicking the active tab is not a context switch. In particular,
+        // it must not silently destroy the user's Undo/Redo history.
+        if (i === root.currentPageIndex) return
+        // A real page switch invalidates page-local Undo/Redo history.
+        root._resetUndo()
         // 先把当前页编辑写回缓存，避免切换丢失（#1177 U2 跨页共享编辑身份）。
         if (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length
                 && Array.isArray(canvasWidgets)) {
@@ -1626,7 +1629,12 @@ Rectangle {
         if (!items || items.length === 0) {
             canvasWidgets = []
             selectedWidgetIndex = -1
+            selectedWidgetIds = []
             applyWidgetSelection()
+            // Other workspaces must see this EMPTY page, not the previous
+            // page's cached objects after the user changes tabs.
+            root.lastCanvasWidgets = []
+            if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []
             root.showStatus("画布为空：" + (page.title || page.id || "页面"))
             return
         }
