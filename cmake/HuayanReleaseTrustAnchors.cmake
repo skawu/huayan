@@ -140,7 +140,7 @@ file(WRITE "${HUAYAN_TRUST_ANCHOR_DIR}/release-trust-anchors.json"
 
 # Install-tree gate: no private key material may ever be packaged.
 set(_huayan_install_scan
-"file(GLOB_RECURSE _f \"\${CMAKE_INSTALL_PREFIX}/\")
+"file(GLOB_RECURSE _f \"\${CMAKE_INSTALL_PREFIX}/*\")
 foreach(_p IN LISTS _f)
   if(IS_DIRECTORY \"\${_p}\")
     continue()
@@ -158,6 +158,11 @@ foreach(_p IN LISTS _f)
   endif()
 endforeach()
 ")
-install(CODE "${_huayan_install_scan}")
+# Register this AFTER every target/asset install rule, not here at configure
+# time. Early registration executes before child cmake_install.cmake files and
+# can scan an empty staging tree, falsely reporting the delivery as safe.
+function(huayan_register_release_install_guard)
+    install(CODE "${_huayan_install_scan}")
+endfunction()
 
 message(STATUS "Huayan trust anchors -> ${_huayan_header} (domain=${_huayan_trust_domain})")
