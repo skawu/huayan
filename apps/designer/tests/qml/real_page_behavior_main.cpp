@@ -28,10 +28,12 @@
 #include <QObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QString>
 #include <QStringList>
+#include <QTest>
 #include <QTimer>
 #include <QVariant>
 #include <QVariantList>
@@ -491,10 +493,29 @@ int main(int argc, char* argv[])
         // P23 is no longer a disabled/placeholder page. Exercise its real
         // user-facing route and distinct paths without publishing anything.
         // This is Qt offscreen QML behavior, not a claim of Windows UIA.
-        const bool routed = gotoPage(window, QStringLiteral("P23"));
+        // Qt's synthetic click goes through the actual visible toolbar
+        // control (not activatePage() or a fake QML method call). This is a
+        // real QML event path but not a Windows UI Automation certification.
+        QObject* publishControl = window->findChild<QObject*>(
+            QStringLiteral("topbar-publish"));
+        QQuickItem* publishItem = qobject_cast<QQuickItem*>(publishControl);
+        QQuickWindow* productWindow = qobject_cast<QQuickWindow*>(window);
+        bool clickedPublish = false;
+        if (publishItem && productWindow && publishItem->isVisible()
+            && publishItem->isEnabled()) {
+            const QPointF center = publishItem->mapToItem(
+                productWindow->contentItem(),
+                QPointF(publishItem->width() / 2.0, publishItem->height() / 2.0));
+            QTest::mouseClick(productWindow, Qt::LeftButton, Qt::NoModifier,
+                              center.toPoint());
+            spin(100);
+            clickedPublish = true;
+        }
+        const bool routed = clickedPublish
+            && window->property("activePageId").toString() == QStringLiteral("P23");
         QObject* p23 = routed ? pageItem(window) : nullptr;
         check(routed && p23,
-              QStringLiteral("PROBE(P23) 顶部真实发布入口可进入独立发布页"));
+              QStringLiteral("PROBE(P23) 真实顶栏发布按钮合成点击后进入独立发布页"));
         if (p23) {
             QObject* jsonField = p23->findChild<QObject*>(
                 QStringLiteral("p23CompatibilityJsonPath"));
