@@ -98,7 +98,19 @@ try {
         $png = Join-Path $out ($case.id + ".png")
         $stdoutPath = Join-Path $out ($case.id + ".stdout.log")
         $stderrPath = Join-Path $out ($case.id + ".stderr.log")
-        $args = ('--screenshot-path "{0}" --screenshot-delay-ms {1} {2}' -f $png, $ScreenshotDelayMs, $case.extra)
+        # The Designer screenshot timer starts on launch, but P11 widget
+        # selection begins at 1.5 s and P19 real validation at 2.0 s.
+        # Taking every page after the default 1.2 s would produce convincing
+        # yet semantically WRONG evidence (empty Inspector / no validation).
+        $caseDelayMs = $ScreenshotDelayMs
+        switch ($case.id) {
+            "designer-p11" { $caseDelayMs = [Math]::Max($caseDelayMs, 4500) }
+            "designer-p19" { $caseDelayMs = [Math]::Max($caseDelayMs, 3500) }
+            { $_ -in @("designer-p04", "designer-p23") } {
+                $caseDelayMs = [Math]::Max($caseDelayMs, 2500)
+            }
+        }
+        $args = ('--screenshot-path "{0}" --screenshot-delay-ms {1} {2}' -f $png, $caseDelayMs, $case.extra)
         if ($case.id.StartsWith("designer-")) {
             $args += " --geometry 1920x1080"
         }
@@ -107,6 +119,7 @@ try {
             status = "NOT_VERIFIED"; file = $case.id + ".png"
             sha256 = ""; width = 0; height = 0; sampledUniqueColors = 0; error = ""
             baselineFile = ""; baselineSha256 = ""
+            captureDelayMs = $caseDelayMs
         }
         $process = $null
         try {
