@@ -33,6 +33,16 @@ Rectangle {
         property bool primary: false
         signal entryClicked()
 
+        // Qt Quick's accessible action is the same product command as a tap.
+        // Synthetic WM_LBUTTON* messages are not an accessibility protocol;
+        // exposing the real Button role lets UIA clients request the action
+        // without stealing the operator's foreground desktop.
+        Accessible.role: Accessible.Button
+        Accessible.name: entry.title
+        Accessible.description: entry.summary
+        Accessible.focusable: true
+        Accessible.onPressAction: entry.entryClicked()
+
         Layout.fillWidth: true
         implicitHeight: 64
         radius: HyTokens.radiusMd
