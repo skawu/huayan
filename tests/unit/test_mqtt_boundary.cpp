@@ -313,6 +313,43 @@ private slots:
         QVERIFY(bridge.isConnected());
     }
 
+    void unit_diagnostics_changed_allows_reentrant_qml_style_readback()
+    {
+        // QML's diagnostics binding immediately calls diagnostics() when the
+        // notify signal fires. A previous implementation emitted that signal
+        // while m_diagMutex was locked, which could deadlock the UI event
+        // thread and prevent MQTT state/sample projection.
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        int notifications = 0;
+        bool sawConnecting = false;
+        bool sawConnected = false;
+        QObject::connect(&bridge, &huayan::dashboard::MqttDataBridge::diagnosticsChanged,
+                         &bridge, [&]() {
+            const QVariantList items = bridge.diagnostics();
+            ++notifications;
+            for (const auto &value : items) {
+                const auto item = value.toMap();
+                if (item.value(QStringLiteral("name")).toString()
+                    != QStringLiteral("MQTT Broker"))
+                    continue;
+                const int status = item.value(QStringLiteral("status")).toInt();
+                // Actual enum mapping is a product implementation detail;
+                // the invariant is that synchronous readback observes the
+                // published entry without blocking on a held mutex.
+                if (status != -1)
+                    sawConnecting = true;
+                if (bridge.isConnected())
+                    sawConnected = true;
+            }
+        });
+        bridge.connectToBroker();
+        QVERIFY(notifications >= 2);
+        QVERIFY(sawConnecting);
+        QVERIFY(sawConnected);
+        QVERIFY(bridge.isConnected());
+    }
+
     void unit_formal_package_without_binding_cannot_connect_via_gui()
     {
         auto port = std::make_shared<FakeMessagingPort>();
