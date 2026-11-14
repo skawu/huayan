@@ -28,8 +28,12 @@ Item {
     property bool assetPreviewMode: false
     readonly property bool explicitMockMode: (typeof mqttDataBridge !== "undefined"
                                                && mqttDataBridge) ? mqttDataBridge.mockMode : false
+    // The C++ composition root reports actual MockTagStore selection; CLI
+    // defaults are not a source of truth when a real canonical tag set won.
+    readonly property bool mockTagStoreActive:
+        (typeof runtimeMockTagBackendActive !== "undefined") ? runtimeMockTagBackendActive : false
     readonly property string dataSourceMode:
-        (assetPreviewMode || previewMode || explicitMockMode) ? "simulated"
+        (assetPreviewMode || previewMode || explicitMockMode || mockTagStoreActive) ? "simulated"
         : dataConnected ? "online-readonly" : "offline"
     property string errorTitle: ""
     property string errorPath: ""
