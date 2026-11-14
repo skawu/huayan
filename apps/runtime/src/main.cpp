@@ -241,6 +241,24 @@ int main(int argc, char *argv[])
         QStringLiteral("page")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-live-tag"),
+        QStringLiteral("LIVE GUI evidence only: wait for an authorized, connected formal "
+                       "package to receive a fresh MQTT sample for this canonical tag "
+                       "before the screenshot. Never a mock/preview proof."),
+        QStringLiteral("tag")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-live-value"),
+        QStringLiteral("Expected live MQTT tag value; required with --screenshot-live-tag."),
+        QStringLiteral("value")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-live-timeout-ms"),
+        QStringLiteral("Maximum time to wait for confirmed MQTT subscription/sample "
+                       "before failing the screenshot (default 15000ms)."),
+        QStringLiteral("ms"), QStringLiteral("15000")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("record"),
         QStringLiteral("Record a screencast video of the running app (captures sequential frames, then ffmpeg stitch)."),
         QStringLiteral("file")
@@ -1175,6 +1193,40 @@ int main(int argc, char *argv[])
         qCritical() << "Screenshot failed: requested Runtime input did not load";
         return 3;
     }
+    const QString screenshotLiveTag = parser.value(QStringLiteral("screenshot-live-tag")).trimmed();
+    const bool proveLiveGui = parser.isSet(QStringLiteral("screenshot-live-tag"));
+    double screenshotLiveValue = 0.0;
+    int screenshotLiveTimeoutMs = 15000;
+    if (proveLiveGui) {
+        // The broker session, subscription ACK and first accepted sample are
+        // three distinct facts. Fixed sleep followed by a valid PNG proves
+        // NONE of them. This opt-in evidence mode may not be used for mock,
+        // raw projects or an unactivated/unapproved formal directory.
+        if (screenshotPath.isEmpty() || !parser.isSet(QStringLiteral("screenshot-live-value"))
+            || screenshotLiveTag.isEmpty() || !packageAdmitted
+            || brokerUri.isEmpty() || mockTagBackendActive) {
+            qCritical() << "LIVE_GUI_PROOF_DENIED: require screenshot, admitted formal "
+                           "package, approved broker and explicit expected tag/value";
+            return 3;
+        }
+        if (!admittedPackage.tagPaths.contains(screenshotLiveTag)) {
+            qCritical() << "LIVE_GUI_PROOF_DENIED: tag outside admitted binding catalog"
+                        << screenshotLiveTag;
+            return 3;
+        }
+        bool validValue = false;
+        screenshotLiveValue =
+            parser.value(QStringLiteral("screenshot-live-value")).toDouble(&validValue);
+        bool validTimeout = false;
+        screenshotLiveTimeoutMs =
+            parser.value(QStringLiteral("screenshot-live-timeout-ms")).toInt(&validTimeout);
+        if (!validValue || !std::isfinite(screenshotLiveValue)
+            || !validTimeout || screenshotLiveTimeoutMs < 1000
+            || screenshotLiveTimeoutMs > 120000) {
+            qCritical() << "LIVE_GUI_PROOF_DENIED: invalid expected value or timeout";
+            return 3;
+        }
+    }
     if (rootObject) {
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
@@ -1259,10 +1311,68 @@ int main(int argc, char *argv[])
                         }
                     });
                 };
+                // Only the opt-in live screenshot waits for the SAME
+                // authoritative sample that actual runtime bindings consume.
+                // A TCP connection alone is insufficient: the adapter becomes
+                // Connected only after all four SUBACKs, and we then require
+                // an observed, fresh sample whose provenance is "mqtt".
+                const auto captureWhenReady =
+                    [proveLiveGui, screenshotLiveTag, screenshotLiveValue,
+                     screenshotLiveTimeoutMs, mqttDataBridge, runtimeDataBridge,
+                     captureFunc, &app]() {
+                    if (!proveLiveGui) {
+                        captureFunc();
+                        return;
+                    }
+                    auto *poll = new QTimer(&app);
+                    poll->setInterval(100);
+                    QObject::connect(poll, &QTimer::timeout, &app,
+                        [poll, mqttDataBridge, runtimeDataBridge, screenshotLiveTag,
+                         screenshotLiveValue, captureFunc, &app]() {
+                            if (!mqttDataBridge->isConnected())
+                                return;
+                            const QVariantMap info =
+                                runtimeDataBridge->getTagInfo(screenshotLiveTag);
+                            bool numeric = false;
+                            const double actual =
+                                runtimeDataBridge->getTagValue(screenshotLiveTag).toDouble(&numeric);
+                            const bool isLive =
+                                info.value(QStringLiteral("observation")).toString()
+                                    == QStringLiteral("observed")
+                                && info.value(QStringLiteral("freshness")).toString()
+                                    == QStringLiteral("fresh")
+                                && info.value(QStringLiteral("source")).toString()
+                                    == QStringLiteral("mqtt");
+                            if (!isLive || !numeric || !std::isfinite(actual)
+                                || std::abs(actual - screenshotLiveValue) > 1e-6)
+                                return;
+                            poll->stop();
+                            qInfo().noquote()
+                                << QStringLiteral("LIVE_GUI_PROOF_READY tag=%1 value=%2 "
+                                                  "source=mqtt freshness=fresh connected=true")
+                                       .arg(screenshotLiveTag).arg(actual);
+                            // Give Qt Quick bindings one render-frame opportunity
+                            // after authoritative acceptance; no fabricated data.
+                            QTimer::singleShot(250, &app, captureFunc);
+                            poll->deleteLater();
+                        });
+                    QTimer::singleShot(screenshotLiveTimeoutMs, &app,
+                        [poll, mqttDataBridge, screenshotLiveTag, &app]() {
+                            if (!poll->isActive())
+                                return;
+                            poll->stop();
+                            qCritical() << "LIVE_GUI_PROOF_TIMEOUT: no verified fresh MQTT sample"
+                                        << "tag" << screenshotLiveTag
+                                        << "subscribedConnection" << mqttDataBridge->isConnected();
+                            poll->deleteLater();
+                            app.exit(3);
+                        });
+                    poll->start();
+                };
                 qInfo() << "Screenshot requested after" << delayMs << "ms";
                 if (!screenshotPage.isEmpty()) {
                     QTimer::singleShot(delayMs, &app,
-                        [rootObject, screenshotPage, captureFunc, &app]() {
+                        [rootObject, screenshotPage, captureWhenReady, &app]() {
                             QObject *scene = rootObject->findChild<QObject*>(
                                 QStringLiteral("runtimeScene"));
                             QVariant selected;
@@ -1285,10 +1395,10 @@ int main(int argc, char *argv[])
                                 app.exit(3);
                                 return;
                             }
-                            QTimer::singleShot(500, &app, captureFunc);
+                            QTimer::singleShot(500, &app, captureWhenReady);
                         });
                 } else {
-                    QTimer::singleShot(delayMs, &app, captureFunc);
+                    QTimer::singleShot(delayMs, &app, captureWhenReady);
                 }
             }
 
