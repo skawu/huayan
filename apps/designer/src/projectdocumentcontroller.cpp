@@ -1040,7 +1040,8 @@ void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
 }
 
 std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJson,
-                                                  const QVariantMap& projectMap)
+                                                  const QVariantMap& projectMap,
+                                                  const QStringList& explicitlyDeletedPageIds)
 {
     rapidjson::Document base;
     const bool parsed = !base.Parse(canonicalJson.c_str(), canonicalJson.size()).HasParseError()
@@ -1065,6 +1066,17 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
         base.AddMember("pages", rapidjson::Value(rapidjson::kArrayType), alloc);
     }
     rapidjson::Value& pages = base["pages"];
+    // A partial UI projection is never a deletion command. Only page IDs
+    // removed via the current editing authority may be deleted from disk.
+    for (rapidjson::SizeType i = pages.Size(); i > 0; --i) {
+        const auto& page = pages[i - 1];
+        if (!page.IsObject() || !page.HasMember("id") || !page["id"].IsString())
+            continue;
+        const QString pageId = QString::fromUtf8(page["id"].GetString(),
+            static_cast<int>(page["id"].GetStringLength()));
+        if (explicitlyDeletedPageIds.contains(pageId))
+            pages.Erase(pages.Begin() + (i - 1));
+    }
     if (!uiPages.isEmpty()) {
         for (const QVariant& entry : uiPages) {
             const QVariantMap uiPage = entry.toMap();
@@ -1467,7 +1479,8 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     // data：tags/dataSources；monitoring：alarmRules/trendConfigs），同 slot 内
     // 未知/opaque 键与全部非拥有 slot、root canonical facts 逐字保留。
     canonical.content.presentation = mergeUiEditsIntoCanonicalPresentation(
-        canonical.content.presentation, projectMap);
+        canonical.content.presentation, projectMap,
+        m_authorizedEditingSave ? m_deletedEditingPageIds : QStringList{});
     canonical.content.data =
         mergeDesignerOwnedDataFromUi(canonical.content.data, projectMap);
     canonical.content.monitoring =
@@ -2054,6 +2067,7 @@ bool ProjectDocumentController::beginEditing(const QVariantMap &document)
         setLastError(QStringLiteral("编辑会话需要有效的工程文档"));
         return false;
     }
+    m_deletedEditingPageIds.clear();
     m_editingDocument = document;
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -2064,6 +2078,7 @@ bool ProjectDocumentController::beginEditing(const QVariantMap &document)
 bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &document)
 {
     if (document.isEmpty() || !document.contains(QStringLiteral("project"))) return false;
+    m_deletedEditingPageIds.clear();
     m_editingDocument = document;
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -2073,6 +2088,7 @@ bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &docume
 void ProjectDocumentController::endEditing()
 {
     if (m_editingDocument.isEmpty()) return;
+    m_deletedEditingPageIds.clear();
     m_editingDocument.clear();
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -2239,6 +2255,8 @@ bool ProjectDocumentController::removeEditingPage(const QString &pageId, int exp
         return false;
     }
     pages.removeAt(index);
+    if (!m_deletedEditingPageIds.contains(pageId))
+        m_deletedEditingPageIds.append(pageId);
     project.insert(QStringLiteral("pages"), pages);
     // Do not leave a dangling presentation entry-page reference.
     if (project.value(QStringLiteral("entryPageId")).toString() == pageId)
@@ -2310,8 +2328,13 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
 bool ProjectDocumentController::saveEditingProject(const QString &filePath)
 {
     if (!hasEditingSession() || filePath.isEmpty()) return false;
-    // 直接以本权威落盘，复用 saveProject 的 canonical 合并 / 原子提交 / 三态失败语义。
-    return saveProject(filePath, m_editingDocument);
+    // Only an authority-owned editing save may apply explicit page removals.
+    m_authorizedEditingSave = true;
+    const bool ok = saveProject(filePath, m_editingDocument);
+    m_authorizedEditingSave = false;
+    // Failed/unknown commits retain deletion intent for controlled recovery.
+    if (ok) m_deletedEditingPageIds.clear();
+    return ok;
 }
 
 QVariantMap ProjectDocumentController::componentSchemaFor(const QString &type) const
