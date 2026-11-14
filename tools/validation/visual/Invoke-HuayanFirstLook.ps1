@@ -91,7 +91,7 @@ try {
         $entry = [ordered]@{
             id = $case.id; title = $case.title; mode = $case.mode
             status = "NOT_VERIFIED"; file = $case.id + ".png"
-            sha256 = ""; width = 0; height = 0; error = ""
+            sha256 = ""; width = 0; height = 0; sampledUniqueColors = 0; error = ""
         }
         $process = $null
         try {
@@ -108,13 +108,27 @@ try {
             if (-not (Test-Path -LiteralPath $png -PathType Leaf)) {
                 throw "CLI exited zero without a PNG"
             }
-            $img = [System.Drawing.Image]::FromFile($png)
+            # Catch valid-size but uniformly blank/failed Qt framebuffer grabs.
+            # The palette sampling is a technical sanity check, not UX approval.
+            $img = [System.Drawing.Bitmap]::new($png)
             try {
                 if ($img.Width -lt 640 -or $img.Height -lt 480) {
                     throw "Invalid image dimensions: $($img.Width)x$($img.Height)"
                 }
                 $entry.width = $img.Width
                 $entry.height = $img.Height
+                $colors = @{}
+                $dx = [Math]::Max(1, [int][Math]::Floor($img.Width / 32))
+                $dy = [Math]::Max(1, [int][Math]::Floor($img.Height / 24))
+                for ($y = 0; $y -lt $img.Height; $y += $dy) {
+                    for ($x = 0; $x -lt $img.Width; $x += $dx) {
+                        $colors[$img.GetPixel($x, $y).ToArgb()] = $true
+                    }
+                }
+                $entry.sampledUniqueColors = $colors.Count
+                if ($colors.Count -lt 8) {
+                    throw "Suspiciously blank Qt framebuffer: sampled unique colors=$($colors.Count)"
+                }
             } finally {
                 $img.Dispose()
             }
