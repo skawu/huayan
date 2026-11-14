@@ -43,6 +43,13 @@ public:
             {QStringLiteral("value"), m_value}
         };
     }
+    void stageBackendSampleWithoutUiNotification(double value) {
+        m_value = value;
+        m_live = true;
+        ++m_sequence;
+        // Deliberately no tagValueChanged: this simulates a canonical store
+        // that received MQTT but failed to notify/render its QML binding.
+    }
     void publishObservedSample(const QString &tag, double value) {
         m_value = value;
         m_live = true;
@@ -280,26 +287,36 @@ int main(int argc, char **argv) {
         std::printf("PASS: static default does not establish live GUI proof\n");
     }
 
+    // The backend can observe MQTT without the UI binding ever receiving
+    // a signal. Do not accept that as a successful on-screen live sample.
+    bridge.stageBackendSampleWithoutUiNotification(1.22);
+    if (visualProof(QStringLiteral("T3"), 1.22, 1)) {
+        std::printf("FAIL: backend-only MQTT fact passed visual proof\n");
+        pass = false;
+    } else {
+        std::printf("PASS: backend-only MQTT fact rejected until QML notification\n");
+    }
+
     bridge.publishObservedSample(QStringLiteral("T3"), 1.37);
     QCoreApplication::processEvents();
     if (qAbs(visualItem->value() - 1.37) > 1e-9
-        || !visualProof(QStringLiteral("T3"), 1.37, 1)) {
+        || !visualProof(QStringLiteral("T3"), 1.37, 2)) {
         std::printf("FAIL: real sample not applied to visible QQuickItem with matching sequence\n");
         pass = false;
     } else {
         std::printf("PASS: current MQTT generation projected to visible QQuickItem\n");
     }
 
-    if (visualProof(QStringLiteral("T3"), 2.0, 1)
-        || visualProof(QStringLiteral("T3"), 1.37, 2)
-        || visualProof(QStringLiteral("WRONG"), 1.37, 1)) {
+    if (visualProof(QStringLiteral("T3"), 2.0, 2)
+        || visualProof(QStringLiteral("T3"), 1.37, 1)
+        || visualProof(QStringLiteral("WRONG"), 1.37, 2)) {
         std::printf("FAIL: wrong value/sequence/tag passed live visual proof\n");
         pass = false;
     } else {
         std::printf("PASS: wrong value, sequence and tag each rejected\n");
     }
     visualItem->setVisible(false);
-    if (visualProof(QStringLiteral("T3"), 1.37, 1)) {
+    if (visualProof(QStringLiteral("T3"), 1.37, 2)) {
         std::printf("FAIL: invisible QQuickItem passed live visual proof\n");
         pass = false;
     } else {
