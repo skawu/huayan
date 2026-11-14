@@ -16,6 +16,10 @@ Item {
     readonly property var activeProjectModel: projectDocument && projectDocument.project ? projectDocument.project : projectDocument
     property bool validationMode: false
     property var currentPage: null
+    // Stable native proof field: reading a QML "var" object as QVariantMap
+    // depends on JS conversion, so expose the actually displayed page ID.
+    readonly property string currentPageId: currentPage && currentPage.id
+                                            ? String(currentPage.id) : ""
     property string currentPageTitle: currentPage && currentPage.title ? currentPage.title : ""
     property int widgetCount: currentPage && currentPage.items ? currentPage.items.length : 0
     readonly property bool hasProjectPages: !!(activeProjectModel && activeProjectModel.pages && activeProjectModel.pages.length > 0)
