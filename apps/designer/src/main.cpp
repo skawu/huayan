@@ -715,6 +715,16 @@ int main(int argc, char *argv[]) {
         // Try to cast to QWindow and show it
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
+            // Screenshot mode may run on a developer's real Windows profile.
+            // Hide the recent-project list in the *rendered* welcome page
+            // without touching its stored project history. A genuine product
+            // screenshot must not leak customer/user project identities.
+            if (parser.isSet(QStringLiteral("screenshot-path"))) {
+                if (!rootObject->setProperty("captureReviewMode", true)) {
+                    qCritical() << "Screenshot failed: review privacy mode unavailable";
+                    return 3;
+                }
+            }
             window->show();
             appendStartupLog(QStringLiteral("designer window shown"));
             qInfo() << "Designer window shown successfully";
