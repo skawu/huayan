@@ -92,14 +92,26 @@ private:
 class MockQuickTarget : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(double value READ value WRITE setValue NOTIFY valueChanged)
+    Q_PROPERTY(QString tagName READ tagName WRITE setTagName)
+    Q_PROPERTY(QString tagFreshness READ tagFreshness WRITE setTagFreshness)
+    Q_PROPERTY(int tagQuality READ tagQuality WRITE setTagQuality)
 public:
     explicit MockQuickTarget(QQuickItem *parent = nullptr) : QQuickItem(parent) {}
     double value() const { return m_value; }
     void setValue(double v) { m_value = v; emit valueChanged(); }
+    QString tagName() const { return m_tagName; }
+    void setTagName(const QString &tag) { m_tagName = tag; }
+    QString tagFreshness() const { return m_tagFreshness; }
+    void setTagFreshness(const QString &freshness) { m_tagFreshness = freshness; }
+    int tagQuality() const { return m_tagQuality; }
+    void setTagQuality(int q) { m_tagQuality = q; }
 signals:
     void valueChanged();
 private:
     double m_value = 0.0;
+    QString m_tagName;
+    QString m_tagFreshness;
+    int m_tagQuality = 2;
 };
 
 int main(int argc, char **argv) {
@@ -323,6 +335,22 @@ int main(int argc, char **argv) {
         pass = false;
     } else {
         std::printf("PASS: hidden widget rejected\n");
+    }
+
+    // A live tag with missing sample-quality metadata must never be displayed
+    // as Good. This exercises the real scene-level quality projection.
+    visualItem->setVisible(true);
+    visualItem->setTagName(QStringLiteral("T3"));
+    visualItem->setTagQuality(0); // deliberately seed a false Good
+    const bool qualityInvoked = QMetaObject::invokeMethod(
+        sceneRoot, "applyTagState",
+        Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(visualItem))));
+    if (!qualityInvoked || visualItem->tagQuality() != 2
+        || visualItem->tagFreshness() != QStringLiteral("fresh")) {
+        std::printf("FAIL: unknown sample quality promoted to Good\n");
+        pass = false;
+    } else {
+        std::printf("PASS: missing sample quality stays Uncertain, not Good\n");
     }
 
     delete sceneRoot;
