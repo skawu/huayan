@@ -3,8 +3,8 @@
 # Requires Windows PowerShell 5.1 / .NET Framework UIAutomation assemblies.
 # Example (from repository root, after starting HuayanDesigner.exe):
 #   powershell -NoProfile -File tools/test_designer_uia.ps1 -TargetPid 12345
-#   powershell -NoProfile -File tools/test_designer_uia.ps1 -TargetPid 12345 -Action Invoke -ControlName "打开样例工程"
-#   powershell -NoProfile -File tools/test_designer_uia.ps1 -TargetPid 12345 -Action SetValue -ControlName "已签名发布凭证文件" -Value "C:\\evidence\\bundle.json"
+#   powershell -NoProfile -File tools/test_designer_uia.ps1 -TargetPid 12345 -IsolatedSession -Action Invoke -ControlName "打开样例工程"
+#   powershell -NoProfile -File tools/test_designer_uia.ps1 -TargetPid 12345 -IsolatedSession -Action SetValue -ControlName "已签名发布凭证文件" -Value "C:\\evidence\\bundle.json"
 # The script writes an evidence JSON file. INVOKE_SENT means only UIA API returned,
 # never that the engineering project was changed. Use -ExpectName to assert an
 # observable post-action control; canonical save / publish must be checked separately.
@@ -16,6 +16,7 @@ param(
     [string]$ControlName = "",
     [string]$Value = "",
     [string]$ExpectName = "",
+    [switch]$IsolatedSession,
     [string]$EvidenceDir = "tmp/uia-evidence"
 )
 
@@ -28,6 +29,7 @@ $report = [ordered]@{
     requestedAction = $Action
     controlName = $ControlName
     expectName = $ExpectName
+    isolatedSessionClaim = [bool]$IsolatedSession
     timestampUtc = [DateTime]::UtcNow.ToString("o")
     status = "NOT_STARTED"
     before = @()
@@ -85,6 +87,9 @@ try {
 
     $report.before = @(Get-ControlSnapshot $window)
     $report.controlCountBefore = $report.before.Count
+    if ($Action -ne "Inspect" -and -not $IsolatedSession) {
+        throw "UIA_ACTION_REQUIRES_ISOLATED_SESSION: read-only inspect is safe on the Human desktop; actions need a separate authorized interactive session"
+    }
     if ($Action -eq "Inspect") {
         $report.status = "INSPECTED_NOT_INTERACTED"
         $exitCode = 0
