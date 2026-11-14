@@ -87,8 +87,38 @@ try {
 
     $report.before = @(Get-ControlSnapshot $window)
     $report.controlCountBefore = $report.before.Count
-    if ($Action -ne "Inspect" -and -not $IsolatedSession) {
-        throw "UIA_ACTION_REQUIRES_ISOLATED_SESSION: read-only inspect is safe on the Human desktop; actions need a separate authorized interactive session"
+    if ($Action -ne "Inspect") {
+        if (-not $IsolatedSession) {
+            throw "UIA_ACTION_REQUIRES_ISOLATED_SESSION: explicit -IsolatedSession and an authorized dedicated RDP session are required"
+        }
+        # A CLI flag alone cannot prove desktop isolation. In particular a
+        # non-focused Qt window on the Human's console remains the same desktop
+        # and MUST NOT receive active UIAutomation actions.
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class HuayanUiaSessionGuard {
+    [DllImport("kernel32.dll")]
+    public static extern UInt32 WTSGetActiveConsoleSessionId();
+}
+'@
+        $consoleSessionId = [HuayanUiaSessionGuard]::WTSGetActiveConsoleSessionId()
+        $targetProcess = Get-Process -Id $TargetPid -ErrorAction Stop
+        $targetSessionId = [int]$targetProcess.SessionId
+        $callerSessionId = [int]([System.Diagnostics.Process]::GetCurrentProcess().SessionId)
+        $report.targetSessionId = $targetSessionId
+        $report.callerSessionId = $callerSessionId
+        $report.consoleSessionId = $consoleSessionId
+        if ($targetSessionId -ne $callerSessionId) {
+            throw "UIA_SESSION_MISMATCH: run the UIA client INSIDE the same dedicated RDP session as Designer"
+        }
+        if ($consoleSessionId -eq [UInt32]::MaxValue -or
+            $targetSessionId -eq $consoleSessionId) {
+            throw "UIA_CONSOLE_SESSION_REJECTED: active console is not a proven isolated RDP test session"
+        }
+        # Session separation prevents accidental physical-console actions,
+        # but does not grant permission to use someone else's RDP session.
+        # The test operator must separately verify authorization for this VM.
     }
     if ($Action -eq "Inspect") {
         $report.status = "INSPECTED_NOT_INTERACTED"
