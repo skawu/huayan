@@ -21,7 +21,8 @@
 .PARAMETER WaitSeconds
     Seconds to wait for process startup, default 10
 .PARAMETER CaptureScreenshot
-    If set, captures a screenshot to build/validation/visual/. Default false.
+    If set, captures Qt-only first-look frames from Designer/Runtime into a local HTML gallery.
+    Screenshots use offscreen Qt, never the Human desktop; not a click-through GUI PASS.
 #>
 
 param(
@@ -606,28 +607,33 @@ if (-not $packageFile) {
 }
 
 # ============================================================
-# 5. Screenshot (if explicitly requested)
+# 5. Qt-owned product screenshots (if explicitly requested)
 # ============================================================
+# The previous whole-screen capture leaked arbitrary Human desktop pixels
+# and was not evidence of a product frame. The first-look tool launches the
+# installed Qt executables offscreen and emits hashed local artifacts.
+# This does NOT prove click-through GUI interaction.
 if ($CaptureScreenshot.IsPresent) {
-    Write-Host "--- Screenshot ---" -ForegroundColor Yellow
-    if (-not (Test-Path $screenshotDir)) {
-        New-Item -ItemType Directory -Path $screenshotDir -Force | Out-Null
-    }
-    $screenshotPath = Join-Path $screenshotDir "visual-startup-$(Get-Date -Format 'yyyyMMdd-HHmmss').png"
-    try {
-        Add-Type -AssemblyName System.Windows.Forms
-        Add-Type -AssemblyName System.Drawing
-        $screenBounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $bitmap = New-Object System.Drawing.Bitmap $screenBounds.Width, $screenBounds.Height
-        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-        $graphics.CopyFromScreen($screenBounds.Location, [System.Drawing.Point]::Empty, $screenBounds.Size)
-        $bitmap.Save($screenshotPath, [System.Drawing.Imaging.ImageFormat]::Png)
-        $graphics.Dispose()
-        $bitmap.Dispose()
-        $screenshotCaptured = $true
-        Write-Host "  Screenshot saved to: $screenshotPath" -ForegroundColor Cyan
-    } catch {
-        [void]$errors.Add("Screenshot capture failed: $_")
+    Write-Host "--- Qt product screenshots / first-look gallery ---" -ForegroundColor Yellow
+    $galleryTool = Join-Path $PSScriptRoot "Invoke-HuayanFirstLook.ps1"
+    if (-not (Test-Path -LiteralPath $galleryTool -PathType Leaf)) {
+        [void]$errors.Add("Qt screenshot capture tool missing: $galleryTool")
+    } else {
+        try {
+            $galleryOutput = & powershell.exe -NoProfile -File $galleryTool `
+                -InstallRoot $resolvedInstallRoot -EvidenceDir $screenshotDir `
+                -ProjectPath $resolvedProjectPath 2>&1
+            $galleryExitCode = $LASTEXITCODE
+            $galleryOutput | ForEach-Object { Write-Host $_ }
+            if ($galleryExitCode -eq 0) {
+                $screenshotCaptured = $true
+                Write-Host "[PASS] Qt-only screenshot gallery generated" -ForegroundColor Green
+            } else {
+                [void]$errors.Add("Qt-only screenshot gallery failed (exit=$galleryExitCode)")
+            }
+        } catch {
+            [void]$errors.Add("Qt-only screenshot capture failed: $_")
+        }
     }
 } else {
     Write-Host "--- Screenshot ---" -ForegroundColor Yellow
@@ -658,6 +664,10 @@ if ($isHeadless) {
     }
     
     $allPassed = ($passCount -eq $totalCount) -and ($totalCount -gt 0)
+}
+# A successful window-handle poll cannot mask a requested image failure.
+if ($CaptureScreenshot.IsPresent -and -not $screenshotCaptured) {
+    $allPassed = $false
 }
 
 # Build result object
