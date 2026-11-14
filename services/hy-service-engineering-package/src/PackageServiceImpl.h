@@ -34,12 +34,23 @@ public:
     // command already holds it) and persists a RuntimePackage record whose
     // packageDigest is the native #2966 digest accepted by the independent Runtime.
     // This is wired into the production service, not only under HUAYAN_BUILD_TESTS.
-    // B1 (P0-G): the release is authorized only by an explicit, attributable
-    // approval record — never auto-approved.
+    // B1 (P0-G): a caller-supplied ReleaseApprovalRecord is only a LABEL, not an
+    // authorization. This interface method is a deliberate fail-closed gate; the
+    // positive publish flow must supply a bundle signed by the controlled signer.
     domain::engineering::PackageBuildResult buildFormalRuntimePackage(
         std::string_view canonicalSourceJson,
         std::string_view outputDir,
         const ReleaseApprovalRecord& approval) override;
+
+    // B1 positive flow: consume a release bundle produced by the CONTROLLED SIGNER
+    // (verify-only here; this service never loads a signing private key). The signed
+    // revision/approval facts are re-verified by the Producer's freeze() and by the
+    // independent native RuntimePackageAdmission before the package is persisted.
+    // Non-virtual extension: the frozen IPackageService contract stays unchanged.
+    domain::engineering::PackageBuildResult buildFormalRuntimePackageFromSignedBundle(
+        std::string_view canonicalSourceJson,
+        std::string_view outputDir,
+        const ReleaseAuthorityBundle& bundle);
 
     std::optional<domain::engineering::RuntimePackage> getRuntimePackage(
         std::string_view packageId) const override;

@@ -297,13 +297,27 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
 {
     requireNotEmpty(canonicalSourceJson, "PACKAGE_PARAM_ERROR: canonicalSourceJson is empty");
     requireNotEmpty(outputDir, "PACKAGE_PARAM_ERROR: outputDir is empty");
-    if (approval.approver.empty() || approval.decision != "approved") {
-        domain::engineering::PackageBuildResult result;
-        result.status = "failed";
-        result.errorCode = "PACKAGE_RELEASE_UNAUTHORIZED";
-        result.errorMessage = "release requires an explicit, approved ReleaseApprovalRecord";
-        return result;
-    }
+    domain::engineering::PackageBuildResult result;
+    // B1 (P0-G): a caller-controlled approval LABEL is not authorization. This service
+    // deliberately holds NO signing private key, so it can never mint a valid release
+    // bundle. Production publishing must go through the controlled signer
+    // (--issue-approval -> --sign-release) and then
+    // buildFormalRuntimePackageFromSignedBundle() / --publish-signed.
+    (void)approval;
+    result.status = "failed";
+    result.errorCode = "RELEASE_APPROVAL_REQUIRED";
+    result.errorMessage = "a release bundle signed by the controlled signer is required; "
+                          "an operator-supplied approval label cannot authorize signing";
+    return result;
+}
+
+domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePackageFromSignedBundle(
+    std::string_view canonicalSourceJson,
+    std::string_view outputDir,
+    const ReleaseAuthorityBundle& bundle)
+{
+    requireNotEmpty(canonicalSourceJson, "PACKAGE_PARAM_ERROR: canonicalSourceJson is empty");
+    requireNotEmpty(outputDir, "PACKAGE_PARAM_ERROR: outputDir is empty");
 
     const auto now = nowEpochSec();
 
@@ -312,13 +326,19 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
     // manifest fallback here — if the source cannot be packaged into the frozen
     // contract the result is fail-closed.
     const std::string source = std::string(canonicalSourceJson);
-    // B1: the managed repository/release service signs the revision + an EXPLICIT
-    // release approval. This is the trusted authority path; the canonical source
-    // stays schema-clean and an attacker editing it cannot reproduce a valid signature
-    // (signing requires the trust anchor AND a legitimate approval record).
-    const auto authority = ReleaseAuthority::signReleaseAuthority(source, approval);
+    // B1 verify-only: the signatures arrive from the controlled signer (out-of-process).
+    // ReleaseAuthority::verify re-checks them with the embedded PUBLIC key; freeze()
+    // additionally binds them to THIS exact source, so a replayed/tampered bundle is
+    // rejected without this service ever loading a signing private key.
+    if (!ReleaseAuthority::verify(bundle)) {
+        domain::engineering::PackageBuildResult result;
+        result.status = "failed";
+        result.errorCode = "RELEASE_AUTHORITY_UNVERIFIED";
+        result.errorMessage = "signed release bundle does not verify against the release authority";
+        return result;
+    }
     const auto r = m_formalProducer.produceFromSource(
-        source, std::filesystem::path(outputDir), approval.approver, authority);
+        source, std::filesystem::path(outputDir), bundle.approval.approver, bundle);
 
     domain::engineering::PackageBuildResult result;
     result.createdAt = now;
@@ -350,9 +370,9 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
     pkg.formalPackageDir = r.packageDir;
     pkg.contentHash = r.packageDigest;  // native integrity digest is the package content hash
     pkg.manifestJson = readTextFile(std::filesystem::path(r.manifestPath));
-    // B1 (P0-G): the release author is the explicit, attributable approver — never an
-    // auto-filled operator. The approval record carries the authority, not a free param.
-    pkg.createdBy = std::string(approval.approver);
+    // B1 (P0-G): the release author is the approver bound into the SIGNED bundle,
+    // not a free parameter supplied by the caller.
+    pkg.createdBy = bundle.approval.approver;
     pkg.createdAt = now;
     pkg.updatedAt = now;
     pkg = m_repository->createPackage(pkg);
