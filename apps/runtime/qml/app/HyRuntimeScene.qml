@@ -142,11 +142,15 @@ Item {
     function selectPage(pageId) {
         if (!pageId || !findPageById(pageId)) {
             console.warn("Unknown runtime page", pageId)
-            return
+            return false
         }
 
         selectedPageId = pageId
         updateCurrentPage()
+        // The renderer must actually have the requested page. This return
+        // value is also consumed by the native screenshot/visual-proof path:
+        // invoking a method is not proof that navigation succeeded.
+        return !!(currentPage && currentPage.id === pageId)
     }
 
     function clearScene() {
