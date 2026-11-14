@@ -16,6 +16,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -834,9 +835,9 @@ int main()
                 check(pos != std::string::npos, "B1: original signed ticket contains field to tamper");
                 if (pos != std::string::npos) {
                     mutated.replace(pos, change.first.size(), change.second);
-                    const auto alteredTicket = root / ("tampered-" + change.second + ".json");
+                    const auto alteredTicket = root / (change.first == "manual-release" ? "tampered-policy.json" : "tampered-date.json");
                     writeAll(alteredTicket, mutated);
-                    const auto rejectedBundle = root / ("tampered-" + change.second + ".bundle");
+                    const auto rejectedBundle = root / (change.first == "manual-release" ? "tampered-policy.bundle" : "tampered-date.bundle");
                     const int rcTampered = spawnPackageExe({
                         "--sign-release", "--project", inputArg,
                         "--approval", alteredTicket.string(),
