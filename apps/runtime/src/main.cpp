@@ -1354,7 +1354,9 @@ int main(int argc, char *argv[])
                             // Give Qt Quick bindings one render-frame opportunity
                             // after authoritative acceptance; no fabricated data.
                             QTimer::singleShot(250, &app, captureFunc);
-                            poll->deleteLater();
+                            // Poll is parented to QGuiApplication. Keep it
+                            // alive until process exit because the independent
+                            // deadline callback still holds its pointer.
                         });
                     QTimer::singleShot(screenshotLiveTimeoutMs, &app,
                         [poll, mqttDataBridge, screenshotLiveTag, &app]() {
@@ -1364,7 +1366,6 @@ int main(int argc, char *argv[])
                             qCritical() << "LIVE_GUI_PROOF_TIMEOUT: no verified fresh MQTT sample"
                                         << "tag" << screenshotLiveTag
                                         << "subscribedConnection" << mqttDataBridge->isConnected();
-                            poll->deleteLater();
                             app.exit(3);
                         });
                     poll->start();
