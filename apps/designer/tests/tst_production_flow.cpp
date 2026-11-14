@@ -13,16 +13,21 @@
 // 只读断言，不改产品行为。
 
 #include "projectdocumentcontroller.h"
+#include "ReleaseAuthority.h"
 
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 #include <huayan/infrastructure/engineering/LegacyProjectConverter.h>
+#include "runtime_native/RuntimePackageAdmission.h"
 
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
 
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -788,6 +793,128 @@ int main()
               "e11(#1177 ENG-P0): 简单 bindings 字段向后兼容保留");
         check(foundFolded,
               "e11(#1177 ENG-P0): 简单绑定已合并为正式 bindingModels（运行时可驱动）");
+
+        std::filesystem::remove_all(root);
+    }
+
+    // ── #1177 / PR #3097 B3: P23 正式发布的 verify-only 正向链路 ──
+    // 用 DEV 私钥模拟「受控签名器」产出 bundle，Designer 控制器只用公钥验签 +
+    // Producer 冻结 + 原生 admit 独立接纳；Designer 不加载任何签名私钥。
+    {
+        const auto root = makeRoot("p23-signed-publish");
+        const std::filesystem::path example =
+            std::filesystem::path(HUAYAN_SOURCE_ROOT)
+            / "examples/projects/pump-station-monitoring-canonical.hy";
+        std::string source = readAll(example);
+        check(!source.empty(), "B3: 可读取 canonical pump 示例");
+        const std::string needle = "\"sequence\": 0";
+        const auto seqPos = source.find(needle);
+        if (seqPos != std::string::npos)
+            source.replace(seqPos, needle.size(), "\"sequence\": 1");
+        const auto hyPath = root / "committed.hy";
+        {
+            std::ofstream out(hyPath, std::ios::binary | std::ios::trunc);
+            out << source;
+        }
+        // freeze() 需要 canonical schema；与产品目标一致地指向仓库 schemas。
+        const std::string schemaDir =
+            (std::filesystem::path(HUAYAN_SOURCE_ROOT) / "schemas").string();
+#ifdef _WIN32
+        _putenv_s("HUAYAN_SCHEMA_DIR", schemaDir.c_str());
+#else
+        setenv("HUAYAN_SCHEMA_DIR", schemaDir.c_str(), 1);
+#endif
+
+        static const char* kDevReleaseSigningKeyPem = R"KEY(
+-----BEGIN EC PRIVATE KEY-----
+MHcCAQEEIOquYhAzGHxKKrbHO7ecpij7qBuOpCnbJWDmy0UzmOaNoAoGCCqGSM49
+AwEHoUQDQgAEgDM4a5eflLGql83eTeQgOtT73+vnxUBwLlYbulsYhi5RPMJ6dmPx
+OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
+-----END EC PRIVATE KEY-----
+)KEY";
+        using huayan::service::engineeringpackage::ReleaseAuthority;
+        ReleaseAuthority::loadSigningKey(kDevReleaseSigningKeyPem);
+        huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
+        approval.approver = "release-manager";
+        approval.decision = "approved";
+        approval.policyId = "manual-release";
+        approval.decidedAt = "2026-11-14T00:00:00Z";
+        approval.authorityId = ReleaseAuthority::authorityId();
+        const auto bundle = ReleaseAuthority::signReleaseAuthority(source, approval);
+        check(!bundle.revisionSignature.empty() && !bundle.approvalSignature.empty(),
+              "B3: 受控签名器产出完整签名 bundle");
+
+        QJsonObject rev;
+        rev.insert(QStringLiteral("projectId"), QString::fromStdString(bundle.revision.projectId));
+        rev.insert(QStringLiteral("revisionId"), QString::fromStdString(bundle.revision.revisionId));
+        rev.insert(QStringLiteral("sequence"), static_cast<qint64>(bundle.revision.sequence));
+        rev.insert(QStringLiteral("committedAt"), QString::fromStdString(bundle.revision.committedAt));
+        rev.insert(QStringLiteral("committedBy"), QString::fromStdString(bundle.revision.committedBy));
+        rev.insert(QStringLiteral("sourceDigest"), QString::fromStdString(bundle.revision.sourceDigest));
+        QJsonObject app;
+        app.insert(QStringLiteral("projectId"), QString::fromStdString(bundle.approval.projectId));
+        app.insert(QStringLiteral("revisionId"), QString::fromStdString(bundle.approval.revisionId));
+        app.insert(QStringLiteral("sourceDigest"), QString::fromStdString(bundle.approval.sourceDigest));
+        app.insert(QStringLiteral("approver"), QString::fromStdString(bundle.approval.approver));
+        app.insert(QStringLiteral("decision"), QString::fromStdString(bundle.approval.decision));
+        app.insert(QStringLiteral("authorityId"), QString::fromStdString(bundle.approval.authorityId));
+        QJsonObject bundleJson;
+        bundleJson.insert(QStringLiteral("revision"), rev);
+        bundleJson.insert(QStringLiteral("revisionSignature"),
+                          QString::fromStdString(bundle.revisionSignature));
+        bundleJson.insert(QStringLiteral("approval"), app);
+        bundleJson.insert(QStringLiteral("approvalSignature"),
+                          QString::fromStdString(bundle.approvalSignature));
+        const auto bundlePath = root / "bundle.json";
+        {
+            std::ofstream out(bundlePath, std::ios::binary | std::ios::trunc);
+            out << QJsonDocument(bundleJson).toJson(QJsonDocument::Compact).toStdString();
+        }
+
+        ProjectDocumentController controller;
+        // 负向：手工操作者标签仍恒拒绝（B1 门禁不被 P23 接线绕过）。
+        const auto labelResult = controller.publishFormalPackage(
+            QString::fromStdString(hyPath.string()),
+            QString::fromStdString((root / "label-pkg").string()),
+            QStringLiteral("designer-local-unverified"));
+        check(!labelResult.value(QStringLiteral("ok")).toBool()
+                  && labelResult.value(QStringLiteral("errorCode")).toString()
+                         == QStringLiteral("RELEASE_APPROVAL_REQUIRED"),
+              "B3: 手工 approval 标签仍被拒绝 (RELEASE_APPROVAL_REQUIRED)");
+
+        // 正向：已签名 bundle → 验签发布 → 目录包 → 原生 admit 独立接纳。
+        const auto outDir = root / "published";
+        const auto published = controller.publishSignedRuntimePackage(
+            QString::fromStdString(hyPath.string()),
+            QString::fromStdString(outDir.string()),
+            QString::fromStdString(bundlePath.string()));
+        check(published.value(QStringLiteral("ok")).toBool(),
+              "B3: P23 已签名 bundle 正式发布成功 ("
+                  + published.value(QStringLiteral("error")).toString().toStdString() + ")");
+        check(!published.value(QStringLiteral("packageId")).toString().isEmpty()
+                  && published.value(QStringLiteral("packageDigest")).toString().size() == 64,
+              "B3: 返回真实 packageId 与 64 字符 packageDigest");
+        const auto admitted = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
+        check(admitted.admitted, "B3: 独立原生 admit 接纳 P23 产出的目录包");
+
+        // 负向：伪造 bundle（改签名末位）必须被拒绝。
+        auto forged = bundleJson;
+        QString sig = QString::fromStdString(bundle.approvalSignature);
+        sig[sig.size() - 1] = (sig.at(sig.size() - 1) == QChar('0')) ? QChar('1') : QChar('0');
+        forged.insert(QStringLiteral("approvalSignature"), sig);
+        const auto forgedPath = root / "forged-bundle.json";
+        {
+            std::ofstream out(forgedPath, std::ios::binary | std::ios::trunc);
+            out << QJsonDocument(forged).toJson(QJsonDocument::Compact).toStdString();
+        }
+        const auto forgedResult = controller.publishSignedRuntimePackage(
+            QString::fromStdString(hyPath.string()),
+            QString::fromStdString((root / "forged-pkg").string()),
+            QString::fromStdString(forgedPath.string()));
+        check(!forgedResult.value(QStringLiteral("ok")).toBool()
+                  && forgedResult.value(QStringLiteral("errorCode")).toString()
+                         == QStringLiteral("RELEASE_AUTHORITY_UNVERIFIED"),
+              "B3: 伪造签名 bundle 被拒绝 (RELEASE_AUTHORITY_UNVERIFIED)");
 
         std::filesystem::remove_all(root);
     }

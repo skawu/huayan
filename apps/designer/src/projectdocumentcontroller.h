@@ -79,6 +79,15 @@ public:
     Q_INVOKABLE QVariantMap publishFormalPackage(const QString &sourcePath,
                                                  const QString &outDir,
                                                  const QString &publishedBy);
+    /// #1177 / PR #3097 B3: P23 正式发布（目录包）的真实正向链路。
+    /// Designer 只消费由「受控签名器」在审批票验证后产出的已签名 release bundle，
+    /// 用内嵌 PUBLIC key 独立验签并绑定到当前工程源（防重放），再交给同一
+    /// FormalRuntimePackageProducer 冻结 #2966 目录包，最后由原生
+    /// RuntimePackageAdmission 独立再接纳。Designer 全程不加载任何签名私钥。
+    /// 返回 { ok, packageDir, packageId, packageDigest, releaseBaselineId, error, errorCode }。
+    Q_INVOKABLE QVariantMap publishSignedRuntimePackage(const QString &sourcePath,
+                                                        const QString &outDir,
+                                                        const QString &bundlePath);
     // loadProject：确定性分类输入；canonical-shaped 但损坏/缺 envelope/版本不支持的文档
     // fail-closed 返回空 map，绝不回退到 legacy 重解释。调用方须检查返回值与 persistenceState。
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);

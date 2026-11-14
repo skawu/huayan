@@ -3,8 +3,12 @@ pragma ComponentBehavior: Bound
 // P23 构建、发布与证据。
 // #1177：本页原为 452 行界面演示（Timer 假三阶段进度、首次必失败、占位 SHA-256、
 // 三个并不存在的运行包制品）。按 HY-UX-DES-002「未实现页面使用明确占位状态，
-// 不伪造业务数据或已交付能力」重写：正式发布链明确标注未接线，另提供一项
-// 真实可用的「工程文档副本导出」（真实文件、真实大小、真实 SHA-256）。
+// 不伪造业务数据或已交付能力」重写：另提供「工程文档副本导出」（真实文件、
+// 真实大小、真实 SHA-256）。
+// PR #3097 B3：正式目录包发布已接入真实 verify-only 正向链路——用户提供由
+// 受控签名器（--sign-release）产出的已签名 release bundle，Designer 只用公钥
+// 验签并交给 FormalRuntimePackageProducer + 原生 admit 独立接纳；Designer 全程
+// 不加载任何签名私钥，手工操作者标签不能作为授权。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -20,6 +24,7 @@ Rectangle {
     property string projectName: ""
     property var exportHandler: null
     property var publishFormalHandler: null
+    property var publishSignedHandler: null
     property var exportResult: ({})
     property bool exporting: false
 
@@ -57,13 +62,20 @@ Rectangle {
             root.exportResult = ({ ok: false, error: "请先填写正式发布目录" })
             return
         }
-        if (!root.publishFormalHandler) {
+        // 真实正向链路：必须提供由受控签名器产出的已签名 release bundle。
+        const b = String(bundleField.text || "").trim()
+        if (b.length === 0) {
+            root.exportResult = ({ ok: false, error: "请先选择受控签名器产出的已签名 bundle（*.json）" })
+            return
+        }
+        const handler = root.publishSignedHandler || root.publishFormalHandler
+        if (!handler) {
             root.exportResult = ({ ok: false, error: "正式发布命令未接线" })
             return
         }
         root.exporting = true
         try {
-            root.exportResult = root.publishFormalHandler(t) || ({ ok: false, error: "正式发布未返回结果" })
+            root.exportResult = handler(t, b) || ({ ok: false, error: "正式发布未返回结果" })
         } catch (e) {
             root.exportResult = ({ ok: false, error: "正式发布异常：" + e })
         } finally {
@@ -87,6 +99,24 @@ Rectangle {
         }
     }
 
+    // 受控签名器（--sign-release）产出的已签名 release bundle。Designer 只验签，
+    // 不接触任何签名私钥；没有 bundle 时正式发布必须保持拒绝。
+    FileDialog {
+        id: bundleFileDialog
+        title: "选择已签名 release bundle（*.json）"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Signed release bundle (*.json)", "所有文件 (*)"]
+        onAccepted: {
+            const raw = bundleFileDialog.selectedFile.toString()
+            const local = (typeof projectDocumentController !== "undefined"
+                           && projectDocumentController
+                           && typeof projectDocumentController.urlToLocalFile === "function")
+                ? projectDocumentController.urlToLocalFile(raw) : raw
+            bundleField.text = local
+            root.exportResult = ({})
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
@@ -100,8 +130,8 @@ Rectangle {
             font.family: HyPrototypeTheme.headingFont
         }
 
-        // 明确占位：签名 / 部署（Release Baseline → Snapshot → 接纳 / 激活）属生产写入，
-        // 按既有合同未在本动作内接线；下方「发布运行包」已真实生成 RuntimePackage（含 contentHash）。
+        // 边界说明：目录包生成不等于现场激活；正式发布必须携带受控签名器产出的
+        // 已签名 bundle，Designer 只做公钥验签与独立接纳。
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: boundaryText.implicitHeight + 24
@@ -114,9 +144,10 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 12
                 wrapMode: Text.WordWrap
-                text: "「发布运行包」保留旧版 JSON 兼容出口；「正式发布（目录包）」使用独立 Runtime 接纳的目录格式。"
-                      + "\n目录包生成不等于已获授权的 Release Baseline、环境激活或现场发布；"
-                      + "未完成的批准、环境绑定和运行验收必须保持未确认状态。"
+                text: "「兼容 JSON 导出」是旧版归档出口；「正式发布（目录包）」使用独立 Runtime 接纳的 #2966 目录格式。"
+                      + "\n正式发布必须选择由受控签名器（--sign-release）产出的已签名 bundle；Designer 只用公钥验签，"
+                      + "不持有签名私钥，手工操作者名称不能作为发布授权。"
+                      + "\n目录包生成不等于现场激活；未完成的批准、环境绑定和运行验收仍保持未确认状态。"
                 color: HyPrototypeTheme.textPrimary
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont
@@ -176,9 +207,24 @@ Rectangle {
                         onClicked: root.runExport(targetField.text)
                     }
                     Button {
-                        text: root.exporting ? "处理中…" : "生成正式目录包（待激活）"
+                        text: root.exporting ? "处理中…" : "正式发布（验签目录包）"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runPublishFormal(targetField.text + "-formal")
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    TextField {
+                        id: bundleField
+                        Layout.fillWidth: true
+                        placeholderText: "受控签名器产出的已签名 release bundle（必填，*.json）"
+                        font.pixelSize: 12
+                    }
+                    Button {
+                        text: "选择 bundle…"
+                        onClicked: bundleFileDialog.open()
                     }
                 }
 
@@ -207,9 +253,9 @@ Rectangle {
                             wrapMode: Text.Wrap
                             text: {
                                 const r = root.exportResult || {}
-                                if (!r.ok && !r.error) return "尚未生成产物。请先保存合法工程并选择输出路径。"
-                                if (!r.ok) return "失败：" + (r.error || "未知错误")
-                                if (r.packageDir) return "正式目录包已生成；尚未取得现场激活授权。"
+                                if (!r.ok && !r.error) return "尚未生成产物。请先保存合法工程、选择输出路径；正式发布还需选择已签名 bundle。"
+                                if (!r.ok) return "失败" + (r.errorCode ? "（" + r.errorCode + "）" : "") + "：" + (r.error || "未知错误")
+                                if (r.packageDir) return "已验签正式目录包已生成并经独立 Runtime 接纳；尚未取得现场激活授权。"
                                 return "兼容 JSON 文件已导出；它不能替代正式目录包接纳与激活。"
                             }
                             color: (function () {

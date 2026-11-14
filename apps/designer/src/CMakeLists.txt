@@ -57,12 +57,26 @@ target_link_libraries(HuayanDesigner PRIVATE
     hy_tagstore
     # 物理原子提交原语已收进 hy_infrastructure_storage 真实库（见 src/infrastructure/CMakeLists.txt）。
     hy_infrastructure_storage
+    # B1 (P0-G): EC release-authority verification (verify-only, PUBLIC key embedded).
+    OpenSSL::Crypto
 )
 
 install(TARGETS HuayanDesigner
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
+
+# B1 (P0-G): OpenSSL is dynamically linked for EC release-authority verification.
+# Ship libcrypto next to the Designer exe so the verify-only P23 publish path loads.
+if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+    add_custom_command(TARGET HuayanDesigner POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                "$<TARGET_FILE_DIR:HuayanDesigner>/libcrypto-3-x64.dll"
+        COMMENT "Copying OpenSSL libcrypto DLL next to HuayanDesigner")
+    install(FILES "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+            DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 
 # ── HuayanPrototypeReview（原型评审专用入口） ──
 # 仍需产品 QML 依赖（HyPrototypeReviewApp.qml 导入 ../components 与 runtime/qml/app），

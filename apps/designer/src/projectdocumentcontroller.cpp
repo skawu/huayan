@@ -6,6 +6,8 @@
 #include "projectdocumentcontroller.h"
 #include "runtimepackageexporter.h"
 #include "FormalRuntimePackageProducer.h"
+#include "ReleaseAuthority.h"
+#include "runtime_native/RuntimePackageAdmission.h"
 #include "core/metadata/componentmetadata.h"
 
 #include <filesystem>
@@ -1734,6 +1736,135 @@ QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourc
         "正式发布等待经核验的批准记录；本地操作者名称不能作为发布授权");
     result.insert(QStringLiteral("error"), error);
     setLastError(error);
+    return result;
+}
+
+QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
+    const QString &sourcePath, const QString &outDir, const QString &bundlePath)
+{
+    // B3 (PR #3097): real P23 publish. Designer is VERIFY-ONLY: it consumes a
+    // release bundle minted by the separate controlled signer (--sign-release),
+    // never loads a signing private key, and never treats a local operator label
+    // as an approval. All trust comes from signatures verifiable with the embedded
+    // PUBLIC keys plus the independent native RuntimePackageAdmission.
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("packageDir"), outDir);
+
+    const auto fail = [&](const QString &code, const QString &message) {
+        result.insert(QStringLiteral("errorCode"), code);
+        result.insert(QStringLiteral("error"), message);
+        setLastError(message);
+        return result;
+    };
+
+    QFile sourceFile(sourcePath);
+    if (!sourceFile.open(QIODevice::ReadOnly)) {
+        return fail(QStringLiteral("PACKAGE_PARAM_ERROR"),
+                    QStringLiteral("无法读取源工程文件：") + sourcePath);
+    }
+    const std::string source = sourceFile.readAll().toStdString();
+    sourceFile.close();
+
+    QFile bundleFile(bundlePath);
+    if (!bundleFile.open(QIODevice::ReadOnly)) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
+                    QStringLiteral("无法读取已签名发布 bundle：") + bundlePath);
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(bundleFile.readAll());
+    bundleFile.close();
+    if (doc.isNull() || !doc.isObject()) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
+                    QStringLiteral("发布 bundle JSON 格式无效"));
+    }
+    const QJsonObject root = doc.object();
+    const QJsonObject rev = root.value(QStringLiteral("revision")).toObject();
+    const QJsonObject app = root.value(QStringLiteral("approval")).toObject();
+    if (rev.isEmpty() || app.isEmpty()) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
+                    QStringLiteral("发布 bundle 缺少 revision/approval 事实"));
+    }
+    const auto s = [](const QJsonObject &o, const QString &k) {
+        return o.value(k).toString().toStdString();
+    };
+
+    huayan::service::engineeringpackage::ReleaseAuthorityBundle bundle;
+    bundle.revision.projectId = s(rev, QStringLiteral("projectId"));
+    bundle.revision.revisionId = s(rev, QStringLiteral("revisionId"));
+    bundle.revision.sequence =
+        static_cast<std::uint64_t>(rev.value(QStringLiteral("sequence")).toDouble());
+    bundle.revision.committedAt = s(rev, QStringLiteral("committedAt"));
+    bundle.revision.committedBy = s(rev, QStringLiteral("committedBy"));
+    bundle.revision.sourceDigest = s(rev, QStringLiteral("sourceDigest"));
+    bundle.revisionSignature = s(root, QStringLiteral("revisionSignature"));
+    bundle.approval.projectId = s(app, QStringLiteral("projectId"));
+    bundle.approval.revisionId = s(app, QStringLiteral("revisionId"));
+    bundle.approval.sourceDigest = s(app, QStringLiteral("sourceDigest"));
+    bundle.approval.approver = s(app, QStringLiteral("approver"));
+    bundle.approval.decision = s(app, QStringLiteral("decision"));
+    bundle.approval.authorityId = s(app, QStringLiteral("authorityId"));
+    bundle.approvalSignature = s(root, QStringLiteral("approvalSignature"));
+
+    // (1) Independent verify-only: PUBLIC key, no signing key loaded anywhere here.
+    if (!huayan::service::engineeringpackage::ReleaseAuthority::verify(bundle)) {
+        return fail(QStringLiteral("RELEASE_AUTHORITY_UNVERIFIED"),
+                    QStringLiteral("发布 bundle 签名无效或修订/审批未绑定同一工程"));
+    }
+    // (2) Bind signed facts to the ACTUAL source being published (replay guard).
+    const std::string sourceDigest =
+        huayan::service::engineeringpackage::ReleaseAuthority::canonicalSourceDigest(source);
+    rapidjson::Document srcDoc;
+    srcDoc.Parse(source.data(), source.size());
+    if (srcDoc.HasParseError() || !srcDoc.IsObject()
+        || !srcDoc.HasMember("metadata") || !srcDoc["metadata"].IsObject()
+        || !srcDoc.HasMember("revision") || !srcDoc["revision"].IsObject()
+        || !srcDoc["metadata"].HasMember("id") || !srcDoc["metadata"]["id"].IsString()
+        || !srcDoc["revision"].HasMember("revisionId")
+        || !srcDoc["revision"]["revisionId"].IsString()) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_REPLAY"),
+                    QStringLiteral("无法从工程源派生身份，拒绝发布"));
+    }
+    const std::string projectId = srcDoc["metadata"]["id"].GetString();
+    const std::string revisionId = srcDoc["revision"]["revisionId"].GetString();
+    if (bundle.revision.projectId != projectId || bundle.revision.revisionId != revisionId
+        || bundle.revision.sourceDigest != sourceDigest) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_REPLAY"),
+                    QStringLiteral("签名 bundle 与当前工程修订/内容不一致，拒绝发布"));
+    }
+
+    // (3) Producer freezes the signed facts into the formal #2966 directory package.
+    huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
+    const auto produced = producer.produceFromSource(
+        source, std::filesystem::path(toStd(outDir)), QStringLiteral("designer-p23").toStdString(),
+        bundle);
+    if (!produced.ok) {
+        return fail(QString::fromStdString(
+                        produced.errorCode.empty() ? "PACKAGE_FORMAL_BUILD_FAILED"
+                                                    : produced.errorCode),
+                    QString::fromStdString(produced.error));
+    }
+
+    // (4) Independent native admission re-verifies the embedded signed baseline.
+    const auto admitted = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(
+        std::filesystem::path(produced.packageDir));
+    if (!admitted.admitted) {
+        QString diag;
+        for (const auto &d : admitted.diagnostics) {
+            if (!diag.isEmpty()) diag += QStringLiteral("; ");
+            diag += QString::fromStdString(d.code) + QStringLiteral(": ")
+                    + QString::fromStdString(d.message);
+        }
+        return fail(QStringLiteral("PACKAGE_NOT_ADMITTED"),
+                    QStringLiteral("独立 Runtime 拒绝该发布包：") + diag);
+    }
+
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("packageDir"), QString::fromStdString(produced.packageDir));
+    result.insert(QStringLiteral("packageId"), QString::fromStdString(produced.packageId));
+    result.insert(QStringLiteral("packageDigest"), QString::fromStdString(produced.packageDigest));
+    result.insert(QStringLiteral("releaseBaselineId"),
+                  QString::fromStdString(produced.releaseBaselineId));
+    setLastError(QString());
     return result;
 }
 

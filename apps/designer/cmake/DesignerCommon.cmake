@@ -6,6 +6,16 @@
 
 include_guard(GLOBAL)
 
+# B1 (P0-G): the release-authority EC verifier (ReleaseAuthorityCrypto.h) is
+# header-only OpenSSL. Designer product and test targets compile the SAME
+# Producer/Admission sources as the service, so they all need the OpenSSL include
+# path + import library. Keep one fact source here instead of ad-hoc per-target
+# flags; mirrors src/runtime/CMakeLists.txt.
+if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
+    set(OPENSSL_ROOT_DIR "C:/Qt/Tools/OpenSSLv3/Win_x64" CACHE PATH "OpenSSL root (local DevTools)" FORCE)
+endif()
+find_package(OpenSSL REQUIRED)
+
 # ── 目录事实源 ────────────────────────────────────────────────────────────
 get_filename_component(HUAYAN_DESIGNER_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(HUAYAN_REPO_ROOT "${CMAKE_SOURCE_DIR}")
@@ -61,6 +71,8 @@ set(HUAYAN_DESIGNER_INCLUDE_DIRS
     "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src"
     "${CMAKE_BINARY_DIR}/src/common"
     "${CMAKE_BINARY_DIR}"
+    # B1: header-only EC verifier + Producer/Admission sources need OpenSSL headers.
+    "${OPENSSL_INCLUDE_DIR}"
 )
 
 set(HUAYAN_DESIGNER_QT_COMPONENTS
@@ -93,7 +105,8 @@ function(huayan_designer_test_common target)
     target_include_directories(${target} PRIVATE ${HUAYAN_DESIGNER_INCLUDE_DIRS})
     target_link_libraries(${target} PRIVATE
         ${HUAYAN_DESIGNER_QT_COMPONENTS} ${HUAYAN_DESIGNER_DOMAIN_LIBS}
-        hy_runtime_package_native)
+        hy_runtime_package_native
+        OpenSSL::Crypto)
     target_compile_features(${target} PRIVATE cxx_std_20)
     target_compile_definitions(${target} PRIVATE
         HUAYAN_SOURCE_ROOT="${HUAYAN_REPO_ROOT}")

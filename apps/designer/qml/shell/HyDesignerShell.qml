@@ -1225,13 +1225,18 @@ ApplicationWindow {
             return ({ ok: false, error: "当前控制器不支持运行包导出" })
         return projectDocumentController.exportRuntimePackage(source, targetPath)
     }
-    // P23 formal DIRECTORY package: real Shell -> Controller bridge.
-    // The local actor label is provenance only, NOT a release authorization.
-    // ReleaseBaseline/Approval must be checked by the release authority before
-    // a package can claim production activation rights.
-    function publishFormalPackage(targetDir) {
+    // PR #3097 B3 — P23 formal DIRECTORY package: real verify-only publish chain.
+    // Designer consumes a release bundle minted by the SEPARATE controlled signer
+    // (--sign-release). It verifies with the embedded PUBLIC key only; a local
+    // operator label is never a release authorization. The label-based legacy
+    // controller method stays a RELEASE_APPROVAL_REQUIRED fail-closed gate.
+    function publishFormalPackage(targetDir, bundlePath) {
         if (!projectDocumentController || !targetDir)
             return ({ ok: false, error: "缺少工程会话或正式发布目录" })
+        const b = String(bundlePath || "").trim()
+        if (b.length === 0)
+            return ({ ok: false, errorCode: "RELEASE_APPROVAL_REQUIRED",
+                      error: "正式发布需要受控签名器产出的已签名 release bundle" })
         const cur = root.currentProject || {}
         if (!root.projectReady || !cur.projectId)
             return ({ ok: false, error: "工程会话尚未就绪" })
@@ -1242,12 +1247,9 @@ ApplicationWindow {
             return ({ ok: false, error: "无法确定当前已保存的工程文件" })
         if (String(source) === String(targetDir))
             return ({ ok: false, error: "发布目录不能与源工程文件相同" })
-        if (typeof projectDocumentController.publishFormalPackage !== "function")
+        if (typeof projectDocumentController.publishSignedRuntimePackage !== "function")
             return ({ ok: false, error: "正式运行包发布控制器不可用" })
-        // An explicit *unverified* local provenance label; never use a fabricated
-        // user identity as evidence of release approval.
-        return projectDocumentController.publishFormalPackage(
-                    source, targetDir, "designer-local-unverified")
+        return projectDocumentController.publishSignedRuntimePackage(source, targetDir, b)
     }
     // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
     function refreshRecentProjects() {
@@ -2230,7 +2232,8 @@ ApplicationWindow {
                     projectFilePath: root.currentProjectFilePath
                     projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""
                     exportHandler: function (target) { return root.exportRuntimePackage(target) }
-                    publishFormalHandler: function (dir) { return root.publishFormalPackage(dir) }
+                    publishFormalHandler: function (dir, bundle) { return root.publishFormalPackage(dir, bundle) }
+                    publishSignedHandler: function (dir, bundle) { return root.publishFormalPackage(dir, bundle) }
                 }
             }
 
