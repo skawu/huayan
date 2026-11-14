@@ -897,14 +897,43 @@ int main(int argc, char *argv[]) {
     if (parser.isSet(QStringLiteral("open-page"))) {
         const QString pageId = parser.value(QStringLiteral("open-page"));
         if (rootObject) {
-            QTimer::singleShot(0, rootObject, [rootObject, pageId, &appendStartupLog]() {
-                const bool ok = QMetaObject::invokeMethod(
-                    rootObject, "activatePage", Q_ARG(QVariant, QVariant(pageId)));
-                appendStartupLog(QStringLiteral("open-page-requested: %1 ok=%2")
-                                     .arg(pageId).arg(ok));
-                if (!ok)
-                    qWarning() << "Failed to invoke activatePage for" << pageId;
-            });
+            // The --open action initially activates P11 to load the canonical
+            // engineering document. Routing immediately to P04/P19/P23 from
+            // another 0-ms timer may destroy P11 before its first onLoaded,
+            // leaving the real project unready while the page looks populated.
+            // For screenshots, route only after actual project readiness.
+            const bool waitForProject = parser.isSet(QStringLiteral("open"))
+                                     || parser.isSet(QStringLiteral("open-sample"));
+            auto *routeTimer = new QTimer(rootObject);
+            int attempts = 0;
+            QObject::connect(routeTimer, &QTimer::timeout, rootObject,
+                [rootObject, pageId, waitForProject, routeTimer, attempts,
+                 &appendStartupLog]() mutable {
+                    ++attempts;
+                    if (waitForProject
+                        && !rootObject->property("projectReady").toBool()) {
+                        if (attempts < 50)
+                            return;
+                        appendStartupLog(QStringLiteral(
+                            "open-page-aborted: project not ready for %1").arg(pageId));
+                        qWarning() << "Not routing screenshot to" << pageId
+                                   << "because canonical project did not become ready";
+                        routeTimer->stop();
+                        routeTimer->deleteLater();
+                        return;
+                    }
+                    const bool ok = QMetaObject::invokeMethod(
+                        rootObject, "activatePage", Q_ARG(QVariant, QVariant(pageId)));
+                    const QString actualPage =
+                        rootObject->property("activePageId").toString();
+                    appendStartupLog(QStringLiteral("open-page-requested: %1 ok=%2 actual=%3")
+                                         .arg(pageId).arg(ok).arg(actualPage));
+                    if (!ok || actualPage != pageId)
+                        qWarning() << "Failed to activate requested page" << pageId;
+                    routeTimer->stop();
+                    routeTimer->deleteLater();
+                });
+            routeTimer->start(100);
         }
     }
     // 证据采集辅助：启动后于 P11 画布真实选中指定 id 的图元（等同鼠标点选），
