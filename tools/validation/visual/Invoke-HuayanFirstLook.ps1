@@ -160,8 +160,7 @@ try {
                 $oldPath = Join-Path $out $oldFile
                 Copy-Item -LiteralPath $historicalPath -Destination $oldPath -ErrorAction Stop
                 $entry.baselineFile = $oldFile
-                $entry.baselineSha256 =
-                    (Get-FileHash -LiteralPath $oldPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                $entry.baselineSha256 = (Get-FileHash -LiteralPath $oldPath -Algorithm SHA256).Hash.ToLowerInvariant()
             } catch {
                 Write-Warning "$($case.id): historical comparison unavailable: $_"
             }
