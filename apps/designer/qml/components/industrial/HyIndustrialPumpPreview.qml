@@ -14,6 +14,11 @@ Item {
     property string title: "水泵"
     property bool isRunning: false
     property bool hasAlarm: false
+    // Same operational-state vocabulary as the authoritative HyPump component:
+    // 0=normal, 1=offline, 2=alarm, 3=warning.
+    // The previous preview omitted this property and silently showed green
+    // while the engineering model explicitly marked the pump offline/alarm.
+    property int currentState: 0
     property var dischargePressure: null
     property var flowRate: null
 
@@ -24,7 +29,10 @@ Item {
                                        && String(root.flowRate) !== ""
     readonly property string shownPressure: root.hasPressure ? String(root.dischargePressure) : "1.28"
     readonly property string shownFlow: root.hasFlow ? String(root.flowRate) : "86.5"
-    readonly property color statusColor: root.hasAlarm ? HyTokens.stateCritical
+    readonly property bool faulted: root.hasAlarm || root.currentState === 2
+    readonly property color statusColor: root.faulted ? HyTokens.stateCritical
+        : root.currentState === 3 ? HyTokens.stateWarning
+        : root.currentState === 1 ? HyTokens.textDisabled
         : (root.isRunning ? HyTokens.stateGood : HyTokens.textDisabled)
 
     Rectangle {
@@ -32,7 +40,8 @@ Item {
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.faulted ? HyTokens.stateCritical
+                      : root.currentState === 3 ? HyTokens.stateWarning : HyTokens.borderSubtle
 
         Column {
             anchors.fill: parent
@@ -70,8 +79,11 @@ Item {
                 font.pixelSize: root.compact ? 11 : 12
             }
             Text {
-                text: (root.isRunning ? "运行" : "停止") + (root.hasAlarm ? " · 故障" : "")
-                color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
+                text: (root.currentState === 1 ? "离线" : (root.isRunning ? "运行" : "停止"))
+                      + (root.faulted ? " · 故障"
+                         : root.currentState === 3 ? " · 预警" : "")
+                color: root.faulted ? HyTokens.stateCritical
+                       : root.currentState === 3 ? HyTokens.stateWarning : HyTokens.textSecondary
                 font.pixelSize: root.compact ? 10 : 11
             }
 
