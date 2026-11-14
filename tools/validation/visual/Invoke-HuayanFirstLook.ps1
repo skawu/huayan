@@ -186,6 +186,7 @@ $report = [ordered]@{
     siteConnection = "NOT_VERIFIED"
     captured = $passed.Count
     failed = $failed.Count
+    galleryCompleteness = if ($failed.Count -gt 0) { "PARTIAL" } else { "ALL_REQUESTED_SCENES_CAPTURED" }
     cases = @($results.ToArray())
 }
 $evidencePath = Join-Path $out "evidence.json"
@@ -240,6 +241,7 @@ article p,small{color:#526274;line-height:1.6}.missing{padding:46px 14px;color:#
 <header><h1>Huayan · 第一眼产品体验</h1>
 <p class="lead">左侧为 2026-11-11 旧版真实 Windows 程序截图，右侧为当前候选真实 Qt 离屏渲染。不是设计效果图。仅供视觉方向对比；两版工程场景和数据模式可能不同，不能据此证明真人点击、文件保存恢复、现场联网或正式发布。<br>
 源码检出 SHA：$sourceSha（不自动视为二进制构建来源）；图片及两端 EXE 的 SHA256 见 evidence.json。</p></header>
+<p class="lead">本次实际可见：$($passed.Count)/$($cases.Count) 个场景。未能采集的场景会保留红色失败说明，其他真实图片仍可提前评审；不等于全部场景验收通过。</p>
 <main class="grid">$joinedCards</main>
 </body></html>
 "@
@@ -248,20 +250,24 @@ article p,small{color:#526274;line-height:1.6}.missing{padding:46px 14px;color:#
 Write-Host "FIRST_LOOK_INDEX=$(Join-Path $out 'index.html')"
 Write-Host "FIRST_LOOK_EVIDENCE=$evidencePath"
 Write-Host "QT_OFFSCREEN_CAPTURED=$($passed.Count) FAILED=$($failed.Count)"
-if ($failed.Count -ne 0 -or $passed.Count -ne $cases.Count) {
-    Write-Warning "Partial gallery only. Do not distribute as a completed first look."
+if ($passed.Count -eq 0) {
+    Write-Warning "All Qt captures failed; no reviewable product imagery exists."
     exit 3
 }
-# Keep debug stdout/stderr on the local test machine. The share ZIP contains
-# only the six product-only PNGs, local gallery and sanitized proof metadata;
-# do not leak desktop screenshots, console paths or developer log contents.
+# Keep debug stdout/stderr on the local test machine. A partially successful
+# run is still a useful *visual preview*, but never a complete capture PASS.
+# Only images verified as captured are added to the share ZIP.
 $shareZip = Join-Path $evidence ($runStamp + "-first-look.zip")
 $shareFiles = @((Join-Path $out "index.html"), $evidencePath) +
-    @($results | ForEach-Object { Join-Path $out $_.file }) +
+    @($passed | ForEach-Object { Join-Path $out $_.file }) +
     @($results | Where-Object { $_.baselineFile } | ForEach-Object {
         Join-Path $out $_.baselineFile
     })
 Compress-Archive -LiteralPath $shareFiles -DestinationPath $shareZip -CompressionLevel Optimal
 Write-Host "FIRST_LOOK_SHARE_ZIP=$shareZip"
 Write-Host "FIRST_LOOK_SHARE_SHA256=$((Get-FileHash -LiteralPath $shareZip -Algorithm SHA256).Hash.ToLowerInvariant())"
+if ($failed.Count -gt 0) {
+    Write-Warning "PARTIAL first-look only: $($passed.Count)/$($cases.Count) valid Qt images. Missing frames explicitly identified in index.html."
+    exit 2
+}
 exit 0
