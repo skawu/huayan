@@ -243,6 +243,7 @@ Rectangle {
                     spacing: 8
                     TextField {
                         id: targetField
+                        objectName: "p23CompatibilityJsonPath"
                         Layout.fillWidth: true
                         Accessible.name: "兼容 JSON 导出路径"
                         Accessible.description: "只用于兼容 JSON 文件导出，不作为正式运行包目录"
@@ -269,6 +270,7 @@ Rectangle {
                     spacing: 8
                     TextField {
                         id: bundleField
+                        objectName: "p23SignedBundlePath"
                         Layout.fillWidth: true
                         Accessible.name: "已签名发布凭证文件"
                         Accessible.description: "选择由受控签名器产出并绑定当前工程修订的 JSON bundle"
@@ -287,6 +289,7 @@ Rectangle {
                     spacing: 8
                     TextField {
                         id: formalDirField
+                        objectName: "p23FormalDirectory"
                         Layout.fillWidth: true
                         Accessible.name: "正式运行包输出目录"
                         Accessible.description: "正式运行包是验签后的目录，不是兼容 JSON 文件"
