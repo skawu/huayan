@@ -146,9 +146,14 @@ int main(int argc, char** argv)
                          "[--decided-at <iso8601>]\n";
             return 2;
         }
-        if (approver.empty()) approver = "release-manager";
-        if (policyId.empty()) policyId = "manual-release";
-        if (decidedAt.empty()) decidedAt = "2026-11-14T00:00:00Z";
+        // Issuing a signed approval cannot silently invent an approver, policy,
+        // or decision timestamp. All three must originate from the authorized
+        // approval action (the approver private key remains out of the product).
+        if (approver.empty() || policyId.empty() || decidedAt.empty()) {
+            std::cerr << "issue-approval rejected: explicit --approver, --policy-id, "
+                         "and --decided-at are all required\n";
+            return 2;
+        }
         const std::string source = readFileText(projectPath);
         const auto ident = projectIdentity(source);
         if (!ident) {
@@ -156,13 +161,14 @@ int main(int argc, char** argv)
             return 3;
         }
         using huayan::infrastructure::runtime::ecdsaSignSha256;
-        using huayan::infrastructure::runtime::releaseApprovalFactString;
+        using huayan::infrastructure::runtime::releaseApprovalTicketFactString;
         using huayan::service::engineeringpackage::ReleaseAuthority;
         const std::string sourceDigest = ReleaseAuthority::canonicalSourceDigest(source);
         const std::string decision = "approved";
         const std::string authorityId = ReleaseAuthority::authorityId();
-        const std::string fact = releaseApprovalFactString(
-            ident->first, ident->second, sourceDigest, approver, decision, authorityId);
+        const std::string fact = releaseApprovalTicketFactString(
+            ident->first, ident->second, sourceDigest, approver, decision,
+            authorityId, policyId, decidedAt);
         const std::string signature = ecdsaSignSha256(readFileText(keyPath), fact);
         if (signature.empty()) {
             std::cerr << "issue-approval rejected: approver key is invalid or absent\n";
@@ -236,12 +242,19 @@ int main(int argc, char** argv)
             // signed the approval facts for THIS project/revision/source. A typed approver
             // string is not authorization; only a valid approver signature is.
             using huayan::infrastructure::runtime::kApproverPublicKeyPem;
-            using huayan::infrastructure::runtime::releaseApprovalFactString;
+            using huayan::infrastructure::runtime::releaseApprovalTicketFactString;
             using huayan::infrastructure::runtime::ecdsaVerifySha256;
             const std::string sourceDigest =
                 huayan::service::engineeringpackage::ReleaseAuthority::canonicalSourceDigest(source);
-            const std::string approvalFact = releaseApprovalFactString(
-                ident->first, ident->second, sourceDigest, approver, decision, authorityId);
+            const std::string policyId = str("policyId");
+            const std::string decidedAt = str("decidedAt");
+            if (decision != "approved" || policyId.empty() || decidedAt.empty()) {
+                std::cerr << "sign-release rejected: approval policy, date or decision is invalid\n";
+                return 3;
+            }
+            const std::string approvalFact = releaseApprovalTicketFactString(
+                ident->first, ident->second, sourceDigest, approver, decision,
+                authorityId, policyId, decidedAt);
             if (!ecdsaVerifySha256(kApproverPublicKeyPem(), approvalFact, approverSig)) {
                 std::cerr << "sign-release rejected: APPROVAL_NOT_AUTHORIZED: approver "
                              "signature is invalid or absent\n";
@@ -255,8 +268,8 @@ int main(int argc, char** argv)
             huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
             approval.approver = approver;
             approval.decision = decision;
-            approval.policyId = str("policyId");
-            approval.decidedAt = str("decidedAt");
+            approval.policyId = policyId;
+            approval.decidedAt = decidedAt;
             approval.authorityId = authorityId;
             const auto bundle =
                 huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(source, approval);
