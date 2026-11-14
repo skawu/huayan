@@ -1,4 +1,4 @@
-# #1177 first-look: real Qt-rendered pixels, never a screenshot of the Human desktop.
+﻿# #1177 first-look: real Qt-rendered pixels, never a screenshot of the Human desktop.
 # Windows PowerShell 5.1. This is a visual-direction preview, NOT a GUI interaction PASS.
 # Example:
 #   powershell -NoProfile -File tools/validation/visual/Invoke-HuayanFirstLook.ps1 `
@@ -93,6 +93,17 @@ try {
     # Only the Qt offscreen platform is used here; no screen scraping,
     # foreground activation, synthetic keyboard, or live site connection.
     [Environment]::SetEnvironmentVariable("QT_QPA_PLATFORM", "offscreen", "Process")
+    # The offscreen platform only finds fonts via QT_QPA_FONTDIR. Without it the
+    # Qt font database is empty and every glyph is rendered as a tofu box
+    # ("Cannot find font directory .../lib/fonts"), which is a valid-size,
+    # correctly-laid-out but completely unreadable screenshot.
+    $previousFontDir = [Environment]::GetEnvironmentVariable("QT_QPA_FONTDIR", "Process")
+    if ([string]::IsNullOrWhiteSpace($previousFontDir) -and $env:WINDIR) {
+        $systemFonts = Join-Path $env:WINDIR "Fonts"
+        if (Test-Path -LiteralPath $systemFonts) {
+            [Environment]::SetEnvironmentVariable("QT_QPA_FONTDIR", $systemFonts, "Process")
+        }
+    }
     Add-Type -AssemblyName System.Drawing
     foreach ($case in $cases) {
         $png = Join-Path $out ($case.id + ".png")
@@ -123,15 +134,31 @@ try {
         }
         $process = $null
         try {
-            $process = Start-Process -FilePath $case.exe -ArgumentList $args `
-                -WorkingDirectory (Split-Path -Parent $case.exe) `
-                -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath `
-                -NoNewWindow -PassThru
+            # Start-Process -PassThru can return an object whose ExitCode is $null
+            # (the handle is not always retained), which produced the useless
+            # message "Screenshot CLI failed with exit code " while a perfectly
+            # valid PNG had in fact been written. Use ProcessStartInfo so the exit
+            # code is always observable.
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $case.exe
+            $psi.Arguments = $args
+            $psi.WorkingDirectory = (Split-Path -Parent $case.exe)
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.CreateNoWindow = $true
+            $process = [System.Diagnostics.Process]::Start($psi)
+            $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+            $stderrTask = $process.StandardError.ReadToEndAsync()
             if (-not $process.WaitForExit(25000)) {
                 throw "Screenshot process timeout; not a visual PASS"
             }
-            if ($process.ExitCode -ne 0) {
-                throw "Screenshot CLI failed with exit code $($process.ExitCode)"
+            $process.WaitForExit()
+            [IO.File]::WriteAllText($stdoutPath, $stdoutTask.Result)
+            [IO.File]::WriteAllText($stderrPath, $stderrTask.Result)
+            $captureExitCode = $process.ExitCode
+            if ($captureExitCode -ne 0) {
+                throw "Screenshot CLI failed with exit code $captureExitCode"
             }
             if (-not (Test-Path -LiteralPath $png -PathType Leaf)) {
                 throw "CLI exited zero without a PNG"
@@ -145,17 +172,34 @@ try {
                 }
                 $entry.width = $img.Width
                 $entry.height = $img.Height
+                # A genuinely blank framebuffer is a single dominant colour across
+                # (essentially) the whole surface. Counting only distinct colours
+                # misjudged legitimately sparse pages: the P19 problem centre is a
+                # real, correct screen whose content area is almost all white, and
+                # it was rejected with "sampled unique colors=6". Measure the
+                # dominant-colour coverage instead, which is what "blank" means.
                 $colors = @{}
-                $dx = [Math]::Max(1, [int][Math]::Floor($img.Width / 32))
-                $dy = [Math]::Max(1, [int][Math]::Floor($img.Height / 24))
+                $total = 0
+                $dx = [Math]::Max(1, [int][Math]::Floor($img.Width / 96))
+                $dy = [Math]::Max(1, [int][Math]::Floor($img.Height / 54))
+                $best = 0
                 for ($y = 0; $y -lt $img.Height; $y += $dy) {
                     for ($x = 0; $x -lt $img.Width; $x += $dx) {
-                        $colors[$img.GetPixel($x, $y).ToArgb()] = $true
+                        $argb = $img.GetPixel($x, $y).ToArgb()
+                        $total++
+                        if ($colors.ContainsKey($argb)) {
+                            $colors[$argb] = $colors[$argb] + 1
+                        } else {
+                            $colors[$argb] = 1
+                        }
+                        if ($colors[$argb] -gt $best) { $best = $colors[$argb] }
                     }
                 }
                 $entry.sampledUniqueColors = $colors.Count
-                if ($colors.Count -lt 8) {
-                    throw "Suspiciously blank Qt framebuffer: sampled unique colors=$($colors.Count)"
+                $coverage = if ($total -gt 0) { [double]$best / [double]$total } else { 1.0 }
+                $entry.sampledDominantCoverage = [Math]::Round($coverage, 4)
+                if ($coverage -gt 0.995) {
+                    throw ("Suspiciously blank Qt framebuffer: dominant colour covers {0:P2} of {1} sampled pixels" -f $coverage, $total)
                 }
             } finally {
                 $img.Dispose()
@@ -195,6 +239,7 @@ try {
     }
 } finally {
     [Environment]::SetEnvironmentVariable("QT_QPA_PLATFORM", $previousQpa, "Process")
+    [Environment]::SetEnvironmentVariable("QT_QPA_FONTDIR", $previousFontDir, "Process")
 }
 
 $passed = @($results | Where-Object { $_.status -eq "QT_OFFSCREEN_CAPTURED_NOT_UX_ACCEPTED" })
