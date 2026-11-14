@@ -20,10 +20,17 @@ Item {
     // #1177 Runtime 贯通：顶栏/诊断的「连线态」随真实 broker 连接翻转（诚实合规，不冒充），
     // 与 dataSourceMode 的 online-readonly/simulated 呼应；默认 fail-closed（无连线即离线）。
     property bool dataConnected: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.connected : false
-    // #1177 阶段② / AGENTS.md 硬规则：数据来源诚实声明。原型默认 "simulated"
-    // （未接入现场数据源）；接入真实 adapter/MQTT 后翻为 "online-readonly"（诚实合规，不编造）。
-    // #1177 Runtime 贯通：连线真实 broker 时即翻为 online-readonly，断开保持 simulated/设计态。
-    readonly property string dataSourceMode: (typeof mqttDataBridge !== "undefined" && mqttDataBridge && mqttDataBridge.connected) ? "online-readonly" : "simulated"
+    // Data provenance is independent from connectivity and is never inferred
+    // merely from a disconnected broker. A real project with zero authorized
+    // sessions is OFFLINE, not SIMULATED; only the explicitly selected builtin
+    // preview or actual mock mode may present invented/example values as mock.
+    // Connection alone does not establish that every individual tag is Good.
+    property bool assetPreviewMode: false
+    readonly property bool explicitMockMode: (typeof mqttDataBridge !== "undefined"
+                                               && mqttDataBridge) ? mqttDataBridge.mockMode : false
+    readonly property string dataSourceMode:
+        (assetPreviewMode || previewMode || explicitMockMode) ? "simulated"
+        : dataConnected ? "online-readonly" : "offline"
     property string errorTitle: ""
     property string errorPath: ""
     property string errorReason: ""
