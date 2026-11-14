@@ -98,7 +98,7 @@ Rectangle {
         // 真实正向链路：必须提供由受控签名器产出的已签名 release bundle。
         const b = String(bundleField.text || "").trim()
         if (b.length === 0) {
-            root.exportResult = ({ ok: false, error: "请先选择受控签名器产出的已签名 bundle（*.json）" })
+            root.exportResult = ({ ok: false, error: "请先选择由发布管理员签发、与当前工程对应的发布凭证（*.json）" })
             return
         }
         const handler = root.publishSignedHandler || root.publishFormalHandler
@@ -150,9 +150,9 @@ Rectangle {
 
     FileDialog {
         id: bundleFileDialog
-        title: "选择已签名 release bundle（*.json）"
+        title: "选择由发布管理员签发的发布凭证（*.json）"
         fileMode: FileDialog.OpenFile
-        nameFilters: ["Signed release bundle (*.json)", "所有文件 (*)"]
+        nameFilters: ["已签名发布凭证 (*.json)", "所有文件 (*)"]
         onAccepted: {
             const raw = bundleFileDialog.selectedFile.toString()
             const local = (typeof projectDocumentController !== "undefined"
@@ -274,7 +274,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Accessible.name: "已签名发布凭证文件"
                         Accessible.description: "选择由受控签名器产出并绑定当前工程修订的 JSON bundle"
-                        placeholderText: "受控签名器产出的已签名 release bundle（必填，*.json）"
+                        placeholderText: "发布管理员提供的已签名凭证（必填，*.json）"
                         font.pixelSize: 12
                     }
                     Button {
@@ -338,7 +338,7 @@ Rectangle {
                             wrapMode: Text.Wrap
                             text: {
                                 const r = root.exportResult || {}
-                                if (!r.ok && !r.error) return "尚未生成产物。请先保存合法工程、选择输出路径；正式发布还需选择已签名 bundle。"
+                                if (!r.ok && !r.error) return "尚未生成运行包。请先保存工程、选择输出位置；正式发布还需有效的已签名凭证。"
                                 if (!r.ok) return "失败" + (r.errorCode ? "（" + r.errorCode + "）" : "") + "：" + (r.error || "未知错误")
                                 if (r.packageDir) return "已验签正式目录包已生成并经独立 Runtime 接纳；尚未取得现场激活授权。"
                                 return "兼容 JSON 文件已导出；它不能替代正式目录包接纳与激活。"
