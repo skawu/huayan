@@ -487,6 +487,60 @@ int main(int argc, char* argv[])
         check(rejected.toMap().value(QStringLiteral("ok")).toBool() == false,
               QStringLiteral("PROBE(P23) 未保存修改时拒绝导出"));
         QFile::remove(exportPath);
+
+        // P23 is no longer a disabled/placeholder page. Exercise its real
+        // user-facing route and distinct paths without publishing anything.
+        // This is Qt offscreen QML behavior, not a claim of Windows UIA.
+        const bool routed = gotoPage(window, QStringLiteral("P23"));
+        QObject* p23 = routed ? pageItem(window) : nullptr;
+        check(routed && p23,
+              QStringLiteral("PROBE(P23) 顶部真实发布入口可进入独立发布页"));
+        if (p23) {
+            QObject* jsonField = p23->findChild<QObject*>(
+                QStringLiteral("p23CompatibilityJsonPath"));
+            QObject* formalField = p23->findChild<QObject*>(
+                QStringLiteral("p23FormalDirectory"));
+            QObject* bundleField = p23->findChild<QObject*>(
+                QStringLiteral("p23SignedBundlePath"));
+            QVariant returnedFormal;
+            QVariant returnedJson;
+            const bool gotFormal = QMetaObject::invokeMethod(
+                p23, "defaultFormalDir", Q_RETURN_ARG(QVariant, returnedFormal));
+            const bool gotJson = QMetaObject::invokeMethod(
+                p23, "defaultTarget", Q_RETURN_ARG(QVariant, returnedJson));
+            const QString formal = returnedFormal.toString();
+            const QString json = returnedJson.toString();
+            const bool distinct = gotFormal && gotJson && json.endsWith(
+                QStringLiteral("-runtime-package.json"))
+                && formal.endsWith(QStringLiteral("-runtime-package"))
+                && !formal.endsWith(QStringLiteral(".json-formal"))
+                && formal != json;
+            check(distinct && jsonField && formalField && bundleField
+                  && jsonField->property("text").toString() == json
+                  && formalField->property("text").toString() == formal,
+                  QStringLiteral("PROBE(P23) 兼容 JSON 与正式目录独立且默认路径不混用"));
+
+            // The UI must not call a signer or publish without a signed bundle.
+            if (distinct && bundleField) {
+                bundleField->setProperty("text", QString());
+                QMetaObject::invokeMethod(
+                    p23, "runPublishFormal", Q_ARG(QVariant, QVariant(formal)));
+                const QVariantMap noSignature = p23->property("exportResult").toMap();
+                check(!noSignature.value(QStringLiteral("ok")).toBool()
+                      && !noSignature.value(QStringLiteral("error")).toString().isEmpty(),
+                      QStringLiteral("PROBE(P23) 缺已签名发布凭证时明确拒绝，无正式发布"));
+
+                // Editing the source project invalidates any previously
+                // selected signed credential; the native gate remains intact.
+                bundleField->setProperty("text",
+                    QStringLiteral("old-project-old-revision-signed.json"));
+                window->setProperty("projectDirty", true);
+                spin(80);
+                check(bundleField->property("text").toString().isEmpty(),
+                      QStringLiteral("PROBE(P23) 未保存修改立即清除旧修订签名凭证"));
+                window->setProperty("projectDirty", false);
+            }
+        }
     }
 
     // ── PROBE(P15) 建点位→绑点位：下拉消费同一份工程事实，可真实提交绑定 ──
