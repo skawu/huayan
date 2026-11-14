@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QQuickStyle>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QFile>
@@ -121,6 +122,13 @@ int main(int argc, char *argv[])
 
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    // The Runtime's branded industrial controls customize backgrounds,
+    // indicators and content. The Windows native Qt Quick Controls style
+    // does not support those overrides consistently. Qt recommends Basic
+    // for customized controls; set it before loading ANY Controls QML.
+    // Preserve an explicit environment override for compatibility testing.
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
+        QQuickStyle::setStyle(QStringLiteral("Basic"));
     QGuiApplication app(argc, argv);
     const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-runtime-startup.log"));
 
