@@ -94,6 +94,10 @@ Item {
     property var runtimeWidgets: []
     property var bindingTargetsByTag: ({})
     property var widgetById: ({})
+    // GUI proof records the canonical observation sequence that was actually
+    // applied to an instantiated visual binding. Backend-only sample arrival
+    // is NOT evidence that the UI ever displayed the new value.
+    property var lastAppliedLiveSequenceByTag: ({})
     property string selectedPageId: ""
 
     function updateCurrentPage() {
@@ -170,6 +174,7 @@ Item {
         runtimeWidgets = []
         bindingTargetsByTag = ({})
         widgetById = ({})
+        lastAppliedLiveSequenceByTag = ({})
     }
 
     function zoomIn() {
@@ -340,9 +345,45 @@ Item {
             if (bindingSpec && bindingSpec.fromStructuredModel) {
                 console.log("Structured binding executed", target.objectName, propertyName, String(target[propertyName]))
             }
+            return true
         } catch (error) {
             console.warn("Failed to apply binding", propertyName, error)
+            return false
         }
+    }
+
+    function noteLiveBindingApplied(tagName) {
+        if (!tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function")
+            return
+        const info = tagSignalSourceRef.getTagInfo(tagName)
+        if (!info || info.source !== "mqtt" || info.observation !== "observed"
+            || info.freshness !== "fresh")
+            return
+        const sequence = Number(info.sequence)
+        if (Number.isFinite(sequence) && sequence > 0)
+            lastAppliedLiveSequenceByTag[tagName] = sequence
+    }
+
+    // Invoked only by the opt-in native live-screenshot evidence gate.
+    // Proves the SAME observed sequence reached a visible, instantiated
+    // property on this actual page. Static project fallbacks and prior
+    // page bindings cannot satisfy this predicate.
+    function renderedLiveTagMatches(tagName, expectedValue, observedSequence) {
+        const sequence = Number(observedSequence)
+        if (!hasCurrentPage || !Number.isFinite(sequence) || sequence <= 0
+            || lastAppliedLiveSequenceByTag[tagName] !== sequence)
+            return false
+        const targets = bindingTargetsByTag[tagName] || []
+        for (let i = 0; i < targets.length; ++i) {
+            const b = targets[i]
+            if (!b || !b.target || runtimeWidgets.indexOf(b.target) < 0
+                || !(b.propertyName in b.target) || !b.target.visible)
+                continue
+            const actual = Number(b.target[b.propertyName])
+            if (Number.isFinite(actual) && Math.abs(actual - Number(expectedValue)) <= 0.000001)
+                return true
+        }
+        return false
     }
 
     function registerBindings(target, itemData, componentMeta) {
@@ -387,7 +428,8 @@ Item {
 
             const runtimeValue = resolveRuntimeBindingValue(bindingSpec)
             if (runtimeValue !== undefined) {
-                applyBindingValue(target, propertyName, bindingSpec, runtimeValue)
+                if (applyBindingValue(target, propertyName, bindingSpec, runtimeValue))
+                    noteLiveBindingApplied(bindingSpec.tag)
             } else if (bindingSpec.fallback !== undefined) {
                 applyBindingValue(target, propertyName, bindingSpec, bindingSpec.fallback)
             }
@@ -731,18 +773,21 @@ Item {
 
         function onTagValueChanged(name, newValue) {
             const boundTargets = sceneRoot.bindingTargetsByTag[name] || []
+            let appliedToVisual = false
             for (let i = 0; i < boundTargets.length; ++i) {
                 const bindingTarget = boundTargets[i]
                 if (bindingTarget && bindingTarget.target) {
                     const resolvedValue = sceneRoot.resolveRuntimeBindingValue(bindingTarget.bindingSpec)
-                    sceneRoot.applyBindingValue(
-                        bindingTarget.target,
-                        bindingTarget.propertyName,
-                        bindingTarget.bindingSpec,
-                        resolvedValue !== undefined ? resolvedValue : newValue
-                    )
+                    if (sceneRoot.applyBindingValue(
+                            bindingTarget.target,
+                            bindingTarget.propertyName,
+                            bindingTarget.bindingSpec,
+                            resolvedValue !== undefined ? resolvedValue : newValue))
+                        appliedToVisual = true
                 }
             }
+            if (appliedToVisual)
+                sceneRoot.noteLiveBindingApplied(name)
 
             for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
                 const widget = sceneRoot.runtimeWidgets[i]
