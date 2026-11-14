@@ -56,6 +56,20 @@ if (-not $Configuration) {
     throw "Specify -Configuration for multi-config CMake builds"
 }
 
+# All artifacts in one D1 tree MUST use the same release authority keys.
+# CMake already configures the trust-root header; deployment must not mix a
+# production Runtime with a DEV-key Designer or silently ship a DEV Release.
+$runtimeTrust = (Get-CacheValue $runtimeBuild "HUAYAN_RELEASE_TRUST_DOMAIN").ToUpperInvariant()
+$designerTrust = (Get-CacheValue $designerBuild "HUAYAN_RELEASE_TRUST_DOMAIN").ToUpperInvariant()
+if ($runtimeTrust -notin @("DEV", "PRODUCTION") -or $designerTrust -ne $runtimeTrust) {
+    throw "Mixed or unknown release trust domains: Runtime=$runtimeTrust Designer=$designerTrust"
+}
+if ($Configuration -in @("Release", "RelWithDebInfo", "MinSizeRel") -and
+    $runtimeTrust -ne "PRODUCTION") {
+    throw "Refusing to stage a shipping configuration with DEV test signing keys"
+}
+Write-Host "==> Release trust domain: $runtimeTrust"
+
 $cmake = (Get-Command cmake -ErrorAction Stop).Source
 foreach ($build in @($runtimeBuild, $designerBuild)) {
     Write-Host "==> CMake install: $build ($Configuration)"
@@ -83,6 +97,31 @@ foreach ($relative in $required) {
 $canonicalSchema = Join-Path $outFull "schemas/project-document.schema.json"
 if (-not (Test-Path -LiteralPath $canonicalSchema -PathType Leaf)) {
     throw "Dual-app staging incomplete: canonical project-document schema is missing: $canonicalSchema"
+}
+
+# Independent final-stage secret guard. The install-time CMake guard
+# remains in force, but the final combined staging tree is the delivery object:
+# scan it AFTER both CMake install operations, including text assets that may
+# have been introduced by either target. PEM private keys, encrypted key stores,
+# or private key material in a textual sidecar must never enter a D1 archive.
+$secretExtensions = @(".key", ".p12", ".pfx", ".jks", ".keystore")
+$textExtensions = @(".pem", ".txt", ".json", ".yaml", ".yml", ".cfg", ".ini", ".conf", ".env", ".md")
+$secretMarker = "-----BEGIN (?:EC |RSA |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"
+$stagedFiles = @(Get-ChildItem -LiteralPath $outFull -File -Recurse)
+foreach ($file in $stagedFiles) {
+    $extension = $file.Extension.ToLowerInvariant()
+    if ($extension -in $secretExtensions) {
+        throw "Refusing to stage a potential private-key container: $($file.FullName)"
+    }
+    if ($extension -in $textExtensions) {
+        if ($file.Length -gt 2000000) {
+            throw "Text-like delivery asset exceeds security scan limit: $($file.FullName)"
+        }
+        $content = [System.IO.File]::ReadAllText($file.FullName)
+        if ($content -match $secretMarker) {
+            throw "Refusing to stage embedded private-key material: $($file.FullName)"
+        }
+    }
 }
 
 # Deterministic evidence manifest after install; does not imply the apps run.
