@@ -468,6 +468,9 @@ int main(int argc, char* argv[])
                                 const int before = p11->property("canvasWidgets").value<QVariantList>().size();
                                 QVariantMap info;
                                 info[QStringLiteral("fromAssetCatalog")] = false;
+                                 // Double-click must supply the selected canonical type.
+                                 // Omitting it is invalid under the real insertion contract.
+                                 info[QStringLiteral("type")] = QStringLiteral("Button");
                                 const bool dbl = QMetaObject::invokeMethod(
                                     panel, "doubleClicked",
                                     Q_ARG(QString, QStringLiteral("Button")),
