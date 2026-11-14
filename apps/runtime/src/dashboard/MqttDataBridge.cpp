@@ -215,28 +215,34 @@ void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
                                              const QString &type,
                                              SourceStatus status)
 {
-    QMutexLocker lock(&m_diagMutex);
-    for (auto &diag : m_diagnostics) {
-        if (diag.name == sourceName) {
+    // Property listeners (including QML bindings) can synchronously read
+    // diagnostics() when notified. That getter locks m_diagMutex too, so
+    // emitting while holding this non-recursive mutex can deadlock the
+    // GUI event thread. Publish the change only AFTER releasing the lock.
+    {
+        QMutexLocker lock(&m_diagMutex);
+        bool found = false;
+        for (auto &diag : m_diagnostics) {
+            if (diag.name != sourceName)
+                continue;
             diag.status = status;
             diag.messageCount++;
-            if (status == SourceStatus::Connected) {
+            if (status == SourceStatus::Connected)
                 diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
-            }
-            emit diagnosticsChanged();
-            return;
+            found = true;
+            break;
+        }
+        if (!found) {
+            SourceDiagnostic diag;
+            diag.name = sourceName;
+            diag.type = type;
+            diag.status = status;
+            diag.messageCount = 1;
+            if (status == SourceStatus::Connected)
+                diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
+            m_diagnostics.append(diag);
         }
     }
-
-    SourceDiagnostic diag;
-    diag.name = sourceName;
-    diag.type = type;
-    diag.status = status;
-    diag.messageCount = 1;
-    if (status == SourceStatus::Connected) {
-        diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
-    }
-    m_diagnostics.append(diag);
     emit diagnosticsChanged();
 }
 
