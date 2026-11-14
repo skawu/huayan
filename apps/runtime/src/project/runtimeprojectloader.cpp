@@ -4,6 +4,7 @@
 #include "project/runtimeprojectview.h"
 
 #include <filesystem>
+#include <QUrl>
 
 namespace huayan::runtime {
 
@@ -23,7 +24,19 @@ std::filesystem::path RuntimeProjectLoader::toFilesystemPath(const QString& path
 
 QVariantMap RuntimeProjectLoader::loadFromPath(const QString& path)
 {
-    const RuntimeProjectLoadResult load = loadRuntimeProjectFromCanonicalPath(toFilesystemPath(path));
+    // QML FileDialog.selectedFile is a QUrl (file:///C:/...), whereas the
+    // canonical repository accepts native filesystem paths. Decode at this
+    // boundary, not with manual file:// stripping (spaces, Unicode, UNC).
+    // Direct CLI/native paths remain untouched; remote URI schemes are denied.
+    QString nativePath = path;
+    if (path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
+        const QUrl fileUrl(path);
+        nativePath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : QString();
+    } else if (path.contains(QStringLiteral("://"))) {
+        nativePath.clear();
+    }
+    const RuntimeProjectLoadResult load =
+        loadRuntimeProjectFromCanonicalPath(toFilesystemPath(nativePath));
     m_loadState = QString::fromUtf8(runtimeProjectLoadStateToken(load.state));
     m_loadMessage = QString::fromUtf8(runtimeProjectPrimaryMessage(load.state));
     m_loadDetail = QString::fromStdString(load.detail);
