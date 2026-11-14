@@ -1142,6 +1142,17 @@ int main(int argc, char *argv[])
     }
     QObject *rootObject = engine.rootObjects().constFirst();
     const QString screenshotPath = parser.value(QStringLiteral("screenshot-path"));
+    // A colorful welcome/error frame is not proof of an explicitly requested
+    // engineering project or formally admitted package. Never save such a
+    // frame as successful Runtime visual evidence.
+    if (!screenshotPath.isEmpty()
+        && (parser.isSet(QStringLiteral("project"))
+            || parser.isSet(QStringLiteral("package"))
+            || parser.isSet(QStringLiteral("package-dir")))
+        && !projectLoaded) {
+        qCritical() << "Screenshot failed: requested Runtime input did not load";
+        return 3;
+    }
     if (rootObject) {
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
@@ -1215,11 +1226,23 @@ int main(int argc, char *argv[])
                         [rootObject, screenshotPage, captureFunc, &app]() {
                             QObject *scene = rootObject->findChild<QObject*>(
                                 QStringLiteral("runtimeScene"));
-                            if (!scene || !QMetaObject::invokeMethod(
-                                    scene, "selectPage",
-                                    Q_ARG(QVariant, QVariant(screenshotPage)))) {
-                                qCritical() << "Screenshot failed: cannot navigate Runtime page"
-                                            << screenshotPage;
+                            QVariant selected;
+                            const bool invoked = scene && QMetaObject::invokeMethod(
+                                scene, "selectPage",
+                                Q_RETURN_ARG(QVariant, selected),
+                                Q_ARG(QVariant, QVariant(screenshotPage)));
+                            const QString actualPage = scene
+                                ? scene->property("selectedPageId").toString()
+                                : QString();
+                            const QVariantMap currentPage = scene
+                                ? scene->property("currentPage").toMap()
+                                : QVariantMap();
+                            if (!invoked || !selected.toBool()
+                                || actualPage != screenshotPage
+                                || currentPage.value(QStringLiteral("id")).toString() != screenshotPage) {
+                                qCritical() << "Screenshot failed: Runtime page not selected/rendered"
+                                            << "requested" << screenshotPage
+                                            << "selected" << actualPage;
                                 app.exit(3);
                                 return;
                             }
