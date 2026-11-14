@@ -26,44 +26,46 @@ Rectangle {
 
     color: HyTokens.surfaceCanvas
 
-    component EntryButton: Rectangle {
+    // Use a genuine Qt Quick Controls Button. A Rectangle + TapHandler may be
+    // visually clickable but was not enumerated by Windows UI Automation on
+    // the P01 landing page (only the ScrollBar appeared). Keep the same UX
+    // styling while exposing the native Button/Invoke accessibility provider.
+    component EntryButton: Button {
         id: entry
         required property string title
         required property string summary
         required property string glyph
         property bool primary: false
-        // A disabled work action must not be reachable via tapping or UIA.
         property bool available: true
-        enabled: entry.available
         signal entryClicked()
-
-        // Qt Quick's accessible action is the same product command as a tap.
-        // Synthetic WM_LBUTTON* messages are not an accessibility protocol;
-        // exposing the real Button role lets UIA clients request the action
-        // without stealing the operator's foreground desktop.
-        Accessible.role: Accessible.Button
-        Accessible.name: entry.title
-        Accessible.description: entry.summary
-        Accessible.focusable: entry.enabled
-        Accessible.onPressAction: {
-            if (entry.enabled) entry.entryClicked()
-        }
 
         Layout.fillWidth: true
         implicitHeight: 64
-        radius: HyTokens.radiusMd
-        color: !entry.enabled ? HyTokens.fillReadOnly
-               : entry.primary ? HyTokens.brandPrimary
-               : entryHover.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
-        border.width: 1
-        border.color: entry.primary ? HyTokens.brandPrimary : HyTokens.borderSubtle
+        padding: 0
+        leftPadding: HyTokens.spaceMd
+        rightPadding: HyTokens.spaceMd
+        hoverEnabled: true
+        enabled: entry.available
+        Accessible.role: Accessible.Button
+        Accessible.name: entry.title
+        Accessible.description: entry.summary
+        Accessible.id: "p01-" + entry.title
+        Accessible.focusable: entry.enabled
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: HyTokens.spaceMd
-            anchors.rightMargin: HyTokens.spaceMd
+        // Both mouse clicks and UIA Invoke use the same actual Button command.
+        onClicked: {
+            if (entry.enabled) entry.entryClicked()
+        }
+        background: Rectangle {
+            radius: HyTokens.radiusMd
+            color: !entry.enabled ? HyTokens.fillReadOnly
+                   : entry.primary ? HyTokens.brandPrimary
+                   : entry.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
+            border.width: 1
+            border.color: entry.primary ? HyTokens.brandPrimary : HyTokens.borderSubtle
+        }
+        contentItem: RowLayout {
             spacing: HyTokens.spaceSm
-
             Rectangle {
                 Layout.preferredWidth: 30
                 Layout.preferredHeight: 30
@@ -77,7 +79,6 @@ Rectangle {
                     font.family: HyTokens.fontFamily
                 }
             }
-
             ColumnLayout {
                 spacing: 2
                 Layout.fillWidth: true
@@ -99,13 +100,6 @@ Rectangle {
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
-            }
-        }
-
-        HoverHandler { id: entryHover }
-        TapHandler {
-            onTapped: {
-                if (entry.enabled) entry.entryClicked()
             }
         }
     }
