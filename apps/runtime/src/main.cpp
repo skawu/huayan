@@ -1081,6 +1081,21 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("mqttDataBridge", mqttDataBridge);
     engine.rootContext()->setContextProperty(
         "runtimeMockTagBackendActive", mockTagBackendActive);
+    // The S0 Trial Bundle is an engineering aid, NOT a product Runtime page.
+    // Do not expose its entrance on a loaded project, formally admitted
+    // package, PRODUCTION trust binary or Release configuration. Hiding this
+    // UI is not a substitute for the existing native package-admission gate.
+    bool runtimeTrialUiEnabled = false;
+#if !defined(NDEBUG)
+    runtimeTrialUiEnabled =
+        !huayan::infrastructure::runtime::isProductionTrustDomain()
+        && !projectLoaded && !packageAdmitted
+        && !parser.isSet(QStringLiteral("project"))
+        && !parser.isSet(QStringLiteral("package"))
+        && !parser.isSet(QStringLiteral("package-dir"));
+#endif
+    engine.rootContext()->setContextProperty(
+        "runtimeTrialUiEnabled", runtimeTrialUiEnabled);
     engine.rootContext()->setContextProperty("trendService", trendService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
