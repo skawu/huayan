@@ -30,7 +30,11 @@ qt_add_executable(HuayanDesigner
 target_include_directories(HuayanDesigner PRIVATE
     ${HUAYAN_DESIGNER_INCLUDE_DIRS}
     ${CMAKE_SOURCE_DIR}/src/runtime
-    ${CMAKE_SOURCE_DIR}/services/hy-service-engineering-package/src)
+    ${CMAKE_SOURCE_DIR}/services/hy-service-engineering-package/src
+    # Generated at configure time by cmake/HuayanReleaseTrustAnchors.cmake. Designer
+    # compiles runtime_native/RuntimePackageAdmission.cpp directly (verify-only), so
+    # it needs the embedded PUBLIC anchors + trust-domain identity too.
+    ${HUAYAN_TRUST_ANCHOR_DIR})
 # G1.1: ship a bundled canonical schema so a normal user can publish without manually
 # setting HUAYAN_SCHEMA_DIR (the producer's freeze reads it via SchemaRegistry default).
 target_compile_definitions(HuayanDesigner PRIVATE

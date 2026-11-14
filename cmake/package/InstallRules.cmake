@@ -32,6 +32,10 @@
 
 set(_huayan_install_libraries
     HuayanShared
+    # HuayanI18n is a direct runtime dependency of HuayanRuntime (i18n context
+    # property). Without an install rule the exe shipped in the delivery package
+    # failed to start with 0xC0000135 (DLL not found) on a clean machine.
+    HuayanI18n
     HuayanUiBridge
     huayan_iec61499_model
     huayan_rustfs_interface
