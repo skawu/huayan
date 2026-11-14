@@ -130,10 +130,40 @@ ApplicationWindow {
     property var lastCanvasWidgets: []
 
     // P12 双击组件时调用：生成稳定 objectId，持有选中身份，记录待放置组件（含资产信息），跳转 P11。
+    function nextSharedObjectId() {
+        // A page-local counter alone is unsafe across application restarts:
+        // obj-1 may already exist in another saved page or in the current
+        // unsaved canvas. Resolve against the active canonical authority and
+        // every available live projection before reserving a new ID.
+        const used = {}
+        function visit(items) {
+            if (!items || typeof items.length !== "number") return
+            for (let i = 0; i < items.length; ++i) {
+                const id = items[i] && items[i].id
+                if (typeof id === "string" && id.length > 0) used[id] = true
+            }
+        }
+        const doc = projectDocumentController
+                    && projectDocumentController.hasEditingSession
+            ? (projectDocumentController.editingDocument || {}) : {}
+        const canonicalPages = (doc.project && doc.project.pages) || []
+        for (let p = 0; p < canonicalPages.length; ++p)
+            visit(canonicalPages[p] && canonicalPages[p].items)
+        const pages = root._loadedPages || []
+        for (let p = 0; p < pages.length; ++p)
+            visit(pages[p] && pages[p].items)
+        visit(root.lastCanvasWidgets)
+        if (root.pendingCanvasObjectId) used[root.pendingCanvasObjectId] = true
+        let oid = ""
+        do {
+            root._sharedObjectSeq += 1
+            oid = "obj-" + root._sharedObjectSeq
+        } while (used[oid])
+        return oid
+    }
     function insertSharedWidget(type, label, widgetInfo) {
-        if (!projectDocumentController) return ""
-        root._sharedObjectSeq += 1
-        const oid = "obj-" + root._sharedObjectSeq
+        if (!projectDocumentController || !root.projectReady) return ""
+        const oid = root.nextSharedObjectId()
         root.selectedObjectId = oid
         root.pendingCanvasObjectId = oid
         root.pendingCanvasWidgetLabel = label || type
