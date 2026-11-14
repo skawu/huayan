@@ -700,6 +700,10 @@ int main(int argc, char *argv[])
         }
     }
 
+    // Actual data-source provenance: a default/explicit mock tag store is
+    // simulated even when the transport is offline. A canonical or admitted
+    // typed tag authority is not mock merely because the broker is offline.
+    bool mockTagBackendActive = false;
     if (!tagService) {
         const QString backend = parser.value(QStringLiteral("tag-backend"));
         if (backend == QStringLiteral("mock")) {
@@ -750,6 +754,7 @@ int main(int argc, char *argv[])
                 adapter = nullptr;
             } else {
                 tagService = adapter;
+                mockTagBackendActive = true;
 
                 // Drive live simulation through the canonical store.
                 auto pushOne = [](huayan::tagstore::MockTagStore *store,
@@ -1074,6 +1079,8 @@ int main(int argc, char *argv[])
     // #2836 D91-a=A：QML `alarmService` 改指**端口外观**（原名不变；acknowledgeAlarm 经端口，其余走既有）。
     engine.rootContext()->setContextProperty("alarmService", alarmServiceFacade);
     engine.rootContext()->setContextProperty("mqttDataBridge", mqttDataBridge);
+    engine.rootContext()->setContextProperty(
+        "runtimeMockTagBackendActive", mockTagBackendActive);
     engine.rootContext()->setContextProperty("trendService", trendService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
