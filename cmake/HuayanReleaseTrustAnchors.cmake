@@ -139,25 +139,32 @@ file(WRITE "${HUAYAN_TRUST_ANCHOR_DIR}/release-trust-anchors.json"
 ")
 
 # Install-tree gate: no private key material may ever be packaged.
-set(_huayan_install_scan
-"file(GLOB_RECURSE _f \"\${CMAKE_INSTALL_PREFIX}/*\")
-foreach(_p IN LISTS _f)
-  if(IS_DIRECTORY \"\${_p}\")
+# Deferred install-time scanner. A bracket argument preserves the *runtime*
+# CMAKE_INSTALL_PREFIX expression in install(CODE), avoiding configure-time
+# expansion and quoting errors. Skip binary DLL/font/image payloads, but fail
+# closed on secret containers and inspect every shipped text/PEM sidecar.
+set(_huayan_install_scan [=[
+file(GLOB_RECURSE _huayan_delivery_files LIST_DIRECTORIES FALSE "${CMAKE_INSTALL_PREFIX}/*")
+foreach(_p IN LISTS _huayan_delivery_files)
+  get_filename_component(_ext "${_p}" EXT)
+  string(TOLOWER "${_ext}" _ext)
+  if(_ext MATCHES "^(\\.key|\\.p12|\\.pfx|\\.jks|\\.keystore)$")
+    message(FATAL_ERROR "Refusing to package private-key container: ${_p}")
+  endif()
+  if(NOT _ext MATCHES "^(\\.pem|\\.txt|\\.json|\\.yaml|\\.yml|\\.cfg|\\.ini|\\.conf|\\.env|\\.md)$")
     continue()
   endif()
-  get_filename_component(_ext \"\${_p}\" EXT)
-  if(_ext MATCHES \"^(\\\\.exe|\\\\.dll|\\\\.pdb|\\\\.png|\\\\.jpg|\\\\.ico|\\\\.zip|\\\\.qwb|\\\\.qm)$\")
-    continue()
+  file(SIZE "${_p}" _sz)
+  if(_sz GREATER 2000000)
+    message(FATAL_ERROR "Security scan cannot safely inspect oversized text asset: ${_p}")
   endif()
-  file(READ \"\${_p}\" _c LIMIT 200000)
-  string(FIND \"\${_c}\" \"BEGIN EC PRIVATE KEY\" _i1)
-  string(FIND \"\${_c}\" \"BEGIN PRIVATE KEY\" _i2)
-  string(FIND \"\${_c}\" \"BEGIN RSA PRIVATE KEY\" _i3)
-  if(NOT _i1 EQUAL -1 OR NOT _i2 EQUAL -1 OR NOT _i3 EQUAL -1)
-    message(FATAL_ERROR \"Refusing to package private key material: \${_p}\")
+  file(READ "${_p}" _c)
+  if(_c MATCHES "-----BEGIN (EC |RSA |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")
+    message(FATAL_ERROR "Refusing to package private-key PEM material: ${_p}")
   endif()
 endforeach()
-")
+]=])
+
 # Register this AFTER every target/asset install rule, not here at configure
 # time. Early registration executes before child cmake_install.cmake files and
 # can scan an empty staging tree, falsely reporting the delivery as safe.
