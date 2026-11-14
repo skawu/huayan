@@ -242,7 +242,7 @@ Rectangle {
                                 color: root.mutedInkColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -308,7 +308,7 @@ Rectangle {
                                 color: root.mutedInkColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -374,7 +374,7 @@ Rectangle {
                                 color: root.mutedInkColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
