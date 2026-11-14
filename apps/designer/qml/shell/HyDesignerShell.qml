@@ -1602,6 +1602,9 @@ ApplicationWindow {
 
                 delegate: HyToolButton {
                     required property var modelData
+                    // Stable target for Qt's own synthetic mouse input and
+                    // accessibility tooling; this is still the real toolbar.
+                    objectName: "topbar-" + modelData.action
                     // 未实现能力在标签上直接明示并禁用，不靠 tooltip（HyToolButton 无 hovered）。
                     text: modelData.kind === "blocked" ? (modelData.label + "（未实现）") : modelData.label
                     enabled: modelData.kind !== "blocked"
