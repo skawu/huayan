@@ -37,6 +37,12 @@ if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
 endif()
 find_package(OpenSSL REQUIRED)
 
+# B1 (P0-G): provision the release-authority trust anchors and enforce the
+# DEV/PRODUCTION separation (no default DEV trust root in a shipping build,
+# no private key material in the install tree). Must run before any target that
+# includes runtime_native/ReleaseAuthorityCrypto.h.
+include(cmake/HuayanReleaseTrustAnchors.cmake)
+
 # Qt 前缀解析优先级：调用方显式指定（CMake preset / -DCMAKE_PREFIX_PATH）>
 # QTDIR 环境变量 > 本机常见安装位置回退。
 # 注意：此前无条件 PREPEND 硬编码的 mingw_64 会覆盖 preset 选定的 msvc2022_64，

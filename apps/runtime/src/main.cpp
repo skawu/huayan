@@ -67,6 +67,8 @@
 // #2966 / B2: resolve an authorized EnvironmentBindingSet before activating a broker
 // connection (replaces the built-in TEST-only selection with real, signed authorization).
 #include "runtime_native/EnvironmentBindingResolver.h"
+// B1 (P0-G): which release-authority PUBLIC trust root this binary embedded.
+#include "runtime_native/ReleaseAuthorityCrypto.h"
 // #4 国际化：I18nManager 接线为 QML 上下文属性 `i18n`。
 #include "I18nManager.h"
 
@@ -143,6 +145,33 @@ int main(int argc, char *argv[])
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("runtime startup"));
     installStartupCrashDiagnostics(startupLogPath);
+
+    // ── B1 (P0-G): release-authority trust-root identity ──────────────────
+    // A package is only admitted if its signatures verify against the PUBLIC
+    // anchors compiled into THIS binary. State the domain so operators can tell a
+    // production build from an isolated test build, and make the DEV trust root
+    // refuse to masquerade as production when the deployment demands otherwise.
+    {
+        using namespace huayan::infrastructure::runtime;
+        const QString trustDomain = QString::fromLatin1(kReleaseTrustDomainName());
+        const bool productionTrust = isProductionTrustDomain();
+        const QString releaseFp =
+            QString::fromStdString(publicAnchorFingerprint(kReleaseAuthorityPublicKeyPem())).left(16);
+        qInfo().noquote() << "[trust] domain=" << trustDomain
+                          << "releaseAnchorSha256=" << releaseFp;
+        appendStartupLog(QStringLiteral("release trust domain=%1 releaseAnchorSha256=%2")
+                             .arg(trustDomain, releaseFp));
+        if (qEnvironmentVariableIsSet("HUAYAN_REQUIRE_PRODUCTION_TRUST")
+            && qEnvironmentVariableIntValue("HUAYAN_REQUIRE_PRODUCTION_TRUST") == 1
+            && !productionTrust) {
+            qCritical().noquote()
+                << "[trust] refusing to run: HUAYAN_REQUIRE_PRODUCTION_TRUST=1 but this "
+                   "binary embeds the DEV release trust root (domain=DEV). Rebuild with "
+                   "-DHUAYAN_RELEASE_TRUST_DOMAIN=PRODUCTION and provisioned public anchors.";
+            appendStartupLog(QStringLiteral("refused: production trust required but DEV anchors embedded"));
+            return 3;
+        }
+    }
 
     // 应用身份：名称 / 版本 / 组织（#2291 身份收敛）
     app.setApplicationName("Huayan Runtime");

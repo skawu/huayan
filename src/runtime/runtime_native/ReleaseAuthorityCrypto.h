@@ -11,11 +11,20 @@
 // (out-of-process, e.g. a sealed CI job / HSM), so editing any .hy cannot produce
 // a valid release signature.
 //
-// The PEM keys below are DEV placeholders. In production they are rotated to managed
-// secrets: the public key stays embedded (safe), the private key is never embedded
-// and is loaded by the signer from a secret store / file at sign time only.
+// The embedded PUBLIC anchors are generated at configure time by
+// cmake/HuayanReleaseTrustAnchors.cmake. Which anchors land in a binary is an
+// explicit build decision (HUAYAN_RELEASE_TRUST_DOMAIN = DEV | PRODUCTION):
+//   DEV        -> built-in test anchors paired with DEV test private keys
+//                 (isolated TEST trust domain; never a production trust root)
+//   PRODUCTION -> externally provisioned, independent public anchors; the
+//                 configure step refuses DEV anchors and any private key file
+// Either way the PRIVATE key is never embedded: it is loaded by the controlled
+// signer from outside the repository at sign time only.
+
+#include "HuayanReleaseTrustAnchors.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <openssl/bio.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -26,14 +35,22 @@
 
 namespace huayan::infrastructure::runtime {
 
+// "DEV" or "PRODUCTION" — carried so the Runtime can state which trust root it was
+// built with instead of leaving operators to guess.
+inline const char* kReleaseTrustDomainName()
+{
+    return HUAYAN_TRUST_DOMAIN_STRING;
+}
+
+inline bool isProductionTrustDomain()
+{
+    return HUAYAN_TRUST_DOMAIN_IS_PRODUCTION != 0;
+}
+
 // PUBLIC release-authority verification key (safe to embed / ship).
 inline const char* kReleaseAuthorityPublicKeyPem()
 {
-    return
-        "-----BEGIN PUBLIC KEY-----\n"
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEgDM4a5eflLGql83eTeQgOtT73+vn\n"
-        "xUBwLlYbulsYhi5RPMJ6dmPxOTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==\n"
-        "-----END PUBLIC KEY-----\n";
+    return HUAYAN_RELEASE_AUTHORITY_PUBLIC_KEY_PEM;
 }
 
 // PUBLIC approver verification key: the controlled signer uses it to verify that an
@@ -41,12 +58,11 @@ inline const char* kReleaseAuthorityPublicKeyPem()
 // approval source"), not just typed into a CLI flag.
 inline const char* kApproverPublicKeyPem()
 {
-    return
-        "-----BEGIN PUBLIC KEY-----\n"
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+0+dAkHnJoyPjZihAuX/TMv6lcVj\n"
-        "YM8nlI84EMlMM+wX6Bb/DP236p+78xvk9Oqj/F6XL1Oaufc4BdE9du2bug==\n"
-        "-----END PUBLIC KEY-----\n";
+    return HUAYAN_APPROVER_PUBLIC_KEY_PEM;
 }
+
+// Hex SHA-256 of a PEM anchor, for logs/audit without printing key material.
+inline std::string publicAnchorFingerprint(std::string_view pem);
 
 inline std::string toHex(const std::vector<unsigned char>& bytes)
 {
@@ -77,6 +93,18 @@ inline std::vector<unsigned char> fromHex(std::string_view hex)
         out.push_back(static_cast<unsigned char>((hi << 4) | lo));
     }
     return out;
+}
+
+// Hex SHA-256 of a PEM anchor. Used only to log/record which anchor a binary was
+// built with; publishing a public key's fingerprint reveals no secret.
+inline std::string publicAnchorFingerprint(std::string_view pem)
+{
+    unsigned char digest[32];
+    unsigned int len = 0;
+    if (EVP_Digest(pem.data(), pem.size(), digest, &len, EVP_sha256(), nullptr) != 1) {
+        return {};
+    }
+    return toHex(std::vector<unsigned char>(digest, digest + len));
 }
 
 // ECDSA P-256 over SHA-256. `privateKeyPem` is a PEM EC private key. Returns a

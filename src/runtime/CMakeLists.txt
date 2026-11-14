@@ -29,6 +29,9 @@ target_include_directories(hy_runtime_package_native
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_SOURCE_DIR}/src/infrastructure/include
         ${CMAKE_SOURCE_DIR}/depends/rapidjson/include
+        # Generated at configure time by cmake/HuayanReleaseTrustAnchors.cmake:
+        # carries the embedded PUBLIC anchors + trust-domain identity.
+        ${HUAYAN_TRUST_ANCHOR_DIR}
 )
 # RuntimeActivation uses huayan::infrastructure::storage::PhysicalFileCommit for the
 # durable activation-state.json commit. PUBLIC so direct consumers of this lib (tests,
