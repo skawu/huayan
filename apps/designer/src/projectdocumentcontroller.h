@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QStringList>
 #include <memory>
 #include <string>
 
@@ -251,6 +252,11 @@ private:
     // #1177 组态编辑：当前编辑工程的唯一内存权威（project.pages[].items 形状）。
     QVariantMap m_editingDocument;
     int m_editingRevision = 0;
+    // Explicit page deletion is a structural user command, unlike a stale
+    // UI page projection missing a page. Only a save of THIS editing authority
+    // may apply these tombstones to the canonical presentation.
+    QStringList m_deletedEditingPageIds;
+    bool m_authorizedEditingSave = false;
 
     // #1177 模型创作：本工程正式拥有的本地可复用类型（content.definitions 内存权威）。
     QVariantList m_userComponentTypes;
