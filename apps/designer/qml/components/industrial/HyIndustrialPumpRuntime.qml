@@ -19,8 +19,13 @@ Item {
     property var flowRate: 0
     property bool isRunning: false
     property bool hasAlarm: false
+    // Retain the industrial pump's canonical 0/1/2/3 operational state when
+    // Designer switches to live preview; never paint an offline asset green.
+    property int currentState: 0
     readonly property bool running: isRunning === true || isRunning === "运行"
-    readonly property bool fault: hasAlarm === true || hasAlarm === "故障"
+    readonly property bool fault: hasAlarm === true || hasAlarm === "故障" || currentState === 2
+    readonly property bool offline: currentState === 1
+    readonly property bool warning: currentState === 3
     // 内嵌 demo 回退绑定（原型期使用；宿主若透传 componentMetadata.bindingModels 则以其为准）。
     property var bindingModels: [
         { sourceRef: "pressure", targetProperty: "dischargePressure" },
@@ -71,17 +76,30 @@ Item {
         radius: 12
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.fault ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.fault ? HyTokens.stateCritical
+                      : root.warning ? HyTokens.stateWarning : HyTokens.borderSubtle
 
         Column {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 4
             Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true }
-            Text { text: root.running ? "运行中" : "停止"; color: root.running ? HyTokens.stateGood : HyTokens.textSecondary; font.pixelSize: 12 }
+            Text {
+                text: root.offline ? "离线" : root.running ? "运行中" : "停止"
+                color: root.offline ? HyTokens.textDisabled
+                       : root.running ? HyTokens.stateGood : HyTokens.textSecondary
+                font.pixelSize: 12
+            }
             Text { text: "压力 " + (root.dischargePressure !== undefined && root.dischargePressure !== null ? root.dischargePressure : "--") + " MPa"; color: HyTokens.brandPrimary; font.pixelSize: 13 }
             Text { text: "流量 " + (root.flowRate !== undefined && root.flowRate !== null ? root.flowRate : "--") + " m³/h"; color: HyTokens.brandPrimary; font.pixelSize: 13 }
-            Text { text: root.fault ? "故障" : "正常"; color: root.fault ? HyTokens.stateCritical : HyTokens.stateGood; font.pixelSize: 11 }
+            Text {
+                text: root.fault ? "故障" : root.warning ? "预警"
+                      : root.offline ? "离线" : "正常"
+                color: root.fault ? HyTokens.stateCritical
+                       : root.warning ? HyTokens.stateWarning
+                       : root.offline ? HyTokens.textDisabled : HyTokens.stateGood
+                font.pixelSize: 11
+            }
         }
     }
 }
