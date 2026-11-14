@@ -37,9 +37,8 @@ $report = [ordered]@{
 try {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    $scope = [System.Windows.Automation.TreeScope]
     $root = [System.Windows.Automation.AutomationElement]::RootElement
-    $windows = $root.FindAll($scope::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
     $window = $null
     foreach ($w in $windows) {
         try {
@@ -93,20 +92,20 @@ try {
         if ([string]::IsNullOrWhiteSpace($ControlName)) {
             throw "UIA_CONTROL_NAME_REQUIRED: -ControlName is mandatory for Invoke or SetValue"
         }
-        $matches = New-Object System.Collections.ArrayList
-        $nodes = $window.FindAll($scope::Descendants,
+        $matchedElements = New-Object System.Collections.ArrayList
+        $nodes = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             [System.Windows.Automation.Condition]::TrueCondition)
         foreach ($node in $nodes) {
             try {
                 if ($node.Current.Name -ceq $ControlName) {
-                    [void]$matches.Add($node)
+                    [void]$matchedElements.Add($node)
                 }
             } catch {}
         }
-        if ($matches.Count -ne 1) {
-            throw "UIA_TARGET_AMBIGUOUS_OR_MISSING: name '$ControlName' matched $($matches.Count) elements"
+        if ($matchedElements.Count -ne 1) {
+            throw "UIA_TARGET_AMBIGUOUS_OR_MISSING: name '$ControlName' matched $($matchedElements.Count) elements"
         }
-        $target = [System.Windows.Automation.AutomationElement]$matches[0]
+        $target = [System.Windows.Automation.AutomationElement]$matchedElements[0]
         if (-not $target.Current.IsEnabled) {
             throw "UIA_TARGET_DISABLED: $ControlName"
         }
