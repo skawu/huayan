@@ -1300,7 +1300,7 @@ ApplicationWindow {
         return "模拟 " + n
     }
     // #1177 U5：发布真实/模拟边界（#2908 U 序列收尾）——明确哪些能力已接真实子系统、哪些是原型 mock，
-    // 作为可交付演示的边界证据。真实接入与模拟预览的边界在此显式定义，发布时只替换 mock 数据源。
+    // 作为可交付演示的边界证据。现场连接必须经过正式发布和环境授权，不能由模拟预览升级代替。
     readonly property var publishBoundary: ({
         real: [
             "创建、打开及保存本地工程",
@@ -1976,6 +1976,7 @@ ApplicationWindow {
                 DesignerComponents.HyWelcomePage {
                     anchors.fill: parent
                     currentProjectName: root.currentProject.name || ""
+                    projectReady: root.projectReady
                     recentProjects: root.realRecentProjects
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
@@ -1995,6 +1996,7 @@ ApplicationWindow {
                             root.activatePage("P20")
                         } else {
                             root.lastOpenError = "请先创建或打开有效工程，再进入模拟预览。"
+                            root.showStatus(root.lastOpenError)
                         }
                     }
                 }
