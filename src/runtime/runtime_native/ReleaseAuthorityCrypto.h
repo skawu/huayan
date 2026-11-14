@@ -165,4 +165,37 @@ inline std::string releaseApprovalFactString(std::string_view projectId, std::st
     return out;
 }
 
+
+// An approval TICKET is a pre-release credential, not the frozen release-baseline
+// schema. Its approver signature must bind policyId and decidedAt as well as the
+// exact revision and source digest. Using the older releaseApprovalFactString
+// here would leave policy and date editable after the approver had signed.
+// Length-prefix every field so delimiter characters inside a field cannot
+// change which policy or principal was signed.
+inline std::string releaseApprovalTicketFactString(
+    std::string_view projectId, std::string_view revisionId,
+    std::string_view sourceDigest, std::string_view approver,
+    std::string_view decision, std::string_view authorityId,
+    std::string_view policyId, std::string_view decidedAt)
+{
+    std::string out = "huayan.release-approval-ticket/2";
+    const auto append = [&](std::string_view name, std::string_view value) {
+        out += "|";
+        out += name;
+        out += "=";
+        out += std::to_string(value.size());
+        out += ":";
+        out.append(value.data(), value.size());
+    };
+    append("projectId", projectId);
+    append("revisionId", revisionId);
+    append("sourceDigest", sourceDigest);
+    append("approver", approver);
+    append("decision", decision);
+    append("authorityId", authorityId);
+    append("policyId", policyId);
+    append("decidedAt", decidedAt);
+    return out;
+}
+
 }  // namespace huayan::infrastructure::runtime
