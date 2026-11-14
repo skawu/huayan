@@ -14,10 +14,8 @@ Rectangle {
     property bool dataConnected: true
     property string projectName: ""
     property string currentPage: ""
-    // #1177 阶段② / AGENTS.md 硬规则：数据来源（设计态/模拟/在线只读）必须**分开显示**
-    // 且模拟数据须醒目标记，绝不冒充真实运行。原型默认 "simulated"（未接入现场数据源）；
-    // 接入真实 adapter/MQTT 后应由此翻为 "online-readonly"（生产侧改动，不在本原型范围）。
-    property string dataSourceMode: "simulated"
+    // Provenance is a separate axis from connectivity: offline is not mock.
+    property string dataSourceMode: "offline"
     property color panelColor: tokens.pageSurfaceDeep
     property color borderColor: tokens.shadowColorBase
     property color normalColor: tokens.pageSuccess
@@ -52,7 +50,10 @@ Rectangle {
             }
 
             Text {
-                text: root.dataConnected ? (root.status === "error" ? "Error" : root.status === "warning" ? "Warning" : "Normal") : "Offline"
+                text: root.dataSourceMode === "simulated" ? "模拟预览"
+                    : root.status === "error" ? "异常"
+                    : root.status === "warning" ? "警告"
+                    : root.dataConnected ? "在线" : "离线"
                 color: root.status === "error" ? root.errorColor
                     : root.status === "warning" ? root.warningColor
                     : root.dataConnected ? root.normalColor : root.offlineColor
@@ -62,8 +63,8 @@ Rectangle {
             }
 
             Text {
-                visible: !root.dataConnected
-                text: "[Data Disconnected]"
+                visible: !root.dataConnected && root.dataSourceMode !== "simulated"
+                text: "未连接实时数据"
                 color: root.warningColor
                 font.pixelSize: 11
                 font.family: root.monoFontFamily
@@ -77,14 +78,14 @@ Rectangle {
         }
 
         Label {
-            text: "Project: " + (root.projectName.length > 0 ? root.projectName : "No Project")
+            text: "工程：" + (root.projectName.length > 0 ? root.projectName : "未加载")
             color: root.inkColor
             font.pixelSize: 11
             font.family: root.monoFontFamily
         }
 
         Label {
-            text: "Page: " + (root.currentPage.length > 0 ? root.currentPage : "-")
+            text: "画面：" + (root.currentPage.length > 0 ? root.currentPage : "—")
             color: root.mutedInkColor
             font.pixelSize: 11
             font.family: root.monoFontFamily
@@ -109,7 +110,8 @@ Rectangle {
                 objectName: "dataSourceBadge"
                 anchors.centerIn: parent
                 text: root.dataSourceMode === "simulated" ? "模拟数据 SIMULATED"
-                    : root.dataSourceMode === "online-readonly" ? "在线只读 ONLINE-READONLY"
+                    : root.dataSourceMode === "online-readonly" ? "连接在线 ONLINE"
+                    : root.dataSourceMode === "offline" ? "未连接实时数据 OFFLINE"
                     : "设计态 DESIGN"
                 color: srcPill.srcColor
                 font.pixelSize: 10
@@ -148,7 +150,9 @@ Rectangle {
         }
 
         Text {
-            text: "Ready"
+            text: root.dataSourceMode === "simulated" ? "示例预览"
+                  : root.dataConnected ? "连接已建立 · 质量按点位判断"
+                  : "等待数据源连接"
             color: root.mutedInkColor
             font.pixelSize: 11
             font.family: root.monoFontFamily
