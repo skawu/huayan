@@ -50,6 +50,19 @@ $designerType = Get-CacheValue $designerBuild "CMAKE_BUILD_TYPE"
 if ($runtimeType -and $designerType -and $runtimeType -ne $designerType) {
     throw "Mixed CMake build configurations: Runtime=$runtimeType Designer=$designerType"
 }
+
+# Both installs write into the SAME <prefix>/bin, and shared libraries are built
+# once per scope. The `designer` scope forces HUAYAN_BUILD_MQTT=OFF, so its
+# hy_adapters.dll is compiled with HUAYAN_MQTT_ADAPTER=0. Installing the Designer
+# after the Runtime therefore silently replaced the real paho-backed adapter with
+# a no-op one: the shipped Runtime logged "connecting via adapter" and never
+# opened a socket (0 TCP accepts observed against a live broker).
+#
+# Two protections, both evidence-based rather than flag-based:
+#   1) install the Designer FIRST so the Runtime's shared libraries win;
+#   2) after staging, prove the staged shared libraries are byte-identical to the
+#      Runtime build's own copies (see below).
+$runtimeMqtt = Get-CacheValue $runtimeBuild "HUAYAN_BUILD_MQTT"
 if (-not $Configuration -and $runtimeType) { $Configuration = $runtimeType }
 if (-not $Configuration -and $designerType) { $Configuration = $designerType }
 if (-not $Configuration) {
@@ -71,11 +84,30 @@ if ($Configuration -in @("Release", "RelWithDebInfo", "MinSizeRel") -and
 Write-Host "==> Release trust domain: $runtimeTrust"
 
 $cmake = (Get-Command cmake -ErrorAction Stop).Source
-foreach ($build in @($runtimeBuild, $designerBuild)) {
+# Designer FIRST, Runtime LAST: the Runtime owns the runtime-facing shared
+# libraries (hy_adapters carries the paho session boundary) and must win the
+# shared bin/ namespace. See the HUAYAN_BUILD_MQTT note above.
+foreach ($build in @($designerBuild, $runtimeBuild)) {
     Write-Host "==> CMake install: $build ($Configuration)"
     & $cmake --install $build --prefix $outFull --config $Configuration
     if ($LASTEXITCODE -ne 0) {
         throw "CMake install failed (exit=$LASTEXITCODE): $build"
+    }
+}
+
+# Prove the Runtime's shared libraries survived the second install instead of
+# trusting install order alone: every DLL present in both the Runtime build's bin
+# and the staged bin must be byte-identical.
+$runtimeBin = Join-Path $runtimeBuild "bin"
+if (Test-Path -LiteralPath $runtimeBin) {
+    foreach ($dll in Get-ChildItem -LiteralPath $runtimeBin -Filter *.dll -File) {
+        $staged = Join-Path $outFull ("bin/" + $dll.Name)
+        if (-not (Test-Path -LiteralPath $staged)) { continue }
+        $a = (Get-FileHash -LiteralPath $dll.FullName -Algorithm SHA256).Hash
+        $b = (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash
+        if ($a -ne $b) {
+            throw "Staged shared library does not match the Runtime build: $($dll.Name). A different scope overwrote it (check install order and HUAYAN_BUILD_MQTT)."
+        }
     }
 }
 
