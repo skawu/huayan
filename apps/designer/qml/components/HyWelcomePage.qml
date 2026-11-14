@@ -13,6 +13,7 @@ Rectangle {
     id: root
 
     property string currentProjectName: ""
+    property bool projectReady: false
     property bool prototypeMode: false
     property var publishBoundary: ({})
     property var recentProjects: []
@@ -31,6 +32,9 @@ Rectangle {
         required property string summary
         required property string glyph
         property bool primary: false
+        // A disabled work action must not be reachable via tapping or UIA.
+        property bool available: true
+        enabled: entry.available
         signal entryClicked()
 
         // Qt Quick's accessible action is the same product command as a tap.
@@ -40,13 +44,16 @@ Rectangle {
         Accessible.role: Accessible.Button
         Accessible.name: entry.title
         Accessible.description: entry.summary
-        Accessible.focusable: true
-        Accessible.onPressAction: entry.entryClicked()
+        Accessible.focusable: entry.enabled
+        Accessible.onPressAction: {
+            if (entry.enabled) entry.entryClicked()
+        }
 
         Layout.fillWidth: true
         implicitHeight: 64
         radius: HyTokens.radiusMd
-        color: entry.primary ? HyTokens.brandPrimary
+        color: !entry.enabled ? HyTokens.fillReadOnly
+               : entry.primary ? HyTokens.brandPrimary
                : entryHover.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
         border.width: 1
         border.color: entry.primary ? HyTokens.brandPrimary : HyTokens.borderSubtle
@@ -76,7 +83,8 @@ Rectangle {
                 Layout.fillWidth: true
                 Text {
                     text: entry.title
-                    color: entry.primary ? HyTokens.textOnAccent : HyTokens.textPrimary
+                    color: !entry.enabled ? HyTokens.textDisabled
+                           : entry.primary ? HyTokens.textOnAccent : HyTokens.textPrimary
                     font.pixelSize: HyTokens.fontSizePanelTitle
                     font.weight: HyTokens.fontWeightTitle
                     font.family: HyTokens.fontFamily
@@ -84,7 +92,8 @@ Rectangle {
                 }
                 Text {
                     text: entry.summary
-                    color: entry.primary ? HyTokens.brandSoft : HyTokens.textSecondary
+                    color: !entry.enabled ? HyTokens.textDisabled
+                           : entry.primary ? HyTokens.brandSoft : HyTokens.textSecondary
                     font.pixelSize: HyTokens.fontSizeCaption
                     font.family: HyTokens.fontFamily
                     elide: Text.ElideRight
@@ -94,7 +103,11 @@ Rectangle {
         }
 
         HoverHandler { id: entryHover }
-        TapHandler { onTapped: entry.entryClicked() }
+        TapHandler {
+            onTapped: {
+                if (entry.enabled) entry.entryClicked()
+            }
+        }
     }
 
     component PanelTitle: Text {
@@ -201,9 +214,12 @@ Rectangle {
                     onEntryClicked: root.openSampleRequested()
                 }
                 EntryButton {
-                    title: "运行当前工程"
-                    summary: "打开离线模拟预览，不连接现场设备"
+                    title: "预览当前工程"
+                    summary: root.projectReady && root.currentProjectName.trim().length > 0
+                             ? "隔离模拟预览，不连接现场设备"
+                             : "请先创建或打开工程"
                     glyph: "▶"
+                    available: root.projectReady && root.currentProjectName.trim().length > 0
                     onEntryClicked: root.runProjectRequested()
                 }
             }
@@ -256,7 +272,9 @@ Rectangle {
                                     anchors.rightMargin: HyTokens.spaceSm
                                     spacing: 1
                                     Text {
-                                        text: modelData.name || modelData.path || "未命名工程"
+                                        text: modelData.name || (modelData.path
+                                              ? String(modelData.path).replace(/\\/g, "/").split("/").pop()
+                                              : "未命名工程")
                                         color: HyTokens.textPrimary
                                         font.pixelSize: HyTokens.fontSizeCaption
                                         font.weight: HyTokens.fontWeightControl
@@ -265,7 +283,12 @@ Rectangle {
                                         Layout.fillWidth: true
                                     }
                                     Text {
-                                        text: modelData.path || ""
+                                        // Avoid exposing absolute user profile/customer paths on
+                                        // the first-look screen. The authoritative full
+                                        // path is still passed to openRecentRequested.
+                                        text: modelData.path
+                                            ? String(modelData.path).replace(/\\/g, "/").split("/").pop()
+                                            : "本地工程"
                                         color: HyTokens.textSecondary
                                         font.pixelSize: 10
                                         font.family: HyTokens.fontFamily
@@ -306,9 +329,9 @@ Rectangle {
                         anchors.margins: HyTokens.spaceMd
                         spacing: HyTokens.spaceXs
 
-                        PanelTitle { label: "工作模式与功能状态" }
+                        PanelTitle { label: "工程与运行说明" }
                         Text {
-                            text: "工程功能"
+                            text: "目前可以使用"
                             color: HyTokens.stateGood
                             font.pixelSize: HyTokens.fontSizeControl
                             font.family: HyTokens.fontFamily
@@ -327,7 +350,7 @@ Rectangle {
                             }
                         }
                         Text {
-                            text: "模拟与待验证功能"
+                            text: "模拟及需验证的功能"
                             color: HyTokens.stateWarning
                             font.pixelSize: HyTokens.fontSizeControl
                             font.family: HyTokens.fontFamily
