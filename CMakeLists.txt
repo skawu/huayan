@@ -23,6 +23,20 @@ include(GNUInstallDirs)
 # Standard C++ services use Threads::Threads independently of Qt.
 find_package(Threads REQUIRED)
 
+# B1 (P0-G): asymmetric release-authority verification uses OpenSSL. Resolve it
+# ONCE at the top level so OpenSSL_FOUND / OPENSSL_ROOT_DIR / OpenSSL::Crypto are
+# visible in EVERY subdirectory. Previously find_package() was only called inside
+# src/runtime, so sibling directories (apps/runtime, services, tests) evaluated
+# `if(OpenSSL_FOUND ...)` as false and never shipped libcrypto-3-x64.dll — the
+# delivered Runtime/Designer executables could not start on a clean machine.
+if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
+    # Local DevTools OpenSSL for this Draft; CI should provide OpenSSL or set
+    # OPENSSL_ROOT_DIR explicitly.
+    set(OPENSSL_ROOT_DIR "C:/Qt/Tools/OpenSSLv3/Win_x64" CACHE PATH
+        "OpenSSL root (local DevTools)" FORCE)
+endif()
+find_package(OpenSSL REQUIRED)
+
 # Qt 前缀解析优先级：调用方显式指定（CMake preset / -DCMAKE_PREFIX_PATH）>
 # QTDIR 环境变量 > 本机常见安装位置回退。
 # 注意：此前无条件 PREPEND 硬编码的 mingw_64 会覆盖 preset 选定的 msvc2022_64，

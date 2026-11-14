@@ -163,12 +163,16 @@ install(TARGETS HuayanRuntime
 
 # B1 (P0-G): OpenSSL (release-authority EC verify) is dynamically linked; copy the DLL
 # next to the runtime so the admission boundary can load it. The signing key is never shipped.
+# Both the BUILD tree and the INSTALL tree must carry it: the D1 delivery package is
+# assembled from install/bin, so a POST_BUILD-only copy leaves a non-startable exe.
 if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
     add_custom_command(TARGET HuayanRuntime POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
                 "$<TARGET_FILE_DIR:HuayanRuntime>/libcrypto-3-x64.dll"
         COMMENT "Copying OpenSSL libcrypto DLL next to HuayanRuntime")
+    install(FILES "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+            DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 # #33 Runtime QML resource/import 回归：在同一 qrc 树上确定性构造 shell。
