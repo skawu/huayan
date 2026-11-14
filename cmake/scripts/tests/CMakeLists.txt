@@ -44,7 +44,8 @@ set(HUAYAN_SCRIPT_TESTS
     test_qml_style_scatter_equivalence
     test_token_migrate
     test_designer_ia_consistency
-    test_gate_inventory)
+    test_gate_inventory
+    test_release_install_secret_gate)
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
     set(_name "script-${_t}")
     # HUAYAN_ROOT 必须是仓库根。cmake/scripts/tests 相对仓库根是 ../../..，
