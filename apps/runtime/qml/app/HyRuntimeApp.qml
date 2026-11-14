@@ -38,8 +38,10 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.margins: 8
         z: 1000
-        model: i18n.availableLocales
-        currentIndex: model.indexOf(i18n.language)
+        // availableLocales() is a Q_INVOKABLE method, not a property: invoke it and
+        // guard the model so an empty/undefined locale list cannot throw here.
+        model: i18n.availableLocales()
+        currentIndex: model && model.indexOf ? Math.max(0, model.indexOf(i18n.language)) : 0
         onActivated: i18n.loadLanguage(model[index])
         ToolTip.text: { i18n.translationVersion; return i18n.translate("label.language"); }
         ToolTip.visible: hovered

@@ -21,8 +21,10 @@ Item {
     required property var themeObject
     property var runtimeStageHost: validationStage ? validationStage.stageHost : null
 
-    anchors.fill: parent
-
+    // B3 (PR #3097): do NOT set `anchors.fill: parent` here. This component is a
+    // direct child of a Row in HyRuntimeScene.qml, where fill/left/right/... anchors
+    // are forbidden ("Row will not function"). The caller supplies width/height;
+    // the inner delegates can still anchor to this Item as their own parent.
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {

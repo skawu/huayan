@@ -210,16 +210,30 @@ Item {
     }
 
     function applyPropertyMap(target, propertyMap) {
-        if (!propertyMap) {
+        if (!propertyMap || !target) {
             return
         }
 
+        // B3 (PR #3097): a canonical .hy widget may carry design-time-only fields
+        // (e.g. title / unitName) that a given Runtime component does not declare.
+        // Blind assignment throws once per field per repaint and floods the log,
+        // while pretending the value was rendered. Apply ONLY declared properties
+        // and surface unconsumed fields as ONE honest, non-spamming diagnostic.
+        const unconsumed = []
         for (let key in propertyMap) {
+            if (!(key in target)) {
+                unconsumed.push(key)
+                continue
+            }
             try {
                 target[key] = propertyMap[key]
             } catch (error) {
                 console.warn("Failed to apply widget property", key, error)
             }
+        }
+        if (unconsumed.length > 0) {
+            console.warn("Runtime widget has no declared property for design-time field(s):",
+                         unconsumed.join(", "))
         }
     }
 
