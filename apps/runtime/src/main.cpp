@@ -876,6 +876,11 @@ int main(int argc, char *argv[])
     // （外部 publisher → huayan/v1/tags/# → 权威 tag 库 → 看板实时值）在 D0/D1/CI 一键贯通，
     // 无需手动点击连接。缺省（无 --broker）保持原行为：真实模式但不自动连接。
     const QString brokerUri = parser.value(QStringLiteral("broker"));
+    // Startup activation resolved the ONLY permitted endpoint for this formal
+    // package above. Carry that decision into the live, QML-accessible bridge:
+    // without --broker the package remains offline even if a GUI button is used.
+    if (packageAdmitted)
+        mqttDataBridge->enforcePackageBrokerAuthorization(brokerUri);
     if (!brokerUri.isEmpty()) {
         mqttDataBridge->setBrokerUrl(brokerUri);
         QTimer::singleShot(0, mqttDataBridge, [mqttDataBridge]() {
