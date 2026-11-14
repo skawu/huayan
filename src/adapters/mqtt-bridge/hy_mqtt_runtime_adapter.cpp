@@ -774,6 +774,18 @@ constexpr const char *kDiscoveryTopic = "_sys/discovery/#";
 constexpr const char *kHealthTopic = "_sys/health/#";
 constexpr const char *kActionTopic = "huayan/v1/action/result/#";
 
+// Diagnostic only: the GUI may open a TCP/MQTT session before SUBACK.
+// Opt in on the test machine to prove which asynchronous boundary was reached.
+// No credentials, broker URI or live payloads are logged.
+bool traceSubscriptions()
+{
+    static const bool enabled = [] {
+        const char *v = std::getenv("HUAYAN_MQTT_TRACE_SUBSCRIPTIONS");
+        return v && std::strcmp(v, "1") == 0;
+    }();
+    return enabled;
+}
+
 /// #1187 blocker 1: RAII guard proving a callback belongs to the attempt it was
 /// registered with.  The identity comes from the *immutable* context handed to
 /// paho; the mutable adapter generation is only consulted to decide whether
@@ -818,6 +830,11 @@ void onSubscribeSuccess(void *context, MQTTAsync_successData * /*response*/)
         return;
     }
     const int remaining = impl->pendingSubAcks.fetch_sub(1) - 1;
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=SUBACK topic=%s generation=%lld remaining=%d\n",
+                     sub->topic.c_str(), static_cast<long long>(sub->attempt->generation),
+                     remaining);
+    }
     if (remaining != 0)
         return;
     if (impl->failedSubAcks.load() == 0) {
@@ -880,6 +897,10 @@ void issueSubscriptions(Impl *impl,
         opts.onFailure = &onSubscribeFailure;
         opts.context = sub.get();
         const int rc = MQTTAsync_subscribe(impl->client, topic, kQos, &opts);
+        if (traceSubscriptions()) {
+            std::fprintf(stderr, "[mqtt-adapter] phase=SUBSCRIBE_DISPATCH topic=%s generation=%lld rc=%d\n",
+                         topic, static_cast<long long>(attempt->generation), rc);
+        }
         if (rc != MQTTASYNC_SUCCESS) {
             // A synchronous rejection produces no library callback at all, so it
             // is settled here rather than waiting for an acknowledgement that
@@ -910,6 +931,10 @@ void onConnectSuccess(void *context, MQTTAsync_successData * /*response*/)
     impl->connecting.store(false);
     impl->connectSucceeded.store(true);
     impl->connectSuccessCallbacks.fetch_add(1);
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=CONNECT_CALLBACK generation=%lld\n",
+                     static_cast<long long>(attempt->generation));
+    }
     // Subscribe only now that the session is real; Connected is emitted once
     // the subscription set is confirmed (see onSubscribeSuccess).
     issueSubscriptions(impl, attempt);
