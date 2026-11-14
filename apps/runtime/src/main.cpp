@@ -1183,7 +1183,24 @@ int main(int argc, char *argv[])
                     }
                 }
                 const QString screenshotPage = parser.value(QStringLiteral("screenshot-page"));
-                const auto captureFunc = [qw, screenshotPath, &app]() {
+                const bool requiresRealScene =
+                    parser.isSet(QStringLiteral("project"))
+                    || parser.isSet(QStringLiteral("package"))
+                    || parser.isSet(QStringLiteral("package-dir"));
+                const auto captureFunc = [qw, rootObject, requiresRealScene, screenshotPath, &app]() {
+                    // If a real project/package was explicitly requested,
+                    // the welcome screen, blank preview or error page is not
+                    // a legitimate Runtime screenshot evidence artifact.
+                    if (requiresRealScene) {
+                        QObject *scene = rootObject->findChild<QObject*>(
+                            QStringLiteral("runtimeScene"));
+                        if (!scene || !scene->property("hasCurrentPage").toBool()
+                            || scene->property("currentPageId").toString().isEmpty()) {
+                            qCritical() << "Screenshot failed: no loaded Runtime scene/page";
+                            app.exit(3);
+                            return;
+                        }
+                    }
                     QQuickItem *item = qw->contentItem();
                     if (!item) {
                         qCritical() << "Screenshot failed: no contentItem";
@@ -1234,12 +1251,12 @@ int main(int argc, char *argv[])
                             const QString actualPage = scene
                                 ? scene->property("selectedPageId").toString()
                                 : QString();
-                            const QVariantMap currentPage = scene
-                                ? scene->property("currentPage").toMap()
-                                : QVariantMap();
+                            const QString displayedPage = scene
+                                ? scene->property("currentPageId").toString()
+                                : QString();
                             if (!invoked || !selected.toBool()
                                 || actualPage != screenshotPage
-                                || currentPage.value(QStringLiteral("id")).toString() != screenshotPage) {
+                                || displayedPage != screenshotPage) {
                                 qCritical() << "Screenshot failed: Runtime page not selected/rendered"
                                             << "requested" << screenshotPage
                                             << "selected" << actualPage;
