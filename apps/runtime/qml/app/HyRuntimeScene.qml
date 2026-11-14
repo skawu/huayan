@@ -289,9 +289,11 @@ Item {
         }
         if ("tagQuality" in target) {
             const sq = (info.sampleQuality || "").toString().toLowerCase()
-            // unknown 不得冒充 Good：归入 Uncertain(2)，避免空/未知质量被读成实时 Good。
-            target.tagQuality = (sq === "bad") ? 1
-                              : (sq === "uncertain" || sq === "unknown") ? 2 : 0
+            // Explicit Good is the ONLY value allowed to light a Good indicator.
+            // Missing / malformed / never-observed sample quality is Unknown,
+            // not Good. Preserve a genuine Bad as Bad, all other unknowns as
+            // Uncertain, independent of the freshness/connection axis.
+            target.tagQuality = sq === "good" ? 0 : sq === "bad" ? 1 : 2
         }
     }
 
