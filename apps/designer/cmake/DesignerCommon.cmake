@@ -131,8 +131,13 @@ function(huayan_designer_add_qml_test _suffix _main_src)
     add_test(NAME Designer.Shell.${_suffix}
         COMMAND ${_target}
         WORKING_DIRECTORY "${HUAYAN_DESIGNER_TESTS_QML_DIR}")
+    # QML tests that load the production Shell (HyDesignerApp.qml) need the Qt
+    # SDK's QML import tree (QtQuick.Controls/Layouts/Shapes/Dialogs). The test
+    # exe lives in build/.../bin, which has no sibling qml/, so offscreen runs
+    # failed to resolve those modules. Point QML2_IMPORT_PATH at the Qt kit's
+    # qml/ dir derived from Qt6::Core's location — no hardcoded drive/path.
     set_tests_properties(Designer.Shell.${_suffix} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml")
 endfunction()
 
 # huayan_designer_add_unit_test(<Suffix> <main.cpp> [TIMEOUT <sec>])
