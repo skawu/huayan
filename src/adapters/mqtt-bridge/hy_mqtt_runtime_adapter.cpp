@@ -966,9 +966,13 @@ void onConnectFailure(void *context, MQTTAsync_failureData *response)
     impl->failSubscriptions();
 }
 
-void onConnectionLost(void *context, char * /*cause*/)
+void onConnectionLost(void *context, char *cause)
 {
     auto *raw = static_cast<AttemptContext *>(context);
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=ON_CONNECTION_LOST cause=%s\n",
+                     cause ? cause : "(null)");
+    }
     if (!raw || !raw->impl)
         return;
     Impl *impl = raw->impl;
@@ -1072,6 +1076,11 @@ HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter()
 
 bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 {
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=CONNECT_INVOKED url=%s generation=%lld\n",
+                     brokerUrl.c_str(),
+                     static_cast<long long>(m_impl ? m_impl->generation.load() : -1));
+    }
     std::lock_guard<std::mutex> lock(m_mutex);
 
     const std::string url = normalizeBrokerUrl(brokerUrl);
@@ -1152,6 +1161,10 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 
 void HyMqttRuntimeAdapter::disconnect()
 {
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=DISCONNECT_INVOKED generation=%lld\n",
+                     static_cast<long long>(m_impl ? m_impl->generation.load() : -1));
+    }
     std::lock_guard<std::mutex> lock(m_mutex);
 
     // R2-2: invalidate the active generation BEFORE any handle destruction so
