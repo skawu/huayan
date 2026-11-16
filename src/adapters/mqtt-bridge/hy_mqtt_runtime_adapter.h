@@ -114,6 +114,16 @@ public:
     /// semantics are provable behaviourally in both build configurations.
     static int acceptedQualityForSeam(long long rawQuality);
 
+    /// Test seam (cross-process identity): build the MQTT client identity from a
+    /// process token and a per-session generation.  Different processes (tokens)
+    /// and different reconnect generations must never collide on one broker.
+    static std::string makeClientIdForSeam(std::uint64_t processToken,
+                                           std::int64_t generation);
+    /// Test seam: the process-unique token used by this module instance.
+    static std::uint64_t processIdentityTokenForSeam();
+    /// Test seam: the client id used by the most recent connect() attempt.
+    std::string lastClientIdForSeam() const;
+
     /// Test seam (#1187 packet 005): drive the library's MessageArrived path
     /// with a raw topic/payload, exactly as the trampoline would.
     void ingestWireMessageForSeam(const std::string &topic,

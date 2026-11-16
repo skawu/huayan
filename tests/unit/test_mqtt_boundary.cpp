@@ -16,6 +16,7 @@
 #include <QSignalSpy>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <thread>
@@ -953,6 +954,30 @@ private slots:
                  static_cast<int>(msg::TagQuality::Bad));
         QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(255),
                  static_cast<int>(msg::TagQuality::Bad));
+    }
+
+    // ── cross-process clientId uniqueness (broker kick regression) ──────────
+    void client_id_is_unique_across_processes_and_generations()
+    {
+        using huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        const std::string a1 = HyMqttRuntimeAdapter::makeClientIdForSeam(111, 1);
+        const std::string b1 = HyMqttRuntimeAdapter::makeClientIdForSeam(222, 1);
+        const std::string a2 = HyMqttRuntimeAdapter::makeClientIdForSeam(111, 2);
+
+        // Two processes' first attempts must never share an identity.
+        QVERIFY2(a1 != b1, "distinct processes must not collide on clientId");
+        // A reconnect within one process must also be distinguishable.
+        QVERIFY2(a1 != a2, "reconnect generation must change clientId");
+        // The real process token is stable within this module and non-empty.
+        const std::uint64_t token = HyMqttRuntimeAdapter::processIdentityTokenForSeam();
+        QVERIFY(token != 0);
+        QCOMPARE(token, HyMqttRuntimeAdapter::processIdentityTokenForSeam());
+        QVERIFY2(HyMqttRuntimeAdapter::makeClientIdForSeam(token, 1)
+                     != HyMqttRuntimeAdapter::makeClientIdForSeam(token + 1, 1),
+                 "process token must differentiate the identity");
+        // Preserve the documented prefix so no consumer/authorization depends
+        // on a changed identity namespace.
+        QVERIFY(a1.rfind("huayan-runtime-", 0) == 0);
     }
 
     void accepted_wire_semantics_are_normalised_in_the_adapter()

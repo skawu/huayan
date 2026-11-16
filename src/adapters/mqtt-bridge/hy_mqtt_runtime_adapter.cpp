@@ -15,9 +15,13 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#if defined(_WIN32)
+#  include <process.h>
+#endif
 #include <initializer_list>
 #include <iterator>
 #include <map>
@@ -47,6 +51,37 @@ int normalizeQuality(long long raw)
     if (raw >= 64)
         return static_cast<int>(runtime::messaging::TagQuality::Uncertain);
     return static_cast<int>(runtime::messaging::TagQuality::Good);
+}
+
+/// Cross-process MQTT client identity. A broker treats two connections carrying
+/// the same clientId as one session and kicks the earlier one off. The previous
+/// identity (`huayan-runtime-<in-process generation>`) therefore collided across
+/// processes: every process's first attempt was `huayan-runtime-1`. Stamp every
+/// identity with a process-unique token so concurrent Runtime processes stay
+/// independent sessions on one authorized broker. Paho's own reconnect still
+/// reuses the id within one client handle; the generation suffix keeps distinct
+/// connect attempts of a single process observable too. Kept OUTSIDE the
+/// protocol guard so the disabled build exposes the same seam contract.
+std::uint64_t processIdentityToken()
+{
+    static const std::uint64_t token = []() -> std::uint64_t {
+        std::uint64_t seed = static_cast<std::uint64_t>(
+            std::chrono::steady_clock::now().time_since_epoch().count());
+#if defined(_WIN32)
+        seed ^= static_cast<std::uint64_t>(_getpid()) << 32;
+        seed ^= static_cast<std::uint64_t>(_getpid());
+#else
+        seed ^= reinterpret_cast<std::uintptr_t>(&seed) << 16;
+#endif
+        return seed ? seed : 1;  // never hand paho an empty identity suffix
+    }();
+    return token;
+}
+
+std::string makeClientId(std::uint64_t processToken, std::int64_t generation)
+{
+    return "huayan-runtime-" + std::to_string(processToken) + "-"
+           + std::to_string(generation);
 }
 
 }  // namespace
@@ -185,6 +220,8 @@ struct HyMqttRuntimeAdapter::Impl {
 
     std::atomic<bool> connected{false};
     std::atomic<int> generation{0};
+    /// Identity actually handed to MQTTAsync_create for diagnostics/regression.
+    std::string lastClientId;
     /// Explicit dev/test mock selection.  Default false: mock is NEVER inferred
     /// from a missing transport or an unavailable broker (#1187 req. 3).
     std::atomic<bool> mockSelected{false};
@@ -690,6 +727,11 @@ HyMqttRuntimeAdapter::Impl::parseWireTag(const std::string &payload)
 
     WireTag tag;
     tag.value = value;
+    // #1177: a sample with no quality assertion is UNKNOWN, never Good.
+    // The frozen scene layer already refuses to promote missing quality to
+    // Good; the adapter must project the same truth so the canonical
+    // sampleQuality field cannot claim a certainty the wire never asserted.
+    tag.quality = static_cast<int>(msg::TagQuality::Uncertain);
 
     long long quality = 0;
     if (jsonInt(payload, "quality", "q", quality))
@@ -1111,7 +1153,12 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     m_impl->registerAttempt(attempt);          // blocker 6: registry is shared
     discardIssuedCorrelations();              // blockers 4/5: new session, new set
 
-    const std::string clientId = "huayan-runtime-" + std::to_string(thisAttempt);
+    const std::string clientId = makeClientId(processIdentityToken(), thisAttempt);
+    m_impl->lastClientId = clientId;
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=CLIENT_IDENTITY clientId=%s\n",
+                     clientId.c_str());
+    }
 
     int rc = MQTTAsync_create(&m_impl->client, url.c_str(), clientId.c_str(),
                               MQTTCLIENT_PERSISTENCE_NONE, nullptr);
@@ -1673,6 +1720,22 @@ int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
     return normalizeQuality(rawQuality);
 }
 
+std::string HyMqttRuntimeAdapter::makeClientIdForSeam(std::uint64_t processToken,
+                                                      std::int64_t generation)
+{
+    return makeClientId(processToken, generation);
+}
+
+std::uint64_t HyMqttRuntimeAdapter::processIdentityTokenForSeam()
+{
+    return processIdentityToken();
+}
+
+std::string HyMqttRuntimeAdapter::lastClientIdForSeam() const
+{
+    return m_impl ? m_impl->lastClientId : std::string();
+}
+
 void HyMqttRuntimeAdapter::ingestWireMessageForSeam(const std::string &topic,
                                                     const std::string &payload)
 {
@@ -1896,6 +1959,23 @@ int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
     // The accepted wire→domain mapping is transport independent, so the same
     // owner answers for an MQTT-disabled build.
     return normalizeQuality(rawQuality);
+}
+
+std::string HyMqttRuntimeAdapter::makeClientIdForSeam(std::uint64_t processToken,
+                                                      std::int64_t generation)
+{
+    return makeClientId(processToken, generation);
+}
+
+std::uint64_t HyMqttRuntimeAdapter::processIdentityTokenForSeam()
+{
+    return processIdentityToken();
+}
+
+std::string HyMqttRuntimeAdapter::lastClientIdForSeam() const
+{
+    // No transport: no client identity was ever issued.
+    return std::string();
 }
 
 void HyMqttRuntimeAdapter::ingestWireMessageForSeam(const std::string &,
