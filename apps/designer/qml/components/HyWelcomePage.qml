@@ -51,6 +51,10 @@ Rectangle {
         Accessible.description: entry.summary
         Accessible.id: "p01-" + entry.title
         Accessible.focusable: entry.enabled
+        // Stable Qt-side anchor for real synthetic mouse input (same Button
+        // provider UIA invokes); maps a title to a predictable objectName.
+        objectName: "p01Entry-" + ({ "新建工程": "new", "打开工程": "open",
+                                      "打开样例工程": "sample", "预览当前工程": "run" })[entry.title] || title
 
         // Both mouse clicks and UIA Invoke use the same actual Button command.
         onClicked: {

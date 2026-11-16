@@ -136,8 +136,11 @@ function(huayan_designer_add_qml_test _suffix _main_src)
     # exe lives in build/.../bin, which has no sibling qml/, so offscreen runs
     # failed to resolve those modules. Point QML2_IMPORT_PATH at the Qt kit's
     # qml/ dir derived from Qt6::Core's location — no hardcoded drive/path.
+    # Qt6Test.dll / platform plugins live in the Qt kit's bin dir; make the ctest
+    # environment self-contained so real-event QTest runs don't depend on the
+    # caller's PATH (0xC0000135 otherwise).
     set_tests_properties(Designer.Shell.${_suffix} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;PATH=$<TARGET_FILE_DIR:Qt6::Core>")
 endfunction()
 
 # huayan_designer_add_unit_test(<Suffix> <main.cpp> [TIMEOUT <sec>])

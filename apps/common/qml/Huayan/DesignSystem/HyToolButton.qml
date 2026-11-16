@@ -15,6 +15,13 @@ Item {
                            contentRow.implicitWidth + HyTokens.controlPaddingX * 2)
     implicitHeight: HyTokens.controlHeightMd
     activeFocusOnTab: true
+    // 稳定可访问性/自动化锚点：调用方未显式给 objectName 时，按可见文字落定一个。
+    // Repeater delegate 的绑定式 objectName 在 Qt 6.8 句柄化 delegate 首帧可能落空，
+    // 这里兜底保证每个真实工具按钮都能被辅助技术与自动化测试唯一定位。
+    Component.onCompleted: {
+        if (!root.objectName)
+            root.objectName = "tool-" + root.text
+    }
 
     property string text: ""
     property url iconSource: ""

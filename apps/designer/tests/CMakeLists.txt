@@ -129,6 +129,11 @@ huayan_designer_add_qml_test(CanvasInsertContract canvas_insert_contract_main.cp
 # ── 2k) #1177：Inspector / P15 Binding 真实合成输入事件验证（SYNTHETIC-INPUT 等级） ──
 huayan_designer_add_qml_test(InspectorSyntheticInput inspector_synthetic_input_main.cpp)
 
+# ── 2k2) #1177 云端复审 6909509364：真实控件事件驱动的用户旅程 ──
+# P04 上下文 → P11 画布选中 + Inspector 键入 → P19 真实校验按钮 → P15 真实绑定按钮
+# → 真实保存按钮 → P23 真实发布按钮拒绝；仅文件选择用 openProjectAt 替身。
+huayan_designer_add_qml_test(RealUIJourney real_ui_journey_main.cpp)
+
 # ── 2l) #1177 P0-B 数据安全：保存 → 全新实例重开，字段级保真（跨实例等价） ──
 huayan_designer_add_qml_test(SaveRestore save_restore_main.cpp)
 

@@ -259,6 +259,7 @@ Rectangle {
                         onClicked: exportFileDialog.open()
                     }
                     Button {
+                        objectName: "p23RunExport"
                         text: root.exporting ? "处理中…" : "兼容 JSON 导出"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
@@ -305,6 +306,7 @@ Rectangle {
                         onClicked: formalOutputDirDialog.open()
                     }
                     Button {
+                        objectName: "p23RunPublishFormal"
                         text: root.exporting ? "处理中…" : "正式发布（验签目录包）"
                         Accessible.name: "正式发布运行包"
                         Accessible.description: "核验已签名凭证并生成独立目录包；不自动激活现场"

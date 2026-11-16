@@ -2248,6 +2248,7 @@ ApplicationWindow {
             Component {
                 id: buildReleasePageComponent
                 Workspaces.HyP23BuildReleasePage {
+                    objectName: "buildReleasePage"
                     anchors.fill: parent
                     projectFilePath: root.currentProjectFilePath
                     projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""
