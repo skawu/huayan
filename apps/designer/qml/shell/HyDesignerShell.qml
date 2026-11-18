@@ -80,6 +80,9 @@ ApplicationWindow {
     property var _pendingProject: null
     // #1177 P0-B Task1：当前工程是否存在未保存修改；切换工程时据此触发 保存/放弃/取消 确认。
     property bool projectDirty: false
+    // 部署目标（presentation slot 的项目级事实，与 theme/resolution 同类）：
+    // 由 HyProjectPanel Target 下拉框编辑，随保存写入 canonical，重开读回；不另建事实源。
+    property string projectTarget: "Designer"
     // #1177 P0-B Task1/#4：最近一次打开失败的说明；成功打开时清空，用于验证「失败关闭」而非静默成功。
     property string lastOpenError: ""
     // #1177 P0-B Task1：打开冲突确认状态（保存/放弃/取消）。active=true 表示等待用户决定。
@@ -873,7 +876,10 @@ ApplicationWindow {
                 name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
                 pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages,
                 // #1177 新建点位：随保存写入 canonical content.data.tags（Designer-owned 事实）。
-                tags: root.projectTags
+                tags: root.projectTags,
+                // 部署目标：与 theme/resolution 同为 presentation slot 项目级事实，
+                // 经 Controller kProjectFacts 受控写入；仅 UI 显式携带才覆盖 canonical。
+                target: root.projectTarget
             }
         }
         // #1177 组态编辑：跨页保存同样只提交受控补丁（按 pageId/objectId 合并），
@@ -1001,6 +1007,7 @@ ApplicationWindow {
                 root.selectedObjectId = po.selId
                 root.selectedObjectBindableProperties = po.selProps
                 root.selectedObjectLabel = po.selLabel
+                root.projectTarget = po.target || "Designer"
                 // 重新载入 A：恢复画布内容与 Controller 内部状态（用户定义类型等）。
                 if (it && typeof it.loadCanvasLayout === "function") it.loadCanvasLayout()
                 root._canvasLoadedProjectId = (po.project && po.project.projectId) ? po.project.projectId : ""
@@ -1157,7 +1164,7 @@ ApplicationWindow {
             project: root.currentProject, path: root.currentProjectFilePath,
             ready: root.projectReady, bindings: root.objectBindings,
             selId: root.selectedObjectId, selProps: root.selectedObjectBindableProperties,
-            selLabel: root.selectedObjectLabel
+            selLabel: root.selectedObjectLabel, target: root.projectTarget
         }
         root._pendingProject = { projectId: doc.project.projectId, name: doc.project.name }
         // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
@@ -1180,6 +1187,9 @@ ApplicationWindow {
         // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
         root.currentProjectFilePath = filePath
+        // 部署目标随 canonical presentation 读回；缺失保持默认（不发明新事实）。
+        root.projectTarget = (typeof doc.project.target === "string" && doc.project.target.length > 0)
+            ? doc.project.target : "Designer"
         root.projectReady = false
         root.projectDirty = false   // 载入的工程与磁盘一致，未保存状态清零
         root.activatePage("P11")           // 进入 P11；画布在工程身份变化后由 ensureCanvasLoaded 异步载入
@@ -2150,7 +2160,16 @@ ApplicationWindow {
 
             Component {
                 id: projectSettingsPageComponent
-                DesignerComponents.HyProjectPanel { anchors.fill: parent }
+                DesignerComponents.HyProjectPanel {
+                    anchors.fill: parent
+                    targetText: root.projectTarget
+                    onTargetTextChanged: {
+                        if (targetText !== root.projectTarget) {
+                            root.projectTarget = targetText
+                            root.projectDirty = true
+                        }
+                    }
+                }
             }
 
             Component {

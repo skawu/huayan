@@ -1258,7 +1258,12 @@ Rectangle {
             project: {
                 projectId: projectId,
                 name: (projectName && projectName.length > 0) ? projectName : "Designer工程",
-                pages: allPages
+                pages: allPages,
+                // 项目级 presentation 事实（target/theme 同类）必须与画布页同批提交，
+                // 否则画布激活时的保存会绕过 shell.commitProject 而丢失 target 编辑。
+                // 由 shell 持有权威值，画布只转交，不另建事实源。
+                target: (root.shellRoot && typeof root.shellRoot.projectTarget === "string")
+                    ? root.shellRoot.projectTarget : undefined
             }
         }
         // #1177 组态编辑：C++ 权威可用时，QML 只把独有编辑投影（尤其 objectBindings

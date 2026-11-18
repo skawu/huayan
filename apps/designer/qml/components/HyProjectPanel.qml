@@ -15,6 +15,10 @@ Item {
     property string currentProjectCreated
     property string currentProjectModified
     property int themeIndex
+    // 部署目标（canonical presentation 项目级事实），由 shell 传入并在用户切换时回写；
+    // 与 themeIndex 同类，但承载真实工程设置而非仅本地视觉状态。
+    property string targetText: "Designer"
+    readonly property var targetOptions: ["Designer", "Runtime Preview", "Touch HMI"]
     property var projectTags: [
         { name: "pressure", dataType: "double", value: "1.72", description: "泵前压力", isValid: true },
         { name: "motor_status", dataType: "string", value: "running", description: "电机状态", isValid: true },
@@ -132,7 +136,12 @@ Item {
                 Label { text: "Target"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
                 DesignerComponents.HyStyledComboBox {
                     Layout.fillWidth: true
-                    model: ["Designer", "Runtime Preview", "Touch HMI"]
+                    objectName: "projectTargetComboBox"  // 稳定的真实控件锚点（供合成鼠标/无障碍定位）
+                    model: projectPanel.targetOptions
+                    currentIndex: {
+                        const idx = projectPanel.targetOptions.indexOf(projectPanel.targetText)
+                        return idx >= 0 ? idx : 0
+                    }
                     inkColor: projectPanel.inkColor
                     panelColor: projectPanel.panelColor
                     panelSoftColor: projectPanel.panelSoftColor
@@ -140,7 +149,7 @@ Item {
                     borderColor: projectPanel.borderColor
                     panelAltColor: projectPanel.panelAltColor
                     bodyFontFamily: projectPanel.bodyFontFamily
-                    onActivated: {} // TODO: handle target change
+                    onActivated: projectPanel.targetText = projectPanel.targetOptions[currentIndex]
                 }
 
                 Label { text: "Theme"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }

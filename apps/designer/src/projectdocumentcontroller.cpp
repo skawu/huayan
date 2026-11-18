@@ -538,6 +538,9 @@ QVariantMap canonicalDocumentToQt(
         if (presentationFacts.contains(QStringLiteral("theme"))) {
             project["theme"] = presentationFacts.value(QStringLiteral("theme"));
         }
+        if (presentationFacts.contains(QStringLiteral("target"))) {
+            project["target"] = presentationFacts.value(QStringLiteral("target"));
+        }
     }
 
     // #1222 Round-3 Convergence（HR-05 F3）：canonical owning domain
@@ -1057,7 +1060,9 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
     rapidjson::Document::AllocatorType& alloc = base.GetAllocator();
 
     // 1) 项目级 Designer-owned 事实：仅当 UI 显式携带且非空时才覆盖。
-    static const char* kProjectFacts[] = {"entryPageId", "designResolution", "theme"};
+    // `target`（部署目标：Designer / Runtime Preview / Touch HMI）与 theme/resolution
+    // 同为 presentation slot 的项目级事实，走同一受控写入链，不新建事实源。
+    static const char* kProjectFacts[] = {"entryPageId", "designResolution", "theme", "target"};
     const QVariantList uiPages = projectMap.value(QStringLiteral("pages")).toList();
 
     // 2) page 级合并：以 canonical 基底为准；同 id 的 UI page 合并进去，
@@ -1287,7 +1292,7 @@ QVariantMap parseOwnedSlotFacts(const QString& slotJson,
     return out;
 }
 
-/// 提取 presentation 层的项目级事实：entryPageId / designResolution / theme。
+/// 提取 presentation 层的项目级事实：entryPageId / designResolution / theme / target。
 /// 这些键与 `pages` 并列位于同一 slot；缺失则不出现在返回 map 中（不发明默认值）。
 QVariantMap parsePresentationFacts(const QString& presentationJson)
 {
@@ -1322,6 +1327,13 @@ QVariantMap parsePresentationFacts(const QString& presentationJson)
         // 忠实投影：字符串主题名保持字符串，结构化主题（对象/数组）保持结构化，
         // 使真实 QML canvas 拿到与权威 presentation 同形的主题事实。
         out["theme"] = jsonValueToVariant(d["theme"]);
+    }
+    if (d.HasMember("target") && d["target"].IsString()) {
+        // 部署目标（Designer / Runtime Preview / Touch HMI）为字符串项目事实，
+        // 与 theme 同形读回；缺失/非字符串即不出现，不发明默认值。
+        out["target"] = QString::fromUtf8(
+            d["target"].GetString(),
+            static_cast<int>(d["target"].GetStringLength()));
     }
     return out;
 }
@@ -2312,6 +2324,17 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
     if (uiProject.contains(QStringLiteral("tags"))) {
         project.insert(QStringLiteral("tags"), uiProject.value(QStringLiteral("tags")));
         changed = true;
+    }
+    // 部署目标（presentation slot 项目级事实，与 theme/resolution 同类）：
+    // 仅在 UI 显式携带字符串值时写入编辑文档；saveEditingProject → saveProject 经
+    // mergeUiEditsIntoCanonicalPresentation 受控写入 canonical presentation。
+    // 不新建事实源、不改动 root canonical facts。
+    if (uiProject.contains(QStringLiteral("target"))) {
+        const QString target = uiProject.value(QStringLiteral("target")).toString();
+        if (!target.isEmpty()) {
+            project.insert(QStringLiteral("target"), target);
+            changed = true;
+        }
     }
     if (changed) {
         project.insert(QStringLiteral("pages"), pages);

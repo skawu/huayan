@@ -146,7 +146,7 @@ const QString kJourneyLabel = QStringLiteral("出口压力(真实UI旅程)");
 }  // namespace
 
 // [INDEPENDENT-PROCESS-RELOAD] 新 OS 进程用完整 Designer QML/Controller 重开并核对。
-static int verifyReopen(const QString& path)
+static int verifyReopen(const QString& path, const QString& expectedTarget = QString())
 {
     int failures = 0;
     auto vc = [&](bool ok, const QString& m) {
@@ -158,10 +158,16 @@ static int verifyReopen(const QString& path)
     if (!f.isOpen()) return 1;
     const QJsonObject doc = QJsonDocument::fromJson(f.readAll()).object();
     f.close();
-    const QJsonArray pages = doc.value(QStringLiteral("content")).toObject()
-                                 .value(QStringLiteral("presentation")).toObject()
-                                 .value(QStringLiteral("pages")).toArray();
+    const QJsonObject presentation = doc.value(QStringLiteral("content")).toObject()
+                                         .value(QStringLiteral("presentation")).toObject();
+    const QJsonArray pages = presentation.value(QStringLiteral("pages")).toArray();
     vc(!pages.isEmpty(), QStringLiteral("[INDEPENDENT] presentation pages present"));
+    if (!expectedTarget.isEmpty()) {
+        const QString targetOnDisk = presentation.value(QStringLiteral("target")).toString();
+        vc(targetOnDisk == expectedTarget,
+           QStringLiteral("[INDEPENDENT] target '%1' persisted in presentation (got '%2')")
+               .arg(expectedTarget, targetOnDisk));
+    }
     bool labelOk = false;
     for (const QJsonValue& pv : pages)
         for (const QJsonValue& iv : pv.toObject().value(QStringLiteral("items")).toArray()) {
@@ -179,7 +185,8 @@ int main(int argc, char** argv)
 {
     if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
         QCoreApplication core(argc, argv);
-        const int r = verifyReopen(QString::fromLocal8Bit(argv[2]));
+        const QString expectedTarget = argc >= 4 ? QString::fromLocal8Bit(argv[3]) : QString();
+        const int r = verifyReopen(QString::fromLocal8Bit(argv[2]), expectedTarget);
         fflush(stdout); fflush(stderr); _exit(r);
     }
     setvbuf(stdout, nullptr, _IONBF, 0);
@@ -196,6 +203,8 @@ int main(int argc, char** argv)
         + QStringLiteral("/huayan-real-ui-journey.hy");
     QFile::remove(userCopy);
     check(QFile::copy(src, userCopy), QStringLiteral("copy canonical sample as user working copy"));
+    // 跨引擎 block 保存期望 target，供独立进程 reopen 核对（默认样例工程值）。
+    QString expectedTarget = QStringLiteral("Designer");
 
     int failures = 0;
     {
@@ -225,6 +234,34 @@ int main(int argc, char** argv)
         check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P04")))),
               QStringLiteral("[REAL-COMMAND] navigate to P04"));
         QTest::qWait(200);
+        // Target 设置实际位于 P06（工程设置页），由 projectSettingsPageComponent 提供。
+        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06")))),
+              QStringLiteral("[REAL-COMMAND] navigate to P06 project settings"));
+        QTest::qWait(300);
+
+        // ── 真实键盘切换工程设置 Target 下拉框（Designer → Touch HMI）──
+        // HyProjectPanel.Target 经 shell.projectTarget 双向绑定 canonical presentation。
+        QQuickItem* targetCombo = root->findChild<QQuickItem*>(QStringLiteral("projectTargetComboBox"));
+        check(targetCombo != nullptr,
+              QStringLiteral("[REAL-UI] P06 project Target ComboBox present"));
+        if (targetCombo) {
+            const QString before = root->property("projectTarget").toString();
+            targetCombo->forceActiveFocus();
+            QTest::qWait(60);
+            // Qt Controls ComboBox：Down 展开，End 选末项（Touch HMI），Return 确认提交。
+            QTest::keyClick(window, Qt::Key_Down);
+            QTest::qWait(80);
+            QTest::keyClick(window, Qt::Key_End);
+            QTest::qWait(80);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTest::qWait(120);
+            expectedTarget = root->property("projectTarget").toString();
+            check(expectedTarget == QStringLiteral("Touch HMI") && expectedTarget != before,
+                  QStringLiteral("[REAL-KEY] Target ComboBox changed projectTarget '%1' -> '%2'")
+                      .arg(before, expectedTarget));
+            check(root->property("projectDirty").toBool(),
+                  QStringLiteral("[C++-AUTHORITY] Target edit marked project dirty"));
+        }
 
         // P11：进入画布，真实鼠标点选构件 + 真实键盘改 Inspector label。
         QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
@@ -341,7 +378,7 @@ int main(int argc, char** argv)
     // 独立 OS 进程重开核对（保存事实与界面编辑一致）。
     QProcess child;
     child.setProgram(QCoreApplication::applicationFilePath());
-    child.setArguments({QStringLiteral("--verify-reopen"), userCopy});
+    child.setArguments({QStringLiteral("--verify-reopen"), userCopy, expectedTarget});
     child.start();
     const bool finished = child.waitForFinished(30000);
     const QByteArray co = child.readAllStandardOutput();
