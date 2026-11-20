@@ -82,7 +82,15 @@ ApplicationWindow {
     property bool projectDirty: false
     // 部署目标（presentation slot 的项目级事实，与 theme/resolution 同类）：
     // 由 HyProjectPanel Target 下拉框编辑，随保存写入 canonical，重开读回；不另建事实源。
+    // projectTarget 是【显示值】：工程未指定 Target 时也显示 "Designer" 便于用户选择。
+    // projectTargetExplicit 才是【是否可写回】：仅当工程已有合法 target 或用户在界面明确
+    // 选择过才为 true。false 时保存不携带 target，避免"只改别的字段"就向旧工程发明事实。
     property string projectTarget: "Designer"
+    property bool projectTargetExplicit: false
+    // 主题索引（presentation.theme.designerThemeIndex，整数）。theme 是结构化对象，
+    // 保留同形读回/写回，不转成字符串。注意：三个主题名称目前没有真实运行时样式效果，
+    // P06 面板已明确标注，避免用户误认为修改会改变界面主题。
+    property int projectThemeIndex: 0
     // #1177 P0-B Task1/#4：最近一次打开失败的说明；成功打开时清空，用于验证「失败关闭」而非静默成功。
     property string lastOpenError: ""
     // #1177 P0-B Task1：打开冲突确认状态（保存/放弃/取消）。active=true 表示等待用户决定。
@@ -876,12 +884,15 @@ ApplicationWindow {
                 name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
                 pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages,
                 // #1177 新建点位：随保存写入 canonical content.data.tags（Designer-owned 事实）。
-                tags: root.projectTags,
-                // 部署目标：与 theme/resolution 同为 presentation slot 项目级事实，
-                // 经 Controller kProjectFacts 受控写入；仅 UI 显式携带才覆盖 canonical。
-                target: root.projectTarget
+                tags: root.projectTags
             }
         }
+        // 部署目标：仅当工程已有合法 target 或用户在界面明确选择过才写入保存投影。
+        // 显示默认值（explicit=false）不携带 target，避免"只改别的字段"向旧工程发明事实。
+        if (root.projectTargetExplicit) document.project.target = root.projectTarget
+        // 主题索引：theme 为结构化对象，仅提交改动的 designerThemeIndex；
+        // C++ 字段级合并保留 canonical theme 中的 designerTarget 等未知字段。
+        document.project.theme = { designerThemeIndex: root.projectThemeIndex }
         // #1177 组态编辑：跨页保存同样只提交受控补丁（按 pageId/objectId 合并），
         // 由 Controller 当前权威直接落盘；画布卸载时 stale 缓存不得整份覆盖权威。
         const ctrl = projectDocumentController
@@ -1008,6 +1019,8 @@ ApplicationWindow {
                 root.selectedObjectBindableProperties = po.selProps
                 root.selectedObjectLabel = po.selLabel
                 root.projectTarget = po.target || "Designer"
+                root.projectTargetExplicit = !!po.targetExplicit
+                root.projectThemeIndex = (typeof po.themeIndex === "number") ? po.themeIndex : 0
                 // 重新载入 A：恢复画布内容与 Controller 内部状态（用户定义类型等）。
                 if (it && typeof it.loadCanvasLayout === "function") it.loadCanvasLayout()
                 root._canvasLoadedProjectId = (po.project && po.project.projectId) ? po.project.projectId : ""
@@ -1164,7 +1177,8 @@ ApplicationWindow {
             project: root.currentProject, path: root.currentProjectFilePath,
             ready: root.projectReady, bindings: root.objectBindings,
             selId: root.selectedObjectId, selProps: root.selectedObjectBindableProperties,
-            selLabel: root.selectedObjectLabel, target: root.projectTarget
+            selLabel: root.selectedObjectLabel, target: root.projectTarget,
+            targetExplicit: root.projectTargetExplicit, themeIndex: root.projectThemeIndex
         }
         root._pendingProject = { projectId: doc.project.projectId, name: doc.project.name }
         // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
@@ -1187,9 +1201,24 @@ ApplicationWindow {
         // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
         root.currentProjectFilePath = filePath
-        // 部署目标随 canonical presentation 读回；缺失保持默认（不发明新事实）。
-        root.projectTarget = (typeof doc.project.target === "string" && doc.project.target.length > 0)
-            ? doc.project.target : "Designer"
+        // 部署目标随 canonical presentation 读回。合法值→显示且 explicit=true（已有事实）；
+        // 缺失/非法→显示默认 "Designer" 但 explicit=false（未显式选择，保存不发明新事实）。
+        {
+            const t = doc.project.target
+            const validTargets = ["Designer", "Runtime Preview", "Touch HMI"]
+            if (typeof t === "string" && validTargets.indexOf(t) >= 0) {
+                root.projectTarget = t
+                root.projectTargetExplicit = true
+            } else {
+                root.projectTarget = "Designer"
+                root.projectTargetExplicit = false
+            }
+            // 主题索引随结构化 theme 对象读回（保型，不强制转字符串）。
+            const th = doc.project.theme
+            root.projectThemeIndex = (th && typeof th === "object"
+                && typeof th.designerThemeIndex === "number")
+                    ? th.designerThemeIndex : 0
+        }
         root.projectReady = false
         root.projectDirty = false   // 载入的工程与磁盘一致，未保存状态清零
         root.activatePage("P11")           // 进入 P11；画布在工程身份变化后由 ensureCanvasLoaded 异步载入
@@ -2166,6 +2195,14 @@ ApplicationWindow {
                     onTargetTextChanged: {
                         if (targetText !== root.projectTarget) {
                             root.projectTarget = targetText
+                            root.projectTargetExplicit = true   // 用户显式选择 ⇒ 允许写回 canonical
+                            root.projectDirty = true
+                        }
+                    }
+                    themeIndex: root.projectThemeIndex
+                    onThemeIndexChanged: {
+                        if (themeIndex !== root.projectThemeIndex) {
+                            root.projectThemeIndex = themeIndex
                             root.projectDirty = true
                         }
                     }

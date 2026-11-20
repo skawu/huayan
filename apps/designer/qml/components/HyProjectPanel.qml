@@ -155,6 +155,7 @@ Item {
                 Label { text: "Theme"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
                 DesignerComponents.HyStyledComboBox {
                     Layout.fillWidth: true
+                    objectName: "projectThemeComboBox"
                     model: ["Ocean", "Control Room", "Slate"]
                     currentIndex: themeIndex
                     inkColor: projectPanel.inkColor
@@ -165,6 +166,14 @@ Item {
                     panelAltColor: projectPanel.panelAltColor
                     bodyFontFamily: projectPanel.bodyFontFamily
                     onActivated: themeIndex = currentIndex
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "主题设置会随工程保存；主题名称当前不改变画布样式（预览能力未接入）。"
+                    color: mutedInkColor
+                    font.pixelSize: 9
+                    wrapMode: Text.WordWrap
+                    font.family: bodyFontFamily
                 }
             }
         }

@@ -60,6 +60,20 @@ namespace {
 
 using huayan::application::engineering::ProjectWriteOutcome;
 
+// #1177 P06 部署目标：唯一合法的三个选项（与 HyProjectPanel.targetOptions 对齐）。
+// 严格 fail-closed：仅接受 QString 且精确匹配其一；整数/空串/未知枚举一律不合法，
+// 绝不用 toString() 把非字符串隐式转换成合法值，也不把未知字符串写进 canonical。
+bool isValidDesignerTarget(const QVariant &value)
+{
+    if (value.metaType().id() != QMetaType::QString)
+        return false;
+    static const QStringList kAllowed{
+        QStringLiteral("Designer"),
+        QStringLiteral("Runtime Preview"),
+        QStringLiteral("Touch HMI")};
+    return kAllowed.contains(value.toString());
+}
+
 // B3（ADR-HY-012）：优先从安装目录下的 builtin 工业资产包离线解析目录快照，
 // 多包加载（ADR-HY-012 / 路线图①「加载用户/行业资产包」）：扫描安装布局下
 // assets/primitives/<industry>/catalog.json 的每个子目录作为一个 builtin 资产包，
@@ -1126,6 +1140,26 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
             && uiValue.toString().isEmpty()) {
             continue;   // 空串不构成 UI 事实 ⇒ 保留 canonical
         }
+        // target 是受枚举约束的项目事实：非字符串/未知枚举不得写入 canonical，
+        // 防止经 saveProject 直写路径绕过 applyUiProjectionPatch 的校验。
+        if (key == QStringLiteral("target") && !isValidDesignerTarget(uiValue)) {
+            continue;
+        }
+        // theme 是结构化对象（如 {designerTarget, designerThemeIndex}）。UI 只提交
+        // 它改动的字段，canonical 中其它字段（含未知扩展）必须逐字保留——字段级合并，
+        // 绝不以只含 designerThemeIndex 的小对象整值替换掉 designerTarget。
+        if (key == QStringLiteral("theme") && base.HasMember("theme")
+            && base["theme"].IsObject()
+            && uiValue.metaType().id() == QMetaType::QVariantMap) {
+            QVariantMap merged = jsonValueToVariant(base["theme"]).toMap();
+            const QVariantMap uiTheme = uiValue.toMap();
+            for (auto it = uiTheme.cbegin(); it != uiTheme.cend(); ++it)
+                merged.insert(it.key(), it.value());
+            rapidjson::Value mergedMember;
+            variantToJsonValue(QVariant(merged), mergedMember, alloc);
+            base["theme"] = mergedMember;
+            continue;
+        }
         rapidjson::Value member;
         variantToJsonValue(uiValue, member, alloc);
         if (base.HasMember(fact)) {
@@ -1329,11 +1363,13 @@ QVariantMap parsePresentationFacts(const QString& presentationJson)
         out["theme"] = jsonValueToVariant(d["theme"]);
     }
     if (d.HasMember("target") && d["target"].IsString()) {
-        // 部署目标（Designer / Runtime Preview / Touch HMI）为字符串项目事实，
-        // 与 theme 同形读回；缺失/非字符串即不出现，不发明默认值。
-        out["target"] = QString::fromUtf8(
+        // 部署目标为受枚举约束的字符串项目事实。缺失/非字符串/未知枚举一律不出现，
+        // 不发明默认值；UI 侧据此保持"未显式选择"状态，不静默重写 canonical。
+        const QString target = QString::fromUtf8(
             d["target"].GetString(),
             static_cast<int>(d["target"].GetStringLength()));
+        if (isValidDesignerTarget(QVariant(target)))
+            out["target"] = target;
     }
     return out;
 }
@@ -2325,16 +2361,26 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
         project.insert(QStringLiteral("tags"), uiProject.value(QStringLiteral("tags")));
         changed = true;
     }
-    // 部署目标（presentation slot 项目级事实，与 theme/resolution 同类）：
-    // 仅在 UI 显式携带字符串值时写入编辑文档；saveEditingProject → saveProject 经
-    // mergeUiEditsIntoCanonicalPresentation 受控写入 canonical presentation。
-    // 不新建事实源、不改动 root canonical facts。
-    if (uiProject.contains(QStringLiteral("target"))) {
-        const QString target = uiProject.value(QStringLiteral("target")).toString();
-        if (!target.isEmpty()) {
-            project.insert(QStringLiteral("target"), target);
-            changed = true;
-        }
+    // 部署目标（presentation slot 项目级事实）：仅当 UI 显式携带【合法枚举的
+    // QString】才写入；整数/空串/未知 target 一律拒绝（保留 canonical，绝不用
+    // toString() 制造合法值）。未携带 target 键时保持权威原值——这样"旧工程无
+    // target、用户只改别的字段"不会发明新事实。
+    if (uiProject.contains(QStringLiteral("target"))
+        && isValidDesignerTarget(uiProject.value(QStringLiteral("target")))) {
+        project.insert(QStringLiteral("target"), uiProject.value(QStringLiteral("target")));
+        changed = true;
+    }
+    // theme 是结构化对象：QML 只提交改动字段（如 designerThemeIndex），在 editing
+    // 权威里做字段级合并，保留 designerTarget 等既有字段，再由 saveEditingProject
+    // 的 canonical 合并链原样保型落盘。禁止整值替换丢失未知字段。
+    if (uiProject.contains(QStringLiteral("theme"))
+        && uiProject.value(QStringLiteral("theme")).metaType().id() == QMetaType::QVariantMap) {
+        QVariantMap mergedTheme = project.value(QStringLiteral("theme")).toMap();
+        const QVariantMap uiTheme = uiProject.value(QStringLiteral("theme")).toMap();
+        for (auto it = uiTheme.cbegin(); it != uiTheme.cend(); ++it)
+            mergedTheme.insert(it.key(), it.value());
+        project.insert(QStringLiteral("theme"), mergedTheme);
+        changed = true;
     }
     if (changed) {
         project.insert(QStringLiteral("pages"), pages);

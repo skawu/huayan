@@ -1258,14 +1258,18 @@ Rectangle {
             project: {
                 projectId: projectId,
                 name: (projectName && projectName.length > 0) ? projectName : "Designer工程",
-                pages: allPages,
-                // 项目级 presentation 事实（target/theme 同类）必须与画布页同批提交，
-                // 否则画布激活时的保存会绕过 shell.commitProject 而丢失 target 编辑。
-                // 由 shell 持有权威值，画布只转交，不另建事实源。
-                target: (root.shellRoot && typeof root.shellRoot.projectTarget === "string")
-                    ? root.shellRoot.projectTarget : undefined
+                pages: allPages
             }
         }
+        // 项目级 presentation 事实须与画布页同批提交，否则画布激活时的保存会绕过
+        // shell.commitProject 而丢失编辑。由 shell 持有权威值，画布只按条件转交、
+        // 不另建事实源：target 仅在工程已有值或用户显式选择过（explicit）时才携带，
+        // 显示默认值不得向旧工程发明新事实。
+        if (root.shellRoot && root.shellRoot.projectTargetExplicit)
+            document.project.target = root.shellRoot.projectTarget
+        // Theme 同批转交（字段级合并由 C++ 保证保留 designerTarget 等未知字段）。
+        if (root.shellRoot && typeof root.shellRoot.projectThemeIndex === "number")
+            document.project.theme = { designerThemeIndex: root.shellRoot.projectThemeIndex }
         // #1177 组态编辑：C++ 权威可用时，QML 只把独有编辑投影（尤其 objectBindings
         // 合并结果）作为受控补丁按 pageId/objectId 合并进权威，再由权威直接落盘；
         // 绝不用 QML 旧快照整份替换权威。旧宿主/测试替身回退既有契约。

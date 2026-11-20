@@ -146,7 +146,8 @@ const QString kJourneyLabel = QStringLiteral("出口压力(真实UI旅程)");
 }  // namespace
 
 // [INDEPENDENT-PROCESS-RELOAD] 新 OS 进程用完整 Designer QML/Controller 重开并核对。
-static int verifyReopen(const QString& path, const QString& expectedTarget = QString())
+static int verifyReopen(const QString& path, const QString& expectedTarget = QString(),
+                        int expectedThemeIndex = -1)
 {
     int failures = 0;
     auto vc = [&](bool ok, const QString& m) {
@@ -168,6 +169,15 @@ static int verifyReopen(const QString& path, const QString& expectedTarget = QSt
            QStringLiteral("[INDEPENDENT] target '%1' persisted in presentation (got '%2')")
                .arg(expectedTarget, targetOnDisk));
     }
+    if (expectedThemeIndex >= 0) {
+        const QJsonObject theme = presentation.value(QStringLiteral("theme")).toObject();
+        vc(theme.value(QStringLiteral("designerThemeIndex")).toInt(-1) == expectedThemeIndex,
+           QStringLiteral("[INDEPENDENT] theme.designerThemeIndex == %1").arg(expectedThemeIndex));
+        vc(theme.value(QStringLiteral("designerTarget")).toString() == QStringLiteral("Designer"),
+           QStringLiteral("[INDEPENDENT] theme.designerTarget preserved across restart"));
+        vc(theme.value(QStringLiteral("unknownPreserved")).toString() == QStringLiteral("keep-me"),
+           QStringLiteral("[INDEPENDENT] unknown theme field preserved across restart"));
+    }
     bool labelOk = false;
     for (const QJsonValue& pv : pages)
         for (const QJsonValue& iv : pv.toObject().value(QStringLiteral("items")).toArray()) {
@@ -186,7 +196,8 @@ int main(int argc, char** argv)
     if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
         QCoreApplication core(argc, argv);
         const QString expectedTarget = argc >= 4 ? QString::fromLocal8Bit(argv[3]) : QString();
-        const int r = verifyReopen(QString::fromLocal8Bit(argv[2]), expectedTarget);
+        const int expectedTheme = argc >= 5 ? QString::fromLocal8Bit(argv[4]).toInt() : -1;
+        const int r = verifyReopen(QString::fromLocal8Bit(argv[2]), expectedTarget, expectedTheme);
         fflush(stdout); fflush(stderr); _exit(r);
     }
     setvbuf(stdout, nullptr, _IONBF, 0);
@@ -203,8 +214,31 @@ int main(int argc, char** argv)
         + QStringLiteral("/huayan-real-ui-journey.hy");
     QFile::remove(userCopy);
     check(QFile::copy(src, userCopy), QStringLiteral("copy canonical sample as user working copy"));
-    // 跨引擎 block 保存期望 target，供独立进程 reopen 核对（默认样例工程值）。
+    // [FIXTURE] 参考样例没有 theme 对象。注入一个"旧工程已有的结构化 theme"
+    // （含未知扩展字段），使真实 UI 主题编辑 + 重启能够证明字段级合并保型，
+    // 而不是只验证一个凭空新建的小对象。仅改工作副本，样例源文件不动。
+    {
+        QFile uf(userCopy);
+        const bool opened = uf.open(QIODevice::ReadOnly);
+        QJsonObject doc = opened ? QJsonDocument::fromJson(uf.readAll()).object() : QJsonObject();
+        uf.close();
+        QJsonObject content = doc.value(QStringLiteral("content")).toObject();
+        QJsonObject presentation = content.value(QStringLiteral("presentation")).toObject();
+        QJsonObject theme;
+        theme.insert(QStringLiteral("designerTarget"), QStringLiteral("Designer"));
+        theme.insert(QStringLiteral("designerThemeIndex"), 0);
+        theme.insert(QStringLiteral("unknownPreserved"), QStringLiteral("keep-me"));
+        presentation.insert(QStringLiteral("theme"), theme);
+        content.insert(QStringLiteral("presentation"), presentation);
+        doc.insert(QStringLiteral("content"), content);
+        QFile wf(userCopy);
+        check(wf.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                  && wf.write(QJsonDocument(doc).toJson()) >= 0,
+              QStringLiteral("[FIXTURE] seeded structured theme into working copy"));
+    }
+    // 跨引擎 block 保存期望 target/theme，供独立进程 reopen 核对（默认样例工程值）。
     QString expectedTarget = QStringLiteral("Designer");
+    int expectedTheme = -1;
 
     int failures = 0;
     {
@@ -261,6 +295,30 @@ int main(int argc, char** argv)
                       .arg(before, expectedTarget));
             check(root->property("projectDirty").toBool(),
                   QStringLiteral("[C++-AUTHORITY] Target edit marked project dirty"));
+        }
+
+        // ── 真实键盘切换工程设置 Theme 下拉框（Ocean → Slate）──
+        // Theme 经 shell.projectThemeIndex 以结构化对象字段写回 canonical；
+        // C++ 侧字段级合并必须保留 designerTarget / unknownPreserved。
+        QQuickItem* themeCombo = root->findChild<QQuickItem*>(QStringLiteral("projectThemeComboBox"));
+        check(themeCombo != nullptr,
+              QStringLiteral("[REAL-UI] P06 project Theme ComboBox present"));
+        if (themeCombo) {
+            const int beforeTheme = root->property("projectThemeIndex").toInt();
+            themeCombo->forceActiveFocus();
+            QTest::qWait(60);
+            QTest::keyClick(window, Qt::Key_Down);
+            QTest::qWait(80);
+            QTest::keyClick(window, Qt::Key_End);
+            QTest::qWait(80);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTest::qWait(120);
+            expectedTheme = root->property("projectThemeIndex").toInt();
+            check(expectedTheme == 2 && expectedTheme != beforeTheme,
+                  QStringLiteral("[REAL-KEY] Theme ComboBox changed projectThemeIndex %1 -> %2")
+                      .arg(beforeTheme).arg(expectedTheme));
+            check(root->property("projectDirty").toBool(),
+                  QStringLiteral("[C++-AUTHORITY] Theme edit marked project dirty"));
         }
 
         // P11：进入画布，真实鼠标点选构件 + 真实键盘改 Inspector label。
@@ -378,7 +436,8 @@ int main(int argc, char** argv)
     // 独立 OS 进程重开核对（保存事实与界面编辑一致）。
     QProcess child;
     child.setProgram(QCoreApplication::applicationFilePath());
-    child.setArguments({QStringLiteral("--verify-reopen"), userCopy, expectedTarget});
+    child.setArguments({QStringLiteral("--verify-reopen"), userCopy, expectedTarget,
+                        QString::number(expectedTheme)});
     child.start();
     const bool finished = child.waitForFinished(30000);
     const QByteArray co = child.readAllStandardOutput();

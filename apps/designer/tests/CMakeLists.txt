@@ -188,6 +188,9 @@ huayan_designer_add_unit_test(StateContract tst_persistence_state.cpp TIMEOUT 60
 # #3073 / #1177 ENG-P0：C++ 合并器字段保真反例
 huayan_designer_add_unit_test(BindingMergeFidelity tst_binding_merge_fidelity.cpp TIMEOUT 60)
 
+# #1177 (review 7009338326)：P06 工程设置数据契约负例（target 枚举/缺失事实/theme 保型）
+huayan_designer_add_unit_test(ProjectSettingsContract tst_project_settings_contract.cpp TIMEOUT 60)
+
 # #1222 R7：17 项 mandatory regression matrix 的可执行证据
 huayan_designer_add_unit_test(MatrixEvidence tst_matrix_evidence.cpp TIMEOUT 60)
 
