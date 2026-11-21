@@ -207,6 +207,19 @@ QString qf(const std::string& s)
     return QString::fromStdString(s);
 }
 
+// Windows 上 std::filesystem::path(std::string) 按 ANSI 代码页解释字节，
+// 而 QString::toStdString() 是 UTF-8：中文路径会变成乱码导致工程打不开。
+// 统一用宽字符构造路径；非 Windows 平台用 UTF-8 字节。
+std::filesystem::path toFsPath(const QString& q)
+{
+#ifdef _WIN32
+    return std::filesystem::path(q.toStdWString());
+#else
+    const QByteArray utf8 = q.toUtf8();
+    return std::filesystem::path(std::string(utf8.constData(), utf8.size()));
+#endif
+}
+
 std::vector<std::string> stringList(const QVariant& v)
 {
     std::vector<std::string> out;
@@ -1530,7 +1543,7 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     //     canonical 内容（pages/items/theme/designResolution/entryPageId +
     //     data/monitoring owning-domain 键），不退化为 lossy ProjectModel-only。
     using huayan::infrastructure::engineering::ProjectRepository;
-    const auto targetPath = std::filesystem::path(toStd(filePath));
+    const auto targetPath = toFsPath(filePath);
 
     ::huayan::domain::engineering::ProjectDocument canonical;
     canonical.model = toCanonicalModel(projectMap);   // 兼容镜像（非持久化权威）
@@ -1755,7 +1768,7 @@ QVariantMap ProjectDocumentController::exportEngineeringCopy(const QString &sour
 
     // fail-closed：源必须是唯一 canonical reader 认可的工程文档。
     const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
-        readDocumentFromPath(std::filesystem::path(toStd(sourcePath)));
+        readDocumentFromPath(toFsPath(sourcePath));
     if (!canonical.has_value()) {
         const QString err = QStringLiteral("源工程不是有效 canonical 文档，拒绝导出");
         result.insert(QStringLiteral("error"), err);
@@ -1955,7 +1968,7 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
     // (3) Producer freezes the signed facts into the formal #2966 directory package.
     huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
     const auto produced = producer.produceFromSource(
-        source, std::filesystem::path(toStd(outDir)), QStringLiteral("designer-p23").toStdString(),
+        source, toFsPath(outDir), QStringLiteral("designer-p23").toStdString(),
         bundle);
     if (!produced.ok) {
         return fail(QString::fromStdString(
@@ -2028,7 +2041,7 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
     //    #1222 R6：canonical 有效性由 **contract（schemaVersion/revision/metadata）
     //    判定**，**不再**用「模型非空」当有效性或防丢失代理——空工程是合法项目。
     const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
-        readDocumentFromPath(std::filesystem::path(toStd(filePath)));
+        readDocumentFromPath(toFsPath(filePath));
     if (canonical.has_value()) {
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
@@ -2944,7 +2957,7 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
     // canonical seam 读取（唯一 reader + 唯一 model 解码）。
     // #1222 R6：canonical 有效性由 contract 判定，空工程合法，不看模型非空。
     const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
-        readDocumentFromPath(std::filesystem::path(toStd(filePath)));
+        readDocumentFromPath(toFsPath(filePath));
     if (canonical.has_value()) {
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
@@ -3059,7 +3072,7 @@ QVariantMap ProjectDocumentController::confirmLegacyMigration(
             ::huayan::infrastructure::engineering::ProjectRepository::
                 commitDocumentToPath(
                     conversion.document,
-                    std::filesystem::path(toStd(canonicalTarget)));
+                    toFsPath(canonicalTarget));
 
         if (outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
             setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
@@ -3074,7 +3087,7 @@ QVariantMap ProjectDocumentController::confirmLegacyMigration(
 
         // 2e) reopen/verify：经同一 seam 重新读取并校验，验证通过才允许进入可编辑态。
         const auto verified = ::huayan::infrastructure::engineering::ProjectRepository::
-            readDocumentFromPath(std::filesystem::path(toStd(canonicalTarget)));
+            readDocumentFromPath(toFsPath(canonicalTarget));
         if (verified.has_value()) {
             loadUserComponentTypesFromCanonical(verified->content.definitions);
         }

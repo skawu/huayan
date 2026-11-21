@@ -17,6 +17,8 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QList>
+#include <QDir>
+#include <QStandardPaths>
 #include <QString>
 #include <QVariantMap>
 #include <QUuid>
@@ -344,6 +346,29 @@ int main(int argc, char** argv)
               "legal theme index 2 persisted");
         check(finalTheme.value("designerTarget").toString() == QStringLiteral("Designer"),
               "designerTarget preserved by legal theme edit");
+    }
+
+    // 9) 中文目录/中文文件名：Windows 下 QString → filesystem::path 必须走宽字符，
+    //    否则普通用户把工程放在中文路径会打不开（真实可用性缺陷）。
+    {
+        const QString cnDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+            + QStringLiteral("/huayan-中文路径-")
+            + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        check(QDir().mkpath(cnDir), "created Chinese-named temp directory");
+        const QString cnPath = cnDir + QStringLiteral("/泵站监控-试用.hy");
+        {
+            ProjectDocumentController seed;
+            check(seed.saveProject(cnPath, baseDocument()), "saved project to Chinese path");
+        }
+        ProjectDocumentController c;
+        const QVariantMap loaded = c.loadProject(cnPath);
+        const QString loadedId = loaded.value(QStringLiteral("project")).toMap()
+                                     .value(QStringLiteral("projectId")).toString();
+        check(!loadedId.isEmpty() && c.lastError().isEmpty()
+              && c.beginEditing(loaded),
+              "loaded project from Chinese path (wide-char filesystem path)");
+        QFile::remove(cnPath);
+        QDir().rmdir(cnDir);
     }
 
     std::cout << (g_failures == 0 ? "PROJECT-SETTINGS-CONTRACT PASS\n"
