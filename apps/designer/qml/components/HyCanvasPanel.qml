@@ -1267,9 +1267,13 @@ Rectangle {
         // 显示默认值不得向旧工程发明新事实。
         if (root.shellRoot && root.shellRoot.projectTargetExplicit)
             document.project.target = root.shellRoot.projectTarget
-        // Theme 同批转交（字段级合并由 C++ 保证保留 designerTarget 等未知字段）。
-        if (root.shellRoot && typeof root.shellRoot.projectThemeIndex === "number")
+        // Theme 同批转交：仅在用户明确编辑过且旧工程 theme 形态可编辑时携带；
+        // 未编辑或历史字符串/数组主题不得被无关保存改写。
+        if (root.shellRoot && root.shellRoot.projectThemeEdited && root.shellRoot.projectThemeEditable
+                && typeof root.shellRoot.projectThemeIndex === "number") {
             document.project.theme = { designerThemeIndex: root.shellRoot.projectThemeIndex }
+            document.project.themeEdited = true   // 瞬态用户意图标记，不写入 canonical
+        }
         // #1177 组态编辑：C++ 权威可用时，QML 只把独有编辑投影（尤其 objectBindings
         // 合并结果）作为受控补丁按 pageId/objectId 合并进权威，再由权威直接落盘；
         // 绝不用 QML 旧快照整份替换权威。旧宿主/测试替身回退既有契约。
@@ -1285,7 +1289,10 @@ Rectangle {
                 : ctrl.saveProject(savePath, document)
         if (ok) {
             // #1177 P0-B Task1：画布保存成功即清除工程未保存标记（无论是否经 Shell 转发）。
-            if (root.shellRoot) root.shellRoot.projectDirty = false
+            if (root.shellRoot) {
+                root.shellRoot.projectDirty = false
+                root.shellRoot.projectThemeEdited = false
+            }
             // 同步缓存，使页面切换/重开从缓存读回一致内容（仅更新当前页）。
             const pageId = (root._loadedPages[curIdx] && root._loadedPages[curIdx].id)
                 ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || projectId

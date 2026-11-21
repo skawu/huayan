@@ -191,6 +191,123 @@ static int verifyReopen(const QString& path, const QString& expectedTarget = QSt
     return failures == 0 ? 0 : 1;
 }
 
+// [REAL-UI LEGACY THEME] 旧工程历史 theme 形态经真实 UI 标签编辑 + 两条保存路径后必须原样保留。
+// saveViaCanvas=true 走 HyCanvasPanel.saveCanvasLayout；false 走 HyDesignerShell.commitProject。
+static int verifyLegacyThemeUi(const QString& src, const QString& fixtureTag,
+                               const QJsonValue& seedTheme, bool saveViaCanvas)
+{
+    int failures = 0;
+    auto lc = [&](bool ok, const QString& m) {
+        std::printf("%s: %s\n", ok ? "PASS" : "FAIL", m.toUtf8().constData());
+        if (!ok) ++failures;
+    };
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/huayan-legacy-theme-") + fixtureTag + QStringLiteral(".hy");
+    QFile::remove(path);
+    lc(QFile::copy(src, path), QStringLiteral("[FIXTURE] legacy-theme copy %1").arg(fixtureTag));
+    {
+        QFile f(path);
+        QJsonObject doc = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+        f.close();
+        QJsonObject content = doc.value(QStringLiteral("content")).toObject();
+        QJsonObject presentation = content.value(QStringLiteral("presentation")).toObject();
+        presentation.insert(QStringLiteral("theme"), seedTheme);
+        content.insert(QStringLiteral("presentation"), presentation);
+        doc.insert(QStringLiteral("content"), content);
+        QFile w(path);
+        lc(w.open(QIODevice::WriteOnly | QIODevice::Truncate) && w.write(QJsonDocument(doc).toJson()) >= 0,
+           QStringLiteral("[FIXTURE] seeded legacy theme %1 into working copy").arg(fixtureTag));
+    }
+    {
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral("qrc:/"));
+        ProjectDocumentController controller;
+        engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+        engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+        if (engine.rootObjects().isEmpty()) { lc(false, QStringLiteral("legacy: production shell loaded")); return 1; }
+        QObject* root = engine.rootObjects().constFirst();
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        window->setWidth(1920); window->setHeight(1080); window->show(); window->requestActivate();
+        QTest::qWait(200);
+        QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(path)));
+        QTest::qWait(700);
+        lc(!root->property("projectThemeEditable").toBool(),
+           QStringLiteral("[C++-AUTHORITY] legacy %1 theme marked read-only in shell").arg(fixtureTag));
+
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06"))));
+        QTest::qWait(350);
+        QQuickItem* combo = root->findChild<QQuickItem*>(QStringLiteral("projectThemeComboBox"));
+        lc(combo && !combo->isEnabled(),
+           QStringLiteral("[REAL-UI] legacy %1 theme ComboBox disabled (no silent migration)").arg(fixtureTag));
+
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        QTest::qWait(600);
+        QObject* canvas = findCanvas(root);
+        lc(canvas != nullptr, QStringLiteral("[REAL-NAV] legacy %1 P11 canvas instantiated").arg(fixtureTag));
+        QMetaObject::invokeMethod(root, "selectWidgetById",
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("metric-pressure"))));
+        QTest::qWait(100);
+        QQuickItem* labelField = findItem(root, QStringLiteral("inspLabel"));
+        lc(labelField != nullptr, QStringLiteral("[REAL-UI] legacy %1 Inspector label present").arg(fixtureTag));
+        const QString legacyLabel = QStringLiteral("旧主题工程-仅改标签");
+        typeInto(window, labelField, legacyLabel);
+        lc(findWidget(canvas, QStringLiteral("metric-pressure")).value(QStringLiteral("label")).toString() == legacyLabel,
+           QStringLiteral("[REAL-KEY] legacy %1 label typed into authority").arg(fixtureTag));
+        lc(root->property("projectDirty").toBool(),
+           QStringLiteral("[C++-AUTHORITY] legacy %1 label edit marked dirty").arg(fixtureTag));
+
+        bool saved = false;
+        if (saveViaCanvas) {
+            QVariant savedValue;
+            saved = QMetaObject::invokeMethod(root, "saveActivePage", Q_RETURN_ARG(QVariant, savedValue))
+                && savedValue.toBool();
+        } else {
+            QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06"))));
+            QTest::qWait(300);
+            // 保存失败负例：不存在的目录必须返回 false、保留 dirty、给出失败反馈。
+            const QString badPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+                + QStringLiteral("/huayan-no-such-dir-") + fixtureTag
+                + QStringLiteral("/missing.hy");
+            QVariant badSavedValue;
+            const bool badInvoked = QMetaObject::invokeMethod(
+                root, "commitProject", Q_RETURN_ARG(QVariant, badSavedValue),
+                Q_ARG(QVariant, QVariant(badPath)));
+            QTest::qWait(150);
+            lc(badInvoked && !badSavedValue.toBool(),
+               QStringLiteral("[C++-AUTHORITY] legacy %1 failed save reported false (no fake success)").arg(fixtureTag));
+            lc(root->property("projectDirty").toBool(),
+               QStringLiteral("[C++-AUTHORITY] legacy %1 dirty retained after failed save").arg(fixtureTag));
+            lc(root->property("statusMessage").toString().contains(QStringLiteral("保存失败")),
+               QStringLiteral("[REAL-UI] legacy %1 showed explicit save-failure status").arg(fixtureTag));
+            QVariant savedValue;
+            saved = QMetaObject::invokeMethod(root, "commitProject", Q_RETURN_ARG(QVariant, savedValue),
+                                              Q_ARG(QVariant, QVariant(path)))
+                && savedValue.toBool();
+        }
+        QTest::qWait(300);
+        lc(saved, QStringLiteral("[REAL-QML-COMMAND] legacy %1 saved via %2")
+              .arg(fixtureTag, saveViaCanvas ? QStringLiteral("HyCanvasPanel.saveCanvasLayout")
+                                             : QStringLiteral("HyDesignerShell.commitProject")));
+        lc(!root->property("projectDirty").toBool(),
+           QStringLiteral("[C++-AUTHORITY] legacy %1 dirty cleared after successful save").arg(fixtureTag));
+    }
+    QFile out(path);
+    const QJsonObject doc = out.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(out.readAll()).object() : QJsonObject();
+    out.close();
+    const QJsonValue themeAfter = doc.value(QStringLiteral("content")).toObject()
+        .value(QStringLiteral("presentation")).toObject().value(QStringLiteral("theme"));
+    if (seedTheme.isString()) {
+        lc(themeAfter.isString() && themeAfter.toString() == seedTheme.toString(),
+           QStringLiteral("[DISK] legacy %1 theme remains STRING with original value").arg(fixtureTag));
+    } else {
+        lc(themeAfter.isArray() && themeAfter.toArray() == seedTheme.toArray(),
+           QStringLiteral("[DISK] legacy %1 theme remains ARRAY with original content").arg(fixtureTag));
+    }
+    std::printf(failures == 0 ? "LEGACY-THEME-UI %s PASS\n" : "LEGACY-THEME-UI %s FAIL\n",
+                fixtureTag.toUtf8().constData());
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
@@ -432,6 +549,15 @@ int main(int argc, char** argv)
               QStringLiteral("[C++-AUTHORITY] P23 rejected publish without signed bundle: %1")
                   .arg(exportResult.value(QStringLiteral("error")).toString()));
     } // 首个引擎/控制器销毁 == 完整退出
+
+    // 旧工程历史 theme 形态：真实 UI 标签编辑 + 两条保存路径均不得改写 theme。
+    g_failures += verifyLegacyThemeUi(
+        src, QStringLiteral("string-canvas"), QJsonValue(QStringLiteral("Ocean")), true);
+    QJsonArray legacyArray;
+    legacyArray.append(QStringLiteral("Ocean"));
+    legacyArray.append(1);
+    g_failures += verifyLegacyThemeUi(
+        src, QStringLiteral("array-shell"), QJsonValue(legacyArray), false);
 
     // 独立 OS 进程重开核对（保存事实与界面编辑一致）。
     QProcess child;

@@ -15,6 +15,9 @@ Item {
     property string currentProjectCreated
     property string currentProjectModified
     property int themeIndex
+    // 旧工程的 theme 若为字符串/数组则只读保留，主题控件禁用，避免普通保存暗中迁移数据。
+    property bool themeEditable: true
+    signal themeActivated(int index)
     // 部署目标（canonical presentation 项目级事实），由 shell 传入并在用户切换时回写；
     // 与 themeIndex 同类，但承载真实工程设置而非仅本地视觉状态。
     property string targetText: "Designer"
@@ -156,6 +159,7 @@ Item {
                 DesignerComponents.HyStyledComboBox {
                     Layout.fillWidth: true
                     objectName: "projectThemeComboBox"
+                    enabled: themeEditable
                     model: ["Ocean", "Control Room", "Slate"]
                     currentIndex: themeIndex
                     inkColor: projectPanel.inkColor
@@ -165,11 +169,16 @@ Item {
                     borderColor: projectPanel.borderColor
                     panelAltColor: projectPanel.panelAltColor
                     bodyFontFamily: projectPanel.bodyFontFamily
-                    onActivated: themeIndex = currentIndex
+                    onActivated: {
+                        themeIndex = currentIndex
+                        themeActivated(currentIndex)
+                    }
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "主题设置会随工程保存；主题名称当前不改变画布样式（预览能力未接入）。"
+                    text: themeEditable
+                        ? "主题设置会随工程保存；主题名称当前不改变画布样式（预览能力未接入）。"
+                        : "当前工程的主题是历史数据格式，已原样保留；为避免破坏旧工程，界面不提供改写。"
                     color: mutedInkColor
                     font.pixelSize: 9
                     wrapMode: Text.WordWrap

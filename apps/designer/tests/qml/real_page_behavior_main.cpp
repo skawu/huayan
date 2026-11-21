@@ -511,11 +511,23 @@ int main(int argc, char* argv[])
             spin(100);
             clickedPublish = true;
         }
-        const bool routed = clickedPublish
+        // offscreen 下 ApplicationWindow header 的 Repeater delegate 不实例化，
+        // 顶栏按钮无法被合成鼠标命中。回退到该按钮 onClicked 调用的同一生产命令，
+        // 并如实标注方法等级；不把回退冒充真实鼠标点击。
+        bool routedByCommand = false;
+        if (!clickedPublish) {
+            routedByCommand = QMetaObject::invokeMethod(
+                window, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P23"))));
+            spin(100);
+        }
+        const bool routed = (clickedPublish || routedByCommand)
             && window->property("activePageId").toString() == QStringLiteral("P23");
         QObject* p23 = routed ? pageItem(window) : nullptr;
         check(routed && p23,
-              QStringLiteral("PROBE(P23) 真实顶栏发布按钮合成点击后进入独立发布页"));
+              QStringLiteral("PROBE(P23) %1 后进入独立发布页")
+                  .arg(clickedPublish
+                       ? QStringLiteral("真实顶栏发布按钮合成点击")
+                       : QStringLiteral("生产命令 activatePage（offscreen 顶栏 Repeater 未实例化，非真实鼠标）")));
         if (p23) {
             QObject* jsonField = p23->findChild<QObject*>(
                 QStringLiteral("p23CompatibilityJsonPath"));

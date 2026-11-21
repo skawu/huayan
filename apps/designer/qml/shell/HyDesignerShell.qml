@@ -91,6 +91,10 @@ ApplicationWindow {
     // 保留同形读回/写回，不转成字符串。注意：三个主题名称目前没有真实运行时样式效果，
     // P06 面板已明确标注，避免用户误认为修改会改变界面主题。
     property int projectThemeIndex: 0
+    // 旧工程 theme 可能是字符串/数组/缺失。非结构化对象一律只读保留，不在普通保存中迁移。
+    property bool projectThemeEditable: true
+    // 仅用户在 P06 真正切换过主题才为 true；未编辑时不向保存补丁携带 theme。
+    property bool projectThemeEdited: false
     // #1177 P0-B Task1/#4：最近一次打开失败的说明；成功打开时清空，用于验证「失败关闭」而非静默成功。
     property string lastOpenError: ""
     // #1177 P0-B Task1：打开冲突确认状态（保存/放弃/取消）。active=true 表示等待用户决定。
@@ -890,9 +894,12 @@ ApplicationWindow {
         // 部署目标：仅当工程已有合法 target 或用户在界面明确选择过才写入保存投影。
         // 显示默认值（explicit=false）不携带 target，避免"只改别的字段"向旧工程发明事实。
         if (root.projectTargetExplicit) document.project.target = root.projectTarget
-        // 主题索引：theme 为结构化对象，仅提交改动的 designerThemeIndex；
-        // C++ 字段级合并保留 canonical theme 中的 designerTarget 等未知字段。
-        document.project.theme = { designerThemeIndex: root.projectThemeIndex }
+        // 主题：仅当用户明确在 P06 改过 Theme 且当前工程 theme 形态可编辑时才提交补丁。
+        // 旧工程的字符串/数组/缺失 theme 不因无关编辑被暗中改写；未编辑也不携带虚构补丁。
+        if (root.projectThemeEdited && root.projectThemeEditable) {
+            document.project.theme = { designerThemeIndex: root.projectThemeIndex }
+            document.project.themeEdited = true   // 瞬态用户意图标记，不写入 canonical
+        }
         // #1177 组态编辑：跨页保存同样只提交受控补丁（按 pageId/objectId 合并），
         // 由 Controller 当前权威直接落盘；画布卸载时 stale 缓存不得整份覆盖权威。
         const ctrl = projectDocumentController
@@ -907,6 +914,7 @@ ApplicationWindow {
                 : ctrl.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            root.projectThemeEdited = false  // Theme 补丁已落盘，清除一次性编辑标记
             if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
             root.showStatus("已保存：" + savePath)
         } else {
@@ -942,7 +950,10 @@ ApplicationWindow {
         const it = pageHost.item
         if (it && typeof it.saveCanvasLayout === "function") {
             const ok = it.saveCanvasLayout()
-            if (ok) root.projectDirty = false
+            if (ok) {
+                root.projectDirty = false
+                root.projectThemeEdited = false
+            }
             root.refreshProjectStructure()   // #1177 包 C：保存后刷新真实画面/数据源
             return ok
         }
@@ -1021,6 +1032,8 @@ ApplicationWindow {
                 root.projectTarget = po.target || "Designer"
                 root.projectTargetExplicit = !!po.targetExplicit
                 root.projectThemeIndex = (typeof po.themeIndex === "number") ? po.themeIndex : 0
+                root.projectThemeEditable = (typeof po.themeEditable === "boolean") ? po.themeEditable : true
+                root.projectThemeEdited = !!po.themeEdited
                 // 重新载入 A：恢复画布内容与 Controller 内部状态（用户定义类型等）。
                 if (it && typeof it.loadCanvasLayout === "function") it.loadCanvasLayout()
                 root._canvasLoadedProjectId = (po.project && po.project.projectId) ? po.project.projectId : ""
@@ -1050,6 +1063,12 @@ ApplicationWindow {
         if (p && p.projectId) {
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
             root.currentProjectFilePath = projectDocumentController.projectFilePath(p.projectId)
+            // 新工程没有历史 theme/target 形态：回到可编辑默认态，不继承上一工程的显式标记。
+            root.projectTarget = "Designer"
+            root.projectTargetExplicit = false
+            root.projectThemeIndex = 0
+            root.projectThemeEditable = true
+            root.projectThemeEdited = false
             // #1177 决策①：新建空白 Designer 工程时播种一张可编辑的空白画面
             //（稳定 id / 默认名称"画面 1" / 空 items / 对应 entryPageId）。
             // 边界：仅此"新建工程"路径——已有工程的合法零页面状态不受影响；
@@ -1178,7 +1197,8 @@ ApplicationWindow {
             ready: root.projectReady, bindings: root.objectBindings,
             selId: root.selectedObjectId, selProps: root.selectedObjectBindableProperties,
             selLabel: root.selectedObjectLabel, target: root.projectTarget,
-            targetExplicit: root.projectTargetExplicit, themeIndex: root.projectThemeIndex
+            targetExplicit: root.projectTargetExplicit, themeIndex: root.projectThemeIndex,
+            themeEditable: root.projectThemeEditable, themeEdited: root.projectThemeEdited
         }
         root._pendingProject = { projectId: doc.project.projectId, name: doc.project.name }
         // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
@@ -1213,11 +1233,17 @@ ApplicationWindow {
                 root.projectTarget = "Designer"
                 root.projectTargetExplicit = false
             }
-            // 主题索引随结构化 theme 对象读回（保型，不强制转字符串）。
+            // 主题保型读回：只有合法结构化对象（index 为 0..2 整数）才可编辑；
+            // 字符串/数组等历史形态只读保留，缺失时允许显式编辑新建。
             const th = doc.project.theme
-            root.projectThemeIndex = (th && typeof th === "object"
-                && typeof th.designerThemeIndex === "number")
-                    ? th.designerThemeIndex : 0
+            const hasThemeFact = (typeof th !== "undefined" && th !== null)
+            const structured = hasThemeFact && typeof th === "object" && !Array.isArray(th)
+            const idx = structured ? th.designerThemeIndex : undefined
+            const idxOk = (typeof idx === "number" && idx >= 0 && idx <= 2
+                && Math.floor(idx) === idx)
+            root.projectThemeIndex = idxOk ? idx : 0
+            root.projectThemeEditable = (!hasThemeFact) || idxOk
+            root.projectThemeEdited = false
         }
         root.projectReady = false
         root.projectDirty = false   // 载入的工程与磁盘一致，未保存状态清零
@@ -2200,9 +2226,13 @@ ApplicationWindow {
                         }
                     }
                     themeIndex: root.projectThemeIndex
-                    onThemeIndexChanged: {
-                        if (themeIndex !== root.projectThemeIndex) {
-                            root.projectThemeIndex = themeIndex
+                    themeEditable: root.projectThemeEditable
+                    // 只认用户真实激活：绑定读回不得被误判成 Theme 编辑。
+                    onThemeActivated: function(index) {
+                        if (!root.projectThemeEditable) return
+                        if (index !== root.projectThemeIndex) {
+                            root.projectThemeIndex = index
+                            root.projectThemeEdited = true
                             root.projectDirty = true
                         }
                     }

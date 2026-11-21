@@ -74,6 +74,47 @@ bool isValidDesignerTarget(const QVariant &value)
     return kAllowed.contains(value.toString());
 }
 
+// #1177 旧工程 Theme 数据兼容：UI 只有在用户明确改过 Theme 时才提交
+// {designerThemeIndex: 0..2}。索引必须是整型且在 P06 三个选项范围内；
+// 字符串/浮点/越界一律不构成合法编辑，禁止写入 canonical。
+bool isThemePatchObject(const QVariant &value)
+{
+    if (value.metaType().id() != QMetaType::QVariantMap)
+        return false;
+    const QVariantMap patch = value.toMap();
+    // UI 的受控补丁只含 designerThemeIndex 一个键；含 designerTarget 等的完整
+    // theme 对象是工程事实而非补丁，二者必须区分，否则首次保存会被误判为补丁。
+    return patch.size() == 1 && patch.contains(QStringLiteral("designerThemeIndex"));
+}
+
+// 索引本身合法（对象可含 designerTarget 等其它字段，editing 权威里就是完整对象）。
+bool hasValidDesignerThemeIndex(const QVariant &value)
+{
+    if (value.metaType().id() != QMetaType::QVariantMap)
+        return false;
+    const QVariantMap theme = value.toMap();
+    if (!theme.contains(QStringLiteral("designerThemeIndex")))
+        return false;
+    const QVariant index = theme.value(QStringLiteral("designerThemeIndex"));
+    switch (index.metaType().id()) {
+    case QMetaType::Int:
+    case QMetaType::LongLong:
+    case QMetaType::UInt:
+    case QMetaType::ULongLong:
+        break;
+    default:
+        return false;
+    }
+    bool ok = false;
+    const qlonglong n = index.toLongLong(&ok);
+    return ok && n >= 0 && n <= 2;
+}
+
+bool isValidDesignerThemePatch(const QVariant &value)
+{
+    return isThemePatchObject(value) && hasValidDesignerThemeIndex(value);
+}
+
 // B3（ADR-HY-012）：优先从安装目录下的 builtin 工业资产包离线解析目录快照，
 // 多包加载（ADR-HY-012 / 路线图①「加载用户/行业资产包」）：扫描安装布局下
 // assets/primitives/<industry>/catalog.json 的每个子目录作为一个 builtin 资产包，
@@ -1077,6 +1118,9 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
     // `target`（部署目标：Designer / Runtime Preview / Touch HMI）与 theme/resolution
     // 同为 presentation slot 的项目级事实，走同一受控写入链，不新建事实源。
     static const char* kProjectFacts[] = {"entryPageId", "designResolution", "theme", "target"};
+    // 瞬态 UI 意图标记：用户在 P06 真正改过 Theme 才为 true；不进入 canonical。
+    const bool themeExplicit = projectMap.contains(QStringLiteral("themeEdited"))
+        && projectMap.value(QStringLiteral("themeEdited")).toBool();
     const QVariantList uiPages = projectMap.value(QStringLiteral("pages")).toList();
 
     // 2) page 级合并：以 canonical 基底为准；同 id 的 UI page 合并进去，
@@ -1145,20 +1189,35 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
         if (key == QStringLiteral("target") && !isValidDesignerTarget(uiValue)) {
             continue;
         }
-        // theme 是结构化对象（如 {designerTarget, designerThemeIndex}）。UI 只提交
-        // 它改动的字段，canonical 中其它字段（含未知扩展）必须逐字保留——字段级合并，
-        // 绝不以只含 designerThemeIndex 的小对象整值替换掉 designerTarget。
-        if (key == QStringLiteral("theme") && base.HasMember("theme")
-            && base["theme"].IsObject()
-            && uiValue.metaType().id() == QMetaType::QVariantMap) {
-            QVariantMap merged = jsonValueToVariant(base["theme"]).toMap();
-            const QVariantMap uiTheme = uiValue.toMap();
-            for (auto it = uiTheme.cbegin(); it != uiTheme.cend(); ++it)
-                merged.insert(it.key(), it.value());
-            rapidjson::Value mergedMember;
-            variantToJsonValue(QVariant(merged), mergedMember, alloc);
-            base["theme"] = mergedMember;
-            continue;
+        // theme 保型：只有【用户明确编辑过 Theme 的合法补丁】才可能写入。
+        // 历史工程 theme 可能是字符串/数组/null，普通保存必须原样保留，
+        // 不得被 {designerThemeIndex:0} 暗中整值替换成对象（受控迁移另议）。
+        if (key == QStringLiteral("theme")) {
+            if (base.HasMember("theme")) {
+                // legacy 字符串/数组/null：忠实保留原类型与原值，普通保存不得迁移。
+                if (!base["theme"].IsObject()) {
+                    continue;
+                }
+                // 已有结构化对象：只有【用户显式编辑 + 合法索引】才逐字段合并。
+                // 此处 uiValue 可能是 editing 权威里已合并的完整 theme 对象。
+                if (!themeExplicit || !hasValidDesignerThemeIndex(uiValue)) {
+                    continue;
+                }
+                QVariantMap merged = jsonValueToVariant(base["theme"]).toMap();
+                const QVariantMap uiTheme = uiValue.toMap();
+                for (auto it = uiTheme.cbegin(); it != uiTheme.cend(); ++it)
+                    merged.insert(it.key(), it.value());
+                rapidjson::Value mergedMember;
+                variantToJsonValue(QVariant(merged), mergedMember, alloc);
+                base["theme"] = mergedMember;
+                continue;
+            }
+            // canonical 尚无 theme：首次保存可忠实建立工程事实（字符串/数组/完整对象）。
+            // 单字段补丁形态则必须有显式用户编辑意图，否则无关保存会凭空发明 theme。
+            if (isThemePatchObject(uiValue)
+                && (!themeExplicit || !isValidDesignerThemePatch(uiValue))) {
+                continue;
+            }
         }
         rapidjson::Value member;
         variantToJsonValue(uiValue, member, alloc);
@@ -2370,17 +2429,32 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
         project.insert(QStringLiteral("target"), uiProject.value(QStringLiteral("target")));
         changed = true;
     }
-    // theme 是结构化对象：QML 只提交改动字段（如 designerThemeIndex），在 editing
-    // 权威里做字段级合并，保留 designerTarget 等既有字段，再由 saveEditingProject
-    // 的 canonical 合并链原样保型落盘。禁止整值替换丢失未知字段。
-    if (uiProject.contains(QStringLiteral("theme"))
-        && uiProject.value(QStringLiteral("theme")).metaType().id() == QMetaType::QVariantMap) {
-        QVariantMap mergedTheme = project.value(QStringLiteral("theme")).toMap();
-        const QVariantMap uiTheme = uiProject.value(QStringLiteral("theme")).toMap();
-        for (auto it = uiTheme.cbegin(); it != uiTheme.cend(); ++it)
-            mergedTheme.insert(it.key(), it.value());
-        project.insert(QStringLiteral("theme"), mergedTheme);
-        changed = true;
+    // theme 保型：只接受用户显式编辑产生的合法 {designerThemeIndex:0..2} 补丁。
+    // 当前 editing 权威里 theme 是字符串/数组时一律拒绝（不把历史数据暗中转成对象）；
+    // 缺失时允许显式补丁新建；本来是对象时字段级合并保留 designerTarget 与未知字段。
+    const bool themeExplicit = uiProject.contains(QStringLiteral("themeEdited"))
+        && uiProject.value(QStringLiteral("themeEdited")).toBool();
+    if (themeExplicit && uiProject.contains(QStringLiteral("theme"))) {
+        const QVariant uiThemeValue = uiProject.value(QStringLiteral("theme"));
+        if (isValidDesignerThemePatch(uiThemeValue)) {
+            const bool hasTheme = project.contains(QStringLiteral("theme"));
+            const QVariant currentTheme = project.value(QStringLiteral("theme"));
+            const bool currentIsObject = hasTheme && currentTheme.isValid()
+                && currentTheme.metaType().id() == QMetaType::QVariantMap;
+            if (!hasTheme || currentIsObject) {
+                QVariantMap mergedTheme = currentIsObject ? currentTheme.toMap() : QVariantMap();
+                const QVariantMap uiTheme = uiThemeValue.toMap();
+                for (auto it = uiTheme.cbegin(); it != uiTheme.cend(); ++it)
+                    mergedTheme.insert(it.key(), it.value());
+                project.insert(QStringLiteral("theme"), mergedTheme);
+                // 把用户意图标记随编辑文档带到 saveEditingProject 的 canonical 合并链，
+                // 该标记是瞬态的，保存成功后由 saveEditingProject 清除。
+                project.insert(QStringLiteral("themeEdited"), true);
+                changed = true;
+            }
+            // legacy 字符串/数组 ⇒ 拒绝写入，权威原值保持不变。
+        }
+        // 无 index / 错类型 / 越界索引 ⇒ 非法补丁，整块忽略。
     }
     if (changed) {
         project.insert(QStringLiteral("pages"), pages);
@@ -2402,7 +2476,15 @@ bool ProjectDocumentController::saveEditingProject(const QString &filePath)
     const bool ok = saveProject(filePath, m_editingDocument);
     m_authorizedEditingSave = false;
     // Failed/unknown commits retain deletion intent for controlled recovery.
-    if (ok) m_deletedEditingPageIds.clear();
+    if (ok) {
+        m_deletedEditingPageIds.clear();
+        // themeEdited 是瞬态 UI 意图标记：落盘后立即消费，避免后续无关保存再携带它。
+        QVariantMap savedDoc = m_editingDocument;
+        QVariantMap savedProject = savedDoc.value(QStringLiteral("project")).toMap();
+        savedProject.remove(QStringLiteral("themeEdited"));
+        savedDoc.insert(QStringLiteral("project"), savedProject);
+        m_editingDocument = savedDoc;
+    }
     return ok;
 }
 
