@@ -576,6 +576,31 @@ int main(int argc, char** argv)
                 QStringLiteral("validationSeverityEmptyHint"));
             check(routed && hint && hint->property("visible").toBool(),
                   QStringLiteral("[REAL-QML] P19 empty error tab guides to warnings/info"));
+
+            // 已完成校验但三级结果均为空：必须显示"验证完成"，不得回到"尚未运行验证"。
+            root->setProperty("validationRan", true);
+            root->setProperty("validationErrors", QVariantList());
+            root->setProperty("validationWarnings", QVariantList());
+            root->setProperty("validationInfos", QVariantList());
+            QTest::qWait(120);
+            QObject* emptyMsg = root->findChild<QObject*>(
+                QStringLiteral("validationEmptyResultMessage"));
+            check(emptyMsg && emptyMsg->property("text").toString().contains(
+                      QStringLiteral("验证完成")),
+                  QStringLiteral("[REAL-QML] P19 clean validation is not reported as never-run"));
+
+            // 有真实错误时，问题行的 jumpToIssue 必须导航回错误绑定的对象页。
+            QVariantMap issue;
+            issue.insert(QStringLiteral("level"), QStringLiteral("error"));
+            issue.insert(QStringLiteral("message"), QStringLiteral("测试错误：绑定数据源不存在"));
+            issue.insert(QStringLiteral("objectId"), QStringLiteral("metric-pressure"));
+            issue.insert(QStringLiteral("targetPageId"), QStringLiteral("P15"));
+            const bool jumped = QMetaObject::invokeMethod(
+                root, "jumpToIssue", Q_ARG(QVariant, QVariant(issue)));
+            QTest::qWait(180);
+            check(jumped && root->property("activePageId").toString() == QStringLiteral("P15")
+                  && root->property("selectedObjectId").toString() == QStringLiteral("metric-pressure"),
+                  QStringLiteral("[REAL-QML] P19 error navigates back to bound object"));
         }
 
         // P23：导航进入发布页（顶栏发布 delegate offscreen 不实例化，用导航命令），
