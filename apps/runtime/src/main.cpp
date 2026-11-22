@@ -25,6 +25,8 @@
 #include <QRegularExpression>
 #include <QCryptographicHash>
 #include <QtGui/QWindow>
+#include <QFontDatabase>
+#include <QFont>
 
 #include "core/services/itagservice.h"
 #include "core/services/runtimedatabridge.h"
@@ -157,6 +159,23 @@ int main(int argc, char *argv[])
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("runtime startup"));
     installStartupCrashDiagnostics(startupLogPath);
+
+    // #3102 视觉证据：offscreen 平台在 Windows 上不会自动回退到系统 CJK 字体，
+    // 导致真实 Runtime 帧中文是方框。仅在证据模式装载 Microsoft YaHei。
+    if (QString::fromLocal8Bit(qgetenv("QT_QPA_PLATFORM")) == QStringLiteral("offscreen")) {
+        const QString cjkFont = QDir::toNativeSeparators(
+            QDir::rootPath() + QStringLiteral("/Windows/Fonts/msyh.ttc"));
+        const int fontId = QFontDatabase::addApplicationFont(cjkFont);
+        const QStringList families = QFontDatabase::applicationFontFamilies(fontId);
+        if (!families.isEmpty()) {
+            QFont uiFont = app.font();
+            uiFont.setFamily(families.first());
+            app.setFont(uiFont);
+            appendStartupLog(QStringLiteral("offscreen CJK font loaded: ") + families.first());
+        } else {
+            appendStartupLog(QStringLiteral("offscreen CJK font load FAILED: ") + cjkFont);
+        }
+    }
 
     // ── B1 (P0-G): release-authority trust-root identity ──────────────────
     // A package is only admitted if its signatures verify against the PUBLIC
