@@ -8,8 +8,8 @@
 
 namespace huayan::runtime {
 
-RuntimeProjectLoader::RuntimeProjectLoader(QObject* parent)
-    : QObject(parent)
+RuntimeProjectLoader::RuntimeProjectLoader(QObject* parent, bool allowCanonicalPreview)
+    : QObject(parent), m_allowCanonicalPreview(allowCanonicalPreview)
 {
 }
 
@@ -24,6 +24,16 @@ std::filesystem::path RuntimeProjectLoader::toFilesystemPath(const QString& path
 
 QVariantMap RuntimeProjectLoader::loadFromPath(const QString& path)
 {
+    if (!m_allowCanonicalPreview) {
+        m_loadState = QStringLiteral("package-admission-required");
+        m_loadMessage = QStringLiteral("正式运行仅允许加载已签发的 RuntimePackage，不能直接打开 .hy 工程。");
+        m_loadDetail = QStringLiteral("PRODUCTION trust domain requires --package-dir native admission");
+        m_ok = false;
+        m_projectDocument.clear();
+        emit projectDocumentChanged();
+        emit stateChanged();
+        return {};
+    }
     // QML FileDialog.selectedFile is a QUrl (file:///C:/...), whereas the
     // canonical repository accepts native filesystem paths. Decode at this
     // boundary, not with manual file:// stripping (spaces, Unicode, UNC).

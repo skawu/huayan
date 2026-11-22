@@ -388,6 +388,14 @@ int main(int argc, char *argv[])
     };
 
     if (parser.isSet(QStringLiteral("project"))) {
+        // A raw canonical .hy is a DEV preview input, not a released RuntimePackage.
+        // PRODUCTION must use the native --package-dir admission boundary.
+        if (huayan::infrastructure::runtime::isProductionTrustDomain()) {
+            qCritical().noquote()
+                << QStringLiteral("--project is DEV preview only; PRODUCTION must use "
+                                  "--package-dir native signed admission");
+            return 3;
+        }
         const QString p = parser.value(QStringLiteral("project"));
         if (ingestCanonical(filesystemPathFromQString(p), QStringLiteral("project=") + p)) {
             // IEC61499：canonical 工程不携带 device model（#960 矩阵中非空 deviceModel
@@ -1148,7 +1156,11 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("runtimeProjectLoadDetail", projectLoadDetail);
     // #1177 阶段②：暴露 canonical 加载器给 QML，使「打开工程」流程真正摄取 .hy
     // （复用 #983 唯一 canonical 加载链，fail-closed，绝不回落 legacy）。
-    auto* runtimeProjectLoader = new huayan::runtime::RuntimeProjectLoader(&engine);
+    // QML FileDialog cannot bypass the same PRODUCTION trust-domain guard.
+    const bool previewAllowed =
+        !huayan::infrastructure::runtime::isProductionTrustDomain();
+    auto* runtimeProjectLoader =
+        new huayan::runtime::RuntimeProjectLoader(&engine, previewAllowed);
     engine.rootContext()->setContextProperty(
         QStringLiteral("runtimeProjectLoader"), runtimeProjectLoader);
     // #2727：产品版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION）交给 QML，

@@ -764,6 +764,17 @@ void runtimeProjectLoaderCase()
     check(doc.value(QStringLiteral("projectId")).toString().toStdString()
               == "5f0f2b1e-0f6a-4a3f-9f18-8a5c1b2d3e4f",
           "loader: view projectId projected from canonical metadata.id");
+    // #3102 R18: QML FileDialog facade must fail closed when its
+    // PRODUCTION caller forbids unsigned canonical project preview.
+    huayan::runtime::RuntimeProjectLoader productionLocked(nullptr, false);
+    const QVariantMap denied = productionLocked.loadFromPath(path);
+    check(!productionLocked.ok() && denied.isEmpty()
+              && productionLocked.projectDocument().isEmpty(),
+          "loader: production caller refuses raw canonical .hy without any view");
+    check(productionLocked.loadState() == QStringLiteral("package-admission-required"),
+          "loader: production denial has stable package-admission-required state");
+    check(!productionLocked.loadMessage().isEmpty(),
+          "loader: production denial has a user-visible explanation");
     const QVariantList pages = doc.value(QStringLiteral("pages")).toList();
     check(pages.size() == 1, "loader: view projects exactly 1 page");
     const QVariantMap propDoc = loader.projectDocument();
