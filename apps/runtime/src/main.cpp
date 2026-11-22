@@ -436,12 +436,18 @@ int main(int argc, char *argv[])
                                   "accepting without integrity check: ") << pkgPath;
         }
         QTemporaryFile tmpModel;
-        tmpModel.setAutoRemove(false);
+        // The compatibility JSON is consumed synchronously; never leave its canonical
+        // project source behind as a plaintext temporary file.
+        tmpModel.setAutoRemove(true);
         if (!tmpModel.open()) {
             qCritical() << "Cannot create temp file for package model bundle";
             return 1;
         }
-        tmpModel.write(modelBundleJson.toUtf8());
+        const QByteArray modelBytes = modelBundleJson.toUtf8();
+        if (tmpModel.write(modelBytes) != modelBytes.size() || !tmpModel.flush()) {
+            qCritical() << "Cannot write complete temporary model bundle";
+            return 1;
+        }
         tmpModel.close();
         const QString packageId = pkg.value(QStringLiteral("packageId")).toString();
         if (ingestCanonical(filesystemPathFromQString(tmpModel.fileName()),
@@ -449,6 +455,9 @@ int main(int argc, char *argv[])
             auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
             engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
             qInfo().noquote() << QStringLiteral("RuntimePackage accepted: packageId=") << packageId;
+        } else {
+            qCritical().noquote() << QStringLiteral("Compatibility package canonical ingest rejected: ") << pkgPath;
+            return 1;
         }
     } else if (parser.isSet(QStringLiteral("package-dir"))) {
         // P0-E3: formal directory-package entry. Uses the native #2966 admission +
@@ -456,7 +465,7 @@ int main(int argc, char *argv[])
         const QString packageDir = parser.value(QStringLiteral("package-dir"));
         admittedPackageDir = packageDir;
         admittedPackage = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            filesystemPathFromQString(packageDir));
         if (!admittedPackage.ok) {
             qCritical().noquote()
                 << QStringLiteral("Runtime package-dir admission rejected: ") << admittedPackage.error;
@@ -606,8 +615,8 @@ int main(int argc, char *argv[])
         // Today --broker selects only a TEST profile; it is NOT site authorization.
         const std::filesystem::path storeRoot =
             !parser.value(QStringLiteral("runtime-store")).isEmpty()
-                ? std::filesystem::path(parser.value(QStringLiteral("runtime-store")).toStdString())
-                : (std::filesystem::path(admittedPackageDir.toStdString()).parent_path() / "runtime-state");
+                ? filesystemPathFromQString(parser.value(QStringLiteral("runtime-store")))
+                : (filesystemPathFromQString(admittedPackageDir).parent_path() / "runtime-state");
         huayan::infrastructure::runtime::RuntimeActivationStore activationStore(storeRoot);
         const bool recoveredOk = activationStore.recover();
         if (!recoveredOk && activationStore.recoveryRequired()) {
@@ -1037,7 +1046,8 @@ int main(int argc, char *argv[])
         QFile s0Res(QStringLiteral(":/apps/runtime/qml/trialbundle/reference-pump.json"));
         if (s0Res.open(QIODevice::ReadOnly)) {
             QTemporaryFile s0Tmp;
-            s0Tmp.setAutoRemove(false);
+            // loadReferencePump consumes the canonical sample synchronously.
+            s0Tmp.setAutoRemove(true);
             if (s0Tmp.open()) {
                 s0Tmp.write(s0Res.readAll());
                 s0Tmp.close();
