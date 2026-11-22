@@ -32,6 +32,8 @@ Rectangle {
 
     // ── Properties ──
     property var controller: null
+    // Empty result after a completed validation is not "never validated".
+    readonly property bool validationRan: root.controller ? !!root.controller.validationRan : false
 
     // Validation results from controller (bound when a controller is wired; falls back to empty).
     // Handles both property (array, live) and legacy function controllers (device-model editor stub).
@@ -460,7 +462,8 @@ Rectangle {
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "尚未运行验证"
+                    objectName: "validationEmptyResultMessage"
+                    text: root.validationRan ? "验证完成：未发现问题" : "尚未运行验证"
                     color: mutedInkColor
                     font.pixelSize: 11
                     font.family: root.bodyFontFamily
@@ -468,7 +471,8 @@ Rectangle {
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "点击「运行验证」检查设备模型"
+                    text: root.validationRan ? "当前工程没有错误、警告或信息项。"
+                          : "点击「运行验证」检查当前工程"
                     color: mutedInkColor
                     font.pixelSize: 10
                     font.family: root.bodyFontFamily
