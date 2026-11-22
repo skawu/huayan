@@ -25,8 +25,8 @@ ApplicationWindow {
     property var tokens: Theme.HyDesignTokens
     id: root
     title: "Huayan Runtime"
-    width: 1280
-    height: 800
+    width: 1920
+    height: 1080
     visible: true
     color: tokens.pageSurfaceDeep
     flags: Qt.Window
