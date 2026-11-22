@@ -11,6 +11,7 @@ import "../theme" as Theme
 Item {
     property var tokens: Theme.HyDesignTokens
     id: runtimeWindow
+    objectName: "runtimeWindowRoot"
     width: 1280
     height: 800
 

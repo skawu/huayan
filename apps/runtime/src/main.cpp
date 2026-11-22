@@ -1312,6 +1312,14 @@ int main(int argc, char *argv[])
             appendStartupLog(QStringLiteral("runtime window shown"));
             qInfo() << "Runtime window shown successfully";
 
+            auto resolveRuntimeRootItem = [rootObject]() -> QQuickItem* {
+                if (QQuickItem* item = qobject_cast<QQuickItem*>(rootObject))
+                    return item;
+                if (rootObject)
+                    return rootObject->findChild<QQuickItem*>(
+                        QStringLiteral("runtimeWindowRoot"));
+                return nullptr;
+            };
             if (parser.isSet(QStringLiteral("geometry"))) {
                 const QStringList gparts =
                     parser.value(QStringLiteral("geometry")).split(QLatin1Char('x'));
@@ -1322,8 +1330,17 @@ int main(int argc, char *argv[])
                     if (okW && okH && gw > 0 && gh > 0) {
                         window->setVisibility(QWindow::Windowed);
                         window->resize(gw, gh);
-                        rootObject->setProperty("width", gw);
-                        rootObject->setProperty("height", gh);
+                        QQuickItem* rootItem = resolveRuntimeRootItem();
+                        if (rootItem) {
+                            rootItem->setWidth(gw);
+                            rootItem->setHeight(gh);
+                        }
+                        appendStartupLog(QStringLiteral(
+                            "geometry evidence: requested=%1x%2 rootItem=%3 size=%4x%5")
+                            .arg(gw).arg(gh)
+                            .arg(rootItem ? rootItem->metaObject()->className() : "none")
+                            .arg(rootItem ? rootItem->width() : -1)
+                            .arg(rootItem ? rootItem->height() : -1));
                         qInfo() << "Runtime window geometry set to" << gw << "x" << gh;
                     }
                 }
@@ -1356,7 +1373,8 @@ int main(int argc, char *argv[])
                     parser.isSet(QStringLiteral("project"))
                     || parser.isSet(QStringLiteral("package"))
                     || parser.isSet(QStringLiteral("package-dir"));
-                const auto captureFunc = [qw, rootObject, requiresRealScene, screenshotPath, &app]() {
+                const auto captureFunc = [qw, rootObject, resolveRuntimeRootItem,
+                                          requiresRealScene, screenshotPath, &app]() {
                     // If a real project/package was explicitly requested,
                     // the welcome screen, blank preview or error page is not
                     // a legitimate Runtime screenshot evidence artifact.
@@ -1372,7 +1390,7 @@ int main(int argc, char *argv[])
                     }
                     // Capture the QML root item so the hidden --geometry aid is
                     // honored even when the root declares its own fixed size.
-                    QQuickItem *item = qobject_cast<QQuickItem*>(rootObject);
+                    QQuickItem *item = resolveRuntimeRootItem();
                     if (!item) item = qw->contentItem();
                     if (!item) {
                         qCritical() << "Screenshot failed: no capturable root/contentItem";
