@@ -64,6 +64,20 @@ static std::filesystem::path fsPathFromQString(const QString &p)
 #endif
 }
 
+static QString qStringFromFsPath(const std::filesystem::path &p)
+{
+#ifdef Q_OS_WIN
+    return QString::fromStdWString(p.wstring());
+#else
+    return QString::fromUtf8(p.string().c_str());
+#endif
+}
+
+static QString qStringFromUtf8(const std::string &s)
+{
+    return QString::fromUtf8(s.c_str(), static_cast<int>(s.size()));
+}
+
 namespace {
 
 // ───────────────────────── minimal MQTT 3.1.1 broker ─────────────────────────
@@ -446,13 +460,13 @@ private:
         const QString keep = QString::fromLocal8Bit(qgetenv("HUAYAN_KEEP_PACKAGE_DIR"));
         if (!keep.isEmpty()) {
             std::error_code ec;
-            std::filesystem::copy(fsPathFromQString(QString::fromStdString(result.packageDir)),
+            std::filesystem::copy(fsPathFromQString(qStringFromUtf8(result.packageDir)),
                                   fsPathFromQString(keep),
                                   std::filesystem::copy_options::recursive
                                       | std::filesystem::copy_options::overwrite_existing, ec);
             if (ec) qWarning() << "keep package failed:" << QString::fromStdString(ec.message());
         }
-        return QString::fromStdString(result.packageDir);
+        return qStringFromUtf8(result.packageDir);
     }
 
     QString producePumpPackage() { return writeAndProduce(committedPumpSource()); }
@@ -799,7 +813,7 @@ private slots:
         const std::filesystem::path projectJson =
             fsPathFromQString(packageDir) / "resources" / "project.json";
         {
-            QFile tamper(QString::fromStdString(projectJson.string()));
+            QFile tamper(qStringFromFsPath(projectJson));
             QVERIFY(tamper.open(QIODevice::Append));
             tamper.write(" ");
         }
@@ -931,7 +945,7 @@ private slots:
             fsPathFromQString(m_tmp.path()) / "s0-pkg";
         std::filesystem::create_directories(s0Dir);
         {
-            QFile manifest(QString::fromStdString((s0Dir / "manifest.json").string()));
+            QFile manifest(qStringFromFsPath(s0Dir / "manifest.json"));
             QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::Truncate));
             manifest.write(R"({"schema":"s0-runtime-package/1.0","contract":"s0-runtime-package/1.0"})");
         }

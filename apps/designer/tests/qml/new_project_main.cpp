@@ -50,7 +50,7 @@ int main(int argc, char* argv[])
     // 本测试使用的工程仓库与文件位置，禁止写入开发人员正式 AppData 工程库。
     const QByteArray origUser = qgetenv("USERPROFILE");
     const QByteArray origAppData = qgetenv("APPDATA");
-    const QString realEngRepo = QString::fromLocal8Bit(origUser) + QStringLiteral("/.huayan/engineering-projects");
+    const QString realEngRepo = QDir::homePath() + QStringLiteral("/.huayan/engineering-projects");
     const QString realDesignerDir = QString::fromLocal8Bit(origAppData) + QStringLiteral("/huayan/designer");
     auto listDir = [](const QString& d) {
         QDir dir(d);
@@ -68,6 +68,7 @@ int main(int argc, char* argv[])
     qputenv("APPDATA", tmpRoot);
     qputenv("LOCALAPPDATA", tmpRoot);
     qputenv("USERPROFILE", tmpRoot);
+    qputenv("HUAYAN_HOME_DIR", tmpRoot);
 
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);

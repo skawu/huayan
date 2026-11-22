@@ -110,7 +110,7 @@ Rectangle {
                 objectName: "dataSourceBadge"
                 anchors.centerIn: parent
                 text: root.dataSourceMode === "simulated" ? "模拟数据 SIMULATED"
-                    : root.dataSourceMode === "online-readonly" ? "连接在线 ONLINE"
+                    : root.dataSourceMode === "online-readonly" ? "在线只读 ONLINE-READONLY"
                     : root.dataSourceMode === "offline" ? "未连接实时数据 OFFLINE"
                     : "设计态 DESIGN"
                 color: srcPill.srcColor

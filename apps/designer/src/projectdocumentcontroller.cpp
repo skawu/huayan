@@ -1495,7 +1495,13 @@ void ProjectDocumentController::initService()
     // 存储根目录：默认 ~/.huayan/。Qt 返回 Unicode 用户主目录，
     // 统一经 toFsPath() 转换；不能把 Windows 窄字节 USERPROFILE
     // 直接交给 std::filesystem::path（非 ASCII 用户名会损坏）。
-    const std::filesystem::path homeRoot = toFsPath(QDir::homePath()) / ".huayan";
+    // HUAYAN_HOME_DIR 是隔离测试/profiles 的显式存储根覆写（普通用户不设置），
+    // 不改变任何工程事实或canonical契约。
+    const QByteArray homeOverride = qgetenv("HUAYAN_HOME_DIR");
+    const QString homeDir = homeOverride.isEmpty()
+        ? QDir::homePath()
+        : QString::fromUtf8(homeOverride.constData());
+    const std::filesystem::path homeRoot = toFsPath(homeDir) / ".huayan";
 
     // 初始化工程 repository
     auto projectRoot = homeRoot / "engineering-projects";

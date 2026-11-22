@@ -115,6 +115,15 @@ static std::filesystem::path filesystemPathFromQString(const QString &path)
 #endif
 }
 
+static QString qStringFromFilesystemPath(const std::filesystem::path &path)
+{
+#ifdef Q_OS_WIN
+    return QString::fromStdWString(path.wstring());
+#else
+    return QString::fromUtf8(path.string().c_str());
+#endif
+}
+
 int main(int argc, char *argv[])
 {
     // ── --datasource headless CLI mode ────────────────────────
@@ -379,7 +388,7 @@ int main(int argc, char *argv[])
         projectLoaded = true;
         canonicalProject = load.document;
         projectDocument = huayan::runtime::runtimeProjectView(load.document);
-        projectPath = QString::fromStdString(path.string());
+        projectPath = qStringFromFilesystemPath(path);
         qInfo().noquote()
             << QStringLiteral("Loaded canonical project document (%1) with %2 page(s)")
                    .arg(label)

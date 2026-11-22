@@ -16,9 +16,18 @@ using huayan::infrastructure::runtime::RuntimePackageAdmission;
 
 namespace {
 
+QString qStringFromFsPath(const std::filesystem::path& path)
+{
+#ifdef Q_OS_WIN
+    return QString::fromStdWString(path.wstring());
+#else
+    return QString::fromUtf8(path.string().c_str());
+#endif
+}
+
 QByteArray readFileBytes(const std::filesystem::path& path)
 {
-    QFile file(QString::fromStdString(path.string()));
+    QFile file(qStringFromFsPath(path));
     if (!file.open(QIODevice::ReadOnly)) {
         return {};
     }

@@ -21,6 +21,14 @@ namespace {
 
 using huayan::infrastructure::runtime::RuntimePackageAdmission;
 
+// #3102 R10：Windows 下 path::string() 是本地 ANSI 字节，中文目录会变成 '?'。
+// Producer 的结果路径必须回传 UTF-8，供上层 QString/Qml 无损重建。
+std::string utf8Path(const std::filesystem::path& p)
+{
+    const std::u8string u8 = p.u8string();
+    return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+}
+
 struct TagDef {
     std::string name;
     std::string dataType;
@@ -442,10 +450,10 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
 
     FormalPackageResult result;
     result.ok = true;
-    result.packageDir = outputDir.string();
-    result.manifestPath = (outputDir / "manifest.json").string();
-    result.snapshotPath = (outputDir / "runtime-snapshot.json").string();
-    result.tagCatalogPath = (outputDir / "resources" / "tag-catalog.json").string();
+    result.packageDir = utf8Path(outputDir);
+    result.manifestPath = utf8Path(outputDir / "manifest.json");
+    result.snapshotPath = utf8Path(outputDir / "runtime-snapshot.json");
+    result.tagCatalogPath = utf8Path(outputDir / "resources" / "tag-catalog.json");
     result.packageId = facts.packageId;
     result.projectId = projectId;
     result.packageDigest = packageDigest;
