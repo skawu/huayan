@@ -1322,6 +1322,8 @@ int main(int argc, char *argv[])
                     if (okW && okH && gw > 0 && gh > 0) {
                         window->setVisibility(QWindow::Windowed);
                         window->resize(gw, gh);
+                        rootObject->setProperty("width", gw);
+                        rootObject->setProperty("height", gh);
                         qInfo() << "Runtime window geometry set to" << gw << "x" << gh;
                     }
                 }
