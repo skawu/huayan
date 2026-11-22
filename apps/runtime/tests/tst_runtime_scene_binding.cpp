@@ -35,14 +35,18 @@ public:
     Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const {
         if (!m_live || name != QStringLiteral("T3"))
             return {};
-        return {
+        QVariantMap info{
             {QStringLiteral("observation"), QStringLiteral("observed")},
             {QStringLiteral("freshness"), QStringLiteral("fresh")},
             {QStringLiteral("source"), QStringLiteral("mqtt")},
             {QStringLiteral("sequence"), QVariant::fromValue<qulonglong>(m_sequence)},
             {QStringLiteral("value"), m_value}
         };
+        if (!m_sampleQuality.isEmpty())
+            info.insert(QStringLiteral("sampleQuality"), m_sampleQuality);
+        return info;
     }
+    void setSampleQuality(const QString &quality) { m_sampleQuality = quality; }
     void stageBackendSampleWithoutUiNotification(double value) {
         m_value = value;
         m_live = true;
@@ -62,6 +66,7 @@ private:
     bool m_live = false;
     qulonglong m_sequence = 0;
     double m_value = 2.0;
+    QString m_sampleQuality;
 };
 
 // 模拟 bindingEngineRef：记录 C++ BindingEngine.registerBinding 被调用次数（用于验证路由）。
@@ -278,6 +283,14 @@ int main(int argc, char **argv) {
         pass = false;
     }
 
+    if (visualItem->tagFreshness() != QStringLiteral("never-observed")
+        || visualItem->tagQuality() != 2) {
+        std::printf("FAIL: initial sourceRef freshness not projected\n");
+        pass = false;
+    } else {
+        std::printf("PASS: sourceRef binding starts never-observed/Uncertain\n");
+    }
+
     const auto visualProof = [&](const QString &tag, double value, qulonglong sequence) {
         QVariant outcome;
         const bool invoked = QMetaObject::invokeMethod(
@@ -314,7 +327,9 @@ int main(int argc, char **argv) {
     bridge.publishObservedSample(QStringLiteral("T3"), 1.37);
     QCoreApplication::processEvents();
     if (qAbs(visualItem->value() - 1.37) > 1e-9
-        || !visualProof(QStringLiteral("T3"), 1.37, 2)) {
+        || !visualProof(QStringLiteral("T3"), 1.37, 2)
+        || visualItem->tagFreshness() != QStringLiteral("fresh")
+        || visualItem->tagQuality() != 2) {
         std::printf("FAIL: real sample not applied to visible QQuickItem with matching sequence\n");
         pass = false;
     } else {
@@ -351,6 +366,27 @@ int main(int argc, char **argv) {
         pass = false;
     } else {
         std::printf("PASS: missing sample quality stays Uncertain, not Good\n");
+    }
+
+    bridge.setSampleQuality(QStringLiteral("good"));
+    bridge.publishObservedSample(QStringLiteral("T3"), 1.38);
+    QCoreApplication::processEvents();
+    if (visualItem->tagFreshness() != QStringLiteral("fresh")
+        || visualItem->tagQuality() != 0
+        || qAbs(visualItem->value() - 1.38) > 1e-9) {
+        std::printf("FAIL: fresh Good sourceRef did not restore value/quality\n");
+        pass = false;
+    } else {
+        std::printf("PASS: fresh Good sourceRef restores value and quality\n");
+    }
+    bridge.setSampleQuality(QStringLiteral("bad"));
+    bridge.publishObservedSample(QStringLiteral("T3"), 1.39);
+    QCoreApplication::processEvents();
+    if (visualItem->tagQuality() != 1) {
+        std::printf("FAIL: fresh Bad sourceRef did not revoke Good\n");
+        pass = false;
+    } else {
+        std::printf("PASS: fresh Bad sourceRef stays Bad\n");
     }
 
     delete sceneRoot;

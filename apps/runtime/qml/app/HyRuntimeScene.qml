@@ -93,6 +93,8 @@ Item {
 
     property var runtimeWidgets: []
     property var bindingTargetsByTag: ({})
+    // Derived (non-persistent) sourceRef -> widget quality/freshness links.
+    property var boundQualityTagsByWidget: ({})
     property var widgetById: ({})
     // GUI proof records the canonical observation sequence that was actually
     // applied to an instantiated visual binding. Backend-only sample arrival
@@ -173,6 +175,7 @@ Item {
         }
         runtimeWidgets = []
         bindingTargetsByTag = ({})
+        boundQualityTagsByWidget = ({})
         widgetById = ({})
         lastAppliedLiveSequenceByTag = ({})
     }
@@ -297,8 +300,41 @@ Item {
         }
     }
 
+    // Widgets bind by bindingModels.sourceRef, often without a tagName property.
+    // Aggregate all bound sources conservatively: missing/stale/Bad must not
+    // turn a derived widget into an apparently live Good reading.
+    function refreshBoundTagState(target) {
+        if (!target) return
+        const tags = boundQualityTagsByWidget[target.objectName] || []
+        if (tags.length === 0) {
+            applyTagState(target)
+            return
+        }
+        if (!("tagFreshness" in target) && !("tagQuality" in target)) return
+        let neverObserved = false
+        let stale = false
+        let anyBad = false
+        let uncertain = false
+        for (const tagName of tags) {
+            const info = tagSignalSourceRef
+                && typeof tagSignalSourceRef.getTagInfo === "function"
+                ? tagSignalSourceRef.getTagInfo(tagName) : null
+            const freshness = info && info.freshness ? String(info.freshness) : "never-observed"
+            if (freshness === "never-observed") neverObserved = true
+            else if (freshness !== "fresh") stale = true
+            const quality = info && info.sampleQuality
+                ? String(info.sampleQuality).toLowerCase() : ""
+            if (quality === "bad") anyBad = true
+            else if (quality !== "good") uncertain = true
+        }
+        if ("tagFreshness" in target)
+            target.tagFreshness = neverObserved ? "never-observed" : stale ? "stale" : "fresh"
+        if ("tagQuality" in target)
+            target.tagQuality = anyBad ? 1 : uncertain ? 2 : 0
+    }
+
     function syncTagValue(target) {
-        applyTagState(target)
+        refreshBoundTagState(target)
         if (!target || !target.tagName || !tagServiceRef || !("tagValue" in target)) {
             return
         }
@@ -413,6 +449,12 @@ Item {
                 propertyName: propertyName,
                 bindingSpec: bindingSpec
             })
+            if ((("tagFreshness" in target) || ("tagQuality" in target))
+                    && target.objectName) {
+                const sources = boundQualityTagsByWidget[target.objectName] || []
+                if (sources.indexOf(bindingSpec.tag) < 0) sources.push(bindingSpec.tag)
+                boundQualityTagsByWidget[target.objectName] = sources
+            }
 
             // ── 注册到 C++ BindingEngine（带 transform 的绑定由场景侧 JS 求值，跳过 C++ 引擎以免重复/竞态）──
             if (sceneRoot.bindingEngineRef && !bindingSpec.transformExpression) {
@@ -436,6 +478,7 @@ Item {
                 applyBindingValue(target, propertyName, bindingSpec, bindingSpec.fallback)
             }
         }
+        refreshBoundTagState(target)
     }
 
     function createRuntimeWidget(itemData) {
@@ -786,6 +829,7 @@ Item {
                             bindingTarget.bindingSpec,
                             resolvedValue !== undefined ? resolvedValue : newValue))
                         appliedToVisual = true
+                    sceneRoot.refreshBoundTagState(bindingTarget.target)
                 }
             }
             if (appliedToVisual)
@@ -807,7 +851,7 @@ Item {
             for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
                 const widget = sceneRoot.runtimeWidgets[i]
                 if (widget) {
-                    sceneRoot.applyTagState(widget)
+                    sceneRoot.refreshBoundTagState(widget)
                 }
             }
         }
