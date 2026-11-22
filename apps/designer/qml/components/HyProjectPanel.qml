@@ -70,6 +70,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
+                implicitHeight: 322
                 radius: tokens.radiusMd || 8
                 color: panelAltColor
                 border.width: 1
@@ -170,6 +171,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
+                implicitHeight: 208
                 radius: tokens.radiusMd || 8
                 color: panelAltColor
                 border.width: 1
@@ -241,6 +243,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
+                implicitHeight: 272
                 radius: tokens.radiusMd || 8
                 color: panelAltColor
                 border.width: 1
