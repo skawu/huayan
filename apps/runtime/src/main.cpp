@@ -7,6 +7,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlError>
 #include <QQmlContext>
+#include <QQmlProperty>
 #include <QIcon>
 #include <QQuickWindow>
 #include <QQuickItem>
@@ -1332,8 +1333,14 @@ int main(int argc, char *argv[])
                         window->resize(gw, gh);
                         QQuickItem* rootItem = resolveRuntimeRootItem();
                         if (rootItem) {
-                            rootItem->setProperty("width", gw);
-                            rootItem->setProperty("height", gh);
+                            QQmlProperty widthProp(
+                                rootItem, QStringLiteral("width"),
+                                engine.contextForObject(rootItem));
+                            QQmlProperty heightProp(
+                                rootItem, QStringLiteral("height"),
+                                engine.contextForObject(rootItem));
+                            widthProp.write(gw);
+                            heightProp.write(gh);
                         }
                         appendStartupLog(QStringLiteral(
                             "geometry evidence: requested=%1x%2 rootItem=%3 size=%4x%5")
