@@ -1,7 +1,7 @@
 {
   "ruleset": ["duplicate-property-binding", "var-used-before-declaration", "unused-imports", "use-proper-function", "Quick.layout-positioning", "Quick.property-changes-parsed", "missing-property", "unresolved-type"],
-  "baseline_total": 234,
-  "key_count": 54,
+  "baseline_total": 211,
+  "key_count": 52,
   "keys": {
     "apps/common/qml/components/base/HyButton.qml|missing-property": 6,
     "apps/common/qml/components/base/HyCard.qml|missing-property": 6,
@@ -23,8 +23,6 @@
     "apps/designer/qml/components/HyOverviewPage.qml|missing-property": 4,
     "apps/designer/qml/components/HyPropertiesPanel.qml|use-proper-function": 5,
     "apps/designer/qml/components/HyRealWidgetHost.qml|missing-property": 2,
-    "apps/designer/qml/components/HyValidationErrorPanel.qml|missing-property": 15,
-    "apps/designer/qml/components/HyWelcomePageHost.qml|missing-property": 8,
     "apps/designer/qml/components/HyWorkspacePane.qml|missing-property": 8,
     "apps/designer/qml/components/HyWorkspacePane.qml|use-proper-function": 1,
     "apps/designer/qml/components/industrial/HyIndustrialLabeledValueRuntime.qml|Quick.layout-positioning": 2,

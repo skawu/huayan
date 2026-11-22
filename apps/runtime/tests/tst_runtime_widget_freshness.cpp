@@ -17,6 +17,7 @@
 #include <QQmlEngine>
 #include <QUrl>
 #include <QString>
+#include <QVariantMap>
 
 #include <cstdio>
 #include <iostream>
@@ -162,23 +163,60 @@ void checkIndustrialComponentState(QQmlEngine& engine)
         pump->setProperty("currentState", 0);
         pump->setProperty("isRunning", true);
         pump->setProperty("hasAlarm", false);
+        pump->setProperty("flowRate", 12.5);
+        pump->setProperty("dischargePressure", 0.42);
+        pump->setProperty("rpm", 1480);
+        pump->setProperty("valveOpening", 0.65);
         pump->setProperty("tagQuality", 0);
         pump->setProperty("tagFreshness", QStringLiteral("never-observed"));
+
+        auto pumpText = [pump](const char* name) -> QString {
+            QObject* label = pump->findChild<QObject*>(QString::fromLatin1(name));
+            return label ? label->property("text").toString() : QStringLiteral("<missing>");
+        };
+
+        // Design preview: no real binding map, configured values remain visible.
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h")
+                  && pumpText("pumpPressureValue") == QStringLiteral("0.4 MPa")
+                  && pumpText("pumpRpmValue") == QStringLiteral("1480 RPM")
+                  && pumpText("pumpValveValue") == QStringLiteral("65%"),
+              "pump: design preview keeps configured values without pretending measurement");
+
+        // Runtime: only flowRate/dischargePressure are bound in the reference pump.
+        QVariantMap bound;
+        bound.insert(QStringLiteral("flowRate"), true);
+        bound.insert(QStringLiteral("dischargePressure"), true);
+        pump->setProperty("boundProperties", bound);
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("—")
+                  && pumpText("pumpPressureValue") == QString::fromUtf8("—")
+                  && pumpText("pumpRpmValue") == QString::fromUtf8("—")
+                  && pumpText("pumpValveValue") == QString::fromUtf8("—"),
+              "pump: never-observed bound values are dashes, not design defaults");
         check(pump->property("__effectiveCurrentState").toInt() == 1
                   && !pump->property("__effectiveIsRunning").toBool(),
               "pump: never-observed is offline and not running");
+
         pump->setProperty("tagFreshness", QStringLiteral("stale"));
-        check(pump->property("__effectiveCurrentState").toInt() == 3
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h · 陈旧")
+                  && pumpText("pumpRpmValue") == QString::fromUtf8("—")
+                  && pump->property("__effectiveCurrentState").toInt() == 3
                   && !pump->property("__effectiveIsRunning").toBool(),
-              "pump: stale is warning and not running");
+              "pump: stale keeps historical bound value with explicit suffix, unbound remains dash");
+
         pump->setProperty("tagFreshness", QStringLiteral("fresh"));
-        check(pump->property("__effectiveCurrentState").toInt() == 0
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h")
+                  && pumpText("pumpPressureValue") == QStringLiteral("0.4 MPa")
+                  && pumpText("pumpRpmValue") == QString::fromUtf8("—")
+                  && pumpText("pumpValveValue") == QString::fromUtf8("—")
+                  && pump->property("__effectiveCurrentState").toInt() == 0
                   && pump->property("__effectiveIsRunning").toBool(),
-              "pump: fresh Good restores running state");
+              "pump: fresh Good restores bound values and running, never invents RPM/valve");
+
         pump->setProperty("tagQuality", 1);
-        check(pump->property("__effectiveCurrentState").toInt() == 2
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h BAD")
+                  && pump->property("__effectiveCurrentState").toInt() == 2
                   && !pump->property("__effectiveIsRunning").toBool(),
-              "pump: fresh Bad is alarm and not running");
+              "pump: fresh Bad marks bound values and cannot remain running/normal");
         delete pump;
     }
 }

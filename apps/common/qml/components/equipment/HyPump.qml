@@ -45,6 +45,15 @@ Item {
     */
     property int currentState: 0
 
+    /*! Runtime theme supplied by HyRuntimeScene. When absent the component
+        keeps the light DesignSystem palette used by the Designer preview. */
+    property var theme: null
+
+    /*! Properties actually backed by a project binding. HyRuntimeScene fills
+        this from bindingModels.sourceRef. A null/empty map means design-time
+        preview, where the configured values are intentionally visible. */
+    property var boundProperties: null
+
     // Runtime sample state, conservatively projected by HyRuntimeScene from
     // all bindingModels.sourceRef values. Design-time defaults do not become
     // a live running/normal claim until fresh Good evidence arrives.
@@ -69,10 +78,15 @@ Item {
         tagQuality === 0 ? "Good" :
         tagQuality === 1 ? "BAD" : "Uncertain"
     readonly property color __qualityColor:
-        tagFreshness === "never-observed" ? "#9E9E9E" :
-        tagFreshness === "stale" ? "#FFA500" :
-        tagQuality === 0 ? "#1B5E20" :
-        tagQuality === 1 ? "#B71C1C" : "#E65100"
+        tagFreshness === "never-observed" ? themeColor("themeMuted", "#9E9E9E") :
+        tagFreshness === "stale" ? themeColor("themeWarning", "#FFA500") :
+        tagQuality === 0 ? themeColor("themeSuccess", "#1B5E20") :
+        tagQuality === 1 ? themeColor("themeDanger", "#B71C1C") :
+        themeColor("themeWarning", "#E65100")
+
+    readonly property bool __hasBindings:
+        boundProperties !== null && boundProperties !== undefined
+        && Object.keys(boundProperties).length > 0
 
     // ── State colour palette (per SVG-migration spec) ──
     readonly property var __colors: [
@@ -96,19 +110,80 @@ Item {
         "#E65100"   // 3 warning
     ]
 
+    function themeColor(name, fallback) {
+        if (!theme) return fallback
+        const value = theme[name]
+        return (value === undefined || value === null) ? fallback : value
+    }
+
     /*! Resolve state color for the conservatively observed state. */
     function stateColor() {
+        if (theme) {
+            return root.__effectiveCurrentState === 0 ? themeColor("themeSuccess", "#24D18B")
+                 : root.__effectiveCurrentState === 1 ? themeColor("themeMuted", "#78909C")
+                 : root.__effectiveCurrentState === 2 ? themeColor("themeDanger", "#F44336")
+                 : themeColor("themeWarning", "#FF9F43");
+        }
         return root.__colors[root.__effectiveCurrentState] || "#808080";
     }
 
     /*! Resolve background tint for the conservatively observed state. */
     function stateBgColor() {
+        if (theme) {
+            return root.__effectiveCurrentState === 2 ? "#3A1E24"
+                 : root.__effectiveCurrentState === 3 ? "#3A2E18"
+                 : themeColor("themeSurfaceRaised", "#1B2838");
+        }
         return root.__bgColors[root.__effectiveCurrentState] || "#F5F5F5";
     }
 
     /*! Resolve text / label color for the conservatively observed state. */
     function stateTextColor() {
+        if (theme) {
+            return root.__effectiveCurrentState === 0 ? themeColor("themeText", "#E6F0FB")
+                 : root.__effectiveCurrentState === 1 ? themeColor("themeMuted", "#78909C")
+                 : root.__effectiveCurrentState === 2 ? themeColor("themeDanger", "#F44336")
+                 : themeColor("themeWarning", "#FF9F43");
+        }
         return root.__textColors[root.__effectiveCurrentState] || "#616161";
+    }
+
+    function __isBound(name) {
+        return !!(root.boundProperties && root.boundProperties[name])
+    }
+
+    /*!
+        Design preview (no real bindings) keeps configured values visible.
+        Runtime bindings never promote a configured default into a measurement:
+        unbound -> dash, never-observed -> dash, stale/Bad -> historical value
+        with an explicit suffix, fresh Good -> the observed value.
+    */
+    function __valueText(name, observedText) {
+        if (!root.__hasBindings)
+            return observedText
+        if (!root.__isBound(name) || root.tagFreshness === "never-observed")
+            return "—"
+        if (root.tagFreshness === "stale")
+            return observedText + " · 陈旧"
+        if (root.tagQuality === 1)
+            return observedText + " BAD"
+        if (root.tagQuality === 2)
+            return observedText + " ?"
+        return observedText
+    }
+
+    function __valueColor(name) {
+        if (!root.__hasBindings)
+            return root.stateTextColor()
+        if (!root.__isBound(name) || root.tagFreshness === "never-observed")
+            return themeColor("themeMuted", "#9E9E9E")
+        if (root.tagFreshness === "stale")
+            return themeColor("themeWarning", "#FFA500")
+        if (root.tagQuality === 1)
+            return themeColor("themeDanger", "#B71C1C")
+        if (root.tagQuality === 2)
+            return themeColor("themeWarning", "#E65100")
+        return root.stateTextColor()
     }
 
     /*! Clamp \p v to [0, 1] and return a 0–100 percentage string. */
@@ -356,52 +431,70 @@ Item {
     // Flow rate — top-right corner
     Text {
         id: flowLabel
+        objectName: "pumpFlowValue"
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.rightMargin: 4
         anchors.topMargin: 4
-        text: root.flowRate.toFixed(1) + " m³/h"
+        width: parent.width - 8
+        horizontalAlignment: Text.AlignRight
+        elide: Text.ElideLeft
+        text: root.__valueText("flowRate", root.flowRate.toFixed(1) + " m³/h")
         font.pixelSize: 10
         font.bold: true
         font.family: "Consolas"
-        color: root.stateTextColor()
+        color: root.__valueColor("flowRate")
     }
 
     // Discharge pressure — below flow rate
     Text {
         id: pressureLabel
+        objectName: "pumpPressureValue"
         anchors.right: parent.right
         anchors.top: flowLabel.bottom
         anchors.rightMargin: 4
         anchors.topMargin: 1
-        text: root.dischargePressure.toFixed(1) + " MPa"
+        width: parent.width - 8
+        horizontalAlignment: Text.AlignRight
+        elide: Text.ElideLeft
+        text: root.__valueText("dischargePressure",
+                               root.dischargePressure.toFixed(1) + " MPa")
         font.pixelSize: 9
         font.family: "Consolas"
-        color: root.stateTextColor()
+        color: root.__valueColor("dischargePressure")
     }
 
     // Valve opening — below pump group
     Text {
         id: valveLabel
+        objectName: "pumpValveValue"
         anchors.bottom: pumpGroup.bottom
         anchors.bottomMargin: -14
         anchors.horizontalCenter: parent.horizontalCenter
-        text: root.formatValveOpening(root.valveOpening)
+        width: parent.width - 8
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+        text: root.__valueText("valveOpening",
+                               root.formatValveOpening(root.valveOpening))
         font.pixelSize: 9
         font.family: "Consolas"
-        color: "#757575"
+        color: root.__valueColor("valveOpening")
     }
 
     // RPM — right side of pump
     Text {
         id: rpmLabel
+        objectName: "pumpRpmValue"
         anchors.right: parent.right
         anchors.verticalCenter: pumpGroup.verticalCenter
         anchors.rightMargin: 4
-        text: root.rpm.toFixed(0) + " RPM"
+        width: parent.width - 8
+        horizontalAlignment: Text.AlignRight
+        elide: Text.ElideLeft
+        text: root.__valueText("rpm", root.rpm.toFixed(0) + " RPM")
         font.pixelSize: 9
         font.family: "Consolas"
-        color: root.stateTextColor()
+        color: root.__valueColor("rpm")
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -440,10 +533,7 @@ Item {
         text: "水泵"
         font.pixelSize: 11
         font.bold: true
-        color: root.__effectiveCurrentState === 1 ? "#9E9E9E"
-            : root.__effectiveCurrentState === 2 ? "#B71C1C"
-            : root.__effectiveCurrentState === 3 ? "#E65100"
-            : "#333333"
+        color: root.stateTextColor()
     }
 
     // State indicator dot
@@ -456,7 +546,7 @@ Item {
         radius: 4
         color: root.stateColor()
         border.width: 1
-        border.color: "#FFFFFF"
+        border.color: root.themeColor("themeSurfaceDeep", "#FFFFFF")
     }
 
     Text {

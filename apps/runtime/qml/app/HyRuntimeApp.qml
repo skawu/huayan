@@ -25,8 +25,11 @@ ApplicationWindow {
     property var tokens: Theme.HyDesignTokens
     id: root
     title: "Huayan Runtime"
-    width: 1920
-    height: 1080
+    // Normal desktop startup follows the actual screen; 1366x768 remains the
+    // smallest eligible floor and 1920x1080 the design ceiling. This is not a
+    // screenshot aid: no CLI geometry override participates in real startup.
+    width: Math.min(1920, Math.max(1366, Screen.width))
+    height: Math.min(1080, Math.max(768, Screen.height))
     visible: true
     color: tokens.pageSurfaceDeep
     flags: Qt.Window

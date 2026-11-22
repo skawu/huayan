@@ -262,6 +262,9 @@ endforeach()
 
 # "真实实现"集合必须等于批准清单；任何页想升级为 real 都必须先改本清单，
 # 在评审中显式暴露，防止把交互原型悄悄当成已完成能力。
+# P23 real 的范围：真实页面、真实工程副本导出、真实 verify-only 签名 bundle
+# 验签/目录包链路与缺 bundle 的受控拒绝。它不等于正式签发、现场授权、GA
+# 或生产发布验收；这些仍由独立 RuntimePackage/发布证据判定。
 set(_approved_real P01 P07 P08 P09 P11 P12 P15 P19 P23)
 set(_reg_real "")
 foreach(_id IN LISTS _reg_ids)

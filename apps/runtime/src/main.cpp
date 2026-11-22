@@ -7,7 +7,6 @@
 #include <QQmlApplicationEngine>
 #include <QQmlError>
 #include <QQmlContext>
-#include <QQmlProperty>
 #include <QIcon>
 #include <QQuickWindow>
 #include <QQuickItem>
@@ -163,7 +162,7 @@ int main(int argc, char *argv[])
 
     // #3102 视觉证据：offscreen 平台在 Windows 上不会自动回退到系统 CJK 字体，
     // 导致真实 Runtime 帧中文是方框。仅在证据模式装载 Microsoft YaHei。
-    if (QString::fromLocal8Bit(qgetenv("QT_QPA_PLATFORM")) == QStringLiteral("offscreen")) {
+    if (QGuiApplication::platformName().startsWith(QStringLiteral("offscreen"))) {
         const QString cjkFont = QDir::toNativeSeparators(
             QDir::rootPath() + QStringLiteral("/Windows/Fonts/msyh.ttc"));
         const int fontId = QFontDatabase::addApplicationFont(cjkFont);
@@ -269,12 +268,6 @@ int main(int argc, char *argv[])
         QStringList() << QStringLiteral("screenshot-page"),
         QStringLiteral("Page id or index to navigate to before taking screenshot."),
         QStringLiteral("page")
-    ));
-    parser.addOption(QCommandLineOption(
-        QStringList() << QStringLiteral("geometry"),
-        QStringLiteral("Evidence-capture aid: set window geometry WxH (e.g. 1920x1080). "
-                      "Hidden, no product behavior change."),
-        QStringLiteral("WxH")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("screenshot-live-tag"),
@@ -1313,46 +1306,6 @@ int main(int argc, char *argv[])
             appendStartupLog(QStringLiteral("runtime window shown"));
             qInfo() << "Runtime window shown successfully";
 
-            auto resolveRuntimeRootItem = [rootObject]() -> QQuickItem* {
-                if (QQuickItem* item = qobject_cast<QQuickItem*>(rootObject))
-                    return item;
-                if (rootObject)
-                    return rootObject->findChild<QQuickItem*>(
-                        QStringLiteral("runtimeWindowRoot"));
-                return nullptr;
-            };
-            if (parser.isSet(QStringLiteral("geometry"))) {
-                const QStringList gparts =
-                    parser.value(QStringLiteral("geometry")).split(QLatin1Char('x'));
-                if (gparts.size() == 2) {
-                    bool okW = false, okH = false;
-                    const int gw = gparts.at(0).toInt(&okW);
-                    const int gh = gparts.at(1).toInt(&okH);
-                    if (okW && okH && gw > 0 && gh > 0) {
-                        window->setVisibility(QWindow::Windowed);
-                        window->resize(gw, gh);
-                        QQuickItem* rootItem = resolveRuntimeRootItem();
-                        if (rootItem) {
-                            QQmlProperty widthProp(
-                                rootItem, QStringLiteral("width"),
-                                engine.contextForObject(rootItem));
-                            QQmlProperty heightProp(
-                                rootItem, QStringLiteral("height"),
-                                engine.contextForObject(rootItem));
-                            widthProp.write(gw);
-                            heightProp.write(gh);
-                        }
-                        appendStartupLog(QStringLiteral(
-                            "geometry evidence: requested=%1x%2 rootItem=%3 size=%4x%5")
-                            .arg(gw).arg(gh)
-                            .arg(rootItem ? rootItem->metaObject()->className() : "none")
-                            .arg(rootItem ? rootItem->width() : -1)
-                            .arg(rootItem ? rootItem->height() : -1));
-                        qInfo() << "Runtime window geometry set to" << gw << "x" << gh;
-                    }
-                }
-            }
-
             if (!screenshotPath.isEmpty()) {
                 QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
                 if (!qw || !qw->contentItem()) {
@@ -1380,8 +1333,8 @@ int main(int argc, char *argv[])
                     parser.isSet(QStringLiteral("project"))
                     || parser.isSet(QStringLiteral("package"))
                     || parser.isSet(QStringLiteral("package-dir"));
-                const auto captureFunc = [qw, rootObject, resolveRuntimeRootItem,
-                                          requiresRealScene, screenshotPath, &app]() {
+                const auto captureFunc = [qw, rootObject, requiresRealScene,
+                                          screenshotPath, &app]() {
                     // If a real project/package was explicitly requested,
                     // the welcome screen, blank preview or error page is not
                     // a legitimate Runtime screenshot evidence artifact.

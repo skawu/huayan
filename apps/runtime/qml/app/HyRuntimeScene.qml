@@ -440,6 +440,15 @@ Item {
                 continue
             }
 
+            // Record which properties are genuinely bound by this project.
+            // Components such as HyPump use this to distinguish an unbound
+            // configured default from an actual device measurement.
+            if ("boundProperties" in target) {
+                const bound = Object.assign({}, target.boundProperties || ({}))
+                bound[propertyName] = true
+                target.boundProperties = bound
+            }
+
             if (!bindingTargetsByTag[bindingSpec.tag]) {
                 bindingTargetsByTag[bindingSpec.tag] = []
             }

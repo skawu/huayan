@@ -100,21 +100,24 @@ Rectangle {
             }
 
             Button {
+                id: runValidationButton
                 text: "⟳ 运行验证"
                 flat: true
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
                 implicitHeight: 26
                 background: Rectangle {
-                    color: parent.hovered ? Qt.darker(root.accentSoftColor, 1.1) : root.accentSoftColor
+                    color: runValidationButton.hovered
+                           ? Qt.darker(root.accentSoftColor, 1.1)
+                           : root.accentSoftColor
                     radius: 4
                     border.width: 1
                     border.color: root.accentColor
                 }
                 contentItem: Text {
-                    text: parent.text
+                    text: runValidationButton.text
                     color: root.accentColor
-                    font: parent.font
+                    font: runValidationButton.font
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: {
@@ -135,6 +138,7 @@ Rectangle {
             }
 
             TabButton {
+                id: errorsTab
                 text: "错误"
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
@@ -142,22 +146,23 @@ Rectangle {
                 implicitHeight: 24
                 background: Rectangle {
                     // #1177 G4/P19：0 错误时用中性浅面，仅 ≥1 错误才红色，避免「错误(0)」红条误导。
-                    color: parent.checked
+                    color: errorsTab.checked
                         ? (root.validationErrors.length > 0 ? tokens.pageSurfaceAlarmDeep : tokens.pageSurfaceRaised)
                         : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
-                    text: parent.text + " (" + root.validationErrors.length + ")"
-                    color: parent.checked
+                    text: errorsTab.text + " (" + root.validationErrors.length + ")"
+                    color: errorsTab.checked
                         ? (root.validationErrors.length > 0 ? HyTokens.textOnAccent : root.mutedInkColor)
                         : root.mutedInkColor
-                    font: parent.font
+                    font: errorsTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
             TabButton {
+                id: warningsTab
                 text: "警告"
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
@@ -165,35 +170,36 @@ Rectangle {
                 implicitHeight: 24
                 background: Rectangle {
                     // #1177 G4/P19：0 警告时中性，仅 ≥1 警告才琥珀色。
-                    color: parent.checked
+                    color: warningsTab.checked
                         ? (root.validationWarnings.length > 0 ? tokens.pageSurfaceWarnDeep : tokens.pageSurfaceRaised)
                         : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
-                    text: parent.text + " (" + root.validationWarnings.length + ")"
-                    color: parent.checked
+                    text: warningsTab.text + " (" + root.validationWarnings.length + ")"
+                    color: warningsTab.checked
                         ? (root.validationWarnings.length > 0 ? HyTokens.textOnAccent : root.mutedInkColor)
                         : root.mutedInkColor
-                    font: parent.font
+                    font: warningsTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
             TabButton {
+                id: infosTab
                 text: "信息"
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? tokens.pageSurfaceRaised : "transparent"
+                    color: infosTab.checked ? tokens.pageSurfaceRaised : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
-                    text: parent.text + " (" + root.validationInfos.length + ")"
-                    color: parent.checked ? root.highlightColor : root.mutedInkColor
-                    font: parent.font
+                    text: infosTab.text + " (" + root.validationInfos.length + ")"
+                    color: infosTab.checked ? root.highlightColor : root.mutedInkColor
+                    font: infosTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
