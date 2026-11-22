@@ -45,8 +45,34 @@ Item {
     */
     property int currentState: 0
 
+    // Runtime sample state, conservatively projected by HyRuntimeScene from
+    // all bindingModels.sourceRef values. Design-time defaults do not become
+    // a live running/normal claim until fresh Good evidence arrives.
+    property int tagQuality: 0
+    property string tagFreshness: "never-observed"
+
     implicitWidth: 120
     implicitHeight: 120
+
+    readonly property bool __hasLiveQuality:
+        tagFreshness === "fresh" && tagQuality === 0
+    readonly property int __effectiveCurrentState:
+        tagFreshness === "never-observed" ? 1 :
+        tagFreshness === "stale" ? 3 :
+        tagQuality === 1 ? 2 :
+        tagQuality === 2 ? 3 : currentState
+    readonly property bool __effectiveIsRunning: __hasLiveQuality && isRunning
+    readonly property bool __effectiveHasAlarm: __hasLiveQuality && hasAlarm
+    readonly property string __qualityLabel:
+        tagFreshness === "never-observed" ? "无数据" :
+        tagFreshness === "stale" ? "陈旧" :
+        tagQuality === 0 ? "Good" :
+        tagQuality === 1 ? "BAD" : "Uncertain"
+    readonly property color __qualityColor:
+        tagFreshness === "never-observed" ? "#9E9E9E" :
+        tagFreshness === "stale" ? "#FFA500" :
+        tagQuality === 0 ? "#1B5E20" :
+        tagQuality === 1 ? "#B71C1C" : "#E65100"
 
     // ── State colour palette (per SVG-migration spec) ──
     readonly property var __colors: [
@@ -70,19 +96,19 @@ Item {
         "#E65100"   // 3 warning
     ]
 
-    /*! Resolve state color for the current \c currentState value. */
+    /*! Resolve state color for the conservatively observed state. */
     function stateColor() {
-        return root.__colors[root.currentState] || "#808080";
+        return root.__colors[root.__effectiveCurrentState] || "#808080";
     }
 
-    /*! Resolve background tint for the current state. */
+    /*! Resolve background tint for the conservatively observed state. */
     function stateBgColor() {
-        return root.__bgColors[root.currentState] || "#F5F5F5";
+        return root.__bgColors[root.__effectiveCurrentState] || "#F5F5F5";
     }
 
-    /*! Resolve text / label color for the current state. */
+    /*! Resolve text / label color for the conservatively observed state. */
     function stateTextColor() {
-        return root.__textColors[root.currentState] || "#616161";
+        return root.__textColors[root.__effectiveCurrentState] || "#616161";
     }
 
     /*! Clamp \p v to [0, 1] and return a 0–100 percentage string. */
@@ -99,7 +125,7 @@ Item {
     property real __impellerAngle
 
     SequentialAnimation on __impellerAngle {
-        running: root.isRunning
+        running: root.__effectiveIsRunning
         loops: Animation.Infinite
         NumberAnimation {
             from: 0
@@ -392,10 +418,10 @@ Item {
         height: 10
         radius: 5
         color: "#FF1744"
-        visible: root.hasAlarm
+        visible: root.__effectiveHasAlarm
 
         SequentialAnimation on opacity {
-            running: root.hasAlarm
+            running: root.__effectiveHasAlarm
             loops: Animation.Infinite
             NumberAnimation { from: 1.0; to: 0.3; duration: 500; easing.type: Easing.InOutQuad }
             NumberAnimation { from: 0.3; to: 1.0; duration: 500; easing.type: Easing.InOutQuad }
@@ -414,9 +440,9 @@ Item {
         text: "水泵"
         font.pixelSize: 11
         font.bold: true
-        color: root.currentState === 1 ? "#9E9E9E"
-            : root.currentState === 2 ? "#B71C1C"
-            : root.currentState === 3 ? "#E65100"
+        color: root.__effectiveCurrentState === 1 ? "#9E9E9E"
+            : root.__effectiveCurrentState === 2 ? "#B71C1C"
+            : root.__effectiveCurrentState === 3 ? "#E65100"
             : "#333333"
     }
 
@@ -431,5 +457,17 @@ Item {
         color: root.stateColor()
         border.width: 1
         border.color: "#FFFFFF"
+    }
+
+    Text {
+        objectName: "pumpQualityBadge"
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.leftMargin: 20
+        anchors.topMargin: 5
+        text: root.__qualityLabel
+        color: root.__qualityColor
+        font.pixelSize: 8
+        font.bold: true
     }
 }

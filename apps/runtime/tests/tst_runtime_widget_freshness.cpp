@@ -95,6 +95,94 @@ void checkMetricDisplay(QQmlEngine& engine)
     delete w;
 }
 
+// #3102: industrial components must not promote design defaults or stale/bad
+// samples into a live Good/running claim.
+void checkIndustrialComponentState(QQmlEngine& engine)
+{
+    auto instantiate = [&engine](const char* url) -> QObject* {
+        QQmlComponent comp(&engine, QUrl(QString::fromLatin1(url)));
+        if (!comp.isReady()) {
+            check(false, std::string("industrial component ready: ") + url);
+            for (const auto& e : comp.errors())
+                std::cout << "     " << e.toString().toStdString() << "\n";
+            return nullptr;
+        }
+        QObject* w = comp.create();
+        check(w != nullptr, std::string("industrial component instantiated: ") + url);
+        return w;
+    };
+
+    if (QObject* labeled = instantiate(
+            "qrc:/apps/runtime/qml/components/common/HyLabeledValue.qml")) {
+        labeled->setProperty("value", QStringLiteral("86.5"));
+        labeled->setProperty("status", QStringLiteral("normal"));
+        labeled->setProperty("tagQuality", 0);
+        labeled->setProperty("tagFreshness", QStringLiteral("never-observed"));
+        check(labeled->property("__displayValue").toString() == QStringLiteral("—")
+                  && !labeled->property("__statusVisible").toBool()
+                  && labeled->property("__qualityLabel").toString() == QString::fromUtf8("无数据"),
+              "labeled value: never-observed suppresses design value and normal status");
+        labeled->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(labeled->property("__displayValue").toString() == QStringLiteral("86.5")
+                  && !labeled->property("__statusVisible").toBool()
+                  && labeled->property("__qualityLabel").toString() == QString::fromUtf8("陈旧"),
+              "labeled value: stale keeps historical value but not normal status");
+        labeled->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(labeled->property("__displayValue").toString() == QStringLiteral("86.5")
+                  && labeled->property("__statusVisible").toBool(),
+              "labeled value: fresh Good restores value and status");
+        labeled->setProperty("tagQuality", 1);
+        check(!labeled->property("__statusVisible").toBool()
+                  && labeled->property("__qualityLabel").toString() == QStringLiteral("BAD"),
+              "labeled value: fresh Bad cannot show normal status");
+        delete labeled;
+    }
+
+    if (QObject* light = instantiate(
+            "qrc:/apps/runtime/qml/components/common/HyStatusLight.qml")) {
+        light->setProperty("state", QStringLiteral("normal"));
+        light->setProperty("tagQuality", 0);
+        light->setProperty("tagFreshness", QStringLiteral("never-observed"));
+        check(light->property("__effectiveState").toString() == QStringLiteral("offline"),
+              "status light: never-observed is offline, not normal");
+        light->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(light->property("__effectiveState").toString() == QStringLiteral("warning"),
+              "status light: stale is warning");
+        light->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(light->property("__effectiveState").toString() == QStringLiteral("normal"),
+              "status light: fresh Good restores actual state");
+        light->setProperty("tagQuality", 1);
+        check(light->property("__effectiveState").toString() == QStringLiteral("alarm"),
+              "status light: fresh Bad cannot remain normal");
+        delete light;
+    }
+
+    if (QObject* pump = instantiate(
+            "qrc:/apps/common/qml/components/equipment/HyPump.qml")) {
+        pump->setProperty("currentState", 0);
+        pump->setProperty("isRunning", true);
+        pump->setProperty("hasAlarm", false);
+        pump->setProperty("tagQuality", 0);
+        pump->setProperty("tagFreshness", QStringLiteral("never-observed"));
+        check(pump->property("__effectiveCurrentState").toInt() == 1
+                  && !pump->property("__effectiveIsRunning").toBool(),
+              "pump: never-observed is offline and not running");
+        pump->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(pump->property("__effectiveCurrentState").toInt() == 3
+                  && !pump->property("__effectiveIsRunning").toBool(),
+              "pump: stale is warning and not running");
+        pump->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(pump->property("__effectiveCurrentState").toInt() == 0
+                  && pump->property("__effectiveIsRunning").toBool(),
+              "pump: fresh Good restores running state");
+        pump->setProperty("tagQuality", 1);
+        check(pump->property("__effectiveCurrentState").toInt() == 2
+                  && !pump->property("__effectiveIsRunning").toBool(),
+              "pump: fresh Bad is alarm and not running");
+        delete pump;
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -130,6 +218,7 @@ int main(int argc, char** argv)
     }
 
     checkMetricDisplay(engine);
+    checkIndustrialComponentState(engine);
 
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";
