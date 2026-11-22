@@ -270,6 +270,12 @@ int main(int argc, char *argv[])
         QStringLiteral("page")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("geometry"),
+        QStringLiteral("Evidence-capture aid: set window geometry WxH (e.g. 1920x1080). "
+                      "Hidden, no product behavior change."),
+        QStringLiteral("WxH")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("screenshot-live-tag"),
         QStringLiteral("LIVE GUI evidence only: wait for an authorized, connected formal "
                        "package to receive a fresh MQTT sample for this canonical tag "
@@ -1305,6 +1311,21 @@ int main(int argc, char *argv[])
             window->show();
             appendStartupLog(QStringLiteral("runtime window shown"));
             qInfo() << "Runtime window shown successfully";
+
+            if (parser.isSet(QStringLiteral("geometry"))) {
+                const QStringList gparts =
+                    parser.value(QStringLiteral("geometry")).split(QLatin1Char('x'));
+                if (gparts.size() == 2) {
+                    bool okW = false, okH = false;
+                    const int gw = gparts.at(0).toInt(&okW);
+                    const int gh = gparts.at(1).toInt(&okH);
+                    if (okW && okH && gw > 0 && gh > 0) {
+                        window->setVisibility(QWindow::Windowed);
+                        window->resize(gw, gh);
+                        qInfo() << "Runtime window geometry set to" << gw << "x" << gh;
+                    }
+                }
+            }
 
             if (!screenshotPath.isEmpty()) {
                 QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
