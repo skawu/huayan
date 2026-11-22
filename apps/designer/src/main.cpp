@@ -258,6 +258,14 @@ int main(int argc, char *argv[]) {
         QStringLiteral("WxH")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("scroll-p06-y"),
+        QStringLiteral("Evidence-capture aid: scroll the P06 settings page by the given pixels "
+                      "before the screenshot, to prove small-screen content is reachable. "
+                      "Hidden, no product behavior change."),
+        QStringLiteral("px"),
+        QStringLiteral("0")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("select-widget"),
         QStringLiteral("Select the given widget id on the P11 canvas at startup (mirrors a real "
                       "mouse click). Evidence-capture aid to show the populated right-side inspector "
@@ -762,9 +770,10 @@ int main(int argc, char *argv[]) {
                     const bool requireProject = parser.isSet(QStringLiteral("open"))
                                              || parser.isSet(QStringLiteral("open-sample"));
                     const bool requireValidation = parser.isSet(QStringLiteral("run-validation"));
+                    const int p06ScrollY = parser.value(QStringLiteral("scroll-p06-y")).toInt();
                     QTimer::singleShot(delayMs, qw,
                         [qw, rootObject, screenshotPath, expectedPage, expectedWidget,
-                         requireProject, requireValidation, &app]() {
+                         requireProject, requireValidation, p06ScrollY, &app]() {
                         const QString actualPage =
                             rootObject->property("activePageId").toString();
                         if (!expectedPage.isEmpty() && actualPage != expectedPage) {
@@ -795,6 +804,16 @@ int main(int argc, char *argv[]) {
                             qCritical() << "Screenshot failed: requested P19 validation not completed";
                             app.exit(3);
                             return;
+                        }
+                        if (p06ScrollY > 0) {
+                            QQuickItem *flick = rootObject->findChild<QQuickItem*>(
+                                QStringLiteral("projectSettingsFlickable"));
+                            if (!flick) {
+                                qCritical() << "Screenshot failed: P06 scroll view not found";
+                                app.exit(3);
+                                return;
+                            }
+                            flick->setProperty("contentY", p06ScrollY);
                         }
                         // Actual Qt pixels are evidence only if the image was
                         // captured AND successfully written. Never exit 0 on a

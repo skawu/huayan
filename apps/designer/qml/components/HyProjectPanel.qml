@@ -54,10 +54,14 @@ Item {
 
     ScrollView {
         id: pageScroll
+        objectName: "projectSettingsScroll"
         anchors.fill: parent
         clip: true
         contentWidth: pageScroll.availableWidth
         contentHeight: contentColumn.implicitHeight
+        Component.onCompleted: {
+            if (contentItem) contentItem.objectName = "projectSettingsFlickable"
+        }
 
         ColumnLayout {
             id: contentColumn
