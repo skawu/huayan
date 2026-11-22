@@ -1397,8 +1397,7 @@ int main(int argc, char *argv[])
                     }
                     // Capture the QML root item so the hidden --geometry aid is
                     // honored even when the root declares its own fixed size.
-                    QQuickItem *item = resolveRuntimeRootItem();
-                    if (!item) item = qw->contentItem();
+                    QQuickItem *item = qw->contentItem();
                     if (!item) {
                         qCritical() << "Screenshot failed: no capturable root/contentItem";
                         app.exit(3);
