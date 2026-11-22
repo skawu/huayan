@@ -513,17 +513,31 @@ int main(int argc, char** argv)
         // P19 校验：offscreen 下 ApplicationWindow 顶栏 Repeater delegate 未实例化
         // （实测整棵对象树无"校验"文本），先尝试真实鼠标；不可用时调用顶栏 onClicked
         // 所调的同一个生产 QML 命令 root.runValidation()（非 Controller 直调），标注等级。
-        bool validatedByMouse = clickByText(window, root, QStringLiteral("校验"));
-        if (!validatedByMouse)
-            validatedByMouse = QMetaObject::invokeMethod(root, "runValidation");
-        check(validatedByMouse, validatedByMouse
-              ? QStringLiteral("[REAL-QML-COMMAND] P19 runValidation invoked (toolbar delegate absent offscreen)")
-              : QStringLiteral("[REAL-MOUSE] clicked 校验 toolbar button"));
+        const bool clickedValidationButton = clickByText(window, root, QStringLiteral("校验"));
+        const bool validationInvoked = clickedValidationButton
+            || QMetaObject::invokeMethod(root, "runValidation");
+        check(validationInvoked, clickedValidationButton
+              ? QStringLiteral("[REAL-MOUSE] clicked 校验 toolbar button")
+              : QStringLiteral("[REAL-QML-COMMAND] P19 runValidation invoked (toolbar delegate absent offscreen)"));
         QTest::qWait(400);
         check(root->property("validationRan").toBool(),
               QStringLiteral("[C++-AUTHORITY] P19 validation actually ran (validationRan=true)"));
         const QVariantList verrs = root->property("validationErrors").value<QVariantList>();
         std::printf("INFO: validationErrors=%lld\n", (long long)verrs.size());
+        const QVariantList vwarn = root->property("validationWarnings").value<QVariantList>();
+        const QVariantList vinf = root->property("validationInfos").value<QVariantList>();
+        if (verrs.isEmpty() && (!vwarn.isEmpty() || !vinf.isEmpty())) {
+            const bool routed = QMetaObject::invokeMethod(
+                root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P19"))));
+            QTest::qWait(200);
+            QObject* hint = root->findChild<QObject*>(
+                QStringLiteral("validationSeverityEmptyHint"));
+            check(routed && hint && hint->property("visible").toBool(),
+                  QStringLiteral("[REAL-QML] P19 empty error tab guides to warnings/info"));
+            QMetaObject::invokeMethod(
+                root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+            QTest::qWait(160);
+        }
 
         // P15：真实键盘在绑定面板 sourcePath 输入 + 真实鼠标点「添加绑定」。
         // 保持在 P11：Inspector 的 binding tab 在 P11 右侧面板常驻；切到独立 P15 页

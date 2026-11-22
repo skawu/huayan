@@ -59,6 +59,42 @@ void checkWidget(QQmlEngine& engine, const char* url,
     delete w;
 }
 
+// #3102: verify the numeric display and NORMAL status, not only the quality badge.
+void checkMetricDisplay(QQmlEngine& engine)
+{
+    QQmlComponent comp(&engine, QUrl(QStringLiteral(
+        "qrc:/apps/runtime/qml/components/common/HyMetricCard.qml")));
+    if (!comp.isReady()) {
+        check(false, "metric display: component ready");
+        return;
+    }
+    QObject* w = comp.create();
+    if (!w) {
+        check(false, "metric display: component instantiated");
+        return;
+    }
+    w->setProperty("value", QStringLiteral("0"));
+    w->setProperty("status", QStringLiteral("normal"));
+    w->setProperty("tagQuality", 0);
+    w->setProperty("tagFreshness", QStringLiteral("never-observed"));
+    check(w->property("__displayValue").toString() == QStringLiteral("—"),
+          "metric display: never-observed value is a dash, not measured zero");
+    check(!w->property("__statusVisible").toBool(),
+          "metric display: never-observed suppresses NORMAL");
+    w->setProperty("tagFreshness", QStringLiteral("stale"));
+    check(w->property("__displayValue").toString() == QStringLiteral("0")
+              && !w->property("__statusVisible").toBool(),
+          "metric display: stale retains historical value but not NORMAL");
+    w->setProperty("tagFreshness", QStringLiteral("fresh"));
+    check(w->property("__displayValue").toString() == QStringLiteral("0")
+              && w->property("__statusVisible").toBool(),
+          "metric display: fresh Good zero may show NORMAL");
+    w->setProperty("tagQuality", 1);
+    check(!w->property("__statusVisible").toBool(),
+          "metric display: fresh Bad may not show NORMAL");
+    delete w;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -92,6 +128,8 @@ int main(int argc, char** argv)
                     "qrc:/apps/runtime/qml/components/common/HyMetricCard.qml",
                     c.mode, c.quality, c.expect);
     }
+
+    checkMetricDisplay(engine);
 
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";

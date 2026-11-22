@@ -404,6 +404,37 @@ Rectangle {
                         policy: ScrollBar.AsNeeded
                     }
                 }
+
+                // Empty selected tab must not hide real issues in other severities.
+                Column {
+                    objectName: "validationSeverityEmptyHint"
+                    anchors.centerIn: parent
+                    spacing: 8
+                    visible: (root.validationErrors.length + root.validationWarnings.length
+                              + root.validationInfos.length) > 0
+                             && ((severityTabBar.currentIndex === 0 && root.validationErrors.length === 0)
+                                 || (severityTabBar.currentIndex === 1 && root.validationWarnings.length === 0)
+                                 || (severityTabBar.currentIndex === 2 && root.validationInfos.length === 0))
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: severityTabBar.currentIndex === 0 ? "本次验证没有错误"
+                              : severityTabBar.currentIndex === 1 ? "本次验证没有警告"
+                              : "本次验证没有信息项"
+                        color: root.inkColor
+                        font.pixelSize: 15
+                        font.bold: true
+                        font.family: root.headingFontFamily
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "其他结果：" + root.validationErrors.length + " 错误、"
+                              + root.validationWarnings.length + " 警告、"
+                              + root.validationInfos.length + " 信息。请选择上方标签查看。"
+                        color: root.mutedInkColor
+                        font.pixelSize: 12
+                        font.family: root.bodyFontFamily
+                    }
+                }
             }
         }
 

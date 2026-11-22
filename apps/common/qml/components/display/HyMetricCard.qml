@@ -59,6 +59,14 @@ Rectangle {
         tagQuality === 2 ? HyThemeTokens.colorWarning :
         HyThemeTokens.colorSuccess
 
+    // #3102: no observed sample is not a measured zero; stale/bad data
+    // cannot justify a green NORMAL badge independently of its quality stamp.
+    readonly property bool __hasObservedValue:
+        tagFreshness === "fresh" || tagFreshness === "stale"
+    readonly property string __displayValue: __hasObservedValue ? value : "—"
+    readonly property bool __statusVisible:
+        tagFreshness === "fresh" && tagQuality === 0 && status.length > 0
+
     radius: 12
     color: panelColor
     border.width: 1
@@ -149,7 +157,7 @@ Rectangle {
             spacing: 8
 
             Text {
-                text: root.value
+                text: root.__displayValue
                 color: root.valueColor
                 font.pixelSize: root.emphasis ? 32 : 24
                 font.bold: true
@@ -173,7 +181,7 @@ Rectangle {
                 text: root.trendArrow
                 color: root.trendColor
                 font.pixelSize: 11
-                visible: root.trend.length > 0
+                visible: root.__statusVisible && root.trend.length > 0
             }
 
             Rectangle {
@@ -181,7 +189,7 @@ Rectangle {
                 width: statusLabel.width + 12
                 radius: 4
                 color: Qt.rgba(root.statusColor.r, root.statusColor.g, root.statusColor.b, 0.1)
-                visible: root.status.length > 0
+                visible: root.__statusVisible
 
                 Text {
                     id: statusLabel
