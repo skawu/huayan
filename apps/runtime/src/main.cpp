@@ -1332,8 +1332,8 @@ int main(int argc, char *argv[])
                         window->resize(gw, gh);
                         QQuickItem* rootItem = resolveRuntimeRootItem();
                         if (rootItem) {
-                            rootItem->setWidth(gw);
-                            rootItem->setHeight(gh);
+                            rootItem->setProperty("width", gw);
+                            rootItem->setProperty("height", gh);
                         }
                         appendStartupLog(QStringLiteral(
                             "geometry evidence: requested=%1x%2 rootItem=%3 size=%4x%5")
