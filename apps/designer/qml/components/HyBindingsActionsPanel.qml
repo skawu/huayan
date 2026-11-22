@@ -9,7 +9,7 @@ Rectangle {
     id: root
 
     // #1177 配色收敛：本组件原先直接引用 Runtime 深色令牌层
-    // HySharedDesignTokens（#1A1A2E 深蓝），与已冻结的浅色 DesignSystem 割裂。
+    // HySharedDesignTokens 的深色层，与已冻结的浅色 DesignSystem 割裂。
     // Runtime 主令牌层不可改（D107-b=A 已接受其视觉变化，且被多处消费），
     // 因此在组件内做一层浅色门面：保留既有键名，值全部来自唯一事实源 HyTokens。
     property var tokens: ({

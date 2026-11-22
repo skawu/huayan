@@ -542,8 +542,8 @@ ApplicationWindow {
         readonly property string mode: runtimeWindow.dataSourceMode
         readonly property bool simulated: mode === "simulated"
         readonly property bool connected: mode === "online-readonly"
-        color: simulated ? "#78350f" : connected ? "#064e3b" : "#334155"
-        border.color: simulated ? "#f59e0b" : connected ? "#34d399" : "#94a3b8"
+        color: simulated ? tokens.pageSurfaceWarnDeep : connected ? tokens.pageSurfacePanelRaised : tokens.pageSurfaceDeep
+        border.color: simulated ? tokens.pageWarning : connected ? tokens.pageSuccess : tokens.pageTextMuted
         border.width: 1
         implicitWidth: simBadgeTxt.implicitWidth + 12
         implicitHeight: 20
@@ -553,8 +553,8 @@ ApplicationWindow {
             text: parent.simulated ? "模拟数据 SIMULATED · 示例预览"
                   : parent.connected ? "已连接 ONLINE · 点位质量独立判定"
                   : "离线 OFFLINE · 未连接实时数据"
-            color: parent.simulated ? "#fde68a"
-                   : parent.connected ? "#a7f3d0" : "#e2e8f0"
+            color: parent.simulated ? tokens.pageWarningSoft
+                   : parent.connected ? tokens.pageSuccessSoft : tokens.pageTextPrimary
             font.pixelSize: 11
             font.bold: true
         }

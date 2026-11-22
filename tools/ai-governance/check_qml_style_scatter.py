@@ -31,6 +31,7 @@ TOKEN_FILES = frozenset({
     "HyTokens.qml",
     "HyTheme.qml",
     "HySharedDesignTokens.qml",
+    "HyThemeTokens.qml",
     "ThemeTokens.qml",
     "HyDesignTokens.qml",
     "HyPrototypeTheme.qml",

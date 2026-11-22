@@ -99,7 +99,9 @@ message(NOTICE "[OK]   Qt SDK MinGW 唯一候选可用，多候选 fail-closed")
 # 实现已把 "qmake6/qtpaths6 单点探测" 演进为 "qmake6|qmake"、"qtpaths6|qtpaths" 家族
 # 循环（语义更强：覆盖无 6 后缀的安装），故旧的 `command -v qmake6` 字面断言失效；
 # 这里改为断言"家族循环存在、且两者都排在常见目录 fallback 之前"，约束不比原来弱。
-file(READ "${HUAYAN_ROOT}/build.cmd" _entry)
+# #2700：POSIX 引导逻辑唯一真相源已迁入 scripts/huayan-build.sh，
+# build.cmd 只负责 UTF-8 控制台准备与 POSIX shell 定位。
+file(READ "${HUAYAN_ROOT}/scripts/huayan-build.sh" _entry)
 
 string(FIND "${_entry}" "for tool_name in qmake6 qmake; do" _posix_qmake_loop)
 string(FIND "${_entry}" "qt_sdk_root_from_qmake" _posix_qmake_fn)
@@ -115,20 +117,14 @@ if(_posix_qmake_loop EQUAL -1 OR _posix_qmake_fn EQUAL -1
         "POSIX bootstrap 必须在 /opt/Qt 等常见路径 fallback 前通过 qmake/qtpaths 家族发现 Qt SDK Root")
 endif()
 
-string(FIND "${_entry}" "for %%Q in (qmake6.exe qmake.exe) do" _win_qmake_loop)
-string(FIND "${_entry}" "qt_sdk_root_from_qmake" _win_qmake_fn)
-string(FIND "${_entry}" "for %%Q in (qtpaths6.exe qtpaths.exe) do" _win_qtpaths_loop)
-string(FIND "${_entry}" "qt_sdk_root_from_qtpaths" _win_qtpaths_fn)
-string(FIND "${_entry}" "%SystemDrive%\\Qt\\Tools" _win_common_root)
-if(_win_qmake_loop EQUAL -1 OR _win_qmake_fn EQUAL -1
-   OR _win_qtpaths_loop EQUAL -1 OR _win_qtpaths_fn EQUAL -1
-   OR _win_common_root EQUAL -1
-   OR NOT (_win_qmake_loop LESS _win_common_root
-           AND _win_qtpaths_loop LESS _win_common_root))
+file(READ "${HUAYAN_ROOT}/build.cmd" _win_launcher)
+string(FIND "${_win_launcher}" "scripts\\huayan-build.sh" _win_delegate_path)
+string(FIND "${_win_launcher}" "%HY_SH%" _win_posix_shell)
+if(_win_delegate_path EQUAL -1 OR _win_posix_shell EQUAL -1)
     message(FATAL_ERROR
-        "Windows bootstrap 必须在常见 Qt Root fallback 前通过 qmake/qtpaths 家族发现 Qt SDK Root")
+        "Windows build.cmd 必须通过 POSIX shell 委托给唯一派发脚本 scripts/huayan-build.sh")
 endif()
-message(NOTICE "[OK]   qmake/qtpaths 家族可在非标准安装位置参与 Qt SDK Root bootstrap")
+message(NOTICE "[OK]   Windows build.cmd 委托唯一派发脚本，Qt SDK Root bootstrap 与 POSIX 共用同一实现")
 
 string(FIND "${_entry}" "HUAYAN_CMAKE 指定的 CMake 不存在或不可执行" _cmake_explicit)
 string(FIND "${_entry}" "Tools/CMake_64/bin/cmake" _cmake_sdk)

@@ -77,7 +77,7 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     radius: 6
-                    color: HyTokens.surfacePanelRaised
+                    color: HyTokens.surfacePanelAlt
                     border.width: 1
                     border.color: HyTokens.borderSubtle
                     clip: true

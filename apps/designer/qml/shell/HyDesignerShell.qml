@@ -2718,7 +2718,7 @@ ApplicationWindow {
                                             anchors.right: parent.right
                                             anchors.top: parent.top
                                             anchors.topMargin: 20
-                                            height: HyTokens.controlHeight
+                                            height: HyTokens.controlHeightMd
                                             text: (currentValue === undefined || currentValue === null)
                                                   ? "" : String(currentValue)
                                             // 按 schema 显式校验：非法值不写工程权威，错误就地可见。

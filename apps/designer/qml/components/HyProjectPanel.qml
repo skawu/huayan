@@ -30,14 +30,14 @@ Item {
     signal themeActivated(int index)
     signal openTagsRequested()
 
-    readonly property color panelColor: tokens.surfacePanel || "#F6F7F9"
-    readonly property color panelAltColor: tokens.surfacePanelAlt || "#FFFFFF"
-    readonly property color panelSoftColor: tokens.fillReadOnly || "#EEF1F5"
-    readonly property color borderColor: tokens.borderSubtle || "#D8DEE8"
-    readonly property color highlightColor: tokens.selectionBackground || "#D7E8FF"
-    readonly property color inkColor: tokens.textPrimary || "#1B2533"
-    readonly property color mutedInkColor: tokens.textSecondary || "#5C6B7F"
-    readonly property color accentColor: tokens.brandPrimary || "#2563EB"
+    readonly property color panelColor: tokens.surfacePanel
+    readonly property color panelAltColor: tokens.surfacePanelAlt
+    readonly property color panelSoftColor: tokens.fillReadOnly
+    readonly property color borderColor: tokens.borderSubtle
+    readonly property color highlightColor: tokens.selectionBackground
+    readonly property color inkColor: tokens.textPrimary
+    readonly property color mutedInkColor: tokens.textSecondary
+    readonly property color accentColor: tokens.brandPrimary
     readonly property string headingFontFamily: tokens.fontFamily || "Segoe UI"
     readonly property string bodyFontFamily: tokens.fontFamily || "Segoe UI"
 

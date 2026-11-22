@@ -19,7 +19,7 @@ QtObject {
     readonly property color accent: "#2563EB"
     readonly property color highlight: "#1E55C9"
 
-    // Semantic Colors（对齐 HyTokens.state*）
+    // Semantic Colors（对齐 HyTokens 的 state* 语义族）
     readonly property color success: "#1E9E68"
     readonly property color danger: "#D94343"
     readonly property color warning: "#D88700"

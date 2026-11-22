@@ -10,7 +10,7 @@ import QtQuick.Layouts
 /// 支持一键重新验证和清除结果。
 import Huayan.DesignSystem 1.0
 Rectangle {
-    // #1177 配色收敛：原直接引用 Runtime 深色令牌层（#1A1A2E 深蓝），与已冻结的
+    // #1177 配色收敛：原直接引用 Runtime 深色令牌层（深蓝），与已冻结的
     // 浅色 DesignSystem 割裂。Runtime 主令牌层不可改，故在组件内做浅色门面：
     // 保留既有键名，值全部来自唯一事实源 HyTokens。
     property var tokens: ({

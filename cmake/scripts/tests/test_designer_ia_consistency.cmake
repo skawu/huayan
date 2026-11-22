@@ -262,7 +262,7 @@ endforeach()
 
 # "真实实现"集合必须等于批准清单；任何页想升级为 real 都必须先改本清单，
 # 在评审中显式暴露，防止把交互原型悄悄当成已完成能力。
-set(_approved_real P01 P07 P08 P09 P11 P12 P15 P19)
+set(_approved_real P01 P07 P08 P09 P11 P12 P15 P19 P23)
 set(_reg_real "")
 foreach(_id IN LISTS _reg_ids)
     if("${_REG_MAT_${_id}}" STREQUAL "real")
@@ -281,7 +281,15 @@ string(FIND "${_shell_text}" "function createAndOpenNewProject" _np)
 if(_np LESS 0)
     _fail("未找到 createAndOpenNewProject，无法校验新建工程落地页")
 else()
-    string(SUBSTRING "${_shell_text}" ${_np} 3000 _npblock)
+    # 不能用固定字节窗口：函数含中文注释，CMake SUBSTRING 按 UTF-8 字节计，
+    # P04 导航会被截断。改用下一个顶层函数边界提取完整函数体。
+    string(SUBSTRING "${_shell_text}" ${_np} -1 _np_tail)
+    string(FIND "${_np_tail}" "\n    function openProjectAt" _np_end)
+    if(_np_end LESS 0)
+        set(_npblock "${_np_tail}")
+    else()
+        string(SUBSTRING "${_np_tail}" 0 ${_np_end} _npblock)
+    endif()
     if(NOT _npblock MATCHES "activatePage\\(\"P04\"\\)")
         _fail("新建工程成功后未进入 P04（项目驾驶舱），违反已批准基线")
     endif()
@@ -292,12 +300,12 @@ if(NOT _shell_text MATCHES "model: root\\.openTabs")
     _fail("编辑器页签条缺失（应存在 model: root.openTabs）——不得以隐藏内部编号为由删除已批准的三层导航")
 endif()
 
-# 10.3 顶栏必须是"命令或明确导航"：打开=真实命令，发布=明确不可用（blocked）。
+# 10.3 顶栏必须是"命令或明确导航"：打开=真实命令，发布=显式导航到 P23 发布工作区。
 if(NOT _shell_text MATCHES "action: \"openFile\", kind: \"command\"")
     _fail("顶栏「打开」必须是真实命令（action: openFile / kind: command），不能只跳转欢迎页")
 endif()
-if(NOT _shell_text MATCHES "action: \"publish\", kind: \"blocked\"")
-    _fail("顶栏「发布」在发布链路未实现前必须显式标记 blocked（不可伪装可用）")
+if(NOT _shell_text MATCHES "action: \"publish\", kind: \"navigate\", target: \"P23\"")
+    _fail("顶栏「发布」必须显式导航到 P23 正式发布工作区，不得伪装为未实现或跳转到其他页")
 endif()
 
 # ------------------------------- 11. 声明与证明同步：real 页必须有行为探针

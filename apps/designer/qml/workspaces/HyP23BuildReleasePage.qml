@@ -183,9 +183,9 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: boundaryText.implicitHeight + 24
             radius: 8
-            color: "#FFF7E6"
+            color: HyPrototypeTheme.panelAlt
             border.width: 1
-            border.color: "#E8C67A"
+            border.color: HyPrototypeTheme.warning
             Text {
                 id: boundaryText
                 anchors.fill: parent
@@ -319,7 +319,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 6
-                    color: "#FAFBFC"
+                    color: HyPrototypeTheme.panelAlt
                     border.width: 1
                     border.color: HyPrototypeTheme.borderLight
 

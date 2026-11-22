@@ -493,7 +493,8 @@ int main(int argc, char** argv)
             mouseSelected = !root->property("selectedObjectId").toString().isEmpty();
         }
         if (mouseSelected) {
-            check(true, QStringLiteral("[REAL-MOUSE] clicked canvas widget -> selectedObjectId set"));
+            check(!root->property("selectedObjectId").toString().isEmpty(),
+                  QStringLiteral("[REAL-MOUSE] clicked canvas widget -> selectedObjectId set"));
         } else {
             // 画布构件是 Repeater delegate，offscreen 下不暴露可定位 objectName；
             // 用 shell 生产 API selectWidgetById（其注释明确"等同鼠标点选"），诚实标注等级。
