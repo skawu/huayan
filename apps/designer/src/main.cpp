@@ -10,6 +10,8 @@
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
+#include <QFontDatabase>
+#include <QFont>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
 #include <QQmlContext>
@@ -116,6 +118,24 @@ int main(int argc, char *argv[]) {
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("designer startup"));
     installStartupCrashDiagnostics(startupLogPath);
+
+    // #3102 视觉证据：offscreen 平台在 Windows 上不会自动回退到系统 CJK 字体，
+    // 导致真实 Qt 帧里的中文全部是方框。只在证据模式（QT_QPA_PLATFORM=offscreen）
+    // 显式装载系统 Microsoft YaHei，并把默认 UI 字体设为它；不改变正常桌面启动。
+    if (QString::fromLocal8Bit(qgetenv("QT_QPA_PLATFORM")) == QStringLiteral("offscreen")) {
+        const QString cjkFont = QDir::toNativeSeparators(
+            QDir::rootPath() + QStringLiteral("/Windows/Fonts/msyh.ttc"));
+        const int fontId = QFontDatabase::addApplicationFont(cjkFont);
+        const QStringList families = QFontDatabase::applicationFontFamilies(fontId);
+        if (!families.isEmpty()) {
+            QFont uiFont = app.font();
+            uiFont.setFamily(families.first());
+            app.setFont(uiFont);
+            appendStartupLog(QStringLiteral("offscreen CJK font loaded: ") + families.first());
+        } else {
+            appendStartupLog(QStringLiteral("offscreen CJK font load FAILED: ") + cjkFont);
+        }
+    }
 
     app.setApplicationName("Huayan Designer");
     app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));

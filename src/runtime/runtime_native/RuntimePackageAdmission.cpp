@@ -176,7 +176,21 @@ std::string readBounded(const std::filesystem::path& path, std::uintmax_t maxByt
     std::error_code ec; const auto sz = std::filesystem::file_size(path, ec);
     if (ec || sz > maxBytes) throw std::runtime_error("file size outside admission bound");
     std::ifstream in(path, std::ios::binary); if (!in) throw std::runtime_error("cannot open file");
-    std::string bytes(std::istreambuf_iterator<char>(in), {});
+    // #3102 R07：file_size 与读取之间文件可能增长；按块读取时再次强制上界，
+    // 避免 TOCTOU 把超限内容整体读入内存。
+    std::string bytes;
+    bytes.reserve(static_cast<std::size_t>(std::min(sz, maxBytes)));
+    char chunk[8192];
+    while (in) {
+        in.read(chunk, static_cast<std::streamsize>(sizeof(chunk)));
+        const std::streamsize n = in.gcount();
+        if (n > 0) {
+            if (static_cast<std::uintmax_t>(bytes.size()) + static_cast<std::uintmax_t>(n) > maxBytes)
+                throw std::runtime_error("file grew past admission bound during read");
+            bytes.append(chunk, static_cast<std::size_t>(n));
+        }
+    }
+    if (in.bad()) throw std::runtime_error("file read failed");
     if (bytes.size() >= 3 && static_cast<unsigned char>(bytes[0]) == 0xef
         && static_cast<unsigned char>(bytes[1]) == 0xbb
         && static_cast<unsigned char>(bytes[2]) == 0xbf) {
@@ -282,7 +296,7 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
     std::string manifest;
     try { manifest=readBounded(packageRoot/"manifest.json",kMaxManifestBytes); }
     catch(const std::exception& ex) { reject(r,"PACKAGE_MANIFEST_INVALID",ex.what(),"manifest.json"); return r; }
-    rapidjson::Document doc; doc.Parse(manifest.data(),manifest.size());
+    rapidjson::Document doc; doc.Parse<rapidjson::kParseValidateEncodingFlag>(manifest.data(),manifest.size());
     if (doc.HasParseError() || !memberCount(doc,10)) { reject(r,"PACKAGE_MANIFEST_INVALID","manifest JSON does not match v1 root shape","manifest.json"); return r; }
 
     const auto contract=memberString(doc,"contract");
@@ -372,7 +386,7 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
             return r;
         }
         rapidjson::Document base;
-        base.Parse(baselineJson.data(), baselineJson.size());
+        base.Parse<rapidjson::kParseValidateEncodingFlag>(baselineJson.data(), baselineJson.size());
         const auto bid = memberString(base, "baselineId");
         const auto bpid = memberString(base, "projectId");
         const auto brid = memberString(base, "revisionId");
@@ -440,7 +454,7 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
     std::string snapshotJson;
     try { snapshotJson=readBounded(packageRoot/"runtime-snapshot.json",kMaxSnapshotBytes); }
     catch(const std::exception& ex) { reject(r,"RUNTIME_SNAPSHOT_INVALID",ex.what(),"runtime-snapshot.json"); return r; }
-    rapidjson::Document snapshotDoc; snapshotDoc.Parse(snapshotJson.data(),snapshotJson.size());
+    rapidjson::Document snapshotDoc; snapshotDoc.Parse<rapidjson::kParseValidateEncodingFlag>(snapshotJson.data(),snapshotJson.size());
     if (snapshotDoc.HasParseError()||!memberCount(snapshotDoc,8)) { reject(r,"RUNTIME_SNAPSHOT_INVALID","snapshot JSON does not match v1 root shape","runtime-snapshot.json"); return r; }
     const auto snapshotContract=memberString(snapshotDoc,"contract"), snapshotId=memberString(snapshotDoc,"snapshotId"), runtimeMarker=memberString(snapshotDoc,"runtimeMarker");
     const auto* snapshotSource=memberObject(snapshotDoc,"source"), *objects=memberArray(snapshotDoc,"objects"), *bindings=memberArray(snapshotDoc,"bindings"), *dataConnections=memberArray(snapshotDoc,"dataConnections"), *snapshotEnv=memberArray(snapshotDoc,"environmentRequirements");

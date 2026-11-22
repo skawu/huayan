@@ -22,6 +22,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QCryptographicHash>
 #include <QtGui/QWindow>
 
@@ -397,8 +398,16 @@ int main(int argc, char *argv[])
             engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
         }
     } else if (parser.isSet(QStringLiteral("package"))) {
-        // #1177 纵向贯通：正式 RuntimePackage 接纳——读取包制品，抽取 modelBundleJson
-        // （冻结的 canonical 工程文档），经同一 canonical 摄取链消费（fail-closed）。
+        // #3102 R01：--package 是 DEV 兼容预览入口，不是正式签名接纳。
+        // 生产信任域二进制必须走 --package-dir 的原生 Admission，不能由此绕过。
+        if (huayan::infrastructure::runtime::isProductionTrustDomain()) {
+            qCritical().noquote()
+                << QStringLiteral("--package is a DEV compatibility preview only; a PRODUCTION "
+                                  "trust-domain binary must use --package-dir native admission");
+            return 3;
+        }
+        // 读取兼容 JSON，抽取 modelBundleJson（冻结的 canonical 工程文档），
+        // 经同一 canonical 摄取链消费（fail-closed）。
         const QString pkgPath = parser.value(QStringLiteral("package"));
         QFile pkgFile(pkgPath);
         if (!pkgFile.open(QIODevice::ReadOnly)) {
@@ -416,25 +425,27 @@ int main(int argc, char *argv[])
             qCritical().noquote() << QStringLiteral("Package has no modelBundleJson: ") << pkgPath;
             return 1;
         }
-        // 内容完整性校验（fail-closed）：若制品声明 contentHash，则重算 SHA-256 比对；
-        // 不一致（篡改/损坏）即拒绝接纳，绝不运行未校验内容。
+        // #3102 R01 内容完整性校验（fail-closed）：兼容预览也必须声明 64 位十六进制
+        // SHA-256。缺失、格式错误或与 modelBundleJson 不一致一律拒绝；
+        // 此入口不做签名验签，绝不冒充正式 AdmittedPackage。
         const QString declaredHash = pkg.value(QStringLiteral("contentHash")).toString();
-        if (!declaredHash.isEmpty()) {
-            const QString actualHash = QString::fromLatin1(
-                QCryptographicHash::hash(modelBundleJson.toUtf8(), QCryptographicHash::Sha256).toHex());
-            if (actualHash.compare(declaredHash, Qt::CaseInsensitive) != 0) {
-                qCritical().noquote()
-                    << QStringLiteral("RuntimePackage contentHash mismatch (tampered/corrupted): "
-                                      "declared=%1 actual=%2").arg(declaredHash, actualHash);
-                return 1;
-            }
-            qInfo().noquote() << QStringLiteral("RuntimePackage contentHash verified: ")
-                              << actualHash;
-        } else {
-            qWarning().noquote()
-                << QStringLiteral("RuntimePackage has no contentHash (legacy artifact); "
-                                  "accepting without integrity check: ") << pkgPath;
+        static const QRegularExpression kSha256Hex(QStringLiteral("^[0-9a-fA-F]{64}$"));
+        if (!declaredHash.contains(kSha256Hex)) {
+            qCritical().noquote()
+                << QStringLiteral("Compatibility package rejected: missing or invalid contentHash: ")
+                << pkgPath;
+            return 1;
         }
+        const QString actualHash = QString::fromLatin1(
+            QCryptographicHash::hash(modelBundleJson.toUtf8(), QCryptographicHash::Sha256).toHex());
+        if (actualHash.compare(declaredHash, Qt::CaseInsensitive) != 0) {
+            qCritical().noquote()
+                << QStringLiteral("Compatibility package contentHash mismatch (tampered/corrupted): "
+                                  "declared=%1 actual=%2").arg(declaredHash, actualHash);
+            return 1;
+        }
+        qInfo().noquote() << QStringLiteral("Compatibility preview contentHash verified: ")
+                          << actualHash;
         QTemporaryFile tmpModel;
         // The compatibility JSON is consumed synchronously; never leave its canonical
         // project source behind as a plaintext temporary file.
@@ -454,7 +465,9 @@ int main(int argc, char *argv[])
                             QStringLiteral("package=") + packageId)) {
             auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
             engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
-            qInfo().noquote() << QStringLiteral("RuntimePackage accepted: packageId=") << packageId;
+            qInfo().noquote()
+                << QStringLiteral("COMPAT PREVIEW accepted (not formal signed admission): packageId=")
+                << packageId;
         } else {
             qCritical().noquote() << QStringLiteral("Compatibility package canonical ingest rejected: ") << pkgPath;
             return 1;

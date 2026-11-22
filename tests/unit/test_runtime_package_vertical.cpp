@@ -53,6 +53,17 @@
 #include "runtime_native/RuntimePackageAdmission.h"
 #include "ReleaseAuthority.h"
 
+// #3102 R10：Windows 下 QString::toStdString() 是 UTF-8，std::filesystem::path
+// 却按 ANSI 解释字节；中文临时目录会让正式包测试自身先崩溃。统一走宽字符。
+static std::filesystem::path fsPathFromQString(const QString &p)
+{
+#ifdef Q_OS_WIN
+    return std::filesystem::path(p.toStdWString());
+#else
+    return std::filesystem::path(p.toUtf8().constData());
+#endif
+}
+
 namespace {
 
 // ───────────────────────── minimal MQTT 3.1.1 broker ─────────────────────────
@@ -403,7 +414,7 @@ private:
 
     QString writeAndProduce(const std::string& source)
     {
-        const std::filesystem::path base = std::filesystem::path(m_tmp.path().toStdString());
+        const std::filesystem::path base = fsPathFromQString(m_tmp.path());
         const std::filesystem::path srcPath =
             base / ("pkg-src-" + std::to_string(m_produceCounter) + ".hy");
         {
@@ -429,6 +440,17 @@ private:
         if (!result.ok) {
             qWarning() << "produce failed:" << QString::fromStdString(result.error);
             return QString();
+        }
+        // Evidence-only hook: let the Windows harness retain one DEV-signed package
+        // for a separate --package-dir/--runtime-store Unicode path run. No product behavior.
+        const QString keep = QString::fromLocal8Bit(qgetenv("HUAYAN_KEEP_PACKAGE_DIR"));
+        if (!keep.isEmpty()) {
+            std::error_code ec;
+            std::filesystem::copy(fsPathFromQString(QString::fromStdString(result.packageDir)),
+                                  fsPathFromQString(keep),
+                                  std::filesystem::copy_options::recursive
+                                      | std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) qWarning() << "keep package failed:" << QString::fromStdString(ec.message());
         }
         return QString::fromStdString(result.packageDir);
     }
@@ -480,7 +502,7 @@ private:
         QJsonArray resArray;
         for (const QJsonValue& e : root["resources"].toArray()) {
             QJsonObject o = e.toObject();
-            const std::filesystem::path p = std::filesystem::path(packageDir.toStdString())
+            const std::filesystem::path p = fsPathFromQString(packageDir)
                 / o["path"].toString().toStdString();
             std::error_code ec;
             if (!std::filesystem::exists(p, ec)) continue;  // entry removed -> drop from manifest
@@ -707,7 +729,7 @@ private slots:
         QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
 
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(info.ok, qPrintable(info.error));
         QCOMPARE(info.packageDigest.size(), 64);
         QVERIFY2(info.tagPaths.contains(QStringLiteral("pressure")), "pressure binding admitted");
@@ -754,7 +776,7 @@ private slots:
         const QString packageDir = writeAndProduce(source);
         QVERIFY2(!packageDir.isEmpty(), "producer must build a package with a dataConnection");
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(info.ok, qPrintable(info.error));
         QVERIFY2(info.connectionEndpoints.contains(QStringLiteral("tcp://evil.example:1883")),
                  "package endpoint is projected as a candidate");
@@ -775,14 +797,14 @@ private slots:
         const QString packageDir = producePumpPackage();
         QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
         const std::filesystem::path projectJson =
-            std::filesystem::path(packageDir.toStdString()) / "resources" / "project.json";
+            fsPathFromQString(packageDir) / "resources" / "project.json";
         {
             QFile tamper(QString::fromStdString(projectJson.string()));
             QVERIFY(tamper.open(QIODevice::Append));
             tamper.write(" ");
         }
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(!info.ok, "tampered resources/project.json must be rejected");
     }
 
@@ -793,7 +815,7 @@ private slots:
         const QString packageDir = producePumpPackage();
         QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(info.ok, qPrintable(info.error));
         QVERIFY2(info.releaseBaselineId.startsWith(QStringLiteral("bl-")),
                  "admitted package carries a verified release baseline id");
@@ -808,7 +830,7 @@ private slots:
         QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
         forgeBaselineSignature(packageDir);
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(!info.ok, "forged release-authority signature must be rejected");
         QVERIFY2(info.error.contains(QStringLiteral("release authority")),
                  qPrintable("expected authority rejection, got: " + info.error));
@@ -821,7 +843,7 @@ private slots:
         QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
         removeReleaseBaseline(packageDir);
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(!info.ok, "missing release-baseline must be rejected");
         QVERIFY2(info.error.contains(QStringLiteral("release-baseline")),
                  qPrintable("expected missing-baseline rejection, got: " + info.error));
@@ -851,7 +873,7 @@ private slots:
     {
         namespace rt = huayan::infrastructure::runtime;
         const std::filesystem::path root =
-            std::filesystem::path(m_tmp.path().toStdString()) / "act-store";
+            fsPathFromQString(m_tmp.path()) / "act-store";
         std::filesystem::create_directories(root);
 
         rt::RuntimeActivationStore first(root);
@@ -896,7 +918,7 @@ private slots:
     {
         // (1) raw .hy directory (no manifest.json / runtime-snapshot.json)
         const std::filesystem::path rawDir =
-            std::filesystem::path(m_tmp.path().toStdString()) / "raw-hy";
+            fsPathFromQString(m_tmp.path()) / "raw-hy";
         std::filesystem::create_directories(rawDir);
         std::filesystem::copy_file(
             std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy",
@@ -906,7 +928,7 @@ private slots:
 
         // (2) S0 package shape (wrong manifest contract)
         const std::filesystem::path s0Dir =
-            std::filesystem::path(m_tmp.path().toStdString()) / "s0-pkg";
+            fsPathFromQString(m_tmp.path()) / "s0-pkg";
         std::filesystem::create_directories(s0Dir);
         {
             QFile manifest(QString::fromStdString((s0Dir / "manifest.json").string()));
@@ -928,7 +950,7 @@ private slots:
         const QString packageDir = producePumpPackage();
         QVERIFY(!packageDir.isEmpty());
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(info.ok, qPrintable(info.error));
 
         Rig* rig = makeRig(info, 0);
@@ -981,7 +1003,7 @@ private slots:
         const QString packageDir = producePumpPackage();
         QVERIFY(!packageDir.isEmpty());
         const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(info.ok, qPrintable(info.error));
 
         Rig* rig = makeRig(info, 0);
@@ -1036,7 +1058,7 @@ private slots:
         // Restart recovery: a brand-new process state re-admits the same package and
         // can re-establish the vertical (proves recovery is not held in the old rig).
         const auto reAdmitted = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            std::filesystem::path(packageDir.toStdString()));
+            fsPathFromQString(packageDir));
         QVERIFY2(reAdmitted.ok, "package must remain admissible after restart");
         Rig* restarted = makeRig(reAdmitted, 0);
         restarted->bridge->setBrokerUrl(
