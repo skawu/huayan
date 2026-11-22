@@ -12,8 +12,8 @@ Item {
     property var tokens: Theme.HyDesignTokens
     id: runtimeWindow
     objectName: "runtimeWindowRoot"
-    width: 1280
-    height: 800
+    width: 1920
+    height: 1080
 
     property string runtimeState: "welcome"
     property string runtimeStatus: "normal"
